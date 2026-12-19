@@ -28,6 +28,7 @@ import { needsAnother, needsMe } from './needs-mine.mjs';
 import { openAsksEl } from './open-asks.mjs';
 import { hostLine, hostOf, turnLine } from './remote.mjs';
 import { ringFor } from './ring.mjs';
+import { waitWords } from './room-line-view.mjs';
 import { openSettings } from './sheets.mjs';
 
 export { subagentNow } from './agent-tree.mjs';
@@ -58,7 +59,7 @@ export function agentsSection(threadId) {
   paint();
   const off = client.on((ch) => {
     if (ch.type === 'session' && ch.data.threadId !== threadId && S().threads[ch.data.threadId]?.parentId !== threadId) return;
-    if (['session', 'thread', 'persona', 'load', 'remove', 'host', 'host.status'].includes(ch.type)) paint();
+    if (['session', 'thread', 'persona', 'load', 'remove', 'host', 'host.status', 'schedule'].includes(ch.type) || ch.type.startsWith('clock.')) paint();
   });
   return { el, destroy: everyMinute(el, paint, off) };
 }
@@ -145,9 +146,11 @@ function paintRow(n, se, depth, fresh = false) {
   const model = f.mock ? 'mock' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
   const differs = !f.mock && Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
   const needs = needLine(se);
+  // A temporary agent whose first turn waits for a place on its computer says so first (server/child-queue.mjs).
+  const waits = [childOf(se)?.queued ? 'Waits for a place' : '', waitWords(se)].filter(Boolean).join(' · ');
   // The ring shows the state; when a quota comes back is a time no ring can.
   const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
-  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs]);
+  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits]);
   paintTree(n, se, fresh);
   paintMark(n.querySelector('.ring-slot'), backend);
   if (!fresh && n.dataset.sig === sig) return;
@@ -168,6 +171,7 @@ function paintRow(n, se, depth, fresh = false) {
     differs ? h('span.sub', runs) : null,
     back ? h('span.sub', { 'aria-hidden': 'true' }, back) : null,
     needs ? h('span.sub.need-line', needs) : null,
+    waits ? h('span.sub.wait-line', waits) : null,
     hostBadge(se),
     there ? h('span.sub.host-turn', there) : null,
     joined ? h('span.sub', joined) : null,

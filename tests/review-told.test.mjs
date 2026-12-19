@@ -18,7 +18,7 @@ test('a review whose one comment finished on an older revision says where it is,
   await s.revise();
   const it = s.store.pending.item(s.t.id, s.item().id);
   const text = reviewText(s.store, it, 'critic').join('\n');
-  assert.match(text, /It has 1 comment in 1 thread; read_message \{ id: "it_[^"]+" \} has it while Postbox is connected\.$/);
+  assert.match(text, /It has 1 comment in 1 thread; read_message \{ id: "it_[^"]+" \} reads it a page at a time while Postbox is connected\.$/);
   await s.done();
 });
 
@@ -37,7 +37,8 @@ test('#2217 a journal damaged since its last change: whoever reads the review wh
   const { rt: now } = heldTurns(store);
   const critic = arrange.agentIn(now, s.t.id, 'critic');
   const { message } = await now.toolsFor(critic.id).read_message({ id });
-  assert.match(message, /Three\.\n\n1 entry of its comments couldn’t be read: their file was damaged or cut short\.$/);
+  assert.match(message, /- @critic: Three\.\n/);
+  assert.match(message, /\n\n1 entry of its comments couldn’t be read: their file was damaged or cut short\.$/);
   assert.equal((await servedReview(now, s.t.id, id))?.lost, 1);
   await store.close();
 });

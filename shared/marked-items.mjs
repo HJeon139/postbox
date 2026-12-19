@@ -7,6 +7,7 @@
 // in the state.
 
 import { REVIEW_KEYS, waitsOnPerson } from './review-states.mjs';
+import { openSteps } from './room-line.mjs';
 import { dropSorted, placeSorted } from './sorted-positions.mjs';
 
 /** @typedef {{ test: (it: any) => boolean, keys: readonly string[] }} Mark */
@@ -57,6 +58,10 @@ const MARKS = /** @type {const} */ ({
   appReviews: {
     test: (/** @type {any} */ it) => it?.kind === 'block' && it.valid && it.block?.type === 'review' && it.block.format === 'app' && !it.closed,
     keys: ['block', 'closed'],
+  },
+  progress: {
+    test: (/** @type {any} */ it) => openSteps(it) > 0,
+    keys: ['block', 'valid'],
   },
 });
 

@@ -123,32 +123,15 @@ test('#858 an agent that echoes the threads with a correction in them has its up
   );
 });
 
-test('#858 a correction that would take a thread past its 50 comments is refused, and the review stays usable', async () => {
+test('9.5 a correction is the 51st comment of its thread, taken, and the review stays usable', async () => {
   const s = await answered();
   for (let i = 1; i < 50; i++) await s.rt.act(s.t.id, s.item().id, '@correct', { threadId: s.threadId, text: `Try ${i}.` });
   assert.equal(s.item().block.threads[0].comments.length, 50);
-  await assert.rejects(
-    async () => s.rt.act(s.t.id, s.item().id, '@correct', { threadId: s.threadId, text: 'One too many.' }),
-    (e) =>
-      e.status === 422 && /Your correction wasn’t sent: this review can’t hold another comment\. .* Ask @researcher to show a new review block/.test(e.message),
-  );
-  assert.equal(s.item().block.threads[0].comments.length, 50, 'nothing was added');
+  await s.rt.act(s.t.id, s.item().id, '@correct', { threadId: s.threadId, text: 'One more.' });
+  assert.equal(s.item().block.threads[0].comments.length, 51);
+  assert.equal(s.item().block.threads[0].comments.at(-1).text, 'One more.');
   arrange.setItem(s.rt, s.t.id, s.item().id, { answer: { ...s.item().answer, read: true } });
   assert.equal((await s.rt.toolsFor(s.se.id).update_block({ block: { ...draft, content: `${DRAFT}\n` } })).ok, true, 'its agent can still update it');
-});
-
-test('#858 a correction past the review’s 2 MB of comment text says what the person can do', async () => {
-  const s = await answered();
-  arrange.setItem(s.rt, s.t.id, s.item().id, { answer: { ...s.item().answer, read: true } });
-  const big = 'x'.repeat(4000);
-  const full = (id, n) => ({ id, status: 'open', line: 1, comments: Array.from({ length: n }, () => ({ author: '@researcher', text: big })) });
-  const threads = [...s.item().block.threads, ...Array.from({ length: 10 }, (_, i) => full(`a${i}`, 50)), full('b', 24)];
-  assert.equal((await s.rt.toolsFor(s.se.id).update_block({ block: { ...draft, content: `${DRAFT}\n`, threads } })).ok, true);
-  await assert.rejects(
-    async () => s.rt.act(s.t.id, s.item().id, '@correct', { threadId: s.threadId, text: 'y'.repeat(3999) }),
-    (e) =>
-      e.status === 422 && /ask @researcher to show a new review block with the text so far/.test(e.message) && !/: show a new review block/.test(e.message),
-  );
 });
 
 test('#858 a card action with the id “correct” still reaches the agent as a click', async () => {

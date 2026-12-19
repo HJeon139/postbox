@@ -324,6 +324,7 @@ function commandEnd(i) {
 
 /** What became of a child agent, by its line’s state (child-close.mjs). */
 const CHILD_STATE = /** @type {Record<string, string>} */ ({
+  waiting: 'waits for a place on its computer to start',
   working: 'is at work on it',
   done: 'finished it and left',
   failed: 'failed and left',
@@ -332,4 +333,4 @@ const CHILD_STATE = /** @type {Record<string, string>} */ ({
 
 /** The line that a child agent started (children.mjs), with how it stands. @param {any} i @param {(t: string) => string} text */
 const childLine = (i, text) =>
-  `@${i.by} started @${i.handle} for one task, and it ${CHILD_STATE[i.state] ?? 'left'}${i.branch ? `, with its changes on ${i.branch}` : ''}: “${text(i.text)}”`;
+  `@${i.by} started @${i.handle}${i.copyOf ? `, a copy of @${i.copyOf},` : ''} for one task${i.batch?.of > 1 ? `, one of ${i.batch.of} together` : ''}, and it ${CHILD_STATE[i.state] ?? 'left'}${i.branch ? `, with its changes on ${i.branch}` : ''}: “${text(i.text)}”`;

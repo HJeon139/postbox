@@ -174,7 +174,7 @@ test('a refusal with no time waits for the reset its harness had just reported, 
     f.rt.delivery.send({ sessionId: f.beta.id, threadId: f.t.id, source: 'scheduled', text: 'Check the run.' }, { wake: false });
     return { f, until, started: nextTurn(f.adapter, 2000) };
   });
-  assert.deepEqual(f.rt.s.sessions[f.beta.id].quota, { until });
+  assert.deepEqual(f.rt.s.sessions[f.beta.id].quota, { until, from: 'mock' }, 'the mark says the place that made it (#2484)');
   assert.ok((await started) >= until);
   stopTimers(f.rt);
 });

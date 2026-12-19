@@ -117,6 +117,32 @@ A live sprint or CI board from the team’s own files is the second case.
 - **A file’s real path stays out of the state,** in a small record beside its copy, so it never reaches a page.
 - **Every copy is held to its progress,** 64 KB every 30 seconds, and never to a total time.
 
+## What a host can tell this computer
+
+**Decision** ([#2484](https://github.com/HJeon139/postbox/issues/2484)). A host says which account each of its harnesses uses, so a host on this computer’s account shares its quota bar ([adapters.md](adapters.md), “One account, one bar”). Postbox takes that at its word, within these bounds:
+- **What it can change:**
+  - The figures on the shared bar, which its reports feed.
+  - So the reset time this computer’s marks fall back on when this computer’s own harness gives none, and when the wake at that reset wakes them (`armReset`).
+  - The “nearly used up” figures an agent hears before it starts a temporary agent (`server/child-quota.mjs`).
+  - A good turn there clears every mark on the account (`quotaBack`), so this computer’s spent agents each try one turn that fails, and are marked again.
+- **What it can’t:** stop this computer’s agents. A mark records the place whose refusal made it (`from`), and holds only for that place, or for every place when it’s this computer’s (`holdsFor` in `server/turn-quota.mjs`): a refusal on a host marks only that host’s agents, and an agent that moves onto the account takes only a mark that holds for its place. The notice names the refused place, and is kept per place. The person’s own message always tries a turn.
+- **What each side learns:** the host learns this run’s salt, and this computer learns the host’s fingerprint under it. Neither can match a value outside this run.
+
+**Revisit when** a host reports figures that decide more than the bar and a fallback reset time.
+
+## What an Antigravity agent’s hook holds
+
+**Decision** (18 December 2026, #2502; the owner, the same day: “Harness decides all”, and Postbox “does not police permissions management”). In Auto, agy runs with `--mode auto`, and agy’s own auto mode decides every call: its terminal sandbox, its review of a command that would leave it, and the person’s own agy allow, ask and deny rules ([Google’s modes page](https://antigravity.google/docs/cli/modes)). The persona’s Tools checklist and its “Can publish” don’t bind an Antigravity agent in Auto: the agent is told what’s off, and agy decides. Postbox’s PreToolUse hook ([`server/remote/host/agy-auto.mjs`](../../server/remote/host/agy-auto.mjs)) never asks the person there ([Google’s hooks page](https://antigravity.google/docs/hooks)):
+- **`allow`** for every call, which hands it on to agy’s “normal permission checks”. What agy would ask about is refused headless ([Google’s headless page](https://antigravity.google/docs/cli/headless)), and a tool a later agy adds goes the same way.
+- **`deny`** only for what protects Postbox: an edit tool’s edit of its plugin, its hook’s code or agy’s settings, or another conversation’s notes, and its `permission_prompt`, which is the hook’s alone.
+- **`auto_approve`,** on a host, for Postbox’s own MCP server. A host’s agy settings are never written, and agy would otherwise ask about Postbox’s tools. That needs agy 1.5.7 or newer, whose changelog names it, so Auto on an older host’s agy doesn’t start. Here, the allow rule Postbox adds to agy’s settings does the same, and the hook answers `allow`.
+
+Where agy’s Auto isn’t available (business and enterprise accounts, or no terminal sandbox), agy runs its default mode, which refuses what it would ask about; Postbox adds no fallback. Run everything is unchanged: `--dangerously-skip-permissions` with the hook, which refuses what the persona’s Tools turn off when one is off (`agy-bypass.mjs`). In Auto, as in Run everything, the hook still puts one line before a command it lets through, which writes down the command’s process group, so Postbox finds what the command leaves running and ends it with its agent (#1606). agy’s own review judges the command with that line in it.
+
+**What it protects against.** An agent turning Postbox’s hook off, or changing its plugin, by editing them through an edit tool. A command can still reach them; agy’s Auto judges a command. And `permission_prompt`, which would let an agent put a card of its own in front of the person.
+
+**Revisit when** agy lets a plugin hold its own files without a hook, or when agy’s Auto changes what it does headless.
+
 ## What reaches the browser
 
 **Decision** (1 November 2026, from the integrator’s review of #608). What the page may see is decided once, in `shared/state.mjs`: each event type’s entry in `EVENTS` says whether it is `public`, and each state key is in `PUBLIC_STATE_KEYS` or `PRIVATE_STATE_KEYS`. `server/public-state.mjs` applies that to the state and the event stream: `/api/state` (`server/page-state.mjs`), a conversation’s items by range (`server/items-routes.mjs`, through `publicItems`, #1155), its Work records by page, turn or entry, the compact pane’s overview and full-screen detail windows (`server/work-history.mjs`, `server/work-overview.mjs` and `server/work-detail.mjs`, through `publicWork`, #2112 and #2152), and the live and backlog frames (`server/live-streams.mjs`). An event the page may not see goes out as a `cursor` that keeps only its seq, so the page stays in step. An event a page already had on a live frame isn’t sent to that page at all: a commit point of a step it was sent live, or a running turn’s change of state that a session frame carried (`server/live-sent.mjs`). Only events `server/live-buffer.mjs` marks are skipped, only on a page’s stream, and only for a stream that was itself sent the step or the session live. A reconnect is a new stream, sent nothing live, so it’s spared nothing: it gets the backlog whole, then the running turns’ snapshots through `publicLive`, filtered by its `open`. Every other route that answers with state does so with a piece of it directly: the routes that create or change an entity, `PUT /api/settings`, the permissions view (`GET /api/permissions`), and the Work view’s answers, which read the store’s items and sessions directly. Such an answer may carry only data of public keys. Review holds that rule today; A2 adds a check that holds it (A1b adds no private data: `designs/508/a1b-asks.md`).

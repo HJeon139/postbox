@@ -5,7 +5,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
-import { REVIEW_THREADS_OPEN } from '../shared/limits.mjs';
 import * as arrange from './arrange.mjs';
 import { draft, setup } from './review-answer-fixture.mjs';
 
@@ -40,7 +39,7 @@ test('#2215 the person’s reply in a resolved thread reopens it', async () => {
   );
 });
 
-test('#2215 a resolve or reopen is refused on an outdated thread, a retired author’s review, past the open cap, or off a review', async () => {
+test('#2215, 9.5 a resolve or reopen is refused on an outdated thread, a retired author’s review, or off a review, and past 200 open it’s taken', async () => {
   const { rt, t, mine, theirs, item, settle } = setup();
   const status = (/** @type {string} */ id, /** @type {any} */ values) => rt.act(t.id, id, '@status', values);
   await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why first?' }] });
@@ -48,8 +47,8 @@ test('#2215 a resolve or reopen is refused on an outdated thread, a retired auth
   assert.equal((await rt.toolsFor(mine.id).update_block({ block: { ...draft, content: '# Plan\n\nLast line.', previous: draft.content } })).ok, true);
   assert.equal(item().block.threads[0].status, 'outdated');
   await assert.rejects(async () => status(item().id, { threadId: 'critic-1', status: 'resolved' }), /text is gone from the draft/);
-  // Past the open threads a review holds, a reopen would refuse its agent’s every update.
-  const open = Array.from({ length: REVIEW_THREADS_OPEN }, (_v, i) => ({
+  // A review holds any number of open threads (#2217).
+  const open = Array.from({ length: 200 }, (_v, i) => ({
     id: `critic-${i + 2}`,
     status: 'open',
     line: 1,
@@ -62,8 +61,8 @@ test('#2215 a resolve or reopen is refused on an outdated thread, a retired auth
   await assert.rejects(async () => status(item().id, { threadId: 'done-1', status: 'open' }), /session here was retired/);
   assert.equal(item().block.threads.at(-1).status, 'resolved');
   delete rt.s.sessions[mine.id].retiredFork;
-  await assert.rejects(async () => status(item().id, { threadId: 'done-1', status: 'open' }), /wasn’t reopened/);
-  assert.equal(item().block.threads.at(-1).status, 'resolved');
+  await status(item().id, { threadId: 'done-1', status: 'open' });
+  assert.equal(item().block.threads.at(-1).status, 'open', 'the 201st open thread');
   // Off a review: a choice has no threads.
   assert.equal(
     rt.toolsFor(mine.id).show_block({ block: { id: 'pick', type: 'choice', version: 1, fallback: 'Pick', options: [{ id: 'a', label: 'A' }] } }).ok,

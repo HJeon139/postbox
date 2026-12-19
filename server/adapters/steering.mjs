@@ -8,8 +8,9 @@
 // checkout’s CLAUDE.md files, which none ship today, go with it
 // (tools/uat/steering.mjs does the same for a UAT run’s workspaces, #316).
 
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { holdsGit } from '../../shared/git-repository.mjs';
 
 /**
  * The steering files Claude Code reads from a folder as project memory: AGENTS.md and CLAUDE.md, in it and in its
@@ -47,13 +48,14 @@ function spellings(p) {
 }
 
 /**
- * The Postbox checkout a folder is in: the nearest folder at or above it with a .git, when its package.json names
- * Postbox; else null. A home folder kept in git, holding ~/.postbox, isn’t a checkout, and its AGENTS.md is the person’s.
+ * The Postbox checkout a folder is in: the nearest folder at or above it with a .git git reads (a marker isn’t one,
+ * shared/git-repository.mjs), when its package.json names Postbox; else null. A home folder kept in git, holding
+ * ~/.postbox, isn’t a checkout, and its AGENTS.md is the person’s.
  * @param {string} dir
  */
 function checkoutOf(dir) {
   for (let d = dir; ; d = dirname(d)) {
-    if (existsSync(join(d, '.git'))) return isPostbox(d) ? d : null;
+    if (holdsGit(d)) return isPostbox(d) ? d : null;
     if (d === dirname(d)) return null;
   }
 }

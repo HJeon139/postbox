@@ -59,7 +59,9 @@ function details(now) {
   const quotas = Object.values(S().quota ?? {}).sort((a, b) => nameOf(a.backend).localeCompare(nameOf(b.backend)));
   const reported = new Set(quotas.filter((q) => !q.host).map((q) => q.backend));
   const silent = (pageConfig().adapters ?? []).filter((b) => b !== 'mock' && !reported.has(b));
-  return [...quotas.map((q) => quotaTable(q, now)), ...silent.map((b) => h('p.small.dim', `${nameOf(b)} reports no quota.`))];
+  // A place that shares another’s account has no figures of its own: that one’s table shows them (#2484).
+  const own = quotas.filter((q) => Array.isArray(q.windows));
+  return [...own.map((q) => quotaTable(q, now)), ...silent.map((b) => h('p.small.dim', `${nameOf(b)} reports no quota.`))];
 }
 
 /** Draws the tables again, keeping focus where it was. @param {HTMLElement} el */

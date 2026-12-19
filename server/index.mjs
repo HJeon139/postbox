@@ -56,6 +56,7 @@ import { seed } from './seed.mjs';
 import { decodePath, file, mediaPath, servedFile } from './served-files.mjs';
 import { sessionRoute } from './session-routes.mjs';
 import { setupRoute } from './setup-routes.mjs';
+import { watchStalls } from './stall-wakes.mjs';
 import { startupPass } from './startup-pass.mjs';
 import { storedFileRoute } from './stored-files.mjs';
 import { searchOf } from './thread-search.mjs';
@@ -164,6 +165,7 @@ export async function start({
   startupPass('failing the uploads the restart cut off', () => rt.uploads.restarted());
   startupPass('ending the replies still streaming', () => stopStreaming(rt));
   startupPass('setting the schedules again', () => rt.rearmSchedules());
+  startupPass('watching for stalled rooms', () => watchStalls(rt)); // #1746
   if (runClockOn()) installRunClock(rt); // timed UAT trials only (#1526)
   startupPass('expiring the permission cards', () => rt.expireStalePermissions());
   startupPass('expiring the commands', () => rt.work.expireStale());
@@ -336,9 +338,9 @@ export async function start({
       const [threadId, itemId, name] = m.slice(1).map(decodePath);
       return await rt.assets.sendReviewFile({ threadId, itemId, name, query: url.searchParams }, req, res);
     }
-    // A review’s threads, every one with every comment (#2217); every miss is the same 404.
+    // A page of a review’s threads, by its cursor (#2217); every miss is the same 404.
     if ((m = path.match(/^\/api\/threads\/([^/]+)\/items\/([^/]+)\/review$/)) && req.method === 'GET') {
-      const served = await servedReview(rt, decodePath(m[1]), decodePath(m[2]));
+      const served = await servedReview(rt, decodePath(m[1]), decodePath(m[2]), url.searchParams);
       if (!served) throw httpError(404, 'That isn’t a review in this conversation. Reload the page to see it as it is now.');
       return send(res, 200, served);
     }

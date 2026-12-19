@@ -141,6 +141,10 @@ Reviewed as a security change.
 | 3.25 | An SVG repeats itself past a limit | skipped, saying to repeat its parts less or send a PNG | New |
 | 3.26 | It’s a chart of 10,000 marks, a page of text drawn as glyphs, or a Mermaid diagram | a picture | New |
 | 3.27 | It’s longer than 5 MiB | skipped, saying so | New |
+| 3.28 | A page was closed or reloaded while an SVG held it, or one took 2 s or more to reach the screen | at the next opening, its place says it takes too long to draw, with its download link and Draw it anyway, in Preview and Lines | New, from a measurement |
+| 3.29 | The person presses Draw it anyway | it’s drawn in this page, with focus on it, and stays drawn as the block is drawn again. Slow again, the next page says so again; in time, it’s drawn from then on | New |
+| 3.30 | An SVG that draws in time, or one never scrolled to | drawn as before, and nothing moves as it shows | New |
+| 3.31 | The browser’s storage is full or refused | pictures are drawn as before | New |
 
 ## 4. Any size, copied in the background
 

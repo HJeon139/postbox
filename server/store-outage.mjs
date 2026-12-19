@@ -21,6 +21,7 @@ import { settledNeed } from './restart-sweep.mjs';
 import { rearmWakes } from './scheduled-wakes.mjs';
 import { recordStopped } from './stop-record.mjs';
 import { whenWritable } from './store-wait.mjs';
+import { toolsSeenLost } from './tools-changed.mjs';
 import { heldOfCutOff } from './turn-held.mjs';
 
 /** @typedef {import('./runtime.mjs').Runtime} Runtime */
@@ -180,14 +181,16 @@ export function neverReached(rt, turn, err) {
 /**
  * Gives back what a turn that never reached its agent took from the session (#1171, #1904): the tools-down note, unless a
  * newer one was set (one still waiting for writes to reopen too); the waiting notices, ahead of any that came since;
- * and the folded lint, which the next turn folds in again.
+ * the folded lint, which the next turn folds in again; and the hash of the tools it last saw, so it’s told again.
  * @param {Runtime} rt @param {string} sessionId @param {any} turn
  */
 export function takenBack(rt, sessionId, turn) {
   const waiting = rt.backendWait.get(sessionId);
   const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
   const now = waiting && 'postboxToolsDown' in waiting ? { backendState: waiting } : se;
-  toolsDownLost(now, turn.toolsDownTaken, (patch) => saveBackendState(rt, sessionId, patch));
+  const save = (/** @type {object} */ patch) => saveBackendState(rt, sessionId, patch);
+  toolsDownLost(now, turn.toolsDownTaken, save);
+  toolsSeenLost(waiting && 'toolsHash' in waiting ? { backendState: waiting } : se, turn.toolsSeenTaken, save);
   const told = turn.contextTaken ?? [];
   if (told.length) gated(rt, () => rt.sessions.update(sessionId, (s) => ({ context: [...told, ...(s.context ?? [])] })));
   for (const e of turn.lintTaken ?? []) e.sent = false;

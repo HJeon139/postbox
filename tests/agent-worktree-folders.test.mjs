@@ -40,14 +40,14 @@ test('#1709 an agent in its own worktree reads a project file with no card, and 
   const { root, workRoot, project, wt } = layout();
   const { addDirs, reads } = turnFolders(wt, { project }, workRoot);
   const decide = (/** @type {string} */ name, /** @type {any} */ args) =>
-    decideAgyTool({ toolCall: { name, args } }, { mode: 'auto', folders: [wt, ...addDirs], reads, cwd: wt, home: join(root, 'home') }).decision;
+    decideAgyTool({ toolCall: { name, args } }, { mode: 'acceptEdits', folders: [wt, ...addDirs], reads, cwd: wt, home: join(root, 'home') }).decision;
   const file = join(project.folder, 'notes.md');
   assert.equal(decide('read_file', { Path: file }), 'allow');
   assert.notEqual(decide('write_to_file', { TargetFile: file, CodeContent: 'x' }), 'allow');
   // Without the project’s folder among its reads, the read asks, as it did at b1891af6.
   const before = decideAgyTool(
     { toolCall: { name: 'read_file', args: { Path: file } } },
-    { mode: 'auto', folders: [wt], reads: [], cwd: wt, home: join(root, 'home') },
+    { mode: 'acceptEdits', folders: [wt], reads: [], cwd: wt, home: join(root, 'home') },
   ).decision;
   assert.notEqual(before, 'allow');
 });
@@ -111,28 +111,4 @@ test('#1709 the note comes after the persona’s limits, so a long project path 
   assert.ok(limits > 0, 'the persona has limits to keep');
   assert.ok(rules.indexOf('## Where you work') > limits, 'the note comes after them');
   assert.ok(rules.trimEnd().endsWith(note.trimEnd()), 'and last');
-});
-
-test('#1709 an agent in its own worktree runs read commands on the project’s folder with no card; writes and git there still ask', () => {
-  const { root, workRoot, project, wt } = layout();
-  const { addDirs, reads } = turnFolders(wt, { project }, workRoot);
-  const run = (/** @type {string} */ CommandLine) =>
-    decideAgyTool(
-      { toolCall: { name: 'run_command', args: { CommandLine } } },
-      { mode: 'auto', folders: [wt, ...addDirs], reads, cwd: wt, home: join(root, 'home') },
-    ).decision;
-  const notes = join(project.folder, 'notes.md');
-  assert.equal(run(`cat ${notes}`), 'allow');
-  assert.equal(run(`ls ${project.folder}`), 'allow');
-  assert.equal(run(`grep plan ${notes}`), 'allow');
-  assert.equal(run(`find ${project.folder} -name notes.md`), 'allow');
-  assert.notEqual(run(`rm ${notes}`), 'allow', 'a write there still asks');
-  assert.notEqual(run(`touch ${join(project.folder, 'x')}`), 'allow');
-  assert.notEqual(run(`git diff ${notes}`), 'allow', 'git keeps to its own folders');
-  // Without the project’s folder among its reads, a read command there asks, as at 716b1c34.
-  const before = decideAgyTool(
-    { toolCall: { name: 'run_command', args: { CommandLine: `cat ${notes}` } } },
-    { mode: 'auto', folders: [wt], reads: [], cwd: wt, home: join(root, 'home') },
-  ).decision;
-  assert.notEqual(before, 'allow');
 });

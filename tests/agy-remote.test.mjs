@@ -269,7 +269,8 @@ test('#2315 a shim that ends without an answer, or sends what isn’t JSON, is a
 });
 
 test('#2315 a turn on this computer asks this Postbox, whatever turn its own environment names', async () => {
-  const vars = agyHookVars({ mcpUrl: 'http://127.0.0.1:1/mcp', persona: { permissionMode: 'auto' }, cwd: '/ws', addDirs: [] });
+  // Ask me asks; in Auto the hook never does (#2502).
+  const vars = agyHookVars({ mcpUrl: 'http://127.0.0.1:1/mcp', persona: { permissionMode: 'ask' }, cwd: '/ws', addDirs: [] });
   const asked = /** @type {string[]} */ ([]);
   const call = { conversationId: 'c1234567', stepIdx: 1, cwd: '/ws', toolCall: { name: 'run_command', args: { CommandLine: 'make' } } };
   await runAgyHook(JSON.stringify(call), {

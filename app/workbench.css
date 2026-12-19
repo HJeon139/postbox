@@ -375,6 +375,8 @@ pb-ring[role="button"] { cursor: pointer; border-radius: 50%; }
 .md blockquote { margin: 0; padding: 2px 0 2px 12px; border-left: 2px solid var(--line); color: var(--dim); }
 /* A Markdown image (#218): no wider than its column. One that can’t load, or whose address isn’t one, says so instead. */
 .md img.md-img { max-width: 100%; height: auto; border-radius: 6px; vertical-align: middle; }
+/* An SVG out of sight, at its size, until it’s loaded, in view and noted (md-slow.mjs). */
+img[data-held] { visibility: hidden; }
 /* An SVG mostly has no background and black text, which the dark theme would hide: it’s drawn on white, in its own light colors (#2219). */
 .md img[data-svg], .md-still > canvas[data-svg] { background: var(--paper); color-scheme: light; }
 .md-img-failed, .md .img-failed { display: inline-flex; font-size: 12px; color: var(--alert-ink); }
@@ -1217,11 +1219,14 @@ html.store-down .sidepanel { padding-bottom: 44px; }
 
 /* Only the crumbs give way; every control keeps its size. */
 .topbar > * { flex: none; }
-.topbar > .crumbs { flex: 0 1 auto; }
+.topbar > .crumbs { flex: 1 1 0; min-width: 0; }
 /* The crumbs shorten with an ellipsis rather than run under the controls. */
 .crumbs > * { flex: none; }
 .crumbs > .crumb, .crumbs > .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .topbar[data-drop~="crumb"] .crumbs .up { display: none; }
+/* The room line (#1746): still, dim, and the first to shorten; nothing while something needs you. */
+.crumbs > .room-line { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; }
+.crumbs > .room-line:empty { display: none; }
 /* Folded to “Demo”, the whole sentence is still read. */
 .topbar[data-drop~="demo"] .demo-note .demo-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .topbar[data-drop~="demo"] .demo-note .demo-short { display: inline; }
@@ -1353,6 +1358,9 @@ html.pb-sandbox .label, html.pb-sandbox .tbl th, html.pb-sandbox kbd { font-size
 .rv-doc .tx { white-space: pre-wrap; word-break: break-word; }
 .rv-pins { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
 .rv-app-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* The hint is said once the app’s page has loaded: its line is there from the first draw, so the words coming late move
+   nothing, as a conversation read at its end would follow what grew. */
+.rv-pins [data-app-hint] { min-height: 1lh; }
 /* Regions marked on an app in its review (#856): a layer of Postbox’s own over the frame, in the same grid cell, so it
    takes the frame’s size and scrolls with it. It takes the pointer only while the person is marking. */
 .rv-app .app-body { display: grid; grid-template-columns: minmax(0, 1fr); }

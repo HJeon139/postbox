@@ -184,20 +184,16 @@ test('6.18 an id nobody has, sent resolved or with no place, is a mistyped one, 
   assert.equal(s.threads().length, 1);
 });
 
-test('6.19 only the entry that doesn’t fit is left out, and one that resolves makes room for the next', async () => {
+test('9.5 the 51st comment of a thread and the 201st open thread are taken, with every entry', async () => {
   const full = on('full', { more: Array.from({ length: 49 }, (_v, i) => critic(`${i}`)) });
   const s = room([full, ...Array.from({ length: 199 }, (_v, i) => on(`o${i}`, { by: '@author' }))]);
   const said = await s.short([
     { id: 'full', comments: [{ text: 'One more.' }] },
     { id: 'early', line: 1, comments: [{ text: 'New.' }] },
-    { id: 'o7', status: 'resolved' },
     { id: 'late', line: 1, comments: [{ text: 'New.' }] },
   ]);
-  assert.match(said, /full was left out: a thread holds up to 50 comments\. Send its status alone, start a new comment, or change the text\./);
-  assert.match(said, /early was left out: a review has up to 200 open threads/);
-  assert.deepEqual([s.thread('full').comments.length, s.thread('early'), s.thread('late').status], [50, undefined, 'open']);
-  await s.short([{ id: 'full', status: 'resolved' }]);
-  assert.equal(s.thread('full').status, 'addressed', 'its status alone still fits');
+  assert.doesNotMatch(said, /left out/);
+  assert.deepEqual([s.thread('full').comments.length, s.thread('early').status, s.thread('late').status], [51, 'open', 'open']);
 });
 
 test('6.20 a second entry for one comment is decided on what the first left', async () => {

@@ -40,7 +40,7 @@ test('#370 condition 3: self-edit protection denies writes and edits to .agents/
   assert.equal(isProtectedPath('.agents/rules/style.md', { cwd: ws, scriptPath: HOOK_SCRIPT, home }), false);
 });
 
-test('#370 conditions 2 & 3: decideAgyTool classifies file, command, web, MCP and subagent tools across ask, auto and acceptEdits', () => {
+test('#370 conditions 2 & 3: decideAgyTool classifies file, command, web, MCP and subagent tools across ask and acceptEdits', () => {
   const root = tempDir('pb-agy-decide-');
   const ws = join(root, 'ws');
   const out = join(root, 'outside');
@@ -49,29 +49,29 @@ test('#370 conditions 2 & 3: decideAgyTool classifies file, command, web, MCP an
   mkdirSync(out, { recursive: true });
   mkdirSync(join(home, '.gemini', 'antigravity-cli', 'mcp', 'postbox_postbox'), { recursive: true });
   symlinkSync(out, join(ws, 'escape-link'));
-  const call = (name, args, mode = 'auto') => decideAgyTool({ toolCall: { name, args } }, { mode, folders: [ws], cwd: ws, home });
+  const call = (name, args, mode = 'acceptEdits') => decideAgyTool({ toolCall: { name, args } }, { mode, folders: [ws], cwd: ws, home });
 
   assert.equal(call('read_file', { Path: join(ws, 'a.txt') }, 'ask').decision, 'allow');
   assert.equal(
     call('view_file', { AbsolutePath: join(home, '.gemini', 'antigravity-cli', 'mcp', 'postbox_postbox', 'show_block.json') }, 'ask').decision,
     'allow',
   );
-  assert.deepEqual(call('read_file', { Path: join(out, 'secret.txt') }, 'auto'), {
+  assert.deepEqual(call('read_file', { Path: join(out, 'secret.txt') }, 'acceptEdits'), {
     decision: 'ask',
     toolName: 'Read',
     input: { file_path: join(out, 'secret.txt') },
   });
-  assert.equal(call('read_file', { Path: join(ws, 'escape-link', 'secret.txt') }, 'auto').decision, 'ask');
+  assert.equal(call('read_file', { Path: join(ws, 'escape-link', 'secret.txt') }, 'acceptEdits').decision, 'ask');
 
-  assert.equal(call('write_file', { Path: join(ws, 'a.txt') }, 'auto').decision, 'allow');
+  assert.equal(call('write_file', { Path: join(ws, 'a.txt') }, 'acceptEdits').decision, 'allow');
   assert.equal(call('edit_file', { Path: join(ws, 'a.txt') }, 'acceptEdits').decision, 'allow');
   assert.deepEqual(call('write_file', { Path: join(ws, 'a.txt') }, 'ask'), { decision: 'ask', toolName: 'Write', input: { file_path: join(ws, 'a.txt') } });
-  assert.deepEqual(call('replace_file_content', { TargetFile: join(out, 'a.txt') }, 'auto'), {
+  assert.deepEqual(call('replace_file_content', { TargetFile: join(out, 'a.txt') }, 'acceptEdits'), {
     decision: 'ask',
     toolName: 'Edit',
     input: { file_path: join(out, 'a.txt') },
   });
-  assert.equal(call('write_file', { Path: join(ws, 'escape-link', 'a.txt') }, 'auto').decision, 'ask');
+  assert.equal(call('write_file', { Path: join(ws, 'escape-link', 'a.txt') }, 'acceptEdits').decision, 'ask');
 
   for (const mode of ['ask', 'acceptEdits']) {
     assert.deepEqual(call('run_command', { CommandLine: 'git status', toolSummary: 'Check status' }, mode), {
@@ -100,7 +100,7 @@ test('#370 conditions 2 & 3: decideAgyTool classifies file, command, web, MCP an
 
 test('#370 condition 2: runAgyHook fails closed to deny on every error path and never outputs ask, force_ask or empty stdout', async () => {
   const root = tempDir('pb-agy-fail-');
-  const env = { POSTBOX_MCP_URL: 'http://127.0.0.1:1/mcp', POSTBOX_AGY_MODE: 'auto', POSTBOX_AGY_FOLDERS: JSON.stringify([root]) };
+  const env = { POSTBOX_MCP_URL: 'http://127.0.0.1:1/mcp', POSTBOX_AGY_MODE: 'ask', POSTBOX_AGY_FOLDERS: JSON.stringify([root]) };
   const cmdEvent = JSON.stringify({ conversationId: 'c1', stepIdx: 1, toolCall: { name: 'run_command', args: { CommandLine: 'ls /' } } });
   const rpcReply = (id, text) => ({ ok: true, status: 200, json: async () => ({ jsonrpc: '2.0', id, result: { content: [{ text }] } }) });
 
@@ -169,7 +169,7 @@ test('#370 condition 4: mcpPost uses node:http with HOOK_TIMEOUT_S instead of un
     };
   };
   const root = tempDir('pb-agy-http-');
-  const env = { POSTBOX_MCP_URL: 'http://127.0.0.1:1/mcp', POSTBOX_AGY_MODE: 'auto', POSTBOX_AGY_FOLDERS: JSON.stringify([root]) };
+  const env = { POSTBOX_MCP_URL: 'http://127.0.0.1:1/mcp', POSTBOX_AGY_MODE: 'ask', POSTBOX_AGY_FOLDERS: JSON.stringify([root]) };
   const out = await runAgyHook(JSON.stringify({ conversationId: 'c1', stepIdx: 1, toolCall: { name: 'run_command', args: { CommandLine: 'ls /' } } }), {
     cwd: root,
     env,

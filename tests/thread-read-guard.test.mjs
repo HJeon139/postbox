@@ -42,6 +42,7 @@ const THREAD_READS = {
   // A review’s own threads in its index, not the store’s: ids of comments’ threads (#2217)
   'review-index.mjs': ['add', 'add'],
   'review-pages.mjs': ['threadComments'],
+  'review-paged.mjs': ['picked'], // a review page’s thread by the id its cursor names, from the index: its comments’ words, never a conversation’s (#2217)
   'review-part.mjs': ['touchedBy'],
   'review-working.mjs': ['workingThreads'],
   'room-files.mjs': ['assetFile', 'assetFile'], // an HTTP answer

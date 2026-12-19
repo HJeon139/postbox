@@ -42,7 +42,7 @@ export function readConversation(snap, args = {}) {
  * @returns {Answer}
  */
 export function readMessage(snap, args = {}) {
-  const { id, from = 0 } = args ?? {};
+  const { id, from = 0, cursor } = args ?? {};
   const key = String(id ?? '').trim();
   if (!key) return { ok: false, text: 'Name the item: read_message { id }, with an id from your history or read_conversation.' };
   let it = snap.threads.map((th) => th.items.find((i) => i.id === key)).find(Boolean);
@@ -57,6 +57,12 @@ export function readMessage(snap, args = {}) {
     return {
       ok: false,
       text: `There’s no item “${clipText(key, 80)}” in this conversation. Your history and read_conversation give the id of each item they cut.`,
+    };
+  // A review’s pages past its first are in its journal, on the laptop (#2217).
+  if (typeof cursor === 'string' && cursor)
+    return {
+      ok: false,
+      text: `That page of ${it.id} needs Postbox connected, and Postbox isn’t answering this host now. read_message { id: "${it.id}" } has its first page here; try the cursor again in a moment.`,
     };
   const full = it.text;
   if (!full) return { ok: false, text: `${it.id} has nothing to read.` };

@@ -9,11 +9,15 @@ import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
 import { fixture, lineSpawn } from './claude-stdin-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
+import { UNTIL_MS } from './until-turns.mjs';
 
 export const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
-/** Waits for `ok`, up to two seconds. @param {() => boolean} ok @param {string} what */
+/** Waits for `ok`, up to UNTIL_MS of real time. @param {() => boolean} ok @param {string} what */
 export async function until(ok, what) {
-  for (let i = 0; i < 400 && !ok(); i++) await sleep(5);
+  // Ended by real time, not a count of polls: 400 of 5 ms ran out at 2.13 s on a loaded CI runner while a recorded turn
+  // still played (#1975’s “never took” test). The test’s own timeout is longer still.
+  const end = performance.now() + UNTIL_MS;
+  while (!ok() && performance.now() < end) await sleep(5);
   assert.ok(ok(), what);
 }
 

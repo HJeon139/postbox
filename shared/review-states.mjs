@@ -268,12 +268,13 @@ export function reviewersOf(item) {
 
 /** The verdicts said of one revision, in the order given: what the revision menu shows. @param {any} item @param {number} revision */
 export const verdictsOn = (item, revision) => (item.reviews ?? []).filter((/** @type {any} */ r) => r.revision === revision && decides(r));
-/** The threads of other people’s requests that stand, which one person’s approval leaves as they are. @param {any} item @param {string | null} [personId] */
+/** The threads of other people’s requests that stand, which one person’s approval leaves as they are: those they spoke in, and those the review’s journal says they started (#2217). @param {any} item @param {string | null} [personId] */
 export function othersThreads(item, personId) {
   const you = recordsOf(item).get(PERSON);
   const mine = ownRecord(you, personId);
   const others = new Set([...(you?.people ?? [])].filter(([, e]) => e !== mine && e.stands === CHANGES).map(([id]) => id));
-  return new Set([...(you?.threads ?? [])].flatMap(([id, ids]) => (others.has(id) ? ids : [])));
+  const started = (item.block?.threads ?? []).filter((/** @type {any} */ t) => others.has(t.person)).map((/** @type {any} */ t) => t.id);
+  return new Set([...(you?.threads ?? [])].flatMap(([id, ids]) => (others.has(id) ? ids : [])).concat(started));
 }
 
 /**
@@ -317,11 +318,13 @@ export function answeredBy(item, threads) {
 
 /**
  * The reviews with what no function here reads any more left out, so they don’t grow with a review’s finished comments
- * (#2217): a plain comment its reviewer has said something after, and each of an agent’s threads that’s finished. A person’s
- * all stay, in their newer entry: another’s approval leaves them (othersThreads), one finished and opened again too. An
- * entry from before awaits were kept stays whole. @param {any[] | undefined} reviews @param {(threadId: string) => boolean} isOpen
+ * (#2217): a plain comment its reviewer has said something after, and each thread that’s finished, a person’s too. Who
+ * started a person’s thread is in the review’s journal, which gives it as each thread’s person, so another’s approval
+ * still leaves one finished and opened again (othersThreads). An entry on a revision before the review’s now awaits
+ * nothing it can still be asked: only the revision on screen has a turn. An entry from before awaits were kept stays whole.
+ * @param {any[] | undefined} reviews @param {(threadId: string) => boolean} isOpen @param {number} [revision]  the review’s now
  */
-export function folded(reviews, isOpen) {
+export function folded(reviews, isOpen, revision = 1) {
   /** Each reviewer’s newer entry. @type {Map<string, any>} */
   const newer = new Map();
   const out = [];
@@ -338,7 +341,7 @@ export function folded(reviews, isOpen) {
   for (const r of (reviews ?? []).toReversed()) {
     if (r.person) person = r.personId ?? person;
     const key = r.person ? `${PERSON} ${person}` : whoOf(r);
-    const entry = r.awaits && !r.person ? { ...r, threads: r.threads.filter(isOpen) } : r;
+    const entry = r.awaits ? { ...r, threads: r.threads.filter(isOpen), awaits: r.revision < revision ? [] : r.awaits } : r;
     const after = newer.get(key);
     if (after?.awaits && r.awaits && !decides(r) && !says.has(r)) {
       if (r.person) after.threads = [...new Set([...entry.threads, ...after.threads])];

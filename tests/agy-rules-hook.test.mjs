@@ -1,6 +1,7 @@
-// What Antigravity’s rules file says about approval follows how agy runs (#370, #416). With the PreToolUse hook, a call
-// agy would ask about shows the person a card, so the rules mustn’t say it’s refused: agents that read that stopped
-// running commands at all. In Run everything nothing is asked; without the hook (agy before 1.4.7), headless agy refuses.
+// What Antigravity’s rules file says about approval follows how agy runs (#370, #416). With the PreToolUse hook in Ask me
+// and Accept edits, a call agy would ask about shows the person a card, so the rules mustn’t say it’s refused: agents that
+// read that stopped running commands at all. In Auto agy’s own Auto decides, and refuses what it would ask about (#2502).
+// In Run everything nothing is asked; without the hook (agy before 1.4.7), headless agy refuses.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -8,8 +9,8 @@ import { AGY_RULES_LIMIT } from '../server/adapters/agy-plugin.mjs';
 import { agyRules } from '../server/adapters/antigravity-cli.mjs';
 import { agentGuide } from '../server/adapters/guide.mjs';
 
-test('with the hook, the rules say calls ask through a card, and nothing says they’re refused', () => {
-  for (const permissionMode of ['auto', 'ask', 'acceptEdits']) {
+test('with the hook in Ask me and Accept edits, the rules say calls ask through a card, and nothing says they’re refused', () => {
+  for (const permissionMode of ['ask', 'acceptEdits']) {
     const rules = agyRules({ persona: { permissionMode, tools: ['shell'] }, guide: 'G', hooked: true });
     assert.match(
       rules,

@@ -15,6 +15,7 @@ import { EXCERPT_MAX, excerptOf, findQuote } from '../shared/review-diff.mjs';
 import { followLines, keptLines } from '../shared/review-follow.mjs';
 import * as arrange from './arrange.mjs';
 import { reviewIn } from './review-item.mjs';
+import { readAll } from './review-read-all.mjs';
 
 /** n numbered filler lines, each its own text. @param {number} n @param {string} [tag] */
 const filler = (n, tag = 'f') => Array.from({ length: n }, (_v, i) => `${tag}${i + 1}`);
@@ -149,7 +150,7 @@ async function roomWithOutdated() {
 
 test('#2213 an agent reads an outdated thread with the revision its place is on', async () => {
   const { rt, theirs } = await roomWithOutdated();
-  const read = await rt.toolsFor(theirs.id).read_message({ id: 'plan' });
+  const read = await readAll(rt.toolsFor(theirs.id), 'plan');
   assert.match(read.message, /Comments on line 2 of revision 1, whose text is gone \(it was “Cut this\.”\) \(outdated, thread critic-1\):/);
 });
 

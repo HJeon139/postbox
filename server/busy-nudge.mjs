@@ -9,6 +9,7 @@
 // (ctx.busy). A temporary agent isn’t told, as the work was handed to it, nor is one that waits on the person.
 
 import { afterNote } from './busy-handover.mjs';
+import { takeable } from './entry-held.mjs';
 
 /** How long a turn runs before its agent hears. */
 export const BUSY_MS = 2 * 60_000;
@@ -37,11 +38,13 @@ function tell(rt, sessionId) {
   if (!turns || !b) return;
   if (rt.turns.get(sessionId) !== b.turn || b.turn.closed) return void turns.delete(sessionId);
   if (!b.long || [...rt.permissionWaits.values()].some((/** @type {any} */ w) => w.sessionId === sessionId)) return;
-  const waiting = rt.delivery.waiting(sessionId).filter((/** @type {any} */ e) => e.source !== 'notice');
+  const waiting = takeable(rt.delivery, sessionId).filter((/** @type {any} */ e) => e.source !== 'notice');
   if (!waiting.length) return;
   turns.delete(sessionId);
+  // Read before it’s said: an agent may start its own helper as it reads it, within the same millisecond.
+  const told = Date.now();
   b.say(words(waiting));
-  afterNote(rt, sessionId, b.turn);
+  afterNote(rt, sessionId, b.turn, told);
 }
 
 /** A message that starts to wait for an agent at work may be what there is to tell it. @param {any} rt */

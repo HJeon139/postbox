@@ -297,7 +297,7 @@ Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing any
 | 7.48 | “Show 47 more replies” is pressed before they’re here | focus goes to “Loading comments”, then to the first of them as they come | Design |
 | 7.49 | The disk is full as this version first opens the folder, so it can’t say which data format it now holds | Postbox doesn’t start, and says why and what to do; nothing moved, so the older version still opens it with every comment | New |
 | 7.50 | The first change of a review from before is a revision, and all its comments have finished | the revision is in its file too: each comment is about the text it was on, and says so once that’s gone, opened again or not | New |
-| 7.51 | A finished comment from an older revision, whose words aren’t on the page, is opened again by a reply | its line says “Loading comments”, then whose it is and its words, with nothing pressed | New |
+| 7.51 | A finished comment from an older revision, whose words aren’t on the page, is opened again by a reply | its line says whose it is and its words, with nothing pressed: opened again last, it’s on the item’s first page with its first comment (since sheet 9; before, “Loading comments” first) | New |
 | 7.52 | Retry, or a restart, while an Edit box is open on a comment that’s no longer on the page | the review is drawn, the box keeps what was typed, and “Try again” is there if the rest doesn’t load | New |
 
 **Accepted:** a short quote that appears more than once can reopen with its old text, where today it would find its words again.
@@ -319,6 +319,8 @@ Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing any
 
 ## 9. Pages, and no caps
 
+Built, 17 December 2026: [`architecture/review-threads.md`](architecture/review-threads.md), “Pages”. Tests are named for their rows, in `tests/review-paged.test.mjs`, `tests/review-parts.test.mjs` and `tests/browser/review-pages.spec.mjs`. The owner ruled the same day that a send in parts wakes its agents once, at its last part, and that one that stops partway goes on when the review is opened again, or reaches its agents as it stands after 10 minutes. The draft comes 50 threads a page, not 20: a draft past 20 open threads drew in one more request rather than several, as one did when the review came whole.
+
 | # | When | Then | From |
 |---|---|---|---|
 | 9.1 | 20 open threads or fewer | the review draws with no extra request | Design |
@@ -326,8 +328,8 @@ Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing any
 | 9.3 | The link is slow, or fails | the button says it’s loading, then that it failed, with a retry; what’s drawn stays | New |
 | 9.4 | Threads finish, reopen or go while the person pages | each is drawn once, where it is now | Design |
 | 9.5 | The 51st comment in a thread, the 201st open thread, the 1,001st thread | taken | Ruling |
-| 9.6 | The person sends 1,000 comments | all are stored; the author’s one turn gets the first 50 and how to read on; the verdict counts once, with the last | New |
-| 9.7 | The tab closes during that send | each part arrived whole or not at all; what didn’t is still a draft, and sending again adds none twice | New |
+| 9.6 | The person sends 1,000 comments | all are stored; the author’s one turn gets up to 50 of them, within 16,000 characters, and how to read on, the same length however many parts; the verdict counts once, with the last | New |
+| 9.7 | The tab closes during that send, and the person writes or deletes comments before it goes on | each part arrived whole or not at all; what didn’t is still a draft, and goes on numbered from the parts that landed; none is lost, and sending again adds none twice | New |
 | 9.8 | A draft of 1,000 comments, and a reload | all are there | New |
 | 9.9 | An agent reads a long review | a page, and how to read the next | Design |
 | 9.10 | A cursor is nonsense, or from another review | refused, with nothing read | Design |
@@ -342,4 +344,4 @@ Each lands with the pull request named, and the owner sees the new words first.
 |---|---|---|
 | “The right pane holds the conversation’s side views” | its starting width | 1 |
 | “Postbox keeps its data in a log of events” | a review’s comments have a file of their own | 7 |
-| “When you act in a block, the agent gets one event” | a long review’s event carries 50 comments and how to read the rest | 9 |
+| “When you act in a block, the agent gets one event” | a long review’s event carries up to 50 comments and how to read the rest | 9 |

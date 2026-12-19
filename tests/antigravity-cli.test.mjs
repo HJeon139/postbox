@@ -16,8 +16,6 @@ import {
   allowPostbox,
   createAgyMapper,
   effortRun,
-  excludeFile,
-  excludePlugin,
   exitError,
   modelIds,
   PLUGIN_DIR,
@@ -365,29 +363,6 @@ test('one turn at a time per folder; different folders run together', async () =
   await Promise.all([a, b]);
   assert.deepEqual(log, ['a start', 'c', 'a end', 'b']);
   assert.equal(q.busy('/f'), false);
-});
-
-test('in a git repository, the plugin folder is excluded, once; elsewhere nothing is written', async () => {
-  const repo = tempDir('pb-agy-git-');
-  mkdirSync(join(repo, '.git', 'info'), { recursive: true });
-  writeFileSync(join(repo, '.git', 'info', 'exclude'), '# git ls-files --others --exclude-from=.git/info/exclude');
-  mkdirSync(join(repo, 'src', 'agent'), { recursive: true });
-  // From a folder inside the repository, twice.
-  assert.equal(await excludePlugin(join(repo, 'src', 'agent')), true);
-  assert.equal(await excludePlugin(repo), true);
-  const exclude = readFileSync(join(repo, '.git', 'info', 'exclude'), 'utf8');
-  assert.equal(exclude.split('\n').filter((l) => l === '.agents/plugins/postbox/').length, 1);
-  assert.ok(exclude.startsWith('# git ls-files'), 'what was there stays');
-  assert.equal(await excludeFile(tempDir('pb-agy-plain-')), null);
-});
-
-test('a worktree’s plugin is excluded in its main repository’s exclude file', async () => {
-  const root = tempDir('pb-agy-wt-');
-  mkdirSync(join(root, 'main', '.git', 'worktrees', 'wt'), { recursive: true });
-  writeFileSync(join(root, 'main', '.git', 'worktrees', 'wt', 'commondir'), '../..\n');
-  mkdirSync(join(root, 'wt'));
-  writeFileSync(join(root, 'wt', '.git'), `gitdir: ${join(root, 'main', '.git', 'worktrees', 'wt')}\n`);
-  assert.equal(await excludeFile(join(root, 'wt')), join(root, 'main', '.git', 'info', 'exclude'));
 });
 
 /** A fake agy: it records its arguments and the plugin it found, and plays a recorded stream, once per spawn. */

@@ -139,3 +139,60 @@ test('a refresh span joins up to a page of what arrived at its end, and answers 
   assert.deepEqual([held.start, held.rows.length], [70, 100], 'without tail, only the span');
   await assert.rejects(workDetail(store, 'room', span({ 'last.commands': 'gone' }), getGit), isConflict);
 });
+
+test('#718 the version-control list marks each branch’s newest recorded commit, and unpushed commits over a day old', async () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = 10 * DAY;
+  const turn = turnOf();
+  const commit = (id, at, branch, extra = {}) => ({
+    kind: 'commit',
+    id,
+    sha: id.repeat(7),
+    branch,
+    cwd: '/w/a',
+    handle: 'builder',
+    turnId: turn.id,
+    at,
+    files: [],
+    added: 0,
+    deleted: 0,
+    message: id,
+    ...extra,
+  });
+  const entries = [
+    turn,
+    commit('a', now - 3 * DAY, 'feat'), // old, not pushed: flagged
+    commit('b', now - 2 * DAY, 'feat'), // the head of feat; pushed
+    commit('c', now - 1000, 'other'), // recent, not pushed: not flagged
+    commit('d', now - 3 * DAY, 'feat', { cwd: '/w/b', handle: 'second' }), // another agent’s own head
+  ];
+  const git = { files: {}, repos: [], commits: { a: { pushed: false }, b: { pushed: true }, c: { pushed: false }, d: { pushed: null } } };
+  const answer = await workDetail(storeWith(entries), 'room', new URLSearchParams({ detail: '' }), async () => git, now);
+  const rows = Object.fromEntries(answer.pages.vcs.rows.map((r) => [r.id, r]));
+  const seen = (id) => [rows[id].head, rows[id].localOnly];
+  assert.deepEqual([seen('a'), seen('b'), seen('c'), seen('d')], [[false, true], [true, false], [true, false], [true, false]]); // biome-ignore format: one table
+});
+
+test('#718 a turn’s view still marks only the branch’s newest recorded commit', async () => {
+  const [one, two] = [turnOf('t1'), turnOf('t2')];
+  const commit = (id, turnId, at) => ({
+    kind: 'commit',
+    id,
+    sha: id.repeat(7),
+    branch: 'feat',
+    cwd: '/w/a',
+    handle: 'builder',
+    turnId,
+    at,
+    files: [],
+    added: 0,
+    deleted: 0,
+    message: id,
+  });
+  const entries = [one, two, commit('a', 't1', 1), commit('b', 't2', 2)];
+  const answer = await workDetail(storeWith(entries), 'room', new URLSearchParams({ detail: '', turn: 't1' }), async () => null);
+  assert.deepEqual(
+    answer.pages.vcs.rows.map((r) => [r.id, r.head]),
+    [['a', false]],
+  );
+});

@@ -2,6 +2,162 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.67.3 (2026-12-19)
+
+### Fixes
+
+- **agents:** say each agent's branch and how many wait in a batch's start answer
+- **agents:** end each sentence of a batch's start answer once
+
+## 5.67.2 (2026-12-19)
+
+### Fixes
+
+- **agents:** give a waiting child its task first when a mention wakes it
+
+## 5.67.1 (2026-12-19)
+
+### Fixes
+
+- **agy:** track what a command leaves running in Auto too
+- **agy:** in Auto agy decides every call; the hook keeps only Postbox's own files
+- **agy:** let agy's own auto mode decide in Auto, not a Postbox policy
+
+## 5.67.0 (2026-12-19)
+
+### Features
+
+- **agents:** cap temporary agents at work at once on one computer at 4
+
+### Fixes
+
+- **agents:** let Postbox's helper and a mentioned child start past the cap
+
+## 5.66.1 (2026-12-19)
+
+### Fixes
+
+- **agents:** keep the tools note until a turn reaches the agent, and word it per backend
+- **agents:** tell a resumed agent which of Postbox's tools changed
+
+## 5.66.0 (2026-12-19)
+
+### Features
+
+- **agents:** start a temporary copy of a room agent with its instructions
+- **agents:** start several temporary agents in one call, with one result
+- **review:** a send that stopped partway goes on by itself when the review is opened again
+- **review:** a send that stops partway reaches its agents as it stands after 10 minutes
+- **review:** a review holds any number of threads and comments
+- **review:** a long send goes in parts of 200 and wakes its agents once, at the last
+- **review:** an app review numbers a new region past every one it had, loaded or not
+- **review:** read a long review a page at a time, on the page and in read_message
+- **rooms:** wake the agent whose progress block a stalled room left open
+- **rooms:** show what a room's work waits on beside its title
+
+### Fixes
+
+- **review:** a stopped send's stall wake is keyed to its review's newest part, so it wakes once
+- **review:** a stall wake that comes early waits for the stall, not drops it
+- **rooms:** persist stallWakeStamp in store and ignore stopped turns in Stop hold
+- **quota:** drop a mark that doesn't hold after a move on the same account
+- **quota:** read no account without a salt, and test the salt per run
+- **quota:** a mark holds only for the place that made it, or every place from here
+- **agents:** narrow every grant of a copy, and keep it once its agent is gone
+- **agents:** say in start_agent's description that several parts go as tasks
+- **agents:** keep a batch's ended results through a stop, numbered by task
+- **quota:** let a host's refusal mark only that host's agents
+- **quota:** key account fingerprints by a salt made for each run
+- **rooms:** keep .title shrinkable at 375 px while .room-line shortens first
+- **agents:** tell a temporary agent its parent's later word needs no @ either
+- **guide:** wait for checks a minute first, and print only at the end
+- **quota:** share one quota bar between places on the same account
+- **rooms:** drop MAX_STALL_AGE limit and rely on watchStalls start time
+- **rooms:** cache child-thread lookup in roomLineOf
+- **rooms:** read open progress blocks from the mark index and group threads once
+- **rooms:** respect the person's Stop and skip old rooms on stall wakes
+- **rooms:** keep Manage room button and title steady beside the room line
+- **review:** a part refused as sent before with other comments sends what's left as a new send
+- **review:** comments written since a send stopped go in its parts left, so it wakes once
+- **review:** a turn gives review comments up to a budget of characters, later parts on one line
+- **review:** a part numbered as one the review has, with other comments, is refused
+- **review:** a send that goes on numbers its parts from those that landed, with its own comments
+- **uat:** count only a PNG under shots/ as a screenshot cite
+- **uat:** take no folder or bare punctuation as a cite, and read all of a line’s escapes
+- **gate:** one heavy suite and two browser workers on a person's computer
+- **agents:** tell a temporary agent its result reaches its parent unaddressed
+- **guide:** wait for a pull request's checks with one watched command, not wakes
+- **agy:** stop antigravity's AGENTS.md walk at a clone's data folder
+- **uat:** take a cite whatever the length of its quote
+- **uat:** record a verifier’s verdict only when it cites the run’s records
+- **uat:** judge a host turn’s output style, tools and /mcp posts from its stream
+- **review:** a send let go tells its agent the rest may still come on its own
+- **review:** the runtime arms a waiting part's 10-minute wake as it starts, and a test holds it
+- **review:** a part of a send the review already has is taken once and adds nothing
+- **review:** a send goes on only while the draft holds some of it, at the verdict chosen now
+- **review:** the item's first page is read from the draft's newest ends, not sorted from all of it
+- **review:** a thread leaving its list takes its place in the key order with it
+- **review:** a list's key order is made again as threads leave it, not only as they join
+- **review:** a page of a thread deleted since says it was deleted
+- **review:** a draft offers no empty page for a revision whose only finished threads are deleted
+- **review:** a button that shows the next 50 says so, and how many are left
+- **review:** a thread's place on the text now counts only when it's as new as the page
+- **review:** a thread that's needed again, as at a later revision, is asked for again
+- **review:** a draft page asked for before the page lost track never marks the draft whole
+- **review:** an app review's change reads the regions still marked, not every thread
+- **review:** a page looks at its own threads from the newest end, not at its whole list
+- **review:** a re-review gives its reviewer the newest 50 of its threads, and how to read the rest
+- **review:** a part of a send that isn't all in is never announced as a message that waits
+- **review:** the person's correction mid-send lets none of the send go early
+- **review:** an author's update, outcome or withdrawal gives no part of a send that isn't all in
+- **review:** an event of a long review stops carrying an id for every comment people started
+- **rooms:** count side and topic threads' progress in the room line and the stall wake
+- **rooms:** repaint the rail rows each minute, as a room turns stalled with time alone
+
+## 5.65.0 (2026-12-19)
+
+### Features
+
+- **review:** a picture that takes too long to draw holds the page once
+- **work:** flag commits only on this computer for over a day, and mark a branch's head
+
+### Fixes
+
+- **review:** keep a picture shown at its deadline out of a suspect's frame
+- **review:** draw a suspect in a frame of no other picture's
+- **review:** show any held picture 2 s after it was first in view
+- **review:** show a picture only once it really loaded, so a broken one is never noted
+- **review:** find the slow picture among those drawn in one slow frame
+- **review:** time a picture again once it's seen, when its page was hidden as it drew
+- **review:** show a held picture once it's loaded, whatever its natural size
+- **review:** guard an image block's SVG as Markdown's are
+- **review:** time a picture drawn again or drawn anyway from the frame that draws it
+- **review:** don't hold against a picture the time its page was hidden
+- **review:** time a picture from the frame that draws it, and note it once it's loaded
+- **work:** say "Push state unknown" for a commit git has not answered about
+- **codex:** stop remote turns during startup
+- **work:** say "Push state unknown" where git can't read a commit's folder
+- **work:** mark heads from the whole ledger, and treat an unreadable folder's push state as unknown
+- **work:** say what the ledger knows: newest recorded commit, unpushed and over a day old
+- **work:** keep a host commit's row as it was when marking branch heads
+
+## 5.64.2 (2026-12-18)
+
+### Fixes
+
+- **tools:** trim two tool descriptions to give the tool list room
+
+## 5.64.1 (2026-12-18)
+
+### Fixes
+
+- **review:** an app review's hint keeps its line, so the app's late answer moves nothing
+- **agents:** count a busy agent’s own helper started as it reads the note
+- **agents:** wake an agent that left work said to be under way with nothing on it
+- **agents:** tell an agent that started no helper after the note so
+- **agents:** a busy agent's helper says it can't act on a request for it
+- **agents:** show Postbox as the one answering for a busy agent
+
 ## 5.64.0 (2026-12-18)
 
 ### Features

@@ -4,7 +4,8 @@
 // agy allowing a call whose hook fails among it, so a hook that didn’t reach the person would show here as a command that ran.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { AntigravityCliAdapter } from '../../server/adapters/antigravity-cli.mjs';
@@ -30,11 +31,36 @@ async function gemini(m, postboxes, { store = new Store(null), mode = 'auto', to
   });
 }
 
-/** The folders agy started in on the host, one a conversation, and what’s left in each. */
-const startFolders = (m) =>
-  readdirSync(join(m.home, 'postbox-work'))
+/**
+ * The folders agy started in on the host, one a conversation, and what’s left in each. The host removes such a folder
+ * once it’s empty (cleanup-plugin.mjs), which can fall between the list and the read of it: one gone is empty. It did,
+ * once in a full check on main (ENOENT, scandir). @param {any} m @param {(dir: string) => string[]} [read]
+ */
+const startFolders = (m, read = readdirSync) =>
+  read(join(m.home, 'postbox-work'))
     .filter((f) => f.startsWith('agy.'))
-    .map((f) => readdirSync(join(m.home, 'postbox-work', f)));
+    .map((f) => {
+      try {
+        return read(join(m.home, 'postbox-work', f));
+      } catch (e) {
+        if (/** @type {any} */ (e).code === 'ENOENT') return [];
+        throw e;
+      }
+    });
+
+test('a start folder the host removes between the scan’s list and its read counts as empty', () => {
+  const home = mkdtempSync(join(tmpdir(), 'pb-agy-scan-'));
+  const work = join(home, 'postbox-work');
+  mkdirSync(join(work, 'agy.pe_1.se_1'), { recursive: true });
+  // The host’s sweep, at the worst moment: just after the list.
+  const read = (/** @type {string} */ dir) => {
+    const names = readdirSync(dir);
+    if (dir === work) rmSync(join(work, 'agy.pe_1.se_1'), { recursive: true });
+    return names;
+  };
+  assert.deepEqual(startFolders({ home }, read), [[]]);
+  rmSync(home, { recursive: true });
+});
 
 const run = async (m, p, text) => {
   const s = await started(m, p, text);
@@ -49,7 +75,9 @@ test('#2315 a Gemini agent on a host shows a block through the shim, and remembe
     const first = await run(m, p, 'Please remember:marigold and show a block');
     const { start } = first.run;
     assert.ok(!start.argv.some((a) => a.includes('marigold')), 'the message isn’t in the process’s arguments');
-    assert.ok(start.argv.includes('--dangerously-skip-permissions') && start.hooks, 'the hook decides');
+    // In Auto agy’s own auto mode decides, and the hook holds what Postbox owns (#2502).
+    assert.ok(!start.argv.includes('--dangerously-skip-permissions') && start.hooks, 'agy’s Auto, with the hook');
+    assert.deepEqual(start.argv.slice(start.argv.indexOf('--mode'), start.argv.indexOf('--mode') + 2), ['--mode', 'auto']);
     assert.match(start.rules, /You’re on a remote host/);
     // It starts in a folder of its conversation’s own, and works in the agent’s.
     assert.match(start.cwd, /\/postbox-work\/agy\.[\w.-]+$/);
@@ -65,27 +93,12 @@ test('#2315 a Gemini agent on a host shows a block through the shim, and remembe
   }),
 );
 
-test('#2315 with Shell off, a routine command runs, one that isn’t asks the person, and a refusal stops it', TEST, () =>
+test('#2502 in Auto on a host a command goes on to agy’s own Auto with no card, whatever the persona’s Tools', TEST, () =>
   onMachines({}, async (m, postboxes) => {
     const p = await gemini(m, postboxes);
-    const routine = await run(m, p, 'Please touch:routine.txt');
-    assert.ok(existsSync(join(routine.run.start.cwd, 'routine.txt')), 'a routine command in its own folder');
-    assert.equal(cards(p).length, 0, 'with no card');
-    const s = await started(m, p, 'Please run:made.txt');
-    const card = await until(() => cards(p).find((c) => c.status === 'open'), 'the card');
-    assert.equal(card.input.command, "sh -c 'touch made.txt'");
-    p.rt.resolvePermission(p.t.id, card.id, 'deny');
-    await heard(m, s.run.pid, 'end');
-    await settled(p);
-    assert.match(replyText(p), /It was refused\./);
-    assert.ok(!existsSync(join(s.run.start.cwd, 'made.txt')), 'the command didn’t run');
-
-    const again = await started(m, p, 'Please run:made.txt');
-    const second = await until(() => cards(p).find((c) => c.status === 'open'), 'the second card');
-    p.rt.resolvePermission(p.t.id, second.id, 'allow');
-    await heard(m, again.run.pid, 'end');
-    await settled(p);
-    assert.ok(existsSync(join(again.run.start.cwd, 'made.txt')), 'allowed, it runs');
+    const ran = await run(m, p, 'Please run:made.txt');
+    assert.equal(cards(p).length, 0, 'no card');
+    assert.ok(existsSync(join(ran.run.start.cwd, 'made.txt')), 'the stand-in, as agy’s Auto, runs it, with Shell off');
   }),
 );
 
@@ -193,7 +206,7 @@ test('#2315 an agent that moved to the host starts its conversation over there o
 
 test('#2315 a block’s answer starts a turn on the host, which does nothing the person asked for earlier', TEST, () =>
   onMachines({}, async (m, postboxes) => {
-    const p = await gemini(m, postboxes);
+    const p = await gemini(m, postboxes, { tools: ['shell'] });
     const first = await run(m, p, 'Please block touch:early.txt');
     await until(() => blocks(p).length === 1, 'the block');
     const early = join(first.run.start.cwd, 'early.txt');

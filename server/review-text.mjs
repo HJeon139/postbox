@@ -1,6 +1,6 @@
 // A review as an agent reads it, in its history, read_conversation and read_message (#153, #179): its revision and where it
-// stands, its draft, and its comments by thread. One whose comments are in its journal has here the first page of them, or
-// every one, for read_message (review-whole.mjs).
+// stands, its draft, and its comments by thread. One whose comments are in its journal has here the first page of them;
+// read_message reads it a page at a time (review-read.mjs).
 
 import { authorName, commentAt, PERSON, underLine } from '../shared/review-comments.mjs';
 import { cutText } from '../shared/text-parts.mjs';
@@ -25,11 +25,13 @@ export function reviewText(store, it, to) {
   // The files it couldn’t take (#2219), which its draft may still name.
   if (it.skipped?.length) out.push(`Files it was sent and shows without:\n${lines(it.skipped.map(skippedLine))}`);
   // With its id, so the block's agent can resolve a thread its revision fixed (update_block's threads, #791).
-  for (const th of b.threads ?? it.review?.first ?? [])
-    out.push(`Comments on ${commentAt(th)}${goneFrom(th)} (${th.status}, thread ${th.id}):${underLine(th)}\n${lines(saidIn(th))}`);
+  for (const th of b.threads ?? it.review?.first ?? []) out.push(threadText(th));
   out.push(restOfReview(it));
   return out;
 }
+
+/** A thread, as an agent reads it: where it is, its state and id, and who said what. @param {any} th */
+export const threadText = (th) => `Comments on ${commentAt(th)}${goneFrom(th)} (${th.status}, thread ${th.id}):${underLine(th)}\n${lines(saidIn(th))}`;
 
 /** Where an outdated thread’s place is (#2213): the revision its text went from. @param {any} th */
 const goneFrom = (th) => {
@@ -71,5 +73,5 @@ function restOfReview({ id, block, review }) {
   if (here === comments) return lost.trim();
   const threads = open + addressed + resolved + outdated;
   const all = `${count(comments)} ${comments === 1 ? 'comment' : 'comments'} in ${count(threads)} ${threads === 1 ? 'thread' : 'threads'}`;
-  return `It has ${all}; read_message { id: "${id}" } has ${comments === 1 ? 'it' : 'them all'} while Postbox is connected.${lost}`;
+  return `It has ${all}; read_message { id: "${id}" } reads ${comments === 1 ? 'it' : 'them'} a page at a time while Postbox is connected.${lost}`;
 }
