@@ -8,6 +8,9 @@
 // no more than the agent that started it, which is why it needs no card. It has none of that persona’s sessions or
 // memory: it starts from its task.
 
+/** Words an agent uses for itself in `agent`. */
+const SELF = new Set(['you', 'me', 'self', 'myself', 'yourself']);
+
 /**
  * The persona a child copies, by the name its parent gave: one in the room, or the parent itself. A string says why not.
  * @param {any} rt @param {any} se  its parent’s session @param {any} parent @param {unknown} agent @returns {any | string | null}
@@ -18,9 +21,13 @@ export function copyOf(rt, se, parent, agent) {
     .replace(/^@/, '')
     .toLowerCase();
   if (!handle) return null; // left out, as a blank `harness` or `model` is
-  if (handle === se.handle) return parent.child ? 'You’re a temporary agent, with no instructions to copy. Leave `agent` out.' : parent;
   const room = rt.sessions.pendingIn(rt.threads.conversationToWrite(se.threadId));
-  const found = room.find((/** @type {any} */ x) => x.handle === handle);
+  // Handles keep the case they were made with and are unique ignoring it, so each comparison ignores case too (#2516).
+  const named = (/** @type {any} */ x) => String(x.handle ?? '').toLowerCase() === handle;
+  // An agent that means itself says “you” (the tool’s own wording, #2516); a room agent with that handle still wins.
+  const itself = named(se) || (SELF.has(handle) && !room.some(named));
+  if (itself) return parent.child ? 'You’re a temporary agent, with no instructions to copy. Leave `agent` out.' : parent;
+  const found = room.find(named);
   const persona = found && rt.store.pending.persona(found.personaId);
   if (persona && !persona.child) return persona;
   const names = room.flatMap((/** @type {any} */ x) => (rt.store.pending.persona(x.personaId)?.child ? [] : [x.handle]));

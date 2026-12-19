@@ -258,7 +258,7 @@ On 17 December 2026 the owner chose four features of Claude Managed Agents’ mu
 - **Its tools are that persona’s, narrowed to its parent’s** (the owner, 17 December 2026), so a copy can do no more than the agent that started it, which is why it needs no card. Each grant is the narrower of the two: a tool only if both have it, bypass only if both bypass, publishing only if both may, and every MCP server or skill either turned off. A change to either one’s grants narrows the copy again, and if that persona is deleted, the copy keeps what it had.
 - **It is still a child:** a temporary name, its parent’s folder as a snapshot, one task, and its result goes to its parent. Its line says whose copy it is.
 - **It has none of that persona’s sessions or memory.** It starts from its task, as principle 7 says, and the persona itself isn’t woken.
-- **Naming itself** gives a child the agent’s own instructions, which a child otherwise doesn’t have.
+- **Naming itself** gives a child the agent’s own instructions, which a child otherwise doesn’t have. Its own handle does, and so do “you”, “me”, “self”, “myself” and “yourself” ([#2516](https://github.com/HJeon139/postbox/issues/2516)): the tool says “self”, and an agent told to start “a copy of you” passed “you” and was refused. A room agent with one of those handles still wins. Every handle is matched ignoring case, as handles are unique ignoring it (`server/child-copy.mjs`).
 
 ## What the person sees
 
