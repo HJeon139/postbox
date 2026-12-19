@@ -790,8 +790,8 @@ test('a message during the settle takes the lint’s problems with it, and no li
 test('#55: a numbered term the person introduced isn’t linted, and one the agent coined still is', async () => {
   const { rt, t, adapter } = setup();
   adapter.next.push(async (c) => {
-    c.tools.show_block({ block: { id: 'plan', type: 'card', version: 1, title: 'Phase 4 checklist', fallback: 'Plan' } });
-    c.text('Agreed: Rule 2 gets highlights, Phase 4 follows, and Rule 8 is new.');
+    c.tools.show_block({ block: { id: 'plan', type: 'card', version: 1, title: 'Milestone 4 checklist', fallback: 'Plan' } });
+    c.text('Agreed: Rule 2 gets highlights, Milestone 4 follows, and Rule 8 is new.');
   });
   rt.sendMessage(t.id, { text: 'I think rule 2 should show matched text as a highlight.' });
   await settle(rt);
