@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors } from './postbox.mjs';
 import { mediaRoom } from './review-media.mjs';
-import { drawn, keptFromScreen, NS, noNaturalSize, openHeld, room, said, slowPictures, VIEWBOX } from './review-svg-slow.mjs';
+import { drawn, FAR, inViewTogether, keptFromScreen, noNaturalSize, openHeld, room, SMALL, said, slowPictures, VIEWBOX } from './review-svg-slow.mjs';
 
 /** @type {Awaited<ReturnType<typeof mediaRoom>>} */
 let m;
@@ -18,8 +18,6 @@ test.afterAll(async () => {
 failOnPageErrors(test);
 test.use({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
 
-/** A picture small enough that several fit in view. */
-const SMALL = `<svg ${NS} width="200" height="150"><rect width="200" height="150" fill="rgb(0,0,255)"/></svg>`;
 /** Not held: shown, though perhaps never timed. @param {import('@playwright/test').Locator} img */
 const shownAgain = (img) => expect(img).not.toHaveAttribute('data-held', '', { timeout: 10_000 });
 
@@ -62,16 +60,19 @@ test('#2219 a suspect that never reaches the screen gives up its turn, and the n
   const r = m.room('Turns');
   await m.put('first.svg', SMALL);
   await m.put('slow-second.svg', SMALL);
-  await r.send('show_block', '![The first plan](first.svg) ![The second plan](slow-second.svg)\n\nAfter it.', ['first.svg', 'slow-second.svg']);
+  await r.send('show_block', `${FAR}![The first plan](first.svg) ![The second plan](slow-second.svg)\n\n${FAR}After it.`, ['first.svg', 'slow-second.svg']);
+  const both = ['The first plan', 'The second plan'];
   const block = await r.open(page);
-  for (const name of ['The first plan', 'The second plan'])
-    await expect(block.getByRole('img', { name })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
+  await inViewTogether(block, both);
+  for (const name of both) await expect(block.getByRole('img', { name })).toHaveAttribute('data-drawn', '', { timeout: 10_000 });
 
   // Both are suspects now. The one whose turn comes first is kept from the screen, so it’s never timed.
   const next = await page.context().newPage();
   await keptFromScreen(next);
   const again = await r.open(next);
-  for (const name of ['The first plan', 'The second plan']) await shownAgain(again.getByRole('img', { name, includeHidden: true }));
+  await expect(again.locator('.img-failed'), 'suspects, so neither is said').toHaveCount(0);
+  await inViewTogether(again, both);
+  for (const name of both) await shownAgain(again.getByRole('img', { name, includeHidden: true }));
 });
 
 test('#2219 a suspect is drawn in a frame of no other picture’s, so a slow new one beside it isn’t charged to it', async ({ context }) => {

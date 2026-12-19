@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test';
 import { failOnPageErrors } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
 import { mediaRoom } from './review-media.mjs';
-import { drawn, openHeld, PICTURE, room, SAID, said, slowPictures } from './review-svg-slow.mjs';
+import { drawn, framesDrawn, openHeld, PICTURE, room, SAID, said, slowPictures } from './review-svg-slow.mjs';
 
 /** @type {Awaited<ReturnType<typeof mediaRoom>>} */
 let m;
@@ -56,7 +56,7 @@ test('#2219 a picture that took too long to draw says so after a reload, and Dra
   r.comment(1);
   await expect(first.getByText('Is this the final run?')).toBeVisible();
   await expect(first.getByRole('img', { name: 'The plan' }), 'drawn again in the page that timed it, it stays a picture').toBeVisible();
-  await page.reload();
+  await framesDrawn(page);
   const block = await r.open(page);
   const words = said(block);
   await expect(words).toBeVisible();
@@ -71,8 +71,8 @@ test('#2219 a picture that took too long to draw says so after a reload, and Dra
   await expect(block.getByText('Is this the final run?')).toHaveCount(2);
   await expect(block.getByRole('img', { name: 'The plan' }), 'drawn again with the block, it stays a picture').toBeVisible();
   await expect(said(block)).toHaveCount(0);
+  await framesDrawn(page);
 
-  await page.reload();
   await expect(said(await r.open(page)), 'slow again, so the next page says so again').toBeVisible();
 });
 
@@ -94,7 +94,6 @@ test('#2219 a picture that draws in time is drawn at the next opening, and holdi
   const after = await page.evaluate(() => /** @type {any} */ (window).after);
   expect(after.length, 'seen held, shown and drawn').toBeGreaterThanOrEqual(3);
   expect(new Set(after).size, 'the words after it didn’t move').toBe(1);
-  await page.reload();
   const again = await r.open(page);
   await drawn(again);
   await expect(said(again)).toHaveCount(0);
@@ -131,7 +130,6 @@ test('#2219 a picture from Postbox’s media that took too long, then draws in t
   await expect(said(block)).toHaveText(`${SAID} Download slow-plan.svg Draw it anyway`);
   await said(block).getByRole('button', { name: 'Draw it anyway The plan' }).click();
   await drawn(block);
-  await page.reload();
   const again = await r.open(page);
   await drawn(again);
   await expect(said(again)).toHaveCount(0);
