@@ -1,14 +1,17 @@
 // An agent whose session resumes after Postbox’s tools changed is told so, once, in its backend’s words
 // (server/tools-changed.mjs). A resumed Claude Code agent kept start_agent’s schema from before an upgrade, with no
 // `tasks`, said the tool “takes one task per call”, and made three calls (the long room, 18 December 2026); a new agent
-// on the same build saw the new schema. The session keeps one short hash, since every session reaches the page.
+// on the same build saw the new schema. Told only that its tools changed, a resumed agent still used the old one (0 of 3,
+// against 3 of 3 fresh; #2533), so the note names the tools that changed and what each takes now. The session keeps one
+// short hash and a fixed-size fingerprint of each tool, with no names, since every session reaches the page.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
-import { TOOLS_HASH, toolsChangedNote, withToolsChanged } from '../server/tools-changed.mjs';
+import { fingerprints, TOOLS_EACH, TOOLS_HASH, toolsChangedNote, withToolsChanged } from '../server/tools-changed.mjs';
+import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import * as arrange from './arrange.mjs';
 
 const message = { kind: 'user', text: 'Go' };
@@ -18,6 +21,28 @@ test('a session on this build’s tools hears nothing; one on an older build hea
   assert.equal(toolsChangedNote({ backendState: { sessionId: 's1', toolsHash: TOOLS_HASH } }, message, reload), '');
   const note = toolsChangedNote({ backendState: { sessionId: 's1', toolsHash: 'older' } }, message, reload);
   assert.equal(note, '[Postbox] Postbox’s tools changed since your last turn, so what you have of them is out of date. Load them again before you use them.');
+});
+
+/** What a build with start_agent from before `tasks` would have kept. */
+const beforeTasks = fingerprints(
+  TOOL_DEFS.filter((d) => d.name !== 'permission_prompt').map((d) => {
+    if (d.name !== 'start_agent') return d;
+    const { tasks: _, ...properties } = /** @type {any} */ (d.inputSchema).properties;
+    return { ...d, inputSchema: { ...d.inputSchema, properties } };
+  }),
+);
+
+test('a session that kept each tool’s fingerprint hears which tools changed and what each takes now', () => {
+  const se = { backendState: { sessionId: 's1', toolsHash: 'older', toolsEach: beforeTasks } };
+  assert.equal(
+    toolsChangedNote(se, message, reload),
+    '[Postbox] These of Postbox’s tools changed since your last turn, so what you have of them is out of date: start_agent, which now takes task, tasks, message, agent, here, harness and model. Load them again before you use them.',
+  );
+});
+
+test('a fingerprint that names no changed tool, as when one was only removed, gives the general note', () => {
+  const se = { backendState: { sessionId: 's1', toolsHash: 'older', toolsEach: `${TOOLS_EACH}fffff` } };
+  assert.match(toolsChangedNote(se, message, reload), /^\[Postbox\] Postbox’s tools changed since your last turn/);
 });
 
 test('a session that ran before Postbox kept a hash hears that its tools may have changed; a new one hears nothing', () => {
@@ -43,8 +68,10 @@ test('a turn on this build’s tools writes nothing, and a command neither', () 
   assert.deepEqual(saved, []);
 });
 
-test('the hash is a short string, so a session carries no list of tools', () => {
+test('the session carries a short hash and five hex digits a tool, with no names', () => {
   assert.match(TOOLS_HASH, /^[0-9a-f]{12}$/);
+  assert.match(TOOLS_EACH, /^(?:[0-9a-f]{5})+$/);
+  assert.equal(TOOLS_EACH.length, 5 * (TOOL_DEFS.length - 1));
 });
 
 /** A runtime with one agent whose session ran on an older Postbox; its turns record what they were sent. */
@@ -84,12 +111,12 @@ function room({ toolsReload = /** @type {string | null} */ (reload) } = {}) {
   return { rt, store, se, sent, fail, turn, noted, backendState };
 }
 
-test('in a turn: told once, and the session keeps only the hash', async () => {
+test('in a turn: told once, and the session keeps the hash and the fingerprints', async () => {
   const r = room();
   await r.turn('Go.');
   assert.equal(r.noted(0), true);
   assert.equal(r.backendState().toolsHash, TOOLS_HASH);
-  assert.equal(Object.hasOwn(r.backendState(), 'toolsSeen'), false, 'no list of tools on the session');
+  assert.equal(r.backendState().toolsEach, TOOLS_EACH);
   await r.turn('Again.');
   assert.equal(r.noted(1), false);
 });
@@ -100,6 +127,7 @@ test('a turn that never reached its agent gives the note back, so the next turn 
   await r.turn('Go.');
   assert.equal(r.noted(0), true, 'sent, but the agent never got it');
   assert.equal(r.backendState().toolsHash, null, 'given back');
+  assert.equal(r.backendState().toolsEach, null, 'given back');
   await r.turn('Again.');
   assert.equal(r.noted(1), true, 'told in the turn that ran');
   assert.equal(r.backendState().toolsHash, TOOLS_HASH);
