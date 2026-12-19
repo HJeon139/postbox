@@ -90,6 +90,13 @@ export async function busyPage(page, ms) {
 }
 
 /**
+ * Waits until the page has drawn two frames: a slow picture drawn again with its block holds the frame that shows it,
+ * and asks for /holding as it does. A navigation started during that request waits on it, and it on the navigation
+ * (#2509). @param {import('@playwright/test').Page} page
+ */
+export const framesDrawn = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+/**
  * Opens a conversation whose slow picture will hold the page, and waits until it does. It doesn’t wait for the page to
  * hear the server, as a room’s open() does: a page whose frame is held can’t answer, and in the plain pass its picture
  * can be shown before it’s asked (#2503). @param {import('@playwright/test').Page} page @param {string} origin @param {string} threadId

@@ -53,7 +53,6 @@ test('#2219 a picture shown while the page is busy with other work is drawn at t
   await drawn(block);
   await into('The slow plan');
   await expect(block.getByRole('img', { name: 'The slow plan' })).toHaveAttribute('data-drawn', '', { timeout: 15_000 });
-  await page.reload();
   const again = await r.open(page);
   await expect(again.locator('.img-failed', { hasText: '“The slow plan” takes too long to draw.' })).toBeAttached();
   await again.getByRole('img', { name: 'The plan', includeHidden: true }).evaluate((img) => img.scrollIntoView({ block: 'center' }));
@@ -65,7 +64,6 @@ test('#2219 a picture whose page was hidden while it drew is timed again once it
   await slowPictures(page, 2500);
   const r = await room(m, 'Away', 'away-plan.svg');
   await drawn(await r.open(page));
-  await page.reload();
   const again = await r.open(page);
   await drawn(again);
   await expect(said(again)).toHaveCount(0);
@@ -75,7 +73,6 @@ test('#2219 a slow picture whose page was hidden while it drew is timed again on
   await slowPictures(page, 2500, true);
   const r = await room(m, 'Away and slow', 'slow-plan.svg');
   await drawn(await r.open(page));
-  await page.reload();
   await expect(said(await r.open(page))).toBeVisible();
 });
 
@@ -110,7 +107,6 @@ test('#2219 a picture that isn’t an SVG is drawn as before, however long it ta
   const holding = page.waitForRequest('**/holding');
   await r.open(page);
   await holding;
-  await page.reload();
   const block = await r.open(page);
   await expect(block.getByRole('img', { name: 'The plan' })).toBeVisible();
   await expect(said(block)).toHaveCount(0);
@@ -186,7 +182,6 @@ test('#2219 with reduced motion, a moving picture whose first frame took too lon
   await expect(block.getByRole('button', { name: 'Play The plan' })).toBeVisible();
   await expect(block.locator('.md-still canvas')).toBeVisible();
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('pb-drawing:')))).toBe(true);
-  await page.reload();
   const again = await r.open(page);
   await again.getByRole('button', { name: 'Draw it anyway The plan' }).click();
   await expect(again.getByRole('button', { name: 'Play The plan' }), 'held still, with focus on Play').toBeFocused();
