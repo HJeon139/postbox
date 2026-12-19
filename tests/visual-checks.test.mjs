@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatLint, lintMessage } from '../server/checks.mjs';
+import { formatLint, lintMessage, lintWantsReply } from '../server/checks.mjs';
 import { drawnInText, textDiagramRefusal, visualProblems } from '../server/visual-checks.mjs';
 import { settle, setup, turn } from './blocks-fixture.mjs';
 
@@ -161,4 +161,14 @@ test('a description written with “is” is flagged; technical prose about corr
     'The card waits on the person, and the box is the sandbox’s.',
   ].join(' ');
   assert.deepEqual(codes(technical), []);
+});
+
+// #2519 lets a lint turn that asks for no reply end after any Postbox tool on Claude Code. These problems are fixed with
+// tools (a picture, amend_message), so their lint turn asks for no reply, alone or beside a block-form one.
+test('a lint turn for a picture asks for no reply, so Claude Code may end it after the tools', () => {
+  assert.equal(lintWantsReply(lintMessage(visualProblems(`${BOXES}\n\n${LOOKS}`))), false);
+  assert.equal(lintWantsReply(lintMessage(visualProblems('It goes request -> queue -> worker -> store.'))), false);
+  // A problem that does want a corrected reply still asks for one beside them.
+  const raw = { code: 'raw-html', message: 'Raw HTML shows as text.', scope: { kind: 'reply' } };
+  assert.equal(lintWantsReply(lintMessage([...visualProblems(BOXES), raw])), true);
 });

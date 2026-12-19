@@ -115,11 +115,12 @@ export function formatLint(message, { folded = false } = {}) {
 
 /**
  * Whether a lint turn asks for a reply: a corrected diagram, or a corrected part of the reply. Otherwise it asks the
- * agent to end without writing, and Claude Code lets it (claude-code-args.mjs, quietTools; #2519).
+ * agent to end without writing, and Claude Code lets it (claude-code-args.mjs, quietTools; #2519). A reply that told in
+ * words what a picture should show is fixed with tools, a picture and amend_message (visual-checks.mjs), so it asks none.
  * @param {{ problems?: Problem[] }} message
  */
 export const lintWantsReply = (message) =>
-  (message.problems ?? []).some((p) => p.scope.kind === 'diagram' || (p.scope.kind === 'reply' && !SHOULD_BE_BLOCK.has(p.code)));
+  (message.problems ?? []).some((p) => p.scope.kind === 'diagram' || (p.scope.kind === 'reply' && !SHOULD_BE_BLOCK.has(p.code) && !PICTURE_CODES.has(p.code)));
 
 // What a reply that should have been a block holds (#63). Each costs a lint turn, so they’re conservative: they look
 // at how the reply ends, where options and questions are left for the person, and skip a turn that showed the block.
