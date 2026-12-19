@@ -85,11 +85,15 @@ test('#360: at the end, sending a six-line draft shrinks the composer, and the r
     async deliver(_session, _message, ctx) {
       // This turn is the only reply. Start its stream after the real send has shrunk the composer.
       await release.promise;
-      for (const chunk of text.match(/\S+\s*/g) ?? []) {
-        ctx.text(chunk);
-        await frames(page);
+      // Resolved however the stream ends, so a broken one fails on the checks below, not on the test's timeout.
+      try {
+        for (const chunk of text.match(/\S+\s*/g) ?? []) {
+          ctx.text(chunk);
+          await frames(page);
+        }
+      } finally {
+        streamed.resolve();
       }
-      streamed.resolve();
     },
   });
   const persona = rt.createPersona({ handle: 'draft-reviewer', backend: 'claude-code' });

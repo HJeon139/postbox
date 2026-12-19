@@ -29,11 +29,15 @@ test('#2145: sending a six-line draft follows the newest of two overlapping repl
     async deliver(_session, _message, ctx) {
       ctx.text('First reply is streaming. ');
       await release.promise;
-      for (const chunk of LONG(97).match(/\S+\s*/g) ?? []) {
-        ctx.text(chunk);
-        await frames(page);
+      // Resolved however the stream ends, so a broken one fails on the checks below, not on the test's timeout.
+      try {
+        for (const chunk of LONG(97).match(/\S+\s*/g) ?? []) {
+          ctx.text(chunk);
+          await frames(page);
+        }
+      } finally {
+        streamed.resolve();
       }
-      streamed.resolve();
     },
   });
   const persona = rt.createPersona({ handle: 'draft-reviewer', backend: 'claude-code' });
