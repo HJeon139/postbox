@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.68.1 (2026-12-19)
+
+### Fixes
+
+- **claude-code:** keep a user turn out of a live process a no-reply lint turn started
+- **guide:** ask agents to define a label like “Step 2” in the turn that coins it
+- **claude-code:** let a lint turn that asks for no reply end after any postbox tool
+- **lint:** stop flagging “Step 2”, “Phase 3” and “Stage 4” as undefined terms
+
 ## 5.68.0 (2026-12-19)
 
 ### Features
