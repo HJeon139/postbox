@@ -54,7 +54,7 @@ export function startFromEntries(rt, sessionId) {
         fromEntries: true,
         ...retried,
       }
-    : { ...batch, turnId, fromEntries: true, ...retried };
+    : { ...batch, turnId, fromEntries: true, ...retried, ...(entries.some((e) => e.source === 'result') ? { ofResult: true } : {}) };
   const lead = leadOf(entries);
   const summarizeTo = summaryOf(rt, lead);
   rt.turnService.run(sessionId, message, { threadId: lead.threadId, ...(summarizeTo ? { summarizeTo } : {}) });
