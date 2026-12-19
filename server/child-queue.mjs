@@ -83,20 +83,35 @@ export function startWaiting(rt) {
 }
 
 /**
- * A waiting child starts: its task is sent as of when it began to wait, so it leads the turn that takes it.
- * @param {any} rt @param {any} se @param {any} persona
+ * A waiting child starts: its task is sent as of when it began to wait. `wake: false` when what woke it is sent again
+ * after it, so the task leads the turn that takes them. @param {any} rt @param {any} se @param {any} persona
+ * @param {{ wake?: boolean }} [o]
  */
-function startOne(rt, se, persona) {
+function startOne(rt, se, persona, { wake = true } = {}) {
   const { at, ...task } = persona.child.queued;
   rt.personas.markChild(persona.id, { queued: null });
   const { topicId, lineId } = persona.child;
   if (lineId && rt.store.pending.item(topicId, lineId)) rt.threads.patchItem(topicId, lineId, { state: 'working', ahead: null });
-  rt.delivery.send({ sessionId: se.id, source: 'task', ...task, at });
+  rt.delivery.send({ sessionId: se.id, source: 'task', ...task, at }, { wake });
 }
 
+/** An entry as it was sent, to send again behind another. @param {any} e */
+const again = (e) => ({
+  sessionId: e.sessionId,
+  threadId: e.threadId,
+  source: e.source,
+  ...(e.itemId === undefined ? { text: e.text } : { itemId: e.itemId }),
+  ...(e.message === undefined ? {} : { message: e.message }),
+  ...(e.from === undefined ? {} : { from: e.from }),
+  ...(e.about === undefined ? {} : { about: e.about }),
+  at: e.at,
+});
+
 /**
- * An @-mention wakes a waiting child, as it wakes any agent: it starts now, past the cap, with its task first in that
- * turn. Added before the inbox’s listeners (turn-end-listeners.mjs), so the task is there when the turn takes entries.
+ * An @-mention wakes a waiting child, as it wakes any agent: it starts now, past the cap. A turn takes the oldest entry
+ * first, so what woke it is taken back and sent again behind its task, which then leads that turn, with a mention from the
+ * same thread beside it. One with a retry id stays, since sending it again would find the one taken back. Added before
+ * the inbox’s listeners (turn-end-listeners.mjs), so this is done before a turn takes entries.
  * @param {any} rt
  */
 export const listenWokenWaiting = (rt) =>
@@ -104,8 +119,12 @@ export const listenWokenWaiting = (rt) =>
     const se = rt.store.pending.session(sessionId);
     const persona = se && rt.store.pending.persona(se.personaId);
     if (!persona?.child?.queued || rt.delivery.leaving.has(sessionId)) return;
-    startOne(rt, se, persona);
+    const behind = rt.delivery.waiting(sessionId).filter((/** @type {any} */ e) => e.source !== 'task' && !e.retryId);
+    for (const e of behind) rt.delivery.cancel(sessionId, e.id);
+    startOne(rt, se, persona, { wake: false });
     showWaiting(rt);
+    for (const e of behind) rt.delivery.send(again(e));
+    rt.delivery.wake(sessionId);
   });
 
 /** Its first turn has ended: it no longer holds a place (child-close.mjs, as a turn ends). @param {any} rt @param {any} persona */

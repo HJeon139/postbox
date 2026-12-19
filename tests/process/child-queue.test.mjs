@@ -91,7 +91,7 @@ test('a waiting child that is ended never starts, and its parent hears so', asyn
   assert.equal(release.length, 4, 'it never had a turn');
 });
 
-test('an @-mention wakes a waiting child at once, with its task first in that turn', async () => {
+test('an @-mention wakes a waiting child at once, and its first turn is its task', async () => {
   const r = setup();
   /** @type {(() => void)[]} */
   const release = [];
@@ -106,7 +106,9 @@ test('an @-mention wakes a waiting child at once, with its task first in that tu
   r.rt.sendMessage(r.t.id, { text: `@${fifth.handle} how is it going?` });
   await until(() => release.length === 5, 'the fifth to start');
   const turn = r.turns.filter((/** @type {any} */ x) => x.who === 'child').at(-1);
-  assert.match(JSON.stringify(turn.m), /Task 5/, 'its task came with the mention');
+  // The message the turn answers, not a line about what else waits: the task came first, from its parent.
+  const lead = turn.m.messages?.[0] ?? turn.m;
+  assert.deepEqual([lead.from, lead.text], ['@planner', 'Task 5'], 'its task leads the turn the mention woke');
   assert.equal(lines(r)[4].state, 'working');
   for (const go of release) go();
   await until(() => !Object.values(r.store.state.personas).some((/** @type {any} */ p) => p.child), 'all to leave');
