@@ -324,6 +324,7 @@ function commandEnd(i) {
 
 /** What became of a child agent, by its line’s state (child-close.mjs). */
 const CHILD_STATE = /** @type {Record<string, string>} */ ({
+  waiting: 'waits for a place on its computer to start',
   working: 'is at work on it',
   done: 'finished it and left',
   failed: 'failed and left',

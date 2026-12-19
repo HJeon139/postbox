@@ -6,7 +6,13 @@ import { hrefOf } from './client.mjs';
 import { h, icon } from './dom.mjs';
 
 /** How a child agent stands, after its name. */
-const STATE = /** @type {Record<string, string>} */ ({ working: 'at work', done: 'finished', failed: 'failed', stopped: 'stopped' });
+const STATE = /** @type {Record<string, string>} */ ({
+  waiting: 'waits for a place',
+  working: 'at work',
+  done: 'finished',
+  failed: 'failed',
+  stopped: 'stopped',
+});
 
 /** @type {Record<string, (it: any) => HTMLElement>} */
 export const CHILD_LINES = Object.freeze({
@@ -15,7 +21,9 @@ export const CHILD_LINES = Object.freeze({
     // In its own thread the task is the message below. A line v5.48.0 left in a conversation has nothing that repeats it.
     // One of several started together, whose parent hears once all have ended (server/child-batch.mjs).
     const together = it.batch?.of > 1 ? `${it.batch.ended ?? 0} of ${it.batch.of} ended` : '';
-    const how = [STATE[it.state] ?? it.state, together, it.topicId ? clip(it.text, 120) : it.branch].filter(Boolean).join(' · ');
+    // One past the cap on its computer says how many wait before it (server/child-queue.mjs).
+    const ahead = it.state === 'waiting' && it.ahead ? `${it.ahead} ahead` : '';
+    const how = [STATE[it.state] ?? it.state, ahead, together, it.topicId ? clip(it.text, 120) : it.branch].filter(Boolean).join(' · ');
     // One sentence, so it wraps as words do, and not in a column beside the names.
     // A copy of a room agent says whose (server/child-copy.mjs).
     const copy = it.copyOf ? `, a copy of ${it.copyOf}` : '';
