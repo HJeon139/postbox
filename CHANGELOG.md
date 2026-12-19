@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.66.1 (2026-12-19)
+
+### Fixes
+
+- **agents:** keep the tools note until a turn reaches the agent, and word it per backend
+- **agents:** tell a resumed agent which of Postbox's tools changed
+
 ## 5.66.0 (2026-12-19)
 
 ### Features

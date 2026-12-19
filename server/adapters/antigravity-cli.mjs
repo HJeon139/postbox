@@ -441,6 +441,8 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
 
 export class AntigravityCliAdapter {
   name = 'antigravity-cli';
+  /** agy reads each tool’s schema from its own file, and a resumed conversation keeps what it read (tools-changed.mjs). */
+  toolsReload = `Read each one’s schema again, from its .json file in your mcp/${AGY_SERVER} folder, before you call it.`;
   /** /compact has nothing to run here, so it’s refused before it’s posted (#1812). */
   refuses = noCompaction('Antigravity');
 
