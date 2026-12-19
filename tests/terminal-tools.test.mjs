@@ -21,10 +21,13 @@ import { createFakeDaemon, fixtureLines } from './fake-daemon.mjs';
 import { hello, setup, startMsg } from './remote-daemon-setup.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
-const RECORDED = readFileSync(new URL('fixtures/claude-code/model-effort.jsonl', import.meta.url), 'utf8')
-  .trim()
-  .split('\n')
-  .map((l) => JSON.parse(l));
+/** A recorded claude stream from tests/fixtures/claude-code/, by name. @param {string} name */
+const recorded = (name) =>
+  readFileSync(new URL(`fixtures/claude-code/${name}.jsonl`, import.meta.url), 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
+const RECORDED = recorded('model-effort');
 
 /** A turn context whose callbacks do nothing, as tests/claude-code.test.mjs’s fakeCtx. */
 const quietCtx = () => ({
@@ -43,16 +46,24 @@ const quietCtx = () => ({
   denied: () => {},
 });
 
-/** A claude that records the options it was started with, plays the recorded turn, and exits 0. */
-function recordingSpawn() {
+/**
+ * A claude that records the options it was started with, plays the recorded turn, and exits 0. Given `failed`, its first
+ * run plays that failed run instead, says its result’s errors on stderr as the CLI does, and exits 1.
+ * @param {any[] | null} [failed]
+ */
+function recordingSpawn(failed = null) {
   const seen = [];
   const spawnImpl = (_bin, _args, opts) => {
     seen.push(opts);
+    const fails = failed && seen.length === 1;
+    const lines = fails ? failed : RECORDED;
     const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), pid: 1 });
     setImmediate(() => {
-      for (const l of RECORDED) child.stdout.write(`${JSON.stringify(l)}\n`);
+      for (const l of lines) child.stdout.write(`${JSON.stringify(l)}\n`);
+      if (fails) child.stderr.write(`${(lines.at(-1)?.errors ?? []).join('\n')}\n`);
       child.stdout.end();
-      setTimeout(() => child.emit('close', 0), 5);
+      child.stderr.end();
+      setTimeout(() => child.emit('close', fails ? 1 : 0), 5);
     });
     return child;
   };
@@ -156,6 +167,21 @@ test('#2519: a lint turn that asks for a reply, and every other turn, names only
   assert.doesNotMatch(formatLint(htmlLint), /without writing anything/, 'raw HTML’s lint turn asks for a corrected part');
   assert.equal((await localTurnEnv(htmlLint))[TERMINAL_TOOLS_VAR], POSTBOX_REACT_TOOL);
   assert.equal((await localTurnEnv({ kind: 'agent', from: '@lead', text: 'Step 2?' }))[TERMINAL_TOOLS_VAR], POSTBOX_REACT_TOOL);
+});
+
+test('#2519: a no-reply lint turn that starts over, its session gone or its fork point missing, keeps every Postbox tool', async (t) => {
+  inherit(t);
+  const restarts = [
+    ['resume-missing', { claudeSessionId: '00000000-0000-4000-8000-0000000000aa' }],
+    ['fork-point-missing', { fork: { claudeSessionId: '00000000-0000-4000-8000-0000000000bb', uuid: 'u1' } }],
+  ];
+  for (const [name, state] of restarts) {
+    const { seen, spawnImpl } = recordingSpawn(recorded(name));
+    const adapter = new ClaudeCodeAdapter({ bin: 'claude', workRoot: tempDir('pb-test-terminal-work-'), spawnImpl });
+    await adapter.deliver({}, termsLint, { ...quietCtx(), state, saveState: (/** @type {any} */ p) => Object.assign(state, p) });
+    assert.equal(seen.length, 2, `${name}: the turn ran again`);
+    assert.deepEqual(seen[1].env[TERMINAL_TOOLS_VAR].split(','), postboxTools, name);
+  }
 });
 
 test('#2519: a lint turn on a host that asks for no reply sends every Postbox tool as terminal', async () => {
