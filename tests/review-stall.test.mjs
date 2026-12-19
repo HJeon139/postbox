@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
-import { armStall } from '../server/review-stall.mjs';
+import { armStall, rearmStalls } from '../server/review-stall.mjs';
 import { Store } from '../server/store.mjs';
 import { STALL_MS } from '../shared/review-parts.mjs';
 import { heldTurns, room } from './review-required-fixture.mjs';
@@ -61,7 +61,7 @@ test('9.7 a stall wake that fires before the send has stalled waits for the stal
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now: part.at });
   const now = Date.now;
   try {
-    armStall(s.rt, s.author.id, part.at);
+    armStall(s.rt, s.author.id, part.itemId, part.at);
     Date.now = () => now() - 1;
     mock.timers.tick(STALL_MS);
     Date.now = now;
@@ -72,4 +72,49 @@ test('9.7 a stall wake that fires before the send has stalled waits for the stal
   }
   await s.settle();
   assert.equal(sends(s).length, 1, 'let go once it stalled');
+});
+
+/** Counts the stall timer’s wakes of three parts of a send of four, on a mock clock until the send stalls, then lets the turn run. */
+async function wakesOfThreeParts(/** @type {(s: any) => Promise<void>} */ arm) {
+  const s = setup();
+  let wakes = 0;
+  const wake = s.rt.delivery.wake.bind(s.rt.delivery);
+  // Only the stall timer’s wakes: the turn it starts wakes its agent again as it ends.
+  s.rt.delivery.wake = (/** @type {string} */ id) => {
+    if (new Error().stack?.includes('review-stall.mjs')) wakes++;
+    wake(id);
+  };
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  try {
+    await arm(s);
+    wakes = 0;
+    for (let ms = 0; ms <= STALL_MS + 5_000; ms += 1_000) mock.timers.tick(1_000);
+  } finally {
+    mock.timers.reset();
+  }
+  await s.settle();
+  return { wakes, sends: sends(s).length };
+}
+
+/** Three parts of a send of four, a second apart, each arming its wake as it waits. @param {any} s */
+async function threeParts(s) {
+  for (let n = 1; n <= 3; n++) {
+    await s.rt.act(s.t.id, s.item().id, 'submit', partOf(n, 4));
+    mock.timers.tick(1_000);
+  }
+}
+
+test('9.7 a send that stops after three parts wakes its agent once, as it stalls, not once a part', async () => {
+  assert.deepEqual(await wakesOfThreeParts(threeParts), { wakes: 1, sends: 1 });
+});
+
+test('9.7 as Postbox starts, a send’s waiting parts arm one wake between them, for when its newest stalls', async () => {
+  const started = async (/** @type {any} */ s) => {
+    await threeParts(s);
+    // A restart loses every timer: what’s left is the parts in the inbox, armed again as Postbox starts.
+    for (const timer of s.rt.watchdogs) clearTimeout(timer);
+    s.rt.watchdogs.clear();
+    rearmStalls(s.rt);
+  };
+  assert.deepEqual(await wakesOfThreeParts(started), { wakes: 1, sends: 1 });
 });
