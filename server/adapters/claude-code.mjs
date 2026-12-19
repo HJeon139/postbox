@@ -166,7 +166,8 @@ export class ClaudeCodeAdapter {
     // The project’s folder, and the folders the person added for this conversation (#66). On a host, none: they’re
     // paths on this computer, and the project’s folder there is cwd.
     const addDirs = remote ? [] : addDirsFor(ctx, cwd);
-    // A turn already on the host, after a restart: replayed, never started again.
+    // A turn already on the host, after a restart: replayed, never started again, so it keeps the environment and the
+    // quiet tools it started with (quietTools), and needs no message for them.
     if (attach) {
       await this.run({ ctx, cwd, prompt: promptOn(attach), guide, resume: true, sessionId: ctx.state.claudeSessionId ?? null, turn: attach, attach: true });
       return;
