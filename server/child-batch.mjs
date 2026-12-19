@@ -31,7 +31,7 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
   const names = [];
   /** @type {string[]} */
   const no = [];
-  let on = '';
+  let on = ''; // ends with its own period: where they work, as a sentence
   let topicId = '';
   try {
     for (const [index, task] of list.entries()) {
@@ -51,7 +51,7 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
   if (!names.length) return refused(no.join(' '));
   return {
     ok: true,
-    message: `Started ${names.join(', ')}, one for each task in order${on}. ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
+    message: `Started ${names.join(', ')}, one for each task in order${on} ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
   };
 }
 

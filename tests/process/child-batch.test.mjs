@@ -32,6 +32,7 @@ test('several tasks start one agent each, and their parent is woken once, when t
     names.every((/** @type {string} */ n) => said.message.includes(n)),
     'the answer names each',
   );
+  assert.doesNotMatch(said.message, /\.\./, 'each sentence ends once');
   const planner = () => r.turns.filter((/** @type {any} */ x) => x.who === 'planner').length;
   const before = planner();
   release[0]();
