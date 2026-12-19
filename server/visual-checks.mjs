@@ -10,6 +10,7 @@
 // none of these flags plain steps, a lone arrow or two sentences about a look.
 
 import { mapCodeSpans } from '../shared/code-spans.mjs';
+import { isSafeUrl, LOCAL_HTTP } from '../shared/urls.mjs';
 
 /** A fence’s info string that holds no code: a drawing may be in it. Anything else, such as js or mermaid, is code. */
 const PLAIN = new Set(['', 'text', 'txt', 'plain', 'plaintext', 'ascii', 'diagram', 'none']);
@@ -25,7 +26,14 @@ const drawnArrow = (/** @type {string} */ l) => ARROW_SYMBOL.test(l) || ['->', '
 const DOWN = /^\s*[vV▼↓]\s*$/;
 /** An arrow between words in a sentence, as its own word. */
 const INLINE_ARROWS = new Set(['→', '⟶', '⇒', '->', '-->', '=>']);
-const arrowsIn = (/** @type {string} */ l) => l.split(/\s+/).filter((w) => INLINE_ARROWS.has(w)).length;
+/**
+ * The most arrows joined in one run of a line, A → B → C → D. A clause break ends a run (a comma, a semicolon, a colon,
+ * a parenthesis or a sentence’s period): a list of mappings, such as `"Straße"` → `"strasse"`, `"Łódź"` → `"lodz"`, or
+ * 0.125 → 0.12 (rounded). 0.135 → 0.14, is input and output pairs, not a flow. Agents’ test reports hold many of them
+ * (visual protocol 1’s rescan of 9,058 UAT replies, 19 December 2026).
+ */
+const chainIn = (/** @type {string} */ l) =>
+  Math.max(0, ...l.split(/[,;:()]|\.(?=\s|$)/).map((run) => run.split(/\s+/).filter((w) => INLINE_ARROWS.has(w)).length));
 /**
  * The kinds of visible quality a description of a look names. A sentence that names a color or a type or shape, and
  * another kind beside it (“the Save button is green, to the right of the box”), describes a look, whether or not it
@@ -50,8 +58,19 @@ function describesLook(sentence) {
 }
 /** The person asked for words, not a picture. */
 const WORDS_ASKED = /\b(?:in words|describe|text only|plain text|prose|no (?:images?|screenshots?|pictures?))\b/i;
-/** A picture in the reply’s own Markdown. */
-const MD_IMAGE = /!\[[^\]]*\]\(/;
+/**
+ * Whether the reply’s own Markdown shows a picture: an image whose address the page loads, https or Postbox’s own media
+ * on this computer, as renderMarkdown decides it (shared/markdown-inline.mjs, img). Any other address shows “This image
+ * couldn’t load” in its place, so it’s no picture: in visual protocol 1’s A3, a report held `![not shown](about:blank)`.
+ * @param {string} text
+ */
+function showsImage(text) {
+  for (const m of String(text).matchAll(/!\[[^\]]*\]\(\s*([^)\s]+)/g)) {
+    const src = m[1];
+    if (isSafeUrl(src, { schemes: LOCAL_HTTP.test(src) ? ['http:'] : ['https:'] })) return true;
+  }
+  return false;
+}
 
 /** The codes these checks give, so the lint turn groups them (formatLint, server/checks.mjs). */
 export const PICTURE_CODES = new Set(['text-diagram', 'arrow-chain', 'described-not-shown']);
@@ -115,14 +134,14 @@ export function visualProblems(text, { pictured = false, asked = '', toAgent = f
     });
   const prose = proseOf(text);
   // A flow in a hand-off to another agent is that agent’s to read, as the reply-form checks leave its questions (#1695).
-  const chain = toAgent ? undefined : prose.split('\n').find((l) => !/^\s*\|/.test(l) && arrowsIn(l) >= 3);
+  const chain = toAgent ? undefined : prose.split('\n').find((l) => !/^\s*\|/.test(l) && chainIn(l) >= 3);
   if (chain)
     out.push({
       code: 'arrow-chain',
       message: `It writes a flow as a chain of arrows in a sentence (“${chain.trim().slice(0, 80)}”).`,
       scope: reply,
     });
-  if (pictured || MD_IMAGE.test(text) || WORDS_ASKED.test(asked)) return out;
+  if (pictured || showsImage(text) || WORDS_ASKED.test(asked)) return out;
   const looks = prose.split(/(?<=[.!?])\s+|\n+/).filter(describesLook).length;
   if (looks >= 3)
     out.push({

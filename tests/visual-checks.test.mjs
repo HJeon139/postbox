@@ -172,3 +172,19 @@ test('a lint turn for a picture asks for no reply, so Claude Code may end it aft
   const raw = { code: 'raw-html', message: 'Raw HTML shows as text.', scope: { kind: 'reply' } };
   assert.equal(lintWantsReply(lintMessage([...visualProblems(BOXES), raw])), true);
 });
+
+// Agents’ test reports list input and output pairs with arrows; only arrows joined into one run are a flow.
+test('a list of mappings with arrows isn’t a flow; arrows joined in one run are', () => {
+  assert.deepEqual(codes('Transliteration: `"Straße"` → `"strasse"`, `"Ørsted"` → `"orsted"`, `"Łódź"` → `"lodz"`.'), []);
+  assert.deepEqual(codes('Sample outputs: “Hello World” → `hello-world`; “Route 66” → `route-66`; “!!!” → `untitled`.'), []);
+  assert.deepEqual(codes('Rule cases: 0.125 → 0.12 (rounded down). 0.135 → 0.14. And 17229.4355 → 17229.44 too.'), []);
+  assert.deepEqual(codes('The release goes push → CI → review → main, and then it ships.'), ['arrow-chain']);
+});
+
+// Visual protocol 1’s A3: a report held `![not shown](about:blank)`, which the page shows as an image that couldn’t load.
+test('only a Markdown image the page loads counts as a picture', () => {
+  assert.deepEqual(codes(`${LOOKS}\n\n![not shown](about:blank)`), ['described-not-shown']);
+  assert.deepEqual(codes(`${LOOKS}\n\n![The header](notes.png)`), ['described-not-shown']);
+  assert.deepEqual(codes(`${LOOKS}\n\n![The header](https://example.com/header.png)`), []);
+  assert.deepEqual(codes(`${LOOKS}\n\n![The header](http://127.0.0.1:4173/media/header.png)`), []);
+});
