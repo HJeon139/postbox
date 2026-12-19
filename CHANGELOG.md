@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.67.2 (2026-12-19)
+
+### Fixes
+
+- **agents:** give a waiting child its task first when a mention wakes it
+
 ## 5.67.1 (2026-12-19)
 
 ### Fixes
