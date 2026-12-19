@@ -17,12 +17,15 @@ const PLAIN = new Set(['', 'text', 'txt', 'plain', 'plaintext', 'ascii', 'diagra
 const BOX_CORNER = /[┌╔╭┏]/g;
 /** A box’s top in ASCII, such as +-----+. A psql table has them too, so one needs an arrow beside it. */
 const ASCII_TOP = /\+-{2,}\+/;
-/** An arrow drawn between shapes. */
-const DRAWN_ARROW = /[▶▷►▸→←↑↓▼▽◀◁◄▲△⟶⟵]|-+>|<-+|=+>/;
+/** An arrow drawn between shapes: a symbol, or one typed as -> (or -->), <- or =>. Plain string checks, not a regex: one
+ * that matches --> reads to CodeQL as a filter for HTML comments. */
+const ARROW_SYMBOL = /[▶▷►▸→←↑↓▼▽◀◁◄▲△⟶⟵]/;
+const drawnArrow = (/** @type {string} */ l) => ARROW_SYMBOL.test(l) || ['->', '<-', '=>'].some((a) => l.includes(a));
 /** A line that is only a downward arrow, as in a stack of boxes joined by | and v. */
 const DOWN = /^\s*[vV▼↓]\s*$/;
-/** An arrow between words in a sentence. */
-const INLINE_ARROW = /\s(?:→|⟶|⇒|-{1,2}>|=>)\s/g;
+/** An arrow between words in a sentence, as its own word. */
+const INLINE_ARROWS = new Set(['→', '⟶', '⇒', '->', '-->', '=>']);
+const arrowsIn = (/** @type {string} */ l) => l.split(/\s+/).filter((w) => INLINE_ARROWS.has(w)).length;
 /** Words that say how something looks or where it sits… */
 const LOOK =
   /\b(?:looks?|appears?|renders?|rendered|displays?|displayed|shows? up|sits?|overlaps?|wraps?|aligned|centered|clipped|spills?|colou?red|highlighted|faded|gr[ae]yed out|stacked|laid out|filled)\b/i;
@@ -61,7 +64,7 @@ function segments(text) {
 export function drawnInText(body) {
   const lines = String(body ?? '').split('\n');
   const boxes = (body.match(BOX_CORNER) ?? []).length;
-  const arrows = lines.filter((l) => DRAWN_ARROW.test(l)).length;
+  const arrows = lines.filter(drawnArrow).length;
   const downs = lines.filter((l) => DOWN.test(l)).length;
   const ascii = lines.some((l) => ASCII_TOP.test(l));
   return boxes >= 2 || (boxes >= 1 && arrows >= 1) || (ascii && arrows >= 1) || downs >= 2;
@@ -96,7 +99,7 @@ export function visualProblems(text, { pictured = false, asked = '', toAgent = f
     });
   const prose = proseOf(text);
   // A flow in a hand-off to another agent is that agent’s to read, as the reply-form checks leave its questions (#1695).
-  const chain = toAgent ? undefined : prose.split('\n').find((l) => !/^\s*\|/.test(l) && (l.match(INLINE_ARROW) ?? []).length >= 3);
+  const chain = toAgent ? undefined : prose.split('\n').find((l) => !/^\s*\|/.test(l) && arrowsIn(l) >= 3);
   if (chain)
     out.push({
       code: 'arrow-chain',
