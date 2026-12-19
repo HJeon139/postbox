@@ -267,3 +267,23 @@ test('#2517: a turn woken by a result that reacts to end it still posts the repo
   assert.match(answer, /what you write next is posted/);
   assert.ok(said(f, 'alpha').includes('The batch is done: 3 of 3 passed.'), said(f, 'alpha').join(' | '));
 });
+
+test('#2517: a turn woken by a review or an event, not a result, still ends on its ending reaction', async () => {
+  for (const source of ['review', 'event']) {
+    const f = setup();
+    f.adapter.next.push(async (c) => c.text('Started the batch.'));
+    f.rt.sendMessage(f.t.id, { text: '@alpha start the batch' });
+    await settle(f.rt);
+    const asked = f.store.items(f.t.id).find((x) => x.kind === 'user');
+    const se = Object.values(f.rt.s.sessions).find((s) => s.handle === 'alpha');
+    let answer = '';
+    f.adapter.next.push(async (c) => {
+      answer = c.tools.react({ id: asked.id, emoji: '✅', end: true }).message;
+      c.text('I reacted and am not replying.');
+    });
+    f.rt.delivery.send({ sessionId: se.id, threadId: f.t.id, source, text: 'Seen.', from: 'beta', retryId: `${source}:x` });
+    await settle(f.rt);
+    assert.match(answer, /Your turn ends here/, source);
+    assert.deepEqual(said(f, 'alpha'), ['Started the batch.'], `${source}: the line after it isn’t posted`);
+  }
+});
