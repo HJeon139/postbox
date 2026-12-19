@@ -103,6 +103,8 @@ function readStream(ctx, child, mapper, read, line = () => {}) {
 
 export class ClaudeCodeAdapter {
   name = 'claude-code';
+  /** A resumed conversation keeps the tool schemas it loaded, so after an upgrade it loads them again (tools-changed.mjs). */
+  toolsReload = 'Load them again before you use them, with ToolSearch.';
   capabilities = CLAUDE_CODE_CAPABILITIES;
 
   /**

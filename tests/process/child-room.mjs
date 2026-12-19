@@ -38,6 +38,8 @@ export function setup({ harnesses = {} } = {}) {
   const store = new Store(null);
   const adapter = /** @type {any} */ ({
     name: 'mock',
+    // As Claude Code’s: a resumed agent is told when Postbox’s tools changed (server/tools-changed.mjs).
+    toolsReload: 'Load them again before you use them.',
     folderFor: async (/** @type {any} */ p, /** @type {any} */ project) => folderOf(p, project, tempDir('pb-children-work-')),
   });
   const config = { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0, workRoot: join(tempDir('pb-children-data-'), 'workspaces') };

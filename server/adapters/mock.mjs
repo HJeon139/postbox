@@ -18,6 +18,8 @@ const speed = () => Number(process.env.POSTBOX_MOCK_SPEED ?? 1);
 
 export class MockAdapter {
   name = 'mock';
+  /** As Claude Code’s, so a mock agent is told when Postbox’s tools changed (tools-changed.mjs). */
+  toolsReload = 'Load them again before you use them.';
   constructor() {
     this.memory = new Map();
   }
