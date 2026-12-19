@@ -197,7 +197,7 @@ test('a turn you didn’t start keeps the agent needing you for the block it jus
   await settle(rt);
   const se = arrange.sessionsIn(rt, t.id)[0];
   // A lint pass runs before you answer: that turn isn’t you moving on.
-  rt.turnService.run(se.id, { kind: 'lint', undefinedTerms: [{ term: 'Step 7' }], diagrams: [] });
+  rt.turnService.run(se.id, { kind: 'lint', undefinedTerms: [{ term: 'Rule 7' }], diagrams: [] });
   await settle(rt);
   assert.equal(adapter.calls.at(-1).message.kind, 'lint');
   assert.equal(store.state.sessions[se.id].needs?.kind, 'block');
@@ -710,7 +710,7 @@ const lints = (adapter) => adapter.calls.filter((c) => c.message.kind === 'lint'
 
 test('the problems of one turn, from the server and the browser, reach the agent as one lint turn', async () => {
   const { rt, store, t, adapter } = setup({ lintSettleMs: 40 });
-  adapter.next.push(async (c) => c.text('In Step 7 we index.\n\n```mermaid\ngraph LR\nA-->B\n```\n\n```mermaid\ngraph TD\nC-->D\n```'));
+  adapter.next.push(async (c) => c.text('In Rule 7 we index.\n\n```mermaid\ngraph LR\nA-->B\n```\n\n```mermaid\ngraph TD\nC-->D\n```'));
   rt.sendMessage(t.id, { text: 'go' });
   await settle(rt);
   const item = store.items(t.id).find((i) => i.kind === 'agent');
@@ -729,7 +729,7 @@ test('the problems of one turn, from the server and the browser, reach the agent
     ],
   );
   // The mock backend reads the same problems as lists.
-  assert.deepEqual(m.undefinedTerms, [{ term: 'Step 7', key: 'step-7' }]);
+  assert.deepEqual(m.undefinedTerms, [{ term: 'Rule 7', key: 'rule-7' }]);
   assert.equal(m.diagrams[0].problems[0].code, 'text-too-small');
   // Once the lint turn has gone, a later report for that turn doesn’t start another.
   assert.equal(rt.diagramCheck(t.id, item.id, { src: 'graph TD\nC-->D', textPx: 7, width: 728 }).sent, false);
@@ -739,7 +739,7 @@ test('the problems of one turn, from the server and the browser, reach the agent
 
 test('a lint turn isn’t linted, and one that only defines terms shows as a one-line note', async () => {
   const { rt, store, t, adapter } = setup();
-  adapter.next.push(async (c) => c.text('Step 2 and Step 3 come next.'));
+  adapter.next.push(async (c) => c.text('Rule 2 and Rule 3 come next.'));
   adapter.next.push(async (c, m) => {
     for (const u of m.undefinedTerms) c.activity({ id: u.key, label: 'define_term', state: 'done' });
     for (const u of m.undefinedTerms) c.tools.define_term({ term: u.term, definition: 'A step.' });
@@ -750,16 +750,16 @@ test('a lint turn isn’t linted, and one that only defines terms shows as a one
   const agents = store.items(t.id).filter((i) => i.kind === 'agent');
   assert.equal(agents.length, 1, 'no empty reply for the lint turn');
   const note = store.items(t.id).find((i) => i.kind === 'system' && i.variant === 'lint');
-  assert.equal(note.text, '@alpha defined “Step 2” and “Step 3”');
+  assert.equal(note.text, '@alpha defined “Rule 2” and “Rule 3”');
   assert.equal(note.lintReply, true);
 });
 
 test('a lint turn that writes is a reply, marked so the browser’s checks skip it', async () => {
   const { rt, store, t, adapter } = setup();
-  adapter.next.push(async (c) => c.text('See Step 4.'));
+  adapter.next.push(async (c) => c.text('See Rule 4.'));
   adapter.next.push(async (c) => {
     c.activity({ id: 'd', label: 'define_term', state: 'done' });
-    c.text('Defined it, and Step 9 too.');
+    c.text('Defined it, and Rule 9 too.');
   });
   rt.sendMessage(t.id, { text: 'go' });
   await settle(rt);
@@ -771,7 +771,7 @@ test('a lint turn that writes is a reply, marked so the browser’s checks skip 
 
 test('a message during the settle takes the lint’s problems with it, and no lint turn lands after it', async () => {
   const { rt, store, t, adapter } = setup({ lintSettleMs: 40 });
-  adapter.next.push(async (c) => c.text('Step 6 is done.\n\n```mermaid\ngraph LR\nA-->B\n```'));
+  adapter.next.push(async (c) => c.text('Rule 6 is done.\n\n```mermaid\ngraph LR\nA-->B\n```'));
   rt.sendMessage(t.id, { text: 'go' });
   await settle(rt);
   rt.sendMessage(t.id, { text: 'and next?' });
@@ -783,7 +783,7 @@ test('a message during the settle takes the lint’s problems with it, and no li
   await settle(rt);
   assert.equal(lints(adapter).length, 0);
   const next = adapter.calls.find((c) => c.parts.some((m) => m.text === 'and next?'));
-  assert.match(next.message.lint, /^\[Postbox\] Postbox checked your last reply[\s\S]*- Step 6/, 'the lint has its own place in the turn');
+  assert.match(next.message.lint, /^\[Postbox\] Postbox checked your last reply[\s\S]*- Rule 6/, 'the lint has its own place in the turn');
   assert.ok(!(next.message.context ?? []).some((c) => /checked your last reply/.test(c)), 'and isn’t background');
 });
 
@@ -791,13 +791,13 @@ test('#55: a numbered term the person introduced isn’t linted, and one the age
   const { rt, t, adapter } = setup();
   adapter.next.push(async (c) => {
     c.tools.show_block({ block: { id: 'plan', type: 'card', version: 1, title: 'Phase 4 checklist', fallback: 'Plan' } });
-    c.text('Agreed: Step 2 gets highlights, Phase 4 follows, and Step 8 is new.');
+    c.text('Agreed: Rule 2 gets highlights, Phase 4 follows, and Rule 8 is new.');
   });
-  rt.sendMessage(t.id, { text: 'I think step 2 should show matched text as a highlight.' });
+  rt.sendMessage(t.id, { text: 'I think rule 2 should show matched text as a highlight.' });
   await settle(rt);
   assert.deepEqual(
     lints(adapter)[0].message.undefinedTerms.map((u) => u.term),
-    ['Step 8'],
+    ['Rule 8'],
   );
 });
 
@@ -822,23 +822,23 @@ test('#55: a term the person used in the conversation or its parent isn’t lint
 test('#56: a topic thread uses its conversation’s terms, and its own definition wins there', async () => {
   const { rt, store, t, adapter } = setup();
   adapter.next.push(async (c) => {
-    c.tools.define_term({ term: 'Step 2', definition: 'Show matches as highlights.' });
-    c.text('Step 2 is next.');
+    c.tools.define_term({ term: 'Rule 2', definition: 'Show matches as highlights.' });
+    c.text('Rule 2 is next.');
   });
   rt.sendMessage(t.id, { text: 'plan it' });
   await settle(rt);
   assert.equal(lints(adapter).length, 0);
   const root = store.items(t.id).find((i) => i.kind === 'agent');
   const { threadId: topic } = rt.startTopic(t.id, root.id);
-  adapter.next.push(async (c) => c.text('Step 2 looks right to me.'));
+  adapter.next.push(async (c) => c.text('Rule 2 looks right to me.'));
   rt.sendMessage(topic, { text: 'check it' });
   await settle(rt);
   assert.equal(lints(adapter).length, 0, 'the parent’s term isn’t linted in the topic');
-  assert.equal(arrange.glossaryFor(rt, topic)['step-2'].definition, 'Show matches as highlights.');
-  const r = rt.toolsFor(adapter.calls.at(-1).sessionId, { threadId: topic }).define_term({ term: 'Step 2', definition: 'Quote the match instead.' });
+  assert.equal(arrange.glossaryFor(rt, topic)['rule-2'].definition, 'Show matches as highlights.');
+  const r = rt.toolsFor(adapter.calls.at(-1).sessionId, { threadId: topic }).define_term({ term: 'Rule 2', definition: 'Quote the match instead.' });
   assert.match(r.message, /over the conversation’s definition/);
-  assert.equal(arrange.glossaryFor(rt, topic)['step-2'].definition, 'Quote the match instead.');
-  assert.equal(arrange.glossaryFor(rt, t.id)['step-2'].definition, 'Show matches as highlights.', 'the conversation keeps its own');
+  assert.equal(arrange.glossaryFor(rt, topic)['rule-2'].definition, 'Quote the match instead.');
+  assert.equal(arrange.glossaryFor(rt, t.id)['rule-2'].definition, 'Show matches as highlights.', 'the conversation keeps its own');
 });
 
 test('raw HTML in a reply reaches the agent through the lint turn', async () => {
@@ -868,7 +868,7 @@ test('a report the reply doesn’t match, or about a turn this runtime never saw
 
 test('what a lint turn shows is never linted, so lint turns can’t chain', async () => {
   const { rt, t, adapter } = setup();
-  adapter.next.push(async (c) => c.text('Step 3 next.'));
+  adapter.next.push(async (c) => c.text('Rule 3 next.'));
   adapter.next.push(async (c) => c.tools.show_app({ id: 'fix', title: 'Fix', code: '<svg></svg>' }));
   rt.sendMessage(t.id, { text: 'go' });
   await settle(rt);
@@ -912,7 +912,7 @@ test('#58: only Postbox marks a step stalled', async () => {
 test('problems from a turn that failed don’t reach the agent', async () => {
   const { rt, store, t, adapter } = setup();
   adapter.next.push(async (c) => {
-    c.text('Step 5 broke.');
+    c.text('Rule 5 broke.');
     throw new Error('boom');
   });
   rt.sendMessage(t.id, { text: 'go' });
