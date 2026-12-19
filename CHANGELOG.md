@@ -2,6 +2,20 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.67.2 (2026-12-19)
+
+### Fixes
+
+- **agents:** give a waiting child its task first when a mention wakes it
+
+## 5.67.1 (2026-12-19)
+
+### Fixes
+
+- **agy:** track what a command leaves running in Auto too
+- **agy:** in Auto agy decides every call; the hook keeps only Postbox's own files
+- **agy:** let agy's own auto mode decide in Auto, not a Postbox policy
+
 ## 5.67.0 (2026-12-19)
 
 ### Features
