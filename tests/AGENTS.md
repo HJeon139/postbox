@@ -33,6 +33,7 @@ Browser checks are Playwright Test specs in `tests/browser/*.spec.mjs` (designs/
 - A test that holds what were separate checks makes its expects soft (`expect.soft`), so each reports whichever fails first.
 - Tests that don’t depend on each other stay independent; a story whose steps build on each other is one test with `test.step`s and `expect.soft`.
 - Show a new spec failing on the code without its fix. CI runs every spec with the events late on a pull request, and plain on `main`, with no retries.
+- On a person’s computer, run only the specs a change touches, at the config’s two workers. A spec that loads the CPU or the screen on purpose runs on CI or a host (designs/developing.md, “Running the gate”).
 
 ## UAT docs
 

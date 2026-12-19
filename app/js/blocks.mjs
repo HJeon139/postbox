@@ -17,6 +17,7 @@ import { fitChoiceOptions } from './choice-layout.mjs';
 import { codeBox, copyControls, showFilename } from './code-block.mjs';
 import { h, icon, plural, timeOf, trusted } from './dom.mjs';
 import { formField } from './form-field.mjs';
+import { guarded } from './md-slow.mjs';
 import { startProgressClock, tickProgress } from './progress-clock.mjs';
 import { renderReview } from './review.mjs';
 import { markSent, sentNow, unmarkSent } from './review-draft.mjs';
@@ -88,14 +89,14 @@ function answeredNote(item) {
 const outcomeLine = (item) => (item.answered && item.block?.outcome ? h('div.outcome', icon('check', 'i-sm'), md(item.block.outcome)) : null);
 const errLine = (msg) => (msg ? h('span.err', { role: 'alert' }, icon('warn'), msg) : null);
 
-/** @param {import('/shared/stored-types.mjs').Item} item */
-async function submit(item, ctx, action, values, setError) {
+/** @param {import('/shared/stored-types.mjs').Item} item @param {Set<any>} [only]  the draft comments a part of a review’s long send sends (#2217) */
+async function submit(item, ctx, action, values, setError, only) {
   setError(null);
   const s = seen.get(item.id);
   const asked = s?.revision ?? item.revision ?? 1;
   // Dismissing a review sends none of its draft: the words are the person’s still if its agent opens it again (#2217).
   const d = item.block?.type === 'review' && action === 'dismiss' ? null : drafts.get(item.id);
-  const sent = markSent(d, asked);
+  const sent = markSent(d, asked, only);
   // Kept as sent, so a reload while it’s on its way knows what it took (#2215).
   const keep = () => item.block?.type === 'review' && d && keepReviewDraft(item.id, asked, d);
   keep();
@@ -113,7 +114,8 @@ async function submit(item, ctx, action, values, setError) {
     // With no status the server never answered, as when the page is left: the send may have landed, so it’s kept as sent.
     if (e.status) keep();
     // A refusal for a revision the page hasn’t drawn yet says so; the new version, with its notice, replaces it as it arrives.
-    setError(e.message, e.fieldErrors);
+    // A code says what the refusal was to what sent it: a long review’s part the server has with other comments (#2217).
+    setError(e.message, e.fieldErrors, e.code);
   }
 }
 
@@ -495,19 +497,21 @@ const RENDER = {
       hd,
       h(
         'div.block-body',
-        h(
-          'figure',
-          h('img', {
-            src: onPageOrigin(b.src, location.origin),
-            alt: b.alt,
-            width: b.width ?? null,
-            height: b.height ?? null,
-            loading: 'lazy',
-            referrerpolicy: 'no-referrer',
-            // A failed image says so, in place of a broken-image icon (#180). The alt text stays as the description.
-            onerror: (e) => e.target.replaceWith(h('p.err.img-failed', icon('warn'), `This image couldn’t load. It shows: ${b.alt}`)),
-          }),
-          h('figcaption', b.caption ? `${b.caption} · ` : '', `From ${new URL(b.src).host}`),
+        guarded(
+          h(
+            'figure',
+            h('img', {
+              src: onPageOrigin(b.src, location.origin),
+              alt: b.alt,
+              width: b.width ?? null,
+              height: b.height ?? null,
+              loading: 'lazy',
+              referrerpolicy: 'no-referrer',
+              // A failed image says so, in place of a broken-image icon (#180). The alt text stays as the description.
+              onerror: (e) => e.target.replaceWith(h('p.err.img-failed', icon('warn'), `This image couldn’t load. It shows: ${b.alt}`)),
+            }),
+            h('figcaption', b.caption ? `${b.caption} · ` : '', `From ${new URL(b.src).host}`),
+          ),
         ),
       ),
     );

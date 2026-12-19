@@ -97,7 +97,7 @@ test('#179: a comment that isn’t one shape is refused, saying what to fix, and
   );
   assert.equal(
     buildEvent(b, 'submit', { verdict: 'comment', comments: Array.from({ length: 201 }, () => ({ line: 1, text: 'x' })) }).error,
-    'A review takes up to 200 comments.',
+    'A review takes up to 200 comments a request: send more in parts.',
   );
   // An app’s part, and a reply to a thread, are comments too.
   assert.equal(
@@ -227,17 +227,17 @@ test('#133: a reviewer’s thread sent back keeps its words, takes its status, a
   assert.deepEqual(item().block.threads, [{ ...th, comments: [...th.comments, mineSaid] }]);
 });
 
-test('6.19: a comment that would push a reviewer’s thread past 200 open ones is left out, and the rest go on', async () => {
+test('9.5: the 201st open thread of an update is taken, with every other', async () => {
   const { rt, mine, theirs, item } = await shown();
   await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [ranged] });
   await settle(rt);
   const own = Array.from({ length: 200 }, (_, i) => ({ id: `r${i}`, status: 'open', line: 1, comments: [{ author: '@researcher', text: 'x' }] }));
   const r = await rt.toolsFor(mine.id).update_block({ block: { ...draft, revision: 2, threads: own } });
   assert.equal(r.ok, true, r.message);
-  assert.match(r.message, /The rest was applied\. r199 was left out: a review has up to 200 open threads/);
+  assert.doesNotMatch(r.message, /left out/);
   assert.deepEqual(
     item().block.threads.map((x) => x.id),
-    ['critic-1', ...own.slice(0, 199).map((x) => x.id)],
+    ['critic-1', ...own.map((x) => x.id)],
   );
 });
 

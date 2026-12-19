@@ -6,6 +6,7 @@ import { commentRegressions, verifyRegressions } from './regressions.mjs';
 import { hideSteeringAbove } from './steering.mjs';
 import { askOnce, VERIFY_SCHEMA, verifyPrompt } from './tester.mjs';
 import { setVerdict } from './verdicts.mjs';
+import { citedPlaces } from './verify-cites.mjs';
 
 /** @typedef {import('./regressions.mjs').Cli} Cli */
 
@@ -36,6 +37,27 @@ export async function reviewFindings(o) {
   const failed = passes.find((p) => p.status === 'rejected');
   if (failed) throw failed.reason;
   if (o.file) commentRegressions(o);
+}
+
+/**
+ * Records the verifier’s verdict on one finding, unless it cites nothing in the run’s records
+ * (tools/uat/verify-cites.mjs).
+ * @param {any} f  @param {any} r  its result, as VERIFY_SCHEMA has it  @param {string} dir  @param {(l: string) => void} log
+ */
+function record(f, r, dir, log) {
+  const cited = citedPlaces(dir, r.cites);
+  if (!cited.length) {
+    log(`The verifier’s verdict on “${f.title}” cites nothing in the run’s records, so it has none. Recheck the run to ask again.`);
+    return;
+  }
+  const note = `${r.note} (Cites ${cited.join(', ')}.)`;
+  if (!setVerdict(f, { verdict: r.verdict, by: 'verifier', note, issue: r.duplicateOf ?? null })) return;
+  // The tester matched it to an open issue, and the verifier didn’t agree: it isn’t a catch of that issue.
+  if (f.issue && !(f.verdict === 'duplicate' && f.duplicateOf === f.issue)) {
+    f.matchedIssue = f.issue;
+    f.issue = f.verdict === 'duplicate' ? (f.duplicateOf ?? null) : null;
+  }
+  if (f.verdict === 'confirmed') f.filing = r;
 }
 
 /**
@@ -75,17 +97,7 @@ async function verifyAndFile({
         prompt: verifyPrompt({ scenario, findings: toVerify, timeline, issues }),
         schema: VERIFY_SCHEMA,
       });
-      for (const r of value.results) {
-        const f = toVerify[r.index];
-        if (!f) continue;
-        if (!setVerdict(f, { verdict: r.verdict, by: 'verifier', note: r.note, issue: r.duplicateOf ?? null })) continue;
-        // The tester matched it to an open issue, and the verifier didn’t agree: it isn’t a catch of that issue.
-        if (f.issue && !(f.verdict === 'duplicate' && f.duplicateOf === f.issue)) {
-          f.matchedIssue = f.issue;
-          f.issue = f.verdict === 'duplicate' ? (f.duplicateOf ?? null) : null;
-        }
-        if (f.verdict === 'confirmed') f.filing = r;
-      }
+      for (const r of value.results) if (toVerify[r.index]) record(toVerify[r.index], r, dir, log);
     } catch (e) {
       log(`Verification failed, so nothing was filed: ${e.message}`);
       return;

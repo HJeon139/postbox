@@ -7,8 +7,8 @@
 
 import { appFontErrors } from './app-fonts.mjs';
 import { option, options } from './catalog-options.mjs';
-import { INTENT_CHARS, LIMITS, REVIEW_THREADS_MAX } from './limits.mjs';
-import { ADDRESSED, ANCHOR, anchorError, author, OUTDATED, PERSON, threadsError } from './review-comments.mjs';
+import { INTENT_CHARS, LIMITS } from './limits.mjs';
+import { ADDRESSED, ANCHOR, anchorError, author, OUTDATED, PERSON } from './review-comments.mjs';
 import { EXCERPT_MAX } from './review-diff.mjs';
 import { REGION, regionClashes, regionError } from './review-regions.mjs';
 import { bool, described, id, int, jsonOf, list, num, obj, oneOf, scalar, str, typeName } from './schema.mjs';
@@ -239,11 +239,12 @@ export const SCHEMAS = {
             outdated: obj({ revision: int({ min: 1, max: 9999 }), excerpt: str({ max: EXCERPT_MAX }), row: int({ min: 0, max: 2 }) }, ['revision', 'excerpt']),
             // edited: the person’s correction of their last comment in the thread, after they submitted (#858,
             // review-correct.mjs); it goes at the thread’s end, after any reply to the comment it corrects.
-            comments: list(obj({ author, text: str({ min: 1, max: 4000 }), edited: bool() }, ['author', 'text']), { min: 1, max: 50 }),
+            // A thread holds any number of comments, and a review any number of threads (#2217).
+            comments: list(obj({ author, text: str({ min: 1, max: 4000 }), edited: bool() }, ['author', 'text']), { min: 1, max: Number.POSITIVE_INFINITY }),
           },
           ['id', 'status', 'comments'],
         ),
-        { max: REVIEW_THREADS_MAX, unique: 'id' },
+        { max: Number.POSITIVE_INFINITY, unique: 'id' },
       ),
       outcome: outcome(),
     },
@@ -260,7 +261,6 @@ export const SCHEMAS = {
         if (marked >= 0) errs.push(`threads[${i}].comments[${marked}]: only the person’s correction is marked edited; leave edited out.`);
       }
       errs.push(...regionClashes(b.threads ?? []));
-      threadsError(b.threads, errs);
     },
   },
   app: {

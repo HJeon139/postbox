@@ -14,7 +14,6 @@ import { awaitsOf, isRequired, lastByHandle, lastOf, owes, requiredOf, standing,
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
-import { isOpen } from './review-index.mjs';
 import { reopened } from './review-reopen.mjs';
 import { checkAsks, noReviewSays, staleNotice } from './review-turns.mjs';
 import { threadNow } from './review-working.mjs';
@@ -167,26 +166,38 @@ export async function withItsThreads(rt, se, where, message) {
   const { itemId, values } = message.event;
   const given = (/** @type {any} */ more) => ({ ...message, event: { ...message.event, values: { ...values, ...more } } });
   try {
-    return given({ threads: await rt.apps.reviews.read(where, itemId, (book) => threadsOf(book, se.handle, values.reviewed)) });
+    return given(await rt.apps.reviews.read(where, itemId, (book) => threadsOf(book, se.handle, values.reviewed)));
   } catch (e) {
     return given({ unread: /** @type {Error} */ (e).message });
   }
 }
 
-/** @param {import('./review-store.mjs').Review} book @param {string} handle @param {number} reviewed  the revision it last reviewed */
+/** The most of its threads a re-review gives its reviewer: the newest, as a turn gives the person’s comments (#2217). */
+const GIVEN = 50;
+
+/**
+ * The reviewer’s threads that wait, the newest GIVEN of them, and how many more there are. Read from the open threads
+ * and the reviewer’s outdated ones, never the review’s whole history.
+ * @param {import('./review-store.mjs').Review} book @param {string} handle @param {number} reviewed  the revision it last reviewed
+ */
 async function threadsOf({ index, item, words, keptSince }, handle, reviewed) {
   const lines = splitLines(item.block.content);
   const now = { revision: item.revision ?? 1, content: item.block.content, keptSince };
-  const own = [...index.threads.values()].filter((t) => t.by === `@${handle}` && (isOpen(t.status) || (t.status === OUTDATED && t.on >= reviewed)));
+  const by = `@${handle}`;
+  const open = [...index.open.values()].filter((t) => t.by === by);
+  const went = [...(index.outdatedOf.get(by) ?? [])].filter((t) => t.on >= reviewed);
+  const all = [...open, ...went].sort((a, b) => b.key - a.key);
+  const own = all.slice(0, GIVEN).sort((a, b) => a.n - b.n);
   const last = await words(own.flatMap((t) => t.comments.slice(-1)));
   const threads = await Promise.all(own.map((t, i) => threadNow(t, [last[i]], now)));
-  return threads.map((t) => ({
+  const given = threads.map((t) => ({
     threadId: t.id,
     at: `${commentAt(t)}${t.outdated ? ` of revision ${t.outdated.revision}` : ''}`,
     status: t.status,
     ...(t.outdated ? { was: t.outdated.excerpt } : { now: cutText(linesOf(lines, t), 300) }),
     last: { author: t.comments[0].author, text: t.comments[0].text },
   }));
+  return { threads: given, more: all.length - own.length };
 }
 
 /**
@@ -214,17 +225,20 @@ function alongside(others, person) {
 const giveVerdict = (revision) =>
   `Then call review_block with revision: ${revision} and your verdict: “approve”, or “request_changes” with comments that say what to change. “comment” hands it back undecided. If you can’t review it, say why in your reply, without @-mentioning its author, who is told when your turn ends.`;
 
-/** The threads that wait, or why they aren’t here. @param {string[]} each @param {string} [unread] */
-function waitText(each, unread) {
+/** The threads that wait, or why they aren’t here. @param {string[]} each @param {string} [unread] @param {number} [more]  those not given @param {string} [id] */
+function waitText(each, unread, more = 0, id = '') {
   if (unread) return `Your threads on it couldn’t be read. ${unread}`;
-  return each.length ? `Your threads that wait:\n${each.join('\n')}` : 'None of your threads wait now.';
+  const rest = more
+    ? `\n${more.toLocaleString('en-US')} more of your threads wait: read_message { id: "${id}" } reads the review’s threads a page at a time.`
+    : '';
+  return each.length ? `Your threads that wait:\n${each.join('\n')}${rest}` : 'None of your threads wait now.';
 }
 
 /**
  * The Re-review as its reviewer reads it. @param {any} event
  */
 export function rereviewText(event) {
-  const { reviewed, threads = [], unread, last, others, person } = event.values ?? {};
+  const { reviewed, threads = [], unread, last, others, person, more } = event.values ?? {};
   const read = `Read it with read_message { id: "${event.itemId ?? event.blockId}" }.`;
   if (others && last === null)
     return `[Postbox] @${event.from} asks you to review “${event.blockId}” (revision ${event.revision}).${alongside(others, person)}\n${read} ${giveVerdict(event.revision)}`;
@@ -239,7 +253,7 @@ export function rereviewText(event) {
   );
   return [
     others ? `${head} It needs your verdict again.` : head,
-    waitText(each, unread),
+    waitText(each, unread, more, event.itemId ?? event.blockId),
     ...(others ? [`${read} ${giveVerdict(event.revision)}`] : []),
     `${others ? 'In review_block' : `${read} Then review_block with revision: ${event.revision}`}, verdict “approve” resolves each of yours that’s addressed; resolve: [threadIds] or reopen: [threadIds] settles the ones you name; a comment with threadId replies in one, and reopens an outdated or resolved one.`,
   ].join('\n');

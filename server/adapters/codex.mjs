@@ -207,6 +207,17 @@ async function openAndStart(ctx, request, send, cwd, session, message, platform)
   return { started, model: model ?? opened?.model ?? null };
 }
 
+function startUntilEnd(remote, ended, starting) {
+  return remote ? Promise.race([starting, ended.then(() => null)]) : starting;
+}
+
+function reportStarted(ctx, started, model) {
+  ctx.reported?.({
+    ...(started?.turn?.model || model ? { model: started?.turn?.model ?? model } : {}),
+    effort: started?.turn?.effort ?? codexEffortOf(ctx.persona),
+  });
+}
+
 export class CodexAdapter {
   name = 'codex';
   /** None: Codex is given Postbox’s tools again at each process start, so it has nothing to load (tools-changed.mjs). */
@@ -393,13 +404,12 @@ export class CodexAdapter {
         };
         return await pickUp(host, ctx, { ended, exited: () => exited, resume, answer, fail });
       }
-      const { started, model } = await startTurn(ctx, request, send, cwd, session, message, this.platform);
+      const startup = await startUntilEnd(remote, ended, startTurn(ctx, request, send, cwd, session, message, this.platform));
+      if (!startup) return;
+      const { started, model } = startup;
       activeTurnId = started?.turn?.id ?? activeTurnId;
       ctx.busy?.((text) => steer(request, ctx, activeTurnId, text));
-      ctx.reported?.({
-        ...(started?.turn?.model || model ? { model: started?.turn?.model ?? model } : {}),
-        effort: started?.turn?.effort ?? codexEffortOf(ctx.persona),
-      });
+      reportStarted(ctx, started, model);
       await ended;
     } finally {
       ctx.signal.removeEventListener('abort', onAbort);

@@ -68,6 +68,7 @@ import { besideNote, noWorktreeStep } from './agent-own-folder.mjs';
 import { agentPlace, agentWorktree, turnFolders, worktreeNote } from './agent-worktree.mjs';
 import { commitTurnAndReport } from './agent-worktree-commit.mjs';
 import { agyArgs, agyBypassWebOff, agyHookWanted } from './agy-args.mjs';
+import { boundAgyWalk } from './agy-boundary.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
 import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
 import { exitError, quotaIn, resetIn } from './agy-errors.mjs';
@@ -546,6 +547,7 @@ export class AntigravityCliAdapter {
       if (!this.excluded.has(cwd)) {
         this.excluded.add(cwd);
         await excludePlugin(cwd).catch(() => false);
+        await boundAgyWalk(cwd, dirname(this.workRoot)).catch(() => false); // the clone’s AGENTS.md stays out (#319)
       }
       const hookCommand = useHook ? agyHookCommand(this.hookScript) : null;
       const written = await writeAgyPlugin(plugin, agyPlugin({ mcpUrl: ctx.mcpUrl, rules, hookCommand, skills: await agySkillFiles(persona) }), this.workRoot);

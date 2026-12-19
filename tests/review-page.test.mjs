@@ -1,32 +1,11 @@
 // The page’s own copy of a review (#2217, app/js/review-whole.mjs), through random rooms: events in order, events missed,
-// a state loaded again, another history, and whole reviews that arrive late. Whatever it has is what the server had then.
+// a state loaded again, another history, and pages of it that arrive late. Whatever it has is what the server had then.
 
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
-import { servedReview } from '../server/review-route.mjs';
+import { mod, Tab, turns } from './review-page-fixture.mjs';
 import { setup } from './review-rereview-fixture.mjs';
 import { random } from './review-true-lines.mjs';
-import { tempDir } from './temp-dirs.mjs';
-
-/** The page’s module over a client and a DOM of its own, and what it asks the server for. */
-async function page() {
-  const dir = tempDir('pb-review-page-');
-  const shared = pathToFileURL(join(import.meta.dirname, '../shared/')).href;
-  const source = readFileSync(new URL('../app/js/review-whole.mjs', import.meta.url), 'utf8').replaceAll("'/shared/", `'${shared}`);
-  writeFileSync(join(dir, 'review-whole.mjs'), source);
-  writeFileSync(join(dir, 'dom.mjs'), 'export const h = (tag, ...rest) => ({ tag, rest });\n');
-  writeFileSync(
-    join(dir, 'client.mjs'),
-    `const listeners = new Set();
-export const client = { epoch: 'one', on: (fn) => listeners.add(fn), emit: (change) => { for (const fn of listeners) fn(change); } };\n`,
-  );
-  const at = (/** @type {string} */ name) => import(pathToFileURL(join(dir, name)).href);
-  return { ...(await at('review-whole.mjs')), client: (await at('client.mjs')).client };
-}
-const mod = await page();
 
 /** One random change of the review, by anyone. @param {any} s @param {(n: number) => number} r */
 async function change(s, r) {
@@ -45,77 +24,7 @@ async function change(s, r) {
   return s.update({ content: lines.join('\n'), threads: [] });
 }
 
-/** What a thread is, as far as the page must have it. @param {any} t */
-const shown = ({ id, status, line, outdated, comments }) => {
-  const open = status === 'open' || status === 'addressed';
-  return { id, status, said: comments.length, ...(open ? { line, outdated } : {}) };
-};
-
 const tally = { moved: 0, inPart: 0, late: 0 };
-const turns = async () => {
-  for (let i = 0; i < 3; i++) await new Promise((ok) => setImmediate(ok));
-};
-
-/** One page with the review open, which hears what the test lets it. */
-class Tab {
-  /** @param {any} s  the room @param {(n: number) => number} r */
-  constructor(s, r) {
-    Object.assign(this, { s, r, id: s.item().id, missed: false, unbroken: false });
-    /** The events it hasn’t heard, each with how the review stood after it. @type {{ data: any, stood: any }[]} */
-    this.sent = [];
-    s.rt.store.subscribe((/** @type {any} */ e) => {
-      if (['item.patch', 'item.move'].includes(e.type) && e.data.id === this.id) this.sent.push(structuredClone({ data: e.data, stood: s.item() }));
-    });
-    /** Whole reviews on their way, each as it was when it was asked for. @type {(() => void)[]} */
-    this.arriving = [];
-    globalThis.fetch = /** @type {any} */ (
-      async () => {
-        const got = structuredClone(await servedReview(s.rt, s.t.id, this.id));
-        got.epoch = mod.client.epoch;
-        await new Promise((ok) => this.arriving.push(() => ok(undefined)));
-        return { ok: true, json: async () => got };
-      }
-    );
-    this.load();
-  }
-  /** The state, loaded: every item is a new one. */
-  load() {
-    Object.assign(this, { missed: false, unbroken: false });
-    this.sent.length = 0;
-    this.item = structuredClone(this.s.rt.store.items(this.s.t.id).find((/** @type {any} */ i) => i.id === this.id));
-    this.now = structuredClone(this.s.item());
-    this.view = mod.whole(this.item);
-  }
-  /** Hears what was sent, in order, until the stream breaks: the rest comes as the state. @param {string} when */
-  hear(when) {
-    for (const { data, stood } of this.sent.splice(0)) {
-      this.missed ||= this.r(12) === 0;
-      if (this.missed) this.unbroken = false;
-      if (this.missed) continue;
-      Object.assign(this.item, structuredClone(data.patch));
-      this.now = stood;
-      mod.client.emit({ type: 'item.patch', data });
-      if (this.r(3)) this.holds(when);
-    }
-  }
-  /** What it has is what the server had at the last event it heard. @param {string} when */
-  holds(when) {
-    const has = new Map(this.view.block.threads?.map((/** @type {any} */ t) => [t.id, t]));
-    const is = new Map((this.now.block.threads ?? []).map((/** @type {any} */ t) => [t.id, t]));
-    for (const [id, t] of has) {
-      assert.ok(is.has(id), `${when}: ${id} isn’t on the server`);
-      assert.deepEqual(shown(t), shown(is.get(id)), `${when}: ${id}`);
-      for (const [i, c] of t.comments.entries()) if (!c.missing) assert.equal(c.text, is.get(id).comments[i].text, `${when}: ${id}, comment ${i}`);
-    }
-    const { first = [] } = this.item.review ?? {};
-    assert.ok(
-      first.every((/** @type {any} */ t) => has.has(t.id)),
-      `${when}: its first page is there`,
-    );
-    if (!this.item.review || !mod.isMissing(this.view)) assert.deepEqual([...has.keys()], [...is.keys()], `${when}: all of it, in order`);
-  }
-}
-
 for (let seed = 1; seed <= 25; seed++)
   test(`7.29, 7.43, 7.45 the page’s copy of a review is the server’s at every event it hears, seed ${seed}`, async () => {
     const r = random(seed);
@@ -132,7 +41,7 @@ for (let seed = 1; seed <= 25; seed++)
         tab.holds(`step ${step}, loaded again`);
       }
       if (r(4) === 0 && !tab.arriving.length && mod.isMissing(tab.view)) {
-        void mod.askWhole(tab.view, s.t.id);
+        void mod.askPage(tab.view, s.t.id, 'draft', {});
         tab.unbroken = true;
       }
       await turns();
@@ -144,7 +53,7 @@ for (let seed = 1; seed <= 25; seed++)
         if (tab.unbroken) {
           tab.hear(`step ${step}, once it’s in`);
           void tab.view.block; // drawn
-          if (tab.unbroken) assert.equal(mod.isMissing(tab.view), false, `step ${step}: all of it is here`);
+          if (tab.unbroken) tab.holds(`step ${step}: a page in`);
         }
       }
       if (!tab.missed) tab.holds(`step ${step}, after it settled`);
@@ -154,8 +63,9 @@ for (let seed = 1; seed <= 25; seed++)
     await s.settle();
   });
 
-test('those rooms had what they’re for: reviews in part, and whole ones that came late', () => {
-  assert.ok(tally.moved > 600 && tally.inPart > 100 && tally.late > 25, JSON.stringify(tally));
+test('those rooms had what they’re for: reviews in part, and pages that came late', () => {
+  // The draft comes 50 threads a page, so fewer rooms are ever in part than when it came whole.
+  assert.ok(tally.moved > 600 && tally.inPart > 50 && tally.late > 15, JSON.stringify(tally));
 });
 
 test('Postbox read its data again, and another comment took the place of one it hadn’t saved: the page doesn’t keep the old one’s words', () => {
@@ -186,7 +96,6 @@ test('Postbox read its data again, and another comment took the place of one it 
     mod.whole(now).block.threads[0].comments.map((/** @type {any} */ c) => c.missing ?? c.text),
     ['a', true, true, 'd', 'e'],
   );
-  assert.equal(mod.isMissing(mod.whole(now)), true);
 });
 
 test('an old review on screen, whose comments only its answer had, moves: the page knows it doesn’t have them all', async () => {
@@ -203,14 +112,14 @@ test('an old review on screen, whose comments only its answer had, moves: the pa
   await s.settle();
 });
 
-test('the person’s own words open their thread though the whole review arrives before the event that carries them', async () => {
+test('the person’s own words open their thread though a page of the review arrives before the event that carries them', async () => {
   const s = setup();
   await s.rt.toolsFor(s.critic.id).review_block({ blockId: 'plan', comments: Array.from({ length: 25 }, () => ({ line: 1, text: 'One.' })) });
   const tab = /** @type {any} */ (new Tab(s, () => 1));
   void tab.view.block;
   mod.saidSince(tab.view);
   await s.rt.act(s.t.id, tab.id, 'submit', { verdict: 'comment', comments: [{ threadId: 'critic-3', text: 'Mine.' }] });
-  void mod.askWhole(tab.view, s.t.id);
+  void mod.askPage(tab.view, s.t.id, 'draft', {});
   await turns();
   tab.arriving.shift()?.();
   await turns();

@@ -1,12 +1,12 @@
 // A review’s draft comments, kept over a reload (#1144), as the composer keeps its text under pb-draft-<threadId> and
 // its files under pb-draft-files-<threadId> (#849). Each review block’s comments and verdict are kept in localStorage
 // with the revision and the text they were written on, under pb-review-draft-<itemId>. A submit forgets them. Only
-// comments the review could send are kept, at most MAX_COMMENTS, with that text up to LIMITS.longText, and at most
+// comments the review could send are kept, as many as there are (#2217), with that text up to LIMITS.longText, and at most
 // KEPT_DRAFTS reviews, the oldest dropped first; one answered since loses what that answer sent (#2215), and a
 // closed one keeps its entry, since its agent can open it again (#2217). A full storage fails quietly.
 
 import { LIMITS } from '/shared/limits.mjs';
-import { commentErrors, MAX_COMMENTS, VERDICTS } from '/shared/review-comments.mjs';
+import { commentErrors, VERDICTS } from '/shared/review-comments.mjs';
 
 const storageKey = (itemId) => `pb-review-draft-${itemId}`;
 /** The most review drafts kept: each can hold a review’s whole text, so a cap keeps them from filling the storage. */
@@ -17,7 +17,7 @@ const INDEX_KEY = 'pb-review-drafts';
 const last = new Map();
 
 /** A comment as it’s sent, without the page’s own marks. @param {any} c */
-const sendable = ({ moved: _m, gone: _g, ...c }) => c;
+const sendable = ({ moved: _m, gone: _g, inSend: _s, ...c }) => c;
 /** Whether a kept comment is one the review could send. @param {any} c */
 const usable = (c) => !!c && typeof c === 'object' && commentErrors(sendable(c), 'c').length === 0;
 
@@ -25,15 +25,17 @@ const usable = (c) => !!c && typeof c === 'object' && commentErrors(sendable(c),
 export const SENT = Symbol('sent');
 
 /**
- * A review draft as it’s kept, '' with no comments, and whether that’s all of it: not a comment the review couldn’t send or
- * one past MAX_COMMENTS, nor a text past LIMITS.longText. @param {number} revision @param {any} d  the draft
+ * A review draft as it’s kept, '' with no comments, and whether that’s all of it: not a comment the review couldn’t send,
+ * nor a text past LIMITS.longText. @param {number} revision @param {any} d  the draft
  */
 function entryOf(revision, d) {
-  const comments = d.comments.filter(usable).slice(0, MAX_COMMENTS);
+  const comments = d.comments.filter(usable);
   // The text they were written on goes with them, so a reload follows them into a revision as an open page does.
   const on = typeof d.on === 'string' && d.on.length <= LIMITS.longText ? d.on : null;
   const sent = comments.map((/** @type {any} */ c) => Object.values(c[SENT] ?? {}));
-  const value = comments.length ? JSON.stringify({ revision, verdict: d.verdict, comments, sent, on }) : '';
+  // A send that stopped partway, which goes on as the review is opened again (review-parts.mjs).
+  const unfinished = d.unfinished ?? undefined;
+  const value = comments.length ? JSON.stringify({ revision, verdict: d.verdict, comments, sent, on, unfinished }) : '';
   return { value, whole: comments.length === d.comments.length && (on !== null || typeof d.on !== 'string') };
 }
 
@@ -112,11 +114,16 @@ export function restoreReviewDraft(itemId, d) {
   if (!kept || !Array.isArray(kept.comments)) return d;
   // A send that landed after this page was left took its comments (#2215): each keeps its marks, so it leaves the draft as
   // on a page left open (dropSent, review-draft.mjs), and one written since, in the same words or not, stays.
-  const comments = kept.comments
-    .map((/** @type {any} */ c, /** @type {number} */ i) => marked(c, kept.sent?.[i]))
-    .filter(usable)
-    .slice(0, MAX_COMMENTS);
+  const comments = kept.comments.map((/** @type {any} */ c, /** @type {number} */ i) => marked(c, kept.sent?.[i])).filter(usable);
   const verdict = VERDICTS.includes(kept.verdict) ? kept.verdict : d.verdict;
   const on = typeof kept.on === 'string' && kept.on.length <= LIMITS.longText ? kept.on : d.on;
-  return { ...d, verdict, comments, on };
+  const unfinished = sendOf(kept.unfinished);
+  return { ...d, verdict, comments, on, ...(unfinished ? { unfinished, resume: true } : {}) };
+}
+
+/** A kept send that stopped partway, checked, or null. @param {any} u */
+function sendOf(u) {
+  if (!u || typeof u !== 'object' || typeof u.send !== 'string' || u.send.length > 64) return null;
+  if (![u.of, u.revision, u.next].every(Number.isSafeInteger) || !VERDICTS.includes(u.verdict)) return null;
+  return { send: u.send, of: u.of, next: u.next, verdict: u.verdict, revision: u.revision };
 }

@@ -2,6 +2,7 @@
 // socket, its messages handled in order, and a shim’s connection, told apart by its first line.
 
 import { createLineReader, encode, parseLine, validateMessage } from '../../../shared/remote-protocol.mjs';
+import { accounts } from './daemon-accounts.mjs';
 import { check } from './daemon-check.mjs';
 import { forget } from './daemon-forget.mjs';
 import { hello } from './daemon-hello.mjs';
@@ -99,6 +100,7 @@ const handlers = {
   check: (d, c) => check(d, c),
   models: (d, c, m) => models(d, c, m),
   signins: (d, c) => signins(d, c),
+  accounts: (d, c, m) => accounts(d, c, m),
   forget: (d, c, m) => forget(d, c, m),
   place: (d, c, m) => place(d, c, m),
 };

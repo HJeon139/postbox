@@ -185,12 +185,12 @@ let answers = 0;
 
 /**
  * Marks the comments an answer sends for a revision, and returns the answer’s key.
- * @param {any} d  the review’s draft, if it has one @param {number} revision
+ * @param {any} d  the review’s draft, if it has one @param {number} revision @param {Set<any>} [only]  those of a part of a long send (#2217)
  */
-export function markSent(d, revision) {
+export function markSent(d, revision, only) {
   const key = String(++answers);
   const mark = { revision, at: Date.now() };
-  for (const c of Array.isArray(d?.comments) ? d.comments : []) c[SENT] = { ...c[SENT], [key]: mark };
+  for (const c of Array.isArray(d?.comments) ? d.comments : []) if (!only || only.has(c)) c[SENT] = { ...c[SENT], [key]: mark };
   return key;
 }
 

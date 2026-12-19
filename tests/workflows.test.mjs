@@ -53,10 +53,20 @@ test('a workflow that runs on merge groups gives each its own concurrency group'
 });
 
 // #2356: a pull request runs the browser specs late and main runs them plain, so each is green on what’s released.
-test('the browser specs run late everywhere but on main, and every spec file is in one shard', () => {
+test('the browser specs run plain on main, both ways on a batch, late elsewhere, and every spec file is in one shard', () => {
   const text = readFileSync(new URL('check.yml', DIR), 'utf8');
-  // GitHub reads '' as false, so the form `push && '' || '300'` would be late on main too.
-  assert.match(text, /^ {10}POSTBOX_STREAM_LAG: \$\{\{ github\.event_name != 'push' && '300' \|\| '' \}\}$/m);
+  // Which passes run where (#2510): a batch's pull request is the last run before main, so it runs both.
+  assert.match(
+    text,
+    /^ {8}pass: \$\{\{ fromJSON\(github\.event_name == 'push' && '\["plain"\]' \|\| startsWith\(github\.head_ref, 'batch\/'\) && '\["late", "plain"\]' \|\| '\["late"\]'\) \}\}$/m,
+  );
+  // A batch runs each shard twice in one run, so each pass's job and artifacts are named for it, or the second upload
+  // of a name would clash with the first.
+  assert.match(text, /^ {4}name: Browser specs \(\$\{\{ matrix\.pass \}\}, /m);
+  assert.match(text, /^ {10}name: check-logs-\$\{\{ matrix\.pass \}\}-\$\{\{ matrix\.shard \}\}$/m);
+  assert.match(text, /^ {10}name: playwright-traces-\$\{\{ matrix\.pass \}\}-\$\{\{ matrix\.shard \}\}$/m);
+  // GitHub reads '' as false, so the form `plain && '' || '300'` would be late on the plain pass too.
+  assert.match(text, /^ {10}POSTBOX_STREAM_LAG: \$\{\{ matrix\.pass == 'late' && '300' \|\| '' \}\}$/m);
   const shards = (text.match(/^ {8}shard: \[(.*), demo\]$/m)?.[1] ?? '').split(', ').map(Number);
   const [, every, of] = text.match(/awk -v n="\$SHARD" 'NR % (\d+) == n % (\d+)'/) ?? [];
   assert.equal(every, of);

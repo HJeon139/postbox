@@ -7,7 +7,7 @@
 // and anyOf is the one every backend’s model API takes (checked for Claude Code and Codex in #1319).
 
 import { CATALOG, COMMON, COMMON_REQUIRED, SCHEMAS } from './catalog.mjs';
-import { REVIEW_THREADS_MAX } from './limits.mjs';
+import { REVIEW_ENTRIES } from './limits.mjs';
 import { OUTDATED } from './review-comments.mjs';
 import { ENTRY } from './review-entries.mjs';
 import { jsonOf, objectJson } from './schema.mjs';
@@ -99,7 +99,7 @@ function wholeAgain() {
  */
 export function updatedBlock() {
   const { id, outcome } = typeSchema('choice').properties;
-  const threads = { type: 'array', items: entrySchema(), maxItems: REVIEW_THREADS_MAX };
+  const threads = { type: 'array', items: entrySchema(), maxItems: REVIEW_ENTRIES };
   return {
     type: 'object',
     description: DESCRIPTION,

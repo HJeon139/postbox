@@ -75,9 +75,14 @@ test('five at once: none starts, and the figures come once', async () => {
   );
   assert.equal(said.filter((x) => /95%/.test(x.message)).length, 1);
   assert.match(said[4].message, /^No agent started, as Codex’s quota is nearly used up\. Call again to start it anyway\.$/);
+  // Their words too: once, under load, the second came back refused, and only `ok` was kept.
+  const again = await asked(r, tasks.slice(0, 2));
   assert.deepEqual(
-    (await asked(r, tasks.slice(0, 2))).map((x) => x.ok),
-    [true, true],
+    again.map((x) => [x.ok, x.ok ? '' : x.message]),
+    [
+      [true, ''],
+      [true, ''],
+    ],
   );
 });
 

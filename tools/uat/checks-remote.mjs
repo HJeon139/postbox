@@ -1,26 +1,27 @@
 // The checks of a host-mode run (#120), and what changes for the others when a turn ran on a host
 // (tools/uat/checks.mjs has the rest; tools/uat/remote-facts.mjs, what a host-mode run records).
 //
-// Some checks can’t see a turn on a host. settings-leak, mcp-servers-missing and mcp-side-channel read the person’s
-// setup on this computer, or an HTTP route only an agent here has: over a remote turn they would pass without having
-// checked anything. They run over this computer’s turns only, and once the run has ended they say how many remote
-// turns they couldn’t judge, as a measurement, never as a pass. work-files-match-stream judges a remote turn by what
-// the ledger records there by design: a file an agent changed on a host is an edit step with no diff
-// (server/ledger-remote.mjs), never a file of this computer’s.
+// A turn on a host streams through Postbox, so its stream is recorded like any other (server/adapters/claude-code.mjs):
+// settings-leak reads its init and mcp-side-channel its Bash calls there as they do here. The host’s transcripts aren’t
+// read, so settings-leak judges a host turn’s output style and tools from the init alone. mcp-servers-missing can’t
+// judge one: it compares a turn’s servers with those set up on this computer, and the run doesn’t record a host’s. It
+// runs over this computer’s turns only, and once the run has ended says how many remote turns it couldn’t judge, as a
+// measurement, never as a pass. work-files-match-stream judges a remote turn by what the ledger records there by
+// design: a file an agent changed on a host is an edit step with no diff (server/ledger-remote.mjs), never a file of
+// this computer’s.
 
 import { INSTALL_CHECKS } from './host-installs.mjs';
 import { agentTurns, hostIdOf, hostTurnIds, labelOf, localFacts, placeOf, remoteStream, remoteTurns, toolUses } from './remote-facts.mjs';
 import { EDIT_TOOLS, keptStreams } from './room-checks-work.mjs';
 import { HOSTWAKE_CHECKS } from './triggers-hostwakes.mjs';
 
-const NOT_HERE = new Set(['settings-leak', 'mcp-servers-missing', 'mcp-side-channel']);
 const list = (xs, n = 5) => `${xs.slice(0, n).join(', ')}${xs.length > n ? ` and ${xs.length - n} more` : ''}`;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** How many recorded turns ran on a host. */
 const remoteCount = (f) => (f.streams ?? []).filter((s) => remoteStream(f, s)).length;
 
-/** A check that can’t see a remote turn: this computer’s turns only, and at the end, how many it couldn’t judge. */
+/** mcp-servers-missing on this computer’s turns only, and at the end, how many remote turns it couldn’t judge. */
 const hereOnly = (c) => ({
   ...c,
   run: (f) => {
@@ -33,9 +34,9 @@ const hereOnly = (c) => ({
         key: 'not-applicable:remote',
         issue: null,
         title: `${c.id}: not applicable to ${plural(n, 'remote turn')}`,
-        evidence: `It reads what only a turn on this computer has (the person’s setup here, or Postbox’s HTTP route), so it judged ${plural((f.streams ?? []).length - n, 'turn')} here and none of the ${n} on a host.`,
+        evidence: `It compares an agent’s MCP servers with the ones set up on this computer, and the run doesn’t record which are set up on a host, so it judged ${plural((f.streams ?? []).length - n, 'turn')} here and none of the ${n} on a host.`,
         verdict: 'measurement',
-        note: 'Not a defect: what this check reads isn’t there on a host.',
+        note: 'Not a defect: what this run didn’t check.',
       },
     ];
   },
@@ -75,7 +76,7 @@ function remoteEdits(f) {
 export function withRemote(checks) {
   return [
     ...checks.map((c) => {
-      if (NOT_HERE.has(c.id)) return hereOnly(c);
+      if (c.id === 'mcp-servers-missing') return hereOnly(c);
       if (c.id === 'work-files-match-stream') return { ...c, run: (f) => [...c.run(localFacts(f)), ...remoteEdits(f)] };
       return c;
     }),

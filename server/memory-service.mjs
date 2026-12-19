@@ -11,7 +11,7 @@ import { READING } from '../shared/limits.mjs';
 import { catchUp, moveMarkers, turnTail } from './catch-up.mjs';
 import { describeItem, topicRootLine } from './item-lines.mjs';
 import { readConversation, readLine, readMessage } from './read-message.mjs';
-import { wholeReview } from './review-whole.mjs';
+import { reviewRead } from './review-read.mjs';
 import { threadCatchUp, threadTail, turnContext } from './thread-catch-up.mjs';
 
 export class Memory {
@@ -102,10 +102,10 @@ export class Memory {
     return readConversation(this, se, args);
   }
 
-  /** A review’s item with every thread of its journal in it (review-whole.mjs). @param {any} it @param {string[]} threads  those it may be in */
-  wholeReview(it, threads) {
+  /** A page of a review, as an agent reads it (review-read.mjs). @param {any} se @param {any} it @param {string[]} threads  those it may be in @param {unknown} cursor */
+  reviewRead(se, it, threads, cursor) {
     const where = /** @type {string} */ (threads.find((id) => this.store.item(id, it.id)));
-    return wholeReview(this.apps.reviews, where, it.id);
+    return reviewRead(this, se, it, where, cursor);
   }
 
   /** read_message. @param {any} se @param {{ id?: string, from?: number, version?: number }} [args] */

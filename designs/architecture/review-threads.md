@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md): where a review block’s threads and comments live, how they’re written and read, and what stays bounded.
 
-**Status:** decided 12 December 2026, for #2217. Built: pull requests 5 to 7 in “The order it’s built in”, so a review’s comments are in their journal ([`review-move.md`](review-move.md), which says how each change and read works, and where it differs from this). Next: deleting, and pages with no caps. “Why” says how it was before: stage 3 of the review overhaul (#2232 to #2234), whose rules for who may change a thread stay ([`review-experience.md`](../review-experience.md)).
+**Status:** decided 12 December 2026, for #2217. Built: pull requests 5 to 7 and 9 in “The order it’s built in”, so a review’s comments are in their journal ([`review-move.md`](review-move.md), which says how each change and read works, and where it differs from this), and every read of them is a page, with no cap (“Pages”). Next: deleting (8). “Why” says how it was before: stage 3 of the review overhaul (#2232 to #2234), whose rules for who may change a thread stay ([`review-experience.md`](../review-experience.md)).
 
 ## Why
 
@@ -32,7 +32,7 @@ flowchart LR
 
 | Line | Fields |
 |---|---|
-| **A comment** | `k: "c"`, `t` thread id, `a` author (`you` or `@handle`), `x` words, `e` if it’s the person’s correction, `i` the person’s comment’s own id, made by the page with its draft. A thread’s first also has `p`, its place (line, columns and quote, or an app’s anchor and region, or a file’s `media`, [`review-media.md`](review-media.md)), and `on`, the revision whose text that place is on |
+| **A comment** | `k: "c"`, `t` thread id, `a` author (`you` or `@handle`), `x` words, `e` if it’s the person’s correction, `i` the person’s comment’s own id, made by the page with its draft. A thread’s first also has `p`, its place (line, columns and quote, or an app’s anchor and region, or a file’s `media`, [`review-media.md`](review-media.md)), and `on`, the revision whose text that place is on; and `w`, the person who started it, where Postbox knows them by name (since pull request 9) |
 | **A change of threads** | `k: "s"`, `r` revision, `ch`: up to 500 of `[thread id, { s: status, p: place, on: revision, x: old text }]`, with only what changed. Each that finishes a thread on the draft, resolved or outdated, carries `x`, its excerpt then and which of its lines is the thread’s own, as `excerptOf()` gives them (`shared/review-diff.mjs`) |
 | **A revision** | `k: "r"`, `r` its number, `kept`: what `keptLines()` gives (`shared/review-follow.mjs`), moved blocks included, as runs of `[old line, new line, count]`. Every revision writes one: unchanged text is one whole run, a text with no line kept is one run of no lines, and a change of format is `[]` |
 
@@ -116,20 +116,23 @@ Built in stage 3, before the journal, which changes nothing of it: each replaced
 
 ## Pages
 
-| Page | Size | Cursor |
-|---|---|---|
-| Open threads: all, on a range of lines, or one starter’s | 20 | the last one’s key |
-| One revision’s finished and deleted threads, newest first | 50 | the revision and the last one’s key |
-| A thread’s comments, newest first | 50 | the thread’s id and a comment’s number |
-| One send’s comments, in the order sent | 50 | the answer line’s item id and a comment’s number |
+Built in pull request 9 (17 December 2026). A page is found in the index and reads only its own comments’ words, so it costs the same however long the review ran (`server/review-paged.mjs`).
 
-A page is the next ones below its cursor, so a thread that changes meanwhile is never an error, and a tab draws each once, by id. A cursor holds no file offset, and a malformed one, or another review’s, gets a 404.
+| Page | Size | Asked for first by | Then by |
+|---|---|---|---|
+| The draft’s threads: the open and addressed ones, then those finished that were started on the revision now, each list newest first | 50 | nothing, or `read_message { id }` | its cursor |
+| One older revision’s finished threads, newest first | 50 | `?revision=4` | its cursor |
+| A thread’s comments, newest first, each with its number | 50 | `?thread=critic-3&before=57` | its cursor |
+| One thread as it is now, with its first comment and its newest two | 1 | `?now=critic-3` | |
 
-- **The browser** gets the first page with the item, and the rest from `GET /api/threads/:id/items/:itemId/review`, with its `seq` and `epoch`, as item ranges have (`server/items-routes.mjs`). It goes through a projection in `server/public-state.mjs` that answers nothing unless `items` is public.
-- **Agents** use `read_message { id, cursor }`, up to `READING.part` characters. Their history gives the counts and the first page, cut as any item is.
-- **A turn** for a review, an answer or a Re-review gets up to 50 comments and a cursor. Their words are read just before the adapter is called, where a host’s turn is already prepared (`server/turn-run.mjs`). A Re-review lists its reviewer’s open and addressed threads, and those outdated since `reviewed`.
+A page is the next ones below its cursor’s key, so a thread that changes meanwhile is never an error, and the page draws each once, by id. A cursor is what Postbox made: the review’s item id, its list, and a key, as base64url JSON (`server/review-cursor.mjs`). One that isn’t that, names another review, or names what the review hasn’t, is refused before anything is read: the route answers the same 404 as for any miss, and `read_message` says to send a cursor exactly as it was given.
 
-**The person’s send** is one request, up to the 4 MB a JSON body may be (`server/request-body.mjs`), one append and one event: it arrives whole or not at all. Each comment has an id of its own, so a send repeated after a lost answer adds only the ones that aren’t in yet, and after a reload the page asks which of its draft’s ids landed. The tab splits a larger send into several, the verdict with the last; one turn takes them together (`sameBlockAnswer`, `server/entry-groups.mjs`). A reply to a thread deleted meanwhile stays a draft, and the rest is sent.
+- **The browser** gets the first page with the item, and the rest from `GET /api/threads/:id/items/:itemId/review`, with its `size` and `epoch`, through `publicReview` in `server/public-state.mjs`. The draft’s other pages come by themselves; an older revision’s first page when it’s opened, and each next 50 behind “Show 70 more comments” above the controls; a thread’s comments as “Show 57 more replies” shows the next 50 of them (`app/js/review-asks.mjs`). A page from before what the page heard since is added only where it lacks a thread or a comment’s words: the events heard carry every thread they changed.
+- **Agents** use `read_message { id, cursor }`, in parts of `READING.part` as long text is. Without a cursor it gives the review, its draft’s first page, and a cursor for each other list: the draft’s next page, the rest of each long thread, and each older revision’s finished threads (`server/review-read.mjs`). Their history gives the counts and the first page, cut as any item is. A host with the laptop away gives the first page, and says a cursor’s page needs Postbox.
+- **A turn** for the person’s sends gives their comments in full up to 50 and 16,000 characters of their words (`server/review-turn-text.mjs`), each comment’s words once, and for the rest names the answer line that keeps them, for `read_message`. The parts of a send past that are one line, but the newest, which says what to do next, so the turn is the same length however many parts the send has. A re-review gives its reviewer the newest 50 of its threads that wait, read from the open threads and its own outdated ones, and says how many more there are.
+- **An app review** numbers a new region past `review.regions`, the highest “region N” any thread was ever on, since the page may not have every thread.
+
+**The person’s send** is one request of up to 200 comments, one append and one event: it arrives whole or not at all. A longer send goes in parts of 200, in order, each its own request, with the verdict and what Approve settles on the last (`app/js/review-parts.mjs`). The owner ruled on 17 December 2026 that no turn acts on half a review: a part before the last is stored and told to no one. Its entry waits in each agent’s inbox, as one whose file still uploads does (`server/entry-held.mjs`), and it asks no reviewer and records no verdict. The last part lets them go, and one turn takes them together (`sameBlockAnswer`, `server/entry-groups.mjs`). A send whose last part never comes, as when the tab closes or a part is refused, wakes no one until the person’s next send or dismissal there, which takes it along; what wasn’t sent stays the draft, and a part that landed leaves it, so sending again adds none twice. A correction the person makes meanwhile waits with the parts. While a part waits, nothing says a message waits for the agent, and its `update_block`, outcome and withdrawal change nothing and give no part: they say the person is still sending, so the rest never answers a revision the page didn’t draw. A send that stops partway, as when the tab closes or a part fails, goes on by itself when the review is opened again on the revision it answers: the draft keeps the send’s id, its parts, the number of its next part and its verdict, and the page sends the rest as the same send, its parts numbered on to the same last part (`resumes`, `app/js/review-parts.mjs`). Comments written since go in its parts left while they hold them, so it still wakes its agents once; past that they go after it as a send of their own, with the verdict. If no part comes for 10 minutes (`STALL_MS`, `shared/review-parts.mjs`), its parts go to its agents as they stand, told which of how many they are and that the rest didn’t come; a wake is armed for it as each part waits, and again for each waiting part as the runtime starts (`server/review-stall.mjs`, from `server/inbox-listeners.mjs`). That ends the hold, so the author’s updates work again, and a part that comes after is a send of its own (the owner, 17 December 2026). A part the review already has, sent again as when two tabs resume the same send, is taken once and adds nothing: the item keeps which parts of its last 8 sends it has, each with a digest of its comments (`sendParts`, `server/review-send-parts.mjs`). One numbered as a part it has but with other comments is refused (`part-other`), never taken as in already, so no words are dropped as sent. Only the part a send stopped at can meet that, when it landed with its answer lost and its comments changed since; the page then sends what’s left as a new send, so the worst case is a comment stored twice.
 
 ## What stays bounded
 
@@ -137,6 +140,9 @@ A page is the next ones below its cursor, so a thread that changes meanwhile is 
 |---|---|
 | A comment, a quote, an old text | 4,000, 2,000 and 1,000 characters, as today |
 | New comments in one tool call | 50 |
+| Entries in one `update_block` | 1,000 (`REVIEW_ENTRIES`) |
+| Comments in one request of the person’s send | 200 (`SEND_PART`) |
+| A page | 50 threads or comments |
 | The first page in an `item.patch` | about 25,000 characters at 300 a comment, 247,000 at most |
 | A hold of the event loop | 50 ms, in the two linear ones: a revision (in open threads) and a first use (in that journal) |
 
@@ -175,7 +181,7 @@ The numbers are those of [`review-cases.md`](../review-cases.md), whose sheets 1
 | 6. An update sends changes | On today’s store: a thread the author leaves out is unchanged, its own included | Yes, but agents used to it would then lose threads they leave out |
 | 7. The move | The route gives every thread at once, within today’s caps | **No:** the data format is new |
 | 8. Delete | `{ id, delete: true }` | Yes: 5 already reads `deleted` |
-| 9. Pages, no caps | The caps go, the 200 comments a send too | **No,** once a review has passed one |
+| 9. Pages, no caps | Every read a page; the caps go, and a send of more than 200 comments goes in parts. Built | **No,** once a review has passed one |
 
 6 comes before 7 because from the move on an agent reads a first page, and can’t send back threads it never saw.
 

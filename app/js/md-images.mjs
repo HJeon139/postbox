@@ -42,7 +42,7 @@ const GONE = 'Postbox no longer has the file. Ask its author to show it again.';
 const named = (video) => h('span.md-name', `“${video.getAttribute('aria-label')}”`);
 
 /** What a place says in a file’s stead. @param {(string | HTMLElement)[]} words */
-const said = (...words) => h('span.err.img-failed', icon('warn'), h('span', words));
+export const said = (...words) => h('span.err.img-failed', icon('warn'), h('span', words));
 
 /** Puts words where a file was, with its focus if it had it, or the next key would go nowhere. @param {HTMLElement} place @param {HTMLElement} words @param {(words: HTMLElement) => void} put */
 function putWords(place, words, put) {
@@ -54,7 +54,7 @@ function putWords(place, words, put) {
 }
 
 /** @param {string | null | undefined} url @param {string | undefined} name */
-const downloadOf = (url, name) => h('a', { href: url, download: name }, `Download ${name}`);
+export const downloadOf = (url, name) => h('a', { href: url, download: name }, `Download ${name}`);
 
 /** @param {HTMLImageElement} img */
 async function imageFailed(img) {

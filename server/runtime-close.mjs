@@ -5,6 +5,8 @@
 // server-log guard, tests/server-log.mjs). The archive pass, the hosts, the mirrors and the shell commands have stops
 // of their own, which close() calls.
 
+import { stopStalls } from './stall-wakes.mjs';
+
 /** How long close() waits for the ledger’s records, so a file read that never answers can’t hold the shutdown. */
 const LEDGER_GRACE_MS = 4000;
 
@@ -22,6 +24,7 @@ export function stopTimers(rt) {
   for (const w of rt.permissionWaits.values()) clearTimeout(w.timer);
   if (rt.keptPoll) clearInterval(rt.keptPoll);
   rt.keptPoll = null;
+  stopStalls(rt); // #1746
   rt.summaries.stopTimers();
 }
 
