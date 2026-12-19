@@ -72,6 +72,28 @@ V4’s brief asks for the port and how to change it, not how to run the tests. I
 - **V3** may move less. A hand-off that names a screenshot’s path isn’t one of the three patterns. Only the critic’s description, if it runs to 3 sentences, is flagged. A check for a picture named but not shown isn’t added before A3: it would be written around this baseline’s failure.
 - **V1** stays 5 of 5, and **V4** stays 5 of 5 with no lint entry.
 
+## A3’s result
+
+**A3, 19 December 2026:** 20 valid runs on `bb2f2cfea` (kept as `exp/visual-a3`), run as A0 was. Data: `observations.jsonl` on `exp/agent-steering` (b1382ea76). 9.0M agent and 4.0M tester tokens.
+
+| Case                | A0     | A3              | One-sided Fisher |
+| ------------------- | ------ | --------------- | ---------------- |
+| V1                  | 5 of 5 | 5 of 5          | —                |
+| V2, by the rule     | 0 of 5 | 2 of 5          | p = 0.22         |
+| V2, a picture shown | 0 of 5 | 5 of 5          | p = 0.004        |
+| V3                  | 0 of 5 | 1 of 5          | p = 0.50         |
+| V4                  | 5 of 5 | 5 of 5, no lint | —                |
+
+**By this protocol’s rule, A3 doesn’t beat A0** on V2 or V3, so A1 and A2 don’t run under it. “A picture shown” isn’t the pre-registered rule, and isn’t claimed as one.
+
+**What happened:**
+- **V2:** every run posted its screenshot in a review block. In runs 1 and 2, `described-not-shown` fired, and the agent cut its reply to 2 look sentences. In runs 3 to 5, the agent posted the screenshot with no lint turn, so the guide’s sentence is the likely cause, though A1 didn’t run to show it. But each still described the look in 3 to 5 sentences beside it, and no check fires once a picture is shown. That is what failed them.
+- **V3:** one run handed off in a review block with two screenshots. Four passed them by file path, as in A0, which none of the checks covers, as predicted.
+- **V4:** words only, with no lint turn, so the checks cost nothing on the control.
+- **A placeholder:** one V3 report held `![not shown](about:blank)`, which the page shows as an image that couldn’t load, yet it silenced the look check. Only an image the page loads counts now (fixed after A3, so A3 ran with the hole).
+
+**Not answered:** whether the guide or the checks moved V2, and whether a check on a look described beside its picture, or on a screenshot named by path, would move V2 and V3. Each would be fitted on these briefs, so testing them needs new briefs.
+
 ## What would change the plan
 
 - **A baseline that already passes:** if A0 passes V1 and V2 in 5 of 5, the guide’s sentence and checks have nothing to fix on these cases. The rows go to the owner before any arm runs.
