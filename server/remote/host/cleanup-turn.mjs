@@ -152,10 +152,13 @@ async function tidyEnded(cl, turn, dir, done) {
   await dropAttachments(cl, dir);
   const outSize = await sizeOf(`${dir}/${TURN_FILES.out}`);
   const acked = (await readAck(cl, turn)) ?? 0;
-  const there = await Promise.all(LOGS.map((f) => lstat(`${dir}/${f}`)));
+  // A harness that printed nothing has nothing to ack, and err.log is the one record of why: it stays with the
+  // folder until logRetention (#1217).
+  const logs = outSize ? LOGS : LOGS.filter((f) => f !== TURN_FILES.err);
+  const there = await Promise.all(logs.map((f) => lstat(`${dir}/${f}`)));
   if (acked >= outSize && there.some(Boolean)) {
     if (!(await lstat(`${dir}/${ACK_FILE}`))) await writeAtomic(cl, `${dir}/${ACK_FILE}`, `${outSize}\n`);
-    for (const f of LOGS) await unlink(cl, `${dir}/${f}`);
+    for (const f of logs) await unlink(cl, `${dir}/${f}`);
     done.logs.push(turn);
   }
 }

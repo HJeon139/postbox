@@ -67,6 +67,7 @@ function endedHow(rts, live, se, err) {
     whenBack(rts, live.hostId);
     return remoteError(`Interrupted on ${name}: the agent’s process there ended without finishing its turn.`, { state: 'interrupted', hostId: live.hostId });
   }
+  if (err && err.name !== 'AbortError' && live.exit && live.silent) sayNothingPrinted(err, live, name);
   if (err && live.started && live.exit === undefined && !live.link?.connected) {
     // The link gave up with the turn still on the host, as far as Postbox knows: it’s attached again once the host is back.
     updateRemote(rts, se.id, { state: 'lost', at: rts.now() });
@@ -80,6 +81,20 @@ function endedHow(rts, live, se, err) {
   );
   updateRemote(rts, se.id, { ...(asked ? {} : { state: 'done', at: rts.now() }), resume: null, ...(err ? {} : { autoResumes: 0 }) });
   return err;
+}
+
+/**
+ * A harness that ended on its host before printing anything leaves nothing in the stream to say why, so its error says
+ * how it ended and where its stderr is kept there (cleanup-turn.mjs keeps it, #1217). The error itself is changed, so
+ * what classifies it (turn-finish.mjs) still reads the same fields.
+ * @param {any} err @param {Live} live @param {string} name  the host’s
+ */
+function sayNothingPrinted(err, live, name) {
+  const { code, signal } = /** @type {NonNullable<Live['exit']>} */ (live.exit);
+  const how = signal ? `was ended by ${signal}` : `exited with code ${code}`;
+  const said = `${err.userMessage ?? err.message} On ${name}, its process ${how} before printing anything. Its stderr is kept there, in ~/.postbox-remote/turns/${live.current}/err.log.`;
+  err.message = said;
+  err.userMessage = said;
 }
 
 /**
