@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.67.4 (2026-12-19)
+
+### Fixes
+
+- **remote:** say how a harness that printed nothing ended
+- **remote:** keep the stderr of a turn that printed nothing
+
 ## 5.67.3 (2026-12-19)
 
 ### Fixes
