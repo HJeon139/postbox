@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Antigravity CLI PreToolUse hook (#370): runs before every tool call when agy starts with
-// --dangerously-skip-permissions in Ask me, Auto or Accept edits. It allows safe calls for the mode, denies edits to
-// Postbox’s plugin, this script or ~/.gemini/antigravity-cli, and asks the person through Postbox’s permission_prompt
-// MCP tool for the rest. In Auto it also allows routine commands, gh’s issue and pull request commands, web searches
-// and public fetches, and MCP tools outside Postbox (server/remote/host/agy-auto.mjs); with Shell, reads and edits anywhere
-// but Antigravity’s own files (#1710), and without it, asks before an edit in .git.
+// Antigravity CLI PreToolUse hook (#370): runs before every tool call. In Ask me and Accept edits agy starts with
+// --dangerously-skip-permissions, and the hook allows safe calls for the mode, denies edits to Postbox’s plugin, this
+// script or ~/.gemini/antigravity-cli, and asks the person through Postbox’s permission_prompt MCP tool for the rest. In
+// Auto agy starts with --mode auto and its own auto mode decides every call: the hook refuses only edits to Postbox’s own
+// files and its permission_prompt, and never asks (agy-auto.mjs, #2502). In Run everything it holds the persona’s limits
+// (agy-bypass.mjs).
 // On a remote host (#2315) the same script runs beside agy there, told its turn by POSTBOX_AGY_TURN, and asks through the
 // turn’s shim (agy-hook-ask.mjs).
 // Fails closed to { decision: "deny", reason } on any error; never outputs ask, force_ask or empty stdout, which agy
-// fails open on under --dangerously-skip-permissions.
+// fails open on under --dangerously-skip-permissions. Its answers are allow, deny and, in Auto, auto_approve.
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -17,11 +17,11 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { POSTBOX_SERVER } from '../../../shared/postbox-server.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
-import { autoAllows, intoGit, personaAllows, personaOf, publishingCall } from './agy-auto.mjs';
-import { CODE_TOOLS, decideBypass, TURN_TOOLS } from './agy-bypass.mjs';
+import { decideAuto, OWN_SERVER, personaOf, publishingCall } from './agy-auto.mjs';
+import { decideBypass, TURN_TOOLS } from './agy-bypass.mjs';
 import { recordGroup } from './agy-group.mjs';
 import { askShim, HOOK_TIMEOUT_S, mcpPost } from './agy-hook-ask.mjs';
-import { commandFolder, isProtectedPath, leadsInto, notesOf, PATH_FIELDS, pathArgs, realTarget, tidyPath, unclearName } from './agy-paths.mjs';
+import { isProtectedPath, leadsInto, notesOf, PATH_FIELDS, pathArgs, realTarget, tidyPath, unclearName } from './agy-paths.mjs';
 import { stepId } from './agy-step.mjs';
 
 export const HOOK_SCRIPT = fileURLToPath(import.meta.url);
@@ -47,17 +47,6 @@ const PUBLISH_OFF = 'This agent can’t publish outside Postbox (its persona’s
 export { HOOK_TIMEOUT_S, isProtectedPath, mcpPost };
 
 /**
- * A command without the paths of the agent’s own notes, agy’s brain/<conversation>/, which it may read and write without a
- * card; what’s left is tested for agy’s other files. The id is the one agy gave the hook, as a plain name, never the
- * command’s; a command that climbs with .. keeps every path.
- * @param {string} command @param {unknown} conversation
- */
-function besidesNotes(command, conversation) {
-  if (typeof conversation !== 'string' || !/^[\w-]+$/.test(conversation) || command.includes('..')) return command;
-  return command.replaceAll(`.gemini/antigravity-cli/brain/${conversation}/`, '');
-}
-
-/**
  * Why a call is refused whatever the mode, or null. One that names a parameter unclearly is refused rather than asked
  * about: no card could show what it would do, and the agent can make the call again at once.
  * Run everything with Shell and Web on may edit Postbox’s running code and agy’s files: a command reaches them anyway.
@@ -66,7 +55,7 @@ function besidesNotes(command, conversation) {
 function refusedOutright(name, args, { cwd, scriptPath, home, canPublish, free, notes }) {
   const unclear = unclearName(args, DECIDED_BY_NAME.has(name));
   if (unclear !== null) return `Postbox can’t tell what this call’s “${cutText(unclear, 40)}” is. ${NAME_ONCE}`;
-  if (MCP_TOOLS.has(name) && ['postbox_postbox', 'postbox'].includes(String(args.ServerName ?? '')) && String(args.ToolName ?? '') === 'permission_prompt')
+  if (MCP_TOOLS.has(name) && OWN_SERVER.has(String(args.ServerName ?? '')) && String(args.ToolName ?? '') === 'permission_prompt')
     return 'Postbox’s permission_prompt tool is only for the PreToolUse hook.';
   if (!free && WRITE_TOOLS.has(name) && protectedWrite(args, { cwd, scriptPath, home, notes }))
     return 'Postbox doesn’t allow editing Antigravity’s plugin, hook or settings files.';
@@ -74,51 +63,35 @@ function refusedOutright(name, args, { cwd, scriptPath, home, canPublish, free, 
 }
 
 /**
- * Classifies one Antigravity tool call for the persona’s mode: 'allow', 'deny' (with reason), or 'ask' (with the
- * Claude Code toolName and input that Postbox’s permission card expects).
+ * Classifies one Antigravity tool call for the persona’s mode: 'allow', 'deny' (with reason), 'ask' (with the Claude
+ * Code toolName and input that Postbox’s permission card expects), or in Auto 'auto_approve' (agy-auto.mjs). Auto never asks.
  * @param {any} event
- * @param {{ mode?: string, folders?: string[], reads?: string[], cwd?: string, scriptPath?: string, home?: string, tools?: string[], canPublish?: boolean }} [opts]
+ * @param {{ mode?: string, folders?: string[], reads?: string[], cwd?: string, scriptPath?: string, home?: string, tools?: string[], canPublish?: boolean, onHost?: boolean }} [opts]
  *   tools and canPublish: the persona’s (agy-auto.mjs, personaOf, #416); reads: files it may read and nothing more, those
- *   attached to the turn’s message (attached-files.mjs, #1307)
+ *   attached to the turn’s message (attached-files.mjs, #1307); onHost: the hook runs beside agy on a remote host
  */
-export function decideAgyTool(
-  event,
-  { mode = 'ask', folders = [], reads = [], cwd = process.cwd(), scriptPath = HOOK_SCRIPT, home = homedir(), tools = [], canPublish = false } = {},
-) {
+export function decideAgyTool(event, opts = {}) {
+  const { mode = 'ask', folders = [], reads = [], cwd = process.cwd(), scriptPath = HOOK_SCRIPT, home = homedir(), tools = [], canPublish = false } = opts;
+  const onHost = opts.onHost === true;
   const name = `${event?.toolCall?.name ?? ''}`.trim().toLowerCase();
   const args = event?.toolCall?.args && typeof event.toolCall.args === 'object' ? event.toolCall.args : {};
   if (!name) return { decision: 'deny', reason: 'Postbox’s Antigravity hook received no tool name.' };
   const free = mode === 'bypass' && ['shell', 'web.fetch'].every((t) => tools.includes(t));
   const notes = notesOf(home, event?.conversationId);
+  // In Auto agy’s own auto mode decides; Postbox keeps only its own files, as an edit tool names them (agy-auto.mjs).
+  if (mode === 'auto') {
+    const own = WRITE_TOOLS.has(name) ? refusedOutright(name, args, { cwd, scriptPath, home, canPublish: true, free: false, notes }) : null;
+    return decideAuto(name, args, { own, onHost });
+  }
   const refused = refusedOutright(name, args, { cwd, scriptPath, home, canPublish, free, notes });
   if (refused) return { decision: 'deny', reason: refused };
   const mcp = MCP_TOOLS.has(name);
   const server = String(args.ServerName ?? '');
   const tool = String(args.ToolName ?? '');
   if (mode === 'bypass') return decideBypass(name, { tools }, args);
+  const command = name === 'run_command' ? String(args.CommandLine ?? '') : '';
   // Its own notes are a folder of its own, as its working folder is.
   const roots = /** @type {string[]} */ ([...(folders.length ? folders : [cwd]), ...(notes ? [notes] : [])].map((f) => realTarget(f, cwd)).filter(Boolean));
-  const command = name === 'run_command' ? String(args.CommandLine ?? '') : '';
-  const isProtected = (p, from = cwd) => isProtectedPath(p, { cwd: from, scriptPath, home, notes });
-  // Where a command runs: the folder its `Cwd` names, else the agent’s. One that can’t be told asks.
-  const runsIn = name === 'run_command' ? commandFolder(args, cwd) : cwd;
-  const amongAgy = runsIn !== null && runsIn !== cwd && (PROTECTED_CMD.test(runsIn) || isProtected(runsIn));
-  const namesAgy = amongAgy || namesAgyFiles(name, args, command, event?.conversationId);
-  // In Auto, Postbox approves routine calls and what the persona’s tools allow (agy-auto.mjs, #416); a command naming
-  // Antigravity’s files, or running among them, asks.
-  if (
-    mode === 'auto' &&
-    runsIn !== null &&
-    !namesAgy &&
-    (autoAllows(name, args, { roots, readRoots: readable(reads, cwd), cwd: runsIn, home, isProtected: (p) => isProtected(p, runsIn) }) ||
-      personaAllows(name, args, tools))
-  )
-    return { decision: 'allow' };
-  // With shell, a read or an edit follows the shell’s rule too (#1710): a command reaches any file with no card, so a
-  // card for the same read or edit protected nothing. One naming a path a command would get a card for (PROTECTED_CMD),
-  // or Antigravity’s own, goes on to the rules below, as a command naming it does; an edit to them was refused above.
-  if (mode === 'auto' && tools.includes('shell') && (READ_TOOLS.has(name) || WRITE_TOOLS.has(name)) && shellReach(args, isProtected))
-    return { decision: 'allow' };
   if (mcp) {
     if (server === 'postbox_postbox') return { decision: 'allow' };
     const input = args.Arguments && typeof args.Arguments === 'object' ? args.Arguments : {};
@@ -138,25 +111,6 @@ export function decideAgyTool(
   return { decision: 'ask', toolName: name, input: args };
 }
 
-/**
- * Whether a command, or what another of agy’s tools that run code is given (`schedule`’s prompt, `sed_file`’s path), names
- * Antigravity’s files, besides the agent’s own notes. @param {string} name @param {any} args @param {string} command @param {unknown} conversation
- */
-function namesAgyFiles(name, args, command, conversation) {
-  if (name === 'run_command') return PROTECTED_CMD.test(besidesNotes(command, conversation));
-  return CODE_TOOLS.has(name) && PROTECTED_CMD.test(besidesNotes(JSON.stringify(args), conversation));
-}
-
-/**
- * Whether a file call names only paths a shell command could reach with no card: at least one, each a string that
- * PROTECTED_CMD wouldn’t card in a command and that isn’t Antigravity’s own (#1710).
- * @param {any} args @param {(p: string) => boolean} isProtected
- */
-function shellReach(args, isProtected) {
-  const paths = pathArgs(args);
-  return paths.length > 0 && paths.every((p) => typeof p === 'string' && !PROTECTED_CMD.test(p) && !isProtected(p));
-}
-
 /** @param {any} args @param {{ cwd: string, scriptPath: string, home: string, notes?: string | null }} where */
 function protectedWrite(args, { cwd, scriptPath, home, notes = null }) {
   const paths = pathArgs(args);
@@ -164,18 +118,15 @@ function protectedWrite(args, { cwd, scriptPath, home, notes = null }) {
 }
 
 /**
- * An edit: refused when any path it names is Antigravity’s own, and with no card in Auto and Accept edits only when every
- * one stays in the agent’s folders (#1074), else a card about the first that doesn’t.
+ * An edit: refused when any path it names is Antigravity’s own, and with no card in Accept edits only when every one
+ * stays in the agent’s folders (#1074), else a card about the first that doesn’t.
  */
 function decideWrite(name, args, { mode, roots, cwd, scriptPath, home, notes }) {
   const paths = pathArgs(args);
   if (protectedWrite(args, { cwd, scriptPath, home, notes }))
     return { decision: 'deny', reason: 'Postbox doesn’t allow editing Antigravity’s plugin, hook or settings files.' };
-  // In Auto without shell, an edit in .git asks: its config and hooks could name a program the routine git commands
-  // would run. With shell, the edit never gets here (#1710).
-  const gitEdit = (/** @type {string} */ p) => mode === 'auto' && intoGit(p, cwd, home);
-  const asks = /** @type {string[]} */ (paths).find((p) => !leadsInto(p, roots, { cwd, home }) || gitEdit(p));
-  if (!asks && (mode === 'auto' || mode === 'acceptEdits')) return { decision: 'allow' };
+  const asks = /** @type {string[]} */ (paths).find((p) => !leadsInto(p, roots, { cwd, home }));
+  if (!asks && mode === 'acceptEdits') return { decision: 'allow' };
   return { decision: 'ask', toolName: name.startsWith('write') ? 'Write' : 'Edit', input: { file_path: tidyPath(String(asks ?? paths[0])) } };
 }
 
@@ -258,8 +209,9 @@ async function evaluateHook(stdinText, { cwd = process.cwd(), env = process.env,
   const { mode, folders, reads, mcpUrl } = resolveHookContext(event, cwd, env);
   // A call’s relative paths are read from the folder agy says the agent’s commands run in.
   const from = typeof event?.cwd === 'string' && isAbsolute(event.cwd) ? event.cwd : cwd;
-  const check = decideAgyTool(event, { mode, folders, reads, cwd: from, scriptPath, home, ...personaOf(env) });
-  if (check.decision === 'allow' || check.decision === 'deny') return check;
+  // A turn on a host names itself (agy-remote.mjs); one here names none.
+  const check = decideAgyTool(event, { mode, folders, reads, cwd: from, scriptPath, home, ...personaOf(env), onHost: Boolean(env.POSTBOX_AGY_TURN) });
+  if (check.decision !== 'ask') return check;
   const turn = env.POSTBOX_AGY_TURN || '';
   if (!mcpUrl && !turn) return { decision: 'deny', reason: 'Postbox’s MCP URL is missing, so the hook couldn’t ask for permission.' };
   // The call’s id as the turn’s stream shows it, so Postbox holds the prompt to that call (#907).
@@ -299,7 +251,7 @@ async function evaluateHook(stdinText, { cwd = process.cwd(), env = process.env,
 
 /**
  * Runs the PreToolUse hook on one stdin payload and writes (if writeOut is given) and returns the JSON decision.
- * Guaranteed by try/finally to emit only { decision: "allow", overwrite? } or { decision: "deny", reason }.
+ * Guaranteed by try/finally to emit only { decision: "allow", overwrite? }, { decision: "auto_approve" } or { decision: "deny", reason }.
  * @param {string} stdinText
  * @param {{ cwd?: string, env?: NodeJS.ProcessEnv, scriptPath?: string, home?: string, fetchImpl?: typeof mcpPost, writeOut?: ((s: string) => void)|null }} [opts]
  */
@@ -314,10 +266,11 @@ export async function runAgyHook(
   } catch (e) {
     out = { decision: 'deny', reason: `Postbox’s Antigravity hook hit an error: ${e?.message || 'unknown error'}` };
   } finally {
-    if (!out || (out.decision !== 'allow' && out.decision !== 'deny'))
+    if (!out || !['allow', 'auto_approve', 'deny'].includes(out.decision))
       out = { decision: 'deny', reason: 'Postbox’s Antigravity hook produced an invalid decision.' };
     else if (out.decision === 'deny')
       out = { decision: 'deny', reason: typeof out.reason === 'string' && out.reason.trim() ? out.reason.trim() : 'Postbox didn’t allow this tool call.' };
+    else if (out.decision === 'auto_approve') out = { decision: 'auto_approve' };
     else out = out.overwrite && typeof out.overwrite === 'object' ? { decision: 'allow', overwrite: out.overwrite } : { decision: 'allow' };
     writeOut?.(`${JSON.stringify(out)}\n`);
   }

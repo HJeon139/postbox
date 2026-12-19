@@ -30,7 +30,7 @@ after(() => {
 });
 
 /** An Antigravity agent in a room, over the stand-in. say: one message, and the id of what its command left, if anything. */
-function room() {
+function room(permissionMode = 'auto') {
   const dir = tempDir('pb-agy-left-');
   const store = new Store(null);
   const agy = new AntigravityCliAdapter({
@@ -44,7 +44,8 @@ function room() {
   const rt = new Runtime({ store, adapters: new AdapterRegistry().register(agy), config });
   const folder = tempDir('pb-agy-left-project-');
   store.emit('project', { id: 'p1', name: 'P', folder });
-  const gem = rt.createPersona({ handle: 'gem', backend: 'antigravity-cli', permissionMode: 'auto', tools: ['shell'] });
+  // In Auto, and in Run everything with Web off, the hook runs and adds the line that writes a command’s group down.
+  const gem = rt.createPersona({ handle: 'gem', backend: 'antigravity-cli', permissionMode, tools: ['shell'] });
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [gem.id] });
   const se = () => /** @type {any} */ (Object.values(store.state.sessions)[0]);
   const note = join(dir, 'pid');
@@ -70,6 +71,16 @@ test('what a command left running is a job you can see, the agent hears of it, a
   assert.match(r.se().context.join('\n'), /is still running: a command of yours left it running in the background/);
   r.rt.deletePersona(r.gem.id);
   await until(() => !alive(pid), 'it to end with its agent');
+  await r.store.close();
+});
+
+test('in Run everything too, what a command left is a job', async () => {
+  const r = room('bypass');
+  const pid = /** @type {number} */ (await r.say(r.left));
+  assert.ok(pid && alive(pid), 'it runs on after the turn');
+  assert.equal(r.se().jobs.length, 1);
+  await r.rt.stopJob(r.se().id, r.se().jobs[0].id);
+  await until(() => !alive(pid), 'it to end');
   await r.store.close();
 });
 

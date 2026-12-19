@@ -41,14 +41,16 @@ test.afterAll(async () => {
 });
 failOnPageErrors(test);
 
-test('#416 the panel says an Antigravity agent’s Tools decide in Auto, and its mode decides otherwise', async ({ page }) => {
+test('#2502 the panel says agy’s own Auto decides an Antigravity agent’s calls, and Run everything refuses an unticked tool', async ({ page }) => {
   await page.goto(`${app.origin}/#/t/${thread.id}`);
   await synced(page, app);
   // The room’s form in the main menu holds it (#1735): the top bar’s room button, then More › Permissions….
   await page.locator('header.topbar #conversation-actions').click();
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Permissions…', exact: true }).click();
   const dialog = page.locator('.dialog').filter({ has: page.locator('.perm-panel') });
-  await expect(dialog).toContainText('In Auto its Tools decide what runs with no card, and in Ask me and Accept edits its mode decides what asks first.');
+  await expect(dialog).toContainText(
+    'In Auto, agy’s own Auto mode decides every call, with its sandbox and your agy permission rules, and refuses what it would ask you about; its Tools don’t bind it.',
+  );
   await expect(dialog).toContainText('In Run everything, an unticked shell or web.fetch is refused.');
   await expect(dialog).not.toContainText('Its mode decides what it may do.');
 });
@@ -59,7 +61,7 @@ test('#2370 an Antigravity agent’s sheet says what an unticked tool does in ea
   await synced(page, app);
   await page.evaluate((id) => import('/app/js/sheets.mjs').then((m) => m.openSettings('personas', id)), persona.id);
   const tools = page.locator('.field').filter({ has: page.getByRole('button', { name: 'agents.outside', exact: true }) });
-  await expect(tools).toContainText('an unticked one asks you about anything that isn’t routine');
-  await expect(tools).toContainText('In Run everything, an unticked one is refused.');
-  await expect(tools).toContainText('An unticked agents.outside is only a request');
+  await expect(tools).toContainText('In Auto, agy’s own Auto mode decides every call, and an unticked tool is only a request, which the agent is told.');
+  await expect(tools).toContainText('In Run everything, an unticked shell or web.fetch is refused.');
+  await expect(tools).not.toContainText('asks you');
 });

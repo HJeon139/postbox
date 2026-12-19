@@ -103,13 +103,14 @@ test('the restart of a lost conversation checks the hook again, and stops when i
   assert.match(String(bypass.error?.message), OPTIONS);
   assert.equal(bypass.spawned.length, 1, 'the restart didn’t start');
   assert.deepEqual(bypass.left, ['agent.gem']);
-  // In Auto the restart runs, in agy’s own mode, since the hook can’t ask.
+  // In Auto the restart runs, in agy’s own mode, which every run of an Auto turn uses (#2502).
   const auto = await turn({ permissionMode: 'auto' }, { ...once, state: { ...state } });
   assert.equal(auto.error, null);
   assert.equal(auto.spawned.length, 2);
-  assert.ok(auto.spawned[0].includes('--dangerously-skip-permissions'));
-  assert.ok(!auto.spawned[1].includes('--dangerously-skip-permissions'));
-  assert.deepEqual(auto.spawned[1].slice(auto.spawned[1].indexOf('--mode'), auto.spawned[1].indexOf('--mode') + 2), ['--mode', 'auto']);
+  for (const args of auto.spawned) {
+    assert.ok(!args.includes('--dangerously-skip-permissions'));
+    assert.deepEqual(args.slice(args.indexOf('--mode'), args.indexOf('--mode') + 2), ['--mode', 'auto']);
+  }
 });
 
 test('the follow-up after a refusal checks the hook again, and stops when it no longer holds', async () => {

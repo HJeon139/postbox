@@ -10,7 +10,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { boundAgyWalk } from '../../server/adapters/agy-boundary.mjs';
 import { excludeFile } from '../../server/adapters/agy-plugin.mjs';
-import { ownGitDir } from '../../server/remote/host/agy-git-dir.mjs';
 import { holdsGit } from '../../shared/git-repository.mjs';
 import { git, home, project } from './agent-worktree-fixture.mjs';
 
@@ -42,11 +41,9 @@ test('#319 git walks past the marker to the clone, and Postbox’s checks agree 
   assert.equal(gitTop(ws), checkout, 'git in the workspace still reads the clone');
   assert.equal(gitTop(data), checkout);
   assert.equal(holdsGit(data), false);
-  assert.equal(ownGitDir(data), false, 'Auto asks: git there reads the clone’s config');
   assert.equal(await excludeFile(ws), join(checkout, '.git', 'info', 'exclude'));
   // The control: a repository of git’s own making, which git and every check take as one.
   assert.equal(holdsGit(checkout), true);
-  assert.equal(ownGitDir(checkout), true);
 });
 
 test('#319 an empty .git, a repository and a linked worktree: holdsGit says what git says', async () => {
@@ -64,5 +61,4 @@ test('#319 an empty .git, a repository and a linked worktree: holdsGit says what
   git(checkout, ['worktree', 'add', '-q', wt]);
   assert.equal(gitTop(wt), wt);
   assert.equal(holdsGit(wt), true);
-  assert.equal(ownGitDir(wt, [wt]), true, 'a worktree outside the repository it names');
 });
