@@ -40,15 +40,10 @@ test('a defined citation under a key of its own isn’t flagged, whichever dash 
   assert.deepEqual(flagged('See U:45-52.', glossary), []);
   assert.deepEqual(flagged('See U:45—52.', { 'cite-u': { term: 'U:45-52' } }), []);
   assert.deepEqual(flagged('See U:45\u221252 and U:45\u201252.', glossary), []);
-  assert.deepEqual(flagged('Then Rule 7 runs.', { 'first-step': { term: 'rule 7' } }), []);
+  assert.deepEqual(flagged('Then Step 7 runs.', { 'first-step': { term: 'step 7' } }), []);
 });
 
 test('a citation the person introduced isn’t flagged', () => {
   const introduced = numberedTerms('what does r:31 mean, and §4.2?');
   assert.deepEqual(lintTerms('R:31 and §4.2 say so.', {}, introduced), []);
-});
-
-test('#2519: “Step 2”, “Phase 3” and “Stage 4” are ordinary words for the order of work, not coined terms', () => {
-  assert.deepEqual(flagged('Step 2 comes after Phase 3, and Stage 4 is last.'), []);
-  assert.deepEqual(flagged('Then Rule 9 applies.'), ['Rule 9']);
 });

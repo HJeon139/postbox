@@ -11,7 +11,7 @@ function fakeChecks() {
   const reads = /** @type {string[]} */ ([]);
   const items = {
     th_room: [
-      { kind: 'user', id: 'it_1', text: 'I think Rule 2 should show a highlight, and the distractor setting is off.' },
+      { kind: 'user', id: 'it_1', text: 'I think Step 2 should show a highlight, and the distractor setting is off.' },
       { kind: 'block', id: 'it_2', valid: true, block: { type: 'progress', title: 'Plan', steps: [{ id: 's', label: 'Run Q:7', state: 'done' }] } },
     ],
     th_topic: [{ kind: 'user', id: 'it_3', text: 'Go on.' }],
@@ -50,8 +50,8 @@ test('#2113 a reply with no coined term reads only its own thread, not the linea
 
 test('#2113 a reply with a coined term still finds what the person introduced across the lineage', () => {
   const { checks, reads } = fakeChecks();
-  const problems = checkTurn(/** @type {any} */ (checks), turn('Rule 2 is done, Q:7 too, and R:31 is next.'), se);
+  const problems = checkTurn(/** @type {any} */ (checks), turn('Step 2 is done, Q:7 too, and R:31 is next.'), se);
   const terms = problems.filter((p) => p.code === 'undefined-term').map((p) => p.scope.term);
-  assert.deepEqual(terms, ['R:31'], 'Rule 2 the person said and Q:7 a block shows need no definition; R:31 does');
+  assert.deepEqual(terms, ['R:31'], 'Step 2 the person said and Q:7 a block shows need no definition; R:31 does');
   assert.ok(reads.includes('th_room') && reads.includes('apps'), 'the lineage and the apps were read for it');
 });

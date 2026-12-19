@@ -3,7 +3,7 @@
 //
 // It flags two things the reply never defined in the thread’s glossary:
 //   • term links, [label](term:key), whose key has no entry
-//   • coined references a reader can’t decode on sight, such as “Rule 9”, “R:31” or “§4.2”, unless the person
+//   • coined references a reader can’t decode on sight, such as “Step 7”, “R:31” or “§4.2”, unless the person
 //     introduced them
 
 import { mapCodeSpans } from '../shared/code-spans.mjs';
@@ -11,9 +11,8 @@ import { withoutFences } from '../shared/markdown-plain.mjs';
 import { foldTerm, termKey } from '../shared/term-key.mjs';
 
 // The coined references, one pattern each, matched in their own case in a reply (“step 3” in prose is just words):
-// a numbered label such as “Rule 9” or “Requirement F3” (not “Step 2”, “Phase 3” or “Stage 4”: ordinary words for the order of
-// work, which every reader decodes on sight, #2519);
-const NUMBERED_LABEL = /\b(?:Requirement|Rule|Option|Milestone|Scenario)\s+[A-Z]?\d{1,3}[a-z]?\b/;
+// a numbered label such as “Step 7” or “Requirement F3”;
+const NUMBERED_LABEL = /\b(?:Step|Requirement|Phase|Stage|Rule|Option|Milestone|Scenario)\s+[A-Z]?\d{1,3}[a-z]?\b/;
 // a citation by a capital letter and a number or a range, such as “R:31” or “U:45–52” (a time such as “10:30” has no letter);
 const CITATION = /\b[A-Z]:\d{1,4}(?:[-\u2010\u2011\u2012\u2013\u2014\u2212]\d{1,4})?\b/;
 // a section, such as “§4.2”;
