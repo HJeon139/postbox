@@ -4,7 +4,7 @@
 // (block-json-schema.mjs), so none of them can read one differently. What an entry does is server/review-entries.mjs’s.
 // Pure and node-free, as a host’s shim needs.
 
-import { REVIEW_THREADS_MAX } from './limits.mjs';
+import { REVIEW_ENTRIES } from './limits.mjs';
 import { ADDRESSED, ANCHOR, COMMENT_MAX, OUTDATED } from './review-comments.mjs';
 import { REGION } from './review-regions.mjs';
 import { id, list, obj, oneOf, str } from './schema.mjs';
@@ -46,8 +46,8 @@ export const ENTRY = obj(
  */
 export function checkedEntries(threads) {
   if (threads === undefined) return { entries: [], wrong: [] };
-  if (!Array.isArray(threads) || threads.length > REVIEW_THREADS_MAX)
-    return { entries: [], wrong: [{ why: `threads is a list of up to ${REVIEW_THREADS_MAX.toLocaleString('en-US')} changes.` }] };
+  if (!Array.isArray(threads) || threads.length > REVIEW_ENTRIES)
+    return { entries: [], wrong: [{ why: `threads is a list of up to ${REVIEW_ENTRIES.toLocaleString('en-US')} changes.` }] };
   /** @type {Entry[]} */
   const entries = [];
   /** @type {Wrong[]} */

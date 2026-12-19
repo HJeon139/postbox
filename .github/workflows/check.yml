@@ -124,9 +124,12 @@ jobs:
   # twice (#2356). With both on each pull request, after the check job, a green run took 21 minutes at least and 14 of
   # the 20 or so runners GitHub gives at once: of 60 failed runs, 11 failed in the late pass alone, and 6 in the plain
   # one alone, nearly all of those on a spec’s own timing.
+  # A batch’s pull request (a batch/ branch, designs/review-guide.md, “Merging: batches”) runs both, since it’s the last
+  # run before main: on 18 December 2026 two specs that passed late failed main’s plain pass, once each after a batch,
+  # and main stayed red until fixed. A plain-pass failure now stops the batch, not main.
   # It doesn’t wait for the check job, so one run reports what both find.
   browser-specs:
-    name: Browser specs (${{ github.event_name == 'push' && 'plain' || 'late' }}, ${{ matrix.shard == 'demo' && 'demo' || format('{0}/8', matrix.shard) }})
+    name: Browser specs (${{ matrix.pass }}, ${{ matrix.shard == 'demo' && 'demo' || format('{0}/8', matrix.shard) }})
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
@@ -137,6 +140,8 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, demo]
+        # Plain on main, both on a batch’s pull request, late on any other.
+        pass: ${{ fromJSON(github.event_name == 'push' && '["plain"]' || startsWith(github.head_ref, 'batch/') && '["late", "plain"]' || '["late"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -162,18 +167,18 @@ jobs:
           SHARD: ${{ matrix.shard }}
           # Empty for the plain pass, which the server reads as no lag. It also picks the report’s file in check-logs/
           # (playwright.config.mjs); each shard uploads its own copy, below. The 300 comes first: GitHub reads '' as
-          # false, so `push && '' || '300'` would be 300 on main too.
-          POSTBOX_STREAM_LAG: ${{ github.event_name != 'push' && '300' || '' }}
+          # false, so `matrix.pass == 'plain' && '' || '300'` would be 300 on the plain pass too.
+          POSTBOX_STREAM_LAG: ${{ matrix.pass == 'late' && '300' || '' }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: check-logs-${{ matrix.shard }}
+          name: check-logs-${{ matrix.pass }}-${{ matrix.shard }}
           path: check-logs/
           retention-days: 14
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-traces-${{ matrix.shard }}
+          name: playwright-traces-${{ matrix.pass }}-${{ matrix.shard }}
           path: test-results/
           retention-days: 14
 

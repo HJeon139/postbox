@@ -92,23 +92,49 @@ test('#1975 a message after the agent’s folder changed waits: a process of its
   await waits((r) => r.rt.personas.update(r.se.personaId, { folder: tmpdir() }));
 });
 
-test('#1975 a written message the process never took goes back to the inbox, untaken and not a resend, and runs in a new process', {
-  timeout: 15_000,
-}, async () => {
-  const r = await idleProcess();
-  r.rt.sendMessage(r.t.id, { text: '@coder please acknowledge' });
-  await until(() => lines(r.spawned[0]).length === 2, 'it was written into the running process');
-  const entry = r.rt.delivery.inbox(r.se.id).find((/** @type {any} */ e) => e.state === 'taken');
-  assert.ok(entry, 'its turn took the entry');
-  // The process ends before it starts the message’s turn: no init, no replay.
-  r.children[0].emit('exit', 1, null);
-  r.children[0].emit('close', 1, null);
-  await until(() => r.spawned.length === 2, 'a new process took it');
-  assert.match(r.spawned[1].stdin, /please acknowledge/);
-  const again = r.rt.delivery.inbox(r.se.id).find((/** @type {any} */ e) => e.id === entry.id);
-  assert.notEqual(again?.resend, true, 'not a resend: the agent never had it');
-  assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'and no failed reply');
-});
+// A process that exited with its job running also wakes the agent to say so (a check entry, live-wakes.mjs), which can
+// start a third process before the test looks: under load it did, and a wait for exactly two never ended (13 of 40
+// runs). The message’s own process is one of those after the first. And a real process’s close follows its exit only
+// once its output is drained, so the ends come both together and a tick apart.
+for (const [order, end] of /** @type {const} */ ([
+  [
+    'together',
+    async (/** @type {any} */ c) => {
+      c.emit('exit', 1, null);
+      c.emit('close', 1, null);
+    },
+  ],
+  [
+    'a tick apart',
+    async (/** @type {any} */ c) => {
+      c.emit('exit', 1, null);
+      await new Promise((r) => setImmediate(r));
+      c.emit('close', 1, null);
+    },
+  ],
+]))
+  test(`#1975 a written message the process never took goes back to the inbox, untaken and not a resend, and runs in a new process (exit and close ${order})`, {
+    timeout: 15_000,
+  }, async () => {
+    const r = await idleProcess();
+    r.rt.sendMessage(r.t.id, { text: '@coder please acknowledge' });
+    await until(() => lines(r.spawned[0]).length === 2, 'it was written into the running process');
+    const entry = r.rt.delivery.inbox(r.se.id).find((/** @type {any} */ e) => e.state === 'taken');
+    assert.ok(entry, 'its turn took the entry');
+    // The process ends before it starts the message’s turn: no init, no replay.
+    await end(r.children[0]);
+    await until(
+      () => r.rt.delivery.inbox(r.se.id).find((/** @type {any} */ e) => e.id === entry.id)?.state === 'delivered',
+      'it went again, and was delivered',
+    );
+    assert.ok(
+      r.spawned.slice(1).some((/** @type {any} */ run) => /please acknowledge/.test(run.stdin)),
+      'a new process took it',
+    );
+    const again = r.rt.delivery.inbox(r.se.id).find((/** @type {any} */ e) => e.id === entry.id);
+    assert.notEqual(again?.resend, true, 'not a resend: the agent never had it');
+    assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'and no failed reply');
+  });
 
 test('#1975 a first turn’s attachment rule, its own only, doesn’t keep a later message out', () => {
   const at = (/** @type {string[]} */ allowOnce) =>

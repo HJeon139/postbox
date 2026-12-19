@@ -69,7 +69,7 @@ test('#442 a turn refused for quota leaves the agent failed and out of quota unt
   await settle(rt);
   const se = store.state.sessions[beta.id];
   assert.equal(se.state, 'failed');
-  assert.deepEqual(se.quota, { until });
+  assert.deepEqual(se.quota, { until, from: 'mock' });
   assert.deepEqual(
     heard.map((n) => n.level),
     ['info'],
@@ -83,7 +83,7 @@ test('#442 every agent on the backend is out of quota, so an agent’s wake does
   adapter.next.push(outOfQuota(until));
   rt.sendMessage(t.id, { text: '@beta go' });
   await settle(rt);
-  assert.deepEqual(store.state.sessions[alpha.id].quota, { until });
+  assert.deepEqual(store.state.sessions[alpha.id].quota, { until, from: 'mock' });
   rt.delivery.send({ sessionId: alpha.id, threadId: t.id, source: 'mention', text: '@alpha look', from: 'beta' }, { wake: false });
   assert.equal(rt.delivery.ready(alpha.id), false, 'a mention waits for the reset');
   rt.sendMessage(t.id, { text: '@alpha try now' });
@@ -231,7 +231,7 @@ test('#442 an agent moved to another computer leaves its old quota’s mark, and
   f.rt.sessions.update(alpha.id, { state: 'failed', quota: markOutOfQuota(f.rt, alpha, until, f.t.id) });
   movePersona(f, f.beta, null);
   movePersona(f, f.beta, { hostId: 'h1' });
-  assert.deepEqual(f.store.state.sessions[f.beta.id].quota, { until }, 'h1 is out of quota, so it is too');
+  assert.deepEqual(f.store.state.sessions[f.beta.id].quota, { until, from: 'mock@h1' }, 'h1 is out of quota, so it is too');
 });
 
 test('#118 the room identifies a quota stop and keeps the provider’s reason', async () => {

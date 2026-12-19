@@ -1,15 +1,17 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
-import { LIMITS, limitText, PALETTES, REVIEW_THREADS_OPEN } from '../../shared/limits.mjs';
+import { holdsGit } from '../../shared/git-repository.mjs';
+import { LIMITS, limitText, PALETTES } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { allIsFree } from '../../shared/text.mjs';
 import { formatLint } from '../checks.mjs';
 import { uploadNote } from '../message-attachments.mjs';
+import { partsNote } from '../review-parts.mjs';
 import { rereviewText } from '../review-rereview.mjs';
+import { givenOf, moreOf, partsLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
@@ -92,7 +94,9 @@ const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
 const handOff = ({ command }) => `## Work over a minute
 
 Messages to you wait while you work. So give any work that may take over a minute to a temporary agent with start_agent, one for each part: a search through many files, a review, a check with fresh eyes, a change that stands on its own. Use it wherever you’d use a subagent of your own: nobody can talk to a subagent, and one can hold your turn open, or be stopped as it ends. Then end your turn, saying what’s under way. Its result wakes you. Do short reads and edits yourself.${
-  command ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task.' : ''
+  command
+    ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task. To wait for a pull request’s checks, that command is `sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>`: its result wakes you once, when they end.'
+    : ''
 } Never report a result you haven’t read.`;
 
 /**
@@ -191,7 +195,7 @@ Your own model calls work, so don’t ask the person to change their setup or cr
  */
 const TURN_ENDS = `## When your turn ends
 
-Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. If something must outlive your turn, call schedule_wake with a note to yourself and say when you’ll check.`;
+Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. If you must wait for something to end, such as a pull request’s checks, give the wait to a temporary agent. Call schedule_wake only to come back at a time, with a note to yourself, not to look again and again whether something has ended.`;
 
 /**
  * Agents that weren’t told their background work wakes them kept their turns open for it, with `sleep` in a loop until
@@ -201,7 +205,7 @@ Your turn ends when you reply. Postbox wakes you again only for a message, a men
  */
 const LONG_COMMANDS = `## Long commands
 
-Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early.
+Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, run \`sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>\` that way, rather than scheduling wakes to look: you’re woken once, when they end.
 
 Don’t wait for it in your turn, with sleep, a loop or a call that blocks until it’s done: messages to you wait until your turn ends. Do what else you can now, then reply with what’s running and what you’ll do when it ends, and stop. When it wakes you, read its output and finish that work, and @mention any agent waiting for the result: that reply goes back to no one by itself. Never report a result you haven’t read.`;
 
@@ -407,30 +411,31 @@ const BACKGROUND = '[Postbox] Background for this turn: what waited for it and w
 
 /**
  * One event as its agent reads it: what the person did in a block, or another agent’s review of it. last: whether it’s
- * the newest of a turn’s, which alone carries what to do next. @param {any} event @param {boolean} [last]
+ * the newest of a turn’s, which alone carries what to do next. left: how many review comments the turn still gives in
+ * full, which this takes from. @param {any} event @param {boolean} [last] @param {{ n: number, chars: number }} [left]
  */
-function eventBody(event, last = true) {
+function eventBody(event, last = true, left = turnBudget()) {
   // A revision over the reviewer’s threads (#2216): what waits on it, read from the block as it is now.
   if (event.action === 'rereview') return rereviewText(event);
   if (event.from && (event.action === 'no_review' || event.action === 'left')) return noVerdictText(event);
+  const said = isReview(event) ? givenOf(event, left) : null;
+  const values = said ? valuesOf(event.values, said.given) : event.values;
   return [
-    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(event.values ?? {})}`,
+    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(values ?? {})}`,
     // A late answer to an AskUserQuestion (#521): Postbox made the block, so its ids mean nothing to the agent.
     event.question ? lateQuestion(event.question) : '',
     // A review’s comments, as the history gives them (#179): “line 12, col 5–23 “the quoted text”: the comment”.
-    isReview(event)
-      ? event.values.comments
-          .filter((c) => c && typeof c === 'object')
-          .map((c) => `- ${commentAt(c)}: ${c.text}${event.since?.[c.threadId] ? ` (${event.since[c.threadId]})` : ''}${underLine(c)}`)
-          .join('\n')
+    said
+      ? said.given.map((c) => `- ${commentAt(c)}: ${c.text}${event.since?.[c.threadId] ? ` (${event.since[c.threadId]})` : ''}${underLine(c)}`).join('\n')
       : '',
+    said?.more ? moreOf(event, said.more) : '',
     // Another agent’s review (#133): its comments are on the block now; reviewedNote says where the block stands with the person.
     // One that waited may be of text since replaced (#2417).
     event.now ? `This was written of revision ${event.revision}, and the block is at revision ${event.now} now.` : '',
     last && event.from ? reviewedNote(event) : '',
     // The person’s review (#1143): their comments are threads now, which the agent resolves once handled (the person can too, #2215).
     last && !event.from && isReview(event) && event.values.comments.some((c) => c?.threadId)
-      ? `Each comment is on the block now, by its threadId. ${answerWith(event)} Up to ${REVIEW_THREADS_OPEN} can be open at once.`
+      ? `Each comment is on the block now, by its threadId. ${answerWith(event)}`
       : '',
     // Where a review that names its reviewers stands after the person’s (#2221).
     last && !event.from ? (event.stands ?? '') : '',
@@ -455,13 +460,29 @@ function formatBody(message, pathOf) {
         '(The person sent an empty message.)'
       );
     }
-    case 'event':
-      // The person’s sends on one block that waited take one turn, read in the order sent (#2215, turn-batch.mjs).
+    case 'event': // The person’s sends on one block that waited take one turn, read in the order sent (#2215, turn-batch.mjs).
       // The instructions that follow a send come once, after the newest.
-      return [...(message.earlier ?? []).map((e) => eventBody(e, false)), eventBody(message.event)].join('\n\n');
+      {
+        const left = turnBudget();
+        const all = [...(message.earlier ?? []), message.event];
+        // Past what the turn gives, a send’s parts are one line, but the newest, which says what to do next (#2217).
+        const shown = [];
+        const past = [];
+        for (const e of all.slice(0, -1)) {
+          if (isReview(e) && e.values?.part && spent(left)) past.push(e);
+          else shown.push(eventBody(e, false, left));
+        }
+        return [...shown, ...(past.length ? [partsLine(past)] : []), eventBody(message.event, true, left), ...partsNote(all)].join('\n\n');
+      }
     case 'agent':
       // Given this way only with what isn’t an agent’s message (turns.mjs): a turn of agents’ messages alone is given
       // turn-input.mjs’s text, and only that turn’s reply goes back by itself (reply-back.mjs, #1518).
+      // A temporary agent’s task: an @ in its last reply would wake its parent before the result does (#1614).
+      if (message.task)
+        return `[Postbox] ${message.from} gave you this task. What you say last is your result, and reaches ${message.from} by itself: don’t address them or @-mention them.\n\n${message.text}`;
+      // Its parent wrote again, as when a mention woke it while it waited for a place: the same holds.
+      if (message.parent)
+        return `[Postbox] ${message.from}, who gave you your task, wrote to you. What you say last is your result, and reaches ${message.from} by itself: don’t address them or @-mention them.\n\n${message.text}${message.toAll ?? ''}`;
       return `[Postbox] ${message.from} wrote to you. Your reply posts here. This turn has other messages too, so your reply reaches ${message.from} only if you @-mention them.\n\n${message.text}${message.toAll ?? ''}`;
     case 'wake':
       return `[Postbox] A wake-up you scheduled is due. Your note: ${message.note || '(none)'}`;
@@ -476,8 +497,11 @@ function formatBody(message, pathOf) {
   }
 }
 
-/** Whether folder, or a folder above it, holds a `.git` (a directory, or the file a linked worktree has). @param {string} [folder] */
+/**
+ * Whether folder, or a folder above it, holds a `.git` git reads (a repository, or the file a linked worktree has),
+ * passing over a marker as git does (shared/git-repository.mjs). @param {string} [folder]
+ */
 function inGitRepository(folder) {
-  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (existsSync(join(dir, '.git'))) return true;
+  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (holdsGit(dir)) return true;
   return false;
 }

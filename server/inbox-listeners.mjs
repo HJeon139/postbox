@@ -12,6 +12,7 @@ import { takePending } from './message-queue.mjs';
 import { markAsks, readAsks } from './person-mentions.mjs';
 import { settleTaken } from './remote/turns-origin.mjs';
 import { markReacted, planBack, replyBack } from './reply-back.mjs';
+import { rearmStalls } from './review-stall.mjs';
 import { checkAsks } from './review-turns.mjs';
 import { entriesFirst } from './turns.mjs';
 
@@ -85,6 +86,8 @@ function lastOfAll(rt) {
   listenChildren(rt);
   // An agent that has worked for long hears that someone waits for it (#2413).
   listenBusy(rt);
+  // A review send that stopped partway before Postbox started is let go 10 minutes after its last part came (#2217).
+  rearmStalls(rt);
 }
 
 /**

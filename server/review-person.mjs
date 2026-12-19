@@ -3,12 +3,13 @@
 // them as it keeps a reviewer’s (review-update.mjs).
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { ADDRESSED, boundsErrors, OUTDATED, PERSON, personNext, tallyOf } from '../shared/review-comments.mjs';
+import { ADDRESSED, OUTDATED, PERSON } from '../shared/review-comments.mjs';
+import { isEarlyPart } from '../shared/review-parts.mjs';
 import { othersThreads, withEntry } from '../shared/review-states.mjs';
 import { httpError } from './helpers.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { repliedIn } from './review-reopen.mjs';
-import { regionIn, tallyAfter, withWords } from './review-working.mjs';
+import { regionIn, withWords } from './review-working.mjs';
 
 /**
  * The block with the person’s comments added, each a thread of its own, or a reply in the thread it names; the
@@ -39,7 +40,13 @@ export function personReview(it, values, revision, { rest, personId }) {
   });
   return {
     block: { ...it.block, threads },
-    reviews: withEntry(it, { ...personEntry(personId), ...(values.verdict ? { verdict: values.verdict } : {}), revision, threads: [...made] }),
+    // A part before a send’s last says no verdict: the last says the send’s, once (#2217).
+    reviews: withEntry(it, {
+      ...personEntry(personId),
+      ...(values.verdict && !isEarlyPart(values) ? { verdict: values.verdict } : {}),
+      revision,
+      threads: [...made],
+    }),
     values: { ...values, comments },
   };
 }
@@ -59,7 +66,7 @@ export function answerThreads(it) {
   if ((it.reviews ?? []).some((r) => r.person && r.revision === revision)) return it;
   const had = it.block.threads ?? [];
   const ids = new Set(had.map((t) => t.id));
-  const made = personReview(it, a.values, revision, { rest: { tally: tallyOf(had), has: (id) => ids.has(id), regions: [] } });
+  const made = personReview(it, a.values, revision, { rest: { threads: had.length, has: (id) => ids.has(id), regions: [] } });
   return made ? { ...it, block: made.block, reviews: made.reviews } : it;
 }
 
@@ -111,9 +118,6 @@ export function personAnswer(apps, it, event, revision, by) {
   if (!said && !resolved.length) return { patch: { reviews: withEntry(it, alone) }, event };
   const made = said ?? { block: it.block, reviews: withEntry(it, alone), values: event.values };
   const threads = made.block.threads.map((/** @type {any} */ t) => (resolved.includes(t.id) ? { ...t, status: 'resolved' } : t));
-  // Past its bounds, said as what the person can do: resolve threads, or ask its agent to show a new block.
-  const full = boundsErrors(tallyAfter(by.rest, it.block.threads ?? [], threads), personNext(it.handle));
-  if (full.length) throw httpError(422, `Your review wasn’t sent. ${full.join(' ')}`);
   const v = validateBlock({ ...made.block, threads: withWords(threads) }, { imageOrigins: apps.config.imageOrigins });
   if (!v.ok)
     throw httpError(

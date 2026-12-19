@@ -8,6 +8,7 @@ import { aboutPeople, senderName } from '../shared/profile.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
 import { lostEvent } from './app-entries.mjs';
 import { stillArriving } from './arriving-uploads.mjs';
+import { fromParent } from './child-parent.mjs';
 import { newerElsewhere } from './newer-waiting.mjs';
 import { reactedOnlyFrom, wroteOnlyTo } from './reply-back.mjs';
 import { rereviewMessage } from './review-rereview.mjs';
@@ -230,7 +231,8 @@ export function messageOf(rt, e) {
   // Nothing replaces a waiting entry: the sender’s newer posts there are named, as entryLine names them, without the
   // sender’s handle, which a copy of the entry would wake (#1370).
   const since = e.postedSince.length ? `\n(The same sender posted since: ${e.postedSince.map((id) => `[${id}]`).join(', ')})` : '';
-  return { kind: 'agent', from: `@${e.from}`, text: failed + whole + since, toAll: toEveryAgent(it), itemId: e.itemId, at: e.at, seq: e.seq };
+  const who = fromParent(rt, e);
+  return { kind: 'agent', from: `@${e.from}`, text: failed + whole + since, toAll: toEveryAgent(it), itemId: e.itemId, at: e.at, seq: e.seq, ...who };
 }
 
 /**

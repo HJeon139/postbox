@@ -5,11 +5,11 @@ import { expect, test } from '@playwright/test';
 import { reviewItem } from '../review-item.mjs';
 import { settled, synced } from './postbox.mjs';
 import { drag, frameSize, regionRoom } from './review-app-region-fixture.mjs';
-import { wholeReviews } from './review-moved.mjs';
+import { reviewPages } from './review-moved.mjs';
 
 const room = regionRoom('review-moved-app');
 
-test('25 regions: 20 at once, all once loaded, and one marked meanwhile is region 26', async ({ page }) => {
+test('25 regions: 20 at once, all once the draft’s pages are in, and one marked meanwhile is region 26', async ({ page }) => {
   const r = await room.review(page);
   const { rt } = room.app;
   const where = /** @type {RegExpMatchArray} */ (page.url().match(/#\/t\/([^/?]+)/))[1];
@@ -17,7 +17,7 @@ test('25 regions: 20 at once, all once loaded, and one marked meanwhile is regio
   const region = (/** @type {number} */ i) => ({ x: 5 + (i % 5) * 60, y: 5 + Math.floor(i / 5) * 50, w: 40, h: 30, ...size, version: 1 });
   const comments = Array.from({ length: 25 }, (_v, i) => ({ anchor: `region ${i + 1}`, text: `Region note ${i + 1}.`, region: region(i) }));
   await rt.act(where, r.item().id, 'submit', { verdict: 'comment', comments });
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   const letGo = rest.hold();
   await page.reload();
   await synced(page, room.app);

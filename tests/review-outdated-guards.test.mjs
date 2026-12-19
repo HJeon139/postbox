@@ -10,6 +10,7 @@ import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { excerptOf } from '../shared/review-diff.mjs';
 import * as arrange from './arrange.mjs';
 import { reviewIn } from './review-item.mjs';
+import { readAll } from './review-read-all.mjs';
 
 const draft = { id: 'plan', type: 'review', version: 1, title: 'plan.md', fallback: 'The plan', format: 'markdown', content: 'One.\nCut “this”.\nTwo.' };
 
@@ -210,7 +211,7 @@ test('#2213 an agent reads an outdated quote by its quote, and a correction on i
   await rt.act(t.id, item().id, 'submit', { verdict: 'comment', comments: [{ line: 1, text: 'Hm.' }] }, 1);
   item().answer.read = true;
   assert.equal((await rt.toolsFor(mine.id).update_block({ block: { ...draft, content: 'Two.', previous: draft.content } })).ok, true);
-  const read = await rt.toolsFor(theirs.id).read_message({ id: 'plan' });
+  const read = await readAll(rt.toolsFor(theirs.id), 'plan');
   assert.match(read.message, /“this”” of revision 1, whose text is gone \(outdated/, 'its quote, with no “it was” line');
   /** @type {any[]} */
   const sent = [];
@@ -252,5 +253,5 @@ test('#2213 an agent reads the line its outdated comment was on, though a long l
   assert.equal(rt.toolsFor(mine.id).show_block({ block }).ok, true);
   assert.equal((await rt.toolsFor(theirs.id).review_block({ blockId: 'plan', comments: [{ line: 3, text: 'Why?' }] })).ok, true);
   assert.equal((await rt.toolsFor(mine.id).update_block({ block: { ...block, content: 'Below.' } })).ok, true);
-  assert.match((await rt.toolsFor(theirs.id).read_message({ id: 'plan' })).message, /whose text is gone \(it was “The line\.”\)/);
+  assert.match((await readAll(rt.toolsFor(theirs.id), 'plan')).message, /whose text is gone \(it was “The line\.”\)/);
 });

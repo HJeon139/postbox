@@ -197,14 +197,16 @@ export function turnExited(rt, turn) {
   const stoppedBy = stoppedLine(turn, se, hung);
   // A stopped turn ends a wait to try a provider’s failure again, and its count (#1713).
   forgetWait(rt, se.id);
-  if (se.state === 'stopping' || se.currentStep === 'Stopping')
+  if (se.state === 'stopping' || se.currentStep === 'Stopping') {
+    const done = Date.now();
     rt.sessions.update(se.id, {
       state: se.state === 'stopping' ? settledState(rt, se) : se.state,
       currentStep: stoppedBy,
-      finishedAt: Date.now(),
+      finishedAt: done,
+      ...(turn.stoppedBy === 'you' && turn.stopReason !== 'send-now' ? { stoppedAt: done } : {}),
       sideTurn: null,
     });
-  else if (se.sideTurn) rt.sessions.update(se.id, { sideTurn: null });
+  } else if (se.sideTurn) rt.sessions.update(se.id, { sideTurn: null });
   const held = se.retiredFork ? [] : ex.held;
   // Shutting down, nothing starts a CLI: your messages wait in the agent’s inbox, which a restart keeps. One a turn took
   // from it (Send now’s) stays taken, and the restart reopens it once (Delivery’s start), so it isn’t posted again

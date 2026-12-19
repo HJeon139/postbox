@@ -6,12 +6,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { moveReviews } from '../server/review-pass.mjs';
-import { wholeReview } from '../server/review-whole.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
 import { Disk } from './review-store-disk.mjs';
 import { random } from './review-true-lines.mjs';
+import { wholeReview } from './review-whole-read.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const CONTENT = ['# Plan', '', 'We index first.', 'Then we cache.', 'Last line.'].join('\n');

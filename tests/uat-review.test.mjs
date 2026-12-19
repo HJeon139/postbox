@@ -3,7 +3,7 @@
 // the first took 74 s of the run’s 8 minutes before the second began. They judge separate findings, so they run at
 // once, with the verdicts, the comment and the filing as before. gh, git and the verifier are stand-ins here.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -49,7 +49,13 @@ function heldVerifier() {
     started.push(prompt);
     await gate;
     if (/closed issue/.test(prompt)) return { value: { results: [{ index: 0, shown: true, note: 'It came back.' }] } };
-    return { value: { results: [{ index: 0, verdict: 'confirmed', note: 'Reproduced.', ...FILING }] } };
+    return {
+      value: {
+        results: [
+          { index: 0, verdict: 'confirmed', note: 'Reproduced.', cites: [{ file: 'run.log', line: 1, quote: 'step 5: the message was held' }], ...FILING },
+        ],
+      },
+    };
   };
   return { ask, started, release: () => open() };
 }
@@ -60,6 +66,7 @@ const flush = async () => {
 test('the verifier asks about closed issues and new findings at once, not one after the other', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'uat-review-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'run.log'), 'step 5: the message was held\n');
   const calls = [];
   const findings = deliveryFindings(calls);
   const v = heldVerifier();

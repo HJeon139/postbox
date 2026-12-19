@@ -18,6 +18,7 @@ import { keepReviewDraft } from './review-draft-store.mjs';
 import { reviewBox } from './review-head.mjs';
 import { threadsInItem } from './review-places.mjs';
 import './review-press.mjs';
+import { lostNote, restNote } from './review-asks.mjs';
 import { holdFull } from './review-full-hold.mjs';
 import { itemWords, words } from './review-inline.mjs';
 import { lineRow as renderLineRow } from './review-line-row.mjs';
@@ -29,7 +30,7 @@ import { keepSelection } from './review-selection.mjs';
 import { withDelimiter } from './review-table.mjs';
 import { hasPlace, threadsAlone, threadBox as threadsFor } from './review-threads.mjs';
 import { viewOf } from './review-view.mjs';
-import { lostNote, restNote, saidSince, writesIn } from './review-whole.mjs';
+import { saidSince, writesIn } from './review-whole.mjs';
 // ── Review ──────────────────────────────────────────────────────────────────────────────
 // Markdown is read in Preview, and commented on by selection there or line by line in Lines (#179); code is
 // commented line by line; apps by the anchors they register. Comments stay drafts until you submit them all with a
@@ -121,7 +122,7 @@ export function renderReview(now, item, ctx, kit) {
       threads: drafted,
       rerender,
     });
-    const rest = restNote(item, { threads: drafted, past: past !== null, isApp: b.format === 'app', threadId: ctx.threadId });
+    const rest = restNote(item, { threadId: ctx.threadId, revision: past?.revision ?? null });
     box.append(...[lostNote(item), rest, foot].filter((x) => x !== null));
     return node;
   };
@@ -131,7 +132,7 @@ export function renderReview(now, item, ctx, kit) {
   if (alone.length || unread) box.append(threadsAlone(alone, threadEnv));
   if (unread) return ended();
   if (b.format === 'app') {
-    const app = reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox });
+    const app = reviewApp(b, { itemId: item.id, d, done, shown: threads, rerender, threadBox, taken: item.review?.regions ?? 0 });
     const pins = app.querySelector('.rv-pins');
     box.append(app);
     queueMicrotask(() => enhanceMarkdown(pins));

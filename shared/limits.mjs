@@ -204,13 +204,10 @@ export const REVIEW_FILES = Object.freeze({ fileBytes: 100 * 1024 * 1024, rangeB
 export const REVIEW_SKIPPED = Object.freeze({ files: 20, name: 100, ref: 200, why: 200 });
 
 /**
- * A review block’s threads (#1143): at most REVIEW_THREADS_OPEN open at once, so resolving one frees its place, and
- * REVIEW_THREADS_MAX open and resolved, holding at most REVIEW_THREADS_BYTES of comment text in UTF-8, so one review
- * can’t carry megabytes into every snapshot. Past either of the last two, a new review block takes the text so far.
+ * The entries one update_block sends in its threads (#2217). A review holds any number of threads and comments, in its
+ * journal, read a page at a time: this bounds one call, not the review.
  */
-export const REVIEW_THREADS_OPEN = 200;
-export const REVIEW_THREADS_MAX = 1000;
-export const REVIEW_THREADS_BYTES = 2 * 1024 * 1024;
+export const REVIEW_ENTRIES = 1000;
 /**
  * A region the person marks on an app in its review (#856), in CSS px: the widest frame it’s marked in, and the tallest
  * app page, since a review’s frame is as tall as its app.

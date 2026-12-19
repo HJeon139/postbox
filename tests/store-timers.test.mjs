@@ -44,6 +44,7 @@ const PLACED = {
   'identity/alb-key-fetch.mjs': 1, // the deadline on a hosted Postbox’s fetch of a sign-in key, which ends the fetch: no store
   'kept-jobs.mjs': 2, // pollKept: skips its tick while closed; endLeft: between its looks at a leaving agent’s processes, no store
   'lag-log.mjs': 2, // checkStall’s interval: reads store counts and writes lag.jsonl, no store write (#821)
+  'stall-wakes.mjs': 1, // watchStalls: a look once a minute for a stalled room (#1746), skipped while the store is closed
   'live-admit.mjs': 1, // a message its live process never took, with the process gone, starts again once its turn has ended: through startTurn, whose turns wait while the store is closed (heldTurn)
   'live-stop.mjs': 1, // the idle Stop’s watchdog (#1975): lets go of a process that won’t exit; what waited goes through takePending, whose turns wait while the store is closed, as the Stop watchdog’s do
   'lint-delivery.mjs': 5, // an injected setTimer before a lint turn: a start, held by heldTurn while closed
@@ -62,6 +63,7 @@ const PLACED = {
   'run-clock.mjs': 2, // a run clock’s expiry, and its timers’ type: stops the turn, which is allowed while closed; its record waits through whenWritable, and Retry re-arms it
   'remote/host-admin.mjs': 1, // a wait: no store
   'remote/host-status.mjs': 1, // a microtask after a host event publishes host status: an emit, memory-only while closed like stream text (I1)
+  'remote/hosts-accounts.mjs': 1, // the wait for a host’s accounts (#2484): a connection; quota-accounts.mjs learns nothing while writes are closed
   'remote/hosts-models.mjs': 3, // the wait for a host’s model list: a connection, no store
   'remote/hosts-places.mjs': 2, // the wait for a host to make or close a temporary agent’s folder (#1614), and to ask it again: a connection, no store
   'remote/hosts-signins.mjs': 2, // a microtask after a welcome, and the wait for the host’s sign-ins (#1608): a connection; the answer is a host status emit
@@ -91,12 +93,14 @@ const PLACED = {
   'shell.mjs': 1, // SIGKILL after a Stop’s grace: Stop is allowed while closed
   'store-run.mjs': 1, // a microtask starts the writer at the end of the run of code that emitted: the writer doesn’t start while closed
   'review-moves.mjs': 1, // a yield between batches of threads a revision places (#2217): no store; the change is refused after it while closed
+  'review-stall.mjs': 1, // 10 minutes after a part of a review send waits (#2217): it wakes the agent, as any new entry does, and writes nothing to the store
   'thread-search.mjs': 1, // a yield between search indexing batches: reads only, including while the store is closed
   'thread-summary.mjs': 4, // settleThread's quiet wait, through an injected setTimer as lint-delivery's, skips while closed
   'turn-quota.mjs': 2, // a wake at a quota’s reset (#442), and a microtask as a turn shows it’s back (#2344): what they start waits for the store (quota-again.mjs)
   'turn-transient.mjs': 1, // a retry after a provider’s failure (#1713): a Retry the closed store refuses is caught, and the reply stays failed with Retry
   'turn-stop.mjs': 2, // the stop watchdog (turnExited defers); the shutdown’s Stop grace wait for turns
   'turn-work.mjs': 1, // a permission prompt’s wait for its call’s line (#353): memory only, no store
+  'backends.mjs': 1, // stops a harness’s account read (#2484): no store; quota-accounts.mjs learns nothing while writes are closed
   'archive-runtime.mjs': 2, // a yield between conversations, and the shutdown's ARCHIVE_STOP_MS bound on the passes (#305): no store
   'erased-files.mjs': 1, // a yield between parts of a deleted conversation, so its reading holds no one up (#2230): it stops once the store is closed
   'busy-handover.mjs': 1, // a minute after the note: it starts a helper only for a turn still running, and is cleared as Postbox closes
@@ -153,6 +157,7 @@ const GATED = [
   'arriving-uploads.mjs',
   'permission-cards.mjs',
   'run-clock.mjs',
+  'stall-wakes.mjs',
   'thread-summary.mjs',
   'turn-stop.mjs',
 ];

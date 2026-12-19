@@ -204,3 +204,23 @@ test('#2216 a word in someone else’s addressed thread asks no one again', asyn
   await s.settle();
   assert.deepEqual([s.rereviews('critic').length, s.rereviews('perf').length], [1, 1]);
 });
+
+test('9.9 a re-review gives the reviewer 50 of its threads that wait, the newest, and says how to read the rest', async () => {
+  const s = setup();
+  for (let k = 0; k < 60; k += 30)
+    await s.rt.toolsFor(s.critic.id).review_block({
+      blockId: 'plan',
+      verdict: 'request_changes',
+      comments: Array.from({ length: 30 }, (_v, i) => ({ line: 3, text: `Point ${k + i}.` })),
+    });
+  await s.settle();
+  await s.update({ threads: s.item().block.threads.map((th) => ({ id: th.id, status: 'resolved' })) });
+  await s.settle();
+  const [asked] = s.rereviews('critic');
+  assert.equal(asked.message.event.values.threads.length, 50);
+  assert.ok(
+    asked.message.event.values.threads.some((/** @type {any} */ t) => t.threadId === 'critic-60'),
+    'the newest',
+  );
+  assert.match(formatMessage(asked.message), /10 more of your threads wait: read_message \{ id: "it_\w+" \} reads the review’s threads a page at a time\./);
+});

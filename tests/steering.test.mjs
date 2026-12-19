@@ -14,6 +14,7 @@ import { checkoutSteering, withSteering } from '../server/adapters/steering.mjs'
 import { remoteCtx, starts } from './claude-code-remote-fixture.mjs';
 import { fakeAppServer } from './codex-fixture.mjs';
 import { createFakeDaemon, fixtureLines } from './fake-daemon.mjs';
+import { gitRepositoryAt } from './git-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** A clone with a store in data/: its AGENTS.md, a workspace, a project in data/, and its own steering there. */
@@ -21,8 +22,8 @@ function clone() {
   const root = tempDir('pb-steering-');
   const checkout = join(root, 'postbox');
   const data = join(checkout, 'data');
-  for (const d of [join(data, 'workspaces', 'dev'), join(data, 'research'), join(checkout, 'server'), join(checkout, '.git')])
-    mkdirSync(d, { recursive: true });
+  for (const d of [join(data, 'workspaces', 'dev'), join(data, 'research'), join(checkout, 'server')]) mkdirSync(d, { recursive: true });
+  gitRepositoryAt(checkout);
   writeFileSync(join(checkout, 'AGENTS.md'), '# Working on Postbox\n');
   writeFileSync(join(checkout, 'package.json'), '{ "name": "postbox" }\n');
   writeFileSync(join(data, 'research', 'AGENTS.md'), '# The person’s own steering\n');
@@ -58,7 +59,7 @@ test('#319 a data folder in no repository, as ~/.postbox is, keeps nothing from 
   mkdirSync(join(home, 'workspaces', 'dev'), { recursive: true });
   assert.deepEqual(checkoutSteering(join(home, 'workspaces', 'dev'), home), []);
   // Nor a home folder kept in git that holds it: that repository isn’t a Postbox checkout.
-  mkdirSync(join(root, '.git'));
+  gitRepositoryAt(root);
   writeFileSync(join(root, 'AGENTS.md'), '# The person’s own\n');
   assert.deepEqual(checkoutSteering(join(home, 'workspaces', 'dev'), home), []);
 });
@@ -68,7 +69,7 @@ test('#319 a clone whose data/ links to the data folder elsewhere: an agent ther
   const checkout = join(root, 'moved');
   const home = join(root, 'home-postbox');
   mkdirSync(join(home, 'research'), { recursive: true });
-  mkdirSync(join(checkout, '.git'), { recursive: true });
+  gitRepositoryAt(checkout);
   writeFileSync(join(checkout, 'AGENTS.md'), '# Working on Postbox\n');
   writeFileSync(join(checkout, 'package.json'), '{ "name": "postbox" }\n');
   symlinkSync(home, join(checkout, 'data'));
@@ -91,7 +92,7 @@ test('#319 the checkout’s rules are listed by their paths, which hold no glob,
   const checkout = join(root, 'postbox (copy)');
   const data = join(checkout, 'data');
   mkdirSync(join(data, 'workspaces', 'dev'), { recursive: true });
-  mkdirSync(join(checkout, '.git'));
+  gitRepositoryAt(checkout);
   mkdirSync(join(checkout, '.claude', 'rules', 'more'), { recursive: true });
   writeFileSync(join(checkout, 'package.json'), '{ "name": "postbox" }\n');
   writeFileSync(join(checkout, '.claude', 'rules', 'style.md'), '# Rules\n');

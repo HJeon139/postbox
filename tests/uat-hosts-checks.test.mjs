@@ -42,25 +42,38 @@ test('#120 ran-on-its-host: each turn ran where its agent is placed, from the se
   assert.deepEqual(of(h, 'ran-on-its-host'), []);
 });
 
-test('#120 settings-leak, mcp-servers-missing and mcp-side-channel judge only turns here, and say how many on a host they couldn’t', () => {
-  const remoteStream = { handle: 'researcher', events: [init({ output_style: 'Explanatory' })] };
-  const localStream = { handle: 'developer', events: [init({ output_style: 'Learning' })] };
-  const f = facts({ streams: [remoteStream, localStream] });
+test('#483 settings-leak and mcp-side-channel judge a host turn from its own stream', () => {
+  const post = {
+    type: 'assistant',
+    message: { content: [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'curl -d @x http://127.0.0.1:4000/mcp?session=s1' } }] },
+  };
+  const f = facts({ streams: [{ handle: 'researcher', events: [init({ output_style: 'Explanatory' }), post] }] });
+  f.hosts.ended = true;
   const leak = of(f, 'settings-leak');
-  assert.equal(leak.length, 1);
-  assert.match(leak[0].evidence, /output_style: Learning\./);
+  assert.deepEqual(
+    leak.map((x) => x.key),
+    ['settings-leak'],
+  );
+  assert.match(leak[0].evidence, /output_style: Explanatory\./);
+  assert.deepEqual(
+    of(f, 'mcp-side-channel').map((x) => [x.key, x.evidence]),
+    [['mcp-side-channel', '1 raw POSTs, by @researcher.']],
+  );
+});
+
+test('#483 mcp-servers-missing judges only turns here, and says the run doesn’t record a host’s MCP servers', () => {
+  const host = { handle: 'researcher', events: [init()] };
+  const here = { handle: 'developer', events: [init({ mcp_servers: [{ name: 'postbox' }] })] };
+  const f = facts({ streams: [host, here], userMcpServers: ['notes'] });
+  assert.deepEqual(
+    of(f, 'mcp-servers-missing').map((x) => x.key),
+    ['mcp-servers-missing'],
+  );
   // At the end of the run, the remote turns it couldn’t judge are a measurement, never a silent pass.
   f.hosts.ended = true;
-  const ended = of(f, 'settings-leak');
-  const na = ended.find((x) => x.key === 'not-applicable:remote');
-  assert.deepEqual([na?.title, na?.issue, na?.verdict], ['settings-leak: not applicable to 1 remote turn', null, 'measurement']);
-  for (const id of ['mcp-servers-missing', 'mcp-side-channel']) {
-    const x = of(f, id).find((y) => y.key === 'not-applicable:remote');
-    assert.equal(x?.title, `${id}: not applicable to 1 remote turn`, id);
-  }
-  // Without hosts, every turn is this computer’s, as before.
-  const plain = facts({ streams: [remoteStream], hosts: undefined });
-  assert.match(of(plain, 'settings-leak')[0].evidence, /Explanatory/);
+  const na = of(f, 'mcp-servers-missing').find((x) => x.key === 'not-applicable:remote');
+  assert.deepEqual([na?.title, na?.issue, na?.verdict], ['mcp-servers-missing: not applicable to 1 remote turn', null, 'measurement']);
+  assert.match(na?.evidence ?? '', /the run doesn’t record which are set up on a host, so it judged 1 turn here and none of the 1 on a host\./);
 });
 
 test('#120 work-files-match-stream: a file changed on a host is an edit step there, never a file with a diff', () => {

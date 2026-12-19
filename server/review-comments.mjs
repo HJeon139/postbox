@@ -6,7 +6,7 @@
 // answers and resolves them with update_block (review-update.mjs), and can’t take one away.
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { boundsErrors, commentErrors, MAX_COMMENTS, startedBy, VERDICTS } from '../shared/review-comments.mjs';
+import { commentErrors, MAX_COMMENTS, startedBy, VERDICTS } from '../shared/review-comments.mjs';
 import { withEntry } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
@@ -17,7 +17,7 @@ import { SAY_WHAT, settle, settledText, taken } from './review-rereview.mjs';
 import { standsText } from './review-stands.mjs';
 import { settlePast } from './review-status.mjs';
 import { nextTurn } from './review-turns.mjs';
-import { regionTaken, tallyAfter, withWords } from './review-working.mjs';
+import { regionTaken, withWords } from './review-working.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
 
 /**
@@ -79,7 +79,7 @@ function reviewed(apps, se, { it, rest, where }, asked) {
   if (nothing) return refuse(nothing);
   // Built from checked parts, but checked again: a block on screen is always one the catalog takes.
   const v = validateBlock({ ...it.block, threads: withWords(threads) }, { imageOrigins: apps.config.imageOrigins });
-  const errors = [...(v.ok ? [] : v.errors), ...boundsErrors(tallyAfter(rest, it.block.threads ?? [], threads))];
+  const errors = v.ok ? [] : v.errors;
   if (errors.length) return refuse(`Nothing was added: ${errors.join(' ')}`);
   const spoke = spokeIn(threads, se.handle, { verdict, added, reopened });
   const reviews = withEntry(it, reviewOf(se, { verdict, revision: it.revision ?? 1, spoke }), resolved);
@@ -208,7 +208,7 @@ function withComments(block, comments, handle, rest) {
   const author = `@${handle}`;
   const threads = [...(block.threads ?? [])];
   const added = [];
-  let n = rest.tally.threads;
+  let n = rest.threads;
   for (const { text, threadId, ...anchor } of comments) {
     if (threadId !== undefined) {
       const k = threads.findIndex((t) => t.id === threadId);

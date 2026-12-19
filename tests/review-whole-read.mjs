@@ -1,16 +1,16 @@
-// A review with all its comments, for whoever needs every word: an agent’s read_message, and the page’s route
-// (designs/architecture/review-move.md, “Readers”). Read in one pass over its journal, after the changes before it.
+// A review with all its comments, read through the store in one pass over its journal, after the changes before it: what
+// the move’s tests hold a moved review to. Postbox itself reads a review a page at a time (server/review-paged.mjs, #2217).
 
-import { yieldTurn } from './review-moves.mjs';
-import { allKept } from './review-store.mjs';
-import { threadNow } from './review-working.mjs';
+import { yieldTurn } from '../server/review-moves.mjs';
+import { allKept } from '../server/review-store.mjs';
+import { threadNow } from '../server/review-working.mjs';
 
 /** The most threads placed before others get a turn: each finished one looks for its text in the review’s. */
 const PIECE = 100;
 
 /**
  * A review’s item as an inline one is, with its threads in its block: each as it is on the text now. Its item as it was
- * while it’s inline. @param {import('./review-store.mjs').ReviewStore} reviews @param {string} threadId @param {string} itemId
+ * while it’s inline. @param {import('../server/review-store.mjs').ReviewStore} reviews @param {string} threadId @param {string} itemId
  */
 export const wholeReview = (reviews, threadId, itemId) =>
   reviews.read(threadId, itemId, async (book) => {
@@ -22,8 +22,8 @@ export const wholeReview = (reviews, threadId, itemId) =>
   });
 
 /**
- * Every thread of a review, deleted ones aside, in the order they were started. @param {import('./review-store.mjs').ReviewStore} reviews
- * @param {import('./review-store.mjs').Book} book @returns {Promise<{ thread: import('./review-index.mjs').Thread, now: any }[]>}
+ * Every thread of a review, deleted ones aside, in the order they were started. @param {import('../server/review-store.mjs').ReviewStore} reviews
+ * @param {import('../server/review-store.mjs').Book} book @returns {Promise<{ thread: import('../server/review-index.mjs').Thread, now: any }[]>}
  */
 export async function allThreads(reviews, book) {
   const { index, item } = book;
@@ -38,7 +38,7 @@ export async function allThreads(reviews, book) {
   return out;
 }
 
-/** What each revision after one kept, up to another. @param {Map<number, import('./review-index.mjs').Run[]>} kept @param {number} after @param {number} to @param {number} lost */
+/** What each revision after one kept, up to another. @param {Map<number, import('../server/review-index.mjs').Run[]>} kept @param {number} after @param {number} to @param {number} lost */
 function since(kept, after, to, lost) {
   const said = [];
   for (let r = after + 1; r <= to; r++) said.push(kept.get(r));

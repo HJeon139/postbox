@@ -6,6 +6,7 @@
 import { authorName, PERSON } from '/shared/review-comments.mjs';
 import { plainText } from '/shared/text.mjs';
 import { h, icon, plural } from './dom.mjs';
+import { UNFOLD } from './review-asks.mjs';
 
 /** How many of a long thread’s newest comments show under its first. */
 const NEWEST = 2;
@@ -59,9 +60,10 @@ export function foldedIn(itemId, t) {
   state.folded ??= Math.max(0, t.comments.length - 1 - NEWEST);
   return state.folded;
 }
-/** Shows them all. @param {string} itemId @param {string} id */
+/** Shows the next of them, those nearest the ones shown. @param {string} itemId @param {string} id */
 export function unfold(itemId, id) {
-  stateOf(itemId, id).folded = 0;
+  const state = stateOf(itemId, id);
+  state.folded = Math.max(0, (state.folded ?? 0) - UNFOLD);
 }
 
 /** A thread’s first words, on one line: of one that’s only code, the code’s first line. @param {any} t */

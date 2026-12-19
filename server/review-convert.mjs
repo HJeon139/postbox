@@ -1,6 +1,7 @@
 // An inline review’s threads as the lines of a journal (#2217, designs/architecture/review-threads.md): what a move
 // writes, so the index those lines make says of each thread what the item said.
 
+import { PERSON } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
 import { BATCH, oldText, yieldTurn } from './review-moves.mjs';
 
@@ -17,11 +18,23 @@ const pick = (from, keys) => Object.fromEntries(keys.filter((k) => from[k] !== u
 /** Where a thread is, of its other fields. @param {any} t */
 export const placeOf = (t) => pick(t, PLACE);
 
+/**
+ * Which person started each of the person’s threads, by the first entry of a person Postbox knows by name that has it:
+ * the journal keeps it, so `reviews` can let a finished one go (#2217). @param {any[] | undefined} reviews @returns {Map<string, string>}
+ */
+function startersIn(reviews) {
+  /** @type {Map<string, string>} */
+  const whose = new Map();
+  for (const r of reviews ?? []) if (r.person && r.personId) for (const id of r.threads ?? []) if (!whose.has(id)) whose.set(id, r.personId);
+  return whose;
+}
+
 /** The threads of an inline review as journal lines, in the order they were started. @param {any} item  as its rules read it (inlineReview) @returns {Promise<Line[]>} */
 export async function linesOf(item) {
   const revision = item.revision ?? 1;
   const text = splitLines(item.block.content);
   const filed = filedIn(item.past ?? []);
+  const whose = startersIn(item.reviews);
   const threads = item.block.threads ?? [];
   /** @type {Line[]} */
   const lines = [];
@@ -32,7 +45,8 @@ export async function linesOf(item) {
     for (const t of threads.slice(i, i + BATCH)) {
       const place = placeOf(t);
       const was = filed.get(t.id);
-      const started = { p: { ...place, ...was?.place }, on: was?.revision ?? revision };
+      const person = t.comments[0]?.author === PERSON ? whose.get(t.id) : undefined;
+      const started = { p: { ...place, ...was?.place }, on: was?.revision ?? revision, ...(person ? { w: person } : {}) };
       lines.push(...commentLines(t, started, t.comments));
       const now = { p: place, on: t.outdated?.revision ?? revision };
       if (was || now.on !== started.on) ch.push([t.id, now]);

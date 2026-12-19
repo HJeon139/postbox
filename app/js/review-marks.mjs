@@ -133,7 +133,7 @@ export function attachMarks(itemId, appEl) {
 
 /**
  * Draws a review’s regions over its app, and the box being marked, if the person is marking one.
- * @param {string} itemId @param {{ b: any, d: any, done: boolean, version: number | null, rerender: () => HTMLElement, shown?: any, pins?: Element | null }} env
+ * @param {string} itemId @param {{ b: any, d: any, done: boolean, version: number | null, rerender: () => HTMLElement, shown?: any, pins?: Element | null, taken?: number }} env
  */
 export function paintMarks(itemId, env) {
   const l = layerOf(itemId);
@@ -242,14 +242,14 @@ function stopMarking(itemId, d, rerender) {
  * @param {{ x: number, y: number, w: number, h: number, width: number, height: number }} r
  */
 function finish(l, r) {
-  const { b, d, version, rerender } = l.env;
+  const { b, d, version, rerender, taken } = l.env;
   if (version === null) return;
   d.marking = null;
   const region = { ...r, version };
   void probeRegion(frameOf(l), r).then((under) => {
     if (under) Object.assign(region, { under });
   });
-  startComment(d, nextAnchor(b, d), region);
+  startComment(d, nextAnchor(b, d, taken), region);
   rerender();
 }
 

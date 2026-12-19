@@ -6,7 +6,7 @@ import { moveReviews } from '../../server/review-pass.mjs';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, synced } from './postbox.mjs';
 import { viewRadio } from './review.mjs';
-import { lineOf, lines, threadOf, wholeReviews } from './review-moved.mjs';
+import { lineOf, lines, reviewPages, threadOf } from './review-moved.mjs';
 import { roundsRoom } from './review-rounds.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
@@ -38,7 +38,7 @@ test('7.37 a review moved under the person, with thirty comments and a reply hal
     .click();
   const box = threadOf(r, 'critic-20').getByRole('textbox');
   await page.keyboard.type('Half a thou');
-  const rest = await wholeReviews(page);
+  const rest = await reviewPages(page);
   const top = await box.evaluate((el) => el.getBoundingClientRect().top);
   const drawn = await r.block.locator('.rv-one').allTextContents();
   await moveReviews(rt);

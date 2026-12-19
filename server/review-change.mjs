@@ -18,7 +18,8 @@ export const isStopped = (turn) => Boolean(turn?.abort?.signal.aborted && !turn.
  * What a rule decides: what to answer with nothing written (says), or the threads as they’d be, with write(), which
  * makes the event through put and gives the answer. block: the review as a new revision has it, or none. still: whether
  * what the rule read besides the review is as it was, such as who is in the conversation; if not, it’s decided again.
- * @typedef {{ says: any } | { threads: any[], block?: any, still?: () => boolean, write: (put: Put) => any }} Did
+ * person: the person whose send the change is, who started the threads it starts in their name (#2217).
+ * @typedef {{ says: any } | { threads: any[], block?: any, still?: () => boolean, write: (put: Put) => any, person?: string | null }} Did
  */
 /**
  * Writes a patch of the review’s item, as the rule has it, threads and all, in the one event of the change. how: what
@@ -47,10 +48,10 @@ export async function changeReview(apps, where, itemId, { names, may = () => nul
       answer = did.says;
       return null;
     }
-    const { threads, block, still = () => true, write } = did;
+    const { threads, block, still = () => true, write, person = null } = did;
     const lines = [
       ...(block ? [keptLine(revision + 1, content, block.content)] : []),
-      ...linesBetween(before, threads, { revision: revision + (block ? 1 : 0), content: (block ?? item.block).content }),
+      ...linesBetween(before, threads, { revision: revision + (block ? 1 : 0), content: (block ?? item.block).content }, person),
     ];
     // A review with no thread has nothing to move: it stays inline until one starts. The rule gets no finished one it
     // didn’t name, so the index says whether there is any.
@@ -111,7 +112,7 @@ export function movedPatch(patch, it, now, { review, isOpen }) {
     ...rest,
     ...(changed ? { block } : {}),
     ...(filed ? { past: past.map((/** @type {any} */ { threads: _f, ...p }) => p) } : {}),
-    ...(reviews === now.reviews ? {} : { reviews: folded(reviews, isOpen) }),
+    ...(reviews === now.reviews ? {} : { reviews: folded(reviews, isOpen, patch.revision ?? now.revision ?? 1) }),
     ...(review ? { review } : {}),
   };
 }
