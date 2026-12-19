@@ -5,7 +5,7 @@
 // of it at its next turn.
 
 import { noteEnding, toldOfWork } from './ending-reaction.mjs';
-import { endedExchange } from './reply-back.mjs';
+import { didNoWork, endedExchange } from './reply-back.mjs';
 import { isOwnWork, NO_ANSWER, READ_TOOLS } from './tool-gate.mjs';
 
 /**
@@ -56,6 +56,17 @@ export function notedTools(turn, tools) {
 }
 
 /**
+ * Whether only other agents’ @-mentions woke the turn, with no retry, no continued host turn and no person’s message.
+ * It asked nothing the person is waiting on, so one that does no work and writes nothing ends quietly (#2531): a status
+ * line that names a busy agent still wakes it, and the turn it wakes has nothing to say. @param {any} turn
+ */
+function askedByAgentOnly(turn) {
+  if (turn.asked?.message?.retry || turn.origin) return false;
+  const asked = (turn.asked?.message?.entries ?? []).filter((/** @type {any} */ e) => e.source !== 'notice');
+  return asked.length > 0 && asked.every((/** @type {any} */ e) => e.source === 'mention' && e.from && e.from !== 'you');
+}
+
+/**
  * Whether a turn that owes a reply ended with none: no text, no call that acted (noteAnswer), and nothing else of its
  * own in the thread (a block, an app, a card, a message it sent another agent, which carries fromTurnId).
  * @param {any} turn @param {readonly any[]} items  the thread’s
@@ -63,6 +74,7 @@ export function notedTools(turn, tools) {
 export function endedWithoutReply(turn, items) {
   if (!ASKED.has(turn.kind) || turn.slash || turn.said.trim() || turn.answered) return false;
   if (endedExchange(turn)) return false;
+  if (askedByAgentOnly(turn) && didNoWork(turn)) return false;
   return !items.some((it) => (it.turnId === turn.id || it.fromTurnId === turn.id) && (it.kind !== 'agent' || it.text?.trim()));
 }
 
