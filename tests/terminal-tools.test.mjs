@@ -138,6 +138,7 @@ test('#1712: a turn on a host sends Postbox’s react as its terminal tools, by 
 // turn cost a second model request and posted “I defined Step 2 in the glossary” to the person’s conversation.
 const termsLint = lintMessage([{ code: 'undefined-term', message: 'Step 2', scope: { kind: 'term', term: 'Step 2' } }]);
 const diagramLint = lintMessage([{ code: 'parse', message: 'It doesn’t parse.', scope: { kind: 'diagram', index: 0, excerpt: 'flowchart' } }]);
+const htmlLint = lintMessage([{ code: 'raw-html', message: 'It has raw HTML (<div>).', scope: { kind: 'reply' } }]);
 const postboxTools = TOOL_DEFS.map((d) => `mcp__${POSTBOX_SERVER}__${d.name}`);
 
 test('#2519: a local lint turn that asks for no reply names every Postbox tool as terminal, define_term included', async (t) => {
@@ -152,6 +153,8 @@ test('#2519: a lint turn that asks for a reply, and every other turn, names only
   inherit(t);
   assert.doesNotMatch(formatLint(diagramLint), /without writing anything/, 'a diagram’s lint turn asks for a corrected version');
   assert.equal((await localTurnEnv(diagramLint))[TERMINAL_TOOLS_VAR], POSTBOX_REACT_TOOL);
+  assert.doesNotMatch(formatLint(htmlLint), /without writing anything/, 'raw HTML’s lint turn asks for a corrected part');
+  assert.equal((await localTurnEnv(htmlLint))[TERMINAL_TOOLS_VAR], POSTBOX_REACT_TOOL);
   assert.equal((await localTurnEnv({ kind: 'agent', from: '@lead', text: 'Step 2?' }))[TERMINAL_TOOLS_VAR], POSTBOX_REACT_TOOL);
 });
 
