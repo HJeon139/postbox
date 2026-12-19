@@ -174,7 +174,9 @@ test('#1151 opening a 10,000-item room with commented reviews builds the comment
   await countHighlights(page);
   const { app } = await openAtCases(page, commented);
   try {
-    await expect.poll(() => page.evaluate(() => CSS.highlights.get('rv-quote')?.size ?? 0), { message: 'every comment’s text marked' }).toBe(8);
+    // Soft, so a run that marks them wrong still reports how often it built the highlight.
+    const marked = () => page.evaluate(() => CSS.highlights.get('rv-quote')?.size ?? 0);
+    await expect.configure({ soft: true }).poll(marked, { message: 'every comment’s text marked' }).toBe(8);
     const counts = await highlightCounts(page);
     expect(counts.built, 'the highlight is built once, not once per review').toBeLessThanOrEqual(1);
     expect(counts.set, 'and set once').toBeLessThanOrEqual(1);
