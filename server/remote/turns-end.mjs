@@ -2,6 +2,7 @@
 // how it ended on the host decides its state (done, signin, interrupted, lost, hung or stopping) and what the person
 // sees.
 
+import { exitHow } from '../adapters/exit-how.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { stopJobsOf } from './turns-jobs.mjs';
 import { needHost, releaseHost } from './turns-need.mjs';
@@ -91,7 +92,7 @@ function endedHow(rts, live, se, err) {
  */
 function sayNothingPrinted(err, live, name) {
   const { code, signal } = /** @type {NonNullable<Live['exit']>} */ (live.exit);
-  const how = signal ? `was ended by ${signal}` : `exited with code ${code}`;
+  const how = exitHow(code, signal);
   const said = `${err.userMessage ?? err.message} On ${name}, its process ${how} before printing anything. Its stderr is kept there, in ~/.postbox-remote/turns/${live.current}/err.log.`;
   err.message = said;
   err.userMessage = said;

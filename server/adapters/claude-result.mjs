@@ -5,6 +5,7 @@
 import { cleanTail } from '../../shared/text-parts.mjs';
 import { withNetwork, withQuota, withTransient } from '../harness-failure.mjs';
 import { clip } from '../harness-tools.mjs';
+import { exitHow, withSignal } from './exit-how.mjs';
 
 /** Why a finished stream failed, in words for the person, or null if it didn’t. */
 export function resultError(result) {
@@ -56,8 +57,9 @@ export const SIZE_LIMIT_START_TEXT =
 /**
  * The Error to reject a finished Claude Code run with, or null if it succeeded. A clean exit 0 after end_turn with no
  * trailing result event finishes the reply and succeeds (#2098).
+ * @param {any} mapper @param {number | null} code @param {string} stderr @param {string | null} [signal]
  */
-export function exitFailure(mapper, code, stderr) {
+export function exitFailure(mapper, code, stderr, signal = null) {
   const refused = mapper.stopReason === 'refusal' && mapper.result;
   if (refused && mapper.result.subtype === 'success' && !mapper.result.is_error) return new Error('The model stopped this turn: it refused the request.');
   const failure = resultError(mapper.result);
@@ -71,9 +73,9 @@ export function exitFailure(mapper, code, stderr) {
   let message = failure;
   if (!mapper.result) {
     if (code === 0) message = why ? `${failure} ${why}` : failure;
-    else message = `Claude Code exited with code ${code}${why ? `: ${why}` : ''}.`;
+    else message = `Claude Code ${exitHow(code, signal)}${why ? `: ${why}` : ''}.`;
   } else if (refused && mapper.result.api_error !== 'connection_failed') message = `The model stopped this turn: ${failure}`;
-  const error = withQuota(new Error(message), mapper.quota);
+  const error = withSignal(withQuota(new Error(message), mapper.quota), mapper.result ? null : signal);
   // A provider error that passes, such as 529 Overloaded, by the result’s HTTP status (#1713); an API Claude
   // Code couldn’t reach, by the result’s own word for it, so a scheduled wake retries (#466).
   return withNetwork(withTransient(error, mapper.result?.api_error_status), mapper.result?.api_error === 'connection_failed');
