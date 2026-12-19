@@ -11,7 +11,7 @@ export const AGENT_TOOL_DEFS = [
         task: { type: 'string', description: 'All it needs to know, and what to report.' },
         tasks: { type: 'array', items: { type: 'string' } },
         message: { type: 'string', description: 'Id of one waiting for you, to answer it.' },
-        agent: { type: 'string', description: 'A room agent, or you: a copy with its instructions.' },
+        agent: { type: 'string', description: 'A room agent’s handle, or your own handle (or “self”) for a copy of you, with its instructions.' },
         here: { type: 'boolean', description: 'In your folder: only to run something and report.' },
         harness: {
           type: 'string',
