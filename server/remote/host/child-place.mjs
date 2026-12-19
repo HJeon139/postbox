@@ -10,6 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { copyIndex } from './agent-index-copy.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
+import { inRepoQueue } from './repo-queue.mjs';
 import { exists, gitsReason, removeWorktree } from './worktree-state.mjs';
 
 /** @typedef {import('../../adapters/agent-worktree.mjs').Git} Git */
@@ -84,7 +85,7 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
   const nested = await nestedIn(git, repo);
   const base = await snapshot(git, repo, nested);
   await mkdir(dirname(dir), { recursive: true });
-  const added = await git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]);
+  const added = await inRepoQueue(repo, () => git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]));
   const written = resolve(
     folder,
     ...prefix
@@ -152,8 +153,8 @@ export async function closePlace(place, { message, git = defaultGit }) {
     const head = await must(git, dir, ['rev-parse', 'HEAD']);
     const changed = await changedSince(git, dir, base, head);
     await removeWorktree(git, repo, dir);
-    await must(git, repo, ['branch', '--force', branch, head]);
-    if (!changed.length) await git(repo, ['branch', '-D', branch]);
+    await inRepoQueue(repo, () => must(git, repo, ['branch', '--force', branch, head]));
+    if (!changed.length) await inRepoQueue(repo, () => git(repo, ['branch', '-D', branch]));
     return leftOn(branch, changed);
   } catch (e) {
     return { branch, files: [], more: 0, why: /** @type {Error} */ (e).message };
@@ -163,5 +164,5 @@ export async function closePlace(place, { message, git = defaultGit }) {
 /** Takes away a worktree whose child never started, with its branch. @param {Place} place @param {{ git?: Git }} [o] */
 export async function dropPlace({ dir, repo, branch }, { git = defaultGit } = {}) {
   await removeWorktree(git, repo, dir);
-  await git(repo, ['branch', '-D', branch]);
+  await inRepoQueue(repo, () => git(repo, ['branch', '-D', branch]));
 }
