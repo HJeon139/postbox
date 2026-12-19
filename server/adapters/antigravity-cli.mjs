@@ -29,15 +29,13 @@
 // - Resume: --conversation, which streams only the new turn. A conversation agy no longer has ends the run (since
 //   1.5.20), or an older agy starts a new one, whose id Postbox sees in `init` and stops. Postbox starts over once.
 // - Fork: none. A topic thread’s agent starts fresh, with the message the thread is about (#81).
-// - Permissions (#370): a headless run can’t ask. With agy 1.4.7 or newer, ask, auto and acceptEdits run with
-//   --dangerously-skip-permissions once Postbox’s PreToolUse hook is confirmed (agy-hook.mjs), and the hook decides
-//   each call, asking you through a permission card. In auto it approves routine calls itself (agy-auto.mjs), since
-//   agy’s own auto mode isn’t offered to every account (“--mode auto is not available for this account”, which
-//   this computer’s agy logged on every run from 1.4.5 to 1.4.7), and a hook’s allow only hands a call on to agy’s
-//   policy (antigravity.google/docs/hooks). Without the hook, a refused call shows as a denied step:
+// - Permissions (#370): a headless run can’t ask. Auto is always --mode auto: agy’s own sandbox and review decide every
+//   call, and Postbox’s PreToolUse hook only keeps Postbox’s own files (agy-auto.mjs, #2502). What agy would ask about
+//   is refused (antigravity.google/docs/cli/headless), as it is in agy’s default mode, which runs where Auto isn’t
+//   available. With agy 1.4.7 or newer, ask and acceptEdits run with
+//   --dangerously-skip-permissions once the hook is confirmed (agy-hook.mjs), and the hook decides each call, asking
+//   you through a permission card. Without the hook, a refused call shows as a denied step:
 //   - ask: agy’s default; edits and commands outside its allow rules are refused.
-//   - auto: --mode auto, agy’s own sandbox and safety check. What it would still ask about is refused. An account
-//     without auto mode runs as ask: agy warns and continues in its default mode.
 //   - acceptEdits: --mode accept-edits.
 //   - bypass: --dangerously-skip-permissions, with the hook when something it can refuse is off, required when Web is.
 // - Tools: in bypass with Web off, the hook refuses web tools, commands without Shell, and publishing tools unless
@@ -76,7 +74,7 @@ import { agyHookVars } from './agy-hook-env.mjs';
 import { commandLeftovers } from './agy-leftovers.mjs';
 import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
-import { agyStartError, HEADLESS_NOTE, HOOK_NOTE, LOOKING_NOTE, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
+import { agyStartError, approvalNote, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
 import { deliverOnHost } from './agy-remote.mjs';
 import { repeatsLastError } from './agy-repeated-error.mjs';
 import { AGY_SERVER, ALLOW_POSTBOX, agySettingsFile, allowPostbox } from './agy-settings.mjs';
@@ -150,8 +148,7 @@ export const toolsNote = (dir) =>
  * The plugin’s rules file: the guide, the note on refusals, and what the persona turned off that agy can’t (in
  * TOOL_WORDS, the words the agent can act on).
  * Pure, so the tests can check it.
- * What it says about approval follows how agy runs: with the PreToolUse hook, calls ask through a card (HOOK_NOTE); in Run
- * everything, nothing is asked; without the hook (agy before 1.4.7), headless agy refuses them (HEADLESS_NOTE).
+ * What it says about approval follows how agy runs (agy-refusals.mjs’s approvalNote).
  * @param {{ persona: any, guide: string, schemas?: string|null, hooked?: boolean, place?: string }} turn  schemas: agy’s
  *   schema folder for Postbox’s server; hooked: the PreToolUse hook runs this turn; place: where it works (worktreeNote, besideNote)
  */
@@ -169,8 +166,7 @@ export function agyRules({ persona, guide, schemas = null, hooked = false, place
   const limits = off.length
     ? `## What you don’t do here\n\nThe person turned these off for you in Postbox: ${off.join('; ')}.${whoHolds(refused.map(words), refused.length < off.length)}${ask}`
     : '';
-  const bypass = persona?.permissionMode === 'bypass';
-  const approval = bypass ? '' : hooked ? HOOK_NOTE : `${HEADLESS_NOTE}\n\n${LOOKING_NOTE}`;
+  const approval = approvalNote(persona?.permissionMode, hooked);
   // Where it works comes last: its folder’s path has no length limit, and what comes before it mustn’t be pushed out.
   return `${[guide, schemas ? toolsNote(schemas) : '', approval, limits, place].filter(Boolean).join('\n\n')}\n`;
 }

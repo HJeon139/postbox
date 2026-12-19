@@ -17,7 +17,6 @@ import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
 import { codexSteeringArgs } from '../server/adapters/codex.mjs';
 import { turnFacts } from '../server/adapters/guide.mjs';
 import { checkoutSteering } from '../server/adapters/steering.mjs';
-import { ownGitDir } from '../server/remote/host/agy-git-dir.mjs';
 import { decideAgyTool } from '../server/remote/host/agy-hook.mjs';
 import { holdsGit, isRepository } from '../shared/git-repository.mjs';
 import { gitRepositoryAt } from './git-fixture.mjs';
@@ -104,17 +103,17 @@ test('#319 a data folder Postbox can’t write to fails the marker, which the tu
   await assert.rejects(boundAgyWalk(ws, data), { code: 'EACCES' });
 });
 
-test('#319 Auto: routine git asks in a folder with the marker, and runs in a repository’s folder', () => {
+test('#319 #2502 Auto: git in a folder with the marker goes to agy’s own Auto, as in a repository’s folder', () => {
   const { root, data, checkout } = clone();
   markerAt(data);
   mkdirSync(join(root, 'home'));
   const git = (/** @type {string} */ cwd) =>
-    decideAgyTool({ toolCall: { name: 'run_command', args: { CommandLine: 'git status' } } }, { mode: 'auto', folders: [cwd], cwd, home: join(root, 'home') })
-      .decision;
-  // git there reads the clone’s config, above the folder, which the agent’s own .git check can’t vouch for.
-  assert.equal(ownGitDir(data), false);
-  assert.equal(git(data), 'ask');
-  assert.equal(ownGitDir(checkout), true, 'the control');
+    decideAgyTool(
+      { toolCall: { name: 'run_command', args: { CommandLine: 'git status' } } },
+      { mode: 'auto', tools: ['shell'], folders: [cwd], cwd, home: join(root, 'home') },
+    ).decision;
+  // Postbox no longer vouches for routine git there; agy’s sandbox and review judge the command.
+  assert.equal(git(data), 'allow');
   assert.equal(git(checkout), 'allow');
 });
 

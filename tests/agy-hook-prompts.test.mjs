@@ -36,7 +36,7 @@ function setupHookRuntime() {
   const p = rt.createPersona({ handle: 'gem', backend: 'antigravity-cli', permissionMode: 'auto', tools: ['shell'] });
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [p.id] });
   const se = arrange.sessionsIn(rt, t.id)[0];
-  const env = { POSTBOX_MCP_URL: 'http://127.0.0.1:1/mcp', POSTBOX_AGY_MODE: 'auto', POSTBOX_AGY_FOLDERS: JSON.stringify([root]) };
+  const env = { POSTBOX_MCP_URL: 'http://127.0.0.1:1/mcp', POSTBOX_AGY_MODE: 'ask', POSTBOX_AGY_FOLDERS: JSON.stringify([root]) };
   const fetchMcp = async (_url, init) => {
     const reply = await handleMcp(rt, se.id, JSON.parse(init.body), rt.turns.get(se.id)?.token ?? null);
     return { ok: true, status: 200, json: async () => reply };

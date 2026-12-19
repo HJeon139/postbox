@@ -75,7 +75,9 @@ test('#2315 a Gemini agent on a host shows a block through the shim, and remembe
     const first = await run(m, p, 'Please remember:marigold and show a block');
     const { start } = first.run;
     assert.ok(!start.argv.some((a) => a.includes('marigold')), 'the message isn’t in the process’s arguments');
-    assert.ok(start.argv.includes('--dangerously-skip-permissions') && start.hooks, 'the hook decides');
+    // In Auto agy’s own auto mode decides, and the hook holds what Postbox owns (#2502).
+    assert.ok(!start.argv.includes('--dangerously-skip-permissions') && start.hooks, 'agy’s Auto, with the hook');
+    assert.deepEqual(start.argv.slice(start.argv.indexOf('--mode'), start.argv.indexOf('--mode') + 2), ['--mode', 'auto']);
     assert.match(start.rules, /You’re on a remote host/);
     // It starts in a folder of its conversation’s own, and works in the agent’s.
     assert.match(start.cwd, /\/postbox-work\/agy\.[\w.-]+$/);
@@ -91,27 +93,12 @@ test('#2315 a Gemini agent on a host shows a block through the shim, and remembe
   }),
 );
 
-test('#2315 with Shell off, a routine command runs, one that isn’t asks the person, and a refusal stops it', TEST, () =>
+test('#2502 in Auto on a host a command goes on to agy’s own Auto with no card, whatever the persona’s Tools', TEST, () =>
   onMachines({}, async (m, postboxes) => {
     const p = await gemini(m, postboxes);
-    const routine = await run(m, p, 'Please touch:routine.txt');
-    assert.ok(existsSync(join(routine.run.start.cwd, 'routine.txt')), 'a routine command in its own folder');
-    assert.equal(cards(p).length, 0, 'with no card');
-    const s = await started(m, p, 'Please run:made.txt');
-    const card = await until(() => cards(p).find((c) => c.status === 'open'), 'the card');
-    assert.equal(card.input.command, "sh -c 'touch made.txt'");
-    p.rt.resolvePermission(p.t.id, card.id, 'deny');
-    await heard(m, s.run.pid, 'end');
-    await settled(p);
-    assert.match(replyText(p), /It was refused\./);
-    assert.ok(!existsSync(join(s.run.start.cwd, 'made.txt')), 'the command didn’t run');
-
-    const again = await started(m, p, 'Please run:made.txt');
-    const second = await until(() => cards(p).find((c) => c.status === 'open'), 'the second card');
-    p.rt.resolvePermission(p.t.id, second.id, 'allow');
-    await heard(m, again.run.pid, 'end');
-    await settled(p);
-    assert.ok(existsSync(join(again.run.start.cwd, 'made.txt')), 'allowed, it runs');
+    const ran = await run(m, p, 'Please run:made.txt');
+    assert.equal(cards(p).length, 0, 'no card');
+    assert.ok(existsSync(join(ran.run.start.cwd, 'made.txt')), 'the stand-in, as agy’s Auto, runs it, with Shell off');
   }),
 );
 
@@ -219,7 +206,7 @@ test('#2315 an agent that moved to the host starts its conversation over there o
 
 test('#2315 a block’s answer starts a turn on the host, which does nothing the person asked for earlier', TEST, () =>
   onMachines({}, async (m, postboxes) => {
-    const p = await gemini(m, postboxes);
+    const p = await gemini(m, postboxes, { tools: ['shell'] });
     const first = await run(m, p, 'Please block touch:early.txt');
     await until(() => blocks(p).length === 1, 'the block');
     const early = join(first.run.start.cwd, 'early.txt');

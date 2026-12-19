@@ -36,7 +36,7 @@ test('#1215 a link whose target has a .. after another link leads where the file
 
 test('#1215 a write or read through that link is judged as outside the folder, and one to the real ws/f is still inside', () => {
   const { home, ws } = aLinkThroughALink();
-  const opts = { mode: 'auto', folders: [ws], cwd: ws, home };
+  const opts = { mode: 'acceptEdits', folders: [ws], cwd: ws, home };
   const decide = (name, args) => decideAgyTool({ toolCall: { name, args } }, opts).decision;
   assert.equal(decide('read_file', { Path: join(ws, 'x') }), 'ask', 'a read through x reads outside/f');
   assert.notEqual(decide('write_to_file', { TargetFile: join(ws, 'x') }), 'allow', 'a write through x writes outside/f');

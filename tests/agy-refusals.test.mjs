@@ -45,7 +45,7 @@ test('#370 each mode’s refusal says what it refuses and that Run everything al
     /can’t ask you from Postbox, so it was refused\. In Ask me, it refuses every edit and command it would ask about\. Run everything allows it\.$/,
   );
   assert.match(refusalOf('acceptEdits'), /In Accept edits, it refuses every command it would ask about\. Run everything allows it\.$/);
-  assert.match(refusalOf('auto'), /In Auto, its safety check refused it, or your account doesn’t offer auto mode, so it ran as Ask me\./);
+  assert.match(refusalOf('auto'), /In Auto, agy’s own auto mode would have asked you about it, or your account doesn’t offer auto mode\./);
   // A persona from before modes reads as Auto, Postbox’s default.
   assert.equal(refusalOf(undefined), refusalOf('auto'));
 });
@@ -55,7 +55,7 @@ test('#370 a recorded refusal shows its persona’s mode on the denied step', ()
   assert.match(replay('refused', 'ask').at(-1).detail, /In Ask me,/);
   // Recorded with --mode auto on an account without it: only the result’s denied_actions said it was refused.
   const auto = replay('auto-unavailable', 'auto').find((a) => a.state === 'denied');
-  assert.match(auto.detail, /In Auto, .* so it ran as Ask me\. Run everything allows it\.$/);
+  assert.match(auto.detail, /In Auto, .* or your account doesn’t offer auto mode\. Run everything allows it\.$/);
 });
 
 test('#370 the follow-up asks the agent to say that Run everything would allow the call', () => {
@@ -96,7 +96,7 @@ test('Run everything with Web off requires an available Antigravity hook', async
   assert.equal(turn.hooks.postbox.PreToolUse[0].hooks[0].command, `${process.execPath} ${script}`);
 });
 
-test('#370 condition 1: --dangerously-skip-permissions is passed for ask, auto and acceptEdits only when the hook is confirmed', async () => {
+test('#370 condition 1: --dangerously-skip-permissions is passed for ask and acceptEdits only when the hook is confirmed, and never for auto', async () => {
   assert.equal(HOOK_TIMEOUT_S, Math.ceil(CARD_WAIT_MS / 1000) + 60);
   for (const v of ['1.4.7', '1.4.8', '1.5.0', '2.0.0']) assert.equal(agySupportsHooks(v), true, v);
   for (const v of ['1.4.6', '1.4.5', '1.4.4', '1.3.9', '0.9.0', 'unknown', null, undefined, '']) assert.equal(agySupportsHooks(v), false, String(v));
@@ -114,7 +114,9 @@ test('#370 condition 1: --dangerously-skip-permissions is passed for ask, auto a
   assert.deepEqual(modeArgs({ permissionMode: 'auto' }), ['--mode', 'auto']);
   assert.deepEqual(modeArgs({ permissionMode: 'acceptEdits' }), ['--mode', 'accept-edits']);
   assert.deepEqual(modeArgs({ permissionMode: 'bypass' }), ['--dangerously-skip-permissions']);
-  for (const m of ['ask', 'auto', 'acceptEdits', 'bypass']) {
+  // Auto is agy’s own --mode auto, with the hook too (#2502).
+  assert.deepEqual(modeArgs({ permissionMode: 'auto' }, { hookConfirmed: true }), ['--mode', 'auto']);
+  for (const m of ['ask', 'acceptEdits', 'bypass']) {
     assert.deepEqual(modeArgs({ permissionMode: m }, { hookConfirmed: true }), ['--dangerously-skip-permissions']);
     const args = agyArgs({ persona: { permissionMode: m }, model: 'gemini-3.8-flash-high', effort: null, prompt: 'hi', hookConfirmed: true });
     assert.ok(args.includes('--dangerously-skip-permissions'), m);
@@ -199,10 +201,12 @@ test('#370 condition 1: AntigravityCliAdapter writes read-only hooks.json and fa
   const confirmed = await runDeliverTurn('auto', { version: '1.4.7' });
   assert.equal(confirmed.hasHooks, true);
   assert.equal(confirmed.hooksMode, 0o444, 'hooks.json is read-only during the turn');
-  assert.ok(confirmed.args.includes('--dangerously-skip-permissions'));
+  // In Auto agy’s own auto mode decides, and the hook holds what Postbox owns (#2502).
+  assert.ok(!confirmed.args.includes('--dangerously-skip-permissions'));
+  assert.deepEqual(confirmed.args.slice(confirmed.args.indexOf('--mode'), confirmed.args.indexOf('--mode') + 2), ['--mode', 'auto']);
   assert.equal(confirmed.env.POSTBOX_AGY_MODE, 'auto');
   assert.equal(confirmed.env.POSTBOX_MCP_URL, 'http://127.0.0.1:4280/mcp?session=se_1&token=t1');
-  assert.match(confirmed.rules, /## Calls that need approval/, 'a confirmed hook asks, and the rules say so');
+  assert.match(confirmed.rules, /Antigravity’s own Auto mode decides each tool call/, 'the rules say agy’s Auto decides');
 
   const defaultVer = await runDeliverTurn('auto');
   assert.equal(defaultVer.hasHooks, false, 'unknown default version (null) means no hook');
@@ -220,6 +224,13 @@ test('#370 condition 1: AntigravityCliAdapter writes read-only hooks.json and fa
   assert.match(missingScript.rules, /## Refused tool calls/);
   assert.doesNotMatch(missingScript.rules, /## Calls that need approval/);
   assert.deepEqual(missingScript.args.slice(missingScript.args.indexOf('--mode'), missingScript.args.indexOf('--mode') + 2), ['--mode', 'accept-edits']);
+});
+
+test('#1606 the hook writes a command’s group down in Auto as in Run everything', async () => {
+  const auto = await runDeliverTurn('auto', { version: '1.4.7' });
+  assert.ok(auto.env.POSTBOX_AGY_GROUPS);
+  const bypass = await runDeliverTurn('bypass', { version: '1.4.7' });
+  assert.ok(bypass.env.POSTBOX_AGY_GROUPS);
 });
 
 test('#730: hooks.json is read-only at mode 0o444 whatever the umask', async () => {
