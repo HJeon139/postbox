@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.69.4 (2026-12-20)
+
+### Fixes
+
+- **advisor:** an advisor's codex ask offers no agent-spawning or goal tools
+- **advisor:** start a codex ask's thread apart from the person's mcp servers
+- **agents:** a codex child on its parent's default runs the model its parent ran
+- **remote:** view_app on a host answers with the app’s check and how to read its code
+
 ## 5.69.3 (2026-12-20)
 
 ### Fixes
