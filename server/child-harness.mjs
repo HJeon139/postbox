@@ -1,7 +1,7 @@
 // Which harness a temporary agent runs on (#1614; designs/architecture/child-sessions.md, “What it may do”): its parent’s,
 // or any other here. It has its parent’s permissions, and its harness’s own auto mode decides each call, as for any agent.
 
-import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
+import { BACKEND_NAMES, codexDefault, MODEL_CHARS } from '../shared/agent-facts.mjs';
 
 /** The harnesses an agent may name for one. */
 export const HARNESSES = Object.freeze(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
@@ -11,12 +11,24 @@ export const HARNESSES = Object.freeze(['claude-code', 'codex', 'kiro-cli', 'ant
  * at low effort, or its harness’s own when it lists none; else its parent’s model and effort, on the same harness; else
  * nothing, for that harness’s own.
  * @param {string} backend @param {any} parent @param {string} [model] @param {string | null} [small]  what `small` is now
+ * @param {string | null} [ran]  the model its parent’s turn reported running (se.lastModel), if any
  */
-export function runsOn(backend, parent, model, small = null) {
+export function runsOn(backend, parent, model, small = null, ran = null) {
   if (model === 'small') return small ? { model: small, effort: 'low' } : { effort: 'low' };
-  const like = backend === parent.backend ? { model: parent.model, effort: parent.effort, contextWindow: parent.contextWindow ?? null } : {};
+  const like = backend === parent.backend ? { model: sameRoute(parent, ran), effort: parent.effort, contextWindow: parent.contextWindow ?? null } : {};
   return model ? { ...like, model } : like;
 }
+
+/**
+ * The model a child on its parent’s harness names, to run as its parent does (#2493). A parent on Codex’s default names
+ * none, and runs what Codex chose for its thread, which a resumed thread keeps; the child’s new thread would be given
+ * Codex’s default again, which can be another route: a model ID its provider runs only through an inference profile,
+ * where the parent’s thread ran the profile. So the child names the model its parent’s turn reported, the route that
+ * answered. A parent that names its model, that hasn’t reported one, or whose report may have been cut, is copied as it is:
+ * a cut ends at MODEL_CHARS, or one short of it when the cut would split a surrogate pair (shared/text-parts.mjs, partEnd).
+ * @param {any} parent @param {string | null} ran
+ */
+const sameRoute = (parent, ran) => (ran && ran.length < MODEL_CHARS - 1 && codexDefault(parent.backend, parent.model) ? ran : parent.model);
 
 /** @param {string} backend @returns {string} */
 export const harnessName = (backend) => /** @type {Record<string, string>} */ (BACKEND_NAMES)[backend] ?? backend;

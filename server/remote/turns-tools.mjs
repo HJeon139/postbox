@@ -16,6 +16,7 @@ import { isSkipCode } from '../review-skips.mjs';
 import { recordedTools } from '../scheduled-wakes.mjs';
 import { withUrgent } from '../subagent-end.mjs';
 import { closedTo, READ_TOOLS, unsaved } from '../tool-gate.mjs';
+import { viewApp } from '../view-app/view-app.mjs';
 import { linkOf } from './turns-need.mjs';
 import { KEPT_REPLY_CHARS, keepReply, keptReplies, key, remoteOf, STOPPED_TEXT, send, sessionOfTurn, unowned } from './turns-shared.mjs';
 
@@ -29,6 +30,8 @@ import { KEPT_REPLY_CHARS, keepReply, keptReplies, key, remoteOf, STOPPED_TEXT, 
 const REPEATABLE = READ_TOOLS;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+/** view_app’s turn, for an agent on a host: it answers there before it would render or ask anything (#417). */
+const ON_HOST = { threadId: () => '', endSegment: () => {}, images: false };
 
 /**
  * A shim tool call: applied through the same tools the laptop’s MCP server uses, and answered with `reply`.
@@ -130,9 +133,9 @@ function refuseEnded(rts, link, se, m) {
 
 /** @param {RemoteTurns} rts @param {Live} live @param {{ name: string, args: Record<string, any> }} m @returns {Promise<{ ok: boolean, text: string, closed?: boolean, asksNoOne?: boolean, wakes?: boolean, left?: string }>} */
 async function applyTool(rts, live, m) {
-  // The asset tools are their own module’s, beside the runtime’s tools and recorded as they are, as server/mcp.mjs
-  // adds them; they take text only here, since a path names a file on the host.
-  const own = rts.rt.assets.tools(live.sessionId, live.rt, { onHost: true });
+  // The asset tools and view_app are their own modules’, beside the runtime’s tools and recorded as they are, as
+  // server/mcp.mjs adds them (#417); the asset tools take text only here, since a path names a file on the host.
+  const own = { ...rts.rt.assets.tools(live.sessionId, live.rt, { onHost: true }), view_app: (a) => viewApp(rts.rt, live.sessionId, a, ON_HOST) };
   const tools = { ...rts.rt.toolsFor(live.sessionId, live.rt), ...recordedTools(rts.rt, live.rt, own) };
   if (Object.hasOwn(GONE_TOOLS, m.name)) return { ok: false, text: GONE_TOOLS[m.name] };
   if (!Object.hasOwn(tools, m.name)) return { ok: false, text: `There’s no tool called “${m.name}”.` };

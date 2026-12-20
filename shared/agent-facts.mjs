@@ -99,6 +99,12 @@ export function shortModel(id) {
 }
 
 /**
+ * The most of a reported model a session keeps (se.lastModel). One this long, or one shorter, where the cut kept a
+ * character whole, may have been cut, so isn’t a name to run (server/child-harness.mjs, sameRoute).
+ */
+export const MODEL_CHARS = 100;
+
+/**
  * Whether a Codex agent is set to Codex’s own default: `auto` (server/adapters/setup.mjs, AUTO_MODEL), or a Claude
  * model kept from before Codex offered `auto`, which Codex ignores the same way (server/adapters/codex.mjs, modelArg).
  * @param {string} backend @param {unknown} id
