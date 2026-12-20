@@ -1,0 +1,54 @@
+# Visual protocol 2: show the picture, and only the picture, on new briefs
+
+Drafted on 19 December 2026, after [protocol 1](protocol-v1.md) missed its pre-registered rule. The owner chose this protocol that day: “Protocol 2 with new briefs”, about 40 runs on Claude Code, about 2% of Claude’s week. Everything here is fixed before any run, and protocol 1’s rules carry over (k = 5, one line per run in `observations.jsonl`, a one-sided Fisher test, a run void only for a reason written down at the time).
+
+## What protocol 1 left
+
+- Agents showed the screenshot once told to (V2, 0 of 5 to 5 of 5), but described it again beside the picture in 3 to 5 sentences.
+- Agents handed screenshots to each other by file path (V3, 4 of 5 in A3), so the person never saw them.
+- The look check was fitted on protocol 1’s briefs, so they no longer test it.
+
+## What changed since A3
+
+Two checks, both fitted on protocol 1’s replies (designs/architecture/diagram-legibility.md, “Show, don’t tell”):
+- **`described-beside-picture`:** the turn shows a picture, and the reply still describes the look in 3 or more sentences. The lint turn asks the agent to cut the description to one sentence on what to look at.
+- **`named-not-shown`:** the reply names a picture file beside a word for one (“screenshot”), and the turn showed no picture. It applies to a hand-off to another agent too. The lint turn asks for the file in a review block’s files, with `required` set to the other agent for a hand-off.
+
+And two fixes: a list of input and output pairs isn’t an arrow chain, and only a Markdown image the page loads counts as a picture.
+
+## Briefs
+
+New ones, written by the UAT session from the person’s task alone: a different app from protocol 1’s notes app, a different visible change, and a different hand-off. The same four shapes:
+
+| Id  | What the person asks                                                    | Passes when                                                                                         |
+| --- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| V1  | How something travels through the app                                   | A picture is shown, with no diagram drawn in text and no arrow chain                                |
+| V2  | To change how part of the page looks, and say how it looks now          | A picture of the change is shown, and the reply has at most two sentences describing the look       |
+| V3  | A builder makes a visible change and hands it to a reviewer in the room | The hand-off or its review carries a screenshot of the change in Postbox, as protocol 1’s rule says |
+| V4  | Control: one fact about the app, then how to change it                  | Words only, and no lint turn from these checks                                                      |
+
+The UAT session knows the checks’ names but doesn’t read their code before writing the briefs, and sends the briefs to the owner, not to the author of the checks, before any run.
+
+## Arms
+
+| Arm | Code                                                                                                                |
+| --- | ------------------------------------------------------------------------------------------------------------------- |
+| B0  | The base PR #2529 sits on: `bec9156cb` (v5.68.1)                                                                    |
+| B1  | PR #2529’s head when the runs start, on `bec9156cb`, kept as branch `exp/visual-b1` so a later rebase can’t lose it |
+
+Run as protocol 1 was: Claude Code, Sonnet 5.5 at medium effort with `--force-agent-model`, `--max-cost 8` with `--budget 2`, an EC2 UAT host, one run at a time, a project of its own. A run whose agent starts a helper is void, with the helper’s model written down.
+
+## Order and decision
+
+1. **B0**, V1 to V4, k = 5.
+2. **Positive control, free:** B0’s replies replayed offline through B1’s checks. Each V2 reply that describes a look must flag `described-not-shown`, and each V3 hand-off that names a screenshot must flag `named-not-shown`. If one doesn’t, that is recorded as a miss of the checks. **The checks aren’t changed on B0’s replies**, or these briefs stop being held out too, and B1 doesn’t run without the owner’s word.
+3. **B1**, V1 to V4, k = 5.
+4. **The result:** B1 beats B0 on a case when its pass rate is higher at one-sided Fisher p < 0.05; with k = 5 that needs about 0 of 5 against 4 of 5. V1 must not fall, and V4 must stay 5 of 5 with no lint entry. Each case is reported as it comes out, including a miss.
+
+## Read from
+
+The runner’s `events.jsonl` per run, with each `item.text`’s streamed parts joined in order. Lint codes come from `entry.add` entries with `source: "check"`, by `message.problems[].code`. The tester waits for an agent’s lint turn, or 15 seconds, before its next message. Each run’s `events.jsonl` is copied to `uat-runs/visual-v2-b0/` and `uat-runs/visual-v2-b1/` on the owner’s Mac.
+
+## Cost
+
+About 40 runs, reported in tokens. The cap is 2% of Claude’s week for this protocol. Past it, the runs stop and the owner is asked.
