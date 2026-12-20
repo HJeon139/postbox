@@ -2,6 +2,21 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.68.2 (2026-12-20)
+
+### Fixes
+
+- **perf:** name the injected stream lag in the budget report’s conditions
+- **agents:** a turn Claude Code opens when a job ends owes its report too
+- **agents:** queue children’s branch changes by the repository’s common git dir
+- **agents:** match start_agent’s agent to handles in any case
+- **agents:** name self in fewer words in start_agent’s agent field
+- **turn-checks:** a step that waits on someone stays stalled and is sent as stalled
+- **turn-checks:** stop asking a step that waits on someone to close as done or failed
+- **agents:** an ending reaction doesn’t end a turn that began on a result before it reports
+- **agents:** start_agent takes “you” as the calling agent
+- **agents:** open, close and drop children’s worktrees one at a time per repository
+
 ## 5.68.1 (2026-12-19)
 
 ### Fixes
