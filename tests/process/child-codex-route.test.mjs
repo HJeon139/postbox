@@ -79,6 +79,13 @@ test('a parent that names its model gives it as it is; a named `model` or a copy
   assert.equal(await childModel(copy), 'auto', 'critic’s own setting, not what planner’s turn ran');
 });
 
+test('a child that copies its own parent, by naming the parent as its agent, still runs the model its parent’s turn ran', async () => {
+  const r = room();
+  const said = start(r, { agent: 'planner' });
+  await until(() => said.message, 'the answer');
+  assert.equal(await childModel(r), PROFILE, 'a copy of the parent is the parent: what its turn ran, not its setting');
+});
+
 test('a report that was cut isn’t a model to run, even when the cut kept a character whole and fell one short', async () => {
   const r = room();
   const said = start(r, {}, `${'a'.repeat(99)}😀tail`); // the cut to 100 would split the emoji, so it keeps 99
