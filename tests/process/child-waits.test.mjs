@@ -92,7 +92,7 @@ test('a mention of its parent is its result, so it doesn’t wait for an answer'
 test('one that set itself a wake runs it first, and canceling it ends the wait', async () => {
   const r = setup();
   r.play.child.push(async (c) => {
-    assert.equal(c.tools.schedule_wake({ inSeconds: 3600, note: 'Look again' }).ok, true);
+    assert.equal(c.tools.schedule_wake({ in_minutes: 60, note: 'Look again' }).ok, true);
     c.text('I’ll look again.');
   });
   start(r);

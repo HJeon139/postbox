@@ -128,7 +128,7 @@ export function stallSteps(checks, turn, se, to = 'stalled') {
       message:
         to === 'failed'
           ? `${listed} still running when your turn failed, so the person sees ${one ? 'it' : 'them'} as failed. If ${one ? 'it' : 'one'} finished, mark it done with update_block.`
-          : `${listed} still running when your turn ended, so the person sees ${one ? 'it' : 'them'} as stalled. Close each with update_block, as done or failed.`,
+          : `${listed} still running when your turn ended, so the person sees ${one ? 'it' : 'them'} as stalled. Mark one done if it finished, or failed if it didn’t. A step that still waits on the person or someone else is not done or failed: leave it, and say what it waits on in your reply.`,
       scope: { kind: 'block', id: it.block.id, title: it.block.title },
     });
   }

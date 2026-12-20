@@ -68,7 +68,7 @@ export function tryContext(persona, signal, max = 200) {
  *   name: the backend’s, for a CLI that doesn’t start
  * @param {TryOn} on @param {ReturnType<typeof tryContext>} ctx
  * @param {{ input?: string | null, begin?: (send: (message: any) => void) => void, read: (event: any, send: (message: any) => void) => ({ error: Error | null } | void),
- *   end: (code: number | null, stderr: string) => Error | null }} io
+ *   end: (code: number | null, stderr: string, signal?: string | null) => Error | null }} io
  *   input: what goes on stdin, which then ends; null for a CLI that takes none; left out, stdin stays open for `send`,
  *   one JSON line each. read: each JSON line; an answer ends the try. end: how the CLI’s own end reads
  * @returns {Promise<void>}
@@ -115,7 +115,7 @@ export function runTry({ name, spawnImpl, bin, args, env = process.env, kill, li
         if (answer) return settle(answer.error);
         if (signal.aborted) return settle(notItsModel(new Error(`${name} was stopped.`)));
         if (child.interrupted) return settle(notItsModel(new Error(`${name}’s process on the host ended without finishing.`)));
-        settle(end(code, stderr()));
+        settle(end(code, stderr(), child.signalCode));
       }),
     );
     child.stdin?.on('error', () => {}); // A CLI that exited first closes its input; its close answers.

@@ -81,6 +81,7 @@ import { AGY_SERVER, ALLOW_POSTBOX, agySettingsFile, allowPostbox } from './agy-
 import { agySubagents } from './agy-subagents.mjs';
 import { nameOf, stepId, toolOf } from './agy-tools.mjs';
 import { agyContextPercent, agyWindowFor } from './context-usage.mjs';
+import { withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { FolderQueue } from './folder-queue.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
@@ -652,7 +653,7 @@ export class AntigravityCliAdapter {
         if (mapper.model) ctx.saveState({ model: mapper.model });
         if (ctx.signal.aborted) return resolve({});
         if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota ?? quotaIn(stderr(), Date.now())));
-        if (code !== 0 || !mapper.finished) return reject(new Error(exitError(code, stderr())));
+        if (code !== 0 || !mapper.finished) return reject(withSignal(new Error(exitError(code, stderr(), child.signalCode)), child.signalCode));
         resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
       };
       // A stopped turn ends once agy's whole group has exited, so the next turn can’t resume beside it (#126).

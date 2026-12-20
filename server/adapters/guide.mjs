@@ -64,8 +64,9 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
   return [
     roomText(room, { all: allIsFree(handles), jobsWake }),
+    room.length ? '' : ALONE,
     others.length
-      ? `${room.length ? 'Other agents in Postbox' : 'Agents in Postbox'}: ${others.map((h) => `@${h}`).join(', ')}. Mention one with @handle to bring it in.`
+      ? `Not in this conversation, so they can be brought in: ${others.map((h) => `@${h}`).join(', ')}. @-mention one only if the work needs it; don’t report to one unless the person asks.`
       : '',
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
@@ -78,6 +79,12 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
     .filter(Boolean)
     .join('\n\n');
 }
+
+/**
+ * Who an agent alone in its conversation answers (#2530). Listing the other agents in Postbox first read as a cue for
+ * whom to report to: one reported to @lead from another room, and a card asked the person to add it.
+ */
+const ALONE = 'You’re alone in this conversation with the person, who reads what you send and is who you answer by default.';
 
 /** The harnesses whose agents can start a temporary one (children.mjs). */
 const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
@@ -95,7 +102,7 @@ const handOff = ({ command }) => `## Work over a minute
 
 Messages to you wait while you work. So give any work that may take over a minute to a temporary agent with start_agent, one for each part: a search through many files, a review, a check with fresh eyes, a change that stands on its own. Use it wherever you’d use a subagent of your own: nobody can talk to a subagent, and one can hold your turn open, or be stopped as it ends. Then end your turn, saying what’s under way. Its result wakes you. Do short reads and edits yourself.${
   command
-    ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task. To wait for a pull request’s checks, that command is `sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>`: its result wakes you once, when they end.'
+    ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task. To wait for a pull request’s checks, call schedule_wake with checks instead: Postbox wakes you once, when they end, and the wait costs nothing.'
     : ''
 } Never report a result you haven’t read.`;
 
@@ -195,7 +202,7 @@ Your own model calls work, so don’t ask the person to change their setup or cr
  */
 const TURN_ENDS = `## When your turn ends
 
-Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. If you must wait for something to end, such as a pull request’s checks, give the wait to a temporary agent. Call schedule_wake only to come back at a time, with a note to yourself, not to look again and again whether something has ended.`;
+Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. To wait for a pull request’s checks, call schedule_wake with checks: you’re woken once, when they end. If you must wait for anything else to end, give the wait to a temporary agent. Otherwise call schedule_wake only to come back at a time, with a note to yourself, not to look again and again whether something has ended.`;
 
 /**
  * Agents that weren’t told their background work wakes them kept their turns open for it, with `sleep` in a loop until
@@ -242,7 +249,7 @@ Use the forms below whether or not the person asked for a block:
 - Questions for the person → a form, one field per question, not questions in prose. For “Who will read it, and how long?”: fields [{ id: "reader", label: "Who will read it?", kind: "text" }, { id: "words", label: "How many words?", kind: "number" }].
 - A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked for it or decides; else agents. Never status.
 - Data the person would sort or filter → a table block with sortable columns, not a Markdown table.
-- A job of several steps that takes minutes → a progress block, with steps such as { id: "read", label: "Read the papers", state: "running", progress: { done: 3, total: 40, unit: "papers" } }. Move it on with update_block as items finish, and close every step as done or failed before your turn ends; one left running shows as stalled. Give each parallel subagent its own step.
+- A job of several steps that takes minutes → a progress block, with steps such as { id: "read", label: "Read the papers", state: "running", progress: { done: 3, total: 40, unit: "papers" } }. Update it as items finish, and mark a step done or failed only when it is; one that waits on someone stays stalled, so send it as stalled. Give each parallel subagent its own step.
 - A write outside this conversation (a document, an issue, a message, through any tool) → first its draft in a review block requiring "you", even when asked to create it; make the call once they approve, unless they said to publish directly.
 - Something destructive or costly → first, a confirm that says exactly what will happen.
 - Anything else → Markdown.
