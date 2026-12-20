@@ -120,7 +120,7 @@ export function tellSenders(rt, se, turn) {
     if (item?.toAll) continue;
     const sender = rt.sessions.pendingIn(conv).find((/** @type {any} */ x) => x.handle === e.from);
     if (!sender || sender.retiredFork || sender.id === se.id) continue;
-    const said = clip(item?.text ?? '', 120);
+    const said = clip(item?.text ?? e.text ?? '', 120);
     const parent = parentOf(rt, sender);
     if (!parent)
       rt.sessions.tell(sender.id, `@${se.handle} ended its turn without a reply to your mention (“${said}”). If you asked it for something, mention it again.`);

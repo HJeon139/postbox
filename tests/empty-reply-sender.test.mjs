@@ -129,6 +129,17 @@ test('#2531: a temporary agent’s mention tells its parent, naming it, since th
   ]);
 });
 
+test('#2531: a mention queued as text, with no item, is quoted from its text', () => {
+  const room = [
+    { id: 'se-lead', handle: 'lead' },
+    { id: 'se-critic', handle: 'critic' },
+  ];
+  const { rt, told } = parts(room, {}, null);
+  const entries = [{ source: 'mention', from: 'lead', threadId: 't', text: 'please check the numbers' }];
+  tellSenders(rt, room[1], { threadId: 't', asked: { message: { entries } } });
+  assert.match(told[0]?.[1] ?? '', /your mention \(“please check the numbers”\)/);
+});
+
 test('#2531: an @all whose agents all end quietly tells no one, and an earlier notice survives', async () => {
   // @all is a broadcast, not a task, and its line already asks each agent to react with end: true if it only tells
   // (room-mentions.mjs, toEveryAgent). 21 quiet answers would fill the sender’s 20 notices and push out the rest.
