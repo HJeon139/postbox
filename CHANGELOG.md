@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.69.3 (2026-12-20)
+
+### Fixes
+
+- **agents:** keep tool fingerprints for sessions already on this build's tools
+- **agents:** name the tools that changed when a resumed agent's tools are out of date
+
 ## 5.69.2 (2026-12-20)
 
 ### Fixes
