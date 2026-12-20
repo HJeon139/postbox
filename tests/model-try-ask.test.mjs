@@ -147,6 +147,14 @@ test('a Codex ask’s thread answer that keeps an environment or names no thread
   assert.ok(notIsolated({ isolatedDynamicTools: true, thread: { environments: [] } }), 'no thread id');
 });
 
+test('a Codex ask’s thread answer with no environment and a thread id is refused when it doesn’t say the thread is isolated', () => {
+  // A Codex that ignores isolatedDynamicTools may still answer with no environment, since the ask names no cwd.
+  const thread = { id: 'thr-1', environments: [] };
+  assert.ok(notIsolated({ thread }), 'isolatedDynamicTools missing');
+  assert.ok(notIsolated({ isolatedDynamicTools: false, thread }), 'isolatedDynamicTools false');
+  assert.ok(notIsolated({ isolatedDynamicTools: 'true', thread }), 'isolatedDynamicTools not the boolean true');
+});
+
 test('a Codex too old to isolate an ask’s thread is never asked to start one, and the ask says to update Codex', async () => {
   // Codex’s initialize answers only its version (codex-try.mjs, ISOLATES_FROM); one before 0.179.0 would ignore
   // isolatedDynamicTools and start every server of the person’s config at thread/start (#2506).
