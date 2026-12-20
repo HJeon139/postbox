@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.69.0 (2026-12-20)
+
+### Features
+
+- **agents:** wake an agent when a pull request's checks end, at no cost
+
+### Fixes
+
+- **agents:** retry an unreadable checks read and stop reading once the wake fires
+
 ## 5.68.2 (2026-12-20)
 
 ### Fixes
