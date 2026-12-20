@@ -162,6 +162,23 @@ test('#2531: an @all whose agents all end quietly tells no one, and an earlier n
   );
 });
 
+test('#2531: a turn an agent’s mention woke that fails with an error tells its sender nothing', async () => {
+  const f = setup();
+  const other = f.rt.createPersona({ handle: 'researcher' });
+  f.rt.ensureSession(f.t.id, other.id);
+  const researcher = arrange.agentIn(f.rt, f.t.id, 'researcher');
+  f.adapter.next.push(async (c) => c.text('Over to you. @researcher what changed?'));
+  f.adapter.next.push(async (c) => c.text('@critic please check the numbers and report.'));
+  f.adapter.next.push(async () => {
+    throw new Error('The backend crashed.');
+  });
+  f.rt.sendMessage(f.t.id, { text: '@critic review the figure update' });
+  await settle(f.rt);
+  const critic = arrange.agentIn(f.rt, f.t.id, 'critic');
+  assert.equal(f.store.state.sessions[critic.id].needs?.kind, 'failed', 'the failure is the person’s, as before');
+  assert.ok(!(f.store.state.sessions[researcher.id].context ?? []).some((c) => /without a reply to your mention/.test(c)));
+});
+
 test('#2531: a temporary agent’s mention of its own parent, which ends quietly, tells no one', () => {
   const room = [
     { id: 'se-lead', handle: 'lead', personaId: 'p-lead' },
