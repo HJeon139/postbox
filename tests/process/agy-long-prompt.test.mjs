@@ -2,6 +2,7 @@
 // it refuses with E2BIG tells the person so. Linux refuses one argument past 128 KiB and macOS about 1 MiB in all.
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { AntigravityCliAdapter } from '../../server/adapters/antigravity-cli.mjs';
 import { AGY_TURN, tooLongMessage, turnContext } from '../agy-long-prompt-fixture.mjs';
 
-/** An adapter on a fake agy that keeps its arguments and prints a recorded turn. */
+/** An adapter on a fake agy that keeps its arguments and prints a recorded turn, and the prompt each spawn was given. */
 function fakeAgy(t) {
   const root = mkdtempSync(join(tmpdir(), 'pb-test-agy-long-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -18,7 +19,16 @@ function fakeAgy(t) {
   const seen = join(root, 'args');
   writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' "$@" > "${seen}"\nexec /bin/cat "${fileURLToPath(AGY_TURN)}"\n`);
   chmodSync(bin, 0o755);
-  return { seen, adapter: new AntigravityCliAdapter({ bin, workRoot: join(root, 'work'), settingsFile: join(root, 'settings.json'), env: {} }) };
+  /** @type {string[]} */
+  const prompts = [];
+  const spawnImpl = /** @type {typeof spawn} */ (
+    (cmd, args, opts) => {
+      prompts.push(args.find((a) => a.startsWith('--print='))?.slice('--print='.length) ?? '');
+      return spawn(cmd, args, opts);
+    }
+  );
+  const adapter = new AntigravityCliAdapter({ bin, workRoot: join(root, 'work'), settingsFile: join(root, 'settings.json'), env: {}, spawnImpl });
+  return { seen, prompts, adapter };
 }
 
 test('#362: a 120 KB prompt reaches a real agy process whole, under every limit', async (t) => {
@@ -38,13 +48,13 @@ test('#362: a 400 KB prompt reaches a real agy process whole where one argument 
 });
 
 test('#362: a prompt past every operating system’s limit gets the real E2BIG’s message, and agy never starts', async (t) => {
-  const { adapter, seen } = fakeAgy(t);
-  // The size is the message plus the turn’s facts, which change with the room note’s words (#2530): check its shape.
+  const { adapter, seen, prompts } = fakeAgy(t);
+  // The prompt is the message plus the turn’s facts, whose words change (#2530), so the KB is the bytes the spawn was given.
   await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'x'.repeat(3_000_000) }, turnContext()), (e) => {
-    const kb = Number(/came to (\d+) KB/.exec(e.message)?.[1]);
-    assert.ok(kb >= 3000 && kb < 3010, `${kb} KB`);
-    assert.equal(e.message, tooLongMessage(kb));
+    assert.equal(prompts.length, 1, 'one spawn was tried');
+    assert.equal(e.message, tooLongMessage(Math.ceil(Buffer.byteLength(prompts[0]) / 1000)));
     return true;
   });
+  assert.ok(prompts[0].includes('x'.repeat(3_000_000)), 'the whole message was in what the spawn was given');
   assert.equal(existsSync(seen), false);
 });
