@@ -69,6 +69,7 @@ export const PENDING = {
   // out, maybe written behind a held commit; the text of the message the person removed, for its sender; and whom the
   // person’s own was removed for; and the review an ask taken out of a queue was about (#2221); and whether the message edited was sent to everyone, which its edit may keep (#2261)
   'entry-queue.mjs': ['editEntry', 'editEntry', 'editEntry', 'leaveOut', 'cancelEntry', 'cancelEntry', 'removedUnread'],
+  'empty-reply.mjs': ['tellSenders'], // the mention a quiet turn didn’t answer, maybe posted in the same held write, quoted in its sender’s notice (#2531)
   // the item an entry gives the turn whole, maybe settled in the same held write; the person’s message, posted at send
   // and the thread a summary request summarizes, maybe opened behind a held commit, for where its reply posts (#1425)
   // and an input’s entries’ items, their files and its thread, maybe written in the same held write (#1427); and

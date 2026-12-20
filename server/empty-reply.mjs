@@ -5,6 +5,7 @@
 // of it at its next turn.
 
 import { noteEnding, toldOfWork } from './ending-reaction.mjs';
+import { clip } from './helpers.mjs';
 import { didNoWork, endedExchange } from './reply-back.mjs';
 import { isOwnWork, NO_ANSWER, READ_TOOLS } from './tool-gate.mjs';
 
@@ -66,15 +67,22 @@ function askedByAgentOnly(turn) {
   return asked.length > 0 && asked.every((/** @type {any} */ e) => e.source === 'mention' && e.from && e.from !== 'you');
 }
 
+/** Whether a turn asked by a message wrote nothing, answered nothing and its exchange didn’t end. @param {any} turn */
+const silent = (turn) => ASKED.has(turn.kind) && !turn.slash && !turn.said.trim() && !turn.answered && !endedExchange(turn);
+
+/**
+ * Whether a turn only other agents’ @-mentions woke ended quietly: it did no work and wrote nothing (#2531). Its
+ * senders hear so (tellSenders). @param {any} turn
+ */
+export const endedQuietly = (turn) => silent(turn) && askedByAgentOnly(turn) && didNoWork(turn);
+
 /**
  * Whether a turn that owes a reply ended with none: no text, no call that acted (noteAnswer), and nothing else of its
  * own in the thread (a block, an app, a card, a message it sent another agent, which carries fromTurnId).
  * @param {any} turn @param {readonly any[]} items  the thread’s
  */
 export function endedWithoutReply(turn, items) {
-  if (!ASKED.has(turn.kind) || turn.slash || turn.said.trim() || turn.answered) return false;
-  if (endedExchange(turn)) return false;
-  if (askedByAgentOnly(turn) && didNoWork(turn)) return false;
+  if (!silent(turn) || endedQuietly(turn)) return false;
   return !items.some((it) => (it.turnId === turn.id || it.fromTurnId === turn.id) && (it.kind !== 'agent' || it.text?.trim()));
 }
 
@@ -91,4 +99,24 @@ export function emptyReply(rt, se, turn) {
   return Object.assign(new Error(`@${se.handle}’s turn ended without a reply.`), {
     rawEnding: { backend: rt.personas.forSession(se)?.backend ?? null, lines: [...(turn.rawTail ?? [])] },
   });
+}
+
+/**
+ * A turn that ended quietly (endedQuietly) tells each agent whose @-mention woke it, as a notice at that agent’s next
+ * turn (the owner’s ruling on #2531: “Quiet, but tell the sender”), so a task handed by @-mention and dropped still
+ * reaches an agent that can act on it. The notice wakes no one: sessions.tell adds to the sender’s context, which its
+ * next turn reads, whatever starts that turn. A reply that came back on its own (`bounce`) isn’t a mention its sender
+ * made, so its sender isn’t told: that exchange ended (#1591). @param {any} rt @param {any} se @param {any} turn
+ */
+export function tellSenders(rt, se, turn) {
+  const conv = rt.threads.conversationToWrite(turn.threadId);
+  const told = new Set();
+  for (const e of turn.asked?.message?.entries ?? []) {
+    if (e.source !== 'mention' || e.bounce || !e.from || told.has(e.from)) continue;
+    told.add(e.from);
+    const sender = rt.sessions.pendingIn(conv).find((/** @type {any} */ x) => x.handle === e.from);
+    if (!sender || sender.retiredFork || sender.id === se.id) continue;
+    const said = clip(rt.store.pending.item(e.threadId, e.itemId)?.text ?? '', 120);
+    rt.sessions.tell(sender.id, `@${se.handle} ended its turn without a reply to your mention (“${said}”). If you asked it for something, mention it again.`);
+  }
 }

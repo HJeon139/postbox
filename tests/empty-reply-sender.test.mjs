@@ -1,0 +1,102 @@
+// #2531, the owner’s ruling “Quiet, but tell the sender”: a turn only other agents’ @-mentions woke, that does no work
+// and writes nothing, ends quietly for the person (empty-reply-silent.test.mjs), and each agent whose mention woke it
+// hears so at its own next turn, so a task handed by @-mention and dropped still reaches an agent that can act on it.
+// Hearing so wakes no one, and the sender’s answer to it wakes the quiet agent only if it @-mentions it again.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { tellSenders } from '../server/empty-reply.mjs';
+import * as arrange from './arrange.mjs';
+import { settle, setup } from './blocks-fixture.mjs';
+
+const TOLD = /@critic ended its turn without a reply to your mention \(“@critic please check the numbers and report\.”\)/;
+
+/** critic asks researcher; researcher hands critic a task by @-mention; critic ends its turn with only a thought. */
+async function droppedTask() {
+  const f = setup();
+  const other = f.rt.createPersona({ handle: 'researcher' });
+  f.rt.ensureSession(f.t.id, other.id);
+  const critic = arrange.agentIn(f.rt, f.t.id, 'critic');
+  const researcher = arrange.agentIn(f.rt, f.t.id, 'researcher');
+  f.adapter.next.push(async (c) => c.text('Over to you. @researcher what changed?'));
+  f.adapter.next.push(async (c) => c.text('@critic please check the numbers and report.'));
+  f.adapter.next.push(async (c) => c.activity({ id: 'th1', label: 'Nothing to do', state: 'done', kind: 'thought' }));
+  f.rt.sendMessage(f.t.id, { text: '@critic review the figure update' });
+  await settle(f.rt);
+  const turns = (/** @type {any} */ se) => f.adapter.calls.filter((x) => x.sessionId === se.id);
+  return { ...f, critic, researcher, turns };
+}
+
+test('#2531: the agent whose @-mention woke a turn that ended quietly is told at its next turn', async () => {
+  const f = await droppedTask();
+  assert.match((f.store.state.sessions[f.researcher.id].context ?? []).join(' | '), TOLD, 'it waits for researcher’s next turn');
+  f.adapter.next.push(async (c) => c.text('Done for today.'));
+  f.rt.sendMessage(f.t.id, { text: '@researcher anything left?' });
+  await settle(f.rt);
+  const next = f.turns(f.researcher).at(-1);
+  assert.match((next.message.context ?? []).join(' | '), TOLD, 'researcher’s next turn reads it');
+  assert.ok(!(f.store.state.sessions[f.researcher.id].context ?? []).some((c) => TOLD.test(c)), 'once');
+});
+
+test('#2531: telling the sender wakes no one, and the person sees no failure', async () => {
+  const f = await droppedTask();
+  assert.equal(f.turns(f.researcher).length, 1, 'researcher isn’t woken to hear it');
+  assert.equal(f.turns(f.critic).length, 2, 'nor critic again');
+  assert.deepEqual(
+    f.store.items(f.t.id).filter((i) => i.status === 'failed'),
+    [],
+    'no failed reply',
+  );
+  for (const se of [f.critic, f.researcher]) assert.equal(f.store.state.sessions[se.id].needs ?? null, null, `${se.handle} doesn’t need the person`);
+  assert.ok(!(f.store.state.sessions[f.critic.id].context ?? []).some((c) => /ended .*without a reply/.test(c)), 'critic isn’t told its reply was lost');
+});
+
+test('#2531: the sender’s answer to the notice wakes the quiet agent only if it @-mentions it again', async () => {
+  const f = await droppedTask();
+  f.adapter.next.push(async (c) => c.text('Noted, critic had nothing to add.'));
+  f.rt.sendMessage(f.t.id, { text: '@researcher anything left?' });
+  await settle(f.rt);
+  assert.equal(f.turns(f.critic).length, 2, 'words that don’t name critic don’t wake it');
+  f.adapter.next.push(async (c) => c.text('@critic you missed my ask: please check the numbers.'));
+  f.adapter.next.push(async (c) => c.text('Checked: they hold.'));
+  f.rt.sendMessage(f.t.id, { text: '@researcher follow up with critic' });
+  await settle(f.rt);
+  const woke = f.turns(f.critic)[2];
+  assert.ok(woke && JSON.stringify(woke.parts).includes('you missed my ask'), 'a new @-mention wakes it, as every mention does');
+});
+
+test('#2531: a turn the person’s @-mention woke that ends with nothing still fails, and no agent is told', async () => {
+  const f = setup();
+  f.adapter.next.push(async (c) => c.activity({ id: 'th1', label: 'Nothing to do', state: 'done', kind: 'thought' }));
+  f.rt.sendMessage(f.t.id, { text: '@critic review the figure update' });
+  await settle(f.rt);
+  const critic = arrange.agentIn(f.rt, f.t.id, 'critic');
+  assert.equal(f.store.state.sessions[critic.id].needs?.kind, 'failed', 'the person asked, so silence is a dropped reply');
+  assert.ok(!Object.values(f.store.state.sessions).some((se) => (se.context ?? []).some((c) => /without a reply to your mention/.test(c))));
+});
+
+test('#2531: only agents in the room whose own @-mention woke the turn are told, each once: not a reply that came back, nor itself', () => {
+  const told = [];
+  const room = ['researcher', 'gamma', 'critic'].map((handle) => ({ id: `se-${handle}`, handle }));
+  room.push({ id: 'se-old', handle: 'old', retiredFork: true });
+  const rt = {
+    threads: { conversationToWrite: (/** @type {string} */ id) => id },
+    sessions: { pendingIn: () => room, tell: (/** @type {string} */ id, /** @type {string} */ text) => told.push([id, text]) },
+    store: { pending: { item: () => ({ text: 'check it' }) } },
+  };
+  const mention = (from, extra = {}) => ({ source: 'mention', from, threadId: 't', itemId: 'i', ...extra });
+  const entries = [
+    mention('researcher', { bounce: true }),
+    mention('gamma'),
+    mention('gamma'),
+    mention('critic'),
+    mention('old'),
+    mention('gone'),
+    { source: 'notice' },
+  ];
+  tellSenders(rt, room[2], { threadId: 't', asked: { message: { entries } } });
+  assert.deepEqual(
+    told.map(([id]) => id),
+    ['se-gamma'],
+  );
+});
