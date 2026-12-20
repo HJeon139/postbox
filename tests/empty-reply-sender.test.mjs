@@ -129,6 +129,28 @@ test('#2531: a temporary agent’s mention tells its parent, naming it, since th
   ]);
 });
 
+test('#2531: an @all whose agents all end quietly tells no one, and an earlier notice survives', async () => {
+  // @all is a broadcast, not a task, and its line already asks each agent to react with end: true if it only tells
+  // (room-mentions.mjs, toEveryAgent). 21 quiet answers would fill the sender’s 20 notices and push out the rest.
+  const f = setup();
+  const critic = arrange.agentIn(f.rt, f.t.id, 'critic');
+  for (let i = 0; i < 21; i++) f.rt.ensureSession(f.t.id, f.rt.createPersona({ handle: `w${i}` }).id);
+  f.adapter.next.push(async (c) => {
+    f.rt.sessions.tell(critic.id, 'An earlier notice.');
+    c.text('@all the build is green.');
+  });
+  for (let i = 0; i < 21; i++) f.adapter.next.push(async (c) => c.activity({ id: 'th1', label: 'Nothing to do', state: 'done', kind: 'thought' }));
+  f.rt.sendMessage(f.t.id, { text: '@critic tell everyone the build is green' });
+  await settle(f.rt);
+  assert.equal(f.adapter.calls.length, 22, 'every agent was woken');
+  const context = f.store.state.sessions[critic.id].context ?? [];
+  assert.ok(!context.some((c) => /without a reply/.test(c)), context.join(' | '));
+  assert.ok(
+    context.some((c) => c.includes('An earlier notice.')),
+    'the earlier notice is still there',
+  );
+});
+
 test('#2531: a temporary agent’s mention of its own parent, which ends quietly, tells no one', () => {
   const room = [
     { id: 'se-lead', handle: 'lead', personaId: 'p-lead' },

@@ -106,7 +106,9 @@ export function emptyReply(rt, se, turn) {
  * turn (the owner’s ruling on #2531: “Quiet, but tell the sender”), so a task handed by @-mention and dropped still
  * reaches an agent that can act on it. The notice wakes no one: sessions.tell adds to the sender’s context, which its
  * next turn reads, whatever starts that turn. A reply that came back on its own (`bounce`) isn’t a mention its sender
- * made, so its sender isn’t told: that exchange ended (#1591). @param {any} rt @param {any} se @param {any} turn
+ * made, so its sender isn’t told: that exchange ended (#1591). Nor is an @all’s: it is a broadcast, whose line asks
+ * each agent to end quietly when it only tells (room-mentions.mjs, toEveryAgent), and a room’s quiet answers to it
+ * would fill the sender’s notices and push out the rest. @param {any} rt @param {any} se @param {any} turn
  */
 export function tellSenders(rt, se, turn) {
   const conv = rt.threads.conversationToWrite(turn.threadId);
@@ -115,6 +117,7 @@ export function tellSenders(rt, se, turn) {
     if (e.source !== 'mention' || e.bounce || !e.from || told.has(e.from)) continue;
     told.add(e.from);
     const item = e.itemId ? rt.store.pending.item(e.threadId, e.itemId) : null;
+    if (item?.toAll) continue;
     const sender = rt.sessions.pendingIn(conv).find((/** @type {any} */ x) => x.handle === e.from);
     if (!sender || sender.retiredFork || sender.id === se.id) continue;
     const said = clip(item?.text ?? '', 120);
