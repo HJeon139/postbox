@@ -145,7 +145,10 @@ test('the room tells an agent who else is in the conversation and what each does
   // The note said “Agents in Postbox: @lead, …” first; an agent alone with the person reported to @lead, and a card asked the
   // person to add it (#2530). Alone, the person is who it answers, and outside agents are only ones it could bring in.
   assert.match(alone, /You’re alone in this conversation with the person, who reads what you send and is who you answer by default\./);
-  assert.match(alone, /Not in this conversation, so they can be brought in: @critic\. @-mention one only if the work needs it; don’t report to one\./);
+  assert.match(
+    alone,
+    /Not in this conversation, so they can be brought in: @critic\. @-mention one only if the work needs it; don’t report to one unless the person asks\./,
+  );
   assert.doesNotMatch(alone, /Agents in Postbox/);
   // The persona’s own prompt names no other agent: the team comes from the room.
   for (const p of freshInstall().personas) assert.doesNotMatch(p.instructions, /@(?:researcher|developer|critic)\b/, p.handle);

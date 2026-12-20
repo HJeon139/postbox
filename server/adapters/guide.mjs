@@ -66,7 +66,7 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
     roomText(room, { all: allIsFree(handles), jobsWake }),
     room.length ? '' : ALONE,
     others.length
-      ? `Not in this conversation, so they can be brought in: ${others.map((h) => `@${h}`).join(', ')}. @-mention one only if the work needs it; don’t report to one.`
+      ? `Not in this conversation, so they can be brought in: ${others.map((h) => `@${h}`).join(', ')}. @-mention one only if the work needs it; don’t report to one unless the person asks.`
       : '',
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
