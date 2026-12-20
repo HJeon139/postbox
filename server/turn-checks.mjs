@@ -10,7 +10,7 @@ import { rememberDiagrams, syntaxCheck } from './diagram-check.mjs';
 import { lintTerms } from './lint.mjs';
 import { endLint, quietLint } from './lint-delivery.mjs';
 import { backTo } from './reply-back.mjs';
-import { visualProblems } from './visual-checks.mjs';
+import { skippedPictureProblems, visualProblems } from './visual-checks.mjs';
 
 /**
  * The checks: what this turn sent, as problems, which go back to the agent in one lint turn. A lint turn is
@@ -58,6 +58,7 @@ export function checkTurn(checks, turn, se, took = []) {
   // Show, don’t tell: a picture this turn showed, an app, an image or a review with its pictures, answers a description.
   const pictured = blocks.some((it) => ['app', 'image'].includes(it.block.type) || it.files?.length > 0);
   problems.push(...visualProblems(turn.said, { pictured, asked, toAgent }));
+  problems.push(...skippedPictureProblems(blocks));
   return problems;
 }
 

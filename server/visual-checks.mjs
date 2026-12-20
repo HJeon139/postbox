@@ -182,11 +182,31 @@ export function pictureLint(problems) {
   const todo = [];
   if (found.some((p) => p.code !== 'described-beside-picture'))
     todo.push(
-      'Show it now. A structure, flow or comparison: draw it in an app with show_app, where shapes and positions carry the idea, or a ```mermaid sketch for a quick one. How something looks: a screenshot in a review block’s files, or the app itself. A screenshot you named: put that file in a review block’s files, and for a hand-off to another agent, set required to its handle, so the person sees it too. Then cut the words the picture replaces from your reply with amend_message, leaving one sentence on what to look at.',
+      'Show it now. A structure, flow or comparison: draw it in an app with show_app, where shapes and positions carry the idea, or a ```mermaid sketch for a quick one. How something looks: a screenshot in a review block’s files, or the app itself. A screenshot you named: save it inside your working folder (Postbox skips files outside your folders, such as /tmp), put it in a review block’s files, and for a hand-off to another agent, set required to its handle, so the person sees it too. Then cut the words the picture replaces from your reply with amend_message, leaving one sentence on what to look at.',
     );
   if (found.some((p) => p.code === 'described-beside-picture'))
     todo.push('Your picture already shows the look: cut its description from your reply with amend_message, leaving one sentence on what to look at.');
   return { parts: [`Your reply told in words what a picture should show:\n${found.map((p) => `- ${p.message}`).join('\n')}`], todo };
+}
+
+/**
+ * A review this turn showed whose pictures Postbox skipped, each with why (server/review-skips.mjs). The show_block answer
+ * says so at once, but in visual protocol 2’s B1, agents that kept screenshots in /tmp went on as if they were shown, in
+ * 3 of 5 hand-offs, and the reviewer approved a review with no picture in it. @param {any[]} blocks  the turn’s block items
+ * @returns {import('./checks.mjs').Problem[]}
+ */
+export function skippedPictureProblems(blocks) {
+  return blocks
+    .filter((it) => it.block?.type === 'review' && it.skipped?.length > 0)
+    .map((it) => {
+      const n = it.skipped.length;
+      const lines = it.skipped.map((/** @type {{ name?: string, why: string }} */ f) => `“${f.name ?? 'a file'}”: ${f.why}`).join(' ');
+      return {
+        code: 'pictures-skipped',
+        message: `${n} of its pictures weren’t shown, so the person and its reviewers see none of ${n === 1 ? 'it' : 'them'}. ${lines} Then send update_block with ${n === 1 ? 'it' : 'them'} in files.`,
+        scope: { kind: 'block', id: it.block.id, title: it.block.title },
+      };
+    });
 }
 
 /**

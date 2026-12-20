@@ -39,6 +39,8 @@ Part of [the architecture](../architecture.md).
 - **A look described beside its picture** (`described-beside-picture`): the same three sentences, in a turn that did show a picture. In visual protocol 1’s A3, agents told to show the screenshot did, then described it again in 3 to 5 sentences.
 - **A screenshot named, not shown** (`named-not-shown`): the reply names a picture file (`w900.png`) beside a word for one (“screenshot”), and the turn showed no picture. In a hand-off to another agent too: in the protocol’s V3, builders handed screenshots to reviewers by path, so the person never saw them. A picture file named with no such word, such as an icon added to the code, isn’t flagged.
 
+- **Pictures a review skipped** (`pictures-skipped`): a review block shown this turn whose files Postbox skipped, such as a screenshot kept in `/tmp`, outside the agent’s folders. Its answer says so at once, but in visual protocol 2’s B1, agents went on as if the pictures showed in 3 of 5 hand-offs, and the reviewer approved a review with none. It goes back in the turn’s lint as a problem of that block, with each file and why.
+
 The lint turn says what it found, then what to do: draw a structure in an app with show_app, or a Mermaid sketch; show a look with a screenshot in a review block’s files, or the app, and for a hand-off set the review’s `required` to the other agent; then cut the words the picture replaces with `amend_message`. A description beside a picture is only cut. It needs no reply.
 
 `show_block` and `update_block` refuse a code block, or a Markdown review, that holds a diagram drawn in text, with how to draw it instead. These have no reply after them to send back, and a code block would otherwise carry a drawing past the reply check.

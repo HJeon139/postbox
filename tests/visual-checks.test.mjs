@@ -217,6 +217,7 @@ test('the lint turn says to show a named screenshot, and to cut a description be
   assert.match(named, /names a screenshot \(`wide\.png`\) without showing it/);
   assert.match(named, /review block’s files/);
   assert.match(named, /required/);
+  assert.match(named, /inside your working folder/);
   const beside = formatLint(lintMessage(visualProblems(LOOKS, { pictured: true })));
   assert.match(beside, /describes it again in 4 sentences/);
   assert.match(beside, /amend_message/);
