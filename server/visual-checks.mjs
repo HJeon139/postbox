@@ -73,7 +73,7 @@ function showsImage(text) {
 }
 
 /** The codes these checks give, so the lint turn groups them (formatLint, server/checks.mjs). */
-export const PICTURE_CODES = new Set(['text-diagram', 'arrow-chain', 'described-not-shown']);
+export const PICTURE_CODES = new Set(['text-diagram', 'arrow-chain', 'described-not-shown', 'described-beside-picture', 'named-not-shown']);
 
 /**
  * The reply split into its fences and the prose between them. @param {string} text
@@ -141,15 +141,35 @@ export function visualProblems(text, { pictured = false, asked = '', toAgent = f
       message: `It writes a flow as a chain of arrows in a sentence (“${chain.trim().slice(0, 80)}”).`,
       scope: reply,
     });
-  if (pictured || showsImage(text) || WORDS_ASKED.test(asked)) return out;
+  if (WORDS_ASKED.test(asked)) return out;
+  return [...out, ...lookProblems(text, prose, pictured || showsImage(text))];
+}
+
+/** A picture file’s name, such as /tmp/shot/w900.png, and a word for looking at one, beside it in the same reply. */
+const PICTURE_FILE = /[\w./~-]*[\w-]\.(?:png|jpe?g|gif|webp|avif)\b/i;
+const SEEING = /\b(?:screen ?shots?|captures?|pictures?|images?)\b/i;
+
+/**
+ * What a reply says of a look: described with no picture, described again beside the one shown, or a screenshot named by
+ * its file and never shown, which in visual protocol 1 agents handed to each other by path, so the person never saw it.
+ * @param {string} text  @param {string} prose  without fences or code spans  @param {boolean} pictured
+ * @returns {import('./checks.mjs').Problem[]}
+ */
+function lookProblems(text, prose, pictured) {
+  const reply = { kind: 'reply' };
   const looks = prose.split(/(?<=[.!?])\s+|\n+/).filter(describesLook).length;
+  if (looks >= 3 && pictured)
+    return [{ code: 'described-beside-picture', message: `It shows a picture, then describes it again in ${looks} sentences.`, scope: reply }];
   if (looks >= 3)
-    out.push({
-      code: 'described-not-shown',
-      message: `It describes how something looks in ${looks} sentences, with no picture of it.`,
-      scope: reply,
-    });
-  return out;
+    return [{ code: 'described-not-shown', message: `It describes how something looks in ${looks} sentences, with no picture of it.`, scope: reply }];
+  const words = segments(text)
+    .filter((seg) => seg.lang === null)
+    .map((seg) => seg.body)
+    .join('\n');
+  const file = pictured || !SEEING.test(words) ? null : words.match(PICTURE_FILE)?.[0];
+  if (!file) return [];
+  const name = file.split('/').at(-1);
+  return [{ code: 'named-not-shown', message: `It names a screenshot (\`${name}\`) without showing it, so the person never sees it.`, scope: reply }];
 }
 
 /**
@@ -159,12 +179,14 @@ export function visualProblems(text, { pictured = false, asked = '', toAgent = f
 export function pictureLint(problems) {
   const found = problems.filter((p) => p.scope.kind === 'reply' && PICTURE_CODES.has(p.code));
   if (!found.length) return { parts: [], todo: [] };
-  return {
-    parts: [`Your reply told in words what a picture should show:\n${found.map((p) => `- ${p.message}`).join('\n')}`],
-    todo: [
-      'Show it now. A structure, flow or comparison: draw it in an app with show_app, where shapes and positions carry the idea, or a ```mermaid sketch for a quick one. How something looks: a screenshot in a review block’s files, or the app itself. Then cut the words the picture replaces from your reply with amend_message, leaving one sentence on what to look at.',
-    ],
-  };
+  const todo = [];
+  if (found.some((p) => p.code !== 'described-beside-picture'))
+    todo.push(
+      'Show it now. A structure, flow or comparison: draw it in an app with show_app, where shapes and positions carry the idea, or a ```mermaid sketch for a quick one. How something looks: a screenshot in a review block’s files, or the app itself. A screenshot you named: put that file in a review block’s files, and for a hand-off to another agent, set required to its handle, so the person sees it too. Then cut the words the picture replaces from your reply with amend_message, leaving one sentence on what to look at.',
+    );
+  if (found.some((p) => p.code === 'described-beside-picture'))
+    todo.push('Your picture already shows the look: cut its description from your reply with amend_message, leaving one sentence on what to look at.');
+  return { parts: [`Your reply told in words what a picture should show:\n${found.map((p) => `- ${p.message}`).join('\n')}`], todo };
 }
 
 /**

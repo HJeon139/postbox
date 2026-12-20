@@ -67,9 +67,10 @@ test('a flow written as a chain of arrows is flagged for the person, not in a ha
 
 test('a description of how something looks, with no picture of it, is flagged', () => {
   assert.deepEqual(codes(LOOKS), ['described-not-shown']);
-  // A picture in the same turn: an app, an image, a review with its screenshots, or an image in the Markdown.
-  assert.deepEqual(codes(LOOKS, { pictured: true }), []);
-  assert.deepEqual(codes(`${LOOKS}\n\n![The header](https://example.com/header.png)`), []);
+  // A picture in the same turn (an app, an image, a review with its screenshots, or an image in the Markdown) makes it a
+  // description beside the picture instead.
+  assert.deepEqual(codes(LOOKS, { pictured: true }), ['described-beside-picture']);
+  assert.deepEqual(codes(`${LOOKS}\n\n![The header](https://example.com/header.png)`), ['described-beside-picture']);
   // Asked for words.
   assert.deepEqual(codes(LOOKS, { asked: 'Describe it in words, I can’t open images' }), []);
   // Two sentences about a look aren’t a description that needs a picture; prose about code isn’t a look.
@@ -111,7 +112,7 @@ test('a turn that draws in text gets a lint turn asking for the picture; the lin
   assert.match(formatLint(adapter.calls.find((c) => c.message.kind === 'lint').message), /Show it now/);
 });
 
-test('a turn that describes a look beside a picture it showed gets no lint turn', async () => {
+test('a turn that shows a picture is told to cut the description beside it, and one with none to show it', async () => {
   const { rt, t, adapter } = setup();
   await turn(rt, adapter, t, (tools) =>
     tools.show_block({
@@ -124,11 +125,11 @@ test('a turn that describes a look beside a picture it showed gets no lint turn'
   });
   rt.sendMessage(t.id, { text: 'what changed?' });
   await settle(rt);
-  assert.deepEqual(lintCodes(adapter), []);
+  assert.deepEqual(lintCodes(adapter), ['described-beside-picture']);
   adapter.next.push(async (c) => c.text(LOOKS));
   rt.sendMessage(t.id, { text: 'and in dark mode?' });
   await settle(rt);
-  assert.deepEqual(lintCodes(adapter), ['described-not-shown']);
+  assert.deepEqual(lintCodes(adapter), ['described-beside-picture', 'described-not-shown']);
 });
 
 test('show_block and update_block refuse a code block drawn in text', async () => {
@@ -185,6 +186,40 @@ test('a list of mappings with arrows isn’t a flow; arrows joined in one run ar
 test('only a Markdown image the page loads counts as a picture', () => {
   assert.deepEqual(codes(`${LOOKS}\n\n![not shown](about:blank)`), ['described-not-shown']);
   assert.deepEqual(codes(`${LOOKS}\n\n![The header](notes.png)`), ['described-not-shown']);
-  assert.deepEqual(codes(`${LOOKS}\n\n![The header](https://example.com/header.png)`), []);
-  assert.deepEqual(codes(`${LOOKS}\n\n![The header](http://127.0.0.1:4173/media/header.png)`), []);
+  assert.deepEqual(codes(`${LOOKS}\n\n![The header](https://example.com/header.png)`), ['described-beside-picture']);
+  assert.deepEqual(codes(`${LOOKS}\n\n![The header](http://127.0.0.1:4173/media/header.png)`), ['described-beside-picture']);
+});
+
+// Visual protocol 1’s A3 (19 December 2026): agents showed the screenshot, then described it again beside it in 3 to 5
+// sentences; and they handed screenshots to each other by file path, so the person never saw them.
+test('a look described again beside the picture that shows it is flagged, unless the person asked for words', () => {
+  assert.deepEqual(codes(LOOKS, { pictured: true }), ['described-beside-picture']);
+  assert.deepEqual(codes(`${LOOKS}\n\n![The header](https://example.com/header.png)`), ['described-beside-picture']);
+  assert.deepEqual(codes(LOOKS, { pictured: true, asked: 'Describe it in words too' }), []);
+  // One or two sentences on what to look at are what a picture wants.
+  assert.deepEqual(codes(LOOKS.split('. ').slice(0, 2).join('. '), { pictured: true }), []);
+});
+
+test('a screenshot named by its file but not shown is flagged, in a hand-off to an agent too', () => {
+  const handoff = '@critic please check the notes list.\n\n- **Screenshots:** `/tmp/tmp.PJ0a/wide.png` and `narrow.png`.';
+  assert.deepEqual(codes(handoff, { toAgent: true }), ['named-not-shown']);
+  assert.deepEqual(codes('Screenshots at 900 and 500 px wide are /tmp/shot/w900.png and w500.png.'), ['named-not-shown']);
+  // Shown in the turn, it’s a picture.
+  assert.deepEqual(codes(handoff, { toAgent: true, pictured: true }), []);
+  // A picture file named with no word for looking at one is a file, such as an icon added to the code.
+  assert.deepEqual(codes('I added `public/logo.png` and linked it from the header template.'), []);
+  // The word alone, with no file named, is left alone: “the screenshot tool failed” names nothing to show.
+  assert.deepEqual(codes('The screenshot tool failed, so I checked the CSS by reading it.'), []);
+});
+
+test('the lint turn says to show a named screenshot, and to cut a description beside a picture', () => {
+  const named = formatLint(lintMessage(visualProblems('Screenshot: `/tmp/a/wide.png`.')));
+  assert.match(named, /names a screenshot \(`wide\.png`\) without showing it/);
+  assert.match(named, /review block’s files/);
+  assert.match(named, /required/);
+  const beside = formatLint(lintMessage(visualProblems(LOOKS, { pictured: true })));
+  assert.match(beside, /describes it again in 4 sentences/);
+  assert.match(beside, /amend_message/);
+  assert.doesNotMatch(beside, /Show it now/);
+  assert.equal(lintWantsReply(lintMessage(visualProblems(LOOKS, { pictured: true }))), false);
 });
