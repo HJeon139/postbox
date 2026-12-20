@@ -197,6 +197,14 @@ test('#2532: what was still running is named in 160 characters in all, however m
   assert.match(named, /^the command “c{100}” and the command “b+…$/);
 });
 
+test('#2532: a command named as running has no secret values in it', () => {
+  const named = (command) => /the command “(.*)”\.$/.exec(killedWhileRunning(command))?.[1];
+  assert.equal(named('export GH_TOKEN=abc && gh pr list'), 'export GH_TOKEN=… && gh pr list');
+  assert.equal(named('API_KEY="a b" db_password=\'c\' NODE_ENV=test npm start'), 'API_KEY=… db_password=… NODE_ENV=test npm start');
+  assert.equal(named('curl -H "Authorization: Bearer abc" https://example.com'), 'curl -H "Authorization: Bearer …" https://example.com');
+  assert.equal(named('curl -H \'Authorization: abc\' -H "X: Bearer def" .'), 'curl -H \'Authorization: …\' -H "X: Bearer …" .');
+});
+
 test('#2532: a turn on a host whose harness a signal ends says the signal and the command it was running', async () => {
   const r = rig({ daemon: { lines: [] } });
   const turn = await running(r);
