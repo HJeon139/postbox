@@ -84,6 +84,9 @@ export const PENDING = {
   // line, whose recovery note may be held with its cancel; and the wakes a deleted session leaves, any of them maybe
   // scheduled behind a held commit (#1670).
   'schedule-tools.mjs': ['cancelWake', 'scheduleWakeTool'],
+  // A checks wake's schedule (#2520), before gh is run and again after, since a cancel or its limit firing meanwhile
+  // decides whether it's written and fired; and to read again after a read gh couldn't answer, with the latest schedule.
+  'checks-wake.mjs': ['pollChecks', 'pollChecks', 'pollChecks', 'pollChecks'],
   // A stalled room's wake (#1746): its threads, agents, schedules and open blocks, read as a write held behind a commit
   // leaves them, since they decide whether an agent is woken.
   'stall-wakes.mjs': ['checkStalls', 'wakeFor', 'wakeFor', 'wakeFor'],

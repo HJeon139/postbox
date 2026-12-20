@@ -5,9 +5,10 @@
 
 import { FONT_RULE } from './app-fonts.mjs';
 import { shownBlock, updatedBlock } from './block-json-schema.mjs';
-import { LIMITS, NET_FETCH, limitText as n, PALETTES, PENDING_WAKES, READING, REVIEW_FILES, REVIEW_IMAGES, SEARCHING, SENDING } from './limits.mjs';
+import { LIMITS, NET_FETCH, limitText as n, PALETTES, READING, REVIEW_FILES, REVIEW_IMAGES, SEARCHING, SENDING } from './limits.mjs';
 import { AGENT_TOOL_DEFS } from './mcp-tools-agents.mjs';
 import { ASSET_TOOLS } from './mcp-tools-assets.mjs';
+import { WAKE_TOOL_DEFS } from './mcp-tools-wakes.mjs';
 import { REACTIONS } from './reactions.mjs';
 import { COMMENT_MAX, MAX_COMMENTS, QUOTE_MAX, VERDICTS } from './review-comments.mjs';
 
@@ -54,7 +55,7 @@ export const TOOL_DEFS = [
   {
     name: 'update_block',
     // lint-allow thread: a review block’s field of that name.
-    description: `Replace a block you showed earlier, by its id. To answer a review’s comments without revising it, send block: { id, threads } alone. threads, there or in a revision, holds only what changes: once you’ve handled one, { id, status: “resolved”, comments: [{ text }] }, saying what you did. A reply without “resolved” in an open one asks no one. A new id with a line starts one; to take back yours, resolve it. What can’t be applied is left out, and the answer says why. An update asks again, except one that sets outcome on an answered choice, form, confirm or review, with block: { id, outcome } (Markdown, up to ${n('outcome')} characters): that reports the result under the person’s answer, such as “Filed as #105”, keeps the block answered, and changes nothing else. Nor does one that changes only an answered block’s fallback, or none of a review’s content, files or app code. To close a choice, form, confirm or review that’s wrong, handled or stale, answered or not, send block: { id, withdraw: why } (up to ${n('outcome')} characters): the person sees it closed with your reason, and it no longer waits on them. Don’t ask again just to say a block is done. A choice, form, confirm or review that asks again moves to the newest point in the conversation, with a line where it was; other blocks update in place. A review’s revision sends the whole new text as content, with the old text as previous, never a diff. One that asks again or sets outcome over an answer you haven’t read yet (it waits until your turn ends) is refused, and the reply says what they answered: read it, then update. For a progress block, send every step each time: set progress { done, total, unit } on a step as items finish, and close each step as done or failed before your turn ends, or Postbox marks it stalled and tells you.`,
+    description: `Replace a block you showed earlier, by its id. To answer a review’s comments without revising it, send block: { id, threads } alone. threads, there or in a revision, holds only what changes: once you’ve handled one, { id, status: “resolved”, comments: [{ text }] }, saying what you did. A reply without “resolved” in an open one asks no one. A new id with a line starts one; to take back yours, resolve it. What can’t be applied is left out, and the answer says why. An update asks again, except one that sets outcome on an answered choice, form, confirm or review, with block: { id, outcome } (Markdown, up to ${n('outcome')} characters): that reports the result under the person’s answer, such as “Filed as #105”, keeps the block answered, and changes nothing else. Nor does one that changes only an answered block’s fallback, or none of a review’s content, files or app code. To close a choice, form, confirm or review that’s wrong, handled or stale, answered or not, send block: { id, withdraw: why } (up to ${n('outcome')} characters): the person sees it closed with your reason, and it no longer waits on them. Don’t ask again just to say a block is done. A choice, form, confirm or review that asks again moves to the newest point in the conversation, with a line where it was; other blocks update in place. A review’s revision sends the whole new text as content, with the old text as previous, never a diff. One that asks again or sets outcome over an answer you haven’t read yet (it waits until your turn ends) is refused, and the reply says what they answered: read it, then update. For a progress block, send every step each time: set progress { done, total, unit } on a step as items finish, and mark a step done or failed only when it is; one that waits on someone stays stalled, so send it as stalled.`,
     inputSchema: { type: 'object', properties: { block: updatedBlock() }, required: ['block'] },
   },
   REVIEW_BLOCK_DEF,
@@ -179,16 +180,7 @@ export const TOOL_DEFS = [
       required: ['handle', 'description'],
     },
   },
-  {
-    name: 'schedule_wake',
-    description: `Ask to be woken later, with a note to yourself, up to ${PENDING_WAKES} pending at once. It says the wake’s id: if you finish its work before then, cancel it with cancel_wake, which frees its place.`,
-    inputSchema: { type: 'object', properties: { in_minutes: { type: 'number' }, note: { type: 'string' } }, required: ['in_minutes'] },
-  },
-  {
-    name: 'cancel_wake',
-    description: 'Cancel a wake you scheduled, by the id schedule_wake gave you, once its work is done, so it doesn’t wake you for nothing.',
-    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
-  },
+  ...WAKE_TOOL_DEFS,
   {
     name: 'open_topic',
     // lint-allow thread: read_conversation's parameter of that name.

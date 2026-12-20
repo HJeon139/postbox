@@ -72,6 +72,8 @@ export function deliver(rt, sessionId, message, { summarizeTo = null, threadId =
   const adapter = rt.placement.registeredAdapter(persona);
   const turn = newTurn(se, { ...message, turnId }, persona, { where, slash, summarizeTo, asked });
   if (held) turn.clockStops = true;
+  // A result that came back is the turn’s to report on, so an ending reaction doesn’t end it first (#2517, ending-reaction.mjs).
+  if (message.ofResult) turn.untold = true;
   tookFrom(turn, { toolsDownTaken, contextTaken, lintTaken, toolsSeenTaken });
   rt.running.begin(turn);
   // A persona on a remote host (#120): the turn is remote from here on (server/remote/turns.mjs).

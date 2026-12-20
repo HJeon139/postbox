@@ -80,6 +80,9 @@ function cliTurn(rt, first, execution, { adapter, persona }) {
   if (!se) return null;
   const turn = newTurn(se, { kind: 'cli', text: '' }, persona, { where: first.threadId, slash: false, summarizeTo: null, asked: null });
   turn.token = execution.token;
+  // Claude Code opens it to report what came of a background job, so an ending reaction doesn’t end it first (#2517,
+  // ending-reaction.mjs), as for a turn woken by a result.
+  turn.untold = true;
   joinProcess(turn, execution);
   turn.exited = execution.gone;
   rt.running.begin(turn);
