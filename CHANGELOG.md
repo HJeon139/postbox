@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.69.2 (2026-12-20)
+
+### Fixes
+
+- **empty-reply:** quote a mention queued as text in its sender's notice
+- **empty-reply:** tell no one when the agents an @all woke end quietly
+- **empty-reply:** tell a temporary sender's parent that its mention went unanswered
+- **empty-reply:** tell the agents whose mention woke a quiet turn that it ended without a reply
+- **empty-reply:** end a turn an agent's mention woke quietly when it has nothing to say
+
 ## 5.69.1 (2026-12-20)
 
 ### Fixes
