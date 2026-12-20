@@ -13,6 +13,7 @@ import { checkRemoteContext } from './adapter.mjs';
 import { postboxMcpApprovalArgs } from './codex-mcp-policy.mjs';
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
 import { codexContextWindowArgs, codexWebSearchArgs } from './codex-network.mjs';
+import { REMOTE_STOP_MS, stopTurn } from './process-group.mjs';
 import { hostShim, hostWaitMax, startAttachments } from './remote-turn.mjs';
 import { PERMISSION_WAIT_MARGIN_MS, POSTBOX_SERVER } from './setup.mjs';
 
@@ -76,6 +77,37 @@ export function codexRemoteConfigArgs(command, args, waitMax) {
 /** A remote turn that can’t go on from what the host kept: the runtime shows it as Interrupted (#120). @param {string} text */
 export function interruptedError(text) {
   return Object.assign(new Error(text), { code: 'interrupted' });
+}
+
+/**
+ * A remote Codex turn whose host never said its app-server ended after the daemon’s stop (#2081): it may still run
+ * there, holding the thread, so the agent’s next message would fail with “already has an active writer”. The runtime
+ * keeps asking the host to stop it (turns-end.mjs, askStop) because the turn ends with this error.
+ * @param {number} ms  how long the stop waited
+ */
+export function stopUnreachedError(ms) {
+  return Object.assign(
+    new Error(
+      `Codex’s app-server on the host hadn’t stopped ${Math.round(ms / 1000)} s after Postbox asked it to. It may still hold this agent’s Codex thread, so the next message could fail with “already has an active writer”. Postbox asks the host again each time it reconnects. If the next message fails that way, end that codex app-server process on the host, then send the message again.`,
+    ),
+    { code: 'stop-unreached' },
+  );
+}
+
+/**
+ * Stops a Codex turn’s app-server as the turn ends (process-group.mjs’s stopTurn). On a host that never says it has
+ * ended, `gone` fails with stopUnreachedError once the stop’s deadline has passed, so the turn ends saying why (#2081).
+ * @param {any} child @param {Parameters<typeof stopTurn>[1]} opts
+ */
+export async function stopApp(child, opts) {
+  let unreached = false;
+  const r = await stopTurn(child, { ...opts, unreached: () => (unreached = true) });
+  return {
+    ...r,
+    gone: r.gone.then(() => {
+      if (unreached) throw stopUnreachedError(opts.remoteMs ?? REMOTE_STOP_MS);
+    }),
+  };
 }
 
 /** A JSON-RPC ID as a key: Codex’s are integers or strings, so 1 and "1" stay apart. */

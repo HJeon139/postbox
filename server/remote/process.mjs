@@ -205,6 +205,13 @@ export class RemoteProcess extends EventEmitter {
     return true;
   }
 
+  /** Sends the daemon’s stop again, for a killed turn the host hasn’t said has ended (#2081). False if there’s none. */
+  stopAgain() {
+    if (this.ended || !this.killed || !this.startWritten) return false;
+    this.stopPending = !this.send('stop', { turn: this.turn });
+    return true;
+  }
+
   keepJobs(keep, at) {
     return keepJobs(this, keep, at);
   }

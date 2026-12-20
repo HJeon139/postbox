@@ -216,3 +216,29 @@ test('#2081: Stop reaches the host when Codex never answers startup', async () =
   await until(() => d.received.some((m) => m.type === 'stop'), 'daemon stop');
   await turn;
 });
+
+test('#2081: a completed remote Codex turn whose host never confirms the stop ends with why, and the stop goes again', async () => {
+  // The daemon takes the stop and the app-server stays: no `ended` ever comes for the turn.
+  const d = createFakeDaemon({ autoEnd: false, lines: [], stopExit: null });
+  const link = linkTo(d);
+  await ready(link);
+  const host = codexOnHost(d);
+  const f = forbidden();
+  const { ctx, calls } = context(link);
+  const turn = new CodexAdapter({ kill: f.kill, list: f.list, remoteStopMs: 50 }).deliver({}, { kind: 'user', text: 'Say hello.' }, ctx);
+  const outcome = await Promise.race([
+    turn.then(
+      () => 'resolved',
+      (e) => e,
+    ),
+    new Promise((r) => setTimeout(() => r('still waiting on the host'), 2000)),
+  ]);
+  host.stop();
+  assert.equal(calls.text, 'Hello from Codex.', 'the turn completed on the host');
+  assert.equal(outcome?.code, 'stop-unreached', `the turn ends with why: ${outcome}`);
+  assert.match(outcome.message, /already has an active writer/);
+  assert.match(outcome.message, /end that codex app-server process on the host/);
+  const start = sent(d, 'start')[0];
+  assert.deepEqual(d.stops, [start.turn, start.turn], 'the stop, then again at the deadline');
+  assert.deepEqual(f.calls, []);
+});
