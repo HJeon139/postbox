@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.69.1 (2026-12-20)
+
+### Fixes
+
+- **guide:** an agent alone with the person may report to an outside agent if the person asks
+- **agents:** the failure text names a command without secret values
+- **remote:** refuse a turn whose starting folder isn't there before runner.json
+- **guide:** tell an agent alone with the person to answer them, not an agent outside
+- **agents:** say the signal and the running command when a harness is killed
+- **remote:** end a turn whose files or socket can't be set up with a setup error
+
 ## 5.69.0 (2026-12-20)
 
 ### Features

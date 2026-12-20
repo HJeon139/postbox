@@ -45,6 +45,7 @@ export function tryClaude({ bin, spawn, kill, list }, model, on) {
   return runTry(cli, on, ctx, {
     input: prompt,
     read: (e) => mapper.push(e),
-    end: (code, stderr) => (signedOut(mapper.result) ? notItsModel(new Error(resultError(mapper.result) ?? undefined)) : exitFailure(mapper, code, stderr)),
+    end: (code, stderr, signal) =>
+      signedOut(mapper.result) ? notItsModel(new Error(resultError(mapper.result) ?? undefined)) : exitFailure(mapper, code, stderr, signal),
   }).then(() => ctx.said);
 }

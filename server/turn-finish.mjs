@@ -3,6 +3,7 @@
 // server/turn-end-listeners.mjs, then server/inbox-listeners.mjs). Moved from server/runtime.mjs (#1236). Named for
 // finishing a turn: turn-end-work.mjs is only its work ledger's end.
 
+import { whileRunning } from './adapters/exit-how.mjs';
 import { emptyReply, endedQuietly, endedWithoutReply, tellSenders } from './empty-reply.mjs';
 import { failureClass } from './harness-failure.mjs';
 import { liveEnd } from './live-buffer.mjs';
@@ -149,7 +150,8 @@ function endFailed(rt, se, turn, err) {
   const transient = transientRetry(rt, se, turn, failure);
   // A wake’s own retry, re-armed as the turn settled: nobody is alarmed while it goes again (wake-retry.mjs).
   const wake = wakeRetry(rt, turn, failure);
-  const message = modelStopMessage(err.userMessage ?? err.message ?? 'The agent stopped unexpectedly.', failure);
+  const said = whileRunning(err.userMessage ?? err.message ?? 'The agent stopped unexpectedly.', err, turn);
+  const message = modelStopMessage(said, failure);
   const target =
     turn.segment ??
     turn.first ??
