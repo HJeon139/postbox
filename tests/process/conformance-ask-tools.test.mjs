@@ -14,8 +14,8 @@ import { codexAskToolsCheck } from '../../tools/conformance/codex-ask-tools.mjs'
 import { tempDir } from '../temp-dirs.mjs';
 
 /**
- * A codex stand-in that offers update_plan, and exec_command, write_stdin and shell unless `honors` and their switch
- * is off. It writes the arguments it was started with to `argsFile`. It sends the placeholder as its Authorization, or
+ * A codex stand-in that offers update_plan, and exec_command, write_stdin, shell, multi_agent_v1.spawn_agent and
+ * goals.create_goal unless `honors` and their switch is off. It writes the arguments it was started with to `argsFile`. It sends the placeholder as its Authorization, or
  * `auth` in its place. @param {string} dir @param {boolean} honors @param {string} [auth]
  */
 function standIn(dir, honors, auth) {
@@ -27,7 +27,10 @@ const args = process.argv.slice(2);
 writeFileSync(${JSON.stringify(argsFile)}, JSON.stringify(args));
 const on = (f) => !(${honors} && args.includes('features.' + f + '=false'));
 const fn = (name) => ({ type: 'function', name });
+const ns = (name, tools) => ({ type: 'namespace', name, tools });
 const tools = [fn('update_plan'), ...(on('unified_exec') ? [fn('exec_command'), fn('write_stdin')] : []), ...(on('shell_tool') ? [fn('shell')] : [])];
+if (on('multi_agent')) tools.push(ns('multi_agent_v1', [fn('spawn_agent')]));
+if (on('goals')) tools.push(ns('goals', [fn('create_goal')]));
 const url = readFileSync(process.env.CODEX_HOME + '/config.toml', 'utf8').match(/base_url = "(.+)"/)[1];
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n');
 require('node:readline').createInterface({ input: process.stdin }).on('line', async (line) => {
@@ -48,19 +51,27 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', as
 
 test('a Codex that keeps exec_command under the ask’s switches fails the check, though it was given them', async () => {
   const codex = standIn(tempDir('conformance-ask-tools-'), false);
-  const [result] = await codexAskToolsCheck({ bin: codex.bin });
+  const [result, , agents] = await codexAskToolsCheck({ bin: codex.bin });
+  const all = 'update_plan, exec_command, write_stdin, shell, multi_agent_v1.spawn_agent, goals.create_goal';
   assert.equal(result.ok, false);
-  assert.equal(result.detail, 'it offers exec_command, write_stdin, shell (all: update_plan, exec_command, write_stdin, shell)');
+  assert.equal(result.detail, `it offers exec_command, write_stdin, shell (all: ${all})`);
+  assert.deepEqual(agents, {
+    name: 'an advisor’s ask offers no agent-spawning or goal tool',
+    ok: false,
+    detail: `it offers multi_agent_v1.spawn_agent, goals.create_goal (all: ${all})`,
+  });
   const args = codex.args().join(' ');
   for (let i = 0; i < ADVISOR_OFF.length; i += 2) assert.ok(args.includes(`${ADVISOR_OFF[i]} ${ADVISOR_OFF[i + 1]}`), ADVISOR_OFF[i + 1]);
 });
 
 test('a Codex that drops each tool its switch turns off passes, and the check lists what it offered', async () => {
   const codex = standIn(tempDir('conformance-ask-tools-'), true);
-  const [result, auth] = await codexAskToolsCheck({ bin: codex.bin });
+  const [result, auth, agents] = await codexAskToolsCheck({ bin: codex.bin });
   assert.deepEqual(result, { name: 'an advisor’s ask offers no shell, exec or file-reading tool', ok: true, detail: '1 request(s), tools: update_plan' });
   assert.equal(auth.ok, true, auth.detail);
+  assert.deepEqual(agents, { name: 'an advisor’s ask offers no agent-spawning or goal tool', ok: true, detail: '1 request(s), tools: update_plan' });
   assert.ok(codex.args().includes('features.unified_exec=false'));
+  assert.ok(codex.args().includes('features.multi_agent=false'));
 });
 
 test('an ask that sends the fake any Authorization but the placeholder fails, though its tools are harmless', async () => {

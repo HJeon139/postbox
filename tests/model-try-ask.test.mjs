@@ -33,7 +33,7 @@ test('an ask that fails answers why', async () => {
   assert.match(String(said.why), /Claude Code hit an error/);
 });
 
-test('a Codex ask has no shell, browser, apps or pictures, in an empty folder outside the data folder, removed after', async () => {
+test('a Codex ask has no shell, browser, apps, pictures, agents or goals, in an empty folder outside the data folder, removed after', async () => {
   // Its prompt is an agent’s, which may carry injected text, and Codex’s read-only sandbox lets a shell read the whole
   // disk: the data folder’s other rooms, or a hosted one’s (the Integrator’s review of #2459).
   /** @type {any[]} */
@@ -47,7 +47,8 @@ test('a Codex ask has no shell, browser, apps or pictures, in an empty folder ou
   const { tries, dataDir } = await trying('codex', spawn);
   await tries.ask('codex', null, 'gpt-9.1-astra', { prompt: 'Q', effort: 'high' }, new AbortController().signal);
   const [{ args, cwd }] = spawned;
-  for (const off of ['shell_tool', 'unified_exec', 'browser_use', 'apps', 'view_image']) assert.ok(args.includes(`features.${off}=false`), off);
+  for (const off of ['shell_tool', 'unified_exec', 'browser_use', 'apps', 'view_image', 'multi_agent', 'goals'])
+    assert.ok(args.includes(`features.${off}=false`), off);
   assert.ok(!resolve(cwd).startsWith(resolve(dataDir)), `${cwd} is outside ${dataDir}`);
   assert.equal(existsSync(cwd), false, 'and gone after');
   spawned.length = 0;

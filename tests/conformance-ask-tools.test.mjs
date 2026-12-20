@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { askToolsResult, codexAskToolsCheck, READS_OR_RUNS, toolName } from '../tools/conformance/codex-ask-tools.mjs';
+import { askAgentToolsResult, askToolsResult, codexAskToolsCheck, READS_OR_RUNS, STARTS_AGENTS, toolName } from '../tools/conformance/codex-ask-tools.mjs';
 import { BACKENDS } from '../tools/conformance/run.mjs';
 
 const fn = (/** @type {string} */ name) => ({ type: 'function', name, description: '', strict: false, parameters: { type: 'object', properties: {} } });
@@ -57,6 +57,53 @@ test('every tool that runs a command or reads the disk is caught by name, and th
   for (const name of reading) assert.ok(READS_OR_RUNS.test(name), name);
   for (const name of ['update_plan', 'web_search', 'apply_patch']) assert.equal(READS_OR_RUNS.test(name), false, name);
   assert.equal(toolName({ type: 'function', function: { name: 'shell' } }), 'shell');
+});
+
+// What a live run on Codex 0.179.0 offered an advisor’s ask before `multi_agent` and `goals` were turned off for it.
+const agentsOn = () => [
+  { type: 'namespace', name: 'multi_agent_v1', description: '', tools: [fn('spawn_agent'), fn('send_input'), fn('wait_agent'), fn('close_agent')] },
+  { type: 'namespace', name: 'goals', description: '', tools: [fn('create_goal'), fn('get_goal'), fn('update_goal')] },
+];
+const userInput = { type: 'namespace', name: 'message_user', description: '', tools: [fn('request_user_input')] };
+
+test('an ask that offers Codex’s multi-agent or goal tools fails the agent check, naming each under its namespace', () => {
+  const r = askAgentToolsResult([asked([userInput, ...agentsOn()])]);
+  assert.equal(r.ok, false);
+  assert.match(
+    r.detail,
+    /^it offers multi_agent_v1\.spawn_agent, multi_agent_v1\.send_input, multi_agent_v1\.wait_agent, multi_agent_v1\.close_agent, goals\.create_goal, goals\.get_goal, goals\.update_goal \(all: /,
+  );
+});
+
+test('a harmless-sounding member of a multi_agent or goals namespace fails the agent check by its namespace', () => {
+  const later = [{ type: 'namespace', name: 'multi_agent_v2', description: '', tools: [fn('list')] }];
+  assert.equal(askAgentToolsResult([asked(later)]).ok, false);
+  assert.equal(askAgentToolsResult([asked([{ type: 'namespace', name: 'goals', description: '', tools: [fn('list')] }])]).ok, false);
+});
+
+test('an ask offering only request_user_input passes the agent check', () => {
+  const r = askAgentToolsResult([asked([userInput])]);
+  assert.deepEqual(r, {
+    name: 'an advisor’s ask offers no agent-spawning or goal tool',
+    ok: true,
+    detail: '1 request(s), tools: message_user.request_user_input',
+  });
+});
+
+test('every agent-spawning or goal tool is caught by name, and the advisor’s own remaining tool isn’t', () => {
+  const starting = [
+    'multi_agent_v1.send_input',
+    'spawn_agent',
+    'wait_agent',
+    'close_agent',
+    'resume_agent',
+    'list_agent_models',
+    'create_goal',
+    'get_goal',
+    'update_goal',
+  ];
+  for (const name of starting) assert.ok(STARTS_AGENTS.test(name), name);
+  for (const name of ['message_user.request_user_input', 'update_plan', 'web_search']) assert.equal(STARTS_AGENTS.test(name), false, name);
 });
 
 test('the Codex conformance run runs the ask’s tools check', () => {
