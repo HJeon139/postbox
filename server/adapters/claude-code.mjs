@@ -295,7 +295,7 @@ export class ClaudeCodeAdapter {
         finished = true;
         stop.off();
         tellLost(ctx, work);
-        const ran = runEnd({ ctx, mapper, code, stderr: stderr(), fork, resume, attach, remote });
+        const ran = runEnd({ ctx, mapper, code, signal: child.signalCode, stderr: stderr(), fork, resume, attach, remote });
         if (ran.error) return reject(ran.error);
         resolve(ran.value);
       };

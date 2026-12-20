@@ -64,8 +64,9 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
   return [
     roomText(room, { all: allIsFree(handles), jobsWake }),
+    room.length ? '' : ALONE,
     others.length
-      ? `${room.length ? 'Other agents in Postbox' : 'Agents in Postbox'}: ${others.map((h) => `@${h}`).join(', ')}. Mention one with @handle to bring it in.`
+      ? `Not in this conversation, so they can be brought in: ${others.map((h) => `@${h}`).join(', ')}. @-mention one only if the work needs it; don’t report to one unless the person asks.`
       : '',
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
@@ -78,6 +79,12 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
     .filter(Boolean)
     .join('\n\n');
 }
+
+/**
+ * Who an agent alone in its conversation answers (#2530). Listing the other agents in Postbox first read as a cue for
+ * whom to report to: one reported to @lead from another room, and a card asked the person to add it.
+ */
+const ALONE = 'You’re alone in this conversation with the person, who reads what you send and is who you answer by default.';
 
 /** The harnesses whose agents can start a temporary one (children.mjs). */
 const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);

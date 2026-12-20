@@ -84,12 +84,19 @@ test('#362: an E2BIG thrown by the spawn, as Node throws it, tells the person th
 });
 
 test('#362: an E2BIG reported as the child’s error event tells the person the same', async () => {
-  const a = adapterWith(() => {
+  let sent = '';
+  const a = adapterWith((args) => {
+    sent = printArg(args).slice('--print='.length);
     const child = fakeChild();
     setImmediate(() => child.emit('error', errno('E2BIG')));
     return child;
   });
-  await assert.rejects(a.deliver({}, { kind: 'user', text: 'x'.repeat(2_000) }, turnContext()), { message: tooLongMessage(2) });
+  // The prompt is the message plus the turn’s facts, whose words change (#2530), so the KB is the bytes agy was given.
+  await assert.rejects(a.deliver({}, { kind: 'user', text: 'x'.repeat(2_000) }, turnContext()), (e) => {
+    assert.equal(e.message, tooLongMessage(Math.ceil(Buffer.byteLength(sent) / 1000)));
+    return true;
+  });
+  assert.ok(sent.includes('x'.repeat(2_000)), 'the message was in what agy was given');
 });
 
 test('#362: a spawn that fails for another reason doesn’t blame the prompt’s length', async () => {

@@ -50,6 +50,7 @@ import { clip } from '../harness-tools.mjs';
 import { kiroMemoryOff } from '../remote/host/kiro-memory.mjs';
 import { checkRemoteContext } from './adapter.mjs';
 import { tooLongForArg } from './arg-prompt.mjs';
+import { withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
 import { removeKiroAgent, writeKiroAgent } from './kiro-agent-files.mjs';
@@ -414,8 +415,8 @@ export class KiroCliAdapter {
             return resolve({});
           }
           if (code !== 0 || !mapper.finished) {
-            const message = kiroExitError(code, stderr());
-            return reject(kiroError(message, `${message} ${stderr()}`));
+            const message = kiroExitError(code, stderr(), child.signalCode);
+            return reject(withSignal(kiroError(message, `${message} ${stderr()}`), child.signalCode));
           }
           resolve({});
         };
