@@ -6,6 +6,7 @@
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { REGION, regionError, regionText } from '../../shared/review-regions.mjs';
+import { appCheckText } from '../app-check-status.mjs';
 import { AppBrowser, clipWindow, DEFAULT_WINDOW } from './browser.mjs';
 import { answerIn, askToSee, settleDownloads, waitForDownload } from './consent.mjs';
 import { attachViewApp, viewOf } from './view-of.mjs';
@@ -102,7 +103,6 @@ function captureMessage(id, app, win, region, slice, saved) {
  * @param {{ threadId: () => string, endSegment: () => void, images: boolean }} ctx
  */
 export async function viewApp(rt, sessionId, { appId, region: rawRegion } = {}, ctx) {
-  const view = viewOf(rt);
   const se = rt.session(sessionId);
   const id = String(appId ?? '').slice(0, 80);
   const app = rt.s.apps[id];
@@ -111,8 +111,8 @@ export async function viewApp(rt, sessionId, { appId, region: rawRegion } = {}, 
   const parsed = parseRegion(rawRegion, app.current);
   if (!parsed.ok) return { ok: false, message: parsed.message };
   const region = parsed.region;
-  if (rt.personas.forSession(se)?.remote?.hostId)
-    return { ok: false, message: 'view_app can’t show an app to an agent on another computer yet. Ask the person how it looks.' };
+  if (rt.personas.forSession(se)?.remote?.hostId) return onHost(app);
+  const view = viewOf(rt);
   const status = view.browser.status();
   if (status === 'no-package')
     return {
@@ -155,6 +155,19 @@ export async function viewApp(rt, sessionId, { appId, region: rawRegion } = {}, 
     ok: true,
     message: captureMessage(id, app, win, region, slice, saved),
     image: ctx.images ? { data: png.toString('base64'), mimeType: 'image/png' } : null,
+  };
+}
+
+/**
+ * An agent on a host gets no picture: a tool’s reply crosses to the host as text alone (shared/remote-protocol.mjs,
+ * `reply`). It gets what Postbox knows without one, the current version and its browser check, and the call that
+ * reads the code, so a reviewer there judges the app itself rather than its author’s summary or the person’s word (#417).
+ * @param {any} app
+ */
+function onHost(app) {
+  return {
+    ok: false,
+    message: `view_app can’t send a picture to an agent on another computer yet. What Postbox knows of ${app.id} without one:\n${appCheckText(app)}\n\nread_message { id: "${app.id}" } gives its code, and read_message { id: "${app.id}", version } an earlier version’s.`,
   };
 }
 
