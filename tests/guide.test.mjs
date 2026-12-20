@@ -210,7 +210,7 @@ test('#382 the guide says when to open a topic thread and that hand-offs stay in
 test('a Codex agent’s guide says its turn ends when it replies, to finish a check first, or to schedule_wake', () => {
   const g = agentGuide({ persona: { handle: 'gpt', backend: 'codex' }, session: {}, handles: ['gpt'] });
   assert.match(g, /## When your turn ends\n\nYour turn ends when you reply\./);
-  assert.match(g, /don’t end with “results will follow”\. If you must wait for something to end/);
+  assert.match(g, /don’t end with “results will follow”\. To wait for a pull request’s checks, call schedule_wake with checks/);
   assert.doesNotMatch(agentGuide({ persona: { handle: 'gem' }, handles: ['gem'], setup: false }), /When your turn ends/);
   // Only Codex agents ended turns that way, so the other backends aren’t told.
   for (const backend of ['claude-code', 'kiro-cli', 'antigravity-cli'])
