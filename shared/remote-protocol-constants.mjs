@@ -136,7 +136,8 @@ export const TOOL_ROUTES = Object.freeze({
   show_app: 'queue',
   update_app: 'queue',
   retire_app: 'queue',
-  // Only Postbox renders apps, and on a host its answer says it can’t show one yet (#95), so it waits for that answer.
+  // Only Postbox renders apps, so it waits for Postbox’s answer. On a host that answer has no picture yet (#95), but it
+  // gives the app’s current version, its browser check with any problems, and the read_message call for its code (#417).
   view_app: 'ask',
   // What an app published lives only in Postbox, so it waits for Postbox’s answer (#1478).
   read_app: 'ask',
