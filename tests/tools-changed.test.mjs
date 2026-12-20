@@ -55,10 +55,21 @@ test('a backend given the whole list at each process start, and a command, carry
   assert.equal(toolsChangedNote({ backendState: { sessionId: 's1' } }, { ...message, slash: true }, reload), '');
 });
 
-test('a turn on this build’s tools writes nothing, and a command neither', () => {
+test('a session on this build’s hash without fingerprints keeps them once, and is told nothing', () => {
   /** @type {object[]} */
   const saved = [];
   const se = { id: 's1', backendState: { sessionId: 's1', toolsHash: TOOLS_HASH } };
+  assert.equal(
+    withToolsChanged(se, message, reload, (p) => saved.push(p)),
+    message,
+  );
+  assert.deepEqual(saved, [{ toolsEach: TOOLS_EACH }]);
+});
+
+test('a turn on this build’s tools writes nothing, and a command neither', () => {
+  /** @type {object[]} */
+  const saved = [];
+  const se = { id: 's1', backendState: { sessionId: 's1', toolsHash: TOOLS_HASH, toolsEach: TOOLS_EACH } };
   assert.equal(
     withToolsChanged(se, message, reload, (p) => saved.push(p)),
     message,
@@ -75,7 +86,7 @@ test('the session carries a short hash and five hex digits a tool, with no names
 });
 
 /** A runtime with one agent whose session ran on an older Postbox; its turns record what they were sent. */
-function room({ toolsReload = /** @type {string | null} */ (reload) } = {}) {
+function room({ toolsReload = /** @type {string | null} */ (reload), state = /** @type {object} */ ({ sessionId: 'from-an-older-build' }) } = {}) {
   const store = new Store(null);
   /** @type {any[]} */
   const sent = [];
@@ -101,7 +112,7 @@ function room({ toolsReload = /** @type {string | null} */ (reload) } = {}) {
   store.emit('project', { id: 'p1', name: 'P', folder: '/tmp' });
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [rt.createPersona({ handle: 'developer' }).id] });
   const se = arrange.agentIn(rt, t.id);
-  arrange.setSession(rt, se.id, { backendState: { sessionId: 'from-an-older-build' } });
+  arrange.setSession(rt, se.id, { backendState: state });
   const turn = async (/** @type {string} */ text) => {
     rt.sendMessage(t.id, { text });
     for (let i = 0; i < 200 && (arrange.liveTurns(rt) || arrange.exitingTurns(rt)); i++) await new Promise((r) => setTimeout(r, 5));
@@ -131,6 +142,16 @@ test('a turn that never reached its agent gives the note back, so the next turn 
   await r.turn('Again.');
   assert.equal(r.noted(1), true, 'told in the turn that ran');
   assert.equal(r.backendState().toolsHash, TOOLS_HASH);
+});
+
+test('a turn that never reached its agent gives back the fingerprints it held, so the next turn names the tools', async () => {
+  const r = room({ state: { sessionId: 's1', toolsHash: 'older', toolsEach: beforeTasks } });
+  r.fail.next = true;
+  await r.turn('Go.');
+  assert.equal(r.backendState().toolsEach, beforeTasks, 'given back as it was');
+  await r.turn('Again.');
+  assert.match(r.sent[1].context[0], /start_agent, which now takes/);
+  assert.equal(r.backendState().toolsEach, TOOLS_EACH);
 });
 
 test('a backend given its tools at each process start is told nothing, and keeps the hash', async () => {

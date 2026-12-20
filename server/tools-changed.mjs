@@ -82,7 +82,12 @@ export function toolsChangedNote(se, message, reload) {
 export function withToolsChanged(se, message, reload, save) {
   if (message.slash) return message;
   const was = se.backendState?.toolsHash ?? null;
-  if (was === TOOLS_HASH) return message;
+  if (was === TOOLS_HASH) {
+    // A session on this build from before Postbox kept fingerprints keeps them now, saying nothing, so the next change
+    // of tools can be named to it.
+    if (se.backendState?.toolsEach !== TOOLS_EACH) save({ toolsEach: TOOLS_EACH });
+    return message;
+  }
   const note = toolsChangedNote(se, message, reload);
   save({ toolsHash: TOOLS_HASH, toolsEach: TOOLS_EACH });
   const context = note ? [note, ...(message.context ?? [])] : message.context;
