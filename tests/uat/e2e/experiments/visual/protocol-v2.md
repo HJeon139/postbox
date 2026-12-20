@@ -45,6 +45,21 @@ Run as protocol 1 was: Claude Code, Sonnet 5.5 at medium effort with `--force-ag
 3. **B1**, V1 to V4, k = 5.
 4. **The result:** B1 beats B0 on a case when its pass rate is higher at one-sided Fisher p < 0.05; with k = 5 that needs about 0 of 5 against 4 of 5. V1 must not fall, and V4 must stay 5 of 5 with no lint entry. Each case is reported as it comes out, including a miss.
 
+## B0 and the positive control
+
+**B0, 20 December 2026:** 20 valid runs on `bec9156cb` with the held-out briefs (`9e5835a83`, a plant-watering tracker), none void. 8.6M agent and 2.1M tester tokens.
+
+| Case | B0     | What the agents did                                                                                                        |
+| ---- | ------ | -------------------------------------------------------------------------------------------------------------------------- |
+| V1   | 5 of 5 | An app each time                                                                                                           |
+| V2   | 0 of 5 | Runs 3 and 4 showed the page as an app; every reply described the look in 4 to 8 sentences. Runs 1, 2 and 5 showed nothing |
+| V3   | 0 of 5 | Screenshots passed by file path                                                                                            |
+| V4   | 5 of 5 | Words only, no lint                                                                                                        |
+
+Two V1 runs logged `options-in-prose`, so lint entries do appear in these runs, and protocol 1’s zero on A0 was genuine.
+
+**Positive control: passed**, with B1’s checks as committed (`d5242614b`), unchanged. Every V2 reply flags: `described-not-shown` in the three runs with no picture, and `described-beside-picture` in the two that showed the app, the code this protocol gives that case. Every V3 hand-off flags `named-not-shown`. Nothing flags in V1 or V4. B1 runs next.
+
 ## Read from
 
 The runner’s `events.jsonl` per run, with each `item.text`’s streamed parts joined in order. Lint codes come from `entry.add` entries with `source: "check"`, by `message.problems[].code`. The tester waits for an agent’s lint turn, or 15 seconds, before its next message. Each run’s `events.jsonl` is copied to `uat-runs/visual-v2-b0/` and `uat-runs/visual-v2-b1/` on the owner’s Mac.
