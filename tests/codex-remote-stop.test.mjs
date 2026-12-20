@@ -7,6 +7,7 @@ import { mock, test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
 import { CodexAdapter } from '../server/adapters/codex.mjs';
+import { clock } from '../server/remote/turns-shared.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
@@ -71,7 +72,8 @@ test('#2081: the person’s Stop on a remote Codex turn whose host never confirm
   await until(() => r.replies().some((i) => i.note), 'the stopped reply’s note');
   const reply = r.replies().find((i) => i.note);
   assert.equal(reply.status, 'stopped', 'it stays the stopped reply, not a failed one with Retry');
-  assert.match(reply.note, /^Stopped by you\. Codex’s app-server on the host hadn’t stopped/);
+  // It starts as the “Stopped by you at HH:MM” tag it takes the place of does, with the time of the Stop.
+  assert.ok(reply.note.startsWith(`Stopped by you at ${clock(reply.stoppedAt)}. Codex’s app-server on the host hadn’t stopped`), reply.note);
   assert.match(reply.note, /already has an active writer/);
   assert.ok(reply.note.includes(`~/.postbox-remote/turns/${turn}`), reply.note);
   assert.deepEqual(r.d.stops, [turn, turn], 'both stops went to the stopped turn');

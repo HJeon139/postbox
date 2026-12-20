@@ -5,6 +5,8 @@
 // adapter hands it to this hook, which puts it on that turn’s stopped reply, as a hung host turn’s reply says why
 // (remote/turns-end.mjs, stoppedHung).
 
+import { clock } from './remote/turns-shared.mjs';
+
 /**
  * The hook a turn’s adapter calls when its host never confirmed the stop: on a turn the person stopped with Stop
  * (turn.pressedStop, turn-stop.mjs’s requestStop), its stopped reply says so, with what to do. Only that turn’s own
@@ -22,8 +24,12 @@ export function stopUnreachedHook(rt, turn) {
       const own = rt.store.pending.items(turn.threadId).filter((/** @type {any} */ it) => it.turnId === turn.id && it.kind === 'agent');
       const stopped = own.filter((/** @type {any} */ it) => it.status === 'stopped');
       const replies = stopped.length ? stopped : own.slice(-1);
-      // The note takes the place of the reply’s “Stopped by you” tag (app/js/thread.mjs), so it says that first.
-      for (const it of replies) rt.threads.patchItem(turn.threadId, it.id, { note: `Stopped by you. ${err.message}` });
+      // The note takes the place of the reply’s “Stopped by you at HH:MM” tag (app/js/thread.mjs), so it starts with
+      // the same words and time.
+      for (const it of replies) {
+        const said = `Stopped by you at ${clock(it.stoppedAt ?? it.at)}.`;
+        rt.threads.patchItem(turn.threadId, it.id, { note: `${said} ${err.message}` });
+      }
       return replies.length > 0;
     },
   };
