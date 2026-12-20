@@ -82,8 +82,8 @@ export function interruptedError(text) {
 /**
  * A remote Codex turn the person stopped, whose host never said its app-server ended after the daemon’s stop
  * (#2081): it may still run there, holding the thread, so the agent’s next message would fail with “already has an
- * active writer”. The runtime keeps asking the host to stop it (turns-end.mjs, askStop) because the turn ends with this
- * error. It names the turn’s folder on the host, so the person can tell which app-server is this one.
+ * active writer”. The runtime keeps asking the host to stop it (turns-stops.mjs, askStop), and the stopped reply says
+ * this (stop-unreached.mjs). It names the turn’s folder on the host, so the person can tell which app-server is this one.
  * @param {number} ms  how long the stop waited @param {string} turn  the host turn’s ID
  */
 export function stopUnreachedError(ms, turn) {
@@ -97,23 +97,24 @@ export function stopUnreachedError(ms, turn) {
 
 /**
  * Stops a Codex turn’s app-server as the turn ends (process-group.mjs’s stopTurn). On a host that never says it has
- * ended, the stop has gone again at its deadline and at each reconnect from then on. A turn the person stopped fails with
- * stopUnreachedError. Any other ended on its own, Codex’s answer or error in hand, so it ends as that and the server log
- * says the stop went unconfirmed (#2081): failing a completed one would show a reply that arrived as failed, and its
- * Retry would send the answered message again. An interrupted one never gets here: its app-server has exited.
- * @param {any} child @param {Parameters<typeof stopTurn>[1] & { stopped?: boolean }} opts  stopped: by the person’s Stop
+ * ended, the stop has gone again at its deadline and at each reconnect from then on, and `told` hears stopUnreachedError:
+ * the runtime’s hook (stop-unreached.mjs) puts it on the reply of a turn the person stopped, and returns true. Any other
+ * turn ends as it did, Codex’s answer or error in hand or stopped by Postbox, and the server log says the stop went
+ * unconfirmed (#2081): failing a completed one would show a reply that arrived as failed, and its Retry would send the
+ * answered message again. The turn never fails here: a stopped turn has already ended, and its failure would be lost
+ * (turn-finish.mjs, endTurn). An interrupted one never gets here: its app-server has exited.
+ * @param {any} child @param {Parameters<typeof stopTurn>[1] & { told?: (err: Error) => boolean }} opts
  */
-export async function stopApp(child, { stopped = false, ...opts }) {
+export async function stopApp(child, { told, ...opts }) {
   let unreached = false;
   const r = await stopTurn(child, { ...opts, unreached: () => (unreached = true) });
   const ms = opts.remoteMs ?? REMOTE_STOP_MS;
   return {
     ...r,
     gone: r.gone.then(() => {
-      if (!unreached) return;
-      if (stopped) throw stopUnreachedError(ms, child.turn);
+      if (!unreached || told?.(stopUnreachedError(ms, child.turn))) return;
       console.error(
-        `Codex’s app-server for host turn ${child.turn} hadn’t stopped ${Math.round(ms / 1000)} s after its turn ended. Postbox asks the host again each time it reconnects.`,
+        `Codex’s app-server for host turn ${child.turn} hadn’t stopped ${Math.round(ms / 1000)} s after Postbox asked it to. Postbox asks the host again each time it reconnects.`,
       );
     }),
   };

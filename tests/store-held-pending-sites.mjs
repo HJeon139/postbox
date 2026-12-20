@@ -273,6 +273,7 @@ export const PENDING = {
   // up, maybe behind a held commit, so it runs on there and gives nothing back (#1904).
   'store-outage.mjs': ['neverReached', 'takenBack'],
   'stop-record.mjs': ['recordStopped'], // the stopped turn’s segments still streaming, maybe held behind a commit (#602)
+  'stop-unreached.mjs': ['stopUnreached'], // the stopped turn’s own replies, maybe held behind a commit, for the host’s unconfirmed stop (#2081)
   'tool-ask.mjs': ['askForTool', 'resolveToolAsk', 'settleToolAsks'], // a second ask for the same tool, a second answer to one held behind a commit (#2003), and the sweep that settles open asks
   // The live view cards, in a conversation or across Postbox, which decide whether to add another (#95), which card an
   // agent is noted on, and which the person’s answer settles; who is noted on a card as it settles, and each one’s

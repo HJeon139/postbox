@@ -257,7 +257,7 @@ test('#2081: a completed remote Codex turn whose host never confirms the stop en
   assert.deepEqual(f.calls, []);
 });
 
-test('#2081: a remote Codex turn the person stopped, whose host never confirms the stop, fails saying which turn', async () => {
+test('#2081: a stopped remote Codex turn whose host never confirms the stop tells the runtime which turn, and ends', async () => {
   // The turn never completes on the host, and its app-server hears the stop and runs on.
   const d = createFakeDaemon({ autoEnd: false, lines: [], stopExit: null });
   const link = linkTo(d);
@@ -265,6 +265,10 @@ test('#2081: a remote Codex turn the person stopped, whose host never confirms t
   const host = codexOnHost(d, { turnLines: [] });
   const f = forbidden();
   const { ctx, abort } = context(link);
+  /** @type {any[]} */
+  const told = [];
+  // The runtime’s hook (stop-unreached.mjs): true once the stopped reply says it.
+  Object.assign(ctx, { stopUnreached: (/** @type {any} */ e) => told.push(e) > 0 });
   const turn = new CodexAdapter({ kill: f.kill, list: f.list, remoteStopMs: 50 }).deliver({}, { kind: 'user', text: 'Work.' }, ctx);
   await until(() => sent(d, 'start').length && d.turns.get(sent(d, 'start')[0].turn)?.writes.some((w) => w.includes('turn/start')), 'turn/start');
   await new Promise((r) => setTimeout(r, 20));
@@ -278,9 +282,12 @@ test('#2081: a remote Codex turn the person stopped, whose host never confirms t
   ]);
   host.stop();
   const start = sent(d, 'start')[0];
-  assert.equal(outcome?.code, 'stop-unreached', `the turn ends with why: ${outcome}`);
-  assert.match(outcome.message, /already has an active writer/);
-  assert.ok(outcome.message.includes(`~/.postbox-remote/turns/${start.turn}`), outcome.message);
+  // The turn has ended for the runtime already, which would drop a failure: the hook is how it’s heard.
+  assert.equal(outcome, 'resolved', `the turn ends: ${outcome}`);
+  assert.equal(told.length, 1);
+  assert.equal(told[0].code, 'stop-unreached');
+  assert.match(told[0].message, /already has an active writer/);
+  assert.ok(told[0].message.includes(`~/.postbox-remote/turns/${start.turn}`), told[0].message);
   assert.equal(d.stops.at(-1), start.turn, 'the stop went again at the deadline');
   assert.deepEqual(f.calls, []);
 });
