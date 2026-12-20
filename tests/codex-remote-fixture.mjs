@@ -61,15 +61,31 @@ export function linkTo(d, { delayIn = 0 } = {}) {
 
 /**
  * Codex on the host: answers each line Postbox writes to the held stdin as the app-server does, appending to the
- * turn’s out.jsonl. `turnLines` go out after turn/start’s response (the recorded turn by default).
+ * turn’s out.jsonl. `turnLines` go out after turn/start’s response (the recorded turn by default). `played` answers a
+ * request from a recording instead, when it returns lines. `version` is the one initialize’s user agent gives, as Codex
+ * 0.179 answers.
  */
-export function codexOnHost(d, { turnLines = RECORDED.slice(3), threadId = 'thr_postbox_1', turnId = 'turn_postbox_1', resumeError = null } = {}) {
+export function codexOnHost(
+  d,
+  {
+    turnLines = RECORDED.slice(3),
+    threadId = 'thr_postbox_1',
+    turnId = 'turn_postbox_1',
+    resumeError = null,
+    played = (_req) => null,
+    version = '0.179.0',
+  } = {},
+) {
   const timer = setInterval(() => {
     for (const t of d.turns.values()) {
       if (t.harness !== 'codex') continue;
       for (; (t.seen ?? 0) < t.writes.length; t.seen = (t.seen ?? 0) + 1) {
         const req = JSON.parse(t.writes[t.seen ?? 0]);
-        if (req.method === 'initialize') d.append(t.turn, JSON.stringify({ id: req.id, result: { userAgent: 'codex/0' } }));
+        // played: a recording’s answer to the request, and the lines Codex sent after it, in place of these.
+        const lines = played(req);
+        if (lines) for (const l of lines) d.append(t.turn, l);
+        else if (req.method === 'initialize')
+          d.append(t.turn, JSON.stringify({ id: req.id, result: { userAgent: `postbox/${version} (Test OS 1.0; test) unknown` } }));
         else if (req.method === 'skills/extraRoots/set') d.append(t.turn, JSON.stringify({ id: req.id, result: {} }));
         else if (req.method === 'mcpServerStatus/list') d.append(t.turn, JSON.stringify({ id: req.id, result: { data: [], nextCursor: null } }));
         else if (req.method === 'thread/resume' && resumeError) d.append(t.turn, JSON.stringify({ id: req.id, error: resumeError }));

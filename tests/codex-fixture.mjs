@@ -10,6 +10,27 @@ import { tempDir } from './temp-dirs.mjs';
 /** The Codex tests’ work root, a temp folder of the test file’s: the adapter makes folders in it (#823). */
 export const CODEX_ROOT = tempDir('postbox-codex-test-');
 
+/**
+ * thread/start’s, resume’s or fork’s answer. An isolated thread, as an advisor’s ask starts (#2506), is answered as Codex
+ * 0.179 does in fixtures/codex-app-server/ask-isolated.jsonl; isolates false plays a Codex that doesn’t know the request.
+ * @param {any} req @param {boolean} isolates
+ */
+function threadResult(req, isolates) {
+  const id = req.method === 'thread/fork' ? 'thr_branch' : req.method === 'thread/resume' ? req.params.threadId : 'thr_fake';
+  return req.params?.isolatedDynamicTools && isolates ? { isolatedDynamicTools: true, thread: { id, environments: [] } } : { thread: { id } };
+}
+
+/**
+ * initialize’s or skills/extraRoots/set’s answer, else null. initialize gives Codex’s version in its user agent, as 0.179
+ * answers, which an advisor’s ask reads (#2506); skillsError plays Codex refusing the skills root (#2017).
+ * @param {any} req @param {string} version @param {any} skillsError
+ */
+function setupAnswer(req, version, skillsError) {
+  if (req.method === 'initialize') return { id: req.id, result: { userAgent: `postbox/${version} (Test OS 1.0; test) unknown` } };
+  if (req.method !== 'skills/extraRoots/set') return null;
+  return skillsError ? { id: req.id, error: skillsError } : { id: req.id, result: {} };
+}
+
 /** turn/start’s answer, then the turn’s end unless it holds. @param {any} child @param {any} req @param {any} o */
 function answerStart(child, req, { hold, error, then }) {
   child.stdout.write(`${JSON.stringify({ id: req.id, result: { turn: { id: 'turn_fake', status: 'inProgress' } } })}\n`);
@@ -35,6 +56,8 @@ export function fakeAppServer(
     error = null,
     then = 'complete',
     mcpServers = [],
+    isolates = true,
+    version = '0.179.0',
     threadError = (_req) => null,
     cut = (_req) => false,
     beforeStarted = null,
@@ -61,9 +84,8 @@ export function fakeAppServer(
       if (!line) continue;
       const req = JSON.parse(line);
       seen.push(req);
-      // skillsError: Codex refusing the skills root, as a JSON-RPC error (#2017).
-      if (req.method === 'skills/extraRoots/set' && skillsError) child.stdout.write(`${JSON.stringify({ id: req.id, error: skillsError })}\n`);
-      else if (req.method === 'initialize' || req.method === 'skills/extraRoots/set') child.stdout.write(`${JSON.stringify({ id: req.id, result: {} })}\n`);
+      const setup = setupAnswer(req, version, skillsError);
+      if (setup) child.stdout.write(`${JSON.stringify(setup)}\n`);
       if (req.method === 'mcpServerStatus/list')
         child.stdout.write(
           `${JSON.stringify({
@@ -82,8 +104,7 @@ export function fakeAppServer(
           child.stdout.write(`${JSON.stringify({ id: req.id, error: failure })}\n`);
           continue;
         }
-        const id = req.method === 'thread/fork' ? 'thr_branch' : req.method === 'thread/resume' ? req.params.threadId : 'thr_fake';
-        child.stdout.write(`${JSON.stringify({ id: req.id, result: { thread: { id } } })}\n`);
+        child.stdout.write(`${JSON.stringify({ id: req.id, result: threadResult(req, isolates) })}\n`);
       }
       // thread/inject_items: how Postbox gives a resumed or forked thread its current guide (#2006). injectError: an older
       // Codex without the method, answering with a JSON-RPC error.

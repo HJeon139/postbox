@@ -874,6 +874,8 @@
     "75": "+ 0.2 == ",
     "76": "0.3` is false."
   },
+  "codex-app-server/ask-config-read.jsonl": {},
+  "codex-app-server/ask-isolated.jsonl": {},
   "codex-app-server/ask-mcp-allow.jsonl": {},
   "codex-app-server/ask-mcp-deny.jsonl": {},
   "codex-app-server/compact-continue.jsonl": {
