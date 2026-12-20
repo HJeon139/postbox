@@ -80,7 +80,8 @@ export function sendStop(rts, turn) {
 }
 
 /**
- * The person’s Stops their host hasn’t confirmed REMOTE_STOP_MS after they were asked (#2081): each goes again, once.
+ * The person’s Stops their host hasn’t confirmed REMOTE_STOP_MS after they were asked (#2081): each goes again, once
+ * the link takes it.
  * While the link stays up, a stop that went missing was never sent again, and the turn’s process there could hold what
  * the agent’s next turn needs, such as its Codex thread. A reconnect sends it again too (askStop). Run at each tick.
  * @param {RemoteTurns} rts
@@ -88,8 +89,8 @@ export function sendStop(rts, turn) {
 export function checkStops(rts) {
   for (const [turn, s] of rts.stopping) {
     if (!s.byPerson || s.resent || rts.now() - s.at < REMOTE_STOP_MS) continue;
-    s.resent = true;
-    sendStop(rts, turn);
+    // Only a send the link took counts: one it refused goes again at the next tick.
+    s.resent = sendStop(rts, turn);
   }
 }
 

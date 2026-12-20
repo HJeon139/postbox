@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { KIRO_CAPABILITIES, KiroCliAdapter } from '../server/adapters/kiro-cli.mjs';
 import { RemoteTurns } from '../server/remote/turns.mjs';
+import { linkOf } from '../server/remote/turns-need.mjs';
 import { escapeRegExp } from '../shared/regex.mjs';
 import { HOST, MIN, messageOf, rig, running, settled, signInLines, sleep, starts, startUp, until } from './remote-turns-helpers.mjs';
 
@@ -214,6 +215,32 @@ test('#2081: a person’s Stop the host never confirms goes again once after the
     'Postbox resends it: nothing for the person to act on',
   );
   assert.equal(r.f.calls.length, 0);
+});
+
+test('#2081: a person’s Stop whose resend the link refuses goes again at the next tick', async () => {
+  const r = rig({ daemon: { stopExit: null } });
+  let now = 1_000_000;
+  r.rt.remote.now = () => now;
+  const turn = await running(r);
+  r.rt.stop(r.se().id, { by: 'you' });
+  await until(() => r.d.stops.includes(turn), 'the daemon’s stop');
+  // At the deadline the link refuses the stop once, as one closing under it does.
+  const link = linkOf(r.rt.remote, r.rt.remote.stopping.get(turn).hostId);
+  const take = link.send;
+  let refused = 0;
+  link.send = (/** @type {any} */ msg) => (msg.type === 'stop' && !refused++ ? false : take.call(link, msg));
+  now += 21_000;
+  r.rt.remote.tick();
+  await sleep(50);
+  assert.equal(refused, 1, 'the resend was refused');
+  assert.equal(r.d.stops.length, 1);
+  now += 1_000;
+  r.rt.remote.tick();
+  await until(() => r.d.stops.length === 2, 'the stop again, once the link takes it');
+  now += 60_000;
+  r.rt.remote.tick();
+  await sleep(50);
+  assert.equal(r.d.stops.length, 2, 'once it was taken');
 });
 
 test('#2081: after a restart, a person’s Stop the host still hasn’t confirmed goes again once, timed from the Stop', async () => {
