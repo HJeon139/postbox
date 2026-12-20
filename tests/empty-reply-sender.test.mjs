@@ -76,14 +76,9 @@ test('#2531: a turn the person’s @-mention woke that ends with nothing still f
 });
 
 test('#2531: only agents in the room whose own @-mention woke the turn are told, each once: not a reply that came back, nor itself', () => {
-  const told = [];
   const room = ['researcher', 'gamma', 'critic'].map((handle) => ({ id: `se-${handle}`, handle }));
   room.push({ id: 'se-old', handle: 'old', retiredFork: true });
-  const rt = {
-    threads: { conversationToWrite: (/** @type {string} */ id) => id },
-    sessions: { pendingIn: () => room, tell: (/** @type {string} */ id, /** @type {string} */ text) => told.push([id, text]) },
-    store: { pending: { item: () => ({ text: 'check it' }) } },
-  };
+  const { rt, told } = parts(room);
   const mention = (from, extra = {}) => ({ source: 'mention', from, threadId: 't', itemId: 'i', ...extra });
   const entries = [
     mention('researcher', { bounce: true }),
@@ -99,4 +94,48 @@ test('#2531: only agents in the room whose own @-mention woke the turn are told,
     told.map(([id]) => id),
     ['se-gamma'],
   );
+});
+
+/** A runtime of the parts tellSenders reads: the room’s sessions, their personas, and the mention’s item, if any. */
+function parts(room, personas = {}, item = { text: 'check it' }) {
+  const told = [];
+  const rt = {
+    threads: { conversationToWrite: (/** @type {string} */ id) => id },
+    sessions: { pendingIn: () => room, tell: (/** @type {string} */ id, /** @type {string} */ text) => told.push([id, text]) },
+    store: {
+      pending: {
+        item: (/** @type {string} */ _t, /** @type {string} */ id) => (id ? item : undefined),
+        persona: (/** @type {string} */ id) => personas[id],
+        session: (/** @type {string} */ id) => room.find((x) => x.id === id),
+      },
+    },
+  };
+  return { rt, told };
+}
+
+test('#2531: a temporary agent’s mention tells its parent, naming it, since the child closes as its turn ends', () => {
+  // A child that sent the mention ends its own turn and closes as done (child-close.mjs, settleChild), so a line in its
+  // context would never be read. Its parent hears, at the turn the child’s result brings.
+  const room = [
+    { id: 'se-lead', handle: 'lead', personaId: 'p-lead' },
+    { id: 'se-kid', handle: 'scout-1', personaId: 'p-kid' },
+    { id: 'se-critic', handle: 'critic', personaId: 'p-critic' },
+  ];
+  const { rt, told } = parts(room, { 'p-kid': { child: { by: 'se-lead' } } });
+  const entries = [{ source: 'mention', from: 'scout-1', threadId: 't', itemId: 'i' }];
+  tellSenders(rt, room[2], { threadId: 't', asked: { message: { entries } } });
+  assert.deepEqual(told, [
+    ['se-lead', '@critic ended its turn without a reply to @scout-1’s mention (“check it”). If it asked for something, mention @critic again.'],
+  ]);
+});
+
+test('#2531: a temporary agent’s mention of its own parent, which ends quietly, tells no one', () => {
+  const room = [
+    { id: 'se-lead', handle: 'lead', personaId: 'p-lead' },
+    { id: 'se-kid', handle: 'scout-1', personaId: 'p-kid' },
+  ];
+  const { rt, told } = parts(room, { 'p-kid': { child: { by: 'se-lead' } } });
+  const entries = [{ source: 'mention', from: 'scout-1', threadId: 't', itemId: 'i' }];
+  tellSenders(rt, room[0], { threadId: 't', asked: { message: { entries } } });
+  assert.deepEqual(told, []);
 });

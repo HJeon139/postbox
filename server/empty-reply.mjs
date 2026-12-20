@@ -114,9 +114,28 @@ export function tellSenders(rt, se, turn) {
   for (const e of turn.asked?.message?.entries ?? []) {
     if (e.source !== 'mention' || e.bounce || !e.from || told.has(e.from)) continue;
     told.add(e.from);
+    const item = e.itemId ? rt.store.pending.item(e.threadId, e.itemId) : null;
     const sender = rt.sessions.pendingIn(conv).find((/** @type {any} */ x) => x.handle === e.from);
     if (!sender || sender.retiredFork || sender.id === se.id) continue;
-    const said = clip(rt.store.pending.item(e.threadId, e.itemId)?.text ?? '', 120);
-    rt.sessions.tell(sender.id, `@${se.handle} ended its turn without a reply to your mention (“${said}”). If you asked it for something, mention it again.`);
+    const said = clip(item?.text ?? '', 120);
+    const parent = parentOf(rt, sender);
+    if (!parent)
+      rt.sessions.tell(sender.id, `@${se.handle} ended its turn without a reply to your mention (“${said}”). If you asked it for something, mention it again.`);
+    else if (parent.id !== se.id)
+      rt.sessions.tell(
+        parent.id,
+        `@${se.handle} ended its turn without a reply to @${sender.handle}’s mention (“${said}”). If it asked for something, mention @${se.handle} again.`,
+      );
   }
+}
+
+/**
+ * The agent that started a temporary agent, which hears in its place: a child closes as done once its own turn ends
+ * with no task left (child-close.mjs, settleChild), so a notice in its context would never be read, and it isn’t
+ * kept waiting for one. Its parent reads it at its next turn, which the child’s result brings. Null for any other
+ * agent, or a child whose parent is gone. @param {any} rt @param {any} sender
+ */
+function parentOf(rt, sender) {
+  const by = rt.store.pending.persona(sender.personaId)?.child?.by;
+  return by ? (rt.store.pending.session(by) ?? null) : null;
 }
