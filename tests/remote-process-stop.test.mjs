@@ -77,6 +77,27 @@ for (const arrived of [true, false]) {
   });
 }
 
+test('#2081: a started turn’s stop lost with a dropped channel goes again at the reconnect, and the turn ends', async () => {
+  const d = createFakeDaemon({ autoEnd: false, lines: [] });
+  const connection = connectTo(d);
+  const child = remoteSpawn({ connection, harness: 'codex', folder: FOLDER, stdin: 'held', turn: 'tk4' })('codex', []);
+  const w = watch(child);
+  await until(() => child.started && sent(d, 'read').length > 0, 'the read');
+  const real = connection.send.bind(connection);
+  // The channel takes the stop and drops before the daemon reads it: send said true, and the daemon never had it.
+  connection.send = (msg) => {
+    if (msg.type !== 'stop') return real(msg);
+    connection.drop();
+    return true;
+  };
+  assert.equal(child.kill('SIGINT'), true);
+  connection.send = real;
+  assert.deepEqual(d.stops, [], 'the daemon never had the first stop');
+  connection.reconnect();
+  await until(() => d.stops.includes('tk4'), 'the stop at the welcome');
+  assert.deepEqual(await w.exit, { code: null, signal: 'SIGINT' });
+});
+
 for (const answer of ['started', 'turn-exists']) {
   test(`#120: a ${answer} that comes after kill() is followed by a stop`, async () => {
     const sends = [];
