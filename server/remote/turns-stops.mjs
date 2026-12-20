@@ -23,29 +23,37 @@ import { ON_HOST, rememberEnded, remoteOf, remotes, send, updateRemote } from '.
  * `stopping` until then; unconfirmed: as on Stop, for a stop asked first (restore passes the saved one); byPerson: the
  * person’s Stop, the one stop that marks its cards, so their note says the Stop withdrew the request (#721, #853).
  * kept: a stop from the host’s record, whose session is gone (restore, #1796), with personaId, whose turn it is.
+ * saved: when a stop restore asks again was first asked, and whether the person made it, so it goes again on time
+ * (checkStops, #2081); its cards were marked then.
  * Returns false without a host manager, when nothing can be asked.
  * @param {RemoteTurns} rts @param {string | null} sessionId @param {string} hostId @param {string} turn
- * @param {{ send?: boolean, state?: boolean, unconfirmed?: boolean, byPerson?: boolean, kept?: { personaId?: string } }} [o]
+ * @param {{ send?: boolean, state?: boolean, unconfirmed?: boolean, byPerson?: boolean, kept?: { personaId?: string },
+ *   saved?: { at: number, byPerson: boolean } }} [o]
  */
-export function askStop(rts, sessionId, hostId, turn, { send: now = true, state = false, unconfirmed = false, byPerson = false, kept } = {}) {
+export function askStop(rts, sessionId, hostId, turn, { send: now = true, state = false, unconfirmed = false, byPerson = false, kept, saved } = {}) {
   if (!rts.hosts) return false;
   let s = rts.stopping.get(turn);
+  // The person’s Stop, for a stop already asked another way: it times its resend from now, and says so in its entry.
+  const upgraded = Boolean(s && byPerson && !s.byPerson);
   if (!s) {
     const personaId = kept ? kept.personaId : remoteOf(rts, sessionId ?? '')?.personaId;
-    s = { sessionId, hostId, waiters: [], unconfirmed, personaId, kept: Boolean(kept), at: rts.now(), byPerson, resent: false };
+    const at = saved?.at ?? rts.now();
+    s = { sessionId, hostId, waiters: [], unconfirmed, personaId, kept: Boolean(kept), at, byPerson: byPerson || Boolean(saved?.byPerson), resent: false };
     rts.stopping.set(turn, s);
     needHost(rts, hostId);
-  } else if (byPerson && !s.byPerson) Object.assign(s, { byPerson, at: rts.now() });
+  } else if (upgraded) Object.assign(s, { byPerson, at: rts.now() });
   // Already asked for its session, and in its host’s record too: the host’s confirmation drops the record as well.
   if (kept) s.kept = true;
-  const entry = stopEntry({ turn, hostId, at: rts.now() }, s);
+  const entry = stopEntry({ turn, hostId, at: s.at }, s);
   // Added to the stops as written, so one asked behind a held commit isn’t dropped (#623). A kept stop’s session is
   // gone (#1796).
   if (sessionId)
     updateRemote(rts, sessionId, (r) => {
       const stopping = r.stopping ?? [];
+      const had = stopping.some((/** @type {any} */ x) => x.turn === turn);
       return {
-        ...(stopping.some((/** @type {any} */ x) => x.turn === turn) ? {} : { stopping: [...stopping, entry] }),
+        ...(!had ? { stopping: [...stopping, entry] } : {}),
+        ...(had && upgraded ? { stopping: stopping.map((/** @type {any} */ x) => (x.turn === turn ? entry : x)) } : {}),
         ...(state && r.turn === turn ? { state: 'stopping', at: rts.now() } : {}),
       };
     });
@@ -202,9 +210,10 @@ export function busyOn(rts, hostId) {
 }
 
 /**
- * A stop’s entry in remoteTurn.stopping, with its flag only when it’s set.
- * @param {{ turn: string, hostId: string, at: number }} base @param {{ unconfirmed: boolean }} s
+ * A stop’s entry in remoteTurn.stopping, with each flag only when it’s set: byPerson, with `at`, lets a restart send the
+ * person’s Stop again on time (restore, checkStops, #2081).
+ * @param {{ turn: string, hostId: string, at: number }} base @param {{ unconfirmed: boolean, byPerson: boolean }} s
  */
 function stopEntry(base, s) {
-  return { ...base, ...(s.unconfirmed ? { unconfirmed: true } : {}) };
+  return { ...base, ...(s.unconfirmed ? { unconfirmed: true } : {}), ...(s.byPerson ? { byPerson: true } : {}) };
 }

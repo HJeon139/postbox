@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { KIRO_CAPABILITIES, KiroCliAdapter } from '../server/adapters/kiro-cli.mjs';
 import { RemoteTurns } from '../server/remote/turns.mjs';
 import { escapeRegExp } from '../shared/regex.mjs';
-import { HOST, MIN, messageOf, rig, running, settled, signInLines, sleep, starts, until } from './remote-turns-helpers.mjs';
+import { HOST, MIN, messageOf, rig, running, settled, signInLines, sleep, starts, startUp, until } from './remote-turns-helpers.mjs';
 
 // ── 3. Turn states ───────────────────────────────────────────────────────────────────
 
@@ -214,4 +214,41 @@ test('#2081: a person’s Stop the host never confirms goes again once after the
     'Postbox resends it: nothing for the person to act on',
   );
   assert.equal(r.f.calls.length, 0);
+});
+
+test('#2081: after a restart, a person’s Stop the host still hasn’t confirmed goes again once, timed from the Stop', async () => {
+  // The daemon takes the stop, and the turn’s process stays: no `ended` comes, before the restart or after it.
+  const first = rig({ daemon: { stopExit: null } });
+  const T0 = 1_000_000;
+  first.rt.remote.now = () => T0;
+  const turn = await running(first);
+  first.rt.requestStop(first.se().id);
+  await until(() => first.d.stops.includes(turn), 'the daemon’s stop');
+  // Postbox stops 5 s later, and starts again with the stop saved on the session.
+  first.rt.remote.close();
+  first.d.drop();
+  first.d.connect();
+  const next = rig({ store: first.store, d: first.d });
+  let now = T0 + 5_000;
+  next.rt.remote.now = () => now;
+  startUp(next);
+  await until(() => first.d.stops.length >= 2, 'the stop asked again at the welcome');
+  await sleep(50);
+  const asked = first.d.stops.length;
+  now = T0 + 19_000;
+  next.rt.remote.tick();
+  await sleep(50);
+  assert.equal(first.d.stops.length, asked, 'not before the deadline, counted from the Stop');
+  now = T0 + 21_000;
+  next.rt.remote.tick();
+  await until(() => first.d.stops.length === asked + 1, 'the stop again');
+  now += 60_000;
+  next.rt.remote.tick();
+  await sleep(50);
+  assert.equal(first.d.stops.length, asked + 1, 'once');
+  assert.ok(
+    first.d.stops.every((t) => t === turn),
+    'each to the stopped turn',
+  );
+  assert.equal(next.f.calls.length, 0);
 });
