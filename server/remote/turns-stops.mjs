@@ -4,6 +4,7 @@
 // A session removed while one is unconfirmed leaves it in its host’s record (`hostStops`, keepStops), which outlives
 // sessions, so a restart asks it again and a deleted persona’s removal there stays held (#1796).
 
+import { REMOTE_STOP_MS } from '../adapters/process-group.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { hostOf } from './placement.mjs';
 import { hasJobs } from './turns-jobs.mjs';
@@ -31,10 +32,10 @@ export function askStop(rts, sessionId, hostId, turn, { send: now = true, state 
   let s = rts.stopping.get(turn);
   if (!s) {
     const personaId = kept ? kept.personaId : remoteOf(rts, sessionId ?? '')?.personaId;
-    s = { sessionId, hostId, waiters: [], unconfirmed, personaId, kept: Boolean(kept) };
+    s = { sessionId, hostId, waiters: [], unconfirmed, personaId, kept: Boolean(kept), at: rts.now(), byPerson, resent: false };
     rts.stopping.set(turn, s);
     needHost(rts, hostId);
-  }
+  } else if (byPerson && !s.byPerson) Object.assign(s, { byPerson, at: rts.now() });
   // Already asked for its session, and in its host’s record too: the host’s confirmation drops the record as well.
   if (kept) s.kept = true;
   const entry = stopEntry({ turn, hostId, at: rts.now() }, s);
@@ -68,6 +69,20 @@ export function sendStop(rts, turn) {
     link = linkOf(rts, s.hostId);
   } catch {}
   return Boolean(link?.connected) && send(link, 'stop', { turn });
+}
+
+/**
+ * The person’s Stops their host hasn’t confirmed REMOTE_STOP_MS after they were asked (#2081): each goes again, once.
+ * While the link stays up, a stop that went missing was never sent again, and the turn’s process there could hold what
+ * the agent’s next turn needs, such as its Codex thread. A reconnect sends it again too (askStop). Run at each tick.
+ * @param {RemoteTurns} rts
+ */
+export function checkStops(rts) {
+  for (const [turn, s] of rts.stopping) {
+    if (!s.byPerson || s.resent || rts.now() - s.at < REMOTE_STOP_MS) continue;
+    s.resent = true;
+    sendStop(rts, turn);
+  }
 }
 
 /**

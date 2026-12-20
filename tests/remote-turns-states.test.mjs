@@ -188,3 +188,30 @@ test('#120 L5: Stop on a remote turn is a plain stop: no keep-jobs ask, no keep 
   await until(() => r.d.stops.includes(t2), 'the second stop');
   await settled(r);
 });
+
+test('#2081: a person’s Stop the host never confirms goes again once after the deadline, with no alarm', async () => {
+  // The daemon takes the stop, and the turn’s process stays: no `ended` comes.
+  const r = rig({ daemon: { stopExit: null } });
+  let now = 1_000_000;
+  r.rt.remote.now = () => now;
+  const turn = await running(r);
+  r.rt.stop(r.se().id, { by: 'you' });
+  await until(() => r.d.stops.includes(turn), 'the daemon’s stop');
+  now += 19_000;
+  r.rt.remote.tick();
+  await new Promise((res) => setTimeout(res, 50));
+  assert.equal(r.d.stops.length, 1, 'not before the deadline');
+  now += 2_000;
+  r.rt.remote.tick();
+  await until(() => r.d.stops.length === 2, 'the stop again');
+  now += 60_000;
+  r.rt.remote.tick();
+  await new Promise((res) => setTimeout(res, 50));
+  assert.equal(r.d.stops.length, 2, 'once');
+  assert.deepEqual(
+    r.notes.filter((n) => n.level === 'blocking' && /Stop/.test(n.title)),
+    [],
+    'Postbox resends it: nothing for the person to act on',
+  );
+  assert.equal(r.f.calls.length, 0);
+});
