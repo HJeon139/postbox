@@ -78,7 +78,8 @@ const HARNESSES = {
   'claude-code': {
     name: 'Claude Code',
     command: /the command “[^”]*(git|ls|cat|pwd|python)[^”]*”/,
-    adapter: (root, end) => new ClaudeCodeAdapter({ bin: 'claude', workRoot: root, spawnImpl: printing(claudeLines(), ...end), listProcesses: async () => [] }),
+    adapter: (root, end, lines = claudeLines()) =>
+      new ClaudeCodeAdapter({ bin: 'claude', workRoot: root, spawnImpl: printing(lines, ...end), listProcesses: async () => [] }),
   },
   codex: {
     name: 'Codex app-server',
@@ -122,13 +123,13 @@ const HARNESSES = {
   },
 };
 
-/** What a parent hears of a temporary agent on a harness whose CLI ends so. */
-async function parentHears(backend, end) {
+/** What a parent hears of a temporary agent on a harness whose CLI ends so, after printing its lines if they’re given. */
+async function parentHears(backend, end, lines) {
   const root = tempDir('pb-exit-how-');
   const parent = new ScriptedAdapter();
   const rt = new Runtime({
     store: new Store(null),
-    adapters: new AdapterRegistry().register(parent).register(HARNESSES[backend].adapter(join(root, 'work'), end)),
+    adapters: new AdapterRegistry().register(parent).register(HARNESSES[backend].adapter(join(root, 'work'), end, lines)),
     config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0, workRoot: join(root, 'work') },
   });
   parent.rt = rt;
@@ -167,6 +168,14 @@ for (const [backend, { name, command }] of Object.entries(HARNESSES)) {
     assert.doesNotMatch(text, /while running/);
   });
 }
+
+test('#2532: a command that already finished isn’t named as running, only the one still open', async () => {
+  // Its first Bash call, `ls nope-missing`, has its result before the second starts.
+  const lines = upTo('claude-code/ledger-edits', /^{"type":"assistant".*"name":"Bash","input":{"command":"sleep 2/);
+  const text = await parentHears('claude-code', [null, 'SIGKILL'], lines);
+  assert.match(text, /Claude Code was ended by SIGKILL while running the command “sleep 2; echo bg-done”\./);
+  assert.doesNotMatch(text, /nope-missing/);
+});
 
 test('#2532: a turn on a host whose harness a signal ends says the signal and the command it was running', async () => {
   const r = rig({ daemon: { lines: [] } });
