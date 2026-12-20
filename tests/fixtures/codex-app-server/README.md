@@ -124,3 +124,21 @@ Codex names a thread’s rollout file for the local time it started, as in `roll
 ## `subagent.jsonl`
 
 One turn, codex-cli 0.174.0 on GPT-6 Luna, recorded on 15 December 2026 for #2301: an agent starts two subagents at once, waits for both and answers. The agent’s thread ends in 01 and its subagents’ in 03 and 05. Kept are the item, turn and token-usage notifications; the thread and turn IDs are placeholders, and paths are `/work`. `tests/codex-subagents.test.mjs` replays it.
+
+## `ask-config-read.jsonl` and `ask-isolated.jsonl`
+
+What an advisor’s ask reads back from Codex, for #2506: two `codex app-server` sessions, codex-cli 0.179.0, recorded on 19 December 2026 with a throwaway `CODEX_HOME` and no sign-in, so no model was called. Its `config.toml` named two MCP servers with fake secrets: `stdio_one`, a `/bin/sh` command with `env = { API_TOKEN = "SECRET_ENV_VALUE_123" }`, and `http.two`, at `https://example.invalid/mcp?key=SECRET_QUERY_456` with `http_headers = { Authorization = "Bearer SECRET_HEADER_789" }`. `tests/model-try-ask.test.mjs` plays them as the host’s out.jsonl.
+
+### What the driver did
+
+A small Node script started the app-server over stdio, sent `initialize` and `initialized`, then:
+- **`ask-config-read.jsonl`:** `config/read` with the session’s folder as `cwd`, then `thread/start` with an ephemeral read-only thread, as an ask did before #2506. `config/read` answered with each server’s env value, header and URL. The thread started both servers: the stdio one ran, and the HTTP one’s failed startup status gave its URL, twice.
+- **`ask-isolated.jsonl`:** with `capabilities: { experimentalApi: true }` at `initialize`, `thread/start` with `isolatedDynamicTools: true`, `environments: []` and explicit base and developer instructions. Codex started neither server and sent no startup status. Its stderr, not kept here, had no secret either; the first session’s had the URL three times.
+
+The same isolated thread’s turn, sent to a local stand-in for the model provider instead of OpenAI, asked the model with `tools: []` and no secret in the request.
+
+### What was dropped and replaced
+
+- **Dropped:** `initialize`’s answer (the user agent and the `CODEX_HOME` path). It had `userAgent`, `codexHome`, `platformFamily` and `platformOs`, and no capability, with or without `experimentalApi`: the version in `userAgent`, as in `postbox/0.179.0 (Mac OS …)`, is all an ask can check before its thread starts (`server/adapters/codex-try.mjs`, `ISOLATES_FROM`) and `remoteControl/status/changed` (the computer’s name and an installation id).
+- **Replaced:** the thread id with `thr-1`, the session’s temp folder with `/work`, and the throwaway `CODEX_HOME` with `/codex-home`.
+- **Kept:** the fake secrets, which the test looks for, and everything else as Codex sent it.
