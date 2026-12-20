@@ -6,18 +6,19 @@
 // (remote/turns-end.mjs, stoppedHung).
 
 /**
- * The hook a turn’s adapter calls when its host never confirmed the stop: on a turn the person stopped (turn.stoppedBy,
- * turn-stop.mjs), its stopped reply says so, with what to do. Only that turn’s own replies, so a turn the session
- * started since (after the Stop’s watchdog let it go) is left alone. Any other stop (a hung host turn, a run clock, a
- * store outage) or a turn that ended on its own isn’t told: the adapter logs it, and the runtime asks the host again at
- * each reconnect either way (remote/turns-stops.mjs).
+ * The hook a turn’s adapter calls when its host never confirmed the stop: on a turn the person stopped with Stop
+ * (turn.pressedStop, turn-stop.mjs’s requestStop), its stopped reply says so, with what to do. Only that turn’s own
+ * replies, so a turn the session started since (after the Stop’s watchdog let it go) is left alone. Any other stop (a
+ * hung host turn, a run clock, a store outage, a parent closing its child, Send now) or a turn that ended on its own
+ * isn’t told: the adapter logs it, and the runtime asks the host again at each reconnect either way
+ * (remote/turns-stops.mjs).
  * @param {any} rt  the runtime @param {any} turn
  */
 export function stopUnreachedHook(rt, turn) {
   return {
     /** @param {Error} err  the adapter’s words for it @returns {boolean} whether the reply says it */
     stopUnreached(err) {
-      if (turn.stoppedBy !== 'you' || !rt.store.writable) return false;
+      if (!turn.pressedStop || !rt.store.writable) return false;
       const own = rt.store.pending.items(turn.threadId).filter((/** @type {any} */ it) => it.turnId === turn.id && it.kind === 'agent');
       const stopped = own.filter((/** @type {any} */ it) => it.status === 'stopped');
       const replies = stopped.length ? stopped : own.slice(-1);

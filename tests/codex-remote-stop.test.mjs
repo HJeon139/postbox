@@ -12,7 +12,7 @@ import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
 import { codexOnHost } from './codex-remote-fixture.mjs';
 import { createFakeDaemon } from './fake-daemon.mjs';
-import { fakeHosts, forbidden, HOST, starts, until, VERSION } from './remote-turns-helpers.mjs';
+import { fakeHosts, forbidden, HOST, sleep, starts, until, VERSION } from './remote-turns-helpers.mjs';
 
 /**
  * A runtime with one Codex agent on a host whose turns never complete, and whose stops the host never confirms.
@@ -48,6 +48,19 @@ function codexAgent(t, { remoteStopMs } = {}) {
 /** Whether Codex on the host has had the nth turn’s turn/start. @param {any} d @param {number} n */
 const turnStarted = (d, n) => starts(d).length >= n && d.turns.get(starts(d)[n - 1].turn)?.writes.some((w) => w.includes('turn/start'));
 
+/** The server log’s lines while fn runs. @param {() => Promise<void>} fn */
+async function logged(fn) {
+  const lines = [];
+  const log = console.error;
+  console.error = (/** @type {any[]} */ ...a) => lines.push(a.join(' '));
+  try {
+    await fn();
+  } finally {
+    console.error = log;
+  }
+  return lines;
+}
+
 test('#2081: the person’s Stop on a remote Codex turn whose host never confirms it says so on the stopped reply, with the runner’s folder', async (t) => {
   const r = codexAgent(t, { remoteStopMs: 100 });
   r.rt.sendMessage(r.t.id, { text: 'Work.' });
@@ -66,6 +79,29 @@ test('#2081: the person’s Stop on a remote Codex turn whose host never confirm
     r.notes.filter((n) => n.level === 'blocking'),
     [],
     'nothing asks for the person: Postbox keeps asking the host',
+  );
+  assert.deepEqual(r.f.calls, []);
+});
+
+test('#2081: a stop the person didn’t press, such as a parent closing its child, goes to the server log, not the reply', async (t) => {
+  const r = codexAgent(t, { remoteStopMs: 100 });
+  r.rt.sendMessage(r.t.id, { text: 'Work.' });
+  await until(() => turnStarted(r.d, 1), 'turn/start on the host');
+  const turn = starts(r.d)[0].turn;
+  const lines = await logged(async () => {
+    // As child-close.mjs stops a child whose parent closes it: by 'you', but no Stop pressed on this turn.
+    r.rt.stop(r.se().id, { silent: true, by: 'you', jobs: 'stop' });
+    await until(() => r.d.stops.length >= 2, 'the stop, then again at the deadline');
+    await sleep(50);
+  });
+  assert.ok(
+    lines.some((l) => l.includes(`host turn ${turn}`) && /hadn’t stopped/.test(l)),
+    `the server log names the host turn: ${lines.join('\n')}`,
+  );
+  assert.deepEqual(
+    r.replies().filter((i) => i.note),
+    [],
+    'the reply says only that it stopped',
   );
   assert.deepEqual(r.f.calls, []);
 });
