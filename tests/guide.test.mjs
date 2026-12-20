@@ -138,11 +138,15 @@ test('the room tells an agent who else is in the conversation and what each does
   // A closing line that @-named the agent it reacted to woke it, turn after turn, up to the chain’s cap (#1974).
   assert.match(g, /else write its name without @: “I reacted to critic’s message”, not “@critic’s”\./);
   // Agents elsewhere in Postbox are listed apart, without the ones already here.
-  assert.match(g, /Other agents in Postbox: @indexer\./);
+  assert.match(g, /Not in this conversation, so they can be brought in: @indexer\./);
   // Alone in its conversation, an agent gets no team section, only who it could bring in.
   const alone = turnFacts({ persona: { handle: 'developer' }, handles: ['developer', 'critic'] });
   assert.doesNotMatch(alone, /In this conversation|take the part/);
-  assert.match(alone, /Agents in Postbox: @critic\. Mention one with @handle/);
+  // The note said “Agents in Postbox: @lead, …” first; an agent alone with the person reported to @lead, and a card asked the
+  // person to add it (#2530). Alone, the person is who it answers, and outside agents are only ones it could bring in.
+  assert.match(alone, /You’re alone in this conversation with the person, who reads what you send and is who you answer by default\./);
+  assert.match(alone, /Not in this conversation, so they can be brought in: @critic\. @-mention one only if the work needs it; don’t report to one\./);
+  assert.doesNotMatch(alone, /Agents in Postbox/);
   // The persona’s own prompt names no other agent: the team comes from the room.
   for (const p of freshInstall().personas) assert.doesNotMatch(p.instructions, /@(?:researcher|developer|critic)\b/, p.handle);
 });

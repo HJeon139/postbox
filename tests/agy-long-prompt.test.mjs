@@ -89,7 +89,11 @@ test('#362: an E2BIG reported as the child’s error event tells the person the 
     setImmediate(() => child.emit('error', errno('E2BIG')));
     return child;
   });
-  await assert.rejects(a.deliver({}, { kind: 'user', text: 'x'.repeat(2_000) }, turnContext()), { message: tooLongMessage(2) });
+  // The size is the message plus the turn’s facts, which change with the room note’s words (#2530): check its shape, not the KB.
+  await assert.rejects(a.deliver({}, { kind: 'user', text: 'x'.repeat(2_000) }, turnContext()), (e) => {
+    assert.equal(e.message, tooLongMessage(Number(/came to (\d+) KB/.exec(e.message)?.[1])));
+    return true;
+  });
 });
 
 test('#362: a spawn that fails for another reason doesn’t blame the prompt’s length', async () => {

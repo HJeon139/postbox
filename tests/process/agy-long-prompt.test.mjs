@@ -39,6 +39,12 @@ test('#362: a 400 KB prompt reaches a real agy process whole where one argument 
 
 test('#362: a prompt past every operating system’s limit gets the real E2BIG’s message, and agy never starts', async (t) => {
   const { adapter, seen } = fakeAgy(t);
-  await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'x'.repeat(3_000_000) }, turnContext()), { message: tooLongMessage(3000) });
+  // The size is the message plus the turn’s facts, which change with the room note’s words (#2530): check its shape.
+  await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'x'.repeat(3_000_000) }, turnContext()), (e) => {
+    const kb = Number(/came to (\d+) KB/.exec(e.message)?.[1]);
+    assert.ok(kb >= 3000 && kb < 3010, `${kb} KB`);
+    assert.equal(e.message, tooLongMessage(kb));
+    return true;
+  });
   assert.equal(existsSync(seen), false);
 });
