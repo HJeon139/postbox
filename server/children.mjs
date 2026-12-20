@@ -182,7 +182,7 @@ function recordOf({ entry, se, parent, copy, turn, name, text, model, small, bac
     description: `${copy ? `A copy of @${copy.handle}, w` : 'W'}orking for @${se.handle}: ${clip(text, 120)}`,
     instructions: copy?.instructions ?? '',
     backend,
-    ...runsOn(backend, copy ?? parent, model, small),
+    ...runsOn(backend, copy ?? parent, model, small, copy && copy.id !== parent.id ? null : se.lastModel), // what this session ran, unless it copies another agent (#2493)
     folder: place?.folder ?? startIn ?? folder ?? '',
     remote: parent.remote ?? null,
     createdBy: se.handle,
