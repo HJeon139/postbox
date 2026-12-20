@@ -13,6 +13,7 @@ import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
 import { CodexAdapter } from '../server/adapters/codex.mjs';
 import { tryCodex } from '../server/adapters/codex-try.mjs';
+import { whileRunning, withSignal } from '../server/adapters/exit-how.mjs';
 import { KiroCliAdapter } from '../server/adapters/kiro-cli.mjs';
 import { startAgent } from '../server/children.mjs';
 import { Runtime } from '../server/runtime.mjs';
@@ -175,6 +176,25 @@ test('#2532: a command that already finished isn’t named as running, only the 
   const text = await parentHears('claude-code', [null, 'SIGKILL'], lines);
   assert.match(text, /Claude Code was ended by SIGKILL while running the command “sleep 2; echo bg-done”\./);
   assert.doesNotMatch(text, /nope-missing/);
+});
+
+/** A failed turn’s words, as turn-finish.mjs gives them, for a process SIGKILL ended with these Bash commands open. */
+function killedWhileRunning(...commands) {
+  const error = withSignal(new Error('Claude Code was ended by SIGKILL.'), 'SIGKILL');
+  const seenCalls = new Map(commands.map((command, i) => [`call${i}`, { name: 'Bash', input: { command }, state: 'open' }]));
+  return whileRunning(error.message, error, { seenCalls });
+}
+
+test('#2532: a long command is named by its first 120 characters', () => {
+  const said = killedWhileRunning(`echo ${'x'.repeat(300)}`);
+  assert.match(said, new RegExp(`while running the command “echo ${'x'.repeat(114)}…”\\.$`));
+});
+
+test('#2532: what was still running is named in 160 characters in all, however many calls were open', () => {
+  const said = killedWhileRunning('a'.repeat(100), 'b'.repeat(100), 'c'.repeat(100));
+  const named = said.slice(said.indexOf('while running ') + 'while running '.length, -1);
+  assert.equal(named.length, 160);
+  assert.match(named, /^the command “c{100}” and the command “b+…$/);
 });
 
 test('#2532: a turn on a host whose harness a signal ends says the signal and the command it was running', async () => {
