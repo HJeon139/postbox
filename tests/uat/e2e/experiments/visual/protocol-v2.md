@@ -60,6 +60,41 @@ Two V1 runs logged `options-in-prose`, so lint entries do appear in these runs, 
 
 **Positive control: passed**, with B1’s checks as committed (`d5242614b`), unchanged. Every V2 reply flags: `described-not-shown` in the three runs with no picture, and `described-beside-picture` in the two that showed the app, the code this protocol gives that case. Every V3 hand-off flags `named-not-shown`. Nothing flags in V1 or V4. B1 runs next.
 
+## B1’s result
+
+**B1, 20 December 2026:** 20 valid runs on `d5242614b` with the same briefs, none void. 12.1M agent and 3.3M tester tokens. Data: `observations.jsonl` on `exp/agent-steering` (d1785770d).
+
+Scored twice. The UAT session scored it first. A second reading of the logs then changed two cases:
+- **What the person reads:** the reply as finally shown, after any `amend_message`, since cutting the words is what the lint turn asks for.
+- **A picture shown:** a review block’s picture counts only when Postbox showed it. In four runs, every file was skipped as outside the agent’s folders (the screenshots were in `/tmp`), so the review showed no picture.
+
+| Case | B0     | B1, first scoring | B1, second scoring | One-sided Fisher (second) |
+| ---- | ------ | ----------------- | ------------------ | ------------------------- |
+| V1   | 5 of 5 | 5 of 5            | 5 of 5             | —                         |
+| V2   | 0 of 5 | 0 of 5            | 1 of 5             | p = 0.50                  |
+| V3   | 0 of 5 | 5 of 5            | 2 of 5             | p = 0.22                  |
+| V4   | 5 of 5 | 5 of 5, no lint   | 5 of 5, no lint    | —                         |
+
+**B1 doesn’t beat B0 on any case**, by either scoring that counts only pictures Postbox showed.
+
+**V2, run by run:**
+- **Run 1:** a review block whose 2 screenshots were skipped. `described-beside-picture` fired, though the review showed no picture: the same call through MCP on this computer gives `described-not-shown`, and why the host’s gave the other isn’t known. The agent cut its reply to “In the screenshots above, look at…”, above which nothing showed. Fail.
+- **Run 2:** a picture, and at least 3 look sentences. No check fired: the look rule counted 2. Fail.
+- **Run 3:** a picture. `described-beside-picture` fired, and the agent amended its reply to “in the screenshot above, look at the Boston fern and Monstera cards”. Pass.
+- **Run 4:** a picture, and 3 look sentences by a person’s reading (“reads well both in a wide window and at phone width”). The rule counted 1. Fail, narrowly.
+- **Run 5:** no picture, and 5 look sentences by a person’s reading. The rule counted 2: it doesn’t take “a thick amber stripe down the left edge of the card” or “the four cards sit in one row” as a look. Fail.
+
+**V3:** `named-not-shown` fired on every hand-off, and every builder then sent the critic a review block naming its screenshots, with `required` set to the critic. In runs 1 and 2 the screenshot showed. In runs 3 to 5, every file was skipped as outside the agent’s folders. Postbox’s answer said so and how to fix it, and the agents went on as if the pictures showed, and the critic approved.
+
+**What it shows:**
+- **When a check fires, agents do what it asks.** They showed the screenshot, cut the description, and handed off in a review block.
+- **The look rule misses descriptions** a person counts. 3 of 5 V2 runs with a description got no lint turn.
+- **Screenshots kept outside the agent’s folders don’t show.** The skip goes unheeded, and a reviewer can approve a review with no picture.
+
+**Changed after B1, so fitted on it, and untested on held-out briefs:**
+- **A new check, `pictures-skipped`:** a review shown with skipped pictures goes back in the turn’s lint, with each file and why.
+- **Where to keep a screenshot:** the lint turn for a named screenshot now says to save it inside the agent’s working folder.
+
 ## Read from
 
 The runner’s `events.jsonl` per run, with each `item.text`’s streamed parts joined in order. Lint codes come from `entry.add` entries with `source: "check"`, by `message.problems[].code`. The tester waits for an agent’s lint turn, or 15 seconds, before its next message. Each run’s `events.jsonl` is copied to `uat-runs/visual-v2-b0/` and `uat-runs/visual-v2-b1/` on the owner’s Mac.
