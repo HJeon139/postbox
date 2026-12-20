@@ -168,9 +168,10 @@ export function reactedOnlyFrom(entries, marks, handle) {
  * one agent write to the same agent doesn’t go back to it (#1591, wroteOnlyTo): a model closes its turn with a line, the harness posts
  * it as the reply, and two agents sent each other “I’m ending without a reply.” about 50 times each in a UAT run of
  * 23 November 2026. It still wakes whom it @-mentions. A turn that took a step had work to report (#485), and its
- * reply goes back, however many came back before (#1523). A direct @-mention is a request, so a turn it woke still
- * owes its reply, which goes back, as do the person’s Retry and a host turn continued after Interrupted or Sign-in
- * needed: the first was the person asking, and the second may have done its work before it was cut off.
+ * reply goes back, however many came back before (#1523). A direct @-mention that does no work ends quietly too, when
+ * only agents’ mentions woke it (empty-reply.mjs, askedByAgentOnly, #2531), but the person’s message, Retry and a host
+ * turn continued after Interrupted or Sign-in needed still owe their reply: the first was the person asking, and the
+ * second may have done its work before it was cut off.
  * @param {any} turn
  */
 export const endedExchange = (turn) => !turn.asked?.message?.retry && !turn.origin && !turn.backTo && onlyBounces(turn) && didNoWork(turn);

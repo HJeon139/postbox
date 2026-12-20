@@ -5,7 +5,8 @@
 // of it at its next turn.
 
 import { noteEnding, toldOfWork } from './ending-reaction.mjs';
-import { endedExchange } from './reply-back.mjs';
+import { clip } from './helpers.mjs';
+import { didNoWork, endedExchange } from './reply-back.mjs';
 import { isOwnWork, NO_ANSWER, READ_TOOLS } from './tool-gate.mjs';
 
 /**
@@ -56,13 +57,32 @@ export function notedTools(turn, tools) {
 }
 
 /**
+ * Whether only other agents’ @-mentions woke the turn, with no retry, no continued host turn and no person’s message.
+ * It asked nothing the person is waiting on, so one that does no work and writes nothing ends quietly (#2531): a status
+ * line that names a busy agent still wakes it, and the turn it wakes has nothing to say. @param {any} turn
+ */
+function askedByAgentOnly(turn) {
+  if (turn.asked?.message?.retry || turn.origin) return false;
+  const asked = (turn.asked?.message?.entries ?? []).filter((/** @type {any} */ e) => e.source !== 'notice');
+  return asked.length > 0 && asked.every((/** @type {any} */ e) => e.source === 'mention' && e.from && e.from !== 'you');
+}
+
+/** Whether a turn asked by a message wrote nothing, answered nothing and its exchange didn’t end. @param {any} turn */
+const silent = (turn) => ASKED.has(turn.kind) && !turn.slash && !turn.said.trim() && !turn.answered && !endedExchange(turn);
+
+/**
+ * Whether a turn only other agents’ @-mentions woke ended quietly: it did no work and wrote nothing (#2531). Its
+ * senders hear so (tellSenders). @param {any} turn
+ */
+export const endedQuietly = (turn) => silent(turn) && askedByAgentOnly(turn) && didNoWork(turn);
+
+/**
  * Whether a turn that owes a reply ended with none: no text, no call that acted (noteAnswer), and nothing else of its
  * own in the thread (a block, an app, a card, a message it sent another agent, which carries fromTurnId).
  * @param {any} turn @param {readonly any[]} items  the thread’s
  */
 export function endedWithoutReply(turn, items) {
-  if (!ASKED.has(turn.kind) || turn.slash || turn.said.trim() || turn.answered) return false;
-  if (endedExchange(turn)) return false;
+  if (!silent(turn) || endedQuietly(turn)) return false;
   return !items.some((it) => (it.turnId === turn.id || it.fromTurnId === turn.id) && (it.kind !== 'agent' || it.text?.trim()));
 }
 
@@ -79,4 +99,46 @@ export function emptyReply(rt, se, turn) {
   return Object.assign(new Error(`@${se.handle}’s turn ended without a reply.`), {
     rawEnding: { backend: rt.personas.forSession(se)?.backend ?? null, lines: [...(turn.rawTail ?? [])] },
   });
+}
+
+/**
+ * A turn that ended quietly (endedQuietly) tells each agent whose @-mention woke it, as a notice at that agent’s next
+ * turn (the owner’s ruling on #2531: “Quiet, but tell the sender”), so a task handed by @-mention and dropped still
+ * reaches an agent that can act on it. The notice wakes no one: sessions.tell adds to the sender’s context, which its
+ * next turn reads, whatever starts that turn. A reply that came back on its own (`bounce`) isn’t a mention its sender
+ * made, so its sender isn’t told: that exchange ended (#1591). Nor is an @all’s: it is a broadcast, whose line asks
+ * each agent to end quietly when it only tells (room-mentions.mjs, toEveryAgent), and a room’s quiet answers to it
+ * would fill the sender’s notices and push out the rest. @param {any} rt @param {any} se @param {any} turn
+ */
+export function tellSenders(rt, se, turn) {
+  const conv = rt.threads.conversationToWrite(turn.threadId);
+  const told = new Set();
+  for (const e of turn.asked?.message?.entries ?? []) {
+    if (e.source !== 'mention' || e.bounce || !e.from || told.has(e.from)) continue;
+    told.add(e.from);
+    const item = e.itemId ? rt.store.pending.item(e.threadId, e.itemId) : null;
+    if (item?.toAll) continue;
+    const sender = rt.sessions.pendingIn(conv).find((/** @type {any} */ x) => x.handle === e.from);
+    if (!sender || sender.retiredFork || sender.id === se.id) continue;
+    const said = clip(item?.text ?? e.text ?? '', 120);
+    const parent = parentOf(rt, sender);
+    if (!parent)
+      rt.sessions.tell(sender.id, `@${se.handle} ended its turn without a reply to your mention (“${said}”). If you asked it for something, mention it again.`);
+    else if (parent.id !== se.id)
+      rt.sessions.tell(
+        parent.id,
+        `@${se.handle} ended its turn without a reply to @${sender.handle}’s mention (“${said}”). If it asked for something, mention @${se.handle} again.`,
+      );
+  }
+}
+
+/**
+ * The agent that started a temporary agent, which hears in its place: a child closes as done once its own turn ends
+ * with no task left (child-close.mjs, settleChild), so a notice in its context would never be read, and it isn’t
+ * kept waiting for one. Its parent reads it at its next turn, which the child’s result brings. Null for any other
+ * agent, or a child whose parent is gone. @param {any} rt @param {any} sender
+ */
+function parentOf(rt, sender) {
+  const by = rt.store.pending.persona(sender.personaId)?.child?.by;
+  return by ? (rt.store.pending.session(by) ?? null) : null;
 }

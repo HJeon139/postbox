@@ -124,10 +124,16 @@ test('#485: only a turn that owes a reply is held to it; a block or a message to
   assert.equal(endedWithoutReply(woke([back, { source: 'notice', text: 'Postbox’s note' }]), steps), false, 'a notice rides along');
   assert.equal(endedWithoutReply(woke([back], {}, [{ kind: 'thought', label: 'Thinking' }]), steps), false, 'a thought isn’t a step');
   assert.equal(endedWithoutReply(turn('user', '', []), steps), true);
-  // A direct @-mention is a request, alone or with a reply going back (critic’s review of PR #1546).
+  // #2531: an agent’s @-mention that asks nothing the person waits on, ended with no step, ends quietly too; one whose
+  // turn took a step, or that a person’s message came with, still owes its reply.
   const asked = { source: 'mention', from: 'researcher' };
-  assert.equal(endedWithoutReply(woke([asked]), steps), true, 'a direct mention');
-  assert.equal(endedWithoutReply(woke([back, asked]), steps), true, 'a batch with a direct mention');
+  const work = [{ kind: 'tool', label: 'Ran npm test' }];
+  assert.equal(endedWithoutReply(woke([asked]), steps), false, 'a direct mention, no step');
+  assert.equal(endedWithoutReply(woke([back, asked]), steps), false, 'a batch of mentions, no step');
+  assert.equal(endedWithoutReply(woke([asked], {}, work), steps), true, 'a direct mention, a step taken');
+  assert.equal(endedWithoutReply(woke([asked, { source: 'user', from: 'you' }]), steps), true, 'with the person’s message');
+  assert.equal(endedWithoutReply(woke([{ source: 'mention', from: 'you' }]), steps), true, 'a mention the person wrote');
+  assert.equal(endedWithoutReply(woke([asked, { source: 'notice', text: 'Postbox’s note' }]), steps), false, 'a notice rides along with a mention');
   assert.equal(endedWithoutReply(woke([]), steps), true, 'no entries to read it from');
   // The person’s Retry, and a host turn continued after it was cut off, still owe theirs.
   assert.equal(endedWithoutReply(woke([back], { retry: true }), steps), true, 'a Retry');
