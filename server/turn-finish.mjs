@@ -4,7 +4,7 @@
 // finishing a turn: turn-end-work.mjs is only its work ledger's end.
 
 import { whileRunning } from './adapters/exit-how.mjs';
-import { emptyReply, endedWithoutReply } from './empty-reply.mjs';
+import { emptyReply, endedQuietly, endedWithoutReply, tellSenders } from './empty-reply.mjs';
 import { failureClass } from './harness-failure.mjs';
 import { liveEnd } from './live-buffer.mjs';
 import { modelStopMessage } from './model-stop-message.mjs';
@@ -47,6 +47,8 @@ export function endTurn(rt, turn, err) {
   const neverRan = Boolean(err) && neverReached(rt, turn, err);
   // A turn that ends with no reply is never posted as an empty message (#485, empty-reply.mjs): it fails, saying so.
   if (!err && endedWithoutReply(turn, items)) err = emptyReply(rt, se, turn);
+  // One only agents’ mentions woke that did nothing ends quietly, and its senders hear so at their next turn (#2531).
+  else if (!err && endedQuietly(turn)) tellSenders(rt, se, turn);
   // How it ended, for the entries its replies’ mentions make as they settle (mention-entries.mjs).
   turn.endErr = err;
   settleReplies(rt, turn, err);
