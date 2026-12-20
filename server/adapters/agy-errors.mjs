@@ -1,6 +1,7 @@
 // Why an Antigravity turn failed, in words the person reads: when its quota resets, and its exit code’s reason.
 
 import { cleanTail } from '../../shared/text-parts.mjs';
+import { exitHow } from './exit-how.mjs';
 
 /**
  * When a quota resets, from agy’s “Resets in 155h28m23s” (#396, as the “Agent research” room recorded it), or null.
@@ -12,8 +13,11 @@ export function resetIn(error, now) {
   return now + ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000;
 }
 
-/** Why a turn failed, from its exit code, when the stream didn’t say. agy logs to a file, so stderr is short. */
-export function exitError(code, stderr = '') {
+/**
+ * Why a turn failed, from its exit code or signal, when the stream didn’t say. agy logs to a file, so stderr is short.
+ * @param {number | null} code @param {string} [stderr] @param {string | null} [signal]
+ */
+export function exitError(code, stderr = '', signal = null) {
   // Cleaned as a CLI’s words are, and their end, where the newest words are (#1938).
   const why = cleanTail(
     String(stderr)
@@ -24,7 +28,7 @@ export function exitError(code, stderr = '') {
     400,
   );
   if (code === 0) return `Antigravity ended without finishing the turn${why ? `: ${why}` : ''}.`;
-  return `Antigravity exited with code ${code}${why ? `: ${why}` : ''}.`;
+  return `Antigravity ${exitHow(code, signal)}${why ? `: ${why}` : ''}.`;
 }
 
 /**

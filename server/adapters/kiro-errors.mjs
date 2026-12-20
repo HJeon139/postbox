@@ -2,6 +2,7 @@
 
 import { cleanTail } from '../../shared/text-parts.mjs';
 import { NETWORK_CODES } from '../harness-failure.mjs';
+import { exitHow } from './exit-how.mjs';
 
 /** The first of the classifier’s network codes in a text, such as Kiro’s “read EADDRNOTAVAIL”. @param {string} text */
 const networkCodeIn = (text) => [...text.matchAll(/\b(E[A-Z]+)\b/g)].map((m) => m[1]).find((code) => NETWORK_CODES.includes(code));
@@ -16,8 +17,11 @@ export function kiroError(message, cause = null) {
   return why ? new Error(message, { cause: why }) : new Error(message);
 }
 
-/** Why a turn failed, from its exit code, when the stream didn’t say (kiro.dev/docs/reference/exit-codes). */
-export function kiroExitError(code, stderr = '') {
+/**
+ * Why a turn failed, from its exit code or signal, when the stream didn’t say (kiro.dev/docs/reference/exit-codes).
+ * @param {number | null} code @param {string} [stderr] @param {string | null} [signal]
+ */
+export function kiroExitError(code, stderr = '', signal = null) {
   if (code === 3)
     return 'An MCP server didn’t start, so Kiro didn’t run the turn. Check that Postbox is reachable, and your own servers if this persona loads them.';
   if (code === 4) return 'Kiro couldn’t find the agent Postbox wrote for this turn.';
@@ -32,7 +36,7 @@ export function kiroExitError(code, stderr = '') {
     400,
   );
   if (code === 0) return `Kiro ended without finishing the turn${why ? `: ${why}` : ''}.`;
-  return `Kiro exited with code ${code}${why ? `: ${why}` : ''}.`;
+  return `Kiro ${exitHow(code, signal)}${why ? `: ${why}` : ''}.`;
 }
 
 // A session grown past the request size limit fails every turn that resumes it, Retry included (#544). The text is

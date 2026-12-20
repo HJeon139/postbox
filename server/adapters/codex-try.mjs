@@ -8,6 +8,7 @@ import { codexEffortOf, codexError, createCodexMapper, errorText } from './codex
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
 import { codexWebSearchArgs } from './codex-network.mjs';
 import { SAID_MAX } from './codex-thread.mjs';
+import { exitHow } from './exit-how.mjs';
 import { runTry, tryOf } from './try-run.mjs';
 
 /**
@@ -58,6 +59,7 @@ export function tryCodex({ bin, spawn, kill, list }, model, on) {
       const why = reported ?? result.reason;
       return { error: codexError(`Codex turn ${result.status ?? 'did not complete'}${why ? `: ${said(why)}` : '.'}`, result) };
     },
-    end: (code, stderr) => new Error(`Codex app-server exited with code ${code} before the turn completed${stderr.trim() ? `: ${said(stderr.trim())}` : '.'}`),
+    end: (code, stderr, signal) =>
+      new Error(`Codex app-server ${exitHow(code, signal)} before the turn completed${stderr.trim() ? `: ${said(stderr.trim())}` : '.'}`),
   }).then(() => ctx.said);
 }

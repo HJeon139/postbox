@@ -20,6 +20,7 @@ import { codexModels, findCodex } from './codex-models.mjs';
 import { CODEX_TOOL_RULES, codexContextWindowArgs, codexWebSearchArgs, networkOn } from './codex-network.mjs';
 import { attachmentPaths, CODEX_CAPABILITIES, createCodexHost, interruptReached, pickUp, remoteEnd, spawnRemoteCodex } from './codex-remote.mjs';
 import { codexOpenConfig, codexRefusal, codexSaid, failOnCutAnswer, openCodexThread, SAID_MAX } from './codex-thread.mjs';
+import { exitHow, withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { formatMessage, turnGuide } from './guide.mjs';
 import { COMPACT } from './no-compaction.mjs';
@@ -380,11 +381,8 @@ export class CodexAdapter {
       endError ??= remoteEnd(child);
       // Its stderr’s last words, cleaned and never starting mid-character (#1938).
       const said = cleanTail(stderr(), 500);
-      const err =
-        endError ??
-        new Error(
-          code !== 0 ? why(`Codex app-server exited with code ${code}${said ? ` (${said})` : ''}`) : why('Codex app-server exited before the turn completed'),
-        );
+      const how = `Codex app-server ${exitHow(code, child.signalCode)}${said ? ` (${said})` : ''}`;
+      const err = endError ?? withSignal(new Error(why(code !== 0 ? how : 'Codex app-server exited before the turn completed')), child.signalCode);
       fail(err);
       finish(err);
     });

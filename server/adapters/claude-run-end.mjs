@@ -8,10 +8,10 @@ import { forkPointMissing } from './claude-stream.mjs';
 
 /**
  * The end of a run: `{ value }` to resolve it with, or `{ error }` to reject it with.
- * @param {{ ctx: any, mapper: any, code: number | null, stderr: string, fork: any, resume: boolean, attach: boolean, remote: any }} o
+ * @param {{ ctx: any, mapper: any, code: number | null, signal?: string | null, stderr: string, fork: any, resume: boolean, attach: boolean, remote: any }} o
  * @returns {{ value?: any, error?: Error }}
  */
-export function runEnd({ ctx, mapper, code, stderr, fork, resume, attach, remote }) {
+export function runEnd({ ctx, mapper, code, signal, stderr, fork, resume, attach, remote }) {
   // A fork whose branch point is gone keeps nothing from this run: no session id, no checkpoint.
   if (fork?.uuid && !ctx.signal.aborted && forkPointMissing(mapper.result, stderr)) return { value: { missingForkPoint: true } };
   ctx.saveState({ ...mapper.endState, ...(mapper.sessionId ? { fork: null } : {}) });
@@ -27,6 +27,6 @@ export function runEnd({ ctx, mapper, code, stderr, fork, resume, attach, remote
   // One too large to go on: a resumed or forked one starts over (deliver); any other, or a replay, isn’t kept.
   if (tooLarge && (resume || fork) && !attach) return { value: { tooLarge: true } };
   if (tooLarge) ctx.saveState({ claudeSessionId: null });
-  const error = exitFailure(mapper, code, stderr);
+  const error = exitFailure(mapper, code, stderr, signal);
   return error ? { error } : { value: {} };
 }
