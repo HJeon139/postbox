@@ -2,6 +2,7 @@
 // it reports its words, steps, status, compactions, model and sources as the turn runs. Moved from
 // server/runtime.mjs (#1236), where it was turnContext; turn-run.mjs's runTurn calls it.
 
+import { MODEL_CHARS } from '../shared/agent-facts.mjs';
 import { glimpseOf } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { EFFORT_LEVELS } from './adapters/setup.mjs';
@@ -322,7 +323,7 @@ function reportCallbacks(rt, turn, live) {
       if (!live() || !r) return;
       /** @type {any} */
       const patch = {};
-      if (typeof r.model === 'string' && r.model.trim()) patch.lastModel = cutText(r.model.trim(), 100);
+      if (typeof r.model === 'string' && r.model.trim()) patch.lastModel = cutText(r.model.trim(), MODEL_CHARS);
       if (EFFORT_LEVELS.includes(r.effort)) patch.lastEffort = r.effort;
       const cw = reportedContextWindow(r, rt.s.sessions[turn.sessionId]);
       if (cw) patch.lastContextWindow = cw;
