@@ -52,6 +52,7 @@ async function refusals() {
     },
     noMessage: (h) => writeTurn(h, { stdin: 'file' }),
     noFolder: (h) => writeTurn(h, { folder: join(h.home, 'missing') }),
+    noCwd: (h) => writeTurn(h, { cwd: join(h.home, 'missing-start') }),
     alreadyRan: (h) => {
       const dir = writeTurn(h, {});
       writeFileSync(join(dir, 'runner.json'), '{}');
@@ -127,6 +128,7 @@ test('runner: refuses a turn it can’t start, says why in err.log, and starts n
     notJson: /start\.json can’t be read/,
     noMessage: /message\.jsonl, isn’t there/,
     noFolder: /The work folder .* isn’t there/,
+    noCwd: /The folder the harness starts in, .*missing-start, isn’t there/,
     notASocket: /sock is there and isn’t a socket/,
     alreadyRan: /This turn has already run: runner\.json is there/,
   };

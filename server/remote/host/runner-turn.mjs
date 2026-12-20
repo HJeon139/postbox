@@ -171,15 +171,23 @@ function checkTurn(turn, dir, owner, file) {
   if (s.turn !== turn) refuse(`start.json is for turn ${s.turn}, not ${turn}.`);
   // A second runner for a turn would mix two runs in one out.jsonl, or take a live runner’s socket.
   for (const f of [TURN_FILES.runner, TURN_FILES.exit]) if (existsSync(file(f))) refuse(`This turn has already run: ${f} is there.`);
-  let isFolder = false;
-  try {
-    isFolder = statSync(s.folder).isDirectory();
-  } catch {}
-  if (!isFolder) refuse(`The work folder ${s.folder} isn’t there.`);
+  if (!isFolder(s.folder)) refuse(`The work folder ${s.folder} isn’t there.`);
+  // Checked here, before runner.json, so the daemon sends it as start-failed: a spawn in a folder that isn’t there
+  // fails ENOENT, which would end the turn as a harness that isn’t installed (#2315).
+  if (s.cwd !== undefined && !isFolder(s.cwd)) refuse(`The folder the harness starts in, ${s.cwd}, isn’t there.`);
   const sock = file(TURN_FILES.socket);
   if (!socketPathFits(sock)) refuse(`The socket path ${sock} is too long for a Unix socket.`);
   clearStale(sock);
   return { s, sock };
+}
+
+/** Whether a path is a folder; a path that can’t be read isn’t one. @param {string} path */
+function isFolder(path) {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false; // missing or unreadable: the caller refuses the turn with the path
+  }
 }
 
 /**
