@@ -61,7 +61,8 @@ export function fireScheduledWake(rt, schedule) {
   // While writes are closed the whole fire waits, owned by its schedule: nothing goes into memory only, no start is
   // held, and if Retry reinstalls the state the re-arm is its one owner (S1).
   if (!rt.store.writable) return whenWritable(rt, () => fireScheduledWake(rt, id), { owner: id });
-  const running = { ...sc, running: true };
+  // Fired, a checks wake is read no more, so a retry after the network took its turn doesn’t read and add to its note.
+  const running = { ...sc, running: true, checks: undefined };
   rt.store.emit('schedule', running);
   endWakeRetry(rt, sc);
   if (sc.itemId) rt.threads.patchItem(sc.threadId, sc.itemId, { status: 'running' });

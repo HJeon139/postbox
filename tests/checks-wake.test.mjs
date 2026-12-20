@@ -4,8 +4,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checksOf, ghChecksArgs, pollChecks, summarizeChecks } from '../server/checks-wake.mjs';
+import { checksOf, ghChecksArgs, hasGh, pollChecks, summarizeChecks } from '../server/checks-wake.mjs';
 import { scheduleWakeTool } from '../server/schedule-tools.mjs';
+import { armWake, fireScheduledWake } from '../server/scheduled-wakes.mjs';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { setup } from './side-threads-fixture.mjs';
 
@@ -15,6 +16,7 @@ const clear = (f) => {
 const only = (f) => Object.values(f.store.state.schedules)[0];
 const line = (f, sc) => f.store.items(f.t.id).find((i) => i.scheduleId === sc.id);
 const HOUR = 3600_000;
+const gh = () => true;
 
 test('a pull request is named by its GitHub URL or as owner/name#number, and nothing else', () => {
   assert.deepEqual(checksOf('https://github.com/acme/web/pull/12'), { repo: 'acme/web', number: 12 });
@@ -67,7 +69,7 @@ test('schedule_wake with checks waits on them, not a time: its line says so, and
   const f = setup();
   t.after(() => clear(f));
   const before = Date.now();
-  const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'https://github.com/acme/web/pull/12', note: 'Merge if green.' });
+  const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'https://github.com/acme/web/pull/12', note: 'Merge if green.' }, gh);
   assert.equal(r.ok, true, r.message);
   assert.match(r.message, /when acme\/web#12’s checks end/);
   const sc = only(f);
@@ -84,7 +86,7 @@ test('schedule_wake with checks waits on them, not a time: its line says so, and
 test('schedule_wake refuses checks it can’t read, saying the forms it takes, and schedules nothing', (t) => {
   const f = setup();
   t.after(() => clear(f));
-  const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: '12' });
+  const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: '12' }, gh);
   assert.equal(r.ok, false);
   assert.match(r.message, /github\.com\/owner\/name\/pull\/12/);
   assert.match(r.message, /owner\/name#12/);
@@ -94,7 +96,7 @@ test('schedule_wake refuses checks it can’t read, saying the forms it takes, a
 test('checks still running wake no one; once they end, the agent is woken once, with what they found', async (t) => {
   const f = setup();
   t.after(() => clear(f));
-  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12', note: 'Merge if green.' });
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12', note: 'Merge if green.' }, gh);
   const sc = only(f);
   const fired = [];
   const fire = (_rt, id) => fired.push(id);
@@ -107,14 +109,14 @@ test('checks still running wake no one; once they end, the agent is woken once, 
   const now = only(f);
   assert.match(now.note, /^Merge if green\./);
   assert.match(now.note, /acme\/web#12’s checks ended: 1 of 1 failed or were canceled: build/);
-  assert.ok(now.at >= ended, 'it’s due now, not at the 6-hour limit');
-  assert.ok(line(f, now).at >= ended, 'and its line says when it woke');
+  assert.ok(now.at >= ended && now.at < sc.at, 'it’s due now, not at the 6-hour limit');
+  assert.ok(line(f, now).at >= ended && line(f, now).at < sc.at, 'and its line says when it woke');
 });
 
 test('a read that fails wakes the agent with the reason, so it can look itself', async (t) => {
   const f = setup();
   t.after(() => clear(f));
-  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' });
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
   const sc = only(f);
   const fired = [];
   await pollChecks(
@@ -129,10 +131,102 @@ test('a read that fails wakes the agent with the reason, so it can look itself',
   assert.match(only(f).note, /couldn’t read acme\/web#12’s checks: Could not resolve to a PullRequest/);
 });
 
+test('a read gh can’t answer is tried again, and only the third in a row wakes the agent', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  const fired = [];
+  const fire = (_rt, id) => fired.push(id);
+  const down = async () => {
+    throw new Error('HTTP 502: Bad Gateway');
+  };
+  await pollChecks(f.rt, sc.id, fire, down);
+  await pollChecks(f.rt, sc.id, fire, async () => [{ name: 'build', bucket: 'pending' }]);
+  await pollChecks(f.rt, sc.id, fire, down);
+  await pollChecks(f.rt, sc.id, fire, down);
+  assert.deepEqual(fired, [], 'a good read in between starts the count again');
+  assert.equal(f.rt.timers.has(`${sc.id}:checks`), true, 'it reads again later');
+  await pollChecks(f.rt, sc.id, fire, down);
+  assert.deepEqual(fired, [sc.id]);
+  assert.match(only(f).note, /couldn’t read acme\/web#12’s checks: HTTP 502/);
+});
+
+test('a wake canceled while gh was reading isn’t fired by that read', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  await pollChecks(
+    f.rt,
+    sc.id,
+    () => assert.fail('no wake'),
+    async () => {
+      f.rt.cancelSchedule(sc.id);
+      return [{ name: 'build', bucket: 'pass' }];
+    },
+  );
+  assert.equal(f.store.state.schedules[sc.id], undefined);
+});
+
+test('a wake whose time limit fired while gh was reading isn’t fired again by that read', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12', note: 'Merge if green.' }, gh);
+  const sc = only(f);
+  await pollChecks(
+    f.rt,
+    sc.id,
+    () => assert.fail('one wake, not two'),
+    async () => {
+      fireScheduledWake(f.rt, sc.id);
+      return [{ name: 'build', bucket: 'pass' }];
+    },
+  );
+  assert.equal(f.store.pending.schedule(sc.id)?.note, 'Merge if green.', 'its note isn’t added to');
+});
+
+test('a fired checks wake is read no more, so a retry of its turn adds nothing to its note', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12', note: 'Merge if green.' }, gh);
+  const sc = only(f);
+  fireScheduledWake(f.rt, sc.id);
+  const fired = f.store.pending.schedule(sc.id);
+  assert.equal(fired?.checks, undefined, 'the fired wake no longer names checks');
+  // What retryWake does when the network took the turn: due again under the same id.
+  f.store.emit('schedule', { ...fired, running: false, at: Date.now() + 60_000 });
+  armWake(f.rt, f.store.pending.schedule(sc.id));
+  let reads = 0;
+  await pollChecks(
+    f.rt,
+    sc.id,
+    () => assert.fail('no second wake from its checks'),
+    async () => {
+      reads++;
+      return [];
+    },
+  );
+  assert.equal(reads, 0, 'a read already armed finds nothing to read');
+  assert.equal(f.rt.timers.has(`${sc.id}:checks`), false, 'and none is armed again');
+  assert.equal(f.store.pending.schedule(sc.id).note, 'Merge if green.');
+});
+
+test('schedule_wake refuses checks where gh isn’t installed, and a call with neither in_minutes nor checks', (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  const none = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, () => false);
+  assert.equal(none.ok, false);
+  assert.match(none.message, /gh, which isn’t installed here/);
+  assert.equal(scheduleWakeTool(f.rt, f.alpha.id, {}, gh).ok, false);
+  assert.equal(Object.keys(f.store.state.schedules).length, 0);
+  assert.equal(hasGh(''), false, 'an empty PATH has no gh');
+});
+
 test('while writes are closed, no read is made and nothing fires: it’s read again a minute later', async (t) => {
   const f = setup();
   t.after(() => clear(f));
-  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' });
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
   const sc = only(f);
   f.store.writable = false;
   let reads = 0;
@@ -153,7 +247,7 @@ test('while writes are closed, no read is made and nothing fires: it’s read ag
 test('a canceled wake isn’t read again', async (t) => {
   const f = setup();
   t.after(() => clear(f));
-  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' });
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
   const sc = only(f);
   f.rt.cancelSchedule(sc.id);
   let reads = 0;

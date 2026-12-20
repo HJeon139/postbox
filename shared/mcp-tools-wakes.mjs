@@ -7,19 +7,19 @@ import { PENDING_WAKES } from './limits.mjs';
 export const WAKE_TOOL_DEFS = [
   {
     name: 'schedule_wake',
-    description: `Ask to be woken later, with a note to yourself, up to ${PENDING_WAKES} pending at once. To wait for a pull request’s checks, give checks instead of in_minutes: you’re woken once, when they end, with what they found. It says the wake’s id: if you finish its work before then, cancel it with cancel_wake, which frees its place.`,
+    description: `Ask to be woken later, with a note to yourself, up to ${PENDING_WAKES} pending at once. With checks, you’re woken when that pull request’s checks end, with what they found.`,
     inputSchema: {
       type: 'object',
       properties: {
-        in_minutes: { type: 'number', description: 'When to wake you. With checks, the most to wait: 360 if you leave it out.' },
+        in_minutes: { type: 'number' },
         note: { type: 'string' },
-        checks: { type: 'string', description: 'A GitHub pull request, as its URL or owner/name#12, whose checks end the wait.' },
+        checks: { type: 'string', description: 'A pull request URL or owner/name#12; in_minutes caps the wait (360).' },
       },
     },
   },
   {
     name: 'cancel_wake',
-    description: 'Cancel a wake you scheduled, by the id schedule_wake gave you, once its work is done, so it doesn’t wake you for nothing.',
+    description: 'Cancel a wake you scheduled, by its id, once its work is done.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
   },
 ];

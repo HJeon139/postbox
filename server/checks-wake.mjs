@@ -4,13 +4,18 @@
 // all ended, with what they found. The schedule’s own time is the limit: past it, the wake fires as any other does.
 
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { cutText } from '../shared/text-parts.mjs';
 
 /** How often a wake’s checks are read. GitHub’s own `gh pr checks --watch` reads every 10 s; one agent’s wait needs less. */
 const POLL_MS = 60_000;
 const GH_TIMEOUT_MS = 30_000;
+/** Reads in a row that gh can’t answer (a timeout, GitHub’s 5xx, a rate limit) before the wake gives up and fires. */
+const READ_TRIES = 3;
+/** What gh says of a pull request that doesn’t exist: reading again won’t change it. */
+const NO_SUCH_PR = /Could not resolve to a PullRequest/i;
 /** owner/name#number, and GitHub’s URL of a pull request, each with the repository and the number as its two groups. */
 const SHORT = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)#([1-9][0-9]{0,8})$/;
 const URL_FORM = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]{0,8})(?:[/?#].*)?$/;
@@ -72,12 +77,26 @@ export function readChecks(pr) {
   });
 }
 
+/** Whether gh is on this computer’s PATH, so a checks wake can be read at all. @param {string} [path] */
+export function hasGh(path = process.env.PATH ?? '') {
+  const name = process.platform === 'win32' ? 'gh.exe' : 'gh';
+  return path.split(delimiter).some((dir) => dir !== '' && existsSync(join(dir, name)));
+}
+
 const key = (/** @type {string} */ id) => `${id}:checks`;
+/** Each wake’s reads in a row that gh couldn’t answer, by its id. */
+const misses = new Map();
+
+/** Clears the timer of one wake’s next read. @param {any} rt @param {string} id */
+function clearRead(rt, id) {
+  clearTimeout(rt.timers.get(key(id)));
+  rt.timers.delete(key(id));
+}
 
 /** Stops reading one wake’s checks. @param {any} rt @param {string} id */
 export function stopChecks(rt, id) {
-  clearTimeout(rt.timers.get(key(id)));
-  rt.timers.delete(key(id));
+  clearRead(rt, id);
+  misses.delete(id);
 }
 
 /**
@@ -87,13 +106,14 @@ export function stopChecks(rt, id) {
  */
 export function armChecks(rt, sc, fire) {
   if (!sc.checks) return;
-  stopChecks(rt, sc.id);
+  clearRead(rt, sc.id);
   rt.timers.set(key(sc.id), setTimeout(() => pollChecks(rt, sc.id, fire), POLL_MS).unref());
 }
 
 /**
- * One read of a wake’s checks: still running, it reads again later; ended, or unreadable, the wake fires now, its note
- * saying what they found or why they couldn’t be read, so the agent can look itself.
+ * One read of a wake’s checks: still running, it reads again later; ended, the wake fires now, its note saying what they
+ * found. A read gh can’t answer is tried again, up to READ_TRIES in a row, and then the wake fires saying why, so the
+ * agent can look itself; a pull request that doesn’t exist fires at once.
  * @param {any} rt @param {string} id @param {(rt: any, id: string) => void} fire @param {typeof readChecks} [read]
  */
 export async function pollChecks(rt, id, fire, read = readChecks) {
@@ -106,11 +126,17 @@ export async function pollChecks(rt, id, fire, read = readChecks) {
   let found;
   try {
     const summary = summarizeChecks(await read(sc.checks));
+    misses.delete(id);
     if (summary === null) return armChecks(rt, rt.store.pending.schedule(id) ?? sc, fire);
     found = `${name}’s checks ended: ${summary}.`;
   } catch (err) {
-    found = `Postbox couldn’t read ${name}’s checks: ${cutText(String(err?.message ?? err), 300)}`;
+    const why = String(err?.message ?? err);
+    const tries = (misses.get(id) ?? 0) + 1;
+    misses.set(id, tries);
+    if (tries < READ_TRIES && !NO_SUCH_PR.test(why)) return armChecks(rt, rt.store.pending.schedule(id) ?? sc, fire);
+    found = `Postbox couldn’t read ${name}’s checks: ${cutText(why, 300)}`;
   }
+  misses.delete(id);
   // Read again after the wait: a cancel, or the time limit firing, while gh ran settles it.
   const now = rt.store.pending.schedule(id);
   if (!now || now.running) return;

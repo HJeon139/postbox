@@ -26,7 +26,7 @@ function waiting(title) {
   const researcher = Object.values(store.state.personas).find((p) => p.handle === 'researcher');
   const t = rt.createThread({ projectId: Object.values(store.state.projects)[0].id, title, personaIds: [researcher.id] });
   const [se] = arrange.sessionsIn(rt, t.id);
-  const r = scheduleWakeTool(rt, se.id, { checks: 'https://github.com/acme/web/pull/12', note: 'Merge if green.' });
+  const r = scheduleWakeTool(rt, se.id, { checks: 'https://github.com/acme/web/pull/12', note: 'Merge if green.' }, () => true);
   expect(r.ok, r.message).toBe(true);
   const sc = Object.values(store.state.schedules).find((x) => x.sessionId === se.id);
   clearTimeout(rt.timers.get(`${sc.id}:checks`));
