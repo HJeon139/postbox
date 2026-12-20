@@ -5,9 +5,10 @@
 
 import { FONT_RULE } from './app-fonts.mjs';
 import { shownBlock, updatedBlock } from './block-json-schema.mjs';
-import { LIMITS, NET_FETCH, limitText as n, PALETTES, PENDING_WAKES, READING, REVIEW_FILES, REVIEW_IMAGES, SEARCHING, SENDING } from './limits.mjs';
+import { LIMITS, NET_FETCH, limitText as n, PALETTES, READING, REVIEW_FILES, REVIEW_IMAGES, SEARCHING, SENDING } from './limits.mjs';
 import { AGENT_TOOL_DEFS } from './mcp-tools-agents.mjs';
 import { ASSET_TOOLS } from './mcp-tools-assets.mjs';
+import { WAKE_TOOL_DEFS } from './mcp-tools-wakes.mjs';
 import { REACTIONS } from './reactions.mjs';
 import { COMMENT_MAX, MAX_COMMENTS, QUOTE_MAX, VERDICTS } from './review-comments.mjs';
 
@@ -179,16 +180,7 @@ export const TOOL_DEFS = [
       required: ['handle', 'description'],
     },
   },
-  {
-    name: 'schedule_wake',
-    description: `Ask to be woken later, with a note to yourself, up to ${PENDING_WAKES} pending at once. It says the wake’s id: if you finish its work before then, cancel it with cancel_wake, which frees its place.`,
-    inputSchema: { type: 'object', properties: { in_minutes: { type: 'number' }, note: { type: 'string' } }, required: ['in_minutes'] },
-  },
-  {
-    name: 'cancel_wake',
-    description: 'Cancel a wake you scheduled, by the id schedule_wake gave you, once its work is done, so it doesn’t wake you for nothing.',
-    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
-  },
+  ...WAKE_TOOL_DEFS,
   {
     name: 'open_topic',
     // lint-allow thread: read_conversation's parameter of that name.

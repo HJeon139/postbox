@@ -44,6 +44,7 @@ const PLACED = {
   'identity/alb-key-fetch.mjs': 1, // the deadline on a hosted Postbox’s fetch of a sign-in key, which ends the fetch: no store
   'kept-jobs.mjs': 2, // pollKept: skips its tick while closed; endLeft: between its looks at a leaving agent’s processes, no store
   'lag-log.mjs': 2, // checkStall’s interval: reads store counts and writes lag.jsonl, no store write (#821)
+  'checks-wake.mjs': 1, // armChecks: a checks wake's read once a minute (#2520), skipped while the store is closed; in rt.timers, re-armed with its wake at Retry
   'stall-wakes.mjs': 1, // watchStalls: a look once a minute for a stalled room (#1746), skipped while the store is closed
   'live-admit.mjs': 1, // a message its live process never took, with the process gone, starts again once its turn has ended: through startTurn, whose turns wait while the store is closed (heldTurn)
   'live-stop.mjs': 1, // the idle Stop’s watchdog (#1975): lets go of a process that won’t exit; what waited goes through takePending, whose turns wait while the store is closed, as the Stop watchdog’s do
@@ -152,6 +153,7 @@ async function sites(dir, rel = '') {
 /** Files whose row says the callback is gated: each must carry the rule in its source, so it can’t be dropped silently. */
 const GATED = [
   'ask-question.mjs',
+  'checks-wake.mjs',
   'claude-mirror.mjs',
   'kept-jobs.mjs',
   'net-fetch-line.mjs',

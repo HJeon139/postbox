@@ -1,6 +1,7 @@
 // Scheduled wake lifecycle: persistence, timers, cancellation, restart re-arming and network recovery (#458, #466).
 
 import { cutText } from '../shared/text-parts.mjs';
+import { armChecks, checksName, stopChecks } from './checks-wake.mjs';
 import { isNetworkFailure } from './harness-failure.mjs';
 import { httpError } from './helpers.mjs';
 import { hostOf } from './remote/placement.mjs';
@@ -18,13 +19,19 @@ const TOOL_NAME_CHARS = 100;
 /** Postbox’s MCP server, as Claude Code names its tools (mcp__postbox__show_block) and agy-tools.mjs names Antigravity’s. */
 const POSTBOX_MCP = /^mcp__postbox__/;
 
-/** Creates and arms one scheduled wake. @param {any} rt @param {string} sessionId @param {{ inMs: number, note?: string }} options */
-export function scheduleWake(rt, sessionId, { inMs, note }) {
+/**
+ * Creates and arms one scheduled wake. One with checks fires when that pull request’s checks end, and at, its time
+ * limit, only if they haven’t (checks-wake.mjs). @param {any} rt @param {string} sessionId
+ * @param {{ inMs: number, note?: string, checks?: { repo: string, number: number } }} options
+ */
+export function scheduleWake(rt, sessionId, { inMs, note, checks }) {
   const se = rt.session(sessionId);
   const at = Date.now() + Math.max(1000, Math.min(inMs, 7 * DAY));
   const sc = { id: newId('sc'), sessionId, threadId: se.threadId, handle: se.handle, at, note: cutText(String(note ?? ''), 200) };
+  if (checks) sc.checks = checks;
   rt.store.emit('schedule', sc);
-  const line = { kind: 'system', variant: 'schedule', scheduleId: sc.id, handle: se.handle, at, note: sc.note, status: 'pending' };
+  const waits = checks ? { checks: checksName(checks) } : {};
+  const line = { kind: 'system', variant: 'schedule', scheduleId: sc.id, handle: se.handle, at, note: sc.note, status: 'pending', ...waits };
   const it = rt.threads.addItem(se.threadId, line);
   sc.itemId = it.id;
   rt.store.emit('schedule', sc);
@@ -42,6 +49,7 @@ export function armWake(rt, sc) {
   if (!current || current.running) return;
   clearTimeout(rt.timers.get(sc.id));
   rt.timers.set(sc.id, setTimeout(() => fireScheduledWake(rt, sc.id), Math.max(0, current.at - Date.now())).unref());
+  armChecks(rt, current, fireScheduledWake);
 }
 
 /** Fires one due wake. Exported so deterministic tests don’t wait for real time. @param {any} rt @param {string|any} schedule */
@@ -53,7 +61,8 @@ export function fireScheduledWake(rt, schedule) {
   // While writes are closed the whole fire waits, owned by its schedule: nothing goes into memory only, no start is
   // held, and if Retry reinstalls the state the re-arm is its one owner (S1).
   if (!rt.store.writable) return whenWritable(rt, () => fireScheduledWake(rt, id), { owner: id });
-  const running = { ...sc, running: true };
+  // Fired, a checks wake is read no more, so a retry after the network took its turn doesn’t read and add to its note.
+  const running = { ...sc, running: true, checks: undefined };
   rt.store.emit('schedule', running);
   endWakeRetry(rt, sc);
   if (sc.itemId) rt.threads.patchItem(sc.threadId, sc.itemId, { status: 'running' });
@@ -198,6 +207,7 @@ function retryWake(rt, sc, turn, started, why) {
 function finishSchedule(rt, sc, status, patch = {}) {
   clearTimeout(rt.timers.get(sc.id));
   rt.timers.delete(sc.id);
+  stopChecks(rt, sc.id);
   rt.store.emit('schedule', { id: sc.id, removed: true });
   endWakeRetry(rt, sc);
   if (sc.itemId) rt.threads.patchItem(sc.threadId, sc.itemId, { status, retryAttempt: null, retryStopped: false, ...patch });
