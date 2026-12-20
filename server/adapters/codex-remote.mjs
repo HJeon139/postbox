@@ -80,15 +80,16 @@ export function interruptedError(text) {
 }
 
 /**
- * A remote Codex turn whose host never said its app-server ended after the daemon’s stop (#2081): it may still run
- * there, holding the thread, so the agent’s next message would fail with “already has an active writer”. The runtime
- * keeps asking the host to stop it (turns-end.mjs, askStop) because the turn ends with this error.
- * @param {number} ms  how long the stop waited
+ * A remote Codex turn the person stopped, whose host never said its app-server ended after the daemon’s stop
+ * (#2081): it may still run there, holding the thread, so the agent’s next message would fail with “already has an
+ * active writer”. The runtime keeps asking the host to stop it (turns-end.mjs, askStop) because the turn ends with this
+ * error. It names the turn’s folder on the host, so the person can tell which app-server is this one.
+ * @param {number} ms  how long the stop waited @param {string} turn  the host turn’s ID
  */
-export function stopUnreachedError(ms) {
+export function stopUnreachedError(ms, turn) {
   return Object.assign(
     new Error(
-      `Codex’s app-server on the host hadn’t stopped ${Math.round(ms / 1000)} s after Postbox asked it to. It may still hold this agent’s Codex thread, so the next message could fail with “already has an active writer”. Postbox asks the host again each time it reconnects. If the next message fails that way, end that codex app-server process on the host, then send the message again.`,
+      `Codex’s app-server on the host hadn’t stopped ${Math.round(ms / 1000)} s after Postbox asked it to. It may still hold this agent’s Codex thread, so the next message could fail with “already has an active writer”. Postbox asks the host again each time it reconnects. If the next message fails that way, end the codex app-server process on the host whose runner is in ~/.postbox-remote/turns/${turn}, then send the message again.`,
     ),
     { code: 'stop-unreached' },
   );
@@ -96,16 +97,24 @@ export function stopUnreachedError(ms) {
 
 /**
  * Stops a Codex turn’s app-server as the turn ends (process-group.mjs’s stopTurn). On a host that never says it has
- * ended, `gone` fails with stopUnreachedError once the stop’s deadline has passed, so the turn ends saying why (#2081).
- * @param {any} child @param {Parameters<typeof stopTurn>[1]} opts
+ * ended, the stop has gone again at its deadline and at each reconnect from then on. A turn the person stopped fails with
+ * stopUnreachedError. Any other ended on its own, Codex’s answer or error in hand, so it ends as that and the server log
+ * says the stop went unconfirmed (#2081): failing a completed one would show a reply that arrived as failed, and its
+ * Retry would send the answered message again. An interrupted one never gets here: its app-server has exited.
+ * @param {any} child @param {Parameters<typeof stopTurn>[1] & { stopped?: boolean }} opts  stopped: by the person’s Stop
  */
-export async function stopApp(child, opts) {
+export async function stopApp(child, { stopped = false, ...opts }) {
   let unreached = false;
   const r = await stopTurn(child, { ...opts, unreached: () => (unreached = true) });
+  const ms = opts.remoteMs ?? REMOTE_STOP_MS;
   return {
     ...r,
     gone: r.gone.then(() => {
-      if (unreached) throw stopUnreachedError(opts.remoteMs ?? REMOTE_STOP_MS);
+      if (!unreached) return;
+      if (stopped) throw stopUnreachedError(ms, child.turn);
+      console.error(
+        `Codex’s app-server for host turn ${child.turn} hadn’t stopped ${Math.round(ms / 1000)} s after its turn ended. Postbox asks the host again each time it reconnects.`,
+      );
     }),
   };
 }

@@ -420,8 +420,8 @@ export class CodexAdapter {
       ctx.signal.removeEventListener('abort', onAbort);
       late.close();
       // The turn ends once the app-server's whole group has exited: SIGINT, then SIGKILL. Until then the session reads stopping,
-      // so the next turn can't resume this Codex thread beside a process still running it (#126); a host that never says so fails it (#2081).
-      await mapper.close(exited ? undefined : () => stopApp(child, { ...this.stops, exited: exitedP, unkilled: ctx.unkilled }));
+      // so the next turn can't resume this Codex thread beside a process still running it (#126); a host that never says so fails a stopped turn (#2081).
+      await mapper.close(exited ? undefined : () => stopApp(child, { ...this.stops, exited: exitedP, unkilled: ctx.unkilled, stopped: ctx.signal.aborted }));
     }
   }
 }
