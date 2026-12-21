@@ -48,3 +48,18 @@ test('3a.27a an agent left with its request open, and you’re required too: the
   const r = await criticLeft(page, 'Left asking you', ['critic', 'you']);
   await expect(r.block.locator('.rv-who')).toHaveText('criticasked for changesYou’reasked last');
 });
+
+test('3a.27a an agent left with its request open, and another is still here: the note names the author and that agent (#2554)', async ({ page }) => {
+  const { rt } = room.app;
+  const r = await criticLeft(page, 'Left asking perf', ['critic', 'perf']);
+  const note = r.block.locator('.rv-also');
+  await r.block.getByRole('radio', { name: 'Approve' }).click();
+  await expect(note).toHaveText('It still waits on author and perf');
+  await r.block.getByRole('radio', { name: 'Request changes' }).click();
+  await expect(note).toHaveText('You’ll be asked to approve it too');
+  // With perf gone too, only its author can move it on.
+  rt.deleteSession(arrange.agentIn(rt, r.thread.id, 'perf').id);
+  await expect(note).toHaveText('It still waits on author');
+  await r.block.getByRole('radio', { name: 'Approve' }).click();
+  await expect(note).toHaveText('It still waits on author');
+});
