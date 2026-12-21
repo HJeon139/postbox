@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.70.0 (2026-12-21)
+
+### Features
+
+- **checks:** find npm, Slack app, Google and AWS secrets, and GitHub's new app tokens
+- **checks:** look for given names on a filmed page too
+- **checks:** stop tokens before a push, and on a page that's filmed
+
+### Fixes
+
+- **checks:** fail the page check when any frame can't be read
+- **checks:** tell a broken commit scan from a private string
+
 ## 5.69.10 (2026-12-21)
 
 ### Fixes
