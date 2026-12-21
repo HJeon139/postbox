@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.69.8 (2026-12-21)
+
+### Fixes
+
+- **children:** let a Stop cover only the children its agent had when it came
+- **children:** call a child failed on its last turn only if the person dismissed the reply
+- **children:** spare the person the alert when a closing helper's retry can't be sent
+- **children:** tell a parent its child failed when its failed reply was dismissed
+- **children:** close a failed temporary agent whatever still asks for it
+
 ## 5.69.7 (2026-12-21)
 
 ### Fixes
