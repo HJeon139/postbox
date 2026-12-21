@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { ownNames, whileWatched } from './page-privacy.mjs';
 
 const FFMPEG = process.env.FFMPEG ?? 'ffmpeg';
 /** What every GIF is made at: the page’s size, 25 frames a second, and the band below it. */
@@ -30,11 +31,13 @@ async function drawBand(browser, text, path) {
 
 /**
  * Starts filming a page. keep(caption, fn) keeps what the page shows while fn runs; several in a row are cut together.
+ * It throws if anything private showed meanwhile (page-privacy.mjs), so no GIF is written of it.
  * finish(gif) stops the camera and writes the GIF of what was kept, and returns its length in seconds.
  * @param {import('playwright').Page} page @param {string} dir  a folder of its own, for its frames
  */
 export async function film(page, dir) {
   await mkdir(dir, { recursive: true });
+  const names = ownNames();
   const cdp = await page.context().newCDPSession(page);
   /** @type {{ at: number, file: string }[]} */
   const frames = [];
@@ -56,7 +59,7 @@ export async function film(page, dir) {
     /** @param {string} caption @param {() => Promise<unknown>} fn */
     async keep(caption, fn) {
       const from = Date.now();
-      await fn();
+      await whileWatched(page, fn, { names });
       kept.push({ from, to: Date.now(), caption });
     },
     /** @param {string} gif @returns {Promise<number>} */
