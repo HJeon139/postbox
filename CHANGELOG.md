@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.71.0 (2026-12-21)
+
+### Features
+
+- **tools:** stop a README recording that shows anything private
+
+### Fixes
+
+- **tools:** find the push scan through a linked hooks folder, and a computer's short name
+- **hooks:** check a push with the scan beside the hook, not the pushed branch's
+
 ## 5.70.0 (2026-12-21)
 
 ### Features
