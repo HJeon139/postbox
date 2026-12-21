@@ -307,8 +307,10 @@ export function reviewStopped(rt, se, e, { how, by }) {
   // What no verdict said, which its author was to hear: it reads so at its next turn.
   if (e.source === 'review' && e.message.event.action !== 'review')
     return how === 'stopped' ? rt.sessions.tell(se.id, noReviewSays(e.message.event)) : undefined;
-  // An agent that left is asked no more; one the review requires is found as one that didn’t answer (#2221).
-  if (e.source === 'rereview' && isRequired(it, se.personaId)) return how === 'stopped' ? checkAsks(rt, se.id, { stopped: by === 'you' }) : undefined;
+  // One on the review’s list, counted now or not: stopped, it’s found as one that didn’t answer (#2221); removed, it’s asked
+  // no more, and its author hears that it left (reviewerLeft, #2545).
+  const listed = it.required?.some((/** @type {any} */ r) => r.who === se.personaId);
+  if (e.source === 'rereview' && listed) return how === 'stopped' ? checkAsks(rt, se.id, { stopped: by === 'you' }) : undefined;
   if (e.source === 'rereview') rt.threads.patchItem(e.threadId, it.id, { unasked: owed(it, se.handle) });
   else rt.threads.patchItem(e.threadId, it.id, { reviews: unheardBy(it, sender.personaId) });
   const what = e.source === 'rereview' ? `was asked to re-review ${it.block.id}` : `heard your review of ${it.block.id}`;

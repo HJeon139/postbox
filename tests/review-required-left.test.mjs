@@ -187,3 +187,36 @@ test('3a.30 the author leaves after a reviewer that asked for changes, with anot
   assert.deepEqual([waitsOn(s.item()), lines.length, s.rang], [null, 0, []]);
   await s.done();
 });
+
+test('3a.28 the last reviewer leaves with its ask unread, beside one that left with its request open: its author is told once', async () => {
+  const s = room({ required: ['critic', 'perf'] });
+  await s.settle();
+  await s.done();
+  s.rt.sendMessage(s.t.id, { text: '@critic Look at the log too.' }); // busy, so the ask of the next revision waits
+  await s.settle();
+  await s.revise();
+  await s.settle();
+  await s.review('perf', 'request_changes', WHY);
+  s.rt.deleteSession(s.se('perf').id); // not remove(), which ends critic’s turn too, so it would read its ask
+  await s.settle();
+  await s.end('author');
+  const heard = [];
+  const tell = s.rt.sessions.tell.bind(s.rt.sessions);
+  s.rt.sessions.tell = (/** @type {string} */ id, /** @type {string} */ text) => {
+    heard.push(text);
+    return tell(id, text);
+  };
+  assert.deepEqual(
+    s.rt.delivery.waiting(s.se('critic').id).map((/** @type {any} */ e) => e.source),
+    ['rereview'],
+  );
+  s.rt.deleteSession(s.se('critic').id);
+  await s.settle();
+  assert.equal(s.told('left').length, 1, 'to name another reviewer');
+  assert.deepEqual(
+    heard.filter((x) => /send it again/.test(x)),
+    [],
+    'and not to send it again to one that’s gone',
+  );
+  await s.done();
+});
