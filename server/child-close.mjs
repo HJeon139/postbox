@@ -100,7 +100,7 @@ function workText(left, place) {
 export async function closeChild(rt, se, persona, how, why = '') {
   const { leaving } = rt.delivery;
   if (leaving.has(se.id)) return;
-  leaving.add(se.id);
+  leaving.set(se.id, how);
   try {
     const { child } = persona;
     await stopChildren(rt, se.id);

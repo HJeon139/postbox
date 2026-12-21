@@ -314,6 +314,20 @@ export function reviewStopped(rt, se, e, { how, by }) {
   rt.sessions.tell(sender.id, `@${se.handle} was ${how} before it ${what}. It’s all on the block; send it again if @${se.handle} should act on it.`);
 }
 
+/**
+ * Whether reviewStopped tells a sender still here of a review or re-review that an agent removed never heard. When it
+ * doesn’t, what waited is passed on with the rest the agent left unread (unread-left.mjs, #2553).
+ * @param {any} rt @param {any} se  who was removed @param {any} e  the entry
+ */
+export function removedTells(rt, se, e) {
+  // As reviewStopped finds them: the review, and its sender while it’s still here.
+  const it = e.message?.event?.from && rt.store.pending.item(e.threadId, e.itemId);
+  const here = rt.sessions.pendingIn(rt.threads.conversationToWrite(e.threadId)).some((/** @type {any} */ x) => x.handle === e.from && !x.retiredFork);
+  if (!it || !here) return false;
+  if (e.source === 'review') return e.message.event.action === 'review';
+  return !(e.source === 'rereview' && isRequired(it, se.personaId));
+}
+
 /** Why a request for changes that says nothing isn’t sent. @param {string} author */
 export const SAY_WHAT = (author) => `Your review wasn’t sent: add a comment that says what to change. ${author} wasn’t woken.`;
 

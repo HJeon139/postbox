@@ -211,7 +211,7 @@ test('a child whose task ended as Postbox stopped closes at the next start, and 
   start(r);
   const child = await until(() => r.child(), 'the child');
   const se = /** @type {any} */ (Object.values(r.store.state.sessions).find((/** @type {any} */ s) => s.personaId === child.id));
-  r.rt.delivery.leaving.add(se.id); // as if Postbox stopped before it could close it
+  r.rt.delivery.leaving.set(se.id, 'done'); // as if Postbox stopped before it could close it
   await until(() => r.turns.some((x) => x.who === 'child'), 'its turn');
   finish();
   await until(() => r.turns.some((x) => x.who === 'child') && !r.rt.turns.has(se.id), 'its turn to end');

@@ -13,7 +13,7 @@ export const REVIEW_PENDING = {
   'review-correct.mjs': ['correctComment'], // that it’s a review, which may be shown behind a held commit; its threads come in its turn (#2217)
   // whether a waiting re-review has anything left for its agent, and the review whose stopped wake is recorded on it, each
   // maybe written behind a held commit; and the review an author is to hear of, as it is now
-  'review-rereview.mjs': ['dropSpent', 'dropSpent', 'dropSpent', 'reviewStopped'],
+  'review-rereview.mjs': ['dropSpent', 'dropSpent', 'dropSpent', 'reviewStopped', 'removedTells'],
   // Who a review waits on (#2221), all as written: who is asked decides a write, and an ask, a verdict or a list may be held
   // behind a commit. The review an update leaves; each review an agent leaves, before and after; the sessions asked.
   'review-kept.mjs': ['keptReview'],

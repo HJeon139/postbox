@@ -83,8 +83,8 @@ export class Delivery {
     this.carried = new Map();
     /** @type {((sessionId: string) => boolean) | null} whether a run clock holds the agent, once run clocks are on (server/run-clock-install.mjs) */
     this.clockHeld = null;
-    /** @type {Set<string>} temporary agents whose task is over, which start nothing more (server/child-close.mjs) */
-    this.leaving = new Set();
+    /** @type {Map<string, string>} temporary agents whose task is over, which start nothing more, and how each closes (server/child-close.mjs) */
+    this.leaving = new Map();
   }
 
   /**
