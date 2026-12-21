@@ -12,9 +12,11 @@ import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
 import { noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
 import { applyCommand, dropCommand } from './child-worktree.mjs';
+import { closeOnce } from './close-once.mjs';
 import { clip } from './helpers.mjs';
 import { endLeft } from './kept-jobs.mjs';
 import { processJobs, STOP_WATCHDOG_MS } from './live-stop.mjs';
+import { authorStayed } from './review-required.mjs';
 import { settledWithin } from './store-retry.mjs';
 import { whenWritable } from './store-wait.mjs';
 
@@ -94,12 +96,15 @@ function workText(left, place) {
 }
 
 /**
- * Closes a child: its own children first, its process, its files, then its parent hears and it goes.
- * @param {any} rt @param {any} se @param {any} persona @param {How} how @param {string} [why]
+ * Closes a child: its own children first, its process, its files, then its parent hears and it goes. A child already
+ * closing isn’t closed twice: the call waits for that close to end, so a Stop that closes it waits too (stopChildren).
+ * @param {any} rt @param {any} se @param {any} persona @param {How} how @param {string} [why] @returns {Promise<void>}
  */
-export async function closeChild(rt, se, persona, how, why = '') {
+export const closeChild = (rt, se, persona, how, why = '') => closeOnce(rt, se.id, () => close(rt, se, persona, how, why));
+
+/** @param {any} rt @param {any} se @param {any} persona @param {How} how @param {string} why */
+async function close(rt, se, persona, how, why) {
   const { leaving } = rt.delivery;
-  if (leaving.has(se.id)) return;
   leaving.add(se.id);
   try {
     const { child } = persona;
@@ -147,6 +152,8 @@ export async function closeChild(rt, se, persona, how, why = '') {
     console.error(`Postbox couldn’t close @${se.handle}: ${/** @type {Error} */ (e)?.message ?? e}`);
   } finally {
     leaving.delete(se.id);
+    // A close that failed leaves it here: what its leaving was to tell, it hears itself (review-required.mjs).
+    if (!rt.closing && rt.store.writable && rt.store.pending.session(se.id)) authorStayed(rt, se.id);
   }
 }
 
@@ -160,9 +167,24 @@ function turnAway(rt, se, child) {
   }
 }
 
-/** Ends the children a session started, and tells no one: it was stopped, or it’s gone. @param {any} rt @param {string} sessionId */
-export const stopChildren = (rt, sessionId) =>
-  Promise.all(children(rt).map(({ se, persona }) => (persona.child.by === sessionId ? closeChild(rt, se, persona, 'quiet') : null)));
+/**
+ * Ends the children a session started, and tells no one: it was stopped, or it’s gone. While they close, the session is
+ * in delivery.stopping, so what their leaving tells it waits for its next turn rather than starting one (#2545). A child
+ * already closing is waited for too (closeChild), or the mark would clear before its leaving tells anyone.
+ * @param {any} rt @param {string} sessionId
+ */
+export async function stopChildren(rt, sessionId) {
+  const own = children(rt).filter(({ persona }) => persona.child.by === sessionId);
+  if (!own.length) return;
+  const { stopping } = rt.delivery;
+  const mine = !stopping.has(sessionId);
+  stopping.add(sessionId);
+  try {
+    await Promise.all(own.map(({ se, persona }) => closeChild(rt, se, persona, 'quiet')));
+  } finally {
+    if (mine) stopping.delete(sessionId);
+  }
+}
 
 /**
  * The person’s Stop on an agent with no turn running: a child that waits closes, and an agent whose children are at work

@@ -165,14 +165,14 @@ function tellNoReview(rt, where, it, { se, stopped }) {
 }
 
 /**
- * Wakes a review’s author with what became of it that no verdict says: a reviewer that didn’t answer, or an accepted
- * review once the last one it waited on left. At the chain’s cap it reads so at its next turn.
+ * Wakes a review’s author with what became of it that no verdict says: a reviewer that didn’t answer, or the last one it
+ * waited on left, which leaves it accepted or waiting on its author to name another (#2545). At the chain’s cap it reads so at its next turn.
  * @param {any} rt @param {string} where @param {any} it @param {{ from: string, action: 'no_review' | 'left' }} r
  */
 export function tellAuthor(rt, where, it, { from, action }) {
   const author = authorOf(rt, it);
   if (!author) return;
-  const event = { blockId: it.block.id, revision: it.revision ?? 1, action, from };
+  const event = { blockId: it.block.id, revision: it.revision ?? 1, action, from, ...(action === 'left' ? { accepted: reviewState(it) === 'accepted' } : {}) };
   if (countWake(rt, where)) return void rt.sessions.tell(author.id, `${noReviewSays(event)} ${REVIEW_STOPPED}`);
   rt.delivery.send({ sessionId: author.id, threadId: where, source: 'review', itemId: it.id, from, message: { kind: 'event', event } });
 }
@@ -180,7 +180,7 @@ export function tellAuthor(rt, where, it, { from, action }) {
 /** The first words of an event with no verdict in it. @param {{ from: string, blockId: string, revision: number, action: string }} event */
 export const noReviewSays = ({ from, blockId, revision, action }) =>
   action === 'left'
-    ? `${from}, which “${blockId}” (revision ${revision}) required, was removed from the conversation.`
+    ? `${from}, which “${blockId}” (revision ${revision}) required, left the conversation.`
     : `${from} didn’t review “${blockId}” (revision ${revision}) when asked.`;
 
 /**
@@ -190,7 +190,7 @@ export const noReviewSays = ({ from, blockId, revision, action }) =>
  */
 export function staleNotice(it, { action, from, revision }) {
   if (!it || it.closed || (it.revision ?? 1) !== revision) return true;
-  if (action === 'left') return reviewState(it) !== 'accepted';
+  if (action === 'left') return reviewState(it) !== 'accepted' && !it.required?.some((/** @type {any} */ r) => r.gone && r.handle === from);
   const who = it.required?.find((/** @type {any} */ r) => r.handle === from)?.who;
   return it.asked?.[who] !== UNANSWERED;
 }
