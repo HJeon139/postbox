@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { nothingPrivate, watchPage } from '../tools/page-privacy.mjs';
 
 const email = ['someone', 'corp.dev'].join('@');
@@ -33,11 +34,17 @@ test('#2569: what shows only at the end is seen too', async () => {
   await assert.rejects(watch.stop(), /email/);
 });
 
-test('#2569: a frame that is loading doesn’t stop the watch, but a page never read fails it', async () => {
+test('#2569: a frame that is loading doesn’t stop the watch, but one it can’t read as it stops fails it', async () => {
   const gone = new Error('Execution context was destroyed');
-  const some = watchPage(pageOf({ now: [gone, 'fine'] }), { every: 5 });
+  const texts = { now: /** @type {(string | Error)[]} */ ([gone, 'fine']) };
+  const some = watchPage(pageOf(texts), { every: 5 });
   await tick();
+  texts.now = ['loaded', 'fine'];
   await some.stop();
+  const closed = watchPage(pageOf(texts), { every: 5 });
+  await tick();
+  texts.now = ['loaded', gone];
+  await assert.rejects(closed.stop(), /couldn’t be read/);
   const none = watchPage(pageOf({ now: [gone] }), { every: 5 });
   await tick();
   await assert.rejects(none.stop(), /couldn’t be read/);
@@ -48,7 +55,14 @@ test('#2569: a single look names the kind and the frame, never the value, and le
   await assert.rejects(nothingPrivate(pageOf({ now: ['Hello', email] })), (/** @type {Error} */ e) => {
     return /email in an app’s frame/.test(e.message) && !e.message.includes(email);
   });
-  await assert.rejects(nothingPrivate(pageOf({ now: [new Error('gone')] })), /couldn’t be read/);
+  for (const now of [[], [new Error('gone')], ['fine', new Error('gone')], ['fine', /** @type {any} */ (7)]])
+    await assert.rejects(nothingPrivate(pageOf({ now })), /couldn’t be read/);
+});
+
+test('#2569: a frame that never answers counts as unread, so neither check waits on it forever', { timeout: 5000 }, async () => {
+  const stuck = { frames: () => [{ evaluate: async () => 'fine' }, { evaluate: () => new Promise(() => {}) }] };
+  await assert.rejects(nothingPrivate(stuck, { wait: 20 }), /couldn’t be read/);
+  await assert.rejects(watchPage(stuck, { every: 5, wait: 20 }).stop(), /couldn’t be read/);
 });
 
 test('#2569: a name passed in is private too, in any case, as a word of its own, and never repeated', async () => {
@@ -59,4 +73,15 @@ test('#2569: a name passed in is private too, in any case, as a word of its own,
       return /a private name in the page/.test(e.message) && !/ada/i.test(e.message);
     });
   await assert.rejects(watchPage(pageOf({ now: ['Hi', 'ada'] }), opts).stop(), /a private name in an app’s frame/);
+});
+
+test('#2569: a frame’s text is its title, its words, and what its fields hold or suggest', async () => {
+  // The function runs in a page, so it gets a stand-in for one here.
+  const fields = [{ value: 'typed', placeholder: 'suggested' }];
+  const document = { title: 'the title', body: { innerText: 'the words' }, querySelectorAll: () => fields };
+  const shown = (/** @type {string} */ private_) => ({
+    frames: () => [{ evaluate: async (/** @type {() => string} */ read) => runInNewContext(`(${read})()`, { document }).replace(private_, email) }],
+  });
+  await nothingPrivate(shown('nothing here'));
+  for (const text of ['the title', 'the words', 'typed', 'suggested']) await assert.rejects(nothingPrivate(shown(text)), /email in the page/, text);
 });
