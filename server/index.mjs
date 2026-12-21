@@ -20,7 +20,7 @@ import { publishApp } from './app-publish.mjs';
 import { askAgyQuota, PROBES, registerBackends, startedBanner } from './backends.mjs';
 import { buildInfo } from './build-info.mjs';
 import { dismissFailed } from './card-needs.mjs';
-import { sweepChildren } from './child-close.mjs';
+import { holdChildren, sweepChildren } from './child-close.mjs';
 import { openDataFolder } from './data-folder.mjs';
 import { dataFolder } from './home.mjs';
 import { checkHosted } from './hosted-settings.mjs';
@@ -160,6 +160,7 @@ export async function start({
   startViewApp(rt, { dataDir, origin: () => `http://127.0.0.1:${/** @type {any} */ (server.address())?.port ?? port}` });
   const firstReal = ['claude-code', 'kiro-cli', 'antigravity-cli', 'codex'].find((b) => adapters.runsHere(b)) ?? 'mock';
   await seed(rt, { dataDir, backend: firstReal, demo });
+  if (listen) holdChildren(rt); // until listening’s sweep, once what the restart cut off has gone on (#2548)
   // Each pass over what’s stored apart (startup-pass.mjs): one a stored record stops is logged, and Postbox starts.
   startupPass('settling the turns the restart cut off', () => settleInterrupted(rt));
   startupPass('failing the uploads the restart cut off', () => rt.uploads.restarted());

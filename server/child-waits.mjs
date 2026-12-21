@@ -2,8 +2,11 @@
 // is done”). Its task isn’t done while something for it is still to come: a teammate’s answer, the person’s, a wake it
 // set or its quota’s reset. It’s read from what is stored each time, so a restart changes nothing.
 
+import { failedForYou } from '../shared/needs.mjs';
+import { children } from './child-grants.mjs';
 import { stoppedBy } from './entry-starts.mjs';
 import { clip } from './helpers.mjs';
+import { processJobs } from './live-stop.mjs';
 import { cutOffOf } from './quota-again.mjs';
 import { didNoWork } from './reply-back.mjs';
 
@@ -101,15 +104,76 @@ function answering(rt, se, persona) {
  */
 export function waitsFor(rt, se, persona) {
   if (se.quota?.until > Date.now()) return { what: `its quota, ${stoppedBy(se)}`, tell: true };
-  // Its quota is back, and its task goes again now (quota-again.mjs). With no reset known, nothing says when: it failed.
-  if (se.quota?.until && cutOffOf(rt, se).length) return { what: 'its next turn', tell: false };
-  if (se.needs && se.needs.kind !== 'failed') return { what: `the person: ${clip(String(se.needs.text ?? 'an answer'), 160)}`, tell: true };
+  // Its quota is back, and what it cut off goes again now (quota-again.mjs, goAgain), at the reset or as a turn on that
+  // quota ends well, which clears the mark first (turn-quota.mjs, quotaBack). With no reset known, nothing says when: it failed.
+  if ((!se.quota || se.quota.until) && cutOffOf(rt, se).length) return { what: 'its next turn', tell: false };
+  // Failed, with no try of its own to come, or out of a quota that named no reset (below).
+  const failed = failedForYou(se) || (se.state === 'failed' && se.quota && !se.quota.until);
+  // A reply that named the person holds no failed child, as below, though a quota keeps it as its need (turn-finish.mjs, markFailed).
+  const asks = se.needs && se.needs.kind !== 'failed' && !(failed && se.needs.kind === 'mention');
+  if (asks) return { what: `the person: ${clip(String(se.needs.text ?? 'an answer'), 160)}`, tell: true };
   if (se.remoteTurn?.resume) return { what: 'its host, to go on with its turn there', tell: true };
   if (se.autoRetry || se.wakeRetry) return { what: 'its provider, to try again', tell: false };
   const wakes = Object.values(rt.store.pending.schedules());
   if (wakes.some((/** @type {any} */ sc) => sc.sessionId === se.id)) return { what: 'a wake it set', tell: true };
+  // Failed, with no try of its own to come, or out of a quota that named no reset: its next turn would wait for the
+  // person, whatever asked for it, so its task ends here, and its parent hears why. Not while a card of its own waits for
+  // the person, such as a draft it asked them to review: it closes once they answer (#2548).
+  if (failed) {
+    // A reply that named the person isn’t one: it asks for no answer it waits on, and ranks last, so it hides no card (RANK).
+    const card = rt.turnService.asks.lastingNeed(se);
+    return card && card.kind !== 'mention' ? { what: `the person: ${clip(String(card.text ?? 'an answer'), 160)}`, tell: true } : null;
+  }
   if (rt.delivery.waiting(se.id).some((/** @type {any} */ e) => !UNASKED.has(e.source))) return { what: 'its next turn', tell: false };
   return answering(rt, se, persona);
+}
+
+/** What keeps a child at work past its turn: a child of its own, or what a turn left running. @param {any} rt @param {any} se */
+function workLeft(rt, se) {
+  if (children(rt).some((c) => c.persona.child.by === se.id)) return true;
+  // What its turn on a host left running, whose end wakes it (remote/turns-jobs.mjs).
+  if (se.jobs?.some((/** @type {any} */ j) => j.host && !j.stopping)) return true;
+  const held = rt.running.executionOf(se.id)?.control.holding?.();
+  return Boolean(held && (held.subagents || held.looping || held.owed || processJobs(rt, se.id).length));
+}
+
+/** What a child with work going waits for. Its parent isn’t told: that work’s end settles it. */
+const AT_WORK = Object.freeze({ what: 'its own work', tell: false });
+
+/**
+ * What holds a child whose turn is over, or ending, from closing: work it still has going, or what is to come for its
+ * task; null when it closes now. Its close and a failed turn’s alert read this one check, so the person is spared the
+ * alert only for a child that does close: one whose own temporary agent was still at work stayed, and no one was told (#2548).
+ * @param {any} rt @param {any} se @param {any} persona @returns {Waits | null}
+ */
+export function holdsChild(rt, se, persona) {
+  return workLeft(rt, se) ? AT_WORK : waitsFor(rt, se, persona);
+}
+
+/**
+ * Whether an agent whose turn just failed is a child that closes for it, with its parent there to hear why: the person
+ * isn’t alerted to a failure its parent acts on (#2548). Not one whose turn on a host lost its link, which stays until it’s
+ * attached again (remote/turns-end.mjs). @param {any} rt @param {string} sessionId
+ */
+export function failsToParent(rt, sessionId) {
+  const se = rt.store.pending.session(sessionId);
+  const persona = se && rt.store.pending.persona(se.personaId);
+  if (!persona?.child || rt.running.awaitsAttach(sessionId)) return false;
+  return Boolean(rt.store.pending.session(persona.child.by) && !holdsChild(rt, se, persona));
+}
+
+/**
+ * Why its last turn failed, in its harness’s words, so its parent can act on it: a model it can’t run, or a sign-in. The
+ * failed reply its need names, wherever it is, such as its parent’s thread for a review it took there, or, out of a quota
+ * that raised no such need, the last reply it cut off (quota-again.mjs, keepCut); else the last in its own thread.
+ * @param {any} rt @param {any} se @param {any} child @returns {string}
+ */
+export function whyFailed(rt, se, child) {
+  const { needs } = se;
+  const at = needs?.kind === 'failed' ? { threadId: needs.threadId ?? se.threadId, itemId: needs.itemId } : cutOffOf(rt, se).at(-1);
+  const named = at ? rt.store.pending.item(at.threadId, at.itemId) : null;
+  if (named?.error) return named.error;
+  return rt.store.pending.items(child.topicId).findLast((/** @type {any} */ i) => i.sessionId === se.id && i.status === 'failed')?.error ?? '';
 }
 
 /**

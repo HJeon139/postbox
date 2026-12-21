@@ -4,6 +4,7 @@
 // an end that came while this computer slept or Postbox was down is found. A job’s end and its agent’s one wake are
 // written together, so a restart finds both or neither.
 
+import { recheckChild } from '../child-recheck.mjs';
 import { clipText, httpError } from '../helpers.mjs';
 import { endJob } from '../job-records.mjs';
 import { linkOf, needHost, releaseHost } from './turns-need.mjs';
@@ -108,6 +109,9 @@ export function stopHostJob(rts, job) {
   rts.rt.sessions.update(job.sessionId, (/** @type {any} */ s) => ({
     jobs: (s.jobs ?? []).map((/** @type {any} */ j) => (j.id === job.id ? { ...j, stopping: true } : j)),
   }));
+  // A job stopping no longer holds a child whose turn failed (child-waits.mjs, workLeft): it closes now, whenever the host
+  // says the job has gone (#2548).
+  recheckChild(rts.rt, job.sessionId);
   return { ok: true };
 }
 

@@ -3,6 +3,7 @@
 // server/kept-jobs.mjs. Moved from server/runtime.mjs (#1236); each function here takes the runtime first.
 
 import { cutText } from '../shared/text-parts.mjs';
+import { recheckChild } from './child-recheck.mjs';
 import { clipText } from './helpers.mjs';
 import { keptGroupsOf } from './kept-jobs.mjs';
 import { liveStored } from './live-buffer.mjs';
@@ -145,6 +146,8 @@ export function endJob(rt, sessionId, jobId, state, detail = null, { by = null, 
   }
   // A kept job’s step loses what it said while running (keepUnsure); another’s keeps why its CLI said it failed.
   setJobStep(rt, job, { state: stepState(state), ms: Date.now() - job.startedAt, ...(detail || job.kept ? { detail } : {}) });
+  // A job its turn left running held a child that failed: it closes now, as its end starts no turn for it (#2548).
+  recheckChild(rt, sessionId);
   // A job Postbox kept running ended after its CLI had gone, so the agent hears it on its next turn.
   if (job.kept && tell)
     rt.sessions.tell(
