@@ -103,3 +103,13 @@ test('#2569: when the check itself fails, the push goes, and nobody is told to r
   assert.match(pushed.out, /weren’t checked/);
   assert.doesNotMatch(pushed.out, /revoke/);
 });
+
+test('#2569: a branch with an older scan, or none, is checked by the scan beside the hook its worktree shares', async () => {
+  const dir = await clone('older');
+  git(dir, 'config', 'core.hooksPath', join(ROOT, '.githooks'));
+  await writeFile(join(dir, 'tools', 'scan-commits-privacy.mjs'), 'console.log("note.md: token at line 1");\nprocess.exit(1);\n');
+  git(dir, 'checkout', '-qb', 'work');
+  await commit(dir, `key ${key}\n`);
+  assert.notEqual(git(dir, 'push', 'origin', 'work').code, 0, 'the push stops');
+  assert.equal(git(dir, 'ls-remote', 'origin', 'work').out, '', 'nothing left this computer');
+});

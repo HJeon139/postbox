@@ -6,10 +6,11 @@ if ! git rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
   echo "pre-push: there’s no origin/main here to compare with, so these commits weren’t checked for private data. CI checks them." >&2
   exit 0
 fi
+# The scan beside this hook, not the pushed branch’s own: worktrees can share one hook, and an older scan ends otherwise.
 # Git gives one line a branch: its name here, its commit here, its name there, its commit there.
 while read -r _ commit _ _; do
   case $commit in *[!0]*) ;; *) continue ;; esac # all zeros: the push removes the branch
-  out=$(node tools/scan-commits-privacy.mjs "origin/main..$commit" 2>&1 </dev/null)
+  out=$(node "$(dirname "$0")/../tools/scan-commits-privacy.mjs" "origin/main..$commit" 2>&1 </dev/null)
   code=$?
   [ $code -eq 0 ] && continue
   printf '%s\n' "$out" >&2
