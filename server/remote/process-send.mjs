@@ -113,8 +113,8 @@ export function resume(p) {
   if (p.ended) return;
   // Killed: the stop goes again at each welcome until the turn ends, since the daemon’s stop is safe to repeat. One
   // written to a channel that then dropped may never have reached the daemon, and nothing else would send it again:
-  // the turn’s own stop as it ends (a Codex app-server after turn/completed) isn’t one the runtime keeps asking, so its
-  // runner lived on holding the thread (#2081). With its start unconfirmed, that start may be on the host, and a stop
+  // the turn’s own stop as it ends (a Codex app-server after turn/completed) is one the runtime keeps asking only once
+  // its deadline has passed (turns-end.mjs, endedHow), so before that its runner lived on holding the thread (#2081). With its start unconfirmed, that start may be on the host, and a stop
   // that went before it may have found no turn there; its start never goes again: a turn mustn’t start after a stop.
   if (p.killed) p.stopPending = !p.send('stop', { turn: p.turn });
   if (p.keep && !p.killed) p.send('stop', { turn: p.turn, ...p.keep });
