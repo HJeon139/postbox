@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { nothingPrivate, watchPage } from '../tools/page-privacy.mjs';
+import { nothingPrivate, ownNames, watchPage, whileWatched } from '../tools/page-privacy.mjs';
 
 const email = ['someone', 'corp.dev'].join('@');
 /** A page whose frames say what `texts` holds now. @param {{ now: (string | Error)[] }} texts */
@@ -84,4 +84,27 @@ test('#2569: a frame’s text is its title, its words, and what its fields hold 
   });
   await nothingPrivate(shown('nothing here'));
   for (const text of ['the title', 'the words', 'typed', 'suggested']) await assert.rejects(nothingPrivate(shown(text)), /email in the page/, text);
+});
+
+test('#2569: a shot fails when something private shows while it runs, and its own error comes first', async () => {
+  const texts = { now: ['Hello'] };
+  await whileWatched(pageOf(texts), tick, { every: 5 });
+  const shows = async () => {
+    texts.now = [email];
+    await tick();
+    texts.now = ['Hello'];
+  };
+  await assert.rejects(whileWatched(pageOf(texts), shows, { every: 5 }), /email/);
+  const breaks = async () => {
+    await shows();
+    throw new Error('no button on screen');
+  };
+  await assert.rejects(whileWatched(pageOf(texts), breaks, { every: 5 }), /no button on screen/);
+});
+
+test('#2569: whoever runs the tool is among the names that mustn’t show, but no name short enough to be a word', async () => {
+  const names = ownNames({ login: 'robinex', git: 'Robin Example\n', computer: 'Mac.local' });
+  assert.deepEqual(names, ['robinex', 'Robin Example']);
+  await assert.rejects(nothingPrivate(pageOf({ now: ['drwx robinex staff'] }), { names }), /private name/);
+  await nothingPrivate(pageOf({ now: ['Works on a Mac'] }), { names });
 });

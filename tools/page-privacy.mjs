@@ -15,6 +15,8 @@
 // less than that can be missed. Neither reads what a picture, a canvas or a shadow root on the page shows, nor knows a
 // token that a style writes, shows in capitals or breaks over two lines.
 
+import { spawnSync } from 'node:child_process';
+import { hostname, userInfo } from 'node:os';
 import { checkContentPrivacy } from './privacy-check.mjs';
 
 /** How often a watched page is read, in milliseconds. */
@@ -125,4 +127,32 @@ export function watchPage(page, { every = EVERY_MS, ...opts } = {}) {
       mustBeClean(await once(), kinds);
     },
   };
+}
+
+/**
+ * Runs fn while the page is watched, then throws if anything private showed meanwhile. fn’s own error comes first.
+ * @param {Page} page @param {() => Promise<unknown>} fn @param {Options & { every?: number }} [opts]
+ */
+export async function whileWatched(page, fn, opts) {
+  const watch = watchPage(page, opts);
+  try {
+    await fn();
+  } catch (e) {
+    await watch.stop().catch(() => {});
+    throw e;
+  }
+  await watch.stop();
+}
+
+/** The name git signs commits with here, or ''. */
+const gitName = () => spawnSync('git', ['config', 'user.name'], { encoding: 'utf8' }).stdout ?? '';
+
+/**
+ * The names of whoever runs the tool, which no pattern knows: their login, their name in git, and this computer’s. Read
+ * each time and kept nowhere. One of three letters or fewer, such as a computer called Mac, would match ordinary words.
+ * @param {{ login: string, git: string, computer: string }} [of]  tests pass made-up ones @returns {string[]}
+ */
+export function ownNames({ login, git, computer } = { login: userInfo().username, git: gitName(), computer: hostname() }) {
+  const names = [login, git.trim(), computer.replace(/\.local$/, '')];
+  return [...new Set(names)].filter((name) => name.length > 3);
 }

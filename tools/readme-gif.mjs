@@ -18,6 +18,7 @@ import { start } from '../server/index.mjs';
 import { client, sleep } from './demo-client.mjs';
 import { replay, builder as replayer, replayTitle, story } from './demo-showcase.mjs';
 import { FIXTURE_PERSON } from './fixture-person.mjs';
+import { nothingPrivate, ownNames } from './page-privacy.mjs';
 import { FILM, film } from './readme-film.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -177,6 +178,7 @@ async function stills(browser, c, origin) {
     await sleep(3000);
     // Postbox’s own bar and composer sit over the app’s top and bottom edges: hidden for the crop.
     await page.addStyleTag({ content: 'header.topbar, .composer { visibility: hidden !important }' });
+    await nothingPrivate(page, { names: ownNames() });
     await frame.screenshot({ path: join(OUT, name) });
   }
   await page.close();
