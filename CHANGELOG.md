@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.69.10 (2026-12-21)
+
+### Fixes
+
+- **tools:** clean up after a README recording that fails to start
+
 ## 5.69.9 (2026-12-21)
 
 ### Fixes
