@@ -13,6 +13,7 @@ import { checkRemoteContext } from './adapter.mjs';
 import { postboxMcpApprovalArgs } from './codex-mcp-policy.mjs';
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
 import { codexContextWindowArgs, codexWebSearchArgs } from './codex-network.mjs';
+import { REMOTE_STOP_MS, stopTurn } from './process-group.mjs';
 import { hostShim, hostWaitMax, startAttachments } from './remote-turn.mjs';
 import { PERMISSION_WAIT_MARGIN_MS, POSTBOX_SERVER } from './setup.mjs';
 
@@ -76,6 +77,47 @@ export function codexRemoteConfigArgs(command, args, waitMax) {
 /** A remote turn that can’t go on from what the host kept: the runtime shows it as Interrupted (#120). @param {string} text */
 export function interruptedError(text) {
   return Object.assign(new Error(text), { code: 'interrupted' });
+}
+
+/**
+ * A remote Codex turn the person stopped, whose host never said its app-server ended after the daemon’s stop
+ * (#2081): it may still run there, holding the thread, so the agent’s next message would fail with “already has an
+ * active writer”. The runtime keeps asking the host to stop it (turns-stops.mjs, askStop), and the stopped reply says
+ * this (stop-unreached.mjs). It names the turn’s folder on the host, so the person can tell which app-server is this one.
+ * @param {number} ms  how long the stop waited @param {string} turn  the host turn’s ID
+ */
+export function stopUnreachedError(ms, turn) {
+  return Object.assign(
+    new Error(
+      `${Math.round(ms / 1000)} s after the Stop, the host hadn’t confirmed that Codex’s app-server there ended. It may still hold this agent’s Codex thread, so the next message could fail with “already has an active writer”. Postbox asks the host again each time it reconnects. If the next message fails that way, end the codex app-server process on the host whose runner is in ~/.postbox-remote/turns/${turn}, then send the message again.`,
+    ),
+    { code: 'stop-unreached' },
+  );
+}
+
+/**
+ * Stops a Codex turn’s app-server as the turn ends (process-group.mjs’s stopTurn). On a host that never says it has
+ * ended, the stop has gone again at its deadline and at each reconnect from then on, and `told` hears stopUnreachedError:
+ * the runtime’s hook (stop-unreached.mjs) puts it on the reply of a turn the person stopped, and returns true. Any other
+ * turn ends as it did, Codex’s answer or error in hand or stopped by Postbox, and the server log says the stop went
+ * unconfirmed (#2081): failing a completed one would show a reply that arrived as failed, and its Retry would send the
+ * answered message again. The turn never fails here: a stopped turn has already ended, and its failure would be lost
+ * (turn-finish.mjs, endTurn). An interrupted one never gets here: its app-server has exited.
+ * @param {any} child @param {Parameters<typeof stopTurn>[1] & { told?: (err: Error) => boolean }} opts
+ */
+export async function stopApp(child, { told, ...opts }) {
+  let unreached = false;
+  const r = await stopTurn(child, { ...opts, unreached: () => (unreached = true) });
+  const ms = opts.remoteMs ?? REMOTE_STOP_MS;
+  return {
+    ...r,
+    gone: r.gone.then(() => {
+      if (!unreached || told?.(stopUnreachedError(ms, child.turn))) return;
+      console.error(
+        `The host hadn’t confirmed that Codex’s app-server for host turn ${child.turn} ended, ${Math.round(ms / 1000)} s after Postbox stopped it. Postbox asks the host again each time it reconnects.`,
+      );
+    }),
+  };
 }
 
 /** A JSON-RPC ID as a key: Codex’s are integers or strings, so 1 and "1" stay apart. */

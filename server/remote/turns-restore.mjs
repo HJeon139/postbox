@@ -24,10 +24,12 @@ export function restore(rts) {
   for (const se of Object.values(rts.rt.s.sessions)) {
     const r = se.remoteTurn;
     if (!r) continue;
-    // Stops asked before the restart and not confirmed: asked again. A host removed since can’t be asked, so no one can
+    // Stops asked before the restart and not confirmed: asked again, the person’s still timed from their Stop, so one
+    // the host doesn’t confirm goes again once (checkStops, #2081). A host removed since can’t be asked, so no one can
     // say when its turn ended, if it has: a run clock that waits on it voids its timed run (#1526).
     for (const x of r.stopping ?? []) {
-      if (rts.rt.s.hosts?.[x.hostId]) askStop(rts, se.id, x.hostId, x.turn, { unconfirmed: x.unconfirmed === true });
+      const saved = { at: typeof x.at === 'number' ? x.at : rts.now(), byPerson: x.byPerson === true };
+      if (rts.rt.s.hosts?.[x.hostId]) askStop(rts, se.id, x.hostId, x.turn, { unconfirmed: x.unconfirmed === true, saved });
       else {
         dropStop(rts, se.id, x.turn);
         if (rts.rt.runClock) clockStopConfirmed(rts.rt, se.id, x.turn, rts.now(), 'restart');

@@ -255,7 +255,11 @@ export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagen
     rt.sessions.update(sessionId, { stopAsk: { ...ask, at: Date.now() } });
     return { ask };
   }
-  return { stopped: rt.stop(sessionId, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' }) };
+  const stopped = rt.stop(sessionId, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' });
+  // The person pressed Stop on this turn, where a stop by 'you' also covers those made on their behalf (a parent closing
+  // its child, an erase, Send now): a host that never confirms this one is said on its reply (stop-unreached.mjs, #2081).
+  turn.pressedStop = true;
+  return { stopped };
 }
 
 /**
