@@ -12,18 +12,13 @@
 import { quotaOut } from '../shared/agent-state.mjs';
 import { TURN_INPUT } from '../shared/limits.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
+import { recheckChild } from './child-recheck.mjs';
 import { alone } from './entry-groups.mjs';
+import { cutOffOf } from './quota-cut.mjs';
 import { whenWritable } from './store-wait.mjs';
 import { retryNeedsPerson, startedLabels } from './turn-transient.mjs';
 
-/** @typedef {{ threadId: string, itemId: string, started?: string[] }} Cut */
-
-/** The refused replies that still wait to go again, oldest first. @param {any} rt @param {any} se @returns {Cut[]} */
-export const cutOffOf = (rt, se) =>
-  (se?.quotaCut ?? []).filter((/** @type {Cut} */ { threadId, itemId }) => {
-    const it = rt.store.pending.item(threadId, itemId);
-    return it?.status === 'failed' && !it.dismissed;
-  });
+/** @typedef {import('./quota-cut.mjs').Cut} Cut */
 
 /** A turn was refused for quota: its reply waits to go again. Not one its CLI started itself, which was asked nothing. @param {any} rt @param {any} turn @param {string} itemId */
 export function keepCut(rt, turn, itemId) {
@@ -120,4 +115,6 @@ export async function goAgain(rt, sessionId) {
   const left = (/** @type {any} */ now) => (now.quotaCut ?? []).filter((/** @type {Cut} */ c) => !tried.has(c.itemId));
   if (cuts.length && rt.store.pending.session(sessionId))
     rt.sessions.update(sessionId, (/** @type {any} */ now) => ({ quotaCut: left(now).length ? left(now) : null }));
+  // Its quota held it, whether or not anything went again: a child that failed meanwhile closes now (#2548).
+  recheckChild(rt, sessionId);
 }

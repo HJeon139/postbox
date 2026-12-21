@@ -52,6 +52,7 @@
 //   written and never confirmed (no `started` or turn-exists; remoteTurn.stopping’s `unconfirmed`), says nothing yet:
 //   the stop goes again, and its answer decides.
 
+import { recheckChild } from '../child-recheck.mjs';
 import { hostOf } from './placement.mjs';
 import { ended, stopped } from './turns-end.mjs';
 import { dropJobs, hostGone, JOBS_POLL_MS, stopHostJob, watchJobs } from './turns-jobs.mjs';
@@ -153,7 +154,11 @@ export class RemoteTurns {
     const r = se?.remoteTurn;
     const waits = Boolean(r?.turn) && this.restoring.get(r.turn) === sessionId && hostOf(this.rt.store.pending.persona(se.personaId)) === r.hostId;
     if (waits) this.rt.running.awaitAttach(sessionId, r.hostId);
-    else this.rt.running.attached(sessionId);
+    else if (this.rt.running.awaitsAttach(sessionId)) {
+      this.rt.running.attached(sessionId);
+      // Its wait held a child that failed: attached, its turn goes on; given up, it closes (child-recheck.mjs, #2548).
+      recheckChild(this.rt, sessionId);
+    }
   }
 
   /**

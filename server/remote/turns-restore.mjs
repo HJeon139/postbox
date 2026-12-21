@@ -3,6 +3,7 @@
 // asked before the restart are asked again, a removed session’s from its host’s record (#1796); delete and removing
 // the host give up on what waits to attach or to resume.
 
+import { recheckChild } from '../child-recheck.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { retryHostWake } from '../scheduled-wakes.mjs';
 import { restoreJobs } from './turns-jobs.mjs';
@@ -115,5 +116,7 @@ export function cancel(rts, sessionId) {
   updateRemote(rts, sessionId, { ...(asked ? {} : { state: 'done', at: rts.now() }), resume: null });
   rts.checkedAt.delete(sessionId);
   if (pending) releaseHost(rts, r.hostId);
+  // Its turn no longer waits to go on there, which held a child whose turn failed (child-waits.mjs, waitsFor; #2548).
+  recheckChild(rts.rt, sessionId);
   return onHost;
 }

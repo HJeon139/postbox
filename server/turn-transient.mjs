@@ -14,6 +14,8 @@
 
 import { TRANSIENT_RETRY } from '../shared/limits.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { recheckChild } from './child-recheck.mjs';
+import { failsToParent } from './child-waits.mjs';
 
 /** What each status says the provider did. */
 const STATUS_WORDS = { 429: 'was rate limiting requests', 529: 'was overloaded' };
@@ -48,6 +50,7 @@ export function forgetWait(rt, sessionId, also = {}) {
   const r = rt.store.pending.session(sessionId)?.autoRetry;
   if (!r) return;
   rt.sessions.update(sessionId, { autoRetry: null, ...also });
+  recheckChild(rt, sessionId); // a child it held that failed closes, if nothing else holds it (#2548)
   if (r.threadId && r.itemId && rt.store.pending.item(r.threadId, r.itemId)?.transient?.at)
     rt.threads.patchItem(r.threadId, r.itemId, { note: null, transient: { status: r.status, at: null } });
 }
@@ -151,14 +154,20 @@ function retryRefused(rt, sessionId, threadId, itemId, e) {
   retryNeedsPerson(rt, sessionId, threadId, itemId, e);
 }
 
-/** Postbox couldn’t send a failed turn again, so nothing starts it but the person. @param {any} rt @param {string} sessionId @param {string} threadId @param {string} itemId @param {any} e */
+/**
+ * Postbox couldn’t send a failed turn again, so nothing starts it but the person, or, for a temporary agent that closes
+ * for it, its parent, which hears why: the person isn’t alerted to that, as after a failed turn (turn-finish.mjs,
+ * markFailed; #2556). A reply its quota cut off no longer waits to go again by itself, so it holds no child.
+ * @param {any} rt @param {string} sessionId @param {string} threadId @param {string} itemId @param {any} e
+ */
 export function retryNeedsPerson(rt, sessionId, threadId, itemId, e) {
   const se = rt.store.pending.session(sessionId);
   console.warn(`Postbox couldn’t retry @${se.handle}’s turn: ${e?.message ?? e}`);
   const text = `Postbox couldn’t try this turn again: ${e?.message ?? e}`;
   const needs = { kind: 'failed', itemId, text, ...rt.sessions.awayFrom(se, threadId) };
-  rt.sessions.update(sessionId, { currentStep: 'Failed', needs });
-  rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, text, threadId);
+  const cut = se.quotaCut?.filter((/** @type {any} */ c) => c.itemId !== itemId);
+  rt.sessions.update(sessionId, { currentStep: 'Failed', needs, ...(cut ? { quotaCut: cut.length ? cut : null } : {}) });
+  if (!failsToParent(rt, sessionId)) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, text, threadId);
 }
 
 /** After a restart: each wait a failed session was in starts again, for what’s left of it. @param {any} rt */

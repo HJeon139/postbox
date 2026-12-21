@@ -2,20 +2,22 @@
 // task is done, or fails, or is stopped: its parent gets one entry that says which, its work stays on its branch, and it
 // leaves the room. Whoever @-mentions it after that, or had a mention waiting, is told it’s gone and whom to ask.
 
-import { parseMentions } from '../shared/text.mjs';
+import { isChild } from './child-asks.mjs';
 import { batchEnd } from './child-batch.mjs';
+import { mentionsGone, tellGone } from './child-gone.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { answered, stillOwed } from './child-handed.mjs';
 import { closeAt } from './child-places.mjs';
 import { CHILDREN_AT_ONCE, firstTurnOver, listenWokenWaiting, startWaiting } from './child-queue.mjs';
+import { HOLD_ENDED, recheckChild } from './child-recheck.mjs';
 import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
-import { noteWrote, tellWaits, waitsFor } from './child-waits.mjs';
+import { holdsChild, lastTurnDismissed, noteWrote, tellWaits, whyFailed } from './child-waits.mjs';
 import { applyCommand, dropCommand } from './child-worktree.mjs';
 import { closeOnce } from './close-once.mjs';
 import { clip } from './helpers.mjs';
 import { endLeft } from './kept-jobs.mjs';
-import { processJobs, STOP_WATCHDOG_MS } from './live-stop.mjs';
+import { STOP_WATCHDOG_MS } from './live-stop.mjs';
 import { authorStayed } from './review-required.mjs';
 import { settledWithin } from './store-retry.mjs';
 import { whenWritable } from './store-wait.mjs';
@@ -25,35 +27,35 @@ import { whenWritable } from './store-wait.mjs';
 /** How long a close waits for a child’s process to exit: past the Stop’s own bound, so it only ever ends a wait that nothing else would (#2407). */
 const EXIT_MS = STOP_WATCHDOG_MS * 2;
 
-/** Whether a child is at work: a turn, what one left running, or a child of its own. @param {any} rt @param {any} se */
-function working(rt, se) {
-  if (rt.running.busy(se.id) || rt.exiting.has(se.id)) return true;
-  if (children(rt).some((c) => c.persona.child.by === se.id)) return true;
-  // What its turn on a host left running, whose end wakes it (remote/turns-jobs.mjs).
-  if (se.jobs?.some((/** @type {any} */ j) => j.host && !j.stopping)) return true;
-  const held = rt.running.executionOf(se.id)?.control.holding?.();
-  return Boolean(held && (held.subagents || held.looping || held.owed || processJobs(rt, se.id).length));
-}
+/** Postboxes starting, whose children settle only at sweepChildren (holdChildren). */
+const starting = new WeakSet();
 
-/** A child may have finished: it closes if it isn’t at work and nothing is to come for its task (child-waits.mjs). @param {any} rt @param {string} sessionId */
+/**
+ * At the start, before its passes over what’s stored: no child settles until sweepChildren, once what waited has gone on.
+ * A pass that ends what held a child, its job (expireStaleJobs) or the need of its permission card (settleInterrupted), runs
+ * before drainAll reopens what its cut-off turn had taken: nothing held it then, so it closed as finished, and its task
+ * was dropped (#2548). @param {any} rt
+ */
+export const holdChildren = (rt) => void starting.add(rt);
+
+/**
+ * A child may have finished: it closes if its turn is over and nothing holds it, work it still has going or what is to
+ * come for its task (child-waits.mjs, holdsChild). @param {any} rt @param {string} sessionId
+ */
 export function settleChild(rt, sessionId) {
   const se = rt.store.pending.session(sessionId);
   const persona = se && rt.store.pending.persona(se.personaId);
   if (persona?.child && !rt.store.writable && !rt.closing) return void whenWritable(rt, () => settleChild(rt, sessionId));
+  if (starting.has(rt)) return; // the start’s sweep settles it (holdChildren)
   // One that waits for a place (child-queue.mjs) hasn’t begun its task.
-  if (!persona?.child || persona.child.queued || rt.closing || rt.delivery.leaving.has(sessionId) || working(rt, se)) return;
-  const waits = waitsFor(rt, se, persona);
+  if (!persona?.child || persona.child.queued || rt.closing || rt.delivery.leaving.has(sessionId)) return;
+  // Its turn, or a stopped one still exiting: its end settles it again.
+  if (rt.running.busy(se.id) || rt.exiting.has(se.id)) return;
+  const waits = holdsChild(rt, se, persona);
   if (waits) return tellWaits(rt, se, persona, waits);
-  const failed = se.state === 'failed';
+  const failed = se.state === 'failed' || Boolean(lastTurnDismissed(rt, se)); // or the person dismissed it (#2555)
   void closeChild(rt, se, persona, failed ? 'failed' : 'done', failed ? whyFailed(rt, se, persona.child) : '');
 }
-
-/**
- * Why its last turn failed, in its harness’s words, so its parent can act on it: a model it can’t run, or a sign-in.
- * @param {any} rt @param {any} se @param {any} child @returns {string}
- */
-const whyFailed = (rt, se, child) =>
-  rt.store.pending.items(child.topicId).findLast((/** @type {any} */ i) => i.sessionId === se.id && i.status === 'failed')?.error ?? '';
 
 /**
  * What the child said last in its own thread: its result. After a turn that only wrote, which may be its result or no more
@@ -104,8 +106,7 @@ export const closeChild = (rt, se, persona, how, why = '') => closeOnce(rt, se.i
 
 /** @param {any} rt @param {any} se @param {any} persona @param {How} how @param {string} why */
 async function close(rt, se, persona, how, why) {
-  const { leaving } = rt.delivery;
-  leaving.add(se.id);
+  rt.delivery.leaving.add(se.id);
   try {
     const { child } = persona;
     await stopChildren(rt, se.id);
@@ -120,6 +121,9 @@ async function close(rt, se, persona, how, why) {
     const work = workText(left, child.place) + files;
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
+    const stopped = stoppedWith(rt, se.id, child.by);
+    if (stopped && how !== 'done') how = 'quiet';
+    const source = stopped ? 'notice' : 'result'; // one that finished is read at its next turn, as a batch’s is (settleBatch)
     const { said, saidId } = lastWords(rt, se, child);
     turnAway(rt, se, child);
     const state = how === 'quiet' || how === 'ended' ? 'stopped' : how;
@@ -130,13 +134,13 @@ async function close(rt, se, persona, how, why) {
     const result = () => `${head}${words}${rest}`;
     // One of several its parent started together is told of with the rest, once the last has ended (child-batch.mjs).
     const told =
-      batchEnd(rt, child, { how, why, state, head, said, saidId, rest }) ||
+      batchEnd(rt, child, { how, why, state, head, said, saidId, rest, stopped }) ||
       how === 'quiet' ||
       !rt.store.pending.session(child.by) ||
       answered(rt, se, child, { how, said, branch: left?.branch, files: left?.why ? work : files });
-    if (!told) rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source: 'result', text: result(), from: se.handle, retryId: `child:${se.id}` });
+    if (!told) rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source, text: result(), from: se.handle, retryId: `child:${se.id}` });
     // Its parent was stopped, and it with it: nothing wakes its parent, whose next turn says so, or it would wait for it.
-    if (how === 'quiet' && rt.store.pending.session(child.by) && !leaving.has(child.by))
+    if (how === 'quiet' && rt.store.pending.session(child.by) && !rt.delivery.leaving.has(child.by))
       rt.sessions.tell(child.by, `The person stopped you, and ${se.handle} with you, before it finished the task you gave it. No result will come.${work}`);
     const conv = rt.threads.conversationToWrite(se.threadId);
     const line = { state, endedAt: Date.now(), ...(left?.branch ? { branch: left.branch } : {}) };
@@ -151,7 +155,7 @@ async function close(rt, se, persona, how, why) {
     // It’s still there, so the next Stop, Remove or stop_agent tries again.
     console.error(`Postbox couldn’t close @${se.handle}: ${/** @type {Error} */ (e)?.message ?? e}`);
   } finally {
-    leaving.delete(se.id);
+    rt.delivery.leaving.delete(se.id);
     // A close that failed leaves it here: what its leaving was to tell, it hears itself (review-required.mjs).
     if (!rt.closing && rt.store.writable && rt.store.pending.session(se.id)) authorStayed(rt, se.id);
   }
@@ -169,22 +173,32 @@ function turnAway(rt, se, child) {
 
 /**
  * Ends the children a session started, and tells no one: it was stopped, or it’s gone. While they close, the session is
- * in delivery.stopping, so what their leaving tells it waits for its next turn rather than starting one (#2545). A child
- * already closing is waited for too (closeChild), or the mark would clear before its leaving tells anyone.
- * @param {any} rt @param {string} sessionId
+ * in delivery.stopping with those it covers, so what their leaving tells it waits for its next turn rather than starting
+ * one (#2545). A child already closing is one of them (closeChild), and one started after the Stop isn’t. Each goes as its
+ * own close ends, so with two Stops the mark stays until the last (#2548). @param {any} rt @param {string} sessionId
  */
 export async function stopChildren(rt, sessionId) {
   const own = children(rt).filter(({ persona }) => persona.child.by === sessionId);
   if (!own.length) return;
   const { stopping } = rt.delivery;
-  const mine = !stopping.has(sessionId);
-  stopping.add(sessionId);
-  try {
-    await Promise.all(own.map(({ se, persona }) => closeChild(rt, se, persona, 'quiet')));
-  } finally {
-    if (mine) stopping.delete(sessionId);
-  }
+  const closing = stopping.get(sessionId) ?? new Set();
+  stopping.set(sessionId, closing);
+  for (const { se } of own) closing.add(se.id);
+  await Promise.all(
+    own.map(async ({ se, persona }) => {
+      await closeChild(rt, se, persona, 'quiet');
+      if (closing.delete(se.id) && !closing.size) stopping.delete(sessionId);
+    }),
+  );
 }
+
+/**
+ * Whether a child closes with a Stop on its parent, one that came as it closed included, so nothing of it wakes its parent,
+ * which reads it at its next turn. Not with a temporary parent: stopped, that one leaves and has no next turn, so the
+ * child’s end goes to it as ever, and on to the agent above with what it left unread (unread-left.mjs).
+ * @param {any} rt @param {string} id @param {string} by  its parent
+ */
+const stoppedWith = (rt, id, by) => Boolean(rt.delivery.stopping.get(by)?.has(id)) && !isChild(rt, by);
 
 /**
  * The person’s Stop on an agent with no turn running: a child that waits closes, and an agent whose children are at work
@@ -211,51 +225,6 @@ export function removeChild(rt, sessionId) {
   if (!persona?.child) return null;
   void closeChild(rt, se, persona, 'stopped');
   return { handle: se.handle };
-}
-
-/** @typedef {[string, { by: string, told?: string[] }]} Gone  a child that has left: its name, its parent, and the agents told so */
-
-/** @param {Gone} gone */
-const goneText = ([name, { by }]) =>
-  `${name} was here for one task and has left the room, so it didn’t get your message.${by ? ` Ask @${by}, who started it.` : ''}`;
-
-/**
- * Tells whoever wrote to a child that has left: an agent by an entry that wakes it, since it may wait for an answer;
- * the person by a line under their message. Its parent isn’t told: its result said so. Another agent is told once of each,
- * since one that answers “brisk-otter has left” with its name again would be woken without end.
- * @param {any} rt @param {{ threadId: string, from?: string }} message @param {Gone[]} all
- */
-function tellGone(rt, { threadId, from }, all) {
-  const gone = all.filter(([, g]) => from === 'you' || (g.by !== from && !g.told?.includes(from ?? '')));
-  if (!gone.length) return;
-  const text = gone.map(goneText).join(' ');
-  const conv = rt.threads.conversationToWrite(threadId);
-  const author = from && from !== 'you' ? rt.sessions.pendingIn(conv).find((/** @type {any} */ x) => x.handle === from) : null;
-  if (author) {
-    rt.delivery.send({ sessionId: author.id, threadId, source: 'check', text, message: { kind: 'notice', text } });
-    const told = Object.fromEntries(gone.map(([name, g]) => [name, { ...g, told: [...(g.told ?? []), author.handle] }]));
-    rt.threads.patch(conv, (/** @type {any} */ t) => ({ closed: { ...t.closed, ...told } }));
-  } else if (from === 'you') rt.threads.addItem(threadId, { kind: 'system', variant: 'child-gone', text });
-}
-
-/**
- * A message that’s final may name children that have left: its author is told, once for the message. Only one its author
- * wrote to the room: the person’s, or a reply of an agent’s turn that wasn’t stopped.
- * @param {any} rt @param {{ threadId: string, item: any }} final
- */
-function mentionsGone(rt, { threadId, item }) {
-  const reply = item.kind === 'agent' && item.turnId && item.via !== 'terminal' && item.status !== 'stopped';
-  if (item.kind !== 'user' && !reply) return;
-  const from = reply ? item.handle : 'you';
-  const closed = rt.store.pending.thread(rt.threads.conversationToWrite(threadId))?.closed;
-  if (!closed) return;
-  const named = parseMentions(item.text ?? '', Object.keys(closed)).filter((h) => h !== from);
-  if (named.length)
-    tellGone(
-      rt,
-      { threadId, from },
-      named.map((h) => [h, closed[h]]),
-    );
 }
 
 /** stop_agent: an agent ends a child of its own. @param {any} rt @param {string} sessionId @param {{ name?: string }} args */
@@ -285,8 +254,13 @@ export function listenChildren(rt) {
     queueMicrotask(() => startWaiting(rt)); // a first turn may have ended, and freed a place
   };
   for (const end of ['turn.ended', 'turn.failed', 'turn.exited', 'schedule.ended', 'session.removing']) rt.bus.on(end, every);
+  // A hold on it ended with no turn of its own ending: a job on its host, its quota back, a retry’s wait, or a reattach
+  // (child-recheck.mjs; #2548).
+  rt.bus.on(HOLD_ENDED, (/** @type {any} */ { sessionId }) => later(sessionId));
+  // A need answered, or a failure Postbox can’t try again with no turn ending (turn-transient.mjs, retryNeedsPerson).
   rt.store.subscribe((/** @type {any} */ ev) => {
-    if (ev.type === 'session.patch' && ev.data.patch.needs === null) later(ev.data.id);
+    const { needs } = ev.type === 'session.patch' ? ev.data.patch : {};
+    if (needs === null || needs?.kind === 'failed') recheckChild(rt, ev.data.id);
   });
   rt.bus.on('process.gone', (/** @type {any} */ { sessionId }) => later(sessionId));
   // A person’s Stop on a child ends its task, but not one for a permission taken away: it goes on (goOnNarrowed). A Stop
@@ -320,6 +294,7 @@ export const listenTasksOver = (rt) => {
 
 /** At the start, once what waited has gone on: a child whose task ended as Postbox stopped closes now. @param {any} rt */
 export function sweepChildren(rt) {
+  starting.delete(rt);
   for (const { se, persona } of children(rt)) {
     if (persona.child.queued && rt.store.pending.session(persona.child.by)) continue; // it waits for a place, which follows
     if (rt.store.pending.session(persona.child.by)) settleChild(rt, se.id);

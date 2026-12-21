@@ -92,8 +92,9 @@ const WHY = (/** @type {any} */ end) =>
 /**
  * A child of a batch has ended: what its parent would have heard is kept on its line, and the last to end sends them all.
  * True when it’s one of a batch, so nothing else is sent. @param {any} rt @param {any} child  its record
- * @param {{ how: string, why?: string, state: string, head: string, said: string, saidId: string | null, rest: string }} end
- *   head: how it ended; said: its last words, from the item saidId; rest: where its work is
+ * @param {{ how: string, why?: string, state: string, head: string, said: string, saidId: string | null, rest: string, stopped?: boolean }} end
+ *   head: how it ended; said: its last words, from the item saidId; rest: where its work is; stopped: it closed with a
+ *   Stop on its parent (child-close.mjs, stoppedWith)
  */
 export function batchEnd(rt, child, end) {
   if (!child.batch || !child.lineId) return false;
@@ -146,7 +147,7 @@ function settleBatch(rt, at, by, replyTo) {
     sessionId: by,
     threadId: replyTo,
     // The person stopped its parent: it reads these at its next turn, and isn’t woken for them.
-    source: told.length < ends.length ? 'notice' : 'result',
+    source: ends.some((e) => e.stopped) ? 'notice' : 'result',
     text: [head, ...each].join('\n\n'),
     from: told.at(-1)?.handle,
     retryId: `batch:${at.id}`,
