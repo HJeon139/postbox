@@ -7,6 +7,9 @@
 //   const watch = watchPage(page);     // all the time a page is filmed
 //   await watch.stop();
 //
+// With real agents on the page, also pass the names no pattern knows, `{ names: [...] }`: whoever runs the tool, their
+// login and their computer, which an agent can read from git, a shell or its own memory. Read them at run time.
+//
 // The watch reads the page every quarter second, and once more as it stops, so something shown for less than that can
 // be missed. Neither reads what a picture or a canvas on the page draws.
 
@@ -25,18 +28,27 @@ const readFrame = () => {
   return [document.title, document.body?.innerText ?? '', ...fields].join('\n');
 };
 
+/** Whether a name is in a text, as a word of its own and in any case. @param {string} text @param {string} name */
+function mentions(text, name) {
+  const word = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return word !== '' && new RegExp(`(?<![\\p{L}\\p{N}])${word}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+}
+
+/** @typedef {{ names?: string[] }} Private  names that mustn’t show, besides what privacy-check.mjs finds */
 /** @typedef {{ frames: () => { evaluate: (fn: () => string) => Promise<string> }[] }} Page  Playwright’s page */
 
 /**
  * Reads every frame of a page once: how many could be read, and what’s private in them, as “token in the page” or
  * “email in an app’s frame”. A frame that’s loading or has gone can’t be read.
- * @param {Page} page
+ * @param {Page} page @param {string[]} hidden
  */
-async function look(page) {
+async function look(page, hidden) {
   const texts = await Promise.all(page.frames().map((frame) => frame.evaluate(readFrame).catch(() => null)));
-  const found = texts.flatMap((text, i) =>
-    checkContentPrivacy(text ?? '').map((line) => `${line.replace(/ at line \d+$/, '')} in ${i === 0 ? 'the page' : 'an app’s frame'}`),
-  );
+  const found = texts.flatMap((text, i) => {
+    const kinds = checkContentPrivacy(text ?? '').map((line) => line.replace(/ at line \d+$/, ''));
+    if (hidden.some((name) => mentions(text ?? '', name))) kinds.push('a private name');
+    return kinds.map((kind) => `${kind} in ${i === 0 ? 'the page' : 'an app’s frame'}`);
+  });
   return { read: texts.filter((text) => text !== null).length, found };
 }
 
@@ -47,14 +59,14 @@ function mustBeClean(read, found) {
   if (kinds.length) throw new Error(`The page showed something private: ${kinds.join(', ')}. Save no picture of it.`);
 }
 
-/** Throws if anything private is on the page now. @param {Page} page */
-export async function nothingPrivate(page) {
-  const { read, found } = await look(page);
+/** Throws if anything private is on the page now. @param {Page} page @param {Private} [opts] */
+export async function nothingPrivate(page, { names: hidden = [] } = {}) {
+  const { read, found } = await look(page, hidden);
   mustBeClean(read, found);
 }
 
-/** Reads a page again and again until stop(), which throws if anything private ever showed. @param {Page} page @param {{ every?: number }} [opts] */
-export function watchPage(page, { every = EVERY_MS } = {}) {
+/** Reads a page again and again until stop(), which throws if anything private ever showed. @param {Page} page @param {Private & { every?: number }} [opts] */
+export function watchPage(page, { every = EVERY_MS, names: hidden = [] } = {}) {
   /** @type {Set<string>} */
   const kinds = new Set();
   let reads = 0;
@@ -62,7 +74,7 @@ export function watchPage(page, { every = EVERY_MS } = {}) {
   /** @type {() => void} */
   let wake = () => {};
   const once = async () => {
-    const { read, found } = await look(page);
+    const { read, found } = await look(page, hidden);
     reads += read;
     for (const kind of found) kinds.add(kind);
   };

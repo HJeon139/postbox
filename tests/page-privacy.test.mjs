@@ -50,3 +50,13 @@ test('#2569: a single look names the kind and the frame, never the value, and le
   });
   await assert.rejects(nothingPrivate(pageOf({ now: [new Error('gone')] })), /couldn’t be read/);
 });
+
+test('#2569: a name passed in is private too, in any case, as a word of its own, and never repeated', async () => {
+  const opts = { names: ['Ada Example', 'ada', 'ada-laptop.local', ''] };
+  await nothingPrivate(pageOf({ now: ['Canada adapts'] }), opts);
+  for (const text of ['Thanks, ADA!', 'by Ada Example', 'on ada-laptop.local'])
+    await assert.rejects(nothingPrivate(pageOf({ now: [text] }), opts), (/** @type {Error} */ e) => {
+      return /a private name in the page/.test(e.message) && !/ada/i.test(e.message);
+    });
+  await assert.rejects(watchPage(pageOf({ now: ['Hi', 'ada'] }), opts).stop(), /a private name in an app’s frame/);
+});
