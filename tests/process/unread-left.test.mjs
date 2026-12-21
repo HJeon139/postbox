@@ -142,3 +142,20 @@ test('a room member removed before it read the person’s message names nothing:
   assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => /about to go/.test(i.text ?? '')).length, 1);
   assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.variant === 'child-gone').length, 0);
 });
+
+test('a mention a removed member never read: one from an agent still here tells its sender, one from an agent that left is named', async () => {
+  const r = setup();
+  const critic = sessionOf(r, 'critic');
+  const mention = (/** @type {string} */ from, /** @type {string} */ text) => {
+    const item = r.rt.threads.addItem(r.t.id, { kind: 'agent', handle: from, text, status: 'done' });
+    r.rt.delivery.send({ sessionId: critic.id, threadId: r.t.id, source: 'mention', itemId: item.id, from }, { wake: false });
+  };
+  mention('planner', '@critic is the plan sound?');
+  mention('lucky-cove', '@critic is the cove safe?');
+  r.rt.deleteSession(critic.id, { keepConversation: true });
+  const lines = r.store.items(r.t.id).filter((/** @type {any} */ i) => i.variant === 'child-gone');
+  assert.equal(lines.length, 1);
+  assert.match(lines[0].text, /left before it read a message waiting for it: @lucky-cove .*is the cove safe/);
+  assert.doesNotMatch(lines[0].text, /plan sound/, 'its sender is told instead');
+  assert.match(JSON.stringify(sessionOf(r, 'planner').context ?? []), /was removed before it answered your message \(“@critic is the plan sound/);
+});
