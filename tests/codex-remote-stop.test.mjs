@@ -11,17 +11,19 @@ import { clock } from '../server/remote/turns-shared.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
-import { codexOnHost } from './codex-remote-fixture.mjs';
+import { codexOnHost, RECORDED } from './codex-remote-fixture.mjs';
 import { createFakeDaemon } from './fake-daemon.mjs';
 import { fakeHosts, forbidden, HOST, sleep, starts, until, VERSION } from './remote-turns-helpers.mjs';
 
 /**
- * A runtime with one Codex agent on a host whose turns never complete, and whose stops the host never confirms.
+ * A runtime with one Codex agent on a host whose turns never complete, and whose stops the host never confirms, unless
+ * turnLines and stopExit say otherwise.
  * @param {import('node:test').TestContext} t  stops Codex on the host after the test, whatever its outcome
- * @param {{ remoteStopMs?: number }} [o]  the adapter’s stop deadline (REMOTE_STOP_MS by default)
+ * @param {{ remoteStopMs?: number, turnLines?: string[], stopExit?: { code: number | null, signal: string | null } | null }} [o]
+ *   the adapter’s stop deadline (REMOTE_STOP_MS by default), what Codex says of a turn, and how a stopped one exits
  */
-function codexAgent(t, { remoteStopMs } = {}) {
-  const d = createFakeDaemon({ autoEnd: false, lines: [], stopExit: null });
+function codexAgent(t, { remoteStopMs, turnLines = [], stopExit = null } = {}) {
+  const d = createFakeDaemon({ autoEnd: false, lines: [], stopExit });
   const hosts = fakeHosts(d);
   const f = forbidden();
   const own = { workRoot: '/tmp/pb-remote-never', spawnImpl: f.spawnImpl, kill: f.kill, listProcesses: f.listProcesses };
@@ -40,7 +42,7 @@ function codexAgent(t, { remoteStopMs } = {}) {
   const host = rt.addHost({ name: HOST });
   const p = rt.createPersona({ handle: 'far', backend: 'codex', remote: { hostId: host.id } });
   const th = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [p.id] });
-  const app = codexOnHost(d, { turnLines: [] });
+  const app = codexOnHost(d, { turnLines });
   t.after(() => app.stop());
   const replies = () => store.items(th.id).filter((i) => i.kind === 'agent');
   return { d, rt, store, t: th, f, notes, replies, se: () => arrange.sessionsIn(rt, th.id)[0] };
@@ -157,5 +159,26 @@ test('#2081: once the Stop’s watchdog has let the next turn start, the old tur
   } finally {
     mock.timers.reset();
   }
+  assert.deepEqual(r.f.calls, []);
+});
+
+test('#2081: a completed turn whose host never confirms its stop is done, and keeps the stop until the host does, so a restart asks again', async (t) => {
+  const r = codexAgent(t, { remoteStopMs: 100, turnLines: RECORDED.slice(3) });
+  r.rt.sendMessage(r.t.id, { text: 'Say hello.' });
+  await logged(() => until(() => r.se()?.remoteTurn?.state === 'done', 'the turn’s end'));
+  const { turn } = starts(r.d)[0];
+  assert.deepEqual(
+    r.replies().map((i) => [i.status, i.note]),
+    [['done', undefined]],
+    'the reply is as Codex ended it',
+  );
+  // What a restart reads (turns-restore.mjs asks each of these again).
+  assert.deepEqual(
+    r.se().remoteTurn.stopping?.map((s) => s.turn),
+    [turn],
+  );
+  r.d.end(turn, { code: null, signal: 'SIGKILL' });
+  await until(() => !r.se().remoteTurn.stopping.length, 'the host’s answer');
+  assert.equal(r.se().remoteTurn.state, 'done');
   assert.deepEqual(r.f.calls, []);
 });
