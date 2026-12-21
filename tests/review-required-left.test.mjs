@@ -4,6 +4,7 @@
 // A reviewer that leaves with no verdict still lets the others’ approvals accept the review (row 3a.27).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { standsText } from '../server/review-stands.mjs';
 import { requiredOf, reviewState, waitsOn } from '../shared/review-states.mjs';
 import { room, WHY } from './review-required-fixture.mjs';
 
@@ -132,6 +133,19 @@ test('3a.27a both gone, one having asked for changes and the other approved: rev
   assert.deepEqual([where(s), s.rang, s.need()], [['review', 'author'], [], null]);
   assert.match(r.message, /critic and perf left the conversation before approving this revision/);
   await s.done();
+});
+
+test('3a.27a while someone required is still here, its author is told to answer the request, not to name another reviewer', async () => {
+  for (const required of [
+    ['critic', 'perf'],
+    ['critic', 'you'],
+  ]) {
+    const s = await criticLeft(required);
+    const says = standsText(s.store, s.item(), 'author');
+    assert.match(says, /^It’s rejected, and waits on you: critic asked for changes\..* To hand it back, change the text, or answer each comment/);
+    assert.doesNotMatch(says, /left the conversation|naming another reviewer/);
+    await s.done();
+  }
 });
 
 test('3a.27a on a list with the person, they’re asked once the request of the agent that left is answered, not before', async () => {
