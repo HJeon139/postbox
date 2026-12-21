@@ -46,14 +46,14 @@ export const CHILD_PENDING = {
   // whose turn asked a teammate, and the wakes it set, each maybe written behind a held commit; failsToParent: the failed
   // session, its record and its parent’s, just written by the turn’s end, which decide whether it alerts the person;
   // whyFailed: the failed reply its need names, maybe just written in its parent’s thread, or its own thread’s last (#2548);
-  // lastTurnFailed: its last turn’s failed reply, just dismissed behind a held commit, which decides how it closes (#2555)
+  // lastTurnDismissed: its last turn’s failed reply, just dismissed behind a held commit, which decides how it closes (#2555)
   'child-waits.mjs': [
     'questions',
     'waitsFor',
     'failsToParent',
     'failsToParent',
     'failsToParent',
-    'lastTurnFailed',
+    'lastTurnDismissed',
     'whyFailed',
     'whyFailed',
     'goOnNarrowed',

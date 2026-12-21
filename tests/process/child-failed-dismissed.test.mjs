@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { dismissFailed } from '../../server/card-needs.mjs';
 import { withTransient } from '../../server/harness-failure.mjs';
 import { asked } from './child-asked.mjs';
-import { childSession, setup, start, until, waits } from './child-room.mjs';
+import { childSession, setup, start, turnsOf, until, waits } from './child-room.mjs';
 
 test('#2555 one whose failed reply waits for a retry, dismissed, closes as failed and its parent hears why', async () => {
   const r = setup();
@@ -44,6 +44,34 @@ for (const kind of ['viewask', 'allowedcall'])
     await until(() => r.results().length === 1, 'its parent to hear');
     assert.match(r.results()[0], /finished the task you gave it/);
   });
+
+// A turn its CLI started itself, as for a job’s end, doesn’t hold its agent as failed when it fails (#2188), and nobody
+// dismissed it: the child gave its result before.
+test('#2555 one that gave its result, and whose CLI’s own turn then failed, closes as done', async () => {
+  const r = setup();
+  const hold = (/** @type {any[]} */ jobs) => r.rt.sessions.update(childSession(r).id, { jobs });
+  r.play.child.push(
+    async (c) => {
+      const se = childSession(r);
+      hold([{ id: 'job-1', sessionId: se.id, threadId: se.threadId, command: 'npm test', startedAt: Date.now(), host: { hostId: 'h1', turn: 'ht-1' } }]);
+      c.text('The result: 42.');
+    },
+    async () => {
+      r.rt.turns.get(childSession(r).id).kind = 'cli';
+      throw new Error('The network dropped.');
+    },
+  );
+  start(r);
+  await waits(r);
+  r.rt.sendMessage(r.child().child.topicId, { text: `@${childSession(r).handle} go on` });
+  await until(() => turnsOf(r, 'child').length === 2 && !r.rt.turns.has(childSession(r).id), 'its CLI’s own turn to fail');
+  assert.notEqual(childSession(r).state, 'failed', 'that turn doesn’t hold it as failed');
+  r.rt.endJob(childSession(r).id, 'job-1', 'done');
+  await r.gone();
+  assert.equal(r.line().state, 'done');
+  await until(() => r.results().length === 1, 'its parent to hear');
+  assert.match(r.results()[0], /finished the task you gave it.*The result: 42\./);
+});
 
 test('#2555 one whose failed reply to a review in a topic thread is dismissed closes as failed', async () => {
   const { r, review } = asked(async (c) => c.text('Started.'));
