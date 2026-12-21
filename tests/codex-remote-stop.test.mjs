@@ -75,7 +75,7 @@ test('#2081: the person’s Stop on a remote Codex turn whose host never confirm
   const reply = r.replies().find((i) => i.note);
   assert.equal(reply.status, 'stopped', 'it stays the stopped reply, not a failed one with Retry');
   // It starts as the “Stopped by you at HH:MM” tag it takes the place of does, with the time of the Stop.
-  assert.ok(reply.note.startsWith(`Stopped by you at ${clock(reply.stoppedAt)}. Codex’s app-server on the host hadn’t stopped`), reply.note);
+  assert.ok(reply.note.startsWith(`Stopped by you at ${clock(reply.stoppedAt)}. 0 s after the Stop, the host hadn’t confirmed`), reply.note);
   assert.match(reply.note, /already has an active writer/);
   assert.ok(reply.note.includes(`~/.postbox-remote/turns/${turn}`), reply.note);
   assert.deepEqual(r.d.stops, [turn, turn], 'both stops went to the stopped turn');
@@ -99,7 +99,7 @@ test('#2081: a stop the person didn’t press, such as a parent closing its chil
     await sleep(50);
   });
   assert.ok(
-    lines.some((l) => l.includes(`host turn ${turn}`) && /hadn’t stopped/.test(l)),
+    lines.some((l) => l.includes(`host turn ${turn}`) && /hadn’t confirmed/.test(l)),
     `the server log names the host turn: ${lines.join('\n')}`,
   );
   assert.deepEqual(

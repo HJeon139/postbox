@@ -89,7 +89,7 @@ export function interruptedError(text) {
 export function stopUnreachedError(ms, turn) {
   return Object.assign(
     new Error(
-      `Codex’s app-server on the host hadn’t stopped ${Math.round(ms / 1000)} s after Postbox asked it to. It may still hold this agent’s Codex thread, so the next message could fail with “already has an active writer”. Postbox asks the host again each time it reconnects. If the next message fails that way, end the codex app-server process on the host whose runner is in ~/.postbox-remote/turns/${turn}, then send the message again.`,
+      `${Math.round(ms / 1000)} s after the Stop, the host hadn’t confirmed that Codex’s app-server there ended. It may still hold this agent’s Codex thread, so the next message could fail with “already has an active writer”. Postbox asks the host again each time it reconnects. If the next message fails that way, end the codex app-server process on the host whose runner is in ~/.postbox-remote/turns/${turn}, then send the message again.`,
     ),
     { code: 'stop-unreached' },
   );
@@ -114,7 +114,7 @@ export async function stopApp(child, { told, ...opts }) {
     gone: r.gone.then(() => {
       if (!unreached || told?.(stopUnreachedError(ms, child.turn))) return;
       console.error(
-        `Codex’s app-server for host turn ${child.turn} hadn’t stopped ${Math.round(ms / 1000)} s after Postbox asked it to. Postbox asks the host again each time it reconnects.`,
+        `The host hadn’t confirmed that Codex’s app-server for host turn ${child.turn} ended, ${Math.round(ms / 1000)} s after Postbox stopped it. Postbox asks the host again each time it reconnects.`,
       );
     }),
   };

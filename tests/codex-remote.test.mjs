@@ -243,7 +243,7 @@ test('#2081: a completed remote Codex turn whose host never confirms the stop en
     const start = sent(d, 'start')[0];
     assert.deepEqual(d.stops, [start.turn, start.turn], 'the stop, then again at the deadline');
     assert.ok(
-      logged.some((l) => l.includes(`host turn ${start.turn}`) && /hadn’t stopped/.test(l)),
+      logged.some((l) => l.includes(`host turn ${start.turn}`) && /hadn’t confirmed/.test(l)),
       logged.join('\n'),
     );
     // The host confirms long after the deadline (the daemon’s SIGKILL at 10 s, its answer later): nothing more happens.

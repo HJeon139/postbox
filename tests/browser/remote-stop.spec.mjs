@@ -93,7 +93,9 @@ test('#2081 a Stop the host never confirmed says so on the stopped reply, with i
   expect(stopUnreachedHook(rt, turn).stopUnreached(stopUnreachedError(20_000, hostTurn)), 'the reply says it').toBe(true);
   const note = reply.locator('.hung-note');
   // Its time is the Stop’s, in the words of a hung host turn’s note (remote/turns-stalls.mjs).
-  await expect(note).toContainText(`Stopped by you at ${clock(item.stoppedAt)}. Codex’s app-server on the host hadn’t stopped 20 s after Postbox asked it to.`);
+  await expect(note).toContainText(
+    `Stopped by you at ${clock(item.stoppedAt)}. 20 s after the Stop, the host hadn’t confirmed that Codex’s app-server there ended.`,
+  );
   await expect.soft(note).toContainText(`~/.postbox-remote/turns/${hostTurn}`);
   await expect.soft(reply.locator('.stopped-tag'), 'the note takes the tag’s place').toHaveCount(1);
   expect.soft(await axe(page), 'axe, with the note').toEqual([]);
