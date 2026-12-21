@@ -51,12 +51,13 @@ function senderName(from) {
 
 /**
  * What one entry said, as quote cuts it: its own text, its message’s, its item’s, or, for an answer or a review on a
- * block, what was done there; with no words at all, only who sent it, and its item’s id.
+ * block, what was done there; with no words at all, only who sent it, and its item’s id. A check’s own text can be only a
+ * label (“Background job ended”), so its message’s comes first.
  * @param {any} rt @param {any} e @param {(text: string) => string} quote
  */
 function said(rt, e, quote) {
   const item = e.itemId ? rt.store.pending.item(e.threadId, e.itemId) : null;
-  const text = e.text || e.message?.text || item?.text || eventSays(e.message?.event);
+  const text = (e.source === 'check' && e.message?.text) || e.text || e.message?.text || item?.text || eventSays(e.message?.event);
   const who = senderName(e.from);
   const ref = e.itemId ? `, ${e.itemId}` : '';
   const from = `${who} (${e.source}${ref})`;
@@ -119,9 +120,8 @@ const forPerson = (e) => e.source !== 'command' && (e.source !== 'check' || Bool
 /**
  * Passes on what an agent being removed never read: its waiting entries (unreadOf) and the notices for its next turn
  * (sessions.tell). Its starter, or the nearest above it still here, gets one entry with all of them, which wakes it, or a
- * notice for its next turn when only notices waited. With no starter, the person gets one plain line in `where`, a thread that stays, naming what waited for it
- * (forPerson);
- * notices ask nothing of them, so alone they go quietly.
+ * notice for its next turn when only notices waited. With no starter, the person gets one plain line in `where`, a thread
+ * that stays, naming what waited for it (forPerson); notices ask nothing of them, so alone they go quietly.
  * @param {any} rt @param {any} se @param {any[]} unread @param {string | null} where
  */
 export function passUnread(rt, se, unread, where) {

@@ -23,6 +23,8 @@ test('a result still unread when the person removes a temporary agent reaches th
     { sessionId: se.id, threadId: se.threadId, source: 'result', text: 'The grandchild’s work is on postbox/quiet-heron.', from: 'quiet-heron' },
     { wake: false },
   );
+  const ended = { kind: 'job-ended', text: 'The background job npm test ended with exit code 1.' };
+  r.rt.delivery.send({ sessionId: se.id, threadId: se.threadId, source: 'check', text: 'Background job ended', message: ended }, { wake: false });
   r.rt.sessions.tell(se.id, 'quiet-heron left a branch behind.');
   // As its stopped turn gives back the task it took, which its starter knows and closeChild’s result answers.
   r.rt.delivery.send({ sessionId: se.id, threadId: se.threadId, source: 'task', text: 'Add a line to a.txt', from: 'planner' }, { wake: false });
@@ -33,6 +35,10 @@ test('a result still unread when the person removes a temporary agent reaches th
   assert.ok(
     heard().some((m) => m.includes('quiet-heron left a branch behind')),
     'and the notice that waited for its next turn',
+  );
+  assert.ok(
+    heard().some((m) => m.includes('npm test ended with exit code 1')),
+    'and what a check said, not only its label',
   );
   assert.ok(!heard().some((m) => m.includes('(task')), 'its own task, which its turn gave back, isn’t quoted back to the one that gave it');
   assert.equal(
