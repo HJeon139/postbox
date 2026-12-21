@@ -2,6 +2,7 @@
 // task is done, or fails, or is stopped: its parent gets one entry that says which, its work stays on its branch, and it
 // leaves the room. Whoever @-mentions it after that, or had a mention waiting, is told it’s gone and whom to ask.
 
+import { isChild } from './child-asks.mjs';
 import { batchEnd } from './child-batch.mjs';
 import { mentionsGone, tellGone } from './child-gone.mjs';
 import { children, passGrants } from './child-grants.mjs';
@@ -120,7 +121,7 @@ async function close(rt, se, persona, how, why) {
     const work = workText(left, child.place) + files;
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
-    const stopped = rt.delivery.stopping.has(child.by); // its parent was stopped, maybe as it closed (stopChildren)
+    const stopped = stoppedWith(rt, se.id, child.by);
     if (stopped && how !== 'done') how = 'quiet';
     const source = stopped ? 'notice' : 'result'; // one that finished is read at its next turn, as a batch’s is (settleBatch)
     const { said, saidId } = lastWords(rt, se, child);
@@ -172,22 +173,32 @@ function turnAway(rt, se, child) {
 
 /**
  * Ends the children a session started, and tells no one: it was stopped, or it’s gone. While they close, the session is
- * in delivery.stopping, so what their leaving tells it waits for its next turn rather than starting one (#2545). A child
- * already closing is waited for too (closeChild), or the mark would clear before its leaving tells anyone.
- * @param {any} rt @param {string} sessionId
+ * in delivery.stopping with those it covers, so what their leaving tells it waits for its next turn rather than starting
+ * one (#2545). A child already closing is one of them (closeChild), and one started after the Stop isn’t. Each goes as its
+ * own close ends, so with two Stops the mark stays until the last (#2548). @param {any} rt @param {string} sessionId
  */
 export async function stopChildren(rt, sessionId) {
   const own = children(rt).filter(({ persona }) => persona.child.by === sessionId);
   if (!own.length) return;
   const { stopping } = rt.delivery;
-  const mine = !stopping.has(sessionId);
-  stopping.add(sessionId);
-  try {
-    await Promise.all(own.map(({ se, persona }) => closeChild(rt, se, persona, 'quiet')));
-  } finally {
-    if (mine) stopping.delete(sessionId);
-  }
+  const closing = stopping.get(sessionId) ?? new Set();
+  stopping.set(sessionId, closing);
+  for (const { se } of own) closing.add(se.id);
+  await Promise.all(
+    own.map(async ({ se, persona }) => {
+      await closeChild(rt, se, persona, 'quiet');
+      if (closing.delete(se.id) && !closing.size) stopping.delete(sessionId);
+    }),
+  );
 }
+
+/**
+ * Whether a child closes with a Stop on its parent, one that came as it closed included, so nothing of it wakes its parent,
+ * which reads it at its next turn. Not with a temporary parent: stopped, that one leaves and has no next turn, so the
+ * child’s end goes to it as ever, and on to the agent above with what it left unread (unread-left.mjs).
+ * @param {any} rt @param {string} id @param {string} by  its parent
+ */
+const stoppedWith = (rt, id, by) => Boolean(rt.delivery.stopping.get(by)?.has(id)) && !isChild(rt, by);
 
 /**
  * The person’s Stop on an agent with no turn running: a child that waits closes, and an agent whose children are at work
