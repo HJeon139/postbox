@@ -13,9 +13,13 @@ import { tempDir } from '../temp-dirs.mjs';
 export const git = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' });
 export const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
-/** @param {() => any} ok @param {string} what */
+/**
+ * Waits until ok() holds. Starting agents runs many git commands, slow on a busy computer, so the limit is well past what
+ * they take. @param {() => any} ok @param {string} what
+ */
 export async function until(ok, what) {
-  for (let i = 0; i < 1000; i++) {
+  const end = Date.now() + 30_000;
+  while (Date.now() < end) {
     const v = ok();
     if (v) return v;
     await sleep(5);
