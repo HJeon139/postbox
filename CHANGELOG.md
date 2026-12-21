@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.69.6 (2026-12-21)
+
+### Fixes
+
+- **app:** say a review waits on its author once its reviewer left
+- **codex:** turn off codex's memory pipeline on every launch
+- **review:** a review whose last required agent left goes back to its author
+
 ## 5.69.5 (2026-12-21)
 
 ### Fixes
