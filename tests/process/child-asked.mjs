@@ -22,7 +22,8 @@ export function asked(end) {
   return {
     r,
     alerts,
-    async review() {
+    /** Its parent asks for the review in its conversation, or in the thread `where` gives. @param {(r: any) => string} [where] */
+    async review(where = (/** @type {any} */ x) => x.t.id) {
       await until(() => turnsOf(r, 'child').length && !r.rt.turns.has(sessionOf(r, 'planner').id), 'the child at work, its parent’s turn over');
       r.play.planner.push(async (c) => {
         const block = { id: 'rev-1', type: 'review', version: 1, fallback: 'Review it', format: 'markdown', content: '# Plan', required: [r.child().handle] };
@@ -30,7 +31,7 @@ export function asked(end) {
         assert.equal(shown.ok, true, JSON.stringify(shown));
         c.text('Asked for a review.');
       });
-      r.rt.sendMessage(r.t.id, { text: '@planner ask for a review' });
+      r.rt.sendMessage(where(r), { text: '@planner ask for a review' });
       await until(() => r.rt.delivery.waiting(childSession(r).id).some((/** @type {any} */ e) => e.source === 'rereview'), 'the ask to review');
       go();
     },
