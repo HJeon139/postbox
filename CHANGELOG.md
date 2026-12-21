@@ -2,6 +2,22 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.69.7 (2026-12-21)
+
+### Fixes
+
+- **sessions:** pass on what a check said, not only its label
+- **reviews:** tell an author once that its last reviewer left
+- **sessions:** leave checks and commands out of the line for what an agent left unread
+- **app:** the note before Submit names who a review still waits on
+- **sessions:** pass unread messages over a starter that is leaving too
+- **app:** say you’re asked last while a departed reviewer’s request is open
+- **sessions:** keep a passed-on result’s paths, branch and commands as they were
+- **reviews:** keep how a closed review ended when its reviewer leaves
+- **reviews:** tell an author to name another reviewer only once nobody is left
+- **sessions:** pass on what a removed agent never read
+- **reviews:** keep a request for changes when its reviewer leaves
+
 ## 5.69.6 (2026-12-21)
 
 ### Fixes
