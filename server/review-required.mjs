@@ -250,13 +250,14 @@ function tellStarter(rt, where, it, reviewer, author) {
 }
 
 /**
- * Who hears that nobody will review it: the agent that started the author, or, while that one is closing (it takes no
+ * Who hears for an agent that left, that nobody will review what it showed (tellStarter) or what it left unread
+ * (unread-left.mjs, #2553): the agent that started it, the author here, or, while that one is closing (it takes no
  * entry, delivery.mjs) or has gone, the agent that started it, and so on up, by the conversation’s record of who
  * closed one that’s gone; null once none is left, or the author had none. passed: the handles of the starters it went past.
  * @param {any} rt @param {string} where @param {any} it @param {any} author
  * @returns {{ to: any, passed: string[] }}
  */
-function handoffOf(rt, where, it, author) {
+export function handoffOf(rt, where, it, author) {
   let next = starterOf(rt, where, it, author);
   /** @type {string[]} */
   const passed = [];

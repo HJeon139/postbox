@@ -193,3 +193,54 @@ for (const [size, words] of /** @type {[string, number][]} */ ([
     assert.ok(passed.text.length < READING.mention, 'and a turn gives the entry whole');
     await r.gone();
   });
+
+/** @planner’s child, idle, and that one’s own child at work, holding a result it hasn’t read. @param {any} r */
+async function twoLevels(r) {
+  r.play.child.push(async (/** @type {any} */ c) => {
+    await c.tools.start_agent({ task: 'Go deeper' });
+    c.text('Waiting.');
+  });
+  r.play.child.push(works);
+  start(r);
+  const kids = () => Object.values(r.store.state.sessions).filter((/** @type {any} */ s) => r.store.state.personas[s.personaId]?.child);
+  const level = (/** @type {any} */ s) => r.store.state.personas[s.personaId].child.level;
+  await until(() => turnsOf(r, 'child').length === 2 && kids().length === 2, 'both at work');
+  const [middle, deepest] = /** @type {any[]} */ (kids()).sort((a, b) => level(a) - level(b));
+  await until(() => !r.rt.turns.has(middle.id) && !r.rt.turns.has(sessionOf(r, 'planner').id), 'those above it idle');
+  r.rt.delivery.send(
+    { sessionId: deepest.id, threadId: deepest.threadId, source: 'result', text: 'The work is on postbox/quiet-heron.', from: 'quiet-heron' },
+    { wake: false },
+  );
+  return { middle, deepest, left: () => until(() => !kids().length, 'both to leave') };
+}
+const personLines = (/** @type {any} */ r) =>
+  Object.keys(r.store.state.threads).flatMap((id) => r.store.items(id).filter((/** @type {any} */ i) => i.variant === 'child-gone'));
+
+test('a result unread by an agent whose starter is leaving too reaches the agent above, which reads who left', async () => {
+  const r = setup();
+  const { middle, deepest, left } = await twoLevels(r);
+  r.rt.sessions.tell(deepest.id, 'quiet-heron left a branch behind.');
+  removeChild(r.rt, middle.id);
+  await left();
+  const entry = r.rt.delivery.inbox(sessionOf(r, 'planner').id).find((/** @type {any} */ e) => e.source === 'check');
+  assert.ok(entry, 'the agent above hears');
+  assert.match(
+    entry.text,
+    new RegExp(`^${deepest.handle}, which ${middle.handle} started, left before it read a message waiting for it\\. ${middle.handle} has left too`),
+  );
+  assert.match(entry.text, /postbox\/quiet-heron/);
+  assert.match(entry.text, /quiet-heron left a branch behind/, 'and the notice that waited');
+  assert.equal(entry.threadId, r.t.id, 'where it hears of the one it started');
+  assert.deepEqual(personLines(r), [], 'so the person isn’t told');
+});
+
+test('the person’s Stop of the agent at the top wakes no one for what the deepest one left unread', async () => {
+  const r = setup();
+  const { left } = await twoLevels(r);
+  r.rt.requestStop(sessionOf(r, 'planner').id);
+  await left();
+  await sleep(40);
+  assert.equal(turnsOf(r, 'planner').length, 1);
+  assert.match(JSON.stringify(sessionOf(r, 'planner').context), /postbox\/quiet-heron/);
+  assert.deepEqual(personLines(r), []);
+});

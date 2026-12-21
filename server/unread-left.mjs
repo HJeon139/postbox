@@ -1,9 +1,11 @@
 // What still waited for an agent as it’s removed, passed on rather than dropped with its inbox (#2553;
-// designs/rooms-at-scale.md, “Delete”). A temporary agent’s goes to the agent that started it, which can act on it;
-// anyone else’s is one line for the person, which rings no one.
+// designs/rooms-at-scale.md, “Delete”). A temporary agent’s goes to the agent that started it, or the nearest above that
+// one still here, which can act on it; anyone else’s is one line for the person, which rings no one.
 
+import { namesOf } from '../shared/review-words.mjs';
 import { cutText, partEnd } from '../shared/text-parts.mjs';
 import { clip } from './helpers.mjs';
+import { handoffOf } from './review-required.mjs';
 import { removedTells } from './review-rereview.mjs';
 
 /** The most of one message the line for the person quotes: it names the message, which stays in the room. */
@@ -20,7 +22,7 @@ const QUOTES_FOR_STARTER = 12_000;
  * before it was removed (turnAway, child-close.mjs), so they no longer wait.
  * @param {any} rt @param {any} se @param {any} e
  */
-function passed(rt, se, e) {
+function passesOn(rt, se, e) {
   if (e.source === 'notice' || e.source === 'task' || e.source === 'person') return false;
   // That its own review’s reviewer left: whoever can show the review again hears so as this one goes (authorLeft, #2545).
   if (e.source === 'review' && e.message?.event?.action === 'left') return false;
@@ -68,41 +70,46 @@ function eventSays(ev) {
 }
 
 /**
- * The agent that started a temporary agent, while it’s still here to hear: not one going too, whose own removal passes
- * this on in turn. @param {any} rt @param {any} se
+ * The nearest agent above a temporary one that’s still here to hear: the one that started it, or, while that one is
+ * leaving too, the one that started that, and so on up (handoffOf). threadId: where it hears of the one it started;
+ * passed: the handles of those that are leaving between them. Null with none left, or for an agent no agent started.
+ * @param {any} rt @param {any} se @returns {{ by: any, threadId: string, passed: string[] } | null}
  */
 function starterOf(rt, se) {
-  const child = rt.store.pending.persona(se.personaId)?.child;
-  const by = child && rt.store.pending.session(child.by);
-  if (!by || by.retiredFork || rt.delivery.leaving.has(by.id)) return null;
-  return { by, threadId: child.replyTo ?? by.threadId };
+  const { to: by, passed } = handoffOf(rt, se.threadId, se, se);
+  if (!by || by.retiredFork) return null;
+  const own = passed.length ? rt.personas.byHandle(passed.at(-1)) : rt.store.pending.persona(se.personaId);
+  return { by, threadId: own?.child?.replyTo ?? by.threadId, passed };
 }
 
 /**
  * The entries still waiting for an agent being removed, read once its turn is stopped and before they’re stopped with it.
  * @param {any} rt @param {any} se @returns {any[]}
  */
-export const unreadOf = (rt, se) => rt.delivery.waiting(se.id).filter((/** @type {any} */ e) => passed(rt, se, e));
+export const unreadOf = (rt, se) => rt.delivery.waiting(se.id).filter((/** @type {any} */ e) => passesOn(rt, se, e));
 
 /**
  * What its starter is told: the messages it left unread, then the notices for its next turn. Empty when neither waited.
- * @param {any} rt @param {any} se @param {any[]} unread @param {string[]} notes
+ * passed: those between them that are leaving too, the one that started it first.
+ * @param {any} rt @param {any} se @param {any[]} unread @param {string[]} notes @param {string[]} passed
  */
-function starterText(rt, se, unread, notes) {
+function starterText(rt, se, unread, notes, passed) {
   const share = Math.floor(QUOTES_FOR_STARTER / unread.length);
   const asks = unread.map((e) => `- ${said(rt, e, (text) => quoted(text, share))}`).join('\n');
   const told = notes.map((n) => `- ${n}`).join('\n');
-  const left = `${se.handle}, which you started, left before it read`;
-  const parts = [];
-  if (asks) parts.push(`${left} ${count(unread.length)} waiting for it. Act on what still needs it:\n\n${asks}`);
-  if (told) parts.push(`${asks ? 'Nor had it read its' : `${left} its`} notices for its next turn:\n\n${told}`);
-  return parts.join('\n\n');
+  if (!asks && !told) return '';
+  const what = asks ? `${count(unread.length)} waiting for it` : 'its notices for its next turn';
+  const too = passed.length ? ` ${namesOf(passed)} ${passed.length > 1 ? 'have' : 'has'} left too, so this comes to you.` : '';
+  const head = `${se.handle}, which ${passed[0] ?? 'you'} started, left before it read ${what}.${too}`;
+  if (!asks) return `${head}\n\n${told}`;
+  const rest = told ? `\n\nNor had it read its notices for its next turn:\n\n${told}` : '';
+  return `${head} Act on what still needs it:\n\n${asks}${rest}`;
 }
 
 /**
  * Passes on what an agent being removed never read: its waiting entries (unreadOf) and the notices for its next turn
- * (sessions.tell). Its starter gets one entry with all of them, which wakes it, or a notice for its next turn when only
- * notices waited. With no starter, the person gets one plain line in `where`, a thread that stays, naming what waited;
+ * (sessions.tell). Its starter, or the nearest above it still here, gets one entry with all of them, which wakes it, or a
+ * notice for its next turn when only notices waited. With no starter, the person gets one plain line in `where`, a thread that stays, naming what waited;
  * notices ask nothing of them, so alone they go quietly.
  * @param {any} rt @param {any} se @param {any[]} unread @param {string | null} where
  */
@@ -110,7 +117,7 @@ export function passUnread(rt, se, unread, where) {
   const starter = starterOf(rt, se);
   if (starter) {
     const notes = (se.context ?? []).map((/** @type {string} */ c) => c.replace(/^\[Postbox\] /, ''));
-    const text = starterText(rt, se, unread, notes);
+    const text = starterText(rt, se, unread, notes, starter.passed);
     // While the person’s Stop of its starter closes it, nothing wakes its starter: it reads this next turn.
     const quiet = rt.delivery.stopping.has(starter.by.id);
     if (unread.length && !quiet) rt.delivery.send({ sessionId: starter.by.id, threadId: starter.threadId, source: 'check', text });
