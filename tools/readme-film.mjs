@@ -45,7 +45,9 @@ export async function film(page, dir) {
   cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
     const file = join(dir, `${String(frames.length).padStart(5, '0')}.png`);
     frames.push({ at: Date.now(), file });
-    writes.push(writeFile(file, Buffer.from(data, 'base64')));
+    const write = writeFile(file, Buffer.from(data, 'base64'));
+    write.catch(() => {}); // finish() reports it; a scene that failed first keeps its own error
+    writes.push(write);
     cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {}); // the page may have closed
   });
   await cdp.send('Page.startScreencast', { format: 'png', maxWidth: FILM.width, maxHeight: FILM.height, everyNthFrame: 1 }); // every one: a skipped last frame would never show

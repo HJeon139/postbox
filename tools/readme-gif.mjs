@@ -199,22 +199,26 @@ async function shoot(browser, c, origin, name, frames, out) {
 async function fresh(fn) {
   // The Work view shows a file the mock writes in the data folder, so its path is one that names nothing of this machine.
   const dataDir = await mkdtemp('/tmp/postbox-');
-  const app = await start({ port: PORT, dataDir, fresh: true, demo: true, quiet: true, account: FIXTURE_PERSON });
-  const origin = `http://127.0.0.1:${PORT}`;
+  /** @type {Awaited<ReturnType<typeof start>> | undefined} */
+  let app;
   try {
+    app = await start({ port: PORT, dataDir, fresh: true, demo: true, quiet: true, account: FIXTURE_PERSON });
+    const origin = `http://127.0.0.1:${PORT}`;
     const c = client(origin);
     await replayer(c);
     await fn(c, origin);
   } finally {
-    await app.close();
+    await app?.close();
     await rm(dataDir, { recursive: true, force: true });
   }
 }
 
-const names = ONLY ? [ONLY] : [...Object.keys(SCENES), 'stills'];
+const ALL = [...Object.keys(SCENES), 'stills'];
+if (ONLY && !ALL.includes(ONLY)) throw new Error(`--only takes one of ${ALL.join(', ')}, not ${ONLY}.`);
+const names = ONLY ? [ONLY] : ALL;
 if (names.some((n) => SCENES[n]) && !GIFS) throw new Error('Say where the GIFs go: --out <folder>, outside the repository.');
-const work = await mkdtemp(join(tmpdir(), 'pb-readme-'));
 const browser = await chromium.launch();
+const work = await mkdtemp(join(tmpdir(), 'pb-readme-'));
 try {
   if (GIFS) await mkdir(GIFS, { recursive: true });
   for (const name of names)
