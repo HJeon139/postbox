@@ -11,7 +11,7 @@ import { CHILDREN_AT_ONCE, firstTurnOver, listenWokenWaiting, startWaiting } fro
 import { HOLD_ENDED, recheckChild } from './child-recheck.mjs';
 import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
-import { holdsChild, noteWrote, tellWaits, whyFailed } from './child-waits.mjs';
+import { holdsChild, lastTurnFailed, noteWrote, tellWaits, whyFailed } from './child-waits.mjs';
 import { applyCommand, dropCommand } from './child-worktree.mjs';
 import { closeOnce } from './close-once.mjs';
 import { clip } from './helpers.mjs';
@@ -52,7 +52,7 @@ export function settleChild(rt, sessionId) {
   if (rt.running.busy(se.id) || rt.exiting.has(se.id)) return;
   const waits = holdsChild(rt, se, persona);
   if (waits) return tellWaits(rt, se, persona, waits);
-  const failed = se.state === 'failed';
+  const failed = se.state === 'failed' || Boolean(lastTurnFailed(rt, se)); // or the person dismissed it (#2555)
   void closeChild(rt, se, persona, failed ? 'failed' : 'done', failed ? whyFailed(rt, se, persona.child) : '');
 }
 

@@ -163,6 +163,24 @@ export function failsToParent(rt, sessionId) {
 }
 
 /**
+ * The failed reply of its last turn, or undefined, in any thread of its conversation: a review in a topic thread that
+ * requires it runs its turn there. A child whose failed reply the person dismissed is no longer failed, as the dismiss
+ * ends a retry’s wait and leaves it idle, yet its task wasn’t done, so its parent hears that it failed, not that it
+ * finished (#2555). Only a reply counts: a failed line of a turn that ended well, such as a view_app download card or a
+ * confirmed push, isn’t a failed turn.
+ * @param {any} rt @param {any} se @returns {any}
+ */
+export function lastTurnFailed(rt, se) {
+  if (!se.lastTurnId) return undefined;
+  const mine = (/** @type {any} */ i) => i.kind === 'agent' && i.turnId === se.lastTurnId && i.sessionId === se.id && i.status === 'failed';
+  for (const id of rt.threads.conversationThreads(se.threadId)) {
+    const found = rt.store.pending.items(id).findLast(mine);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
  * Why its last turn failed, in its harness’s words, so its parent can act on it: a model it can’t run, or a sign-in. The
  * failed reply its need names, wherever it is, such as its parent’s thread for a review it took there, or, out of a quota
  * that raised no such need, the last reply it cut off (quota-again.mjs, keepCut); else the last in its own thread.
@@ -171,9 +189,11 @@ export function failsToParent(rt, sessionId) {
 export function whyFailed(rt, se, child) {
   const { needs } = se;
   const at = needs?.kind === 'failed' ? { threadId: needs.threadId ?? se.threadId, itemId: needs.itemId } : cutOffOf(rt, se).at(-1);
-  const named = at ? rt.store.pending.item(at.threadId, at.itemId) : null;
-  if (named?.error) return named.error;
-  return rt.store.pending.items(child.topicId).findLast((/** @type {any} */ i) => i.sessionId === se.id && i.status === 'failed')?.error ?? '';
+  const named = (at ? rt.store.pending.item(at.threadId, at.itemId) : null) ?? lastTurnFailed(rt, se);
+  // One the person dismissed wasn’t tried again, which its parent should know before it tries again itself (#2555).
+  if (named?.error) return named.dismissed ? `${named.error} The person dismissed that reply, so it wasn’t tried again.` : named.error;
+  const ownLast = (/** @type {any} */ i) => i.kind === 'agent' && i.sessionId === se.id && i.status === 'failed';
+  return rt.store.pending.items(child.topicId).findLast(ownLast)?.error ?? '';
 }
 
 /**
