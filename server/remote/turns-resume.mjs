@@ -15,13 +15,14 @@ import { continuing, settleTaken } from './turns-origin.mjs';
 import { endOrphanCards } from './turns-prompts.mjs';
 import { AUTO_RESUMES, isBack, ON_HOST, remoteOf, remotes, SIGN_IN_RECHECK_MS, updateRemote } from './turns-shared.mjs';
 import { checkStalls } from './turns-stalls.mjs';
-import { askStop } from './turns-stops.mjs';
+import { askStop, checkStops } from './turns-stops.mjs';
 
 /** @typedef {import('./turns.mjs').RemoteTurns} RemoteTurns */
 
 /** The periodic look: stalls, and sign-in waits whose check is due. @param {RemoteTurns} rts */
 export function tick(rts) {
   checkStalls(rts);
+  checkStops(rts);
   // Each session as written: a Sign-in needed held behind a commit waits for its check too (#623).
   for (const se of remotes(rts))
     if (se.remoteTurn?.state === 'signin' && se.remoteTurn.resume && rts.now() - (rts.checkedAt.get(se.id) ?? 0) >= SIGN_IN_RECHECK_MS)

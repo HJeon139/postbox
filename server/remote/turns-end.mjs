@@ -77,10 +77,10 @@ function endedHow(rts, live, se, err) {
     needHost(rts, live.hostId);
     return err;
   }
-  const asked = Boolean(
-    err && unended && askStop(rts, se.id, live.hostId, /** @type {string} */ (live.current), { state: true, unconfirmed: unconfirmed(live) }),
-  );
-  updateRemote(rts, se.id, { ...(asked ? {} : { state: 'done', at: rts.now() }), resume: null, ...(err ? {} : { autoResumes: 0 }) });
+  // One that ended well with its stop never confirmed (a completed Codex turn, #2081) is done, and its stop is kept too:
+  // else a restart would forget it, and its process there could go on.
+  const asked = unended && askStop(rts, se.id, live.hostId, /** @type {string} */ (live.current), { state: Boolean(err), unconfirmed: unconfirmed(live) });
+  updateRemote(rts, se.id, { ...(err && asked ? {} : { state: 'done', at: rts.now() }), resume: null, ...(err ? {} : { autoResumes: 0 }) });
   return err;
 }
 

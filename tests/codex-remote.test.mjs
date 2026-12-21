@@ -216,3 +216,78 @@ test('#2081: Stop reaches the host when Codex never answers startup', async () =
   await until(() => d.received.some((m) => m.type === 'stop'), 'daemon stop');
   await turn;
 });
+
+test('#2081: a completed remote Codex turn whose host never confirms the stop ends well, and the stop goes again', async () => {
+  // The daemon takes the stop and the app-server stays: no `ended` comes until the host confirms it late.
+  const d = createFakeDaemon({ autoEnd: false, lines: [], stopExit: null });
+  const link = linkTo(d);
+  await ready(link);
+  const host = codexOnHost(d);
+  const f = forbidden();
+  const { ctx, calls } = context(link);
+  const logged = [];
+  const log = console.error;
+  console.error = (/** @type {string} */ l) => logged.push(l);
+  try {
+    const turn = new CodexAdapter({ kill: f.kill, list: f.list, remoteStopMs: 50 }).deliver({}, { kind: 'user', text: 'Say hello.' }, ctx);
+    const outcome = await Promise.race([
+      turn.then(
+        () => 'resolved',
+        (e) => e,
+      ),
+      new Promise((r) => setTimeout(() => r('still waiting on the host'), 2000)),
+    ]);
+    assert.equal(calls.text, 'Hello from Codex.', 'the turn completed on the host');
+    // Its answer is in: failing it would show that reply as failed, and Retry would send the answered message again.
+    assert.equal(outcome, 'resolved', `a completed turn isn’t failed: ${outcome}`);
+    const start = sent(d, 'start')[0];
+    assert.deepEqual(d.stops, [start.turn, start.turn], 'the stop, then again at the deadline');
+    assert.ok(
+      logged.some((l) => l.includes(`host turn ${start.turn}`) && /hadn’t confirmed/.test(l)),
+      logged.join('\n'),
+    );
+    // The host confirms long after the deadline (the daemon’s SIGKILL at 10 s, its answer later): nothing more happens.
+    d.end(start.turn, { code: null, signal: 'SIGKILL' });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(d.stops, [start.turn, start.turn], 'no stop after the turn ended');
+  } finally {
+    console.error = log;
+    host.stop();
+  }
+  assert.deepEqual(f.calls, []);
+});
+
+test('#2081: a stopped remote Codex turn whose host never confirms the stop tells the runtime which turn, and ends', async () => {
+  // The turn never completes on the host, and its app-server hears the stop and runs on.
+  const d = createFakeDaemon({ autoEnd: false, lines: [], stopExit: null });
+  const link = linkTo(d);
+  await ready(link);
+  const host = codexOnHost(d, { turnLines: [] });
+  const f = forbidden();
+  const { ctx, abort } = context(link);
+  /** @type {any[]} */
+  const told = [];
+  // The runtime’s hook (stop-unreached.mjs): true once the stopped reply says it.
+  Object.assign(ctx, { stopUnreached: (/** @type {any} */ e) => told.push(e) > 0 });
+  const turn = new CodexAdapter({ kill: f.kill, list: f.list, remoteStopMs: 50 }).deliver({}, { kind: 'user', text: 'Work.' }, ctx);
+  await until(() => sent(d, 'start').length && d.turns.get(sent(d, 'start')[0].turn)?.writes.some((w) => w.includes('turn/start')), 'turn/start');
+  await new Promise((r) => setTimeout(r, 20));
+  abort.abort();
+  const outcome = await Promise.race([
+    turn.then(
+      () => 'resolved',
+      (e) => e,
+    ),
+    new Promise((r) => setTimeout(() => r('still waiting on the host'), 2000)),
+  ]);
+  host.stop();
+  const start = sent(d, 'start')[0];
+  // The turn has ended for the runtime already, which would drop a failure: the hook is how it’s heard.
+  assert.equal(outcome, 'resolved', `the turn ends: ${outcome}`);
+  assert.equal(told.length, 1);
+  assert.equal(told[0].code, 'stop-unreached');
+  assert.match(told[0].message, /already has an active writer/);
+  assert.ok(told[0].message.includes(`~/.postbox-remote/turns/${start.turn}`), told[0].message);
+  assert.equal(d.stops.at(-1), start.turn, 'the stop went again at the deadline');
+  assert.deepEqual(f.calls, []);
+});

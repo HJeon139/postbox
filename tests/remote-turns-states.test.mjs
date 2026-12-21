@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { KIRO_CAPABILITIES, KiroCliAdapter } from '../server/adapters/kiro-cli.mjs';
 import { RemoteTurns } from '../server/remote/turns.mjs';
+import { linkOf } from '../server/remote/turns-need.mjs';
 import { escapeRegExp } from '../shared/regex.mjs';
-import { HOST, MIN, messageOf, rig, running, settled, signInLines, sleep, starts, until } from './remote-turns-helpers.mjs';
+import { HOST, MIN, messageOf, rig, running, settled, signInLines, sleep, starts, startUp, until } from './remote-turns-helpers.mjs';
 
 // ── 3. Turn states ───────────────────────────────────────────────────────────────────
 
@@ -187,4 +188,94 @@ test('#120 L5: Stop on a remote turn is a plain stop: no keep-jobs ask, no keep 
   r.rt.stop(r.se().id, { jobs: 'keep', by: 'you' });
   await until(() => r.d.stops.includes(t2), 'the second stop');
   await settled(r);
+});
+
+test('#2081: a person’s Stop the host never confirms goes again once after the deadline, with no alarm', async () => {
+  // The daemon takes the stop, and the turn’s process stays: no `ended` comes.
+  const r = rig({ daemon: { stopExit: null } });
+  let now = 1_000_000;
+  r.rt.remote.now = () => now;
+  const turn = await running(r);
+  r.rt.stop(r.se().id, { by: 'you' });
+  await until(() => r.d.stops.includes(turn), 'the daemon’s stop');
+  now += 19_000;
+  r.rt.remote.tick();
+  await new Promise((res) => setTimeout(res, 50));
+  assert.equal(r.d.stops.length, 1, 'not before the deadline');
+  now += 2_000;
+  r.rt.remote.tick();
+  await until(() => r.d.stops.length === 2, 'the stop again');
+  now += 60_000;
+  r.rt.remote.tick();
+  await new Promise((res) => setTimeout(res, 50));
+  assert.equal(r.d.stops.length, 2, 'once');
+  assert.deepEqual(
+    r.notes.filter((n) => n.level === 'blocking' && /Stop/.test(n.title)),
+    [],
+    'Postbox resends it: nothing for the person to act on',
+  );
+  assert.equal(r.f.calls.length, 0);
+});
+
+test('#2081: a person’s Stop whose resend the link refuses goes again at the next tick', async () => {
+  const r = rig({ daemon: { stopExit: null } });
+  let now = 1_000_000;
+  r.rt.remote.now = () => now;
+  const turn = await running(r);
+  r.rt.stop(r.se().id, { by: 'you' });
+  await until(() => r.d.stops.includes(turn), 'the daemon’s stop');
+  // At the deadline the link refuses the stop once, as one closing under it does.
+  const link = linkOf(r.rt.remote, r.rt.remote.stopping.get(turn).hostId);
+  const take = link.send;
+  let refused = 0;
+  link.send = (/** @type {any} */ msg) => (msg.type === 'stop' && !refused++ ? false : take.call(link, msg));
+  now += 21_000;
+  r.rt.remote.tick();
+  await sleep(50);
+  assert.equal(refused, 1, 'the resend was refused');
+  assert.equal(r.d.stops.length, 1);
+  now += 1_000;
+  r.rt.remote.tick();
+  await until(() => r.d.stops.length === 2, 'the stop again, once the link takes it');
+  now += 60_000;
+  r.rt.remote.tick();
+  await sleep(50);
+  assert.equal(r.d.stops.length, 2, 'once it was taken');
+});
+
+test('#2081: after a restart, a person’s Stop the host still hasn’t confirmed goes again once, timed from the Stop', async () => {
+  // The daemon takes the stop, and the turn’s process stays: no `ended` comes, before the restart or after it.
+  const first = rig({ daemon: { stopExit: null } });
+  const T0 = 1_000_000;
+  first.rt.remote.now = () => T0;
+  const turn = await running(first);
+  first.rt.requestStop(first.se().id);
+  await until(() => first.d.stops.includes(turn), 'the daemon’s stop');
+  // Postbox stops 5 s later, and starts again with the stop saved on the session.
+  first.rt.remote.close();
+  first.d.drop();
+  first.d.connect();
+  const next = rig({ store: first.store, d: first.d });
+  let now = T0 + 5_000;
+  next.rt.remote.now = () => now;
+  startUp(next);
+  await until(() => first.d.stops.length >= 2, 'the stop asked again at the welcome');
+  await sleep(50);
+  const asked = first.d.stops.length;
+  now = T0 + 19_000;
+  next.rt.remote.tick();
+  await sleep(50);
+  assert.equal(first.d.stops.length, asked, 'not before the deadline, counted from the Stop');
+  now = T0 + 21_000;
+  next.rt.remote.tick();
+  await until(() => first.d.stops.length === asked + 1, 'the stop again');
+  now += 60_000;
+  next.rt.remote.tick();
+  await sleep(50);
+  assert.equal(first.d.stops.length, asked + 1, 'once');
+  assert.ok(
+    first.d.stops.every((t) => t === turn),
+    'each to the stopped turn',
+  );
+  assert.equal(next.f.calls.length, 0);
 });

@@ -56,7 +56,10 @@ export const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: '2
  * it may have come before the start reached the daemon (server/remote/turns.mjs, the header). personaId: whose turn it
  * is, kept here because deleting a persona deletes its sessions first, while the turn may still run on the host (#1680).
  * kept: its session is gone, so it’s in its host’s record (hostStops) until confirmed, and sessionId may be null (#1796).
- * @typedef {{ sessionId: string | null, hostId: string, waiters: (() => void)[], unconfirmed: boolean, personaId?: string, kept?: boolean }} Stop
+ * at, byPerson, resent: when it was asked, whether by the person’s Stop, and whether it went again once its host hadn’t
+ * confirmed it in time (turns-stops.mjs, checkStops, #2081).
+ * @typedef {{ sessionId: string | null, hostId: string, waiters: (() => void)[], unconfirmed: boolean, personaId?: string, kept?: boolean,
+ *   at: number, byPerson: boolean, resent: boolean }} Stop
  */
 
 /** The line a resumed turn starts with (the design, “Resuming says why”). @param {string} why @param {string} host */
