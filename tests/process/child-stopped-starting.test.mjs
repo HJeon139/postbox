@@ -33,6 +33,36 @@ async function twoAtWork(r, middle, deepest) {
   return { middle: top, deepest: children(r).find((s) => s.id !== top.id) };
 }
 
+test('an agent stopped mid-turn, whose process is slow to go, starts no turn for what its own agent found: the one above reads it', async () => {
+  const r = setup();
+  const [exits, found] = [gate(), gate()];
+  const { middle } = await twoAtWork(
+    r,
+    async (c) => {
+      await stopped(c);
+      await exits.opened;
+    },
+    async (c) => {
+      await found.opened;
+      c.text('Found the cause.');
+    },
+  );
+  // The deepest has finished, and its close waits for its process, as the person stops the one that started it.
+  const { running, delivery } = r.rt;
+  const afterExit = running.afterExit.bind(running);
+  const gone = gate();
+  running.afterExit = (/** @type {string} */ id) => (id !== middle.id && delivery.leaving.has(id) ? gone.opened.then(() => afterExit(id)) : afterExit(id));
+  found.open();
+  await until(() => delivery.leaving.size === 1, 'the deepest to close');
+  r.rt.requestStop(middle.id);
+  gone.open();
+  await until(() => children(r).length === 1, 'the deepest to leave first');
+  exits.open();
+  await until(() => !children(r).length, 'the one stopped to leave');
+  await until(() => turnsOf(r, 'planner').some((/** @type {any} */ x) => JSON.stringify(x.m).includes('Found the cause.')), '@planner to read what it found');
+  assert.equal(turnsOf(r, 'child').length, 2, 'the one stopped starts no other turn');
+});
+
 test('the person’s Stop ends the turn of an agent below at once, so it starts no agent while its first one closes', async () => {
   const r = setup();
   const [closes, asked] = [gate(), gate()];

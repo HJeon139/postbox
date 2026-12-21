@@ -4,6 +4,7 @@
 // takes the runtime first.
 
 import { stopChildren, stopWaiting } from './child-close.mjs';
+import { leaveStopped } from './child-stopped.mjs';
 import { runningJobs, runningProgress, settleJobs } from './job-records.mjs';
 import { endLiveProcess, processJobs, releaseHeld, STOP_WATCHDOG_MS, stopIdleProcess } from './live-stop.mjs';
 import { wakeAfterShutdown } from './live-wakes.mjs';
@@ -173,6 +174,25 @@ function settledState(rt, se) {
 }
 
 /**
+ * A stopped turn has gone: what was held for its agent goes on, and what waits in its inbox.
+ * @param {any} rt @param {any} se @param {any} turn @param {{ silent: boolean }} ex @param {any[]} held
+ */
+function startNext(rt, se, turn, ex, held) {
+  // A silent exit (Send now, which sends only your message, and erase, side threads, host admin and the
+  // like) delivers what was held as it is, and the agent’s entries wait for that turn’s end. Any other Stop, the
+  // person’s, a store outage’s or a hung host turn’s, gives the first turn its thread’s entries, in arrival order, as a
+  // turn’s normal end does (#733, #1040).
+  if (ex.silent) for (const h of held) rt.turnService.release(se.id, h.message, { summarizeTo: h.summarizeTo, threadId: h.threadId });
+  else {
+    // What arrived first goes first: an entry that came before everything held starts its turn, and the held messages
+    // wait on it (#733).
+    const ended = { pending: held, threadId: turn.threadId };
+    if (entriesFirst(rt, se, ended)) rt.delivery.wake(se.id);
+    queue.takePending(rt, se, ended, true);
+  }
+}
+
+/**
  * A turn’s adapter is done, which for a real backend means its process has exited. Its background jobs that nothing
  * reported the end of went with it, and a stopped session takes what waited for it: the messages sent meanwhile,
  * then the queue.
@@ -218,18 +238,7 @@ export function turnExited(rt, turn) {
     }
     return;
   }
-  // A silent exit (Send now, which sends only your message, and erase, side threads, host admin and the
-  // like) delivers what was held as it is, and the agent’s entries wait for that turn’s end. Any other Stop, the
-  // person’s, a store outage’s or a hung host turn’s, gives the first turn its thread’s entries, in arrival order, as a
-  // turn’s normal end does (#733, #1040).
-  if (ex.silent) for (const h of held) rt.turnService.release(se.id, h.message, { summarizeTo: h.summarizeTo, threadId: h.threadId });
-  else {
-    // What arrived first goes first: an entry that came before everything held starts its turn, and the held messages
-    // wait on it (#733).
-    const ended = { pending: held, threadId: turn.threadId };
-    if (entriesFirst(rt, se, ended)) rt.delivery.wake(se.id);
-    queue.takePending(rt, se, ended, true);
-  }
+  if (!leaveStopped(rt, turn)) startNext(rt, se, turn, ex, held);
   // The stopped turn is gone: what waits for the agent may start its next turn.
   rt.bus.emit('turn.exited', { turn });
 }

@@ -264,17 +264,6 @@ export function listenChildren(rt) {
     if (needs === null || needs?.kind === 'failed') recheckChild(rt, ev.data.id);
   });
   rt.bus.on('process.gone', (/** @type {any} */ { sessionId }) => later(sessionId));
-  // A person’s Stop on a child ends its task, but not one for a permission taken away: it goes on (goOnNarrowed). A Stop
-  // by the one that closes it is already that.
-  rt.bus.on('turn.exited', (/** @type {any} */ { turn }) => {
-    const se = rt.store.pending.session(turn.sessionId);
-    const persona = se && rt.store.pending.persona(se.personaId);
-    if (!persona?.child || turn.stopReason === 'send-now' || turn.narrowed || rt.closing) return;
-    // One Postbox stopped on its host, which heard nothing more from it, isn’t the person’s Stop.
-    const { state, rtTurn, message } = se.remoteTurn ?? {};
-    if (state === 'hung' && rtTurn === turn.id) void closeChild(rt, se, persona, 'failed', message);
-    else void closeChild(rt, se, persona, 'stopped');
-  });
   // Its parent goes: nobody is left to hear it.
   rt.bus.on('session.removing', (/** @type {any} */ { id }) => void stopChildren(rt, id));
 }
