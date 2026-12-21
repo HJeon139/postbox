@@ -2,8 +2,11 @@
 // member’s, with no one who started it, is one line for the person.
 
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { removeChild } from '../../server/child-close.mjs';
+import { READING } from '../../shared/limits.mjs';
 import { childSession, sessionOf, setup, sleep, start, turnsOf, until } from './child-room.mjs';
 
 /** A child’s turn that works until it’s stopped. @param {any} c */
@@ -159,3 +162,34 @@ test('a mention a removed member never read: one from an agent still here tells 
   assert.doesNotMatch(lines[0].text, /plan sound/, 'its sender is told instead');
   assert.match(JSON.stringify(sessionOf(r, 'planner').context ?? []), /was removed before it answered your message \(“@critic is the plan sound/);
 });
+
+for (const [size, words] of /** @type {[string, number][]} */ ([
+  ['short', 5],
+  ['long', 6000],
+]))
+  test(`a ${size} result passed on keeps its branch, its command and the names of its files`, async () => {
+    const r = setup();
+    r.play.child.push(async (c) => {
+      await c.tools.start_agent({ task: 'Go deeper' });
+      await works(c);
+    });
+    r.play.child.push(async (c) => {
+      writeFileSync(join(c.persona.folder, 'test_the_thing_now.py'), 'x\n');
+      c.text('word '.repeat(words));
+    });
+    start(r);
+    const kids = () => Object.values(r.store.state.sessions).filter((/** @type {any} */ s) => r.store.state.personas[s.personaId]?.child);
+    const result = () =>
+      kids()
+        .flatMap((/** @type {any} */ s) => r.rt.delivery.waiting(s.id))
+        .find((/** @type {any} */ e) => e.source === 'result');
+    const { text, sessionId } = await until(result, 'the grandchild’s result to wait');
+    removeChild(r.rt, sessionId);
+    const planner = sessionOf(r, 'planner').id;
+    const passed = await until(() => r.rt.delivery.inbox(planner).find((/** @type {any} */ e) => e.source === 'check'), 'its starter’s entry');
+    const work = text.slice(text.indexOf('Its changes are committed on the branch'));
+    assert.match(work, /test_the_thing_now\.py/);
+    assert.ok(passed.text.includes(work), 'its branch, files and commands, as they were');
+    assert.ok(passed.text.length < READING.mention, 'and a turn gives the entry whole');
+    await r.gone();
+  });

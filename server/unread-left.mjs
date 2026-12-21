@@ -2,13 +2,14 @@
 // designs/rooms-at-scale.md, “Delete”). A temporary agent’s goes to the agent that started it, which can act on it;
 // anyone else’s is one line for the person, which rings no one.
 
+import { cutText, partEnd } from '../shared/text-parts.mjs';
 import { clip } from './helpers.mjs';
 import { removedTells } from './review-rereview.mjs';
 
 /** The most of one message the line for the person quotes: it names the message, which stays in the room. */
 const QUOTE_FOR_PERSON = 120;
-/** The most of one message its starter is given whole, in the ceiling of one entry; a result’s branch commands come first. */
-const QUOTE_FOR_STARTER = 2000;
+/** The most its starter is given of all the messages together: a turn cuts one entry at READING.mention, and the notices follow. */
+const QUOTES_FOR_STARTER = 12_000;
 
 /**
  * Whether one waiting entry is passed on. A notice asks nothing, so it goes quietly, and a temporary agent’s task is its
@@ -29,6 +30,16 @@ function passed(rt, se, e) {
   return !sender || sender.retiredFork || sender.id === se.id;
 }
 
+/**
+ * A message’s text for its starter, its line breaks and paths as they were. A long one loses its middle: a result ends
+ * with its branch and the commands that apply it (workText, child-close.mjs). @param {string} text @param {number} max
+ */
+function quoted(text, max) {
+  if (text.length <= max) return text;
+  const half = Math.floor(max / 2);
+  return `${cutText(text, half)}… (its middle is cut) …${text.slice(partEnd(text, text.length - half))}`;
+}
+
 /** Who sent an entry, as a line names them. @param {string | undefined} from */
 function senderName(from) {
   if (from === 'you') return 'the person';
@@ -36,15 +47,15 @@ function senderName(from) {
 }
 
 /**
- * What one entry said, up to max characters: its own text, its message’s, its item’s, or, for an answer or a review on a
- * block, what was done there. @param {any} rt @param {any} e @param {number} max
+ * What one entry said, as quote cuts it: its own text, its message’s, its item’s, or, for an answer or a review on a
+ * block, what was done there. @param {any} rt @param {any} e @param {(text: string) => string} quote
  */
-function said(rt, e, max) {
+function said(rt, e, quote) {
   const item = e.itemId ? rt.store.pending.item(e.threadId, e.itemId) : null;
   const text = e.text || e.message?.text || item?.text || eventSays(e.message?.event);
   const who = senderName(e.from);
   const ref = e.itemId ? `, ${e.itemId}` : '';
-  return `${who} (${e.source}${ref}): “${clip(String(text), max)}”`;
+  return `${who} (${e.source}${ref}): “${quote(String(text))}”`;
 }
 
 /** An answer’s or a review’s words: its question and answer, or its action on its block and the values it sent. @param {any} ev */
@@ -78,7 +89,8 @@ export const unreadOf = (rt, se) => rt.delivery.waiting(se.id).filter((/** @type
  * @param {any} rt @param {any} se @param {any[]} unread @param {string[]} notes
  */
 function starterText(rt, se, unread, notes) {
-  const asks = unread.map((e) => `- ${said(rt, e, QUOTE_FOR_STARTER)}`).join('\n');
+  const share = Math.floor(QUOTES_FOR_STARTER / unread.length);
+  const asks = unread.map((e) => `- ${said(rt, e, (text) => quoted(text, share))}`).join('\n');
   const told = notes.map((n) => `- ${n}`).join('\n');
   const left = `${se.handle}, which you started, left before it read`;
   const parts = [];
@@ -106,7 +118,7 @@ export function passUnread(rt, se, unread, where) {
     return;
   }
   if (!unread.length || !where) return;
-  const text = `@${se.handle} left before it read ${count(unread.length)} waiting for it: ${unread.map((e) => said(rt, e, QUOTE_FOR_PERSON)).join('; ')}`;
+  const text = `@${se.handle} left before it read ${count(unread.length)} waiting for it: ${unread.map((e) => said(rt, e, (words) => clip(words, QUOTE_FOR_PERSON))).join('; ')}`;
   rt.threads.addItem(where, { kind: 'system', variant: 'child-gone', text });
 }
 
