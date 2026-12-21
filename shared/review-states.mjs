@@ -8,7 +8,8 @@
 // its persona’s id, or PERSON, so no function has a case for the person but where several people share it.
 
 import { ASKING } from './catalog.mjs';
-import { ADDRESSED, OUTDATED, PERSON, startedBy } from './review-comments.mjs';
+import { ADDRESSED, PERSON } from './review-comments.mjs';
+import { waitsOf } from './review-waits.mjs';
 
 /** The item’s fields these answers depend on, which an index kept from them watches (marked-items.mjs). */
 export const REVIEW_KEYS = ['required', 'asked', 'reviews', 'closed', 'revision', 'deletedAgent', 'answer', 'review'];
@@ -165,21 +166,6 @@ function dueOf(item, each) {
   if (first.length) return whos(first);
   if (each.some((r) => r.turn === 'author')) return [];
   return whos(agents.length ? agents : theirs);
-}
-
-/**
- * What an agent’s own threads on a review wait on it for: how many are addressed, and the newest revision whose text one
- * of them went from, or 0. A review whose threads are in its journal says it for them (server/review-part.mjs).
- * @param {any} item @param {string} handle @returns {{ addressed: number, outdated: number }}
- */
-export function waitsOf(item, handle) {
-  const by = `@${handle}`;
-  if (item.review) return Object.hasOwn(item.review.waits, by) ? item.review.waits[by] : { addressed: 0, outdated: 0 };
-  const own = (item.block.threads ?? []).filter((/** @type {any} */ t) => startedBy(t, handle));
-  return {
-    addressed: own.filter((/** @type {any} */ t) => t.status === ADDRESSED).length,
-    outdated: Math.max(0, ...own.filter((/** @type {any} */ t) => t.status === OUTDATED).map((/** @type {any} */ t) => t.outdated.revision)),
-  };
 }
 
 /** Whether a comment of the reviewer’s own was addressed, or lost its text, since it last reviewed. @param {any} item @param {any} r */
