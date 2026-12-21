@@ -78,3 +78,28 @@ test('#2569: a clone with no origin/main can still push, and is told its commits
   assert.equal(pushed.code, 0, pushed.out);
   assert.match(pushed.out, /weren’t checked/);
 });
+
+test('#2569: every branch of a push is checked, by its own commits and not the ones checked out', async () => {
+  const dir = await clone('several');
+  git(dir, 'checkout', '-qb', 'clean');
+  await commit(dir, 'fine\n');
+  git(dir, 'checkout', '-qb', 'token', 'main');
+  await commit(dir, `key ${key}\n`);
+  git(dir, 'checkout', '-q', 'clean');
+  assert.equal(git(dir, 'push', 'origin', 'clean').code, 0, 'the clean branch goes');
+  assert.notEqual(git(dir, 'push', 'origin', 'token').code, 0, 'a branch that isn’t checked out');
+  await commit(dir, 'finer\n');
+  assert.notEqual(git(dir, 'push', 'origin', 'clean', 'token').code, 0, 'the second of two');
+  assert.equal(git(dir, 'ls-remote', 'origin', 'token').out, '', 'nothing private left this computer');
+});
+
+test('#2569: when the check itself fails, the push goes, and nobody is told to revoke a token', async () => {
+  const dir = await clone('broken');
+  git(dir, 'checkout', '-qb', 'work');
+  await commit(dir, 'fine\n');
+  await rm(join(dir, 'tools/private-tokens.mjs'));
+  const pushed = git(dir, 'push', 'origin', 'work');
+  assert.equal(pushed.code, 0, pushed.out);
+  assert.match(pushed.out, /weren’t checked/);
+  assert.doesNotMatch(pushed.out, /revoke/);
+});

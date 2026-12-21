@@ -24,8 +24,8 @@
 // Each commit’s message, subject, body and trailers, is checked with the same checker. Its author and committer names
 // and emails aren’t: each commit’s author is a real person’s GitHub identity, by design.
 //
-// Exit codes: 0 when nothing private was added, 1 when something was, and 2 when the range or a diff can’t be read, or
-// git is older than 2.36.
+// Exit codes: 0 when nothing private was added, 3 when something was, and 2 when the range or a diff can’t be read, or
+// git is older than 2.36. Never 1, which Node ends with when the scan itself breaks: the pre-push hook tells them apart.
 
 import { execFileSync } from 'node:child_process';
 import { DIFF_OPTIONS, parseAddedLines } from './diff-added-lines.mjs';
@@ -233,6 +233,9 @@ function realGit() {
   };
 }
 
+/** The exit code when something private was added. */
+const FOUND = 3;
+
 /** Runs the scan over the range in argv, prints what it found, and returns the exit code. @param {string[]} args */
 function main(args) {
   const range = args[0];
@@ -266,7 +269,7 @@ function main(args) {
   console.error(
     `\n${count(result.findings.length, 'private string')} added in ${range}. A later commit that removes one leaves it in the history: rewrite the commit that adds it.`,
   );
-  return 1;
+  return FOUND;
 }
 
 if (isEntry(import.meta.url, process.argv[1])) process.exit(main(process.argv.slice(2)));
