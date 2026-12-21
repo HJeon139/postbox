@@ -153,6 +153,6 @@ const gitName = () => spawnSync('git', ['config', 'user.name'], { encoding: 'utf
  * @param {{ login: string, git: string, computer: string }} [of]  tests pass made-up ones @returns {string[]}
  */
 export function ownNames({ login, git, computer } = { login: userInfo().username, git: gitName(), computer: hostname() }) {
-  const names = [login, git.trim(), computer.replace(/\.local$/, '')];
+  const names = [login, git.trim(), computer.split('.')[0]];
   return [...new Set(names)].filter((name) => name.length > 3);
 }

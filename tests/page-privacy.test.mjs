@@ -105,6 +105,7 @@ test('#2569: a shot fails when something private shows while it runs, and its ow
 test('#2569: whoever runs the tool is among the names that mustn’t show, but no name short enough to be a word', async () => {
   const names = ownNames({ login: 'robinex', git: 'Robin Example\n', computer: 'Mac.local' });
   assert.deepEqual(names, ['robinex', 'Robin Example']);
+  assert.deepEqual(ownNames({ login: 'robinex', git: '', computer: 'robin-laptop.lan' }), ['robinex', 'robin-laptop']);
   await assert.rejects(nothingPrivate(pageOf({ now: ['drwx robinex staff'] }), { names }), /private name/);
   await nothingPrivate(pageOf({ now: ['Works on a Mac'] }), { names });
 });

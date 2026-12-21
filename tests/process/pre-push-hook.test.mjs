@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -106,7 +106,8 @@ test('#2569: when the check itself fails, the push goes, and nobody is told to r
 
 test('#2569: a branch with an older scan, or none, is checked by the scan beside the hook its worktree shares', async () => {
   const dir = await clone('older');
-  git(dir, 'config', 'core.hooksPath', join(ROOT, '.githooks'));
+  await symlink(join(ROOT, '.githooks'), join(home, 'shared-hooks')); // however the hook’s folder is reached
+  git(dir, 'config', 'core.hooksPath', join(home, 'shared-hooks'));
   await writeFile(join(dir, 'tools', 'scan-commits-privacy.mjs'), 'console.log("note.md: token at line 1");\nprocess.exit(1);\n');
   git(dir, 'checkout', '-qb', 'work');
   await commit(dir, `key ${key}\n`);

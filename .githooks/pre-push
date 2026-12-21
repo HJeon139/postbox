@@ -10,7 +10,7 @@ fi
 # Git gives one line a branch: its name here, its commit here, its name there, its commit there.
 while read -r _ commit _ _; do
   case $commit in *[!0]*) ;; *) continue ;; esac # all zeros: the push removes the branch
-  out=$(node "$(dirname "$0")/../tools/scan-commits-privacy.mjs" "origin/main..$commit" 2>&1 </dev/null)
+  out=$(node "$(cd -P "$(dirname "$0")/.." && pwd)/tools/scan-commits-privacy.mjs" "origin/main..$commit" 2>&1 </dev/null)
   code=$?
   [ $code -eq 0 ] && continue
   printf '%s\n' "$out" >&2
