@@ -87,6 +87,7 @@ const MARKS = /** @type {Record<string, string>} */ ({ approve: 'check', request
 
 /** What became of an ask to an agent whose turn it is, when it isn’t simply on its way. @param {any} item @param {any} r @param {string[]} due */
 function askedWords(item, r, due) {
+  if (r.gone) return 'left the conversation'; // so its review waits on its author (#2545)
   if (r.asked === 'unanswered') return 'didn’t review it when asked';
   if (!due.includes(r.who)) return '';
   return cantStart(sessionOf(item, r.who)) || (item.asked && r.asked === null ? 'wasn’t asked' : '');
@@ -137,7 +138,8 @@ client.on((/** @type {any} */ ch) => {
 function rowsOf(item) {
   const { due, closed } = standOf(item);
   const rows = reviewersOf(item);
-  const agents = rows.some((r) => r.required && r.who !== PERSON);
+  // A required agent that left without approving holds the review for its author, so the person isn’t asked (#2545).
+  const agents = rows.some((r) => r.required && r.who !== PERSON) && !rows.some((r) => r.gone && r.verdict !== 'approve');
   const row = (/** @type {any} */ r) => {
     const you = r.who === PERSON && isMe(r.personId);
     const mark = MARKS[r.verdict ?? ''];

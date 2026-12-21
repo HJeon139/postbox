@@ -43,7 +43,9 @@ function answerTo(card, sessionId) {
 function reviewTold(e, name) {
   const action = e.message?.event?.action;
   if (action === 'no_review') return `@${e.from} didn’t review ${name} when asked`;
-  return action === 'left' ? `${name} is accepted, now that @${e.from} was removed` : `@${e.from}’s review of ${name}`;
+  if (action !== 'left') return `@${e.from}’s review of ${name}`;
+  // One told before #2545 was always of an accepted review.
+  return e.message.event.accepted === false ? `@${e.from} left before approving ${name}` : `${name} is accepted, now that @${e.from} left`;
 }
 
 /**

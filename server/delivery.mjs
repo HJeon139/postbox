@@ -85,6 +85,8 @@ export class Delivery {
     this.clockHeld = null;
     /** @type {Set<string>} temporary agents whose task is over, which start nothing more (server/child-close.mjs) */
     this.leaving = new Set();
+    /** @type {Set<string>} agents stopped or leaving, while the temporary agents they started close with them (server/child-close.mjs) */
+    this.stopping = new Set();
   }
 
   /**

@@ -4,7 +4,7 @@
 
 import { httpError } from './helpers.mjs';
 import { withReviewsAside } from './review-folders.mjs';
-import { leaveReviews } from './review-required.mjs';
+import { authorLeft, leaveReviews, reviewerLeft } from './review-required.mjs';
 import { dropSchedulesOf } from './scheduled-wakes.mjs';
 import { dropWakes } from './side-threads.mjs';
 import { eraseThreads } from './thread-erase.mjs';
@@ -102,6 +102,11 @@ function removeSession(rt, se, { t, others, erase }) {
   }
   dropSchedulesOf(rt, sessionId);
   rt.sessions.remove(sessionId);
+  if (t && !erase) {
+    // Once it’s gone: a removal that fails leaves its own reviews waiting on it, and tells nobody it left another’s.
+    authorLeft(rt, t.id, se);
+    reviewerLeft(rt, t.id, se);
+  }
   return { handle: se.handle };
 }
 

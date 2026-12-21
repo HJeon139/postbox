@@ -28,16 +28,30 @@ export function standsText(store, it, to) {
   if (it.deletedAgent) return 'Its author left the conversation, so it waits on no one.';
   const on = waits === 'author' ? author : namesOf(rows.filter((r) => due.includes(r.who)).map(name));
   const said = ['request_changes', 'comment', 'approve'].flatMap((v) => (did(v).length ? [`${namesOf(did(v))} ${DID[v]}`] : []));
-  const unread = rows.filter((r) => r.verdict === null && !due.includes(r.who)).map(name);
+  const unread = rows.filter((r) => r.verdict === null && !due.includes(r.who) && !r.gone).map(name);
+  const gone = rows.filter((r) => r.gone && r.turn !== 'done').map(name);
   const stuck = rows.filter((r) => due.includes(r.who)).flatMap((r) => stuckSays(store, it, r, to));
   return [
     `${state === 'rejected' ? 'It’s rejected, and waits' : 'It waits'} on ${on}${said.length ? `: ${said.join(', ')}` : ''}.`,
     unread.length ? `${namesOf(unread)} ${unread.length > 1 || unread[0] === 'you' ? 'haven’t' : 'hasn’t'} reviewed this revision yet.` : '',
     ...stuck,
-    waits === 'author' && author === 'you' ? HAND_BACK : '',
+    gone.length ? goneSays(gone, author) : '',
+    waits === 'author' && author === 'you' && !gone.length ? HAND_BACK : '',
   ]
     .filter(Boolean)
     .join(' ');
+}
+
+/**
+ * The required agent that left, which nobody can ask (#2545): only a new review names another.
+ * @param {string[]} gone @param {string} author  “you” to its author
+ */
+function goneSays(gone, author) {
+  const next =
+    author === 'you'
+      ? 'to have it reviewed, withdraw this review and show it again, naming another reviewer, or “you” for what only the person can decide'
+      : `only ${author} can name another reviewer`;
+  return `${namesOf(gone)} left the conversation before approving this revision, so nobody is asked: ${next}.`;
 }
 
 /** A reviewer, as the agent reading it says who they are. @param {any} r  its row @param {string} [to] */

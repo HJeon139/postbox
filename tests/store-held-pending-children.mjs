@@ -17,12 +17,13 @@ export const CHILD_PENDING = {
     'settleChild',
     'whyFailed',
     'lastWords',
-    'closeChild',
-    'closeChild',
-    'closeChild',
-    'closeChild',
-    'closeChild',
-    'closeChild', // its sessions’ ids, for what its harness keeps of them
+    'close',
+    'close',
+    'close',
+    'close',
+    'close',
+    'close', // its sessions’ ids, for what its harness keeps of them
+    'close', // whether a close that failed left it here, to hear what its leaving was to tell (#2545)
     'turnAway',
     'stopWaiting',
     'removeChild',
