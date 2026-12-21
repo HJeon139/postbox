@@ -53,7 +53,9 @@ test('a Codex ask has no shell, browser, apps, pictures, agents or goals, in an 
   assert.equal(existsSync(cwd), false, 'and gone after');
   spawned.length = 0;
   await tries.try('codex', null, 'gpt-9.1-astra');
-  assert.ok(!spawned[0].args.some((a) => a.startsWith('features.')), 'a plain try is as it was');
+  // Only the memories feature, which every Codex launch turns off (#2557), not the ask’s tools.
+  const features = spawned[0].args.filter((a) => a.startsWith('features.'));
+  assert.deepEqual(features, ['features.memories=false'], 'a plain try is as it was');
 });
 
 test('a Codex ask starts its thread apart from the person’s own Codex MCP servers and tools; a plain try is as it was', async () => {
