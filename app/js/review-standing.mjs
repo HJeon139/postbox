@@ -153,11 +153,13 @@ function rowsOf(item) {
 
 /**
  * What a verdict does besides on a review that doesn’t require the person, said before it’s sent: an approval leaves it
- * with the agents it names, and a request for changes makes them one it needs. @param {any} item @param {string} verdict
+ * with the agents it names, and a request for changes makes them one it needs. One held by an agent that left waits on
+ * its author either way (#2545). @param {any} item @param {string} verdict
  */
 export function verdictAlso(item, verdict) {
   const required = reviewersOf(item).filter((r) => r.required);
   if (required.some((r) => r.who === PERSON) || reviewState(item) === 'accepted') return '';
+  if (verdict !== 'comment' && required.some((r) => r.gone && r.verdict !== 'approve')) return `It still waits on ${item.handle}`;
   if (verdict === 'request_changes') return 'You’ll be asked to approve it too';
   const left = required.filter((r) => r.turn !== 'done').map((r) => r.handle ?? '');
   return verdict === 'approve' && left.length ? `It still waits on ${namesOf(left, NAMED)}` : '';
