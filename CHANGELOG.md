@@ -2,6 +2,22 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.69.5 (2026-12-21)
+
+### Fixes
+
+- **codex:** word the unconfirmed-stop note so it stays true
+- **remote:** keep a completed turn's unconfirmed stop across a restart
+- **remote:** count a person's resent Stop only when the link took it
+- **codex:** keep the stop's time on a reply whose host never confirmed it
+- **remote:** send a person's unconfirmed Stop again on time after a restart
+- **codex:** tell only the person's own Stop that its remote host never confirmed it
+- **codex:** say on the stopped reply when a remote host never confirms the person's Stop
+- **codex:** end a completed remote turn well when its host never confirms the stop
+- **remote:** send a person's Stop again when its host hasn't confirmed it in time
+- **codex:** end a remote turn with why when its host never confirms the stop
+- **remote:** send a killed turn's stop again at each welcome
+
 ## 5.69.4 (2026-12-20)
 
 ### Fixes
