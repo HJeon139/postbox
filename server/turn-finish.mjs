@@ -4,6 +4,7 @@
 // finishing a turn: turn-end-work.mjs is only its work ledger's end.
 
 import { whileRunning } from './adapters/exit-how.mjs';
+import { failsToParent } from './child-waits.mjs';
 import { emptyReply, endedQuietly, endedWithoutReply, tellSenders } from './empty-reply.mjs';
 import { failureClass } from './harness-failure.mjs';
 import { liveEnd } from './live-buffer.mjs';
@@ -125,7 +126,8 @@ function markFailed(rt, se, turn, { target, message, failure, transient, wake })
     rt.threads.patchItem(turn.threadId, target, { outOfQuota: true });
     keepCut(rt, turn, target);
   } else if (transient) afterTransient(rt, se, turn, transient, target);
-  if (!quota && !waits && !wake && !cli) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);
+  // A temporary agent that closes for it needs no one either: its parent hears why (child-waits.mjs; #2548).
+  if (!quota && !waits && !wake && !cli && !failsToParent(rt, se.id)) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);
 }
 
 /** What a reply lost to the network says, as Postbox sends what its turn took once more (#466). */

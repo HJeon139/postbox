@@ -15,7 +15,6 @@ export const CHILD_PENDING = {
   'child-close.mjs': [
     'settleChild',
     'settleChild',
-    'whyFailed',
     'lastWords',
     'closeChild',
     'closeChild',
@@ -43,8 +42,10 @@ export const CHILD_PENDING = {
   'child-handed.mjs': ['toHand', 'senderOf', 'taskWith', 'stillOwed', 'answered', 'answeredPerson'],
   // Whether a message to a temporary agent is its parent’s: its session and record may be new behind a held commit.
   'child-parent.mjs': ['fromParent', 'fromParent'],
-  // whose turn asked a teammate, and the wakes it set, each maybe written behind a held commit
-  'child-waits.mjs': ['questions', 'waitsFor', 'goOnNarrowed', 'goOnNarrowed'],
+  // whose turn asked a teammate, and the wakes it set, each maybe written behind a held commit; failsToParent: the failed
+  // session, its record and its parent’s, just written by the turn’s end, which decide whether it alerts the person;
+  // whyFailed: the failed reply its need names, maybe just written in its parent’s thread, or its own thread’s last (#2548)
+  'child-waits.mjs': ['questions', 'waitsFor', 'failsToParent', 'failsToParent', 'failsToParent', 'whyFailed', 'whyFailed', 'goOnNarrowed', 'goOnNarrowed'],
   'child-grants.mjs': ['children', 'latest', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf', 'readDirsOf', 'ruleFolders'],
   // its parent’s thread and message, which its turn may have made behind a held commit, and the room’s newest item
   'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent', 'threadFor', 'threadFor', 'begin'],

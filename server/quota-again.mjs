@@ -12,6 +12,7 @@
 import { quotaOut } from '../shared/agent-state.mjs';
 import { TURN_INPUT } from '../shared/limits.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
+import { recheckChild } from './child-recheck.mjs';
 import { alone } from './entry-groups.mjs';
 import { whenWritable } from './store-wait.mjs';
 import { retryNeedsPerson, startedLabels } from './turn-transient.mjs';
@@ -120,4 +121,6 @@ export async function goAgain(rt, sessionId) {
   const left = (/** @type {any} */ now) => (now.quotaCut ?? []).filter((/** @type {Cut} */ c) => !tried.has(c.itemId));
   if (cuts.length && rt.store.pending.session(sessionId))
     rt.sessions.update(sessionId, (/** @type {any} */ now) => ({ quotaCut: left(now).length ? left(now) : null }));
+  // Its quota held it, whether or not anything went again: a child that failed meanwhile closes now (#2548).
+  recheckChild(rt, sessionId);
 }
