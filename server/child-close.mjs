@@ -31,7 +31,7 @@ const starting = new WeakSet();
 
 /**
  * At the start, before its passes over what’s stored: no child settles until sweepChildren, once what waited has gone on.
- * A pass that ends what held a child, its job (expireStaleJobs) or its permission card (expireStalePermissions), runs
+ * A pass that ends what held a child, its job (expireStaleJobs) or the need of its permission card (settleInterrupted), runs
  * before drainAll reopens what its cut-off turn had taken: nothing held it then, so it closed as finished, and its task
  * was dropped (#2548). @param {any} rt
  */
