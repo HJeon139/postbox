@@ -106,13 +106,13 @@ function turnOfRecord(e) {
 }
 
 /**
- * Who must approve: its list, or the person; and the person from when they asked for changes. An agent that’s gone from
- * the conversation (leaveReview, server/review-required.mjs) is on it while its approval stands, and no longer.
+ * Who must approve: its list, or the person; and the person from when they asked for changes. The last required agent
+ * to leave the conversation stays on it, marked gone (leaveReview, server/review-required.mjs): its approval stands, and
+ * otherwise nobody is asked, so the review waits on its author, who names another, rather than on the person (#2545).
  * @param {any} item @param {Map<string, any>} by
  */
 function requiredFrom(item, by) {
-  const here = (item.required ?? []).filter((/** @type {any} */ r) => !r.gone || by.get(r.who)?.stands === APPROVE);
-  const list = here.length ? here : [{ who: PERSON }];
+  const list = item.required?.length ? item.required : [{ who: PERSON }];
   return by.get(PERSON)?.objected && !list.some((/** @type {any} */ r) => r.who === PERSON) ? [...list, { who: PERSON }] : list;
 }
 /** @param {any} item @returns {{ who: string, handle?: string }[]} */
@@ -155,16 +155,19 @@ function waitsFrom(each, due) {
 /**
  * Who is asked now, of those whose turn it is: first the agents with something to look at again, and any asked already,
  * since nothing anyone else does takes a question back; then, once its author owes no one an answer, the other agents;
- * last the person. @param {any} item @param {any[]} each @returns {string[]}
+ * last the person. An agent that left is never asked; while its approval is missing, nor is the person, whose own can’t
+ * accept the review: it waits on its author, who names another (#2545). @param {any} item @param {any[]} each
+ * @returns {string[]}
  */
 function dueOf(item, each) {
-  const theirs = each.filter((r) => r.turn === 'reviewer');
+  const theirs = each.filter((r) => r.turn === 'reviewer' && !r.gone);
   const agents = theirs.filter((r) => r.who !== PERSON);
   const first = agents.filter((r) => Object.hasOwn(item.asked ?? {}, r.who) || r.left !== APPROVE || answeredSince(item, r));
   const whos = (/** @type {any[]} */ of) => of.map((r) => r.who);
   if (first.length) return whos(first);
   if (each.some((r) => r.turn === 'author')) return [];
-  return whos(agents.length ? agents : theirs);
+  if (agents.length) return whos(agents);
+  return each.some((r) => r.gone && r.stands !== APPROVE) ? [] : whos(theirs);
 }
 
 /**
@@ -241,7 +244,7 @@ export const personSpoke = (item) => recordsOf(item).has(PERSON);
  * person is a row for each who spoke on this revision, or one that names no one. verdict is what they said of this
  * revision, and revision the last one they spoke on.
  * @param {any} item
- * @returns {{ who: string, handle?: string, personId?: string | null, verdict: string | null, revision: number | null, turn: string, required: boolean, asked: string | null }[]}
+ * @returns {{ who: string, handle?: string, gone?: boolean, personId?: string | null, verdict: string | null, revision: number | null, turn: string, required: boolean, asked: string | null }[]}
  */
 export function reviewersOf(item) {
   const by = recordsOf(item);

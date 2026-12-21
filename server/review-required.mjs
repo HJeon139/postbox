@@ -1,12 +1,13 @@
 // Who must approve a review (#2221, designs/review-state.md, “Naming them”): the list its author gives as `required`,
 // checked against the room and kept on the item, each agent by its persona, so one that takes a handle later doesn’t
-// inherit it; and an agent that leaves the conversation, which comes off every list.
+// inherit it; and an agent that leaves the conversation, which comes off every list but one it was last on.
 
 import { PERSON } from '../shared/review-comments.mjs';
 import { isRequired, personSpoke, requiredOf, reviewState } from '../shared/review-states.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
-import { nextTurn, tellAuthor } from './review-turns.mjs';
+import { standsText } from './review-stands.mjs';
+import { nextTurn, noReviewSays, staleNotice, tellAuthor } from './review-turns.mjs';
 import { personAsked } from './turn-marks.mjs';
 
 /** The most names a list holds, as the catalog says it (shared/catalog.mjs). */
@@ -97,35 +98,195 @@ export function addRequired(apps, author, existing, names) {
 /** Reviewers as an agent reads them: “critic, perf and the person”. @param {{ who: string, handle?: string }[]} list */
 const listed = (list) => namesOf(list.map((r) => (r.who === PERSON ? 'the person' : (r.handle ?? ''))));
 
+/** A conversation’s reviews, in topic threads too. @param {any} rt @param {string} conversationId @returns {{ where: string, it: any }[]} */
+function reviewsIn(rt, conversationId) {
+  return [...rt.threads.conversationThreads(conversationId)].flatMap((/** @type {string} */ where) =>
+    rt.store.pending
+      .items(where)
+      .filter((/** @type {any} */ it) => it.kind === 'block' && it.block?.type === 'review')
+      .map((/** @type {any} */ it) => ({ where, it })),
+  );
+}
+
 /**
- * An agent leaves the conversation, before it’s stopped, so no author is told to ask it again: its own reviews, in topic
- * threads too, say so and wait on nobody; it comes off each other review’s list, and one left with nobody requires the
- * person, unless it was accepted already. Whoever is next is asked. An author whose review that accepts hears it, since no verdict will say so.
+ * An agent leaves the conversation, before it’s stopped, so no author is told to ask it again: it comes off each other
+ * review’s list, and whoever is next is asked. The last agent on a list stays on it, marked gone, so the review waits on
+ * its author, not on the person (#2545). Gone says only that nobody asks it any more: it has left once its removal
+ * succeeds, which marks it `left` (reviewerLeft), and only then does who can have the review read again hear of it.
  * @param {any} rt @param {string} conversationId @param {any} se
  */
 export function leaveReviews(rt, conversationId, se) {
-  for (const where of rt.threads.conversationThreads(conversationId))
-    for (const it of [...rt.store.pending.items(where)]) {
-      if (it.kind !== 'block' || it.block?.type !== 'review') continue;
-      if (it.sessionId === se.id) {
-        if (!it.deletedAgent) rt.threads.patchItem(where, it.id, { deletedAgent: true });
-      } else if (isRequired(it, se.personaId)) leaveReview(rt, where, it, se);
-    }
+  for (const { where, it } of reviewsIn(rt, conversationId)) if (it.sessionId !== se.id && isRequired(it, se.personaId)) leaveReview(rt, where, it, se);
 }
 
-/** @param {any} rt @param {string} where @param {any} it @param {any} se */
+/** Per runtime, by the agent leaving: the reviews it left whose telling waits until its removal succeeds. @type {WeakMap<any, Map<string, { where: string, itemId: string, revision: number }[]>>} */
+const toTell = new WeakMap();
+
+/**
+ * A reviewer has left, once its removal succeeded (#2545): each review it’s gone from marks it `left`, so an author that
+ * leaves after this tells its starter of it (authorLeft), and one that left before, while the removal had failed, didn’t.
+ * Whoever can have each review it left read again hears of it now, once, a retry included, unless the review moved on.
+ * @param {any} rt @param {string} conversationId @param {any} se
+ */
+export function reviewerLeft(rt, conversationId, se) {
+  for (const { where, it } of reviewsIn(rt, conversationId)) {
+    const own = it.required?.find((/** @type {any} */ r) => r.gone && !r.left && r.who === se.personaId);
+    if (own) rt.threads.patchItem(where, it.id, { required: it.required.map((/** @type {any} */ r) => (r === own ? { ...r, left: true } : r)) });
+  }
+  const held = toTell.get(rt)?.get(se.id) ?? [];
+  toTell.get(rt)?.delete(se.id);
+  for (const { where, itemId, revision } of held) {
+    const it = rt.store.pending.item(where, itemId);
+    if (!staleNotice(it, { action: 'left', from: se.handle, revision })) tellLeft(rt, where, it, se);
+  }
+}
+
+/**
+ * An author has left, once its removal succeeded, so one that fails stays with its reviews and its notices as they were
+ * (#2545): its own reviews say so and wait on nobody, and one whose reviewer has left is told of to its starter. A
+ * reviewer that’s gone but whose removal failed is still here: its retry tells of it (reviewerLeft), so nobody hears it
+ * left while it hasn’t, and nobody hears it twice.
+ * @param {any} rt @param {string} conversationId @param {any} se
+ */
+export function authorLeft(rt, conversationId, se) {
+  heldForLeave.get(rt)?.delete(se.id); // its leaving tells of those, just below
+  for (const { where, it } of reviewsIn(rt, conversationId)) {
+    if (it.sessionId !== se.id) continue;
+    if (!it.deletedAgent) rt.threads.patchItem(where, it.id, { deletedAgent: true });
+    const gone = it.closed || reviewState(it) === 'accepted' ? null : it.required?.find((/** @type {any} */ r) => r.left);
+    if (gone) tellStarter(rt, where, it, gone.handle, se);
+  }
+}
+
+/**
+ * Accepted by the agent alone, the review was read, and only changed content clears a verdict: it stays accepted. Else,
+ * or once its content changes, nobody is asked and it waits on its author (requiredOf), who is told so it can name
+ * another; an author whose review that leaves accepted is told too, since no verdict will say so. Either is told once
+ * the agent’s removal succeeds (reviewerLeft).
+ * @param {any} rt @param {string} where @param {any} it @param {any} se
+ */
 function leaveReview(rt, where, it, se) {
   const own = it.required.find((/** @type {any} */ r) => r.who === se.personaId);
+  if (own.gone) return; // a removal that failed left it already, and its retry tells of it (reviewerLeft)
   const left = it.required.filter((/** @type {any} */ r) => r !== own);
   const was = reviewState(it);
-  // Accepted by it alone, the review was read, and only changed content clears a verdict: it stays accepted. The agent
-  // is marked as gone, so once the content changes the person is required in its place (requiredOf).
-  const alone = was === 'accepted' ? { ...own, gone: true } : { who: PERSON };
-  const required = left.length ? left : [alone];
+  const required = left.length ? left : [{ ...own, gone: true }];
   const next = nextTurn(rt, where, { ...it, required });
   rt.threads.patchItem(where, it.id, { required, ...next.patch });
   if (it.closed) return;
   next.ask();
   const now = rt.store.pending.item(where, it.id);
-  if (was !== 'accepted' && reviewState(now) === 'accepted') tellAuthor(rt, where, now, { from: se.handle, action: 'left' });
+  if (reviewState(now) === 'accepted' ? was !== 'accepted' : !left.length) {
+    const held = toTell.get(rt) ?? toTell.set(rt, new Map()).get(rt);
+    held?.set(se.id, [...(held.get(se.id) ?? []), { where, itemId: it.id, revision: now.revision ?? 1 }]);
+  }
+}
+
+/** Per runtime, by author: the reviewers that left while it was closing, whose telling its leaving does. @type {WeakMap<any, Map<string, { where: string, itemId: string, from: string, revision: number }[]>>} */
+const heldForLeave = new WeakMap();
+
+/**
+ * Tells whoever can have the review read again that an agent it required left: its author, or, when the author has left,
+ * the agent that started the author, since nobody else can show it again (#2545). An author that’s leaving but still here
+ * is told of by its own leaving (leaveReviews), which finds the reviewer gone, so the starter hears it once; if its close
+ * fails and it stays, it hears it itself (authorStayed).
+ * @param {any} rt @param {string} where @param {any} it @param {any} se  the agent that left
+ */
+function tellLeft(rt, where, it, se) {
+  const author = rt.store.pending.session(it.sessionId);
+  if (!author) {
+    if (reviewState(it) !== 'accepted') tellStarter(rt, where, it, se.handle, null);
+    return;
+  }
+  if (!rt.delivery.leaving.has(author.id)) return void authorHears(rt, where, it, author, se.handle);
+  const byAuthor = heldForLeave.get(rt) ?? heldForLeave.set(rt, new Map()).get(rt);
+  byAuthor?.set(author.id, [...(byAuthor.get(author.id) ?? []), { where, itemId: it.id, from: se.handle, revision: it.revision ?? 1 }]);
+}
+
+/**
+ * An author whose close failed is still here (child-close.mjs): each reviewer that left while it was closing, whose
+ * telling its leaving was to do, it hears of now, unless the review moved on since (#2545). @param {any} rt @param {string} authorId
+ */
+export function authorStayed(rt, authorId) {
+  const held = heldForLeave.get(rt)?.get(authorId) ?? [];
+  heldForLeave.get(rt)?.delete(authorId);
+  for (const { where, itemId, from, revision } of held) {
+    const it = rt.store.pending.item(where, itemId);
+    if (!staleNotice(it, { action: 'left', from, revision })) authorHears(rt, where, it, rt.store.pending.session(authorId), from);
+  }
+}
+
+/**
+ * The author hears that its reviewer left: woken (tellAuthor), but an author the person just stopped, whose temporary
+ * agents close with it (delivery.stopping), reads it at its next turn, as a starter does (tellStarter).
+ * @param {any} rt @param {string} where @param {any} it @param {any} author  its session @param {string} from  the handle that left
+ */
+function authorHears(rt, where, it, author, from) {
+  if (!rt.delivery.stopping.has(author.id)) return void tellAuthor(rt, where, it, { from, action: 'left' });
+  const left = noReviewSays({ from, blockId: it.block.id, revision: it.revision ?? 1, action: 'left' });
+  rt.sessions.tell(author.id, `${left} ${standsText(rt.store, it, author.handle)}`);
+}
+
+/**
+ * Tells the agent that started a review’s author, which has left or is leaving, that the review’s last required agent
+ * left, in either order, since nobody else can show it again (#2545). It starts the starter’s turn, as an agent that
+ * left with work unfinished does (child-close.mjs), so an idle one reads it now; but a starter the person just stopped,
+ * whose temporary agents are closing with it, reads it at its next turn, as it reads that they were stopped. A starter
+ * that won’t have a next turn, as it’s closing or has gone, hands it on up (handoffOf); with no agent left above, the
+ * person reads it in the review’s thread, as with an author no agent started.
+ * @param {any} rt @param {string} where @param {any} it @param {string} reviewer  the handle that left @param {any} author  its session, while still here
+ */
+function tellStarter(rt, where, it, reviewer, author) {
+  const { to, passed } = handoffOf(rt, where, it, author);
+  const left = `${namesOf([it.handle, ...passed])} ${passed.length ? 'have' : 'has'} left too`;
+  const head = `${reviewer}, which ${it.handle}’s review “${it.block.id}” required, left the conversation, and ${left}, so nobody will review it.`;
+  if (!to) {
+    const text = `${head} If what it shows still needs a review, ask an agent to show it again, naming another reviewer.`;
+    return void rt.threads.addItem(where, { kind: 'system', variant: 'child-gone', text });
+  }
+  const text = `${head} If what it shows still needs a review, show it again yourself, naming another reviewer.`;
+  if (rt.delivery.stopping.has(to.id)) rt.sessions.tell(to.id, text);
+  else rt.delivery.send({ sessionId: to.id, threadId: where, source: 'check', text, message: { kind: 'notice', text } });
+}
+
+/**
+ * Who hears that nobody will review it: the agent that started the author, or, while that one is closing (it takes no
+ * entry, delivery.mjs) or has gone, the agent that started it, and so on up, by the conversation’s record of who
+ * closed one that’s gone; null once none is left, or the author had none. passed: the handles of the starters it went past.
+ * @param {any} rt @param {string} where @param {any} it @param {any} author
+ * @returns {{ to: any, passed: string[] }}
+ */
+function handoffOf(rt, where, it, author) {
+  let next = starterOf(rt, where, it, author);
+  /** @type {string[]} */
+  const passed = [];
+  // A starter that has gone is looked up in the conversation’s record of who closed it; a name already passed ends a loop.
+  while (next.se ? rt.delivery.leaving.has(next.se.id) : next.handle && !passed.includes(next.handle)) {
+    const name = next.se?.handle ?? next.handle;
+    passed.push(name);
+    next = next.se ? byPersona(rt, rt.store.pending.persona(next.se.personaId)) : starterOf(rt, where, { handle: name }, null);
+  }
+  return { to: next.se, passed };
+}
+
+/**
+ * The agent that started a temporary author, by its persona while the author is still here, and by the conversation’s
+ * record of who closed it once it’s gone (child-close.mjs). se: it, while it’s here; handle: its name, when it’s known.
+ * @param {any} rt @param {string} where @param {any} it @param {any} author
+ * @returns {{ se: any, handle: string | null }}
+ */
+function starterOf(rt, where, it, author) {
+  if (author) return byPersona(rt, rt.store.pending.persona(author.personaId));
+  const conv = rt.threads.conversationToWrite(where);
+  const handle = rt.store.pending.thread(conv)?.closed?.[it.handle]?.by || null;
+  const se = handle && rt.sessions.pendingIn(conv).find((/** @type {any} */ s) => s.handle === handle && !s.retiredFork);
+  return { se: se || null, handle };
+}
+
+/** The agent that started a temporary agent, by its persona. @param {any} rt @param {any} persona @returns {{ se: any, handle: string | null }} */
+function byPersona(rt, persona) {
+  const child = persona?.child;
+  if (!child?.by) return { se: null, handle: null };
+  const se = rt.store.pending.session(child.by) ?? null;
+  return { se, handle: se?.handle ?? rt.store.pending.persona(child.parent)?.handle ?? null };
 }

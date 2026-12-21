@@ -17,7 +17,23 @@ export const REVIEW_PENDING = {
   // Who a review waits on (#2221), all as written: who is asked decides a write, and an ask, a verdict or a list may be held
   // behind a commit. The review an update leaves; each review an agent leaves, before and after; the sessions asked.
   'review-kept.mjs': ['keptReview'],
-  'review-required.mjs': ['leaveReviews', 'leaveReview'],
+  // and, once its last required agent left, whom to tell (#2545): its author, or the agent that started it, by its persona,
+  // its session or the conversation’s record of who closed it, up the chain past starters that are closing or gone, any of
+  // which a closing child may hold behind a commit; and an author whose close failed, with the reviews it was to tell of;
+  // and, once a reviewer’s removal succeeded, each review it left, as written
+  'review-required.mjs': [
+    'reviewsIn',
+    'reviewerLeft',
+    'leaveReview',
+    'tellLeft',
+    'authorStayed',
+    'authorStayed',
+    'handoffOf',
+    'starterOf',
+    'starterOf',
+    'byPersona',
+    'byPersona',
+  ],
   'review-stands.mjs': ['stuckSays', 'conversationOf'],
   'review-turns.mjs': ['authorOf', 'ask', 'inHand', 'askedStill', 'askedStill', 'stillOpen', 'checkAsks', 'checkAsks'], // and the state of each open ask’s entry
   'review-status.mjs': ['setThreadStatus'], // that it’s a review, as review-correct.mjs reads it (#2215)

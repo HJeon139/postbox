@@ -1,5 +1,6 @@
 // Who must approve a review (#2221, designs/review-state.md): naming them, a verdict for the revision it read, an agent
-// that leaves, and what an approval of the person’s settles. Rows 3a.3 to 3a.7, 3a.22, 3a.27 to 3a.32 and 3a.36e.
+// that leaves, and what an approval of the person’s settles. Rows 3a.3 to 3a.7, 3a.22, 3a.27, 3a.29 to 3a.32 and 3a.36e;
+// 3a.28 is in review-reviewer-left.test.mjs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
@@ -105,40 +106,6 @@ test('3a.27 a required agent is removed: it’s off the list, and whoever is nex
   assert.equal(s.told('no_review').length, 0, 'and its author isn’t told to ask it again');
 });
 
-test('3a.28 the only required agent is removed: the person is required, and asked', async () => {
-  const s = room({ required: ['critic'] });
-  await s.settle();
-  s.rt.deleteSession(s.se('critic').id);
-  await s.settle();
-  assert.deepEqual([names(s), s.need()?.kind, s.rang.length], [['you'], 'review', 1]);
-  await s.done();
-});
-
-test('3a.28 its only required agent removed, an accepted review stays accepted and rings nobody; changed, it’s the person’s', async () => {
-  const s = room({ required: ['critic'] });
-  await s.settle();
-  await s.review('critic', 'approve');
-  assert.equal(s.show({ id: 'second', required: ['critic'] }).ok, true);
-  await s.settle();
-  await s.tools('critic').review_block({ blockId: 'second', verdict: 'approve' });
-  await s.done();
-  const both = () => /** @type {any[]} */ (s.store.pending.items(s.t.id)).filter((i) => i.kind === 'block');
-  s.rt.deleteSession(s.se('critic').id);
-  await s.settle();
-  assert.deepEqual(both().map(reviewState), ['accepted', 'accepted']);
-  assert.deepEqual([s.rang, s.need(), s.told('left').length], [[], null, 0]);
-
-  // The agent that’s gone isn’t asked about the change, or waited on.
-  const r = await s.revise();
-  await s.settle();
-  assert.deepEqual([names(s), waitsOn(s.item()), s.need()?.kind, s.rang.length], [['you'], 'person', 'review', 1]);
-  assert.doesNotMatch(r.message, /critic/);
-  await s.you('approve');
-  await s.settle();
-  assert.deepEqual([both().map(reviewState), s.need()], [['accepted', 'accepted'], null]);
-  await s.done();
-});
-
 test('a closed review whose agent is removed asks no one and tells no one', async () => {
   const s = room({ required: ['critic', 'perf'] });
   await s.settle();
@@ -174,10 +141,7 @@ test('3a.29 everyone left had approved: it’s accepted, and its author is woken
   await s.settle();
   assert.equal(reviewState(s.item()), 'accepted');
   const [told] = s.told('left');
-  assert.match(
-    formatMessage(told),
-    /critic, which “plan” \(revision 1\) required, was removed from the conversation\. It’s accepted: perf approved revision 1\./,
-  );
+  assert.match(formatMessage(told), /critic, which “plan” \(revision 1\) required, left the conversation\. It’s accepted: perf approved revision 1\./);
   await s.done();
 });
 

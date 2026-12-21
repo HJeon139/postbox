@@ -1,6 +1,6 @@
 // What a review says of where it stands (#2221, designs/review-state.md, “What the person sees”): its state and whom it
-// waits on in the header, each reviewer in the line under it, and the border. Rows 3a.24a, 3a.32, 3a.35, 3a.36 to 3a.36b,
-// 3a.36e, 3a.39 and 3a.40 of its cases.
+// waits on in the header, each reviewer in the line under it, and the border. Rows 3a.24a, 3a.28, 3a.32, 3a.35, 3a.36 to
+// 3a.36b, 3a.36e, 3a.39 and 3a.40 of its cases.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -134,6 +134,23 @@ test('an agent the review waits on that can’t review says why, and no more onc
   await expect(stopped.line).toContainText('perfis out of quota');
   rt.sessions.update(se('perf').id, { quota: null });
   await expect(stopped.line).toContainText('perfhasn’t reviewed it yet');
+});
+
+test('3a.28 you asked for changes, then its only required agent left: it waits on its author, not you, and says the agent left (#2545)', async ({ page }) => {
+  const { rt } = room.app;
+  const r = await shown(page, 'Reviewer left', { required: ['critic'] });
+  await r.you('request_changes', WHY);
+  await r.address();
+  await r.reviseTo(`${TEXT}\nMore.`, TEXT);
+  await expect(r.waits).toHaveText('Waiting on critic');
+  await expect(r.line).toContainText('You’reasked last');
+  rt.deleteSession(arrange.agentIn(rt, r.thread.id, 'critic').id);
+  // Your approval can’t accept it without critic’s, so only its author, naming another reviewer, moves it on.
+  await expect(r.waits).toHaveText('Waiting on author');
+  await expect(r.state).toHaveText('In review');
+  await expect(r.line).toContainText('criticleft the conversation');
+  await expect(r.line).not.toContainText('asked last');
+  await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
 });
 
 test('two people: a request for changes is its own person’s, and the other reads their name', async ({ page }) => {
