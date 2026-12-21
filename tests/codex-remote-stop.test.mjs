@@ -182,3 +182,26 @@ test('#2081: a completed turn whose host never confirms its stop is done, and ke
   assert.equal(r.se().remoteTurn.state, 'done');
   assert.deepEqual(r.f.calls, []);
 });
+
+test('#2081: a Stop the host confirms leaves the stopped reply without the note', async (t) => {
+  const r = codexAgent(t, { remoteStopMs: 100, stopExit: { code: null, signal: 'SIGINT' } });
+  r.rt.sendMessage(r.t.id, { text: 'Work.' });
+  await until(() => turnStarted(r.d, 1), 'turn/start on the host');
+  const { turn } = starts(r.d)[0];
+  const lines = await logged(async () => {
+    r.rt.requestStop(r.se().id);
+    await until(() => r.d.stops.length === 1 && r.se().remoteTurn.state === 'done', 'the confirmed stop');
+    await sleep(200); // past the deadline
+  });
+  assert.deepEqual(
+    r.replies().map((i) => [i.status, i.note]),
+    [['stopped', undefined]],
+  );
+  assert.deepEqual(
+    lines.filter((l) => l.includes(turn)),
+    [],
+    'and the server log says nothing of it',
+  );
+  assert.deepEqual(r.d.stops, [turn], 'one stop');
+  assert.deepEqual(r.f.calls, []);
+});
