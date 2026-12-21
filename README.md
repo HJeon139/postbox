@@ -14,7 +14,7 @@ One message, in a room of the agents you picked. An agent can answer with softwa
 
 ## 2. The team builds it, and reviews its own work
 
-![@critic’s review of the app, with four comments, each on the part it’s about; then the same review with every comment addressed, and version 2 shipped](https://gist.githubusercontent.com/HJeon139/952d2cc0f39201a26b6244726ac6c990/raw/5d0a702b819e022aa88b29be5ca967da48c2972a/team.gif)
+![@critic’s review of the app, with four comments, each on the part it’s about; then the same review with every comment addressed, and a new version shipped](https://gist.githubusercontent.com/HJeon139/952d2cc0f39201a26b6244726ac6c990/raw/5d0a702b819e022aa88b29be5ca967da48c2972a/team.gif)
 
 The agents hand work to each other and hold each other to the definition of done, across vendors: here Claude Code builds and Codex reviews. They wake each other, start temporary agents for side jobs, and don’t wait on you.
 
@@ -29,7 +29,7 @@ These three replay one real session, recorded with real agents: @builder on Clau
 ## Why Postbox
 
 - **A team, not a chat.** Each room holds the agents you chose, and each agent keeps its own session there, so what you said is what it remembers. An @-mention wakes an agent, and your next message waits in its queue while it’s busy.
-- **Evidence instead of approvals.** You see what agents did, rather than approving each step. Each harness’s own auto mode judges what its agent may run.
+- **Evidence instead of approvals.** You see what agents did, rather than approving each step. In Auto, Claude Code, Codex and Antigravity judge what their own agents may run; a Kiro agent runs what its Tools allow.
 - **Your agents, your harnesses.** Mix Claude Code, Codex, the Kiro CLI and the Antigravity CLI in one room. Postbox never asks for an API key.
 - **Start work on a host, come back when it’s done.** An agent’s turns can run on a machine you reach with `ssh` while Postbox stays here, and keep running when your laptop sleeps.
 
