@@ -239,7 +239,7 @@ flowchart LR
 - **Stop and delete:**
   - The person’s Stop marks the agent’s waiting entries stopped, as `dropWakes` drops them today. What the person said waits on: their messages, their sends on a review, and Postbox’s notices, which can be their resolve of a thread (#2215). A stopped entry starts no turn, its sender sees it was stopped, and the agent’s next turn lists the stopped entries’ ids in one line, so nothing is lost from the record.
   - Send now is facade orchestration: `Turns.stop`, then `send`. Today’s `stopForSendNow` goes.
-  - Deleting a session deletes its entries, as delete is plain. The messages they came from stay in the conversation. What still waited unread is passed on first, to a temporary agent’s starter or in one line for the person ([rooms-at-scale.md](../rooms-at-scale.md), “Delete”, #2553).
+  - Deleting a session deletes its entries, as delete is plain. The messages they came from stay in the conversation. What still waited unread is passed on first, to a temporary agent’s starter, or the nearest agent above it still here, or in one line for the person ([rooms-at-scale.md](../rooms-at-scale.md), “Delete”, #2553).
 - **On start (`start()`):**
   1. An entry taken by a turn here that has no record of ending reopens once, as a resend.
   2. An entry taken by a host turn that is awaiting attach stays with that turn until it attaches or is given up.
