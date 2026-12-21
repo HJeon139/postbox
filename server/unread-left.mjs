@@ -50,14 +50,16 @@ function senderName(from) {
 
 /**
  * What one entry said, as quote cuts it: its own text, its message’s, its item’s, or, for an answer or a review on a
- * block, what was done there. @param {any} rt @param {any} e @param {(text: string) => string} quote
+ * block, what was done there; with no words at all, only who sent it, and its item’s id.
+ * @param {any} rt @param {any} e @param {(text: string) => string} quote
  */
 function said(rt, e, quote) {
   const item = e.itemId ? rt.store.pending.item(e.threadId, e.itemId) : null;
   const text = e.text || e.message?.text || item?.text || eventSays(e.message?.event);
   const who = senderName(e.from);
   const ref = e.itemId ? `, ${e.itemId}` : '';
-  return `${who} (${e.source}${ref}): “${quote(String(text))}”`;
+  const from = `${who} (${e.source}${ref})`;
+  return text ? `${from}: “${quote(String(text))}”` : from;
 }
 
 /** An answer’s or a review’s words: its question and answer, or its action on its block and the values it sent. @param {any} ev */
@@ -107,9 +109,17 @@ function starterText(rt, se, unread, notes, passed) {
 }
 
 /**
+ * Whether the person’s line names an entry: not a command of theirs, whose line is in the room already, nor a check of the
+ * agent’s own work, which nobody else can act on, unless it’s what another agent left unread (passUnread’s own, `about`).
+ * @param {any} e
+ */
+const forPerson = (e) => e.source !== 'command' && (e.source !== 'check' || Boolean(e.about?.left));
+
+/**
  * Passes on what an agent being removed never read: its waiting entries (unreadOf) and the notices for its next turn
  * (sessions.tell). Its starter, or the nearest above it still here, gets one entry with all of them, which wakes it, or a
- * notice for its next turn when only notices waited. With no starter, the person gets one plain line in `where`, a thread that stays, naming what waited;
+ * notice for its next turn when only notices waited. With no starter, the person gets one plain line in `where`, a thread that stays, naming what waited for it
+ * (forPerson);
  * notices ask nothing of them, so alone they go quietly.
  * @param {any} rt @param {any} se @param {any[]} unread @param {string | null} where
  */
@@ -120,12 +130,13 @@ export function passUnread(rt, se, unread, where) {
     const text = starterText(rt, se, unread, notes, starter.passed);
     // While the person’s Stop of its starter closes it, nothing wakes its starter: it reads this next turn.
     const quiet = rt.delivery.stopping.has(starter.by.id);
-    if (unread.length && !quiet) rt.delivery.send({ sessionId: starter.by.id, threadId: starter.threadId, source: 'check', text });
+    if (unread.length && !quiet) rt.delivery.send({ sessionId: starter.by.id, threadId: starter.threadId, source: 'check', text, about: { left: se.handle } });
     else if (text) rt.sessions.tell(starter.by.id, text);
     return;
   }
-  if (!unread.length || !where) return;
-  const text = `@${se.handle} left before it read ${count(unread.length)} waiting for it: ${unread.map((e) => said(rt, e, (words) => clip(words, QUOTE_FOR_PERSON))).join('; ')}`;
+  const named = unread.filter(forPerson);
+  if (!named.length || !where) return;
+  const text = `@${se.handle} left before it read ${count(named.length)} waiting for it: ${named.map((e) => said(rt, e, (words) => clip(words, QUOTE_FOR_PERSON))).join('; ')}`;
   rt.threads.addItem(where, { kind: 'system', variant: 'child-gone', text });
 }
 

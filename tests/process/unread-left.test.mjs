@@ -244,3 +244,50 @@ test('the person’s Stop of the agent at the top wakes no one for what the deep
   assert.match(JSON.stringify(sessionOf(r, 'planner').context), /postbox\/quiet-heron/);
   assert.deepEqual(personLines(r), []);
 });
+
+test('the person’s line leaves out checks and commands, and quotes nothing for a message with no words', async () => {
+  const r = setup();
+  const critic = sessionOf(r, 'critic');
+  const send = (/** @type {any} */ e) => r.rt.delivery.send({ sessionId: critic.id, threadId: r.t.id, ...e }, { wake: false });
+  const command = r.rt.threads.addItem(r.t.id, { kind: 'user', text: '/review', to: ['critic'] });
+  const app = r.rt.threads.addItem(r.t.id, { kind: 'block', sessionId: critic.id, block: { id: 'plan', type: 'app', version: 1 } });
+  send({ source: 'check', text: '2 problems in your last reply', message: { kind: 'lint', problems: [] } });
+  send({ source: 'command', itemId: command.id, from: 'you', message: { kind: 'user', text: '/review', slash: true } });
+  send({ source: 'event', itemId: app.id, from: 'you' });
+  send({ source: 'check', text: 'quiet-heron, which you started, left before it read a message.', about: { left: 'quiet-heron' } });
+  r.rt.deleteSession(critic.id, { keepConversation: true });
+  assert.deepEqual(
+    personLines(r).map((i) => i.text),
+    [
+      `@critic left before it read 2 messages waiting for it: the person (event, ${app.id}); Postbox (check): “quiet-heron, which you started, left before it read a message.”`,
+    ],
+  );
+});
+
+test('a room member removed with only a check of its work waiting leaves no line', async () => {
+  const r = setup();
+  const critic = sessionOf(r, 'critic');
+  r.rt.delivery.send({ sessionId: critic.id, threadId: r.t.id, source: 'check', text: '2 problems in your last reply' }, { wake: false });
+  r.rt.deleteSession(critic.id, { keepConversation: true });
+  assert.deepEqual(personLines(r), []);
+});
+
+test('what an agent was passed, and never read itself, is named for the person when it’s removed', async () => {
+  const r = setup();
+  const planner = sessionOf(r, 'planner');
+  start(r);
+  r.play.child.push(works);
+  await until(() => turnsOf(r, 'child').length && !r.rt.turns.has(planner.id), 'the child at work');
+  const se = childSession(r);
+  r.play.planner.push(works); // busy, so what it’s passed waits
+  r.rt.sendMessage(r.t.id, { text: '@planner go on' });
+  await until(() => r.rt.turns.has(planner.id), 'its starter at work');
+  r.rt.delivery.send(
+    { sessionId: se.id, threadId: se.threadId, source: 'result', text: 'It is on postbox/quiet-heron.', from: 'quiet-heron' },
+    { wake: false },
+  );
+  removeChild(r.rt, se.id);
+  await r.gone();
+  r.rt.deleteSession(planner.id, { keepConversation: true });
+  assert.match(personLines(r)[0]?.text ?? '', /@planner left before it read .*Postbox \(check\): “.*, which you started, left before it read a message/);
+});
