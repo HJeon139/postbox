@@ -20,6 +20,7 @@
  */
 
 import { joinedDeltas } from './joined-deltas.mjs';
+import { tokensIn } from './private-tokens.mjs';
 
 /** Placeholder user names a slashed home path may use, compared in lower case. “someone” is the tests’ made-up home. */
 const ALLOWED_USERNAMES = new Set(['me', 'you', 'user', 'someone']);
@@ -116,11 +117,6 @@ function directoryTool(named) {
     (connector) => named === connector || (named.startsWith(`${connector}__`) && TOOL_NAME.test(named.slice(connector.length + 2))),
   );
 }
-
-// Anthropic API keys and GitHub tokens, at the lengths server/key-shapes.mjs matches, so a placeholder such as
-// “sk-ant-...” or “ghp_xxxx” in prose isn’t one. A Bearer token (RFC 6750’s characters, the scheme in either case) is
-// 20 characters or more, so “Bearer token” in prose, “<token>” and a shell’s “$TOKEN” aren’t one (#696).
-const API_TOKEN = /\bsk-ant-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}|\b[Bb]earer[ \t]+[A-Za-z0-9._~+/-]{20,}=*/g;
 
 // A rate limit’s “utilization”, how much of the account’s limit it used, and its value, with or without a “\” before
 // each quote. Only 0 says nothing.
@@ -225,7 +221,7 @@ function privateStrings(content) {
     ...matchesOf(content, ACCOUNT_FIELD, 'account field'),
     ...valuesOf(content, CLAUDE_AI_CONNECTOR, 'connector name', (name) => DIRECTORY_CONNECTORS.has(name)),
     ...valuesOf(content, CONNECTOR_TOOL, 'connector tool id', directoryTool),
-    ...matchesOf(content, API_TOKEN, 'token'),
+    ...tokensIn(content),
     ...valuesOf(content, UTILIZATION, 'utilization', (value) => ZERO.test(value)),
     ...valuesOf(content, REMAINING, 'remaining fraction', (value) => ONE.test(value)),
     ...valuesOf(content, EMAIL, 'email', placeholderEmail),

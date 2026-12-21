@@ -126,7 +126,11 @@ test('privacy checker flags Anthropic API keys and GitHub tokens at a real key�
   assert.equal(checkContentPrivacy('set ANTHROPIC_API_KEY=sk-ant-... first').length, 0, 'a placeholder in prose');
   assert.equal(checkContentPrivacy('ghp_xxxx and github_pat_xxxx').length, 0, 'placeholders shorter than a token');
   assert.ok(checkContentPrivacy(`key sk-ant-${'a'.repeat(21)}`).length > 0, 'flags a key just past the shortest length');
-  assert.equal(checkContentPrivacy(`key sk-ant-${'a'.repeat(19)}`).length, 0, 'a key just short of it');
+  assert.equal(
+    checkContentPrivacy(`key sk-ant-${'a'.repeat(15)}`).length,
+    0,
+    'a key just short of it: 20 characters after “sk-”, “ant-” counted (server/key-shapes.mjs)',
+  );
 });
 
 test('privacy checker flags a rate limit’s utilization unless it is 0', () => {

@@ -13,7 +13,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('../../infra/image/hosted-start.sh', import.meta.url));
-const KEY = '-----BEGIN OPENSSH PRIVATE KEY-----\nnot-a-real-key\n-----END OPENSSH PRIVATE KEY-----';
+// Put together here, so no file holds a string shaped like a real key (#2569).
+const KEY = ['BEGIN', 'END'].map((word) => `-----${word} OPENSSH ${'PRIVATE'} KEY-----`).join('\nnot-a-real-key\n');
 const IDENTITY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureFixtureFixtureFixtureFixtureFixtureFix';
 const HOST = { POSTBOX_HOST_KEY: KEY, POSTBOX_HOST_ADDRESS: '10.0.3.7', POSTBOX_HOST_IDENTITY: IDENTITY };
 
