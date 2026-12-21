@@ -3,7 +3,7 @@
 // inherit it; and an agent that leaves the conversation, which comes off every list.
 
 import { PERSON } from '../shared/review-comments.mjs';
-import { isRequired, personSpoke, requiredOf, reviewState } from '../shared/review-states.mjs';
+import { isRequired, personSpoke, requiredOf, reviewState, standing } from '../shared/review-states.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { nextTurn, tellAuthor } from './review-turns.mjs';
@@ -115,17 +115,31 @@ export function leaveReviews(rt, conversationId, se) {
 
 /** @param {any} rt @param {string} where @param {any} it @param {any} se */
 function leaveReview(rt, where, it, se) {
-  const own = it.required.find((/** @type {any} */ r) => r.who === se.personaId);
-  const left = it.required.filter((/** @type {any} */ r) => r !== own);
   const was = reviewState(it);
-  // Accepted by it alone, the review was read, and only changed content clears a verdict: it stays accepted. The agent
-  // is marked as gone, so once the content changes the person is required in its place (requiredOf).
-  const alone = was === 'accepted' ? { ...own, gone: true } : { who: PERSON };
-  const required = left.length ? left : [alone];
+  const required = listWithout(it, se.personaId, was);
   const next = nextTurn(rt, where, { ...it, required });
   rt.threads.patchItem(where, it.id, { required, ...next.patch });
   if (it.closed) return;
   next.ask();
   const now = rt.store.pending.item(where, it.id);
   if (was !== 'accepted' && reviewState(now) === 'accepted') tellAuthor(rt, where, now, { from: se.handle, action: 'left' });
+}
+
+/**
+ * A review’s list once an agent on it leaves. Its request for changes outlives it (#2554): it stays, marked as gone,
+ * until its author answers the request (requiredOf), so the approvals left don’t accept the review over it. Otherwise
+ * it comes off, and an empty list requires the person; but accepted by it alone, the review was read, and only changed
+ * content clears a verdict, so it stays accepted, the agent marked as gone, and once the content changes the person is
+ * required in its place. @param {any} it @param {string} who @param {string} was  the review’s state before
+ */
+function listWithout(it, who, was) {
+  // Only the entries that still count: one gone before whose request was since answered is done, not someone left.
+  const live = requiredOf(it);
+  const counted = it.required.filter((/** @type {any} */ r) => live.includes(r));
+  const own = counted.find((/** @type {any} */ r) => r.who === who);
+  const gone = { ...own, gone: true };
+  if (standing(it, who) === 'request_changes') return counted.map((/** @type {any} */ r) => (r === own ? gone : r));
+  const left = counted.filter((/** @type {any} */ r) => r !== own);
+  if (left.length) return left;
+  return [was === 'accepted' ? gone : { who: PERSON }];
 }

@@ -107,12 +107,13 @@ function turnOfRecord(e) {
 }
 
 /**
- * Who must approve: its list, or the person; and the person from when they asked for changes. An agent that’s gone from
- * the conversation (leaveReview, server/review-required.mjs) is on it while its approval stands, and no longer.
+ * Who must approve: its list, or the person; and the person from when they asked for changes. An agent gone from the
+ * conversation (leaveReview, server/review-required.mjs) is on it while its approval or its unanswered request stands.
  * @param {any} item @param {Map<string, any>} by
  */
 function requiredFrom(item, by) {
-  const here = (item.required ?? []).filter((/** @type {any} */ r) => !r.gone || by.get(r.who)?.stands === APPROVE);
+  const stays = (/** @type {any} */ e) => e?.stands === APPROVE || (e?.stands === CHANGES && turnOfRecord(e) === 'author');
+  const here = (item.required ?? []).filter((/** @type {any} */ r) => !r.gone || stays(by.get(r.who)));
   const list = here.length ? here : [{ who: PERSON }];
   return by.get(PERSON)?.objected && !list.some((/** @type {any} */ r) => r.who === PERSON) ? [...list, { who: PERSON }] : list;
 }

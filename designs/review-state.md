@@ -25,7 +25,7 @@ A review takes `required`, a list of who must approve it: agents’ handles, and
 | A name that isn’t in the room, the author itself, or an empty list is refused, with what to do | A review nobody can pass would wait without end. |
 | Once given, the list stays. An update that leaves it out changes nothing. One that gave none can add it later, until the person has given a verdict | Otherwise an author could pass by dropping whoever asked for changes. With the wrong names, it withdraws the review and shows a new one. |
 | A required agent is kept by its persona, not its handle, on the item rather than in the block the author sends back | A new agent that takes the handle doesn’t inherit the approval. |
-| When a required agent is removed from the room, it comes off the list. If that leaves nobody, the person is required, unless the review was accepted already: that stands until its content changes | Nobody waits for an agent that’s gone, and no review passes unread. |
+| When a required agent is removed from the room, it comes off the list. If that leaves nobody, the person is required, unless the review was accepted already: that stands until its content changes. A request for changes it left stands until its author answers it, by changing the content or answering its comments in place, and only then does the agent come off ([#2554](https://github.com/HJeon139/postbox/issues/2554)) | Nobody waits for an agent that’s gone, and no review passes unread. Temporary reviewers leave as a matter of course: had their requests gone with them, the others’ approvals would accept the review with a finding still open. |
 | Anyone in the room can still comment or give a verdict | Their words go to the author as today. Only the required reviewers’ verdicts decide the state. |
 | When the person asks for changes on a review that doesn’t require them, it requires them from then on | Otherwise the author could change one word, which clears their verdict, and have an agent accept it without them. |
 
@@ -296,7 +296,7 @@ Wherever an agent reads a review, in `read_message`, `read_conversation` or what
 - `namedReviewers(apps, se, names) → { required } | { message }`. A name is read without its @ and in any case, and `you` is the person. Refused: “required names “critc”, who isn’t in this conversation. It can name critic, perf, and “you” for the person. The block wasn’t shown.” The author’s own name, or an empty list, says so in the same way.
 - `newReviewers(apps, se, names, turn)`: a new review’s. One that names nobody waits on the person when they asked for the turn, or are alone with its author. In a turn that took nothing of the person’s, with other agents there, it isn’t shown, and the answer asks who decides. A host’s agent, which already read “sent”, is woken with it (the owner, 15 December 2026, [#1613](https://github.com/HJeon139/postbox/issues/1613)). In a burndown room an agent’s timer had it post a status update as a review, naming nobody, and it waited on an owner who was away.
 - `addRequired(existing, names)`: an update’s. The same names, or none, change nothing. Other names once there’s a list, or once the person has sent anything on it, on any revision, are left out and the answer says: “plan still requires critic and the person: a review’s list doesn’t change. To change it, withdraw this review and show a new one.” The rest of the update stands.
-- `leaveReviews(rt, conversationId, se)`, from `deleteSession` before it stops the agent, so nobody is told to ask it again: in every thread of the conversation, its own reviews are marked `deletedAgent`, and it comes off each other review’s list. An empty list requires the person. Then `nextTurn`. If that leaves the review accepted, its author is woken to hear so, since no verdict will tell it.
+- `leaveReviews(rt, conversationId, se)`, from `deleteSession` before it stops the agent, so nobody is told to ask it again: in every thread of the conversation, its own reviews are marked `deletedAgent`, and it comes off each other review’s list. One where its request for changes stands keeps it, marked `gone`, and `requiredOf` drops it once the request no longer waits on the author (#2554). An empty list requires the person. Then `nextTurn`. If that leaves the review accepted, its author is woken to hear so, since no verdict will tell it.
 
 In the catalog `required` is a list of up to 50 names. A host’s daemon from before it refuses the field in the call, and its agent shows the review without it, which asks the person. It’s updated before its agent’s next turn.
 
@@ -369,7 +369,7 @@ The room in the tool list comes from words said twice there, and from `revision`
 
 ## The cases
 
-Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are in `tests/review-required.test.mjs` (R), `tests/review-turns.test.mjs` (T), `tests/review-needs.test.mjs` (N), `tests/review-states.test.mjs` (S), and `tests/browser/review-standing.spec.mjs` (B).
+Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are in `tests/review-required.test.mjs` (R), `tests/review-turns.test.mjs` (T), `tests/review-needs.test.mjs` (N), `tests/review-states.test.mjs` (S), `tests/review-required-left.test.mjs` (L), and `tests/browser/review-standing.spec.mjs` (B).
 
 | # | When | Then | From | Held by | Test |
 |---|---|---|---|---|---|
@@ -408,6 +408,7 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 | 3a.25 | The person stops it (Send now isn’t a Stop: 3a.23), or takes the ask out of its queue, or stops it with a newer ask behind | the line says so; the author reads it at its next turn, and isn’t woken | Today | `checkAsks` | T |
 | 3a.26 | The chain is at its cap | the author is told, and the next change asks | Today | `nextTurn` | T |
 | 3a.27 | A required agent is removed, and others are left | it’s off the list, and whoever is next is asked | Ruling | `leaveReviews` | R |
+| 3a.27a | It’s removed with its request for changes standing, whether others approved or it was the only one | the review stays rejected, waiting on its author, and rings nobody. Once the author changes the content or answers the request in place, the agent comes off the list, as in 3a.27 and 3a.28 | New ([#2554](https://github.com/HJeon139/postbox/issues/2554)) | `leaveReviews`, `requiredOf` | L |
 | 3a.28 | It was the only one, and the review isn’t accepted yet | the person is required, and asked. An accepted one stays accepted and rings nobody, since only changed content clears a verdict; once its content changes, the person is required | Ruling | `leaveReviews` | R |
 | 3a.29 | Everyone left had approved | accepted, and the author is woken to hear it | New | `leaveReviews` | R |
 | 3a.30 | The author is removed, from a topic thread’s review too | it waits on nobody, takes no review, and can be dismissed | Ruling | `leaveReviews` | R |
@@ -469,7 +470,7 @@ and in its reason: **“A way to distinguish if a review is blocking on the user
 ## Accepted
 
 - **One author turn a verdict,** as today. Letting those that wait share one saved up to half the author’s turns in the scripts below, and broke “every comment is heard once” in `tests/review-model.mjs`, so it’s a change of its own.
-- **Removing an agent that asked for changes** can turn Rejected into Accepted, by the approved rule, and relabel a closed review. Only the person removes one, and its author hears why.
+- **Removing an agent that asked for changes** no longer turns Rejected into Accepted: its request stands until its author answers it (row 3a.27a). Only the person removes one, and its author hears why.
 - **At the wake chain’s cap** the next change to the review asks, not the person’s next message. The line says “wasn’t asked”.
 - **“Waiting on you” is solid on a review with no list, too,** after it goes quiet: it does wait on you, and is in the agent’s “1 open review”. Only the ring stopped, as today.
 - **A review’s header scrolls away** on a long draft. The state isn’t said again in the controls, since each thing is said once.
