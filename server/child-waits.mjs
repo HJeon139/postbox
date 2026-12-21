@@ -7,7 +7,7 @@ import { children } from './child-grants.mjs';
 import { stoppedBy } from './entry-starts.mjs';
 import { clip } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
-import { cutOffOf } from './quota-again.mjs';
+import { cutOffOf } from './quota-cut.mjs';
 import { didNoWork } from './reply-back.mjs';
 
 /** @typedef {{ what: string, tell: boolean }} Waits  in words for its parent, and whether its parent should hear */
