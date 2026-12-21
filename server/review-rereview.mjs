@@ -10,7 +10,8 @@
 import { ADDRESSED, commentAt, OUTDATED, PERSON, startedBy } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
 import { sendOf } from '../shared/review-send.mjs';
-import { awaitsOf, isRequired, lastByHandle, lastOf, owes, requiredOf, standing, unheardBy, waitsOf } from '../shared/review-states.mjs';
+import { awaitsOf, isRequired, lastByHandle, lastOf, owes, requiredOf, standing, unheardBy } from '../shared/review-states.mjs';
+import { waitsOf } from '../shared/review-waits.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
