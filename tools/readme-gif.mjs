@@ -1,26 +1,24 @@
-// The README’s highlight GIF: about 30 seconds of the loop Postbox is best at, replayed from a real session recorded
-// with real agents (tools/demo/showcase/, its README says how): a question; @builder (Claude Code) answering with a live
-// app; @critic (Codex) pinning comments to the app’s parts; v2 landing; and the Work view of what changed and what it
-// cost. The mock plays the recording, so it costs nothing and needs no agent accounts. It starts its own Postbox in demo
-// mode on a port and a temporary data folder of its own, drives a light-theme page at 1280 × 800 with Playwright,
-// records it, keeps only the moments that show something, and turns them into a GIF with ffmpeg’s two-pass palette
-// (designs/developing.md, “Screenshots”).
+// The README’s three GIFs, one idea each, in the order the README tells them: you ask once; the team builds it and reviews
+// it; you come back to software that works. They replay a real session recorded with real agents (tools/demo/showcase/,
+// its README says how), so they cost nothing and need no agent accounts. It starts its own Postbox in demo mode on a port
+// and a temporary data folder of its own, and films a light-theme page at its full 1920 × 1080 (tools/readme-film.mjs).
 //
-//   node tools/readme-gif.mjs                      → screenshots/readme/highlight.gif, and the two stills beside it
-//   node tools/readme-gif.mjs --port 4734 --keep   keeps the recorded video beside the GIF
+//   node tools/readme-gif.mjs --out <folder>              → ask.gif, team.gif and outcome.gif there
+//   node tools/readme-gif.mjs --out <folder> --only team  one of them, or `stills` for screenshots/readme/
 //
-// ffmpeg must be on PATH, or named by FFMPEG.
+// The GIFs are too big for the repository: they’re published beside it, and the README links them (designs/developing.md,
+// “Screenshots”). ffmpeg must be on PATH, or named by FFMPEG.
 
-import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { start } from '../server/index.mjs';
 import { client, sleep } from './demo-client.mjs';
-import { replay, replayTitle, story } from './demo-showcase.mjs';
+import { replay, builder as replayer, replayTitle, story } from './demo-showcase.mjs';
 import { FIXTURE_PERSON } from './fixture-person.mjs';
+import { FILM, film } from './readme-film.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUT = join(ROOT, 'screenshots', 'readme');
@@ -29,33 +27,31 @@ const arg = (name, fallback) => {
   return i > -1 ? process.argv[i + 1] : fallback;
 };
 const PORT = Number(arg('port', 4734));
-const KEEP = process.argv.includes('--keep');
-const FFMPEG = process.env.FFMPEG ?? 'ffmpeg';
-const SIZE = { width: 1280, height: 800 };
-// The GIF’s width, frame rate and palette: legible at the README’s width, and under about 6 MB.
-const GIF = { width: 880, fps: 8, colors: 40 };
-
-/** The moments to keep, each from the time it starts to the time it ends, in seconds since the recording began. */
-const cuts = [];
-let began = 0;
-const now = () => (Date.now() - began) / 1000;
-/** Keeps what the page shows while fn runs. @param {() => Promise<unknown>} fn */
-async function keep(fn) {
-  const from = now();
-  await fn();
-  cuts.push([from, now()]);
-}
+const GIFS = arg('out', null);
+const ONLY = arg('only', null);
 
 /** Types into the composer a character at a time, as a person does, then sends it. */
 async function say(page, text) {
   const box = page.locator('#composer-input');
   await box.click();
-  await box.pressSequentially(text, { delay: 6 });
+  await box.pressSequentially(text, { delay: 4 });
+  await sleep(700);
   await box.press('Enter');
 }
 
-/** Scrolls the transcript until this element’s top is near the window’s. @param {import('@playwright/test').Locator} at */
-const toTop = (at) => at.evaluate((n) => n.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+/**
+ * Frames an element: scrolled up by hand first, so the room stops following what the agents write, then to it, twice, as
+ * what’s above it can still be growing. @param {import('@playwright/test').Page} page @param {import('@playwright/test').Locator} at
+ * @param {'start' | 'center'} block
+ */
+async function frameOn(page, at, block) {
+  await page.mouse.move(FILM.width / 2, FILM.height / 2);
+  await page.mouse.wheel(0, -300);
+  for (const wait of [900, 600]) {
+    await at.evaluate((n, where) => n.scrollIntoView({ block: where }), block);
+    await sleep(wait);
+  }
+}
 
 /** An app’s own item, not the copy a review block of it shows: the latest version is the last one in the room. */
 const APP = '.app-body:not(.app-review-wrap .app-body)';
@@ -66,84 +62,103 @@ const latest = (st) => `${APP} iframe[src*="/${encodeURIComponent(st.turns.build
 /** A wait for an app’s pre-display check to have passed, or shown it with a note. @param {string} id */
 const checked = (id) => (/** @type {any} */ x) => ['passed', 'note'].includes(x.apps[id]?.check.status) && x;
 
-/** The opening frame: a finished replay, its v2 app on screen, played off camera first. Returns its room. */
-async function opening(page, c, origin) {
-  const { thread, story: st } = await replay(c, 'capacity');
+/** A room with @builder and @critic, opened, before anything is said in it. */
+async function room(page, c, origin, st) {
+  const s = await c.state();
+  const handle = (h) => Object.values(s.personas).find((p) => p.handle === h).id;
+  const projectId = Object.values(s.projects)[0].id;
+  const thread = await c.call('/api/threads', { projectId, title: replayTitle(st), personaIds: [handle('builder'), handle('critic')] });
   await page.goto(`${origin}/#/t/${thread.id}`);
-  await c.until(checked(st.turns.build.app.id), { label: 'the opening app’s check', timeout: 60000 });
-  await page.locator(latest(st)).last().waitFor({ timeout: 60000 });
-  await toTop(page.locator(APP).last());
-  await sleep(2500);
-  await keep(() => sleep(2500));
+  await page.locator('#composer-input').waitFor();
+  await sleep(1500);
   return thread;
 }
 
-/** The question, typed into a new room with @builder and @critic, and @builder’s app answering it. */
-async function question(page, c, origin, projectId, st) {
-  const s = await c.state();
-  const handle = (h) => Object.values(s.personas).find((p) => p.handle === h).id;
-  const room = await c.call('/api/threads', { projectId, title: replayTitle(st), personaIds: [handle('builder'), handle('critic')] });
-  await page.goto(`${origin}/#/t/${room.id}`);
-  await page.locator('#composer-input').waitFor();
-  await keep(async () => {
-    await say(page, st.ask);
-    await page.locator(`${APP} iframe`).first().waitFor({ timeout: 60000 });
-    // Slower from here, so @critic’s comments are seen open before @builder resolves them.
-    await c.call('/api/demo/speed', { speed: 3 });
-    await c.until(checked(st.turns.build.app.id), { label: 'v1’s check', timeout: 60000 });
-    await toTop(page.locator(APP).first());
-    await sleep(4000);
-  });
-  return room;
-}
-
-/** v2, after @builder resolved @critic’s comments: one click on it, as a person would. */
-async function v2Click(page, c, room, st) {
-  await c.until((x) => x.apps[st.turns.build.app.id]?.current === 2 && c.idle(x, x.threads[room.id]) && x, { label: 'v2', timeout: 60000 });
-  await c.until(checked(st.turns.build.app.id), { label: 'v2’s check', timeout: 60000 });
-  const v2 = latest(st);
-  await page.locator(v2).last().waitFor({ timeout: 60000 });
-  await toTop(page.locator(APP).last());
-  await sleep(1500);
-  // The leader dies in the middle of a write, and the cluster recovers.
-  await keep(async () => {
-    // A frame takes the pointer once it’s over it (app/js/apps.mjs), so the pointer moves onto the frame first.
-    const button = await page
-      .frameLocator(v2)
-      .last()
-      .getByRole('button', { name: /leader dies mid-write/ })
-      .boundingBox();
-    if (!button) throw new Error('v2 has no “leader dies mid-write” button on screen.');
-    await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2, { steps: 8 });
-    await sleep(400);
-    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
-    await sleep(6000);
-  });
-}
-
-/** The scenes, each cut to the part worth seeing. */
-async function scenes(page, c, origin) {
-  const first = await opening(page, c, origin);
-  const st = story('raft');
-  const room = await question(page, c, origin, first.projectId, st);
-  // @critic’s comments, pinned to the app’s parts in the review block.
-  await c.until((x) => c.items(x, x.threads[room.id]).find((i) => i.block?.id === st.turns.critique.blockId)?.review?.counts.comments && x, {
+/** Until @critic’s comments are in the review of the app. */
+const commented = (c, thread, st) =>
+  c.until((x) => c.items(x, x.threads[thread.id]).find((i) => i.block?.id === st.turns.critique.blockId)?.review?.counts.comments && x, {
     label: '@critic’s comments',
     timeout: 60000,
   });
-  await keep(async () => {
-    await toTop(page.locator('.rv-pins').first());
-    await sleep(5500);
-  });
+
+/** You ask once: the question typed into a new room, and @builder’s app answering it. */
+async function ask({ page, c, origin, camera }) {
+  const st = story('raft');
+  await c.call('/api/demo/speed', { speed: 1 });
+  await room(page, c, origin, st);
+  await camera.keep('Have an idea? Ask your team once.', () => say(page, st.ask).then(() => sleep(2500)));
+  await page.locator(`${APP} iframe`).first().waitFor({ timeout: 60000 });
+  await c.until(checked(st.turns.build.app.id), { label: 'v1’s check', timeout: 60000 });
+  await c.call('/api/demo/speed', { speed: 10 });
+  await frameOn(page, page.locator(APP).first(), 'start');
+  await camera.keep('@builder answers with a working app.', () => sleep(4500));
+}
+
+/** The team reviews it: @critic’s comments on the app’s parts, then v2 with each one answered. */
+async function team({ page, c, origin, camera }) {
+  const st = story('raft');
+  await c.call('/api/demo/speed', { speed: 3 });
+  const thread = await room(page, c, origin, st);
+  await c.call(`/api/threads/${thread.id}/messages`, { text: st.ask });
+  await commented(c, thread, st);
+  const pins = page.locator('.rv-pins').first();
+  await pins.waitFor();
+  await c.call('/api/demo/speed', { speed: 10 }); // slower still, so the room stays on the comments
+  await frameOn(page, pins, 'center');
+  await camera.keep('@critic reviews it, and says what’s wrong with each part.', () => sleep(5500));
   await c.call('/api/demo/speed', { speed: 0.35 });
-  await v2Click(page, c, room, st);
-  // The Work view: the file @builder changed, its turns, and what they cost.
-  await page.goto(`${origin}/#/t/${room.id}?work`);
-  await keep(async () => {
-    await page.locator('#wp-title').waitFor();
-    await sleep(6000);
+  await c.until((x) => x.apps[st.turns.build.app.id]?.current === 2 && c.idle(x, x.threads[thread.id]) && x, { label: 'v2', timeout: 60000 });
+  await sleep(1500);
+  await frameOn(page, page.locator('.rv-pins').last(), 'center');
+  await camera.keep('@builder fixes every one. Nobody waited on you.', () => sleep(5500));
+}
+
+/** You come back: v2 works, one approval is left to you, and the Work view says what was done. */
+async function outcome({ page, c, origin, camera }) {
+  await c.call('/api/demo/speed', { speed: 0.1 });
+  const { thread, story: st } = await replay(c, 'raft');
+  await page.goto(`${origin}/#/t/${thread.id}`);
+  await c.until(checked(st.turns.build.app.id), { label: 'v2’s check', timeout: 60000 });
+  const v2 = page.locator(latest(st)).last();
+  await v2.waitFor({ timeout: 60000 });
+  await frameOn(page, page.locator(APP).last(), 'start');
+  // The replay’s notices, which cover the app’s corner: closed, as a person would, before they look at it.
+  for (const notice of (await page.locator('.toast').all()).reverse()) await notice.getByRole('button', { name: /Close|Dismiss/ }).click();
+  await sleep(600);
+  await camera.keep('Come back to software that works.', async () => {
+    // A frame takes the pointer once it’s over it (app/js/apps.mjs), so the pointer moves onto the frame first.
+    const play = await page
+      .frameLocator(latest(st))
+      .last()
+      .getByRole('button', { name: /leader dies mid-write/ })
+      .boundingBox();
+    if (!play) throw new Error('v2 has no “leader dies mid-write” button on screen.');
+    await page.mouse.move(play.x + play.width / 2, play.y + play.height / 2, { steps: 8 });
+    await sleep(500);
+    await page.mouse.click(play.x + play.width / 2, play.y + play.height / 2);
+    await sleep(6500);
+  });
+  const approve = page.getByRole('radio', { name: 'Approve' }).last();
+  await frameOn(page, approve, 'center');
+  await camera.keep('The team did the review. The last word is yours.', async () => {
+    await sleep(1500);
+    await approve.click();
+    await sleep(900);
+    await page.getByRole('button', { name: 'Submit review' }).last().click();
+    await sleep(2500);
+  });
+  await page.goto(`${origin}/#/t/${thread.id}?work`);
+  await page.locator('#wp-title').waitFor();
+  await sleep(1500);
+  await camera.keep('And see everything they changed, and what it cost.', async () => {
+    await sleep(1200);
+    await page.locator('#wc-more-s').click();
+    await page.locator('.wc-more-body').waitFor({ timeout: 2000 });
+    await sleep(4000);
   });
 }
+
+const SCENES = { ask, team, outcome };
 
 /** The README’s two stills, each a replay’s v2 cropped to its app, in the light theme at twice the pixels. */
 const STILLS = { deps: 'module-graph.png', capacity: 'capacity-plan.png' };
@@ -153,10 +168,7 @@ async function stills(browser, c, origin) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 2600 }, colorScheme: 'light', deviceScaleFactor: 2 });
   await c.call('/api/demo/speed', { speed: 0.1 });
   for (const [key, name] of Object.entries(STILLS)) {
-    // An app’s id is the recording’s, so a replay the GIF already played is shown from its room, not played again.
-    const st = story(key);
-    const played = Object.values((await c.state()).threads).find((t) => t.title === replayTitle(st));
-    const thread = played ?? (await replay(c, key, { view: (hash) => page.goto(`${origin}/${hash}`).then(() => {}) })).thread;
+    const { thread, story: st } = await replay(c, key, { view: (hash) => page.goto(`${origin}/${hash}`).then(() => {}) });
     await page.goto(`${origin}/#/t/${thread.id}`);
     await c.until(checked(st.turns.build.app.id), { label: `${key}’s check`, timeout: 60000 });
     const frame = page.locator(latest(st)).last();
@@ -170,52 +182,48 @@ async function stills(browser, c, origin) {
   await page.close();
 }
 
-/** Runs ffmpeg with these arguments, and throws with its last lines when it fails. @param {string[]} args */
-function ffmpeg(args) {
-  const r = spawnSync(FFMPEG, ['-y', '-loglevel', 'error', ...args], { encoding: 'utf8' });
-  if (r.error) throw new Error(`ffmpeg didn’t run (${r.error.message}). Install it, or name it with FFMPEG.`);
-  if (r.status !== 0) throw new Error(`ffmpeg failed: ${r.stderr.trim().split('\n').slice(-3).join(' ')}`);
-}
-
-/** The kept moments, joined, as a GIF, through a palette made from those frames first. */
-function toGif(video, gif, palette) {
-  const parts = cuts.map(([a, b], i) => `[0:v]trim=start=${a.toFixed(2)}:end=${b.toFixed(2)},setpts=PTS-STARTPTS[c${i}]`);
-  const joined = `${parts.join(';')};${cuts.map((_, i) => `[c${i}]`).join('')}concat=n=${cuts.length}:v=1:a=0`;
-  const scaled = `${joined},fps=${GIF.fps},scale=${GIF.width}:-1:flags=lanczos`;
-  ffmpeg(['-i', video, '-filter_complex', `${scaled},palettegen=max_colors=${GIF.colors}:stats_mode=diff`, palette]);
-  ffmpeg(['-i', video, '-i', palette, '-filter_complex', `${scaled}[v];[v][1:v]paletteuse=dither=none:diff_mode=rectangle`, gif]);
-}
-
-// The Work view shows a file the mock writes in the data folder, so its path is one that names nothing of this machine.
-const dataDir = await mkdtemp('/tmp/postbox-');
-const videos = await mkdtemp(join(tmpdir(), 'pb-readme-video-'));
-const app = await start({ port: PORT, dataDir, fresh: true, demo: true, quiet: true, account: FIXTURE_PERSON });
-const origin = `http://127.0.0.1:${PORT}`;
-const browser = await chromium.launch();
-try {
-  const c = client(origin);
-  await c.call('/api/demo/speed', { speed: 0.35 });
-  const context = await browser.newContext({ viewport: SIZE, colorScheme: 'light', recordVideo: { dir: videos, size: SIZE } });
+/** Films one scene in a room of its own, in a page of its own, as a GIF in `out`. */
+async function shoot(browser, c, origin, name, frames, out) {
+  const context = await browser.newContext({ viewport: { width: FILM.width, height: FILM.height }, colorScheme: 'light' });
   const page = await context.newPage();
-  began = Date.now();
-  await scenes(page, c, origin);
+  await page.goto(origin);
+  const camera = await film(page, frames);
+  await SCENES[name]({ page, c, origin, camera });
+  const gif = join(out, `${name}.gif`);
+  const seconds = await camera.finish(gif);
   await context.close();
-  const [video] = (await readdir(videos)).filter((f) => f.endsWith('.webm'));
-  await mkdir(OUT, { recursive: true });
-  const gif = join(OUT, 'highlight.gif');
-  toGif(join(videos, video), gif, join(videos, 'palette.png'));
-  if (KEEP) await rename(join(videos, video), join(OUT, 'highlight.webm'));
-  const seconds = cuts.reduce((n, [a, b]) => n + b - a, 0);
-  console.log(`${gif}: ${seconds.toFixed(1)} s, ${((await stat(gif)).size / 1e6).toFixed(2)} MB`);
-  await stills(browser, c, origin);
-  console.log(
-    `${Object.values(STILLS)
-      .map((n) => join(OUT, n))
-      .join(', ')}: the stills`,
-  );
+  console.log(`${gif}: ${seconds.toFixed(1)} s, ${((await stat(gif)).size / 1e6).toFixed(1)} MB`);
+}
+
+/** A fresh Postbox for one picture, so its rail shows no other one’s room. @param {(c: any, origin: string) => Promise<void>} fn */
+async function fresh(fn) {
+  // The Work view shows a file the mock writes in the data folder, so its path is one that names nothing of this machine.
+  const dataDir = await mkdtemp('/tmp/postbox-');
+  /** @type {Awaited<ReturnType<typeof start>> | undefined} */
+  let app;
+  try {
+    app = await start({ port: PORT, dataDir, fresh: true, demo: true, quiet: true, account: FIXTURE_PERSON });
+    const origin = `http://127.0.0.1:${PORT}`;
+    const c = client(origin);
+    await replayer(c);
+    await fn(c, origin);
+  } finally {
+    await app?.close();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+}
+
+const ALL = [...Object.keys(SCENES), 'stills'];
+if (ONLY && !ALL.includes(ONLY)) throw new Error(`--only takes one of ${ALL.join(', ')}, not ${ONLY}.`);
+const names = ONLY ? [ONLY] : ALL;
+if (names.some((n) => SCENES[n]) && !GIFS) throw new Error('Say where the GIFs go: --out <folder>, outside the repository.');
+const browser = await chromium.launch();
+const work = await mkdtemp(join(tmpdir(), 'pb-readme-'));
+try {
+  if (GIFS) await mkdir(GIFS, { recursive: true });
+  for (const name of names)
+    await fresh((c, origin) => (name === 'stills' ? stills(browser, c, origin) : shoot(browser, c, origin, name, join(work, name), GIFS)));
 } finally {
   await browser.close();
-  await app.close();
-  await rm(dataDir, { recursive: true, force: true });
-  await rm(videos, { recursive: true, force: true });
+  await rm(work, { recursive: true, force: true });
 }

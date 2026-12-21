@@ -1,6 +1,6 @@
 # Showcase recordings
 
-Five real sessions, recorded once with real agents and replayed by the demo’s mock for free: `node tools/demo.mjs --story showcase`, and the README’s GIF (`tools/readme-gif.mjs`). The mock plays them from `server/adapters/mock-showcase.mjs`; `tests/browser/demo-showcase.spec.mjs` plays each one. None of this folder ships in the npm package.
+Five real sessions, recorded once with real agents and replayed by the demo’s mock for free: `node tools/demo.mjs --story showcase`, and the README’s GIFs (`tools/readme-gif.mjs`), which replay `raft`. The mock plays them from `server/adapters/mock-showcase.mjs`; `tests/browser/demo-showcase.spec.mjs` plays each one. None of this folder ships in the npm package.
 
 ## How they were made
 
