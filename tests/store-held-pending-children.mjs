@@ -27,12 +27,11 @@ export const CHILD_PENDING = {
     'stopWaiting',
     'removeChild',
     'removeChild',
-    'listenChildren',
-    'listenChildren',
     'listenTasksOver',
     'sweepChildren',
     'sweepChildren',
   ],
+  'child-stopped.mjs': ['leaveStopped', 'leaveStopped'], // the stopped agent, and whether it’s temporary, each maybe written behind a held commit
   // the agent a minute after its note, maybe removed behind a held commit, whose name the helper’s task gives
   'busy-handover.mjs': ['answerFor'],
   // whether the agent whose turn starts is one, made maybe behind a held commit
