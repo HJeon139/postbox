@@ -432,7 +432,7 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 The owner approved these words on 13 December 2026, and they’re in [`intent.md`](intent.md). Added words are in bold here only. Nothing else in a row changes.
 
 **“Two tiers of ‘needs you’”**, after its second sentence:
-> **A review that names its required reviewers needs you only when it’s your turn: once every agent it names has approved, and never if it doesn’t name you, unless you asked for changes or no agent it names is left. It notifies you then, whatever turn is running, and it stays while it’s your turn, though you move on to something else: until you answer it, its content changes, it closes, or an agent asks for changes after all.**
+> **A review that names its required reviewers needs you only when it’s your turn: once every agent it names has approved, and never if it doesn’t name you, unless you asked for changes. When the last agent it names leaves without approving, it goes back to its author, who can name another, and you aren’t asked. It notifies you then, whatever turn is running, and it stays while it’s your turn, though you move on to something else: until you answer it, its content changes, it closes, or an agent asks for changes after all.**
 
 and at the end of its reason:
 > **Reviews changed on 13 December 2026 ([#2221](https://github.com/HJeon139/postbox/issues/2221), [review-state.md](review-state.md)): every open review rang, one agent’s draft for another’s included, and a last approval can come when no turn of the author’s is there to end.**
