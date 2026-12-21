@@ -4,7 +4,7 @@
 // or one where its request for changes stands.
 
 import { PERSON } from '../shared/review-comments.mjs';
-import { isRequired, nobodyLeft, personSpoke, requiredOf, reviewState, standing } from '../shared/review-states.mjs';
+import { isRequired, nobodyLeft, personSpoke, requiredOf, reviewState, standOf } from '../shared/review-states.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { standsText } from './review-stands.mjs';
@@ -302,6 +302,8 @@ function listWithout(it, who) {
   const counted = requiredOf(it);
   const list = it.required.filter((/** @type {any} */ r) => counted.includes(r));
   const others = list.filter((/** @type {any} */ r) => r.who !== who);
-  if (standing(it, who) !== 'request_changes' && others.some((/** @type {any} */ r) => !r.gone)) return others;
+  // From standOf, which reads a closed review too: it goes on saying how it ended.
+  const asks = standOf(it).each.some((/** @type {any} */ r) => r.who === who && r.stands === 'request_changes');
+  if (!asks && others.some((/** @type {any} */ r) => !r.gone)) return others;
   return list.map((/** @type {any} */ r) => (r.who === who ? { ...r, gone: true } : r));
 }

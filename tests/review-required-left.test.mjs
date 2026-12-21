@@ -148,6 +148,17 @@ test('3a.27a while someone required is still here, its author is told to answer 
   }
 });
 
+test('3a.35 closed while rejected, it still ended rejected once the reviewer that asked for changes is removed', async () => {
+  const s = room({ required: ['critic', 'perf'] });
+  await s.settle();
+  await s.review('critic', 'request_changes', WHY);
+  await approved(s);
+  s.rt.act(s.t.id, s.item().id, 'dismiss', {}, 1);
+  await remove(s, 'critic');
+  assert.deepEqual([where(s), s.rang, s.told('left').length], [['rejected', null], [], 0]);
+  await s.done();
+});
+
 test('3a.27a on a list with the person, they’re asked once the request of the agent that left is answered, not before', async () => {
   const s = await criticLeft(['critic', 'you']);
   assert.deepEqual([where(s), s.rang, s.need()], [['rejected', 'author'], [], null]);

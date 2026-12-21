@@ -470,7 +470,7 @@ and in its reason: **“A way to distinguish if a review is blocking on the user
 ## Accepted
 
 - **One author turn a verdict,** as today. Letting those that wait share one saved up to half the author’s turns in the scripts below, and broke “every comment is heard once” in `tests/review-model.mjs`, so it’s a change of its own.
-- **Removing an agent that asked for changes** no longer turns Rejected into Accepted: its request stands until its author answers it (row 3a.27a). A closed review is still relabeled. The person removes one, or it ends as a temporary agent.
+- **Removing an agent that asked for changes** no longer turns Rejected into Accepted: its request stands until its author answers it (row 3a.27a). A review closed as rejected goes on saying so. The person removes one, or it ends as a temporary agent.
 - **At the wake chain’s cap** the next change to the review asks, not the person’s next message. The line says “wasn’t asked”.
 - **“Waiting on you” is solid on a review with no list, too,** after it goes quiet: it does wait on you, and is in the agent’s “1 open review”. Only the ring stopped, as today.
 - **A review’s header scrolls away** on a long draft. The state isn’t said again in the controls, since each thing is said once.
