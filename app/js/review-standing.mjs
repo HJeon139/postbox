@@ -3,7 +3,7 @@
 // its name come from. All of it is worked out by shared/review-states.mjs, as the server does.
 
 import { PERSON } from '/shared/review-comments.mjs';
-import { personFor, requiredOf, reviewersOf, reviewState, standOf } from '/shared/review-states.mjs';
+import { nobodyLeft, personFor, requiredOf, reviewersOf, reviewState, standOf } from '/shared/review-states.mjs';
 import { cantStart, namesOf } from '/shared/review-words.mjs';
 import { client, liveSessions, S } from './client.mjs';
 import { h, icon } from './dom.mjs';
@@ -138,8 +138,8 @@ client.on((/** @type {any} */ ch) => {
 function rowsOf(item) {
   const { due, closed } = standOf(item);
   const rows = reviewersOf(item);
-  // A required agent that left without approving holds the review for its author, so the person isn’t asked (#2545).
-  const agents = rows.some((r) => r.required && r.who !== PERSON) && !rows.some((r) => r.gone && r.verdict !== 'approve');
+  // Once every agent on the list left without approving, it’s held for its author, so the person isn’t asked (#2545).
+  const agents = rows.some((r) => r.required && r.who !== PERSON) && !nobodyLeft(item);
   const row = (/** @type {any} */ r) => {
     const you = r.who === PERSON && isMe(r.personId);
     const mark = MARKS[r.verdict ?? ''];
