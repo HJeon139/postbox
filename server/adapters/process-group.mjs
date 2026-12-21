@@ -21,6 +21,12 @@ import { runsCommand } from '../../shared/tool-shells.mjs';
 export const GRACE_MS = 3000;
 
 /**
+ * How long Stop on a remote turn waits for its host to say the turn ended (#2081): past the daemon’s own grace between
+ * SIGINT and SIGKILL (STOP_GRACE_MS, 10 s), with time for its answer to come back.
+ */
+export const REMOTE_STOP_MS = 20_000;
+
+/**
  * @typedef {{ pid: number, ppid: number, pgid: number, command: string }} Proc
  * @typedef {(pid: number, signal: NodeJS.Signals | 0) => any} KillFn
  */
@@ -110,12 +116,13 @@ export function signalPgid(pgid, signal, kill = process.kill) {
  * job with no tool shell left at all isn’t in kept.
  * @param {any} child  the CLI, as spawned (detached)
  * @param {{ keep?: { id: string, command: string }[], exited: Promise<any>, graceMs?: number, pollMs?: number, kill?: KillFn,
- *           list?: () => Promise<Proc[]>, unkilled?: () => void }} opts  exited: resolves when the spawned process has exited;
- *           unkilled: called when it gives up on a group that outlived SIGKILL, which may still be working
+ *           list?: () => Promise<Proc[]>, unkilled?: () => void, remoteMs?: number, unreached?: () => void }} opts
+ *   exited: resolves when the spawned process has exited; unkilled: called when it gives up on a group that outlived
+ *   SIGKILL, which may still be working; remoteMs and unreached: a remote turn’s deadline, and what hears it passed (stopRemote)
  * @returns {Promise<{ kept: { id: string, pgid: number, groups: KeptGroup[] }[], gone: Promise<void> }>}
  */
-export async function stopTurn(child, { keep = [], exited, graceMs = GRACE_MS, pollMs = 100, kill = process.kill, list = listProcesses, unkilled }) {
-  if (child?.remote) return stopRemote(child);
+export async function stopTurn(child, { keep = [], exited, graceMs = GRACE_MS, pollMs = 100, kill = process.kill, list = listProcesses, unkilled, ...o }) {
+  if (child?.remote) return stopRemote(child, o);
   const pid = child?.pid;
   const shells = pid ? shellGroups(await list().catch(() => []), pid) : [];
   /** @type {{ id: string, pgid: number, groups: KeptGroup[] }[]} */
@@ -227,14 +234,29 @@ export async function stopJobUnder(child, job, { kill = process.kill, list = lis
  * resolves when the daemon reports the turn ended, as the child’s exit or close. The local kill and ps are never used:
  * a host’s process ID means nothing here, and -pid on the laptop would signal an unrelated group. No job is kept,
  * whatever `keep` asked for: keeping jobs isn’t offered for a remote turn, and the adapter reports each one as stopped.
- * @param {any} child
+ *
+ * A host that hasn’t said so after remoteMs may never have had the stop, and its process may still run there, holding
+ * what it held, such as a Codex thread (#2081). So the stop goes again, `unreached` hears it, and `gone` resolves:
+ * the turn isn’t held for good, and its adapter says why. The child sends the stop again at each welcome too.
+ * @param {any} child @param {{ remoteMs?: number, unreached?: () => void }} [o]
  * @returns {Promise<{ kept: { id: string, pgid: number, groups: KeptGroup[] }[], gone: Promise<void> }>}
  */
-async function stopRemote(child) {
+async function stopRemote(child, { remoteMs = REMOTE_STOP_MS, unreached } = {}) {
   const gone = new Promise((resolve) => {
     if (child.ended || child.exitCode != null || child.signalCode != null) return resolve(undefined);
-    child.once('exit', () => resolve(undefined));
-    child.once('close', () => resolve(undefined));
+    const ended = () => {
+      clearTimeout(timer);
+      resolve(undefined);
+    };
+    const timer = setTimeout(() => {
+      child.stopAgain?.();
+      unreached?.();
+      resolve(undefined);
+    }, remoteMs);
+    // Unlike a local stop’s, it doesn’t hold Postbox open: the runtime keeps a stop that waits on a host across a restart (askStop).
+    timer.unref?.();
+    child.once('exit', ended);
+    child.once('close', ended);
   });
   remoteKill(child, 'SIGINT');
   return { kept: [], gone };

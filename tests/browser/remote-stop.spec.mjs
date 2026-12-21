@@ -9,6 +9,9 @@
 // room of tests/browser/remote-turns.mjs. Moved from tools/check-remote-stop.mjs (#303).
 
 import { expect, test } from '@playwright/test';
+import { stopUnreachedError } from '../../server/adapters/codex-remote.mjs';
+import { clock } from '../../server/remote/turns-shared.mjs';
+import { stopUnreachedHook } from '../../server/stop-unreached.mjs';
 import * as arrange from '../arrange.mjs';
 import { allowPageError, failOnPageErrors, PHONE, synced, windowWidth } from './postbox.mjs';
 import { axe, overflowing } from './remote-hosts.mjs';
@@ -74,6 +77,26 @@ test('#120 Stop says first that the host’s background jobs stop with the turn,
   await stopped();
   await expect.soft(page.locator('.stop-ask'), 'it never asks whether to keep the jobs').toHaveCount(0);
   expect(store.state.sessions[s.runner.id].stopAsk ?? null).toBe(null);
+});
+
+test('#2081 a Stop the host never confirmed says so on the stopped reply, with its time and the turn’s folder on the host', async ({ page }) => {
+  const { rt, store } = s.app;
+  await withJob(page, 'Run the job again, please.');
+  const turn = rt.turns.get(s.runner.id);
+  const hostTurn = store.state.sessions[s.runner.id].remoteTurn.turn;
+  await stopButton(page).click();
+  await stopped();
+  const item = store.pending.items(s.dm.id).find((it) => it.turnId === turn.id && it.status === 'stopped');
+  const reply = page.locator(`[data-key="${item.id}"]`);
+  await expect(reply.locator('.stopped-tag'), 'the tag before the deadline').toHaveText(/^Stopped by you at /);
+  // What the Codex adapter calls when its host still hasn’t confirmed the stop at the deadline (codex-remote.mjs).
+  expect(stopUnreachedHook(rt, turn).stopUnreached(stopUnreachedError(20_000, hostTurn)), 'the reply says it').toBe(true);
+  const note = reply.locator('.hung-note');
+  // Its time is the Stop’s, in the words of a hung host turn’s note (remote/turns-stalls.mjs).
+  await expect(note).toContainText(`Stopped by you at ${clock(item.stoppedAt)}. Codex’s app-server on the host hadn’t stopped 20 s after Postbox asked it to.`);
+  await expect.soft(note).toContainText(`~/.postbox-remote/turns/${hostTurn}`);
+  await expect.soft(reply.locator('.stopped-tag'), 'the note takes the tag’s place').toHaveCount(1);
+  expect.soft(await axe(page), 'axe, with the note').toEqual([]);
 });
 
 test('#1614 a job left running on the host has a Stop of its own, and its agent takes the next message meanwhile', async ({ page }) => {

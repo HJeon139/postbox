@@ -18,13 +18,13 @@ import { codexMcpApprovalConfig, postboxMcpApprovalArgs } from './codex-mcp-poli
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
 import { codexModels, findCodex } from './codex-models.mjs';
 import { CODEX_TOOL_RULES, codexContextWindowArgs, codexWebSearchArgs, networkOn } from './codex-network.mjs';
-import { attachmentPaths, CODEX_CAPABILITIES, createCodexHost, interruptReached, pickUp, remoteEnd, spawnRemoteCodex } from './codex-remote.mjs';
+import { attachmentPaths, CODEX_CAPABILITIES, createCodexHost, interruptReached, pickUp, remoteEnd, spawnRemoteCodex, stopApp } from './codex-remote.mjs';
 import { codexOpenConfig, codexRefusal, codexSaid, failOnCutAnswer, openCodexThread, SAID_MAX } from './codex-thread.mjs';
 import { exitHow, withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { formatMessage, turnGuide } from './guide.mjs';
 import { COMPACT } from './no-compaction.mjs';
-import { listProcesses, stopTurn } from './process-group.mjs';
+import { listProcesses } from './process-group.mjs';
 import { AUTO_MODEL, POSTBOX_SERVER, recorderFor } from './setup.mjs';
 import { stderrTail } from './stderr-tail.mjs';
 import { inCheckoutData } from './steering.mjs';
@@ -230,9 +230,9 @@ export class CodexAdapter {
   toolsReload = null;
   /**
    * @param {{ bin?: string, workRoot?: string, models?: string[], spawnImpl?: typeof spawn, kill?: typeof process.kill,
-   *           listProcesses?: typeof listProcesses, platform?: NodeJS.Platform }} opts  models: a list to offer before Codex is asked
-   *   (server/model-lists.mjs); AUTO_MODEL is offered after them, and alone when there are none (Codex only on a host,
-   *   #120), so the model field never falls back to Claude’s models, which Codex doesn’t run
+   *           listProcesses?: typeof listProcesses, platform?: NodeJS.Platform, remoteStopMs?: number }} opts  models: offered before
+   *   Codex is asked (server/model-lists.mjs), then AUTO_MODEL, alone when there are none (Codex only on a host, #120), so the model
+   *   field never falls back to Claude’s; remoteStopMs: a host’s stop deadline (process-group.mjs’s REMOTE_STOP_MS by default)
    */
   constructor({
     bin = findCodex(),
@@ -242,11 +242,11 @@ export class CodexAdapter {
     kill = process.kill,
     listProcesses: list = listProcesses,
     platform = process.platform,
+    remoteStopMs,
   } = {}) {
     this.bin = bin;
     this.platform = platform;
-    this.kill = kill;
-    this.list = list;
+    this.stops = { kill, list, remoteMs: remoteStopMs };
     this.workRoot = workRoot;
     this.spawn = spawnImpl;
     this.capabilities = { ...CODEX_CAPABILITIES, models: [...new Set([...models, AUTO_MODEL])] };
@@ -417,9 +417,9 @@ export class CodexAdapter {
     } finally {
       ctx.signal.removeEventListener('abort', onAbort);
       late.close();
-      // The turn ends once the app-server's whole group has exited: SIGINT, then SIGKILL. Until then the session reads
-      // stopping, so the next turn can't resume this Codex thread beside a process that's still running it (#126).
-      await mapper.close(exited ? undefined : () => stopTurn(child, { exited: exitedP, kill: this.kill, list: this.list, unkilled: ctx.unkilled }));
+      // The turn ends once the app-server's whole group has exited: SIGINT, then SIGKILL. Until then the session reads stopping,
+      // so the next turn can't resume this Codex thread beside a process still running it (#126); a host that never says so is told to the turn (#2081).
+      await mapper.close(exited ? undefined : () => stopApp(child, { ...this.stops, exited: exitedP, unkilled: ctx.unkilled, told: ctx.stopUnreached }));
     }
   }
 }

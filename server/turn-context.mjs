@@ -20,6 +20,7 @@ import { placeStep, replySegment, stepTaken, wordsSegment } from './reply-segmen
 import { recordScheduledTool } from './scheduled-wakes.mjs';
 import { askedFor } from './standing-ask.mjs';
 import { turnStep } from './step-text.mjs';
+import { stopUnreachedHook } from './stop-unreached.mjs';
 import { newId } from './store.mjs';
 import { saveBackendState } from './store-outage.mjs';
 import { subagentShown } from './subagent-shown.mjs';
@@ -41,6 +42,8 @@ export function adapterContext(rt, se0, turn) {
     ...busyHook(rt, turn),
     // What the turn sends its agent, only in UAT recording mode (server/turn-prompt.mjs).
     ...promptHook(rt, turn),
+    // A host that never confirmed the person’s Stop: the stopped reply says so (#2081).
+    ...stopUnreachedHook(rt, turn),
     // With run clocks on: Stop gave up on the CLI’s group, which outlived SIGKILL (server/adapters/process-group.mjs),
     // so its end isn’t an exit, and a run clock voids its run.
     ...(rt.runClock && {
