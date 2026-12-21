@@ -108,8 +108,9 @@ function turnOfRecord(e) {
 
 /**
  * Who must approve: its list, or the person; and the person from when they asked for changes. An agent that left the
- * conversation while on it is marked gone (listWithout, server/review-required.mjs). It counts while its approval stands,
- * or while its request for changes waits on the author (#2554), and no longer once that’s answered. With nobody else to
+ * conversation while on it is marked gone (listWithout, server/review-required.mjs). It counts while its request
+ * for changes waits on the author (#2554), and no longer once that’s answered, or while its approval stands, kept only when
+ * it was the last to leave: an approver that leaves others behind comes off, so their verdicts decide. With nobody else to
  * count, those that left stay, never asked, so the review waits on its author, who names another, rather than on the
  * person (#2545). @param {any} item @param {Map<string, any>} by
  */
