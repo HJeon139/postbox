@@ -98,7 +98,8 @@ function workText(left, place) {
 }
 
 /**
- * Closes a child: its own children first, its process, its files, then its parent hears and it goes. A child already
+ * Closes a child: its turn, its own children, its process, its files, then its parent hears and it goes. Its turn goes
+ * first, or it would work on, and could start another agent, until the last of its own had gone (#2548). A child already
  * closing isn’t closed twice: the call waits for that close to end, so a Stop that closes it waits too (stopChildren).
  * @param {any} rt @param {any} se @param {any} persona @param {How} how @param {string} [why] @returns {Promise<void>}
  */
@@ -109,8 +110,8 @@ async function close(rt, se, persona, how, why) {
   rt.delivery.leaving.add(se.id);
   try {
     const { child } = persona;
-    await stopChildren(rt, se.id);
     if (rt.running.busy(se.id) || rt.running.executionOf(se.id)) rt.stop(se.id, { silent: true, by: 'you', jobs: 'stop' });
+    await stopChildren(rt, se.id);
     const exits = Promise.all([rt.running.afterExit(se.id), rt.running.processExit(se.id)]);
     if (!(await settledWithin(exits, EXIT_MS))) console.error(`@${se.handle}’s process hadn’t ended after ${EXIT_MS / 1000} s, so it leaves its room anyway.`);
     rt.remote.dropJobs([se.id]);
@@ -263,17 +264,6 @@ export function listenChildren(rt) {
     if (needs === null || needs?.kind === 'failed') recheckChild(rt, ev.data.id);
   });
   rt.bus.on('process.gone', (/** @type {any} */ { sessionId }) => later(sessionId));
-  // A person’s Stop on a child ends its task, but not one for a permission taken away: it goes on (goOnNarrowed). A Stop
-  // by the one that closes it is already that.
-  rt.bus.on('turn.exited', (/** @type {any} */ { turn }) => {
-    const se = rt.store.pending.session(turn.sessionId);
-    const persona = se && rt.store.pending.persona(se.personaId);
-    if (!persona?.child || turn.stopReason === 'send-now' || turn.narrowed || rt.closing) return;
-    // One Postbox stopped on its host, which heard nothing more from it, isn’t the person’s Stop.
-    const { state, rtTurn, message } = se.remoteTurn ?? {};
-    if (state === 'hung' && rtTurn === turn.id) void closeChild(rt, se, persona, 'failed', message);
-    else void closeChild(rt, se, persona, 'stopped');
-  });
   // Its parent goes: nobody is left to hear it.
   rt.bus.on('session.removing', (/** @type {any} */ { id }) => void stopChildren(rt, id));
 }

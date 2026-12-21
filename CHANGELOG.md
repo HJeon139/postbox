@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.69.9 (2026-12-21)
+
+### Fixes
+
+- **children:** let a stopped agent leave before its inbox can wake it
+- **children:** stop an agent's own turn before it waits for the agents it started
+
 ## 5.69.8 (2026-12-21)
 
 ### Fixes
