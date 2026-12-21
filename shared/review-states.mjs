@@ -8,7 +8,8 @@
 // its persona’s id, or PERSON, so no function has a case for the person but where several people share it.
 
 import { ASKING } from './catalog.mjs';
-import { ADDRESSED, OUTDATED, PERSON, startedBy } from './review-comments.mjs';
+import { ADDRESSED, PERSON } from './review-comments.mjs';
+import { waitsOf } from './review-waits.mjs';
 
 /** The item’s fields these answers depend on, which an index kept from them watches (marked-items.mjs). */
 export const REVIEW_KEYS = ['required', 'asked', 'reviews', 'closed', 'revision', 'deletedAgent', 'answer', 'review'];
@@ -106,17 +107,30 @@ function turnOfRecord(e) {
 }
 
 /**
- * Who must approve: its list, or the person; and the person from when they asked for changes. The last required agent
- * to leave the conversation stays on it, marked gone (leaveReview, server/review-required.mjs): its approval stands, and
- * otherwise nobody is asked, so the review waits on its author, who names another, rather than on the person (#2545).
- * @param {any} item @param {Map<string, any>} by
+ * Who must approve: its list, or the person; and the person from when they asked for changes. An agent that left the
+ * conversation while on it is marked gone (listWithout, server/review-required.mjs). It counts while its request
+ * for changes waits on the author (#2554), and no longer once that’s answered, or while its approval stands, kept only when
+ * it was the last to leave: an approver that leaves others behind comes off, so their verdicts decide. With nobody else to
+ * count, those that left stay, never asked, so the review waits on its author, who names another, rather than on the
+ * person (#2545). @param {any} item @param {Map<string, any>} by
  */
 function requiredFrom(item, by) {
-  const list = item.required?.length ? item.required : [{ who: PERSON }];
+  const stands = (/** @type {any} */ e) => e?.stands === APPROVE || (e?.stands === CHANGES && turnOfRecord(e) === 'author');
+  const named = item.required?.length ? item.required : [{ who: PERSON }];
+  const here = named.filter((/** @type {any} */ r) => !r.gone || stands(by.get(r.who)));
+  const list = here.length ? here : named;
   return by.get(PERSON)?.objected && !list.some((/** @type {any} */ r) => r.who === PERSON) ? [...list, { who: PERSON }] : list;
 }
 /** @param {any} item @returns {{ who: string, handle?: string }[]} */
 export const requiredOf = (item) => requiredFrom(item, recordsOf(item));
+/**
+ * Whether everyone a review names has left, with no approval of theirs standing: whatever its author answers, only a new
+ * review, naming another, can be accepted. @param {any} item @returns {boolean}
+ */
+export const nobodyLeft = (item) =>
+  Boolean(item.required?.length) &&
+  item.required.every((/** @type {any} */ r) => r.gone) &&
+  !standOf(item).each.some((/** @type {any} */ r) => r.gone && r.stands === APPROVE);
 /** Whether a review that names its reviewers requires this one. @param {any} item @param {string} who */
 export const isRequired = (item, who) => Boolean(item.required) && requiredOf(item).some((r) => r.who === who);
 
@@ -168,21 +182,6 @@ function dueOf(item, each) {
   if (each.some((r) => r.turn === 'author')) return [];
   if (agents.length) return whos(agents);
   return each.some((r) => r.gone && r.stands !== APPROVE) ? [] : whos(theirs);
-}
-
-/**
- * What an agent’s own threads on a review wait on it for: how many are addressed, and the newest revision whose text one
- * of them went from, or 0. A review whose threads are in its journal says it for them (server/review-part.mjs).
- * @param {any} item @param {string} handle @returns {{ addressed: number, outdated: number }}
- */
-export function waitsOf(item, handle) {
-  const by = `@${handle}`;
-  if (item.review) return Object.hasOwn(item.review.waits, by) ? item.review.waits[by] : { addressed: 0, outdated: 0 };
-  const own = (item.block.threads ?? []).filter((/** @type {any} */ t) => startedBy(t, handle));
-  return {
-    addressed: own.filter((/** @type {any} */ t) => t.status === ADDRESSED).length,
-    outdated: Math.max(0, ...own.filter((/** @type {any} */ t) => t.status === OUTDATED).map((/** @type {any} */ t) => t.outdated.revision)),
-  };
 }
 
 /** Whether a comment of the reviewer’s own was addressed, or lost its text, since it last reviewed. @param {any} item @param {any} r */

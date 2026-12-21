@@ -1,9 +1,10 @@
 // Who must approve a review (#2221, designs/review-state.md, “Naming them”): the list its author gives as `required`,
 // checked against the room and kept on the item, each agent by its persona, so one that takes a handle later doesn’t
-// inherit it; and an agent that leaves the conversation, which comes off every list but one it was last on.
+// inherit it; and an agent that leaves the conversation, which comes off every list but one it was last on,
+// or one where its request for changes stands.
 
 import { PERSON } from '../shared/review-comments.mjs';
-import { isRequired, personSpoke, requiredOf, reviewState } from '../shared/review-states.mjs';
+import { isRequired, nobodyLeft, personSpoke, requiredOf, reviewState, standOf } from '../shared/review-states.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { standsText } from './review-stands.mjs';
@@ -111,8 +112,9 @@ function reviewsIn(rt, conversationId) {
 /**
  * An agent leaves the conversation, before it’s stopped, so no author is told to ask it again: it comes off each other
  * review’s list, and whoever is next is asked. The last agent on a list stays on it, marked gone, so the review waits on
- * its author, not on the person (#2545). Gone says only that nobody asks it any more: it has left once its removal
- * succeeds, which marks it `left` (reviewerLeft), and only then does who can have the review read again hear of it.
+ * its author, not on the person (#2545), and so does one whose request for changes stands (#2554). Gone says only that
+ * nobody asks it any more: it has left once its removal succeeds, which marks it `left` (reviewerLeft), and only then
+ * does who can have the review read again hear of it.
  * @param {any} rt @param {string} conversationId @param {any} se
  */
 export function leaveReviews(rt, conversationId, se) {
@@ -153,7 +155,7 @@ export function authorLeft(rt, conversationId, se) {
   for (const { where, it } of reviewsIn(rt, conversationId)) {
     if (it.sessionId !== se.id) continue;
     if (!it.deletedAgent) rt.threads.patchItem(where, it.id, { deletedAgent: true });
-    const gone = it.closed || reviewState(it) === 'accepted' ? null : it.required?.find((/** @type {any} */ r) => r.left);
+    const gone = it.closed || reviewState(it) === 'accepted' || !nobodyLeft(it) ? null : it.required?.find((/** @type {any} */ r) => r.left);
     if (gone) tellStarter(rt, where, it, gone.handle, se);
   }
 }
@@ -166,17 +168,15 @@ export function authorLeft(rt, conversationId, se) {
  * @param {any} rt @param {string} where @param {any} it @param {any} se
  */
 function leaveReview(rt, where, it, se) {
-  const own = it.required.find((/** @type {any} */ r) => r.who === se.personaId);
-  if (own.gone) return; // a removal that failed left it already, and its retry tells of it (reviewerLeft)
-  const left = it.required.filter((/** @type {any} */ r) => r !== own);
+  if (it.required.some((/** @type {any} */ r) => r.gone && r.who === se.personaId)) return; // a removal that failed left it already, and its retry tells of it (reviewerLeft)
   const was = reviewState(it);
-  const required = left.length ? left : [{ ...own, gone: true }];
+  const required = listWithout(it, se.personaId);
   const next = nextTurn(rt, where, { ...it, required });
   rt.threads.patchItem(where, it.id, { required, ...next.patch });
   if (it.closed) return;
   next.ask();
   const now = rt.store.pending.item(where, it.id);
-  if (reviewState(now) === 'accepted' ? was !== 'accepted' : !left.length) {
+  if (reviewState(now) === 'accepted' ? was !== 'accepted' : nobodyLeft(now)) {
     const held = toTell.get(rt) ?? toTell.set(rt, new Map()).get(rt);
     held?.set(se.id, [...(held.get(se.id) ?? []), { where, itemId: it.id, revision: now.revision ?? 1 }]);
   }
@@ -250,13 +250,14 @@ function tellStarter(rt, where, it, reviewer, author) {
 }
 
 /**
- * Who hears that nobody will review it: the agent that started the author, or, while that one is closing (it takes no
+ * Who hears for an agent that left, that nobody will review what it showed (tellStarter) or what it left unread
+ * (unread-left.mjs, #2553): the agent that started it, the author here, or, while that one is closing (it takes no
  * entry, delivery.mjs) or has gone, the agent that started it, and so on up, by the conversation’s record of who
  * closed one that’s gone; null once none is left, or the author had none. passed: the handles of the starters it went past.
  * @param {any} rt @param {string} where @param {any} it @param {any} author
  * @returns {{ to: any, passed: string[] }}
  */
-function handoffOf(rt, where, it, author) {
+export function handoffOf(rt, where, it, author) {
   let next = starterOf(rt, where, it, author);
   /** @type {string[]} */
   const passed = [];
@@ -289,4 +290,21 @@ function byPersona(rt, persona) {
   if (!child?.by) return { se: null, handle: null };
   const se = rt.store.pending.session(child.by) ?? null;
   return { se, handle: se?.handle ?? rt.store.pending.persona(child.parent)?.handle ?? null };
+}
+
+/**
+ * A review’s list once an agent on it leaves. One whose request for changes stands stays on it, marked gone, so the
+ * approvals of the others don’t accept the review over it (#2554), until its author answers it (requiredFrom). Any other
+ * comes off while someone on the list is still here. The last one stays, marked gone, so the review waits on its author
+ * and not on the person (#2545), and an approval it gave stands. One gone before, whose request was answered since, is
+ * done: it isn’t someone left. @param {any} it @param {string} who  the persona that leaves
+ */
+function listWithout(it, who) {
+  const counted = requiredOf(it);
+  const list = it.required.filter((/** @type {any} */ r) => counted.includes(r));
+  const others = list.filter((/** @type {any} */ r) => r.who !== who);
+  // From standOf, which reads a closed review too: it goes on saying how it ended.
+  const asks = standOf(it).each.some((/** @type {any} */ r) => r.who === who && r.stands === 'request_changes');
+  if (!asks && others.some((/** @type {any} */ r) => !r.gone)) return others;
+  return list.map((/** @type {any} */ r) => (r.who === who ? { ...r, gone: true } : r));
 }

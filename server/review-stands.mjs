@@ -3,7 +3,7 @@
 // an agent that copies the words into a reply would wake whom they name.
 
 import { PERSON } from '../shared/review-comments.mjs';
-import { reviewersOf, standOf } from '../shared/review-states.mjs';
+import { nobodyLeft, reviewersOf, standOf } from '../shared/review-states.mjs';
 import { cantStart, namesOf } from '../shared/review-words.mjs';
 
 /** How an author gives a review back to whoever it must answer: a reply in an open thread asks no one by itself. */
@@ -29,7 +29,7 @@ export function standsText(store, it, to) {
   const on = waits === 'author' ? author : namesOf(rows.filter((r) => due.includes(r.who)).map(name));
   const said = ['request_changes', 'comment', 'approve'].flatMap((v) => (did(v).length ? [`${namesOf(did(v))} ${DID[v]}`] : []));
   const unread = rows.filter((r) => r.verdict === null && !due.includes(r.who) && !r.gone).map(name);
-  const gone = rows.filter((r) => r.gone && r.turn !== 'done').map(name);
+  const gone = nobodyLeft(it) ? rows.filter((r) => r.gone).map(name) : [];
   const stuck = rows.filter((r) => due.includes(r.who)).flatMap((r) => stuckSays(store, it, r, to));
   return [
     `${state === 'rejected' ? 'It’s rejected, and waits' : 'It waits'} on ${on}${said.length ? `: ${said.join(', ')}` : ''}.`,
@@ -43,7 +43,7 @@ export function standsText(store, it, to) {
 }
 
 /**
- * The required agent that left, which nobody can ask (#2545): only a new review names another.
+ * The required agents that left, once nobody on the list is still here to ask (#2545): only a new review names another.
  * @param {string[]} gone @param {string} author  “you” to its author
  */
 function goneSays(gone, author) {

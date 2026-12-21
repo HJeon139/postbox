@@ -29,6 +29,6 @@ export const CHILD_LINES = Object.freeze({
     const copy = it.copyOf ? `, a copy of ${it.copyOf}` : '';
     return h('div.col.sys-line', icon('agent', 'i-sm'), h('span', h('b', it.by), ' started ', name, copy, h('span.dim', ` · ${how}`)));
   },
-  // Someone wrote to one that had left (server/child-close.mjs).
+  // Someone wrote to one that had left (server/child-close.mjs), or an agent left with messages unread (server/unread-left.mjs).
   'child-gone': (it) => h('div.col.sys-line', icon('agent', 'i-sm'), it.text),
 });

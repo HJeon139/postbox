@@ -3,7 +3,7 @@
 // its name come from. All of it is worked out by shared/review-states.mjs, as the server does.
 
 import { PERSON } from '/shared/review-comments.mjs';
-import { personFor, requiredOf, reviewersOf, reviewState, standOf } from '/shared/review-states.mjs';
+import { nobodyLeft, personFor, requiredOf, reviewersOf, reviewState, standOf } from '/shared/review-states.mjs';
 import { cantStart, namesOf } from '/shared/review-words.mjs';
 import { client, liveSessions, S } from './client.mjs';
 import { h, icon } from './dom.mjs';
@@ -138,8 +138,8 @@ client.on((/** @type {any} */ ch) => {
 function rowsOf(item) {
   const { due, closed } = standOf(item);
   const rows = reviewersOf(item);
-  // A required agent that left without approving holds the review for its author, so the person isn’t asked (#2545).
-  const agents = rows.some((r) => r.required && r.who !== PERSON) && !rows.some((r) => r.gone && r.verdict !== 'approve');
+  // Once every agent on the list left without approving, it’s held for its author, so the person isn’t asked (#2545).
+  const agents = rows.some((r) => r.required && r.who !== PERSON) && !nobodyLeft(item);
   const row = (/** @type {any} */ r) => {
     const you = r.who === PERSON && isMe(r.personId);
     const mark = MARKS[r.verdict ?? ''];
@@ -153,14 +153,15 @@ function rowsOf(item) {
 
 /**
  * What a verdict does besides on a review that doesn’t require the person, said before it’s sent: an approval leaves it
- * with the agents it names, and a request for changes makes them one it needs. One held by an agent that left waits on
- * its author either way (#2545). @param {any} item @param {string} verdict
+ * with the agents it names, and a request for changes makes them one it needs. For an agent that left, it waits on its
+ * author, who has its request to answer (#2554), or, with nobody left, another reviewer to name, whatever the person says
+ * (#2545). @param {any} item @param {string} verdict
  */
 export function verdictAlso(item, verdict) {
   const required = reviewersOf(item).filter((r) => r.required);
   if (required.some((r) => r.who === PERSON) || reviewState(item) === 'accepted') return '';
-  if (verdict !== 'comment' && required.some((r) => r.gone && r.verdict !== 'approve')) return `It still waits on ${item.handle}`;
-  if (verdict === 'request_changes') return 'You’ll be asked to approve it too';
-  const left = required.filter((r) => r.turn !== 'done').map((r) => r.handle ?? '');
-  return verdict === 'approve' && left.length ? `It still waits on ${namesOf(left, NAMED)}` : '';
+  if (verdict === 'comment') return '';
+  if (verdict === 'request_changes' && !nobodyLeft(item)) return 'You’ll be asked to approve it too';
+  const left = new Set(required.filter((r) => r.turn !== 'done').map((r) => (r.gone ? item.handle : (r.handle ?? ''))));
+  return left.size ? `It still waits on ${namesOf([...left], NAMED)}` : '';
 }

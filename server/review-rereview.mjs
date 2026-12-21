@@ -10,7 +10,8 @@
 import { ADDRESSED, commentAt, OUTDATED, PERSON, startedBy } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
 import { sendOf } from '../shared/review-send.mjs';
-import { awaitsOf, isRequired, lastByHandle, lastOf, owes, requiredOf, standing, unheardBy, waitsOf } from '../shared/review-states.mjs';
+import { awaitsOf, isRequired, lastByHandle, lastOf, owes, requiredOf, standing, unheardBy } from '../shared/review-states.mjs';
+import { waitsOf } from '../shared/review-waits.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
@@ -306,12 +307,27 @@ export function reviewStopped(rt, se, e, { how, by }) {
   // What no verdict said, which its author was to hear: it reads so at its next turn.
   if (e.source === 'review' && e.message.event.action !== 'review')
     return how === 'stopped' ? rt.sessions.tell(se.id, noReviewSays(e.message.event)) : undefined;
-  // An agent that left is asked no more; one the review requires is found as one that didn’t answer (#2221).
-  if (e.source === 'rereview' && isRequired(it, se.personaId)) return how === 'stopped' ? checkAsks(rt, se.id, { stopped: by === 'you' }) : undefined;
+  // One on the review’s list, counted now or not: stopped, it’s found as one that didn’t answer (#2221); removed, it’s asked
+  // no more, and its author hears that it left (reviewerLeft, #2545).
+  const listed = it.required?.some((/** @type {any} */ r) => r.who === se.personaId);
+  if (e.source === 'rereview' && listed) return how === 'stopped' ? checkAsks(rt, se.id, { stopped: by === 'you' }) : undefined;
   if (e.source === 'rereview') rt.threads.patchItem(e.threadId, it.id, { unasked: owed(it, se.handle) });
   else rt.threads.patchItem(e.threadId, it.id, { reviews: unheardBy(it, sender.personaId) });
   const what = e.source === 'rereview' ? `was asked to re-review ${it.block.id}` : `heard your review of ${it.block.id}`;
   rt.sessions.tell(sender.id, `@${se.handle} was ${how} before it ${what}. It’s all on the block; send it again if @${se.handle} should act on it.`);
+}
+
+/**
+ * Whether a sender still here is told of a review or re-review that an agent removed never heard: by reviewStopped, or, when
+ * the agent was the last its review required, as its removal succeeds (reviewerLeft, #2545). When neither tells, what
+ * waited is passed on with the rest the agent left unread (unread-left.mjs, #2553). @param {any} rt @param {any} e  the entry
+ */
+export function removedTells(rt, e) {
+  // As reviewStopped finds them: the review, and its sender while it’s still here.
+  const it = e.message?.event?.from && rt.store.pending.item(e.threadId, e.itemId);
+  const here = rt.sessions.pendingIn(rt.threads.conversationToWrite(e.threadId)).some((/** @type {any} */ x) => x.handle === e.from && !x.retiredFork);
+  if (!it || !here) return false;
+  return e.source === 'rereview' || e.message.event.action === 'review';
 }
 
 /** Why a request for changes that says nothing isn’t sent. @param {string} author */
