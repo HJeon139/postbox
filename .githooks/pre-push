@@ -1,0 +1,22 @@
+#!/bin/sh
+# Checks the commits a push would publish for private data: tokens, home paths, emails (#2569). CI runs the same check,
+# but only after the push, when a public repository has already published them. Turn it on with: npm run hooks
+# It reads commits, so an annotated tag’s own message isn’t checked.
+if ! git rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
+  echo "pre-push: there’s no origin/main here to compare with, so these commits weren’t checked for private data. CI checks them." >&2
+  exit 0
+fi
+# Git gives one line a branch: its name here, its commit here, its name there, its commit there.
+while read -r _ commit _ _; do
+  case $commit in *[!0]*) ;; *) continue ;; esac # all zeros: the push removes the branch
+  out=$(node tools/scan-commits-privacy.mjs "origin/main..$commit" 2>&1 </dev/null)
+  code=$?
+  [ $code -eq 0 ] && continue
+  printf '%s\n' "$out" >&2
+  if [ $code -eq 3 ]; then # something private; any other code means the check broke
+    echo "pre-push: nothing was pushed. Take it out of the commit that added it, since a later commit doesn’t take it out of the history. If it’s a real token, revoke it too." >&2
+    exit 1
+  fi
+  echo "pre-push: the check couldn’t run, so these commits weren’t checked for private data. CI checks them." >&2
+done
+exit 0
