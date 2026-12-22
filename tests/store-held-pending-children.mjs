@@ -59,8 +59,9 @@ export const CHILD_PENDING = {
     'goOnNarrowed',
   ],
   'child-grants.mjs': ['children', 'latest', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf', 'readDirsOf', 'ruleFolders'],
-  // its parent’s thread and message, which its turn may have made behind a held commit, and the room’s newest item
-  'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent', 'threadFor', 'threadFor', 'begin'],
+  // its parent’s thread and message, which its turn may have made behind a held commit, and the room’s newest item;
+  // homeOf: the topic thread its parent names (#2575), which may have opened behind a held commit
+  'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent', 'homeOf', 'threadFor', 'threadFor', 'begin'],
   // whether the agent is one, and the note it may hold from a turn before, behind a held commit
   'subagent-note.mjs': ['listenSubagents', 'listenSubagents'],
   'personas.mjs': ['checked', 'update', 'markChild', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes

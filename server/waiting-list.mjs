@@ -34,10 +34,45 @@ function whereOf(rt, se, e, waiting) {
 /** @param {any} e */
 const whoOf = (e) => (byPerson(e) ? 'the person' : bare(e.from) || 'Postbox');
 
-/** What an entry is about. @param {any} rt @param {any} e @param {number} n  how many of its block come with it */
-function aboutOf(rt, e, n) {
+/**
+ * What became of a review that no verdict says, as review-turns.mjs tells its author (noReviewSays): “a review of” it
+ * read as though the reviewer had answered, and authors told the person so (#2567). A reviewer that left may have
+ * reviewed first, its request for changes standing (#2554), so “left” says no more than that it left.
+ * @param {any} event @param {string} named  the block, as named here
+ */
+function noVerdictOf(event, named) {
+  const who = bare(event.from);
+  if (event.action === 'left') return `${who}, which ${named} required, left the conversation`;
+  if (event.action === 'no_review') return `${who} didn’t review ${named} when asked`;
+  return `word from ${who} on ${named}`;
+}
+
+/** The same, as one of several on a block named before it. @param {any} event */
+function wordOf(event) {
+  const who = bare(event.from);
+  if (event.action === 'left') return `word that ${who} left the conversation`;
+  if (event.action === 'no_review') return `word that ${who} didn’t review it when asked`;
+  return `word from ${who}`;
+}
+
+/** What one turn takes of a block’s reviews: its reviews counted, and each event that isn’t one named. @param {any[]} group */
+function reviewsOf(group) {
+  const named = `“${group[0].message.event.blockId}”`;
+  const events = group.map((e) => e.message.event);
+  const reviews = events.filter((event) => event.action === 'review').length;
+  if (group.length === 1) return reviews ? `a review of ${named}` : noVerdictOf(events[0], named);
+  if (reviews === group.length) return `${reviews} reviews of ${named}, read together`;
+  const head = reviews ? `${reviews} ${reviews === 1 ? 'review' : 'reviews'} of ${named}` : `on ${named}`;
+  const words = events.filter((event) => event.action !== 'review').map(wordOf);
+  return `${head}, ${reviews ? 'and ' : ''}${words.join(', and ')}, read together`;
+}
+
+/** What an entry is about. @param {any} rt @param {any[]} group  it, and those of its block that come with it */
+function aboutOf(rt, group) {
+  const [e] = group;
+  const n = group.length;
   const event = e.message?.event;
-  if (e.source === 'review' && event) return n > 1 ? `${n} reviews of “${event.blockId}”, read together` : `a review of “${event.blockId}”`;
+  if (e.source === 'review' && event) return reviewsOf(group);
   if (event?.blockId) return `${e.source === 'rereview' ? 'a re-review of' : 'on'} “${event.blockId}”${n > 1 ? `, ${n} that come together` : ''}`;
   if (byPerson(e)) return 'a message';
   const said = oneLine(e.itemId ? rt.store.pending.item(e.threadId, e.itemId)?.text : e.text);
@@ -58,7 +93,7 @@ export function waitingText(rt, se) {
     if (group) group.push(e);
     else groups.push([e]);
   }
-  const lines = groups.slice(0, LINES).map(([e, ...more]) => `- ${whoOf(e)}, ${whereOf(rt, se, e, waiting)}: ${aboutOf(rt, e, more.length + 1)}`);
+  const lines = groups.slice(0, LINES).map((group) => `- ${whoOf(group[0])}, ${whereOf(rt, se, group[0], waiting)}: ${aboutOf(rt, group)}`);
   if (groups.length > LINES) lines.push(`- and ${groups.slice(LINES).reduce((n, g) => n + g.length, 0)} more`);
   const n = waiting.length;
   return `[Postbox] ${n} more ${n === 1 ? 'message waits' : 'messages wait'} for you, and ${n === 1 ? 'gets' : 'each gets'} its turn after this one, so don’t answer ${n === 1 ? 'it' : 'them'} here. read_message reads one by its id, and start_agent with it as message gives one from another agent to a temporary agent, which answers it for you.\n${lines.join('\n')}`;

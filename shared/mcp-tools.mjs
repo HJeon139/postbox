@@ -183,8 +183,7 @@ export const TOOL_DEFS = [
   ...WAKE_TOOL_DEFS,
   {
     name: 'open_topic',
-    // lint-allow thread: read_conversation's parameter of that name.
-    description: `Open a topic thread from a message in your conversation, by its item id, or find the topic thread it has, and optionally post a first message there, up to ${count(SENDING.message)} characters. Each agent your message @-mentions is woken in the topic thread and answers there; one message serves them all. A message in a topic thread can’t start another one: reply in that topic thread. The reply gives the topic thread’s id, which read_conversation { thread } reads, and says whether your message was posted, by its id.`,
+    description: `Open a topic thread from a message in your conversation, by its item id, or find the topic thread it has, and optionally post a first message there, up to ${count(SENDING.message)} characters. Each agent your message @-mentions is woken in the topic thread and answers there; one message serves them all. A message in a topic thread can’t start another one: reply in that topic thread.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -197,7 +196,7 @@ export const TOOL_DEFS = [
   ...AGENT_TOOL_DEFS,
   {
     name: 'bring_to_conversation',
-    description: `Post text in the main conversation from the topic thread you’re in, up to ${count(SENDING.message)} characters: the topic thread’s outcome once its work is done (the verdict, the PR, what’s left), or what the person asked you to post there. It wakes only the agents it @-mentions; the others read it at their next turn.`,
+    description: `Post text in the main conversation from the topic thread you’re in, up to ${count(SENDING.message)} characters: news of other work, the topic thread’s outcome once its work is done (the verdict, the PR, what’s left), or what the person asked you to post there. It wakes only the agents it @-mentions; the others read it at their next turn.`,
     inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'What to post, in Markdown.' } }, required: ['text'] },
   },
   {

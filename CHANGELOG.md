@@ -2,6 +2,20 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.71.2 (2026-12-22)
+
+### Fixes
+
+- **children:** keep a child's helpers home, and each job under its own message
+- **children:** let start_agent name the thread its work lives in
+
+## 5.71.1 (2026-12-22)
+
+### Fixes
+
+- **review:** say only that a required reviewer left, as its notice does
+- **review:** word a reviewer that left or didn’t answer truthfully in the waiting list
+
 ## 5.71.0 (2026-12-21)
 
 ### Features
