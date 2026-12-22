@@ -40,14 +40,25 @@ export function standsText(store, it, to) {
     unread.length ? `${namesOf(unread)} ${unread.length > 1 || unread[0] === 'you' ? 'haven’t' : 'hasn’t'} reviewed this revision yet.` : '',
     ...stuck,
     gone.length ? goneSays(gone, author) : '',
-    waits === 'author' && author === 'you' && !gone.length ? handBack(rows) : '',
+    waits === 'author' && author === 'you' && !gone.length ? handBack(rows, to) : '',
   ]
     .filter(Boolean)
     .join(' ');
 }
 
-/** What hands the review back to its reviewers. @param {any[]} rows  the required, the people as one */
-const handBack = (rows) => (rows.some((r) => r.who === PERSON && r.verdict === 'request_changes') ? HAND_BACK_TO_PERSON : HAND_BACK);
+/**
+ * What hands the review back to its reviewers: while the person’s request stands, only changed text asks them, though
+ * answers still hand it back to an agent that asked for changes too. @param {any[]} rows  the required, the people as one
+ * @param {string} [to]
+ */
+function handBack(rows, to) {
+  const asked = rows.filter((r) => r.verdict === 'request_changes');
+  if (!asked.some((r) => r.who === PERSON)) return HAND_BACK;
+  const agents = namesOf(asked.filter((r) => r.who !== PERSON).map((r) => nameOf(r, to)));
+  return agents
+    ? `${HAND_BACK_TO_PERSON} To hand it back to ${agents}, answer each of their comments and set it to “resolved”, also when you disagree.`
+    : HAND_BACK_TO_PERSON;
+}
 
 /**
  * The required agents that left, once nobody on the list is still here to ask (#2545): only a new review names another.

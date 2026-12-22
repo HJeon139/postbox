@@ -177,12 +177,12 @@ test('two people: a request for changes is its own person’s, and answers in it
 
 test('#2573 your request for changes waits on its author while it answers your comments, and on you again once it revises', async ({ page }) => {
   const r = await shown(page, 'Answered', { required: ['you'] });
-  await r.you('request_changes', WHY);
+  await r.you('request_changes', WHY, /** @type {any} */ (null)); // the one looking, named as no one
   await expect(r.state).toHaveText('Rejected');
   await r.address();
   await expect(r.waits).toHaveText('Waiting on author');
   await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
-  await expect(r.line).toHaveText(/asked for changes$/);
+  await expect(r.line).toHaveText('Youasked for changes');
   await r.reviseTo(`${TEXT}\nMore.`, TEXT);
   await expect(r.state).toHaveText('In review');
   await expect(r.block.locator('.rv-waits-you')).toHaveText('Waiting on you');

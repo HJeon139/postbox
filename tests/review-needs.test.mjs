@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withQuota, withTransient } from '../server/harness-failure.mjs';
 import { settleInterrupted } from '../server/restart-sweep.mjs';
-import { owes, reviewState, waitsOn, waitsOnPerson } from '../shared/review-states.mjs';
+import { dueNow, owes, reviewState, waitsOn, waitsOnPerson } from '../shared/review-states.mjs';
 import { headerOf } from '../shared/thread-header.mjs';
 import * as arrange from './arrange.mjs';
 import { room, WHY } from './review-required-fixture.mjs';
@@ -154,6 +154,18 @@ test('#2573 a room an older Postbox left needing the person on an answered reque
   arrange.setSession(s.rt, s.se('author').id, { needs: need, state: 'needs' });
   settleInterrupted(s.rt);
   assert.deepEqual([s.need(), s.se('author').state], [null, 'idle']);
+});
+
+test('#2573 with the critic’s request for changes standing too, the reply gives the way back to each', async () => {
+  const s = room({ required: ['critic', 'you'] });
+  await s.settle();
+  await s.review('critic', 'request_changes', [{ line: 4, text: 'For how long?' }]);
+  await s.you('request_changes', WHY);
+  await s.done();
+  const r = await s.address();
+  assert.match(r.message, /Only a change to the text asks the person again.*To hand it back to critic, answer each of their comments/);
+  assert.deepEqual([dueNow(s.item()), s.need()], [[s.who('critic')], null], 'answers ask the critic, not the person');
+  await s.done();
 });
 
 test('#2573 the way back the reply names, a confirm block, needs the person while the request waits on the author', async () => {
