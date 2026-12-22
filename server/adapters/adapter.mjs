@@ -74,6 +74,11 @@
 //   capabilities.isolation: false     it always loads your own setup, so the sheet has no Isolated switch (#143)
 //   capabilities.images: true         its agent sees an image in a tool’s result, so view_app sends the picture itself;
 //                                     to any other, view_app gives the path of the copy it saved (#95)
+//   capabilities.promptImages: 'parts' it takes pictures with the turn’s message, so the pictures of a review its agent
+//                                     is asked to review go in as images: their bytes as parts of the message, which
+//                                     a host turn carries in its stdin file; 'paths', as files it opens with the
+//                                     message, which a host turn carries to its folder; to any other, the message
+//                                     gives their paths to open (server/adapters/turn-pictures.mjs, #2581)
 //   capabilities.skills: true         it loads Postbox’s skills and yours, so the persona sheet lists them all to turn
 //                                     off for one agent (#207); 'postbox': it loads only Postbox’s, so only those show
 //   capabilities.promptTool: false    it never asks through Postbox’s permission_prompt (the CLI’s --permission-prompt-tool),
@@ -108,7 +113,7 @@
  */
 
 /**
- * @typedef {{ name: string, capabilities?: { fork?: boolean, permissions?: 'rules' | 'none', resume?: boolean, tools?: 'deny-list' | 'none', isolation?: boolean, promptTool?: boolean, promptHook?: boolean, models?: string[],
+ * @typedef {{ name: string, capabilities?: { fork?: boolean, permissions?: 'rules' | 'none', resume?: boolean, tools?: 'deny-list' | 'none', isolation?: boolean, promptTool?: boolean, promptHook?: boolean, promptImages?: 'parts' | 'paths', models?: string[],
  *   remote?: RemoteCapabilities },
  *   deliver(session: object, message: object, ctx: object): Promise<void>, dispose?(session: object): void,
  *   promptCard?(call: any, args: any): { tool: string, input: any } | null,

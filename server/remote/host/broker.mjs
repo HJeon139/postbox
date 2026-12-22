@@ -69,6 +69,7 @@
 import { RELAY_PREFIX } from '../../../shared/remote-protocol.mjs';
 import { checkWrite, watchCodex } from './broker-codex.mjs';
 import { inFlight } from './broker-offline.mjs';
+import { endFeaturesWait, featuresKnown } from './broker-pictures.mjs';
 import { driverLost, onHello, onMessage } from './broker-postbox.mjs';
 import { stopTurn } from './broker-prompts.mjs';
 import { note } from './broker-records.mjs';
@@ -96,6 +97,7 @@ function closeBroker(b) {
   b.watches.clear();
   for (const t of b.orphanTimers) b.timers.clearTimeout(t);
   b.orphanTimers.clear();
+  endFeaturesWait(b);
   return Promise.allSettled(writing).then(() => {});
 }
 
@@ -112,6 +114,9 @@ export function createBroker(o) {
     message: (m, reply) => onMessage(b, m, reply),
     /** @param {(type: string, body: Record<string, unknown>) => void} send */
     hello: (send) => onHello(b, send),
+    /** The driving Postbox’s `features` are known, said or not (daemon-conn.mjs): the calls held for them go (sendTool). */
+    features: () => featuresKnown(b),
+
     /** The driving Postbox went away (not replaced by the same one): its unsettled reads (and on a takeover, asked calls) settle now. @param {string} [reason] */
     driverLost: (reason) => driverLost(b, reason),
     /** Replays every turn folder’s records, and starts watching the held Codex turns still running. @param {{ turn: string, state: string }[]} turns */

@@ -74,7 +74,7 @@ function whatTheTurnIs(rt, se0, turn) {
     asked: askedFor(rt, turn),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
-    saveState: (patch) => saveBackendState(rt, turn.sessionId, patch),
+    saveState: (patch) => saveBackendState(rt, turn.sessionId, patch, turn),
     /** Where an attachment can be read on disk, or null. */
     pathOf: (a) => rt.assets.attachmentPath(turn.threadId, a),
     /**

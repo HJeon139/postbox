@@ -42,6 +42,8 @@ const WAIT_CEILING_VAR = 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS';
  */
 export const CLAUDE_CODE_CAPABILITIES = Object.freeze({
   images: true,
+  // A review’s pictures go in as image parts of the turn’s stream-json message, on a host too (#2581).
+  promptImages: 'parts',
   skills: true,
   // Its process on this computer can outlive its turn (#1975): Running keeps it as an execution, with the MCP token.
   liveProcess: true,

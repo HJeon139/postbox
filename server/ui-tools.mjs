@@ -14,6 +14,8 @@ import { stopAgent } from './child-close.mjs';
 import { startAgent } from './children.mjs';
 import { notedTools } from './empty-reply.mjs';
 import { reactTool } from './reactions.mjs';
+import { withReviewPictures } from './review-picture-reads.mjs';
+
 import { cancelWake, scheduleWakeTool } from './schedule-tools.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
 import { searchConversation } from './search-conversation.mjs';
@@ -24,8 +26,12 @@ import { wokeOf } from './turn-marks.mjs';
 
 /** @typedef {import('./agent-files.mjs').AppFile} AppFile */
 
-/** @param {string} sessionId @param {any} [turn]  the turn the tools act for; null outside a turn */
-export function toolsFor(rt, sessionId, turn = null) {
+/**
+ * @param {string} sessionId @param {any} [turn]  the turn the tools act for; null outside a turn
+ * @param {{ hostImages?: boolean }} [o]  hostImages: a host’s call whose daemon and shim carry a tool’s images (#2581)
+ */
+export function toolsFor(rt, sessionId, turn = null, o = {}) {
+  const hostImages = o.hostImages === true;
   const se = () => rt.session(sessionId);
   const endSegment = () => {
     if (turn) turn.segment = null;
@@ -72,7 +78,8 @@ export function toolsFor(rt, sessionId, turn = null) {
       }
     },
     read_message(args = {}) {
-      return rt.memory.readMessage(se(), args);
+      // A review’s pictures come back too, not only its Markdown’s names for them (#2581).
+      return withReviewPictures(rt, se(), turn, args, rt.memory.readMessage(se(), args), { hostImages });
     },
     search_conversation: (args = {}) => searchConversation(rt, se(), args),
     ask_for_tool(args = {}) {

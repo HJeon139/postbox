@@ -1,0 +1,207 @@
+// The one record of a review’s pictures for a session’s agent (#2581; review-pictures.mjs’s header is the design):
+// se.reviewPictures[itemId], of one revision, holds what reached the agent (names), what each turn that carried or read
+// them holds until it reached its agent (held), and what a read asked for that is still owed (ask). Every write goes
+// through recordPatch, which is monotonic by revision: one of an older revision than the record’s changes nothing, and
+// one of a newer starts the record over. A record that holds or owes nothing is the only kind eviction takes.
+
+import { ON_HOST } from './remote/turns-shared.mjs';
+
+/** Records a session keeps that hold and owe nothing, the newest: the open ones it’s asked to review are far fewer. */
+const KEPT = 50;
+
+/**
+ * What one turn holds of a review until it reached its agent: the pictures it carried, those it named with why
+ * (omitted), those left for room (later), those its transport found gone as it sent them (gone), and whether a read
+ * asked for them (asked). Kept on the session, so a host turn’s batch outlives a restart and its reattach
+ * (picturesReattached). What a read returned is the turn’s alone, in memory (review-picture-reads.mjs).
+ * @typedef {{ turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], gone?: string[], asked?: boolean }} Held
+ */
+/**
+ * What a read asked for: the names still owed, the turns started for this revision (wakes; with the inbox’s keys, each
+ * turn’s key is its own, review-picture-asks.mjs), and when a read last asked (at). @typedef {{ names: string[], wakes: number, at: number }} Ask
+ */
+/** @typedef {{ revision: number, scope: string, names: string[], held?: Held[], ask?: Ask }} PictureRecord */
+
+/** @param {any} se @param {string} itemId @returns {PictureRecord | null} */
+export const recordOf = (se, itemId) => se?.reviewPictures?.[itemId] ?? null;
+
+/** The revision a follow-up entry of this review is for, or null for any other entry. @param {any} e @param {string} itemId */
+export const followOf = (e, itemId) => (e.retryId?.startsWith(`review-pictures ${itemId} `) ? Number(e.retryId.split(' ')[2]) : null);
+
+/**
+ * The revision of a review a follow-up is owed for: its record’s, while its ask still owes names; none otherwise. A
+ * follow-up entry of any other revision is spent, whatever left it so: an edit, a turn that delivered the names, an
+ * ask that lapsed or went with its review, or a record evicted. @param {any} se @param {string} itemId
+ */
+export const owingRevision = (se, itemId) => (openAsk(se, itemId) ? recordOf(se, itemId)?.revision : undefined);
+
+/**
+ * Stops each waiting follow-up entry (of one review, or of every review) that no open ask owes (followUpOwed). The one
+ * rule for an edit, a settled turn and a lapse (review-picture-asks.mjs), and for Delivery’s wake, so one that waits
+ * again after a Retry, a lost turn or a restart is stopped before any turn starts; none is taken meanwhile (heldBack).
+ * @param {any} delivery @param {string} sessionId @param {string} [itemId]
+ */
+export function supersededDropped(delivery, sessionId, itemId) {
+  for (const e of delivery.waiting(sessionId))
+    if ((itemId === undefined || followItem(e) === itemId) && !followUpOwed(delivery.store, e)) delivery.patch(e, { state: 'stopped' });
+}
+
+/** The review a follow-up entry is for, or null for any other entry. @param {any} e */
+const followItem = (e) => (e.retryId?.startsWith('review-pictures ') ? e.retryId.split(' ')[1] : null);
+
+/**
+ * Whether an entry may start a turn as far as a review’s pictures go: any but a follow-up no open ask owes now
+ * (owingRevision), read from its session as held writes leave it, and only for a follow-up. Delivery holds back one
+ * that isn’t (entry-held.mjs), so none is taken between its going stale and the next wake. @param {any} store @param {any} e
+ */
+export function followUpOwed(store, e) {
+  const id = followItem(e);
+  return id === null || followOf(e, id) === owingRevision(store.pending.session(e.sessionId), id);
+}
+
+/** The session’s ask of a review that still owes some names, or null. @param {any} se @param {string} itemId @returns {Ask | null} */
+export function openAsk(se, itemId) {
+  const a = recordOf(se, itemId)?.ask;
+  return a?.names?.length ? a : null;
+}
+
+/** The pictures a turn’s adapter found gone as it sent them (turn-pictures.mjs, missed), `${itemId}\n${name}`. @param {any} turn */
+export const missingOf = (turn) =>
+  new Set((turn?.picturesOut ?? []).flatMap((/** @type {any} */ p) => (p.missing ?? []).map((/** @type {any} */ m) => `${m.itemId}\n${m.name}`)));
+
+/**
+ * What a held entry delivered: what it carried, less what its transport found gone, as recorded (gone) or as its
+ * adapter noted it (missing). Settlement and a reread in the same turn both ask this. @param {Held} h @param {string} itemId @param {Set<string>} missing
+ */
+export const deliveredOf = (h, itemId, missing) => h.carried.filter((n) => !h.gone?.includes(n) && !missing.has(`${itemId}\n${n}`));
+
+/** What a held entry counts as had while its turn runs: what it delivered, and what it named with why. @param {Held} h @param {string} itemId @param {Set<string>} missing */
+export const heldNames = (h, itemId, missing) => [...deliveredOf(h, itemId, missing), ...(h.omitted ?? []).map((o) => o.name)];
+
+/** Whether a record holds anything of a turn, or owes anything. @param {PictureRecord | null | undefined} r */
+const busy = (r) => Boolean(r?.held?.length || r?.ask?.names?.length);
+
+/**
+ * The session’s records with this review’s changed by fn, monotonic by revision: null (no change) for an older revision
+ * than the record’s; a newer one, or another scope, starts it over, keeping only what it owes for the same revision
+ * in another scope. The record changed goes last, and only records that hold and owe nothing past the newest KEPT go.
+ * @param {any} now  the session, as Sessions.update gives it @param {string} itemId @param {number} revision @param {string} scope
+ * @param {(r: PictureRecord) => PictureRecord} fn @returns {{ reviewPictures: Record<string, PictureRecord> } | null}
+ */
+export function recordPatch(now, itemId, revision, scope, fn) {
+  const was = recordOf(now, itemId);
+  if (was && was.revision > revision) return null;
+  const same = was?.revision === revision;
+  /** @type {PictureRecord} */
+  const base = same && was.scope === scope ? was : { revision, scope, names: [], ...(same && was.ask ? { ask: was.ask } : {}) };
+  const { [itemId]: _, ...rest } = now.reviewPictures ?? {};
+  return { reviewPictures: kept({ ...rest, [itemId]: fn(base) }) };
+}
+
+/** Records past the newest KEPT that hold and owe nothing go, the oldest first. @param {Record<string, PictureRecord>} records */
+export function kept(records) {
+  const idle = Object.keys(records).filter((id) => !busy(records[id]));
+  const drop = new Set(idle.slice(0, Math.max(0, idle.length - KEPT)));
+  return Object.fromEntries(Object.entries(records).filter(([id]) => !drop.has(id)));
+}
+
+/**
+ * Whether a turn’s host turn may still be attached: the session’s remote turn is this one’s and still on its host as
+ * far as Postbox knows (ON_HOST, as the restore and the reattach read it). What such a turn carried isn’t settled when
+ * it ends here: the attached turn settles it (picturesReattached), or its abandoning releases it (picturesAbandoned).
+ * @param {any} se @param {string | undefined} turnId
+ */
+export const attachable = (se, turnId) => Boolean(turnId && ON_HOST.has(se?.remoteTurn?.state) && se.remoteTurn.rtTurn === turnId);
+
+/** Whether a session’s records hold anything of this turn, or of any turn. @param {any} se @param {string} [turn] */
+export const holds = (se, turn) =>
+  Object.values(se?.reviewPictures ?? {}).some((r) => /** @type {any} */ (r)?.held?.some((/** @type {Held} */ h) => turn === undefined || h.turn === turn));
+
+/**
+ * A host turn’s files are ready to go (rt.remote.prepare): what its transport found gone (missing) is written on the
+ * turn’s held entries (gone), so a restart and reattach settle the batch as it went. @param {any} rt @param {string} sessionId @param {any} turn
+ */
+export function picturesSent(rt, sessionId, turn) {
+  const missing = missingOf(turn);
+  if (!missing.size) return;
+  rt.sessions.update(sessionId, (/** @type {any} */ now) => ({
+    reviewPictures: mapHeld(now.reviewPictures, (h, id) =>
+      h.turn !== turn.id ? h : { ...h, gone: [...new Set([...(h.gone ?? []), ...h.carried.filter((n) => missing.has(`${id}\n${n}`))])] },
+    ),
+  }));
+}
+
+/**
+ * The records with each held entry changed by fn: kept as it gives it, or dropped for null. With drop, a record left
+ * holding, having and owing nothing goes. @param {Record<string, PictureRecord>} records
+ * @param {(h: Held, id: string) => Held | null} fn @param {{ drop?: boolean }} [o]
+ */
+export function mapHeld(records = {}, fn, { drop = false } = {}) {
+  /** @type {Record<string, PictureRecord>} */
+  const out = {};
+  for (const [id, r] of Object.entries(records)) {
+    if (!r?.held?.length) {
+      out[id] = r;
+      continue;
+    }
+    const { held: _, ...rest } = r;
+    const held = /** @type {Held[]} */ (r.held.map((h) => fn(h, id)).filter(Boolean));
+    if (drop && !held.length && !rest.names.length && !rest.ask) continue;
+    out[id] = { ...rest, ...(held.length ? { held } : {}) };
+  }
+  return kept(out);
+}
+
+/**
+ * A host turn attached again after a restart (turns-start.mjs, attachTo) goes on as a new turn here: what the old one
+ * held is the new one’s, which settles it when it ends. @param {any} rt @param {string} sessionId @param {string | undefined} from @param {string} to
+ */
+export function picturesReattached(rt, sessionId, from, to) {
+  if (!from || from === to || !holds(rt.store.pending.session(sessionId), from)) return;
+  rt.sessions.update(sessionId, (/** @type {any} */ now) => ({
+    reviewPictures: mapHeld(now.reviewPictures, (h) => (h.turn === from ? { ...h, turn: to } : h)),
+  }));
+}
+
+/**
+ * Gives back what a turn that never reached its agent held (store-outage.mjs, takenBack, #1171): each review it carried
+ * pictures of is due again, so its Retry, or the next turn, carries them; what reached the agent before stays, and so
+ * does any ask, which the Retry answers. @param {any} rt @param {string} sessionId @param {any} turn
+ */
+export function picturesBack(rt, sessionId, turn) {
+  if (!turn?.id || !holds(rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId], turn.id)) return;
+  rt.sessions.update(sessionId, (/** @type {any} */ now) => ({
+    reviewPictures: mapHeld(now.reviewPictures, (h) => (h.turn === turn.id ? null : h), { drop: true }),
+  }));
+}
+
+/** Where each backend keeps the id of its own conversation, in what its adapter saves (ctx.saveState). */
+const CONVERSATION_IDS = ['claudeSessionId', 'codexThreadId', 'kiroSessionId', 'agySessionId'];
+
+/**
+ * Whether a save starts the backend’s conversation over: an id it had cleared or replaced, as a resume that failed, a
+ * session too large to go on, or a fork point gone does (claude-code.mjs, kiro-cli.mjs, antigravity-cli.mjs). The first
+ * id a conversation gets doesn’t: what the turn carried went into that conversation. A switch to another backend or
+ * host is scopeOf’s (review-pictures.mjs).
+ * @param {Record<string, any>} before  what the adapter had saved @param {Record<string, any>} patch
+ */
+export const startsOver = (before, patch) => CONVERSATION_IDS.some((k) => Object.hasOwn(patch, k) && before[k] && patch[k] !== before[k]);
+
+/**
+ * Forgets which pictures a session’s agent got (#2581) once its backend starts its conversation over, since the new one
+ * holds none of them, so each review it owes sends them again. What the turn that starts it over carries stays held,
+ * and only that: its fresh attempt sends that turn’s message, and those pictures, into the new conversation, and none
+ * that reached the old one before. @param {any} rt @param {string} sessionId @param {any} turn  the running turn, or undefined
+ */
+export function picturesForgotten(rt, sessionId, turn) {
+  rt.sessions.update(sessionId, (/** @type {any} */ now) => {
+    /** @type {Record<string, PictureRecord>} */
+    const out = {};
+    for (const [id, r] of Object.entries(/** @type {Record<string, PictureRecord>} */ (now.reviewPictures ?? {}))) {
+      const held = (r?.held ?? []).filter((h) => turn && h.turn === turn.id);
+      if (held.length || r?.ask)
+        out[id] = { revision: r.revision, scope: r.scope, names: [], ...(held.length ? { held } : {}), ...(r.ask ? { ask: r.ask } : {}) };
+    }
+    return { reviewPictures: out };
+  });
+}

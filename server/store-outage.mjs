@@ -18,6 +18,8 @@
 import { toolsDownLost } from './adapters/tools-down.mjs';
 import { stopIdleProcess } from './live-stop.mjs';
 import { settledNeed } from './restart-sweep.mjs';
+import { picturesSettled } from './review-picture-asks.mjs';
+import { picturesBack, picturesForgotten, startsOver } from './review-picture-record.mjs';
 import { rearmWakes } from './scheduled-wakes.mjs';
 import { recordStopped } from './stop-record.mjs';
 import { whenWritable } from './store-wait.mjs';
@@ -142,13 +144,17 @@ function dropOwned(rt) {
 }
 
 /**
- * Saves what an adapter keeps for its session, such as the backend’s own session id. While the store can’t be written,
- * the saves for a session merge into one, the latest value per field winning, which is written once it can, before any
- * turn that waited, so the next turn resumes that session.
- * @param {Runtime} rt @param {string} sessionId @param {Record<string, any>} patch
+ * Saves what an adapter keeps for its session, such as the backend’s own session id, and forgets the review pictures its
+ * agent got when that starts the backend’s conversation over. While the store can’t be written, the saves for a session
+ * merge into one, the latest value per field winning, which is written once it can, before any turn that waited, so the
+ * next turn resumes that session.
+ * @param {Runtime} rt @param {string} sessionId @param {Record<string, any>} patch @param {any} [turn]  the turn that saves it
  */
-export function saveBackendState(rt, sessionId, patch) {
+export function saveBackendState(rt, sessionId, patch, turn) {
   const waiting = rt.backendWait.get(sessionId);
+  // A backend that starts its conversation over has none of the review pictures its agent got (review-pictures.mjs).
+  const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
+  if (startsOver({ ...(se?.backendState ?? {}), ...(waiting ?? {}) }, patch)) gated(rt, () => picturesForgotten(rt, sessionId, turn));
   if (waiting) return void Object.assign(waiting, patch);
   if (rt.store.writable) return writeBackendState(rt, sessionId, patch);
   const merged = { ...patch };
@@ -181,7 +187,8 @@ export function neverReached(rt, turn, err) {
 /**
  * Gives back what a turn that never reached its agent took from the session (#1171, #1904): the tools-down note, unless a
  * newer one was set (one still waiting for writes to reopen too); the waiting notices, ahead of any that came since;
- * the folded lint, which the next turn folds in again; and the hash of the tools it last saw, so it’s told again.
+ * the folded lint, which the next turn folds in again; the hash of the tools it last saw, so it’s told again; and the
+ * review pictures it carried, so they go again (#2581).
  * @param {Runtime} rt @param {string} sessionId @param {any} turn
  */
 export function takenBack(rt, sessionId, turn) {
@@ -194,6 +201,17 @@ export function takenBack(rt, sessionId, turn) {
   const told = turn.contextTaken ?? [];
   if (told.length) gated(rt, () => rt.sessions.update(sessionId, (s) => ({ context: [...told, ...(s.context ?? [])] })));
   for (const e of turn.lintTaken ?? []) e.sent = false;
+  gated(rt, () => picturesBack(rt, sessionId, turn));
+}
+
+/**
+ * A stopped turn (turn-stop.mjs): one that never reached its agent gives back what it took (takenBack); one that did
+ * settles the review pictures it carried, no longer pending (review-pictures.mjs, #2581).
+ * @param {Runtime} rt @param {string} sessionId @param {any} turn
+ */
+export function backOrSettled(rt, sessionId, turn) {
+  if (neverReached(rt, turn)) takenBack(rt, sessionId, turn);
+  else gated(rt, () => picturesSettled(rt, sessionId, turn, { stopped: true }));
 }
 
 /** @param {Runtime} rt @param {string} sessionId @param {Record<string, any>} patch */

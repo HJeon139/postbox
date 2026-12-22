@@ -790,9 +790,9 @@ export class Runtime {
 
   // ── UI tools (the same set MCP exposes): server/ui-tools.mjs ──────────────────────
 
-  /** @param {string} sessionId @param {any} [turn]  the turn the tools act for; null outside a turn */
-  toolsFor(sessionId, turn = null) {
-    return toolsFor(this, sessionId, turn);
+  /** @param {string} sessionId @param {any} [turn]  the turn the tools act for; null outside a turn @param {{ hostImages?: boolean }} [o] */
+  toolsFor(sessionId, turn = null, o = {}) {
+    return toolsFor(this, sessionId, turn, o);
   }
 }
 

@@ -330,7 +330,11 @@ export class KiroCliAdapter {
     let env;
     if (ctx.remote) {
       const kiroHome = remoteKiroHome(persona, ctx.remote.welcome?.home);
-      const agentText = (shim) => JSON.stringify(kiroAgent({ name: agent, persona, shim, remote: ctx.remote, guide, folders, kiroHome }), null, 2);
+      // The files its start carries, the person’s and a review’s pictures, at this host turn’s paths, read and nothing
+      // more, as here (ctx.readFiles): a fresh retry’s new host turn has its own (#1307, #2581).
+      const at = attachmentPaths(ctx, turn);
+      const reads = /** @type {string[]} */ ((ctx.remote.attachments ?? []).map((/** @type {any} */ x) => at(x.of)).filter(Boolean));
+      const agentText = (shim) => JSON.stringify(kiroAgent({ name: agent, persona, shim, remote: ctx.remote, guide, folders, reads, kiroHome }), null, 2);
       spawnFn = /** @type {any} */ (kiroRemoteSpawn(ctx, { agent, cwd, turn, attach, agentText }));
       env = {};
     } else {

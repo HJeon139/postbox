@@ -194,6 +194,17 @@ export const REVIEW_IMAGES = Object.freeze({
   reviewImageSide: 8192,
 });
 
+/**
+ * A review’s pictures as its reviewer gets them (#2581), with the turn that asks it and from read_message, each as it is:
+ * models scale a large picture down themselves, and Claude 4.7 and later read up to 2,576 px on the long side, so
+ * Postbox never scales or encodes one again. The Claude vision docs (“Request limits”) bound one picture at 8,000 px on
+ * either side (`side`) and, on Bedrock, 5 MB as base64 (`base64Bytes`): one past either isn’t sent, but named. `count`
+ * keeps one turn or read to a few pictures, far below the 100 a request Claude takes; `bytes` keeps them together, a
+ * third larger as base64, inside a host turn’s message file (REMOTE_LIMITS.fileBytes, 4 MiB) beside its prompt, and its
+ * attachments (attachmentsBytes, 3.5 MiB). The rest are named, with the read_message call that returns them.
+ */
+export const REVIEW_PICTURES = Object.freeze({ count: 8, bytes: 2.5 * 1024 * 1024, side: 8000, base64Bytes: 5 * 1000 * 1000 });
+
 /** A file an agent on this computer shows in a review (#2219), in bytes: the largest, and the most one answer to a range gives. */
 export const REVIEW_FILES = Object.freeze({ fileBytes: 100 * 1024 * 1024, rangeBytes: 2 * 1024 * 1024 });
 

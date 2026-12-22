@@ -3,9 +3,9 @@
 
 import { readFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
-import { createMessageReader, encode, message, TURN_FILES } from '../../../shared/remote-protocol.mjs';
+import { createMessageReader, encode, message, refusesType, TURN_FILES } from '../../../shared/remote-protocol.mjs';
 import { armExpiry, watchDown } from './shim-calls.mjs';
-import { log, queuedText, respond, textResult } from './shim-harness.mjs';
+import { log, queuedText, respond, textResult, withImages } from './shim-harness.mjs';
 import { deliver, settle, TIMINGS } from './shim-state.mjs';
 
 /** @typedef {import('./shim-state.mjs').Shim} Shim */
@@ -37,7 +37,8 @@ export function connect(sh) {
     onMessage: (m) => sh.sock === s && fromDaemon(sh, m),
     onError: (e) => log(`The daemon sent a line the shim refused: ${e.message}`),
   });
-  s.on('connect', () => s.write(hello));
+  // What it takes, right after its hello, so the daemon knows before any call it sends (#2581): a result’s pictures.
+  s.on('connect', () => s.write(hello + FEATURES));
   s.on('data', (chunk) => reader.push(chunk));
   s.on('error', (e) => {
     // A daemon that isn’t up yet, or restarting, is the usual case: say so once, not on every attempt.
@@ -53,6 +54,9 @@ export function connect(sh) {
     reconnectLater(sh);
   });
 }
+
+/** What this shim takes beyond the protocol’s version (shared/remote-protocol-channels-host.mjs, `features`). */
+const FEATURES = encode(message('shim-to-daemon', 'features', { images: true }));
 
 /** @param {Shim} sh */
 function reconnectLater(sh) {
@@ -85,7 +89,7 @@ function fromDaemon(sh, m) {
       // A queued call taken by the daemon is answered in the shim’s words, which say it was sent and name what Postbox
       // still checks; a refusal, in the daemon’s (#827).
       const text = p.kind === 'queue' && m.ok ? queuedText(p.tool ?? '', p.sent ?? {}) : m.text;
-      respond(p.rpcId, textResult(text, !m.ok));
+      respond(p.rpcId, withImages(textResult(text, !m.ok), m.images));
       return;
     }
     case 'permission-answer': {
@@ -102,6 +106,8 @@ function fromDaemon(sh, m) {
       return;
     }
     case 'error': {
+      // A daemon from before `features` refuses it, and sends no result with pictures: nothing to say.
+      if (refusesType(m, 'features')) return;
       log(`The daemon said ${m.code}: ${m.message}`);
       // A token it refuses or a turn that has ended won’t answer what waits, so those calls end now, with its reason.
       // A prompt is denied, never allowed.

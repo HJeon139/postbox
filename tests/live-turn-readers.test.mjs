@@ -159,6 +159,9 @@ const KINDS = {
     'admission: never resumed beside a live process',
   ],
   'review-comments.mjs': [['<top>:running.turnOf', '<top>:running.turnOf', 'reviewBlock:running.turnOf'], 'identity'],
+  'review-picture-asks.mjs': [['turnLives:rt.turns.get'], 'identity: a read asks for pictures only while the turn it ran in still runs (#2581)'],
+  'review-pictures.mjs': [['gotOf:rt.turns.get'], 'identity: a pending record counts while the turn it names runs (#2581)'],
+
   'review-turns.mjs': [['inHand:running.turnOf'], 'identity: the host turn this one goes on from'],
   'run-clock.mjs': [
     ['<top>:rt.turns.has', '<top>:running.executionOf', 'refuseStart:running.busy', 'stopHeldTurn:rt.turns.get', 'unconfirmedStops:rt.turns.has'],

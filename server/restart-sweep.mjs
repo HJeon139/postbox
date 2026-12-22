@@ -8,6 +8,7 @@ import { challengerWins, nextNeed, RANK, releaseNeed, stateFor } from './card-ne
 import { endLiveProcess } from './live-stop.mjs';
 import { wakeAfterCrash } from './live-wakes.mjs';
 import { forgetAsk } from './person-mentions.mjs';
+import { pendingDropped } from './review-picture-asks.mjs';
 import { heldOfCutOff } from './turn-held.mjs';
 import { foldSteps } from './turn-steps.mjs';
 
@@ -49,6 +50,8 @@ export function settleInterrupted(rt) {
     rt.sessions.update(se.id, { ...settledNeed(rt, se), subagents: [], currentStep: 'Interrupted by a restart', stopAsk: null, finishedAt: Date.now() });
   }
   settleDeadNeeds(rt);
+  // The review pictures a cut-off turn carried may never have reached its agent: they go again (#2581).
+  pendingDropped(rt);
   dropUnlabeled(rt);
   foldCutOff(rt);
   settleFixing(rt);

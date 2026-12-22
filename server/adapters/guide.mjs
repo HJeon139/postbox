@@ -16,6 +16,7 @@ import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
+import { unspokenBody, withPictureLines } from './turn-pictures.mjs';
 
 /** CX-4: every backend uses the same notice when its earlier conversation cannot be resumed. */
 // lint-allow thread: preserve the existing backend-session recovery notice verbatim when sharing it.
@@ -373,9 +374,14 @@ function noVerdictText(event) {
  */
 export function formatMessage(message, pathOf = () => null) {
   if (message.kind === 'input') return formatInput(message, pathOf);
-  const said = message.messages?.length ? formatQueuedMessages(message.messages, pathOf, formatMessage) : formatBody(message, pathOf);
+  // A follow-up of a read’s ask says nothing of its own where the turn’s picture lines speak for its review (#2581).
+  const said = unspokenBody(
+    message,
+    (m) => formatBody(m, pathOf),
+    (list) => formatQueuedMessages(list, pathOf, formatMessage),
+  );
   // Postbox’s notices that rode this turn (delivery.mjs), after what started it: the person’s resolve, say (#2215).
-  const body = [said, ...(message.notices ?? [])].join('\n\n');
+  const body = withPictureLines(message, pathOf, [said, ...(message.notices ?? [])]);
   // A command is the whole prompt: Claude Code runs it only when the prompt is /name and its arguments (#67).
   if (message.slash || typeof message.attach === 'string') return body;
   const facts = message.facts ? `[Postbox] What’s current in this room:\n\n${message.facts}` : '';
@@ -410,7 +416,7 @@ function formatInput(message, pathOf) {
     const where = pathOf(a);
     return `- ${a.kind === 'project-file' ? a.path : `${a.name}${a.type ? ` (${a.type})` : ''}`}${where ? `: ${where}` : ''}${uploadNote(a)}`;
   });
-  return [facts, message.text, files.length ? `Attached:\n${files.join('\n')}` : '', lint, ...(message.context ?? [])].filter(Boolean).join('\n\n');
+  return withPictureLines(message, pathOf, [facts, message.text, files.length ? `Attached:\n${files.join('\n')}` : ''], [lint, ...(message.context ?? [])]);
 }
 
 /** A late answer to an AskUserQuestion, in words. @param {{ text: string, answer: string | null }} q */

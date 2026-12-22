@@ -100,7 +100,7 @@ export function addRequired(apps, author, existing, names) {
 const listed = (list) => namesOf(list.map((r) => (r.who === PERSON ? 'the person' : (r.handle ?? ''))));
 
 /** A conversation’s reviews, in topic threads too. @param {any} rt @param {string} conversationId @returns {{ where: string, it: any }[]} */
-function reviewsIn(rt, conversationId) {
+export function reviewsIn(rt, conversationId) {
   return [...rt.threads.conversationThreads(conversationId)].flatMap((/** @type {string} */ where) =>
     rt.store.pending
       .items(where)

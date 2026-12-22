@@ -26,6 +26,24 @@ export const respond = (id, result) => send({ jsonrpc: '2.0', id, result });
 export const fail = (id, code, text) => send({ jsonrpc: '2.0', id, error: { code, message: text } });
 export const textResult = (text, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) });
 
+/**
+ * A result with a reply’s pictures after its text, each after its name, as the laptop’s server/mcp.mjs gives a review’s
+ * (#2581). @param {{ content: any[], isError?: boolean }} result @param {{ name: string, mimeType: string, data: string }[] | undefined} images
+ */
+export const withImages = (result, images) =>
+  images?.length
+    ? {
+        ...result,
+        content: [
+          ...result.content,
+          ...images.flatMap((i) => [
+            { type: 'text', text: `Picture ${i.name}:` },
+            { type: 'image', data: i.data, mimeType: i.mimeType },
+          ]),
+        ],
+      }
+    : result;
+
 /** What a queued tool returns once the daemon has taken it, after the host’s own checks (#827), with what of an update they left out. */
 export const queuedText = (name, args) =>
   `${[sentText(name, args), name === 'update_block' ? hostLeftOut(args.block) : ''].filter(Boolean).join(' ')} If Postbox refuses it, you’ll hear why at your next turn.`;

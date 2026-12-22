@@ -85,8 +85,9 @@ function upload(assets, a) {
   return { kind: 'file', fileId: a.fileId, name: uploadName(String(a.name ?? '')) };
 }
 
-/** Where an attachment can be read on disk: a stored upload, or a file in the project’s folder. */
+/** Where an attachment can be read on disk: a stored upload, a file in the project’s folder, or a review’s picture (#2581). */
 export function attachmentPath(assets, threadId, a) {
+  if (a?.kind === 'review-picture') return typeof a.path === 'string' ? a.path : null;
   if (a?.kind === 'file' && a.fileId) {
     const f = assets.store.state.files?.[a.fileId];
     // At a path with its extension, which some backends read a file by (#1307).

@@ -83,6 +83,10 @@
 //   while Postbox was away needs no message of its own; `no-jobs` says the host has no record to tell by. `job-stop
 //   { turn, job }` stops one, and a plain `stop` for a turn that ended so stops them all. A daemon that takes these says
 //   `keepsJobs` in its welcome; with one that doesn’t, Postbox waits for the CLI to exit, as before.
+// - `features` says what a peer takes beyond PROTOCOL_VERSION, and is new without a version number: Postbox sends it
+//   after each welcome, and a shim right after its hello, so a daemon from before it refuses it as a message it doesn’t
+//   carry and nothing else changes. The daemon marks a `tool` with `images` only when both its Postbox and the calling
+//   shim said `images`; only then does Postbox’s `reply`, and the daemon’s `result`, carry a review’s pictures (#2581).
 // - Settings that the host enforces (HOST_ENFORCED) go in `hello.settings`, with remote-settings.mjs’s names, units
 //   and ranges; HOST_DEFAULTS applies to any not sent. The rest of a host’s settings stay on the laptop.
 // - `check` asks the daemon to run the host’s sign-in check, the signInCheck its driver’s hello sent, as an argument
