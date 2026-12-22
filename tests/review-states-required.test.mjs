@@ -11,7 +11,6 @@ import {
   reviewState,
   standing,
   standOf,
-  turnOf,
   waitsOn,
   waitsOnPerson,
   withEntry,
@@ -73,7 +72,7 @@ test('3a.17 a second comment doesn’t hide the first: its author still answers 
       [agent('critic'), 'comment', ['c-2']],
     ],
   );
-  assert.deepEqual([awaitsOf(it, 'critic'), turnOf(it, 'critic')], [['c-1', 'c-2'], 'author']);
+  assert.deepEqual([awaitsOf(it, 'critic'), standOf(it).each[0].turn], [['c-1', 'c-2'], 'author']);
 });
 
 test('3a.36 to 3a.36d several people: one approval answers for all, but a request for changes is its own person’s to clear', () => {

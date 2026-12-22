@@ -153,7 +153,7 @@ test('3a.28 you asked for changes, then its only required agent left: it waits o
   await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
 });
 
-test('two people: a request for changes is its own person’s, and the other reads their name', async ({ page }) => {
+test('two people: a request for changes is its own person’s, and answers in its comments leave it waiting on the author', async ({ page }) => {
   const { rt } = room.app;
   for (const [id, name] of [
     ['pn_sam', 'Sam Roe'],

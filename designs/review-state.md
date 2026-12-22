@@ -157,7 +157,7 @@ The only file that reads or writes inside `item.reviews`, for the server and the
 | Function | Answers |
 |---|---|
 | `standOf(item) → { state, closed, each, due, waits }` | the whole reading, from one pass over the reviews, newest first. `state`: `review`, `rejected` or `accepted`. `each`: every required reviewer with its `turn` (`done`, `reviewer`, `author`), the verdict that stands and the revision it last spoke on. `due`: who is asked now. `waits`: `agents`, `author`, `person` or null, whom the header names |
-| `reviewState(item)`, `waitsOn(item)`, `dueNow(item)`, `turnOf(item, who)` | one field of it |
+| `reviewState(item)`, `waitsOn(item)`, `dueNow(item)` | one field of it |
 | `waitsOnPerson(item) → boolean` | of any item: whether a block that asks waits on the person. For a review, `due` is the person; for any other, `valid`, asking and not `answered` |
 | `owes(item, who) → boolean` | whether an agent asked on this revision hasn’t spoken. What `spent` and `checkAsks` read |
 | `standing(item, who) → verdict \| null` | the verdict that stands, as today, by persona. None once closed, for what can be sent; `standOf` still says how it ended |
