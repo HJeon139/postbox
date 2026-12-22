@@ -236,6 +236,7 @@ Per host:
 | `nodePath`, `claudePath`, `kiroPath`, `codexPath` | detect | Installs in unusual places |
 | `detach` | own session, plus a user scope where logind kills at logout | Hosts without systemd |
 | `signInCheck` | none | The host’s sign-in expires on a schedule |
+| `helpersAtOnce` | 4 | The host can run more temporary agents at once, or parallel test runs slow it down (#2576; child-sessions.md, “A cap on children at once”) |
 | `denyPrompts` | off | Turns run unattended: Claude Code denies what it would ask about (`--permission-prompts none`) instead of waiting |
 
 ## What the tests show

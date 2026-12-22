@@ -27,7 +27,7 @@ const NAME = 'build.example.com';
 /** The settings in the design’s table, each with a field in the editor. */
 const SETTINGS = [
   ...['name', 'stallTimeout', 'permissionWaitMax', 'idleTimeout', 'logRetention', 'logMaxBytes', 'keepAlive-interval', 'keepAlive-count'],
-  ...['dedicatedConnection', 'forwardAgent', 'denyPrompts', 'nodePath', 'claudePath', 'kiroPath', 'codexPath', 'detach', 'signInCheck'],
+  ...['dedicatedConnection', 'forwardAgent', 'denyPrompts', 'nodePath', 'claudePath', 'kiroPath', 'codexPath', 'detach', 'signInCheck', 'helpersAtOnce'],
 ];
 const installs = () => fake.calls.filter((c) => c[0] === 'install').length;
 

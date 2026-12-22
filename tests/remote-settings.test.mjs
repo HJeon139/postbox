@@ -46,6 +46,7 @@ test('a new host gets the design’s defaults, in milliseconds and bytes', () =>
     codexPath: null,
     detach: 'auto',
     signInCheck: null,
+    helpersAtOnce: 4,
   });
   const rt = runtime();
   assert.deepEqual(rt.addHost({ name: 'devbox' }).settings, d);

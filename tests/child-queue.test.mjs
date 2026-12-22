@@ -1,16 +1,19 @@
 // The cap on temporary agents at once (server/child-queue.mjs; designs/architecture/child-sessions.md, “A cap on
-// children at once”), on a runtime made of the parts it reads: each computer has its own 4, the first to wait starts
-// first, and a child whose task is on its way to its first turn holds a place already.
+// children at once”), on a runtime made of the parts it reads: each computer has its own cap, 4 unless it sets one
+// (#2576), the first to wait starts first, and a child whose task is on its way to its first turn holds a place already.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHILDREN_AT_ONCE, sendTask, startWaiting } from '../server/child-queue.mjs';
+import { atOnceOn, sendTask, startWaiting } from '../server/child-queue.mjs';
+import { saveSettings } from '../server/settings-route.mjs';
+import { checkHostSettings, HELPERS_AT_ONCE } from '../shared/remote-settings.mjs';
 
 /**
  * Children by id: where they run, and how far along they are. @param {Record<string, { host?: string, busy?: boolean,
  * taskWaiting?: boolean, queued?: any, firstTurnDone?: boolean }>} kids
+ * @param {any} [s]  the settings each computer has: this one’s, and its hosts’
  */
-function room(kids) {
+function room(kids, s = { settings: {}, hosts: {} }) {
   /** @type {any[]} */
   const sent = [];
   const personas = Object.fromEntries(
@@ -21,6 +24,7 @@ function room(kids) {
   );
   const sessions = Object.fromEntries(Object.keys(kids).map((id) => [id, { id, personaId: `p-${id}` }]));
   const rt = {
+    s,
     closing: false,
     store: {
       writable: true,
@@ -46,8 +50,8 @@ function room(kids) {
   return { rt, sent, personas, sessions };
 }
 
-const atWork = (/** @type {string} */ host = '') =>
-  Object.fromEntries(Array.from({ length: CHILDREN_AT_ONCE }, (_, i) => [`${host || 'here'}${i}`, { busy: true, ...(host ? { host } : {}) }]));
+const atWork = (/** @type {string} */ host = '', n = HELPERS_AT_ONCE) =>
+  Object.fromEntries(Array.from({ length: n }, (_, i) => [`${host || 'here'}${i}`, { busy: true, ...(host ? { host } : {}) }]));
 
 test('each computer has its own 4: one on a host starts while 4 are at work here', () => {
   const { rt, sent, personas, sessions } = room({ ...atWork(), onHost: {}, here: {} });
@@ -83,4 +87,67 @@ test('a child whose task is on its way to its first turn holds a place', () => {
     'four hold a place: three at work, one about to be',
   );
   assert.equal(sent.length, 0);
+});
+
+const task = { threadId: 't', itemId: 'i', from: 'planner' };
+
+test('a computer with no setting keeps 4, as before the setting', () => {
+  const { rt } = room({});
+  assert.equal(HELPERS_AT_ONCE, 4);
+  assert.equal(atOnceOn(rt, ''), 4);
+  assert.equal(atOnceOn(rt, 'box'), 4, 'a host saved before the setting');
+});
+
+test('this computer’s setting raises its cap, and a host’s own stays', () => {
+  const kids = { ...atWork('', 5), ...atWork('box'), here: {}, onHost: { host: 'box' } };
+  const { rt, sent, personas, sessions } = room(kids, { settings: { helpersAtOnce: 6 }, hosts: { box: { settings: {} } } });
+  assert.equal(sendTask(rt, sessions.here, personas['p-here'], task), null, 'the sixth starts here');
+  assert.equal(sendTask(rt, sessions.onHost, personas['p-onHost'], task), 0, 'the host keeps 4');
+  assert.equal(sent.length, 1);
+});
+
+test('a host’s setting is its own: 2 there, while this computer keeps 4', () => {
+  const kids = { ...atWork('box', 2), onHost: { host: 'box' }, here: {} };
+  const { rt, sent, personas, sessions } = room(kids, { settings: {}, hosts: { box: { settings: { helpersAtOnce: 2 } } } });
+  assert.equal(sendTask(rt, sessions.onHost, personas['p-onHost'], task), 0, 'the third waits on the host');
+  assert.equal(sendTask(rt, sessions.here, personas['p-here'], task), null, 'this computer has room');
+  assert.equal(sent.length, 1);
+});
+
+test('a lowered cap starts no one until enough have finished, and stops none at work', () => {
+  const kids = { ...atWork(), later: { queued: { threadId: 't', itemId: 'b', from: 'p', at: 1 } } };
+  const { rt, sent } = room(kids, { settings: { helpersAtOnce: 2 }, hosts: {} });
+  for (const id of ['here0', 'here1']) {
+    kids[id].busy = false;
+    rt.store.pending.persona(`p-${id}`).child.firstTurnDone = true;
+  }
+  startWaiting(rt);
+  assert.equal(sent.length, 0, 'two still hold a place, the most now');
+  assert.ok(kids.here2.busy && kids.here3.busy, 'none at work is stopped');
+  kids.here2.busy = false;
+  rt.store.pending.persona('p-here2').child.firstTurnDone = true;
+  startWaiting(rt);
+  assert.deepEqual(
+    sent.map((e) => e.itemId),
+    ['b'],
+  );
+});
+
+test('the setting takes 1 to 64, here and on a host, and refuses the rest with the range', () => {
+  /** @type {any[]} */
+  const emitted = [];
+  const store = { state: { settings: { theme: 'system' } }, emit: (/** @type {string} */ _k, /** @type {any} */ p) => emitted.push(p) };
+  saveSettings(store, { helpersAtOnce: 8 });
+  assert.deepEqual(emitted, [{ helpersAtOnce: 8 }]);
+  for (const bad of [0, 65, 2.5, '8', null]) {
+    assert.throws(
+      () => saveSettings(store, { helpersAtOnce: bad }),
+      (/** @type {any} */ e) => e.status === 422 && /1 to 64/.test(e.message),
+    );
+    const r = checkHostSettings({ helpersAtOnce: bad });
+    assert.ok(!r.ok && /1 to 64/.test(r.error), `a host refuses ${bad}`);
+  }
+  assert.equal(emitted.length, 1, 'a refused value saves nothing');
+  const host = checkHostSettings({ helpersAtOnce: 12 });
+  assert.ok(host.ok && host.value.helpersAtOnce === 12);
 });
