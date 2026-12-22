@@ -131,7 +131,10 @@ test('3a.16 the author answers every comment of the person’s with the text as 
     const rung = s.rang.length;
     const r = await s.address();
     assert.deepEqual([waitsOn(s.item()), reviewState(s.item()), s.need()], ['author', 'rejected', null]);
-    assert.match(r.message, /it’s rejected, and waits on you: the person asked for changes\. Only a change to the text asks the person again/);
+    assert.match(
+      r.message,
+      /it’s rejected, and waits on you: the person asked for changes\. Only a change to the text asks the person again.*with a choice or confirm block/,
+    );
     await s.done();
     assert.equal(s.rang.length, rung, 'nothing rings');
     await s.revise();
@@ -151,6 +154,18 @@ test('#2573 a room an older Postbox left needing the person on an answered reque
   arrange.setSession(s.rt, s.se('author').id, { needs: need, state: 'needs' });
   settleInterrupted(s.rt);
   assert.deepEqual([s.need(), s.se('author').state], [null, 'idle']);
+});
+
+test('#2573 the way back the reply names, a confirm block, needs the person while the request waits on the author', async () => {
+  const s = room({ required: ['you'] });
+  await s.you('request_changes', WHY);
+  await s.address();
+  const block = { id: 'why', type: 'confirm', version: 1, fallback: 'Keep it?', statement: 'Indexing first is what makes the cache fill. Keep it?' };
+  const r = await s.tools('author').show_block({ block: { ...block, confirmLabel: 'Keep it', cancelLabel: 'Change it' } });
+  assert.equal(r.ok, true, r.message);
+  await s.done();
+  const asked = s.store.pending.item(s.t.id, s.need()?.itemId);
+  assert.deepEqual([waitsOn(s.item()), s.need()?.kind, asked?.block.id], ['author', 'block', 'why']);
 });
 
 test('3a.36b, 3a.36d a request for changes is its own person’s to clear, and answers in their comments ask neither of them', async () => {

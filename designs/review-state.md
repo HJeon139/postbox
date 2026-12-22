@@ -61,7 +61,7 @@ A required reviewer’s turn comes from one record, its latest entry in the item
 - **Nothing from it on this revision:** it’s the reviewer’s turn.
 - **It approved:** it’s done.
 - **It commented, or an agent asked for changes:** it’s the author’s turn, until the content changes, or an update of the author’s leaves none of the comments in that entry open. It’s then the reviewer’s turn again.
-- **The person asked for changes:** it’s the author’s turn until the content changes. Answers in their comments, addressed or resolved, don’t ask them again: they’d open it to find nothing new (#2573). An author that disagrees, or needs their answer before it changes the text, asks them in the conversation.
+- **The person asked for changes:** it’s the author’s turn until the content changes. Answers in their comments, addressed or resolved, don’t ask them again: they’d open it to find nothing new (#2573). An author that disagrees, or needs their answer before it changes the text, asks them with a choice or confirm block, which rings them: a reply alone doesn’t.
 
 The entry keeps the threads the reviewer wrote in or reopened that are still open, its own or not, and the author’s update takes out each one it addresses (`awaitsOf`). A request for changes with no comment in it is answered only by changed content. An author that disagrees with an agent replies and marks the comment addressed, as the guide tells it to today.
 
@@ -117,7 +117,7 @@ Asking everyone at every revision would cost up to 40 reviewer turns for 4 revie
 ## What it changes in earlier decisions
 
 - **#69:** a review that requires the person no longer goes quiet when they move on.
-- **The person is never asked for a re-review** (#2216): they still aren’t for answers alone. After their request for changes, only changed content asks them again (#2573).
+- **The person is never asked for a re-review** (#2216): they are once the author has answered every comment of theirs without changing the text, but not after a request for changes, which only changed content answers (#2573).
 - **Only an @-mention wakes an agent:** naming it in `required` does too, as a re-review does.
 
 ## Left out
@@ -327,7 +327,7 @@ No limit moved. Sheet 6 brought its own cuts ([`architecture/review-updates.md`]
 
 The room in the tool list comes from words said twice there, and from `revision` in a review’s block, which agents are offered and nothing reads (`forReview`).
 
-**`standsText(it)`**, one function, in every event and answer: “It’s accepted: critic and the person approved revision 7.” “It’s rejected, and waits on you: critic asked for changes. perf hasn’t reviewed this revision yet.” “It waits on perf.” “It waits on the person.” No sentence Postbox writes about a review has an @, unless it tells the agent to @-mention that name: an agent that copies one into its reply wakes it. When it waits on the author it ends: “To hand it back, change the text, or answer each comment and set it to “resolved”, also when you disagree or have a question: a reply alone in an open one asks no one.” While the person’s request for changes stands, it ends instead: “Only a change to the text asks the person again: answers in their comments don’t. If you disagree, or need their answer before you change it, ask them in the conversation.” (#2573)
+**`standsText(it)`**, one function, in every event and answer: “It’s accepted: critic and the person approved revision 7.” “It’s rejected, and waits on you: critic asked for changes. perf hasn’t reviewed this revision yet.” “It waits on perf.” “It waits on the person.” No sentence Postbox writes about a review has an @, unless it tells the agent to @-mention that name: an agent that copies one into its reply wakes it. When it waits on the author it ends: “To hand it back, change the text, or answer each comment and set it to “resolved”, also when you disagree or have a question: a reply alone in an open one asks no one.” While the person’s request for changes stands, it ends instead: “Only a change to the text asks the person again: answers in their comments don’t. If you disagree, or need their answer before you change it, ask them with a choice or confirm block: a reply alone doesn’t ring them.” (#2573)
 
 ## Several people
 
@@ -489,7 +489,7 @@ On 13 December 2026, each following from what the owner had ruled, who was told 
    - A closed review stays closed: whoever closed it said it isn’t needed, and an app goes on changing. Its author’s next `update_block` opens it on the new code, as before (3a.34).
    - The app and its reviews come to the newest point together. With nothing after them they stay where they are, so a turn’s versions leave no line each.
 2. **With several people, a request for changes is its own person’s to clear,** or changed content’s (“Several people”).
-3. **Every review asks the person again** once their comments are all addressed with the text as it was, one with no `required` too. There it rings as a block of that turn does.
+3. **Every review asks the person again** once their comments are all addressed with the text as it was, one with no `required` too. There it rings as a block of that turn does. Superseded for a request for changes by #2573: that one waits on its author until the text changes.
 
 ## What the probe showed
 

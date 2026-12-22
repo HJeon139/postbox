@@ -12,7 +12,7 @@ const HAND_BACK =
 
 /** The same, while the person’s request for changes stands: only changed content asks them again (#2573). */
 const HAND_BACK_TO_PERSON =
-  'Only a change to the text asks the person again: answers in their comments don’t. If you disagree, or need their answer before you change it, ask them in the conversation.';
+  'Only a change to the text asks the person again: answers in their comments don’t. If you disagree, or need their answer before you change it, ask them with a choice or confirm block: a reply alone doesn’t ring them.';
 
 const DID = /** @type {Record<string, string>} */ ({ approve: 'approved', request_changes: 'asked for changes', comment: 'commented' });
 
