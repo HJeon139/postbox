@@ -10,7 +10,7 @@
 import { modelName } from '../shared/agent-facts.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { wrongArgs } from './child-args.mjs';
-import { startBatch } from './child-batch.mjs';
+import { goesText, startBatch } from './child-batch.mjs';
 import { copyOf } from './child-copy.mjs';
 import { children, grantsOf, narrowed } from './child-grants.mjs';
 import { fromPerson, handedOf, taskWith, toHand } from './child-handed.mjs';
@@ -77,7 +77,7 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
   const conv = rt.store.pending.thread(rt.threads.conversationToWrite(se.threadId));
   // Each start is one agent setting another to work, so it counts as a wake does, and the same guard ends a loop of them.
   if (atCap(conv)) return stopChain(rt, conv);
-  const home = homeOf(rt, turn, conv.id, args.thread);
+  const home = homeOf(rt, turn, conv.id, args.thread, parent);
   if (home.no) return refused(home.no);
   const low = quotaFirst(rt, backend, parent, { sessionId, turnId: turn.id, task: text });
   if (low) return refused(low);
@@ -95,7 +95,7 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
       if (place) await dropAt(rt, parent, place);
       return refused(gone);
     }
-    const o = { entry, se, parent, copy, conv, turn, home: home.id, name, text, model, small, backend, folder, place, here: here === true, byPostbox, batch };
+    const o = { entry, se, parent, copy, conv, turn, home, name, text, model, small, backend, folder, place, here: here === true, byPostbox, batch };
     return begin(rt, o);
   } catch (e) {
     return refused(`Postbox couldn’t make a folder for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
@@ -110,30 +110,41 @@ const starting = new Set();
 /**
  * Where a start’s work lives (#2575): where its parent was woken, unless `thread` names the conversation (main) or one of
  * its topic threads. An agent woken in a topic thread about something else put its other job’s helpers there, and their
- * reports, so that topic thread filled with another job’s news. @param {any} rt @param {any} turn @param {string} conv
- * @param {unknown} thread @returns {{ id: string, no?: undefined } | { id?: undefined, no: string }}
+ * reports, so that topic thread filled with another job’s news. A temporary agent names none: its helpers work in its own
+ * topic thread, where its last words are read as its result (child-close.mjs, lastWords), so a helper’s elsewhere would
+ * take its answer, and its parent would hear the wrong words. @param {any} rt @param {any} turn @param {string} conv
+ * @param {unknown} thread @param {any} parent  the agent starting it
+ * @returns {{ id: string, named: boolean, no?: undefined } | { id?: undefined, named?: undefined, no: string }}
  */
-function homeOf(rt, turn, conv, thread) {
-  if (thread == null || thread === '') return { id: turn.threadId };
-  if (thread === 'main') return { id: conv };
+function homeOf(rt, turn, conv, thread, parent) {
+  if (thread == null || thread === '') return { id: turn.threadId, named: false };
+  if (parent.child) return { no: 'No agent started. A temporary agent’s helpers work in its own topic thread, so leave out `thread`.' };
+  if (thread === 'main') return { id: conv, named: true };
   const t = rt.store.pending.thread(String(thread));
-  if (t?.kind === 'topic' && t.parentId === conv) return { id: t.id };
+  if (t?.kind === 'topic' && t.parentId === conv) return { id: t.id, named: true };
   return { no: `No agent started. \`thread\` is main, for the conversation, or the id (th_…) of one of its topic threads, not “${clip(String(thread), 40)}”.` };
 }
 
 /**
  * The thread a child works in: its home if that’s a topic thread; else that of the message its parent is writing, made
  * for it if it has none, since a thread starts no other. @param {any} rt @param {any} turn  its parent’s @param {any} se  its parent
- * @param {string} conv @param {string} task @param {string} home  where its work lives (homeOf) @returns {string}
+ * @param {string} conv @param {string} task @param {string} home  where its work lives (homeOf)
+ * @param {{ id: string } | null} batch  one of several started together (child-batch.mjs) @returns {string}
  */
-function threadFor(rt, turn, se, conv, task, home) {
+function threadFor(rt, turn, se, conv, task, home, batch) {
   if (rt.store.pending.thread(home)?.kind === 'topic') return home;
   // Its parent speaks elsewhere (a topic thread, or a side thread from before #372), so it has no message in the
-  // conversation: the task is one, and the turn’s other starts there share it, as a batch’s do.
+  // conversation: the task is one. A batch’s share the first’s; separate starts are separate jobs, each under its own.
   const posted = () =>
     rt.threads.addItem(conv, { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: se.handle, text: task, status: 'done', fromTurnId: turn.id })
       .id;
-  const root = turn.threadId === conv ? (turn.lastSegment ?? replySegment(rt, turn, se)) : (turn.postedIn ??= posted());
+  const ownPost = () => {
+    if (!batch) return posted();
+    turn.postedFor ??= {};
+    turn.postedFor[batch.id] ??= posted();
+    return turn.postedFor[batch.id];
+  };
+  const root = turn.threadId === conv ? (turn.lastSegment ?? replySegment(rt, turn, se)) : ownPost();
   // Named after the message, whose latest words may still be held (live-text.mjs), or after the task while it has none.
   storeText(rt, turn);
   const { threadId, created } = startTopic(rt, conv, root);
@@ -220,11 +231,14 @@ function recordOf({ entry, se, parent, copy, home, name, text, model, small, bac
 }
 
 /** The child’s record, session, line and first entry, all in one step. @param {any} rt @param {any} o */
-function begin(rt, { entry, se, parent, copy, conv, turn, home, name, text, model, small, backend, folder, place, here, byPostbox, batch }) {
+function begin(
+  rt,
+  { entry, se, parent, copy, conv, turn, home: { id: home, named }, name, text, model, small, backend, folder, place, here, byPostbox, batch },
+) {
   const task = entry ? taskWith(rt, text, entry) : text;
   const startIn = !place && folder && !parent.remote && backend === 'antigravity-cli' ? startFolder(rt.config.workRoot, conv.id, name) : null;
   const persona = rt.personas.create(recordOf({ entry, se, parent, copy, home, name, text, model, small, backend, folder, place, startIn, batch }));
-  const threadId = entry && fromPerson(entry) ? entry.threadId : threadFor(rt, turn, se, conv.id, text, home); // the person’s, where they wrote
+  const threadId = entry && fromPerson(entry) ? entry.threadId : threadFor(rt, turn, se, conv.id, text, home, batch); // the person’s, where they wrote
   const line = rt.threads.addItem(threadId, { ...lineOf({ se, name, text, entry, byPostbox, copy }), batch });
   const inTheirs = folder
     ? ` You work in ${se.handle}’s own folder, ${folder}, beside it: change nothing there the task doesn’t name. Wait for what you run, and report what it said.${startIn ? ' Your commands start in another folder, so change to that one first.' : ''}`
@@ -243,21 +257,22 @@ function begin(rt, { entry, se, parent, copy, conv, turn, home, name, text, mode
   rt.personas.markChild(persona.id, { lineId: line.id, topicId: threadId });
   const ahead = sendTask(rt, child, persona, taskOf(rt, { se, parent, turn, threadId, task: place ? inPlace(task, place) : task, byPostbox }), byPostbox);
   if (entry && !fromPerson(entry)) rt.delivery.deliveredNow([entry]); // the child’s now, so it starts no turn of its parent’s
-  return startedAnswer(rt, { name, backend, model: persona.model, place, here, entry, se, child, batch, threadId, home, ahead });
+  const goes = named ? { threadId, main: home === conv.id } : null;
+  return startedAnswer(rt, { name, backend, model: persona.model, place, here, entry, se, child, batch, threadId, home, goes, ahead });
 }
 
 /**
  * What start_agent answers: the child’s name, where it runs and works, and where its result goes. One of a batch gives its
  * parts, which the batch’s answer puts together for all of them (child-batch.mjs). @param {any} rt @param {any} o
  */
-function startedAnswer(rt, { name, backend, model, place, here, entry, se, child, batch, threadId, home, ahead }) {
+function startedAnswer(rt, { name, backend, model, place, here, entry, se, child, batch, threadId, home, goes, ahead }) {
   const on = `, on ${harnessName(backend)} with ${modelName(backend, model)}`;
-  if (batch) return { ok: true, message: '', name, on, place, here, waits: ahead !== null, topicId: threadId, replyTo: home };
+  if (batch) return { ok: true, message: '', name, on, place, here, waits: ahead !== null, topicId: threadId, replyTo: home, goes };
   const where = place
     ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
-    message: `Started ${name} on it${on}. ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.${waitsText(ahead)}${alsoAtWork(rt, se.id, child.id)}`,
+    message: `Started ${name} on it${on}.${goesText(goes, 'It works', 'its')} ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.${waitsText(ahead)}${alsoAtWork(rt, se.id, child.id)}`,
   };
 }
