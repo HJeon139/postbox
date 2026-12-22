@@ -35,14 +35,24 @@ function whereOf(rt, se, e, waiting) {
 const whoOf = (e) => (byPerson(e) ? 'the person' : bare(e.from) || 'Postbox');
 
 /**
- * What became of a review that no verdict says, as review-turns.mjs tells its author: “a review of” it read as though
- * the reviewer had answered, and authors told the person so (#2567). @param {any} event @param {string} block  how it’s named
+ * What became of a review that no verdict says, as review-turns.mjs tells its author (noReviewSays): “a review of” it
+ * read as though the reviewer had answered, and authors told the person so (#2567). A reviewer that left may have
+ * reviewed first, its request for changes standing (#2554), so “left” says no more than that it left.
+ * @param {any} event @param {string} named  the block, as named here
  */
-function noVerdictOf(event, block) {
+function noVerdictOf(event, named) {
   const who = bare(event.from);
-  if (event.action === 'left') return `${who} left before reviewing ${block}`;
-  if (event.action === 'no_review') return `${who} didn’t review ${block} when asked`;
-  return `word from ${who} on ${block}`;
+  if (event.action === 'left') return `${who}, which ${named} required, left the conversation`;
+  if (event.action === 'no_review') return `${who} didn’t review ${named} when asked`;
+  return `word from ${who} on ${named}`;
+}
+
+/** The same, as one of several on a block named before it. @param {any} event */
+function wordOf(event) {
+  const who = bare(event.from);
+  if (event.action === 'left') return `word that ${who} left the conversation`;
+  if (event.action === 'no_review') return `word that ${who} didn’t review it when asked`;
+  return `word from ${who}`;
 }
 
 /** What one turn takes of a block’s reviews: its reviews counted, and each event that isn’t one named. @param {any[]} group */
@@ -50,12 +60,11 @@ function reviewsOf(group) {
   const named = `“${group[0].message.event.blockId}”`;
   const events = group.map((e) => e.message.event);
   const reviews = events.filter((event) => event.action === 'review').length;
-  const together = group.length > 1 ? ', read together' : '';
-  if (reviews === group.length) return reviews > 1 ? `${reviews} reviews of ${named}${together}` : `a review of ${named}`;
-  const others = events.filter((event) => event.action !== 'review');
-  if (!reviews) return `${others.map((event, i) => noVerdictOf(event, i ? 'it' : named)).join(', and ')}${together}`;
-  const counted = `${reviews} ${reviews === 1 ? 'review' : 'reviews'} of ${named}`;
-  return `${counted} and that ${others.map((event) => noVerdictOf(event, 'it')).join(', and that ')}${together}`;
+  if (group.length === 1) return reviews ? `a review of ${named}` : noVerdictOf(events[0], named);
+  if (reviews === group.length) return `${reviews} reviews of ${named}, read together`;
+  const head = reviews ? `${reviews} ${reviews === 1 ? 'review' : 'reviews'} of ${named}` : `on ${named}`;
+  const words = events.filter((event) => event.action !== 'review').map(wordOf);
+  return `${head}, ${reviews ? 'and ' : ''}${words.join(', and ')}, read together`;
 }
 
 /** What an entry is about. @param {any} rt @param {any[]} group  it, and those of its block that come with it */

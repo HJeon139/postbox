@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitingText } from '../server/waiting-list.mjs';
+import { room, WHY } from './review-required-fixture.mjs';
 
 const se = { id: 'se_author', threadId: 'th_main' };
 
@@ -25,7 +26,9 @@ function listOf(events) {
 }
 
 test('#2567 a reviewer that left is listed as having left, not as a review', () => {
-  assert.deepEqual(listOf([{ from: 'noble-badger', action: 'left' }]), ['- noble-badger, in the conversation: noble-badger left before reviewing “r1-3-note”']);
+  assert.deepEqual(listOf([{ from: 'noble-badger', action: 'left' }]), [
+    '- noble-badger, in the conversation: noble-badger, which “r1-3-note” required, left the conversation',
+  ]);
 });
 
 test('#2567 a reviewer that didn’t answer is listed as not having reviewed', () => {
@@ -46,9 +49,31 @@ test('#2567 a review is still a review', () => {
 });
 
 test('#2567 reviews and a reviewer that left, on one block, are counted apart', () => {
+  const line = (/** @type {number} */ n) =>
+    listOf([...Array.from({ length: n }, () => ({ from: 'critic', action: 'review' })), { from: 'noble-badger', action: 'left' }])[0];
+  assert.equal(line(1), '- critic, in the conversation: 1 review of “r1-3-note”, and word that noble-badger left the conversation, read together');
+  assert.equal(line(2), '- critic, in the conversation: 2 reviews of “r1-3-note”, and word that noble-badger left the conversation, read together');
+});
+
+test('#2567 events on one block with no review in them name the block once', () => {
   const [line] = listOf([
-    { from: 'critic', action: 'review' },
     { from: 'noble-badger', action: 'left' },
+    { from: 'brisk-otter', action: 'no_review' },
   ]);
-  assert.equal(line, '- critic, in the conversation: 1 review of “r1-3-note” and that noble-badger left before reviewing it, read together');
+  assert.equal(
+    line,
+    '- noble-badger, in the conversation: on “r1-3-note”, word that noble-badger left the conversation, and word that brisk-otter didn’t review it when asked, read together',
+  );
+});
+
+test('#2567 a reviewer that requested changes and then left isn’t listed as leaving before it reviewed', async () => {
+  const s = room({ required: ['critic'] });
+  await s.settle();
+  await s.review('critic', 'request_changes', WHY);
+  s.rt.deleteSession(s.se('critic').id);
+  await s.settle();
+  const text = waitingText(s.rt, s.se('author'));
+  assert.match(text, /^- critic, in the conversation: critic, which “plan” required, left the conversation$/m);
+  assert.doesNotMatch(text, /before review/);
+  await s.done();
 });
