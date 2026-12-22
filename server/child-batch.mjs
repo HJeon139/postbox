@@ -13,7 +13,7 @@ import { CHILDREN_AT_ONCE } from './child-queue.mjs';
 /** @param {string} message */
 const refused = (message) => ({ ok: false, message });
 
-/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean }} Member */
+/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean, replyTo?: string }} Member */
 
 /** Where the agents of a batch work, each on its own branch when it has a copy of its parent’s folder. @param {Member[]} all */
 function whereOf(all) {
@@ -68,7 +68,7 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
     starting.delete(id);
   }
   // All may have ended while the last was being started.
-  if (topicId) settleBatch(rt, { topicId, id }, sessionId, turn.threadId);
+  if (topicId) settleBatch(rt, { topicId, id }, sessionId, started[0]?.replyTo ?? turn.threadId); // where their work lives (#2575)
   if (!started.length) return refused(no.join(' '));
   const names = started.map((m) => m.name).join(', ');
   return {

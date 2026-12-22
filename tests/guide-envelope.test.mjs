@@ -14,6 +14,7 @@ import { test } from 'node:test';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
 import { agentGuide, formatMessage, turnFacts } from '../server/adapters/guide.mjs';
 import { formatLint, lintMessage } from '../server/checks.mjs';
+import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { sentText } from './claude-sent.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -86,6 +87,19 @@ test('#504 #515: a topic thread’s turn is its thread, its task, the request, t
   ];
   const at = parts.map((s) => prompt.indexOf(s));
   assert.ok(at[0] === 0 && at.every((n, i) => n >= 0 && (i === 0 || n > at[i - 1])), `the order was: ${at.join(', ')}`);
+});
+
+// An agent woken in a topic thread posted another job’s news there, and started that job’s helpers there, whose reports
+// followed (#2575). The turn says where other work goes, with the tools that take it there.
+test('#2575 a topic thread’s turn says to post other work, and start its helpers, where that work lives', () => {
+  const prompt = formatMessage({ kind: 'user', text: '@coder one question', taskContext: '[Postbox] You’re answering in the thread “Note” (thread th_1).' });
+  assert.match(
+    prompt,
+    /Post news of other work where that work lives, with bring_to_conversation, and start its helpers there with start_agent \{ thread \}\./,
+  );
+  assert.doesNotMatch(formatMessage({ kind: 'user', text: '@coder one question' }), /other work/, 'a turn in the conversation is already where its work lives');
+  assert.match(TOOL_DEFS.find((d) => d.name === 'bring_to_conversation')?.description ?? '', /news of other work/);
+  assert.match(JSON.stringify(TOOL_DEFS.find((d) => d.name === 'start_agent')?.inputSchema.properties.thread), /main, or a topic thread’s th_ id/);
 });
 
 test('folded lint has its own place: after the request and the room’s facts, before the background, and it points at the request above', () => {
