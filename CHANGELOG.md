@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.71.3 (2026-12-22)
+
+### Fixes
+
+- **review:** give the way back to each reviewer whose request for changes stands
+- **review:** tell the author a way to ask the person that rings them
+- **review:** release a saved need on a review that no longer waits on the person
+- **review:** keep the person’s request for changes on its author until the text changes
+
 ## 5.71.2 (2026-12-22)
 
 ### Fixes
