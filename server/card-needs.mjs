@@ -2,7 +2,7 @@
 // designs/508/a1b-asks.md): when one card is answered, the agent needs you for the newest card that still waits, and a
 // resolver clears only a need that is its own. `nextNeed` is the one place that decides it.
 
-import { personFor, waitsOnPerson } from '../shared/review-states.mjs';
+import { waitsOnPerson } from '../shared/review-states.mjs';
 import { clip } from '../shared/text.mjs';
 import { httpError } from './helpers.mjs';
 import { checkAsks } from './review-turns.mjs';
@@ -46,11 +46,9 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
   if (it.kind === 'block' && it.sessionId === se.id && !it.answered && rt.permissionWaits.get(it.id)?.question)
     return { kind: 'block', itemId: it.id, text: it.block.title ?? clip(it.block.prompt ?? it.block.fallback, 120), ...where };
   // A review that names its reviewers needs the person on their turn, whatever turn it’s from (designs/review-state.md,
-  // “The person’s need”). `for` is those whose request for changes it’s their turn on; with none, anyone.
-  if (it.sessionId === se.id && it.required && waitsOnPerson(it)) {
-    const asked = personFor(it);
-    return { kind: 'review', itemId: it.id, text: it.block.title ?? clip(it.block.fallback, 120), ...(asked.length ? { for: asked } : {}), ...where };
-  }
+  // “The person’s need”). It’s anyone’s: one whose request for changes stands isn’t asked again until the text changes (#2573).
+  if (it.sessionId === se.id && it.required && waitsOnPerson(it))
+    return { kind: 'review', itemId: it.id, text: it.block.title ?? clip(it.block.fallback, 120), ...where };
   // A reply that names a person asks them (#1742, server/person-mentions.mjs) until they read it, whatever turn it is
   // from: only their reading, or their writing there, ends it, so neither the agent’s later turns nor another person
   // moving on drops it. It comes after every card of the turns that count. `for` is whom it still waits for; with no

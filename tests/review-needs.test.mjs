@@ -3,8 +3,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withQuota, withTransient } from '../server/harness-failure.mjs';
-import { owes, reviewState, waitsOn, waitsOnPerson } from '../shared/review-states.mjs';
+import { settleInterrupted } from '../server/restart-sweep.mjs';
+import { dueNow, owes, reviewState, waitsOn, waitsOnPerson } from '../shared/review-states.mjs';
 import { headerOf } from '../shared/thread-header.mjs';
+import * as arrange from './arrange.mjs';
 import { room, WHY } from './review-required-fixture.mjs';
 import { heldStore } from './stop-reply-fixture.mjs';
 
@@ -121,29 +123,72 @@ test('3a.13b a need that comes or goes while its author waits to try again leave
   await s.done();
 });
 
-test('3a.16 the author answers every comment of the person’s with the text as it was: they’re asked again, with a list and with none', async () => {
+test('3a.16 the author answers every comment of the person’s with the text as it was: it still waits on the author, with a list and with none (#2573)', async () => {
   for (const required of [['you'], undefined]) {
     const s = room({ required });
     await s.you('request_changes', WHY);
     await s.settle();
-    assert.equal(s.need(), null);
-    await s.address();
-    assert.deepEqual([waitsOn(s.item()), reviewState(s.item()), s.need()?.kind], ['person', 'rejected', required ? 'review' : 'block']);
+    const rung = s.rang.length;
+    const r = await s.address();
+    assert.deepEqual([waitsOn(s.item()), reviewState(s.item()), s.need()], ['author', 'rejected', null]);
+    assert.match(
+      r.message,
+      /it’s rejected, and waits on you: the person asked for changes\. Only a change to the text asks the person again.*with a choice or confirm block/,
+    );
     await s.done();
-    assert.equal(s.rang.at(-1), RING);
+    assert.equal(s.rang.length, rung, 'nothing rings');
+    await s.revise();
+    assert.deepEqual([waitsOn(s.item()), reviewState(s.item())], ['person', 'review'], 'a revision asks them again');
     await s.done();
+    if (required) assert.deepEqual([s.need()?.kind, s.rang.slice(rung)], ['review', [RING]]);
   }
 });
 
-test('3a.36b, 3a.36d a request for changes is its own person’s to clear, and rings that one alone', async () => {
+test('#2573 a room an older Postbox left needing the person on an answered request for changes is quiet once it starts', async () => {
+  const s = room({ required: ['you'] });
+  await s.you('request_changes', WHY);
+  await s.address();
+  await s.done();
+  // What a Postbox from before #2573 left: the person’s answered request as their turn.
+  const need = { kind: 'review', itemId: s.item().id, threadId: s.t.id, text: 'plan.md' };
+  arrange.setSession(s.rt, s.se('author').id, { needs: need, state: 'needs' });
+  settleInterrupted(s.rt);
+  assert.deepEqual([s.need(), s.se('author').state], [null, 'idle']);
+});
+
+test('#2573 with the critic’s request for changes standing too, the reply gives the way back to each', async () => {
+  const s = room({ required: ['critic', 'you'] });
+  await s.settle();
+  await s.review('critic', 'request_changes', [{ line: 4, text: 'For how long?' }]);
+  await s.you('request_changes', WHY);
+  await s.done();
+  const r = await s.address();
+  assert.match(r.message, /Only a change to the text asks the person again.*To hand it back to critic, answer each of their comments/);
+  assert.deepEqual([dueNow(s.item()), s.need()], [[s.who('critic')], null], 'answers ask the critic, not the person');
+  await s.done();
+});
+
+test('#2573 the way back the reply names, a confirm block, needs the person while the request waits on the author', async () => {
+  const s = room({ required: ['you'] });
+  await s.you('request_changes', WHY);
+  await s.address();
+  const block = { id: 'why', type: 'confirm', version: 1, fallback: 'Keep it?', statement: 'Indexing first is what makes the cache fill. Keep it?' };
+  const r = await s.tools('author').show_block({ block: { ...block, confirmLabel: 'Keep it', cancelLabel: 'Change it' } });
+  assert.equal(r.ok, true, r.message);
+  await s.done();
+  const asked = s.store.pending.item(s.t.id, s.need()?.itemId);
+  assert.deepEqual([waitsOn(s.item()), s.need()?.kind, asked?.block.id], ['author', 'block', 'why']);
+});
+
+test('3a.36b, 3a.36d a request for changes is its own person’s to clear, and answers in their comments ask neither of them', async () => {
   const s = room({ required: ['you'] });
   await s.you('request_changes', WHY, { person: 'robin' });
   await s.you('request_changes', [{ line: 4, text: 'For how long?' }], { person: 'sam' });
   await s.done();
   await s.address();
-  assert.deepEqual(s.need()?.for, ['robin', 'sam']);
+  assert.deepEqual([waitsOn(s.item()), s.need()], ['author', null]);
   await s.you('approve', [], { person: 'sam' });
-  assert.deepEqual([reviewState(s.item()), s.need()?.for], ['rejected', ['robin']]);
+  assert.deepEqual([reviewState(s.item()), waitsOn(s.item()), s.need()], ['rejected', 'author', null]);
   assert.deepEqual(
     s.item().block.threads.map((/** @type {any} */ t) => [t.id, t.status]),
     [

@@ -126,15 +126,17 @@ function dropReplacedAsks(rt) {
 
 /**
  * A need saved with nothing to act on goes to whatever else waits, as when a card is answered, so a ring doesn’t pulse
- * for nothing: one of a kind Postbox no longer raises (a refused call, intent.md’s principle 8), or one whose item is
- * gone or was replaced by its replay, as a Postbox from before #2294 left it. @param {any} rt
+ * for nothing: one of a kind Postbox no longer raises (a refused call, intent.md’s principle 8), one whose item is gone
+ * or was replaced by its replay, as a Postbox from before #2294 left it, or a block that no longer waits on the person,
+ * as a review whose request for changes was answered in place did before #2573. @param {any} rt
  */
 function settleDeadNeeds(rt) {
   for (const id of Object.keys(rt.s.sessions)) {
     const se = rt.store.pending.session(id);
     if (!se?.needs) continue;
     const card = cardOf(rt, se, se.needs);
-    if (!card || replacedReply(card) || !Object.hasOwn(RANK, se.needs.kind)) releaseNeed(rt, se, se.needs.itemId);
+    const asks = se.needs.kind === 'block' || se.needs.kind === 'review';
+    if (!card || replacedReply(card) || !Object.hasOwn(RANK, se.needs.kind) || (asks && !waitsOnPerson(card))) releaseNeed(rt, se, se.needs.itemId);
   }
 }
 

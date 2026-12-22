@@ -3,7 +3,7 @@
 // its name come from. All of it is worked out by shared/review-states.mjs, as the server does.
 
 import { PERSON } from '/shared/review-comments.mjs';
-import { nobodyLeft, personFor, requiredOf, reviewersOf, reviewState, standOf } from '/shared/review-states.mjs';
+import { nobodyLeft, requiredOf, reviewersOf, reviewState, standOf } from '/shared/review-states.mjs';
 import { cantStart, namesOf } from '/shared/review-words.mjs';
 import { client, liveSessions, S } from './client.mjs';
 import { h, icon } from './dom.mjs';
@@ -30,19 +30,15 @@ function sessionOf(item, who) {
 }
 
 /**
- * Whom the review waits on, as the header says it; you, when that’s the one looking. A request for changes is for its own
- * person to clear, so the others read their name. @param {any} item @param {{ due: string[], waits: string | null }} stand
- * @returns {{ text: string, you: boolean } | null}
+ * Whom the review waits on, as the header says it; you, when that’s the one looking. The person’s turn is anyone’s: one
+ * whose request for changes stands isn’t asked again until the text changes (#2573).
+ * @param {any} item @param {{ due: string[], waits: string | null }} stand @returns {{ text: string, you: boolean } | null}
  */
 function waitsFor(item, { due, waits }) {
   if (item.deletedAgent && !item.closed) return { text: 'Its author left', you: false };
   if (waits === null) return null;
   if (waits === 'author') return { text: `Waiting on ${item.handle}`, you: false };
-  if (waits === 'person') {
-    const asked = personFor(item);
-    const you = !asked.length || asked.some(isMe);
-    return { text: `Waiting on ${you ? 'you' : namesOf(asked.map(nameOf), NAMED)}`, you };
-  }
+  if (waits === 'person') return { text: 'Waiting on you', you: true };
   const agents = requiredOf(item).filter((r) => due.includes(r.who));
   return {
     text: `Waiting on ${namesOf(

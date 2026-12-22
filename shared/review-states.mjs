@@ -55,8 +55,8 @@ function addTo(map, key, r, now) {
 }
 
 /**
- * What each reviewer has said, in one pass. The person’s holds each of them by their id (people), whose requests stand
- * (objectors), and whether any of them ever asked for changes (objected). An entry that names no one, from before they
+ * What each reviewer has said, in one pass. The person’s holds each of them by their id (people), and whether any of
+ * them ever asked for changes (objected). An entry that names no one, from before they
  * were named, is of whoever spoke next, so a request nobody could clear never stands. @param {any} item
  * @returns {Map<string, any>}
  */
@@ -96,13 +96,17 @@ function together(people) {
   return {
     stands: objects.length ? CHANGES : approved,
     latest: (waiting ?? objects[0] ?? each[0])?.[1].latest ?? null,
-    objectors: objects.flatMap(([id]) => (id === null ? [] : [id])).reverse(),
   };
 }
 
-/** Whose turn one reviewer’s record says it is. One stored before awaits was is the author’s. @param {Said} e @returns {'done' | 'reviewer' | 'author'} */
-function turnOfRecord(e) {
+/**
+ * Whose turn one reviewer’s record says it is. One stored before awaits was is the author’s. The person’s request for
+ * changes waits on changed content alone: answers in their comments don’t ask them again (#2573).
+ * @param {Said} e @param {string} [who] @returns {'done' | 'reviewer' | 'author'}
+ */
+function turnOfRecord(e, who) {
   if (e.stands === APPROVE) return 'done';
+  if (who === PERSON && e.stands === CHANGES) return 'author';
   return !e.latest || e.latest.awaits?.length === 0 ? 'reviewer' : 'author';
 }
 
@@ -144,7 +148,7 @@ export function standOf(item) {
   const by = recordsOf(item);
   const each = requiredFrom(item, by).map((r) => {
     const e = by.get(r.who) ?? NOTHING;
-    return { ...r, ...e, turn: turnOfRecord(e) };
+    return { ...r, ...e, turn: turnOfRecord(e, r.who) };
   });
   const state = stateOf(each);
   const closed = Boolean(item.closed);
@@ -196,16 +200,12 @@ export const reviewState = (item) => standOf(item).state;
 export const waitsOn = (item) => standOf(item).waits;
 /** @param {any} item */
 export const dueNow = (item) => standOf(item).due;
-/** @param {any} item @param {string} who */
-export const turnOf = (item, who) => turnOfRecord(recordsOf(item).get(who) ?? NOTHING);
 
 /** Whether a block that asks waits on the person: a review on its turns, any other until it’s answered. @param {any} it */
 export function waitsOnPerson(it) {
   if (it?.kind !== 'block' || !it.valid || !ASKING.has(it.block?.type)) return false;
   return it.block.type === 'review' ? dueNow(it).includes(PERSON) : !it.answered;
 }
-/** Whom a person’s turn is for: those whose requests stand, or no one in particular, which is anyone. @param {any} item @returns {string[]} */
-export const personFor = (item) => recordsOf(item).get(PERSON)?.objectors ?? [];
 
 /** Whether an agent asked to review this revision hasn’t given its word. @param {any} item @param {string} who */
 export function owes(item, who) {
@@ -252,7 +252,7 @@ export function reviewersOf(item) {
     ...r,
     verdict: e.stands ?? (e.latest ? 'comment' : null),
     revision: e.last?.revision ?? null,
-    turn: turnOfRecord(e),
+    turn: turnOfRecord(e, r.who),
     required,
     asked: item.asked?.[r.who] ?? null,
   });
