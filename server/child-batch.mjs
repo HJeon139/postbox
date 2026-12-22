@@ -13,7 +13,14 @@ import { CHILDREN_AT_ONCE } from './child-queue.mjs';
 /** @param {string} message */
 const refused = (message) => ({ ok: false, message });
 
-/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean }} Member */
+/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean, replyTo?: string, goes?: { threadId: string, main: boolean } | null }} Member */
+
+/**
+ * Where work its parent named a thread for goes (#2575), or ''. @param {{ threadId: string, main: boolean } | null} goes
+ * @param {string} works  ‘It works’ or ‘They work’ @param {string} its
+ */
+export const goesText = (goes, works, its) =>
+  goes ? ` ${works} in the topic thread ${goes.threadId}, and ${its} result wakes you ${goes.main ? 'in the conversation' : 'there'}.` : '';
 
 /** Where the agents of a batch work, each on its own branch when it has a copy of its parent’s folder. @param {Member[]} all */
 function whereOf(all) {
@@ -68,12 +75,12 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
     starting.delete(id);
   }
   // All may have ended while the last was being started.
-  if (topicId) settleBatch(rt, { topicId, id }, sessionId, turn.threadId);
+  if (topicId) settleBatch(rt, { topicId, id }, sessionId, started[0]?.replyTo ?? turn.threadId); // where their work lives (#2575)
   if (!started.length) return refused(no.join(' '));
   const names = started.map((m) => m.name).join(', ');
   return {
     ok: true,
-    message: `Started ${names}, one for each task in order${started[0].on}. ${whereOf(started)}${waitOf(started)} ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
+    message: `Started ${names}, one for each task in order${started[0].on}.${goesText(started[0].goes ?? null, 'They work', 'their')} ${whereOf(started)}${waitOf(started)} ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
   };
 }
 

@@ -13,6 +13,7 @@ export const AGENT_TOOL_DEFS = [
         message: { type: 'string', description: 'Id of one waiting for you, to answer it.' },
         agent: { type: 'string', description: 'A room agent’s handle, or self: a copy with its instructions.' },
         here: { type: 'boolean', description: 'In your folder: only to run something and report.' },
+        thread: { type: 'string', description: 'Where its work lives: main, or a topic thread’s th_ id. Default: here.' },
         harness: {
           type: 'string',
           enum: ['claude-code', 'codex', 'kiro-cli', 'antigravity-cli'],

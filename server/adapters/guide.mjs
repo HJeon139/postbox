@@ -384,7 +384,9 @@ export function formatMessage(message, pathOf = () => null) {
   if (message.taskContext)
     return [
       message.taskContext,
-      '[Postbox] Your task in this topic or side thread is the request below. Answer it here.',
+      // A topic thread stays on its topic (#2575): an agent woken in one posted another job’s news and helpers there.
+      // lint-allow thread: start_agent's parameter of that name.
+      '[Postbox] Your task in this topic or side thread is the request below. Answer it here. Post news of other work where that work lives, with bring_to_conversation, and start its helpers there with start_agent { thread }.',
       body,
       facts,
       lint,
