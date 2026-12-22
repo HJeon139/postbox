@@ -91,7 +91,7 @@ function recordsOf(item) {
 function together(people) {
   const each = [...people].filter(([, e]) => e.latest);
   const objects = each.filter(([, e]) => e.stands === CHANGES);
-  const waiting = each.find(([, e]) => turnOfRecord(e) === 'author');
+  const waiting = each.find(([, e]) => turnOfRecord(e, PERSON) === 'author');
   const approved = each.some(([, e]) => e.stands === APPROVE) ? APPROVE : null;
   return {
     stands: objects.length ? CHANGES : approved,
@@ -100,9 +100,14 @@ function together(people) {
   };
 }
 
-/** Whose turn one reviewer’s record says it is. One stored before awaits was is the author’s. @param {Said} e @returns {'done' | 'reviewer' | 'author'} */
-function turnOfRecord(e) {
+/**
+ * Whose turn one reviewer’s record says it is. One stored before awaits was is the author’s. The person’s request for
+ * changes waits on changed content alone: answers in their comments don’t ask them again (#2573).
+ * @param {Said} e @param {string} who @returns {'done' | 'reviewer' | 'author'}
+ */
+function turnOfRecord(e, who) {
   if (e.stands === APPROVE) return 'done';
+  if (who === PERSON && e.stands === CHANGES) return 'author';
   return !e.latest || e.latest.awaits?.length === 0 ? 'reviewer' : 'author';
 }
 
@@ -115,9 +120,9 @@ function turnOfRecord(e) {
  * person (#2545). @param {any} item @param {Map<string, any>} by
  */
 function requiredFrom(item, by) {
-  const stands = (/** @type {any} */ e) => e?.stands === APPROVE || (e?.stands === CHANGES && turnOfRecord(e) === 'author');
+  const stands = (/** @type {any} */ e, /** @type {string} */ who) => e?.stands === APPROVE || (e?.stands === CHANGES && turnOfRecord(e, who) === 'author');
   const named = item.required?.length ? item.required : [{ who: PERSON }];
-  const here = named.filter((/** @type {any} */ r) => !r.gone || stands(by.get(r.who)));
+  const here = named.filter((/** @type {any} */ r) => !r.gone || stands(by.get(r.who), r.who));
   const list = here.length ? here : named;
   return by.get(PERSON)?.objected && !list.some((/** @type {any} */ r) => r.who === PERSON) ? [...list, { who: PERSON }] : list;
 }
@@ -144,7 +149,7 @@ export function standOf(item) {
   const by = recordsOf(item);
   const each = requiredFrom(item, by).map((r) => {
     const e = by.get(r.who) ?? NOTHING;
-    return { ...r, ...e, turn: turnOfRecord(e) };
+    return { ...r, ...e, turn: turnOfRecord(e, r.who) };
   });
   const state = stateOf(each);
   const closed = Boolean(item.closed);
@@ -197,7 +202,7 @@ export const waitsOn = (item) => standOf(item).waits;
 /** @param {any} item */
 export const dueNow = (item) => standOf(item).due;
 /** @param {any} item @param {string} who */
-export const turnOf = (item, who) => turnOfRecord(recordsOf(item).get(who) ?? NOTHING);
+export const turnOf = (item, who) => turnOfRecord(recordsOf(item).get(who) ?? NOTHING, who);
 
 /** Whether a block that asks waits on the person: a review on its turns, any other until it’s answered. @param {any} it */
 export function waitsOnPerson(it) {
@@ -252,7 +257,7 @@ export function reviewersOf(item) {
     ...r,
     verdict: e.stands ?? (e.latest ? 'comment' : null),
     revision: e.last?.revision ?? null,
-    turn: turnOfRecord(e),
+    turn: turnOfRecord(e, r.who),
     required,
     asked: item.asked?.[r.who] ?? null,
   });

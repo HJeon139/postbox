@@ -60,9 +60,10 @@ A required reviewer’s turn comes from one record, its latest entry in the item
 
 - **Nothing from it on this revision:** it’s the reviewer’s turn.
 - **It approved:** it’s done.
-- **It commented or asked for changes:** it’s the author’s turn, until the content changes, or an update of the author’s leaves none of the comments in that entry open. It’s then the reviewer’s turn again.
+- **It commented, or an agent asked for changes:** it’s the author’s turn, until the content changes, or an update of the author’s leaves none of the comments in that entry open. It’s then the reviewer’s turn again.
+- **The person asked for changes:** it’s the author’s turn until the content changes. Answers in their comments, addressed or resolved, don’t ask them again: they’d open it to find nothing new (#2573). An author that disagrees, or needs their answer before it changes the text, asks them in the conversation.
 
-The entry keeps the threads the reviewer wrote in or reopened that are still open, its own or not, and the author’s update takes out each one it addresses (`awaitsOf`). A request for changes with no comment in it is answered only by changed content. An author that disagrees replies and marks the comment addressed, as the guide tells it to today.
+The entry keeps the threads the reviewer wrote in or reopened that are still open, its own or not, and the author’s update takes out each one it addresses (`awaitsOf`). A request for changes with no comment in it is answered only by changed content. An author that disagrees with an agent replies and marks the comment addressed, as the guide tells it to today.
 
 | The review | Waits on | “Needs you” |
 |---|---|---|
@@ -70,7 +71,8 @@ The entry keeps the threads the reviewer wrote in or reopened that are still ope
 | In review, no agent’s turn, some agent’s comment not answered | the author | no |
 | In review, every required agent approved, the person’s turn | the person | **yes** |
 | Rejected, not answered yet | the author | no |
-| Rejected, and the author marked every comment addressed without changing the text | whoever asked: an agent, or the person | for the person, **yes** |
+| Rejected by an agent, and the author marked every comment addressed without changing the text | that agent | no |
+| Rejected by the person, and the author marked every comment addressed without changing the text | the author (#2573) | no |
 | Accepted or Closed | nobody | no |
 
 ### The order they’re asked in
@@ -115,7 +117,7 @@ Asking everyone at every revision would cost up to 40 reviewer turns for 4 revie
 ## What it changes in earlier decisions
 
 - **#69:** a review that requires the person no longer goes quiet when they move on.
-- **The person is never asked for a re-review** (#2216): they are once the author has marked every comment of theirs addressed without changing the text, since nothing else moves the review.
+- **The person is never asked for a re-review** (#2216): they still aren’t for answers alone. After their request for changes, only changed content asks them again (#2573).
 - **Only an @-mention wakes an agent:** naming it in `required` does too, as a re-review does.
 
 ## Left out
@@ -325,7 +327,7 @@ No limit moved. Sheet 6 brought its own cuts ([`architecture/review-updates.md`]
 
 The room in the tool list comes from words said twice there, and from `revision` in a review’s block, which agents are offered and nothing reads (`forReview`).
 
-**`standsText(it)`**, one function, in every event and answer: “It’s accepted: critic and the person approved revision 7.” “It’s rejected, and waits on you: critic asked for changes. perf hasn’t reviewed this revision yet.” “It waits on perf.” “It waits on the person.” No sentence Postbox writes about a review has an @, unless it tells the agent to @-mention that name: an agent that copies one into its reply wakes it. When it waits on the author it ends: “To hand it back, change the text, or answer each comment and set it to “resolved”, also when you disagree or have a question: a reply alone in an open one asks no one.”
+**`standsText(it)`**, one function, in every event and answer: “It’s accepted: critic and the person approved revision 7.” “It’s rejected, and waits on you: critic asked for changes. perf hasn’t reviewed this revision yet.” “It waits on perf.” “It waits on the person.” No sentence Postbox writes about a review has an @, unless it tells the agent to @-mention that name: an agent that copies one into its reply wakes it. When it waits on the author it ends: “To hand it back, change the text, or answer each comment and set it to “resolved”, also when you disagree or have a question: a reply alone in an open one asks no one.” While the person’s request for changes stands, it ends instead: “Only a change to the text asks the person again: answers in their comments don’t. If you disagree, or need their answer before you change it, ask them in the conversation.” (#2573)
 
 ## Several people
 
@@ -337,7 +339,7 @@ The room in the tool list comes from words said twice there, and from `revision`
 | none does, and someone approved | approved |
 | only comments | whoever’s comment the author hasn’t answered, first |
 
-- **Whose turn it is:** the author’s while any of them waits for an answer, but for one who approved with a comment open. Then, with requests standing, those who asked are asked again: the need names them (`for`, as a reply that names people does today), and the others read “Waiting on Robin”, not “Waiting on you”.
+- **Whose turn it is:** the author’s while any of them waits for an answer, but for one who approved with a comment open, and while any of their requests for changes stands, until the content changes (#2573).
 - **Another person’s approval** is kept, and the line shows both: “Robin asked for changes · Sam approved”. It leaves the comments of a standing request as they are (`settledByApproval`).
 - **`standing(item, PERSON, personId)`** is that person’s own, for what their controls offer and what their send is taken as.
 - **An entry with no `personId`,** from before this or from a Postbox that knows no one by name, is of whoever spoke next, or the sender’s own while nobody has. So nobody is locked out by a request that no one can clear, and whose it is never changes as others speak.
@@ -355,7 +357,7 @@ The room in the tool list comes from words said twice there, and from `revision`
 - More than two names become “Waiting on critic, perf and 2 others”.
 - **The tags and the line are words, not controls,** so going to a review still lands on what answers it (`app/js/answer-control.mjs`).
 - `aria-labelledby` names the title, the state and who it waits on, full screen’s dialog too.
-- **What the line says of each:** “approved”, “asked for changes”, “commented”, “hasn’t reviewed it yet”, “hasn’t reviewed revision 4 yet”, “didn’t review it when asked”, “wasn’t asked”, “left the conversation”, and for one that can’t start, “is out of quota” or “can’t start: its last turn failed”. The person: “You’re asked last”, until it’s their turn, but not once every agent on the list left with no approval standing (`nobodyLeft`), since then they aren’t asked. Once a request was answered without changing the text: “You asked for changes; author answered”, and the dimmed Request changes adds “Comment to say what’s still missing”. Anyone not required who gave a verdict ends in “(not required)”. Another person’s entry has their name (`personId`, `state.people`), in the dimmed verdict’s reason too.
+- **What the line says of each:** “approved”, “asked for changes”, “commented”, “hasn’t reviewed it yet”, “hasn’t reviewed revision 4 yet”, “didn’t review it when asked”, “wasn’t asked”, “left the conversation”, and for one that can’t start, “is out of quota” or “can’t start: its last turn failed”. The person: “You’re asked last”, until it’s their turn, but not once every agent on the list left with no approval standing (`nobodyLeft`), since then they aren’t asked. An agent’s request answered without changing the text: “critic asked for changes; author answered”. The person’s stays “You asked for changes” until the text changes, since it still waits on the author (#2573). Anyone not required who gave a verdict ends in “(not required)”. Another person’s entry has their name (`personId`, `state.people`), in the dimmed verdict’s reason too.
 - The line wraps in a narrow window, and the draft’s place is held as for any update (sheet 4).
 - **Before Submit, in the note that says what else Approve does:** on a review that doesn’t require the person, Approve says “It still waits on perf”, and Request changes “You’ll be asked to approve it too”. For an agent that left with its request for changes open, Approve names the author, who has it to answer: “It still waits on author and perf”. Once every agent on the list left with no approval standing, both say “It still waits on author”.
 - An older revision on screen: the state says which it’s of, “Accepted · revision 7”.
@@ -390,7 +392,7 @@ Sheet 3a of [`review-cases.md`](review-cases.md), read as that one is. Tests are
 | 3a.13b | The review’s need comes or goes while its author waits to try again, or for its quota | the retry still goes, and nothing else rings | New | `reviewNeed`, `releaseNeed` | N |
 | 3a.14 | The content changes after one asked for changes and two approved | the one is asked; once it approves, the two; then the person | Ruling | `dueNow` | T |
 | 3a.15 | The same, and one that approved had a comment it addressed | that one is asked first too | Ruling | `dueNow` | T |
-| 3a.16 | The author marks every comment in a request addressed, with the text as it was | whoever asked is asked again: the agent, or the person | Ruling | `answeredBy`, `nextTurn` | T, N |
+| 3a.16 | The author marks every comment in a request addressed, with the text as it was | an agent that asked is asked again; the person isn’t, and it waits on the author until the text changes (#2573) | Ruling | `answeredBy`, `turnOfRecord`, `nextTurn` | T, N |
 | 3a.17 | It marks one of two, in one send or in two | nobody is asked | Ruling | `withEntry`, `answeredBy` | T |
 | 3a.17a | The author replies to a comment and leaves it open | nobody is asked, and the author was told how to hand it back | Ruling | `standsText` | T |
 | 3a.18 | A reviewer answers “not yet” in its addressed comment | it waits on the author, until its update answers there. A title or another comment doesn’t | New | `answeredBy` | T |

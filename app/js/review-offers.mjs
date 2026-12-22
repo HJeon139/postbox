@@ -4,7 +4,7 @@
 
 import { ADDRESSED, PERSON } from '/shared/review-comments.mjs';
 import { sendOf } from '/shared/review-send.mjs';
-import { othersThreads, standing, turnOf } from '/shared/review-states.mjs';
+import { othersThreads, standing } from '/shared/review-states.mjs';
 import { dim } from './dom.mjs';
 import { meId } from './needs-mine.mjs';
 import { verdictDid } from './review-receipt.mjs';
@@ -20,13 +20,11 @@ export function stands(item) {
 }
 
 /**
- * Why the person can’t choose a verdict: it stands already. Asked again about a request for changes, words are the way to
- * say no once more. @param {any} item @param {string} verdict
+ * Why the person can’t choose a verdict: it stands already. A request for changes stands until the text changes, which
+ * asks them again (#2573). @param {any} item @param {string} verdict
  */
 export function verdictOff(item, verdict) {
-  if (mine(item) !== verdict) return '';
-  const again = verdict === 'request_changes' && turnOf(item, PERSON) === 'reviewer';
-  return again ? `${stands(item)}. Comment to say what’s still missing` : stands(item);
+  return mine(item) === verdict ? stands(item) : '';
 }
 
 /** Why Submit would do nothing now, by the words typed and the verdict chosen. @param {any} item @param {any} d  the person’s draft */

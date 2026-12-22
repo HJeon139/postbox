@@ -167,26 +167,25 @@ test('two people: a request for changes is its own person’s, and the other rea
   await expect(r.state).toHaveText('Rejected');
   await expect(r.line).toHaveText('Robin Leeasked for changesSam Roeapproved');
   await r.address();
-  await expect(r.waits).toHaveText('Waiting on Robin Lee');
+  // Answers in Robin’s comments don’t ask Robin again: only changed text does (#2573).
+  await expect(r.waits).toHaveText('Waiting on author');
   await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
   expect(await border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
   await r.you('approve', [], 'pn_robin');
   await expect(r.state).toHaveText('Accepted');
 });
 
-test('asked again about your own request, the line says it was answered, and Request changes says what to add', async ({ page }) => {
-  const r = await shown(page, 'Asked again', { required: ['you'] });
-  const radio = (/** @type {string} */ name) => r.block.getByRole('radio', { name });
-  await radio('Lines').click();
-  await r.block.locator('.g-mark[data-line="3"]').click();
-  await r.block.getByRole('textbox', { name: 'Comment on line 3' }).fill('Why first?');
-  await radio('Request changes').click();
-  await r.block.getByRole('button', { name: 'Submit review' }).click();
+test('#2573 your request for changes waits on its author while it answers your comments, and on you again once it revises', async ({ page }) => {
+  const r = await shown(page, 'Answered', { required: ['you'] });
+  await r.you('request_changes', WHY);
   await expect(r.state).toHaveText('Rejected');
   await r.address();
+  await expect(r.waits).toHaveText('Waiting on author');
+  await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
+  await expect(r.line).toHaveText(/asked for changes$/);
+  await r.reviseTo(`${TEXT}\nMore.`, TEXT);
+  await expect(r.state).toHaveText('In review');
   await expect(r.block.locator('.rv-waits-you')).toHaveText('Waiting on you');
-  await expect(r.line).toHaveText('Youasked for changes; author answered');
-  await expect(radio('Request changes')).toHaveAccessibleDescription(/You asked for changes to revision 1\. Comment to say what’s still missing/);
 });
 
 test('on a review that doesn’t require you, the note before Submit says what your verdict does', async ({ page }) => {

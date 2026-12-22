@@ -10,6 +10,10 @@ import { cantStart, namesOf } from '../shared/review-words.mjs';
 const HAND_BACK =
   'To hand it back, change the text, or answer each comment and set it to “resolved”, also when you disagree or have a question: a reply alone in an open one asks no one.';
 
+/** The same, while the person’s request for changes stands: only changed content asks them again (#2573). */
+const HAND_BACK_TO_PERSON =
+  'Only a change to the text asks the person again: answers in their comments don’t. If you disagree, or need their answer before you change it, ask them in the conversation.';
+
 const DID = /** @type {Record<string, string>} */ ({ approve: 'approved', request_changes: 'asked for changes', comment: 'commented' });
 
 /**
@@ -36,11 +40,14 @@ export function standsText(store, it, to) {
     unread.length ? `${namesOf(unread)} ${unread.length > 1 || unread[0] === 'you' ? 'haven’t' : 'hasn’t'} reviewed this revision yet.` : '',
     ...stuck,
     gone.length ? goneSays(gone, author) : '',
-    waits === 'author' && author === 'you' && !gone.length ? HAND_BACK : '',
+    waits === 'author' && author === 'you' && !gone.length ? handBack(rows) : '',
   ]
     .filter(Boolean)
     .join(' ');
 }
+
+/** What hands the review back to its reviewers. @param {any[]} rows  the required, the people as one */
+const handBack = (rows) => (rows.some((r) => r.who === PERSON && r.verdict === 'request_changes') ? HAND_BACK_TO_PERSON : HAND_BACK);
 
 /**
  * The required agents that left, once nobody on the list is still here to ask (#2545): only a new review names another.
