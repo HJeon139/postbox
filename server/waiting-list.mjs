@@ -34,10 +34,36 @@ function whereOf(rt, se, e, waiting) {
 /** @param {any} e */
 const whoOf = (e) => (byPerson(e) ? 'the person' : bare(e.from) || 'Postbox');
 
-/** What an entry is about. @param {any} rt @param {any} e @param {number} n  how many of its block come with it */
-function aboutOf(rt, e, n) {
+/**
+ * What became of a review that no verdict says, as review-turns.mjs tells its author: “a review of” it read as though
+ * the reviewer had answered, and authors told the person so (#2567). @param {any} event @param {string} block  how it’s named
+ */
+function noVerdictOf(event, block) {
+  const who = bare(event.from);
+  if (event.action === 'left') return `${who} left before reviewing ${block}`;
+  if (event.action === 'no_review') return `${who} didn’t review ${block} when asked`;
+  return `word from ${who} on ${block}`;
+}
+
+/** What one turn takes of a block’s reviews: its reviews counted, and each event that isn’t one named. @param {any[]} group */
+function reviewsOf(group) {
+  const named = `“${group[0].message.event.blockId}”`;
+  const events = group.map((e) => e.message.event);
+  const reviews = events.filter((event) => event.action === 'review').length;
+  const together = group.length > 1 ? ', read together' : '';
+  if (reviews === group.length) return reviews > 1 ? `${reviews} reviews of ${named}${together}` : `a review of ${named}`;
+  const others = events.filter((event) => event.action !== 'review');
+  if (!reviews) return `${others.map((event, i) => noVerdictOf(event, i ? 'it' : named)).join(', and ')}${together}`;
+  const counted = `${reviews} ${reviews === 1 ? 'review' : 'reviews'} of ${named}`;
+  return `${counted} and that ${others.map((event) => noVerdictOf(event, 'it')).join(', and that ')}${together}`;
+}
+
+/** What an entry is about. @param {any} rt @param {any[]} group  it, and those of its block that come with it */
+function aboutOf(rt, group) {
+  const [e] = group;
+  const n = group.length;
   const event = e.message?.event;
-  if (e.source === 'review' && event) return n > 1 ? `${n} reviews of “${event.blockId}”, read together` : `a review of “${event.blockId}”`;
+  if (e.source === 'review' && event) return reviewsOf(group);
   if (event?.blockId) return `${e.source === 'rereview' ? 'a re-review of' : 'on'} “${event.blockId}”${n > 1 ? `, ${n} that come together` : ''}`;
   if (byPerson(e)) return 'a message';
   const said = oneLine(e.itemId ? rt.store.pending.item(e.threadId, e.itemId)?.text : e.text);
@@ -58,7 +84,7 @@ export function waitingText(rt, se) {
     if (group) group.push(e);
     else groups.push([e]);
   }
-  const lines = groups.slice(0, LINES).map(([e, ...more]) => `- ${whoOf(e)}, ${whereOf(rt, se, e, waiting)}: ${aboutOf(rt, e, more.length + 1)}`);
+  const lines = groups.slice(0, LINES).map((group) => `- ${whoOf(group[0])}, ${whereOf(rt, se, group[0], waiting)}: ${aboutOf(rt, group)}`);
   if (groups.length > LINES) lines.push(`- and ${groups.slice(LINES).reduce((n, g) => n + g.length, 0)} more`);
   const n = waiting.length;
   return `[Postbox] ${n} more ${n === 1 ? 'message waits' : 'messages wait'} for you, and ${n === 1 ? 'gets' : 'each gets'} its turn after this one, so don’t answer ${n === 1 ? 'it' : 'them'} here. read_message reads one by its id, and start_agent with it as message gives one from another agent to a temporary agent, which answers it for you.\n${lines.join('\n')}`;
