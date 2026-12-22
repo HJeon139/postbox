@@ -3,8 +3,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withQuota, withTransient } from '../server/harness-failure.mjs';
+import { settleInterrupted } from '../server/restart-sweep.mjs';
 import { owes, reviewState, waitsOn, waitsOnPerson } from '../shared/review-states.mjs';
 import { headerOf } from '../shared/thread-header.mjs';
+import * as arrange from './arrange.mjs';
 import { room, WHY } from './review-required-fixture.mjs';
 import { heldStore } from './stop-reply-fixture.mjs';
 
@@ -137,6 +139,18 @@ test('3a.16 the author answers every comment of the person’s with the text as 
     await s.done();
     if (required) assert.deepEqual([s.need()?.kind, s.rang.slice(rung)], ['review', [RING]]);
   }
+});
+
+test('#2573 a room an older Postbox left needing the person on an answered request for changes is quiet once it starts', async () => {
+  const s = room({ required: ['you'] });
+  await s.you('request_changes', WHY);
+  await s.address();
+  await s.done();
+  // What a Postbox from before #2573 left: the person’s answered request as their turn.
+  const need = { kind: 'review', itemId: s.item().id, threadId: s.t.id, text: 'plan.md' };
+  arrange.setSession(s.rt, s.se('author').id, { needs: need, state: 'needs' });
+  settleInterrupted(s.rt);
+  assert.deepEqual([s.need(), s.se('author').state], [null, 'idle']);
 });
 
 test('3a.36b, 3a.36d a request for changes is its own person’s to clear, and answers in their comments ask neither of them', async () => {
