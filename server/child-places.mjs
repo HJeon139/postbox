@@ -23,7 +23,7 @@ export async function folderAt(rt, persona, project) {
 }
 
 /** This computer’s folder of children’s worktrees. @param {any} rt */
-const childrenHere = (rt) => join(worktreesRootFor(rt.config.workRoot), 'children');
+export const childrenHere = (rt) => join(worktreesRootFor(rt.config.workRoot), 'children');
 
 /**
  * Whether a child other than `self` still works from the same snapshot of the same parent’s repository, whose ref then

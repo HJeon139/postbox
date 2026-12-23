@@ -1,0 +1,47 @@
+// A Codex child here of an agent on a host relies on Codex’s own trust, checked (#2592; designs/architecture/
+// child-sessions.md, “On another computer”, rule 6; the owner, 23 December 2026: “Rely on it, checked”): Codex loads a
+// project’s config and hooks only for a folder its person trusted, so the start is refused if a trusted folder covers
+// where children’s worktrees go, or if the config can’t be read.
+
+import assert from 'node:assert/strict';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { codexTrustRefusal } from '../server/child-codex-trust.mjs';
+import { tempDir } from './temp-dirs.mjs';
+
+/** A Codex home with this config, and where children’s worktrees go. @param {string | null} config */
+function setup(config) {
+  const home = tempDir('pbcodex-');
+  const children = join(tempDir('pbdata-'), 'worktrees', 'children');
+  mkdirSync(children, { recursive: true });
+  if (config !== null) writeFileSync(join(home, 'config.toml'), config.replaceAll('CHILDREN', children));
+  return { home, children };
+}
+
+test('#2592 a Codex child here of a host’s agent starts when no trusted folder covers the children’s worktrees', async () => {
+  const { home, children } = setup('model = "x"\n\n[projects."/Users/me/elsewhere"]\ntrust_level = "trusted"\n');
+  assert.equal(await codexTrustRefusal({ codexHome: home, children }), null);
+  const none = setup(null);
+  assert.equal(await codexTrustRefusal({ codexHome: none.home, children: none.children }), null, 'no config at all trusts nothing');
+});
+
+test('#2592 one is refused when a trusted folder covers the children’s worktrees, above them or in them', async () => {
+  for (const at of ['CHILDREN/..', 'CHILDREN', 'CHILDREN/th_1-a']) {
+    const { home, children } = setup(`[projects."${at}"]\ntrust_level = "trusted"\n`);
+    assert.match((await codexTrustRefusal({ codexHome: home, children })) ?? '', /trusts .* where Postbox puts temporary agents’ worktrees/, at);
+  }
+  const quoted = setup('[projects.\'CHILDREN\']\ntrust_level = "trusted"\n');
+  assert.match((await codexTrustRefusal({ codexHome: quoted.home, children: quoted.children })) ?? '', /trusts/);
+  const untrusted = setup('[projects."CHILDREN"]\ntrust_level = "untrusted"\n');
+  assert.equal(await codexTrustRefusal({ codexHome: untrusted.home, children: untrusted.children }), null, 'a folder marked untrusted trusts nothing');
+});
+
+test('#2592 one is refused when the Codex config can’t be read, or holds projects in a form Postbox can’t read', async () => {
+  const { home, children } = setup('[projects."/x"]\ntrust_level = "trusted"\n');
+  chmodSync(join(home, 'config.toml'), 0o000);
+  assert.match((await codexTrustRefusal({ codexHome: home, children })) ?? '', /couldn’t read/);
+  chmodSync(join(home, 'config.toml'), 0o600);
+  const inline = setup('projects = { "/x" = { trust_level = "trusted" } }\n');
+  assert.match((await codexTrustRefusal({ codexHome: inline.home, children: inline.children })) ?? '', /couldn’t read/);
+});

@@ -11,6 +11,7 @@ import { hostsCopyRefusal } from './adapters/hosts-copy.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { wrongArgs } from './child-args.mjs';
 import { startBatch } from './child-batch.mjs';
+import { codexHomeOf, codexTrustRefusal } from './child-codex-trust.mjs';
 import { computerOf } from './child-computer.mjs';
 import { copyOf } from './child-copy.mjs';
 import { grantsOf, narrowed } from './child-grants.mjs';
@@ -18,7 +19,7 @@ import { fromPerson, handedOf, taskWith, toHand } from './child-handed.mjs';
 import { cantRunOn, runsOn } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
-import { dropAt, folderAt, moveTo, openAt } from './child-places.mjs';
+import { childrenHere, dropAt, folderAt, moveTo, openAt } from './child-places.mjs';
 import { atOnceFor, sendTask } from './child-queue.mjs';
 import { quotaFirst } from './child-quota.mjs';
 import { smallModel } from './child-small.mjs';
@@ -125,7 +126,8 @@ async function runsWith(rt, se, parent, { agent, harness, model, computer, here 
     (moved && here === true ? `Only your own computer has your folder, so \`here\` can’t go with \`computer\` ${where.name}.` : null) ??
     cantRunOn(rt, backend, copy ? { ...at, ...narrowed(parent, copy) } : at, moved ? where.name : null) ??
     (await cantUse(rt, backend, { ...like, remote: at.remote }, model)) ??
-    hostsCopyRefusal({ backend, moved, parent, at });
+    hostsCopyRefusal({ backend, moved, parent, at }) ??
+    (moved && backend === 'codex' && parent.remote && !at.remote ? await codexTrustRefusal({ codexHome: codexHomeOf(rt), children: childrenHere(rt) }) : null);
   if (cant) return { no: `No agent started. ${cant}` };
   const small = model === 'small' ? await smallModel(rt, backend, at) : null;
   return { copy, backend, where, at, small };
