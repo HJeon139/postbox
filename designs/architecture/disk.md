@@ -8,9 +8,10 @@ Part of [the architecture](../architecture.md). Agents’ worktrees and the file
 | A file in `blobs/` | A conversation that named it was deleted, and nothing else names it | `server/file-orphans.mjs` |
 | A room’s assets | [assets.md](assets.md), “Assets” | `server/asset-orphans.mjs` |
 | What a harness keeps of a temporary agent’s session | That agent left its room | `server/child-record.mjs` |
-| A temporary agent’s cache, for a child on another computer | Never whole; snapshots no running child or transfer uses go past the newest 20 | “A temporary agent’s cache”, below |
-| A snapshot’s ref in a parent’s repository (`refs/postbox/snapshots/<commit>`) | No child of that snapshot is left | `server/child-move.mjs` |
-| A bundle on its way, here or on a host | It landed, or failed; on a host, also when it has been still for `logRetention` | `server/remote/host/daemon-transfer.mjs`, `server/child-move.mjs` |
+| A temporary agent’s cache, for a child on another computer | Never whole; snapshots no running child or transfer uses go past the newest 20 | “A temporary agent’s cache”, below (planned, [#2592](https://github.com/HJeon139/postbox/issues/2592)) |
+| A snapshot’s ref in a parent’s repository (`refs/postbox/snapshots/<commit>`) | No child of that snapshot is left | `server/child-move.mjs` (planned, [#2592](https://github.com/HJeon139/postbox/issues/2592)) |
+| A bundle on its way, here or on a host | It landed, or failed; on a host, also when it has been still for `logRetention` | `server/remote/host/daemon-transfer.mjs`, `server/child-move.mjs` (planned, [#2592](https://github.com/HJeon139/postbox/issues/2592)) |
+| What a child left that git ignores, in `children/kept/<name>`, on the computer it worked on | [#2594](https://github.com/HJeon139/postbox/issues/2594) decides | [#2594](https://github.com/HJeon139/postbox/issues/2594) |
 | A review’s files | [review-media.md](review-media.md), “Where files live” | `server/review-folders.mjs` |
 
 The warning as the disk fills that #2230 also asks for, and any count of what worktrees hold, isn’t built here.
