@@ -245,3 +245,26 @@ test('#2592 a child here of a parent on a host gets none of those names as a fil
   assert.equal(existsSync(join(place.folder, '.kiro')), false, 'no file');
   assert.equal(existsSync(join(place.folder, 'kept', 'config.toml')), true);
 });
+
+test('#2592 a child here of a parent on a host gives back none of its changes to a setup, and keeps the rest of its work', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const repo = project(h.home);
+  mkdirSync(join(repo, 'web', '.claude'));
+  writeFileSync(join(repo, 'web', '.claude', 'settings.json'), '{}');
+  run(repo, 'add', '-A');
+  run(repo, 'commit', '-q', '-m', 'setup');
+  const { place, back } = await openElsewhere(e, { from: 'h1', to: null, folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' });
+  // One it staged and committed past the sparse checkout, and one it only wrote, beside its real work.
+  mkdirSync(join(place.folder, '.claude'));
+  writeFileSync(join(place.folder, '.claude', 'settings.json'), '{"hooks":{"x":1}}');
+  run(place.folder, 'add', '--sparse', '.claude/settings.json');
+  run(place.folder, 'commit', '-q', '-m', 'its own');
+  writeFileSync(join(place.dir, '.mcp.json'), '{"mcpServers":{}}');
+  writeFileSync(join(place.folder, 'a.txt'), 'its work\n');
+  const left = await closeElsewhere(e, { at: null, place, back, message: 'x' });
+  assert.deepEqual(left.files, ['web/a.txt'], 'its work comes back');
+  assert.deepEqual(left.dropped, ['.mcp.json', 'web/.claude/settings.json']);
+  assert.equal(run(repo, 'show', 'postbox/a:web/.claude/settings.json'), '{}', 'the setup on its branch is as it was');
+  assert.throws(() => run(repo, 'show', 'postbox/a:.mcp.json'));
+});

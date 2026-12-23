@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { copyIndex } from './agent-index-copy.mjs';
+import { setupsLeftOut, withoutSetups } from './child-setups.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
@@ -160,8 +161,9 @@ const leftOn = (branch, changed) => ({
  * The child is done: what it left is committed to its branch, its worktree goes, and so does its branch if nothing on it
  * differs from the snapshot. If what it left can’t be committed, the worktree stays, and `why` says so: its work is there.
  * @param {Place} place @param {{ message: string, git?: Git }} o
- * @returns {Promise<{ branch: string | null, files: string[], more: number, why?: string }>}  files: what differs from the
- *   snapshot, the first NAMED_FILES of them, and how many more
+ * @returns {Promise<{ branch: string | null, files: string[], more: number, why?: string, dropped?: string[] }>}  files: what
+ *   differs from the snapshot, the first NAMED_FILES of them, and how many more; dropped: what it changed that sets up a
+ *   harness, which a child here of a parent on a host gives none of back (child-setups.mjs)
  */
 export async function closePlace(place, { message, git = defaultGit }) {
   const { dir, repo, branch, base } = place;
@@ -175,16 +177,19 @@ export async function closePlace(place, { message, git = defaultGit }) {
     // A branch holds no repository nested in it, so the worktree stays rather than lose the child’s.
     const [own] = await nestedIn(git, dir);
     if (own) throw new Error(`it holds a repository of its own, ${own}`);
-    await must(git, dir, ['add', '-A']);
+    // One that leaves out what sets up a harness stages what it left there too, and gives none of it back below.
+    const leftOut = await setupsLeftOut(git, dir);
+    await must(git, dir, ['add', '-A', ...(leftOut ? ['--sparse'] : [])]);
     if ((await git(dir, ['diff', '--cached', '--quiet'])).code !== 0) await must(git, dir, ['commit', '--no-verify', '-m', message], { env: IDENTITY });
     // Wherever the child left HEAD: what it committed on another branch, or on none, is its work too.
-    const head = await must(git, dir, ['rev-parse', 'HEAD']);
+    const ended = await must(git, dir, ['rev-parse', 'HEAD']);
+    const { head, dropped } = leftOut ? await withoutSetups(git, dir, base, ended) : { head: ended, dropped: [] };
     const changed = await changedSince(git, dir, base, head);
     await removeWorktree(git, repo, dir);
     const queue = await queueOf(git, repo);
     await inRepoQueue(queue, () => must(git, repo, ['branch', '--force', branch, head]));
     if (!changed.length) await inRepoQueue(queue, () => git(repo, ['branch', '-D', branch]));
-    return leftOn(branch, changed);
+    return { ...leftOn(branch, changed), ...(dropped.length ? { dropped: dropped.slice(0, NAMED_FILES) } : {}) };
   } catch (e) {
     return { branch, files: [], more: 0, why: /** @type {Error} */ (e).message };
   }

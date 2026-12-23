@@ -77,11 +77,12 @@ export function checkPlaceAsked(m) {
 /** What an agent left, as closePlace gives it. @param {any} v */
 const checkLeft = (v) =>
   isObj(v)
-    ? fields(v, 'placed.left', ['branch', 'files', 'more'], ['why']) ||
+    ? fields(v, 'placed.left', ['branch', 'files', 'more'], ['why', 'dropped']) ||
       (v.branch === null ? '' : branch(v.branch, 'placed.left.branch')) ||
       list(v.files, 'placed.left.files', NAMED_FILES, (f, i) => str(f, `placed.left.files[${i}]`, REMOTE_LIMITS.pathBytes, 1)) ||
       int(v.more, 'placed.left.more', 0, Number.MAX_SAFE_INTEGER) ||
-      opt(v.why, (w) => str(w, 'placed.left.why', REMOTE_LIMITS.messageChars, 1))
+      opt(v.why, (w) => str(w, 'placed.left.why', REMOTE_LIMITS.messageChars, 1)) ||
+      opt(v.dropped, (d) => list(d, 'placed.left.dropped', NAMED_FILES, (f, i) => str(f, `placed.left.dropped[${i}]`, REMOTE_LIMITS.pathBytes, 1)))
     : 'placed.left must be an object.';
 
 /** @param {any} m */
