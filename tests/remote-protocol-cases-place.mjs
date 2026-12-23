@@ -7,6 +7,18 @@ const open = { id: 'p1', do: 'open', folder: '/srv/app/web', name: 'th_1-brisk-o
 const close = { id: 'p1', do: 'close', place, message: 'What @brisk-otter left' };
 const left = { branch: 'postbox/brisk-otter', files: ['a.txt'], more: 0 };
 const transfer = '0b1c2d3e-4f50-4617-8899-aabbccddeeff';
+const arrive = {
+  id: 'p1',
+  do: 'arrive',
+  name: 'th_1-brisk-otter',
+  branch: 'postbox/brisk-otter',
+  key: 'b'.repeat(40),
+  base: 'a'.repeat(40),
+  prefix: 'web/',
+  settings: [{ at: 'web/', text: '{}' }],
+  repos: ['/srv/app'],
+  transfer,
+};
 const put = { transfer, offset: 0, size: 3, sha256: 'a'.repeat(64), base64: 'YWJj' };
 
 export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, bad: [any, RegExp][] }>>} */ ({
@@ -29,6 +41,17 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ id: 'p1', do: 'forget', harness: 'kiro-cli', session: 'a' }, /place\.harness/],
         [{ id: 'p1', do: 'forget', harness: 'codex', session: '../x' }, /place\.session must be a session’s id/],
         [{ id: 'p1', do: 'forget', harness: 'codex' }, /place/],
+        // Moving one to another computer (#2592; shared/remote-protocol-move.mjs).
+        [{ id: 'p1', do: 'snapshot', folder: 'app', name: 'n' }, /place\.folder/],
+        [{ id: 'p1', do: 'bundle', repo: '/srv/app', name: 'n', base: 'a'.repeat(40), have: ['HEAD'] }, /place\.have\[0\] must be a commit/],
+        [{ id: 'p1', do: 'take', repo: '/srv/app', name: 'n', branch: 'postbox/n', transfer: '../x' }, /place\.transfer must be a transfer’s id/],
+        [{ id: 'p1', do: 'have', key: '../../etc' }, /place\.key must be a commit/],
+        [{ ...arrive, prefix: '../' }, /place\.prefix must be a path in the repository/],
+        [{ ...arrive, prefix: '/etc/' }, /place\.prefix must be a path in the repository/],
+        [{ ...arrive, settings: [{ at: '../', text: '{}' }] }, /place\.settings\[0\]\.at/],
+        [{ ...arrive, branch: 'main' }, /place\.branch must be a branch Postbox named/],
+        [{ ...close, back: false }, /place\.back must be true/],
+        [{ id: 'p1', do: 'taken' }, /place/],
       ],
     },
     // A file that moves a chunk at a time (#2592; shared/remote-protocol-transfer.mjs).
@@ -67,6 +90,9 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ id: 'p1', left: 'none' }, /placed\.left must be an object/],
         [{ id: 'p1', kept: 'brain/x' }, /placed\.kept/],
         [{ id: 'p1', why: '' }, /placed\.why/],
+        [{ id: 'p1', bundle: { transfer: 'x', size: 1, sha256: 'a'.repeat(64) } }, /placed\.bundle\.transfer/],
+        [{ id: 'p1', have: ['x'] }, /placed\.have\[0\] must be a commit/],
+        [{ id: 'p1', snap: { repo: '/srv/app', prefix: '', base: 'a'.repeat(40), key: 'b'.repeat(40), repos: [], settings: [], extra: 1 } }, /extra/],
       ],
     },
     'file-took': { ok: { transfer, offset: 0, next: 3 }, bad: [[{ transfer, offset: 0, next: 1.5 }, /file-took\.next/]] },

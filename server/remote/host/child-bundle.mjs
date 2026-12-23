@@ -1,0 +1,170 @@
+// A temporary agent’s folder on another computer than its parent’s (#2592; designs/architecture/child-sessions.md, “On
+// another computer”): its parent’s snapshot goes there as a git bundle, with its whole history the first time, and the
+// branch it leaves comes back as one. It runs where git does: on this computer, or in a host’s daemon.
+// - The sending end keeps the snapshot under a ref of its own (SNAPSHOTS), since nothing else points at it and git would
+//   prune it while the child works; the ref goes once its branch is back.
+// - The other end keeps a bare repository per project, a cache, named by the project’s first commit, which is the same on
+//   every computer. It keeps the last KEEP snapshots it got under the same refs, and names them before a bundle is made,
+//   so the bundle leaves out what it has.
+// - A bundle that comes in is verified, must hold just the ref Postbox named at the commit it said, and is fetched with
+//   transfer.fsckObjects. Nothing is checked out from it but the child’s worktree, and no hook runs (git-run.mjs).
+
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
+import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
+import { folderIn } from './child-place.mjs';
+import { WHOLE_TIMEOUT_MS } from './git-run.mjs';
+import { inRepoQueue } from './repo-queue.mjs';
+import { exists, gitsReason } from './worktree-state.mjs';
+
+/** @typedef {import('./child-place.mjs').Git} Git @typedef {import('./child-place.mjs').Place} Place */
+/** @typedef {{ at: string, text: string }} Settings  a folder’s saved rules, by where they are in the repository */
+
+/** Where a snapshot is kept while its child works, on both ends. */
+export const SNAPSHOTS = 'refs/postbox/snapshots';
+/** How many snapshots a cache names when asked what it has. */
+export const KEEP = 20;
+/** The folder of the caches, among the children’s worktrees. */
+export const CACHES = '.cache';
+
+/** The rules saved for a folder, which git usually ignores: the child would be denied less than its parent without them. */
+const LOCAL_SETTINGS = join('.claude', 'settings.local.json');
+const COMMIT_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+/** Bundling and fetching a project’s whole history takes as long as copying it. */
+const WHOLE = { timeoutMs: WHOLE_TIMEOUT_MS };
+
+/** Runs git, and throws with git’s reason when it refuses. @param {Git} git @param {string} cwd @param {string[]} args @param {object} [o] */
+async function must(git, cwd, args, o) {
+  const r = await git(cwd, args, o);
+  if (r.code !== 0) throw new Error(gitsReason(r));
+  return r.stdout.trim();
+}
+
+/** A snapshot’s ref, by its child’s folder name. @param {string} name */
+export const snapshotRef = (name) => `${SNAPSHOTS}/${name}`;
+
+/** The project’s name on every computer: its first commit, the least if it has several. @param {Git} git @param {string} repo @param {string} base */
+export async function projectKey(git, repo, base) {
+  const roots = (await must(git, repo, ['rev-list', '--max-parents=0', base])).split('\n').filter(Boolean);
+  return roots.sort()[0];
+}
+
+/** The rules saved at the top and where the parent works, to go with its snapshot. @param {string} repo @param {string} prefix @returns {Promise<Settings[]>} */
+export async function settingsOf(repo, prefix) {
+  /** @type {Settings[]} */
+  const found = [];
+  for (const at of new Set(['', prefix])) {
+    const path = join(repo, at, LOCAL_SETTINGS);
+    if (!(await exists(path))) continue;
+    const text = await readFile(path, 'utf8');
+    if (Buffer.byteLength(text) <= REMOTE_LIMITS.fileBytes) found.push({ at, text });
+  }
+  return found;
+}
+
+/**
+ * Keeps the snapshot while its child works, and writes a bundle of it to `out` without what the other end named it has.
+ * False when that end has all of it already. @param {{ repo: string, name: string, base: string, have: string[], out: string, git: Git }} o
+ */
+export async function bundleSnapshot({ repo, name, base, have, out, git }) {
+  await must(git, repo, ['update-ref', snapshotRef(name), base]);
+  const known = [];
+  for (const c of have) if (COMMIT_RE.test(c) && (await git(repo, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`])).code === 0) known.push(c);
+  const not = known.length ? ['--not', ...known] : [];
+  if ((await must(git, repo, ['rev-list', '--count', base, ...not])) === '0') return false;
+  await must(git, repo, ['bundle', 'create', out, snapshotRef(name), ...not], WHOLE);
+  return true;
+}
+
+/** Lets a snapshot go, once its child’s branch is back or it left none. @param {{ repo: string, name: string, git: Git }} o */
+export async function dropSnapshot({ repo, name, git }) {
+  await git(repo, ['update-ref', '-d', snapshotRef(name)]);
+}
+
+/** A project’s cache under `root`, made if it isn’t there. @param {string} root @param {string} key @param {Git} git */
+export async function cacheFor(root, key, git) {
+  if (!COMMIT_RE.test(key)) throw new Error('that isn’t a project’s first commit');
+  const cache = join(root, CACHES, `${key}.git`);
+  if (!(await exists(join(cache, 'HEAD')))) {
+    await mkdir(cache, { recursive: true });
+    await must(git, cache, ['init', '--bare', '--quiet']);
+  }
+  return cache;
+}
+
+/** The snapshots a cache holds, newest first, KEEP at most. @param {string} cache @param {Git} git @returns {Promise<string[]>} */
+export async function haveIn(cache, git) {
+  const r = await git(cache, ['for-each-ref', '--sort=-committerdate', `--count=${KEEP}`, '--format=%(objectname)', `${SNAPSHOTS}/`]);
+  return r.code === 0 ? [...new Set(r.stdout.split('\n').filter(Boolean))] : [];
+}
+
+/** Forgets the snapshots past the newest KEEP, whose history the newer ones mostly hold. @param {string} cache @param {Git} git */
+async function prune(cache, git) {
+  const r = await git(cache, ['for-each-ref', '--sort=-committerdate', '--format=%(refname)', `${SNAPSHOTS}/`]);
+  for (const ref of r.stdout.split('\n').filter(Boolean).slice(KEEP)) await git(cache, ['update-ref', '-d', ref]);
+}
+
+/**
+ * Checks a bundle that came from another computer, and fetches its one ref into `repo` as `to`. It must hold just `ref`,
+ * at `at` when that’s given. @param {{ repo: string, bundle: string, ref: string, to: string, at?: string, git: Git }} o
+ * @returns {Promise<string>}  the commit it fetched
+ */
+export async function fetchBundle({ repo, bundle, ref, to, at, git }) {
+  await must(git, repo, ['bundle', 'verify', '--quiet', bundle], WHOLE);
+  const heads = (await must(git, repo, ['bundle', 'list-heads', bundle])).split('\n').filter(Boolean);
+  const [commit = '', named = ''] = (heads[0] ?? '').split(' ');
+  if (heads.length !== 1 || named !== ref || !COMMIT_RE.test(commit) || (at && commit !== at))
+    throw new Error('the bundle that came holds something other than the branch Postbox asked for');
+  await must(git, repo, ['-c', 'transfer.fsckObjects=true', 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', bundle, `${ref}:${to}`], WHOLE);
+  return commit;
+}
+
+/**
+ * The child’s worktree at `dir`, from its cache: what `bundle` brings is fetched first, or, with none, the cache must have
+ * the snapshot already. `repos` and `without` are its parent’s, as Place says.
+ * @param {{ cache: string, bundle: string | null, name: string, base: string, prefix: string, dir: string, branch: string,
+ *   settings: Settings[], repos: string[], without?: string[], git: Git }} o
+ * @returns {Promise<Place>}
+ */
+export async function openFromBundle({ cache, bundle, name, base, prefix, dir, branch, settings, repos, without = [], git }) {
+  return inRepoQueue(cache, async () => {
+    if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(name), to: snapshotRef(name), at: base, git });
+    else await must(git, cache, ['update-ref', snapshotRef(name), base]);
+    await prune(cache, git);
+    await mkdir(dirname(dir), { recursive: true });
+    await must(git, cache, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base], WHOLE);
+    for (const s of settings) {
+      const path = join(dir, s.at, LOCAL_SETTINGS);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, s.text);
+    }
+    return { folder: folderIn(dir, prefix), dir, repo: cache, branch, base, repos, ...(without.length ? { without: without.slice(0, NAMED_FILES) } : {}) };
+  });
+}
+
+/**
+ * A bundle of the branch a child left in its cache, past its snapshot, at `out`. False when it left none.
+ * @param {{ cache: string, branch: string | null, base: string, out: string, git: Git }} o
+ */
+export async function bundleBranch({ cache, branch, base, out, git }) {
+  if (!branch || (await git(cache, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code !== 0) return false;
+  await must(git, cache, ['bundle', 'create', out, `refs/heads/${branch}`, '--not', base], WHOLE);
+  return true;
+}
+
+/** Takes the branch out of the cache, once its parent has it. @param {{ cache: string, branch: string, git: Git }} o */
+export async function dropBranch({ cache, branch, git }) {
+  await inRepoQueue(cache, () => git(cache, ['branch', '-D', branch]));
+}
+
+/**
+ * The child’s branch, from a bundle, into its parent’s repository under the same name, and its snapshot let go. A branch
+ * of that name already there is refused, not overwritten. @param {{ repo: string, bundle: string, branch: string, name: string, git: Git }} o
+ */
+export async function takeBranch({ repo, bundle, branch, name, git }) {
+  const ref = `refs/heads/${branch}`;
+  if ((await git(repo, ['rev-parse', '--verify', '--quiet', ref])).code === 0) throw new Error(`there’s a branch ${branch} there already`);
+  await fetchBundle({ repo, bundle, ref, to: ref, git });
+  await dropSnapshot({ repo, name, git });
+}

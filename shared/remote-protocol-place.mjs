@@ -8,10 +8,12 @@
 //   id (#2426): `placed { id }`, with `kept`, the folder that stays, where the agent’s own files are in it.
 // - `placed { id, why }` says why it couldn’t. Asked again with the same id, as after a lost connection, the daemon gives
 //   the same answer and does it once.
+// The asks that move it to another computer are remote-protocol-move.mjs’s (#2592).
 // New without a version number, as `models` is: a daemon from before it refuses it as a message it doesn’t carry.
 
 import { fields, hostPath, id, int, isObj, list, oneOf, opt, str } from './remote-protocol-checks.mjs';
 import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';
+import { checkMoveAsked, checkMoved, MOVE_ASKS } from './remote-protocol-move.mjs';
 
 /** The folder under the host’s home where those worktrees are. */
 export const CHILD_PLACES = 'postbox-work/children';
@@ -46,6 +48,7 @@ const checkPlace = (p, at) =>
 
 /** @param {any} m */
 export function checkPlaceAsked(m) {
+  if (MOVE_ASKS.includes(m.do)) return checkMoveAsked(m, checkPlace);
   if (m.do === 'open')
     return (
       fields(m, 'place', ['id', 'do', 'folder', 'name', 'branch']) ||
@@ -62,8 +65,9 @@ export function checkPlaceAsked(m) {
       (typeof m.session === 'string' && SESSION_RE.test(m.session) ? '' : 'place.session must be a session’s id.')
     );
   return (
-    oneOf(m.do, 'place.do', ['open', 'close', 'drop', 'forget']) ||
-    fields(m, 'place', ['id', 'do', 'place', ...(m.do === 'close' ? ['message'] : [])]) ||
+    oneOf(m.do, 'place.do', ['open', 'close', 'drop', 'forget', ...MOVE_ASKS]) ||
+    fields(m, 'place', ['id', 'do', 'place', ...(m.do === 'close' ? ['message'] : [])], m.do === 'close' ? ['back'] : []) ||
+    (m.back === undefined || m.back === true ? '' : 'place.back must be true, or left out.') ||
     id(m.id, 'place.id') ||
     checkPlace(m.place, 'place.place') ||
     (m.do === 'close' ? str(m.message, 'place.message', 200, 1) : '')
@@ -82,9 +86,10 @@ const checkLeft = (v) =>
 
 /** @param {any} m */
 export const checkPlaced = (m) =>
-  fields(m, 'placed', ['id'], ['place', 'left', 'kept', 'why']) ||
+  fields(m, 'placed', ['id'], ['place', 'left', 'kept', 'why', 'snap', 'bundle', 'have']) ||
   id(m.id, 'placed.id') ||
   opt(m.place, (v) => (v === null ? '' : checkPlace(v, 'placed.place'))) ||
   opt(m.left, checkLeft) ||
   opt(m.kept, (v) => hostPath(v, 'placed.kept')) ||
+  checkMoved(m) ||
   opt(m.why, (v) => str(v, 'placed.why', REMOTE_LIMITS.messageChars, 1));

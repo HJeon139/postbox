@@ -1,0 +1,108 @@
+// A temporary agent’s folder moved to another computer and its branch back (#2592; server/child-move.mjs), with real git
+// and real daemons in this process over stand-in links: from this computer to a host, from a host to this computer, and
+// between two hosts through this computer. Each time the parent’s repository gets the branch, the result’s command
+// applies it, and no snapshot, transfer or cache branch is left behind.
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { closeElsewhere, openElsewhere } from '../../server/child-move.mjs';
+import { askPlace } from '../../server/remote/hosts-places.mjs';
+import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
+import { tempDir } from '../temp-dirs.mjs';
+
+const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' });
+
+/** A project in `dir`, with history and a change not yet committed. @param {string} dir */
+function project(dir) {
+  const repo = join(dir, 'app');
+  mkdirSync(join(repo, 'web'), { recursive: true });
+  run(repo, 'init', '-q', '-b', 'main');
+  writeFileSync(join(repo, 'web', 'a.txt'), 'one\n');
+  run(repo, 'add', '-A');
+  run(repo, 'commit', '-q', '-m', 'first');
+  writeFileSync(join(repo, 'web', 'a.txt'), 'not committed\n');
+  return repo;
+}
+
+/**
+ * Starts a child of `folder` on `to`, changes a file there, closes it, and checks its parent’s repository got the branch
+ * and the result’s command applies it. @param {any} e @param {string | null} from @param {string | null} to @param {string} repo
+ */
+async function roundTrip(e, from, to, repo) {
+  const name = 'th_1-brisk-otter';
+  const branch = 'postbox/brisk-otter';
+  const { place, back } = await openElsewhere(e, { from, to, folder: join(repo, 'web'), name, branch });
+  assert.equal(readFileSync(join(place.folder, 'a.txt'), 'utf8'), 'not committed\n', 'its parent’s uncommitted work is there');
+  assert.match(run(place.folder, 'log', '--format=%s'), /first\n$/, 'with its history');
+  writeFileSync(join(place.folder, 'a.txt'), 'the child’s change\n');
+  const left = await closeElsewhere(e, { at: to, place, back, message: 'What @brisk-otter left' });
+  assert.deepEqual(left, { branch, files: ['web/a.txt'], more: 0 });
+  const base = place.base;
+  const patch = execFileSync('git', ['diff-tree', '-p', '--binary', base, branch], { cwd: repo });
+  execFileSync('git', ['apply'], { cwd: repo, input: patch });
+  assert.equal(readFileSync(join(repo, 'web', 'a.txt'), 'utf8'), 'the child’s change\n');
+  assert.equal(run(repo, 'for-each-ref', 'refs/postbox/'), '', 'its snapshot is let go');
+  assert.equal(run(place.repo, 'branch', '--list', branch), '', 'its branch is out of the cache');
+  return place;
+}
+
+test('#2592 a child on a host, of a parent on this computer: its branch comes back here', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const repo = project(tempDir('pbmv-'));
+  const place = await roundTrip(e, null, 'h1', repo);
+  assert.ok(place.dir.startsWith(join(h.home, 'postbox-work', 'children')), 'it worked on the host');
+  assert.deepEqual(readdirSync(h.p.transfers), [], 'and the host keeps no bundle');
+  assert.equal(h.l.mostBig, 1, 'one chunk in flight on the link');
+  assert.equal(e.hosts.needs.size, 0);
+});
+
+test('#2592 a child on this computer, of a parent on a host: its branch goes back to the host', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const repo = project(h.home);
+  const place = await roundTrip(e, 'h1', null, repo);
+  assert.ok(place.dir.startsWith(e.root), 'it worked here');
+  assert.deepEqual(readdirSync(h.p.transfers), []);
+});
+
+test('#2592 a child on one host, of a parent on another: its folder and branch pass through this computer', async (t) => {
+  const [a, b] = [await standInHost(t, 'pbmva-'), await standInHost(t, 'pbmvb-')];
+  const e = { hosts: standInHosts({ a, b }), root: tempDir('pbmv-') };
+  const repo = project(a.home);
+  const place = await roundTrip(e, 'a', 'b', repo);
+  assert.ok(place.dir.startsWith(b.home));
+  assert.deepEqual([...readdirSync(a.p.transfers), ...readdirSync(b.p.transfers)], []);
+});
+
+test('#2592 a branch that can’t go back stays in the cache, and the result says where', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const repo = project(tempDir('pbmv-'));
+  const branch = 'postbox/brisk-otter';
+  const { place, back } = await openElsewhere(e, { from: null, to: 'h1', folder: join(repo, 'web'), name: 'th_1-brisk-otter', branch });
+  writeFileSync(join(place.folder, 'a.txt'), 'two\n');
+  run(repo, 'branch', branch, 'main');
+  const left = await closeElsewhere(e, { at: 'h1', place, back, message: 'x' });
+  assert.match(left.why ?? '', /its branch couldn’t come back, so it stays in .*\.cache.*: there’s a branch postbox\/brisk-otter there already/);
+  assert.match(run(place.repo, 'branch', '--list', branch), /brisk-otter/, 'its work is still there');
+});
+
+test('#2592 a host closes, and takes a branch out of, only a cache it made, and arrives only with a whole bundle', async (t) => {
+  const h = await standInHost(t);
+  const hosts = standInHosts({ h1: h });
+  const repo = project(h.home);
+  const dir = join(h.home, 'postbox-work', 'children', 'n');
+  const place = { folder: dir, dir, repo, branch: 'postbox/n', base: 'a'.repeat(40), repos: [repo] };
+  await assert.rejects(askPlace(hosts, 'h1', { do: 'taken', place }), /isn’t a cache Postbox made/);
+  await assert.rejects(askPlace(hosts, 'h1', { do: 'close', place, message: 'x', back: true }), /isn’t a cache Postbox made/);
+  const sneaky = { ...place, repo: join(h.home, 'postbox-work', 'children', '.cache', '..', '..', 'app') };
+  await assert.rejects(askPlace(hosts, 'h1', { do: 'taken', place: sneaky }), /isn’t a cache Postbox made/);
+  const arrive = { do: 'arrive', name: 'n', branch: 'postbox/n', key: 'b'.repeat(40), base: 'a'.repeat(40), prefix: '', settings: [], repos: [repo] };
+  await assert.rejects(askPlace(hosts, 'h1', { ...arrive, transfer: '0b1c2d3e-4f50-4617-8899-aabbccddeeff' }), /the bundle Postbox sent isn’t all here/);
+  assert.equal(run(repo, 'branch', '--list'), '* main\n', 'nothing changed in the project there');
+});

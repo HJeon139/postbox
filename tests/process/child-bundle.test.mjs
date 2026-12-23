@@ -1,0 +1,145 @@
+// A temporary agent’s folder on another computer (#2592; server/remote/host/child-bundle.mjs), with real git and two
+// folders standing for the two computers: the snapshot goes with its whole history, later ones send only what’s new, the
+// child’s branch comes back and the result’s command applies it, and a bundle that holds anything else is refused.
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import {
+  bundleBranch,
+  bundleSnapshot,
+  cacheFor,
+  dropBranch,
+  haveIn,
+  openFromBundle,
+  projectKey,
+  settingsOf,
+  snapshotRef,
+  takeBranch,
+} from '../../server/remote/host/child-bundle.mjs';
+import { closePlace, takeSnapshot } from '../../server/remote/host/child-place.mjs';
+import { runGit } from '../../server/remote/host/git-run.mjs';
+import { tempDir } from '../temp-dirs.mjs';
+
+const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' });
+/** @type {import('../../server/remote/host/child-place.mjs').Git} */
+const git = (cwd, args, o) => runGit(cwd, args, { timeoutMs: 60_000, ...o });
+
+/** A project with three commits, work not yet committed, and rules saved for its web folder; and another computer’s children. */
+function computers() {
+  const root = tempDir('pbbundle-');
+  const repo = join(root, 'here', 'app');
+  mkdirSync(join(repo, 'web', '.claude'), { recursive: true });
+  run(repo, 'init', '-q', '-b', 'main');
+  for (const n of [1, 2, 3]) {
+    writeFileSync(join(repo, 'web', 'a.txt'), `${n}\n`);
+    run(repo, 'add', '-A');
+    run(repo, 'commit', '-q', '-m', `commit ${n}`);
+  }
+  writeFileSync(join(repo, 'web', 'a.txt'), 'not committed\n');
+  writeFileSync(join(repo, '.gitignore'), '.claude/settings.local.json\n');
+  writeFileSync(join(repo, 'web', '.claude', 'settings.local.json'), '{"permissions":{"deny":["Bash(git push:*)"]}}');
+  return { repo, folder: join(repo, 'web'), there: join(root, 'there', 'children'), root };
+}
+
+/** The parent’s snapshot, opened on the other computer as `name`. @param {ReturnType<typeof computers>} c @param {string} name */
+async function sendChild(c, name) {
+  const snap = /** @type {NonNullable<Awaited<ReturnType<typeof takeSnapshot>>>} */ (await takeSnapshot(c.folder, git));
+  const key = await projectKey(git, snap.repo, snap.base);
+  const cache = await cacheFor(c.there, key, git);
+  const out = join(c.root, `${name}.bundle`);
+  const made = await bundleSnapshot({ repo: snap.repo, name, base: snap.base, have: await haveIn(cache, git), out, git });
+  const place = await openFromBundle({
+    cache,
+    bundle: made ? out : null,
+    name,
+    base: snap.base,
+    prefix: snap.prefix,
+    dir: join(c.there, name),
+    branch: `postbox/${name}`,
+    settings: await settingsOf(snap.repo, snap.prefix),
+    repos: snap.repos,
+    git,
+  });
+  return { snap, place, made, out, cache };
+}
+
+test('#2592 a child on another computer has its parent’s folder, uncommitted work, rules and whole history', async () => {
+  const c = computers();
+  const { place, snap, made } = await sendChild(c, 'th_1-brisk-otter');
+  assert.equal(made, true);
+  assert.equal(readFileSync(join(place.folder, 'a.txt'), 'utf8'), 'not committed\n');
+  assert.match(readFileSync(join(place.dir, 'web', '.claude', 'settings.local.json'), 'utf8'), /git push/);
+  assert.match(run(place.folder, 'log', '--format=%s'), /commit 1\n$/, 'every commit before the snapshot is there');
+  assert.deepEqual(place.repos, snap.repos, 'its parent’s paths, for its task’s');
+  assert.equal(run(c.repo, 'rev-parse', snapshotRef('th_1-brisk-otter')).trim(), snap.base, 'the parent keeps the snapshot while it works');
+});
+
+test('#2592 a later child sends only what the other computer lacks, and nothing when it has it all', async () => {
+  const c = computers();
+  const first = await sendChild(c, 'th_1-a');
+  writeFileSync(join(c.repo, 'web', 'b.txt'), 'new\n');
+  const second = await sendChild(c, 'th_1-b');
+  assert.equal(second.made, true);
+  const needs = run(c.repo, 'bundle', 'verify', second.out);
+  const head = run(c.repo, 'rev-parse', 'main').trim();
+  assert.match(needs, new RegExp(`requires this ref:\\s+${head}`), 'it leaves out the history the first sent, which it needs there');
+  assert.doesNotMatch(run(c.repo, 'bundle', 'verify', first.out), /requires/, 'the first held the whole history');
+  assert.equal(readFileSync(join(second.place.folder, 'b.txt'), 'utf8'), 'new\n');
+  assert.deepEqual(new Set(await haveIn(first.cache, git)), new Set([first.snap.base, second.snap.base]));
+  // A snapshot the other end has whole, as of a folder that didn’t change in the same second.
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  const out = join(c.root, 'none.bundle');
+  assert.equal(await bundleSnapshot({ repo: c.repo, name: 'th_1-c', base: second.snap.base, have: [second.snap.base, 'f'.repeat(40)], out, git }), false);
+  assert.equal(existsSync(out), false);
+  assert.ok(snap);
+});
+
+test('#2592 the child’s branch comes back to its parent’s repository, and the result’s command applies it', async () => {
+  const c = computers();
+  const name = 'th_1-brisk-otter';
+  const { place, snap, cache } = await sendChild(c, name);
+  writeFileSync(join(place.folder, 'a.txt'), 'the child’s change\n');
+  const left = await closePlace(place, { message: 'What @brisk-otter left' });
+  assert.deepEqual(left, { branch: `postbox/${name}`, files: ['web/a.txt'], more: 0 });
+  const out = join(c.root, 'back.bundle');
+  assert.equal(await bundleBranch({ cache, branch: left.branch, base: snap.base, out, git }), true);
+  await takeBranch({ repo: c.repo, bundle: out, branch: `postbox/${name}`, name, git });
+  await dropBranch({ cache, branch: `postbox/${name}`, git });
+  assert.throws(() => run(c.repo, 'rev-parse', '--verify', '--quiet', snapshotRef(name)), 'the snapshot is let go');
+  const patch = execFileSync('git', ['diff-tree', '-p', '--binary', snap.base, `postbox/${name}`], { cwd: c.repo });
+  execFileSync('git', ['apply'], { cwd: c.repo, input: patch });
+  assert.equal(readFileSync(join(c.folder, 'a.txt'), 'utf8'), 'the child’s change\n');
+  assert.equal(await bundleBranch({ cache, branch: null, base: snap.base, out, git }), false, 'one that left no branch sends nothing');
+});
+
+test('#2592 a bundle that holds anything but the branch named is refused, as is a branch already there', async () => {
+  const c = computers();
+  const name = 'th_1-brisk-otter';
+  const { snap } = await sendChild(c, name);
+  const other = join(c.root, 'main.bundle');
+  run(c.repo, 'bundle', 'create', other, 'main');
+  await assert.rejects(takeBranch({ repo: c.repo, bundle: other, branch: `postbox/${name}`, name, git }), /something other than the branch/);
+  run(c.repo, 'branch', `postbox/${name}`, 'main');
+  await assert.rejects(takeBranch({ repo: c.repo, bundle: other, branch: `postbox/${name}`, name, git }), /a branch postbox\/th_1-brisk-otter there already/);
+  const cache = await cacheFor(c.there, await projectKey(git, c.repo, snap.base), git);
+  await assert.rejects(
+    openFromBundle({
+      cache,
+      bundle: other,
+      name: 'th_1-x',
+      base: snap.base,
+      prefix: '',
+      dir: join(c.there, 'x'),
+      branch: 'postbox/x',
+      settings: [],
+      repos: [],
+      git,
+    }),
+    /something other than the branch/,
+  );
+  await assert.rejects(cacheFor(c.there, '../../etc', git), /isn’t a project’s first commit/);
+});
