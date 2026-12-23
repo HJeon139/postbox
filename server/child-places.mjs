@@ -2,6 +2,7 @@
 // copy of its parent’s folder is made and closed where its parent works, here or by the daemon of its parent’s host, or on
 // another computer its parent names, with the folder moved there and its branch back (child-move.mjs, #2592).
 
+import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CHILD_PLACES } from '../shared/remote-protocol-place.mjs';
 import { worktreesRootFor } from './adapters/agent-worktree.mjs';
@@ -47,13 +48,20 @@ const endsOf = (rt, self = null) => ({ hosts: rt.remote.hosts, root: childrenHer
  */
 export async function moveTo(rt, parent, at, { folder, name, branch }) {
   const moved = await openElsewhere(endsOf(rt), { from: hostOf(parent), to: hostOf(at), folder, name, branch });
-  if (!asAsked(moved.place, name, branch)) throw new Error('the other computer answered with another folder or branch than Postbox asked for');
+  // Here, the worktree is under this computer’s children’s folder as it really is (openFromBundle); on a host, its own.
+  const root = hostOf(at) ? null : await realpath(childrenHere(rt));
+  if (!asAsked(moved.place, name, branch, root)) throw new Error('the other computer answered with another folder or branch than Postbox asked for');
   return moved;
 }
 
-/** Whether the worktree a host says it made is the one Postbox asked for. @param {Place} place @param {string} name @param {string} branch */
-const asAsked = (place, name, branch) =>
-  place.branch === branch && place.dir.endsWith(`/${CHILD_PLACES}/${name}`) && (place.folder === place.dir || place.folder.startsWith(`${place.dir}/`));
+/**
+ * Whether the worktree a computer says it made is the one Postbox asked for: under `root` when that’s given, else under
+ * a host’s folder of children. @param {Place} place @param {string} name @param {string} branch @param {string | null} [root]
+ */
+const asAsked = (place, name, branch, root = null) =>
+  place.branch === branch &&
+  (root ? place.dir === join(root, name) : place.dir.endsWith(`/${CHILD_PLACES}/${name}`)) &&
+  (place.folder === place.dir || place.folder.startsWith(`${place.dir}/`));
 
 /**
  * The child’s worktree, named `name`, on a new branch from what `folder` holds; null where there’s none to make.

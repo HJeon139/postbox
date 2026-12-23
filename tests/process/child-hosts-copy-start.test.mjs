@@ -3,7 +3,7 @@
 // the person’s Codex trusts where children’s worktrees go. The host is a real daemon in this process over a stand-in link.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { AGY_CAPABILITIES } from '../../server/adapters/agy-capabilities.mjs';
@@ -22,6 +22,8 @@ async function hostsAgent(t) {
   const harnesses = { 'claude-code': CLAUDE_CODE_CAPABILITIES, 'antigravity-cli': AGY_CAPABILITIES, codex: CODEX_CAPABILITIES };
   const r = setup({ harnesses, hosts });
   r.store.emit('host', { id: 'h1', name: 'me@dev-box', settings: {}, createdAt: 1 });
+  // The project’s folder on the host is the same repository, which the host’s daemon here in this process reaches.
+  r.store.emit('project', { id: 'p1', name: 'P', folder: r.folder, hostFolders: { h1: r.folder } });
   return r;
 }
 
@@ -58,4 +60,13 @@ test('#2592 start_agent refuses a Codex child here of a host’s agent when the 
   const said = await startHere(r, 'codex');
   assert.match(said.message, /No agent started\. Your Codex config trusts .* a Codex agent from a host can’t start here/);
   assert.equal(r.child(), undefined);
+});
+
+test('#2592 a host’s agent starts a child here on a computer where no child has worked yet', async (t) => {
+  const r = await hostsAgent(t);
+  const said = await startHere(r, 'claude-code');
+  assert.equal(said.ok, true, said.message);
+  const kid = r.child();
+  assert.deepEqual([kid.remote, kid.child.back.hostId], [null, 'h1']);
+  assert.ok(kid.child.place.dir.startsWith(realpathSync(childrenHere(r.rt))), 'its worktree is here');
 });
