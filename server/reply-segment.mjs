@@ -68,6 +68,23 @@ export function wordsSegment(rt, turn, se0) {
 }
 
 /**
+ * The words a reply’s next text adds, or '' while they wait. Words that are only white space start no part: a turn
+ * whose only words are blank posts nothing (#2531), as one that only thinks doesn’t (turn-context.mjs). They wait on
+ * the turn, and go before its next words, unless the part those would go to already has words, with no step after
+ * them, where they go at once. Blank words at the turn’s end are dropped. @param {any} turn @param {string} delta
+ */
+export function blankWaits(turn, delta) {
+  if (/\S/.test(delta)) {
+    const held = turn.blank ?? '';
+    turn.blank = '';
+    return held + delta;
+  }
+  if (turn.segment && turn.wordsIn === turn.segment && !turn.stepAfterWords) return delta;
+  turn.blank = (turn.blank ?? '') + delta;
+  return '';
+}
+
+/**
  * A step the turn took itself: after words in its open part, it’s a boundary its next words may start a new part at.
  * A subagent’s step (one with a `who`) isn’t called here: it runs beside the agent’s writing, so the agent’s words can
  * go on mid-sentence after it. @param {any} turn
