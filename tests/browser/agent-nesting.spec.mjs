@@ -65,6 +65,38 @@ async function selectByKeyboard(page, name) {
   expect(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
 }
 
+/** A drag over its own row, then cancelled there: no hint at either point. @param {import('@playwright/test').Page} page */
+async function dragOverItself(page) {
+  const own = rowOf(page, 'indexer');
+  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await own.boundingBox());
+  const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await own.dispatchEvent('dragstart', { dataTransfer, ...at });
+  await own.dispatchEvent('dragover', { dataTransfer, ...at });
+  await expect(page.locator('.nest-hint'), 'while it’s over itself').toBeHidden();
+  await own.dispatchEvent('dragend', { dataTransfer, ...at }); // Escape, with the pointer still over its own row
+  await expect(page.locator('.nest-hint'), 'once it’s cancelled').toBeHidden();
+}
+
+/** The indexer’s grip is whole in the rail’s gutter, before its row. @param {import('@playwright/test').Page} page */
+async function gripInGutter(page) {
+  // Whole in the rail’s gutter, at the top level too: at -11 px only one column of its dots showed at the rail’s edge.
+  const grip = await rowOf(page, 'indexer')
+    .locator('.nest-grip')
+    .evaluate((g) => {
+      const [b, rail] = [g.getBoundingClientRect(), /** @type {Element} */ (g.closest('.rail')).getBoundingClientRect()];
+      return { inRail: b.left >= rail.left, beforeRow: b.right <= /** @type {Element} */ (g.parentElement).getBoundingClientRect().left };
+    });
+  expect(grip).toEqual({ inRail: true, beforeRow: true });
+}
+
+/** indexer dragged onto researcher, which is nested under it: refused, and nothing moves. @param {import('@playwright/test').Page} page */
+async function refusedLoop(page) {
+  await rowOf(page, 'indexer').locator('.agent-line').dragTo(rowOf(page, 'researcher').locator('.agent-line'));
+  await expect(page.locator('.nest-hint')).toHaveText('Can’t nest indexer under researcher, which is nested under it.');
+  await expect(rowOf(page, 'indexer')).toHaveCSS('--depth', '0');
+}
+
 test('a row dragged onto another nests there; a drop on a temporary agent is refused with why; Select’s bar does it by keyboard', async ({ page }) => {
   const indexer = arrange.agentIn(app.rt, room.id, 'indexer');
   await page.setViewportSize({ width: 1440, height: 900 }); // wide enough that the sidebar is open beside the room
@@ -76,12 +108,10 @@ test('a row dragged onto another nests there; a drop on a temporary agent is ref
     await expect(researcher).toHaveClass(/\bchild\b/); // indented under it
     await expect(researcher).toHaveCSS('--depth', '1');
     await expect(rowOf(page, 'indexer').locator('.nest-grip'), 'a row says it drags').toBeVisible();
+    await gripInGutter(page);
   });
-  await test.step('indexer dragged onto researcher, nested in it, is refused by the page: that would make a loop', async () => {
-    await rowOf(page, 'indexer').locator('.agent-line').dragTo(researcher.locator('.agent-line'));
-    await expect(page.locator('.nest-hint')).toHaveText('Can’t nest indexer under researcher, which is nested under it.');
-    await expect(rowOf(page, 'indexer')).toHaveCSS('--depth', '0');
-  });
+  await test.step('a drag over its own row says nothing, during it and once it’s cancelled there', () => dragOverItself(page));
+  await test.step('indexer dragged onto researcher, nested in it, is refused by the page: that would make a loop', () => refusedLoop(page));
   app.rt.turnService.run(indexer.id, { kind: 'user', text: 'Go' });
   const child = () => Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child);
   await expect.poll(() => Boolean(child())).toBe(true);

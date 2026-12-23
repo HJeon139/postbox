@@ -67,6 +67,66 @@ test('a Stop that answers a turn that has ended since stops nothing nested under
   r.rt.requestStop(critic.id, { jobs: 'stop' });
 });
 
+test('a Stop that asks about background jobs stops nothing nested yet, and the person’s answer reaches the nested agent', async () => {
+  const r = setup();
+  const [planner, critic] = ['planner', 'critic'].map((h) => sessionFor(r, h));
+  await under(r, critic.id, planner.id);
+  /** How each turn was stopped, as to its background jobs. @type {Map<string, string>} */
+  const stops = new Map();
+  const stop = r.rt.stop.bind(r.rt);
+  r.rt.stop = (/** @type {string} */ id, /** @type {any} */ o) => {
+    stops.set(id, o?.jobs);
+    return stop(id, o);
+  };
+  const seen = { planner: { stopped: false }, critic: { stopped: false } };
+  for (const [who, job] of /** @type {const} */ ([
+    ['planner', 'j1'],
+    ['critic', 'j2'],
+  ]))
+    r.play[who].push(async (c) => {
+      c.job({ id: job, state: 'running', command: `sleep 100 # ${job}` });
+      await untilStopped(seen[who])(c).catch(() => (seen[who].stopped = true));
+    });
+  r.rt.sendMessage(r.t.id, { text: '@planner and @critic, go' });
+  await until(() => r.rt.turns.has(planner.id) && r.rt.turns.has(critic.id), 'their turns');
+  const first = r.rt.requestStop(planner.id, {});
+  assert.ok(first.ask, 'Stop asks about the job first');
+  await sleep(60);
+  assert.ok(r.rt.turns.has(critic.id) && !seen.critic.stopped, 'and the agent nested under it is still at work');
+  r.rt.requestStop(planner.id, { jobs: 'keep', turnId: first.ask.turnId });
+  await until(() => seen.critic.stopped, 'the nested agent’s turn to be stopped');
+  assert.deepEqual(stops.get(critic.id), 'keep', 'stopped with the person’s answer: its job runs on');
+});
+
+test('so does one on an agent whose turn has ended but whose process runs on with a job: it asks first, then passes the answer', async () => {
+  const r = setup();
+  const [planner, critic] = ['planner', 'critic'].map((h) => sessionFor(r, h));
+  await under(r, critic.id, planner.id);
+  /** @type {Map<string, string>} */
+  const stops = new Map();
+  const stop = r.rt.stop.bind(r.rt);
+  r.rt.stop = (/** @type {string} */ id, /** @type {any} */ o) => {
+    stops.set(id, o?.jobs);
+    return stop(id, o);
+  };
+  const seen = { stopped: false };
+  r.play.critic.push(async (c) => untilStopped(seen)(c).catch(() => (seen.stopped = true)));
+  r.rt.sendMessage(r.t.id, { text: '@planner and @critic, go' });
+  await until(() => !r.rt.turns.has(planner.id) && r.rt.turns.has(critic.id), 'its turn to end, and the nested one’s to run');
+  await sleep(60); // what its turn’s end settles has settled
+  // Its CLI ran on past its turn with a job, as Claude Code’s does with a background command (live-stop.mjs).
+  const job = { id: 'j1', sessionId: planner.id, turnId: 'turn_gone', state: 'running', command: 'sleep 100' };
+  r.rt.sessions.update(planner.id, { jobs: [job] });
+  const executionOf = r.rt.running.executionOf.bind(r.rt.running);
+  r.rt.running.executionOf = (/** @type {string} */ id) => (id === planner.id ? { outlived: true, control: {} } : executionOf(id));
+  assert.ok(r.rt.requestStop(planner.id, {}).ask, 'Stop asks about the job first');
+  await sleep(60);
+  assert.ok(!seen.stopped, 'and the agent nested under it is still at work');
+  r.rt.requestStop(planner.id, { jobs: 'keep' }); // its stand-in process has nothing to end: what matters is what reached the nested agent
+  await until(() => seen.stopped, 'the nested agent’s turn to be stopped');
+  assert.equal(stops.get(critic.id), 'keep');
+});
+
 test('drops that would strand an agent, or nest it under itself, are refused with why', async () => {
   const r = setup();
   r.play.child.push(async (c) => {
