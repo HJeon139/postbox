@@ -4,7 +4,7 @@
 // child-bundle.test.mjs, which has the rest.
 
 import assert from 'node:assert/strict';
-import { existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { bundleBranch, bundleSnapshot, cacheFor, KEEP, openFromBundle, projectKey, settingsOf, takeBranch } from '../../server/remote/host/child-bundle.mjs';
@@ -150,4 +150,24 @@ test('#2592 a snapshot is checked out only with room for it unpacked, and the 1 
   };
   await assert.rejects(openFromBundle(o), /room/);
   assert.equal(existsSync(join(c.there, 'n')), false, 'nothing was checked out');
+});
+
+test('#2592 a cache and a worktree are made below a root resolved once, through no link', async () => {
+  const c = computers();
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  const key = await projectKey(git, snap.repo, snap.base);
+  const outside = tempDir('pbbundle-outside-');
+  mkdirSync(c.there, { recursive: true });
+  symlinkSync(outside, join(c.there, '.cache'));
+  await assert.rejects(cacheFor(c.there, key, git), /a link/);
+  assert.deepEqual(readdirSync(outside), [], 'nothing was made through it');
+  rmSync(join(c.there, '.cache'));
+  const cache = await cacheFor(c.there, key, git);
+  assert.equal(cache, join(realpathSync(c.there), '.cache', `${key}.git`), 'the root as it really is');
+  const out = join(c.root, 'p.bundle');
+  await bundleSnapshot({ repo: snap.repo, base: snap.base, have: [], out, git });
+  symlinkSync(outside, join(c.there, 'n'));
+  const o = { cache, bundle: out, name: 'n', base: snap.base, prefix: 'web/', dir: join(c.there, 'n'), branch: 'postbox/n', settings: [], repos: [], git };
+  await assert.rejects(openFromBundle(o), /a link/);
+  assert.deepEqual(readdirSync(outside), []);
 });

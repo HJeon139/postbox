@@ -23,6 +23,7 @@ import {
   reserveBranch,
   settingsOf,
   takeBranch,
+  under,
 } from './child-bundle.mjs';
 import { takeSnapshot } from './child-place.mjs';
 import { offer, received } from './daemon-transfer.mjs';
@@ -99,7 +100,8 @@ export async function move(d, m, root, git, close) {
     return { place: await openFromBundle({ cache, bundle, name, base, prefix, dir: `${root}/${name}`, branch, settings, repos, without, git }) };
   }
   // Only a cache this daemon made: closing or taking a branch touches no other repository.
-  if (!m.place.repo.startsWith(`${root}/${CACHES}/`) || normalize(m.place.repo) !== m.place.repo)
+  const caches = `${await under(root)}/${CACHES}/`; // the root as it really is, as cacheFor made each cache
+  if (!m.place.repo.startsWith(caches) || normalize(m.place.repo) !== m.place.repo)
     throw new Error(`${m.place.repo} isn’t a cache Postbox made for a temporary agent`);
   if (m.do === 'taken') {
     await dropBranch({ cache: m.place.repo, branch: m.place.branch, git });

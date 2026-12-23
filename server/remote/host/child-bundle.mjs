@@ -9,7 +9,7 @@
 // - A bundle that comes in is verified, must hold just the ref Postbox named at the commit it said, and is fetched with
 //   transfer.fsckObjects. Nothing is checked out from it but the child’s worktree, and no hook runs (git-run.mjs).
 
-import { statfs as fsStatfs, mkdir } from 'node:fs/promises';
+import { statfs as fsStatfs, lstat, mkdir, realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
@@ -106,10 +106,26 @@ export async function dropSnapshot({ repo, base, git }) {
   await git(repo, ['update-ref', '-d', snapshotRef(base)]);
 }
 
+/**
+ * The folder `names` under `root`, as it really is: the root resolved once, as macOS’s `/var` is a link to `/private/var`,
+ * and every step below it a real folder or not there yet, never a link (the design’s fifth security rule).
+ * @param {string} root @param {string[]} names @returns {Promise<string>}
+ */
+export async function under(root, ...names) {
+  await mkdir(root, { recursive: true });
+  let at = await realpath(root);
+  for (const name of names) {
+    at = join(at, name);
+    const st = await lstat(at).catch(() => null);
+    if (st && (st.isSymbolicLink() || !st.isDirectory())) throw new Error(`${at} is a link or a file, where Postbox makes a folder`);
+  }
+  return at;
+}
+
 /** A project’s cache under `root`, made if it isn’t there. @param {string} root @param {string} key @param {Git} git */
 export async function cacheFor(root, key, git) {
   if (!COMMIT_RE.test(key)) throw new Error('that isn’t a project’s first commit');
-  const cache = join(root, CACHES, `${key}.git`);
+  const cache = await under(root, CACHES, `${key}.git`);
   if (!(await exists(join(cache, 'HEAD')))) {
     await mkdir(cache, { recursive: true });
     await must(git, cache, ['init', '--bare', '--quiet']);
@@ -178,7 +194,9 @@ export async function openFromBundle({ cache, bundle, base, prefix, dir, branch,
     if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(base), to: snapshotRef(base), at: base, git });
     else await must(git, cache, ['update-ref', snapshotRef(base), base]);
     await prune(cache, git);
-    await mkdir(dirname(dir), { recursive: true });
+    // Its folder is made through no link: worktree add makes it, and finds nothing there.
+    if (await lstat(dir).catch(() => null)) throw new Error(`${dir} is there already, as a folder, a file or a link`);
+    await under(dirname(dir));
     await roomUnpacked(git, cache, base, dirname(dir), statfs);
     // What came from another computer is checked out with git’s own folders protected on every file system.
     const protect = ['-c', 'core.protectHFS=true', '-c', 'core.protectNTFS=true'];
