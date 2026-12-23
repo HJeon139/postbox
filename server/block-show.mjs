@@ -25,7 +25,7 @@ import { wokeOf } from './turn-marks.mjs';
  * @param {import('./app-service.mjs').Apps} apps @param {string} sessionId
  * @param {{ turn: any, se: () => any, threadId: () => string, endSegment: () => void, tools: any }} ctx  the turn's
  *   tools as toolsFor made them, for update_app
- * @param {{ block: any }} args @param {{ files?: any[], staged?: import('./review-copies.mjs').Staged[], skipped?: import('./review-skips.mjs').SkippedFile[], held?: boolean }} [given]
+ * @param {{ block: any }} args @param {{ files?: any[], staged?: import('./review-copies.mjs').Staged[], skipped?: import('./review-skips.mjs').SkippedFile[], itemId?: string, held?: boolean }} [given]
  *   data files Postbox read for show_app (#54), or a review’s files with the copies made of them (#780) and those it skipped (#2219); held is set once an item takes them (keptIfShown)
  */
 export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, tools }, { block }, given = {}) {
@@ -64,8 +64,8 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   // into an update: an update can reopen a block the person answered.
   const again = v.ok && v.block.type !== 'app' ? shownAgain(apps, sessionId, threadId(), v.block.id) : null;
   if (again) return again;
-  // A review’s files (#780), checked and copied before the call reached here, are in place as its item names them.
-  const id = newId('it');
+  // A review’s files (#780), copied and placed before the call reached here, under the id chosen with them (blockFiles).
+  const id = given.itemId ?? newId('it');
   const refused = v.ok && v.block.type === 'review' ? notPlaced(apps.store, threadId(), id, given) : null;
   if (refused) return { ok: false, message: `The review wasn’t shown: ${refused}` };
   endSegment();
