@@ -30,8 +30,30 @@ async function must(git, cwd, args, o) {
  */
 export const SETUPS = Object.freeze(['.claude', '.mcp.json', '.kiro', '.codex', '.agents', '.gemini']);
 
-/** Those names as pathspecs, at any depth, with what’s below one that’s a folder. */
-const SPECS = SETUPS.flatMap((name) => [`:(glob)**/${name}`, `:(glob)**/${name}/**`]);
+/** The code points HFS+ ignores in a name, as git’s core.protectHFS lists them for `.git`. */
+const IGNORED = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
+
+/** A name as a Mac’s file system compares it: without what it ignores, composed, in one case. @param {string} name */
+const asRead = (name) => name.normalize('NFC').replace(IGNORED, '').toLowerCase();
+
+/** The names, as read. */
+const READ = new Set(SETUPS.map(asRead));
+
+/** Whether a name in a path reads as one of SETUPS on a Mac. @param {string} name */
+export const isSetupName = (name) => READ.has(asRead(name));
+
+/** Whether any step of a path in a repository reads as one of SETUPS. @param {string} path */
+export const isSetupPath = (path) => path.split('/').some(isSetupName);
+
+/**
+ * Throws if the snapshot names a setup in a way its sparse checkout wouldn’t leave out, in another case or with a
+ * character a Mac ignores: on this computer it would load as the setup. @param {Git} git @param {string} repo @param {string} base
+ */
+export async function refuseSetupLookalikes(git, repo, base) {
+  const paths = (await must(git, repo, ['ls-tree', '-r', '-z', '--name-only', '--end-of-options', base])).split('\0');
+  const odd = paths.filter((p) => p.split('/').some((n) => isSetupName(n) && !SETUPS.includes(n)));
+  if (odd.length) throw new Error(`its project names what this computer reads as a harness’s setup: ${odd.slice(0, 5).join(', ')}`);
+}
 
 /**
  * Whether a child’s worktree leaves those names out, as one here of a parent on a host does. @param {Git} git @param {string} dir
@@ -48,8 +70,9 @@ export async function setupsLeftOut(git, dir) {
  * @param {string} head @returns {Promise<{ head: string, dropped: string[] }>}
  */
 export async function withoutSetups(git, dir, base, head) {
-  const changed = await git(dir, ['diff', '--name-only', '-z', '--no-renames', base, head, '--', ...SPECS]);
-  const dropped = changed.stdout.split('\0').filter(Boolean);
+  // Every change, sorted out here rather than by git’s pathspecs, which don’t compare names as a Mac does.
+  const changed = await must(git, dir, ['diff', '--name-only', '-z', '--no-renames', '--end-of-options', base, head]);
+  const dropped = changed.split('\0').filter((p) => p && isSetupPath(p));
   if (!dropped.length) return { head, dropped };
   const tmp = await mkdtemp(join(tmpdir(), 'postbox-setups-'));
   try {

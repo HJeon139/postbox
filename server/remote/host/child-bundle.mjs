@@ -16,7 +16,7 @@ import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { fetchBundle, HISTORY_TIMEOUT_MS, ownConfigOnly } from './bundle-checks.mjs';
 import { bundleWriter } from './bundle-write.mjs';
 import { folderIn } from './child-place.mjs';
-import { SETUPS } from './child-setups.mjs';
+import { refuseSetupLookalikes, SETUPS } from './child-setups.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
 import { exists, gitsReason } from './worktree-state.mjs';
@@ -194,6 +194,7 @@ export async function openFromBundle({ cache, bundle, base, prefix, dir, branch,
     if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(base), to: snapshotRef(base), at: base, git });
     else await must(git, cache, ['update-ref', snapshotRef(base), base]);
     await prune(cache, git);
+    if (noSetups) await refuseSetupLookalikes(git, cache, base);
     // Its folder is made through no link: worktree add makes it, and finds nothing there.
     if (await lstat(dir).catch(() => null)) throw new Error(`${dir} is there already, as a folder, a file or a link`);
     await under(dirname(dir));
