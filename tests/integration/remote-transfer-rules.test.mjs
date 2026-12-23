@@ -193,3 +193,11 @@ test('#2592 no file larger than 4 GiB moves, either way', () => {
   assert.equal(ok('postbox-to-daemon', { type: 'file-put', transfer, offset: 0, size: over, base64: 'YQ==' }), false);
   assert.equal(ok('daemon-to-postbox', { type: 'file-chunk', transfer, offset: over, base64: 'YQ==' }), false);
 });
+
+test('#2592 an empty file whose only put is lost still goes: its probe is its last put, with its hash', async (t) => {
+  const h = await host(t);
+  h.drop(0); // the first message Postbox sends is lost
+  const sent = await sendFile(h.hosts, 'h1', file(h.home, 'e.bin', 0), { againMs: 1 });
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  assert.equal(readFileSync(/** @type {string} */ (await received(dmn, sent.transfer))).length, 0);
+});

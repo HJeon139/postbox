@@ -106,7 +106,9 @@ async function ask(hosts, hostId, msg, answers, { moved, away, stallMs, againMs,
 /** The same ask with no bytes in it or asked for. @param {any} msg */
 function probeOf(msg) {
   if (msg.type !== 'file-read') {
-    const { sha256: _last, ...put } = msg; // a put with no bytes ends no file
+    // A put with no bytes ends no file but an empty one, whose only put it is: that keeps its hash.
+    if (msg.size === 0) return { ...msg, base64: '' };
+    const { sha256: _last, ...put } = msg;
     return { ...put, base64: '' };
   }
   return { ...msg, max: 0 };
