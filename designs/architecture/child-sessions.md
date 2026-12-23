@@ -415,6 +415,52 @@ A Claude Code agent on this computer is woken when a command it left running end
 
 Whether agents do it is their choice, so only a run with real agents shows it: the `longcheck` scenario, on each harness.
 
+## What a child leaves, and a child that stays
+
+**Where it stands** (23 December 2026): designed for [#2594](https://github.com/HJeon139/postbox/issues/2594). Telling the child at start and keeping its ignored files are being built. Staying waits on the owner, since it changes decision 6 and intent.md’s “goes when its task is done”.
+
+**Why.** In one room, three helpers’ outputs were lost, and the team learned to brief every helper to write outside its worktree and to read inputs by absolute path into its starter’s folder (#2594). Reading the code, that loss is narrower than it looked, and has two causes:
+- **What git doesn’t ignore isn’t lost.** At its end everything else it left is committed to its branch (`closePlace`, `server/remote/host/child-place.mjs`, `git add -A`), and the result names the files and the command that applies them.
+- **What git ignores is lost.** A report in an ignored scratch folder, a screenshot, a log: `git add -A` passes it over, and the worktree goes with it. The child isn’t told.
+- **An ignored input is out of reach.** The snapshot holds what git doesn’t ignore (“Its files”), so a draft in the starter’s ignored scratch folder isn’t in the copy, and the path the task gives for it is rewritten into the copy (`inPlace`, `server/child-worktree.mjs`), where nothing is.
+
+### Telling it at start
+
+Its brief says what happens to its files, where it already says its folder is its own copy: what it leaves is committed to its branch for its starter; what git ignores isn’t, and Postbox keeps those in a folder it names in the result; a file for the room, such as a report or a figure, it publishes as an asset with `write_asset`, which every agent and the person can read. One sentence in the brief, which the child reads once: no tool, no extra turn.
+
+### Keeping what git ignores
+
+As it closes, before its worktree goes, the files it left that git ignores are moved to a folder beside the worktrees, `children/kept/<name>`, and the result names the folder and the first files, as it names those on its branch. This is what an Antigravity child’s start folder does already (“A long command”): a folder that holds a file stays, and its parent is told where.
+- **One that its starter’s folder has at the same path is left out.** A child that ran `npm ci` has its own `node_modules`, and its starter has the same files: a copy of them keeps nothing. Only files new to the starter are kept.
+- **It runs where the worktree is,** in `closePlace`, so on a host the daemon keeps them on the host, and the result names the host’s folder.
+- **Nobody is asked.** The starter reads where they are with the result and copies what it wants; a card would wait on the person for what only an agent can judge. An agent that wants a file in the room’s assets publishes it, as the child was told to.
+- **The child doesn’t pick its results.** It already says in its result what it made, and an agent told how to keep a file can publish it; Postbox moving every new ignored file costs no turn and loses nothing.
+- **A worktree that can’t be committed stays whole,** as now, so nothing is moved from it.
+
+### An ignored input
+
+A path in the task that isn’t in the copy, because git ignores it, stays the starter’s, which the child may read (“It reads its parent’s folder”), and isn’t rewritten into the copy. That holds for any folder the starter names, so `start_agent` needs no list of extra paths to carry in. It waits for [#2597](https://github.com/HJeon139/postbox/pull/2597), which changes how a worktree is opened on a host: whether a path is in the copy is known only where the copy is.
+
+### Staying after its result (waiting on the owner)
+
+The ask: `start_agent { stay: true }` keeps a child after its first result, with its session and worktree, until `stop_agent`, its starter’s Stop, the person’s Remove, or an idle limit. What the code and earlier rulings already settle, if the owner says yes:
+
+```mermaid
+stateDiagram-v2
+  [*] --> working: start_agent with stay
+  working --> idle: its result, as now, but it stays
+  idle --> working: an @-mention
+  idle --> closed: stop_agent, Stop, Remove, or the idle limit
+  working --> closed: stop_agent, Stop or Remove
+  closed --> [*]: what it leaves is kept, as for any child
+```
+
+- **Anyone in the room wakes it,** with an @-mention, as any child is reached today (decision 2), since a mention always wakes its agent (the owner, 26 November 2026).
+- **An idle one doesn’t count against the cap on children at once,** which counts first turns only (“A cap on children at once”). Its later turns aren’t held either, as for any child.
+- **It gets catch-up and compaction as any agent,** since it’s a session like theirs (`server/catch-up.mjs` reads the session, not whether it’s a child).
+- **Its row stays under its starter,** idle, with how long, so idle children don’t pile up unseen (#228). Each later turn’s answer goes to whoever mentioned it, as any agent’s does; only its first result wakes its starter.
+- **What only the owner decides:** whether a child may stay at all (decision 6 and “Not in it” say no); the idle limit, if any; and promoting one to a room agent, which the issue lists as optional.
+
 ## Nesting in the Agents list
 
 **Built** (23 December 2026, #2594), as the owner decided that day: the person moves agents in a room’s Agents list, by dragging a row or from Select’s bar, the same moves by keyboard (`app/js/agent-nesting.mjs`, `server/agent-nesting.mjs`).
