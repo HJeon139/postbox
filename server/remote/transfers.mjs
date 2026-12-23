@@ -139,13 +139,18 @@ export function sendFile(hosts, hostId, path, pace = {}) {
     try {
       let last = Date.now();
       const o = { ...paced(pace), moved: () => last };
+      let furthest = 0;
       for (let offset = 0, first = true; first || offset < size; first = false) {
         const bytes = Buffer.alloc(Math.min(CHUNK_BYTES, size - offset));
         await fh.read(bytes, 0, bytes.length, offset);
         const took = await ask(hosts, hostId, { type: 'file-put', ...sent, offset, base64: bytes.toString('base64') }, ['file-took', 'file-gone'], o);
         if (took.next > size) throw new Error('The host says it holds more than the file has.');
-        if (took.next !== offset) last = Date.now();
-        // The host took nothing, as while it hashes what it held after a restart: ask again in a moment, not at once.
+        // Only bytes the host never held before count: one whose answers swing back and forth moves nothing.
+        if (took.next > furthest) {
+          furthest = took.next;
+          last = Date.now();
+        }
+        // The host took nothing new, as while it hashes what it held after a restart: ask again in a moment, not at once.
         else if (!first || size) await waitAgain(o, `the host took nothing for ${Math.round(o.stallMs / 60_000)} min`);
         offset = took.next;
       }

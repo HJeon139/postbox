@@ -240,3 +240,17 @@ test('#2592 an answer that comes late never puts a second chunk in flight, eithe
   assert.equal(h.l.mostBig, 1);
   assert.equal(readFileSync(to).length, 3 * CHUNK_BYTES);
 });
+
+test('#2592 only bytes the host hadn’t held before count as moving: one that swings back and forth fails in time', async (t) => {
+  const h = await host(t);
+  const a = file(h.home, 'a.bin', 2 * CHUNK_BYTES);
+  const swing = Object.assign(new EventEmitter(), { connected: true, n: 0 });
+  swing.send = (/** @type {any} */ m) => {
+    const next = swing.n++ % 2 ? 0 : CHUNK_BYTES;
+    if (m.type === 'file-put') setImmediate(() => swing.emit('message', { type: 'file-took', transfer: m.transfer, offset: m.offset, next }));
+    return true;
+  };
+  const sending = sendFile({ ...h.hosts, link: () => swing }, 'h1', a, { stallMs: 50, againMs: 1 });
+  const late = new Promise((_, no) => setTimeout(() => no(new Error('still going after 3 s')), 3000).unref());
+  await assert.rejects(Promise.race([sending, late]), /Nothing moved/);
+});
