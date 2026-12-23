@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.72.5 (2026-12-23)
+
+### Fixes
+
+- **review:** sync a review's texts and folders off the server's thread
+
 ## 5.72.4 (2026-12-23)
 
 ### Fixes
