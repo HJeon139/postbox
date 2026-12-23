@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkStandIn, setStandIn } from '../server/stand-in.mjs';
+import { personAt } from '../server/stand-in-away.mjs';
 import * as arrange from './arrange.mjs';
 import { HOUR, look, MIN, room } from './stand-in-fixture.mjs';
 
@@ -159,4 +160,60 @@ test('the stand-in’s own answer isn’t the person about: the next wait is sti
   r.another(r.beta, 'Which format?', r.at - 2 * HOUR);
   await look(r.rt, Date.now() + 30 * MIN);
   assert.equal(r.prompts.length, 2, 'its answer line, written as the person’s path writes it, didn’t count as theirs');
+});
+
+/** A room whose card has waited two hours, the person’s ask three. @param {any} [o] */
+function aged(o) {
+  const r = room(o);
+  arrange.setItem(r.rt, r.t.id, r.card.id, { at: r.at - 2 * HOUR });
+  arrange.setItem(r.rt, r.t.id, r.asked.id, { at: r.at - 3 * HOUR });
+  arrange.setSession(r.rt, r.alpha.id, { needs: { kind: 'block', itemId: r.card.id, text: 'Which store?' }, state: 'needs' });
+  return r;
+}
+
+test('the away leaf, once read, keeps up as the person writes in another room', async () => {
+  const r = aged();
+  checkStandIn(r.rt, r.at - 90 * MIN, { after: HOUR });
+  personAt(r.rt);
+  const elsewhere = r.rt.createThread({ projectId: 'p1', title: 'Other', personaIds: [r.b.id] });
+  arrange.post(r.rt, elsewhere.id, { kind: 'user', text: 'Unrelated.' });
+  await look(r.rt, Date.now() + 30 * MIN);
+  assert.equal(r.prompts.length, 0);
+});
+
+test('after a restart the away leaf is found again from every thread, another room’s word included', async () => {
+  const r = aged();
+  const elsewhere = r.rt.createThread({ projectId: 'p1', title: 'Other', personaIds: [r.b.id] });
+  arrange.post(r.rt, elsewhere.id, { kind: 'user', text: 'Unrelated.' });
+  await look(r.rt, Date.now() + 30 * MIN);
+  assert.equal(r.prompts.length, 0);
+});
+
+/** A topic thread of the room. @param {any} r @param {string} id */
+const topicOf = (r, id) =>
+  arrange.putThread(r.rt, { id, projectId: 'p1', title: 'S', kind: 'topic', parentId: r.t.id, members: [], queue: [], hops: 0, createdAt: Date.now() });
+
+test('a word of the person’s in a side thread since the card makes the card one they’ve seen', async () => {
+  const r = room();
+  arrange.setItem(r.rt, r.t.id, r.card.id, { at: r.at - 3 * HOUR });
+  arrange.setItem(r.rt, r.t.id, r.asked.id, { at: r.at - 4 * HOUR });
+  arrange.setSession(r.rt, r.alpha.id, { needs: { kind: 'block', itemId: r.card.id, text: 'Which store?' }, state: 'needs' });
+  const w = arrange.post(r.rt, topicOf(r, 'th_side').id, { kind: 'user', text: 'Later.' });
+  arrange.setItem(r.rt, 'th_side', w.id, { at: r.at - 2 * HOUR });
+  await look(r.rt, r.at + HOUR);
+  assert.equal(r.prompts.length, 0);
+});
+
+test('the person writing in a side thread while the stand-in is asked drops its answer', async () => {
+  /** @type {any} */
+  let r;
+  r = room({
+    answer: () => {
+      arrange.post(r.rt, topicOf(r, 'th_side2').id, { kind: 'user', text: 'Hold on.' });
+      return { decision: 'answer', selected: ['b'], why: 'Speed.' };
+    },
+  });
+  await look(r.rt, r.at + 2 * HOUR);
+  assert.equal(r.records()[0].outcome, 'dropped');
+  assert.equal(r.item().answered, undefined);
 });

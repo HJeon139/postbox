@@ -27,11 +27,19 @@ const STRONG = /** @type {Record<string, string[][]>} */ ({
  * The strongest model of its harness’s own vendor that the harness lists now, or null for the harness’s own default.
  * @param {any} rt @param {string} backend @param {any} persona  the waiting agent’s, for its host @returns {Promise<string | null>}
  */
-export function standInModel(rt, backend, persona) {
+export async function standInModel(rt, backend, persona) {
   const vendor = VENDOR[backend];
-  if (!vendor) return Promise.resolve(null);
-  return familyModel(rt, backend, persona, STRONG[vendor], 'high', (id) => vendorOf(id) === vendor).catch(() => null);
+  if (!vendor) return null;
+  const own = (/** @type {string} */ id) => vendorOf(id) === vendor;
+  // A harness that names a model’s effort in its id, as Antigravity does, runs that model at it and refuses the effort
+  // asked of some others it lists: on 23 December 2026 the pick gemini-pro-orchestrator refused --effort in 3 rooms of 3.
+  // So where it lists models that name the effort asked, the pick is one of those.
+  const named = await familyModel(rt, backend, persona, STRONG[vendor], EFFORT, (id) => own(id) && id.endsWith(`-${EFFORT}`)).catch(() => null);
+  return named ?? familyModel(rt, backend, persona, STRONG[vendor], EFFORT, own).catch(() => null);
 }
+
+/** The effort the stand-in asks at: its decision needs thinking. */
+const EFFORT = 'high';
 
 /**
  * Asks the stand-in about one wait and carries out its decision. Resolves to what the record keeps of it.
@@ -51,7 +59,7 @@ export async function ask(rt, conversation, wait, lists, now, seen) {
   const on = { harness: backend, saw: prompt };
   if (!tries) return { ...on, at: now, outcome: 'failed', why: 'Postbox can’t ask a model here.' };
   const model = await standInModel(rt, backend, persona);
-  const { text, why } = await tries.ask(backend, persona.remote?.hostId ?? null, model, { prompt, effort: 'high' }, AbortSignal.timeout(ASK_MS));
+  const { text, why } = await tries.ask(backend, persona.remote?.hostId ?? null, model, { prompt, effort: EFFORT }, AbortSignal.timeout(ASK_MS));
   const asked = { ...on, model: model ?? 'its harness’s own', answer: text ?? null };
   const at = Date.now();
   if (!text?.trim()) return { ...asked, at, outcome: 'failed', why: why ?? 'The model said nothing.' };

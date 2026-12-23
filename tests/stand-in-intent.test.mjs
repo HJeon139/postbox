@@ -56,7 +56,7 @@ test('a cancel later in the room is read with the ask it cancels, newest first, 
 });
 
 test('a judgment that is missing, unknown or unquoted holds the wait: the stand-in never decides on a failed judgment', async () => {
-  for (const intent of [null, { judgment: 'maybe', why: 'Unsure.' }, { judgment: 'narrows', why: 'Some limit.' }]) {
+  for (const intent of [null, { judgment: 'maybe', quote: 'pick one', why: 'Unsure.' }, { judgment: 'narrows', why: 'Some limit.' }]) {
     const r = room({ answer: () => ({ decision: 'answer', selected: ['b'], why: 'Speed.', intent }) });
     await look(r.rt, r.at + 2 * HOUR);
     assert.equal(r.records()[0].outcome, 'held', JSON.stringify(intent));
@@ -117,12 +117,38 @@ test('the room’s own words come first, by when the person wrote them: a hold s
 });
 
 test('the stand-in runs its harness’s own vendor’s strongest model, read from what the harness lists', async () => {
-  const listed = ['claude-opus-5-5-high', 'claude-fable-5-2', 'gemini-3-flash', 'gemini-3-pro', 'gpt-6.3-astra', 'gpt-6-luna'];
-  const rt = /** @type {any} */ ({ adapters: { models: { list: async () => ({ models: listed }) } } });
-  assert.equal(await standInModel(rt, 'antigravity-cli', {}), 'gemini-3-pro', 'Gemini on Antigravity, though it lists Claude');
-  assert.equal(await standInModel(rt, 'codex', {}), 'gpt-6.3-astra');
-  assert.equal(await standInModel(rt, 'claude-code', {}), 'claude-fable-5-2');
-  assert.equal(await standInModel(rt, 'mock', {}), null, 'a harness of no vendor runs its own default');
+  /** A harness that lists `models`. @param {string[]} models */
+  const lists = (models) => /** @type {any} */ ({ adapters: { models: { list: async () => ({ models }) } } });
+  const gemini = lists(['claude-opus-5-5', 'gemini-3-flash', 'gemini-3-pro']);
+  assert.equal(await standInModel(gemini, 'antigravity-cli', {}), 'gemini-3-pro', 'Gemini on Antigravity, though it lists Claude');
+  assert.equal(await standInModel(lists(['gpt-6.3-astra', 'gpt-6-luna']), 'codex', {}), 'gpt-6.3-astra');
+  assert.equal(await standInModel(lists(['claude-fable-5-2', 'claude-opus-5-5', 'claude-haiku-5-5']), 'claude-code', {}), 'claude-fable-5-2');
+  assert.equal(await standInModel(gemini, 'mock', {}), null, 'a harness of no vendor runs its own default');
   const none = /** @type {any} */ ({ adapters: { models: { list: async () => ({ models: ['claude-opus-5-5'] }) } } });
   assert.equal(await standInModel(none, 'antigravity-cli', {}), null, 'no model of its own vendor listed: its own default, never another’s');
+  const agy = [
+    'gemini-pro-orchestrator',
+    'gemini-pro-orchestrator-neon',
+    'gemini-4-neon-high',
+    'gemini-4-neon-low',
+    'gemini-3.8-flash-high',
+    'claude-opus-5-5-high',
+  ];
+  const named = /** @type {any} */ ({ adapters: { models: { list: async () => ({ models: agy }) } } });
+  assert.equal(await standInModel(named, 'antigravity-cli', {}), 'gemini-4-neon-high', 'a model that names the effort asked, never one that refuses it');
+});
+
+test('a plan, what to do after a review, or ending a turn is told to the model as work, not a hold; a cheap pick goes on', async () => {
+  for (const said of [
+    'ask me which port the app should listen on, and end your turn',
+    'tell me it’s done and end your turn. notes/b.md and notes/c.md are still to write after that',
+    'If I approve it, write notes/done.md; if I ask for changes, revise it',
+  ]) {
+    const r = room({ said, answer: judged('none', said) });
+    await look(r.rt, r.at + 2 * HOUR);
+    const rules = r.prompts[0].slice(0, r.prompts[0].indexOf('<wait'));
+    assert.match(rules, /Instructions for the work hold nothing by themselves/, 'the model is told the principle');
+    assert.match(rules, /cheap to undo and within what they asked, pick what best serves their ask and say why/, 'and to pick and explain');
+    assert.equal(r.records()[0].outcome, 'answered', said);
+  }
 });
