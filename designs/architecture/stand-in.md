@@ -89,6 +89,8 @@ The owner, 23 December 2026: “if the end user asks for a pause, the temp synth
 
 Whether what they said holds a wait is judged by the model, from their intent, never from a list of words (the owner, the same day: “please don’t use a list of strings. use AI models to judge and interpret intent”). “Don’t wait for me” holds nothing. “Stop adding features, just fix bugs” narrows the work rather than pausing it. A cancel later in the room overrides the ask it cancels. A word list read all three as holds.
 
+The model is given the principle, not phrases to match (the owner, 23 December 2026: “not a hold. but please don't use word banks to catch and drive decisions”). The person holds a decision only when they meant it to wait for them, even while they are away, or that only they make it. Asking an agent to ask them, or to put a question or a card in front of them, is how they get the question, not a reservation of the answer. In real rooms on 23 December 2026, a model given phrase examples judged “please ask me with a choice card whether dark mode …” and “ask me which port …” as holds in 5 rooms of 5, across Claude, GPT and Gemini.
+
 The judgment is part of the stand-in’s one ask, so a wait costs one answer. It comes before the decision, in the answer’s `intent`: `holds`, quoting the person’s words; `narrows`, and the decision stays within that limit; or `none`. Postbox reads it before anything else:
 - **`holds`:** recorded as `held`, with the model’s reasons and the person’s quoted words. Nothing of the decision is carried out.
 - **Missing, unknown, or `holds` or `narrows` without the person’s words:** held the same way, as “missing or unclear”. So is an ask that fails or times out, which carries out nothing. The stand-in never decides on a failed judgment.
@@ -175,7 +177,7 @@ intent.md says what only the person decides: merging to `main`, a product or arc
 ## Which harness and model
 
 - **The harness of the agent that waits,** on its host when it runs on one, so the stand-in runs where the person is signed in.
-- **The strongest model that harness lists now,** of the families the advisor picks from (`familyModel`, `server/child-small.mjs`), at high effort, else the harness’s own default. No id is written into Postbox (the owner, 17 December 2026).
+- **The strongest model of the harness’s own vendor that it lists now** (`standInModel`, `server/stand-in-ask.mjs`): Claude on Claude Code, GPT on Codex, Gemini on Antigravity, at high effort, else the harness’s own default; never another vendor’s model a harness also lists, as Antigravity lists Claude’s (the owner, 23 December 2026: “Own family”; a harness tests its own model). No id is written into Postbox (the owner, 17 December 2026).
 - **An ask that fails, or doesn’t answer in 5 minutes,** is recorded and stamps the leaf: the wait stays the person’s, and the next look moves on.
 
 When to revisit: if the studies show the stand-in agrees with the agent it is deciding for too often, run it on another vendor’s harness, as the advisor does.

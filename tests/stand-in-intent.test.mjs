@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { standInModel } from '../server/stand-in-ask.mjs';
 import * as arrange from './arrange.mjs';
 import { HOUR, look, MIN, room } from './stand-in-fixture.mjs';
 
@@ -71,9 +72,20 @@ test('asking the agent to ask you is the ask for the card, not a hold: the real 
   ]) {
     const r = room({ said, answer: judged('none', said) });
     await look(r.rt, r.at + 2 * HOUR);
-    assert.match(r.prompts[0], /asks for the card itself and reserves nothing/, 'the model is told how to read it');
+    assert.match(r.prompts[0], /is how they get the question, not a reservation of the answer/, 'the model is told the principle');
+    const rules = r.prompts[0].slice(0, r.prompts[0].indexOf('<wait'));
+    assert.doesNotMatch(rules, /ask me|wait for me|I’ll decide/i, 'a principle, not a list of phrases to match');
     assert.equal(r.records()[0]?.outcome, 'answered', said);
   }
+});
+
+test('“I’ll decide this one myself” stays the person’s: judged a hold, it is held and nothing is carried out', async () => {
+  const said = 'I’ll decide this one myself.';
+  const r = room({ said, answer: judged('holds', said) });
+  await look(r.rt, r.at + 2 * HOUR);
+  assert.equal(r.records()[0].outcome, 'held');
+  assert.equal(r.records()[0].said, said);
+  assert.equal(r.item().answered, undefined);
 });
 
 test('the room’s own words come first, by when the person wrote them: a hold said last in a side thread leads', async () => {
@@ -102,4 +114,15 @@ test('the room’s own words come first, by when the person wrote them: a hold s
   assert.ok(examples.indexOf('Hold the store for me.') >= 0, 'the side thread’s word is read');
   assert.ok(examples.indexOf('Hold the store for me.') < examples.indexOf('Older note 44.'), 'and comes before older ones');
   assert.equal(r.records()[0].outcome, 'held');
+});
+
+test('the stand-in runs its harness’s own vendor’s strongest model, read from what the harness lists', async () => {
+  const listed = ['claude-opus-5-5-high', 'claude-fable-5-2', 'gemini-3-flash', 'gemini-3-pro', 'gpt-6.3-astra', 'gpt-6-luna'];
+  const rt = /** @type {any} */ ({ adapters: { models: { list: async () => ({ models: listed }) } } });
+  assert.equal(await standInModel(rt, 'antigravity-cli', {}), 'gemini-3-pro', 'Gemini on Antigravity, though it lists Claude');
+  assert.equal(await standInModel(rt, 'codex', {}), 'gpt-6.3-astra');
+  assert.equal(await standInModel(rt, 'claude-code', {}), 'claude-fable-5-2');
+  assert.equal(await standInModel(rt, 'mock', {}), null, 'a harness of no vendor runs its own default');
+  const none = /** @type {any} */ ({ adapters: { models: { list: async () => ({ models: ['claude-opus-5-5'] }) } } });
+  assert.equal(await standInModel(none, 'antigravity-cli', {}), null, 'no model of its own vendor listed: its own default, never another’s');
 });

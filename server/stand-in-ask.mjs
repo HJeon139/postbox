@@ -4,6 +4,7 @@
 
 import { decisionIn } from '../shared/stand-in.mjs';
 import { familyModel } from './child-small.mjs';
+import { VENDOR, vendorOf } from './model-vendor.mjs';
 import { carryOut } from './stand-in-act.mjs';
 import { chainOf, examplesFor, promptOf } from './stand-in-prompt.mjs';
 import { stoppedByPerson, wordOf } from './stand-in-waits.mjs';
@@ -11,8 +12,26 @@ import { stoppedByPerson, wordOf } from './stand-in-waits.mjs';
 /** How long an ask may take before it’s given up, and the wait stays the person’s. */
 const ASK_MS = 5 * 60_000;
 
-/** The strongest families, best first, as a model’s id names them: the advisor’s (server/child-advisor.mjs). */
-const STRONG = [['fable'], ['opus'], ['astra'], ['gemini']];
+/**
+ * Each vendor’s strongest families, best first, as a model’s id names them. The stand-in runs its harness’s own vendor’s
+ * model (the owner, 23 December 2026: “Own family”; a harness tests its own model), never another a harness also lists,
+ * as Antigravity lists Claude’s. No id is written here: the model is read from what the harness lists as it’s asked.
+ */
+const STRONG = /** @type {Record<string, string[][]>} */ ({
+  Anthropic: [['fable'], ['opus'], ['sonnet']],
+  OpenAI: [['astra'], ['terra'], ['gpt']],
+  Google: [['ultra'], ['pro'], ['gemini']],
+});
+
+/**
+ * The strongest model of its harness’s own vendor that the harness lists now, or null for the harness’s own default.
+ * @param {any} rt @param {string} backend @param {any} persona  the waiting agent’s, for its host @returns {Promise<string | null>}
+ */
+export function standInModel(rt, backend, persona) {
+  const vendor = VENDOR[backend];
+  if (!vendor) return Promise.resolve(null);
+  return familyModel(rt, backend, persona, STRONG[vendor], 'high', (id) => vendorOf(id) === vendor).catch(() => null);
+}
 
 /**
  * Asks the stand-in about one wait and carries out its decision. Resolves to what the record keeps of it.
@@ -31,7 +50,7 @@ export async function ask(rt, conversation, wait, lists, now, seen) {
   const prompt = promptOf(wait, examplesFor(rt, conversation, own), chainOf(rt.store.items(wait.threadId), wait.item), now - wait.since);
   const on = { harness: backend, saw: prompt };
   if (!tries) return { ...on, at: now, outcome: 'failed', why: 'Postbox can’t ask a model here.' };
-  const model = await familyModel(rt, backend, persona, STRONG, 'high').catch(() => null);
+  const model = await standInModel(rt, backend, persona);
   const { text, why } = await tries.ask(backend, persona.remote?.hostId ?? null, model, { prompt, effort: 'high' }, AbortSignal.timeout(ASK_MS));
   const asked = { ...on, model: model ?? 'its harness’s own', answer: text ?? null };
   const at = Date.now();
