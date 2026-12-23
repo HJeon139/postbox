@@ -143,3 +143,28 @@ test('#2592 a bundle that holds anything but the branch named is refused, as is 
   );
   await assert.rejects(cacheFor(c.there, '../../etc', git), /isn’t a project’s first commit/);
 });
+
+test('#2592 a branch that comes back is checked whatever its parent’s repository says of checks', async () => {
+  const c = computers();
+  const name = 'th_1-brisk-otter';
+  const { snap } = await sendChild(c, name);
+  // A commit git’s own checks refuse: an author with no email, as only a hand-made object has.
+  const tree = run(c.repo, 'rev-parse', `${snap.base}^{tree}`).trim();
+  const bad = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], {
+    cwd: c.repo,
+    input: `tree ${tree}\nparent ${snap.base}\nauthor nobody 1 +0000\ncommitter nobody 1 +0000\n\nbad\n`,
+    encoding: 'utf8',
+  }).trim();
+  const other = tempDir('pbbundle-bad-');
+  run(other, 'init', '-q', '--bare');
+  run(c.repo, 'push', '-q', other, `${bad}:refs/heads/postbox/${name}`);
+  const out = join(c.root, 'bad.bundle');
+  run(other, 'bundle', 'create', out, `refs/heads/postbox/${name}`, '--not', snap.base);
+  run(c.repo, 'cat-file', '-e', bad); // the parent has it already, from making it: take it out so the fetch must bring it
+  run(c.repo, 'update-ref', '-d', `refs/heads/postbox/${name}`);
+  execFileSync('git', ['-c', 'gc.reflogExpire=now', 'gc', '-q', '--prune=now'], { cwd: c.repo });
+  run(c.repo, 'config', 'fetch.fsckObjects', 'false');
+  run(c.repo, 'config', 'fetch.fsck.missingEmail', 'ignore');
+  await assert.rejects(takeBranch({ repo: c.repo, bundle: out, branch: `postbox/${name}`, name, git }), /missingEmail|fsck/);
+  assert.equal(run(c.repo, 'branch', '--list', `postbox/${name}`), '');
+});

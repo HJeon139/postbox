@@ -106,6 +106,18 @@ async function prune(cache, git) {
 }
 
 /**
+ * Git’s checks of every object a fetch brings, whatever config says (the design’s security rules, “On another
+ * computer”): set on the command line, with each check the repository’s config relaxes set back to an error.
+ * @param {Git} git @param {string} repo @returns {Promise<string[]>}
+ */
+async function checksOn(git, repo) {
+  const set = await git(repo, ['config', '--name-only', '--get-regexp', '^fetch\\.fsck\\.']);
+  const names = set.code === 0 ? [...new Set(set.stdout.split('\n').filter(Boolean))] : [];
+  const back = names.flatMap((n) => ['-c', `${n}=${n.toLowerCase() === 'fetch.fsck.skiplist' ? '/dev/null' : 'error'}`]);
+  return ['-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true', ...back];
+}
+
+/**
  * Checks a bundle that came from another computer, and fetches its one ref into `repo` as `to`. It must hold just `ref`,
  * at `at` when that’s given. @param {{ repo: string, bundle: string, ref: string, to: string, at?: string, git: Git }} o
  * @returns {Promise<string>}  the commit it fetched
@@ -116,7 +128,7 @@ export async function fetchBundle({ repo, bundle, ref, to, at, git }) {
   const [commit = '', named = ''] = (heads[0] ?? '').split(' ');
   if (heads.length !== 1 || named !== ref || !COMMIT_RE.test(commit) || (at && commit !== at))
     throw new Error('the bundle that came holds something other than the branch Postbox asked for');
-  await must(git, repo, ['-c', 'transfer.fsckObjects=true', 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', bundle, `${ref}:${to}`], WHOLE);
+  await must(git, repo, [...(await checksOn(git, repo)), 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', bundle, `${ref}:${to}`], WHOLE);
   return commit;
 }
 
