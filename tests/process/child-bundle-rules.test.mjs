@@ -98,3 +98,62 @@ test('#2592 git’s reason is said when it refuses, not only its exit code', () 
     '! [rejected]        refs/x -> refs/x  (non-fast-forward)',
   );
 });
+
+test('#2592 a bundle that comes in is checked with no config of the person’s, the system’s or the repository’s, and runs no hook', async (t) => {
+  const c = computers();
+  const name = 'th_1-brisk-otter';
+  const { snap } = await sendChild(c, name);
+  const tree = run(c.repo, 'rev-parse', `${snap.base}^{tree}`).trim();
+  const bad = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], {
+    cwd: c.repo,
+    input: `tree ${tree}\nparent ${snap.base}\nauthor nobody 1 +0000\ncommitter nobody 1 +0000\n\nbad\n`,
+    encoding: 'utf8',
+  }).trim();
+  const other = tempDir('pbbundle-bad-');
+  run(other, 'init', '-q', '--bare');
+  run(c.repo, 'push', '-q', other, `${bad}:refs/heads/postbox/${name}`);
+  const out = join(c.root, 'bad.bundle');
+  run(other, 'bundle', 'create', out, `refs/heads/postbox/${name}`, '--not', snap.base);
+  run(c.repo, 'update-ref', '-d', `refs/heads/postbox/${name}`);
+  execFileSync('git', ['-c', 'gc.reflogExpire=now', 'gc', '-q', '--prune=now'], { cwd: c.repo });
+  // The person’s own git config relaxes every check, and the repository relaxes it under fsck.* and runs a hook.
+  const global = join(c.root, 'gitconfig');
+  writeFileSync(global, '[fetch]\n\tfsckObjects = false\n[transfer]\n\tfsckObjects = false\n[fetch "fsck"]\n\tmissingEmail = ignore\n');
+  const was = process.env.GIT_CONFIG_GLOBAL;
+  process.env.GIT_CONFIG_GLOBAL = global;
+  t.after(() => (was === undefined ? delete process.env.GIT_CONFIG_GLOBAL : (process.env.GIT_CONFIG_GLOBAL = was)));
+  run(c.repo, 'config', 'fsck.missingEmail', 'ignore');
+  const ran = join(c.root, 'hook-ran');
+  writeFileSync(join(c.repo, '.git', 'hooks', 'reference-transaction'), `#!/bin/sh\ntouch ${ran}\n`, { mode: 0o755 });
+  await assert.rejects(takeBranch({ repo: c.repo, bundle: out, branch: `postbox/${name}`, name, base: snap.base, git }), /missingEmail|fsck/);
+  assert.equal(existsSync(ran), false, 'no hook ran');
+});
+
+test('#2592 a worktree checked out from a cache protects git’s own folders on any file system', async () => {
+  const c = computers();
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  const cache = await cacheFor(c.there, await projectKey(git, snap.repo, snap.base), git);
+  const out = join(c.root, 'p.bundle');
+  await bundleSnapshot({ repo: snap.repo, name: 'n', base: snap.base, have: [], out, git });
+  /** @type {string[][]} */
+  const calls = [];
+  /** @type {typeof git} */
+  const spy = (cwd, args, o) => {
+    calls.push(args);
+    return git(cwd, args, o);
+  };
+  await openFromBundle({
+    cache,
+    bundle: out,
+    name: 'n',
+    base: snap.base,
+    prefix: 'web/',
+    dir: join(c.there, 'n'),
+    branch: 'postbox/n',
+    settings: [],
+    repos: [],
+    git: spy,
+  });
+  const add = calls.find((a) => a.includes('worktree') && a.includes('add')) ?? [];
+  assert.ok(add.includes('core.protectHFS=true') && add.includes('core.protectNTFS=true'), add.join(' '));
+});

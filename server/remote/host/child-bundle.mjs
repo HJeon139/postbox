@@ -120,16 +120,21 @@ async function prune(cache, git) {
   for (const ref of r.stdout.split('\n').filter(Boolean).slice(KEEP)) await git(cache, ['update-ref', '-d', ref]);
 }
 
+/** Git with no config but the repository’s own: not the system’s, nor the person’s global one. */
+const OWN_CONFIG_ONLY = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+
 /**
- * Git’s checks of every object a fetch brings, whatever config says (the design’s security rules, “On another
- * computer”): set on the command line, with each check the repository’s config relaxes set back to an error.
- * @param {Git} git @param {string} repo @returns {Promise<string[]>}
+ * Git’s checks of every object a fetch brings, whatever config says (the design’s third security rule): its
+ * `fetch.fsckObjects` and `transfer.fsckObjects` on the command line, which win over any file, and each check the
+ * repository’s config relaxes or skips, under `fetch.fsck.` or `fsck.`, set back to an error, a skip list to none. Git
+ * runs with no system or global config (OWN_CONFIG_ONLY), and with hooks off, as every command Postbox runs is
+ * (git-run.mjs). @param {Git} git @param {string} repo @returns {Promise<string[]>}
  */
 async function checksOn(git, repo) {
-  const set = await git(repo, ['config', '--name-only', '--get-regexp', '^fetch\\.fsck\\.']);
+  const set = await git(repo, ['config', '--name-only', '--get-regexp', '^(fetch\\.)?fsck\\.'], { env: OWN_CONFIG_ONLY });
   const names = set.code === 0 ? [...new Set(set.stdout.split('\n').filter(Boolean))] : [];
-  const back = names.flatMap((n) => ['-c', `${n}=${n.toLowerCase() === 'fetch.fsck.skiplist' ? '/dev/null' : 'error'}`]);
-  return ['-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true', ...back];
+  const back = names.flatMap((n) => ['-c', `${n}=${n.toLowerCase().endsWith('.skiplist') ? '/dev/null' : 'error'}`]);
+  return ['-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true', '-c', 'core.hooksPath=/dev/null', ...back];
 }
 
 /**
@@ -143,7 +148,10 @@ export async function fetchBundle({ repo, bundle, ref, to, at, git }) {
   const [commit = '', named = ''] = (heads[0] ?? '').split(' ');
   if (heads.length !== 1 || named !== ref || !COMMIT_RE.test(commit) || (at && commit !== at))
     throw new Error('the bundle that came holds something other than the branch Postbox asked for');
-  await must(git, repo, [...(await checksOn(git, repo)), 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `${ref}:${to}`], WHOLE);
+  await must(git, repo, [...(await checksOn(git, repo)), 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `${ref}:${to}`], {
+    ...WHOLE,
+    env: OWN_CONFIG_ONLY,
+  });
   return commit;
 }
 
@@ -160,7 +168,9 @@ export async function openFromBundle({ cache, bundle, name, base, prefix, dir, b
     else await must(git, cache, ['update-ref', snapshotRef(name, base), base]);
     await prune(cache, git);
     await mkdir(dirname(dir), { recursive: true });
-    await must(git, cache, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base], WHOLE);
+    // What came from another computer is checked out with git’s own folders protected on every file system.
+    const protect = ['-c', 'core.protectHFS=true', '-c', 'core.protectNTFS=true'];
+    await must(git, cache, [...protect, '-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base], WHOLE);
     for (const s of settings) await writeSettings(dir, s.at, s.text);
     return { folder: folderIn(dir, prefix), dir, repo: cache, branch, base, repos, ...(without.length ? { without: without.slice(0, NAMED_FILES) } : {}) };
   });
