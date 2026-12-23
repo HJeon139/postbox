@@ -223,3 +223,17 @@ test('#2592 two puts of one chunk from two connections at once write and hash it
   );
   assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, transfer))), whole);
 });
+
+test('#2592 a file coming here counts what other files coming still have to write, and none past 4 GiB is taken', async (t) => {
+  const h = await host(t);
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  const [a, b] = [await offered(dmn, file(h.home, 'a.bin', 2 * CHUNK_BYTES)), await offered(dmn, file(h.home, 'b.bin', 2 * CHUNK_BYTES))];
+  // Room for either alone, with the 1 GiB kept, and not for both.
+  const statfs = async () => ({ bsize: 1, bavail: 1024 ** 3 + 3 * CHUNK_BYTES });
+  Object.assign(h.l, { slow: 1, slowMs: 200 });
+  const first = receiveFile(h.hosts, 'h1', a, join(h.home, 'a.out'), { statfs });
+  await new Promise((ok) => setTimeout(ok, 20));
+  await assert.rejects(receiveFile(h.hosts, 'h1', b, join(h.home, 'b.out'), { statfs }), /room/);
+  await first;
+  await assert.rejects(receiveFile(h.hosts, 'h1', { ...a, size: 4 * 1024 ** 3 + 1 }, join(h.home, 'c.out')), /larger than 4 GiB/);
+});

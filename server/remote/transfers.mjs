@@ -8,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { open, rm, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { message, refusesType } from '../../shared/remote-protocol.mjs';
-import { CHUNK_BYTES } from '../../shared/remote-protocol-transfer.mjs';
+import { CHUNK_BYTES, TRANSFER_MAX } from '../../shared/remote-protocol-transfer.mjs';
 import { roomCheck } from '../disk-room.mjs';
 
 /** How long a transfer may move nothing new while its host is connected before it fails: time away doesn’t count. */
@@ -194,25 +194,40 @@ export function sendFile(hosts, hostId, path, pace = {}) {
  * @param {Partial<Pace>} [pace]
  */
 export function receiveFile(hosts, hostId, from, to, pace = {}) {
-  const room = roomCheck(dirname(to), from.size, () => new Error('There isn’t room for it on this computer, with the 1 GiB Postbox keeps free.'), pace.statfs);
+  if (from.size > TRANSFER_MAX) return Promise.reject(new Error('That file is larger than 4 GiB, which is the most that moves.'));
+  // Room for it and for what the other files coming still have to write, with the 1 GiB Postbox keeps free.
+  const others = [...coming.values()].reduce((n, c) => n + c.size - c.written, 0);
+  const room = roomCheck(
+    dirname(to),
+    from.size + others,
+    () => new Error('There isn’t room for it on this computer, with the 1 GiB Postbox keeps free.'),
+    pace.statfs,
+  );
+  const mine = { size: from.size, written: 0 };
+  coming.set(mine, mine);
   return needing(hosts, hostId, async () => {
     try {
-      if ((await copyIn(hosts, hostId, from, to, pace, room)) !== from.sha256)
+      if ((await copyIn(hosts, hostId, from, to, pace, room, mine)) !== from.sha256)
         throw new Error('The file that came isn’t the one the host recorded: its SHA-256 differs.');
     } catch (e) {
       await rm(to, { force: true });
       throw e;
+    } finally {
+      coming.delete(mine);
     }
     endFile(hosts, hostId, from.transfer);
   });
 }
 
+/** The files coming to this computer now, each with what it still has to write. @type {Map<object, { size: number, written: number }>} */
+const coming = new Map();
+
 /**
  * Writes the host’s file to `to` a chunk at a time, each checked for room before it’s written, so a host can’t fill this
  * computer’s disk whatever size it gave, and hashed as it’s written. Its SHA-256. @param {any} hosts @param {string} hostId @param {Sent} from @param {string} to
- * @param {Partial<Pace>} pace @param {(written: number) => Promise<void>} room
+ * @param {Partial<Pace>} pace @param {(written: number) => Promise<void>} room @param {{ written: number }} counted  where it’s told how far it’s got
  */
-async function copyIn(hosts, hostId, from, to, pace, room) {
+async function copyIn(hosts, hostId, from, to, pace, room, counted) {
   const fh = await open(to, 'w', 0o600);
   const hash = createHash('sha256');
   let last = Date.now();
@@ -227,6 +242,7 @@ async function copyIn(hosts, hostId, from, to, pace, room) {
       await fh.write(bytes, 0, bytes.length, offset);
       hash.update(bytes);
       offset += bytes.length;
+      counted.written = offset;
       last = Date.now();
     }
   } finally {
