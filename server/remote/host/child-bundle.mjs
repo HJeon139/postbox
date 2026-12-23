@@ -51,6 +51,15 @@ async function must(git, cwd, args, o) {
  */
 export const snapshotRef = (base) => `${SNAPSHOTS}/${base}`;
 
+/**
+ * Throws when a repository is shallow: its history ends where the clone stopped, so the other end couldn’t check what it
+ * gets (the design’s “On another computer”). @param {Git} git @param {string} repo
+ */
+export async function refuseShallow(git, repo) {
+  if ((await must(git, repo, ['rev-parse', '--is-shallow-repository'])) === 'true')
+    throw new Error(`${repo} is a shallow clone, so its folder can’t go to another computer: fetch its whole history first (git fetch --unshallow)`);
+}
+
 /** The project’s name on every computer: its first commit, the least if it has several. @param {Git} git @param {string} repo @param {string} base */
 export async function projectKey(git, repo, base) {
   const roots = (await must(git, repo, ['rev-list', '--max-parents=0', base])).split('\n').filter(Boolean);

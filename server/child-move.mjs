@@ -17,6 +17,7 @@ import {
   haveIn,
   openFromBundle,
   projectKey,
+  refuseShallow,
   settingsOf,
   takeBranch,
 } from './remote/host/child-bundle.mjs';
@@ -131,6 +132,8 @@ async function arriveThere(e, git, dir, { from, to, snap, name, branch }) {
 
 /** This computer’s snapshot of a folder, as a host’s `snapshot` answers. @param {any} git @param {string} folder */
 async function localSnapshot(git, folder) {
+  const top = await git(folder, ['rev-parse', '--show-toplevel']);
+  if (top.code === 0) await refuseShallow(git, top.stdout.trim());
   const snap = await takeSnapshot(folder, git);
   if (!snap) return null;
   const { repo, prefix, base, nested, repos } = snap;

@@ -162,12 +162,23 @@ test('#2592 two children of one snapshot share its ref, named by its commit, whi
   const one = await openElsewhere(e, { ...o, name: 'th_1-a', branch: 'postbox/a' });
   const two = await openElsewhere(e, { ...o, name: 'th_1-b', branch: 'postbox/b' });
   live.push(one.back, two.back);
-  const refs = () => run(repo, 'for-each-ref', '--format=%(refname)', 'refs/postbox/snapshots/').split('\n').filter(Boolean);
-  assert.deepEqual(refs(), [...new Set([`refs/postbox/snapshots/${one.back.base}`, `refs/postbox/snapshots/${two.back.base}`])]);
+  const refs = () => run(repo, 'for-each-ref', '--format=%(refname)', 'refs/postbox/snapshots/').split('\n').filter(Boolean).sort();
+  assert.deepEqual(refs(), [...new Set([`refs/postbox/snapshots/${one.back.base}`, `refs/postbox/snapshots/${two.back.base}`])].sort());
   live.splice(0, 1);
   await closeElsewhere(e, { at: 'h1', place: one.place, back: one.back, message: 'x' });
   if (one.back.base === two.back.base) assert.deepEqual(refs(), [`refs/postbox/snapshots/${two.back.base}`], 'kept while the other works');
   live.splice(0, 1);
   await closeElsewhere(e, { at: 'h1', place: two.place, back: two.back, message: 'x' });
   assert.deepEqual(refs(), []);
+});
+
+test('#2592 a shallow clone can’t send a child to another computer, and says why', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const full = project(tempDir('pbmv-'));
+  run(full, 'commit', '-q', '-am', 'second');
+  const shallow = join(tempDir('pbmv-'), 'clone');
+  execFileSync('git', ['clone', '-q', '--depth', '1', `file://${full}`, shallow]);
+  await assert.rejects(openElsewhere(e, { from: null, to: 'h1', folder: shallow, name: 'th_1-a', branch: 'postbox/a' }), /shallow/);
+  assert.equal(run(shallow, 'for-each-ref', 'refs/postbox/'), '');
 });

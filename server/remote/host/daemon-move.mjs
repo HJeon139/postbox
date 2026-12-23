@@ -17,6 +17,7 @@ import {
   haveIn,
   openFromBundle,
   projectKey,
+  refuseShallow,
   settingsOf,
   takeBranch,
 } from './child-bundle.mjs';
@@ -54,6 +55,8 @@ async function sent(d, transfer) {
  */
 export async function move(d, m, root, git, close) {
   if (m.do === 'snapshot') {
+    const top = await git(m.folder, ['rev-parse', '--show-toplevel']);
+    if (top.code === 0) await refuseShallow(git, top.stdout.trim());
     const snap = await takeSnapshot(m.folder, git);
     if (!snap) throw new Error(`${m.folder} isn’t in a git repository with a commit, so it can’t go to another computer`);
     const { repo, prefix, base, nested, repos } = snap;
