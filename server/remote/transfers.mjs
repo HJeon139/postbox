@@ -195,15 +195,17 @@ export function sendFile(hosts, hostId, path, pace = {}) {
  */
 export function receiveFile(hosts, hostId, from, to, pace = {}) {
   if (from.size > TRANSFER_MAX) return Promise.reject(new Error('That file is larger than 4 GiB, which is the most that moves.'));
-  // Room for it and for what the other files coming still have to write, with the 1 GiB Postbox keeps free.
-  const others = [...coming.values()].reduce((n, c) => n + c.size - c.written, 0);
+  // Room for it and for what the other files coming still have to write, with the 1 GiB Postbox keeps free. What they
+  // still have to write is read again at each check: free space has already dropped by what they wrote since.
+  const mine = { size: from.size, written: 0 };
+  const others = () => [...coming.values()].reduce((n, c) => (c === mine ? n : n + c.size - c.written), 0);
   const room = roomCheck(
     dirname(to),
-    from.size + others,
+    from.size,
     () => new Error('There isn’t room for it on this computer, with the 1 GiB Postbox keeps free.'),
     pace.statfs,
+    others,
   );
-  const mine = { size: from.size, written: 0 };
   coming.set(mine, mine);
   return needing(hosts, hostId, async () => {
     try {

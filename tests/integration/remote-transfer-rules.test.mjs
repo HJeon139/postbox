@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -236,6 +236,20 @@ test('#2592 a file coming here counts what other files coming still have to writ
   await assert.rejects(receiveFile(h.hosts, 'h1', b, join(h.home, 'b.out'), { statfs }), /room/);
   await first;
   await assert.rejects(receiveFile(h.hosts, 'h1', { ...a, size: 4 * 1024 ** 3 + 1 }, join(h.home, 'c.out')), /larger than 4 GiB/);
+});
+
+test('#2592 two files coming at once count only what each other still has to write at each check', async (t) => {
+  const h = await host(t);
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  const mb = 1024 ** 2;
+  const [a, b] = [await offered(dmn, file(h.home, 'a.bin', 17 * mb)), await offered(dmn, file(h.home, 'b.bin', 17 * mb))];
+  const [ta, tb] = [join(h.home, 'a.out'), join(h.home, 'b.out')];
+  // Free space falls as each writes. Both fit, with 6 MB to spare, but not if one counts the other’s share in full
+  // after free space has already dropped by what it wrote.
+  const onDisk = (/** @type {string} */ f) => (existsSync(f) ? statSync(f).size : 0);
+  const statfs = async () => ({ bsize: 1, bavail: 1024 ** 3 + 40 * mb - onDisk(ta) - onDisk(tb) });
+  await Promise.all([receiveFile(h.hosts, 'h1', a, ta, { statfs }), receiveFile(h.hosts, 'h1', b, tb, { statfs })]);
+  assert.equal(onDisk(ta) + onDisk(tb), 34 * mb);
 });
 
 test('#2592 the hash kept for a transfer goes with it when it’s swept', async (t) => {
