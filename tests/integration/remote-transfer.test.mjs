@@ -254,3 +254,11 @@ test('#2592 only bytes the host hadn’t held before count as moving: one that s
   const late = new Promise((_, no) => setTimeout(() => no(new Error('still going after 3 s')), 3000).unref());
   await assert.rejects(Promise.race([sending, late]), /Nothing moved/);
 });
+
+test('#2592 a whole file is found only by a transfer’s id, never a path', async (t) => {
+  const h = await host(t);
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  writeFileSync(join(h.home, 'x.json'), JSON.stringify({ way: 'in', whole: true }));
+  writeFileSync(join(h.home, 'x'), 'not a transfer');
+  assert.equal(await received(dmn, '../../x'), null);
+});

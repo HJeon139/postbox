@@ -20,7 +20,7 @@
 import { fields, int, str } from './remote-protocol-checks.mjs';
 import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';
 
-/** One chunk’s bytes: at 20 Mbit/s it holds a turn’s words up for about 0.1 s (review-media.md, “From a remote host”). */
+/** One chunk’s bytes: at 20 Mbit/s it holds a turn’s words up for about 0.14 s (review-media.md, “From a remote host”). */
 export const CHUNK_BYTES = 256 * 1024;
 
 /** The largest file one transfer moves: a number JavaScript counts exactly, since a project’s history has no fixed size. */

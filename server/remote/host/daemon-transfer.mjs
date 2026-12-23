@@ -231,7 +231,12 @@ export async function offer(d, path) {
   const dir = await folder(d);
   await sweep(dir, d.settings.logRetention, Date.now());
   const transfer = randomUUID();
-  await fsp.rename(path, bytesOf(dir, transfer));
+  // A file on another disk can’t be renamed in: it’s copied, then removed.
+  await fsp.rename(path, bytesOf(dir, transfer)).catch(async (e) => {
+    if (e.code !== 'EXDEV') throw e;
+    await fsp.copyFile(path, bytesOf(dir, transfer));
+    await fsp.rm(path, { force: true });
+  });
   await fsp.chmod(bytesOf(dir, transfer), FILE_MODE);
   const { size } = await fsp.stat(bytesOf(dir, transfer));
   const sha256 = await hashFile(bytesOf(dir, transfer));
@@ -241,6 +246,7 @@ export async function offer(d, path) {
 
 /** Where a whole file from Postbox is, for what it was sent for, or null. @param {Daemon} d @param {string} transfer */
 export async function received(d, transfer) {
+  if (!TRANSFER_RE.test(transfer)) return null;
   const dir = await folder(d);
   const rec = await readRecord(dir, transfer);
   return rec?.way === 'in' && rec.whole ? bytesOf(dir, transfer) : null;
