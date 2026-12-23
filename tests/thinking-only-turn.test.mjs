@@ -231,3 +231,12 @@ test('#2531: a thought starts a reply only in a turn the person asked', () => {
     assert.equal(startsReply(turn, null), true, `${name}: a step always starts one`);
   }
 });
+
+test('#2531: a whole thought shows in the working row, as a streamed one does', () => {
+  // Claude Code’s thinking that came whole, with no deltas: the row is where it shows until a reply starts.
+  const glimpses = [];
+  const ctx = { status: (s) => s.glimpse && glimpses.push(s.glimpse), activity() {}, text() {}, reported() {}, quota() {}, state: {} };
+  thinksOnly['Claude Code, a whole message'](ctx);
+  assert.equal(glimpses.length, 1, JSON.stringify(glimpses));
+  assert.ok(glimpses[0].length > 0);
+});
