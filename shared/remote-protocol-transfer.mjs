@@ -2,10 +2,11 @@
 // “On another computer”, and remote-hosts.md, “Postbox and the daemon”). A file larger than one line can carry, such as
 // a git bundle of a project’s history, goes in chunks of CHUNK_BYTES, one in flight on a link at a time, so a running
 // turn’s messages are never held behind it for longer than one chunk takes.
-// - To a host: `file-put { transfer, offset, size, sha256, base64 }` writes the chunk at `offset` of the file Postbox
-//   named `transfer`, of `size` bytes in all with that SHA-256. `file-took { transfer, offset, next }` answers the put at
+// - To a host: `file-put { transfer, offset, size, base64, sha256? }` writes the chunk at `offset` of the file Postbox
+//   named `transfer`, of `size` bytes in all. The sender hashes as it sends, so the last chunk alone carries the file’s
+//   SHA-256. `file-took { transfer, offset, next }` answers the put at
 //   `offset`, and says how much the daemon holds once it’s written. A put at any other offset than that writes nothing and answers where it stands, so a link
-//   that dropped goes on from there. The last chunk is checked against `sha256` before `file-took` says it’s whole.
+//   that dropped goes on from there. The file is whole once the hash the daemon kept as chunks came matches it.
 // - From a host: `file-read { transfer, offset, max? }` asks for the next chunk of a file the daemon recorded, which an
 //   answer of its own named, of at most `max` bytes, and `file-chunk { transfer, offset, base64 }` answers it. A `max` of 0,
 //   or a put with no bytes, asks where a transfer stands without moving any: Postbox sends one after an ask went
@@ -56,15 +57,28 @@ const sha256 = (v, at) => (typeof v === 'string' && SHA256_RE.test(v) ? '' : `${
 /** What a file that moves is said to be: its size and SHA-256. @param {any} m @param {string} at */
 export const checkSum = (m, at) => int(m.size, `${at}.size`, 0, TRANSFER_MAX) || sha256(m.sha256, `${at}.sha256`);
 
+/**
+ * The file’s SHA-256 goes with its last chunk, and only that one, since the sender hashes as it sends: a chunk that ends
+ * the file carries it, any other carries none. An empty put that asks where things stand carries none. @param {any} m
+ */
+function lastHasSum(m) {
+  const n = base64Bytes(m.base64);
+  const last = n > 0 ? m.offset + n === m.size : m.size === 0 && m.offset === 0;
+  if (m.sha256 === undefined) return '';
+  if (!last) return 'file-put carries the file’s SHA-256 only with its last chunk.';
+  return sha256(m.sha256, 'file-put.sha256');
+}
+
 /** Postbox → daemon. @type {Record<string, (m: any) => string>} */
 export const TRANSFER_ASKED = {
   'file-put': (m) =>
-    fields(m, 'file-put', ['transfer', 'offset', 'size', 'sha256', 'base64']) ||
+    fields(m, 'file-put', ['transfer', 'offset', 'size', 'base64'], ['sha256']) ||
     id(m.transfer, 'file-put.transfer') ||
     offset(m.offset, 'file-put.offset') ||
-    checkSum(m, 'file-put') ||
+    int(m.size, 'file-put.size', 0, TRANSFER_MAX) ||
     chunk(m.base64, 'file-put.base64') ||
-    (m.offset + base64Bytes(m.base64) <= m.size ? '' : 'file-put runs past the file’s size.'),
+    (m.offset + base64Bytes(m.base64) <= m.size ? '' : 'file-put runs past the file’s size.') ||
+    lastHasSum(m),
   'file-read': (m) =>
     fields(m, 'file-read', ['transfer', 'offset'], ['max']) ||
     id(m.transfer, 'file-read.transfer') ||

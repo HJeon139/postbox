@@ -5,10 +5,8 @@
 // nothing for STALL_MS, or the host refuses it.
 
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { open, rm, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { pipeline } from 'node:stream/promises';
 import { message, refusesType } from '../../shared/remote-protocol.mjs';
 import { CHUNK_BYTES } from '../../shared/remote-protocol-transfer.mjs';
 import { roomCheck } from '../disk-room.mjs';
@@ -38,13 +36,6 @@ function oneAtATime(l, fn) {
     mine.catch(() => {}),
   );
   return mine;
-}
-
-/** The SHA-256 of a file, read as a stream. @param {string} path */
-export async function hashFile(path) {
-  const h = createHash('sha256');
-  await pipeline(createReadStream(path), h);
-  return h.digest('hex');
 }
 
 /**
@@ -107,7 +98,13 @@ async function ask(hosts, hostId, msg, answers, { moved, stallMs, againMs, answe
 }
 
 /** The same ask with no bytes in it or asked for. @param {any} msg */
-const probeOf = (msg) => (msg.type === 'file-put' ? { ...msg, base64: '' } : { ...msg, max: 0 });
+function probeOf(msg) {
+  if (msg.type !== 'file-read') {
+    const { sha256: _last, ...put } = msg; // a put with no bytes ends no file
+    return { ...put, base64: '' };
+  }
+  return { ...msg, max: 0 };
+}
 
 /** Waits before asking again, unless the transfer has moved nothing for too long. @param {Pace & { moved: () => number }} o @param {string} why */
 async function waitAgain(o, why) {
@@ -134,16 +131,28 @@ async function needing(hosts, hostId, fn) {
 export function sendFile(hosts, hostId, path, pace = {}) {
   return needing(hosts, hostId, async () => {
     const { size } = await stat(path);
-    const sent = { transfer: randomUUID(), size, sha256: await hashFile(path) };
+    const sent = { transfer: randomUUID(), size };
+    // Hashed as it’s read to send, in order, never by reading the file again: the last chunk carries the digest.
+    const hash = createHash('sha256');
+    let hashed = 0;
     const fh = await open(path, 'r');
     try {
       let last = Date.now();
       const o = { ...paced(pace), moved: () => last };
       let furthest = 0;
+      /** @type {string} */
+      let sha256 = '';
       for (let offset = 0, first = true; first || offset < size; first = false) {
         const bytes = Buffer.alloc(Math.min(CHUNK_BYTES, size - offset));
         await fh.read(bytes, 0, bytes.length, offset);
-        const took = await ask(hosts, hostId, { type: 'file-put', ...sent, offset, base64: bytes.toString('base64') }, ['file-took', 'file-gone'], o);
+        if (offset === hashed) {
+          hash.update(bytes);
+          hashed += bytes.length;
+          if (hashed === size) sha256 = hash.digest('hex');
+        }
+        const ends = offset + bytes.length === size;
+        const put = { type: 'file-put', ...sent, offset, base64: bytes.toString('base64'), ...(ends && sha256 ? { sha256 } : {}) };
+        const took = await ask(hosts, hostId, put, ['file-took', 'file-gone'], o);
         if (took.next > size) throw new Error('The host says it holds more than the file has.');
         // Only bytes the host never held before count: one whose answers swing back and forth moves nothing.
         if (took.next > furthest) {
@@ -154,7 +163,7 @@ export function sendFile(hosts, hostId, path, pace = {}) {
         else if (!first || size) await waitAgain(o, `the host took nothing for ${Math.round(o.stallMs / 60_000)} min`);
         offset = took.next;
       }
-      return sent;
+      return { ...sent, sha256 };
     } catch (e) {
       endFile(hosts, hostId, sent.transfer); // what the host has of it is no use to anyone now
       throw e;
@@ -173,8 +182,8 @@ export function receiveFile(hosts, hostId, from, to, pace = {}) {
   const room = roomCheck(dirname(to), from.size, () => new Error('There isn’t room for it on this computer, with the 1 GiB Postbox keeps free.'), pace.statfs);
   return needing(hosts, hostId, async () => {
     try {
-      await copyIn(hosts, hostId, from, to, pace, room);
-      if ((await hashFile(to)) !== from.sha256) throw new Error('The file that came isn’t the one the host recorded: its SHA-256 differs.');
+      if ((await copyIn(hosts, hostId, from, to, pace, room)) !== from.sha256)
+        throw new Error('The file that came isn’t the one the host recorded: its SHA-256 differs.');
     } catch (e) {
       await rm(to, { force: true });
       throw e;
@@ -185,11 +194,12 @@ export function receiveFile(hosts, hostId, from, to, pace = {}) {
 
 /**
  * Writes the host’s file to `to` a chunk at a time, each checked for room before it’s written, so a host can’t fill this
- * computer’s disk whatever size it gave. @param {any} hosts @param {string} hostId @param {Sent} from @param {string} to
+ * computer’s disk whatever size it gave, and hashed as it’s written. Its SHA-256. @param {any} hosts @param {string} hostId @param {Sent} from @param {string} to
  * @param {Partial<Pace>} pace @param {(written: number) => Promise<void>} room
  */
 async function copyIn(hosts, hostId, from, to, pace, room) {
   const fh = await open(to, 'w', 0o600);
+  const hash = createHash('sha256');
   let last = Date.now();
   const o = { ...paced(pace), moved: () => last };
   try {
@@ -200,12 +210,14 @@ async function copyIn(hosts, hostId, from, to, pace, room) {
       if (!bytes.length) continue; // a probe’s answer: ask for the chunk itself now
       if (chunk.offset !== offset || offset + bytes.length > from.size) throw new Error('The host sent another part of the file than Postbox asked for.');
       await fh.write(bytes, 0, bytes.length, offset);
+      hash.update(bytes);
       offset += bytes.length;
       last = Date.now();
     }
   } finally {
     await fh.close();
   }
+  return hash.digest('hex');
 }
 
 /** Tells the host it may delete its copy of a transfer. Nothing answers, and one that doesn’t reach it goes at logRetention. @param {any} hosts @param {string} hostId @param {string} transfer */

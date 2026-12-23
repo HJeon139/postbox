@@ -39,6 +39,7 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ ...put, offset: 1 }, /runs past the file’s size/],
         [{ ...put, base64: 'YWJ' }, /file-put\.base64 must be a chunk’s bytes in base64/],
         [{ ...put, sha256: 'A'.repeat(64) }, /file-put\.sha256/],
+        [{ ...put, size: 9 }, /only with its last chunk/],
         [{ ...put, size: -1 }, /file-put\.size/],
       ],
     },

@@ -13,7 +13,7 @@ import { readJson } from './cleanup-files.mjs';
 import { send } from './daemon-reply.mjs';
 
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').Conn} Conn */
-/** @typedef {{ way: 'in' | 'out', size: number, sha256: string, whole: boolean, at: number }} Kept */
+/** @typedef {{ way: 'in' | 'out', size: number, sha256?: string, whole: boolean, at: number }} Kept  sha256: an out file’s, or an in file’s once it’s whole */
 
 /** What a transfer from Postbox leaves free on the host’s disk, as Postbox keeps on its own (DISK_RESERVE, server/upload.mjs). */
 export const RESERVE_BYTES = 1024 ** 3;
@@ -52,13 +52,6 @@ function rebuild(d, dir, transfer, upTo) {
 const bytesOf = (dir, transfer) => `${dir}/${transfer}`;
 /** @param {string} dir @param {string} transfer */
 const recordOf = (dir, transfer) => `${dir}/${transfer}.json`;
-
-/** The SHA-256 of a file, read as a stream. @param {string} path */
-export async function hashFile(path) {
-  const h = createHash('sha256');
-  await pipeline(createReadStream(path), h);
-  return h.digest('hex');
-}
 
 /** @param {string} dir @param {string} transfer @returns {Promise<Kept | undefined>} */
 const readRecord = (dir, transfer) => readJson(recordOf(dir, transfer));
@@ -159,11 +152,11 @@ export async function putChunk(d, c, m) {
     await sweep(dir, d.settings.logRetention, Date.now());
     const why = await noRoom(d, dir, m.size);
     if (why) return gone(why);
-    rec = { way: 'in', size: m.size, sha256: m.sha256, whole: false, at: Date.now() };
+    rec = { way: 'in', size: m.size, whole: false, at: Date.now() };
     await fsp.writeFile(bytesOf(dir, m.transfer), '', { mode: FILE_MODE, flag: 'wx' });
     await writeRecord(dir, m.transfer, rec);
   }
-  if (rec.way !== 'in' || rec.size !== m.size || rec.sha256 !== m.sha256) return gone('That isn’t the file this transfer began as.');
+  if (rec.way !== 'in' || rec.size !== m.size) return gone('That isn’t the file this transfer began as.');
   const have = await held(dir, m.transfer);
   if (m.offset !== have || rec.whole) return void send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next: have });
   const hashes = hashesOf(d);
@@ -186,15 +179,17 @@ export async function putChunk(d, c, m) {
   }
   state.hash.update(bytes);
   const next = have + bytes.length;
+  // The last chunk brings the file’s hash; one without it can’t make it whole.
+  if (next === rec.size && !m.sha256) return gone('The last chunk came without the file’s SHA-256.');
   state.at = next;
   // The last chunk, or an empty file’s only put: it’s whole only if it’s the file that was sent.
   if (next === rec.size) {
     hashes.delete(m.transfer);
-    if (state.hash.digest('hex') !== rec.sha256) {
+    if (state.hash.digest('hex') !== m.sha256) {
       await drop(dir, m.transfer);
       return gone('The file that came isn’t the one sent: its SHA-256 differs.');
     }
-    await writeRecord(dir, m.transfer, { ...rec, whole: true });
+    await writeRecord(dir, m.transfer, { ...rec, sha256: m.sha256, whole: true });
   }
   await send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next });
 }
@@ -224,10 +219,11 @@ export async function endTransfer(d, m) {
 }
 
 /**
- * Records a file on the host for Postbox to read, moving it into the transfers folder. @param {Daemon} d @param {string} path
- * @returns {Promise<{ transfer: string, size: number, sha256: string }>}
+ * Records a file on the host for Postbox to read, moving it into the transfers folder, with the size and SHA-256 its maker
+ * counted as it wrote it: the file isn’t read again to hash it. @param {Daemon} d @param {string} path
+ * @param {{ size: number, sha256: string }} sum @returns {Promise<{ transfer: string, size: number, sha256: string }>}
  */
-export async function offer(d, path) {
+export async function offer(d, path, { size, sha256 }) {
   const dir = await folder(d);
   await sweep(dir, d.settings.logRetention, Date.now());
   const transfer = randomUUID();
@@ -238,8 +234,10 @@ export async function offer(d, path) {
     await fsp.rm(path, { force: true });
   });
   await fsp.chmod(bytesOf(dir, transfer), FILE_MODE);
-  const { size } = await fsp.stat(bytesOf(dir, transfer));
-  const sha256 = await hashFile(bytesOf(dir, transfer));
+  if ((await held(dir, transfer)) !== size) {
+    await drop(dir, transfer);
+    throw new Error('the file to send isn’t the size it was written as');
+  }
   await writeRecord(dir, transfer, { way: 'out', size, sha256, whole: true, at: Date.now() });
   return { transfer, size, sha256 };
 }

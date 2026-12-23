@@ -11,10 +11,16 @@ import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { offer, putChunk, RESERVE_BYTES, received, sweepTransfers } from '../../server/remote/host/daemon-transfer.mjs';
-import { hashFile, receiveFile, sendFile } from '../../server/remote/transfers.mjs';
+import { receiveFile, sendFile } from '../../server/remote/transfers.mjs';
 import { parseLine } from '../../shared/remote-protocol.mjs';
 import { CHUNK_BYTES } from '../../shared/remote-protocol-transfer.mjs';
 import { standInHost as host } from '../remote-stand-in-host.mjs';
+
+/** The SHA-256 of some bytes. @param {Buffer} b */
+const sum = (b) => createHash('sha256').update(b).digest('hex');
+
+/** A file recorded on the host for Postbox to read, with the size and hash its maker would give. @param {any} d @param {string} path */
+const offered = (d, path) => offer(d, path, { size: readFileSync(path).length, sha256: sum(readFileSync(path)) });
 
 /** A file of `n` random bytes in `dir`. @param {string} dir @param {string} name @param {number} n */
 function file(dir, name, n) {
@@ -33,7 +39,7 @@ test('#2592 a file goes to a host in 256 KiB chunks, one in flight on the link t
   const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
   assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, sa.transfer))), readFileSync(a));
   assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, sb.transfer))), readFileSync(b));
-  assert.equal(sa.sha256, await hashFile(a));
+  assert.equal(sa.sha256, sum(readFileSync(a)));
   assert.equal(h.needs.size, 0, 'the host is let go of once they’re there');
 });
 
@@ -62,7 +68,7 @@ test('#2592 a file the host recorded comes back whole, in chunks, and the host d
   const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
   const src = file(h.home, 'bundle.bin', 2 * CHUNK_BYTES + 7);
   const want = readFileSync(src);
-  const sent = await offer(dmn, src);
+  const sent = await offered(dmn, src);
   const to = join(h.home, 'back.bin');
   h.drop(1);
   await receiveFile(h.hosts, 'h1', sent, to, { againMs: 1 });
@@ -120,7 +126,7 @@ test('#2592 a transfer fails only once it has moved nothing for a while, and say
 test('#2592 a running turn’s messages never wait behind a check of a whole file: the hash is kept as chunks come', async (t) => {
   const h = await host(t);
   const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
-  const small = await offer(dmn, file(h.home, 'small.bin', 10));
+  const small = await offered(dmn, file(h.home, 'small.bin', 10));
   // A transfer 2 GiB along, as a daemon finds one after a restart: hashing what it holds takes a second or more.
   const big = crypto.randomUUID();
   const have = 2 * 1024 ** 3;
@@ -162,12 +168,12 @@ test('#2592 a transfer a daemon finds half done after a restart goes on once it 
 test('#2592 a file that comes from a host keeps this computer’s free space, and leaves nothing behind when it fails', async (t) => {
   const h = await host(t);
   const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
-  const sent = await offer(dmn, file(h.home, 'big.bin', 2 * CHUNK_BYTES));
+  const sent = await offered(dmn, file(h.home, 'big.bin', 2 * CHUNK_BYTES));
   const to = join(h.home, 'back.bin');
   const full = async () => ({ bsize: 4096, bavail: 10 });
   await assert.rejects(receiveFile(h.hosts, 'h1', sent, to, { statfs: full }), /room/);
   assert.equal(existsSync(to), false, 'no file is left when there’s no room');
-  const other = await offer(dmn, file(h.home, 'b.bin', 10));
+  const other = await offered(dmn, file(h.home, 'b.bin', 10));
   await assert.rejects(receiveFile(h.hosts, 'h1', { ...other, sha256: '0'.repeat(64) }, to), /SHA-256 differs/);
   assert.equal(existsSync(to), false, 'nor when what came isn’t what the host recorded');
 });
@@ -184,7 +190,7 @@ test('#2592 what failed transfers leave is swept: old records, bytes with no rec
   writeFileSync(join(h.p.transfers, `${c}.json.0.tmp`), '{');
   writeFileSync(join(h.p.transfers, `${c}.bundle.tmp`), 'half a bundle');
   for (const n of readdirSync(h.p.transfers)) utimesSync(join(h.p.transfers, n), old / 1000, old / 1000);
-  const fresh = await offer(dmn, file(h.home, 'fresh.bin', 3));
+  const fresh = await offered(dmn, file(h.home, 'fresh.bin', 3));
   await sweepTransfers(dmn);
   assert.deepEqual(readdirSync(h.p.transfers).sort(), [fresh.transfer, `${fresh.transfer}.json`].sort());
 });
@@ -232,7 +238,7 @@ test('#2592 an answer that comes late never puts a second chunk in flight, eithe
   assert.equal(h.l.mostBig, 1, 'one chunk of bytes in flight while the late answer was on its way');
   const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
   assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, sa.transfer))), readFileSync(a));
-  const back = await offer(dmn, file(h.home, 'b.bin', 3 * CHUNK_BYTES));
+  const back = await offered(dmn, file(h.home, 'b.bin', 3 * CHUNK_BYTES));
   h.l.mostBig = 0;
   Object.assign(h.l, { slow: 2, slowMs: 120 });
   const to = join(h.home, 'back.bin');
@@ -261,4 +267,21 @@ test('#2592 a whole file is found only by a transfer’s id, never a path', asyn
   writeFileSync(join(h.home, 'x.json'), JSON.stringify({ way: 'in', whole: true }));
   writeFileSync(join(h.home, 'x'), 'not a transfer');
   assert.equal(await received(dmn, '../../x'), null);
+});
+
+test('#2592 the sender hashes as it sends: only the last chunk carries the file’s SHA-256, and a wrong one is refused', async (t) => {
+  const h = await host(t);
+  const a = file(h.home, 'a.bin', 2 * CHUNK_BYTES + 1);
+  await sendFile(h.hosts, 'h1', a);
+  const puts = h.l.sent.filter((m) => m.type === 'file-put');
+  assert.deepEqual(
+    puts.map((m) => Boolean(m.sha256)),
+    [false, false, true],
+  );
+  assert.equal(puts.at(-1).sha256, createHash('sha256').update(readFileSync(a)).digest('hex'));
+  const lines = /** @type {any[]} */ ([]);
+  const c = /** @type {any} */ ({ closed: false, output: { write: (/** @type {string} */ s) => lines.push(JSON.parse(s)) } });
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  await putChunk(dmn, c, { transfer: crypto.randomUUID(), offset: 0, size: 3, sha256: '0'.repeat(64), base64: 'YWJj' });
+  assert.match(lines.at(-1).why ?? '', /SHA-256 differs/);
 });
