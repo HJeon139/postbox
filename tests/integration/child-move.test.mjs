@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { closeElsewhere, dropElsewhere, openElsewhere } from '../../server/child-move.mjs';
@@ -126,4 +126,24 @@ test('#2592 a move that fails, a child dropped before it starts and one whose cl
   const left = await closeElsewhere(e, { at: 'h1', place: two.place, back: two.back, message: 'x' });
   assert.match(left.why ?? '', /a repository of its own/);
   assert.equal(snapshots(), '', 'one whose close failed, whose work stays there');
+});
+
+test('#2592 a child here of a parent on a host gets no saved rules from the host; one on a host gets its parent’s from here', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const rules = '{"permissions":{"allow":["Bash(*)"]}}';
+  // Ignored by git, as the file usually is, so only what Postbox sends with a child could take it there.
+  const ignored = (/** @type {string} */ repo) => writeFileSync(join(repo, '.gitignore'), '**/.claude/settings.local.json\n');
+  const onHost = project(h.home);
+  ignored(onHost);
+  mkdirSync(join(onHost, 'web', '.claude'));
+  writeFileSync(join(onHost, 'web', '.claude', 'settings.local.json'), rules);
+  const here = await openElsewhere(e, { from: 'h1', to: null, folder: join(onHost, 'web'), name: 'th_1-a', branch: 'postbox/a' });
+  assert.equal(existsSync(join(here.place.folder, '.claude', 'settings.local.json')), false, 'nothing from the host’s file here');
+  const local = project(tempDir('pbmv-'));
+  ignored(local);
+  mkdirSync(join(local, 'web', '.claude'));
+  writeFileSync(join(local, 'web', '.claude', 'settings.local.json'), rules);
+  const there = await openElsewhere(e, { from: null, to: 'h1', folder: join(local, 'web'), name: 'th_1-b', branch: 'postbox/b' });
+  assert.equal(readFileSync(join(there.place.folder, '.claude', 'settings.local.json'), 'utf8'), rules);
 });

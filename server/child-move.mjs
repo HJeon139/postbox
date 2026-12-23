@@ -112,7 +112,10 @@ async function arriveThere(e, git, dir, { from, to, snap, name, branch }) {
   } finally {
     if (bundle && 'sent' in bundle) endFile(e.hosts, bundle.hostId, bundle.sent.transfer);
   }
-  const arrive = { name, branch, key, base, prefix, settings, repos, ...(without?.length ? { without } : {}) };
+  // A child here never takes rules from a file a host sends: it has only the grants Postbox records for its parent on this
+  // computer (the design’s sixth security rule).
+  const rules = from && !to ? [] : settings;
+  const arrive = { name, branch, key, base, prefix, settings: rules, repos, ...(without?.length ? { without } : {}) };
   if (!to) {
     const cache = await cacheFor(e.root, key, git);
     return openFromBundle({ ...arrive, cache, bundle: there && 'path' in there ? there.path : null, dir: join(e.root, name), git });
