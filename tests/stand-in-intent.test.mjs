@@ -119,7 +119,7 @@ test('the room’s own words come first, by when the person wrote them: a hold s
 test('the stand-in runs its harness’s own vendor’s strongest model, read from what the harness lists', async () => {
   /** A harness that lists `models`. @param {string[]} models */
   const lists = (models) => /** @type {any} */ ({ adapters: { models: { list: async () => ({ models }) } } });
-  const gemini = lists(['claude-opus-5-5', 'gemini-3-flash', 'gemini-3-pro']);
+  const gemini = lists(['claude-opus-5-5-pro-high', 'gemini-3-flash', 'gemini-3-pro']);
   assert.equal(await standInModel(gemini, 'antigravity-cli', {}), 'gemini-3-pro', 'Gemini on Antigravity, though it lists Claude');
   assert.equal(await standInModel(lists(['gpt-6.3-astra', 'gpt-6-luna']), 'codex', {}), 'gpt-6.3-astra');
   assert.equal(await standInModel(lists(['claude-fable-5-2', 'claude-opus-5-5', 'claude-haiku-5-5']), 'claude-code', {}), 'claude-fable-5-2');
@@ -149,6 +149,12 @@ test('a plan, what to do after a review, or ending a turn is told to the model a
     const rules = r.prompts[0].slice(0, r.prompts[0].indexOf('<wait'));
     assert.match(rules, /Instructions for the work hold nothing by themselves/, 'the model is told the principle');
     assert.match(rules, /cheap to undo and within what they asked, pick what best serves their ask and say why/, 'and to pick and explain');
+    assert.match(
+      rules,
+      /Never approve or ask for merging to main, spending money, a credential, deleting anything, or any other step that can’t be undone/,
+      'and never to go ahead on a step that only the person takes',
+    );
+    assert.deepEqual(r.efforts, ['high'], 'asked at the effort its model was picked for');
     assert.equal(r.records()[0].outcome, 'answered', said);
   }
 });

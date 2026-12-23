@@ -24,11 +24,13 @@ export function room({
 } = {}) {
   const f = setup();
   const prompts = /** @type {string[]} */ ([]);
+  const efforts = /** @type {string[]} */ ([]);
   f.rt.adapters.models = /** @type {any} */ ({
     list: async () => ({ models: ['claude-opus-5-5', 'claude-haiku-5-5'] }),
     tries: {
       ask: async (/** @type {any[]} */ ...a) => {
         prompts.push(a[3].prompt);
+        efforts.push(a[3].effort);
         const said = answer(a[3].prompt);
         // A scripted answer that judges nothing of the person’s words judges them as not bearing on the wait.
         return { text: JSON.stringify(Object.hasOwn(said, 'intent') ? said : { ...said, intent: NONE }) };
@@ -70,7 +72,7 @@ export function room({
     arrange.setSession(f.rt, se.id, { needs: { kind: 'block', itemId: it.id, text: prompt }, state: 'needs' });
     return it;
   };
-  return { ...f, card, asked, item, at, prompts, lines, inbox, another, records: () => records(f.rt) };
+  return { ...f, card, asked, item, at, prompts, efforts, lines, inbox, another, records: () => records(f.rt) };
 }
 
 /** Runs a look, and waits for its asks and the turns they start. @param {any} rt @param {number} now */
