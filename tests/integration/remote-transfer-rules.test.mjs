@@ -201,3 +201,25 @@ test('#2592 an empty file whose only put is lost still goes: its probe is its la
   const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
   assert.equal(readFileSync(/** @type {string} */ (await received(dmn, sent.transfer))).length, 0);
 });
+
+test('#2592 two puts of one chunk from two connections at once write and hash it once', async (t) => {
+  const h = await host(t);
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  const whole = randomBytes(CHUNK_BYTES + 3);
+  const transfer = crypto.randomUUID();
+  const conn = () => {
+    const lines = /** @type {any[]} */ ([]);
+    return { lines, c: /** @type {any} */ ({ closed: false, output: { write: (/** @type {string} */ s) => lines.push(JSON.parse(s)) } }) };
+  };
+  const [a, b] = [conn(), conn()];
+  const first = { transfer, offset: 0, size: whole.length, base64: whole.subarray(0, CHUNK_BYTES).toString('base64') };
+  await putChunk(dmn, a.c, first);
+  const last = { transfer, offset: CHUNK_BYTES, size: whole.length, base64: whole.subarray(CHUNK_BYTES).toString('base64'), sha256: sum(whole) };
+  // The old connection’s put still writing as the new one’s comes, after a reconnect.
+  await Promise.all([putChunk(dmn, a.c, last), putChunk(dmn, b.c, last)]);
+  assert.deepEqual(
+    [...a.lines, ...b.lines].filter((m) => m.type === 'file-gone'),
+    [],
+  );
+  assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, transfer))), whole);
+});

@@ -119,8 +119,27 @@ async function noRoom(d, dir, size) {
     : '';
 }
 
-/** `file-put`: one chunk of a file from Postbox. @param {Daemon} d @param {Conn} c @param {any} m */
-export async function putChunk(d, c, m) {
+/** Each transfer’s puts, in turn, by daemon. @type {WeakMap<object, Map<string, Promise<void>>>} */
+const turns = new WeakMap();
+
+/**
+ * `file-put`: one chunk of a file from Postbox. Puts for one transfer take turns, from whichever connection: after a
+ * reconnect the old one’s may still be writing as the new one’s comes, and each must see what the other wrote.
+ * @param {Daemon} d @param {Conn} c @param {any} m
+ */
+export function putChunk(d, c, m) {
+  let byDaemon = turns.get(d);
+  if (!byDaemon) turns.set(d, (byDaemon = new Map()));
+  const map = byDaemon;
+  const mine = (map.get(m.transfer) ?? Promise.resolve()).then(() => putInTurn(d, c, m));
+  const tail = mine.catch(() => {});
+  map.set(m.transfer, tail);
+  void tail.then(() => map.get(m.transfer) === tail && map.delete(m.transfer));
+  return mine;
+}
+
+/** @param {Daemon} d @param {Conn} c @param {any} m */
+async function putInTurn(d, c, m) {
   const dir = await folder(d);
   const gone = (/** @type {string} */ why) => void send(c, 'file-gone', { transfer: m.transfer, why });
   let rec = await readRecord(dir, m.transfer);
