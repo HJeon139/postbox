@@ -340,6 +340,27 @@ A Claude Code agent on this computer is woken when a command it left running end
 
 Whether agents do it is their choice, so only a run with real agents shows it: the `longcheck` scenario, on each harness.
 
+## Nesting in the Agents list
+
+**Built** (23 December 2026, #2594), as the owner decided that day: the person moves agents in a room’s Agents list, by dragging a row or from Select’s bar, the same moves by keyboard (`app/js/agent-nesting.mjs`, `server/agent-nesting.mjs`).
+
+```mermaid
+stateDiagram-v2
+  state "a room agent, at the top" as top
+  state "a room agent, nested under another" as nested
+  state "a temporary agent, under its starter" as temp
+  top --> nested: dropped on another agent, or Nest under…
+  nested --> top: dropped in the zone under the list, or Nest under… › The top of the list
+  nested --> nested: dropped on another agent
+  temp --> top: dropped in the zone under the list, or Make room agent
+```
+
+- **A room agent nested under another is grouped there, and that agent’s Stop stops its turn too.** Nothing else changes: it never ends, leaves or is removed with that agent, and its replies go where they went (the owner, 23 December 2026). It’s the session’s `under`, so it holds in that room only.
+- **A temporary agent made a room agent keeps its session, its worktree as its folder, and its branch,** at any time, at work or idle (the owner, 23 December 2026). It no longer leaves when its task ends, and no result comes: its starter is told in its next turn, and @-mentions it as any teammate. Three are refused, each with why, since its starter or its place waits on it as it is: one waiting for a place on its computer, one of several started together, and one answering a message for its starter.
+- **Refused drops say why, and move nothing:** a room agent onto a temporary agent, which leaves the room and would take it along (the owner, 23 December 2026); onto itself, or an agent nested under it; and a temporary agent onto another agent, since it stays under the one that started it. The page refuses with the server’s words while the drag is over the row, and the reason stays under the list after the drop.
+- **Nothing moves under the pointer.** The zone a drag shows, and its hint, are under the rows, not above them.
+- **Select** turns on a checkbox on each row, Space or a click to pick, Shift-click for a run, and a bar of one row at the sidebar’s 231 px: the count, Stop, Remove and More, whose menu has Nest under… and Make room agent (the owner’s choice of 23 December 2026, over a bar of five buttons). Remove goes through the room’s own confirm, once for each agent.
+
 ## What changes in intent.md
 
 Each needs the owner’s yes, and lands with step 1:
