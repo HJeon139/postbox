@@ -3,16 +3,31 @@
 
 import { applyCommand, dropCommand } from './child-worktree.mjs';
 
-export /** Where its work is, for its parent. @param {{ branch: string | null, files: string[], more: number, why?: string } | null} left @param {any} place */
-function workText(left, place) {
+/**
+ * The files among those a child changed that set up agents and tools, which a child on another computer’s parent reads
+ * before it applies the change (the design’s sixth security rule). @param {string[]} files
+ */
+const setupFiles = (files) =>
+  files.filter((f) => /(^|\/)(\.claude|\.githooks|\.kiro|\.codex|\.agents|\.gemini)\//.test(f) || /(^|\/)(\.mcp|package)\.json$/.test(f));
+
+/**
+ * Where its work is, for its parent. A child on another computer (`back`) brought its branch back to its parent’s
+ * repository, which the commands name, and its result names what it changed that sets up agents and tools.
+ * @param {{ branch: string | null, files: string[], more: number, why?: string } | null} left @param {any} place @param {any} [back]
+ */
+export function workText(left, place, back = null) {
   if (!left) return '';
-  if (left.why) return `\n\nPostbox couldn’t put its work away (${left.why}), so look in ${place.dir}.`;
+  if (left.why) return `\n\nPostbox couldn’t put its work away (${left.why}), so look in ${place.dir}${back ? ', on the computer it worked on' : ''}.`;
   if (!left.branch) return '\n\nIt changed no files.';
+  const at = back ? { ...place, repo: back.repo } : place;
   const files = `${left.files.join(', ')}${left.more ? `, and ${left.more} more` : ''}`;
+  const setup = back ? setupFiles(left.files) : [];
   return [
-    `\n\nIts changes are committed on the branch ${left.branch}: ${files}. They aren’t in your folder yet. To apply them, and only them:`,
-    `\n\n    ${applyCommand(place)}`,
+    `\n\nIts changes are committed on the branch ${left.branch}: ${files}. They aren’t in your folder yet.`,
+    setup.length ? ` It changed what sets up agents and tools: ${setup.join(', ')}. Read it before you apply anything.` : '',
+    ' To apply them, and only them:',
+    `\n\n    ${applyCommand(at)}`,
     `\n\nDon’t merge the branch: it starts from a commit of your uncommitted work. If a change doesn’t fit your files as they are now, git changes none of them and says which, so make that one by hand. Once you have what you want, delete the branch:`,
-    `\n\n    ${dropCommand(place)}`,
+    `\n\n    ${dropCommand(at)}`,
   ].join('');
 }

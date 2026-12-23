@@ -3,7 +3,7 @@
 // comes back. The host is a real daemon in this process over a stand-in link.
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remote.mjs';
@@ -66,6 +66,26 @@ test('#2592 an agent here starts one on a host: its folder goes there, and it’
   const patch = git(r.folder, 'diff-tree', '-p', '--binary', kid.child.place.base, branch);
   assert.match(patch, /\+three/, 'its branch is in its parent’s repository');
   assert.equal(git(r.folder, 'for-each-ref', 'refs/postbox/'), '', 'and its snapshot let go');
+  const [result] = r.results();
+  assert.match(
+    result,
+    new RegExp(`git -C '${realpathSync(r.folder).replace(/[/.]/g, '\\$&')}' diff-tree`),
+    'its command applies it in its parent’s repository',
+  );
+  assert.doesNotMatch(result, /\.cache/, 'not in the host’s copy');
+});
+
+test('#2592 the result of a child on another computer names the files it changed that set up agents and tools', async (t) => {
+  const { r } = await roomWithHost(t);
+  const said = start(r, 'Add a hook', { computer: 'dev-box' });
+  await until(() => said.message, 'the answer');
+  const kid = r.child();
+  mkdirSync(join(kid.child.place.dir, '.githooks'), { recursive: true });
+  writeFileSync(join(kid.child.place.dir, '.githooks', 'pre-commit'), '#!/bin/sh\n');
+  writeFileSync(join(kid.child.place.folder, 'a.txt'), 'x\n');
+  r.rt.stop(childSession(r).id, { by: 'you' });
+  await r.gone();
+  assert.match(r.results()[0], /changed what sets up agents and tools: \.githooks\/pre-commit\. Read it before you apply anything/);
 });
 
 test('#2592 `here` can’t go to another computer, and a name that isn’t one is refused with the names', async (t) => {
