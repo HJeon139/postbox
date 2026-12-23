@@ -8,7 +8,19 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { bundleBranch, bundleSnapshot, cacheFor, KEEP, openFromBundle, projectKey, settingsOf, takeBranch } from '../../server/remote/host/child-bundle.mjs';
+import {
+  bundleBranch,
+  bundleSnapshot,
+  cacheFor,
+  fetchBundle,
+  gitFloor,
+  KEEP,
+  openFromBundle,
+  projectKey,
+  settingsOf,
+  snapshotRef,
+  takeBranch,
+} from '../../server/remote/host/child-bundle.mjs';
 import { closePlace, takeSnapshot } from '../../server/remote/host/child-place.mjs';
 import { gitsReason } from '../../server/remote/host/worktree-state.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -169,4 +181,17 @@ test('#2592 a cache forgets only snapshots no child there still works from', asy
   }
   const kept = run(first.cache, 'for-each-ref', '--format=%(objectname)', 'refs/postbox/snapshots/');
   assert.match(kept, new RegExp(first.snap.base), 'the first child still works from its snapshot');
+});
+
+test('#2592 a git older than 2.48, which doesn’t check what a bundle brings, takes none, on either end', async () => {
+  const c = computers();
+  const { snap, out } = await sendChild(c, 'th_1-a');
+  /** @type {typeof git} */
+  const old = (cwd, args, o) => (args[0] === 'version' ? Promise.resolve({ code: 0, stdout: 'git version 2.34.1\n', stderr: '' }) : git(cwd, args, o));
+  await assert.rejects(
+    fetchBundle({ repo: c.repo, bundle: out, ref: snapshotRef(snap.base), to: 'refs/postbox/x', git: old }),
+    /git 2\.34\.1 .*older than 2\.48/,
+  );
+  await assert.rejects(gitFloor(old, c.repo), /install git 2\.48 or newer/);
+  await gitFloor(git, c.repo); // this computer’s git is new enough
 });

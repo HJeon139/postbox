@@ -14,6 +14,7 @@ import {
   cacheFor,
   dropBranch,
   dropSnapshot,
+  gitFloor,
   haveIn,
   openFromBundle,
   projectKey,
@@ -59,6 +60,7 @@ export async function move(d, m, root, git, close) {
   if (m.do === 'snapshot') {
     const top = await git(m.folder, ['rev-parse', '--show-toplevel']);
     if (top.code === 0) await refuseShallow(git, top.stdout.trim());
+    await gitFloor(git, m.folder); // its branch comes back here, through git’s checks
     const snap = await takeSnapshot(m.folder, git);
     if (!snap) throw new Error(`${m.folder} isn’t in a git repository with a commit, so it can’t go to another computer`);
     const { repo, prefix, base, nested, repos } = snap;
@@ -86,7 +88,10 @@ export async function move(d, m, root, git, close) {
     }
     return {};
   }
-  if (m.do === 'have') return { have: await haveIn(await cacheFor(root, m.key, git), git) };
+  if (m.do === 'have') {
+    await gitFloor(git, d.home); // the snapshot comes here, through git’s checks
+    return { have: await haveIn(await cacheFor(root, m.key, git), git) };
+  }
   if (m.do === 'arrive') {
     const { name, branch, base, prefix, settings, repos, without } = m;
     const bundle = m.transfer ? await sent(d, m.transfer) : null;

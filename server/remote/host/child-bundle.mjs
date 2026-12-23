@@ -166,12 +166,30 @@ async function checksOn(git, repo) {
   return ['-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true', '-c', 'core.hooksPath=/dev/null', ...back];
 }
 
+/** The first git that checks every object a fetch from a bundle brings (2.46), under its `fetch.fsck.` settings (2.48). */
+export const GIT_FLOOR = [2, 48];
+
+/**
+ * Throws unless git here checks what a bundle brings (GIT_FLOOR; the design’s third security rule), saying what to
+ * install. Asked of both ends as a child starts, and again before any fetch. @param {Git} git @param {string} cwd
+ */
+export async function gitFloor(git, cwd) {
+  const said = (await must(git, cwd, ['version'])).match(/(\d+)\.(\d+)(?:\.(\d+))?/);
+  const [major = 0, minor = 0] = said ? [Number(said[1]), Number(said[2])] : [];
+  if (major > GIT_FLOOR[0] || (major === GIT_FLOOR[0] && minor >= GIT_FLOOR[1])) return;
+  const which = said ? `git ${said[0]}` : 'This git';
+  throw new Error(
+    `${which} is older than ${GIT_FLOOR.join('.')}, which checks what a bundle from another computer brings: install git ${GIT_FLOOR.join('.')} or newer on that computer`,
+  );
+}
+
 /**
  * Checks a bundle that came from another computer, and fetches its one ref into `repo` as `to`. It must hold just `ref`,
  * at `at` when that’s given. @param {{ repo: string, bundle: string, ref: string, to: string, at?: string, git: Git }} o
  * @returns {Promise<string>}  the commit it fetched
  */
 export async function fetchBundle({ repo, bundle, ref, to, at, git }) {
+  await gitFloor(git, repo);
   await must(git, repo, ['bundle', 'verify', '--quiet', bundle], WHOLE);
   const heads = (await must(git, repo, ['bundle', 'list-heads', bundle])).split('\n').filter(Boolean);
   const [commit = '', named = ''] = (heads[0] ?? '').split(' ');

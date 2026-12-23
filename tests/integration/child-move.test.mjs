@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFil
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { closeElsewhere, dropElsewhere, openElsewhere } from '../../server/child-move.mjs';
+import { runGit } from '../../server/remote/host/git-run.mjs';
 import { askPlace } from '../../server/remote/hosts-places.mjs';
 import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -267,4 +268,15 @@ test('#2592 a child here of a parent on a host gives back none of its changes to
   assert.deepEqual(left.dropped, ['.mcp.json', 'web/.claude/settings.json']);
   assert.equal(run(repo, 'show', 'postbox/a:web/.claude/settings.json'), '{}', 'the setup on its branch is as it was');
   assert.throws(() => run(repo, 'show', 'postbox/a:.mcp.json'));
+});
+
+test('#2592 a move is refused as it starts when either end’s git is older than 2.48', async (t) => {
+  const h = await standInHost(t);
+  const repo = project(tempDir('pbmv-'));
+  /** @type {any} */
+  const old = (/** @type {string} */ cwd, /** @type {string[]} */ args, /** @type {any} */ o) =>
+    args[0] === 'version' ? Promise.resolve({ code: 0, stdout: 'git version 2.34.1\n', stderr: '' }) : runGit(cwd, args, o);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-'), git: old };
+  await assert.rejects(openElsewhere(e, { from: null, to: 'h1', folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' }), /older than 2\.48/);
+  assert.equal(run(repo, 'for-each-ref', 'refs/'), run(repo, 'for-each-ref', 'refs/heads/main'), 'nothing reserved, nothing kept');
 });

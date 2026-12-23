@@ -13,6 +13,7 @@ import {
   cacheFor,
   dropBranch,
   dropSnapshot,
+  gitFloor,
   HISTORY_TIMEOUT_MS,
   haveIn,
   openFromBundle,
@@ -105,6 +106,7 @@ export function openElsewhere(e, { from, to, folder, name, branch }) {
  */
 async function arriveThere(e, git, dir, { from, to, snap, name, branch }) {
   const { key, base, prefix, settings, repos, without } = snap;
+  if (!to) await gitFloor(git, e.root); // the snapshot comes here, through git’s checks
   const have = to ? (await askPlace(e.hosts, to, { do: 'have', key })).have : await haveIn(await cacheFor(e.root, key, git), git);
   /** @type {Bundle | null} */
   let bundle = null;
@@ -144,6 +146,7 @@ async function arriveThere(e, git, dir, { from, to, snap, name, branch }) {
 async function localSnapshot(git, folder, branch) {
   const top = await git(folder, ['rev-parse', '--show-toplevel']);
   if (top.code === 0) await refuseShallow(git, top.stdout.trim());
+  await gitFloor(git, folder); // its branch comes back here, through git’s checks
   const snap = await takeSnapshot(folder, git);
   if (!snap) return null;
   const { repo, prefix, base, nested, repos } = snap;
