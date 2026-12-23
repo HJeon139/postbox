@@ -19,7 +19,7 @@ import {
   settingsOf,
   takeBranch,
 } from './remote/host/child-bundle.mjs';
-import { closePlace, takeSnapshot } from './remote/host/child-place.mjs';
+import { closePlace, dropPlace, takeSnapshot } from './remote/host/child-place.mjs';
 import { gitTimeoutFor, runGit } from './remote/host/git-run.mjs';
 import { askPlace } from './remote/hosts-places.mjs';
 import { endFile, receiveFile, sendFile } from './remote/transfers.mjs';
@@ -72,32 +72,53 @@ export function openElsewhere(e, { from, to, folder, name, branch }) {
   return scratch(async (dir) => {
     const snap = from ? (await askPlace(e.hosts, from, { do: 'snapshot', folder, name })).snap : await localSnapshot(git, folder);
     if (!snap) throw new Error(`${folder} isn’t in a git repository with a commit, so it can’t go to another computer`);
-    const have = to ? (await askPlace(e.hosts, to, { do: 'have', key: snap.key })).have : await haveIn(await cacheFor(e.root, snap.key, git), git);
-    /** @type {Bundle | null} */
-    let bundle = null;
-    if (from) {
-      const sent = (await askPlace(e.hosts, from, { do: 'bundle', repo: snap.repo, name, base: snap.base, have })).bundle;
-      bundle = sent ? { hostId: from, sent } : null;
-    } else {
-      const path = join(dir, 'snapshot.bundle');
-      bundle = (await bundleSnapshot({ repo: snap.repo, name, base: snap.base, have, out: path, git })) ? { path } : null;
+    const back = { hostId: from, repo: snap.repo, name, base: snap.base };
+    try {
+      return { place: await arriveThere(e, git, dir, { from, to, snap, name, branch }), back };
+    } catch (err) {
+      // Nothing started: its parent’s snapshot goes, as for one dropped before it starts.
+      await takeBack(e, git, back, null, branch).catch(() => {});
+      throw err;
     }
-    const there = bundle ? await carry(e, bundle, to, dir) : null;
-    if (bundle && 'sent' in bundle) endFile(e.hosts, bundle.hostId, bundle.sent.transfer);
-    const { key, base, prefix, settings, repos, without } = snap;
-    const arrive = { name, branch, key, base, prefix, settings, repos, ...(without?.length ? { without } : {}) };
-    /** @type {Place} */
-    let place;
-    if (to) {
-      const transfer = there && 'transfer' in there ? there.transfer : undefined;
-      place = (await askPlace(e.hosts, to, { do: 'arrive', ...arrive, ...(transfer ? { transfer } : {}) })).place;
-      if (transfer) endFile(e.hosts, to, transfer);
-    } else {
-      const cache = await cacheFor(e.root, key, git);
-      place = await openFromBundle({ ...arrive, cache, bundle: there && 'path' in there ? there.path : null, dir: join(e.root, name), git });
-    }
-    return { place, back: { hostId: from, repo: snap.repo, name, base: snap.base } };
   });
+}
+
+/**
+ * Bundles what `to` lacks of the snapshot on `from`, carries it there, and makes the child’s worktree from it. Each
+ * transfer on a host is dropped as soon as it’s done with, whether or not it all worked.
+ * @param {Ends} e @param {any} git @param {string} dir @param {{ from: string | null, to: string | null, snap: any, name: string, branch: string }} o
+ * @returns {Promise<Place>}
+ */
+async function arriveThere(e, git, dir, { from, to, snap, name, branch }) {
+  const { key, base, prefix, settings, repos, without } = snap;
+  const have = to ? (await askPlace(e.hosts, to, { do: 'have', key })).have : await haveIn(await cacheFor(e.root, key, git), git);
+  /** @type {Bundle | null} */
+  let bundle = null;
+  if (from) {
+    const sent = (await askPlace(e.hosts, from, { do: 'bundle', repo: snap.repo, name, base, have })).bundle;
+    bundle = sent ? { hostId: from, sent } : null;
+  } else {
+    const path = join(dir, 'snapshot.bundle');
+    bundle = (await bundleSnapshot({ repo: snap.repo, name, base, have, out: path, git })) ? { path } : null;
+  }
+  /** @type {{ path: string } | { transfer: string } | null} */
+  let there = null;
+  try {
+    there = bundle ? await carry(e, bundle, to, dir) : null;
+  } finally {
+    if (bundle && 'sent' in bundle) endFile(e.hosts, bundle.hostId, bundle.sent.transfer);
+  }
+  const arrive = { name, branch, key, base, prefix, settings, repos, ...(without?.length ? { without } : {}) };
+  if (!to) {
+    const cache = await cacheFor(e.root, key, git);
+    return openFromBundle({ ...arrive, cache, bundle: there && 'path' in there ? there.path : null, dir: join(e.root, name), git });
+  }
+  const transfer = there && 'transfer' in there ? there.transfer : undefined;
+  try {
+    return (await askPlace(e.hosts, to, { do: 'arrive', ...arrive, ...(transfer ? { transfer } : {}) })).place;
+  } finally {
+    if (transfer) endFile(e.hosts, to, transfer);
+  }
 }
 
 /** This computer’s snapshot of a folder, as a host’s `snapshot` answers. @param {any} git @param {string} folder */
@@ -130,7 +151,11 @@ export function closeElsewhere(e, { at, place, back, message }) {
       const path = join(dir, 'branch.bundle');
       if (!left.why && (await bundleBranch({ cache: place.repo, branch: left.branch, base: place.base, out: path, git }))) bundle = { path };
     }
-    if (left.why) return left;
+    // Its work stays where it is, and the result says where; nothing here waits on its snapshot any more.
+    if (left.why) {
+      await takeBack(e, git, back, null, place.branch).catch(() => {});
+      return left;
+    }
     try {
       await takeBack(e, git, back, left.branch && bundle ? await carry(e, bundle, back.hostId, dir) : null, place.branch);
     } catch (err) {
@@ -160,4 +185,15 @@ async function takeBack(e, git, back, there, branch) {
     if (transfer) endFile(e.hosts, hostId, transfer);
   } else if (there && 'path' in there) await takeBranch({ repo, bundle: there.path, branch, name, base, git });
   else await dropSnapshot({ repo, name, base, git });
+}
+
+/**
+ * Takes away the worktree of a child that never started, on `at`, and lets its parent’s snapshot go.
+ * @param {Ends} e @param {{ at: string | null, place: Place, back: From }} o
+ */
+export async function dropElsewhere(e, { at, place, back }) {
+  const git = e.git ?? defaultGit;
+  if (at) await askPlace(e.hosts, at, { do: 'drop', place });
+  else await dropPlace(place, { git });
+  await takeBack(e, git, back, null, place.branch);
 }

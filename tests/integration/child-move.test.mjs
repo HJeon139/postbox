@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { closeElsewhere, openElsewhere } from '../../server/child-move.mjs';
+import { closeElsewhere, dropElsewhere, openElsewhere } from '../../server/child-move.mjs';
 import { askPlace } from '../../server/remote/hosts-places.mjs';
 import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -105,4 +105,25 @@ test('#2592 a host closes, and takes a branch out of, only a cache it made, and 
   const arrive = { do: 'arrive', name: 'n', branch: 'postbox/n', key: 'b'.repeat(40), base: 'a'.repeat(40), prefix: '', settings: [], repos: [repo] };
   await assert.rejects(askPlace(hosts, 'h1', { ...arrive, transfer: '0b1c2d3e-4f50-4617-8899-aabbccddeeff' }), /the bundle Postbox sent isn’t all here/);
   assert.equal(run(repo, 'branch', '--list'), '* main\n', 'nothing changed in the project there');
+});
+
+test('#2592 a move that fails, a child dropped before it starts and one whose close fails each let the snapshot go', async (t) => {
+  const h = await standInHost(t);
+  const repo = project(tempDir('pbmv-'));
+  const snapshots = () => run(repo, 'for-each-ref', 'refs/postbox/');
+  const broken = join(tempDir('pbmv-'), 'not-a-folder');
+  writeFileSync(broken, '');
+  const nowhere = { hosts: standInHosts({ h1: h }), root: broken };
+  const o = { from: null, to: null, folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' };
+  await assert.rejects(openElsewhere(nowhere, o));
+  assert.equal(snapshots(), '', 'a move that failed after its snapshot');
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const one = await openElsewhere(e, { ...o, to: 'h1' });
+  await dropElsewhere(e, { at: 'h1', place: one.place, back: one.back });
+  assert.equal(snapshots(), '', 'one dropped before it started');
+  const two = await openElsewhere(e, { ...o, to: 'h1', name: 'th_1-b', branch: 'postbox/b' });
+  run(two.place.folder, 'init', '-q', 'nested'); // a repository of its own in its copy, which no branch can hold
+  const left = await closeElsewhere(e, { at: 'h1', place: two.place, back: two.back, message: 'x' });
+  assert.match(left.why ?? '', /a repository of its own/);
+  assert.equal(snapshots(), '', 'one whose close failed, whose work stays there');
 });
