@@ -95,6 +95,15 @@ export function startWaiting(rt) {
 }
 
 /**
+ * A computer’s number raised: those waiting start now, not when some turn next ends (#2576). A lowered number starts
+ * no one, so the same call holds for both. @param {any} rt
+ */
+export const listenCapRaised = (rt) =>
+  rt.store.subscribe((/** @type {any} */ ev) => {
+    if (ev.type === 'settings' || ev.type === 'host') queueMicrotask(() => startWaiting(rt));
+  });
+
+/**
  * A waiting child starts: its task is sent as of when it began to wait. `wake: false` when what woke it is sent again
  * after it, so the task leads the turn that takes them. @param {any} rt @param {any} se @param {any} persona
  * @param {{ wake?: boolean }} [o]

@@ -47,9 +47,7 @@ const atOnce = (paint) => {
   const save = (/** @type {any} */ e) =>
     api('/api/settings', { helpersAtOnce: Number(e.target.value) }, 'PUT')
       .then(() => refusedIn.delete(paint))
-      .catch((/** @type {any} */ no) => {
-        if (no?.code !== 'kept') refusedIn.set(paint, no?.message ?? 'Postbox couldn’t save it. Try again.');
-      })
+      .catch((/** @type {any} */ no) => void refusedIn.set(paint, no?.message ?? 'Postbox couldn’t save it. Try again.'))
       .then(paint);
   return h(
     'div.field',

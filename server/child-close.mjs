@@ -8,7 +8,7 @@ import { mentionsGone, tellGone } from './child-gone.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { answered, stillOwed } from './child-handed.mjs';
 import { closeAt } from './child-places.mjs';
-import { atOnceFor, firstTurnOver, listenWokenWaiting, startWaiting } from './child-queue.mjs';
+import { atOnceFor, firstTurnOver, listenCapRaised, listenWokenWaiting, startWaiting } from './child-queue.mjs';
 import { HOLD_ENDED, recheckChild } from './child-recheck.mjs';
 import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
@@ -255,6 +255,7 @@ export function listenChildren(rt) {
     queueMicrotask(() => startWaiting(rt)); // a first turn may have ended, and freed a place
   };
   for (const end of ['turn.ended', 'turn.failed', 'turn.exited', 'schedule.ended', 'session.removing']) rt.bus.on(end, every);
+  listenCapRaised(rt);
   // A hold on it ended with no turn of its own ending: a job on its host, its quota back, a retry’s wait, or a reattach
   // (child-recheck.mjs; #2548).
   rt.bus.on(HOLD_ENDED, (/** @type {any} */ { sessionId }) => later(sessionId));

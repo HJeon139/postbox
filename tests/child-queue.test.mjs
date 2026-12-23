@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { atOnceOn, sendTask, startWaiting } from '../server/child-queue.mjs';
+import { atOnceOn, listenCapRaised, sendTask, startWaiting } from '../server/child-queue.mjs';
 import { saveSettings } from '../server/settings-route.mjs';
 import { checkHostSettings, HELPERS_AT_ONCE } from '../shared/remote-settings.mjs';
 
@@ -46,7 +46,9 @@ function room(kids, s = { settings: {}, hosts: {} }) {
     },
     personas: { markChild: (/** @type {string} */ id, /** @type {any} */ patch) => Object.assign(personas[id].child, patch) },
     threads: { patchItem: () => {} },
+    listeners: /** @type {((ev: any) => void)[]} */ ([]),
   };
+  Object.assign(rt.store, { subscribe: (/** @type {(ev: any) => void} */ f) => rt.listeners.push(f) });
   return { rt, sent, personas, sessions };
 }
 
@@ -150,4 +152,32 @@ test('the setting takes 1 to 64, here and on a host, and refuses the rest with t
   assert.equal(emitted.length, 1, 'a refused value saves nothing');
   const host = checkHostSettings({ helpersAtOnce: 12 });
   assert.ok(host.ok && host.value.helpersAtOnce === 12);
+});
+
+test('raising the number starts those waiting at once, with no turn ending anywhere', async () => {
+  const kids = { ...atWork(), next: { queued: { threadId: 't', itemId: 'b', from: 'p', at: 1 } } };
+  const s = { settings: {}, hosts: {} };
+  const { rt, sent } = room(kids, s);
+  listenCapRaised(rt);
+  s.settings = { helpersAtOnce: 5 };
+  for (const f of rt.listeners) f({ type: 'settings', data: { helpersAtOnce: 5 } });
+  await new Promise((r) => setTimeout(r));
+  assert.deepEqual(
+    sent.map((e) => e.itemId),
+    ['b'],
+  );
+});
+
+test('raising a host’s number starts those waiting on it', async () => {
+  const kids = { ...atWork('box'), next: { host: 'box', queued: { threadId: 't', itemId: 'c', from: 'p', at: 1 } } };
+  const s = { settings: {}, hosts: { box: { settings: {} } } };
+  const { rt, sent } = room(kids, s);
+  listenCapRaised(rt);
+  s.hosts.box.settings = { helpersAtOnce: 5 };
+  for (const f of rt.listeners) f({ type: 'host', data: { id: 'box' } });
+  await new Promise((r) => setTimeout(r));
+  assert.deepEqual(
+    sent.map((e) => e.itemId),
+    ['c'],
+  );
 });
