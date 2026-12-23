@@ -142,26 +142,24 @@ test('#2592 a running turnâ€™s messages never wait behind a check of a whole fil
   assert.ok(waited < 400, `the next message waited ${waited} ms`);
 });
 
-test('#2592 a transfer a daemon finds half done after a restart goes on once it has hashed what it holds', async (t) => {
+test('#2592 a transfer a daemon finds half done after a restart starts over, rather than read what it holds again', async (t) => {
   const h = await host(t);
   const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
   const whole = randomBytes(CHUNK_BYTES + 5);
-  const sha256 = createHash('sha256').update(whole).digest('hex');
   const transfer = crypto.randomUUID();
   mkdirSync(h.p.transfers, { recursive: true });
   writeFileSync(join(h.p.transfers, transfer), whole.subarray(0, CHUNK_BYTES));
-  writeFileSync(join(h.p.transfers, `${transfer}.json`), JSON.stringify({ way: 'in', size: whole.length, sha256, whole: false, at: Date.now() }));
-  const put = { type: 'file-put', transfer, offset: CHUNK_BYTES, size: whole.length, sha256, base64: whole.subarray(CHUNK_BYTES).toString('base64') };
-  const took = () => new Promise((ok) => h.l.once('message', ok));
-  /** @type {any} */
-  let answer;
-  for (let i = 0; i < 100 && !(await received(dmn, transfer)); i++) {
-    const next = took();
-    h.l.send(put);
-    answer = await next;
-    if (answer.next === CHUNK_BYTES) await new Promise((ok) => setTimeout(ok, 10));
-  }
-  assert.equal(answer.next, whole.length);
+  writeFileSync(join(h.p.transfers, `${transfer}.json`), JSON.stringify({ way: 'in', size: whole.length, whole: false, at: Date.now() }));
+  const answer = () => new Promise((ok) => h.l.once('message', ok));
+  const put = (/** @type {number} */ offset, /** @type {Buffer} */ bytes, /** @type {any} */ more = {}) => {
+    const next = answer();
+    h.l.send({ type: 'file-put', transfer, offset, size: whole.length, base64: bytes.toString('base64'), ...more });
+    return next;
+  };
+  assert.deepEqual(await put(CHUNK_BYTES, whole.subarray(CHUNK_BYTES)), { type: 'file-took', transfer, offset: CHUNK_BYTES, next: 0 });
+  assert.equal(readFileSync(join(h.p.transfers, transfer)).length, 0, 'what it held is gone, unread');
+  await put(0, whole.subarray(0, CHUNK_BYTES));
+  await put(CHUNK_BYTES, whole.subarray(CHUNK_BYTES), { sha256: sum(whole) });
   assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, transfer))), whole);
 });
 
@@ -284,4 +282,25 @@ test('#2592 the sender hashes as it sends: only the last chunk carries the fileâ
   const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
   await putChunk(dmn, c, { transfer: crypto.randomUUID(), offset: 0, size: 3, sha256: '0'.repeat(64), base64: 'YWJj' });
   assert.match(lines.at(-1).why ?? '', /SHA-256 differs/);
+});
+
+test('#2592 Postbox starts a file over with a host that lost what it held, a few times at most', async (t) => {
+  const h = await host(t);
+  const a = file(h.home, 'a.bin', 3 * CHUNK_BYTES);
+  let losses = 0;
+  const send = h.l.send.bind(h.l);
+  h.l.send = (/** @type {any} */ m) => {
+    // Before each third chunk, the host loses what it held, as when its daemon restarts.
+    if (m.type === 'file-put' && m.offset === 2 * CHUNK_BYTES && m.base64 && losses < (h.l.lossesAllowed ?? 1)) {
+      losses++;
+      writeFileSync(join(h.p.transfers, m.transfer), '');
+    }
+    return send(m);
+  };
+  const sa = await sendFile(h.hosts, 'h1', a, { againMs: 1 });
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, sa.transfer))), readFileSync(a));
+  losses = 0;
+  h.l.lossesAllowed = 100;
+  await assert.rejects(sendFile(h.hosts, 'h1', a, { againMs: 1, stallMs: 50 }), /Nothing moved/, 'one that loses it every time fails in time');
 });

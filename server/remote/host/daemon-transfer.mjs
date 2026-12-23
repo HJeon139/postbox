@@ -5,8 +5,7 @@
 // One older than logRetention goes at the next transfer that begins.
 
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, promises as fsp } from 'node:fs';
-import { pipeline } from 'node:stream/promises';
+import { promises as fsp } from 'node:fs';
 import { DIR_MODE, FILE_MODE } from '../../../shared/remote-protocol.mjs';
 import { base64Bytes, CHUNK_BYTES, TRANSFER_RE } from '../../../shared/remote-protocol-transfer.mjs';
 import { readJson } from './cleanup-files.mjs';
@@ -20,9 +19,8 @@ export const RESERVE_BYTES = 1024 ** 3;
 
 /**
  * The hash of each transfer from Postbox, kept as its chunks are written, by daemon: so the last chunk is checked
- * without reading the whole file on the link’s queue, where a running turn’s messages would wait behind it. `at` is
- * where it has hashed to; `rebuilding`, a hash of what a daemon found on disk after a restart, made off the queue.
- * @type {WeakMap<object, Map<string, { at: number, hash: import('node:crypto').Hash } | { rebuilding: Promise<void> }>>}
+ * without reading the file again (the design’s first security rule). `at` is where it has hashed to.
+ * @type {WeakMap<object, Map<string, { at: number, hash: import('node:crypto').Hash }>>}
  */
 const hashing = new WeakMap();
 
@@ -32,21 +30,6 @@ const hashesOf = (d) => {
   if (!m) hashing.set(d, (m = new Map()));
   return m;
 };
-
-/** Hashes the first `upTo` bytes a transfer holds, off the link’s queue. @param {Daemon} d @param {string} dir @param {string} transfer @param {number} upTo */
-function rebuild(d, dir, transfer, upTo) {
-  const hashes = hashesOf(d);
-  /** @type {{ rebuilding: Promise<void> }} */
-  const entry = { rebuilding: Promise.resolve() };
-  hashes.set(transfer, entry);
-  entry.rebuilding = (async () => {
-    const hash = createHash('sha256');
-    if (upTo) await pipeline(createReadStream(bytesOf(dir, transfer), { start: 0, end: upTo - 1 }), hash, { end: false });
-    if (hashes.get(transfer) === entry) hashes.set(transfer, { at: upTo, hash });
-  })().catch(() => {
-    if (hashes.get(transfer) === entry) hashes.delete(transfer);
-  });
-}
 
 /** @param {string} dir @param {string} transfer */
 const bytesOf = (dir, transfer) => `${dir}/${transfer}`;
@@ -161,11 +144,13 @@ export async function putChunk(d, c, m) {
   if (m.offset !== have || rec.whole) return void send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next: have });
   const hashes = hashesOf(d);
   let state = hashes.get(m.transfer);
-  if (!state && have === 0) hashes.set(m.transfer, (state = { at: 0, hash: createHash('sha256') }));
-  // Begun before this daemon started, or still being hashed: it writes nothing until the hash has caught up.
-  if (!state || 'rebuilding' in state || state.at !== have) {
-    if (!state || !('rebuilding' in state)) rebuild(d, dir, m.transfer, have);
-    return void send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next: have });
+  // Begun before this daemon started, so no hash of it is kept: it starts over rather than read what it holds again.
+  if (!state || state.at !== have) {
+    hashes.set(m.transfer, (state = { at: 0, hash: createHash('sha256') }));
+    if (have) {
+      await fsp.truncate(bytesOf(dir, m.transfer), 0);
+      return void send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next: 0 });
+    }
   }
   const bytes = Buffer.from(m.base64, 'base64');
   if (bytes.length !== base64Bytes(m.base64)) return gone('That chunk isn’t base64.');

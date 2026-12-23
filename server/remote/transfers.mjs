@@ -15,6 +15,8 @@ import { roomCheck } from '../disk-room.mjs';
 export const STALL_MS = 5 * 60_000;
 /** How long one chunk’s answer may take on a connected link before it’s asked again. */
 export const ANSWER_MS = 60_000;
+/** How many times a host may lose what it held of one file and start it over, as when its daemon restarts. */
+const RESTARTS = 3;
 /** How long it waits before it asks a host it couldn’t reach again. */
 const AGAIN_MS = 2000;
 
@@ -140,6 +142,7 @@ export function sendFile(hosts, hostId, path, pace = {}) {
       let last = Date.now();
       const o = { ...paced(pace), moved: () => last };
       let furthest = 0;
+      let restarts = 0;
       /** @type {string} */
       let sha256 = '';
       for (let offset = 0, first = true; first || offset < size; first = false) {
@@ -154,7 +157,9 @@ export function sendFile(hosts, hostId, path, pace = {}) {
         const put = { type: 'file-put', ...sent, offset, base64: bytes.toString('base64'), ...(ends && sha256 ? { sha256 } : {}) };
         const took = await ask(hosts, hostId, put, ['file-took', 'file-gone'], o);
         if (took.next > size) throw new Error('The host says it holds more than the file has.');
-        // Only bytes the host never held before count: one whose answers swing back and forth moves nothing.
+        // Only bytes the host never held before count: one whose answers swing back and forth moves nothing. A host that
+        // lost what it held, as after its daemon restarted, starts over, a few times at most.
+        if (took.next < furthest && took.next < offset && ++restarts <= RESTARTS) furthest = took.next;
         if (took.next > furthest) {
           furthest = took.next;
           last = Date.now();
