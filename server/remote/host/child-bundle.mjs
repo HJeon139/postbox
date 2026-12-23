@@ -27,10 +27,10 @@ import { exists, gitsReason } from './worktree-state.mjs';
 export const SNAPSHOTS = 'refs/postbox/snapshots';
 /**
  * Where a harness loads a setup from: settings, hooks, MCP servers or agents, at any depth. A child here of a parent on
- * a host gets none of them from its copy (the design’s sixth security rule): they aren’t checked out in its worktree,
- * so they stay on its branch as they were, and the change it gives back never touches them.
+ * a host gets none of them from its copy (the design’s sixth security rule): they aren’t checked out in its worktree, as
+ * a folder, a file or a link, so they stay on its branch as they were.
  */
-export const SETUPS = Object.freeze(['.claude/', '.mcp.json', '.kiro/', '.codex/', '.agents/', '.gemini/']);
+export const SETUPS = Object.freeze(['.claude', '.mcp.json', '.kiro', '.codex', '.agents', '.gemini']);
 
 /** How many snapshots a cache names when asked what it has. */
 export const KEEP = 20;

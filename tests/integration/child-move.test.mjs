@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { closeElsewhere, dropElsewhere, openElsewhere } from '../../server/child-move.mjs';
@@ -228,4 +228,20 @@ test('#2592 a moved child’s branch is reserved as it starts: a name taken in i
   const left = await closeElsewhere(e, { at: 'h1', place: b.place, back: b.back, message: 'x' });
   assert.equal(left.branch, null);
   assert.equal(run(repo, 'branch', '--list', 'postbox/b'), '', 'one that changed nothing gives the name back');
+});
+
+test('#2592 a child here of a parent on a host gets none of those names as a file or a link either', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const repo = project(h.home);
+  mkdirSync(join(repo, 'web', 'kept'));
+  writeFileSync(join(repo, 'web', 'kept', 'config.toml'), 'x = 1\n');
+  symlinkSync('kept', join(repo, 'web', '.codex'));
+  writeFileSync(join(repo, 'web', '.kiro'), 'a file of that name\n');
+  run(repo, 'add', '-A');
+  run(repo, 'commit', '-q', '-m', 'a link and a file');
+  const { place } = await openElsewhere(e, { from: 'h1', to: null, folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' });
+  assert.equal(existsSync(join(place.folder, '.codex')), false, 'no link');
+  assert.equal(existsSync(join(place.folder, '.kiro')), false, 'no file');
+  assert.equal(existsSync(join(place.folder, 'kept', 'config.toml')), true);
 });
