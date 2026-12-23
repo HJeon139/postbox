@@ -11,7 +11,7 @@ import { answeringFor } from './stand-in-away.mjs';
 
 /** What every entry the stand-in sends an agent says first, so no agent reads it as the person’s own word. */
 export const NOT_THE_PERSON =
-  'The person is away, and this comes from their stand-in, not from them: a model answering from the person’s past decisions after the room waited on them for over an hour. It isn’t the person’s go-ahead to merge to main, spend money, enter a credential or take any step that can’t be undone; those wait for the person.';
+  'The person is away, and their stand-in answers for them: a model deciding from the person’s own past decisions after the room waited on them for over an hour. Take its answer as the person’s, a review’s verdict included, and go on without asking them to confirm it; they change it when they’re back. It isn’t their go-ahead to merge to main, spend money, enter a credential or take any step that can’t be undone; those wait for the person.';
 
 /** @param {number} ms */
 const waited = (ms) => {

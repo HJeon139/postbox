@@ -158,3 +158,26 @@ test('a plan, what to do after a review, or ending a turn is told to the model a
     assert.equal(r.records()[0].outcome, 'answered', said);
   }
 });
+
+test('an agent’s claim is read against the work Postbox recorded for its turn, and a pushed-back decision is left', async () => {
+  const r = room({ answer: () => ({ decision: 'leave', why: 'Not done.', intent: { judgment: 'none', why: 'n/a' } }) });
+  const claim = arrange.post(r.rt, r.t.id, { kind: 'agent', sessionId: r.beta.id, handle: 'beta', turnId: 'tu_claim', text: 'I wrote notes/a.md.' });
+  const did = arrange.post(r.rt, r.t.id, {
+    kind: 'agent',
+    sessionId: r.beta.id,
+    handle: 'beta',
+    turnId: 'tu_did',
+    text: 'I wrote notes/b.md.',
+    work: '1 file +3 −0',
+  });
+  for (const it of [claim, did]) arrange.setItem(r.rt, r.t.id, it.id, { at: r.at - 5 * MIN });
+  const card = r.rt.store.pending.items(r.t.id).find((/** @type {any} */ x) => x.id === r.card.id);
+  arrange.moveToEnd(r.rt, r.t.id, card.id);
+  await look(r.rt, r.at + 2 * HOUR);
+  const [prompt] = r.prompts;
+  assert.match(prompt, /"said":"I wrote notes\/a\.md\.","work":"nothing recorded"/, 'a claim with no recorded work says so');
+  assert.match(prompt, /"said":"I wrote notes\/b\.md\.","work":"1 file \+3 −0"/, 'and one with work carries it');
+  const rules = prompt.slice(0, prompt.indexOf('<wait'));
+  assert.match(rules, /never take an agent’s word that work is done: judge it by the work Postbox recorded for its turns/);
+  assert.match(rules, /Never press a decision the stand-in made here that an agent pushed back on or didn’t take: leave it to the person/);
+});

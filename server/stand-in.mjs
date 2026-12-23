@@ -55,6 +55,16 @@ export function setStandIn(rt, threadId, on) {
 }
 
 /**
+ * Whether the person turned the stand-in on for a thread’s conversation, for a turn’s facts: a published read, as what
+ * goes into a prompt reads (tests/store-held-guard.test.mjs). @param {any} rt @param {string} threadId
+ */
+export function standInOn(rt, threadId) {
+  const t = rt.s.threads[threadId];
+  const c = t?.parentId ? rt.s.threads[t.parentId] : t;
+  return c?.standIn === true && rt.config.hosted !== true;
+}
+
+/**
  * Asks about the oldest wait of each conversation with the stand-in on. Returns each ask’s promise, so a test awaits
  * them. @param {any} rt @param {number} [now] @param {{ after?: number }} [opts]
  */
