@@ -49,7 +49,7 @@ flowchart TD
 
 ## A temporary agent’s cache
 
-A child on another computer than its parent’s gets its parent’s folder as a git bundle, fetched into a bare repository per project on the computer it runs on: `~/postbox-work/children/.cache/<first commit>.git` on a host, and the same under the children’s worktrees here ([child-sessions.md](child-sessions.md), “On another computer”). It’s what lets a later child send only what’s new, so it isn’t removed whole.
+A child on another computer than its parent’s gets its parent’s folder as a git bundle, fetched into a bare repository per project on the computer it runs on: `~/postbox-work/children/.cache/<first commit>.git` on a host, and the same under the children’s worktrees here. `<first commit>` is the project’s first commit, the lowest id where it has several, so every computer names it alike ([child-sessions.md](child-sessions.md), “On another computer”). It’s what lets a later child send only what’s new, so it isn’t removed whole.
 
 - **A snapshot goes** once no running child and no transfer uses it, and the cache holds more than 20.
 - **Git’s own clean-up** (`git gc --auto`) runs on one cache at a time, after a snapshot goes, and never while a bundle is fetched into that cache.
