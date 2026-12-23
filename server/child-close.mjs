@@ -13,7 +13,7 @@ import { HOLD_ENDED, recheckChild } from './child-recheck.mjs';
 import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
 import { holdsChild, lastTurnDismissed, noteWrote, tellWaits, whyFailed } from './child-waits.mjs';
-import { applyCommand, dropCommand } from './child-worktree.mjs';
+import { workText } from './child-work-text.mjs';
 import { closeOnce } from './close-once.mjs';
 import { clip } from './helpers.mjs';
 import { endLeft } from './kept-jobs.mjs';
@@ -82,20 +82,6 @@ const HOW = Object.freeze({
 
 /** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */
 const never = (atOnce) => ` It never started: it was waiting for a place, as ${atOnce} temporary agents were at work on that computer.`;
-
-/** Where its work is, for its parent. @param {{ branch: string | null, files: string[], more: number, why?: string } | null} left @param {any} place */
-function workText(left, place) {
-  if (!left) return '';
-  if (left.why) return `\n\nPostbox couldn’t put its work away (${left.why}), so look in ${place.dir}.`;
-  if (!left.branch) return '\n\nIt changed no files.';
-  const files = `${left.files.join(', ')}${left.more ? `, and ${left.more} more` : ''}`;
-  return [
-    `\n\nIts changes are committed on the branch ${left.branch}: ${files}. They aren’t in your folder yet. To apply them, and only them:`,
-    `\n\n    ${applyCommand(place)}`,
-    `\n\nDon’t merge the branch: it starts from a commit of your uncommitted work. If a change doesn’t fit your files as they are now, git changes none of them and says which, so make that one by hand. Once you have what you want, delete the branch:`,
-    `\n\n    ${dropCommand(place)}`,
-  ].join('');
-}
 
 /**
  * Closes a child: its turn, its own children, its process, its files, then its parent hears and it goes. Its turn goes
