@@ -93,6 +93,30 @@ test('#2586 a request made again after a revision wakes its author again', async
   await s.done();
 });
 
+test('#2586 every review stalled on one author is in one wake, and none of them wakes it again', async () => {
+  const s = room({ required: ['critic'] });
+  await s.settle();
+  await s.review('critic', 'request_changes', [{ line: 4, text: 'For how long?' }]);
+  await s.done();
+  const second = { id: 'notes', type: 'review', version: 1, title: 'notes.md', fallback: 'Notes', format: 'markdown', content: 'One.\nTwo.\n' };
+  const shown = await s.tools('author').show_block({ block: { ...second, required: ['critic'] } });
+  assert.equal(shown.ok, true, shown.message);
+  await s.done();
+  const r = await s.tools('critic').review_block({ blockId: 'notes', revision: 1, verdict: 'request_changes', comments: [{ line: 1, text: 'Say more.' }] });
+  assert.equal(r.ok, true, r.message);
+  await s.end('critic');
+  await s.done();
+  const [wake, ...more] = toAuthor(checkStalls(s.rt, Date.now() + 11 * MIN), s);
+  assert.ok(wake, 'the author is woken');
+  assert.equal(more.length, 0, 'once for both');
+  assert.match(wake.message.text, /2 of your reviews haven’t changed since they came back to you/);
+  assert.match(wake.message.text, /‘plan\.md’ \(plan\): It’s rejected, and waits on you: critic asked for changes/);
+  assert.match(wake.message.text, /‘notes\.md’ \(notes\): It’s rejected, and waits on you: critic asked for changes/);
+  await s.done();
+  assert.equal(toAuthor(checkStalls(s.rt, Date.now() + 40 * MIN), s).length, 0, 'each was stamped: no wake for the second');
+  await s.done();
+});
+
 test('#2586 a confirm block that hands it back to the person, or the review closing, wakes no one', async () => {
   const asked = room({ required: ['you'] });
   await asked.you('request_changes', WHY);
