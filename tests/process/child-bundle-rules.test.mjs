@@ -216,3 +216,29 @@ test('#2592 what the other end names it has reaches git only as a full id, after
     'nothing but a full id reaches git',
   );
 });
+
+test('#2592 a snapshot is checked out only with room for it unpacked, and the 1 GiB kept', async () => {
+  const c = computers();
+  writeFileSync(join(c.repo, 'web', 'big.txt'), 'x'.repeat(3_000_000));
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  const cache = await cacheFor(c.there, await projectKey(git, snap.repo, snap.base), git);
+  const out = join(c.root, 'p.bundle');
+  await bundleSnapshot({ repo: snap.repo, base: snap.base, have: [], out, git });
+  // The bundle is small, as one that compresses well is; unpacked, it needs more room than there is.
+  const statfs = async () => ({ bsize: 1, bavail: 1024 ** 3 + 1_000_000 });
+  const o = {
+    cache,
+    bundle: out,
+    name: 'n',
+    base: snap.base,
+    prefix: 'web/',
+    dir: join(c.there, 'n'),
+    branch: 'postbox/n',
+    settings: [],
+    repos: [],
+    git,
+    statfs,
+  };
+  await assert.rejects(openFromBundle(o), /room/);
+  assert.equal(existsSync(join(c.there, 'n')), false, 'nothing was checked out');
+});

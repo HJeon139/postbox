@@ -9,7 +9,7 @@
 // - A bundle that comes in is verified, must hold just the ref Postbox named at the commit it said, and is fetched with
 //   transfer.fsckObjects. Nothing is checked out from it but the child’s worktree, and no hook runs (git-run.mjs).
 
-import { mkdir } from 'node:fs/promises';
+import { statfs as fsStatfs, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
@@ -204,20 +204,38 @@ export async function fetchBundle({ repo, bundle, ref, to, at, git }) {
   return commit;
 }
 
+/** What a disk keeps free whatever is written to it, as Postbox keeps for uploads (DISK_RESERVE, server/disk-room.mjs). */
+const KEEP_FREE = 1024 ** 3;
+
+/**
+ * Throws unless checking out `base` leaves 1 GiB free where it goes (the design’s second security rule): its size
+ * unpacked, the sum of the files in its tree, since a bundle that compresses well can grow many times over.
+ * @param {Git} git @param {string} cache @param {string} base @param {string} where @param {typeof fsStatfs} statfs
+ */
+async function roomUnpacked(git, cache, base, where, statfs) {
+  const listed = await must(git, cache, ['ls-tree', '-r', '-l', '--end-of-options', base]);
+  let size = 0;
+  for (const line of listed.split('\n')) size += Number(line.split('\t')[0].split(/\s+/)[3]) || 0;
+  const { bsize, bavail } = await statfs(where);
+  if (bsize * bavail - size < KEEP_FREE)
+    throw new Error(`there isn’t room to check it out: it needs ${Math.ceil(size / 1024 ** 2)} MiB unpacked, with the 1 GiB kept free`);
+}
+
 /**
  * The child’s worktree at `dir`, from its cache: what `bundle` brings is fetched first, or, with none, the cache must have
  * the snapshot already. `repos` and `without` are its parent’s, as Place says. `noSetups` leaves out the folders a harness
  * loads a setup from (SETUPS), for a child here of a parent on a host.
  * @param {{ cache: string, bundle: string | null, name: string, base: string, prefix: string, dir: string, branch: string,
- *   settings: Settings[], repos: string[], without?: string[], noSetups?: boolean, git: Git }} o
+ *   settings: Settings[], repos: string[], without?: string[], noSetups?: boolean, statfs?: typeof fsStatfs, git: Git }} o
  * @returns {Promise<Place>}
  */
-export async function openFromBundle({ cache, bundle, base, prefix, dir, branch, settings, repos, without = [], noSetups = false, git }) {
+export async function openFromBundle({ cache, bundle, base, prefix, dir, branch, settings, repos, without = [], noSetups = false, statfs = fsStatfs, git }) {
   return inRepoQueue(cache, async () => {
     if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(base), to: snapshotRef(base), at: base, git });
     else await must(git, cache, ['update-ref', snapshotRef(base), base]);
     await prune(cache, git);
     await mkdir(dirname(dir), { recursive: true });
+    await roomUnpacked(git, cache, base, dirname(dir), statfs);
     // What came from another computer is checked out with git’s own folders protected on every file system.
     const protect = ['-c', 'core.protectHFS=true', '-c', 'core.protectNTFS=true'];
     const checkout = noSetups ? ['--no-checkout'] : [];
