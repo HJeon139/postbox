@@ -195,3 +195,24 @@ test('#2592 a git older than 2.48, which doesn’t check what a bundle brings, t
   await assert.rejects(gitFloor(old, c.repo), /install git 2\.48 or newer/);
   await gitFloor(git, c.repo); // this computer’s git is new enough
 });
+
+test('#2592 what the other end names it has reaches git only as a full id, after the end of its options', async () => {
+  const c = computers();
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  /** @type {string[][]} */
+  const calls = [];
+  /** @type {typeof git} */
+  const spy = (cwd, args, o) => {
+    calls.push(args);
+    return git(cwd, args, o);
+  };
+  const head = run(c.repo, 'rev-parse', 'main').trim();
+  const out = join(c.root, 'n.bundle');
+  await bundleSnapshot({ repo: c.repo, base: snap.base, have: ['--all', 'abc', head, 'f'.repeat(40)], out, git: spy });
+  const made = calls.find((a) => a.includes('create')) ?? [];
+  assert.deepEqual(made.slice(made.indexOf('--end-of-options') + 1), [`refs/postbox/snapshots/${snap.base}`, `^${head}`]);
+  assert.ok(
+    calls.every((a) => !a.includes('--all') && !a.includes('abc')),
+    'nothing but a full id reaches git',
+  );
+});

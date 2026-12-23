@@ -84,10 +84,12 @@ export async function settingsOf(repo, prefix) {
  */
 export async function bundleSnapshot({ repo, base, have, out, git }) {
   await must(git, repo, ['update-ref', snapshotRef(base), base]);
+  // What the other end names: only a full id, after --end-of-options, and only one this repository has (rule 7).
   const known = [];
-  for (const c of have) if (COMMIT_RE.test(c) && (await git(repo, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`])).code === 0) known.push(c);
-  const not = known.length ? ['--not', ...known] : [];
-  if ((await must(git, repo, ['rev-list', '--count', base, ...not])) === '0') return null;
+  for (const c of have)
+    if (COMMIT_RE.test(c) && (await git(repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${c}^{commit}`])).code === 0) known.push(c);
+  const not = known.map((c) => `^${c}`);
+  if ((await must(git, repo, ['rev-list', '--count', '--end-of-options', base, ...not])) === '0') return null;
   return writeBundle(git, repo, [snapshotRef(base), ...not], out);
 }
 
@@ -98,7 +100,7 @@ export async function bundleSnapshot({ repo, base, have, out, git }) {
 async function writeBundle(git, repo, refs, out) {
   /** @type {Partial<Sum>} */
   const sum = {};
-  await must(git, repo, ['bundle', 'create', '-', ...refs], { ...WHOLE, exec: bundleWriter(out, sum) });
+  await must(git, repo, ['bundle', 'create', '-', '--end-of-options', ...refs], { ...WHOLE, exec: bundleWriter(out, sum) });
   return /** @type {Sum} */ (sum);
 }
 
@@ -236,7 +238,7 @@ export async function openFromBundle({ cache, bundle, base, prefix, dir, branch,
  */
 export async function bundleBranch({ cache, branch, base, out, git }) {
   if (!branch || (await git(cache, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code !== 0) return null;
-  return writeBundle(git, cache, [`refs/heads/${branch}`, '--not', base], out);
+  return writeBundle(git, cache, [`refs/heads/${branch}`, `^${base}`], out);
 }
 
 /** Takes the branch out of the cache, once its parent has it. @param {{ cache: string, branch: string, git: Git }} o */
