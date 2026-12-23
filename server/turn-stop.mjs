@@ -3,6 +3,7 @@
 // Moved from server/runtime.mjs (#1236); Runtime keeps a method of each name its callers use, and each function here
 // takes the runtime first.
 
+import { stopNested } from './agent-nesting.mjs';
 import { stopChildren, stopWaiting } from './child-close.mjs';
 import { leaveStopped } from './child-stopped.mjs';
 import { runningJobs, runningProgress, settleJobs } from './job-records.mjs';
@@ -254,6 +255,7 @@ export function turnExited(rt, turn) {
 export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagent = null } = {}) {
   if (subagent) return endSubagent(rt, sessionId, String(subagent));
   const se = rt.session(sessionId);
+  stopNested(rt, sessionId);
   const turn = rt.turns.get(sessionId);
   if (!turn) return idleStop(rt, se, jobs);
   if (turnId && turnId !== turn.id) return { stopped: false, ended: true };

@@ -242,6 +242,12 @@ export class Personas {
     if (p?.child) this.store.emit('persona', { ...p, child: { ...p.child, ...where } });
   }
 
+  /** A child agent the person made a room agent is one no longer (agent-nesting.mjs, #2594). @param {string} id */
+  unmarkChild(id) {
+    const { child, ...rest } = this.store.pending.persona(id) ?? {};
+    if (child) this.store.emit('persona', rest);
+  }
+
   /**
    * Removes a persona at once, with no Undo window, and each backend forgets what it remembered (an adapter’s forget,
    * such as the Claude adapters’ memory folders, #208). A new persona with the same name starts clean, since memory is

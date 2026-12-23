@@ -4,6 +4,9 @@ export const CHILD_PENDING = {
   // Temporary agents (#1614): who is one, whose, and what it may do, all decide a start, a close or a turn’s grant, and
   // each may have been made, changed or removed behind a held commit.
   // The asking agent, and its harness, decide where its advisor runs (child-advisor.mjs).
+  // Where agents sit in the Agents list, whether one is temporary, and who is nested under whom decide a move and whose
+  // turns a Stop reaches (agent-nesting.mjs, #2594); each may be new or changed behind a held commit.
+  'agent-nesting.mjs': ['cantNest', 'cantNest', 'cantNest', 'placeAgent', 'promote', 'nestedUnder'],
   'child-advisor.mjs': ['askAdvisor', 'askAdvisor'],
   // A batch’s lines, and its parent, decide whether the last of them has ended, and what it’s told (child-batch.mjs).
   'child-batch.mjs': ['linesOf', 'settleBatch'],
@@ -64,7 +67,7 @@ export const CHILD_PENDING = {
   'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent', 'homeOf', 'threadFor', 'threadFor', 'begin'],
   // whether the agent is one, and the note it may hold from a turn before, behind a held commit
   'subagent-note.mjs': ['listenSubagents', 'listenSubagents'],
-  'personas.mjs': ['checked', 'update', 'markChild', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes
+  'personas.mjs': ['checked', 'update', 'markChild', 'unmarkChild', 'remove'], // checked: the change as it would be stored, read where update reads it, so narrow-save.mjs compares what update() writes
   'mention-entries.mjs': ['mentionEntries'], // the session whose final reply makes entries, maybe made behind a held commit
   'side-threads.mjs': [
     'agentWake',

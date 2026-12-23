@@ -11,13 +11,16 @@ export const childOf = (se) => S().personas[se.personaId]?.child ?? null;
 /** The personas the person keeps: not retired, and not a temporary agent. @returns {any[]} */
 export const keptPersonas = () => Object.values(S().personas).filter((p) => !p.retired && !p.child);
 
+/** What an agent sits under in the list: the agent that started it, or the one the person nested it under (#2594). @param {any} se */
+export const aboveOf = (se) => childOf(se)?.by ?? se?.under ?? null;
+
 /**
  * A conversation’s sessions with each child right after the agent that started it, and how deep it is. One whose parent
  * isn’t here is at the top, rather than gone. @param {any[]} sessions @returns {{ se: any, depth: number }[]}
  */
 export function nested(sessions) {
   const ids = new Set(sessions.map((se) => se.id));
-  const under = (/** @type {string | null} */ id) => sessions.filter((se) => (ids.has(childOf(se)?.by) ? childOf(se).by : null) === id);
+  const under = (/** @type {string | null} */ id) => sessions.filter((se) => (ids.has(aboveOf(se)) ? aboveOf(se) : null) === id);
   const walk = (/** @type {string | null} */ id, /** @type {number} */ depth) =>
     /** @type {{ se: any, depth: number }[]} */ (under(id).flatMap((se) => [{ se, depth }, ...walk(se.id, depth + 1)]));
   return walk(null, 0);

@@ -90,6 +90,10 @@ const KINDS = {
     ['<top>:rt.turns.has', '<top>:rt.turns.has', 'offerShown:rt.turns.get', 'runningKeep:rt.turns.has', 'turnsOf:rt.turns.get'],
     'identity and the ring',
   ],
+  'agent-nesting.mjs': [
+    ['stopNested:rt.turns.has'],
+    'process control: the person’s Stop on an agent stops the turns of the room agents nested under it (#2594)',
+  ],
   'child-close.mjs': [
     ['close:running.busy', 'close:running.executionOf', 'close:running.processExit', 'settleChild:running.busy'],
     'process control: a temporary agent isn’t done while its turn or its process goes on, and closing it ends both',
