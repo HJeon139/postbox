@@ -170,4 +170,10 @@ test('#2592 a cache and a worktree are made below a root resolved once, through 
   const o = { cache, bundle: out, name: 'n', base: snap.base, prefix: 'web/', dir: join(c.there, 'n'), branch: 'postbox/n', settings: [], repos: [], git };
   await assert.rejects(openFromBundle(o), /a link/);
   assert.deepEqual(readdirSync(outside), []);
+  // The worktree is made, and named, at the root as resolved, not through a link above it that could change after.
+  const through = join(c.root, 'through');
+  symlinkSync(c.there, through);
+  const place = await openFromBundle({ ...o, dir: join(through, 'm'), branch: 'postbox/m' });
+  assert.equal(place.dir, join(realpathSync(c.there), 'm'));
+  assert.ok(place.folder.startsWith(place.dir));
 });

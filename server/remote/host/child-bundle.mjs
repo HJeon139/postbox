@@ -10,7 +10,7 @@
 //   transfer.fsckObjects. Nothing is checked out from it but the child’s worktree, and no hook runs (git-run.mjs).
 
 import { statfs as fsStatfs, lstat, mkdir, realpath } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { fetchBundle, HISTORY_TIMEOUT_MS, ownConfigOnly } from './bundle-checks.mjs';
@@ -189,15 +189,29 @@ async function roomUnpacked(git, cache, base, where, statfs) {
  *   settings: Settings[], repos: string[], without?: string[], noSetups?: boolean, statfs?: typeof fsStatfs, git: Git }} o
  * @returns {Promise<Place>}
  */
-export async function openFromBundle({ cache, bundle, base, prefix, dir, branch, settings, repos, without = [], noSetups = false, statfs = fsStatfs, git }) {
+export async function openFromBundle({
+  cache,
+  bundle,
+  base,
+  prefix,
+  dir: asked,
+  branch,
+  settings,
+  repos,
+  without = [],
+  noSetups = false,
+  statfs = fsStatfs,
+  git,
+}) {
   return inRepoQueue(cache, async () => {
     if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(base), to: snapshotRef(base), at: base, git });
     else await must(git, cache, ['update-ref', snapshotRef(base), base]);
     await prune(cache, git);
     if (noSetups) await refuseSetupLookalikes(git, cache, base);
-    // Its folder is made through no link: worktree add makes it, and finds nothing there.
+    // Its folder is made through no link, below the root as it was resolved, which is the path every step after uses:
+    // worktree add makes it, and finds nothing there.
+    const dir = join(await under(dirname(asked)), basename(asked));
     if (await lstat(dir).catch(() => null)) throw new Error(`${dir} is there already, as a folder, a file or a link`);
-    await under(dirname(dir));
     await roomUnpacked(git, cache, base, dirname(dir), statfs);
     // What came from another computer is checked out with git’s own folders protected on every file system.
     const protect = ['-c', 'core.protectHFS=true', '-c', 'core.protectNTFS=true'];

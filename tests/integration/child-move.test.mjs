@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { closeElsewhere, dropElsewhere, openElsewhere } from '../../server/child-move.mjs';
@@ -42,7 +42,7 @@ test('#2592 a child on a host, of a parent on this computer: its branch comes ba
   const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
   const repo = project(tempDir('pbmv-'));
   const place = await roundTrip(e, null, 'h1', repo);
-  assert.ok(place.dir.startsWith(join(h.home, 'postbox-work', 'children')), 'it worked on the host');
+  assert.ok(place.dir.startsWith(join(realpathSync(h.home), 'postbox-work', 'children')), 'it worked on the host');
   assert.deepEqual(readdirSync(h.p.transfers), [], 'and the host keeps no bundle');
   assert.equal(h.l.mostBig, 1, 'one chunk in flight on the link');
   assert.equal(e.hosts.needs.size, 0);
@@ -53,7 +53,7 @@ test('#2592 a child on this computer, of a parent on a host: its branch goes bac
   const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
   const repo = project(h.home);
   const place = await roundTrip(e, 'h1', null, repo);
-  assert.ok(place.dir.startsWith(e.root), 'it worked here');
+  assert.ok(place.dir.startsWith(realpathSync(e.root)), 'it worked here');
   assert.deepEqual(readdirSync(h.p.transfers), []);
 });
 
@@ -62,7 +62,7 @@ test('#2592 a child on one host, of a parent on another: its folder and branch p
   const e = { hosts: standInHosts({ a, b }), root: tempDir('pbmv-') };
   const repo = project(a.home);
   const place = await roundTrip(e, 'a', 'b', repo);
-  assert.ok(place.dir.startsWith(b.home));
+  assert.ok(place.dir.startsWith(realpathSync(b.home)));
   assert.deepEqual([...readdirSync(a.p.transfers), ...readdirSync(b.p.transfers)], []);
 });
 
