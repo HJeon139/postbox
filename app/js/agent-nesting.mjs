@@ -25,8 +25,6 @@ const controlsOf = new Map();
 
 /** The session being dragged, while a drag is on. @type {string | null} */
 let dragging = null;
-/** Why the row last dragged over refused the drop, which stays in view after the drop, or null. @type {string | null} */
-let refused = null;
 
 /**
  * Why `moving` can’t go under `target`, or null, as the server says it (agent-nesting.mjs). @param {any} moving
@@ -101,7 +99,6 @@ export function nestingControls(threadId, repaint) {
   more.onclick = () => openMenu(more, moreItems(threadId, picked()), { label: 'More for the selected agents' });
   zone.ondragover = (e) => {
     if (!dragging || !zoneTakes(S().sessions[dragging])) return;
-    refused = null;
     e.preventDefault();
     zone.classList.add('drop-ok');
   };
@@ -183,7 +180,8 @@ export function paintNesting(row, se) {
   if (!box) {
     box = /** @type {HTMLInputElement} */ (h('input.nest-pick', { type: 'checkbox' }));
     box.addEventListener('click', (e) => pick(se.threadId, se.id, /** @type {MouseEvent} */ (e), controls.bar));
-    row.querySelector('.agent-line')?.prepend(box);
+    // The grip says the row drags; the checkbox comes first while selecting.
+    row.querySelector('.agent-line')?.prepend(box, h('span.nest-grip', { 'aria-hidden': 'true', title: 'Drag to nest under another agent' }, '⠿'));
     dragRow(row, se.id, controls);
   }
   box.hidden = !sel.on;
@@ -206,13 +204,23 @@ function pick(threadId, id, e, bar) {
   /** @type {any} */ (bar).paint?.();
 }
 
+/**
+ * Why the drag that just ended landed on a row that refused it, or null: only a drop that lands says why, after it,
+ * and the dragged row over itself says nothing. @param {DragEvent} e @param {any} moving
+ */
+function landedRefused(e, moving) {
+  const row = /** @type {HTMLElement | null} */ (document.elementFromPoint(e.clientX, e.clientY)?.closest('li.agent-row') ?? null);
+  const target = row?.dataset.nestId ? S().sessions[row.dataset.nestId] : null;
+  return target && moving && target.id !== moving.id ? cantNest(moving, target) : null;
+}
+
 /** A row that drags, and takes a drop: on it, the dragged agent goes under it, unless that’s refused, which the hint says. @param {HTMLElement} row @param {string} id @param {{ zone: HTMLElement, hint: HTMLElement }} c */
 function dragRow(row, id, { zone, hint }) {
   row.draggable = true;
+  row.dataset.nestId = id;
   const clear = () => row.classList.remove('drop-ok', 'drop-no');
   row.addEventListener('dragstart', (e) => {
     dragging = id;
-    refused = null;
     e.dataTransfer?.setData(TYPE, id);
     const se = S().sessions[id];
     zone.hidden = !zoneTakes(se);
@@ -220,25 +228,28 @@ function dragRow(row, id, { zone, hint }) {
       ? `Drop here to make ${se.handle} a room agent: it keeps its session and folder`
       : `Drop here to move ${se?.handle} out to the top`;
   });
-  row.addEventListener('dragend', () => {
+  row.addEventListener('dragend', (e) => {
+    const no = landedRefused(e, S().sessions[id]);
     dragging = null;
     zone.hidden = true;
-    hint.hidden = !refused; // a refused drop keeps saying why, until the next click
-    if (refused) document.addEventListener('pointerdown', () => void (hint.hidden = true), { once: true, capture: true });
+    hint.hidden = !no; // a refused drop keeps saying why, until the next click
+    if (no) {
+      hint.textContent = no;
+      document.addEventListener('pointerdown', () => void (hint.hidden = true), { once: true, capture: true });
+    }
   });
   row.addEventListener('dragover', (e) => {
     const moving = dragging && S().sessions[dragging];
     const target = S().sessions[id];
-    if (!moving || !target) return;
+    if (!moving || !target || moving.id === target.id) return; // over itself: nothing to say
     const no = cantNest(moving, target);
-    refused = no;
     row.classList.toggle('drop-ok', !no);
     row.classList.toggle('drop-no', Boolean(no));
     hint.hidden = false;
     hint.textContent = no ?? `Nest ${moving.handle} under ${target.handle}: ${target.handle}’s Stop stops it too. It stays a room agent.`;
     if (!no) e.preventDefault();
   });
-  row.addEventListener('dragleave', clear); // a refused drop leaves too, and its reason stays
+  row.addEventListener('dragleave', clear);
   row.addEventListener('drop', (e) => {
     e.preventDefault();
     clear();

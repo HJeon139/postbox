@@ -6,7 +6,7 @@ export const CHILD_PENDING = {
   // The asking agent, and its harness, decide where its advisor runs (child-advisor.mjs).
   // Where agents sit in the Agents list, whether one is temporary, and who is nested under whom decide a move and whose
   // turns a Stop reaches (agent-nesting.mjs, #2594); each may be new or changed behind a held commit.
-  'agent-nesting.mjs': ['cantNest', 'cantNest', 'cantNest', 'placeAgent', 'promote', 'nestedUnder'],
+  'agent-nesting.mjs': ['cantNest', 'cantNest', 'cantNest', 'placeAgent', 'promote', 'promote', 'nestedUnder'],
   'child-advisor.mjs': ['askAdvisor', 'askAdvisor'],
   // A batch’s lines, and its parent, decide whether the last of them has ended, and what it’s told (child-batch.mjs).
   'child-batch.mjs': ['linesOf', 'settleBatch'],

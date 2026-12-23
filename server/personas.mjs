@@ -242,10 +242,13 @@ export class Personas {
     if (p?.child) this.store.emit('persona', { ...p, child: { ...p.child, ...where } });
   }
 
-  /** A child agent the person made a room agent is one no longer (agent-nesting.mjs, #2594). @param {string} id */
-  unmarkChild(id) {
+  /**
+   * A child agent the person made a room agent is one no longer (agent-nesting.mjs, #2594), with what `patch` changes of
+   * its record as well. @param {string} id @param {Record<string, unknown>} [patch]
+   */
+  unmarkChild(id, patch = {}) {
     const { child, ...rest } = this.store.pending.persona(id) ?? {};
-    if (child) this.store.emit('persona', rest);
+    if (child) this.store.emit('persona', { ...rest, ...patch });
   }
 
   /**

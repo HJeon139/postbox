@@ -48,8 +48,16 @@ export function placeAgent(rt, sessionId, underId) {
 
 /** A temporary agent becomes a room agent: it no longer leaves when its task ends, and its starter is told. @param {any} rt @param {any} se @param {any} child */
 function promote(rt, se, child) {
-  rt.personas.unmarkChild(se.personaId);
   const by = rt.store.pending.session(child.by);
+  const persona = rt.store.pending.persona(se.personaId);
+  // Its record no longer says it works for its starter; what it was started for stays, for whoever reads its settings.
+  const description = String(persona?.description ?? '')
+    .replace(/^Working for /, 'Started by ')
+    .replace(/^(A copy of @[^,]+), working for /, '$1, started by ');
+  rt.personas.unmarkChild(se.personaId, { description });
+  // Its brief was a temporary agent’s: one task, whose last words reach its starter. Its rules stay: its folder is still
+  // its own copy, and its starter’s folder still its starter’s.
+  rt.sessions.update(se.id, { brief: roomBrief(se.handle, by?.handle ?? 'the agent that started you', child.place) });
   if (by)
     rt.sessions.tell(
       by.id,
@@ -57,13 +65,25 @@ function promote(rt, se, child) {
     );
 }
 
-/** The room agents nested under an agent, and theirs, whose turns its Stop stops too. @param {any} rt @param {string} sessionId @returns {string[]} */
-export function nestedUnder(rt, sessionId) {
-  const own = Object.values(rt.store.pending.sessions()).filter((/** @type {any} */ x) => x.under === sessionId);
-  return own.flatMap((/** @type {any} */ x) => [x.id, ...nestedUnder(rt, x.id)]);
-}
+/**
+ * What a temporary agent made a room agent is told from then on, in place of its brief as a temporary agent.
+ * @param {string} handle @param {string} by  its starter’s handle @param {any} place  its worktree, or null
+ */
+const roomBrief = (handle, by, place) =>
+  `The person made you, ${handle}, a room agent in this conversation. ${by} started you for a task, and no longer waits for your result: you’re a teammate here, who answers whoever @-mentions you and stays when a turn ends.${
+    place
+      ? ` Your folder, ${place.folder}, is still your own copy of ${by}’s, on the branch ${place.branch}. Nothing commits it for you now: commit what you want kept there, and tell whoever needs it the branch.`
+      : ''
+  }`;
 
-/** The person’s Stop on an agent stops the turns of the room agents nested under it too. @param {any} rt @param {string} sessionId */
-export function stopNested(rt, sessionId) {
-  for (const id of nestedUnder(rt, sessionId)) if (rt.turns.has(id)) rt.stop(id, { by: 'you', jobs: 'stop' });
+/** The room agents nested right under an agent. @param {any} rt @param {string} sessionId @returns {string[]} */
+const nestedUnder = (rt, sessionId) => Object.values(rt.store.pending.sessions()).flatMap((/** @type {any} */ x) => (x.under === sessionId ? [x.id] : []));
+
+/**
+ * The person’s Stop on an agent is a Stop on each room agent nested under it too, with their answer about background
+ * jobs, and so on down: each one’s own Stop stops those under it. @param {any} rt @param {string} sessionId
+ * @param {'stop' | 'keep' | null} jobs
+ */
+export function stopNested(rt, sessionId, jobs) {
+  for (const id of nestedUnder(rt, sessionId)) rt.requestStop(id, { jobs });
 }

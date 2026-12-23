@@ -75,6 +75,12 @@ test('a row dragged onto another nests there; a drop on a temporary agent is ref
     await researcher.locator('.agent-line').dragTo(rowOf(page, 'indexer').locator('.agent-line'));
     await expect(researcher).toHaveClass(/\bchild\b/); // indented under it
     await expect(researcher).toHaveCSS('--depth', '1');
+    await expect(rowOf(page, 'indexer').locator('.nest-grip'), 'a row says it drags').toBeVisible();
+  });
+  await test.step('indexer dragged onto researcher, nested in it, is refused by the page: that would make a loop', async () => {
+    await rowOf(page, 'indexer').locator('.agent-line').dragTo(researcher.locator('.agent-line'));
+    await expect(page.locator('.nest-hint')).toHaveText('Can’t nest indexer under researcher, which is nested under it.');
+    await expect(rowOf(page, 'indexer')).toHaveCSS('--depth', '0');
   });
   app.rt.turnService.run(indexer.id, { kind: 'user', text: 'Go' });
   const child = () => Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child);
@@ -96,12 +102,19 @@ test('a row dragged onto another nests there; a drop on a temporary agent is ref
     await page.getByRole('menuitem', { name: /Make room agent/ }).click();
     await expect.poll(() => Boolean(child())).toBe(false);
     await expect(rowOf(page, name)).toHaveCSS('--depth', '0');
+    await expect(rowOf(page, name).locator('.agent-model'), 'its row repaints as a room agent’s').toHaveText(' · mock');
     finish();
     await expect(rowOf(page, name)).toBeVisible();
   });
   await test.step('More › Nest under… › The top of the list moves researcher back', async () => {
+    const bar = page.getByRole('toolbar', { name: 'Selected agents' });
+    await page.getByRole('checkbox', { name: `Select ${name}` }).click(); // off
+    await page.getByRole('checkbox', { name: 'Select indexer' }).click();
+    await page.getByRole('checkbox', { name: `Select ${name}` }).click({ modifiers: ['Shift'] });
+    await expect(bar.locator('.nest-count'), 'Shift-click picks the run between').toHaveText('3 selected');
+    await page.getByRole('checkbox', { name: 'Select indexer' }).click();
     await page.getByRole('checkbox', { name: `Select ${name}` }).click();
-    await page.getByRole('checkbox', { name: 'Select researcher' }).click();
+    await expect(bar.locator('.nest-count')).toHaveText('1 selected');
     await page.getByRole('toolbar', { name: 'Selected agents' }).getByRole('button', { name: 'More' }).click();
     await page.getByRole('menuitem', { name: /Nest under/ }).click();
     await page.getByRole('menuitem', { name: 'The top of the list' }).click();
