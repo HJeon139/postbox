@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.72.2 (2026-12-23)
+
+### Fixes
+
+- **review:** wake an author once for all the reviews stalled on it
+- **review:** wake a review's author once when it stalls on them
+
+## 5.72.1 (2026-12-23)
+
+### Fixes
+
+- **guide:** count a review only when it's in the conversation
+
 ## 5.72.0 (2026-12-23)
 
 ### Features

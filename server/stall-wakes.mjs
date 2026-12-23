@@ -1,16 +1,27 @@
 // One wake for stalled work (#1746; designs/508/1746-waiting-states.md, “One wake for stalled work”). When a room’s line
 // turns “Stalled”, open progress steps and nothing run for 10 minutes, Postbox wakes the agent that posted the oldest
-// block with open steps, with a `check` entry as #1975’s wakes use. It goes to an agent, never the person, and once per
-// block until the block changes: each wake is a paid turn while the person may be away. Functions take the Runtime first.
+// block with open steps, with a `check` entry as #1975’s wakes use. A review that waits on its author, sent back by the
+// person or an agent reviewer, wakes that author the same way once nothing has run for 10 minutes (#2586). It goes to an
+// agent, never the person, and once per block until the block changes, every review stalled on one author in one wake: each wake is a paid turn while the person may be
+// away. Functions take the Runtime first.
 
 import { markedItemsOf } from '../shared/marked-items.mjs';
 import { roomLine, STALL_MS } from '../shared/room-line.mjs';
+import { standsText } from './review-stands.mjs';
 
 /** How often Postbox looks for a stalled room. */
 const STALL_POLL_MS = 60_000;
 
 /** What a block looked like when Postbox woke its agent for it: a wake waits for any change to its steps or title. @param {any} it */
 const stampOf = (it) => JSON.stringify([it.block.title ?? '', it.block.steps.map((/** @type {any} */ s) => [s.id, s.state])]);
+
+/**
+ * What a review looked like when Postbox woke its author for it: a wake waits for a new revision or a new review entry,
+ * so the same request wakes its author once, and a request made again after the person answers can wake it again. @param {any} it
+ */
+const reviewStampOf = (it) => JSON.stringify(['review', it.revision ?? 1, it.reviews?.length ?? 0]);
+
+/** @typedef {{ it: any, threadId: string, stamp: string }} Work  an item a stalled room could wake its agent for */
 
 /** Each runtime’s look once a minute, and when it started. */
 const polls = new WeakMap();
@@ -82,18 +93,54 @@ function wakeFor(rt, family, now) {
   const booted = startedAt.get(rt);
   const quick = roomLine({ sessions, schedules: rt.store.pending.schedules(), clocks: rt.store.state.clocks, lastAt, now });
   if (quick.kind !== 'quiet' || quiet < STALL_MS || (booted !== undefined && last + STALL_MS <= booted)) return null;
-  // The conversation’s own blocks first, then each child thread’s, oldest first within each, from the mark index.
-  const open = lists.flatMap((l) => markedItemsOf(l.items, 'progress').map((it) => ({ it, threadId: l.threadId })));
   const owner = (/** @type {any} */ it) => {
     const se = sessions.find((/** @type {any} */ s) => s.id === it.sessionId);
     return se && !(se.stoppedAt && se.stoppedAt >= activity) ? se : null;
   };
-  const found = open.find(({ it }) => owner(it) && it.stallWakeStamp !== stampOf(it));
-  if (!found) return null;
-  const next = found.it;
-  rt.threads.patchItem(found.threadId, next.id, { stallWakeStamp: stampOf(next) });
-  const title = next.block.title || 'Progress';
-  const minutes = Math.floor(STALL_MS / 60_000);
-  const text = `Nothing in this room has run for ${minutes} minutes, and your progress block ‘${title}’ (${next.block.id}) still has open steps. Run the next one, close them with update_block, or say in the room who it waits on.`;
-  return rt.delivery.send({ sessionId: next.sessionId, threadId: found.threadId, source: 'check', text: 'Stalled work', message: { kind: 'notice', text } });
+  // A block with open steps first, one per wake; else every review stalled on one author, in one wake: each is a paid turn.
+  const due = (/** @type {Work} */ w) => Boolean(owner(w.it)) && w.it.stallWakeStamp !== w.stamp;
+  const block = openBlocks(lists).find(due);
+  const reviews = block ? [] : sentBack(lists).filter(due);
+  const batch = block ? [block] : reviews.filter((w) => w.it.sessionId === reviews[0]?.it.sessionId);
+  if (!batch.length) return null;
+  for (const w of batch) rt.threads.patchItem(w.threadId, w.it.id, { stallWakeStamp: w.stamp });
+  const text = block
+    ? blockText(block.it)
+    : reviewsText(
+        rt,
+        batch.map((w) => w.it),
+      );
+  return rt.delivery.send({
+    sessionId: batch[0].it.sessionId,
+    threadId: batch[0].threadId,
+    source: 'check',
+    text: 'Stalled work',
+    message: { kind: 'notice', text },
+  });
+}
+
+/** How every stall wake begins. */
+const QUIET = `Nothing in this room has run for ${Math.floor(STALL_MS / 60_000)} minutes`;
+
+/**
+ * The progress blocks with open steps, the conversation’s first and oldest first within each thread, from the mark
+ * index, never a walk of the items. @param {{ threadId: string, items: any[] }[]} lists @returns {Work[]}
+ */
+const openBlocks = (lists) => lists.flatMap(({ threadId, items }) => markedItemsOf(items, 'progress').map((it) => ({ it, threadId, stamp: stampOf(it) })));
+
+/** The reviews that wait on their author, in the same order, from their mark index. @param {{ threadId: string, items: any[] }[]} lists @returns {Work[]} */
+const sentBack = (lists) =>
+  lists.flatMap(({ threadId, items }) => markedItemsOf(items, 'authorTurn').map((it) => ({ it, threadId, stamp: reviewStampOf(it) })));
+
+/** The wake for a progress block. @param {any} it */
+const blockText = (it) =>
+  `${QUIET}, and your progress block ‘${it.block.title || 'Progress'}’ (${it.block.id}) still has open steps. Run the next one, close them with update_block, or say in the room who it waits on.`;
+
+/** The wake for one author’s stalled reviews, each with where it stands and how to hand it back. @param {any} rt @param {any[]} its */
+function reviewsText(rt, its) {
+  const named = (/** @type {any} */ it) => `‘${it.block.title || 'Review'}’ (${it.block.id})`;
+  const stands = (/** @type {any} */ it) => standsText(rt.store, it, it.handle);
+  if (its.length === 1) return `${QUIET}, and your review ${named(its[0])} hasn’t changed since it came back to you. ${stands(its[0])}`;
+  const each = its.map((it) => `${named(it)}: ${stands(it)}`);
+  return [`${QUIET}, and ${its.length} of your reviews haven’t changed since they came back to you.`, ...each].join('\n\n');
 }

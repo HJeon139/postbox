@@ -6,7 +6,7 @@
 // taken back, its card answered) leaves the index then. Built lazily from the list, kept beside it in a WeakMap, never
 // in the state.
 
-import { REVIEW_KEYS, waitsOnPerson } from './review-states.mjs';
+import { REVIEW_KEYS, waitsOn, waitsOnPerson } from './review-states.mjs';
 import { openSteps } from './room-line.mjs';
 import { dropSorted, placeSorted } from './sorted-positions.mjs';
 
@@ -45,6 +45,8 @@ function waits(it) {
  * - said: a message the person wrote, not a command (server/standing-ask.mjs).
  * - running: a progress block with a step still running, which a turn's end marks stalled (stallSteps).
  * - appReviews: an open review of an app, which the app's new code revises (server/app-review.mjs, #2221).
+ * - progress: a progress block with open steps, whose agent a stalled room wakes (server/stall-wakes.mjs, #1746).
+ * - authorTurn: a review that waits on its author, whom a stalled room wakes too (server/stall-wakes.mjs, #2586).
  */
 const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
@@ -62,6 +64,10 @@ const MARKS = /** @type {const} */ ({
   progress: {
     test: (/** @type {any} */ it) => openSteps(it) > 0,
     keys: ['block', 'valid'],
+  },
+  authorTurn: {
+    test: (/** @type {any} */ it) => it?.kind === 'block' && it.valid && it.block?.type === 'review' && waitsOn(it) === 'author',
+    keys: ['block', 'valid', ...REVIEW_KEYS],
   },
 });
 
