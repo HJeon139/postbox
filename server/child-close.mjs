@@ -8,7 +8,7 @@ import { mentionsGone, tellGone } from './child-gone.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { answered, stillOwed } from './child-handed.mjs';
 import { closeAt } from './child-places.mjs';
-import { CHILDREN_AT_ONCE, firstTurnOver, listenWokenWaiting, startWaiting } from './child-queue.mjs';
+import { atOnceFor, firstTurnOver, listenCapRaised, listenWokenWaiting, startWaiting } from './child-queue.mjs';
 import { HOLD_ENDED, recheckChild } from './child-recheck.mjs';
 import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
@@ -80,8 +80,8 @@ const HOW = Object.freeze({
   ended: (/** @type {string} */ name) => `You ended ${name}, and it has left the room.`,
 });
 
-/** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). */
-const NEVER = ` It never started: it was waiting for a place, as ${CHILDREN_AT_ONCE} temporary agents were at work on that computer.`;
+/** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */
+const never = (atOnce) => ` It never started: it was waiting for a place, as ${atOnce} temporary agents were at work on that computer.`;
 
 /** Where its work is, for its parent. @param {{ branch: string | null, files: string[], more: number, why?: string } | null} left @param {any} place */
 function workText(left, place) {
@@ -130,7 +130,7 @@ async function close(rt, se, persona, how, why) {
     const state = how === 'quiet' || how === 'ended' ? 'stopped' : how;
     const words = said ? `\n\nWhat it said last:\n\n${said}` : '\n\nIt said nothing.';
     // One that waited for a place and never started says so (child-queue.mjs).
-    const head = `${HOW[/** @type {Exclude<How, 'quiet'>} */ (how)]?.(se.handle, why) ?? ''}${child.queued ? NEVER : ''}`;
+    const head = `${HOW[/** @type {Exclude<How, 'quiet'>} */ (how)]?.(se.handle, why) ?? ''}${child.queued ? never(atOnceFor(rt, persona)) : ''}`;
     const rest = `${work}${stillOwed(rt, child)}`;
     const result = () => `${head}${words}${rest}`;
     // One of several its parent started together is told of with the rest, once the last has ended (child-batch.mjs).
@@ -255,6 +255,7 @@ export function listenChildren(rt) {
     queueMicrotask(() => startWaiting(rt)); // a first turn may have ended, and freed a place
   };
   for (const end of ['turn.ended', 'turn.failed', 'turn.exited', 'schedule.ended', 'session.removing']) rt.bus.on(end, every);
+  listenCapRaised(rt);
   // A hold on it ended with no turn of its own ending: a job on its host, its quota back, a retry’s wait, or a reattach
   // (child-recheck.mjs; #2548).
   rt.bus.on(HOLD_ENDED, (/** @type {any} */ { sessionId }) => later(sessionId));

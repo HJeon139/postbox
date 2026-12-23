@@ -185,8 +185,9 @@ A child’s worktree starts from **a snapshot of its parent’s folder**: what�
 
 **What an agent is told:**
 - each turn’s message says to give work over a minute to a temporary agent, and to use one wherever it would use a subagent (`handOff`, `server/adapters/guide.mjs`);
+- the same message says work counts as reviewed only when the review is in the conversation, a review block’s verdict or a temporary agent’s result, never a subagent’s: a Codex agent asked for a review through `start_agent` had a subagent of its own review the work, unseen, and told the person “Review passed” (a live test on 22 December 2026, [#2585](https://github.com/HJeon139/postbox/issues/2585));
 - `start_agent` says the same;
-- after a turn that used a subagent, its next turn’s message says so once (`server/subagent-note.mjs`).
+- after a turn that used a subagent, its next turn’s message says so once (`server/subagent-note.mjs`). It reads the turn’s Agent steps, which Claude Code’s `Agent` and `Task`, Codex’s `subAgentActivity` items and Antigravity’s `invoke_subagent` become. Kiro’s agents don’t get it yet: its `use_subagent` call shows under Kiro’s own title, not as an Agent step, and no recording of one exists to match it by ([#2585](https://github.com/HJeon139/postbox/issues/2585)).
 
 - once its turn has run for two minutes and someone waits for it, a word in the running turn says who, and to hand off what’s left (`server/busy-nudge.mjs`). Only Claude Code on this computer and Codex take one: Antigravity and Kiro take no input while they run.
 - a minute after the word, if the same turn still runs, its agent started no temporary agent meanwhile, and messages still wait, Postbox starts one for each, as the agent would have, on its harness and in its folder, to answer and change nothing (`server/busy-handover.mjs`). The agent’s turn goes on. Its own start counts from its call, as a worktree can take longer than the minute.
@@ -210,7 +211,7 @@ In a test with Claude Code’s `Agent` tool denied, the agent called it anyway, 
 | Harness | How | Checked |
 |---|---|---|
 | Claude Code | A `PreToolUse` hook on `Agent` and `Task` hands the call’s prompt to Postbox, which starts a child, and answers with its name | One run with a stand-in hook: the agent ended its turn and used the result. The hook’s answer is a denial, which it read as “a hook error” that said the agent was started. Whether a hook can answer without a denial isn’t known |
-| Codex | Its multi-agent feature off for the turn, and `start_agent` in its place | Not checked. `codex features list` (0.174.0) shows `multi_agent` on and deprecated |
+| Codex | Its multi-agent feature off for the turn, and `start_agent` in its place | Doesn’t hold (#2585). On codex-cli 0.179.0, against a fake model on 127.0.0.1, a model’s own catalog entry decides its agent tools (`multi_agent_version`, v2 for most current models): with an entry copied from the catalog, `-c features.multi_agent=false` and `features.multi_agent_v2=false` still left `spawn_agent` offered. Only `multi_agent_version: "disabled"` in the entry took it away, and that means writing Codex’s catalog |
 | Kiro | Its subagent tool left out of the agent file Postbox writes | Not checked |
 | Antigravity | Its `PreToolUse` hook refuses the subagent tool and names `start_agent` | Not checked |
 
@@ -258,6 +259,7 @@ On 17 December 2026 the owner chose four features of Claude Managed Agents’ mu
 **Why.** On 17 December 2026 too many browser runs at once crashed macOS’s window server on this computer. Children running `npm run check` or browser specs can do the same, and a batch makes ten at once easy. Managed Agents caps a run at 64 threads at once and a session at 25 children.
 
 - **At most 4 children are on their first turn at once on one computer** (the owner, 17 December 2026), across every room, as browser runs here keep to 4 workers. A first turn is where a child does its task, so it’s what’s counted. Each host has its own 4, since its children run there.
+- **Each computer sets its own number** ([#2576](https://github.com/HJeon139/postbox/issues/2576); the owner, 22 December 2026): this one in Settings › Backends, a host in its host settings, 1 to 64 (Managed Agents’ 64 threads at once), and 4 where none is set. It’s a computer’s, not a room’s, since the cap protects the computer across every room: two rooms set to 8 would put 16 on one. A raised number starts those waiting at once, without waiting for a turn to end. A lowered number stops no child at work; no new one starts until enough have finished their first turns. Agents told that a child waits hear that computer’s number.
 - **A start past it still answers at once,** with the child’s name, its worktree and its line. Its first turn waits until a place frees, first come first served, and its line and row say “waiting” with how many are ahead.
 - **Only a first turn waits.** A child that’s already started keeps going: its later turns, such as an answer to its question, aren’t held, or a child could wait on one that waits for it.
 - **Two never wait.** Postbox’s own helper, which answers the person for an agent that’s busy (`server/busy-handover.mjs`), changes no files and answers someone waiting, so it starts at once. And a waiting child that an @-mention wakes starts then, with its task first in that turn, since a mention always wakes its agent (the owner, 26 November 2026).
