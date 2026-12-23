@@ -37,7 +37,11 @@ export async function ask(rt, conversation, wait, lists, now, seen) {
   const got = decisionIn(text, wait.kind);
   if (!got.ok) return { ...asked, at, outcome: 'refused', why: got.why };
   const d = got.decision;
-  const decided = { ...asked, decision: d.decision, why: d.why, evidence: d.evidence };
+  const decided = { ...asked, decision: d.decision, why: d.why, evidence: d.evidence, intent: d.intent };
+  // The model’s judgment of what the person said comes before any action, and a judgment it didn’t give, or gave unclear,
+  // holds the wait as a hold does: the stand-in never decides on a failed judgment (the owner, 23 December 2026).
+  if (!d.intent) return { ...decided, at, outcome: 'held', why: 'Its judgment of what the person said was missing or unclear.' };
+  if (d.intent.judgment === 'holds') return { ...decided, at, outcome: 'held', why: d.intent.why, said: d.intent.quote };
   const gone = goneSince(rt, conversation, wait, seen);
   if (gone) return { ...decided, at, outcome: 'dropped', dropped: gone };
   try {

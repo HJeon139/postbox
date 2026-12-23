@@ -18,6 +18,23 @@ failOnPageErrors(test);
 
 const HOUR = 3600_000;
 
+/** A model whose one answer picks SQLite, judging that nothing the person said bears on the card. */
+const scriptedModel = () =>
+  /** @type {any} */ ({
+    list: async () => ({ models: [] }),
+    tries: {
+      ask: async () => ({
+        text: JSON.stringify({
+          decision: 'answer',
+          selected: ['b'],
+          why: 'They asked for a quick start.',
+          intent: { judgment: 'none', why: 'Nothing they said bears on it.' },
+          evidence: ['“CSV first”'],
+        }),
+      }),
+    },
+  });
+
 test('the person turns the stand-in on in the room’s form, and its answer shows as its own, with its reasons', async ({ page }) => {
   const persona = app.rt.createPersona({ handle: 'builder' });
   const t = app.rt.createThread({ projectId: Object.values(app.store.state.projects)[0].id, title: 'Export', personaIds: [persona.id] });
@@ -35,12 +52,7 @@ test('the person turns the stand-in on in the room’s form, and its answer show
   await page.keyboard.press('Escape');
 
   const [se] = arrange.sessionsIn(app.rt, t.id);
-  app.rt.adapters.models = /** @type {any} */ ({
-    list: async () => ({ models: [] }),
-    tries: {
-      ask: async () => ({ text: JSON.stringify({ decision: 'answer', selected: ['b'], why: 'They asked for a quick start.', evidence: ['“CSV first”'] }) }),
-    },
-  });
+  app.rt.adapters.models = scriptedModel();
   const asked = arrange.post(app.rt, t.id, { kind: 'user', text: 'Build the export, CSV first.' });
   arrange.setItem(app.rt, t.id, asked.id, { at: Date.now() - 2 * HOUR });
   const block = {

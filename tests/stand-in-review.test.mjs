@@ -8,11 +8,12 @@ import { test } from 'node:test';
 import { checkStandIn, setStandIn } from '../server/stand-in.mjs';
 import { records } from '../server/stand-in-record.mjs';
 import { standing } from '../shared/review-states.mjs';
-import { decisionIn, holdsWork } from '../shared/stand-in.mjs';
+import { decisionIn } from '../shared/stand-in.mjs';
 import * as arrange from './arrange.mjs';
 import { room } from './review-required-fixture.mjs';
 
 const HOUR = 3600_000;
+const NONE = { judgment: 'none', why: 'Nothing they said bears on the review.' };
 
 /** A review that names the person, with the stand-in on, the person’s ask an hour and more before it. @param {any} answer */
 async function review(answer) {
@@ -33,7 +34,13 @@ async function look(s) {
 }
 
 test('a review waiting on the person gets the stand-in’s request for changes, marked as its own', async () => {
-  const s = await review({ decision: 'review', verdict: 'request_changes', text: 'Too long: they asked for a short plan.', why: 'They asked for short.' });
+  const s = await review({
+    decision: 'review',
+    verdict: 'request_changes',
+    text: 'Too long: they asked for a short plan.',
+    why: 'They asked for short.',
+    intent: NONE,
+  });
   assert.equal(s.need()?.kind !== undefined, true, 'the author waits on the person');
   await look(s);
   const [rec] = records(s.rt);
@@ -48,30 +55,12 @@ test('a review waiting on the person gets the stand-in’s request for changes, 
 });
 
 test('the person’s own verdict after the stand-in’s stands over it', async () => {
-  const s = await review({ decision: 'review', verdict: 'approve', why: 'Short, as asked.' });
+  const s = await review({ decision: 'review', verdict: 'approve', why: 'Short, as asked.', intent: NONE });
   await look(s);
   assert.equal(standing(s.item(), 'you'), 'approve');
   await s.you('request_changes', [{ line: 3, text: 'No, index last.' }]);
   await s.done();
   assert.equal(standing(s.item(), 'you'), 'request_changes', 'the person reverses it');
-});
-
-test('the person’s hold words, said in passing, hold the room; ordinary words don’t', () => {
-  for (const said of [
-    'pause',
-    'Stop after the tests.',
-    'hold off on that',
-    'wait for me',
-    'Don’t merge yet',
-    'do not open a PR',
-    'ask me before you push',
-    'I’ll decide later',
-    'leave it for me',
-    'let me review it first',
-  ])
-    assert.equal(holdsWork(said), true, said);
-  for (const said of ['Build the export, CSV first.', 'Looks great, ship it to the branch.', 'Use SQLite.', null])
-    assert.equal(holdsWork(said), false, String(said));
 });
 
 test('a decision is one JSON object of a kind that fits the wait, with reasons', () => {
@@ -84,7 +73,7 @@ test('a decision is one JSON object of a kind that fits the wait, with reasons',
   const got = decisionIn('Here: {"decision":"answer","selected":["a"],"why":"They chose A twice.","evidence":["chose A"]} done', 'card');
   assert.deepEqual(got, {
     ok: true,
-    decision: { decision: 'answer', why: 'They chose A twice.', evidence: ['chose A'], selected: ['a'], other: '', values: null },
+    decision: { decision: 'answer', why: 'They chose A twice.', evidence: ['chose A'], intent: null, selected: ['a'], other: '', values: null },
   });
   assert.equal(decisionIn('{"decision":"leave","why":"Not theirs to guess."}', 'end').ok, true);
 });

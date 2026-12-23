@@ -2,7 +2,7 @@
 // on them that has run an hour, with the person away and nothing they said holding it, is decided in their place by one
 // answer from a model, from their own past decisions. Once a minute, as the stall wake looks (server/stall-wakes.mjs).
 
-import { holdsWork, STAND_IN_MIN_MS, STAND_IN_MS } from '../shared/stand-in.mjs';
+import { STAND_IN_MIN_MS, STAND_IN_MS } from '../shared/stand-in.mjs';
 import { httpError } from './helpers.mjs';
 import { ask } from './stand-in-ask.mjs';
 import { record, recordTo } from './stand-in-record.mjs';
@@ -90,7 +90,7 @@ function lookAt(rt, c, family, now, after) {
   const held = heldBy(c, word(), wait);
   take(rt, c, wait, word().at, !held);
   if (held) {
-    record(rt, { ...base, at: now, outcome: 'held', why: held, said: word().text });
+    record(rt, { ...base, at: now, outcome: 'held', why: held });
     return null;
   }
   const set = asking.get(rt) ?? new Set();
@@ -120,12 +120,11 @@ function take(rt, c, w, wordAt, asks) {
 }
 
 /**
- * Why the person’s own word holds a wait, or null: a hold in their newest message, a Stop they gave the agent, or as many
- * decisions in a row as the stand-in makes without them. @param {any} c @param {import('./stand-in-waits.mjs').Word} word
- * @param {import('./stand-in-waits.mjs').Wait} wait
+ * Why a wait is held by facts that need no judgment, or null: a Stop the person gave the agent, or as many decisions in
+ * a row as the stand-in makes without them. Whether what they said holds it is the model’s to judge (stand-in-ask.mjs).
+ * @param {any} c @param {import('./stand-in-waits.mjs').Word} word @param {import('./stand-in-waits.mjs').Wait} wait
  */
 function heldBy(c, word, wait) {
-  if (holdsWork(word.text)) return 'the person’s newest message holds the work';
   if (stoppedByPerson(wait.se)) return 'the person stopped this agent';
   if (c.standInRun?.since === word.at && c.standInRun.n >= RUN_MAX) return `the stand-in made ${RUN_MAX} decisions in a row without the person`;
   return null;

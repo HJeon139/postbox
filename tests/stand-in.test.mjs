@@ -4,66 +4,11 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkStandIn, setStandIn, standInAfter } from '../server/stand-in.mjs';
+import { setStandIn, standInAfter } from '../server/stand-in.mjs';
 import { NOT_THE_PERSON } from '../server/stand-in-act.mjs';
-import { records } from '../server/stand-in-record.mjs';
 import * as arrange from './arrange.mjs';
-import { settle, setup } from './side-threads-fixture.mjs';
-
-const MIN = 60_000;
-const HOUR = 60 * MIN;
-
-/**
- * A room with the stand-in on, where the person asked for work 10 minutes before @alpha’s choice card. The model answers
- * what `answer` says; each ask it was given is kept.
- * @param {{ said?: string, answer?: (prompt: string) => any, on?: boolean, other?: boolean }} [o]
- */
-function room({
-  said = 'Build the export, CSV first.',
-  answer = () => ({ decision: 'answer', selected: ['b'], why: 'They chose speed before.', evidence: ['ship it'] }),
-  on = true,
-  other = false,
-} = {}) {
-  const f = setup();
-  const prompts = /** @type {string[]} */ ([]);
-  f.rt.adapters.models = /** @type {any} */ ({
-    list: async () => ({ models: ['claude-opus-5-5', 'claude-haiku-5-5'] }),
-    tries: {
-      ask: async (/** @type {any[]} */ ...a) => {
-        prompts.push(a[3].prompt);
-        return { text: JSON.stringify(answer(a[3].prompt)) };
-      },
-    },
-  });
-  if (on) setStandIn(f.rt, f.t.id, true);
-  const asked = arrange.post(f.rt, f.t.id, { kind: 'user', text: said });
-  const block = {
-    id: 'db',
-    type: 'choice',
-    version: 1,
-    prompt: 'Which store?',
-    fallback: 'Which store?',
-    options: [
-      { id: 'a', label: 'Postgres' },
-      { id: 'b', label: 'SQLite' },
-    ],
-    ...(other ? { other: { label: 'Other' } } : {}),
-  };
-  const card = arrange.post(f.rt, f.t.id, { kind: 'block', sessionId: f.alpha.id, handle: 'alpha', turnId: 'turn_last', valid: true, block });
-  const at = Date.now();
-  arrange.setItem(f.rt, f.t.id, asked.id, { at: at - 10 * MIN });
-  arrange.setSession(f.rt, f.alpha.id, { needs: { kind: 'block', itemId: card.id, text: 'Which store?' }, state: 'needs' });
-  const item = () => f.rt.store.pending.item(f.t.id, card.id);
-  const lines = () => f.rt.store.pending.items(f.t.id).filter((/** @type {any} */ x) => x.kind === 'system' && x.variant === 'stand-in');
-  const inbox = () => f.rt.delivery.inbox(f.alpha.id);
-  return { ...f, card, item, at, prompts, lines, inbox, records: () => records(f.rt) };
-}
-
-/** Runs a look, and waits for its asks and the turns they start. @param {any} rt @param {number} now */
-async function look(rt, now) {
-  await Promise.all(checkStandIn(rt, now, { after: HOUR }));
-  await settle(rt);
-}
+import { setup } from './side-threads-fixture.mjs';
+import { HOUR, look, MIN, room } from './stand-in-fixture.mjs';
 
 test('a card that has waited 59 minutes isn’t asked about; at 61 the stand-in answers it once, marked as its own', async () => {
   const r = room();
@@ -102,24 +47,6 @@ test('a card that has waited 59 minutes isn’t asked about; at 61 the stand-in 
   );
   await look(r.rt, r.at + 5 * HOUR);
   assert.equal(r.records().length, 2, 'and that leaf only once');
-});
-
-test('a hold in passing in the person’s newest message stops every ask in the room, and is recorded', async () => {
-  for (const said of [
-    'Looks good, but wait for me before you pick the store.',
-    'Pause here.',
-    'I’ll decide the store.',
-    'Leave it for me.',
-    'Don’t merge anything.',
-  ]) {
-    const r = room({ said });
-    await look(r.rt, r.at + 2 * HOUR);
-    assert.equal(r.prompts.length, 0, `“${said}” holds the room`);
-    assert.equal(r.item().answered, undefined);
-    assert.equal(r.records()[0]?.outcome, 'held', said);
-    await look(r.rt, r.at + 3 * HOUR);
-    assert.equal(r.records().length, 1, 'held once per leaf');
-  }
 });
 
 test('the person back within the hour, or since the card, holds it; the switch off reads nothing', async () => {

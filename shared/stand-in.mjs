@@ -1,6 +1,6 @@
 // The stand-in’s rules that read alike on the server and the page (designs/architecture/stand-in.md, #2590): how long
-// a wait on the person runs before the stand-in may answer it, the words in the person’s newest message that hold a
-// room as they meant it, and the one shape of a decision it may answer with.
+// a wait on the person runs before the stand-in may answer it, the model’s judgment of whether what the person said holds
+// the work, and the one shape of a decision it may answer with.
 
 /** How long a wait on the person runs before the stand-in may take it: the owner’s hour (23 December 2026). */
 export const STAND_IN_MS = 60 * 60_000;
@@ -9,19 +9,25 @@ export const STAND_IN_MS = 60 * 60_000;
 export const STAND_IN_MIN_MS = 60_000;
 
 /**
- * Words that hold work as the person meant it (the owner, 23 December 2026: “if the end user asks for a pause, the
- * temp synthetic user shouldn't unpause”): a pause, a stop, a wait, a hold, a “don’t”, and a decision they kept for
- * themselves. It reads too much on purpose: a false hold costs a wait the person would have had anyway, a missed one
- * acts against them.
+ * How the model judged what the person said that bears on the wait (the owner, 23 December 2026: “use AI models to
+ * judge and interpret intent”, not a list of words): it holds the work, narrows what the stand-in may decide, or
+ * doesn’t bear on it.
  */
-const HOLDS = [
-  /\b(pause|paused|pausing|stop|stopped|halt|hold|holding|on hold|freeze|wait|waiting for me)\b/i,
-  /\b(don[’']?t|do not|never|no more)\b/i,
-  /\b(leave (it|this|that|them|these|those)? ?(for|to) me|i[’']ll (decide|choose|pick|look|review|check|handle)|let me (decide|choose|pick|look|review|check)|ask me|check with me|until i|before i|wait for me|i[’']m back|when i[’']m back)\b/i,
-];
+export const JUDGMENTS = ['holds', 'narrows', 'none'];
 
-/** Whether the person’s words hold the room’s work as they meant it. @param {unknown} text */
-export const holdsWork = (text) => typeof text === 'string' && HOLDS.some((re) => re.test(text));
+/**
+ * The model’s judgment of the person’s intent in its answer, or null when it gave none or one that can’t be read,
+ * which Postbox holds as it holds a judgment that the work is held. A hold quotes the person’s words.
+ * @param {any} d  the answer’s object @returns {{ judgment: string, quote: string, why: string } | null}
+ */
+export function intentIn(d) {
+  const i = d?.intent;
+  if (!i || typeof i !== 'object' || !JUDGMENTS.includes(i.judgment)) return null;
+  const quote = words(i.quote, 600);
+  const why = words(i.why, WORDS_MAX);
+  if (!why || (i.judgment !== 'none' && !quote)) return null;
+  return { judgment: i.judgment, quote, why };
+}
 
 /** The decisions the stand-in may answer with, and the waits each fits. */
 export const FITS = /** @type {const} */ ({
@@ -68,7 +74,7 @@ export function decisionIn(text, wait) {
     .map((e) => words(e, 600))
     .filter(Boolean)
     .slice(0, EVIDENCE_MAX);
-  const base = { decision: kind, why, evidence };
+  const base = { decision: kind, why, evidence, intent: intentIn(d) };
   if (kind === 'leave') return { ok: true, decision: base };
   if (kind === 'message') {
     const said = words(d.text, WORDS_MAX);

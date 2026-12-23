@@ -84,7 +84,16 @@ sequenceDiagram
 
 ## Never against the person’s word
 
-The owner, 23 December 2026: “if the end user asks for a pause, the temp synthetic user shouldn’t unpause (i.e. clear end user intent)”. The rule: **the stand-in never overrides or works around anything the person clearly said.** A room or an agent the person paused, stopped or told to wait is as they meant it, not stuck. This is in the stuck rules, so Postbox doesn’t even ask the stand-in; the prompt says it again for what words can’t catch.
+The owner, 23 December 2026: “if the end user asks for a pause, the temp synthetic user shouldn’t unpause (i.e. clear end user intent)”. The rule: **the stand-in never overrides or works around anything the person clearly said.** A room or an agent the person paused, stopped or told to wait is as they meant it, not stuck.
+
+Whether what they said holds a wait is judged by the model, from their intent, never from a list of words (the owner, the same day: “please don’t use a list of strings. use AI models to judge and interpret intent”). “Don’t wait for me” holds nothing. “Stop adding features, just fix bugs” narrows the work rather than pausing it. A cancel later in the room overrides the ask it cancels. A word list read all three as holds.
+
+The judgment is part of the stand-in’s one ask, so a wait costs one answer. It comes before the decision, in the answer’s `intent`: `holds`, quoting the person’s words; `narrows`, and the decision stays within that limit; or `none`. Postbox reads it before anything else:
+- **`holds`:** recorded as `held`, with the model’s reasons and the person’s quoted words. Nothing of the decision is carried out.
+- **Missing, unknown, or `holds` or `narrows` without the person’s words:** held the same way, as “missing or unclear”. So is an ask that fails or times out, which carries out nothing. The stand-in never decides on a failed judgment.
+- **`narrows` or `none`:** the decision is checked and carried out as below, and the record keeps the judgment.
+
+What needs no judgment stays in code, before any ask: a Stop the person gave the agent, the person speaking in the room since the wait began, and three decisions in a row without them.
 
 ```mermaid
 flowchart TD
@@ -92,14 +101,14 @@ flowchart TD
   On -->|no| X[Nothing]
   On -->|yes| Back{Has the person spoken or acted in the room since the wait began, or within the hour?}
   Back -->|yes| X
-  Back -->|no| Hold{Does the person’s newest message hold the work: pause, stop, wait, hold, don’t, leave it for me, I’ll decide, ask me?}
-  Hold -->|yes| R[Stamp the leaf, record “held by the person”, ask no one]
-  Hold -->|no| Stop{For a stop or a quiet end: did the person stop that agent, or pause its run clock?}
-  Stop -->|yes| R
+  Back -->|no| Stop{Did the person stop that agent, or has the stand-in decided three times in a row without them?}
+  Stop -->|yes| R[Stamp the leaf, record “held”, ask no one]
   Stop -->|no| Done{Already answered or stamped?}
   Done -->|yes| X
-  Done -->|no| Ask[Ask the stand-in]
-  Ask --> Again{Before acting: has the person spoken since the ask began, or is the wait gone?}
+  Done -->|no| Ask[Ask the stand-in: judge the person’s intent, then decide]
+  Ask --> Judged{Its judgment of what the person said}
+  Judged -->|holds, missing or unclear| R2[Record “held” with its reasons and their words; carry out nothing]
+  Judged -->|narrows or none| Again{Before acting: has the person spoken since, or is the wait gone?}
   Again -->|yes| D[Drop the answer, record “the person came back”]
   Again -->|no| Act[Carry out the decision, marked as the stand-in’s]
 ```
@@ -108,12 +117,12 @@ Each edge case the owner’s rule names, and where it is held:
 
 | The case | Held by |
 |---|---|
-| **Pauses and stops,** through a control or in passing: “pause”, “stop”, “wait”, “hold”, “don’t merge”, “wait for me” | Postbox. A Stop the person gave an agent (`stoppedAt`, by `you`) and a paused run clock end it for that agent. The person’s newest message in the room is read for hold words (`shared/stand-in.mjs`, `holdsWork`): any match holds every wait in the room, and nothing is asked. It reads too much on purpose: a false hold costs a wait the person would have had anyway, and a missed one acts against them |
-| **Decisions kept for the person:** “ask me before X”, “I’ll decide Y”, “leave Z for me” | Postbox, by the same words, when they are in the person’s newest message. An older one is in the examples the stand-in reads, and its prompt says a decision the person kept is never its own: it answers “leave it” |
+| **Pauses and stops,** through a control or in passing: “pause”, “wait for me”, “hold off”, “don’t merge” | A Stop the person gave an agent (`stoppedAt`, by `you`) holds in code; a paused run clock makes the room “Waiting”, so it isn’t stuck. Words, in passing or not, the model judges as `holds`, which Postbox records and carries out nothing of |
+| **Decisions kept for the person:** “ask me before X”, “I’ll decide Y”, “leave Z for me” | The model, from the person’s words it reads, newest first, this room’s first, which hold their standing rules and reservations as well as their newest message. It judges one that bears on the wait as `holds` |
 | **Already answered:** a card or a review the person already answered | Postbox. An answered card has no need. A review waits on the person only while `waitsOnPerson` says so. The decision is checked again just before it is carried out |
 | **Rules the person set:** “only these issues”, “no new PRs”, “stay under N” | The stand-in, from the person’s messages it reads, which hold every rule they wrote there, and the prompt’s rule that their rules bind it too |
 | **Its own past decisions, and the person’s:** never reverse or reopen one | Postbox: once per leaf, and it never answers a review on a revision the person gave their word on. The prompt: when unsure whether the person meant it, it leaves the room as is, and says why |
-| **Cancels and taking back:** a later message narrows or cancels an earlier ask | The stand-in reads the chain newest last, with the person’s messages in their order, and the prompt says the newest of theirs wins |
+| **Cancels and taking back:** a later message narrows or cancels an earlier ask | The model reads the person’s words newest first, and the prompt says the newest of theirs wins; a narrowing is `narrows`, and it decides within it |
 | **The person returns** | Postbox. A Stop the person gives the agent during the ask drops it too, and for a stop or a quiet end, so does anything new in the room. Any message or answer from the person in the room since the look found their newest word drops the answer before anything is done, so nothing is half done. A card or a message is carried out with no await between its check and its writes; a review’s write waits its turn in the review’s own lock (`server/review-change.mjs`), as the person’s does |
 
 ## How it learns the person

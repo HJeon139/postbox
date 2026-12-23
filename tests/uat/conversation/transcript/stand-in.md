@@ -12,7 +12,7 @@ A room whose work waits on the person stops until they come back, often overnigh
 - **Its line,** from “Stand-in”, says what it did, on what, and how long the room had waited: “Stand-in, for you after 1 h 5 min waiting, answered @builder’s card “Which store?”: SQLite”. “Why” opens its reasons, the evidence it rests on, and “You can tell @builder otherwise.”
 - **Its answer line** under a card or a review reads “Stand-in, for you: …” and isn’t drawn as your message.
 - **It asks for nothing:** no needs-you, notification, toast or focus move comes with its lines.
-- **It holds back:** a room where your newest message says to pause, stop, wait, hold, “don’t”, “ask me” or “I’ll decide”, an agent you stopped, a confirm, a permission and a failed turn are never answered by it.
+- **It holds back:** what you said that holds the work (a pause, “wait for me”, “I’ll decide”), judged from your intent and not from single words, an agent you stopped, a confirm, a permission and a failed turn are never answered by it. “Don’t wait for me” doesn’t hold it.
 
 ## Steps to reproduce
 
