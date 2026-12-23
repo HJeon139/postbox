@@ -17,7 +17,7 @@ import { agentState } from '/shared/agent-state.mjs';
 import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf } from './agent-facts.mjs';
 import { everyMinute, hostBadge } from './agent-host.mjs';
-import { nestingControls, paintNesting } from './agent-nesting.mjs';
+import { dropNesting, nestingControls, paintNesting } from './agent-nesting.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
@@ -65,7 +65,14 @@ export function agentsSection(threadId) {
     if (ch.type === 'session' && ch.data.threadId !== threadId && S().threads[ch.data.threadId]?.parentId !== threadId) return;
     if (['session', 'thread', 'persona', 'load', 'remove', 'host', 'host.status', 'schedule'].includes(ch.type) || ch.type.startsWith('clock.')) paint();
   });
-  return { el, destroy: everyMinute(el, paint, off) };
+  const stop = everyMinute(el, paint, off);
+  return {
+    el,
+    destroy: () => {
+      stop();
+      dropNesting(threadId); // its controls, or the section would outlive the room (#856)
+    },
+  };
 }
 
 /** An agent’s state in words, after its name: what it’s doing, or what it waits on. */

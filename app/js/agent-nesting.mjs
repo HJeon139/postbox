@@ -41,6 +41,11 @@ export function cantNest(moving, target) {
   return null;
 }
 
+/** A room’s Agents section is gone: its controls go, and nothing keeps it. @param {string} threadId */
+export function dropNesting(threadId) {
+  controlsOf.delete(threadId);
+}
+
 /** Asks the server to move an agent, and says what came of it. @param {any} se @param {string | null} under */
 async function move(se, under) {
   try {
