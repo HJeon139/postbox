@@ -1,0 +1,61 @@
+// A host’s agent that starts a temporary agent on this computer, through start_agent (#2592;
+// designs/architecture/child-sessions.md, “On another computer”, rule 6): Antigravity is refused, and Codex only when
+// the person’s Codex trusts where children’s worktrees go. The host is a real daemon in this process over a stand-in link.
+
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { AGY_CAPABILITIES } from '../../server/adapters/agy-capabilities.mjs';
+import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remote.mjs';
+import { CODEX_CAPABILITIES } from '../../server/adapters/codex-remote.mjs';
+import { ownName } from '../../server/child-computer.mjs';
+import { childrenHere } from '../../server/child-places.mjs';
+import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
+import { tempDir } from '../temp-dirs.mjs';
+import { setup, until } from './child-room.mjs';
+
+/** A room with a host, whose @planner is on that host. @param {import('node:test').TestContext} t */
+async function hostsAgent(t) {
+  const h = await standInHost(t, 'pbroom-');
+  const hosts = { ...standInHosts({ h1: h }), status: () => null };
+  const harnesses = { 'claude-code': CLAUDE_CODE_CAPABILITIES, 'antigravity-cli': AGY_CAPABILITIES, codex: CODEX_CAPABILITIES };
+  const r = setup({ harnesses, hosts });
+  r.store.emit('host', { id: 'h1', name: 'me@dev-box', settings: {}, createdAt: 1 });
+  return r;
+}
+
+/** @planner, on the host by its first turn, asks for a child here on `harness`; what start_agent said. @param {any} r @param {string} harness */
+async function startHere(r, harness) {
+  /** @type {any} */
+  const said = {};
+  r.play.planner.unshift(async (/** @type {any} */ c) => {
+    // The agent is on the host for its tool call: its record says so, as a host agent’s does (a turn here can’t move).
+    r.store.state.personas[r.planner.id] = { ...r.store.state.personas[r.planner.id], remote: { hostId: 'h1' } };
+    Object.assign(said, await c.tools.start_agent({ task: 'Run the tests', harness, computer: ownName() }));
+    c.text('On it.');
+  });
+  r.rt.sendMessage(r.t.id, { text: '@planner go' });
+  await until(() => said.message, 'the answer');
+  return said;
+}
+
+test('#2592 start_agent refuses an Antigravity child here of a host’s agent, and names the harnesses that can', async (t) => {
+  const r = await hostsAgent(t);
+  const said = await startHere(r, 'antigravity-cli');
+  assert.match(said.message, /No agent started\. Antigravity loads a project’s own setup .* Start it on Claude Code, Codex or Kiro\./);
+  assert.equal(r.child(), undefined);
+});
+
+test('#2592 start_agent refuses a Codex child here of a host’s agent when the person’s Codex trusts where it would work', async (t) => {
+  const r = await hostsAgent(t);
+  const home = tempDir('pbcodex-');
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, 'config.toml'), `[projects."${childrenHere(r.rt)}"]\ntrust_level = "trusted"\n`);
+  const was = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = home;
+  t.after(() => (was === undefined ? delete process.env.CODEX_HOME : (process.env.CODEX_HOME = was)));
+  const said = await startHere(r, 'codex');
+  assert.match(said.message, /No agent started\. Your Codex config trusts .* a Codex agent from a host can’t start here/);
+  assert.equal(r.child(), undefined);
+});
