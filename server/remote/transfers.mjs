@@ -64,8 +64,8 @@ function exchange(l, msg, answers, ms) {
       else if (m.type === 'error' && m.re === msg.type) done(reject, new Error(m.message));
     };
     const onState = () => !l.connected && done(resolve, null);
+    // Not unref’d: a transfer under way is work the process isn’t done with, whatever else holds it open.
     const timer = setTimeout(() => done(resolve, null), ms);
-    timer.unref();
     l.on('message', onMessage);
     l.on('state', onState);
     const { type, ...body } = msg;
@@ -92,7 +92,7 @@ async function ask(hosts, hostId, msg, answers, { moved, stallMs, againMs, answe
       lost = err.message;
     }
     if (Date.now() - moved() > stallMs) throw new Error(`Nothing moved for ${Math.round(stallMs / 60_000)} min: ${lost}`);
-    await new Promise((ok) => setTimeout(ok, againMs).unref());
+    await new Promise((ok) => setTimeout(ok, againMs));
   }
 }
 
