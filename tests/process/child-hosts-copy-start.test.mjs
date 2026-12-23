@@ -3,7 +3,7 @@
 // the person’s Codex trusts where children’s worktrees go. The host is a real daemon in this process over a stand-in link.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { AGY_CAPABILITIES } from '../../server/adapters/agy-capabilities.mjs';
@@ -15,7 +15,7 @@ import { ownName } from '../../server/child-computer.mjs';
 import { childrenHere } from '../../server/child-places.mjs';
 import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
 import { tempDir } from '../temp-dirs.mjs';
-import { setup, until } from './child-room.mjs';
+import { git, sessionOf, setup, until } from './child-room.mjs';
 
 /** A room with a host, whose @planner is on that host. @param {import('node:test').TestContext} t */
 async function hostsAgent(t) {
@@ -97,4 +97,28 @@ test('#2592 a child here of a host’s agent passes the host’s copy on to its 
   assert.deepEqual(below.map((/** @type {any} */ p) => p.backend).sort(), ['claude-code', 'codex', 'kiro-cli']);
   for (const g of below) assert.equal(fromHostsCopy(g), true, `its ${g.backend} child runs in the host’s copy too`);
   release();
+});
+
+test('#2592 a moved child’s close writes only once its process has exited: one still running leaves its work where it is', async (t) => {
+  const r = await hostsAgent(t);
+  r.rt.config.childExitMs = 100;
+  r.play.child.push(() => new Promise(() => {})); // its turn runs on until it’s stopped
+  const said = await startHere(r, 'claude-code');
+  assert.equal(said.ok, true, said.message);
+  const kid = r.child();
+  const se = sessionOf(r, kid.handle);
+  writeFileSync(join(kid.child.place.folder, 'a.txt'), 'one\ntwo\nthree\n');
+  // Its process never says it has exited.
+  const exit = r.rt.running.processExit.bind(r.rt.running);
+  r.rt.running.processExit = (/** @type {string} */ id) => (id === se.id ? new Promise(() => {}) : exit(id));
+  r.rt.stop(se.id, { by: 'you' });
+  await r.gone();
+  const { branch, base } = kid.child.place;
+  assert.equal(git(r.folder, 'rev-parse', branch), git(r.folder, 'rev-parse', base), 'nothing came back');
+  assert.ok(existsSync(kid.child.place.folder), 'its worktree is still where it worked');
+  const inbox = r.rt.delivery.inbox(sessionOf(r, 'planner').id).map((/** @type {any} */ e) => e.text ?? '');
+  assert.ok(
+    inbox.some((/** @type {string} */ x) => /its process was still running, so nothing was moved back/.test(x)),
+    'and its parent hears why',
+  );
 });

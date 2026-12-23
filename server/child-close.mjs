@@ -80,6 +80,13 @@ const HOW = Object.freeze({
   ended: (/** @type {string} */ name) => `You ended ${name}, and it has left the room.`,
 });
 
+/**
+ * What a moved child left when its process was still running: its worktree as it is, with no write to it or from it,
+ * since a process still running could change what a write goes through (the design’s fifth security rule).
+ * @param {any} place
+ */
+const leftInPlace = async (place) => ({ branch: place.branch, files: [], more: 0, why: 'its process was still running, so nothing was moved back' });
+
 /** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */
 const never = (atOnce) => ` It never started: it was waiting for a place, as ${atOnce} temporary agents were at work on that computer.`;
 
@@ -91,6 +98,18 @@ const never = (atOnce) => ` It never started: it was waiting for a place, as ${a
  */
 export const closeChild = (rt, se, persona, how, why = '') => closeOnce(rt, se.id, () => close(rt, se, persona, how, why));
 
+/**
+ * Whether the child’s turn and process have exited, waiting EXIT_MS at most: one that hasn’t leaves its room anyway.
+ * @param {any} rt @param {any} se @returns {Promise<boolean>}
+ */
+async function exitedWithin(rt, se) {
+  const exits = Promise.all([rt.running.afterExit(se.id), rt.running.processExit(se.id)]);
+  const waitMs = rt.config.childExitMs ?? EXIT_MS;
+  const exited = await settledWithin(exits, waitMs);
+  if (!exited) console.error(`@${se.handle}’s process hadn’t ended after ${waitMs / 1000} s, so it leaves its room anyway.`);
+  return exited;
+}
+
 /** @param {any} rt @param {any} se @param {any} persona @param {How} how @param {string} why */
 async function close(rt, se, persona, how, why) {
   rt.delivery.leaving.add(se.id);
@@ -98,11 +117,10 @@ async function close(rt, se, persona, how, why) {
     const { child } = persona;
     if (rt.running.busy(se.id) || rt.running.executionOf(se.id)) rt.stop(se.id, { silent: true, by: 'you', jobs: 'stop' });
     await stopChildren(rt, se.id);
-    const exits = Promise.all([rt.running.afterExit(se.id), rt.running.processExit(se.id)]);
-    if (!(await settledWithin(exits, EXIT_MS))) console.error(`@${se.handle}’s process hadn’t ended after ${EXIT_MS / 1000} s, so it leaves its room anyway.`);
+    const exited = await exitedWithin(rt, se);
     rt.remote.dropJobs([se.id]);
     await endLeft(rt, se.id); // or what it left running could still write in its folder as that goes
-    const left = child.place ? await closeAt(rt, persona, `What @${se.handle} left`) : null;
+    const left = child.place ? await (exited || !child.back ? closeAt(rt, persona, `What @${se.handle} left`) : leftInPlace(child.place)) : null;
     const own = await dropRecords(rt, persona, recordsOf(rt, rt.store.pending.session(se.id), persona));
     const files = (await leaveStartFolder(child.startIn)) + own;
     const work = workText(left, child.place, child.back) + files;
