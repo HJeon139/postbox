@@ -8,12 +8,11 @@
 import { randomUUID } from 'node:crypto';
 import { SENDING } from '../shared/limits.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
-import { CHILDREN_AT_ONCE } from './child-queue.mjs';
 
 /** @param {string} message */
 const refused = (message) => ({ ok: false, message });
 
-/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean, replyTo?: string, goes?: { threadId: string, main: boolean } | null }} Member */
+/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean, atOnce: number, replyTo?: string, goes?: { threadId: string, main: boolean } | null }} Member */
 
 /**
  * Where work its parent named a thread for goes (#2575), or ''. @param {{ threadId: string, main: boolean } | null} goes
@@ -39,7 +38,7 @@ function waitOf(all) {
   if (!n) return '';
   const ALL = { 1: 'It waits', 2: 'Both of them wait' };
   const who = n < all.length ? `${n} of them wait${n === 1 ? 's' : ''}` : (ALL[/** @type {1 | 2} */ (n)] ?? 'All of them wait');
-  return ` ${who} for a place: ${CHILDREN_AT_ONCE} temporary agents are at work on that computer, the most at once, and each starts once one frees.`;
+  return ` ${who} for a place: ${all[0].atOnce} temporary agents are at work on that computer, the most at once, and each starts once one frees.`;
 }
 
 /** The batches still being started: an end before the last of them is started isn’t the last. @type {Set<string>} */

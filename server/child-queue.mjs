@@ -1,7 +1,8 @@
 // A cap on temporary agents at work at once on one computer (designs/architecture/child-sessions.md, “A cap on children
 // at once”): at most 4 have a first turn running there, across every room (the owner, 17 December 2026), and the rest
 // wait in order. On 17 December 2026 too many browser runs at once crashed macOS’s window server on this computer, and
-// children that run `npm run check` or browser specs can do the same. Each host has its own 4.
+// children that run `npm run check` or browser specs can do the same. Each host has its own cap, and each computer may
+// set its own number (#2576): this one in Settings, a host in its host settings. A lowered cap stops no child at work.
 //
 // Only a first turn waits: a child already started keeps going, or one could wait on one that waits for it. A waiting
 // child is in the room, with its worktree, its line and its row, and its task waits in its record until a place frees.
@@ -9,15 +10,25 @@
 // files, and a waiting child that an @-mention wakes, since a mention always wakes its agent (the owner, 26 November
 // 2026): its task goes first in that turn.
 
+import { HELPERS_AT_ONCE } from '../shared/remote-settings.mjs';
 import { children } from './child-grants.mjs';
 import { hostOf } from './remote/placement.mjs';
 import { whenWritable } from './store-wait.mjs';
 
-/** How many temporary agents may have a first turn running at once on one computer. */
-export const CHILDREN_AT_ONCE = 4;
-
 /** Which computer a child runs on: its host, or this one. @param {any} persona */
 const computerOf = (persona) => hostOf(persona) ?? '';
+
+/**
+ * How many temporary agents may have a first turn running at once on a computer: the number it sets, or 4.
+ * @param {any} rt @param {string} computer  a host’s id, or '' for this one @returns {number}
+ */
+export function atOnceOn(rt, computer) {
+  const set = computer ? rt.s.hosts?.[computer]?.settings?.helpersAtOnce : rt.s.settings?.helpersAtOnce;
+  return Number.isInteger(set) ? set : HELPERS_AT_ONCE;
+}
+
+/** The cap on the computer a child runs on. @param {any} rt @param {any} persona */
+export const atOnceFor = (rt, persona) => atOnceOn(rt, computerOf(persona));
 
 /** Whether a child holds a place: its first turn is under way, or its task is on its way to one. @param {any} rt @param {{ se: any, persona: any }} c */
 const holding = (rt, { se, persona }) =>
@@ -44,7 +55,7 @@ const heldOn = (rt, computer) => children(rt).filter((c) => computerOf(c.persona
 export function sendTask(rt, se, persona, task, now = false) {
   const computer = computerOf(persona);
   const ahead = waiting(rt).filter((c) => computerOf(c.persona) === computer).length;
-  if (now || (!ahead && heldOn(rt, computer) < CHILDREN_AT_ONCE)) {
+  if (now || (!ahead && heldOn(rt, computer) < atOnceOn(rt, computer))) {
     rt.delivery.send({ sessionId: se.id, source: 'task', ...task });
     return null;
   }
@@ -75,12 +86,22 @@ export function startWaiting(rt) {
   if (!rt.store.writable) return void whenWritable(rt, () => startWaiting(rt)); // each start is the same, so one more is harmless
   let started = false;
   for (const { se, persona } of waiting(rt)) {
-    if (heldOn(rt, computerOf(persona)) >= CHILDREN_AT_ONCE) continue;
+    const computer = computerOf(persona);
+    if (heldOn(rt, computer) >= atOnceOn(rt, computer)) continue;
     startOne(rt, se, persona);
     started = true;
   }
   if (started) showWaiting(rt);
 }
+
+/**
+ * A computer’s number raised: those waiting start now, not when some turn next ends (#2576). A lowered number starts
+ * no one, so the same call holds for both. @param {any} rt
+ */
+export const listenCapRaised = (rt) =>
+  rt.store.subscribe((/** @type {any} */ ev) => {
+    if (ev.type === 'settings' || ev.type === 'host') queueMicrotask(() => startWaiting(rt));
+  });
 
 /**
  * A waiting child starts: its task is sent as of when it began to wait. `wake: false` when what woke it is sent again
