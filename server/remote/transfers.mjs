@@ -2,7 +2,7 @@
 // designs/architecture/child-sessions.md, “On another computer”). A link is one ordered pipe, and a running turn’s
 // words share it, so one chunk is in flight on a link at a time, whatever moves and whichever way. A link that drops
 // goes on from where the host stands when it’s back. Nothing waits on a total time: a transfer fails only when it moves
-// nothing for STALL_MS, or the host refuses it.
+// nothing new for STALL_MS while its host is connected, or the host refuses it or is removed.
 
 import { createHash, randomUUID } from 'node:crypto';
 import { open, rm, stat } from 'node:fs/promises';
@@ -11,7 +11,7 @@ import { message, refusesType } from '../../shared/remote-protocol.mjs';
 import { CHUNK_BYTES } from '../../shared/remote-protocol-transfer.mjs';
 import { roomCheck } from '../disk-room.mjs';
 
-/** How long a transfer may move nothing, the host away included, before it fails. */
+/** How long a transfer may move nothing new while its host is connected before it fails: time away doesn’t count. */
 export const STALL_MS = 5 * 60_000;
 /** How long one chunk’s answer may take on a connected link before it’s asked again. */
 export const ANSWER_MS = 60_000;
