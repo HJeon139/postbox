@@ -23,6 +23,8 @@ const AGAIN_MS = 2000;
 /** @typedef {{ transfer: string, size: number, sha256: string }} Sent */
 /** @typedef {{ stallMs: number, againMs: number, answerMs: number, statfs?: import('../disk-room.mjs').Statfs }} Pace */
 
+/** @typedef {Pace & { moved: () => number, away: () => void }} Clock  when the transfer last moved, and that its host is away, which doesn’t count */
+
 /** @param {Partial<Pace>} o @returns {Pace} */
 const paced = ({ stallMs = STALL_MS, againMs = AGAIN_MS, answerMs = ANSWER_MS }) => ({ stallMs, againMs, answerMs });
 
@@ -74,9 +76,9 @@ function exchange(l, msg, answers, ms) {
 /**
  * Asks until an answer comes, or the transfer has moved nothing for `stallMs`: then it throws, as it does when the host
  * refuses. `moved()` says when the transfer last moved.
- * @param {any} hosts @param {string} hostId @param {any} msg @param {string[]} answers @param {Pace & { moved: () => number }} o
+ * @param {any} hosts @param {string} hostId @param {any} msg @param {string[]} answers @param {Clock} o
  */
-async function ask(hosts, hostId, msg, answers, { moved, stallMs, againMs, answerMs }) {
+async function ask(hosts, hostId, msg, answers, { moved, away, stallMs, againMs, answerMs }) {
   for (let lost = 'the host didn’t answer', probing = false; ; ) {
     try {
       await hosts.ensureWelcome(hostId);
@@ -88,11 +90,13 @@ async function ask(hosts, hostId, msg, answers, { moved, stallMs, againMs, answe
       if (answer?.type === 'file-gone') throw Object.assign(new Error(answer.why), { final: true });
       if (answer) return answer;
       probing = true;
+      if (!l.connected) away(); // the link dropped: time away doesn’t count
     } catch (e) {
       const err = /** @type {any} */ (e);
       if (err.final || err.code === 'no-host' || err.name !== 'SshFailure') throw err;
       lost = err.message;
       probing = true;
+      away(); // the host is out of reach: it goes on when it’s back, however long that takes
     }
     if (Date.now() - moved() > stallMs) throw new Error(`Nothing moved for ${Math.round(stallMs / 60_000)} min: ${lost}`);
     await new Promise((ok) => setTimeout(ok, againMs));
@@ -108,7 +112,7 @@ function probeOf(msg) {
   return { ...msg, max: 0 };
 }
 
-/** Waits before asking again, unless the transfer has moved nothing for too long. @param {Pace & { moved: () => number }} o @param {string} why */
+/** Waits before asking again, unless the transfer has moved nothing for too long. @param {Clock} o @param {string} why */
 async function waitAgain(o, why) {
   if (Date.now() - o.moved() > o.stallMs) throw new Error(`Nothing moved: ${why}`);
   await new Promise((ok) => setTimeout(ok, o.againMs));
@@ -140,7 +144,7 @@ export function sendFile(hosts, hostId, path, pace = {}) {
     const fh = await open(path, 'r');
     try {
       let last = Date.now();
-      const o = { ...paced(pace), moved: () => last };
+      const o = { ...paced(pace), moved: () => last, away: () => void (last = Date.now()) };
       let furthest = 0;
       let restarts = 0;
       /** @type {string} */
@@ -206,7 +210,7 @@ async function copyIn(hosts, hostId, from, to, pace, room) {
   const fh = await open(to, 'w', 0o600);
   const hash = createHash('sha256');
   let last = Date.now();
-  const o = { ...paced(pace), moved: () => last };
+  const o = { ...paced(pace), moved: () => last, away: () => void (last = Date.now()) };
   try {
     for (let offset = 0; offset < from.size; ) {
       await room(offset);

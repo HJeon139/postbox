@@ -107,14 +107,20 @@ test('#2592 the messages are checked at the boundary: no path, no chunk past its
   assert.equal(ok('file-gone', { transfer: id, why: '' }, 'daemon-to-postbox'), false);
 });
 
-test('#2592 a transfer fails only once it has moved nothing for a while, and says why; an older daemon says to update', async (t) => {
+test('#2592 a host that’s away doesn’t count against a transfer; one connected that answers nothing fails in time', async (t) => {
   const h = await host(t);
   const a = file(h.home, 'a.bin', 10);
+  // Away for 20 times the stall window, then back: the file still goes.
+  const back = Date.now() + 200;
   const away = {
     ...h.hosts,
-    ensureWelcome: async () => Promise.reject(Object.assign(new Error('ssh: connect to host dev-box: Connection refused'), { name: 'SshFailure' })),
+    ensureWelcome: async () =>
+      Date.now() < back ? Promise.reject(Object.assign(new Error('ssh: connect to host dev-box: Connection refused'), { name: 'SshFailure' })) : {},
   };
-  await assert.rejects(sendFile(away, 'h1', a, { stallMs: 30, againMs: 5 }), /Nothing moved for 0 min: ssh: connect to host dev-box/);
+  const sa = await sendFile(away, 'h1', a, { stallMs: 10, againMs: 5 });
+  assert.equal(sa.size, 10);
+  const silent = Object.assign(new EventEmitter(), { connected: true, send: () => true });
+  await assert.rejects(sendFile({ ...h.hosts, link: () => silent }, 'h1', a, { stallMs: 30, againMs: 5, answerMs: 10 }), /Nothing moved for 0 min/);
   const old = Object.assign(new EventEmitter(), { connected: true });
   old.send = (/** @type {any} */ m) => {
     setImmediate(() => old.emit('message', { type: 'error', code: 'bad-message', message: `“${m.type}” isn’t a message on this channel; send start.` }));
@@ -204,10 +210,10 @@ test('#2592 a record whose bytes are gone starts its transfer over, and a send t
   const answer = new Promise((ok) => h.l.on('message', (m) => m.transfer === sa.transfer && ok(m)));
   h.l.send(put);
   assert.deepEqual(await answer, { type: 'file-took', transfer: sa.transfer, offset: 0, next: 10 });
-  const away = { ...h.hosts, ensureWelcome: async () => Promise.reject(Object.assign(new Error('down'), { name: 'SshFailure' })) };
   let ends = 0;
-  const counted = { ...away, link: () => ({ send: (/** @type {any} */ m) => (ends += Number(m.type === 'file-end')) }) };
-  await assert.rejects(sendFile(counted, 'h1', a, { stallMs: 10, againMs: 2 }), /Nothing moved/);
+  // Connected, and answering nothing: the send fails in time.
+  const silent = Object.assign(new EventEmitter(), { connected: true, send: (/** @type {any} */ m) => (ends += Number(m.type === 'file-end')) > -1 });
+  await assert.rejects(sendFile({ ...h.hosts, link: () => silent }, 'h1', a, { stallMs: 10, againMs: 2, answerMs: 5 }), /Nothing moved/);
   assert.equal(ends, 1, 'the host is told to drop what it has of it');
 });
 
