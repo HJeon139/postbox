@@ -24,8 +24,11 @@ import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';
 /** One chunk’s bytes: at 20 Mbit/s it holds a turn’s words up for about 0.14 s (review-media.md, “From a remote host”). */
 export const CHUNK_BYTES = 256 * 1024;
 
-/** The largest file one transfer moves: a number JavaScript counts exactly, since a project’s history has no fixed size. */
-export const TRANSFER_MAX = Number.MAX_SAFE_INTEGER;
+/**
+ * The largest file one transfer moves, either way: 4 GiB, the bound on a bundle (designs/architecture/child-sessions.md,
+ * “On another computer”, the security rules), checked at the boundary on both ends.
+ */
+export const TRANSFER_MAX = 4 * 1024 ** 3;
 
 /** Base64’s alphabet, with `=` only at the end, in RFC 4648’s padded form. */
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;

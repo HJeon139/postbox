@@ -304,3 +304,12 @@ test('#2592 Postbox starts a file over with a host that lost what it held, a few
   h.l.lossesAllowed = 100;
   await assert.rejects(sendFile(h.hosts, 'h1', a, { againMs: 1, stallMs: 50 }), /Nothing moved/, 'one that loses it every time fails in time');
 });
+
+test('#2592 no file larger than 4 GiB moves, either way', () => {
+  const transfer = crypto.randomUUID();
+  const over = 4 * 1024 ** 3 + 1;
+  const ok = (/** @type {string} */ ch, /** @type {any} */ m) => parseLine(/** @type {any} */ (ch), JSON.stringify(m)).ok;
+  assert.equal(ok('postbox-to-daemon', { type: 'file-put', transfer, offset: 0, size: 4 * 1024 ** 3, base64: 'YQ==' }), true);
+  assert.equal(ok('postbox-to-daemon', { type: 'file-put', transfer, offset: 0, size: over, base64: 'YQ==' }), false);
+  assert.equal(ok('daemon-to-postbox', { type: 'file-chunk', transfer, offset: over, base64: 'YQ==' }), false);
+});
