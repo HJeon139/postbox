@@ -137,7 +137,7 @@ stateDiagram-v2
 ## Thinking, subagents and the guide
 
 Claude Code is asked for summarized thinking (`--thinking-display summarized`) and subagents’ own messages (`--forward-subagent-text`). Without them, thinking arrives empty and subagents are a single line. With them:
-- While a turn runs, its reply shows each thought between its steps as it’s written, capped at a few lines with the whole one a click away. The working row at the end of the conversation shows a glimpse of its thinking only while the agent has no live reply here.
+- While a turn runs, its reply shows each thought between its steps as it’s written, capped at a few lines with the whole one a click away. The working row at the end of the conversation shows a glimpse of its thinking only while the agent has no live reply here. A thought starts a reply only in a turn the person asked (their message, a slash command, Retry, or a host turn they continued), which shows its thoughts in its reply from the first. In any other turn (one other agents’ @-mentions or replies going back woke, an event’s, or one its harness started itself, such as a job’s end), the reply starts at the turn’s first words or step, with the thoughts before them in it, so such a turn that only thinks posts nothing, and its thinking shows in the working row meanwhile, a whole thought as well as a streamed one (#2531). In any turn, words that are only white space start no reply: they wait for the turn’s next words and go with them, so a turn whose only words are blank posts nothing either, whichever harness streamed them.
 - Each thought is a step, kept in the turn’s work record when it ends.
 - Every subagent tool call is a step, under the subagent’s name. 
 

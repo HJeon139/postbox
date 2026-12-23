@@ -6,6 +6,7 @@
 // after a post below the reply show below it too, with the words they led to. replySegment moved from
 // server/runtime.mjs; its caller is adapterContext (server/turn-context.mjs).
 
+import { personAsked } from './empty-reply.mjs';
 import { liveStored, storedStep } from './live-buffer.mjs';
 import { replyMarks } from './turn-marks.mjs';
 
@@ -38,6 +39,14 @@ export function replySegment(rt, turn, se0) {
 }
 
 /**
+ * Whether a step starts the turn’s reply, when it has none yet. A lint turn that only calls tools (define_term, say) is
+ * quiet: it ends as a one-line note, not a reply. A thought starts one only in a turn the person asked
+ * (empty-reply.mjs, personAsked): in any other, one that only thinks posts nothing (#2531), and the thoughts before its
+ * first words or step go into the reply that starts then (replySegment). @param {any} turn @param {string|null} kind
+ */
+export const startsReply = (turn, kind) => !turn.first && turn.kind !== 'lint' && (kind !== 'thought' || personAsked(turn));
+
+/**
  * The part the turn’s next words go to. They start a new part at the end, where they were written, when anything was
  * posted below the open part meanwhile (a person’s message, another agent’s reply) and they’d follow a boundary: the
  * part has only steps so far, or a step came after its last words, such as a Read or a Bash call. The steps stay on
@@ -57,6 +66,23 @@ export function wordsSegment(rt, turn, se0) {
   turn.wordsIn = id;
   turn.stepAfterWords = false;
   return id;
+}
+
+/**
+ * The words a reply’s next text adds, or '' while they wait. Words that are only white space start no part: a turn
+ * whose only words are blank posts nothing (#2531), as one that only thinks doesn’t (turn-context.mjs). They wait on
+ * the turn, and go before its next words, unless the part those would go to already has words, with no step after
+ * them, where they go at once. Blank words at the turn’s end are dropped. @param {any} turn @param {string} delta
+ */
+export function blankWaits(turn, delta) {
+  if (/\S/.test(delta)) {
+    const held = turn.blank ?? '';
+    turn.blank = '';
+    return held + delta;
+  }
+  if (turn.segment && turn.wordsIn === turn.segment && !turn.stepAfterWords) return delta;
+  turn.blank = (turn.blank ?? '') + delta;
+  return '';
 }
 
 /**

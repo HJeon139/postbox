@@ -145,7 +145,12 @@ export class HarnessText {
    * @param {boolean} [whole]
    */
   think(text, block, whole = false) {
-    if (whole) return this.thoughtStep(text);
+    if (whole) {
+      // It shows in the working row too, as a streamed one does while it’s written: in a turn whose thoughts start no
+      // reply, the row is where it shows until the reply starts (#2531).
+      this.glimpse(String(text ?? ''), { force: true });
+      return this.thoughtStep(text);
+    }
     let t = this.thinking.get(block);
     if (!t) {
       t = { text: '', id: null, at: this.now() }; // a thought shorter than THOUGHT_EVERY shows once, whole

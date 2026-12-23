@@ -16,7 +16,7 @@ import { liveText } from './live-text.mjs';
 import { wakeForLostWork, wakeForUncommittedWork } from './live-wakes.mjs';
 import { checkAccount } from './quota-accounts.mjs';
 import { recordQuota, reportedAt } from './quota-usage.mjs';
-import { placeStep, replySegment, stepTaken, wordsSegment } from './reply-segment.mjs';
+import { blankWaits, placeStep, replySegment, startsReply, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
 import { askedFor } from './standing-ask.mjs';
 import { turnStep } from './step-text.mjs';
@@ -176,8 +176,10 @@ function replyWords(rt, se0, turn, live) {
   const se = () => rt.s.sessions[turn.sessionId];
   const ensureSegment = () => replySegment(rt, turn, se0);
   return {
-    text(delta) {
-      if (!live() || !delta || turn.endedOnReaction) return; // ending-reaction.mjs
+    text(given) {
+      if (!live() || !given || turn.endedOnReaction) return; // ending-reaction.mjs
+      const delta = blankWaits(turn, given);
+      if (!delta) return;
       const id = wordsSegment(rt, turn, se0);
       turn.said += delta;
       if (delta.trim()) toldOfWork(turn);
@@ -248,8 +250,7 @@ function stepCallback(rt, se0, turn, live) {
     }) {
       if (!live()) return;
       stepGoesOn(turn, { who, kind, postbox });
-      // A lint turn that only calls tools (define_term, say) is quiet: it ends as a one-line note, not a reply.
-      if (!turn.first && turn.kind !== 'lint') ensureSegment();
+      if (startsReply(turn, kind)) ensureSegment();
       if (!who) stepTaken(turn);
       const i = turn.steps.findIndex((s) => s.id === id);
       const sid = id ?? newId('st');
