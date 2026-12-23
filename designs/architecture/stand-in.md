@@ -1,0 +1,193 @@
+# The stand-in: the person’s place in a room stuck on them
+
+Part of [the architecture](../architecture.md). For [#2590](https://github.com/HJeon139/postbox/issues/2590).
+
+**Where it stands** (23 December 2026): designed here, built in the pull request after this one. The owner’s idea of 23 December 2026; the rule on the person’s intent (“Never against the person’s word”, below) is theirs too, from the same day. Nothing in it has run in a real room yet: the UAT session runs the controlled studies (“Measuring it”) once it lands, with the owner’s go-ahead for each paid run.
+
+## Why
+
+In long rooms the person is away 6 to 18 hours a day. A room keeps going on its own until an agent needs a decision only the person makes, and then everything that waits on that decision stops, often about 3 hours in, until the person comes back, overnight included. The steering experiment’s long room sat idle for 9 hours with no second batch (`tests/uat/e2e/experiments/steering/paper.md` on `exp/agent-steering`). That is use case 2, dropped or stalled work.
+
+What wakes stalled work today is aimed at agents, never at the person’s side of the room:
+- **The stall wake** (#1746, `server/stall-wakes.mjs`; [1746-waiting-states.md](../508/1746-waiting-states.md), “One wake for stalled work”): after 10 quiet minutes, the agent that posted the oldest progress block with open steps is woken once per version of that block.
+- **The author’s wake** (#2586, PR #2587): a review sent back to its author, with nothing changed in 10 quiet minutes, wakes the author once.
+
+Neither moves a room whose work waits on the person: an open choice card, a review the person is asked to give, an agent’s question to them, or an agent that the stall wake didn’t bring back. In the owner’s words (23 December 2026):
+
+> bake an agent with the customer’s (i.e end user) persona by using examples and inferring patterns in behaviors and preferences. This agent is spawned in to unblock a decision if it’s hung for more than an hour. this includes choice cards, review blocks, and prompting agents that stopped completely. … This agent should be the logical third party that justifies decisions based on reason and evidence … i.e. a simulated end user when the end user is unavailable.
+
+## What it is
+
+The stand-in is one answer from a model, asked by Postbox, with no tools and no saved session, as the advisor is (designs/architecture/child-sessions.md, “An advisor”; `server/child-advisor.mjs`). It is given the person’s own past decisions, the one thing the room waits on and the chain of messages that led to it, and it answers with one decision in a fixed shape. Postbox checks that decision against what this stand-in may do for that kind of wait, and then carries it out with the code the person’s own action runs, marked as the stand-in’s.
+
+Why not a temporary agent with a session, as `start_agent` makes (designs/architecture/child-sessions.md):
+- **It can’t do what it mustn’t.** With no tools, it can’t merge, delete, push, spend or read a credential. It can only return a decision, and Postbox carries out only the four kinds below. A session would hold the shell its harness gives, and its limits would rest on its prompt.
+- **It costs one turn.** No worktree, no session to resume, no persona row to close. Each wake is one paid answer while the person is away.
+- **A child needs a parent turn.** `startAgent` refuses without one (`server/children.mjs`, `whyNot`), and the stand-in starts when every turn in the room has ended.
+
+The owner said “spawned in”. What the person sees is still a member of the room acting: each decision is a line from “Stand-in” in the room, with its reasons (“How a decision shows”).
+
+## When a room is stuck on the person
+
+Postbox follows each request and response chain to its latest leaf, as the owner asked, but it doesn’t keep a new record of the chains: the leaves are already in the store.
+- **An ask’s leaf is the session’s need.** An agent that waits on the person has `needs` on its session, with `needsAt`, the time its ask was posted (`server/sessions.mjs`, `needAt`; `shared/needs.mjs`, `waitedSince`). That is the newest step of the chain that ends at the person, and it is cleared when the person answers.
+- **The room’s leaf is its newest item,** across the conversation and its side and topic threads, as the stall wake reads it.
+- **The person’s newest word** is the newest item of theirs: a message (`kind: 'user'`) or an answer (`kind: 'voice'`), found by reading back from the room’s end at most `STAND_IN_LOOKBACK` items (500). A room where the person hasn’t spoken in the last 500 items counts as one they are away from.
+
+So each look reads, per conversation with the stand-in on: each agent’s session, the newest item of each thread, and at most 500 items back. That is O(agents) plus a constant, never the room’s history (designs/architecture/rooms-at-scale.md; the owner’s scaling bounds, 4 December 2026).
+
+There are four waits the stand-in can end. Each has the item it is about, and the time it started:
+
+| The wait | The leaf | Since | What the stand-in may do |
+|---|---|---|---|
+| **A card** | A session’s need of kind `block`, on a `choice` or `form` block | The need’s `needsAt` | Answer it, with an option it lists or with words of its own |
+| **A review** | A session’s need of kind `review`: the review waits on the person (`waitsOnPerson`) | The need’s `needsAt` | Comment, approve or request changes |
+| **A question** | A session’s need of kind `mention`: an agent’s reply that asks the person | The need’s `needsAt` | Answer it in the room |
+| **A stop** | The room line reads “Stalled” (`shared/room-line.mjs`), so the stall wake has already had its turn | The room’s last activity | Tell the agent with the open work what the person would say: go on, or say who it waits on |
+
+And one more, at the room’s end:
+
+| The wait | The leaf | Since | What the stand-in may do |
+|---|---|---|---|
+| **A quiet end** | Nothing needs the person, nothing runs or waits, and the room’s newest item is an agent’s reply after the person’s last message | That reply’s time | Judge whether the person’s last request is done; if not, tell the agent that holds it what’s left |
+
+A need of any other kind is never the stand-in’s:
+- **`permission`, `toolask`, `viewask`:** each grants an agent something, a tool, a folder or a view. These are the person’s security decisions (designs/architecture/security-boundaries.md).
+- **`failed`:** Retry repeats a paid turn that failed.
+- **`hop`:** a chain the loop guard stopped (`server/chain-stop.mjs`). Starting it again is what the guard is there to stop, and the owner wants nothing built around it (#1623).
+- **A `confirm` block,** and an AskUserQuestion card’s waiting call: a confirm stands before something destructive or costly (designs/intent.md, “Function first”), and stays the person’s.
+
+## The hour, and the 10-minute wakes
+
+```mermaid
+sequenceDiagram
+  participant A as @dev
+  participant X as Postbox
+  participant S as Stand-in
+  A->>X: asks the person (a choice card), its turn ends
+  Note over X: 0 min: needs you
+  Note over X: 10 min: the stall wake looks: the room needs the person, so it isn’t “Stalled”, and wakes no one
+  Note over X: 60 min: the card has waited an hour, the person hasn’t spoken since, and nothing they said holds it
+  X->>S: one answer: the person’s past decisions, the card, the chain behind it
+  S-->>X: a decision, its reasons and evidence
+  X->>X: checks it, and answers the card as the stand-in
+  X->>A: the answer, marked as the stand-in’s
+```
+
+- **An hour, `STAND_IN_MS`,** the owner’s threshold, counted from the leaf’s own time: a need’s `needsAt`, a stall’s last activity, a quiet end’s reply.
+- **The 10-minute wakes come first.** A stall reaches the stand-in only once the room line still reads “Stalled” an hour on, so the stall wake (10 minutes) and the author’s wake (PR #2587) had their turn and didn’t move it. A room that needs the person is never “Stalled” (the room line puts needs first), so those wakes never fire for a card; the hour starts at the card.
+- **Once per leaf.** Postbox stamps the item it acted on, `standInStamp`, as the stall wake stamps a block: a card with its answer, a review with its revision and its number of entries (as PR #2587 stamps a review), a stall with its block’s steps, a quiet end with the reply. It never asks again about a leaf it stamped, whatever the stand-in decided, “leave it for the person” included. Each ask is a paid answer while the person may be away.
+- **One at a time per conversation,** the oldest wait first. The next look, a minute on, takes the next.
+- **The look runs once a minute,** in its own timer, as the stall wake’s, started as Postbox starts and cleared as it closes. A room with the stand-in off is skipped before anything is read.
+
+## Never against the person’s word
+
+The owner, 23 December 2026: “if the end user asks for a pause, the temp synthetic user shouldn’t unpause (i.e. clear end user intent)”. The rule: **the stand-in never overrides or works around anything the person clearly said.** A room or an agent the person paused, stopped or told to wait is as they meant it, not stuck. This is in the stuck rules, so Postbox doesn’t even ask the stand-in; the prompt says it again for what words can’t catch.
+
+```mermaid
+flowchart TD
+  W[A wait has passed an hour] --> On{Stand-in on for this room?}
+  On -->|no| X[Nothing]
+  On -->|yes| Back{Has the person spoken or acted in the room since the wait began, or within the hour?}
+  Back -->|yes| X
+  Back -->|no| Hold{Does the person’s newest message hold the work: pause, stop, wait, hold, don’t, leave it for me, I’ll decide, ask me?}
+  Hold -->|yes| R[Stamp the leaf, record “held by the person”, ask no one]
+  Hold -->|no| Stop{For a stop or a quiet end: did the person stop that agent, or pause its run clock?}
+  Stop -->|yes| R
+  Stop -->|no| Done{Already answered or stamped?}
+  Done -->|yes| X
+  Done -->|no| Ask[Ask the stand-in]
+  Ask --> Again{Before acting: has the person spoken since the ask began, or is the wait gone?}
+  Again -->|yes| D[Drop the answer, record “the person came back”]
+  Again -->|no| Act[Carry out the decision, marked as the stand-in’s]
+```
+
+Each edge case the owner’s rule names, and where it is held:
+
+| The case | Held by |
+|---|---|
+| **Pauses and stops,** through a control or in passing: “pause”, “stop”, “wait”, “hold”, “don’t merge”, “wait for me” | Postbox. A Stop the person gave an agent (`stoppedAt`, by `you`) and a paused run clock end it for that agent. The person’s newest message in the room is read for hold words (`shared/stand-in.mjs`, `holdsWork`): any match holds every wait in the room, and nothing is asked. It reads too much on purpose: a false hold costs a wait the person would have had anyway, and a missed one acts against them |
+| **Decisions kept for the person:** “ask me before X”, “I’ll decide Y”, “leave Z for me” | Postbox, by the same words, when they are in the person’s newest message. An older one is in the examples the stand-in reads, and its prompt says a decision the person kept is never its own: it answers “leave it” |
+| **Already answered:** a card or a review the person already answered | Postbox. An answered card has no need. A review waits on the person only while `waitsOnPerson` says so. The decision is checked again just before it is carried out |
+| **Rules the person set:** “only these issues”, “no new PRs”, “stay under N” | The stand-in, from the person’s messages it reads, which hold every rule they wrote there, and the prompt’s rule that their rules bind it too |
+| **Its own past decisions, and the person’s:** never reverse or reopen one | Postbox: once per leaf, and it never answers a review on a revision the person gave their word on. The prompt: when unsure whether the person meant it, it leaves the room as is, and says why |
+| **Cancels and taking back:** a later message narrows or cancels an earlier ask | The stand-in reads the chain newest last, with the person’s messages in their order, and the prompt says the newest of theirs wins |
+| **The person returns** | Postbox. Any message or answer from the person in the room since the ask began drops the answer before anything is done, so nothing is half done. A decision is carried out in one step, with no await between its check and its writes |
+
+## How it learns the person
+
+From the person’s own decisions, as examples, and the patterns the model reads in them. Nothing new is stored: the examples are read from the store at each ask.
+- **What’s read:** the person’s messages (`kind: 'user'`) and answers (`kind: 'voice'`, each with the card it answered), and their review verdicts and comments (the person’s entries in a review’s `reviews`), from this conversation first and then the project’s other conversations, newest first.
+- **How much:** at most 40 examples, each cut to 600 characters, reading back at most 500 items in each of at most 8 conversations. So an ask is at most about 30,000 characters of examples, about 8,000 tokens, plus the wait itself and its chain, cut to 12,000 characters.
+- **What it is told to do with them:** infer the person’s preferences, cite the examples it leans on as its evidence, and leave the wait to the person when the examples don’t show what they would choose.
+- **What it is never given:** anything the person didn’t write or send in these rooms. Their profile’s saved words stay in agents’ turns only (designs/intent.md, “Who it’s for”); they could be added once a study shows the examples aren’t enough.
+
+## What it may do, and must never do
+
+It answers with one of these, in JSON, and Postbox checks it against the wait:
+
+| Decision | For | What Postbox does |
+|---|---|---|
+| `answer` | A card | Answers the card through the person’s own path (`act` in `server/blocks.mjs`), with options it lists, or `other` words where the card takes them. Where a card has no `other` and the stand-in names an option that isn’t listed, Postbox closes the card and sends its words to the agent as the answer |
+| `review` | A review | Gives its verdict, `approve`, `request_changes` or `comment`, through the person’s own path (`submitReview`), with its comment sent to the author beside it |
+| `message` | A question, a stop, a quiet end | Sends its words to the agent that waits or holds the work, as an entry that wakes it |
+| `leave` | Any | Nothing: the wait stays the person’s. Recorded with why |
+
+Postbox refuses any other decision, and any that doesn’t fit the wait (a verdict for a card, an option the card doesn’t have), and records the refusal. A refused or failed answer leaves the wait as it was.
+
+**Never,** whatever it answers:
+- **A confirm, a permission, a tool or view ask, a Retry, a stopped chain:** they aren’t waits it is asked about (“When a room is stuck on the person”).
+- **Merging to `main`, spending money, a credential, a destructive step.** It has no tools to do any of these. Its word is also never the person’s go-ahead for one: every entry it sends an agent says so (“How a decision shows”), and its prompt tells it to `leave` any card or question that asks for one.
+- **Anything against the person’s word** (“Never against the person’s word”).
+
+intent.md says what only the person decides: merging to `main`, a product or architecture trade-off, spending money, a credential, a destructive step (“Function first”). The stand-in answers some product and architecture trade-offs in the person’s place, when the person has turned it on for the room. That changes intent.md, in this pull request: the person who turns it on hands those trade-offs to it while they are away, and keeps the rest.
+
+## How a decision shows
+
+- **A line in the room, from “Stand-in”** (a `system` item of variant `stand-in`), in the thread where it acted: what it decided and on what, how long the room had waited, its reasons, and its evidence under “Why” (a `details` the person opens). It never reads as the person’s: not “You”, not the person’s name.
+- **On what it answered:** the answer line under a card or a review, which reads “You …” for the person’s own, reads “Stand-in …” (the line is marked `standIn`), and the card or review is marked `standIn` with when and why.
+- **To the agent:** each entry it sends says it is the stand-in’s, not the person’s, and that it is no go-ahead to merge to `main`, spend, enter a credential or take a destructive step.
+- **The person reverses it** as they would their own answer:
+  - a review: their own verdict on that revision replaces the stand-in’s, since the stand-in’s entry is in the person’s own record, and the newest stands (`shared/review-states.mjs`, `standing`);
+  - a card or a message: they write to the agent. A card isn’t answered twice (`refuseAnswer`), so the stand-in’s line says “You can tell @dev otherwise”.
+- **Nothing waits on the person for it.** No card, no confirm, no notice, no “needs you”, no notification (designs/developing.md, “Design habits”, 11 and 12). The person finds its lines where it acted, as they find any agent’s work.
+
+## On or off, per room
+
+- **Off by default.** It acts in the person’s place and spends a paid answer for each wait; the person turns it on for the rooms they leave running.
+- **A switch in the room’s Manage form,** “Stand in for me after an hour away”, saved on the conversation as `standIn: true` through `PATCH /api/threads/:id`. A side or topic thread follows its conversation’s.
+- **Turning it off** stops the next ask. An ask under way finishes, and its decision is dropped before it is carried out.
+
+## Which harness and model
+
+- **The harness of the agent that waits,** on its host when it runs on one, so the stand-in runs where the person is signed in.
+- **The strongest model that harness lists now,** of the families the advisor picks from (`familyModel`, `server/child-small.mjs`), at high effort, else the harness’s own default. No id is written into Postbox (the owner, 17 December 2026).
+- **An ask that fails, or doesn’t answer in 5 minutes,** is recorded and stamps the leaf: the wait stays the person’s, and the next look moves on.
+
+When to revisit: if the studies show the stand-in agrees with the agent it is deciding for too often, run it on another vendor’s harness, as the advisor does.
+
+## Measuring it
+
+For the UAT session’s controlled studies:
+- **On and off for the same room:** a scripted room is run twice, once with `standIn` set on its conversation and once without. For a study, `POSTBOX_STAND_IN_AFTER_MS` (at least 60,000) stands for the hour, so a scripted wait doesn’t take an hour of wall time.
+- **A record of each decision,** one JSON line each in `stand-in.jsonl` in the data folder: when, the conversation and thread, the wait’s kind and item, how long it had waited, what the stand-in saw (its prompt), its answer, the decision it made and why, its evidence, what Postbox did with it (carried out, refused, dropped, held), the harness and model. The holds Postbox decided without asking are there too, as `held`.
+
+## Tests
+
+Unit tests, with a fake `tries.ask` and a scripted clock:
+- Each wait, at 59 minutes, isn’t asked about, and at 61 minutes is asked about once.
+- A card answered by the stand-in: the card is answered, the agent hears it as the stand-in’s, and the line reads “Stand-in chose …”. An unlisted option on a card with no `other` closes the card and sends the words.
+- A review approved and one sent back by the stand-in; the person’s own verdict after it stands.
+- A permission, a confirm, a failed turn, a stopped chain: never asked about.
+- The person’s intent, one test for each row of “Never against the person’s word”: a hold in passing, a decision kept, an answered card, a Stop, a paused run clock, the person speaking while the ask runs.
+- Once per leaf: a second look, and a restart, don’t ask again.
+- The room with the switch off is never read.
+- The record: one line per decision, with each field.
+
+A browser spec turns the switch on in the Manage form, and shows a stand-in’s line and answer in the room, not as the person’s.
+
+## Not in it
+
+- **A learned profile** kept between asks: the examples are read each time. Keep one only if a study shows the examples cost too much or say too little.
+- **Answering permissions, confirms or credentials**, ever.
+- **A notice when the person comes back** that lists what the stand-in did: its lines are in the room where it acted. Revisit if the studies show people miss them.
