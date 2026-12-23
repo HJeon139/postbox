@@ -139,6 +139,9 @@ export function sendFile(hosts, hostId, path, pace = {}) {
         offset = took.next;
       }
       return sent;
+    } catch (e) {
+      endFile(hosts, hostId, sent.transfer); // what the host has of it is no use to anyone now
+      throw e;
     } finally {
       await fh.close();
     }

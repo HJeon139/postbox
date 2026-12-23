@@ -82,15 +82,31 @@ async function held(dir, transfer) {
   return st?.isFile() ? st.size : 0;
 }
 
-/** Deletes every transfer begun longer ago than `retention`. @param {string} dir @param {number} retention @param {number} now */
+/** When a file was last written, or 0 when it isn’t there. @param {string} path */
+const changedAt = async (path) => (await fsp.lstat(path).catch(() => null))?.mtimeMs ?? 0;
+
+/**
+ * Deletes what’s been still for longer than `retention`: a transfer by the later of its start and its last chunk, and
+ * anything else in the folder by when it was written, such as bytes whose record never came or a file half written.
+ * @param {string} dir @param {number} retention @param {number} now
+ */
 async function sweep(dir, retention, now) {
   const names = await fsp.readdir(dir).catch(() => /** @type {string[]} */ ([]));
   for (const name of names) {
     const transfer = name.replace(/\.json$/, '');
-    if (!name.endsWith('.json') || !TRANSFER_RE.test(transfer)) continue;
-    const rec = await readRecord(dir, transfer);
-    if (!rec || now - rec.at > retention) await drop(dir, transfer);
+    const own = TRANSFER_RE.test(transfer) && names.includes(transfer) && names.includes(`${transfer}.json`);
+    if (own && name === transfer) continue; // its record says, below
+    const rec = own ? await readRecord(dir, transfer) : undefined;
+    const at = Math.max(rec?.at ?? 0, await changedAt(`${dir}/${own ? transfer : name}`));
+    if (now - at <= retention) continue;
+    if (own) await drop(dir, transfer);
+    else await fsp.rm(`${dir}/${name}`, { force: true });
   }
+}
+
+/** The daemon’s regular sweep of the transfers it keeps (daemon-scan.mjs’s armSweep). @param {Daemon} d */
+export async function sweepTransfers(d) {
+  await sweep(d.p.transfers, d.settings.logRetention, Date.now());
 }
 
 /** The folder, made private if it isn’t there. @param {Daemon} d */
@@ -114,6 +130,12 @@ export async function putChunk(d, c, m) {
   const dir = await folder(d);
   const gone = (/** @type {string} */ why) => void send(c, 'file-gone', { transfer: m.transfer, why });
   let rec = await readRecord(dir, m.transfer);
+  // A record whose bytes are gone, as after someone deleted them, starts over.
+  if (rec && rec.way === 'in' && !rec.whole && !(await changedAt(bytesOf(dir, m.transfer)))) {
+    await drop(dir, m.transfer);
+    hashesOf(d).delete(m.transfer);
+    rec = undefined;
+  }
   if (!rec) {
     if (m.offset !== 0) return void send(c, 'file-took', { transfer: m.transfer, next: 0 });
     await sweep(dir, d.settings.logRetention, Date.now());

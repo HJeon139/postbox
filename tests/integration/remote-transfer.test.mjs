@@ -6,12 +6,12 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { offer, received } from '../../server/remote/host/daemon-transfer.mjs';
+import { offer, received, sweepTransfers } from '../../server/remote/host/daemon-transfer.mjs';
 import { hashFile, receiveFile, sendFile } from '../../server/remote/transfers.mjs';
 import { createMessageReader, encode, hostPaths, message, PROTOCOL_VERSION, parseLine } from '../../shared/remote-protocol.mjs';
 import { CHUNK_BYTES } from '../../shared/remote-protocol-transfer.mjs';
@@ -218,4 +218,39 @@ test('#2592 a file that comes from a host keeps this computer’s free space, an
   const other = await offer(dmn, file(h.home, 'b.bin', 10));
   await assert.rejects(receiveFile(h.hosts, 'h1', { ...other, sha256: '0'.repeat(64) }, to), /SHA-256 differs/);
   assert.equal(existsSync(to), false, 'nor when what came isn’t what the host recorded');
+});
+
+test('#2592 what failed transfers leave is swept: old records, bytes with no record, half-written files', async (t) => {
+  const h = await host(t);
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 60_000 } });
+  mkdirSync(h.p.transfers, { recursive: true });
+  const old = Date.now() - 120_000;
+  const [a, b, c] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  writeFileSync(join(h.p.transfers, a), 'x');
+  writeFileSync(join(h.p.transfers, `${a}.json`), JSON.stringify({ way: 'in', size: 9, sha256: '0'.repeat(64), whole: false, at: old }));
+  writeFileSync(join(h.p.transfers, b), 'no record');
+  writeFileSync(join(h.p.transfers, `${c}.json.0.tmp`), '{');
+  writeFileSync(join(h.p.transfers, `${c}.bundle.tmp`), 'half a bundle');
+  for (const n of readdirSync(h.p.transfers)) utimesSync(join(h.p.transfers, n), old / 1000, old / 1000);
+  const fresh = await offer(dmn, file(h.home, 'fresh.bin', 3));
+  await sweepTransfers(dmn);
+  assert.deepEqual(readdirSync(h.p.transfers).sort(), [fresh.transfer, `${fresh.transfer}.json`].sort());
+});
+
+test('#2592 a record whose bytes are gone starts its transfer over, and a send that fails tells the host to drop it', async (t) => {
+  const h = await host(t);
+  const a = file(h.home, 'a.bin', 10);
+  const sa = await sendFile(h.hosts, 'h1', a);
+  const rec = JSON.parse(readFileSync(join(h.p.transfers, `${sa.transfer}.json`), 'utf8'));
+  writeFileSync(join(h.p.transfers, `${sa.transfer}.json`), JSON.stringify({ ...rec, whole: false }));
+  rmSync(join(h.p.transfers, sa.transfer));
+  const put = { type: 'file-put', ...sa, offset: 0, base64: readFileSync(a).toString('base64') };
+  const answer = new Promise((ok) => h.l.on('message', (m) => m.transfer === sa.transfer && ok(m)));
+  h.l.send(put);
+  assert.deepEqual(await answer, { type: 'file-took', transfer: sa.transfer, next: 10 });
+  const away = { ...h.hosts, ensureWelcome: async () => Promise.reject(Object.assign(new Error('down'), { name: 'SshFailure' })) };
+  let ends = 0;
+  const counted = { ...away, link: () => ({ send: (/** @type {any} */ m) => (ends += Number(m.type === 'file-end')) }) };
+  await assert.rejects(sendFile(counted, 'h1', a, { stallMs: 10, againMs: 2 }), /Nothing moved/);
+  assert.equal(ends, 1, 'the host is told to drop what it has of it');
 });
