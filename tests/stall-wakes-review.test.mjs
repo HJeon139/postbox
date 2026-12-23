@@ -1,5 +1,5 @@
-// #2586 (designs/508/1746-waiting-states.md, “One wake for stalled work”; designs/review-state.md, “When a review
-// waits on its author”): a review sent back to its author, by the person or an agent reviewer, wakes that author once
+// #2586 (designs/508/1746-waiting-states.md, “One wake for stalled work”; designs/review-state.md, “Who it waits
+// on”): a review sent back to its author, by the person or an agent reviewer, wakes that author once
 // when nothing in the room has run for 10 minutes, as a stalled progress block wakes its agent. A revision, a choice
 // or confirm block that hands it back to the person, or the review closing ends the wait.
 
@@ -54,6 +54,42 @@ test('#2586 an agent reviewer’s request for changes wakes the author once; a r
   await s.done();
   assert.notEqual(waitsOn(s.item()), 'author', 'the revision asks the critic again');
   assert.equal(toAuthor(checkStalls(s.rt, Date.now() + 30 * MIN), s).length, 0, 'nothing waits on the author');
+  await s.done();
+});
+
+test('#2586 a review the index read while it waited on the critic wakes its author once the critic sends it back', async () => {
+  const s = room({ required: ['critic'] });
+  await s.settle();
+  await s.review('critic', 'comment', [{ line: 4, text: 'For how long?' }]);
+  await s.done();
+  await s.revise();
+  await s.done();
+  assert.equal(waitsOn(s.item()), 'agents', 'the revision asks the critic again, with its comment still open');
+  // A stall check while it waits on the critic reads the index of reviews on their author, which then has none.
+  checkStalls(s.rt, Date.now() + 11 * MIN);
+  await s.done();
+  // A request for changes with no new comment, on the open one: it writes only the review's record, not the block.
+  const r = await s.review('critic', 'request_changes');
+  assert.equal(r.ok, true, r.message);
+  await s.done();
+  assert.equal(waitsOn(s.item()), 'author');
+  assert.equal(toAuthor(checkStalls(s.rt, Date.now() + 11 * MIN), s).length, 1, 'the request marks it in the index');
+  await s.done();
+});
+
+test('#2586 a request made again after a revision wakes its author again', async () => {
+  const s = room({ required: ['critic'] });
+  await s.settle();
+  await s.review('critic', 'request_changes', [{ line: 4, text: 'For how long?' }]);
+  await s.done();
+  assert.equal(toAuthor(checkStalls(s.rt, Date.now() + 11 * MIN), s).length, 1, 'the first request');
+  await s.done();
+  await s.revise();
+  await s.done();
+  await s.review('critic', 'request_changes', [{ line: 4, text: 'Still too long.' }]);
+  await s.done();
+  assert.equal(waitsOn(s.item()), 'author');
+  assert.equal(toAuthor(checkStalls(s.rt, Date.now() + 30 * MIN), s).length, 1, 'the second request, on the new revision');
   await s.done();
 });
 
