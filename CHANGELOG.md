@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.72.1 (2026-12-23)
+
+### Fixes
+
+- **guide:** count a review only when it's in the conversation
+
 ## 5.72.0 (2026-12-23)
 
 ### Features
