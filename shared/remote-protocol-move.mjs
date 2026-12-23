@@ -1,8 +1,8 @@
 // The `place` asks that move a temporary agent’s folder between computers (#2592; designs/architecture/child-sessions.md,
 // “On another computer”), beside the ones in remote-protocol-place.mjs. The bundles themselves move as transfers
 // (remote-protocol-transfer.mjs); these name them by their ids.
-// - Where its parent works, on a host: `snapshot { folder, name }` takes the snapshot and keeps it, answered by
-//   `placed { snap }`; `bundle { repo, name, base, have }` records a bundle of it without what the other end has, answered
+// - Where its parent works, on a host: `snapshot { folder, name, branch }` takes the snapshot, keeps it and
+//   reserves the child’s branch at it, answered by `placed { snap }`; `bundle { repo, name, base, have }` records a bundle of it without what the other end has, answered
 //   by `placed { bundle }`, null when it has all of it; `take { repo, name, base, branch, transfer?, keep? }` fetches the child’s
 //   branch from a bundle Postbox sent and lets the snapshot go, or only lets it go with no transfer; `keep` keeps it, for
 //   another child of it still at work.
@@ -59,7 +59,11 @@ const without = (/** @type {unknown} */ v, /** @type {string} */ at) =>
 
 /** @type {Record<string, (m: any) => string>} */
 const ASKED = {
-  snapshot: (m) => fields(m, 'place', ['id', 'do', 'folder', 'name']) || hostPath(m.folder, 'place.folder') || name(m.name, 'place.name'),
+  snapshot: (m) =>
+    fields(m, 'place', ['id', 'do', 'folder', 'name', 'branch']) ||
+    hostPath(m.folder, 'place.folder') ||
+    name(m.name, 'place.name') ||
+    branch(m.branch, 'place.branch'),
   bundle: (m) =>
     fields(m, 'place', ['id', 'do', 'repo', 'name', 'base', 'have']) ||
     hostPath(m.repo, 'place.repo') ||

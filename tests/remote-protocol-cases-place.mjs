@@ -42,7 +42,8 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ id: 'p1', do: 'forget', harness: 'codex', session: '../x' }, /place\.session must be a session’s id/],
         [{ id: 'p1', do: 'forget', harness: 'codex' }, /place/],
         // Moving one to another computer (#2592; shared/remote-protocol-move.mjs).
-        [{ id: 'p1', do: 'snapshot', folder: 'app', name: 'n' }, /place\.folder/],
+        [{ id: 'p1', do: 'snapshot', folder: 'app', name: 'n', branch: 'postbox/n' }, /place\.folder/],
+        [{ id: 'p1', do: 'snapshot', folder: '/srv/app', name: 'n', branch: 'main' }, /place\.branch/],
         [{ id: 'p1', do: 'bundle', repo: '/srv/app', name: 'n', base: 'a'.repeat(40), have: ['HEAD'] }, /place\.have\[0\] must be a commit/],
         [
           { id: 'p1', do: 'take', repo: '/srv/app', name: 'n', base: 'a'.repeat(40), branch: 'postbox/n', transfer: '../x' },

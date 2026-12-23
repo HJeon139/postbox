@@ -233,19 +233,33 @@ export async function dropBranch({ cache, branch, git }) {
 }
 
 /**
- * The child’s branch, from a bundle, into its parent’s repository under the same name, and its snapshot let go. A branch
- * of that name already there is refused, not overwritten. `keep` keeps the snapshot, which another child still works from.
+ * Reserves a moved child’s branch in its parent’s repository as it starts, at its snapshot (the design’s “On another
+ * computer”): a name is unique only in its conversation, so one taken by then is refused now, not at the end of its run.
+ * @param {{ repo: string, branch: string, base: string, git: Git }} o
+ */
+export async function reserveBranch({ repo, branch, base, git }) {
+  if ((await git(repo, ['update-ref', `refs/heads/${branch}`, base, ''])).code !== 0) throw new Error(`there’s a branch ${branch} there already`);
+}
+
+/** Gives a reserved name back, if its branch still points at the snapshot. @param {{ repo: string, branch: string, base: string, git: Git }} o */
+export async function releaseBranch({ repo, branch, base, git }) {
+  await git(repo, ['update-ref', '-d', `refs/heads/${branch}`, base]);
+}
+
+/**
+ * The child’s branch, from a bundle, into its parent’s repository under the name reserved for it as it started, and its
+ * snapshot let go. A branch someone moved off the snapshot since is never moved again: the child’s is refused, and its work
+ * stays where it is. `keep` keeps the snapshot, which another child still works from.
  * @param {{ repo: string, bundle: string, branch: string, name: string, base: string, keep?: boolean, git: Git }} o
  */
 export async function takeBranch({ repo, bundle, branch, name, base, keep = false, git }) {
   const ref = `refs/heads/${branch}`;
-  if ((await git(repo, ['rev-parse', '--verify', '--quiet', ref])).code === 0) throw new Error(`there’s a branch ${branch} there already`);
-  // Fetched under a ref of Postbox’s own, then made the branch only if there’s still none: one made meanwhile stays as it is.
+  // Fetched under a ref of Postbox’s own, then the branch moved on only if it’s still at the snapshot.
   const incoming = `refs/postbox/incoming/${name}-${base}`;
   try {
     const commit = await fetchBundle({ repo, bundle, ref, to: incoming, git });
-    const made = await git(repo, ['update-ref', ref, commit, '']);
-    if (made.code !== 0) throw new Error(`there’s a branch ${branch} there already`);
+    if ((await git(repo, ['update-ref', ref, commit, base])).code !== 0)
+      throw new Error(`the branch ${branch} moved on since the child started, so Postbox didn’t move it again`);
   } finally {
     await git(repo, ['update-ref', '-d', incoming]);
   }

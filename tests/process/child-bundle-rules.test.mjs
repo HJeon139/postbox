@@ -71,7 +71,7 @@ test('#2592 a committed link never takes the saved rules outside the worktree, o
   assert.equal(existsSync(join(outside, 'settings.local.json')), false, 'nothing was written through the link');
 });
 
-test('#2592 a branch of the same name made while the child’s is fetched is never moved: the child’s is refused', async () => {
+test('#2592 a reserved branch someone moves while the child’s is fetched is never moved again: the child’s is refused', async () => {
   const c = computers();
   const name = 'th_1-brisk-otter';
   const { place, snap, cache } = await sendChild(c, name);
@@ -79,14 +79,15 @@ test('#2592 a branch of the same name made while the child’s is fetched is nev
   const left = await closePlace(place, { message: 'x' });
   const out = join(c.root, 'back.bundle');
   await bundleBranch({ cache, branch: left.branch, base: snap.base, out, git });
-  // Someone makes the branch between Postbox’s look and its fetch.
+  // Someone moves the reserved branch while the child’s is fetched.
+  const main = run(c.repo, 'rev-parse', 'main').trim();
   /** @type {typeof git} */
   const racing = async (cwd, args, o) => {
-    if (args.includes('fetch')) run(c.repo, 'branch', `postbox/${name}`, snap.base);
+    if (args.includes('fetch')) run(c.repo, 'branch', '-f', `postbox/${name}`, main);
     return git(cwd, args, o);
   };
-  await assert.rejects(takeBranch({ repo: c.repo, bundle: out, branch: `postbox/${name}`, name, base: snap.base, git: racing }), /already/);
-  assert.equal(run(c.repo, 'rev-parse', `postbox/${name}`).trim(), snap.base, 'theirs is as they made it');
+  await assert.rejects(takeBranch({ repo: c.repo, bundle: out, branch: `postbox/${name}`, name, base: snap.base, git: racing }), /moved on/);
+  assert.equal(run(c.repo, 'rev-parse', `postbox/${name}`).trim(), main, 'theirs is as they made it');
   assert.equal(run(c.repo, 'for-each-ref', 'refs/postbox/incoming/'), '', 'and nothing is left of the fetch');
 });
 

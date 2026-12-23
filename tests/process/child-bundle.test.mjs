@@ -78,10 +78,10 @@ test('#2592 a bundle that holds anything but the branch named is refused, as is 
   const other = join(c.root, 'main.bundle');
   run(c.repo, 'bundle', 'create', other, 'main');
   await assert.rejects(takeBranch({ repo: c.repo, bundle: other, branch: `postbox/${name}`, name, base: snap.base, git }), /something other than the branch/);
-  run(c.repo, 'branch', `postbox/${name}`, 'main');
+  run(c.repo, 'branch', '-f', `postbox/${name}`, 'main');
   await assert.rejects(
     takeBranch({ repo: c.repo, bundle: other, branch: `postbox/${name}`, name, base: snap.base, git }),
-    /a branch postbox\/th_1-brisk-otter there already/,
+    /something other than the branch|moved on/,
   );
   const cache = await cacheFor(c.there, await projectKey(git, c.repo, snap.base), git);
   await assert.rejects(

@@ -18,6 +18,8 @@ import {
   openFromBundle,
   projectKey,
   refuseShallow,
+  releaseBranch,
+  reserveBranch,
   settingsOf,
   takeBranch,
 } from './remote/host/child-bundle.mjs';
@@ -82,7 +84,7 @@ async function carry(e, b, to, dir) {
 export function openElsewhere(e, { from, to, folder, name, branch }) {
   const git = e.git ?? defaultGit;
   return scratch(async (dir) => {
-    const snap = from ? (await askPlace(e.hosts, from, { do: 'snapshot', folder, name })).snap : await localSnapshot(git, folder);
+    const snap = from ? (await askPlace(e.hosts, from, { do: 'snapshot', folder, name, branch })).snap : await localSnapshot(git, folder, branch);
     if (!snap) throw new Error(`${folder} isn’t in a git repository with a commit, so it can’t go to another computer`);
     const back = { hostId: from, repo: snap.repo, name, base: snap.base };
     try {
@@ -138,13 +140,14 @@ async function arriveThere(e, git, dir, { from, to, snap, name, branch }) {
   }
 }
 
-/** This computer’s snapshot of a folder, as a host’s `snapshot` answers. @param {any} git @param {string} folder */
-async function localSnapshot(git, folder) {
+/** This computer’s snapshot of a folder, with the child’s branch reserved at it, as a host’s `snapshot` answers. @param {any} git @param {string} folder @param {string} branch */
+async function localSnapshot(git, folder, branch) {
   const top = await git(folder, ['rev-parse', '--show-toplevel']);
   if (top.code === 0) await refuseShallow(git, top.stdout.trim());
   const snap = await takeSnapshot(folder, git);
   if (!snap) return null;
   const { repo, prefix, base, nested, repos } = snap;
+  await reserveBranch({ repo, branch, base, git });
   return { repo, prefix, base, key: await projectKey(git, repo, base), repos, settings: await settingsOf(repo, prefix), without: nested.slice(0, 50) };
 }
 
@@ -204,7 +207,10 @@ async function takeBack(e, git, back, there, branch) {
     await askPlace(e.hosts, hostId, { do: 'take', repo, name, base, branch, ...(transfer ? { transfer } : {}), ...(keep ? { keep } : {}) }, BRING_BACK);
     if (transfer) endFile(e.hosts, hostId, transfer);
   } else if (there && 'path' in there) await takeBranch({ repo, bundle: there.path, branch, name, base, keep, git });
-  else if (!keep) await dropSnapshot({ repo, base, git });
+  else {
+    await releaseBranch({ repo, branch, base, git });
+    if (!keep) await dropSnapshot({ repo, base, git });
+  }
 }
 
 /**

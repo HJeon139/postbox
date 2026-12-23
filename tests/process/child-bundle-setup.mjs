@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bundleSnapshot, cacheFor, haveIn, openFromBundle, projectKey, settingsOf } from '../../server/remote/host/child-bundle.mjs';
+import { bundleSnapshot, cacheFor, haveIn, openFromBundle, projectKey, reserveBranch, settingsOf } from '../../server/remote/host/child-bundle.mjs';
 import { takeSnapshot } from '../../server/remote/host/child-place.mjs';
 import { runGit } from '../../server/remote/host/git-run.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -37,6 +37,7 @@ export async function sendChild(c, name, dir = name) {
   const key = await projectKey(git, snap.repo, snap.base);
   const cache = await cacheFor(c.there, key, git);
   const out = join(c.root, `${name}.bundle`);
+  await reserveBranch({ repo: snap.repo, branch: `postbox/${dir}`, base: snap.base, git });
   const made = await bundleSnapshot({ repo: snap.repo, name, base: snap.base, have: await haveIn(cache, git), out, git });
   const place = await openFromBundle({
     cache,

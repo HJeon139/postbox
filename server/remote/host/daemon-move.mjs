@@ -18,6 +18,8 @@ import {
   openFromBundle,
   projectKey,
   refuseShallow,
+  releaseBranch,
+  reserveBranch,
   settingsOf,
   takeBranch,
 } from './child-bundle.mjs';
@@ -60,6 +62,7 @@ export async function move(d, m, root, git, close) {
     const snap = await takeSnapshot(m.folder, git);
     if (!snap) throw new Error(`${m.folder} isn’t in a git repository with a commit, so it can’t go to another computer`);
     const { repo, prefix, base, nested, repos } = snap;
+    await reserveBranch({ repo, branch: m.branch, base, git });
     const without = nested.slice(0, 50);
     return {
       snap: {
@@ -77,7 +80,10 @@ export async function move(d, m, root, git, close) {
   if (m.do === 'take') {
     const keep = m.keep === true;
     if (m.transfer) await takeBranch({ repo: m.repo, bundle: await sent(d, m.transfer), branch: m.branch, name: m.name, base: m.base, keep, git });
-    else if (!keep) await dropSnapshot({ repo: m.repo, base: m.base, git });
+    else {
+      await releaseBranch({ repo: m.repo, branch: m.branch, base: m.base, git });
+      if (!keep) await dropSnapshot({ repo: m.repo, base: m.base, git });
+    }
     return {};
   }
   if (m.do === 'have') return { have: await haveIn(await cacheFor(root, m.key, git), git) };

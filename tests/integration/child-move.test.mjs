@@ -86,9 +86,10 @@ test('#2592 a branch that can’t go back stays in the cache, and the result say
   const branch = 'postbox/brisk-otter';
   const { place, back } = await openElsewhere(e, { from: null, to: 'h1', folder: join(repo, 'web'), name: 'th_1-brisk-otter', branch });
   writeFileSync(join(place.folder, 'a.txt'), 'two\n');
-  run(repo, 'branch', branch, 'main');
+  run(repo, 'branch', '-f', branch, 'main'); // someone moved the branch reserved for it
   const left = await closeElsewhere(e, { at: 'h1', place, back, message: 'x' });
-  assert.match(left.why ?? '', /its branch couldn’t come back, so it stays in .*\.cache.*: there’s a branch postbox\/brisk-otter there already/);
+  assert.match(left.why ?? '', /its branch couldn’t come back, so it stays in .*\.cache.*: the branch postbox\/brisk-otter moved on since the child started/);
+  assert.equal(run(repo, 'rev-parse', branch).trim(), run(repo, 'rev-parse', 'main').trim(), 'theirs stays as they made it');
   assert.match(run(place.repo, 'branch', '--list', branch), /brisk-otter/, 'its work is still there');
 });
 
@@ -212,4 +213,19 @@ test('#2592 a child on a host keeps the project’s own setup in its copy', asyn
   run(repo, 'commit', '-q', '-m', 'setup');
   const { place } = await openElsewhere(e, { from: null, to: 'h1', folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' });
   assert.equal(existsSync(join(place.folder, '.claude', 'settings.json')), true);
+});
+
+test('#2592 a moved child’s branch is reserved as it starts: a name taken in its parent’s repository is refused then, not at its end', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const repo = project(tempDir('pbmv-'));
+  run(repo, 'branch', 'postbox/a', 'main'); // a child of the same name in another conversation
+  const o = { from: null, to: 'h1', folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' };
+  await assert.rejects(openElsewhere(e, o), /a branch postbox\/a there already/);
+  assert.equal(run(repo, 'for-each-ref', 'refs/postbox/'), '', 'and nothing of it is left');
+  const b = await openElsewhere(e, { ...o, name: 'th_1-b', branch: 'postbox/b' });
+  assert.equal(run(repo, 'rev-parse', 'postbox/b').trim(), b.back.base, 'reserved at its snapshot');
+  const left = await closeElsewhere(e, { at: 'h1', place: b.place, back: b.back, message: 'x' });
+  assert.equal(left.branch, null);
+  assert.equal(run(repo, 'branch', '--list', 'postbox/b'), '', 'one that changed nothing gives the name back');
 });
