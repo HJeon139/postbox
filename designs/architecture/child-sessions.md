@@ -333,7 +333,7 @@ A child of an agent on a host runs on that host, unless its parent names another
 
 **Planned** ([#2592](https://github.com/HJeon139/postbox/issues/2592)); the owner approved this design on 23 December 2026. **Why.** A child runs where its parent does, so an agent on this computer can’t send a heavy job to a host, and one on a host can’t use a harness signed in only here. On 17 December 2026 this computer’s window server crashed under three browser runs at once, and the rule since is that heavy suites go to CI or a host ([#2478](https://github.com/HJeon139/postbox/pull/2478)): an agent here had no way to follow it with a child. The owner asked that day to “mix and match any remote agent and local agent”, chose helpers on any computer, and chose to send the project’s whole history, cached, the first time.
 
-- **`start_agent` takes `computer`:** a computer’s own name, the way a host’s badge names it: for the one Postbox runs on, the first part of its machine’s name, and for a host, its short name or the first part of its machine’s name (`shared/host-badge.mjs`). Left out, the child runs where its parent does, as today. A name that isn’t one, or that two computers share, is refused with the names there are (the owner, 23 December 2026, chose the machine’s own name over a fixed word such as `local`).
+- **`start_agent` takes `computer`:** a computer’s own name, the way a host’s badge names it: for the one Postbox runs on, the first part of its machine’s name, and for a host, its short name or the first part of its machine’s name (`shared/host-badge.mjs`). Left out, the child runs where its parent does, as today. A name that isn’t one is refused with the names there are. One that two computers share is refused too, and says to give one of them a short name in its host settings, which then names it (the owner, 23 December 2026, chose the machine’s own name over a fixed word such as `local`).
 - **Its harness must be installed and signed in there,** as for any agent placed on a host (`checkHarness`, `server/remote/placement.mjs`). Postbox never moves a credential, so one that isn’t signed in there fails as an agent’s first turn does, and its parent hears why.
 - **Everything that reads where a child runs reads its computer, not its parent’s:** the harnesses it may name, the models they list, the quota named before a start, the folder rules and its cap on children at once.
 - **It needs a git repository with a commit,** since its folder travels as git objects. `here: true`, and a folder outside git, are refused on another computer: its parent’s folder isn’t there.
@@ -363,24 +363,43 @@ sequenceDiagram
 The other way, a parent on a host and its child here, is the same with the two ends swapped: the host makes the snapshot and its bundle, and Postbox sends the child’s branch back there. Between two hosts the bytes pass through Postbox, since a host has no link to another, and are deleted from this computer once the other end has them.
 
 **Its files travel as git bundles.**
-- **The snapshot is the one a child gets today** (“Its files”): committed, staged, changed and new, through a copy of the index. It’s bundled with its whole history, every commit behind it but not the repository’s other branches and tags (the owner, 23 December 2026), so the child can read the log and blame as its parent can. A ref (`refs/postbox/snapshots/<name>`) keeps it in its parent’s repository while the child works, since nothing else points at it and git would prune it; it goes with the child.
-- **The target keeps a cache per project,** a bare repository under `~/postbox-work/children/.cache/`, or here under the children’s worktrees, named by the project’s first commit, which is the same on every computer. It keeps a ref for each of the last 20 snapshots it got. Before a bundle is made, the target names those, and the bundle leaves out what any of them reaches (`--not`), so a later child sends only what’s new. A name the sending end doesn’t have is passed over.
-- **The child’s worktree is made from the cache,** as today’s is from its parent’s repository, and the folder rules (`.claude/settings.local.json`) go with the request, since git ignores them.
-- **At its end, its branch is bundled past the snapshot** (`<branch> --not <snapshot>`) and fetched into its parent’s repository as `postbox/<name>`. The result’s command, `git diff-tree -p --binary <snapshot> <branch> | git apply`, works there unchanged, since both are there. A child that changed nothing sends nothing.
-- **A bundle that comes back is checked before it lands:** `git bundle verify`, a single head, which must be the branch Postbox named, and `transfer.fsckObjects` on the fetch. Nothing is checked out, and no hook runs.
-- **A bundle that can’t come back leaves the worktree where it is,** and the result says where, as a host out of reach does today (“On a host”).
+- **The snapshot is the one a child gets today** (“Its files”): committed, staged, changed and new, through a copy of the index. It’s bundled with its whole history, every commit behind it but not the repository’s other branches and tags (the owner, 23 December 2026), so the child can read the log and blame as its parent can. A ref named by the snapshot’s commit (`refs/postbox/snapshots/<commit>`) keeps it in its parent’s repository while any child of it works, since nothing else points at it and git would prune it. It goes once no child of that snapshot is left.
+- **A shallow repository is refused,** with that reason: its history ends where the clone stopped, so the other end couldn’t check what it gets. Postbox doesn’t deepen it.
+- **The target keeps a cache per project,** a bare repository under `~/postbox-work/children/.cache/`, or here under the children’s worktrees. It’s named by the project’s first commit, as a 40- or 64-character hex id and nothing else. Two projects can share a first commit, such as a fork, and then share a cache, which holds only objects either could send. Before a bundle is made, the target names the snapshots it holds, and the bundle leaves out what any of them reaches (`--not`), so a later child sends only what’s new. A name the sending end doesn’t have is passed over.
+- **The cache keeps what a running child or a transfer uses.** A snapshot no child and no transfer uses goes once the cache holds more than 20, and git’s own clean-up runs on one cache at a time, never while a bundle is fetched into it ([disk.md](disk.md), “A temporary agent’s cache”).
+- **The child’s worktree is made from the cache,** as today’s is from its parent’s repository.
+- **At its end, its branch is bundled past the snapshot** (`<branch> --not <snapshot>`) and fetched into its parent’s repository as `postbox/<name>`, the exact ref the result names. A branch of that name already there is never moved: the fetch is refused. The result’s command, `git diff-tree -p --binary <snapshot> <branch> | git apply`, works there unchanged, since both are there. A child that changed nothing sends nothing.
+- **The result names what it changed among the files that set up agents and tools:** `.claude/`, `.githooks/`, `.kiro/` and a `package.json`’s scripts. The parent applies the change itself, so it reads those before it does.
+- **The close waits for the branch.** A child whose branch is still coming back stays, as a child stays for a turn cut off with its host (“On a host”), and its parent hears its result once the branch is here. Where each transfer stands is kept on both ends, so a restart of Postbox or the daemon goes on from there. While the host is away, nothing counts against the transfer: only 5 minutes connected with nothing new moved fails it. The host keeps the bundle for `logRetention`, a host setting that defaults to 7 days; past that, or when the host is removed, the branch can’t come back, and the result says where the child’s work still is.
+
+**Security rules.** A change to how a child’s folder moves is reviewed as a security change (AGENTS.md, “Security boundaries”), and holds to these:
+1. **The hash.** Each end hashes as it writes a chunk or streams a file it sends, never by reading a whole file again on the daemon’s or Postbox’s event loop. A hash catches a file that was damaged on the way, nothing more: what a host sends comes with the host’s own hash, so the checks in rule 3 are what decide whether it lands.
+2. **The size of what comes in.** Before the first byte, the receiving end checks it will keep 1 GiB free with the whole declared size written, counting the other transfers under way. No chunk is taken past the declared size. A bundle that comes to this computer is at most 4 GiB (`BUNDLE_MAX`), relays between two hosts included.
+3. **Git’s checks, which no config can weaken.** A fetch from a bundle runs with `fetch.fsckObjects` and `transfer.fsckObjects` on, without the system’s or the person’s global git config, with every check the repository’s own config relaxes, or skips, set back to an error, and with hooks off (`core.hooksPath=/dev/null`, as every git command Postbox runs has, `server/remote/host/git-run.mjs`).
+4. **Both ways, every bundle.** Every bundle that’s received, a snapshot fetched into a cache here or on a host and a branch coming back, gets the same `git bundle verify`, a single head that must be the ref Postbox named, at the commit it said for a snapshot, the checks of rule 3 and hooks off. A worktree checked out from a cache protects git’s own folders on case-insensitive file systems (`core.protectHFS`, `core.protectNTFS`), as on every system.
+5. **Links.** No write into a worktree, by Postbox or the daemon, follows a link at any step of its path, the saved rules file included. A copy out of a worktree, such as the files a child leaves that git ignores (“What a child leaves, and a child that stays”) or an asset, follows none either.
+6. **Where a child’s rules come from.** A child on this computer whose parent is on a host gets only the grants Postbox records for its parent on this computer, never rules from a file the host sends: no saved rules file, and its harness loads no settings, hooks or agents from its copy of the project. A child on a host gets its parent’s saved rules file, which stays on the computer the parent’s folder is on or goes to a host, never to this computer.
+7. **Names.** A cache’s path is built only from a 40- or 64-character hex id. A snapshot’s ref is named by its commit, and a branch’s by the child’s name, which is unique in its room. Postbox fetches into the exact ref the result names and never overwrites one that’s there.
 
 **The bytes move in chunks over the daemon link** ([remote-hosts.md](remote-hosts.md), “Postbox and the daemon”). A link is one ordered pipe, and a running turn’s words share it.
 - **One chunk of 256 KiB is in flight per link,** both ways together, whatever moves: a bundle out, a bundle back, and later a review’s files ([review-media.md](review-media.md), “From a remote host”). At 20 Mbit/s a chunk holds a turn’s words up for 0.14 s (*calculated*); a whole bundle in one 16 MiB line would for 9, and a project’s history is often larger than a line can be.
-- **To a host,** Postbox sends `file-put { transfer, offset, base64 }`, and the daemon answers `file-took { transfer, next }` once the chunk is written. A put at the wrong offset writes nothing and answers where it stands, so a dropped link goes on from there.
+- **Transfers take turns a chunk at a time,** in the order they ask, so a picture for a review waits for one chunk of a bundle, not the whole bundle.
+- **One chunk at a time caps the speed by the round trip:** 256 KiB per round trip, about 1.25 MiB/s at 200 ms, so a 2 GiB history takes about 27 minutes (*calculated*). Nearby hosts are far faster. More chunks in flight when nothing else waits is in “When to revisit”.
+- **To a host,** Postbox sends `file-put { transfer, offset, size, sha256, base64 }`, and the daemon answers `file-took { transfer, offset, next }` once the chunk is written. A put at the wrong offset writes nothing and answers where it stands, so a dropped link goes on from there.
 - **From a host,** Postbox asks `file-read { transfer, offset }` of a file the daemon recorded, and gets `file-chunk` or `file-gone`, as review-media.md planned it. `file-end` drops the daemon’s copy.
-- **A transfer is named only by its id,** never a path Postbox names, and is checked against the size and SHA-256 given with it before git reads it. The daemon keeps one 7 days at most (`logRetention`).
-- **Nothing waits on a total time.** A transfer is held to progress, as an upload is, and one cut by a dropped link goes on when the link is back.
+- **A transfer is named only by its id,** never a path Postbox names.
+- **Nothing waits on a total time.** A transfer is held to progress while its host is connected, as an upload is, and one cut by a dropped link goes on when the link is back.
 - **An older daemon refuses the new messages,** and the start says to update Postbox on that host.
 
+**A child that stays, and the files it leaves** ([#2594](https://github.com/HJeon139/postbox/issues/2594)). A child on another computer that stays for more than one task sends its branch back at each result, as at its end. The files it leaves that git ignores are kept on the computer it worked on, under that computer’s `children/kept/<name>`, and the result names the computer and the folder.
+
 **What this gives up.**
-- The project’s whole history goes to the host the first time. It’s the person’s own host, reached with their own `ssh`, which already holds the agents’ work there.
+- The project’s whole history goes to the host the first time, with whatever it ever held, a secret deleted later included. It’s the person’s own host, reached with their own `ssh`, which already holds the agents’ work there.
+- A new file git doesn’t ignore goes too, such as a `.env` with no ignore rule, as it does into any child’s branch (“Its files”).
+- Between two hosts all of it passes through this computer, and is deleted here once the other end has it.
+- **A host’s agent can run work on this computer** (the owner, 23 December 2026: “Allow it”). A child it starts here has only the grants Postbox records for that agent on this computer, and none from the host’s files. There’s no switch per host.
 - A large first send takes as long as the link does. The child’s start answers at once, and its first turn waits for its folder.
+- A project whose history bundles to more than 4 GiB can’t go to another computer: the start says so.
 - Ignored files don’t go, as in any worktree, so a child there installs its own dependencies.
 
 ### A long command
@@ -424,6 +443,7 @@ Each step is a change of its own that leaves every agent working.
 2. **Steering to a child** (“Steering an agent to a child, not a subagent”). **Built.** It took the place of a redirect.
 3. **Any harness:** a parent on each of the four, a child on each of the four, each checked against its real CLI first. **Built.**
 4. **Hosts.** A child runs where its parent does (“On a host”). **Built.**
+5. **Another computer** (“On another computer”, [#2592](https://github.com/HJeon139/postbox/issues/2592)), in four pull requests: the bytes in chunks over the daemon link; the folder and the branch as git bundles; `start_agent { computer }`; and real runs from this computer to a host and back, and from a host to this computer, on Claude, GPT and Gemini.
 
 **Done when,** for each harness as a parent:
 - a message to an agent whose child is working starts a turn at once;
@@ -433,11 +453,12 @@ Each step is a change of its own that leaves every agent working.
 - a mention of a closed child tells its author whom to ask;
 - a child is out of the Agents section, the room list and the mention menu once its task is done;
 - a fourth level is refused;
-- a run with real agents uses children for work it would have given subagents, and finishes.
+- a run with real agents uses children for work it would have given subagents, and finishes;
+- for step 5: a child started on a host from this computer, and one started here from a host, each get their parent’s folder and give back a branch the result’s command applies; every bundle received is refused when it holds anything but the ref named or fails git’s checks; and a host away for longer than 5 minutes loses no branch.
 
 ## Not in it
 
-- A child kept for good, or kept for a second task. The person adds a persona for that, or an agent proposes one.
+- A child kept for good. One that stays for more tasks is [#2594](https://github.com/HJeon139/postbox/issues/2594)’s, which the owner approved.
 - Merging a child’s branch for its parent.
 
 ## When to revisit
@@ -445,3 +466,4 @@ Each step is a change of its own that leaves every agent working.
 - A child costs so much more to start than a subagent that small searches get worse. Then those stay inside the harness.
 - Rooms fill with children nobody follows, which is #228 again.
 - A harness gives its subagents an inbox and a lifetime of their own that Postbox can drive.
+- Moving a child’s folder to a distant host is too slow with one chunk in flight. Then more chunks go at once while nothing else waits on the link.
