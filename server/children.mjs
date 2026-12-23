@@ -7,14 +7,13 @@
 // the message its parent started it from, with its siblings’, so their work stays out of the conversation. Its parent
 // may name where the work lives instead, with `thread` (#2575; homeOf).
 
-import { modelName } from '../shared/agent-facts.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { wrongArgs } from './child-args.mjs';
-import { goesText, startBatch } from './child-batch.mjs';
+import { startBatch } from './child-batch.mjs';
 import { copyOf } from './child-copy.mjs';
-import { children, grantsOf, narrowed } from './child-grants.mjs';
+import { grantsOf, narrowed } from './child-grants.mjs';
 import { fromPerson, handedOf, taskWith, toHand } from './child-handed.mjs';
-import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
+import { cantRunOn, runsOn } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
 import { dropAt, folderAt, openAt } from './child-places.mjs';
@@ -22,6 +21,7 @@ import { atOnceFor, sendTask } from './child-queue.mjs';
 import { quotaFirst } from './child-quota.mjs';
 import { smallModel } from './child-small.mjs';
 import { startFolder } from './child-start-folder.mjs';
+import { startedAnswer } from './child-started.mjs';
 import { inPlace, keepOut } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
 import { storeText } from './live-text.mjs';
@@ -153,18 +153,6 @@ function threadFor(rt, turn, se, conv, task, home, batch) {
 }
 
 /**
- * The other children an agent has at work, for the answer to a start, or ''. Nothing reminded one of them: in a room on 16
- * December 2026, an agent started ten in seven minutes for the same two commands, one for each new commit, and ended none of
- * those whose commit it had replaced. @param {any} rt @param {string} by  its session @param {string} started  the new one’s
- */
-function alsoAtWork(rt, by, started) {
-  const others = children(rt).flatMap(({ se, persona }) =>
-    persona.child.by === by && se.id !== started && !rt.delivery.leaving.has(se.id) ? [se.handle] : [],
-  );
-  return others.length ? ` Also at work for you: ${others.join(', ')}. End one whose work is out of date with stop_agent.` : '';
-}
-
-/**
  * The line that says who started the child: Postbox, when it answers for an agent that went on working, whose name it
  * mustn’t put to what it didn’t say, and whose copy it is, if it is one.
  * @param {{ se: any, name: string, text: string, entry: any, byPostbox?: boolean, copy?: any }} o
@@ -194,15 +182,6 @@ function taskOf(rt, { se, parent, turn, threadId, task, byPostbox }) {
   });
   return { threadId, itemId: ask.id, from: se.handle };
 }
-
-/**
- * That a child waits for a place, and behind how many (child-queue.mjs), or ''. @param {number | null} ahead
- * @param {number} atOnce  the most at once on its computer
- */
-const waitsText = (ahead, atOnce) =>
-  ahead === null
-    ? ''
-    : ` It starts once a place frees: ${atOnce} temporary agents are at work on that computer, the most at once${ahead ? `, and ${ahead} more wait before it` : ''}.`;
 
 /**
  * A child’s persona record: what it may do, what it runs with, where it works, and whose it is. @param {any} o
@@ -277,20 +256,4 @@ function begin(
     ahead,
     atOnce: atOnceFor(rt, persona),
   });
-}
-
-/**
- * What start_agent answers: the child’s name, where it runs and works, and where its result goes. One of a batch gives its
- * parts, which the batch’s answer puts together for all of them (child-batch.mjs). @param {any} rt @param {any} o
- */
-function startedAnswer(rt, { name, backend, model, place, here, entry, se, child, batch, threadId, home, goes, ahead, atOnce }) {
-  const on = `, on ${harnessName(backend)} with ${modelName(backend, model)}`;
-  if (batch) return { ok: true, message: '', name, on, place, here, waits: ahead !== null, atOnce, topicId: threadId, replyTo: home, goes };
-  const where = place
-    ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
-    : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
-  return {
-    ok: true,
-    message: `Started ${name} on it${on}.${goesText(goes, 'It works', 'its')} ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.${waitsText(ahead, atOnce)}${alsoAtWork(rt, se.id, child.id)}`,
-  };
 }
