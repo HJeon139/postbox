@@ -34,6 +34,8 @@ export const CHILD_PENDING = {
     'sweepChildren',
     'sweepChildren',
   ],
+  // A staying child’s record says whether it gave its result and since when it’s idle, and its parent and line where the result goes (child-stay.mjs, #2594), each maybe written behind a held commit.
+  'child-stay.mjs': ['firstResult', 'armIdle', 'endIdle', 'endIdle'],
   'child-stopped.mjs': ['leaveStopped', 'leaveStopped'], // the stopped agent, and whether it’s temporary, each maybe written behind a held commit
   // the agent a minute after its note, maybe removed behind a held commit, whose name the helper’s task gives
   'busy-handover.mjs': ['answerFor'],

@@ -2,7 +2,7 @@
 // `child`. It’s in its conversation’s Agents section, under the agent that started it, and in no list of personas.
 
 import { hrefOf, S, stopSession } from './client.mjs';
-import { h } from './dom.mjs';
+import { h, timeOf } from './dom.mjs';
 import { navigate, say, toast } from './ui.mjs';
 
 /** What a session’s agent is a child of, if it is one: { by, level, topicId, … }. @param {any} se */
@@ -25,6 +25,12 @@ export function nested(sessions) {
     /** @type {{ se: any, depth: number }[]} */ (under(id).flatMap((se) => [{ se, depth }, ...walk(se.id, depth + 1)]));
   return walk(null, 0);
 }
+
+/**
+ * That a child stays after its result, and since when it’s idle, while it is (server/child-stay.mjs), or ''. Postbox ends
+ * it after a day with no turn, so the time says how long it has had none. @param {any} se @param {string} state  its words
+ */
+export const stayWords = (se, state) => (childOf(se)?.resulted && state === 'idle' ? `Stays · idle since ${timeOf(childOf(se).idleSince)}` : '');
 
 /** A child’s own Stop, on its row: it ends its task, and its parent hears. @param {string} sessionId */
 export function childStop(sessionId) {

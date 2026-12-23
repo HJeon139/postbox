@@ -27,7 +27,7 @@ By the owner, 15 December 2026:
 3. **A child can run on any harness the person is signed in to,** with no card.
 4. **A child always works in a git worktree of its own.** Since 16 December 2026, one that only runs something and reports can work in its parent’s folder (“A long command”).
 5. **Stop on an agent stops its children,** also once its own turn is over, as it usually is by then (`@planner /stop`). Nothing wakes the agent, and its next turn says which children were stopped with it, or it goes on waiting for them. Send now doesn’t.
-6. **A child is for one task.** It closes, and leaves the room, as soon as that task is done. Agents are steered to use children that way.
+6. **A child is for one task.** It closes, and leaves the room, as soon as that task is done. Agents are steered to use children that way. Since 23 December 2026 one started with `stay` stays after its result, for follow-ups (“A child that stays”).
 7. **Three levels at most:** an agent’s child, that child’s, and that one’s.
 8. **Children show nested under their parent,** as sessions do in the Claude desktop app, in rows of one or two lines with the harness’s mark, in one color, inside the ring.
 
@@ -433,7 +433,7 @@ Whether agents do it is their choice, so only a run with real agents shows it: t
 
 ## What a child leaves, and a child that stays
 
-**Where it stands** (23 December 2026): designed for [#2594](https://github.com/HJeon139/postbox/issues/2594). Telling the child at start and keeping its ignored files are being built. Staying waits on the owner, since it changes decision 6 and intent.md’s “goes when its task is done”.
+**Where it stands** (23 December 2026): designed for [#2594](https://github.com/HJeon139/postbox/issues/2594). Telling the child at start and keeping its ignored files are built ([#2599](https://github.com/HJeon139/postbox/pull/2599)), and so is a child that stays. Making a staying child a room agent, and moving agents in the list’s nesting, are designed next.
 
 **Why.** In one room, three helpers’ outputs were lost, and the team learned to brief every helper to write outside its worktree and to read inputs by absolute path into its starter’s folder (#2594). Reading the code, that loss is narrower than it looked, and has two causes:
 - **What git doesn’t ignore isn’t lost.** At its end everything else it left is committed to its branch (`closePlace`, `server/remote/host/child-place.mjs`, `git add -A`), and the result names the files and the command that applies them.
@@ -462,25 +462,31 @@ As it closes, before its worktree goes, the files it left that git ignores are m
 
 A path in the task that isn’t in the copy, because git ignores it, stays the starter’s, which the child may read (“It reads its parent’s folder”), and isn’t rewritten into the copy. That holds for any folder the starter names, so `start_agent` needs no list of extra paths to carry in. It waits for [#2597](https://github.com/HJeon139/postbox/pull/2597), which changes how a worktree is opened on a host: whether a path is in the copy is known only where the copy is.
 
-### Staying after its result (waiting on the owner)
+### A child that stays
 
-The ask: `start_agent { stay: true }` keeps a child after its first result, with its session and worktree, until `stop_agent`, its starter’s Stop, the person’s Remove, or an idle limit. What the code and earlier rulings already settle, if the owner says yes:
+**Decided** by the owner on 23 December 2026 (#2594): a child may stay after its result, Postbox ends one idle for a day, and the person can make one a room agent, keeping its session (planned, with the agent list’s nesting). **Why:** a reviewer that spent a long task reading guides, designs and code could answer follow-ups from what it knew, and leaving lost all of it (#2594).
+
+`start_agent { stay: true }` keeps a child after its result, with its session and worktree, for whoever @-mentions it (`server/child-stay.mjs`).
 
 ```mermaid
 stateDiagram-v2
   [*] --> working: start_agent with stay
-  working --> idle: its result, as now, but it stays
+  working --> idle: its result, which wakes its starter once
   idle --> working: an @-mention
-  idle --> closed: stop_agent, Stop, Remove, or the idle limit
-  working --> closed: stop_agent, Stop or Remove
+  idle --> closed: stop_agent, Stop or Remove, or a day with no turn
+  working --> idle: its turn ends, or the person stops it
+  working --> closed: stop_agent or Remove
   closed --> [*]: what it leaves is kept, as for any child
 ```
 
-- **Anyone in the room wakes it,** with an @-mention, as any child is reached today (decision 2), since a mention always wakes its agent (the owner, 26 November 2026).
-- **An idle one doesn’t count against the cap on children at once,** which counts first turns only (“A cap on children at once”). Its later turns aren’t held either, as for any child.
+- **Its result reaches its starter as any child’s does,** once, and its line says it finished and stays for questions. Its worktree stays, so its branch and the command that applies it come when it leaves; until then its starter can read its folder.
+- **Anyone in the room wakes it,** with an @-mention, as any child is reached (decision 2), since a mention always wakes its agent (the owner, 26 November 2026). Its reply goes to whoever asked, as any agent’s does: its starter hears no more of it.
+- **It leaves when its starter calls `stop_agent`, the person stops it while it’s idle or removes it, its starter is stopped or goes, or it has had no turn for a day** (the owner, 23 December 2026). Stop on one of its later turns stops that turn, not the agent, as for any agent. A day with no turn ends it, its line says so, and its starter reads why at its next turn. A close after its result wakes its starter only when it left work on its branch, since the result already did.
+- **An idle one doesn’t count against the cap on children at once,** which counts first turns only (“A cap on children at once”).
 - **It gets catch-up and compaction as any agent,** since it’s a session like theirs (`server/catch-up.mjs` reads the session, not whether it’s a child).
-- **Its row stays under its starter,** idle, with how long, so idle children don’t pile up unseen (#228). Each later turn’s answer goes to whoever mentioned it, as any agent’s does; only its first result wakes its starter.
-- **What only the owner decides:** whether a child may stay at all (decision 6 and “Not in it” say no); the idle limit, if any; and promoting one to a room agent, which the issue lists as optional.
+- **Its row stays under its starter,** with “Stays · idle since” and the time, so idle children don’t pile up unseen (#228).
+- **Only a task of the agent’s own stays.** `stay` with `tasks`, or with a `message` handed over, is refused: a batch’s one result, and an answer that goes to who wrote, both assume the child is gone.
+- **The idle end survives a restart:** when it went idle is stored on its record, and the start sets the end again from it.
 
 ## Nesting in the Agents list
 

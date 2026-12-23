@@ -52,6 +52,7 @@ const starting = new Set();
 export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startOne) {
   if (rest.message != null) return refused('A message that waits for you goes to one agent, in `task`, since its answer goes to who wrote it.');
   if (rest.task != null) return refused('Give `task` or `tasks`, not both.');
+  if (rest.stay === true) return refused('`stay` takes one `task`: agents started with `tasks` leave once they’re done.'); // #2594
   const list = tasks.map((/** @type {unknown} */ t) => String(t ?? '').trim());
   if (!list.length || list.some((/** @type {string} */ t) => !t)) return refused('Give each agent its task in `tasks`, none empty.');
   const id = randomUUID();
