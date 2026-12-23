@@ -178,7 +178,11 @@ test('#2592 Postbox starts a file over with a host that lost what it held, a few
   assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, sa.transfer))), readFileSync(a));
   losses = 0;
   h.l.lossesAllowed = 100;
-  await assert.rejects(sendFile(h.hosts, 'h1', a, { againMs: 1, stallMs: 50 }), /Nothing moved/, 'one that loses it every time fails in time');
+  await assert.rejects(
+    sendFile(h.hosts, 'h1', a, { againMs: 1 }),
+    /lost what it held of the file 4 times/,
+    'one that loses it every time fails on the fourth, at once',
+  );
 });
 
 test('#2592 no file larger than 4 GiB moves, either way', () => {

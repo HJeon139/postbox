@@ -120,7 +120,7 @@ test('#2592 only bytes the host hadn’t held before count as moving: one that s
   };
   const sending = sendFile({ ...h.hosts, link: () => swing }, 'h1', a, { stallMs: 50, againMs: 1 });
   const late = new Promise((_, no) => setTimeout(() => no(new Error('still going after 3 s')), 3000).unref());
-  await assert.rejects(Promise.race([sending, late]), /Nothing moved/);
+  await assert.rejects(Promise.race([sending, late]), /Nothing moved|lost what it held/);
 });
 
 test('#2592 a whole file is found only by a transfer’s id, never a path', async (t) => {

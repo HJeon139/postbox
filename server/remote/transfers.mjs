@@ -163,7 +163,11 @@ export function sendFile(hosts, hostId, path, pace = {}) {
         if (took.next > size) throw new Error('The host says it holds more than the file has.');
         // Only bytes the host never held before count: one whose answers swing back and forth moves nothing. A host that
         // lost what it held, as after its daemon restarted, starts over, a few times at most.
-        if (took.next < furthest && took.next < offset && ++restarts <= RESTARTS) furthest = took.next;
+        if (took.next < furthest && took.next < offset) {
+          if (++restarts > RESTARTS)
+            throw new Error(`The host lost what it held of the file ${restarts} times, as when its daemon restarts, so Postbox stopped sending it.`);
+          furthest = took.next;
+        }
         if (took.next > furthest) {
           furthest = took.next;
           last = Date.now();
