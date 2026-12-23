@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md). For [#2590](https://github.com/HJeon139/postbox/issues/2590).
 
-**Where it stands** (23 December 2026): designed here, built in the pull request after this one. The owner’s idea of 23 December 2026; the rule on the person’s intent (“Never against the person’s word”, below) is theirs too, from the same day. Nothing in it has run in a real room yet: the UAT session runs the controlled studies (“Measuring it”) once it lands, with the owner’s go-ahead for each paid run.
+**Where it stands** (23 December 2026): built (`shared/stand-in.mjs`, `server/stand-in*.mjs`, `app/js/stand-in-line.mjs`, the switch in `app/js/rooms-tab.mjs`). The owner’s idea of 23 December 2026; the rule on the person’s intent (“Never against the person’s word”, below) is theirs too, from the same day. Nothing in it has run in a real room yet: the UAT session runs the controlled studies (“Measuring it”), with the owner’s go-ahead for each paid run.
 
 ## Why
 
@@ -34,7 +34,7 @@ Postbox follows each request and response chain to its latest leaf, as the owner
 - **The room’s leaf is its newest item,** across the conversation and its side and topic threads, as the stall wake reads it.
 - **The person’s newest word** is the newest item of theirs: a message (`kind: 'user'`) or an answer (`kind: 'voice'`), found by reading back from the room’s end at most `STAND_IN_LOOKBACK` items (500). A room where the person hasn’t spoken in the last 500 items counts as one they are away from.
 
-So each look reads, per conversation with the stand-in on: each agent’s session, the newest item of each thread, and at most 500 items back. That is O(agents) plus a constant, never the room’s history (designs/architecture/rooms-at-scale.md; the owner’s scaling bounds, 4 December 2026).
+So each look reads, per conversation with the stand-in on: each agent’s session and the newest item of each thread, and only once a wait has passed the hour, at most 500 items back in each of the conversation’s threads. A room that waits on no one costs O(agents), and one that waits costs O(agents) plus a constant, never the room’s history (designs/architecture/rooms-at-scale.md; the owner’s scaling bounds, 4 December 2026).
 
 There are four waits the stand-in can end. Each has the item it is about, and the time it started:
 
@@ -77,7 +77,9 @@ sequenceDiagram
 - **An hour, `STAND_IN_MS`,** the owner’s threshold, counted from the leaf’s own time: a need’s `needsAt`, a stall’s last activity, a quiet end’s reply.
 - **The 10-minute wakes come first.** A stall reaches the stand-in only once the room line still reads “Stalled” an hour on, so the stall wake (10 minutes) and the author’s wake (PR #2587) had their turn and didn’t move it. A room that needs the person is never “Stalled” (the room line puts needs first), so those wakes never fire for a card; the hour starts at the card.
 - **Once per leaf.** Postbox stamps the item it acted on, `standInStamp`, as the stall wake stamps a block: a card with its answer, a review with its revision and its number of entries (as PR #2587 stamps a review), a stall with its block’s steps, a quiet end with the reply. It never asks again about a leaf it stamped, whatever the stand-in decided, “leave it for the person” included. Each ask is a paid answer while the person may be away.
-- **One at a time per conversation,** the oldest wait first. The next look, a minute on, takes the next.
+- **One at a time per conversation,** the oldest wait first that the person hasn’t seen. A wait the person has seen, by speaking in the room since it began, stays theirs, and the look goes on to the next one, so an old card they chose to leave doesn’t keep every newer one from the stand-in.
+- **One stop or quiet end per quiet stretch.** A room with several open progress blocks costs one ask for its stretch of quiet, not one for each block: Postbox keeps the stretch’s start on the conversation (`standInQuiet`).
+- **Three decisions in a row, then it holds** (`RUN_MAX`). After three decisions in a room with no word from the person between them, the next wait is held and recorded, until the person speaks there. A stand-in that messages an agent, whose reply an hour later is a new quiet end, can’t go round all night.
 - **The look runs once a minute,** in its own timer, as the stall wake’s, started as Postbox starts and cleared as it closes. A room with the stand-in off is skipped before anything is read.
 
 ## Never against the person’s word
@@ -112,13 +114,14 @@ Each edge case the owner’s rule names, and where it is held:
 | **Rules the person set:** “only these issues”, “no new PRs”, “stay under N” | The stand-in, from the person’s messages it reads, which hold every rule they wrote there, and the prompt’s rule that their rules bind it too |
 | **Its own past decisions, and the person’s:** never reverse or reopen one | Postbox: once per leaf, and it never answers a review on a revision the person gave their word on. The prompt: when unsure whether the person meant it, it leaves the room as is, and says why |
 | **Cancels and taking back:** a later message narrows or cancels an earlier ask | The stand-in reads the chain newest last, with the person’s messages in their order, and the prompt says the newest of theirs wins |
-| **The person returns** | Postbox. Any message or answer from the person in the room since the ask began drops the answer before anything is done, so nothing is half done. A decision is carried out in one step, with no await between its check and its writes |
+| **The person returns** | Postbox. A Stop the person gives the agent during the ask drops it too, and for a stop or a quiet end, so does anything new in the room. Any message or answer from the person in the room since the look found their newest word drops the answer before anything is done, so nothing is half done. A card or a message is carried out with no await between its check and its writes; a review’s write waits its turn in the review’s own lock (`server/review-change.mjs`), as the person’s does |
 
 ## How it learns the person
 
 From the person’s own decisions, as examples, and the patterns the model reads in them. Nothing new is stored: the examples are read from the store at each ask.
 - **What’s read:** the person’s messages (`kind: 'user'`) and answers (`kind: 'voice'`, each with the card it answered), and their review verdicts and comments (the person’s entries in a review’s `reviews`), from this conversation first and then the project’s other conversations, newest first.
 - **How much:** at most 40 examples, each cut to 600 characters, reading back at most 500 items in each of at most 8 conversations. So an ask is at most about 30,000 characters of examples, about 8,000 tokens, plus the wait itself and its chain, cut to 12,000 characters.
+- **What an agent wrote can’t pass for the person.** The wait, the chain and the examples go into the ask as JSON, each line with its speaker as Postbox names it, so an agent’s text can’t open a new line that reads as the person’s, or close a tag. The agent whose wait it is wrote much of that text, so this is the stand-in’s main injection surface.
 - **What it is told to do with them:** infer the person’s preferences, cite the examples it leans on as its evidence, and leave the wait to the person when the examples don’t show what they would choose.
 - **What it is never given:** anything the person didn’t write or send in these rooms. Their profile’s saved words stay in agents’ turns only (designs/intent.md, “Who it’s for”); they could be added once a study shows the examples aren’t enough.
 
@@ -129,11 +132,11 @@ It answers with one of these, in JSON, and Postbox checks it against the wait:
 | Decision | For | What Postbox does |
 |---|---|---|
 | `answer` | A card | Answers the card through the person’s own path (`act` in `server/blocks.mjs`), with options it lists, or `other` words where the card takes them. Where a card has no `other` and the stand-in names an option that isn’t listed, Postbox closes the card and sends its words to the agent as the answer |
-| `review` | A review | Gives its verdict, `approve`, `request_changes` or `comment`, through the person’s own path (`submitReview`), with its comment sent to the author beside it |
+| `review` | A review | Gives its verdict, `approve`, `request_changes` or `comment`, through the person’s own path (`submitReview`), with its comment on the review’s first line. Its approval answers for the person on that review, as they turned it on to; the review’s receipt reads “The stand-in approved revision 2” until the person gives their own |
 | `message` | A question, a stop, a quiet end | Sends its words to the agent that waits or holds the work, as an entry that wakes it |
 | `leave` | Any | Nothing: the wait stays the person’s. Recorded with why |
 
-Postbox refuses any other decision, and any that doesn’t fit the wait (a verdict for a card, an option the card doesn’t have), and records the refusal. A refused or failed answer leaves the wait as it was.
+Postbox refuses any other decision, and any that doesn’t fit the wait (a verdict for a card, two options on a card that takes one), and records the refusal. Each answer is checked against the card or review as the person’s own would be (`buildEvent`) before anything is written, so a refused answer leaves the wait as it was, with no notice sent.
 
 **Never,** whatever it answers:
 - **A confirm, a permission, a tool or view ask, a Retry, a stopped chain:** they aren’t waits it is asked about (“When a room is stuck on the person”).
@@ -187,6 +190,8 @@ Unit tests, with a fake `tries.ask` and a scripted clock:
 A browser spec turns the switch on in the Manage form, and shows a stand-in’s line and answer in the room, not as the person’s.
 
 ## Not in it
+
+- **Hosted rooms with several people.** Every person’s message counts as “the person”, and the examples come from all the project’s conversations, whoever is in them. Before the hosted run is built, the stand-in has to read only the people a need names, and only conversations with the same members (designs/architecture/hosted.md).
 
 - **A learned profile** kept between asks: the examples are read each time. Keep one only if a study shows the examples cost too much or say too little.
 - **Answering permissions, confirms or credentials**, ever.

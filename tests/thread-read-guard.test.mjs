@@ -52,6 +52,7 @@ const THREAD_READS = {
   'send-message.mjs': ['threadRefs'], // a prompt for a later turn: the threads the person’s message links to
   'sessions.mjs': ['in', 'roomOf'], // a thread’s sessions for a page or a prompt (pendingIn decides writes), and the guide’s room
   'setup-context.mjs': ['setupFor', 'setupFor'], // the persona sheet’s project and folder: an HTTP answer
+  'stand-in-prompt.mjs': ['examplesFor'], // the project’s conversations, for the stand-in’s prompt (#2590)
   'share-back.mjs': ['shareToConversation', 'summarizeBack'], // the person’s action on an item they see
   'thread-catch-up.mjs': ['threadLines'], // a prompt for a later turn
   'thread-headers.mjs': ['of', 'all', 'trim', 'childIndex'], // each thread’s header facts, sent to the page

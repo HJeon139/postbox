@@ -1,0 +1,69 @@
+// One ask of the stand-in, and what comes of it (designs/architecture/stand-in.md, “Which harness and model” and
+// “Never against the person’s word”): on the waiting agent’s harness, where it runs, with the strongest model that
+// harness lists now; its answer checked, the room checked again, and the decision carried out or dropped.
+
+import { decisionIn } from '../shared/stand-in.mjs';
+import { familyModel } from './child-small.mjs';
+import { carryOut } from './stand-in-act.mjs';
+import { chainOf, examplesFor, promptOf } from './stand-in-prompt.mjs';
+import { stoppedByPerson, wordOf } from './stand-in-waits.mjs';
+
+/** How long an ask may take before it’s given up, and the wait stays the person’s. */
+const ASK_MS = 5 * 60_000;
+
+/** The strongest families, best first, as a model’s id names them: the advisor’s (server/child-advisor.mjs). */
+const STRONG = [['fable'], ['opus'], ['astra'], ['gemini']];
+
+/**
+ * Asks the stand-in about one wait and carries out its decision. Resolves to what the record keeps of it.
+ * @param {any} rt @param {any} conversation @param {import('./stand-in-waits.mjs').Wait} wait
+ * @param {{ threadId: string, items: any[] }[]} lists @param {number} now  when the look began
+ * @param {number} seen  when the person’s newest word was, as the look found it
+ */
+export async function ask(rt, conversation, wait, lists, now, seen) {
+  const persona = rt.personas.forSession(wait.se, (/** @type {string} */ id) => rt.store.pending.persona(id)) ?? {};
+  const backend = persona.backend ?? wait.se.backend;
+  const tries = rt.adapters.models?.tries;
+  // Published reads, as what goes into a prompt reads (tests/store-held-guard.test.mjs).
+  const own = lists.map((l) => l.threadId);
+  const prompt = promptOf(wait, examplesFor(rt, conversation, own), chainOf(rt.store.items(wait.threadId), wait.item), now - wait.since);
+  const on = { harness: backend, saw: prompt };
+  if (!tries) return { ...on, at: now, outcome: 'failed', why: 'Postbox can’t ask a model here.' };
+  const model = await familyModel(rt, backend, persona, STRONG, 'high').catch(() => null);
+  const { text, why } = await tries.ask(backend, persona.remote?.hostId ?? null, model, { prompt, effort: 'high' }, AbortSignal.timeout(ASK_MS));
+  const asked = { ...on, model: model ?? 'its harness’s own', answer: text ?? null };
+  const at = Date.now();
+  if (!text?.trim()) return { ...asked, at, outcome: 'failed', why: why ?? 'The model said nothing.' };
+  const got = decisionIn(text, wait.kind);
+  if (!got.ok) return { ...asked, at, outcome: 'refused', why: got.why };
+  const d = got.decision;
+  const decided = { ...asked, decision: d.decision, why: d.why, evidence: d.evidence };
+  const gone = goneSince(rt, conversation, wait, seen);
+  if (gone) return { ...decided, at, outcome: 'dropped', dropped: gone };
+  try {
+    return { ...decided, at, outcome: await carryOut(rt, wait, d, { now }) };
+  } catch (/** @type {any} */ e) {
+    return { ...decided, at, outcome: 'refused', why: `Postbox couldn’t carry it out: ${e?.message ?? e}` };
+  }
+}
+
+/**
+ * Why a decision no longer applies, checked just before it’s carried out: the person spoke or acted in the room since the
+ * look found their newest word, turned the stand-in off, or the wait went. @param {any} rt @param {any} conversation @param {any} wait
+ * @param {number} seen  the person’s newest word as the look found it
+ */
+function goneSince(rt, conversation, wait, seen) {
+  const c = rt.store.pending.thread(conversation.id);
+  if (c?.standIn !== true) return 'the person turned the stand-in off';
+  const family = Object.values(rt.store.pending.threads()).filter((/** @type {any} */ t) => t.id === c.id || t.parentId === c.id);
+  const word = wordOf(family.map((/** @type {any} */ t) => ({ items: rt.store.pending.items(t.id) })));
+  if (word.at > seen) return 'the person came back';
+  const now = rt.store.pending.item(wait.threadId, wait.item.id);
+  const se = rt.store.pending.session(wait.se.id);
+  if (!now || now.answered !== wait.item.answered || (now.revision ?? 1) !== (wait.item.revision ?? 1)) return 'what it waited on changed';
+  if (['card', 'review', 'question'].includes(wait.kind) && se?.needs?.itemId !== wait.item.id) return 'the agent no longer waits on it';
+  if (stoppedByPerson(se)) return 'the person stopped the agent';
+  const newest = rt.store.pending.items(wait.threadId).at(-1);
+  if (['stop', 'end'].includes(wait.kind) && (newest?.at ?? 0) > wait.since) return 'the room moved on';
+  return null;
+}

@@ -505,7 +505,7 @@ function renderItem(it, prev, ctx) {
       // An app’s summary is its own wording, so it shows beside your line as a quote from the app, never in your
       // voice (#51).
       return h(
-        'div.col.turn.me',
+        voice.standIn ? 'div.col.turn.stand-in' : 'div.col.turn.me', // the stand-in’s answer is never in your voice (#2590)
         h('span.voice', icon('thread', 'i-sm'), voice.text),
         voice.quote ? h('span.app-says', 'The app’s summary: ', h('q', voice.quote)) : null,
       );

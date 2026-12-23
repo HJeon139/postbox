@@ -93,6 +93,11 @@ export const PENDING = {
   // A stalled room's wake (#1746): its threads, agents, schedules and open blocks, read as a write held behind a commit
   // leaves them, since they decide whether an agent is woken.
   'stall-wakes.mjs': ['checkStalls', 'wakeFor', 'wakeFor', 'wakeFor'],
+  // The stand-in (#2590): the room as a held write leaves it decides whether it asks, what it writes, and what drops it.
+  'stand-in.mjs': ['setStandIn', 'setStandIn', 'checkStandIn', 'lookAt', 'lookAt'],
+  'stand-in-waits.mjs': ['waitsIn', 'waitsIn'],
+  'stand-in-ask.mjs': ['ask', 'goneSince', 'goneSince', 'goneSince', 'goneSince', 'goneSince', 'goneSince'],
+  'stand-in-act.mjs': ['markVoice', 'carryOut'],
   'scheduled-wakes.mjs': [
     'armWake',
     'fireScheduledWake',
