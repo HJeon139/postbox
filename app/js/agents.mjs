@@ -24,6 +24,7 @@ import { childOf, childStop, nested, paintChild } from './child-agents.mjs';
 import { client, headerOf, S, sessionsOf } from './client.mjs';
 import { fill, h, syncList, timeOf } from './dom.mjs';
 import { paintMark } from './harness-mark.mjs';
+import { agentsInThread } from './in-thread.mjs';
 import { needsAnother, needsMe } from './needs-mine.mjs';
 import { openAsksEl } from './open-asks.mjs';
 import { hostLine, hostOf, turnLine } from './remote.mjs';
@@ -76,23 +77,21 @@ export function stateWords(st) {
 }
 
 /**
- * Who is in a topic thread, in one line for its panel (#228): the agent it started with, and the ones that answered
- * there. Each answers from its one session in the conversation, so the thread has no list of agents of its own.
+ * Who is in a topic thread now, in one line for its panel (#228, #2584): in-thread.mjs says who. Each answers from its
+ * one session in the conversation, so the thread has no list of agents of its own.
  * @param {string} threadId
  */
 export function inThreadLine(threadId) {
   const el = h('p.small.dim');
   const paint = () => {
-    // A temporary agent at work there is in it before it has said a word (#1614).
-    const children = Object.values(S().sessions).flatMap((x) => (childOf(x)?.topicId === threadId ? [x.handle] : []));
-    const names = [...new Set([S().threads[threadId]?.woke, ...headerOf(threadId).speakers, ...children].filter(Boolean))];
+    const names = agentsInThread(S(), headerOf(threadId).speakers, threadId).map((se) => se.handle);
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
     const text = list ? `${list} ${names.length > 1 ? 'are' : 'is'} in this thread.` : 'No agent is in this thread yet. @-mention one to bring it in.';
     if (el.textContent !== text) el.textContent = text;
   };
   paint();
   const off = client.on((ch) => {
-    if (['header', 'thread', 'load', 'session', 'persona'].includes(ch.type)) paint();
+    if (['header', 'thread', 'load', 'session', 'persona', 'remove'].includes(ch.type)) paint();
   });
   return { el, destroy: off };
 }
