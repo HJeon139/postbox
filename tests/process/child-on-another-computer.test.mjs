@@ -59,7 +59,7 @@ test('#2592 an agent here starts one on a host: its folder goes there, and it’
   assert.match(said.message, /, on dev-box\./);
   const kid = r.child();
   assert.deepEqual(kid.remote, { hostId: 'h1' });
-  assert.ok(kid.child.place.dir.startsWith(join(h.home, 'postbox-work', 'children')), 'its worktree is on the host');
+  assert.ok(kid.child.place.dir.startsWith(join(realpathSync(h.home), 'postbox-work', 'children')), 'its worktree is on the host');
   assert.equal(readFileSync(join(kid.child.place.folder, 'a.txt'), 'utf8'), 'one\ntwo\n', 'with its parent’s uncommitted work');
   assert.deepEqual(kid.child.back, { hostId: null, repo: realpathSync(r.folder), name: kid.child.place.dir.split('/').at(-1), base: kid.child.place.base });
   // What it changes there comes back here as its branch when it leaves, however it ends.
@@ -123,7 +123,7 @@ test('#2592 one moved to a host but dropped before it starts lets go of its pare
   await dropAt(r.rt, parent, place, back, at);
   assert.equal(git(r.folder, 'for-each-ref', 'refs/postbox/'), '');
   assert.equal(existsSync(place.dir), false, 'and its worktree on the host is gone');
-  assert.ok(place.dir.startsWith(h.home));
+  assert.ok(place.dir.startsWith(realpathSync(h.home)));
 });
 
 test('#2592 a parent’s snapshot is in use while another child of it, moved elsewhere, is still at work', () => {
