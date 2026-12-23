@@ -63,7 +63,7 @@ As a temporary agent closes, what it left that git ignores, and its starter’s 
 |---|---|---|
 | The files git ignores that it left, but `node_modules` at any depth | `worktrees/children/kept/<conversation>-<name>` on this computer, or `~/postbox-work/children/kept/<conversation>-<name>` on a host | Its conversation is deleted, or, on this computer, the next start finds its conversation gone (`server/child-kept.mjs`) |
 
-- **On a host they stay** until whoever runs the host clears them: Postbox removes nothing there by a path of its own.
+- **On a host, the conversation’s delete asks its daemon** to remove them (`place`, `do: 'forget-kept'`), on each host its record says one of its temporary agents kept files on (`keptOn`). The daemon removes only folders named for that conversation, under its own `children/kept`, as it removes a conversation’s other folders there. A host out of reach then keeps them, and no start asks again: Postbox has no record of a deleted conversation to ask with.
 - **No link is followed,** in the worktree or the kept folder, and a kept folder that’s there already, or under a link, is refused: the worktree stays whole then, and the result says why.
 
 ## A temporary agent’s transcript

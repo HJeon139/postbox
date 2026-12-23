@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { closePlace, openPlace } from '../../server/remote/host/child-place.mjs';
@@ -117,4 +117,36 @@ test('a keep that fails partway says where the files it moved are', { skip: proc
   } finally {
     chmodSync(join(place.dir, 'scratch', 'sub'), 0o755);
   }
+});
+
+test('a file counts as its parent’s only by size and time, or by its bytes: each other case is kept', async () => {
+  const top = repo();
+  mkdirSync(join(top, 'scratch'));
+  const big = (/** @type {string} */ c) => c.repeat(70 * 1024);
+  const parent = { 'longer.txt': 'abc', 'edited.txt': 'abc', 'touched.txt': 'abc', 'big.txt': big('a') };
+  for (const [name, text] of Object.entries(parent)) writeFileSync(join(top, 'scratch', name), text);
+  const { place } = await child(top, 'keen-wren');
+  const mine = { 'longer.txt': 'abcd', 'edited.txt': 'xyz', 'touched.txt': 'abc', 'big.txt': big('b') };
+  mkdirSync(join(place.dir, 'scratch'));
+  for (const [name, text] of Object.entries(mine)) writeFileSync(join(place.dir, 'scratch', name), text);
+  const at = new Date(2025, 5, 1); // whole seconds, which every file system keeps alike
+  for (const name of ['longer.txt', 'big.txt']) for (const d of [top, place.dir]) utimesSync(join(d, 'scratch', name), at, at); // the same time as the parent’s
+  for (const name of ['edited.txt', 'touched.txt']) utimesSync(join(place.dir, 'scratch', name), new Date(2020, 0, 1), new Date(2020, 0, 1));
+  const left = await closePlace(place, { message: 'x' });
+  // longer.txt: another size at the same time; edited.txt: the same size, another time, other bytes. touched.txt has the
+  // parent’s bytes at another time, and big.txt, past what’s read, the parent’s size and time: neither is kept.
+  assert.deepEqual(left.kept?.files, ['scratch/edited.txt', 'scratch/longer.txt']);
+});
+
+test('a kept folder that’s a link is refused before anything moves, and the worktree stays whole', async () => {
+  const top = repo();
+  const { root, place } = await child(top, 'proud-lynx');
+  mkdirSync(join(place.dir, 'scratch'));
+  writeFileSync(join(place.dir, 'scratch', 'log.txt'), 'ran\n');
+  const elsewhere = tempDir('pb-keep-elsewhere-');
+  symlinkSync(elsewhere, join(root, 'children', 'kept'));
+  const left = await closePlace(place, { message: 'x' });
+  assert.match(left.why ?? '', /isn’t a folder, so nothing was kept there/);
+  assert.equal(readFileSync(join(place.dir, 'scratch', 'log.txt'), 'utf8'), 'ran\n');
+  assert.equal(existsSync(join(elsewhere, 'proud-lynx')), false, 'nothing went through the link');
 });

@@ -1,30 +1,35 @@
 // How long the files a temporary agent left that git ignores are kept (#2594; designs/architecture/disk.md, “What a
 // temporary agent leaves”): as long as its conversation. Its kept folder is named for its worktree, `<conversation>-<name>`,
-// so a conversation’s go when it’s deleted, and a start clears those of conversations already gone. On this computer:
-// a host keeps its own until the owner of that host clears them.
+// so a conversation’s go when it’s deleted, here and on each host where one of its temporary agents kept files, and a
+// start clears those here of conversations already gone.
 
-import { lstat, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { worktreesRootFor } from './adapters/agent-worktree.mjs';
+import { dropKeptIn, ofConversation, removeKept } from './remote/host/child-keep.mjs';
+import { askPlace } from './remote/hosts-places.mjs';
 
 /** Where the kept folders are on this computer. @param {string} workRoot */
 export const keptRoot = (workRoot) => join(worktreesRootFor(workRoot), 'children', 'kept');
 
-/** Whether a kept folder is of the conversation `is` says it is of: its name is `<conversation>-<name>`. @param {string} name @param {(id: string) => boolean} is */
-function ofConversation(name, is) {
-  for (let at = name.indexOf('-'); at > 0; at = name.indexOf('-', at + 1)) if (is(name.slice(0, at))) return true;
-  return false;
+/** A conversation is deleted: its temporary agents’ kept folders on this computer go with it. @param {string} workRoot @param {string} conversation */
+export const dropKept = (workRoot, conversation) => dropKeptIn(keptRoot(workRoot), conversation);
+
+/**
+ * A conversation is deleted: its kept folders go here, and on each host its record names (keptOn), whose daemon removes
+ * its own. A host out of reach then keeps them, and says nothing. @param {any} rt @param {string} conversation
+ * @param {string[]} hosts  where its temporary agents kept files, read before the conversation went
+ */
+export function dropKeptEverywhere(rt, conversation, hosts) {
+  const said = (/** @type {Error} */ e) => console.error(`Postbox couldn’t remove a deleted conversation’s kept files yet: ${e.message}.`);
+  if (rt.config?.workRoot) dropKept(rt.config.workRoot, conversation).catch(said);
+  for (const hostId of hosts) askPlace(rt.remote.hosts, hostId, { do: 'forget-kept', conversation }).catch(said);
 }
 
-/** Removes the kept folders `goes` names. A link is removed, never followed. @param {string} workRoot @param {(name: string) => boolean} goes */
-async function removeKept(workRoot, goes) {
-  const root = keptRoot(workRoot);
-  if (!(await lstat(root).catch(() => null))?.isDirectory()) return; // none yet, or a link Postbox didn’t make
-  for (const name of await readdir(root)) if (goes(name)) await rm(join(root, name), { recursive: true, force: true });
+/** Where a closing temporary agent kept files on a host, on its conversation’s record, for the delete. @param {any} rt @param {any} se @param {string} hostId */
+export function keptOnHost(rt, se, hostId) {
+  const conv = rt.threads.conversationToWrite(se.threadId);
+  rt.threads.patch(conv, (/** @type {any} */ t) => (t.keptOn?.includes(hostId) ? {} : { keptOn: [...(t.keptOn ?? []), hostId] }));
 }
-
-/** A conversation is deleted: its temporary agents’ kept folders go with it. @param {string} workRoot @param {string} conversation */
-export const dropKept = (workRoot, conversation) => removeKept(workRoot, (name) => ofConversation(name, (id) => id === conversation));
 
 /**
  * As Postbox starts: kept folders of conversations that are gone, such as one deleted while it was closing, go. Read from
@@ -34,5 +39,5 @@ export const dropKept = (workRoot, conversation) => removeKept(workRoot, (name) 
  */
 export async function sweepKept(store, workRoot) {
   if (store.state.incomplete) return;
-  await removeKept(workRoot, (name) => !ofConversation(name, (id) => Boolean(store.pending.thread(id))));
+  await removeKept(keptRoot(workRoot), (name) => !ofConversation(name, (id) => Boolean(store.pending.thread(id))));
 }

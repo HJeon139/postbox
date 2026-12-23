@@ -9,3 +9,8 @@ test('a close’s answer may say where the files git ignores were kept, or Postb
   const r = validateMessage('daemon-to-postbox', { type: 'placed', id: 'p1', left: leftKept });
   assert.ok(r.ok, r.ok ? '' : r.error);
 });
+
+test('a deleted conversation’s kept folders are asked to go by its id alone', () => {
+  const r = validateMessage('postbox-to-daemon', { type: 'place', id: 'k1', do: 'forget-kept', conversation: 'th_1' });
+  assert.ok(r.ok, r.ok ? '' : r.error);
+});

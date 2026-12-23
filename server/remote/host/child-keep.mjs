@@ -3,7 +3,7 @@
 // ignored folder went with it. Such files go to a folder beside the worktrees, which its parent is told of. It runs where
 // the worktree is: here, or in a host’s daemon.
 
-import { lstat, mkdir, readdir, readFile, rename, stat } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 
@@ -42,42 +42,94 @@ async function same(mine, theirs) {
   return a.size <= SAME_BYTES && (await readFile(mine)).equals(await readFile(theirs));
 }
 
-/**
- * The files at or under `path` that the parent’s folder doesn’t have the same of. A folder is read through, a link isn’t,
- * and `node_modules` at any depth is left out, as the agents’ worktree sweep leaves it: installed packages are no one’s
- * work, and a copy of them would keep a folder that size for nothing. @param {string} dir  the worktree’s top
- * @param {string} repo  the parent’s repository’s top @param {string} path @returns {Promise<string[]>}
- */
-async function newTo(dir, repo, path) {
-  if (basename(path) === 'node_modules') return [];
-  if ((await lstat(join(dir, path))).isDirectory()) {
-    const inside = await Promise.all((await readdir(join(dir, path))).map((name) => newTo(dir, repo, join(path, name))));
-    return inside.flat();
+/** How many entries of a folder are compared at once. */
+const AT_ONCE = 16;
+
+/** Whether a folder holds a `node_modules` folder anywhere in it, read one folder at a time and never through a link. @param {string} at */
+async function holdsPackages(at) {
+  for (const e of await readdir(at, { withFileTypes: true })) {
+    if (!e.isDirectory()) continue;
+    if (e.name === 'node_modules' || (await holdsPackages(join(at, e.name)))) return true;
   }
-  return (await same(join(dir, path), join(repo, path))) ? [] : [path];
+  return false;
+}
+
+/**
+ * What at or under `path` the parent’s folder doesn’t have the same of: a folder it lacks whole, as one entry and one
+ * move, unless it holds installed packages; else each file. A folder is read through, one entry at a time, a link isn’t,
+ * and `node_modules` at any depth is left out, as the agents’ worktree sweep leaves it: installed packages are no one’s
+ * work, and a copy of them would keep a folder that size for nothing. Adds to `out`, so a large tree makes no list per
+ * folder. @param {string} dir  the worktree’s top @param {string} repo  the parent’s repository’s top
+ * @param {string} path @param {string[]} out
+ */
+async function newTo(dir, repo, path, out) {
+  if (basename(path) === 'node_modules') return;
+  const at = join(dir, path);
+  if (!(await lstat(at)).isDirectory()) {
+    if (!(await same(at, join(repo, path)))) out.push(path);
+    return;
+  }
+  if (!(await stat(join(repo, path)).catch(() => null)) && !(await holdsPackages(at))) return void out.push(path);
+  const names = await readdir(at);
+  // A few at a time: one at a time is slow over many files both have, and all at once holds a list of each in memory.
+  for (let i = 0; i < names.length; i += AT_ONCE) {
+    const parts = await Promise.all(
+      names.slice(i, i + AT_ONCE).map(async (name) => {
+        /** @type {string[]} */
+        const part = [];
+        await newTo(dir, repo, join(path, name), part);
+        return part;
+      }),
+    );
+    for (const part of parts) out.push(...part);
+  }
 }
 
 /**
  * Moves what git ignores in a closing child’s worktree, and its parent’s folder doesn’t have the same of, to its kept
- * folder, which must be new, under a kept folder that isn’t a link: nothing is moved through one. Null when there’s none.
+ * folder, made new here, under a kept folder that isn’t a link: nothing is moved through one. Null when there’s none.
  * Throws when a file can’t be moved, so the worktree stays with the rest, and says where those it moved are.
  * @param {Git} git @param {{ dir: string, repo: string }} place @returns {Promise<Kept | null>}
  */
 export async function keepIgnored(git, { dir, repo }) {
+  /** @type {string[]} */
   const fresh = [];
-  for (const path of await ignoredIn(git, dir)) fresh.push(...(await newTo(dir, repo, path)));
+  for (const path of await ignoredIn(git, dir)) await newTo(dir, repo, path, fresh);
   if (!fresh.length) return null;
   const kept = keptDir(dir);
-  const root = await lstat(dirname(kept)).catch(() => null);
-  if (root && !root.isDirectory()) throw new Error(`${dirname(kept)} isn’t a folder, so nothing was kept there`);
-  if (await lstat(kept).catch(() => null)) throw new Error(`${kept} is there already, so nothing was kept there`);
-  for (const [i, path] of fresh.entries()) {
+  await mkdir(dirname(kept), { recursive: true });
+  if (!(await lstat(dirname(kept))).isDirectory()) throw new Error(`${dirname(kept)} isn’t a folder, so nothing was kept there`);
+  // Made here, or refused: one there already, perhaps a link, is never written into.
+  await mkdir(kept).catch((/** @type {any} */ e) => {
+    throw new Error(e.code === 'EEXIST' ? `${kept} is there already, so nothing was kept there` : e.message);
+  });
+  const names = [];
+  for (const path of fresh) {
     try {
       await mkdir(dirname(join(kept, path)), { recursive: true });
       await rename(join(dir, path), join(kept, path));
+      names.push((await lstat(join(kept, path))).isDirectory() ? `${path}/` : path); // a whole folder, said as one
     } catch (e) {
-      throw new Error(`${/** @type {Error} */ (e).message}${i ? `. What it moved before that is in ${kept}` : ''}`);
+      throw new Error(`${/** @type {Error} */ (e).message}${names.length ? `. What it moved before that is in ${kept}` : ''}`);
     }
   }
-  return { dir: kept, files: fresh.slice(0, NAMED_FILES), more: Math.max(0, fresh.length - NAMED_FILES) };
+  return { dir: kept, files: names.slice(0, NAMED_FILES), more: Math.max(0, names.length - NAMED_FILES) };
 }
+
+/** Whether a kept folder is of the conversation `is` says it is of: its name is `<conversation>-<name>`. @param {string} name @param {(id: string) => boolean} is */
+export function ofConversation(name, is) {
+  for (let at = name.indexOf('-'); at > 0; at = name.indexOf('-', at + 1)) if (is(name.slice(0, at))) return true;
+  return false;
+}
+
+/**
+ * Removes the kept folders in `root` that `goes` names, here or on a host (child-kept.mjs, daemon-place.mjs). A link is
+ * removed, never followed, and a root that’s a link is left alone. @param {string} root @param {(name: string) => boolean} goes
+ */
+export async function removeKept(root, goes) {
+  if (!(await lstat(root).catch(() => null))?.isDirectory()) return; // none yet, or a link Postbox didn’t make
+  for (const name of await readdir(root)) if (goes(name)) await rm(join(root, name), { recursive: true, force: true });
+}
+
+/** A conversation is deleted: its temporary agents’ kept folders in `root` go. @param {string} root @param {string} conversation */
+export const dropKeptIn = (root, conversation) => removeKept(root, (name) => ofConversation(name, (id) => id === conversation));

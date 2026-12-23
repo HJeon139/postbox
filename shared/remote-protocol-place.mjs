@@ -7,6 +7,8 @@
 // - `place { id, do: 'drop', place }` takes away one whose agent never started: `placed { id }`.
 // - `place { id, do: 'forget', harness, session }` deletes what a harness there keeps of one that has left, by its session’s
 //   id (#2426): `placed { id }`, with `kept`, the folder that stays, where the agent’s own files are in it.
+// - `place { id, do: 'forget-kept', conversation }` removes the kept folders of a deleted conversation’s temporary
+//   agents, under ~/postbox-work/children/kept (#2594): `placed { id }`.
 // - `placed { id, why }` says why it couldn’t. Asked again with the same id, as after a lost connection, the daemon gives
 //   the same answer and does it once.
 // The asks that move it to another computer are remote-protocol-move.mjs’s (#2592).
@@ -61,6 +63,7 @@ export function checkPlaceAsked(m) {
       name(m.name, 'place.name') ||
       branch(m.branch, 'place.branch')
     );
+  if (m.do === 'forget-kept') return fields(m, 'place', ['id', 'do', 'conversation']) || id(m.id, 'place.id') || name(m.conversation, 'place.conversation');
   if (m.do === 'forget')
     return (
       fields(m, 'place', ['id', 'do', 'harness', 'session']) ||
@@ -69,7 +72,7 @@ export function checkPlaceAsked(m) {
       (typeof m.session === 'string' && SESSION_RE.test(m.session) ? '' : 'place.session must be a session’s id.')
     );
   return (
-    oneOf(m.do, 'place.do', ['open', 'close', 'drop', 'forget', ...MOVE_ASKS]) ||
+    oneOf(m.do, 'place.do', ['open', 'close', 'drop', 'forget', 'forget-kept', ...MOVE_ASKS]) ||
     fields(m, 'place', ['id', 'do', 'place', ...(m.do === 'close' ? ['message'] : [])], m.do === 'close' ? ['back'] : []) ||
     (m.back === undefined || m.back === true ? '' : 'place.back must be true, or left out.') ||
     id(m.id, 'place.id') ||

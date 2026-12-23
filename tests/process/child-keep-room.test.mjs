@@ -2,10 +2,11 @@
 // and its parent’s result says where Postbox kept those files.
 
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { keptRoot, sweepKept } from '../../server/child-kept.mjs';
+import { keptOnHost, keptRoot, sweepKept } from '../../server/child-kept.mjs';
 import { childSession, setup, start, until } from './child-room.mjs';
 
 test('a child is told its ignored files aren’t committed, and its parent’s result names where they were kept', async () => {
@@ -25,7 +26,7 @@ test('a child is told its ignored files aren’t committed, and its parent’s r
   assert.match(brief, /What git ignores isn’t committed/);
   assert.match(brief, /write_asset/);
   const name = r.line().handle;
-  const kept = JSON.parse(r.results()[0]).text.match(/Postbox kept them in (\S+): scratch\/report\.md\./)?.[1];
+  const kept = JSON.parse(r.results()[0]).text.match(/Postbox kept them in (\S+): scratch\/\./)?.[1];
   assert.ok(kept?.endsWith(`-${name}`) && kept.includes(join('children', 'kept')), r.results()[0]);
   assert.equal(readFileSync(join(kept, 'scratch', 'report.md'), 'utf8'), 'the cause\n');
   assert.doesNotMatch(r.results()[0], /It changed no files/, 'it did leave files, if not on a branch');
@@ -45,4 +46,27 @@ test('one that left nothing says it changed no files, and a start clears kept fo
   await sweepKept(r.store, r.rt.config.workRoot);
   assert.ok(existsSync(join(root, `${r.t.id}-calm-heron`)), 'its conversation is still here');
   assert.equal(existsSync(join(root, 'th_gone-brisk-otter')), false);
+});
+
+test('a host where one of its agents kept files is noted on the conversation, and told to remove them when it’s deleted', async () => {
+  const r = setup();
+  const planner = r.rt.sessions.ensure(r.t.id, Object.values(r.store.state.personas).find((/** @type {any} */ p) => p.handle === 'planner').id);
+  keptOnHost(r.rt, planner, 'h1');
+  keptOnHost(r.rt, planner, 'h1');
+  assert.deepEqual(r.store.state.threads[r.t.id].keptOn, ['h1'], 'once');
+  /** @type {any[]} */
+  const asked = [];
+  const link = Object.assign(new EventEmitter(), {
+    connected: true,
+    send: (/** @type {any} */ m) => {
+      const body = typeof m === 'string' ? JSON.parse(m) : m;
+      asked.push(body);
+      queueMicrotask(() => link.emit('message', { type: 'placed', id: body.id }));
+      return true;
+    },
+  });
+  r.rt.remote.hosts = /** @type {any} */ ({ need() {}, release() {}, ensureWelcome: async () => ({}), link: () => link });
+  r.rt.deleteThread(r.t.id);
+  await until(() => asked.length, 'the host to be asked');
+  assert.deepEqual([asked[0].do, asked[0].conversation], ['forget-kept', r.t.id]);
 });

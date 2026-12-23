@@ -433,11 +433,12 @@ Its brief says what happens to its files, where it already says its folder is it
 As it closes, before its worktree goes, the files it left that git ignores are moved to a folder beside the worktrees, `children/kept/<its worktree’s name>`, and the result names the folder and the first files, as it names those on its branch. This is what an Antigravity child’s start folder does already (“A long command”): a folder that holds a file stays, and its parent is told where.
 - **A file its starter’s folder has the same of is left out:** the same size, and the same time or, up to 64 KiB, the same bytes, such as the copy of the folder’s saved rules. One that differs is kept.
 - **`node_modules` is left out at any depth,** as the agents’ worktree sweep leaves it: installed packages are no one’s work, and a copy would keep that size for nothing.
+- **A folder its starter lacks moves whole, in one rename,** unless it holds a `node_modules`. Any other is read an entry at a time, 16 compared at once: 50,000 new files in a folder the starter also has took 2.8 s, with the event loop held at most 23 ms, where comparing all at once took 5.3 s, 229 ms and 669 MB (the review of #2599).
 - **No link is followed out of its worktree.** A link of the child’s is moved as a link. Its starter’s folder is read through its links, since a scratch folder there may be one.
 - **It runs where the worktree is,** in `closePlace`, so on a host the daemon keeps them on the host, and the result names the host’s folder; Postbox checks it’s the one beside that child’s worktree.
 - **Nobody is asked.** The starter reads where they are with the result and copies what it wants; a card would wait on the person for what only an agent can judge. An agent that wants a file in the room’s assets publishes it, as the child was told to.
 - **A keep that fails stays where it is:** the worktree stays with what wasn’t moved, and the result says why and where those that were moved are. A kept folder that’s there already, or under a link, is refused before anything moves.
-- **They’re kept as long as the conversation,** on this computer: its deletion removes them, and a start clears those of conversations already gone (disk.md, “What a temporary agent leaves”).
+- **They’re kept as long as the conversation:** its deletion removes them, here and on each host its record names, and a start here clears those of conversations already gone (disk.md, “What a temporary agent leaves”).
 
 ### An ignored input
 
