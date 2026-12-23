@@ -9,8 +9,15 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
+import { gitsReason } from './worktree-state.mjs';
 
 /** @typedef {import('./child-place.mjs').Git} Git */
+
+/** Git with no config but the repository’s own: not the system’s, nor the person’s global one. */
+export const OWN_CONFIG_ONLY = Object.freeze({ GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' });
+
+/** What git says when its checks refuse the check’s commit: the author line has no email. */
+const REFUSED_FOR_ITS_CHECKS = /missingEmail/;
 
 /** Each git function as it runs one program, found once by its full path. @type {WeakMap<Git, Promise<Git>>} */
 const pinnedOf = new WeakMap();
@@ -59,7 +66,7 @@ const passed = new Set();
 /**
  * Throws unless `git` refuses a bundle with an object git’s checks refuse, fetched as `fetch` fetches one: once a program,
  * in this process.
- * @param {Git} git @param {(repo: string, bundle: string, ref: string) => Promise<{ code: number }>} fetch
+ * @param {Git} git @param {(repo: string, bundle: string, ref: string) => Promise<{ code: number, stderr: string }>} fetch
  */
 export async function refusesBadBundle(git, fetch) {
   // A program that passed once, in this process, is taken as it is; one that failed is checked again, as is a git that
@@ -70,24 +77,36 @@ export async function refusesBadBundle(git, fetch) {
   if (program) passed.add(program);
 }
 
-/** @param {Git} git @param {(repo: string, bundle: string, ref: string) => Promise<{ code: number }>} fetch */
+/**
+ * Runs one step of the check’s own setup, with no config but its repository’s, and throws if it fails: a setup that
+ * failed isn’t git refusing the bundle. @param {Git} git @param {string} cwd @param {string[]} args
+ */
+async function setUp(git, cwd, args) {
+  const r = await git(cwd, args, { env: OWN_CONFIG_ONLY });
+  if (r.code !== 0) throw new Error(`the check of this computer’s git couldn’t set itself up: ${gitsReason(r)}`);
+}
+
+/** @param {Git} git @param {(repo: string, bundle: string, ref: string) => Promise<{ code: number, stderr: string }>} fetch */
 async function selfTest(git, fetch) {
   const dir = await mkdtemp(join(tmpdir(), 'postbox-git-check-'));
   try {
     const [from, to] = [join(dir, 'from'), join(dir, 'to')];
     for (const r of [from, to]) {
       await mkdir(r);
-      await git(r, ['init', '--quiet']);
+      await setUp(git, r, ['init', '--quiet', '--object-format=sha1']);
     }
     // A commit with no author email, which only a hand-made object has, over the empty tree, both written as git stores
     // them.
     const tree = await store(from, 'tree', Buffer.alloc(0));
     const id = await store(from, 'commit', Buffer.from(`tree ${tree}\nauthor nobody 1 +0000\ncommitter nobody 1 +0000\n\ncheck\n`));
-    await git(from, ['update-ref', 'refs/heads/check', id]);
+    await setUp(git, from, ['update-ref', 'refs/heads/check', id]);
     const bundle = join(dir, 'check.bundle');
-    await git(from, ['bundle', 'create', bundle, 'refs/heads/check']);
-    if ((await fetch(to, bundle, 'refs/heads/check')).code === 0)
-      throw new Error('this computer’s git took a bundle git should refuse, so it takes none from another computer: install git’s own build');
+    await setUp(git, from, ['bundle', 'create', bundle, 'refs/heads/check']);
+    // Only a refusal for its checks counts: a fetch that failed for any other reason says nothing of them.
+    const r = await fetch(to, bundle, 'refs/heads/check');
+    if (r.code === 0) throw new Error('this computer’s git took a bundle git should refuse, so it takes none from another computer: install git’s own build');
+    if (!REFUSED_FOR_ITS_CHECKS.test(r.stderr))
+      throw new Error(`this computer’s git didn’t refuse it for its checks, so it takes no bundle from another computer: ${gitsReason(r)}`);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

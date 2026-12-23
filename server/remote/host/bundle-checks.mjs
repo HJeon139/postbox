@@ -2,7 +2,7 @@
 // computer”, the security rules): a git that makes them, a fetch whose checks no config weakens, and a bundle that holds
 // just the ref Postbox named. Moved out of child-bundle.mjs.
 
-import { pinned, refusesBadBundle } from './bundle-selftest.mjs';
+import { OWN_CONFIG_ONLY, pinned, refusesBadBundle } from './bundle-selftest.mjs';
 import { gitsReason } from './worktree-state.mjs';
 
 /** @typedef {import('./child-place.mjs').Git} Git */
@@ -31,9 +31,6 @@ export const ownConfigOnly = (git) => (cwd, args, o) => git(cwd, args, { ...o, e
 
 /** The checks every fetch from a bundle runs with, on its command line, and hooks off. */
 const CHECKS = ['-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true', '-c', 'core.hooksPath=/dev/null'];
-
-/** Git with no config but the repository’s own: not the system’s, nor the person’s global one. */
-export const OWN_CONFIG_ONLY = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
 
 /**
  * Git’s checks of every object a fetch brings, whatever config says (the design’s third security rule): its

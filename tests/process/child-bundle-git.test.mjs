@@ -156,3 +156,27 @@ test('#2592 a worktree from a cache is checked out and closed with no config of 
   assert.ok(inTree.length >= 5, String(inTree.length));
   for (const { args, env } of inTree) assert.equal(env.GIT_CONFIG_GLOBAL, '/dev/null', args.join(' '));
 });
+
+test('#2592 the check of this computer’s git passes only when git refuses its bundle for its checks, whatever config says', async (t) => {
+  const c = computers();
+  const { snap, out } = await sendChild(c, 'th_1-a');
+  /** @type {typeof git} */
+  const lax = (cwd, args, o) => {
+    const at = args.indexOf('fetch');
+    return git(cwd, at < 0 ? args : [...args.slice(0, at), '-c', 'fetch.fsckObjects=false', '-c', 'transfer.fsckObjects=false', ...args.slice(at)], o);
+  };
+  // A person’s config that makes new repositories another kind fails the check’s own setup, which isn’t a refusal.
+  const global = join(c.root, 'gitconfig');
+  writeFileSync(global, '[init]\n\tdefaultObjectFormat = sha256\n');
+  const was = process.env.GIT_CONFIG_GLOBAL;
+  process.env.GIT_CONFIG_GLOBAL = global;
+  t.after(() => (was === undefined ? delete process.env.GIT_CONFIG_GLOBAL : (process.env.GIT_CONFIG_GLOBAL = was)));
+  forgetChecks();
+  const fetch = { repo: c.repo, bundle: out, ref: snapshotRef(snap.base), git: lax };
+  await assert.rejects(fetchBundle({ ...fetch, to: 'refs/postbox/x' }), /took a bundle git should refuse/);
+  // Nor is a fetch that fails for another reason.
+  /** @type {typeof git} */
+  const broken = (cwd, args, o) => git(cwd, args.includes('fetch') ? [...args, '--no-such-option'] : args, o);
+  forgetChecks();
+  await assert.rejects(fetchBundle({ ...fetch, git: broken, to: 'refs/postbox/y' }), /took a bundle git should refuse|didn’t refuse it for its checks/);
+});
