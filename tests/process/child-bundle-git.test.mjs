@@ -8,7 +8,17 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { forgetChecks } from '../../server/remote/host/bundle-selftest.mjs';
-import { fetchBundle, gitFloor, snapshotRef, takeBranch } from '../../server/remote/host/child-bundle.mjs';
+import {
+  bundleSnapshot,
+  cacheFor,
+  fetchBundle,
+  gitFloor,
+  openFromBundle,
+  projectKey,
+  snapshotRef,
+  takeBranch,
+} from '../../server/remote/host/child-bundle.mjs';
+import { closePlace, takeSnapshot } from '../../server/remote/host/child-place.mjs';
 import { gitsReason } from '../../server/remote/host/worktree-state.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 import { computers, git, run, sendChild } from './child-bundle-setup.mjs';
@@ -112,4 +122,37 @@ test('#2592 a git that takes a known-bad bundle takes no bundle from another com
   t.after(() => void (process.env.PATH = path));
   process.env.PATH = '/nonexistent';
   await fetchBundle({ repo: c.repo, bundle: out, ref: snapshotRef(snap.base), to: 'refs/postbox/y', git: own });
+});
+
+test('#2592 a worktree from a cache is checked out and closed with no config of the person’s or the system’s', async () => {
+  const c = computers();
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  const cache = await cacheFor(c.there, await projectKey(git, snap.repo, snap.base), git);
+  const out = join(c.root, 'p.bundle');
+  await bundleSnapshot({ repo: snap.repo, base: snap.base, have: [], out, git });
+  /** @type {{ args: string[], env: any }[]} */
+  const calls = [];
+  /** @type {typeof git} */
+  const spy = (cwd, args, o) => {
+    calls.push({ args, env: /** @type {any} */ (o)?.env ?? {} });
+    return git(cwd, args, o);
+  };
+  const place = await openFromBundle({
+    cache,
+    bundle: out,
+    name: 'n',
+    base: snap.base,
+    prefix: 'web/',
+    dir: join(c.there, 'n'),
+    branch: 'postbox/n',
+    settings: [],
+    repos: [],
+    noSetups: true,
+    git: spy,
+  });
+  writeFileSync(join(place.folder, 'a.txt'), 'x\n');
+  await closePlace(place, { message: 'x', git: spy });
+  const inTree = calls.filter(({ args }) => ['worktree', 'sparse-checkout', 'checkout', 'add', 'commit'].some((w) => args.includes(w)));
+  assert.ok(inTree.length >= 5, String(inTree.length));
+  for (const { args, env } of inTree) assert.equal(env.GIT_CONFIG_GLOBAL, '/dev/null', args.join(' '));
 });

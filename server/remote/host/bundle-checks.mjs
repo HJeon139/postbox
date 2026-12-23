@@ -22,11 +22,18 @@ async function must(git, cwd, args, o) {
   return r.stdout.trim();
 }
 
+/**
+ * `git` with no config but the repository’s own, for every command in a worktree that holds what came from another
+ * computer (the design’s third security rule): no filter, editor or other command a person’s or the system’s config
+ * names runs there, and runGit turns off those the repository names (git-run.mjs). @param {Git} git @returns {Git}
+ */
+export const ownConfigOnly = (git) => (cwd, args, o) => git(cwd, args, { ...o, env: { ...o?.env, ...OWN_CONFIG_ONLY } });
+
 /** The checks every fetch from a bundle runs with, on its command line, and hooks off. */
 const CHECKS = ['-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true', '-c', 'core.hooksPath=/dev/null'];
 
 /** Git with no config but the repository’s own: not the system’s, nor the person’s global one. */
-const OWN_CONFIG_ONLY = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+export const OWN_CONFIG_ONLY = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
 
 /**
  * Git’s checks of every object a fetch brings, whatever config says (the design’s third security rule): its

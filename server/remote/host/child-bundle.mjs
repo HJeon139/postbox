@@ -12,8 +12,8 @@
 import { statfs as fsStatfs, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
-import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
-import { fetchBundle, HISTORY_TIMEOUT_MS } from './bundle-checks.mjs';
+import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
+import { fetchBundle, HISTORY_TIMEOUT_MS, ownConfigOnly } from './bundle-checks.mjs';
 import { bundleWriter } from './bundle-write.mjs';
 import { folderIn } from './child-place.mjs';
 import { SETUPS } from './child-setups.mjs';
@@ -21,6 +21,7 @@ import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
 import { exists, gitsReason } from './worktree-state.mjs';
 
+export { CACHES } from '../../../shared/remote-protocol-place.mjs';
 export { fetchBundle, GIT_FLOOR, gitFloor, HISTORY_TIMEOUT_MS } from './bundle-checks.mjs';
 
 /** @typedef {import('./child-place.mjs').Git} Git @typedef {import('./child-place.mjs').Place} Place */
@@ -31,8 +32,6 @@ export { fetchBundle, GIT_FLOOR, gitFloor, HISTORY_TIMEOUT_MS } from './bundle-c
 export const SNAPSHOTS = 'refs/postbox/snapshots';
 /** How many snapshots a cache names when asked what it has. */
 export const KEEP = 20;
-/** The folder of the caches, among the children’s worktrees. */
-export const CACHES = '.cache';
 
 const COMMIT_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const WHOLE = { timeoutMs: HISTORY_TIMEOUT_MS };
@@ -183,11 +182,12 @@ export async function openFromBundle({ cache, bundle, base, prefix, dir, branch,
     await roomUnpacked(git, cache, base, dirname(dir), statfs);
     // What came from another computer is checked out with git’s own folders protected on every file system.
     const protect = ['-c', 'core.protectHFS=true', '-c', 'core.protectNTFS=true'];
+    const own = ownConfigOnly(git); // what came from another computer is checked out with no config but its own
     const checkout = noSetups ? ['--no-checkout'] : [];
-    await must(git, cache, [...protect, '-c', 'submodule.recurse=false', 'worktree', 'add', ...checkout, '-b', branch, dir, base], WHOLE);
+    await must(own, cache, [...protect, '-c', 'submodule.recurse=false', 'worktree', 'add', ...checkout, '-b', branch, dir, base], WHOLE);
     if (noSetups) {
-      await must(git, dir, ['sparse-checkout', 'set', '--no-cone', '/*', ...SETUPS.map((p) => `!${p}`)]);
-      await must(git, dir, [...protect, 'checkout', '--quiet'], WHOLE);
+      await must(own, dir, ['sparse-checkout', 'set', '--no-cone', '/*', ...SETUPS.map((p) => `!${p}`)]);
+      await must(own, dir, [...protect, 'checkout', '--quiet'], WHOLE);
     }
     for (const s of settings) await writeSettings(dir, s.at, s.text);
     return { folder: folderIn(dir, prefix), dir, repo: cache, branch, base, repos, ...(without.length ? { without: without.slice(0, NAMED_FILES) } : {}) };

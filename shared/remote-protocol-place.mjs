@@ -18,6 +18,9 @@ import { checkMoveAsked, checkMoved, MOVE_ASKS } from './remote-protocol-move.mj
 /** The folder under the host’s home where those worktrees are. */
 export const CHILD_PLACES = 'postbox-work/children';
 
+/** The folder among those of the caches a child on another computer’s folder comes from (#2592). */
+export const CACHES = '.cache';
+
 /** How many of the files an agent changed its result names. */
 export const NAMED_FILES = 50;
 

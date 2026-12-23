@@ -7,8 +7,9 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
+import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { copyIndex } from './agent-index-copy.mjs';
+import { ownConfigOnly } from './bundle-checks.mjs';
 import { setupsLeftOut, withoutSetups } from './child-setups.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
@@ -165,8 +166,10 @@ const leftOn = (branch, changed) => ({
  *   differs from the snapshot, the first NAMED_FILES of them, and how many more; dropped: what it changed that sets up a
  *   harness, which a child here of a parent on a host gives none of back (child-setups.mjs)
  */
-export async function closePlace(place, { message, git = defaultGit }) {
+export async function closePlace(place, { message, git: asked = defaultGit }) {
   const { dir, repo, branch, base } = place;
+  // A worktree from a cache holds what came from another computer: no config but its own (bundle-checks.mjs).
+  const git = repo.split('/').includes(CACHES) ? ownConfigOnly(asked) : asked;
   try {
     // Closed before, and the answer was lost, as when a daemon restarts: its branch, if it has one, still holds its work.
     if (!(await exists(dir))) {
