@@ -2,7 +2,7 @@
 // computer”, the security rules): a git that makes them, a fetch whose checks no config weakens, and a bundle that holds
 // just the ref Postbox named. Moved out of child-bundle.mjs.
 
-import { OWN_CONFIG_ONLY, pinned, refusesBadBundle } from './bundle-selftest.mjs';
+import { pinned, refusesBadBundle } from './bundle-selftest.mjs';
 import { gitsReason } from './worktree-state.mjs';
 
 /** @typedef {import('./child-place.mjs').Git} Git */
@@ -27,7 +27,7 @@ async function must(git, cwd, args, o) {
  * computer (the design’s third security rule): no filter, editor or other command a person’s or the system’s config
  * names runs there, and runGit turns off those the repository names (git-run.mjs). @param {Git} git @returns {Git}
  */
-export const ownConfigOnly = (git) => (cwd, args, o) => git(cwd, args, { ...o, env: { ...o?.env, ...OWN_CONFIG_ONLY } });
+export const ownConfigOnly = (git) => (cwd, args, o) => git(cwd, args, { ...o, foreign: true });
 
 /** The checks every fetch from a bundle runs with, on its command line, and hooks off. */
 const CHECKS = ['-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true', '-c', 'core.hooksPath=/dev/null'];
@@ -36,11 +36,11 @@ const CHECKS = ['-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true
  * Git’s checks of every object a fetch brings, whatever config says (the design’s third security rule): its
  * `fetch.fsckObjects` and `transfer.fsckObjects` on the command line, which win over any file, and each check the
  * repository’s config relaxes or skips, under `fetch.fsck.` or `fsck.`, set back to an error, a skip list to none. Git
- * runs with no system or global config (OWN_CONFIG_ONLY), and with hooks off, as every command Postbox runs is
+ * runs with no system or global config (`foreign`, git-run.mjs), and with hooks off, as every command Postbox runs is
  * (git-run.mjs). @param {Git} git @param {string} repo @returns {Promise<string[]>}
  */
 async function checksOn(git, repo) {
-  const set = await git(repo, ['config', '--name-only', '--get-regexp', '^(fetch\\.)?fsck\\.'], { env: OWN_CONFIG_ONLY });
+  const set = await git(repo, ['config', '--name-only', '--get-regexp', '^(fetch\\.)?fsck\\.'], { foreign: true });
   const names = set.code === 0 ? [...new Set(set.stdout.split('\n').filter(Boolean))] : [];
   const back = names.flatMap((n) => ['-c', `${n}=${n.toLowerCase().endsWith('.skiplist') ? '/dev/null' : 'error'}`]);
   return [...CHECKS, ...back];
@@ -73,7 +73,7 @@ export async function fetchBundle({ repo, bundle, ref, to, at, git: asked }) {
   const git = await pinned(asked);
   await gitFloor(git, repo);
   await refusesBadBundle(git, (into, file, name) =>
-    git(into, [...CHECKS, 'fetch', '--no-tags', '--no-write-fetch-head', file, `${name}:${name}`], { env: OWN_CONFIG_ONLY }),
+    git(into, [...CHECKS, 'fetch', '--no-tags', '--no-write-fetch-head', file, `${name}:${name}`], { foreign: true }),
   );
   await must(git, repo, ['bundle', 'verify', '--quiet', bundle], WHOLE);
   const heads = (await must(git, repo, ['bundle', 'list-heads', bundle])).split('\n').filter(Boolean);
@@ -82,7 +82,7 @@ export async function fetchBundle({ repo, bundle, ref, to, at, git: asked }) {
     throw new Error('the bundle that came holds something other than the branch Postbox asked for');
   await must(git, repo, [...(await checksOn(git, repo)), 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `${ref}:${to}`], {
     ...WHOLE,
-    env: OWN_CONFIG_ONLY,
+    foreign: true,
   });
   return commit;
 }

@@ -130,11 +130,11 @@ test('#2592 a worktree from a cache is checked out and closed with no config of 
   const cache = await cacheFor(c.there, await projectKey(git, snap.repo, snap.base), git);
   const out = join(c.root, 'p.bundle');
   await bundleSnapshot({ repo: snap.repo, base: snap.base, have: [], out, git });
-  /** @type {{ args: string[], env: any }[]} */
+  /** @type {{ args: string[], foreign: boolean }[]} */
   const calls = [];
   /** @type {typeof git} */
   const spy = (cwd, args, o) => {
-    calls.push({ args, env: /** @type {any} */ (o)?.env ?? {} });
+    calls.push({ args, foreign: Boolean(o?.foreign) });
     return git(cwd, args, o);
   };
   const place = await openFromBundle({
@@ -154,7 +154,7 @@ test('#2592 a worktree from a cache is checked out and closed with no config of 
   await closePlace(place, { message: 'x', git: spy });
   const inTree = calls.filter(({ args }) => ['worktree', 'sparse-checkout', 'checkout', 'add', 'commit'].some((w) => args.includes(w)));
   assert.ok(inTree.length >= 5, String(inTree.length));
-  for (const { args, env } of inTree) assert.equal(env.GIT_CONFIG_GLOBAL, '/dev/null', args.join(' '));
+  for (const { args, foreign } of inTree) assert.ok(foreign, args.join(' '));
 });
 
 test('#2592 the check of this computer’s git passes only when git refuses its bundle for its checks, whatever config says', async (t) => {

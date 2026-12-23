@@ -20,6 +20,18 @@ const NO_COMMANDS = [
   // No git started inside a repository nested in the folder, whose own config the folder’s writer controls.
   ['diff.ignoreSubmodules', 'all'],
 ];
+/**
+ * What else is set off for a command in a repository that holds what came from another computer (#2592;
+ * designs/architecture/child-sessions.md, “On another computer”, the third security rule), whose config a child there
+ * can write: no system or global config, no program its config names to sign a commit or list another repository’s
+ * refs, and no transport but a local file, so a URL its config rewrites reaches no other computer and runs no ssh.
+ */
+const FOREIGN_CONFIG = [
+  ['commit.gpgSign', 'false'],
+  ['tag.gpgSign', 'false'],
+  ['core.alternateRefsCommand', ''],
+];
+const FOREIGN_ENV = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_ALLOW_PROTOCOL: 'file' };
 /** The subcommands that can run a diff driver or a textconv, which these flags turn off. */
 const DIFFS = new Set(['show', 'log', 'diff']);
 /**
@@ -52,14 +64,24 @@ function gitOnce(exec, cwd, args, env, timeoutMs) {
  * that hashes a file doesn’t run one. index, when given, is the index file git reads and writes (GIT_INDEX_FILE), in
  * place of the repository’s own (#1844). env sets git’s environment over Postbox’s own, such as the identity of a commit
  * Postbox makes, which nothing in the repository’s config or Postbox’s environment then outranks (#1932); it can’t
- * override the keys set here.
+ * override the keys set here. foreign runs it as in a repository that holds what came from another computer
+ * (FOREIGN_CONFIG).
  * @param {string} cwd @param {string[]} args
- * @param {{ timeoutMs?: number, exec?: typeof execFile, index?: string, env?: Record<string, string> }} [opts]
+ * @param {{ timeoutMs?: number, exec?: typeof execFile, index?: string, env?: Record<string, string>, foreign?: boolean }} [opts]
  * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
  */
-export async function runGit(cwd, args, { timeoutMs = 10000, exec = execFile, index, env = {} } = {}) {
+export async function runGit(cwd, args, { timeoutMs = 10000, exec = execFile, index, env = {}, foreign = false } = {}) {
   // env over Postbox’s own environment, but under the keys that keep git safe, which no caller turns off.
-  const base = { ...process.env, ...env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...(index ? { GIT_INDEX_FILE: index } : {}) };
+  const base = {
+    ...process.env,
+    ...env,
+    ...(foreign ? FOREIGN_ENV : {}),
+    GIT_OPTIONAL_LOCKS: '0',
+    GIT_TERMINAL_PROMPT: '0',
+    LC_ALL: 'C',
+    ...(index ? { GIT_INDEX_FILE: index } : {}),
+  };
+  const always = foreign ? [...NO_COMMANDS, ...FOREIGN_CONFIG] : NO_COMMANDS;
   const withConfig = (pairs) => ({
     ...base,
     GIT_CONFIG_COUNT: String(pairs.length),
@@ -73,7 +95,7 @@ export async function runGit(cwd, args, { timeoutMs = 10000, exec = execFile, in
   const [sub, ...rest] = args;
   let off = [];
   if (!REF_ONLY.has(sub)) {
-    const named = await gitOnce(exec, cwd, ['config', '--null', '--name-only', '--get-regexp', '^filter\\.'], withConfig(NO_COMMANDS), timeoutMs);
+    const named = await gitOnce(exec, cwd, ['config', '--null', '--name-only', '--get-regexp', '^filter\\.'], withConfig(always), timeoutMs);
     // A key is filter.<name>.<setting>; the name may hold dots.
     const filters = new Set(
       named.stdout.split('\0').flatMap((k) => (k.startsWith('filter.') && k.lastIndexOf('.') > 6 ? [k.slice(7, k.lastIndexOf('.'))] : [])),
@@ -84,5 +106,5 @@ export async function runGit(cwd, args, { timeoutMs = 10000, exec = execFile, in
   }
   const flags = [...(DIFFS.has(sub) ? ['--no-ext-diff', '--no-textconv'] : []), ...(SUBMODULE_READS.has(sub) ? ['--ignore-submodules=all'] : [])];
   const argv = flags.length ? [sub, ...flags, ...rest] : args;
-  return gitOnce(exec, cwd, argv, withConfig([...NO_COMMANDS, ...off]), timeoutMs);
+  return gitOnce(exec, cwd, argv, withConfig([...always, ...off]), timeoutMs);
 }

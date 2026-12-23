@@ -13,9 +13,6 @@ import { gitsReason } from './worktree-state.mjs';
 
 /** @typedef {import('./child-place.mjs').Git} Git */
 
-/** Git with no config but the repository’s own: not the system’s, nor the person’s global one. */
-export const OWN_CONFIG_ONLY = Object.freeze({ GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' });
-
 /** What git says when its checks refuse the check’s commit: the author line has no email. */
 const REFUSED_FOR_ITS_CHECKS = /missingEmail/;
 
@@ -82,7 +79,7 @@ export async function refusesBadBundle(git, fetch) {
  * failed isn’t git refusing the bundle. @param {Git} git @param {string} cwd @param {string[]} args
  */
 async function setUp(git, cwd, args) {
-  const r = await git(cwd, args, { env: OWN_CONFIG_ONLY });
+  const r = await git(cwd, args, { foreign: true });
   if (r.code !== 0) throw new Error(`the check of this computer’s git couldn’t set itself up: ${gitsReason(r)}`);
 }
 
