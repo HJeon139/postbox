@@ -8,4 +8,6 @@ export const STAND_IN_PENDING = {
   'stand-in-ask.mjs': ['ask', 'goneSince', 'goneSince', 'goneSince', 'goneSince', 'goneSince', 'goneSince'],
   'stand-in-act.mjs': ['markVoice', 'carryOut'],
   'stand-in-away.mjs': ['personAt'], // the person’s newest word in each thread, found once after a restart
+  // The suggested reply (#2604): the room as a held write leaves it decides whether a suggestion is due and kept.
+  'suggestions.mjs': ['checkSuggestions', 'leafOf', 'due', 'agentOf', 'askFor', 'clearSuggestion', 'clearSuggestion'],
 };

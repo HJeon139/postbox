@@ -77,6 +77,7 @@ Screenshots are regenerated with `node tools/shoot-uat.mjs` (all) or `ONLY=rail,
     - [Diagram legibility lint](conversation/agent-apps/diagram-lint.md)
   - **composer/**
     - [Composer](conversation/composer/composer.md)
+    - [Suggested reply](conversation/composer/suggested-reply.md)
     - [Add menu (+)](conversation/composer/plus-menu.md)
     - [Mention menu](conversation/composer/mention-menu.md)
     - [Command menu (/)](conversation/composer/command-menu.md)

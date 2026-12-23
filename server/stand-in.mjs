@@ -8,6 +8,7 @@ import { ask } from './stand-in-ask.mjs';
 import { listenAway, personAt } from './stand-in-away.mjs';
 import { record, recordTo } from './stand-in-record.mjs';
 import { STAND_IN_LOOKBACK, stoppedByPerson, waitsIn, wordOf } from './stand-in-waits.mjs';
+import { checkSuggestions, clearSuggestion } from './suggestions.mjs';
 
 /** How often Postbox looks for rooms stuck on the person. */
 const POLL_MS = 60_000;
@@ -28,7 +29,11 @@ export function watchStandIn(rt, file) {
   if (polls.has(rt)) return;
   recordTo(rt, file);
   listenAway(rt);
-  const poll = setInterval(() => void checkStandIn(rt), POLL_MS);
+  const poll = setInterval(() => {
+    checkStandIn(rt);
+    checkSuggestions(rt); // the same look suggests the person’s next reply (#2604)
+  }, POLL_MS);
+  rt.bus.on('item.added', ({ threadId }) => clearSuggestion(rt, threadId));
   poll.unref?.();
   polls.set(rt, poll);
 }
