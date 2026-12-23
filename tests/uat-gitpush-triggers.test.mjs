@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { AUTO_PUSHES, GIT_PUSH_TRIGGERS, SCALE_PUSHES } from '../tools/uat/gitpush-triggers.mjs';
+import { assertLinear } from './growth.mjs';
 
 const T = 1_762_560_000_000;
 const pushesAt = (n, from) => Array.from({ length: n }, (_, i) => ({ branch: 'main', sha: `${i}`.padStart(40, '0'), at: from + (i + 1) * 1000 }));
@@ -54,13 +55,15 @@ describe('push-card-landed', () => {
     assert.deepEqual(fired('push-card-landed', facts({ items: allowed })), []);
   });
 
-  test('a command of many short options reads in linear time: CodeQL’s js/redos input on #1001', () => {
+  test('a command of many short options reads in linear time: CodeQL’s js/redos input on #1001', async () => {
     // As CodeQL’s alert gave it: “git ” and many repetitions of “-C -! ”, which no push ends.
-    const detail = `git ${'-C -! '.repeat(26)}x`;
-    const items = [card({ at: T, detail, status: 'allowed', answeredAt: T + 500 })];
-    const started = performance.now();
-    assert.deepEqual(fired('push-card-landed', facts({ items, pushes: pushesAt(1, T) })), []);
-    assert.ok(performance.now() - started < 200, `took ${Math.round(performance.now() - started)} ms`);
+    const read = (/** @type {number} */ times) => {
+      const detail = `git ${'-C -! '.repeat(times)}x`;
+      const items = [card({ at: T, detail, status: 'allowed', answeredAt: T + 500 })];
+      return () => assert.deepEqual(fired('push-card-landed', facts({ items, pushes: pushesAt(1, T) })), []);
+    };
+    await assertLinear('a command of many short options', read, 26);
+    await assertLinear('a command of many short options', read, 2_000);
   });
 });
 
