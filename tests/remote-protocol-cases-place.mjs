@@ -43,7 +43,7 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ id: 'p1', do: 'forget', harness: 'kiro-cli', session: 'a' }, /place\.harness/],
         [{ id: 'p1', do: 'forget', harness: 'codex', session: '../x' }, /place\.session must be a session’s id/],
         [{ id: 'p1', do: 'forget', harness: 'codex' }, /place/],
-        [{ id: 'p1', do: 'forget-kept', conversation: '../x' }, /place\.conversation must be a folder’s name/],
+        [{ id: 'p1', do: 'forget-kept', conversation: '../x' }, /place\.conversation must be a conversation’s id/],
         [{ id: 'p1', do: 'forget-kept' }, /place/],
         // Moving one to another computer (#2592; shared/remote-protocol-move.mjs).
         [{ id: 'p1', do: 'snapshot', folder: 'app', name: 'n', branch: 'postbox/n' }, /place\.folder/],

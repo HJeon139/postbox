@@ -5,7 +5,7 @@
 
 import { lstat, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
+import { CONVERSATION_RE, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 
 /** @typedef {import('../../adapters/agent-worktree.mjs').Git} Git */
 /** @typedef {{ dir: string, files: string[], more: number }} Kept  dir: where they are; files: the first NAMED_FILES */
@@ -131,5 +131,11 @@ export async function removeKept(root, goes) {
   for (const name of await readdir(root)) if (goes(name)) await rm(join(root, name), { recursive: true, force: true });
 }
 
-/** A conversation is deleted: its temporary agents’ kept folders in `root` go. @param {string} root @param {string} conversation */
-export const dropKeptIn = (root, conversation) => removeKept(root, (name) => ofConversation(name, (id) => id === conversation));
+/**
+ * A conversation is deleted: its temporary agents’ kept folders in `root` go. Only by a conversation’s own id, here and on
+ * a host alike, so no other name can match more folders. @param {string} root @param {string} conversation
+ */
+export async function dropKeptIn(root, conversation) {
+  if (!CONVERSATION_RE.test(conversation)) throw new Error(`${conversation} isn’t a conversation’s id, so no kept folder was removed`);
+  await removeKept(root, (name) => ofConversation(name, (id) => id === conversation));
+}

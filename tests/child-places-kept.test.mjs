@@ -4,18 +4,19 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
+import { closeKeeping } from '../server/child-kept.mjs';
 import { closeAt } from '../server/child-places.mjs';
 
 const dir = '/home/user/postbox-work/children/th_1-brisk-otter';
 const place = { folder: dir, dir, repo: '/srv/app', branch: 'postbox/brisk-otter', base: 'a'.repeat(40), repos: ['/srv/app'] };
 
-/** A host whose daemon answers a close with `left`. @param {any} left */
-function hostAnswering(left) {
+/** A host whose daemon answers a close with `left`, or with `error` in place of an answer. @param {any} left @param {any} [error] */
+function hostAnswering(left, error) {
   const link = Object.assign(new EventEmitter(), {
     connected: true,
     send: (/** @type {any} */ m) => {
       const { id } = typeof m === 'string' ? JSON.parse(m) : m;
-      queueMicrotask(() => link.emit('message', { type: 'placed', id, left }));
+      queueMicrotask(() => link.emit('message', error ?? { type: 'placed', id, left }));
       return true;
     },
   });
@@ -30,4 +31,25 @@ test('a host that names another kept folder than the one beside the child’s wo
   const left = await closeAt(hostAnswering(other), persona, 'x');
   assert.match(left.why ?? '', /another kept folder than its own/);
   assert.equal(left.kept, undefined, 'nothing names that folder to its parent');
+});
+
+test('a host’s close is noted on its conversation before it’s asked, so a close that fails still leaves it for the delete', async () => {
+  /** @type {any} */
+  let record = {};
+  const rt = {
+    remote: {
+      hosts: { need() {}, release() {}, ensureWelcome: async () => Promise.reject(Object.assign(new Error('the host is gone'), { code: 'no-host' })) },
+    },
+    threads: { conversationToWrite: () => 'th_1', patch: (/** @type {string} */ _id, /** @type {any} */ fn) => (record = { ...record, ...fn(record) }) },
+  };
+  const left = await closeKeeping(rt, { threadId: 'th_1' }, { remote: { hostId: 'h1' }, child: { place } }, 'x');
+  assert.match(left.why ?? '', /the host is gone/);
+  assert.deepEqual(record.keptOn, ['h1']);
+});
+
+test('a daemon from before forget-kept, which refuses its `do` as a bad place, is read at once as an older Postbox there', async () => {
+  const persona = { remote: { hostId: 'h1' }, child: { place } };
+  const older = { type: 'error', code: 'bad-message', message: 'place.do must be one of open, close, drop; got “close”.' };
+  const left = await closeAt(hostAnswering(null, older), persona, 'x');
+  assert.match(left.why ?? '', /Postbox there is an older version/, 'not ten minutes of waiting for an answer that won’t come');
 });

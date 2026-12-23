@@ -3,11 +3,12 @@
 // some of its log; and the worktree-cleanup pass runs that sweep as Postbox starts.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { dropKept, keptRoot, sweepKept } from '../server/child-kept.mjs';
 import { openDataFolder } from '../server/data-folder.mjs';
+import { dropKeptIn } from '../server/remote/host/child-keep.mjs';
 import { startWorktreeCleanup } from '../server/worktree-cleanup.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -46,4 +47,19 @@ test('the worktree-cleanup pass as Postbox starts runs that sweep', async (t) =>
   t.after(() => cleanup.stop());
   await cleanup.done();
   assert.equal(existsSync(join(keptRoot(workRoot), 'th_gone-brisk-otter')), false);
+});
+
+test('a kept root that’s a link is left alone, and only a conversation’s own id removes anything', async () => {
+  const { workRoot } = laid();
+  const elsewhere = tempDir('pb-kept-elsewhere-');
+  mkdirSync(join(elsewhere, 'th_gone-brisk-otter'));
+  mkdirSync(join(keptRoot(workRoot), '..'), { recursive: true });
+  symlinkSync(elsewhere, keptRoot(workRoot));
+  await sweepKept(storeOf([]), workRoot);
+  await dropKept(workRoot, 'th_gone');
+  assert.ok(existsSync(join(elsewhere, 'th_gone-brisk-otter')), 'nothing went through the link');
+  const real = laid('th_a-brisk-otter');
+  await assert.rejects(dropKeptIn(keptRoot(real.workRoot), 'th'), /isn’t a conversation’s id/);
+  await assert.rejects(dropKeptIn(keptRoot(real.workRoot), 'th_a-brisk'), /isn’t a conversation’s id/);
+  assert.ok(real.at('th_a-brisk-otter'));
 });

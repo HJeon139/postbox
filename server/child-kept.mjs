@@ -5,8 +5,10 @@
 
 import { join } from 'node:path';
 import { worktreesRootFor } from './adapters/agent-worktree.mjs';
+import { closeAt } from './child-places.mjs';
 import { dropKeptIn, ofConversation, removeKept } from './remote/host/child-keep.mjs';
 import { askPlace } from './remote/hosts-places.mjs';
+import { hostOf } from './remote/placement.mjs';
 
 /** Where the kept folders are on this computer. @param {string} workRoot */
 export const keptRoot = (workRoot) => join(worktreesRootFor(workRoot), 'children', 'kept');
@@ -23,6 +25,18 @@ export function dropKeptEverywhere(rt, conversation, hosts) {
   const said = (/** @type {Error} */ e) => console.error(`Postbox couldn’t remove a deleted conversation’s kept files yet: ${e.message}.`);
   if (rt.config?.workRoot) dropKept(rt.config.workRoot, conversation).catch(said);
   for (const hostId of hosts) askPlace(rt.remote.hosts, hostId, { do: 'forget-kept', conversation }).catch(said);
+}
+
+/**
+ * Closes a temporary agent’s worktree where it is. On a host, its conversation’s record names the host first, whatever
+ * comes of the close: one that fails partway, or a delete while it runs, still leaves files there for the delete to
+ * clear, and a host with none answers the delete with nothing to do. @param {any} rt @param {any} se @param {any} persona
+ * @param {string} message
+ */
+export function closeKeeping(rt, se, persona, message) {
+  const hostId = hostOf(persona);
+  if (hostId) keptOnHost(rt, se, hostId);
+  return closeAt(rt, persona, message);
 }
 
 /** Where a closing temporary agent kept files on a host, on its conversation’s record, for the delete. @param {any} rt @param {any} se @param {string} hostId */

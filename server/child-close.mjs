@@ -7,19 +7,17 @@ import { batchEnd } from './child-batch.mjs';
 import { mentionsGone, tellGone } from './child-gone.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { answered, stillOwed } from './child-handed.mjs';
-import { keptOnHost } from './child-kept.mjs';
-import { closeAt } from './child-places.mjs';
+import { closeKeeping } from './child-kept.mjs';
 import { atOnceFor, firstTurnOver, listenCapRaised, listenWokenWaiting, startWaiting } from './child-queue.mjs';
 import { HOLD_ENDED, recheckChild } from './child-recheck.mjs';
 import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
 import { holdsChild, lastTurnDismissed, noteWrote, tellWaits, whyFailed } from './child-waits.mjs';
-import { workText } from './child-work-text.mjs';
+import { keptText, workText } from './child-work-text.mjs';
 import { closeOnce } from './close-once.mjs';
 import { clip } from './helpers.mjs';
 import { endLeft } from './kept-jobs.mjs';
 import { STOP_WATCHDOG_MS } from './live-stop.mjs';
-import { hostOf } from './remote/placement.mjs';
 import { authorStayed } from './review-required.mjs';
 import { settledWithin } from './store-retry.mjs';
 import { whenWritable } from './store-wait.mjs';
@@ -92,13 +90,6 @@ const leftInPlace = async (place) => ({ branch: place.branch, files: [], more: 0
 /** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */
 const never = (atOnce) => ` It never started: it was waiting for a place, as ${atOnce} temporary agents were at work on that computer.`;
 
-/** What its parent hears of its kept files, and, for a host’s, a note on its conversation for the delete. @param {any} rt @param {any} se @param {any} persona @param {any} kept */
-function keptHere(rt, se, persona, kept) {
-  const hostId = hostOf(persona);
-  if (kept && hostId) keptOnHost(rt, se, hostId);
-  return keptText(kept, persona.child.back);
-}
-
 /**
  * Closes a child: its turn, its own children, its process, its files, then its parent hears and it goes. Its turn goes
  * first, or it would work on, and could start another agent, until the last of its own had gone (#2548). A child already
@@ -129,9 +120,9 @@ async function close(rt, se, persona, how, why) {
     const exited = await exitedWithin(rt, se);
     rt.remote.dropJobs([se.id]);
     await endLeft(rt, se.id); // or what it left running could still write in its folder as that goes
-    const left = child.place ? await (exited || !child.back ? closeAt(rt, persona, `What @${se.handle} left`) : leftInPlace(child.place)) : null;
+    const left = child.place ? await (exited || !child.back ? closeKeeping(rt, se, persona, `What @${se.handle} left`) : leftInPlace(child.place)) : null;
     const own = await dropRecords(rt, persona, recordsOf(rt, rt.store.pending.session(se.id), persona));
-    const files = keptHere(rt, se, persona, left?.kept) + (await leaveStartFolder(child.startIn)) + own;
+    const files = keptText(left?.kept, child.back) + (await leaveStartFolder(child.startIn)) + own;
     const work = workText(left, child.place, child.back) + files;
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
