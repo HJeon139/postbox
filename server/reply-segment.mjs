@@ -38,6 +38,14 @@ export function replySegment(rt, turn, se0) {
 }
 
 /**
+ * Whether a step starts the turn’s reply, when it has none yet. A lint turn that only calls tools (define_term, say) is
+ * quiet: it ends as a one-line note, not a reply. A thought alone starts none either: a turn that only thinks posts
+ * nothing (#2531), and the thoughts before its first words or step go into the reply that starts then
+ * (replySegment). The working row shows the thinking meanwhile. @param {any} turn @param {string|null} kind
+ */
+export const startsReply = (turn, kind) => !turn.first && turn.kind !== 'lint' && kind !== 'thought';
+
+/**
  * The part the turn’s next words go to. They start a new part at the end, where they were written, when anything was
  * posted below the open part meanwhile (a person’s message, another agent’s reply) and they’d follow a boundary: the
  * part has only steps so far, or a step came after its last words, such as a Read or a Bash call. The steps stay on

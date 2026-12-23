@@ -16,7 +16,7 @@ import { liveText } from './live-text.mjs';
 import { wakeForLostWork, wakeForUncommittedWork } from './live-wakes.mjs';
 import { checkAccount } from './quota-accounts.mjs';
 import { recordQuota, reportedAt } from './quota-usage.mjs';
-import { placeStep, replySegment, stepTaken, wordsSegment } from './reply-segment.mjs';
+import { placeStep, replySegment, startsReply, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
 import { askedFor } from './standing-ask.mjs';
 import { turnStep } from './step-text.mjs';
@@ -217,14 +217,6 @@ function replyWords(rt, se0, turn, live) {
     },
   };
 }
-
-/**
- * Whether a step starts the turn’s reply, when it has none yet. A lint turn that only calls tools (define_term, say) is
- * quiet: it ends as a one-line note, not a reply. A thought alone starts none either: a turn that only thinks posts
- * nothing (#2531), and the thoughts before its first words or step go into the reply that starts then
- * (reply-segment.mjs). The working row shows the thinking meanwhile. @param {any} turn @param {string|null} kind
- */
-const startsReply = (turn, kind) => !turn.first && turn.kind !== 'lint' && kind !== 'thought';
 
 /**
  * A step the agent or a subagent takes, as the turn's activity shows it and the session's tool calls count it.
