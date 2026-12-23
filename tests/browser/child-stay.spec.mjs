@@ -42,7 +42,9 @@ test('a staying child stays under its starter after its result, idle, and its li
   await expect.poll(() => Boolean(child())).toBe(true);
   const name = /** @type {any} */ (child()).handle;
   const row = page.locator('.agents-sec li.agent-row.child').filter({ has: page.locator('.agent-btn b', { hasText: new RegExp(`^${name}$`) }) });
-  await expect(row).toContainText(/Stays · idle since \d/);
+  await expect(row).toContainText(/Idle since \d/);
+  // Whole at the sidebar’s width: a longer “Stays · idle since 9:14 AM” was cut to “Stays · idle sinc…”.
+  expect(await row.locator('.wait-line').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   await expect(row.getByRole('button', { name: `Stop ${name}` })).toBeVisible();
   await page.locator('a.replies').last().click();
   await expect(page.locator('aside.sidepanel .sys-line').filter({ hasText: name })).toHaveText(`indexer started ${name} · finished, and stays for questions`);

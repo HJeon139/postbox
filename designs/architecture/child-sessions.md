@@ -484,7 +484,7 @@ stateDiagram-v2
 - **It leaves when its starter calls `stop_agent`, the person stops it while it’s idle or removes it, its starter is stopped or goes, or it has had no turn for a day** (the owner, 23 December 2026). Stop on one of its later turns stops that turn, not the agent, as for any agent. A day with no turn ends it, its line says so, and its starter reads why at its next turn. A close after its result wakes its starter only when it left work on its branch, since the result already did.
 - **An idle one doesn’t count against the cap on children at once,** which counts first turns only (“A cap on children at once”).
 - **It gets catch-up and compaction as any agent,** since it’s a session like theirs (`server/catch-up.mjs` reads the session, not whether it’s a child).
-- **Its row stays under its starter,** with “Stays · idle since” and the time, so idle children don’t pile up unseen (#228).
+- **Its row stays under its starter,** with “Idle since” and the time, so idle children don’t pile up unseen (#228).
 - **Only a task of the agent’s own stays.** `stay` with `tasks`, or with a `message` handed over, is refused: a batch’s one result, and an answer that goes to who wrote, both assume the child is gone.
 - **The idle end survives a restart:** when it went idle is stored on its record, and the start sets the end again from it.
 

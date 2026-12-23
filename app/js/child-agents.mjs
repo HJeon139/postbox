@@ -30,7 +30,7 @@ export function nested(sessions) {
  * That a child stays after its result, and since when it’s idle, while it is (server/child-stay.mjs), or ''. Postbox ends
  * it after a day with no turn, so the time says how long it has had none. @param {any} se @param {string} state  its words
  */
-export const stayWords = (se, state) => (childOf(se)?.resulted && state === 'idle' ? `Stays · idle since ${timeOf(childOf(se).idleSince)}` : '');
+export const stayWords = (se, state) => (childOf(se)?.resulted && state === 'idle' ? `Idle since ${timeOf(childOf(se).idleSince)}` : '');
 
 /** A child’s own Stop, on its row: it ends its task, and its parent hears. @param {string} sessionId */
 export function childStop(sessionId) {
