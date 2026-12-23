@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.72.3 (2026-12-23)
+
+### Fixes
+
+- **harness-text:** show a whole thought in the working row
+- **empty-reply:** start a reply at a thought only in a turn the person asked
+- **empty-reply:** show a person-asked turn's first thought as it's written
+- **empty-reply:** post nothing for a turn whose only words are blank
+- **empty-reply:** post nothing for a turn that only thinks
+
 ## 5.72.2 (2026-12-23)
 
 ### Fixes
