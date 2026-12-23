@@ -61,7 +61,7 @@ test('#1543: a turn the person started still owes a reply, even with no step', a
   assert.equal(store.state.sessions[critic.id].needs?.kind, 'failed', 'the person asked, so silence is a dropped reply');
 });
 
-test('#1543: a woken turn that only thought ends quietly too, its thoughts kept as its record', async () => {
+test('#1543: a woken turn that only thought ends quietly too, and posts nothing (#2531)', async () => {
   // Reasoning models go quiet this way: a thought, then no words (pre-review of the first fix).
   const { store, rt, adapter, t, critic } = room();
   adapter.next.push(async (c) => c.text('I’ll acknowledge the update. @researcher noted.'));
@@ -78,12 +78,8 @@ test('#1543: a woken turn that only thought ends quietly too, its thoughts kept 
     .items(t.id)
     .filter((i) => i.kind === 'agent' && i.sessionId === critic.id)
     .at(-1);
-  // A reply with steps and no words is a work record in the transcript (app/js/work-record.mjs), not an empty message.
-  assert.equal(last.text?.trim() ?? '', '');
-  assert.ok(
-    (last.activity?.steps ?? []).some((s) => s.kind === 'thought'),
-    JSON.stringify(last.activity),
-  );
+  // A thought alone starts no reply, so the turn leaves no item: critic’s last is still its first turn’s (#2531).
+  assert.equal(last.text, 'I’ll acknowledge the update. @researcher noted.');
 });
 
 test('#1543: the person’s Retry of an agent-woken turn still owes a reply', async () => {
@@ -124,11 +120,9 @@ test('#2531: a turn another agent’s @-mention woke that ends with no words and
     .items(t.id)
     .filter((i) => i.kind === 'agent' && i.sessionId === critic.id)
     .at(-1);
-  // What stays is the turn's record of its thought, a finished item with no words and nothing but thoughts in it, never
-  // a failed or a streaming one (#2531). It's drawn as a thought row, not as a message.
-  assert.equal(last.status, 'done');
-  assert.equal(last.text ?? '', '');
-  assert.ok(last.activity.steps.length > 0 && last.activity.steps.every((s) => s.kind === 'thought'), JSON.stringify(last.activity));
+  // Nothing stays of the turn that only thought: no item with no words, drawn as a thought row (#2531). critic’s last
+  // is still its first turn’s.
+  assert.equal(last.text, 'Over to you. @researcher check the numbers.');
 });
 
 test('#2531: a turn another agent’s @-mention woke that took a step and said nothing still fails', async () => {

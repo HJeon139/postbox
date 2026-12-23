@@ -219,6 +219,14 @@ function replyWords(rt, se0, turn, live) {
 }
 
 /**
+ * Whether a step starts the turn’s reply, when it has none yet. A lint turn that only calls tools (define_term, say) is
+ * quiet: it ends as a one-line note, not a reply. A thought alone starts none either: a turn that only thinks posts
+ * nothing (#2531), and the thoughts before its first words or step go into the reply that starts then
+ * (reply-segment.mjs). The working row shows the thinking meanwhile. @param {any} turn @param {string|null} kind
+ */
+const startsReply = (turn, kind) => !turn.first && turn.kind !== 'lint' && kind !== 'thought';
+
+/**
  * A step the agent or a subagent takes, as the turn's activity shows it and the session's tool calls count it.
  * @param {any} rt @param {any} se0 @param {any} turn @param {() => boolean} live
  */
@@ -248,8 +256,7 @@ function stepCallback(rt, se0, turn, live) {
     }) {
       if (!live()) return;
       stepGoesOn(turn, { who, kind, postbox });
-      // A lint turn that only calls tools (define_term, say) is quiet: it ends as a one-line note, not a reply.
-      if (!turn.first && turn.kind !== 'lint') ensureSegment();
+      if (startsReply(turn, kind)) ensureSegment();
       if (!who) stepTaken(turn);
       const i = turn.steps.findIndex((s) => s.id === id);
       const sid = id ?? newId('st');
