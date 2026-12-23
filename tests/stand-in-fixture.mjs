@@ -50,7 +50,7 @@ export function room({
     ...(other ? { other: { label: 'Other' } } : {}),
   };
   const card = arrange.post(f.rt, f.t.id, { kind: 'block', sessionId: f.alpha.id, handle: 'alpha', turnId: 'turn_last', valid: true, block });
-  const at = Date.now();
+  const at = card.at; // the card’s own time, which its need is counted from
   arrange.setItem(f.rt, f.t.id, asked.id, { at: at - 10 * MIN });
   arrange.setSession(f.rt, f.alpha.id, { needs: { kind: 'block', itemId: card.id, text: 'Which store?' }, state: 'needs' });
   const item = () => f.rt.store.pending.item(f.t.id, card.id);
