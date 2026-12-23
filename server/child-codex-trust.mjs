@@ -8,6 +8,7 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { agentEnv } from '../shared/agent-env.mjs';
 
 /** A table header that names one project: `[projects."<path>"]`, `[projects.'<path>']` or a bare key. */
 const PROJECT = /^\[\s*projects\s*\.\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*\]\s*(?:#.*)?$/;
@@ -72,7 +73,7 @@ const holds = (outer, inner) => inner === outer || inner.startsWith(`${outer.rep
  *   worktrees go on this computer
  * @returns {Promise<string | null>}
  */
-export async function codexTrustRefusal({ codexHome = process.env.CODEX_HOME || join(homedir(), '.codex'), children }) {
+export async function codexTrustRefusal({ codexHome = codexHomeOf(), children }) {
   const file = join(codexHome, 'config.toml');
   let text;
   try {
@@ -96,5 +97,8 @@ export async function codexTrustRefusal({ codexHome = process.env.CODEX_HOME || 
   return null;
 }
 
-/** The person’s Codex folder, as their Codex finds it: CODEX_HOME, or .codex in their home. @param {any} rt */
-export const codexHomeOf = (rt) => process.env.CODEX_HOME || join(rt.home ?? homedir(), '.codex');
+/**
+ * The Codex folder an agent’s Codex finds, from the environment Postbox runs it with (codex.mjs): CODEX_HOME, or .codex
+ * in HOME. @param {Record<string, string | undefined>} [env]
+ */
+export const codexHomeOf = (env = agentEnv(process.env)) => env.CODEX_HOME || join(env.HOME || homedir(), '.codex');

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { codexTrustRefusal } from '../server/child-codex-trust.mjs';
+import { codexHomeOf, codexTrustRefusal } from '../server/child-codex-trust.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** A Codex home with this config, and where children’s worktrees go. @param {string | null} config */
@@ -63,4 +63,9 @@ test('#2592 other ways TOML can write a trusted project are read, or refused, ne
   const text = `[projects."${children.replace('children', '\\u0063hildren')}"]\ntrust_level = "trusted"\n`;
   writeFileSync(join(home, 'config.toml'), text);
   assert.match((await codexTrustRefusal({ codexHome: home, children })) ?? '', /trusts/);
+});
+
+test('#2592 the Codex folder is read as the agent’s Codex finds it, from the environment it runs with', () => {
+  assert.equal(codexHomeOf({ HOME: '/home/user' }), join('/home/user', '.codex'));
+  assert.equal(codexHomeOf({ HOME: '/home/user', CODEX_HOME: '/opt/codex' }), '/opt/codex');
 });

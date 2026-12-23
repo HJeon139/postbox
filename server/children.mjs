@@ -127,7 +127,7 @@ async function runsWith(rt, se, parent, { agent, harness, model, computer, here 
     cantRunOn(rt, backend, copy ? { ...at, ...narrowed(parent, copy) } : at, moved ? where.name : null) ??
     (await cantUse(rt, backend, { ...like, remote: at.remote }, model)) ??
     hostsCopyRefusal({ backend, moved, parent, at }) ??
-    (moved && backend === 'codex' && parent.remote && !at.remote ? await codexTrustRefusal({ codexHome: codexHomeOf(rt), children: childrenHere(rt) }) : null);
+    (moved && backend === 'codex' && parent.remote && !at.remote ? await codexTrustRefusal({ codexHome: codexHomeOf(), children: childrenHere(rt) }) : null);
   if (cant) return { no: `No agent started. ${cant}` };
   const small = model === 'small' ? await smallModel(rt, backend, at) : null;
   return { copy, backend, where, at, small };
