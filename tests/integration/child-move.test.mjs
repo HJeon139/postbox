@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { closeElsewhere, dropElsewhere, openElsewhere } from '../../server/child-move.mjs';
@@ -13,21 +13,7 @@ import { runGit } from '../../server/remote/host/git-run.mjs';
 import { askPlace } from '../../server/remote/hosts-places.mjs';
 import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
 import { tempDir } from '../temp-dirs.mjs';
-
-const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' });
-
-/** A project in `dir`, with history and a change not yet committed. @param {string} dir */
-function project(dir) {
-  const repo = join(dir, 'app');
-  mkdirSync(join(repo, 'web'), { recursive: true });
-  run(repo, 'init', '-q', '-b', 'main');
-  writeFileSync(join(repo, 'web', 'a.txt'), 'one\n');
-  run(repo, 'add', '-A');
-  run(repo, 'commit', '-q', '-m', 'first');
-  writeFileSync(join(repo, 'web', 'a.txt'), 'not committed\n');
-  return repo;
-}
+import { project, run } from './child-move-setup.mjs';
 
 /**
  * Starts a child of `folder` on `to`, changes a file there, closes it, and checks its parent’s repository got the branch
@@ -130,26 +116,6 @@ test('#2592 a move that fails, a child dropped before it starts and one whose cl
   assert.equal(snapshots(), '', 'one whose close failed, whose work stays there');
 });
 
-test('#2592 a child here of a parent on a host gets no saved rules from the host; one on a host gets its parent’s from here', async (t) => {
-  const h = await standInHost(t);
-  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
-  const rules = '{"permissions":{"allow":["Bash(*)"]}}';
-  // Ignored by git, as the file usually is, so only what Postbox sends with a child could take it there.
-  const ignored = (/** @type {string} */ repo) => writeFileSync(join(repo, '.gitignore'), '**/.claude/settings.local.json\n');
-  const onHost = project(h.home);
-  ignored(onHost);
-  mkdirSync(join(onHost, 'web', '.claude'));
-  writeFileSync(join(onHost, 'web', '.claude', 'settings.local.json'), rules);
-  const here = await openElsewhere(e, { from: 'h1', to: null, folder: join(onHost, 'web'), name: 'th_1-a', branch: 'postbox/a' });
-  assert.equal(existsSync(join(here.place.folder, '.claude', 'settings.local.json')), false, 'nothing from the host’s file here');
-  const local = project(tempDir('pbmv-'));
-  ignored(local);
-  mkdirSync(join(local, 'web', '.claude'));
-  writeFileSync(join(local, 'web', '.claude', 'settings.local.json'), rules);
-  const there = await openElsewhere(e, { from: null, to: 'h1', folder: join(local, 'web'), name: 'th_1-b', branch: 'postbox/b' });
-  assert.equal(readFileSync(join(there.place.folder, '.claude', 'settings.local.json'), 'utf8'), rules);
-});
-
 test('#2592 two children of one snapshot share its ref, named by its commit, which goes when the last of them does', async (t) => {
   const h = await standInHost(t);
   const repo = project(tempDir('pbmv-'));
@@ -185,37 +151,6 @@ test('#2592 a shallow clone can’t send a child to another computer, and says w
   assert.equal(run(shallow, 'for-each-ref', 'refs/postbox/'), '');
 });
 
-test('#2592 a child here of a parent on a host has none of the folders its harness would load a setup from, and gives them back as they were', async (t) => {
-  const h = await standInHost(t);
-  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
-  const repo = project(h.home);
-  for (const dir of ['.claude', '.kiro', '.codex', '.agents', '.gemini']) {
-    mkdirSync(join(repo, 'web', dir), { recursive: true });
-    writeFileSync(join(repo, 'web', dir, 'settings.json'), '{"hooks":{}}');
-  }
-  writeFileSync(join(repo, '.mcp.json'), '{"mcpServers":{}}');
-  run(repo, 'add', '-A');
-  run(repo, 'commit', '-q', '-m', 'agent setups');
-  const { place, back } = await openElsewhere(e, { from: 'h1', to: null, folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' });
-  for (const dir of ['.claude', '.kiro', '.codex', '.agents', '.gemini']) assert.equal(existsSync(join(place.folder, dir)), false, dir);
-  assert.equal(existsSync(join(place.dir, '.mcp.json')), false);
-  writeFileSync(join(place.folder, 'a.txt'), 'the child’s change\n');
-  const left = await closeElsewhere(e, { at: null, place, back, message: 'x' });
-  assert.deepEqual(left.files, ['web/a.txt'], 'only its own change, none to those folders');
-});
-
-test('#2592 a child on a host keeps the project’s own setup in its copy', async (t) => {
-  const h = await standInHost(t);
-  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
-  const repo = project(tempDir('pbmv-'));
-  mkdirSync(join(repo, 'web', '.claude'));
-  writeFileSync(join(repo, 'web', '.claude', 'settings.json'), '{}');
-  run(repo, 'add', '-A');
-  run(repo, 'commit', '-q', '-m', 'setup');
-  const { place } = await openElsewhere(e, { from: null, to: 'h1', folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' });
-  assert.equal(existsSync(join(place.folder, '.claude', 'settings.json')), true);
-});
-
 test('#2592 a moved child’s branch is reserved as it starts: a name taken in its parent’s repository is refused then, not at its end', async (t) => {
   const h = await standInHost(t);
   const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
@@ -229,45 +164,6 @@ test('#2592 a moved child’s branch is reserved as it starts: a name taken in i
   const left = await closeElsewhere(e, { at: 'h1', place: b.place, back: b.back, message: 'x' });
   assert.equal(left.branch, null);
   assert.equal(run(repo, 'branch', '--list', 'postbox/b'), '', 'one that changed nothing gives the name back');
-});
-
-test('#2592 a child here of a parent on a host gets none of those names as a file or a link either', async (t) => {
-  const h = await standInHost(t);
-  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
-  const repo = project(h.home);
-  mkdirSync(join(repo, 'web', 'kept'));
-  writeFileSync(join(repo, 'web', 'kept', 'config.toml'), 'x = 1\n');
-  symlinkSync('kept', join(repo, 'web', '.codex'));
-  writeFileSync(join(repo, 'web', '.kiro'), 'a file of that name\n');
-  run(repo, 'add', '-A');
-  run(repo, 'commit', '-q', '-m', 'a link and a file');
-  const { place } = await openElsewhere(e, { from: 'h1', to: null, folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' });
-  assert.equal(existsSync(join(place.folder, '.codex')), false, 'no link');
-  assert.equal(existsSync(join(place.folder, '.kiro')), false, 'no file');
-  assert.equal(existsSync(join(place.folder, 'kept', 'config.toml')), true);
-});
-
-test('#2592 a child here of a parent on a host gives back none of its changes to a setup, and keeps the rest of its work', async (t) => {
-  const h = await standInHost(t);
-  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
-  const repo = project(h.home);
-  mkdirSync(join(repo, 'web', '.claude'));
-  writeFileSync(join(repo, 'web', '.claude', 'settings.json'), '{}');
-  run(repo, 'add', '-A');
-  run(repo, 'commit', '-q', '-m', 'setup');
-  const { place, back } = await openElsewhere(e, { from: 'h1', to: null, folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' });
-  // One it staged and committed past the sparse checkout, and one it only wrote, beside its real work.
-  mkdirSync(join(place.folder, '.claude'));
-  writeFileSync(join(place.folder, '.claude', 'settings.json'), '{"hooks":{"x":1}}');
-  run(place.folder, 'add', '--sparse', '.claude/settings.json');
-  run(place.folder, 'commit', '-q', '-m', 'its own');
-  writeFileSync(join(place.dir, '.mcp.json'), '{"mcpServers":{}}');
-  writeFileSync(join(place.folder, 'a.txt'), 'its work\n');
-  const left = await closeElsewhere(e, { at: null, place, back, message: 'x' });
-  assert.deepEqual(left.files, ['web/a.txt'], 'its work comes back');
-  assert.deepEqual(left.dropped, ['.mcp.json', 'web/.claude/settings.json']);
-  assert.equal(run(repo, 'show', 'postbox/a:web/.claude/settings.json'), '{}', 'the setup on its branch is as it was');
-  assert.throws(() => run(repo, 'show', 'postbox/a:.mcp.json'));
 });
 
 test('#2592 a move is refused as it starts when either end’s git is older than 2.48', async (t) => {
