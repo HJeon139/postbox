@@ -20,6 +20,8 @@ const arrive = {
   transfer,
 };
 const put = { transfer, offset: 0, size: 3, sha256: 'a'.repeat(64), base64: 'YWJj' };
+export const kept = { dir: '/home/user/postbox-work/children/kept/brisk-otter', files: ['scratch/report.md'], more: 0 };
+export const leftKept = { ...left, kept };
 
 export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, bad: [any, RegExp][] }>>} */ ({
   'postbox-to-daemon': {
@@ -93,6 +95,10 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ id: 'p1', left: { ...left, files: Array(51).fill('a') } }, /placed\.left\.files/],
         [{ id: 'p1', left: { ...left, more: -1 } }, /placed\.left\.more/],
         [{ id: 'p1', left: 'none' }, /placed\.left must be an object/],
+        [{ id: 'p1', left: { ...left, kept: { ...kept, dir: 'kept/x' } } }, /placed\.left\.kept\.dir/],
+        [{ id: 'p1', left: { ...left, kept: { ...kept, files: [''] } } }, /placed\.left\.kept\.files\[0\]/],
+        [{ id: 'p1', left: { ...left, kept: { ...kept, more: 1.5 } } }, /placed\.left\.kept\.more/],
+        [{ id: 'p1', left: { ...left, kept: 'x' } }, /placed\.left\.kept must be an object/],
         [{ id: 'p1', kept: 'brain/x' }, /placed\.kept/],
         [{ id: 'p1', why: '' }, /placed\.why/],
         [{ id: 'p1', bundle: { transfer: 'x', size: 1, sha256: 'a'.repeat(64) } }, /placed\.bundle\.transfer/],

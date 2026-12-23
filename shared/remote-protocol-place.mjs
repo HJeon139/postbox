@@ -2,7 +2,8 @@
 // designs/architecture/child-sessions.md, “On a host”): `place` asks, and `placed` answers the one with its id.
 // - `place { id, do: 'open', folder, name, branch }` makes a git worktree named `name` under ~/postbox-work/children from
 //   what `folder` holds now. `placed { id, place }` says where it is, or null where there’s none to make.
-// - `place { id, do: 'close', place, message }` commits what’s left there and takes the worktree away: `placed { id, left }`.
+// - `place { id, do: 'close', place, message }` commits what’s left there, keeps what git ignores beside it, and takes the
+//   worktree away: `placed { id, left }`.
 // - `place { id, do: 'drop', place }` takes away one whose agent never started: `placed { id }`.
 // - `place { id, do: 'forget', harness, session }` deletes what a harness there keeps of one that has left, by its session’s
 //   id (#2426): `placed { id }`, with `kept`, the folder that stays, where the agent’s own files are in it.
@@ -77,13 +78,24 @@ export function checkPlaceAsked(m) {
   );
 }
 
+/** Some files' paths, the first NAMED_FILES, and how many more. @param {any} v @param {string} at */
+const someFiles = (v, at) =>
+  list(v.files, `${at}.files`, NAMED_FILES, (f, i) => str(f, `${at}.files[${i}]`, REMOTE_LIMITS.pathBytes, 1)) ||
+  int(v.more, `${at}.more`, 0, Number.MAX_SAFE_INTEGER);
+
+/** Where what git ignores in its worktree was kept (child-keep.mjs, #2594). @param {any} v */
+const checkKept = (v) =>
+  isObj(v)
+    ? fields(v, 'placed.left.kept', ['dir', 'files', 'more']) || hostPath(v.dir, 'placed.left.kept.dir') || someFiles(v, 'placed.left.kept')
+    : 'placed.left.kept must be an object.';
+
 /** What an agent left, as closePlace gives it. @param {any} v */
 const checkLeft = (v) =>
   isObj(v)
-    ? fields(v, 'placed.left', ['branch', 'files', 'more'], ['why', 'dropped']) ||
+    ? fields(v, 'placed.left', ['branch', 'files', 'more'], ['kept', 'why', 'dropped']) ||
       (v.branch === null ? '' : branch(v.branch, 'placed.left.branch')) ||
-      list(v.files, 'placed.left.files', NAMED_FILES, (f, i) => str(f, `placed.left.files[${i}]`, REMOTE_LIMITS.pathBytes, 1)) ||
-      int(v.more, 'placed.left.more', 0, Number.MAX_SAFE_INTEGER) ||
+      someFiles(v, 'placed.left') ||
+      opt(v.kept, checkKept) ||
       opt(v.why, (w) => str(w, 'placed.left.why', REMOTE_LIMITS.messageChars, 1)) ||
       opt(v.dropped, (d) => list(d, 'placed.left.dropped', NAMED_FILES, (f, i) => str(f, `placed.left.dropped[${i}]`, REMOTE_LIMITS.pathBytes, 1)))
     : 'placed.left must be an object.';

@@ -122,7 +122,7 @@ async function close(rt, se, persona, how, why) {
     await endLeft(rt, se.id); // or what it left running could still write in its folder as that goes
     const left = child.place ? await (exited || !child.back ? closeAt(rt, persona, `What @${se.handle} left`) : leftInPlace(child.place)) : null;
     const own = await dropRecords(rt, persona, recordsOf(rt, rt.store.pending.session(se.id), persona));
-    const files = (await leaveStartFolder(child.startIn)) + own;
+    const files = keptText(left?.kept, child.back) + (await leaveStartFolder(child.startIn)) + own;
     const work = workText(left, child.place, child.back) + files;
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;

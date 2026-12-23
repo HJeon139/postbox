@@ -10,6 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { copyIndex } from './agent-index-copy.mjs';
 import { ownConfigOnly } from './bundle-checks.mjs';
+import { keepIgnored } from './child-keep.mjs';
 import { withoutSetups } from './child-setups.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
@@ -204,12 +205,14 @@ const leftOn = (branch, { files, count }) => ({ branch: count ? branch : null, f
 const NONE = Object.freeze({ files: [], count: 0 });
 
 /**
- * The child is done: what it left is committed to its branch, its worktree goes, and so does its branch if nothing on it
- * differs from the snapshot. If what it left can’t be committed, the worktree stays, and `why` says so: its work is there.
+ * The child is done: what it left is committed to its branch, what git ignores is kept beside the worktrees, its worktree
+ * goes, and so does its branch if nothing on it differs from the snapshot. If what it left can’t be committed or kept,
+ * the worktree stays, and `why` says so: its work is there.
  * @param {Place} place @param {{ message: string, git?: Git }} o
- * @returns {Promise<{ branch: string | null, files: string[], more: number, why?: string, dropped?: string[] }>}  files: what
- *   differs from the snapshot, the first NAMED_FILES of them, and how many more; dropped: what it changed that sets up a
- *   harness, which a child here of a parent on a host gives none of back (child-setups.mjs)
+ * @returns {Promise<{ branch: string | null, files: string[], more: number, kept?: import('./child-keep.mjs').Kept, why?: string, dropped?: string[] }>}
+ *   files: what differs from the snapshot, the first NAMED_FILES of them, and how many more; kept: where its ignored files
+ *   are; dropped: what it changed that sets up a harness, which a child here of a parent on a host gives none of back
+ *   (child-setups.mjs)
  */
 export async function closePlace(place, { message, git: asked = defaultGit }) {
   const { dir, repo, branch, base } = place;
@@ -234,11 +237,16 @@ export async function closePlace(place, { message, git: asked = defaultGit }) {
     const ended = await must(git, dir, ['rev-parse', 'HEAD']);
     const { head, dropped } = leftOut ? await withoutSetups(git, dir, base, ended) : { head: ended, dropped: [] };
     const changed = await changedSince(git, dir, base, head);
+    const kept = await keepIgnored(git, place); // what git ignores, or it would go with the worktree (#2594)
     await removeWorktree(git, repo, dir);
     const queue = await queueOf(git, repo);
     await inRepoQueue(queue, () => must(git, repo, ['branch', '--force', branch, head]));
     if (!changed.count) await inRepoQueue(queue, () => git(repo, ['branch', '-D', branch]));
-    return { ...leftOn(branch, changed), ...(dropped.length ? { dropped: dropped.slice(0, NAMED_FILES) } : {}) };
+    return {
+      ...leftOn(branch, changed),
+      ...(dropped.length ? { dropped: dropped.slice(0, NAMED_FILES) } : {}),
+      ...(kept ? { kept } : {}),
+    };
   } catch (e) {
     return { branch, files: [], more: 0, why: /** @type {Error} */ (e).message };
   }
