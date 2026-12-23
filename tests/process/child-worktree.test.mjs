@@ -37,7 +37,7 @@ test('it starts with everything its parent’s folder holds but what git ignores
   const { top, state } = repo();
   const before = state();
   const place = /** @type {any} */ (await openPlace({ folder: join(top, 'app'), ...at('brisk-otter') }));
-  assert.equal(place.folder, join(place.dir, 'app/'), 'the same folder within it');
+  assert.equal(place.folder, join(place.dir, 'app'), 'the same folder within it, with no trailing slash');
   assert.equal(readFileSync(join(place.folder, 'a.txt'), 'utf8'), 'committed\nstaged\nchanged\n');
   assert.equal(readFileSync(join(place.folder, 'new.txt'), 'utf8'), 'new\n');
   assert.equal(existsSync(join(place.dir, 'secret.env')), false);

@@ -107,6 +107,12 @@ export async function takeSnapshot(folder, git) {
 }
 
 /**
+ * Where a child works in its worktree: as far below its top as its parent is in its repository. Without a trailing
+ * slash, which a host’s path can’t have (checkHostPath, shared/remote-settings.mjs). @param {string} dir @param {string} prefix
+ */
+export const folderIn = (dir, prefix) => join(dir, prefix).replace(/\/+$/, '');
+
+/**
  * The child’s worktree at `dir`, on a new branch from a snapshot of `folder`. Null where there’s none to make: a folder
  * that isn’t in a git repository, or is in one with no commit yet.
  * @param {{ folder: string, dir: string, branch: string, git?: Git }} o
@@ -119,7 +125,7 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
   await mkdir(dirname(dir), { recursive: true });
   const added = await inRepoQueue(await queueOf(git, repo), () => git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]));
   const place = {
-    folder: join(dir, prefix),
+    folder: folderIn(dir, prefix),
     dir,
     repo,
     branch,
