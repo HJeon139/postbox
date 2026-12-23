@@ -95,10 +95,12 @@ export async function changeReview(apps, where, itemId, { names, may = () => nul
 /**
  * changeReview for the person, whose page says why a change wasn’t stored. @template T
  * @param {any} apps @param {string} where @param {string} itemId @param {string[]} names
- * @param {(it: any, rest: import('./review-working.mjs').Rest) => Did} rule @returns {Promise<T>}
+ * @param {(it: any, rest: import('./review-working.mjs').Rest) => Did} rule
+ * @param {() => T | null} [may]  an answer that refuses it as it’s written: the stand-in’s, whose person may come back (#2590)
+ * @returns {Promise<T>}
  */
-export const changeByPerson = (apps, where, itemId, names, rule) =>
-  changeReview(apps, where, itemId, { names }, rule).catch((e) => {
+export const changeByPerson = (apps, where, itemId, names, rule, may = () => null) =>
+  changeReview(apps, where, itemId, { names, may }, rule).catch((e) => {
     throw e.status ? e : httpError(503, e.message);
   });
 

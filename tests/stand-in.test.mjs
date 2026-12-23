@@ -201,6 +201,8 @@ test('a room the person stopped stays stopped: a stalled block of an agent they 
   assert.equal(r.prompts.length, 0);
   assert.equal(r.records()[0].outcome, 'held');
   assert.equal(r.records()[0].why, 'the person stopped this agent');
+  await look(r.rt, Date.now() + 3 * HOUR);
+  assert.equal(r.records().length, 1, 'a hold is recorded once for its leaf, not each minute');
 });
 
 test('the switch is a conversation’s, true or false; a study may shorten the hour to no less than a minute', () => {

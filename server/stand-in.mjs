@@ -5,8 +5,9 @@
 import { STAND_IN_MIN_MS, STAND_IN_MS } from '../shared/stand-in.mjs';
 import { httpError } from './helpers.mjs';
 import { ask } from './stand-in-ask.mjs';
+import { listenAway, personAt } from './stand-in-away.mjs';
 import { record, recordTo } from './stand-in-record.mjs';
-import { stoppedByPerson, waitsIn, wordOf } from './stand-in-waits.mjs';
+import { STAND_IN_LOOKBACK, stoppedByPerson, waitsIn, wordOf } from './stand-in-waits.mjs';
 
 /** How often Postbox looks for rooms stuck on the person. */
 const POLL_MS = 60_000;
@@ -26,6 +27,7 @@ export function standInAfter(env = process.env) {
 export function watchStandIn(rt, file) {
   if (polls.has(rt)) return;
   recordTo(rt, file);
+  listenAway(rt);
   const poll = setInterval(() => void checkStandIn(rt), POLL_MS);
   poll.unref?.();
   polls.set(rt, poll);
@@ -44,6 +46,8 @@ export function stopStandIn(rt) {
 export function setStandIn(rt, threadId, on) {
   const t = rt.store.pending.thread(threadId);
   if (!t) throw httpError(404, 'That conversation doesn’t exist any more.');
+  // Hosted, the person’s word isn’t yet read per person (designs/architecture/stand-in.md, “Not in it”).
+  if (rt.config.hosted === true) throw httpError(409, 'The stand-in isn’t available on a hosted Postbox yet.');
   if (t.parentId) throw httpError(409, 'A thread follows its conversation’s stand-in: turn it on or off there.');
   if (typeof on !== 'boolean') throw httpError(422, 'standIn is true or false.');
   rt.threads.patch(threadId, { standIn: on });
@@ -56,12 +60,15 @@ export function setStandIn(rt, threadId, on) {
  */
 export function checkStandIn(rt, now = Date.now(), { after = standInAfter() } = {}) {
   if (!rt.store.writable) return [];
-  const threads = Object.values(rt.store.pending.threads());
+  if (rt.config.hosted === true) return [];
+  listenAway(rt);
+  const threads = /** @type {any[]} */ (Object.values(rt.store.pending.threads()));
+  const byParent = new Map();
+  for (const t of threads) if (t.parentId) byParent.set(t.parentId, [...(byParent.get(t.parentId) ?? []), t]);
   const asks = [];
-  for (const t of threads) {
-    const c = /** @type {any} */ (t);
+  for (const c of threads) {
     if (c.parentId || c.standIn !== true || asking.get(rt)?.has(c.id)) continue;
-    const family = [c, ...threads.filter((/** @type {any} */ x) => x.parentId === c.id)];
+    const family = [c, ...(byParent.get(c.id) ?? [])];
     const run = lookAt(rt, c, family, now, after);
     if (run !== null) asks.push(run);
   }
@@ -81,9 +88,10 @@ function lookAt(rt, c, family, now, after) {
   let read = null;
   const word = () => (read ??= wordOf(lists));
   // The person’s own word comes first (“Never against the person’s word”): a wait they have seen, by speaking in the
-  // room since it began or within the hour, is theirs, and the next one is looked at.
-  const wait = waitsIn(rt, { sessions, lists, word }, now).find(
-    (w) => now - w.since >= after && w.since > word().at && now - word().at >= after && !taken(c, w),
+  // room since it began or within the hour, is theirs, and the next one is looked at; and while they have written or
+  // answered anywhere in Postbox within the hour, they aren’t away. The hour is checked before any word is read.
+  const wait = waitsIn(rt, { sessions, lists, word }, now, after).find(
+    (w) => now - w.since >= after && now - personAt(rt) >= after && w.since > word().at && !taken(c, w),
   );
   if (!wait) return null;
   const base = { conversation: c.id, threadId: wait.threadId, wait: wait.kind, itemId: wait.item.id, agent: wait.se.handle, waitedMs: now - wait.since };
@@ -120,11 +128,13 @@ function take(rt, c, w, wordAt, asks) {
 }
 
 /**
- * Why a wait is held by facts that need no judgment, or null: a Stop the person gave the agent, or as many decisions in
+ * Why a wait is held by facts that need no judgment, or null: no word of the person’s to judge, a Stop they gave the agent, or as many decisions in
  * a row as the stand-in makes without them. Whether what they said holds it is the model’s to judge (stand-in-ask.mjs).
  * @param {any} c @param {import('./stand-in-waits.mjs').Word} word @param {import('./stand-in-waits.mjs').Wait} wait
  */
 function heldBy(c, word, wait) {
+  // With no word of theirs to read, whether they hold the work can’t be judged: it’s held, never guessed.
+  if (!word.at) return `the person’s words weren’t found in the room’s last ${STAND_IN_LOOKBACK} items`;
   if (stoppedByPerson(wait.se)) return 'the person stopped this agent';
   if (c.standInRun?.since === word.at && c.standInRun.n >= RUN_MAX) return `the stand-in made ${RUN_MAX} decisions in a row without the person`;
   return null;

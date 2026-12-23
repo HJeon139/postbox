@@ -21,6 +21,8 @@ const STRONG = [['fable'], ['opus'], ['astra'], ['gemini']];
  * @param {number} seen  when the person’s newest word was, as the look found it
  */
 export async function ask(rt, conversation, wait, lists, now, seen) {
+  // The item as the look found it, kept apart: a patch changes the stored item in place, wait.item with it.
+  const was = { answered: wait.item.answered, revision: wait.item.revision ?? 1 };
   const persona = rt.personas.forSession(wait.se, (/** @type {string} */ id) => rt.store.pending.persona(id)) ?? {};
   const backend = persona.backend ?? wait.se.backend;
   const tries = rt.adapters.models?.tries;
@@ -42,10 +44,11 @@ export async function ask(rt, conversation, wait, lists, now, seen) {
   // holds the wait as a hold does: the stand-in never decides on a failed judgment (the owner, 23 December 2026).
   if (!d.intent) return { ...decided, at, outcome: 'held', why: 'Its judgment of what the person said was missing or unclear.' };
   if (d.intent.judgment === 'holds') return { ...decided, at, outcome: 'held', why: d.intent.why, said: d.intent.quote };
-  const gone = goneSince(rt, conversation, wait, seen);
+  const gone = goneSince(rt, conversation, wait, seen, was);
   if (gone) return { ...decided, at, outcome: 'dropped', dropped: gone };
   try {
-    return { ...decided, at, outcome: await carryOut(rt, wait, d, { now }) };
+    const done = await carryOut(rt, wait, d, { now, gone: () => goneSince(rt, conversation, wait, seen, was) });
+    return typeof done === 'string' ? { ...decided, at, outcome: done } : { ...decided, at, outcome: 'dropped', dropped: done.dropped };
   } catch (/** @type {any} */ e) {
     return { ...decided, at, outcome: 'refused', why: `Postbox couldn’t carry it out: ${e?.message ?? e}` };
   }
@@ -55,8 +58,9 @@ export async function ask(rt, conversation, wait, lists, now, seen) {
  * Why a decision no longer applies, checked just before it’s carried out: the person spoke or acted in the room since the
  * look found their newest word, turned the stand-in off, or the wait went. @param {any} rt @param {any} conversation @param {any} wait
  * @param {number} seen  the person’s newest word as the look found it
+ * @param {{ answered: any, revision: number }} was  the item as the look found it
  */
-function goneSince(rt, conversation, wait, seen) {
+function goneSince(rt, conversation, wait, seen, was) {
   const c = rt.store.pending.thread(conversation.id);
   if (c?.standIn !== true) return 'the person turned the stand-in off';
   const family = Object.values(rt.store.pending.threads()).filter((/** @type {any} */ t) => t.id === c.id || t.parentId === c.id);
@@ -64,7 +68,7 @@ function goneSince(rt, conversation, wait, seen) {
   if (word.at > seen) return 'the person came back';
   const now = rt.store.pending.item(wait.threadId, wait.item.id);
   const se = rt.store.pending.session(wait.se.id);
-  if (!now || now.answered !== wait.item.answered || (now.revision ?? 1) !== (wait.item.revision ?? 1)) return 'what it waited on changed';
+  if (!now || now.answered !== was.answered || (now.revision ?? 1) !== was.revision) return 'what it waited on changed';
   if (['card', 'review', 'question'].includes(wait.kind) && se?.needs?.itemId !== wait.item.id) return 'the agent no longer waits on it';
   if (stoppedByPerson(se)) return 'the person stopped the agent';
   const newest = rt.store.pending.items(wait.threadId).at(-1);

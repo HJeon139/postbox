@@ -14,35 +14,23 @@ const CARDS = new Set(['choice', 'form']);
 
 /**
  * @typedef {{ kind: 'card' | 'review' | 'question' | 'stop' | 'end', threadId: string, item: any, se: any, since: number }} Wait
- * @typedef {{ at: number, text: string | null }} Word  the person’s newest message or answer, and a message’s words
+ * @typedef {{ at: number }} Word  when the person last wrote or answered; what they said is the model’s to judge
+ *   (stand-in-prompt.mjs)
  */
 
 /** Whether an item is the person’s own word: a message they didn’t take back, or an answer that isn’t the stand-in’s. @param {any} it */
 export const isPersons = (it) => !it?.removed && (it?.kind === 'user' || (it?.kind === 'voice' && !it.standIn));
 
-/**
- * The person’s newest word in a thread, at most STAND_IN_LOOKBACK items back, and their newest message’s words.
- * @param {any[]} items @returns {Word}
- */
+/** When the person last wrote or answered in a thread, at most STAND_IN_LOOKBACK items back, or 0. @param {any[]} items @returns {Word} */
 export function newestWord(items) {
-  /** @type {Word} */
-  const word = { at: 0, text: null };
   for (let i = items.length - 1, n = 0; i >= 0 && n < STAND_IN_LOOKBACK; i--, n++) {
-    const it = items[i];
-    if (!isPersons(it)) continue;
-    if (!word.at) word.at = it.at ?? 0;
-    if (it.kind === 'user') return { at: word.at, text: String(it.text ?? '') };
+    if (isPersons(items[i])) return { at: items[i].at ?? 0 };
   }
-  return word;
+  return { at: 0 };
 }
 
-/** The person’s newest word across a conversation and its threads. @param {{ items: any[] }[]} lists @returns {Word} */
-export function wordOf(lists) {
-  const words = lists.map((l) => newestWord(l.items));
-  const at = Math.max(0, ...words.map((w) => w.at));
-  const said = words.filter((w) => w.text !== null).sort((a, b) => b.at - a.at)[0];
-  return { at, text: said?.text ?? null };
-}
+/** When the person last wrote or answered across a conversation and its threads. @param {{ items: any[] }[]} lists @returns {Word} */
+export const wordOf = (lists) => ({ at: Math.max(0, ...lists.map((l) => newestWord(l.items).at)) });
 
 /** Whether the person stopped this agent and it hasn’t run since. @param {any} se */
 export const stoppedByPerson = (se) => Boolean(se?.stoppedAt) && se.stoppedAt >= (se.finishedAt ?? 0);
@@ -51,10 +39,10 @@ export const stoppedByPerson = (se) => Boolean(se?.stoppedAt) && se.stoppedAt >=
  * The waits on the person in one conversation, oldest first: each agent’s need it may answer, and, when nothing needs
  * the person, runs or waits, a stop (open progress steps) or a quiet end (an agent’s reply after the person’s last word).
  * @param {any} rt @param {{ sessions: any[], lists: { threadId: string, items: any[] }[], word: () => Word }} room  word: the person’s newest, read
- *   only for a quiet end @param {number} now
+ *   only for a quiet end that has passed the hour @param {number} now @param {number} after  the hour
  * @returns {Wait[]}
  */
-export function waitsIn(rt, { sessions, lists, word }, now) {
+export function waitsIn(rt, { sessions, lists, word }, now, after) {
   /** @type {Wait[]} */
   const out = [];
   const find = (/** @type {string | undefined} */ threadId, /** @type {string} */ itemId) => {
@@ -82,7 +70,8 @@ export function waitsIn(rt, { sessions, lists, word }, now) {
   if (out.length) return out.slice(0, 1);
   const last = lists.map((l) => ({ threadId: l.threadId, item: l.items.at(-1) })).sort((a, b) => (b.item?.at ?? 0) - (a.item?.at ?? 0))[0];
   const se = last?.item?.kind === 'agent' ? owner(last.item) : null;
-  if (se && word().at && word().at < (last.item.at ?? 0)) out.push({ kind: 'end', threadId: last.threadId, item: last.item, se, since: quietSince });
+  if (se && now - quietSince >= after && word().at && word().at < (last.item.at ?? 0))
+    out.push({ kind: 'end', threadId: last.threadId, item: last.item, se, since: quietSince });
   return out;
 }
 
@@ -90,6 +79,7 @@ export function waitsIn(rt, { sessions, lists, word }, now) {
 function kindOf(need, it) {
   if (need === 'mention') return 'question';
   if ((need !== 'block' && need !== 'review') || it.kind !== 'block' || !it.valid || it.question) return null;
-  if (it.block?.type === 'review') return waitsOnPerson(it) ? 'review' : null;
+  // An app review takes a comment only on a part of the app, which the stand-in can’t name yet, so it isn’t asked.
+  if (it.block?.type === 'review') return waitsOnPerson(it) && it.block.format !== 'app' ? 'review' : null;
   return need === 'block' && !it.answered && CARDS.has(it.block?.type) ? 'card' : null;
 }

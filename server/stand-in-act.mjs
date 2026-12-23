@@ -7,6 +7,7 @@
 import { buildEvent } from '../shared/events.mjs';
 import { releaseNeed } from './card-needs.mjs';
 import { forgetAsk } from './person-mentions.mjs';
+import { answeringFor } from './stand-in-away.mjs';
 
 /** What every entry the stand-in sends an agent says first, so no agent reads it as the person’s own word. */
 export const NOT_THE_PERSON =
@@ -43,11 +44,13 @@ function markVoice(rt, threadId, itemId) {
 
 /**
  * Carries out a checked decision on its wait. Returns what was done: answered, reviewed, messaged, closed (a card
- * answered with words it couldn’t take), or left. Throws what the person’s own path would refuse.
+ * answered with words it couldn’t take), or left; or, for a review the room moved on from inside its write, why it was
+ * dropped. Throws what the person’s own path would refuse.
  * @param {any} rt @param {import('./stand-in-waits.mjs').Wait} wait @param {any} d  the decision (decisionIn)
- * @param {{ now: number }} at
+ * @param {{ now: number, gone: () => string | null }} at  gone: why the decision no longer applies, asked again in a review’s write
+ * @returns {Promise<string | { dropped: string }>}
  */
-export async function carryOut(rt, wait, d, { now }) {
+export async function carryOut(rt, wait, d, { now, gone }) {
   if (d.decision === 'leave') return 'left';
   const { threadId, item, se } = wait;
   const tell = (/** @type {string} */ text, /** @type {boolean} */ wake) =>
@@ -65,12 +68,12 @@ export async function carryOut(rt, wait, d, { now }) {
     else if (!words) throw new Error('It gave no answer the card can take.');
     tell(`${NOT_THE_PERSON}\n\nIts reasons: ${d.why}`, false);
     if (given) {
-      rt.act(threadId, item.id, given.action, given.values, item.revision ?? 1);
+      answeringFor(rt, item.id, () => rt.act(threadId, item.id, given.action, given.values, item.revision ?? 1));
       done = 'answered';
       const label = (/** @type {string} */ id) => item.block.options?.find((/** @type {any} */ o) => o.id === id)?.label ?? id;
       what = given.values.selected ? [...given.values.selected.map(label), given.values.other].filter(Boolean).join(', ') : 'the form';
     } else {
-      rt.act(threadId, item.id, 'dismiss', {}, item.revision ?? 1);
+      answeringFor(rt, item.id, () => rt.act(threadId, item.id, 'dismiss', {}, item.revision ?? 1));
       tell(`${NOT_THE_PERSON}\n\nIts answer to your card, which none of its options says: ${words}`, true);
       done = 'closed';
       what = words;
@@ -79,8 +82,18 @@ export async function carryOut(rt, wait, d, { now }) {
   } else if (d.decision === 'review') {
     const comments = d.text ? [{ line: 1, text: d.text }] : [];
     fits(item, 'submit', { verdict: d.verdict, comments });
-    tell(`${NOT_THE_PERSON}\n\nIts reasons: ${d.why}`, false);
-    await rt.act(threadId, item.id, 'submit', { verdict: d.verdict, comments }, item.revision ?? 1);
+    // The room is checked again inside the review’s write (may), after any send of the person’s queued before it, and
+    // the author told it’s the stand-in’s only as the write lands (keep), so a refused send tells it nothing.
+    /** @type {any} */
+    const by = {
+      keep: () => tell(`${NOT_THE_PERSON}\n\nIts reasons: ${d.why}`, false),
+      may: () => {
+        const why = gone();
+        return why ? { dropped: why } : null;
+      },
+    };
+    const sent = await answeringFor(rt, item.id, () => rt.act(threadId, item.id, 'submit', { verdict: d.verdict, comments }, item.revision ?? 1, by));
+    if (sent?.dropped) return { dropped: sent.dropped };
     markVoice(rt, threadId, item.id);
     done = 'reviewed';
     what = d.verdict.replace('_', ' ');

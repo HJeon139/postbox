@@ -32,9 +32,10 @@ The owner said “spawned in”. What the person sees is still a member of the r
 Postbox follows each request and response chain to its latest leaf, as the owner asked, but it doesn’t keep a new record of the chains: the leaves are already in the store.
 - **An ask’s leaf is the session’s need.** An agent that waits on the person has `needs` on its session, with `needsAt`, the time its ask was posted (`server/sessions.mjs`, `needAt`; `shared/needs.mjs`, `waitedSince`). That is the newest step of the chain that ends at the person, and it is cleared when the person answers.
 - **The room’s leaf is its newest item,** across the conversation and its side and topic threads, as the stall wake reads it.
-- **The person’s newest word** is the newest item of theirs: a message (`kind: 'user'`) or an answer (`kind: 'voice'`), found by reading back from the room’s end at most `STAND_IN_LOOKBACK` items (500). A room where the person hasn’t spoken in the last 500 items counts as one they are away from.
+- **The person’s newest word in the room** is the newest item of theirs: a message (`kind: 'user'`) they didn’t take back, or an answer (`kind: 'voice'`) that isn’t the stand-in’s, found by reading back from each of the room’s threads at most `STAND_IN_LOOKBACK` items (500). A wait that began before it is one they have seen, and stays theirs. With no word of theirs within those items, whether they hold the work can’t be judged, so the wait is held, never guessed.
+- **The person’s newest action anywhere in Postbox** is one leaf (`server/stand-in-away.mjs`), kept as each of their messages and answers lands, and found once after a restart. While it is within the hour, they aren’t away, and nothing is asked in any room: the stand-in doesn’t answer in one room while they write in another.
 
-So each look reads, per conversation with the stand-in on: each agent’s session and the newest item of each thread, and only once a wait has passed the hour, at most 500 items back in each of the conversation’s threads. A room that waits on no one costs O(agents), and one that waits costs O(agents) plus a constant, never the room’s history (designs/architecture/rooms-at-scale.md; the owner’s scaling bounds, 4 December 2026).
+So each look reads, per conversation with the stand-in on: each agent’s session and the newest item of each thread; the away leaf, O(1); and only once a wait has passed the hour, at most 500 items back in each of the conversation’s threads. A room that waits on no one costs O(agents), and one that waits costs O(agents) plus a constant, never the room’s history (designs/architecture/rooms-at-scale.md; the owner’s scaling bounds, 4 December 2026).
 
 There are four waits the stand-in can end. Each has the item it is about, and the time it started:
 
@@ -93,15 +94,15 @@ The judgment is part of the stand-in’s one ask, so a wait costs one answer. It
 - **Missing, unknown, or `holds` or `narrows` without the person’s words:** held the same way, as “missing or unclear”. So is an ask that fails or times out, which carries out nothing. The stand-in never decides on a failed judgment.
 - **`narrows` or `none`:** the decision is checked and carried out as below, and the record keeps the judgment.
 
-What needs no judgment stays in code, before any ask: a Stop the person gave the agent, the person speaking in the room since the wait began, and three decisions in a row without them.
+What needs no judgment stays in code, before any ask: a Stop the person gave the agent, the person speaking in the room since the wait began or anywhere in Postbox within the hour, no word of theirs to judge, and three decisions in a row without them.
 
 ```mermaid
 flowchart TD
   W[A wait has passed an hour] --> On{Stand-in on for this room?}
   On -->|no| X[Nothing]
-  On -->|yes| Back{Has the person spoken or acted in the room since the wait began, or within the hour?}
+  On -->|yes| Back{Has the person spoken in the room since the wait began, or anywhere in Postbox within the hour?}
   Back -->|yes| X
-  Back -->|no| Stop{Did the person stop that agent, or has the stand-in decided three times in a row without them?}
+  Back -->|no| Stop{No word of theirs in the room to judge, a Stop they gave that agent, or three decisions in a row without them?}
   Stop -->|yes| R[Stamp the leaf, record “held”, ask no one]
   Stop -->|no| Done{Already answered or stamped?}
   Done -->|yes| X
@@ -141,7 +142,7 @@ It answers with one of these, in JSON, and Postbox checks it against the wait:
 | Decision | For | What Postbox does |
 |---|---|---|
 | `answer` | A card | Answers the card through the person’s own path (`act` in `server/blocks.mjs`), with options it lists, or `other` words where the card takes them. Where a card has no `other` and the stand-in names an option that isn’t listed, Postbox closes the card and sends its words to the agent as the answer |
-| `review` | A review | Gives its verdict, `approve`, `request_changes` or `comment`, through the person’s own path (`submitReview`), with its comment on the review’s first line. Its approval answers for the person on that review, as they turned it on to; the review’s receipt reads “The stand-in approved revision 2” until the person gives their own |
+| `review` | A review | Gives its verdict, `approve`, `request_changes` or `comment`, through the person’s own path (`submitReview`), with its comment on the review’s first line. The room is checked again inside the review’s own write (`may`, `server/review-change.mjs`), after any send of the person’s that queued first, and the author is told it’s the stand-in’s only once the write lands. Its approval answers for the person on that review, as they turned it on to; the review’s receipt reads “The stand-in approved revision 2” until the person gives their own. An app review isn’t asked about: a comment there names a part of the app, which the stand-in can’t yet |
 | `message` | A question, a stop, a quiet end | Sends its words to the agent that waits or holds the work, as an entry that wakes it |
 | `leave` | Any | Nothing: the wait stays the person’s. Recorded with why |
 
@@ -169,6 +170,7 @@ intent.md says what only the person decides: merging to `main`, a product or arc
 - **Off by default.** It acts in the person’s place and spends a paid answer for each wait; the person turns it on for the rooms they leave running.
 - **A switch in the room’s Manage form,** “Stand in for me after an hour away”, saved on the conversation as `standIn: true` through `PATCH /api/threads/:id`. A side or topic thread follows its conversation’s.
 - **Turning it off** stops the next ask. An ask under way finishes, and its decision is dropped before it is carried out.
+- **Not on a hosted Postbox,** for now: the switch is refused there, and no room is looked at.
 
 ## Which harness and model
 
@@ -186,21 +188,21 @@ For the UAT session’s controlled studies:
 
 ## Tests
 
-Unit tests, with a fake `tries.ask` and a scripted clock:
-- Each wait, at 59 minutes, isn’t asked about, and at 61 minutes is asked about once.
-- A card answered by the stand-in: the card is answered, the agent hears it as the stand-in’s, and the line reads “Stand-in chose …”. An unlisted option on a card with no `other` closes the card and sends the words.
-- A review approved and one sent back by the stand-in; the person’s own verdict after it stands.
-- A permission, a confirm, a failed turn, a stopped chain: never asked about.
-- The person’s intent, one test for each row of “Never against the person’s word”: a hold in passing, a decision kept, an answered card, a Stop, a paused run clock, the person speaking while the ask runs.
-- Once per leaf: a second look, and a restart, don’t ask again.
-- The room with the switch off is never read.
-- The record: one line per decision, with each field.
+Unit tests, with a scripted model answer and a scripted clock (`tests/stand-in*.test.mjs`):
+- A card at 59 minutes isn’t asked about, and at 61 minutes is answered once, as the stand-in’s; its reply after is a new leaf, asked about once.
+- An unlisted option on a card with no `other` closes the card and sends the words; an answer the card refuses leaves nothing half sent.
+- A review sent back and one approved by the stand-in; the person’s own verdict after it stands; the person’s verdict sent while the stand-in is asked stands, and the stand-in’s is dropped inside the review’s write with nothing told; an app review, and one that waits on its author, aren’t asked about.
+- A confirm, an AskUserQuestion card, a permission, a tool or view ask, a failed turn and a stopped chain are never asked about.
+- The person’s intent, judged by the model: a hold, “don’t wait for me”, a narrowed ask, “ask me with a choice card”, a later cancel, a missing or unclear judgment, and a side thread’s word read first.
+- The facts in code: a Stop, the person speaking since the wait began, three decisions in a row, the stand-in’s own answers not counted as the person’s, a taken-back message, no word found, the person writing in another room, a paused run clock.
+- Each check made again before acting drops the answer: the person back, a Stop, the switch off, the item changed, the need gone, the room moved on.
+- Once per leaf, a hold recorded once, one ask at a time per conversation, a thread’s switch refused, a hosted Postbox refused.
 
 A browser spec turns the switch on in the Manage form, and shows a stand-in’s line and answer in the room, not as the person’s.
 
 ## Not in it
 
-- **Hosted rooms with several people.** Every person’s message counts as “the person”, and the examples come from all the project’s conversations, whoever is in them. Before the hosted run is built, the stand-in has to read only the people a need names, and only conversations with the same members (designs/architecture/hosted.md).
+- **A hosted Postbox.** The stand-in is off there until it reads each person’s word apart (designs/architecture/hosted.md).
 
 - **A learned profile** kept between asks: the examples are read each time. Keep one only if a study shows the examples cost too much or say too little.
 - **Answering permissions, confirms or credentials**, ever.

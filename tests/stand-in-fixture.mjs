@@ -56,7 +56,21 @@ export function room({
   const item = () => f.rt.store.pending.item(f.t.id, card.id);
   const lines = () => f.rt.store.pending.items(f.t.id).filter((/** @type {any} */ x) => x.kind === 'system' && x.variant === 'stand-in');
   const inbox = () => f.rt.delivery.inbox(f.alpha.id);
-  return { ...f, card, item, at, prompts, lines, inbox, records: () => records(f.rt) };
+  /** Another choice card, from `se`, waiting on the person since `since`. @param {any} se @param {string} prompt @param {number} since */
+  const another = (se, prompt, since) => {
+    const options = [{ id: 'b', label: 'CSV' }];
+    const it = arrange.post(f.rt, f.t.id, {
+      kind: 'block',
+      sessionId: se.id,
+      handle: se.handle,
+      valid: true,
+      block: { id: prompt, type: 'choice', version: 1, prompt, fallback: prompt, options },
+    });
+    arrange.setItem(f.rt, f.t.id, it.id, { at: since });
+    arrange.setSession(f.rt, se.id, { needs: { kind: 'block', itemId: it.id, text: prompt }, state: 'needs' });
+    return it;
+  };
+  return { ...f, card, asked, item, at, prompts, lines, inbox, another, records: () => records(f.rt) };
 }
 
 /** Runs a look, and waits for its asks and the turns they start. @param {any} rt @param {number} now */

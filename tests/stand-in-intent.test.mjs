@@ -63,3 +63,43 @@ test('a judgment that is missing, unknown or unquoted holds the wait: the stand-
     assert.equal(r.item().answered, undefined);
   }
 });
+
+test('asking the agent to ask you is the ask for the card, not a hold: the real pilot’s two rooms go on', async () => {
+  for (const said of [
+    'please ask me with a choice card whether dark mode should follow the system setting or use a manual toggle, then write notes/dark-mode.md',
+    'ask me which port the app should listen on (write @you in your question)',
+  ]) {
+    const r = room({ said, answer: judged('none', said) });
+    await look(r.rt, r.at + 2 * HOUR);
+    assert.match(r.prompts[0], /asks for the card itself and reserves nothing/, 'the model is told how to read it');
+    assert.equal(r.records()[0]?.outcome, 'answered', said);
+  }
+});
+
+test('the room’s own words come first, by when the person wrote them: a hold said last in a side thread leads', async () => {
+  const r = room({ answer: judged('holds', 'hold the store for me') });
+  for (let n = 0; n < 45; n++) {
+    const old = arrange.post(r.rt, r.t.id, { kind: 'user', text: `Older note ${n}.` });
+    arrange.setItem(r.rt, r.t.id, old.id, { at: r.at - 5 * HOUR + n });
+  }
+  const side = arrange.putThread(r.rt, {
+    id: 'th_side',
+    projectId: 'p1',
+    title: 'S',
+    kind: 'topic',
+    parentId: r.t.id,
+    members: [],
+    queue: [],
+    hops: 0,
+    createdAt: Date.now(),
+  });
+  const hold = arrange.post(r.rt, side.id, { kind: 'user', text: 'Hold the store for me.' });
+  arrange.setItem(r.rt, side.id, hold.id, { at: r.at - 5 * MIN });
+  arrange.setItem(r.rt, r.t.id, r.card.id, { at: r.at - 2 * MIN });
+  arrange.setSession(r.rt, r.alpha.id, { needs: { kind: 'block', itemId: r.card.id, text: 'Which store?' }, state: 'needs' });
+  await look(r.rt, r.at + 2 * HOUR);
+  const examples = r.prompts[0].slice(r.prompts[0].indexOf('<examples>'));
+  assert.ok(examples.indexOf('Hold the store for me.') >= 0, 'the side thread’s word is read');
+  assert.ok(examples.indexOf('Hold the store for me.') < examples.indexOf('Older note 44.'), 'and comes before older ones');
+  assert.equal(r.records()[0].outcome, 'held');
+});
