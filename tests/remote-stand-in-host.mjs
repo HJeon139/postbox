@@ -1,10 +1,13 @@
 // A host for tests of what moves over the daemon link (#2592): a real daemon in this process, reached through a stand-in
 // for the ssh link that counts the chunks in flight, and can lose a message or hold an answer up. Moved out of tests/integration/remote-transfer.test.mjs.
 
+import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import { offer } from '../server/remote/host/daemon-transfer.mjs';
 import { createMessageReader, encode, hostPaths, message, PROTOCOL_VERSION } from '../shared/remote-protocol.mjs';
 import { inProcessDaemon } from './remote-broker-daemon-setup.mjs';
 import { TOKEN, VERSION } from './remote-broker-fixtures.mjs';
@@ -99,4 +102,17 @@ export async function standInHost(t) {
     release: (/** @type {string} */ _h, /** @type {symbol} */ why) => needs.delete(why),
   };
   return { home, p, l, hosts, needs, drop: (/** @type {number} */ n) => (l.lose = n + 1), mute: (/** @type {number} */ n) => (l.mute = n + 1) };
+}
+
+/** The SHA-256 of some bytes. @param {Buffer} b */
+export const sum = (b) => createHash('sha256').update(b).digest('hex');
+
+/** A file recorded on the host for Postbox to read, with the size and hash its maker would give. @param {any} d @param {string} path */
+export const offered = (d, path) => offer(d, path, { size: readFileSync(path).length, sha256: sum(readFileSync(path)) });
+
+/** A file of `n` random bytes in `dir`. @param {string} dir @param {string} name @param {number} n */
+export function file(dir, name, n) {
+  const path = join(dir, name);
+  writeFileSync(path, randomBytes(n));
+  return path;
 }
