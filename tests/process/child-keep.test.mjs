@@ -3,10 +3,11 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { closePlace, openPlace } from '../../server/remote/host/child-place.mjs';
+import { runGit } from '../../server/remote/host/git-run.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 
 const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
@@ -16,7 +17,7 @@ const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
 function repo() {
   const top = tempDir('pb-keep-repo-');
   run(top, 'init', '-q', '-b', 'main');
-  writeFileSync(join(top, '.gitignore'), 'scratch/\nnode_modules/\n');
+  writeFileSync(join(top, '.gitignore'), 'scratch\nnode_modules/\n'); // scratch as a name: a link there is ignored too
   writeFileSync(join(top, 'a.txt'), 'a\n');
   run(top, 'add', '-A');
   run(top, 'commit', '-q', '-m', 'first');
@@ -40,11 +41,14 @@ test('files it left that git ignores are kept beside the worktrees and named, bu
   mkdirSync(join(place.dir, 'node_modules', 'pkg'), { recursive: true });
   writeFileSync(join(place.dir, 'node_modules', 'pkg', 'index.js'), 'x\n');
   writeFileSync(join(place.dir, 'node_modules', 'pkg', 'extra.js'), 'new\n');
+  mkdirSync(join(place.dir, 'scratch', 'tool', 'node_modules'), { recursive: true });
+  writeFileSync(join(place.dir, 'scratch', 'tool', 'node_modules', 'dep.js'), 'dep\n');
   const left = await closePlace(place, { message: 'What @brisk-otter left' });
   const kept = join(root, 'children', 'kept', 'brisk-otter');
-  assert.deepEqual(left, { branch: null, files: [], more: 0, kept: { dir: kept, files: ['node_modules/pkg/extra.js', 'scratch/'], more: 0 } });
+  assert.deepEqual(left, { branch: null, files: [], more: 0, kept: { dir: kept, files: ['scratch/report.md'], more: 0 } });
   assert.equal(readFileSync(join(kept, 'scratch', 'report.md'), 'utf8'), 'found it\n');
-  assert.equal(existsSync(join(kept, 'node_modules', 'pkg', 'index.js')), false, 'its parent has that one');
+  assert.equal(existsSync(join(kept, 'node_modules')), false, 'installed packages, at any depth, are no one’s work');
+  assert.equal(existsSync(join(kept, 'scratch', 'tool', 'node_modules')), false);
   assert.equal(existsSync(place.dir), false);
 });
 
@@ -54,4 +58,63 @@ test('a child that left nothing git ignores keeps nothing, and makes no kept fol
   writeFileSync(join(place.dir, 'b.txt'), 'b\n');
   assert.deepEqual(await closePlace(place, { message: 'x' }), { branch: 'postbox/calm-heron', files: ['b.txt'], more: 0 });
   assert.equal(existsSync(join(root, 'children', 'kept')), false);
+});
+
+test('a file at the same path as its parent’s is kept when it differs, and the parent’s linked scratch folder is read through', async () => {
+  const top = repo();
+  const real = tempDir('pb-keep-real-');
+  writeFileSync(join(real, 'draft.md'), 'theirs\n');
+  symlinkSync(real, join(top, 'scratch'));
+  const { root, place } = await child(top, 'quiet-maple');
+  mkdirSync(join(place.dir, 'scratch'));
+  writeFileSync(join(place.dir, 'scratch', 'draft.md'), 'mine, longer\n');
+  writeFileSync(join(place.dir, 'scratch', 'new.md'), 'new\n');
+  const left = await closePlace(place, { message: 'x' });
+  assert.deepEqual(left.kept?.files, ['scratch/draft.md', 'scratch/new.md']);
+  assert.equal(readFileSync(join(root, 'children', 'kept', 'quiet-maple', 'scratch', 'draft.md'), 'utf8'), 'mine, longer\n');
+});
+
+test('a link of the child’s is never followed out of its worktree, even where its parent has a real folder of that name', async () => {
+  const top = repo();
+  mkdirSync(join(top, 'scratch'));
+  const outside = tempDir('pb-keep-outside-');
+  writeFileSync(join(outside, 'precious.txt'), 'stay\n');
+  const { place } = await child(top, 'brave-finch');
+  symlinkSync(outside, join(place.dir, 'scratch'));
+  await closePlace(place, { message: 'x' });
+  assert.equal(readFileSync(join(outside, 'precious.txt'), 'utf8'), 'stay\n', 'the file outside stays where it is');
+});
+
+test('a kept folder there already, or a git that can’t list what it ignores, keeps the worktree whole and says why', async () => {
+  const top = repo();
+  const { root, place } = await child(top, 'lucky-cove');
+  mkdirSync(join(place.dir, 'scratch'));
+  writeFileSync(join(place.dir, 'scratch', 'log.txt'), 'ran\n');
+  mkdirSync(join(root, 'children', 'kept', 'lucky-cove'), { recursive: true });
+  const left = await closePlace(place, { message: 'x' });
+  assert.match(left.why ?? '', /is there already, so nothing was kept there/);
+  assert.equal(readFileSync(join(place.dir, 'scratch', 'log.txt'), 'utf8'), 'ran\n');
+  const failing = (/** @type {string} */ cwd, /** @type {string[]} */ args, /** @type {any} */ o) =>
+    args.includes('--ignored') ? Promise.resolve({ code: 128, stdout: '', stderr: 'fatal: broken' }) : runGit(cwd, args, o);
+  const again = await closePlace(place, { message: 'x', git: failing });
+  assert.match(again.why ?? '', /git couldn’t list what it ignores: fatal: broken/);
+  assert.ok(existsSync(place.dir), 'the worktree stays');
+});
+
+test('a keep that fails partway says where the files it moved are', { skip: process.getuid?.() === 0 && 'root moves a read-only folder anyway' }, async () => {
+  const top = repo();
+  mkdirSync(join(top, 'scratch'));
+  const { root, place } = await child(top, 'gentle-fern');
+  mkdirSync(join(place.dir, 'scratch', 'sub'), { recursive: true });
+  writeFileSync(join(place.dir, 'scratch', 'a.txt'), 'a\n');
+  writeFileSync(join(place.dir, 'scratch', 'sub', 'b.txt'), 'b\n');
+  chmodSync(join(place.dir, 'scratch', 'sub'), 0o555); // its file can’t be taken out of it
+  try {
+    const left = await closePlace(place, { message: 'x' });
+    const kept = join(root, 'children', 'kept', 'gentle-fern');
+    assert.match(left.why ?? '', new RegExp(`What it moved before that is in ${kept.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+    assert.equal(readFileSync(join(kept, 'scratch', 'a.txt'), 'utf8'), 'a\n');
+  } finally {
+    chmodSync(join(place.dir, 'scratch', 'sub'), 0o755);
+  }
 });

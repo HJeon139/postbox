@@ -55,6 +55,17 @@ A child on another computer than its parent’s gets its parent’s folder as a 
 - **Git’s own clean-up** (`git gc --auto`) runs on one cache at a time, after a snapshot goes, and never while a bundle is fetched into that cache.
 - **A bundle on its way** is deleted once it has landed or failed. On a host one that’s been still for `logRetention`, a host setting that defaults to 7 days, goes with the daemon’s regular sweep, as do its half-written files.
 
+## What a temporary agent leaves
+
+As a temporary agent closes, what it left that git ignores, and its starter’s folder doesn’t have the same of, moves out of its worktree before the worktree goes (#2594; child-sessions.md, “Keeping what git ignores”).
+
+| What | Where | Until |
+|---|---|---|
+| The files git ignores that it left, but `node_modules` at any depth | `worktrees/children/kept/<conversation>-<name>` on this computer, or `~/postbox-work/children/kept/<conversation>-<name>` on a host | Its conversation is deleted, or, on this computer, the next start finds its conversation gone (`server/child-kept.mjs`) |
+
+- **On a host they stay** until whoever runs the host clears them: Postbox removes nothing there by a path of its own.
+- **No link is followed,** in the worktree or the kept folder, and a kept folder that’s there already, or under a link, is refused: the worktree stays whole then, and the result says why.
+
 ## A temporary agent’s transcript
 
 Each harness keeps its own record of every session, in its own folder. A temporary agent has one task and doesn’t come back, so nothing opens its record again. It goes as the agent leaves (the owner, 17 December 2026, knowing that it can’t be undone: [#2426](https://github.com/HJeon139/postbox/issues/2426)). Postbox keeps its own record, the thread the work was in.

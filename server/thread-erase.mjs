@@ -2,6 +2,7 @@
 // last agent (#320). Kept apart from server/runtime.mjs, which is at its size; it takes the runtime first. It reads the
 // threads and sessions pending, as the deletes that call it do: one made behind a held commit is erased too.
 
+import { dropKept } from './child-kept.mjs';
 import { releaseErased } from './erased-files.mjs';
 import { removeAside } from './review-folders.mjs';
 import { dropSchedulesOf } from './scheduled-wakes.mjs';
@@ -32,6 +33,12 @@ export function eraseThreads(rt, ids, why, stopped = []) {
   // A conversation’s root takes its room’s assets with it (#516 S3, the person’s choice of 2 November 2026); a topic or
   // side thread alone is never a room, so it takes none.
   for (const id of ids) if (!rt.store.pending.thread(id)?.parentId) rt.store.emit('asset.erase', { room: id, at: Date.now() });
+  // And what its temporary agents left that git ignores (child-kept.mjs, #2594).
+  for (const id of ids)
+    if (!rt.store.pending.thread(id)?.parentId && rt.config?.workRoot)
+      dropKept(rt.config.workRoot, id).catch((e) =>
+        console.error(`Postbox couldn’t remove a deleted conversation’s kept files yet: ${e.message}. It tries again at the next start.`),
+      );
   for (const id of [...ids].reverse()) rt.store.emit('remove', { kind: 'thread', id });
   releaseErased(rt.store).catch((e) =>
     console.error(`Postbox couldn’t release a deleted conversation’s files yet: ${e.message}. It finishes at the next start.`),

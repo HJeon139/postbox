@@ -3,7 +3,7 @@
 // ignored folder went with it. Such files go to a folder beside the worktrees, which its parent is told of. It runs where
 // the worktree is: here, or in a host’s daemon.
 
-import { lstat, mkdir, readdir, rename } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, rename, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 
@@ -26,23 +26,41 @@ async function ignoredIn(git, dir) {
     .map((path) => path.replace(/\/$/, ''));
 }
 
+/** The most of a file that’s read to tell whether the parent’s at the same path is the same: Postbox’s copy of the
+ * folder’s saved rules is new as the worktree is made, with the same bytes. */
+const SAME_BYTES = 64 * 1024;
+
 /**
- * The paths at or under `path` that the parent’s folder doesn’t have. One it has, such as `node_modules` after an
- * install, keeps nothing: a folder both have is read through for what only the child’s holds.
- * @param {string} dir  the worktree’s top @param {string} repo  the parent’s repository’s top @param {string} path
- * @returns {Promise<string[]>}
+ * Whether the parent’s file at a path is the child’s: the same size, and the same time or, for a small one, the same bytes.
+ * The parent’s is read through its links, as its own folder is its; the child’s isn’t, so a link of the child’s is never
+ * followed out of its worktree. @param {string} mine @param {string} theirs
  */
-async function newTo(dir, repo, path) {
-  const theirs = await lstat(join(repo, path)).catch(() => null);
-  if (!theirs) return [path];
-  if (!theirs.isDirectory() || !(await lstat(join(dir, path))).isDirectory()) return [];
-  const inside = await Promise.all((await readdir(join(dir, path))).map((name) => newTo(dir, repo, join(path, name))));
-  return inside.flat();
+async function same(mine, theirs) {
+  const [a, b] = [await lstat(mine), await stat(theirs).catch(() => null)];
+  if (!b || !a.isFile() || !b.isFile() || a.size !== b.size) return false;
+  if (a.mtimeMs === b.mtimeMs) return true;
+  return a.size <= SAME_BYTES && (await readFile(mine)).equals(await readFile(theirs));
 }
 
 /**
- * Moves what git ignores in a closing child’s worktree, and its parent’s folder doesn’t have, to its kept folder. Null
- * when there’s none. Throws when a file can’t be moved, so the worktree stays with it.
+ * The files at or under `path` that the parent’s folder doesn’t have the same of. A folder is read through, a link isn’t,
+ * and `node_modules` at any depth is left out, as the agents’ worktree sweep leaves it: installed packages are no one’s
+ * work, and a copy of them would keep a folder that size for nothing. @param {string} dir  the worktree’s top
+ * @param {string} repo  the parent’s repository’s top @param {string} path @returns {Promise<string[]>}
+ */
+async function newTo(dir, repo, path) {
+  if (basename(path) === 'node_modules') return [];
+  if ((await lstat(join(dir, path))).isDirectory()) {
+    const inside = await Promise.all((await readdir(join(dir, path))).map((name) => newTo(dir, repo, join(path, name))));
+    return inside.flat();
+  }
+  return (await same(join(dir, path), join(repo, path))) ? [] : [path];
+}
+
+/**
+ * Moves what git ignores in a closing child’s worktree, and its parent’s folder doesn’t have the same of, to its kept
+ * folder, which must be new, under a kept folder that isn’t a link: nothing is moved through one. Null when there’s none.
+ * Throws when a file can’t be moved, so the worktree stays with the rest, and says where those it moved are.
  * @param {Git} git @param {{ dir: string, repo: string }} place @returns {Promise<Kept | null>}
  */
 export async function keepIgnored(git, { dir, repo }) {
@@ -50,11 +68,16 @@ export async function keepIgnored(git, { dir, repo }) {
   for (const path of await ignoredIn(git, dir)) fresh.push(...(await newTo(dir, repo, path)));
   if (!fresh.length) return null;
   const kept = keptDir(dir);
-  const names = [];
-  for (const path of fresh) {
-    await mkdir(dirname(join(kept, path)), { recursive: true });
-    await rename(join(dir, path), join(kept, path));
-    names.push((await lstat(join(kept, path))).isDirectory() ? `${path}/` : path); // a whole folder, said as one
+  const root = await lstat(dirname(kept)).catch(() => null);
+  if (root && !root.isDirectory()) throw new Error(`${dirname(kept)} isn’t a folder, so nothing was kept there`);
+  if (await lstat(kept).catch(() => null)) throw new Error(`${kept} is there already, so nothing was kept there`);
+  for (const [i, path] of fresh.entries()) {
+    try {
+      await mkdir(dirname(join(kept, path)), { recursive: true });
+      await rename(join(dir, path), join(kept, path));
+    } catch (e) {
+      throw new Error(`${/** @type {Error} */ (e).message}${i ? `. What it moved before that is in ${kept}` : ''}`);
+    }
   }
-  return { dir: kept, files: names.slice(0, NAMED_FILES), more: Math.max(0, names.length - NAMED_FILES) };
+  return { dir: kept, files: fresh.slice(0, NAMED_FILES), more: Math.max(0, fresh.length - NAMED_FILES) };
 }

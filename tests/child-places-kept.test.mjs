@@ -1,0 +1,33 @@
+// What a host answers of a temporary agent’s kept files (#2594, server/child-places.mjs): only the folder beside that
+// child’s own worktree there is named to its parent.
+
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { test } from 'node:test';
+import { closeAt } from '../server/child-places.mjs';
+
+const dir = '/home/user/postbox-work/children/th_1-brisk-otter';
+const place = { folder: dir, dir, repo: '/srv/app', branch: 'postbox/brisk-otter', base: 'a'.repeat(40), repos: ['/srv/app'] };
+
+/** A host whose daemon answers a close with `left`. @param {any} left */
+function hostAnswering(left) {
+  const link = Object.assign(new EventEmitter(), {
+    connected: true,
+    send: (/** @type {any} */ m) => {
+      const { id } = typeof m === 'string' ? JSON.parse(m) : m;
+      queueMicrotask(() => link.emit('message', { type: 'placed', id, left }));
+      return true;
+    },
+  });
+  return { remote: { hosts: { need() {}, release() {}, ensureWelcome: async () => ({}), link: () => link } } };
+}
+
+test('a host that names another kept folder than the one beside the child’s worktree there is refused', async () => {
+  const persona = { remote: { hostId: 'h1' }, child: { place } };
+  const ours = { branch: null, files: [], more: 0, kept: { dir: '/home/user/postbox-work/children/kept/th_1-brisk-otter', files: ['a.txt'], more: 0 } };
+  assert.deepEqual(await closeAt(hostAnswering(ours), persona, 'x'), ours);
+  const other = { ...ours, kept: { ...ours.kept, dir: '/home/user/.ssh' } };
+  const left = await closeAt(hostAnswering(other), persona, 'x');
+  assert.match(left.why ?? '', /another kept folder than its own/);
+  assert.equal(left.kept, undefined, 'nothing names that folder to its parent');
+});

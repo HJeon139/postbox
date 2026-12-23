@@ -9,6 +9,7 @@ import { childrenRootFor } from './adapters/agent-worktree.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { children } from './child-grants.mjs';
 import { closeElsewhere, dropElsewhere, openElsewhere } from './child-move.mjs';
+import { keptDir } from './remote/host/child-keep.mjs';
 import { closePlace, dropPlace, openPlace } from './remote/host/child-place.mjs';
 import { hostFolder } from './remote/host-folder.mjs';
 import { askPlace } from './remote/hosts-places.mjs';
@@ -89,6 +90,8 @@ export async function closeAt(rt, persona, message) {
   try {
     const { left } = await askPlace(rt.remote.hosts, hostId, { do: 'close', place, message });
     if (!left || (left.branch !== null && left.branch !== place.branch)) throw new Error('the host answered with another branch than its own');
+    // Its kept folder is the one beside its own worktree there, or Postbox would name the parent another path (#2594).
+    if (left.kept && left.kept.dir !== keptDir(place.dir)) throw new Error('the host answered with another kept folder than its own');
     return left;
   } catch (e) {
     return { branch: place.branch, files: [], more: 0, why: /** @type {Error} */ (e).message };
