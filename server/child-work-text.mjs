@@ -2,13 +2,16 @@
 // its branch, the files it changed, and the commands that apply them and delete it. Moved out of child-close.mjs.
 
 import { applyCommand, dropCommand } from './child-worktree.mjs';
+import { asRead, isSetupPath } from './remote/host/child-setups.mjs';
 
 /**
  * The files among those a child changed that set up agents and tools, which a child on another computer’s parent reads
  * before it applies the change (the design’s sixth security rule). @param {string[]} files
  */
-const setupFiles = (files) =>
-  files.filter((f) => /(^|\/)(\.claude|\.githooks|\.kiro|\.codex|\.agents|\.gemini)\//i.test(f) || /(^|\/)(\.mcp|package)\.json$/i.test(f));
+const setupFiles = (files) => files.filter((f) => isSetupPath(f) || f.split('/').some(isToolName));
+
+/** Beside the setups a harness loads, what a project runs of its own: its git hooks and package scripts, as a Mac reads the name. @param {string} name */
+const isToolName = (name) => ['.githooks', 'package.json'].includes(asRead(name));
 
 /**
  * Where its work is, for its parent. A child on another computer (`back`) brought its branch back to its parent’s

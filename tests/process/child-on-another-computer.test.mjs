@@ -146,3 +146,12 @@ test('#2592 a moved child’s result names the setup changes it gave back or lef
   assert.match(text, /changed what sets up agents and tools: web\/\.Claude\/settings\.json/);
   assert.match(text, /Postbox left out its changes to what sets up agents: \.mcp\.json/);
 });
+
+test('#2592 a moved child’s result names its setup changes by the one list the checkout and the close use', () => {
+  const place = { dir: '/h/c', repo: '/h/c.git', branch: 'postbox/a', base: 'a'.repeat(40) };
+  const back = { hostId: null, repo: '/here/app', name: 'n', base: 'a'.repeat(40) };
+  const files = ['.mcp.json', 'web/.codex/config.toml', '.agents/x', '.gemini/y', '.cl\u200Caude/z', '.GitHooks/pre-commit', 'web/package.json', 'a.txt'];
+  const text = workText({ branch: 'postbox/a', files, more: 0 }, place, back);
+  const named = text.match(/sets up agents and tools: ([^\n]*?)\. Read it/)?.[1].split(', ') ?? [];
+  assert.deepEqual(named, files.slice(0, -1));
+});
