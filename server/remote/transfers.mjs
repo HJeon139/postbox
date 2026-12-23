@@ -6,10 +6,12 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { open, stat } from 'node:fs/promises';
+import { open, rm, stat } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { message, refusesType } from '../../shared/remote-protocol.mjs';
 import { CHUNK_BYTES } from '../../shared/remote-protocol-transfer.mjs';
+import { roomCheck } from '../disk-room.mjs';
 
 /** How long a transfer may move nothing, the host away included, before it fails. */
 export const STALL_MS = 5 * 60_000;
@@ -19,7 +21,7 @@ export const ANSWER_MS = 60_000;
 const AGAIN_MS = 2000;
 
 /** @typedef {{ transfer: string, size: number, sha256: string }} Sent */
-/** @typedef {{ stallMs: number, againMs: number, answerMs: number }} Pace */
+/** @typedef {{ stallMs: number, againMs: number, answerMs: number, statfs?: import('../disk-room.mjs').Statfs }} Pace */
 
 /** @param {Partial<Pace>} o @returns {Pace} */
 const paced = ({ stallMs = STALL_MS, againMs = AGAIN_MS, answerMs = ANSWER_MS }) => ({ stallMs, againMs, answerMs });
@@ -149,26 +151,42 @@ export function sendFile(hosts, hostId, path, pace = {}) {
  * @param {Partial<Pace>} [pace]
  */
 export function receiveFile(hosts, hostId, from, to, pace = {}) {
+  const room = roomCheck(dirname(to), from.size, () => new Error('There isn’t room for it on this computer, with the 1 GiB Postbox keeps free.'), pace.statfs);
   return needing(hosts, hostId, async () => {
-    const fh = await open(to, 'w', 0o600);
-    let last = Date.now();
-    const o = { ...paced(pace), moved: () => last };
     try {
-      for (let offset = 0; offset < from.size; ) {
-        const chunk = await ask(hosts, hostId, { type: 'file-read', transfer: from.transfer, offset }, ['file-chunk', 'file-gone'], o);
-        const bytes = Buffer.from(chunk.base64, 'base64');
-        if (chunk.offset !== offset || bytes.length === 0 || offset + bytes.length > from.size)
-          throw new Error('The host sent another part of the file than Postbox asked for.');
-        await fh.write(bytes, 0, bytes.length, offset);
-        offset += bytes.length;
-        last = Date.now();
-      }
-    } finally {
-      await fh.close();
+      await copyIn(hosts, hostId, from, to, pace, room);
+      if ((await hashFile(to)) !== from.sha256) throw new Error('The file that came isn’t the one the host recorded: its SHA-256 differs.');
+    } catch (e) {
+      await rm(to, { force: true });
+      throw e;
     }
-    if ((await hashFile(to)) !== from.sha256) throw new Error('The file that came isn’t the one the host recorded: its SHA-256 differs.');
     endFile(hosts, hostId, from.transfer);
   });
+}
+
+/**
+ * Writes the host’s file to `to` a chunk at a time, each checked for room before it’s written, so a host can’t fill this
+ * computer’s disk whatever size it gave. @param {any} hosts @param {string} hostId @param {Sent} from @param {string} to
+ * @param {Partial<Pace>} pace @param {(written: number) => Promise<void>} room
+ */
+async function copyIn(hosts, hostId, from, to, pace, room) {
+  const fh = await open(to, 'w', 0o600);
+  let last = Date.now();
+  const o = { ...paced(pace), moved: () => last };
+  try {
+    for (let offset = 0; offset < from.size; ) {
+      await room(offset);
+      const chunk = await ask(hosts, hostId, { type: 'file-read', transfer: from.transfer, offset }, ['file-chunk', 'file-gone'], o);
+      const bytes = Buffer.from(chunk.base64, 'base64');
+      if (chunk.offset !== offset || bytes.length === 0 || offset + bytes.length > from.size)
+        throw new Error('The host sent another part of the file than Postbox asked for.');
+      await fh.write(bytes, 0, bytes.length, offset);
+      offset += bytes.length;
+      last = Date.now();
+    }
+  } finally {
+    await fh.close();
+  }
 }
 
 /** Tells the host it may delete its copy of a transfer. Nothing answers, and one that doesn’t reach it goes at logRetention. @param {any} hosts @param {string} hostId @param {string} transfer */

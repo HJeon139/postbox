@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -205,4 +205,17 @@ test('#2592 a transfer a daemon finds half done after a restart goes on once it 
   }
   assert.equal(answer.next, whole.length);
   assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, transfer))), whole);
+});
+
+test('#2592 a file that comes from a host keeps this computer’s free space, and leaves nothing behind when it fails', async (t) => {
+  const h = await host(t);
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  const sent = await offer(dmn, file(h.home, 'big.bin', 2 * CHUNK_BYTES));
+  const to = join(h.home, 'back.bin');
+  const full = async () => ({ bsize: 4096, bavail: 10 });
+  await assert.rejects(receiveFile(h.hosts, 'h1', sent, to, { statfs: full }), /room/);
+  assert.equal(existsSync(to), false, 'no file is left when there’s no room');
+  const other = await offer(dmn, file(h.home, 'b.bin', 10));
+  await assert.rejects(receiveFile(h.hosts, 'h1', { ...other, sha256: '0'.repeat(64) }, to), /SHA-256 differs/);
+  assert.equal(existsSync(to), false, 'nor when what came isn’t what the host recorded');
 });
