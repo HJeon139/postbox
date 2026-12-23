@@ -3,7 +3,7 @@
 // (remote-protocol-transfer.mjs); these name them by their ids.
 // - Where its parent works, on a host: `snapshot { folder, name }` takes the snapshot and keeps it, answered by
 //   `placed { snap }`; `bundle { repo, name, base, have }` records a bundle of it without what the other end has, answered
-//   by `placed { bundle }`, null when it has all of it; `take { repo, name, branch, transfer? }` fetches the child’s branch
+//   by `placed { bundle }`, null when it has all of it; `take { repo, name, base, branch, transfer? }` fetches the child’s branch
 //   from a bundle Postbox sent and lets the snapshot go, or only lets it go with no transfer.
 // - Where it works, on a host: `have { key }` names the snapshots the project’s cache holds, answered by `placed { have }`;
 //   `arrive { name, branch, key, base, prefix, settings, repos, without?, transfer? }` makes its worktree from the cache,
@@ -66,9 +66,10 @@ const ASKED = {
     commit(m.base, 'place.base') ||
     list(m.have, 'place.have', 20, (c, i) => commit(c, `place.have[${i}]`)),
   take: (m) =>
-    fields(m, 'place', ['id', 'do', 'repo', 'name', 'branch'], ['transfer']) ||
+    fields(m, 'place', ['id', 'do', 'repo', 'name', 'base', 'branch'], ['transfer']) ||
     hostPath(m.repo, 'place.repo') ||
     name(m.name, 'place.name') ||
+    commit(m.base, 'place.base') ||
     branch(m.branch, 'place.branch') ||
     opt(m.transfer, (t) => transfer(t, 'place.transfer')),
   have: (m) => fields(m, 'place', ['id', 'do', 'key']) || commit(m.key, 'place.key'),

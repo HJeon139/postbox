@@ -45,8 +45,8 @@ function computers() {
   return { repo, folder: join(repo, 'web'), there: join(root, 'there', 'children'), root };
 }
 
-/** The parent’s snapshot, opened on the other computer as `name`. @param {ReturnType<typeof computers>} c @param {string} name */
-async function sendChild(c, name) {
+/** The parent’s snapshot, opened on the other computer as `name`. @param {ReturnType<typeof computers>} c @param {string} name @param {string} [dir]  its worktree’s folder, by default its name */
+async function sendChild(c, name, dir = name) {
   const snap = /** @type {NonNullable<Awaited<ReturnType<typeof takeSnapshot>>>} */ (await takeSnapshot(c.folder, git));
   const key = await projectKey(git, snap.repo, snap.base);
   const cache = await cacheFor(c.there, key, git);
@@ -58,8 +58,8 @@ async function sendChild(c, name) {
     name,
     base: snap.base,
     prefix: snap.prefix,
-    dir: join(c.there, name),
-    branch: `postbox/${name}`,
+    dir: join(c.there, dir),
+    branch: `postbox/${dir}`,
     settings: await settingsOf(snap.repo, snap.prefix),
     repos: snap.repos,
     git,
@@ -75,7 +75,7 @@ test('#2592 a child on another computer has its parent’s folder, uncommitted w
   assert.match(readFileSync(join(place.dir, 'web', '.claude', 'settings.local.json'), 'utf8'), /git push/);
   assert.match(run(place.folder, 'log', '--format=%s'), /commit 1\n$/, 'every commit before the snapshot is there');
   assert.deepEqual(place.repos, snap.repos, 'its parent’s paths, for its task’s');
-  assert.equal(run(c.repo, 'rev-parse', snapshotRef('th_1-brisk-otter')).trim(), snap.base, 'the parent keeps the snapshot while it works');
+  assert.equal(run(c.repo, 'rev-parse', snapshotRef('th_1-brisk-otter', snap.base)).trim(), snap.base, 'the parent keeps the snapshot while it works');
 });
 
 test('#2592 a later child sends only what the other computer lacks, and nothing when it has it all', async () => {
@@ -107,9 +107,9 @@ test('#2592 the child’s branch comes back to its parent’s repository, and th
   assert.deepEqual(left, { branch: `postbox/${name}`, files: ['web/a.txt'], more: 0 });
   const out = join(c.root, 'back.bundle');
   assert.equal(await bundleBranch({ cache, branch: left.branch, base: snap.base, out, git }), true);
-  await takeBranch({ repo: c.repo, bundle: out, branch: `postbox/${name}`, name, git });
+  await takeBranch({ repo: c.repo, bundle: out, branch: `postbox/${name}`, name, base: snap.base, git });
   await dropBranch({ cache, branch: `postbox/${name}`, git });
-  assert.throws(() => run(c.repo, 'rev-parse', '--verify', '--quiet', snapshotRef(name)), 'the snapshot is let go');
+  assert.throws(() => run(c.repo, 'rev-parse', '--verify', '--quiet', snapshotRef(name, snap.base)), 'the snapshot is let go');
   const patch = execFileSync('git', ['diff-tree', '-p', '--binary', snap.base, `postbox/${name}`], { cwd: c.repo });
   execFileSync('git', ['apply'], { cwd: c.repo, input: patch });
   assert.equal(readFileSync(join(c.folder, 'a.txt'), 'utf8'), 'the child’s change\n');
@@ -122,9 +122,12 @@ test('#2592 a bundle that holds anything but the branch named is refused, as is 
   const { snap } = await sendChild(c, name);
   const other = join(c.root, 'main.bundle');
   run(c.repo, 'bundle', 'create', other, 'main');
-  await assert.rejects(takeBranch({ repo: c.repo, bundle: other, branch: `postbox/${name}`, name, git }), /something other than the branch/);
+  await assert.rejects(takeBranch({ repo: c.repo, bundle: other, branch: `postbox/${name}`, name, base: snap.base, git }), /something other than the branch/);
   run(c.repo, 'branch', `postbox/${name}`, 'main');
-  await assert.rejects(takeBranch({ repo: c.repo, bundle: other, branch: `postbox/${name}`, name, git }), /a branch postbox\/th_1-brisk-otter there already/);
+  await assert.rejects(
+    takeBranch({ repo: c.repo, bundle: other, branch: `postbox/${name}`, name, base: snap.base, git }),
+    /a branch postbox\/th_1-brisk-otter there already/,
+  );
   const cache = await cacheFor(c.there, await projectKey(git, c.repo, snap.base), git);
   await assert.rejects(
     openFromBundle({
@@ -165,6 +168,18 @@ test('#2592 a branch that comes back is checked whatever its parent’s reposito
   execFileSync('git', ['-c', 'gc.reflogExpire=now', 'gc', '-q', '--prune=now'], { cwd: c.repo });
   run(c.repo, 'config', 'fetch.fsckObjects', 'false');
   run(c.repo, 'config', 'fetch.fsck.missingEmail', 'ignore');
-  await assert.rejects(takeBranch({ repo: c.repo, bundle: out, branch: `postbox/${name}`, name, git }), /missingEmail|fsck/);
+  await assert.rejects(takeBranch({ repo: c.repo, bundle: out, branch: `postbox/${name}`, name, base: snap.base, git }), /missingEmail|fsck/);
   assert.equal(run(c.repo, 'branch', '--list', `postbox/${name}`), '');
+});
+
+test('#2592 two children of one name, as in two conversations, keep a snapshot each, on both ends', async () => {
+  const c = computers();
+  const first = await sendChild(c, 'brisk-otter', 'a');
+  writeFileSync(join(c.repo, 'web', 'b.txt'), 'new\n');
+  const second = await sendChild(c, 'brisk-otter', 'b');
+  assert.notEqual(first.snap.base, second.snap.base);
+  for (const repo of [c.repo, first.cache]) {
+    const kept = run(repo, 'for-each-ref', '--format=%(objectname)', 'refs/postbox/snapshots/').split('\n').filter(Boolean);
+    assert.deepEqual(new Set(kept), new Set([first.snap.base, second.snap.base]), repo);
+  }
 });

@@ -41,8 +41,11 @@ async function must(git, cwd, args, o) {
   return r.stdout.trim();
 }
 
-/** A snapshot’s ref, by its child’s folder name. @param {string} name */
-export const snapshotRef = (name) => `${SNAPSHOTS}/${name}`;
+/**
+ * A snapshot’s ref, by its child’s folder name and its commit. A name is unique only in its conversation, so the commit
+ * keeps two children of one name apart, in the cache and where their parent works. @param {string} name @param {string} base
+ */
+export const snapshotRef = (name, base) => `${SNAPSHOTS}/${name}-${base}`;
 
 /** The project’s name on every computer: its first commit, the least if it has several. @param {Git} git @param {string} repo @param {string} base */
 export async function projectKey(git, repo, base) {
@@ -68,18 +71,18 @@ export async function settingsOf(repo, prefix) {
  * False when that end has all of it already. @param {{ repo: string, name: string, base: string, have: string[], out: string, git: Git }} o
  */
 export async function bundleSnapshot({ repo, name, base, have, out, git }) {
-  await must(git, repo, ['update-ref', snapshotRef(name), base]);
+  await must(git, repo, ['update-ref', snapshotRef(name, base), base]);
   const known = [];
   for (const c of have) if (COMMIT_RE.test(c) && (await git(repo, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`])).code === 0) known.push(c);
   const not = known.length ? ['--not', ...known] : [];
   if ((await must(git, repo, ['rev-list', '--count', base, ...not])) === '0') return false;
-  await must(git, repo, ['bundle', 'create', out, snapshotRef(name), ...not], WHOLE);
+  await must(git, repo, ['bundle', 'create', out, snapshotRef(name, base), ...not], WHOLE);
   return true;
 }
 
-/** Lets a snapshot go, once its child’s branch is back or it left none. @param {{ repo: string, name: string, git: Git }} o */
-export async function dropSnapshot({ repo, name, git }) {
-  await git(repo, ['update-ref', '-d', snapshotRef(name)]);
+/** Lets a snapshot go, once its child’s branch is back or it left none. @param {{ repo: string, name: string, base: string, git: Git }} o */
+export async function dropSnapshot({ repo, name, base, git }) {
+  await git(repo, ['update-ref', '-d', snapshotRef(name, base)]);
 }
 
 /** A project’s cache under `root`, made if it isn’t there. @param {string} root @param {string} key @param {Git} git */
@@ -141,8 +144,8 @@ export async function fetchBundle({ repo, bundle, ref, to, at, git }) {
  */
 export async function openFromBundle({ cache, bundle, name, base, prefix, dir, branch, settings, repos, without = [], git }) {
   return inRepoQueue(cache, async () => {
-    if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(name), to: snapshotRef(name), at: base, git });
-    else await must(git, cache, ['update-ref', snapshotRef(name), base]);
+    if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(name, base), to: snapshotRef(name, base), at: base, git });
+    else await must(git, cache, ['update-ref', snapshotRef(name, base), base]);
     await prune(cache, git);
     await mkdir(dirname(dir), { recursive: true });
     await must(git, cache, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base], WHOLE);
@@ -172,11 +175,11 @@ export async function dropBranch({ cache, branch, git }) {
 
 /**
  * The child’s branch, from a bundle, into its parent’s repository under the same name, and its snapshot let go. A branch
- * of that name already there is refused, not overwritten. @param {{ repo: string, bundle: string, branch: string, name: string, git: Git }} o
+ * of that name already there is refused, not overwritten. @param {{ repo: string, bundle: string, branch: string, name: string, base: string, git: Git }} o
  */
-export async function takeBranch({ repo, bundle, branch, name, git }) {
+export async function takeBranch({ repo, bundle, branch, name, base, git }) {
   const ref = `refs/heads/${branch}`;
   if ((await git(repo, ['rev-parse', '--verify', '--quiet', ref])).code === 0) throw new Error(`there’s a branch ${branch} there already`);
   await fetchBundle({ repo, bundle, ref, to: ref, git });
-  await dropSnapshot({ repo, name, git });
+  await dropSnapshot({ repo, name, base, git });
 }

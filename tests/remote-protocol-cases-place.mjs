@@ -44,7 +44,11 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         // Moving one to another computer (#2592; shared/remote-protocol-move.mjs).
         [{ id: 'p1', do: 'snapshot', folder: 'app', name: 'n' }, /place\.folder/],
         [{ id: 'p1', do: 'bundle', repo: '/srv/app', name: 'n', base: 'a'.repeat(40), have: ['HEAD'] }, /place\.have\[0\] must be a commit/],
-        [{ id: 'p1', do: 'take', repo: '/srv/app', name: 'n', branch: 'postbox/n', transfer: '../x' }, /place\.transfer must be a transfer’s id/],
+        [
+          { id: 'p1', do: 'take', repo: '/srv/app', name: 'n', base: 'a'.repeat(40), branch: 'postbox/n', transfer: '../x' },
+          /place\.transfer must be a transfer’s id/,
+        ],
+        [{ id: 'p1', do: 'take', repo: '/srv/app', name: 'n', base: 'HEAD', branch: 'postbox/n' }, /place\.base must be a commit/],
         [{ id: 'p1', do: 'have', key: '../../etc' }, /place\.key must be a commit/],
         [{ ...arrive, prefix: '../' }, /place\.prefix must be a path in the repository/],
         [{ ...arrive, prefix: '/etc/' }, /place\.prefix must be a path in the repository/],

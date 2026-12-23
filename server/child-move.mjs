@@ -28,8 +28,8 @@ import { endFile, receiveFile, sendFile } from './remote/transfers.mjs';
 /**
  * @typedef {{ hosts: any, root: string, git?: import('./remote/host/child-place.mjs').Git }} Ends  hosts: the host manager;
  *   root: this computer’s children’s folder
- * @typedef {{ hostId: string | null, repo: string, name: string }} From  the parent’s end: its computer, its repository, and
- *   the name its snapshot is kept under there
+ * @typedef {{ hostId: string | null, repo: string, name: string, base: string }} From  the parent’s end: its computer, its
+ *   repository, and the name and commit its snapshot is kept under there
  */
 
 /** git as Postbox runs it (git-run.mjs). @type {import('./remote/host/child-place.mjs').Git} */
@@ -96,7 +96,7 @@ export function openElsewhere(e, { from, to, folder, name, branch }) {
       const cache = await cacheFor(e.root, key, git);
       place = await openFromBundle({ ...arrive, cache, bundle: there && 'path' in there ? there.path : null, dir: join(e.root, name), git });
     }
-    return { place, back: { hostId: from, repo: snap.repo, name } };
+    return { place, back: { hostId: from, repo: snap.repo, name, base: snap.base } };
   });
 }
 
@@ -153,11 +153,11 @@ export function closeElsewhere(e, { at, place, back, message }) {
  * bundle, only lets it go. @param {Ends} e @param {any} git @param {From} back @param {{ path: string } | { transfer: string } | null} there @param {string} branch
  */
 async function takeBack(e, git, back, there, branch) {
-  const { hostId, repo, name } = back;
+  const { hostId, repo, name, base } = back;
   if (hostId) {
     const transfer = there && 'transfer' in there ? there.transfer : undefined;
-    await askPlace(e.hosts, hostId, { do: 'take', repo, name, branch, ...(transfer ? { transfer } : {}) });
+    await askPlace(e.hosts, hostId, { do: 'take', repo, name, base, branch, ...(transfer ? { transfer } : {}) });
     if (transfer) endFile(e.hosts, hostId, transfer);
-  } else if (there && 'path' in there) await takeBranch({ repo, bundle: there.path, branch, name, git });
-  else await dropSnapshot({ repo, name, git });
+  } else if (there && 'path' in there) await takeBranch({ repo, bundle: there.path, branch, name, base, git });
+  else await dropSnapshot({ repo, name, base, git });
 }

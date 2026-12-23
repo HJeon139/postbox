@@ -70,8 +70,8 @@ export async function move(d, m, root, git, close) {
   }
   if (m.do === 'bundle') return { bundle: await offered(d, (out) => bundleSnapshot({ repo: m.repo, name: m.name, base: m.base, have: m.have, out, git })) };
   if (m.do === 'take') {
-    if (m.transfer) await takeBranch({ repo: m.repo, bundle: await sent(d, m.transfer), branch: m.branch, name: m.name, git });
-    else await dropSnapshot({ repo: m.repo, name: m.name, git });
+    if (m.transfer) await takeBranch({ repo: m.repo, bundle: await sent(d, m.transfer), branch: m.branch, name: m.name, base: m.base, git });
+    else await dropSnapshot({ repo: m.repo, name: m.name, base: m.base, git });
     return {};
   }
   if (m.do === 'have') return { have: await haveIn(await cacheFor(root, m.key, git), git) };
