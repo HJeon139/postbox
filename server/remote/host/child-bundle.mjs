@@ -173,6 +173,14 @@ export async function dropBranch({ cache, branch, git }) {
 export async function takeBranch({ repo, bundle, branch, name, base, git }) {
   const ref = `refs/heads/${branch}`;
   if ((await git(repo, ['rev-parse', '--verify', '--quiet', ref])).code === 0) throw new Error(`there’s a branch ${branch} there already`);
-  await fetchBundle({ repo, bundle, ref, to: ref, git });
+  // Fetched under a ref of Postbox’s own, then made the branch only if there’s still none: one made meanwhile stays as it is.
+  const incoming = `refs/postbox/incoming/${name}-${base}`;
+  try {
+    const commit = await fetchBundle({ repo, bundle, ref, to: incoming, git });
+    const made = await git(repo, ['update-ref', ref, commit, '']);
+    if (made.code !== 0) throw new Error(`there’s a branch ${branch} there already`);
+  } finally {
+    await git(repo, ['update-ref', '-d', incoming]);
+  }
   await dropSnapshot({ repo, name, base, git });
 }
