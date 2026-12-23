@@ -37,8 +37,11 @@ export function computerOf(rt, computer, parent, machine) {
   const asked = String(computer).trim().toLowerCase();
   const found = all.filter((c) => c.name.toLowerCase() === asked);
   const names = all.map((c, i) => (i === 0 ? `${c.name} (Postbox’s own)` : c.name)).join(', ');
-  if (found.length !== 1)
-    return { no: `${found.length ? `More than one computer is called “${computer}”` : `There’s no computer called “${computer}”`}. There are: ${names}.` };
+  if (found.length > 1)
+    return {
+      no: `More than one computer is called “${computer}”. Give one of them a short name in its host settings, then name it by that. There are: ${names}.`,
+    };
+  if (!found.length) return { no: `There’s no computer called “${computer}”. There are: ${names}.` };
   const [{ remote, name }] = found;
   const moved = (remote?.hostId ?? null) !== hostOf(parent);
   return { at: moved ? { ...parent, remote } : parent, moved, name };

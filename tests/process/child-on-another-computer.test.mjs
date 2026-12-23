@@ -35,7 +35,10 @@ test('#2592 a computer is named as the person sees it: this one by its machine�
     { id: 'h1', name: 'a@box', settings: {} },
     { id: 'h2', name: 'b@box', settings: {} },
   ]);
-  assert.match(computerOf(twice, 'box', here, machine).no ?? '', /More than one computer is called “box”/);
+  assert.match(
+    computerOf(twice, 'box', here, machine).no ?? '',
+    /More than one computer is called “box”. Give one of them a short name in its host settings, then name it by that./,
+  );
 });
 
 /** A room whose agents run here, with a host that has a real daemon. @param {import('node:test').TestContext} t */
