@@ -10,6 +10,7 @@ import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remo
 import { computerOf, ownName } from '../../server/child-computer.mjs';
 import { cantRunOn } from '../../server/child-harness.mjs';
 import { dropAt, moveTo, snapshotInUse } from '../../server/child-places.mjs';
+import { workText } from '../../server/child-work-text.mjs';
 import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
 import { childSession, git, setup, start, until } from './child-room.mjs';
 
@@ -136,4 +137,12 @@ test('#2592 a parent’s snapshot is in use while another child of it, moved els
   assert.equal(snapshotInUse(rt, back, 'k1'), true, 'k2 works from the same snapshot');
   assert.equal(snapshotInUse(rt, back, 'k2'), true);
   assert.equal(snapshotInUse(rt, { ...back, base: 'b'.repeat(40) }, 'k3'), false, 'k3 alone works from its own');
+});
+
+test('#2592 a moved child’s result names the setup changes it gave back or left out, in any case', () => {
+  const place = { dir: '/h/c', repo: '/h/c.git', branch: 'postbox/a', base: 'a'.repeat(40) };
+  const back = { hostId: null, repo: '/here/app', name: 'n', base: 'a'.repeat(40) };
+  const text = workText({ branch: 'postbox/a', files: ['web/.Claude/settings.json', 'a.txt'], more: 0, dropped: ['.mcp.json'] }, place, back);
+  assert.match(text, /changed what sets up agents and tools: web\/\.Claude\/settings\.json/);
+  assert.match(text, /Postbox left out its changes to what sets up agents: \.mcp\.json/);
 });
