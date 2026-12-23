@@ -14,5 +14,5 @@ export const fromHostsCopy = (persona) => Boolean(persona?.child?.back?.hostId) 
  */
 export function hostsCopyRefusal({ backend, moved, parent, at }) {
   if (backend !== 'antigravity-cli' || !moved || !parent?.remote || at?.remote) return null;
-  return 'Antigravity loads a project’s own setup from every folder it’s given, and this copy came from a host, so an Antigravity agent from a host can’t start here. Name another harness.';
+  return 'Antigravity loads a project’s own setup from every folder it’s given, and this copy came from a host, so an Antigravity agent from a host can’t start here. Start it on Claude Code, Codex or Kiro.';
 }

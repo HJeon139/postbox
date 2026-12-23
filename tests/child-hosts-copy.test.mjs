@@ -31,6 +31,11 @@ test('#2592 Antigravity can’t start a child here of a host’s agent: it loads
   const at = { remote: null };
   const parent = { remote: { hostId: 'h1' } };
   assert.match(hostsCopyRefusal({ backend: 'antigravity-cli', moved: true, parent, at }) ?? '', /Antigravity loads a project’s own setup/);
+  assert.match(
+    hostsCopyRefusal({ backend: 'antigravity-cli', moved: true, parent, at }) ?? '',
+    /Claude Code, Codex or Kiro/,
+    'it names the harnesses that can',
+  );
   assert.equal(hostsCopyRefusal({ backend: 'claude-code', moved: true, parent, at }), null);
   assert.equal(hostsCopyRefusal({ backend: 'antigravity-cli', moved: false, parent, at: parent }), null, 'one on its parent’s host, as ever');
   assert.equal(hostsCopyRefusal({ backend: 'antigravity-cli', moved: true, parent: at, at: parent }), null, 'one sent from here to a host');
