@@ -1,0 +1,173 @@
+// Postbox’s end of a file that moves to or from a host a chunk at a time (shared/remote-protocol-transfer.mjs, #2592;
+// designs/architecture/child-sessions.md, “On another computer”). A link is one ordered pipe, and a running turn’s
+// words share it, so one chunk is in flight on a link at a time, whatever moves and whichever way. A link that drops
+// goes on from where the host stands when it’s back. Nothing waits on a total time: a transfer fails only when it moves
+// nothing for STALL_MS, or the host refuses it.
+
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { open, stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
+import { message, refusesType } from '../../shared/remote-protocol.mjs';
+import { CHUNK_BYTES } from '../../shared/remote-protocol-transfer.mjs';
+
+/** How long a transfer may move nothing, the host away included, before it fails. */
+export const STALL_MS = 5 * 60_000;
+/** How long one chunk’s answer may take on a connected link before it’s asked again. */
+export const ANSWER_MS = 60_000;
+/** How long it waits before it asks a host it couldn’t reach again. */
+const AGAIN_MS = 2000;
+
+/** @typedef {{ transfer: string, size: number, sha256: string }} Sent */
+/** @typedef {{ stallMs: number, againMs: number, answerMs: number }} Pace */
+
+/** @param {Partial<Pace>} o @returns {Pace} */
+const paced = ({ stallMs = STALL_MS, againMs = AGAIN_MS, answerMs = ANSWER_MS }) => ({ stallMs, againMs, answerMs });
+
+/** Each link’s chunk in flight: the promise the next one waits for. @type {WeakMap<object, Promise<unknown>>} */
+const inFlight = new WeakMap();
+
+/** Runs `fn` once the link’s chunk before it has its answer. @template T @param {object} l @param {() => Promise<T>} fn @returns {Promise<T>} */
+function oneAtATime(l, fn) {
+  const before = inFlight.get(l) ?? Promise.resolve();
+  const mine = before.then(fn, fn);
+  inFlight.set(
+    l,
+    mine.catch(() => {}),
+  );
+  return mine;
+}
+
+/** The SHA-256 of a file, read as a stream. @param {string} path */
+export async function hashFile(path) {
+  const h = createHash('sha256');
+  await pipeline(createReadStream(path), h);
+  return h.digest('hex');
+}
+
+/**
+ * One message and its answer over the link there is now: the answer, or null when the link was lost or slow first.
+ * @param {any} l @param {Record<string, unknown> & { type: string, transfer: string }} msg @param {string[]} answers @param {number} ms
+ */
+function exchange(l, msg, answers, ms) {
+  return new Promise((resolve, reject) => {
+    /** @param {(v: any) => void} fn @param {any} v */
+    const done = (fn, v) => {
+      clearTimeout(timer);
+      l.off('message', onMessage);
+      l.off('state', onState);
+      fn(v);
+    };
+    const onMessage = (/** @type {any} */ m) => {
+      if (answers.includes(m.type) && m.transfer === msg.transfer) done(resolve, m);
+      else if (refusesType(m, msg.type)) done(reject, new Error('Postbox on the host is an older version: update it there, then try again'));
+      else if (m.type === 'error' && m.re === msg.type) done(reject, new Error(m.message));
+    };
+    const onState = () => !l.connected && done(resolve, null);
+    const timer = setTimeout(() => done(resolve, null), ms);
+    timer.unref();
+    l.on('message', onMessage);
+    l.on('state', onState);
+    const { type, ...body } = msg;
+    if (!l.send(message('postbox-to-daemon', type, body))) done(resolve, null);
+  });
+}
+
+/**
+ * Asks until an answer comes, or the transfer has moved nothing for `stallMs`: then it throws, as it does when the host
+ * refuses. `moved()` says when the transfer last moved.
+ * @param {any} hosts @param {string} hostId @param {any} msg @param {string[]} answers @param {Pace & { moved: () => number }} o
+ */
+async function ask(hosts, hostId, msg, answers, { moved, stallMs, againMs, answerMs }) {
+  for (let lost = 'the host didn’t answer'; ; ) {
+    try {
+      await hosts.ensureWelcome(hostId);
+      const l = hosts.link(hostId);
+      const answer = await oneAtATime(l, () => exchange(l, msg, answers, answerMs));
+      if (answer?.type === 'file-gone') throw Object.assign(new Error(answer.why), { final: true });
+      if (answer) return answer;
+    } catch (e) {
+      const err = /** @type {any} */ (e);
+      if (err.final || err.code === 'no-host' || err.name !== 'SshFailure') throw err;
+      lost = err.message;
+    }
+    if (Date.now() - moved() > stallMs) throw new Error(`Nothing moved for ${Math.round(stallMs / 60_000)} min: ${lost}`);
+    await new Promise((ok) => setTimeout(ok, againMs).unref());
+  }
+}
+
+/** Keeps a host connected while `fn` runs. @template T @param {any} hosts @param {string} hostId @param {() => Promise<T>} fn */
+async function needing(hosts, hostId, fn) {
+  const why = Symbol('a file on its way');
+  hosts.need(hostId, why);
+  try {
+    return await fn();
+  } finally {
+    hosts.release(hostId, why);
+  }
+}
+
+/**
+ * Sends a file on this computer to a host. The host keeps it under the transfer’s id until what it was sent for takes
+ * it, or `file-end`. @param {any} hosts  the host manager @param {string} hostId @param {string} path
+ * @param {Partial<Pace>} [pace] @returns {Promise<Sent>}
+ */
+export function sendFile(hosts, hostId, path, pace = {}) {
+  return needing(hosts, hostId, async () => {
+    const { size } = await stat(path);
+    const sent = { transfer: randomUUID(), size, sha256: await hashFile(path) };
+    const fh = await open(path, 'r');
+    try {
+      let last = Date.now();
+      const o = { ...paced(pace), moved: () => last };
+      for (let offset = 0, first = true; first || offset < size; first = false) {
+        const bytes = Buffer.alloc(Math.min(CHUNK_BYTES, size - offset));
+        await fh.read(bytes, 0, bytes.length, offset);
+        const took = await ask(hosts, hostId, { type: 'file-put', ...sent, offset, base64: bytes.toString('base64') }, ['file-took', 'file-gone'], o);
+        if (took.next > size) throw new Error('The host says it holds more than the file has.');
+        if (took.next !== offset) last = Date.now();
+        offset = took.next;
+      }
+      return sent;
+    } finally {
+      await fh.close();
+    }
+  });
+}
+
+/**
+ * Copies a file the host recorded to `to` on this computer, checks it against its size and SHA-256, and tells the host
+ * it’s done with it. @param {any} hosts @param {string} hostId @param {Sent} from @param {string} to
+ * @param {Partial<Pace>} [pace]
+ */
+export function receiveFile(hosts, hostId, from, to, pace = {}) {
+  return needing(hosts, hostId, async () => {
+    const fh = await open(to, 'w', 0o600);
+    let last = Date.now();
+    const o = { ...paced(pace), moved: () => last };
+    try {
+      for (let offset = 0; offset < from.size; ) {
+        const chunk = await ask(hosts, hostId, { type: 'file-read', transfer: from.transfer, offset }, ['file-chunk', 'file-gone'], o);
+        const bytes = Buffer.from(chunk.base64, 'base64');
+        if (chunk.offset !== offset || bytes.length === 0 || offset + bytes.length > from.size)
+          throw new Error('The host sent another part of the file than Postbox asked for.');
+        await fh.write(bytes, 0, bytes.length, offset);
+        offset += bytes.length;
+        last = Date.now();
+      }
+    } finally {
+      await fh.close();
+    }
+    if ((await hashFile(to)) !== from.sha256) throw new Error('The file that came isn’t the one the host recorded: its SHA-256 differs.');
+    endFile(hosts, hostId, from.transfer);
+  });
+}
+
+/** Tells the host it may delete its copy of a transfer. Nothing answers, and one that doesn’t reach it goes at logRetention. @param {any} hosts @param {string} hostId @param {string} transfer */
+export function endFile(hosts, hostId, transfer) {
+  try {
+    hosts.link(hostId).send(message('postbox-to-daemon', 'file-end', { transfer }));
+  } catch {
+    // The host’s own sweep deletes it.
+  }
+}

@@ -1,0 +1,79 @@
+// Files that move between Postbox and a host’s daemon a chunk at a time (#2592; designs/architecture/child-sessions.md,
+// “On another computer”, and remote-hosts.md, “Postbox and the daemon”). A file larger than one line can carry, such as
+// a git bundle of a project’s history, goes in chunks of CHUNK_BYTES, one in flight on a link at a time, so a running
+// turn’s messages are never held behind it for longer than one chunk takes.
+// - To a host: `file-put { transfer, offset, size, sha256, base64 }` writes the chunk at `offset` of the file Postbox
+//   named `transfer`, of `size` bytes in all with that SHA-256. `file-took { transfer, next }` says how much the daemon
+//   holds once it’s written. A put at any other offset than that writes nothing and answers where it stands, so a link
+//   that dropped goes on from there. The last chunk is checked against `sha256` before `file-took` says it’s whole.
+// - From a host: `file-read { transfer, offset }` asks for the next chunk of a file the daemon recorded, which an answer
+//   of its own named, and `file-chunk { transfer, offset, base64 }` answers it.
+// - `file-gone { transfer, why }` answers either when there’s no such transfer, it doesn’t match what it was said to
+//   be, or it couldn’t be written. Nothing more of it moves.
+// - `file-end { transfer }`: Postbox is done with it, either way; the daemon deletes its copy. Nothing answers it.
+// A transfer is named by its id alone, never by a path, so Postbox can name only a file the daemon keeps for it. New
+// without a version number, as `place` is: a daemon from before refuses them as messages it doesn’t carry.
+
+import { fields, int, str } from './remote-protocol-checks.mjs';
+import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';
+
+/** One chunk’s bytes: at 20 Mbit/s it holds a turn’s words up for about 0.1 s (review-media.md, “From a remote host”). */
+export const CHUNK_BYTES = 256 * 1024;
+
+/** The largest file one transfer moves: a number JavaScript counts exactly, since a project’s history has no fixed size. */
+export const TRANSFER_MAX = Number.MAX_SAFE_INTEGER;
+
+/** Base64’s alphabet, with `=` only at the end, in RFC 4648’s padded form. */
+const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+const SHA256_RE = /^[0-9a-f]{64}$/;
+/** A transfer’s id: a UUID, as randomUUID makes it on either side. It names the transfer’s files on the host. */
+export const TRANSFER_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+const id = (/** @type {unknown} */ v, /** @type {string} */ at) =>
+  typeof v === 'string' && TRANSFER_RE.test(v) ? '' : `${at} must be a transfer’s id, a UUID.`;
+
+/** The bytes a padded base64 string decodes to: three for each four characters, less one for each `=`. @param {string} s */
+export function base64Bytes(s) {
+  const padding = s.endsWith('==') ? 2 : Number(s.endsWith('='));
+  return (s.length / 4) * 3 - padding;
+}
+
+/** One chunk as base64: padded, of at most CHUNK_BYTES bytes. An empty one asks, or says, where a transfer stands. @param {unknown} v @param {string} at */
+function chunk(v, at) {
+  if (typeof v !== 'string' || v.length % 4 !== 0 || !BASE64_RE.test(v))
+    return `${at} must be a chunk’s bytes in base64, padded with = to a multiple of 4 characters.`;
+  return base64Bytes(v) > CHUNK_BYTES ? `${at} must be at most ${CHUNK_BYTES} bytes.` : '';
+}
+
+const offset = (/** @type {unknown} */ v, /** @type {string} */ at) => int(v, at, 0, TRANSFER_MAX);
+
+/** @param {unknown} v @param {string} at */
+const sha256 = (v, at) => (typeof v === 'string' && SHA256_RE.test(v) ? '' : `${at} must be a SHA-256, 64 lowercase hex digits.`);
+
+/** What a file that moves is said to be: its size and SHA-256. @param {any} m @param {string} at */
+export const checkSum = (m, at) => int(m.size, `${at}.size`, 0, TRANSFER_MAX) || sha256(m.sha256, `${at}.sha256`);
+
+/** Postbox → daemon. @type {Record<string, (m: any) => string>} */
+export const TRANSFER_ASKED = {
+  'file-put': (m) =>
+    fields(m, 'file-put', ['transfer', 'offset', 'size', 'sha256', 'base64']) ||
+    id(m.transfer, 'file-put.transfer') ||
+    offset(m.offset, 'file-put.offset') ||
+    checkSum(m, 'file-put') ||
+    chunk(m.base64, 'file-put.base64') ||
+    (m.offset + base64Bytes(m.base64) <= m.size ? '' : 'file-put runs past the file’s size.'),
+  'file-read': (m) => fields(m, 'file-read', ['transfer', 'offset']) || id(m.transfer, 'file-read.transfer') || offset(m.offset, 'file-read.offset'),
+  'file-end': (m) => fields(m, 'file-end', ['transfer']) || id(m.transfer, 'file-end.transfer'),
+};
+
+/** Daemon → Postbox. @type {Record<string, (m: any) => string>} */
+export const TRANSFER_ANSWERS = {
+  'file-took': (m) => fields(m, 'file-took', ['transfer', 'next']) || id(m.transfer, 'file-took.transfer') || offset(m.next, 'file-took.next'),
+  'file-chunk': (m) =>
+    fields(m, 'file-chunk', ['transfer', 'offset', 'base64']) ||
+    id(m.transfer, 'file-chunk.transfer') ||
+    offset(m.offset, 'file-chunk.offset') ||
+    chunk(m.base64, 'file-chunk.base64'),
+  'file-gone': (m) =>
+    fields(m, 'file-gone', ['transfer', 'why']) || id(m.transfer, 'file-gone.transfer') || str(m.why, 'file-gone.why', REMOTE_LIMITS.messageChars, 1),
+};

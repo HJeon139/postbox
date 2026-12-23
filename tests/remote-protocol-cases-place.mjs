@@ -1,11 +1,13 @@
-// The cases of the messages for a temporary agent’s folder on a host (#1614; shared/remote-protocol-place.mjs), beside the
-// rest in remote-protocol-cases.mjs.
+// The cases of the messages for a temporary agent’s folder on a host (#1614; shared/remote-protocol-place.mjs), and of a file
+// that moves a chunk at a time (#2592; shared/remote-protocol-transfer.mjs), beside the rest in remote-protocol-cases.mjs.
 
 const dir = '/home/user/postbox-work/children/th_1-brisk-otter';
 const place = { folder: `${dir}/web`, dir, repo: '/srv/app', branch: 'postbox/brisk-otter', base: 'a'.repeat(40), repos: ['/srv/app', '/home/user/app'] };
 const open = { id: 'p1', do: 'open', folder: '/srv/app/web', name: 'th_1-brisk-otter', branch: 'postbox/brisk-otter' };
 const close = { id: 'p1', do: 'close', place, message: 'What @brisk-otter left' };
 const left = { branch: 'postbox/brisk-otter', files: ['a.txt'], more: 0 };
+const transfer = '0b1c2d3e-4f50-4617-8899-aabbccddeeff';
+const put = { transfer, offset: 0, size: 3, sha256: 'a'.repeat(64), base64: 'YWJj' };
 
 export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, bad: [any, RegExp][] }>>} */ ({
   'postbox-to-daemon': {
@@ -29,6 +31,25 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ id: 'p1', do: 'forget', harness: 'codex' }, /place/],
       ],
     },
+    // A file that moves a chunk at a time (#2592; shared/remote-protocol-transfer.mjs).
+    'file-put': {
+      ok: put,
+      bad: [
+        [{ ...put, transfer: '../x' }, /file-put\.transfer must be a transfer’s id/],
+        [{ ...put, offset: 1 }, /runs past the file’s size/],
+        [{ ...put, base64: 'YWJ' }, /file-put\.base64 must be a chunk’s bytes in base64/],
+        [{ ...put, sha256: 'A'.repeat(64) }, /file-put\.sha256/],
+        [{ ...put, size: -1 }, /file-put\.size/],
+      ],
+    },
+    'file-read': {
+      ok: { transfer, offset: 0 },
+      bad: [
+        [{ transfer, offset: -1 }, /file-read\.offset/],
+        [{ transfer, offset: 0, path: '/etc/passwd' }, /path/],
+      ],
+    },
+    'file-end': { ok: { transfer }, bad: [[{ transfer: 'x' }, /file-end\.transfer/]] },
   },
   'daemon-to-postbox': {
     placed: {
@@ -44,5 +65,8 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ id: 'p1', why: '' }, /placed\.why/],
       ],
     },
+    'file-took': { ok: { transfer, next: 3 }, bad: [[{ transfer, next: 1.5 }, /file-took\.next/]] },
+    'file-chunk': { ok: { transfer, offset: 0, base64: 'YWJj' }, bad: [[{ transfer, offset: 0, base64: 'Y' }, /file-chunk\.base64/]] },
+    'file-gone': { ok: { transfer, why: 'gone' }, bad: [[{ transfer, why: '' }, /file-gone\.why/]] },
   },
 });

@@ -117,6 +117,14 @@ A live sprint or CI board from the team’s own files is the second case.
 - **A file’s real path stays out of the state,** in a small record beside its copy, so it never reaches a page.
 - **Every copy is held to its progress,** 64 KB every 30 seconds, and never to a total time.
 
+## Files that move to and from a host
+
+**Built** for [#2592](https://github.com/HJeon139/postbox/issues/2592), a temporary agent on another computer ([child-sessions.md](child-sessions.md), “On another computer”): `file-put`, `file-read` and `file-end` ([remote-hosts.md](remote-hosts.md), “Postbox and the daemon”).
+- **A transfer is named by a UUID alone,** never a path, on either side. Its files are under the host’s `~/.postbox-remote/transfers`, 0700 and 0600.
+- **Postbox reads back only a file the daemon recorded for it to read.** A file Postbox sent can’t be read again, and an id the daemon didn’t record gets `file-gone` with nothing read.
+- **A file is whole only once its SHA-256 matches the one it was sent with,** on whichever end receives it, and one that differs is deleted. Each chunk is strict, padded base64 of at most 256 KiB, at the offset asked for and never past the size given.
+- **A host keeps 1 GiB free:** a transfer that would leave less is refused before a byte is written.
+
 ## What a host can tell this computer
 
 **Decision** ([#2484](https://github.com/HJeon139/postbox/issues/2484)). A host says which account each of its harnesses uses, so a host on this computer’s account shares its quota bar ([adapters.md](adapters.md), “One account, one bar”). Postbox takes that at its word, within these bounds:

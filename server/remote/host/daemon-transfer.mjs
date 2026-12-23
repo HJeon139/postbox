@@ -1,0 +1,165 @@
+// The daemon’s end of a file that moves a chunk at a time (shared/remote-protocol-transfer.mjs, #2592). Each transfer is
+// two files under ~/.postbox-remote/transfers: `<transfer>`, its bytes, and `<transfer>.json`, its record: which way it
+// goes (`in` from Postbox, `out` to it), its size, its SHA-256, whether it’s whole, and when it began. A transfer is
+// found by its id alone, so Postbox can read only a file the daemon recorded to send, and write only a file of its own.
+// One older than logRetention goes at the next transfer that begins.
+
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream, promises as fsp } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { DIR_MODE, FILE_MODE } from '../../../shared/remote-protocol.mjs';
+import { base64Bytes, CHUNK_BYTES, TRANSFER_RE } from '../../../shared/remote-protocol-transfer.mjs';
+import { readJson } from './cleanup-files.mjs';
+import { send } from './daemon-reply.mjs';
+
+/** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').Conn} Conn */
+/** @typedef {{ way: 'in' | 'out', size: number, sha256: string, whole: boolean, at: number }} Kept */
+
+/** What a transfer from Postbox leaves free on the host’s disk, as Postbox keeps on its own (DISK_RESERVE, server/upload.mjs). */
+export const RESERVE_BYTES = 1024 ** 3;
+
+/** @param {string} dir @param {string} transfer */
+const bytesOf = (dir, transfer) => `${dir}/${transfer}`;
+/** @param {string} dir @param {string} transfer */
+const recordOf = (dir, transfer) => `${dir}/${transfer}.json`;
+
+/** The SHA-256 of a file, read as a stream. @param {string} path */
+export async function hashFile(path) {
+  const h = createHash('sha256');
+  await pipeline(createReadStream(path), h);
+  return h.digest('hex');
+}
+
+/** @param {string} dir @param {string} transfer @returns {Promise<Kept | undefined>} */
+const readRecord = (dir, transfer) => readJson(recordOf(dir, transfer));
+
+/** Writes a record whole or not at all, through a file of its own that’s renamed over it. @param {string} dir @param {string} transfer @param {Kept} rec */
+async function writeRecord(dir, transfer, rec) {
+  const tmp = `${recordOf(dir, transfer)}.${randomUUID()}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(rec), { mode: FILE_MODE, flag: 'wx' });
+  await fsp.rename(tmp, recordOf(dir, transfer));
+}
+
+/** @param {string} dir @param {string} transfer */
+async function drop(dir, transfer) {
+  await fsp.rm(bytesOf(dir, transfer), { force: true });
+  await fsp.rm(recordOf(dir, transfer), { force: true });
+}
+
+/** How many bytes of a transfer are written, or 0. @param {string} dir @param {string} transfer */
+async function held(dir, transfer) {
+  const st = await fsp.lstat(bytesOf(dir, transfer)).catch(() => null);
+  return st?.isFile() ? st.size : 0;
+}
+
+/** Deletes every transfer begun longer ago than `retention`. @param {string} dir @param {number} retention @param {number} now */
+async function sweep(dir, retention, now) {
+  const names = await fsp.readdir(dir).catch(() => /** @type {string[]} */ ([]));
+  for (const name of names) {
+    const transfer = name.replace(/\.json$/, '');
+    if (!name.endsWith('.json') || !TRANSFER_RE.test(transfer)) continue;
+    const rec = await readRecord(dir, transfer);
+    if (!rec || now - rec.at > retention) await drop(dir, transfer);
+  }
+}
+
+/** The folder, made private if it isn’t there. @param {Daemon} d */
+async function folder(d) {
+  await fsp.mkdir(d.p.transfers, { recursive: true, mode: DIR_MODE });
+  return d.p.transfers;
+}
+
+/** Why a new transfer from Postbox can’t begin, or ''. @param {string} dir @param {number} size */
+async function noRoom(dir, size) {
+  const fs = await fsp.statfs(dir).catch(() => null);
+  if (!fs) return '';
+  const free = fs.bavail * fs.bsize;
+  return free - size < RESERVE_BYTES
+    ? `The host has ${Math.floor(free / 1024 ** 2)} MiB free, too little for ${Math.ceil(size / 1024 ** 2)} MiB and the 1 GiB it keeps free.`
+    : '';
+}
+
+/** `file-put`: one chunk of a file from Postbox. @param {Daemon} d @param {Conn} c @param {any} m */
+export async function putChunk(d, c, m) {
+  const dir = await folder(d);
+  const gone = (/** @type {string} */ why) => void send(c, 'file-gone', { transfer: m.transfer, why });
+  let rec = await readRecord(dir, m.transfer);
+  if (!rec) {
+    if (m.offset !== 0) return void send(c, 'file-took', { transfer: m.transfer, next: 0 });
+    await sweep(dir, d.settings.logRetention, Date.now());
+    const why = await noRoom(dir, m.size);
+    if (why) return gone(why);
+    rec = { way: 'in', size: m.size, sha256: m.sha256, whole: false, at: Date.now() };
+    await fsp.writeFile(bytesOf(dir, m.transfer), '', { mode: FILE_MODE, flag: 'wx' });
+    await writeRecord(dir, m.transfer, rec);
+  }
+  if (rec.way !== 'in' || rec.size !== m.size || rec.sha256 !== m.sha256) return gone('That isn’t the file this transfer began as.');
+  const have = await held(dir, m.transfer);
+  if (m.offset !== have || rec.whole) return void send(c, 'file-took', { transfer: m.transfer, next: have });
+  const bytes = Buffer.from(m.base64, 'base64');
+  if (bytes.length !== base64Bytes(m.base64)) return gone('That chunk isn’t base64.');
+  if (bytes.length) {
+    const fh = await fsp.open(bytesOf(dir, m.transfer), 'r+');
+    try {
+      await fh.write(bytes, 0, bytes.length, have);
+    } finally {
+      await fh.close();
+    }
+  }
+  const next = have + bytes.length;
+  // The last chunk, or an empty file’s only put: it’s whole only if it’s the file that was sent.
+  if (next === rec.size) {
+    if ((await hashFile(bytesOf(dir, m.transfer))) !== rec.sha256) {
+      await drop(dir, m.transfer);
+      return gone('The file that came isn’t the one sent: its SHA-256 differs.');
+    }
+    await writeRecord(dir, m.transfer, { ...rec, whole: true });
+  }
+  await send(c, 'file-took', { transfer: m.transfer, next });
+}
+
+/** `file-read`: the next chunk of a file the daemon recorded for Postbox. @param {Daemon} d @param {Conn} c @param {any} m */
+export async function readChunk(d, c, m) {
+  const dir = await folder(d);
+  const rec = await readRecord(dir, m.transfer);
+  const gone = (/** @type {string} */ why) => void send(c, 'file-gone', { transfer: m.transfer, why });
+  if (rec?.way !== 'out') return gone('There’s no such file to send on this host.');
+  if ((await held(dir, m.transfer)) !== rec.size) return gone('The file changed on the host since it was recorded.');
+  if (m.offset > rec.size) return gone('That’s past the file’s end.');
+  const bytes = Buffer.alloc(Math.min(CHUNK_BYTES, rec.size - m.offset));
+  const fh = await fsp.open(bytesOf(dir, m.transfer), 'r');
+  try {
+    await fh.read(bytes, 0, bytes.length, m.offset);
+  } finally {
+    await fh.close();
+  }
+  await send(c, 'file-chunk', { transfer: m.transfer, offset: m.offset, base64: bytes.toString('base64') });
+}
+
+/** `file-end`: Postbox is done with a transfer. @param {Daemon} d @param {any} m */
+export async function endTransfer(d, m) {
+  await drop(await folder(d), m.transfer);
+}
+
+/**
+ * Records a file on the host for Postbox to read, moving it into the transfers folder. @param {Daemon} d @param {string} path
+ * @returns {Promise<{ transfer: string, size: number, sha256: string }>}
+ */
+export async function offer(d, path) {
+  const dir = await folder(d);
+  await sweep(dir, d.settings.logRetention, Date.now());
+  const transfer = randomUUID();
+  await fsp.rename(path, bytesOf(dir, transfer));
+  await fsp.chmod(bytesOf(dir, transfer), FILE_MODE);
+  const { size } = await fsp.stat(bytesOf(dir, transfer));
+  const sha256 = await hashFile(bytesOf(dir, transfer));
+  await writeRecord(dir, transfer, { way: 'out', size, sha256, whole: true, at: Date.now() });
+  return { transfer, size, sha256 };
+}
+
+/** Where a whole file from Postbox is, for what it was sent for, or null. @param {Daemon} d @param {string} transfer */
+export async function received(d, transfer) {
+  const dir = await folder(d);
+  const rec = await readRecord(dir, transfer);
+  return rec?.way === 'in' && rec.whole ? bytesOf(dir, transfer) : null;
+}

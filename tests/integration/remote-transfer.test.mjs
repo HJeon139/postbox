@@ -1,0 +1,166 @@
+// A file that moves between Postbox and a host a chunk at a time (#2592; server/remote/transfers.mjs and
+// server/remote/host/daemon-transfer.mjs), against a real daemon in this process over a stand-in for the ssh link: it
+// moves whole in chunks, one in flight on a link, goes on after a dropped link, and Postbox can read only what the host
+// recorded for it.
+
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { test } from 'node:test';
+import { offer, received } from '../../server/remote/host/daemon-transfer.mjs';
+import { hashFile, receiveFile, sendFile } from '../../server/remote/transfers.mjs';
+import { createMessageReader, encode, hostPaths, message, PROTOCOL_VERSION, parseLine } from '../../shared/remote-protocol.mjs';
+import { CHUNK_BYTES } from '../../shared/remote-protocol-transfer.mjs';
+import { inProcessDaemon } from '../remote-broker-daemon-setup.mjs';
+import { TOKEN, VERSION } from '../remote-broker-fixtures.mjs';
+import { hostHome } from '../socket-base.mjs';
+
+/**
+ * A daemon in a temp home, and a host manager whose one link reaches it. `drop(n)` makes the link lose the nth message
+ * Postbox sends from then on, as a link that drops before the line leaves. The link counts the chunks in flight.
+ * @param {import('node:test').TestContext} t
+ */
+async function host(t) {
+  const home = hostHome('pbtr-');
+  const p = hostPaths(home, VERSION);
+  mkdirSync(p.root, { recursive: true, mode: 0o700 });
+  writeFileSync(p.token, TOKEN, { mode: 0o600 });
+  const { daemon: d } = inProcessDaemon(home, { log: () => {} });
+  t.after(async () => {
+    d.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  await d.start();
+  const input = new PassThrough();
+  const output = new PassThrough();
+  d.connect({ input, output });
+  const l = Object.assign(new EventEmitter(), { connected: true, sent: /** @type {any[]} */ ([]), most: 0, out: 0, lose: 0, mute: 0 });
+  const reader = createMessageReader('daemon-to-postbox', {
+    onMessage: (m) => {
+      if (!['file-took', 'file-chunk', 'file-gone'].includes(m.type)) return l.emit('message', m);
+      l.out--;
+      // An answer lost on the way back, as with a link that drops once the host has written the chunk.
+      if (!(l.mute && --l.mute === 0)) l.emit('message', m);
+    },
+    onError: () => {},
+  });
+  output.on('data', (b) => reader.push(b));
+  l.send = (/** @type {any} */ m) => {
+    if (l.lose && --l.lose === 0) return false;
+    l.sent.push(m);
+    if (m.type !== 'file-end') l.most = Math.max(l.most, ++l.out);
+    input.write(encode(m));
+    return true;
+  };
+  input.write(encode(message('postbox-to-daemon', 'hello', { version: PROTOCOL_VERSION, token: TOKEN })));
+  await new Promise((ok) => l.once('message', ok));
+  const needs = new Set();
+  const hosts = {
+    ensureWelcome: async () => ({}),
+    link: () => l,
+    need: (/** @type {string} */ _h, /** @type {symbol} */ why) => needs.add(why),
+    release: (/** @type {string} */ _h, /** @type {symbol} */ why) => needs.delete(why),
+  };
+  return { home, p, l, hosts, needs, drop: (/** @type {number} */ n) => (l.lose = n + 1), mute: (/** @type {number} */ n) => (l.mute = n + 1) };
+}
+
+/** A file of `n` random bytes in `dir`. @param {string} dir @param {string} name @param {number} n */
+function file(dir, name, n) {
+  const path = join(dir, name);
+  writeFileSync(path, randomBytes(n));
+  return path;
+}
+
+test('#2592 a file goes to a host in 256 KiB chunks, one in flight on the link though two go at once', async (t) => {
+  const h = await host(t);
+  const a = file(h.home, 'a.bin', 2 * CHUNK_BYTES + 100);
+  const b = file(h.home, 'b.bin', CHUNK_BYTES + 1);
+  const [sa, sb] = await Promise.all([sendFile(h.hosts, 'h1', a), sendFile(h.hosts, 'h1', b)]);
+  assert.equal(h.l.most, 1, 'never two chunks waiting for their answers');
+  assert.equal(h.l.sent.filter((m) => m.type === 'file-put').length, 5);
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, sa.transfer))), readFileSync(a));
+  assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, sb.transfer))), readFileSync(b));
+  assert.equal(sa.sha256, await hashFile(a));
+  assert.equal(h.needs.size, 0, 'the host is let go of once they’re there');
+});
+
+test('#2592 a link that drops mid-file goes on from where the host stands, and an empty file goes too', async (t) => {
+  const h = await host(t);
+  const a = file(h.home, 'a.bin', 3 * CHUNK_BYTES);
+  h.drop(1);
+  const sa = await sendFile(h.hosts, 'h1', a, { againMs: 1 });
+  const puts = h.l.sent.filter((m) => m.type === 'file-put').map((m) => m.offset);
+  assert.deepEqual(puts, [0, CHUNK_BYTES, 2 * CHUNK_BYTES], 'the lost chunk went again, and none twice');
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, sa.transfer))), readFileSync(a));
+  h.mute(1);
+  const sb = await sendFile(h.hosts, 'h1', a, { againMs: 1, answerMs: 100 });
+  assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, sb.transfer))), readFileSync(a), 'an answer lost after the chunk was written');
+  const empty = await sendFile(h.hosts, 'h1', file(h.home, 'e.bin', 0));
+  assert.equal(readFileSync(/** @type {string} */ (await received(dmn, empty.transfer))).length, 0);
+});
+
+test('#2592 a file the host recorded comes back whole, in chunks, and the host deletes its copy after', async (t) => {
+  const h = await host(t);
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  const src = file(h.home, 'bundle.bin', 2 * CHUNK_BYTES + 7);
+  const want = readFileSync(src);
+  const sent = await offer(dmn, src);
+  const to = join(h.home, 'back.bin');
+  h.drop(1);
+  await receiveFile(h.hosts, 'h1', sent, to, { againMs: 1 });
+  assert.deepEqual(readFileSync(to), want);
+  assert.equal(h.l.most, 1);
+  await new Promise((ok) => setTimeout(ok, 50));
+  assert.deepEqual(readdirSync(h.p.transfers), [], 'file-end took the host’s copy away');
+});
+
+test('#2592 Postbox reads only what the host recorded for it, and a file that came wrong is refused', async (t) => {
+  const h = await host(t);
+  const a = file(h.home, 'a.bin', 10);
+  const sa = await sendFile(h.hosts, 'h1', a);
+  await assert.rejects(receiveFile(h.hosts, 'h1', sa, join(h.home, 'x.bin')), /no such file to send/, 'a file Postbox sent isn’t one to read back');
+  const wrong = { transfer: sa.transfer.replace(/.$/, sa.transfer.endsWith('0') ? '1' : '0'), size: 10, sha256: '0'.repeat(64) };
+  await assert.rejects(receiveFile(h.hosts, 'h1', wrong, join(h.home, 'y.bin')), /no such file to send/);
+  const lie = { type: 'file-put', transfer: crypto.randomUUID(), offset: 0, size: 3, sha256: '0'.repeat(64), base64: 'YWJj' };
+  h.l.send(lie);
+  const gone = await new Promise((ok) => h.l.on('message', (m) => m.type === 'file-gone' && m.transfer === lie.transfer && ok(m)));
+  assert.match(gone.why, /SHA-256 differs/);
+  assert.equal(readdirSync(h.p.transfers).filter((n) => n.startsWith(lie.transfer)).length, 0, 'and nothing of it is kept');
+});
+
+test('#2592 the messages are checked at the boundary: no path, no chunk past its size or over 256 KiB', () => {
+  const id = crypto.randomUUID();
+  const put = { transfer: id, offset: 0, size: 3, sha256: 'a'.repeat(64), base64: 'YWJj' };
+  const ok = (/** @type {string} */ type, /** @type {any} */ body, /** @type {string} */ ch = 'postbox-to-daemon') =>
+    parseLine(/** @type {any} */ (ch), JSON.stringify({ type, ...body })).ok;
+  assert.equal(ok('file-put', put), true);
+  assert.equal(ok('file-put', { ...put, transfer: '../x' }), false);
+  assert.equal(ok('file-put', { ...put, offset: 1 }), false, 'past its size');
+  assert.equal(ok('file-put', { ...put, base64: 'YWJ' }), false, 'unpadded');
+  assert.equal(ok('file-put', { ...put, size: 2 * CHUNK_BYTES, base64: Buffer.alloc(CHUNK_BYTES + 1).toString('base64') }), false, 'over a chunk');
+  assert.equal(ok('file-read', { transfer: id, offset: 0, path: '/etc/passwd' }), false);
+  assert.equal(ok('file-chunk', { transfer: id, offset: 0, base64: 'YWJj' }, 'daemon-to-postbox'), true);
+  assert.equal(ok('file-gone', { transfer: id, why: '' }, 'daemon-to-postbox'), false);
+});
+
+test('#2592 a transfer fails only once it has moved nothing for a while, and says why; an older daemon says to update', async (t) => {
+  const h = await host(t);
+  const a = file(h.home, 'a.bin', 10);
+  const away = {
+    ...h.hosts,
+    ensureWelcome: async () => Promise.reject(Object.assign(new Error('ssh: connect to host dev-box: Connection refused'), { name: 'SshFailure' })),
+  };
+  await assert.rejects(sendFile(away, 'h1', a, { stallMs: 30, againMs: 5 }), /Nothing moved for 0 min: ssh: connect to host dev-box/);
+  const old = Object.assign(new EventEmitter(), { connected: true });
+  old.send = (/** @type {any} */ m) => {
+    setImmediate(() => old.emit('message', { type: 'error', code: 'bad-message', message: `“${m.type}” isn’t a message on this channel; send start.` }));
+    return true;
+  };
+  await assert.rejects(sendFile({ ...h.hosts, link: () => old }, 'h1', a), /older version: update it there/);
+});
