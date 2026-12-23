@@ -42,8 +42,12 @@ test('#2592 a link that drops mid-file goes on from where the host stands, and a
   const a = file(h.home, 'a.bin', 3 * CHUNK_BYTES);
   h.drop(1);
   const sa = await sendFile(h.hosts, 'h1', a, { againMs: 1 });
-  const puts = h.l.sent.filter((m) => m.type === 'file-put').map((m) => m.offset);
+  const puts = h.l.sent.filter((m) => m.type === 'file-put' && m.base64).map((m) => m.offset);
   assert.deepEqual(puts, [0, CHUNK_BYTES, 2 * CHUNK_BYTES], 'the lost chunk went again, and none twice');
+  assert.ok(
+    h.l.sent.some((m) => m.type === 'file-put' && !m.base64),
+    'once Postbox had asked where it stood',
+  );
   const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
   assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, sa.transfer))), readFileSync(a));
   h.mute(1);
@@ -195,7 +199,7 @@ test('#2592 a record whose bytes are gone starts its transfer over, and a send t
   const put = { type: 'file-put', ...sa, offset: 0, base64: readFileSync(a).toString('base64') };
   const answer = new Promise((ok) => h.l.on('message', (m) => m.transfer === sa.transfer && ok(m)));
   h.l.send(put);
-  assert.deepEqual(await answer, { type: 'file-took', transfer: sa.transfer, next: 10 });
+  assert.deepEqual(await answer, { type: 'file-took', transfer: sa.transfer, offset: 0, next: 10 });
   const away = { ...h.hosts, ensureWelcome: async () => Promise.reject(Object.assign(new Error('down'), { name: 'SshFailure' })) };
   let ends = 0;
   const counted = { ...away, link: () => ({ send: (/** @type {any} */ m) => (ends += Number(m.type === 'file-end')) }) };
@@ -218,4 +222,21 @@ test('#2592 a new transfer counts what others still have to write, and a host th
   dmn.statfs = async () => Promise.reject(new Error('ENOSYS'));
   await putChunk(dmn, c, put(1));
   assert.match(lines.at(-1).why ?? '', /couldn’t read how much room/);
+});
+
+test('#2592 an answer that comes late never puts a second chunk in flight, either way, nor fails the next one', async (t) => {
+  const h = await host(t);
+  const a = file(h.home, 'a.bin', 3 * CHUNK_BYTES);
+  Object.assign(h.l, { slow: 2, slowMs: 120 });
+  const sa = await sendFile(h.hosts, 'h1', a, { againMs: 1, answerMs: 40 });
+  assert.equal(h.l.mostBig, 1, 'one chunk of bytes in flight while the late answer was on its way');
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, sa.transfer))), readFileSync(a));
+  const back = await offer(dmn, file(h.home, 'b.bin', 3 * CHUNK_BYTES));
+  h.l.mostBig = 0;
+  Object.assign(h.l, { slow: 2, slowMs: 120 });
+  const to = join(h.home, 'back.bin');
+  await receiveFile(h.hosts, 'h1', back, to, { againMs: 1, answerMs: 40 });
+  assert.equal(h.l.mostBig, 1);
+  assert.equal(readFileSync(to).length, 3 * CHUNK_BYTES);
 });

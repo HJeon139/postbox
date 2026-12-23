@@ -65,7 +65,7 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ id: 'p1', why: '' }, /placed\.why/],
       ],
     },
-    'file-took': { ok: { transfer, next: 3 }, bad: [[{ transfer, next: 1.5 }, /file-took\.next/]] },
+    'file-took': { ok: { transfer, offset: 0, next: 3 }, bad: [[{ transfer, offset: 0, next: 1.5 }, /file-took\.next/]] },
     'file-chunk': { ok: { transfer, offset: 0, base64: 'YWJj' }, bad: [[{ transfer, offset: 0, base64: 'Y' }, /file-chunk\.base64/]] },
     'file-gone': { ok: { transfer, why: 'gone' }, bad: [[{ transfer, why: '' }, /file-gone\.why/]] },
   },

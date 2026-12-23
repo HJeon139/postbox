@@ -155,7 +155,7 @@ export async function putChunk(d, c, m) {
     rec = undefined;
   }
   if (!rec) {
-    if (m.offset !== 0) return void send(c, 'file-took', { transfer: m.transfer, next: 0 });
+    if (m.offset !== 0) return void send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next: 0 });
     await sweep(dir, d.settings.logRetention, Date.now());
     const why = await noRoom(d, dir, m.size);
     if (why) return gone(why);
@@ -165,14 +165,14 @@ export async function putChunk(d, c, m) {
   }
   if (rec.way !== 'in' || rec.size !== m.size || rec.sha256 !== m.sha256) return gone('That isn’t the file this transfer began as.');
   const have = await held(dir, m.transfer);
-  if (m.offset !== have || rec.whole) return void send(c, 'file-took', { transfer: m.transfer, next: have });
+  if (m.offset !== have || rec.whole) return void send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next: have });
   const hashes = hashesOf(d);
   let state = hashes.get(m.transfer);
   if (!state && have === 0) hashes.set(m.transfer, (state = { at: 0, hash: createHash('sha256') }));
   // Begun before this daemon started, or still being hashed: it writes nothing until the hash has caught up.
   if (!state || 'rebuilding' in state || state.at !== have) {
     if (!state || !('rebuilding' in state)) rebuild(d, dir, m.transfer, have);
-    return void send(c, 'file-took', { transfer: m.transfer, next: have });
+    return void send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next: have });
   }
   const bytes = Buffer.from(m.base64, 'base64');
   if (bytes.length !== base64Bytes(m.base64)) return gone('That chunk isn’t base64.');
@@ -196,7 +196,7 @@ export async function putChunk(d, c, m) {
     }
     await writeRecord(dir, m.transfer, { ...rec, whole: true });
   }
-  await send(c, 'file-took', { transfer: m.transfer, next });
+  await send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next });
 }
 
 /** `file-read`: the next chunk of a file the daemon recorded for Postbox. @param {Daemon} d @param {Conn} c @param {any} m */
@@ -207,7 +207,7 @@ export async function readChunk(d, c, m) {
   if (rec?.way !== 'out') return gone('There’s no such file to send on this host.');
   if ((await held(dir, m.transfer)) !== rec.size) return gone('The file changed on the host since it was recorded.');
   if (m.offset > rec.size) return gone('That’s past the file’s end.');
-  const bytes = Buffer.alloc(Math.min(CHUNK_BYTES, rec.size - m.offset));
+  const bytes = Buffer.alloc(Math.min(m.max ?? CHUNK_BYTES, rec.size - m.offset));
   const fh = await fsp.open(bytesOf(dir, m.transfer), 'r');
   try {
     await fh.read(bytes, 0, bytes.length, m.offset);

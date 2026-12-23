@@ -3,11 +3,14 @@
 // a git bundle of a project’s history, goes in chunks of CHUNK_BYTES, one in flight on a link at a time, so a running
 // turn’s messages are never held behind it for longer than one chunk takes.
 // - To a host: `file-put { transfer, offset, size, sha256, base64 }` writes the chunk at `offset` of the file Postbox
-//   named `transfer`, of `size` bytes in all with that SHA-256. `file-took { transfer, next }` says how much the daemon
-//   holds once it’s written. A put at any other offset than that writes nothing and answers where it stands, so a link
+//   named `transfer`, of `size` bytes in all with that SHA-256. `file-took { transfer, offset, next }` answers the put at
+//   `offset`, and says how much the daemon holds once it’s written. A put at any other offset than that writes nothing and answers where it stands, so a link
 //   that dropped goes on from there. The last chunk is checked against `sha256` before `file-took` says it’s whole.
-// - From a host: `file-read { transfer, offset }` asks for the next chunk of a file the daemon recorded, which an answer
-//   of its own named, and `file-chunk { transfer, offset, base64 }` answers it.
+// - From a host: `file-read { transfer, offset, max? }` asks for the next chunk of a file the daemon recorded, which an
+//   answer of its own named, of at most `max` bytes, and `file-chunk { transfer, offset, base64 }` answers it. A `max` of 0,
+//   or a put with no bytes, asks where a transfer stands without moving any: Postbox sends one after an ask went
+//   unanswered, so a chunk still on its way is never joined by a second.
+// - A daemon that fails at any of them answers `file-gone`, never a bare `error`, so a late failure names its transfer.
 // - `file-gone { transfer, why }` answers either when there’s no such transfer, it doesn’t match what it was said to
 //   be, or it couldn’t be written. Nothing more of it moves.
 // - `file-end { transfer }`: Postbox is done with it, either way; the daemon deletes its copy. Nothing answers it.
@@ -62,13 +65,21 @@ export const TRANSFER_ASKED = {
     checkSum(m, 'file-put') ||
     chunk(m.base64, 'file-put.base64') ||
     (m.offset + base64Bytes(m.base64) <= m.size ? '' : 'file-put runs past the file’s size.'),
-  'file-read': (m) => fields(m, 'file-read', ['transfer', 'offset']) || id(m.transfer, 'file-read.transfer') || offset(m.offset, 'file-read.offset'),
+  'file-read': (m) =>
+    fields(m, 'file-read', ['transfer', 'offset'], ['max']) ||
+    id(m.transfer, 'file-read.transfer') ||
+    offset(m.offset, 'file-read.offset') ||
+    (m.max === undefined ? '' : int(m.max, 'file-read.max', 0, CHUNK_BYTES)),
   'file-end': (m) => fields(m, 'file-end', ['transfer']) || id(m.transfer, 'file-end.transfer'),
 };
 
 /** Daemon → Postbox. @type {Record<string, (m: any) => string>} */
 export const TRANSFER_ANSWERS = {
-  'file-took': (m) => fields(m, 'file-took', ['transfer', 'next']) || id(m.transfer, 'file-took.transfer') || offset(m.next, 'file-took.next'),
+  'file-took': (m) =>
+    fields(m, 'file-took', ['transfer', 'offset', 'next']) ||
+    id(m.transfer, 'file-took.transfer') ||
+    offset(m.offset, 'file-took.offset') ||
+    offset(m.next, 'file-took.next'),
   'file-chunk': (m) =>
     fields(m, 'file-chunk', ['transfer', 'offset', 'base64']) ||
     id(m.transfer, 'file-chunk.transfer') ||

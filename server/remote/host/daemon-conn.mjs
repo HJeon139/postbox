@@ -104,10 +104,17 @@ const handlers = {
   accounts: (d, c, m) => accounts(d, c, m),
   forget: (d, c, m) => forget(d, c, m),
   place: (d, c, m) => place(d, c, m),
-  'file-put': (d, c, m) => putChunk(d, c, m),
-  'file-read': (d, c, m) => readChunk(d, c, m),
-  'file-end': (d, _c, m) => endTransfer(d, m),
+  'file-put': (d, c, m) => perTransfer(c, m, putChunk(d, c, m)),
+  'file-read': (d, c, m) => perTransfer(c, m, readChunk(d, c, m)),
+  'file-end': (d, c, m) => perTransfer(c, m, endTransfer(d, m)),
 };
+
+/**
+ * A transfer’s failure as its own answer, `file-gone`, which names it, so Postbox never reads a late one as another
+ * ask’s (shared/remote-protocol-transfer.mjs). @param {Conn} c @param {any} m @param {Promise<void>} work
+ */
+const perTransfer = (c, m, work) =>
+  work.catch((e) => void send(c, 'file-gone', { transfer: m.transfer, why: `The host couldn’t: ${e.message}`.slice(0, 2000) }));
 
 /** @param {Daemon} d @param {Conn} c @param {any} m */
 async function dispatch(d, c, m) {

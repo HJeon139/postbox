@@ -61,9 +61,12 @@ function exchange(l, msg, answers, ms) {
       fn(v);
     };
     const onMessage = (/** @type {any} */ m) => {
-      if (answers.includes(m.type) && m.transfer === msg.transfer) done(resolve, m);
+      // An answer is this ask’s only for the offset it asked at: one for an earlier ask comes late, and is passed over.
+      const at = m.type === 'file-gone' || m.offset === msg.offset;
+      // An ask for bytes isn’t answered by none: an empty chunk answers a probe asked before it.
+      const mine = answers.includes(m.type) && m.transfer === msg.transfer && at && !(m.type === 'file-chunk' && msg.max !== 0 && !m.base64);
+      if (mine) done(resolve, m);
       else if (refusesType(m, msg.type)) done(reject, new Error('Postbox on the host is an older version: update it there, then try again'));
-      else if (m.type === 'error' && m.re === msg.type) done(reject, new Error(m.message));
     };
     const onState = () => !l.connected && done(resolve, null);
     // Not unref’d: a transfer under way is work the process isn’t done with, whatever else holds it open.
@@ -81,22 +84,30 @@ function exchange(l, msg, answers, ms) {
  * @param {any} hosts @param {string} hostId @param {any} msg @param {string[]} answers @param {Pace & { moved: () => number }} o
  */
 async function ask(hosts, hostId, msg, answers, { moved, stallMs, againMs, answerMs }) {
-  for (let lost = 'the host didn’t answer'; ; ) {
+  for (let lost = 'the host didn’t answer', probing = false; ; ) {
     try {
       await hosts.ensureWelcome(hostId);
       const l = hosts.link(hostId);
-      const answer = await oneAtATime(l, () => exchange(l, msg, answers, answerMs));
+      // After an ask went unanswered, its chunk may still be on its way: ask where things stand with none, so one chunk
+      // at most is ever in flight. Its answer says what to send or read next.
+      const asked = probing ? probeOf(msg) : msg;
+      const answer = await oneAtATime(l, () => exchange(l, asked, answers, answerMs));
       if (answer?.type === 'file-gone') throw Object.assign(new Error(answer.why), { final: true });
       if (answer) return answer;
+      probing = true;
     } catch (e) {
       const err = /** @type {any} */ (e);
       if (err.final || err.code === 'no-host' || err.name !== 'SshFailure') throw err;
       lost = err.message;
+      probing = true;
     }
     if (Date.now() - moved() > stallMs) throw new Error(`Nothing moved for ${Math.round(stallMs / 60_000)} min: ${lost}`);
     await new Promise((ok) => setTimeout(ok, againMs));
   }
 }
+
+/** The same ask with no bytes in it or asked for. @param {any} msg */
+const probeOf = (msg) => (msg.type === 'file-put' ? { ...msg, base64: '' } : { ...msg, max: 0 });
 
 /** Waits before asking again, unless the transfer has moved nothing for too long. @param {Pace & { moved: () => number }} o @param {string} why */
 async function waitAgain(o, why) {
@@ -181,8 +192,8 @@ async function copyIn(hosts, hostId, from, to, pace, room) {
       await room(offset);
       const chunk = await ask(hosts, hostId, { type: 'file-read', transfer: from.transfer, offset }, ['file-chunk', 'file-gone'], o);
       const bytes = Buffer.from(chunk.base64, 'base64');
-      if (chunk.offset !== offset || bytes.length === 0 || offset + bytes.length > from.size)
-        throw new Error('The host sent another part of the file than Postbox asked for.');
+      if (!bytes.length) continue; // a probe’s answer: ask for the chunk itself now
+      if (chunk.offset !== offset || offset + bytes.length > from.size) throw new Error('The host sent another part of the file than Postbox asked for.');
       await fh.write(bytes, 0, bytes.length, offset);
       offset += bytes.length;
       last = Date.now();
