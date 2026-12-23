@@ -1,10 +1,12 @@
 // Where a temporary agent’s files are (#1614; designs/architecture/child-sessions.md, “Its files” and “On a host”): its
-// copy of its parent’s folder is made and closed where its parent works, here or by the daemon of its parent’s host.
+// copy of its parent’s folder is made and closed where its parent works, here or by the daemon of its parent’s host, or on
+// another computer its parent names, with the folder moved there and its branch back (child-move.mjs, #2592).
 
 import { join } from 'node:path';
 import { CHILD_PLACES } from '../shared/remote-protocol-place.mjs';
 import { worktreesRootFor } from './adapters/agent-worktree.mjs';
 import { workFolder } from './adapters/folder.mjs';
+import { closeElsewhere, dropElsewhere, openElsewhere } from './child-move.mjs';
 import { closePlace, dropPlace, openPlace } from './remote/host/child-place.mjs';
 import { hostFolder } from './remote/host-folder.mjs';
 import { askPlace } from './remote/hosts-places.mjs';
@@ -17,6 +19,23 @@ export async function folderAt(rt, persona, project) {
   const hostId = hostOf(persona);
   if (!hostId) return workFolder(rt.adapters.get(persona.backend), persona, project);
   return hostFolder(persona, project, hostId, (await rt.remote.hosts.ensureWelcome(hostId)).home);
+}
+
+/** This computer’s folder of children’s worktrees. @param {any} rt */
+const childrenHere = (rt) => join(worktreesRootFor(rt.config.workRoot), 'children');
+
+/** What moving a folder between computers needs. @param {any} rt @returns {import('./child-move.mjs').Ends} */
+const endsOf = (rt) => ({ hosts: rt.remote.hosts, root: childrenHere(rt) });
+
+/**
+ * The child’s worktree on another computer than its parent’s (`at`, its parent as it would be there), with its parent’s
+ * folder moved there, and where its branch goes back to. @param {any} rt @param {any} parent @param {any} at
+ * @param {{ folder: string, name: string, branch: string }} o @returns {Promise<{ place: Place, back: import('./child-move.mjs').From }>}
+ */
+export async function moveTo(rt, parent, at, { folder, name, branch }) {
+  const moved = await openElsewhere(endsOf(rt), { from: hostOf(parent), to: hostOf(at), folder, name, branch });
+  if (!asAsked(moved.place, name, branch)) throw new Error('the other computer answered with another folder or branch than Postbox asked for');
+  return moved;
 }
 
 /** Whether the worktree a host says it made is the one Postbox asked for. @param {Place} place @param {string} name @param {string} branch */
@@ -34,7 +53,7 @@ export async function openAt(rt, parent, { folder, name, branch }) {
     if (place && !asAsked(place, name, branch)) throw new Error('the host answered with another folder or branch than Postbox asked for');
     return place;
   }
-  return openPlace({ folder, dir: join(worktreesRootFor(rt.config.workRoot), 'children', name), branch });
+  return openPlace({ folder, dir: join(childrenHere(rt), name), branch });
 }
 
 /**
@@ -42,8 +61,9 @@ export async function openAt(rt, parent, { folder, name, branch }) {
  * @param {any} rt @param {any} persona  the child’s @param {string} message @returns {ReturnType<typeof closePlace>}
  */
 export async function closeAt(rt, persona, message) {
-  const { place } = persona.child;
+  const { place, back } = persona.child;
   const hostId = hostOf(persona);
+  if (back) return closeElsewhere(endsOf(rt), { at: hostId, place, back, message });
   if (!hostId) return closePlace(place, { message });
   try {
     const { left } = await askPlace(rt.remote.hosts, hostId, { do: 'close', place, message });
@@ -54,8 +74,12 @@ export async function closeAt(rt, persona, message) {
   }
 }
 
-/** Takes away a worktree whose child never started. @param {any} rt @param {any} parent @param {Place} place */
-export async function dropAt(rt, parent, place) {
+/**
+ * Takes away a worktree whose child never started: on another computer with `back`, which lets its parent’s snapshot go.
+ * @param {any} rt @param {any} parent @param {Place} place @param {any} [back] @param {any} [at]  its parent as it would be there
+ */
+export async function dropAt(rt, parent, place, back = null, at = parent) {
+  if (back) return dropElsewhere(endsOf(rt), { at: hostOf(at), place, back });
   const hostId = hostOf(parent);
   if (hostId) await askPlace(rt.remote.hosts, hostId, { do: 'drop', place });
   else await dropPlace(place);

@@ -33,11 +33,11 @@ const waitsText = (ahead, atOnce) =>
  * What start_agent answers: the child’s name, where it runs and works, and where its result goes. One of a batch gives its
  * parts, which the batch’s answer puts together for all of them (child-batch.mjs). @param {any} rt @param {any} o
  */
-export function startedAnswer(rt, { name, backend, model, place, here, entry, se, child, batch, threadId, home, goes, ahead, atOnce }) {
-  const on = `, on ${harnessName(backend)} with ${modelName(backend, model)}`;
+export function startedAnswer(rt, { name, backend, model, place, here, entry, se, child, batch, threadId, home, goes, ahead, atOnce, computer }) {
+  const on = `, on ${harnessName(backend)} with ${modelName(backend, model)}${computer ? `, on ${computer}` : ''}`;
   if (batch) return { ok: true, message: '', name, on, place, here, waits: ahead !== null, atOnce, topicId: threadId, replyTo: home, goes };
   const where = place
-    ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
+    ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}${computer ? ', which comes back to your repository' : ''}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
