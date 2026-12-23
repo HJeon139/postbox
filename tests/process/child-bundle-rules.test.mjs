@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { bundleBranch, bundleSnapshot, cacheFor, openFromBundle, projectKey, settingsOf, takeBranch } from '../../server/remote/host/child-bundle.mjs';
+import { bundleBranch, bundleSnapshot, cacheFor, KEEP, openFromBundle, projectKey, settingsOf, takeBranch } from '../../server/remote/host/child-bundle.mjs';
 import { closePlace, takeSnapshot } from '../../server/remote/host/child-place.mjs';
 import { gitsReason } from '../../server/remote/host/worktree-state.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -156,4 +156,16 @@ test('#2592 a worktree checked out from a cache protects git’s own folders on 
   });
   const add = calls.find((a) => a.includes('worktree') && a.includes('add')) ?? [];
   assert.ok(add.includes('core.protectHFS=true') && add.includes('core.protectNTFS=true'), add.join(' '));
+});
+
+test('#2592 a cache forgets only snapshots no child there still works from', async () => {
+  const c = computers();
+  const first = await sendChild(c, 'th_1-first');
+  for (let i = 0; i < KEEP + 2; i++) {
+    writeFileSync(join(c.repo, 'web', `n${i}.txt`), `${i}\n`);
+    await sendChild(c, `th_1-n${i}`, `n${i}`);
+    await closePlace((await sendChild(c, `th_1-m${i}`, `m${i}`)).place, { message: 'x' }); // ended, and left nothing
+  }
+  const kept = run(first.cache, 'for-each-ref', '--format=%(objectname)', 'refs/postbox/snapshots/');
+  assert.match(kept, new RegExp(first.snap.base), 'the first child still works from its snapshot');
 });

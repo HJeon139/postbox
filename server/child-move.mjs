@@ -27,8 +27,9 @@ import { endFile, receiveFile, sendFile } from './remote/transfers.mjs';
 
 /** @typedef {import('./remote/host/child-place.mjs').Place} Place @typedef {import('./remote/transfers.mjs').Sent} Sent */
 /**
- * @typedef {{ hosts: any, root: string, git?: import('./remote/host/child-place.mjs').Git }} Ends  hosts: the host manager;
- *   root: this computer’s children’s folder
+ * @typedef {{ hosts: any, root: string, git?: import('./remote/host/child-place.mjs').Git, inUse?: (back: From) => boolean }} Ends
+ *   hosts: the host manager; root: this computer’s children’s folder; inUse: whether another child still works from the
+ *   same snapshot, whose ref then stays
  * @typedef {{ hostId: string | null, repo: string, name: string, base: string }} From  the parent’s end: its computer, its
  *   repository, and the name and commit its snapshot is kept under there
  */
@@ -186,12 +187,13 @@ export function closeElsewhere(e, { at, place, back, message }) {
  */
 async function takeBack(e, git, back, there, branch) {
   const { hostId, repo, name, base } = back;
+  const keep = e.inUse?.(back) ?? false; // another child of the same snapshot still works from it
   if (hostId) {
     const transfer = there && 'transfer' in there ? there.transfer : undefined;
-    await askPlace(e.hosts, hostId, { do: 'take', repo, name, base, branch, ...(transfer ? { transfer } : {}) }, LONG);
+    await askPlace(e.hosts, hostId, { do: 'take', repo, name, base, branch, ...(transfer ? { transfer } : {}), ...(keep ? { keep } : {}) }, LONG);
     if (transfer) endFile(e.hosts, hostId, transfer);
-  } else if (there && 'path' in there) await takeBranch({ repo, bundle: there.path, branch, name, base, git });
-  else await dropSnapshot({ repo, name, base, git });
+  } else if (there && 'path' in there) await takeBranch({ repo, bundle: there.path, branch, name, base, keep, git });
+  else if (!keep) await dropSnapshot({ repo, base, git });
 }
 
 /**

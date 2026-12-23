@@ -147,3 +147,27 @@ test('#2592 a child here of a parent on a host gets no saved rules from the host
   const there = await openElsewhere(e, { from: null, to: 'h1', folder: join(local, 'web'), name: 'th_1-b', branch: 'postbox/b' });
   assert.equal(readFileSync(join(there.place.folder, '.claude', 'settings.local.json'), 'utf8'), rules);
 });
+
+test('#2592 two children of one snapshot share its ref, named by its commit, which goes when the last of them does', async (t) => {
+  const h = await standInHost(t);
+  const repo = project(tempDir('pbmv-'));
+  /** @type {any[]} */
+  const live = [];
+  const e = {
+    hosts: standInHosts({ h1: h }),
+    root: tempDir('pbmv-'),
+    inUse: (/** @type {any} */ b) => live.some((x) => x.base === b.base && x.repo === b.repo),
+  };
+  const o = { from: null, to: 'h1', folder: join(repo, 'web') };
+  const one = await openElsewhere(e, { ...o, name: 'th_1-a', branch: 'postbox/a' });
+  const two = await openElsewhere(e, { ...o, name: 'th_1-b', branch: 'postbox/b' });
+  live.push(one.back, two.back);
+  const refs = () => run(repo, 'for-each-ref', '--format=%(refname)', 'refs/postbox/snapshots/').split('\n').filter(Boolean);
+  assert.deepEqual(refs(), [...new Set([`refs/postbox/snapshots/${one.back.base}`, `refs/postbox/snapshots/${two.back.base}`])]);
+  live.splice(0, 1);
+  await closeElsewhere(e, { at: 'h1', place: one.place, back: one.back, message: 'x' });
+  if (one.back.base === two.back.base) assert.deepEqual(refs(), [`refs/postbox/snapshots/${two.back.base}`], 'kept while the other works');
+  live.splice(0, 1);
+  await closeElsewhere(e, { at: 'h1', place: two.place, back: two.back, message: 'x' });
+  assert.deepEqual(refs(), []);
+});

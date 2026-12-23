@@ -46,10 +46,10 @@ async function must(git, cwd, args, o) {
 }
 
 /**
- * A snapshot’s ref, by its child’s folder name and its commit. A name is unique only in its conversation, so the commit
- * keeps two children of one name apart, in the cache and where their parent works. @param {string} name @param {string} base
+ * A snapshot’s ref, by its commit (the design’s seventh security rule): two children of one snapshot share it, and two of
+ * one name in two conversations never do. @param {string} base
  */
-export const snapshotRef = (name, base) => `${SNAPSHOTS}/${name}-${base}`;
+export const snapshotRef = (base) => `${SNAPSHOTS}/${base}`;
 
 /** The project’s name on every computer: its first commit, the least if it has several. @param {Git} git @param {string} repo @param {string} base */
 export async function projectKey(git, repo, base) {
@@ -72,13 +72,13 @@ export async function settingsOf(repo, prefix) {
  * Keeps the snapshot while its child works, and writes a bundle of it to `out` without what the other end named it has:
  * its size and SHA-256, or null when that end has all of it already. @param {{ repo: string, name: string, base: string, have: string[], out: string, git: Git }} o
  */
-export async function bundleSnapshot({ repo, name, base, have, out, git }) {
-  await must(git, repo, ['update-ref', snapshotRef(name, base), base]);
+export async function bundleSnapshot({ repo, base, have, out, git }) {
+  await must(git, repo, ['update-ref', snapshotRef(base), base]);
   const known = [];
   for (const c of have) if (COMMIT_RE.test(c) && (await git(repo, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`])).code === 0) known.push(c);
   const not = known.length ? ['--not', ...known] : [];
   if ((await must(git, repo, ['rev-list', '--count', base, ...not])) === '0') return null;
-  return writeBundle(git, repo, [snapshotRef(name, base), ...not], out);
+  return writeBundle(git, repo, [snapshotRef(base), ...not], out);
 }
 
 /**
@@ -92,9 +92,9 @@ async function writeBundle(git, repo, refs, out) {
   return /** @type {Sum} */ (sum);
 }
 
-/** Lets a snapshot go, once its child’s branch is back or it left none. @param {{ repo: string, name: string, base: string, git: Git }} o */
-export async function dropSnapshot({ repo, name, base, git }) {
-  await git(repo, ['update-ref', '-d', snapshotRef(name, base)]);
+/** Lets a snapshot go, once no child of it is left. @param {{ repo: string, base: string, git: Git }} o */
+export async function dropSnapshot({ repo, base, git }) {
+  await git(repo, ['update-ref', '-d', snapshotRef(base)]);
 }
 
 /** A project’s cache under `root`, made if it isn’t there. @param {string} root @param {string} key @param {Git} git */
@@ -114,10 +114,29 @@ export async function haveIn(cache, git) {
   return r.code === 0 ? [...new Set(r.stdout.split('\n').filter(Boolean))] : [];
 }
 
-/** Forgets the snapshots past the newest KEEP, whose history the newer ones mostly hold. @param {string} cache @param {Git} git */
+/**
+ * Forgets the snapshots past the newest KEEP that no child there still works from, whose history the newer ones mostly
+ * hold, then lets git clean up if it’s due. It runs in the cache’s queue, so never while a bundle is fetched into it,
+ * and one cache at a time. @param {string} cache @param {Git} git
+ */
 async function prune(cache, git) {
-  const r = await git(cache, ['for-each-ref', '--sort=-committerdate', '--format=%(refname)', `${SNAPSHOTS}/`]);
-  for (const ref of r.stdout.split('\n').filter(Boolean).slice(KEEP)) await git(cache, ['update-ref', '-d', ref]);
+  const r = await git(cache, ['for-each-ref', '--sort=-committerdate', '--format=%(refname) %(objectname)', `${SNAPSHOTS}/`]);
+  const old = r.stdout.split('\n').filter(Boolean).slice(KEEP);
+  if (!old.length) return;
+  const branches = (await git(cache, ['for-each-ref', '--format=%(objectname)', 'refs/heads/'])).stdout.split('\n').filter(Boolean);
+  let dropped = 0;
+  for (const line of old) {
+    const [ref, commit] = line.split(' ');
+    const used = await someAsync(branches, async (b) => (await git(cache, ['merge-base', '--is-ancestor', commit, b])).code === 0);
+    if (!used && (await git(cache, ['update-ref', '-d', ref])).code === 0) dropped++;
+  }
+  if (dropped) await git(cache, ['gc', '--auto', '--quiet'], /** @type {any} */ (WHOLE));
+}
+
+/** Whether `ok` holds for any of `items`, asked one at a time. @template T @param {T[]} items @param {(item: T) => Promise<boolean>} ok */
+async function someAsync(items, ok) {
+  for (const item of items) if (await ok(item)) return true;
+  return false;
 }
 
 /** Git with no config but the repository’s own: not the system’s, nor the person’s global one. */
@@ -162,10 +181,10 @@ export async function fetchBundle({ repo, bundle, ref, to, at, git }) {
  *   settings: Settings[], repos: string[], without?: string[], git: Git }} o
  * @returns {Promise<Place>}
  */
-export async function openFromBundle({ cache, bundle, name, base, prefix, dir, branch, settings, repos, without = [], git }) {
+export async function openFromBundle({ cache, bundle, base, prefix, dir, branch, settings, repos, without = [], git }) {
   return inRepoQueue(cache, async () => {
-    if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(name, base), to: snapshotRef(name, base), at: base, git });
-    else await must(git, cache, ['update-ref', snapshotRef(name, base), base]);
+    if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(base), to: snapshotRef(base), at: base, git });
+    else await must(git, cache, ['update-ref', snapshotRef(base), base]);
     await prune(cache, git);
     await mkdir(dirname(dir), { recursive: true });
     // What came from another computer is checked out with git’s own folders protected on every file system.
@@ -193,9 +212,10 @@ export async function dropBranch({ cache, branch, git }) {
 
 /**
  * The child’s branch, from a bundle, into its parent’s repository under the same name, and its snapshot let go. A branch
- * of that name already there is refused, not overwritten. @param {{ repo: string, bundle: string, branch: string, name: string, base: string, git: Git }} o
+ * of that name already there is refused, not overwritten. `keep` keeps the snapshot, which another child still works from.
+ * @param {{ repo: string, bundle: string, branch: string, name: string, base: string, keep?: boolean, git: Git }} o
  */
-export async function takeBranch({ repo, bundle, branch, name, base, git }) {
+export async function takeBranch({ repo, bundle, branch, name, base, keep = false, git }) {
   const ref = `refs/heads/${branch}`;
   if ((await git(repo, ['rev-parse', '--verify', '--quiet', ref])).code === 0) throw new Error(`there’s a branch ${branch} there already`);
   // Fetched under a ref of Postbox’s own, then made the branch only if there’s still none: one made meanwhile stays as it is.
@@ -207,5 +227,5 @@ export async function takeBranch({ repo, bundle, branch, name, base, git }) {
   } finally {
     await git(repo, ['update-ref', '-d', incoming]);
   }
-  await dropSnapshot({ repo, name, base, git });
+  if (!keep) await dropSnapshot({ repo, base, git });
 }

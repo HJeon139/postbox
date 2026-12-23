@@ -30,7 +30,7 @@ test('#2592 a child on another computer has its parent’s folder, uncommitted w
   assert.match(readFileSync(join(place.dir, 'web', '.claude', 'settings.local.json'), 'utf8'), /git push/);
   assert.match(run(place.folder, 'log', '--format=%s'), /commit 1\n$/, 'every commit before the snapshot is there');
   assert.deepEqual(place.repos, snap.repos, 'its parent’s paths, for its task’s');
-  assert.equal(run(c.repo, 'rev-parse', snapshotRef('th_1-brisk-otter', snap.base)).trim(), snap.base, 'the parent keeps the snapshot while it works');
+  assert.equal(run(c.repo, 'rev-parse', snapshotRef(snap.base)).trim(), snap.base, 'the parent keeps the snapshot while it works');
 });
 
 test('#2592 a later child sends only what the other computer lacks, and nothing when it has it all', async () => {
@@ -64,7 +64,7 @@ test('#2592 the child’s branch comes back to its parent’s repository, and th
   assert.ok(await bundleBranch({ cache, branch: left.branch, base: snap.base, out, git }));
   await takeBranch({ repo: c.repo, bundle: out, branch: `postbox/${name}`, name, base: snap.base, git });
   await dropBranch({ cache, branch: `postbox/${name}`, git });
-  assert.throws(() => run(c.repo, 'rev-parse', '--verify', '--quiet', snapshotRef(name, snap.base)), 'the snapshot is let go');
+  assert.throws(() => run(c.repo, 'rev-parse', '--verify', '--quiet', snapshotRef(snap.base)), 'the snapshot is let go');
   const patch = execFileSync('git', ['diff-tree', '-p', '--binary', snap.base, `postbox/${name}`], { cwd: c.repo });
   execFileSync('git', ['apply'], { cwd: c.repo, input: patch });
   assert.equal(readFileSync(join(c.folder, 'a.txt'), 'utf8'), 'the child’s change\n');
