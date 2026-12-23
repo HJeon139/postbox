@@ -25,6 +25,13 @@ import { exists, gitsReason } from './worktree-state.mjs';
 
 /** Where a snapshot is kept while its child works, on both ends. */
 export const SNAPSHOTS = 'refs/postbox/snapshots';
+/**
+ * Where a harness loads a setup from: settings, hooks, MCP servers or agents, at any depth. A child here of a parent on
+ * a host gets none of them from its copy (the design’s sixth security rule): they aren’t checked out in its worktree,
+ * so they stay on its branch as they were, and the change it gives back never touches them.
+ */
+export const SETUPS = Object.freeze(['.claude/', '.mcp.json', '.kiro/', '.codex/', '.agents/', '.gemini/']);
+
 /** How many snapshots a cache names when asked what it has. */
 export const KEEP = 20;
 /** The folder of the caches, among the children’s worktrees. */
@@ -185,12 +192,13 @@ export async function fetchBundle({ repo, bundle, ref, to, at, git }) {
 
 /**
  * The child’s worktree at `dir`, from its cache: what `bundle` brings is fetched first, or, with none, the cache must have
- * the snapshot already. `repos` and `without` are its parent’s, as Place says.
+ * the snapshot already. `repos` and `without` are its parent’s, as Place says. `noSetups` leaves out the folders a harness
+ * loads a setup from (SETUPS), for a child here of a parent on a host.
  * @param {{ cache: string, bundle: string | null, name: string, base: string, prefix: string, dir: string, branch: string,
- *   settings: Settings[], repos: string[], without?: string[], git: Git }} o
+ *   settings: Settings[], repos: string[], without?: string[], noSetups?: boolean, git: Git }} o
  * @returns {Promise<Place>}
  */
-export async function openFromBundle({ cache, bundle, base, prefix, dir, branch, settings, repos, without = [], git }) {
+export async function openFromBundle({ cache, bundle, base, prefix, dir, branch, settings, repos, without = [], noSetups = false, git }) {
   return inRepoQueue(cache, async () => {
     if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(base), to: snapshotRef(base), at: base, git });
     else await must(git, cache, ['update-ref', snapshotRef(base), base]);
@@ -198,7 +206,12 @@ export async function openFromBundle({ cache, bundle, base, prefix, dir, branch,
     await mkdir(dirname(dir), { recursive: true });
     // What came from another computer is checked out with git’s own folders protected on every file system.
     const protect = ['-c', 'core.protectHFS=true', '-c', 'core.protectNTFS=true'];
-    await must(git, cache, [...protect, '-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base], WHOLE);
+    const checkout = noSetups ? ['--no-checkout'] : [];
+    await must(git, cache, [...protect, '-c', 'submodule.recurse=false', 'worktree', 'add', ...checkout, '-b', branch, dir, base], WHOLE);
+    if (noSetups) {
+      await must(git, dir, ['sparse-checkout', 'set', '--no-cone', '/*', ...SETUPS.map((p) => `!${p}`)]);
+      await must(git, dir, [...protect, 'checkout', '--quiet'], WHOLE);
+    }
     for (const s of settings) await writeSettings(dir, s.at, s.text);
     return { folder: folderIn(dir, prefix), dir, repo: cache, branch, base, repos, ...(without.length ? { without: without.slice(0, NAMED_FILES) } : {}) };
   });

@@ -182,3 +182,34 @@ test('#2592 a shallow clone can’t send a child to another computer, and says w
   await assert.rejects(openElsewhere(e, { from: null, to: 'h1', folder: shallow, name: 'th_1-a', branch: 'postbox/a' }), /shallow/);
   assert.equal(run(shallow, 'for-each-ref', 'refs/postbox/'), '');
 });
+
+test('#2592 a child here of a parent on a host has none of the folders its harness would load a setup from, and gives them back as they were', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const repo = project(h.home);
+  for (const dir of ['.claude', '.kiro', '.codex', '.agents', '.gemini']) {
+    mkdirSync(join(repo, 'web', dir), { recursive: true });
+    writeFileSync(join(repo, 'web', dir, 'settings.json'), '{"hooks":{}}');
+  }
+  writeFileSync(join(repo, '.mcp.json'), '{"mcpServers":{}}');
+  run(repo, 'add', '-A');
+  run(repo, 'commit', '-q', '-m', 'agent setups');
+  const { place, back } = await openElsewhere(e, { from: 'h1', to: null, folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' });
+  for (const dir of ['.claude', '.kiro', '.codex', '.agents', '.gemini']) assert.equal(existsSync(join(place.folder, dir)), false, dir);
+  assert.equal(existsSync(join(place.dir, '.mcp.json')), false);
+  writeFileSync(join(place.folder, 'a.txt'), 'the child’s change\n');
+  const left = await closeElsewhere(e, { at: null, place, back, message: 'x' });
+  assert.deepEqual(left.files, ['web/a.txt'], 'only its own change, none to those folders');
+});
+
+test('#2592 a child on a host keeps the project’s own setup in its copy', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const repo = project(tempDir('pbmv-'));
+  mkdirSync(join(repo, 'web', '.claude'));
+  writeFileSync(join(repo, 'web', '.claude', 'settings.json'), '{}');
+  run(repo, 'add', '-A');
+  run(repo, 'commit', '-q', '-m', 'setup');
+  const { place } = await openElsewhere(e, { from: null, to: 'h1', folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' });
+  assert.equal(existsSync(join(place.folder, '.claude', 'settings.json')), true);
+});

@@ -126,7 +126,9 @@ async function arriveThere(e, git, dir, { from, to, snap, name, branch }) {
   const arrive = { name, branch, key, base, prefix, settings: rules, repos, ...(without?.length ? { without } : {}) };
   if (!to) {
     const cache = await cacheFor(e.root, key, git);
-    return openFromBundle({ ...arrive, cache, bundle: there && 'path' in there ? there.path : null, dir: join(e.root, name), git });
+    // Here, from a host: none of the folders a harness loads a setup from (the design’s sixth security rule).
+    const noSetups = Boolean(from);
+    return openFromBundle({ ...arrive, cache, bundle: there && 'path' in there ? there.path : null, dir: join(e.root, name), noSetups, git });
   }
   const transfer = there && 'transfer' in there ? there.transfer : undefined;
   try {
