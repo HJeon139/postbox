@@ -14,7 +14,6 @@ import { dirname, join } from 'node:path';
 import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { folderIn } from './child-place.mjs';
-import { WHOLE_TIMEOUT_MS } from './git-run.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
 import { exists, gitsReason } from './worktree-state.mjs';
@@ -30,8 +29,12 @@ export const KEEP = 20;
 export const CACHES = '.cache';
 
 const COMMIT_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-/** Bundling and fetching a project’s whole history takes as long as copying it. */
-const WHOLE = { timeoutMs: WHOLE_TIMEOUT_MS };
+/**
+ * Bundling, fetching or checking out a project’s whole history takes as long as copying it, and the first move of a large
+ * one can take far longer than a worktree’s WHOLE_TIMEOUT_MS: an hour, to stop only a git that hangs.
+ */
+export const HISTORY_TIMEOUT_MS = 60 * 60_000;
+const WHOLE = { timeoutMs: HISTORY_TIMEOUT_MS };
 
 /** Runs git, and throws with git’s reason when it refuses. @param {Git} git @param {string} cwd @param {string[]} args @param {object} [o] */
 async function must(git, cwd, args, o) {
@@ -128,7 +131,7 @@ export async function fetchBundle({ repo, bundle, ref, to, at, git }) {
   const [commit = '', named = ''] = (heads[0] ?? '').split(' ');
   if (heads.length !== 1 || named !== ref || !COMMIT_RE.test(commit) || (at && commit !== at))
     throw new Error('the bundle that came holds something other than the branch Postbox asked for');
-  await must(git, repo, [...(await checksOn(git, repo)), 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', bundle, `${ref}:${to}`], WHOLE);
+  await must(git, repo, [...(await checksOn(git, repo)), 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `${ref}:${to}`], WHOLE);
   return commit;
 }
 

@@ -63,10 +63,16 @@ export async function removeWorktree(git, repo, dir) {
 }
 
 /**
- * Why git refused, from what it printed: its progress comes before its reason, which starts `fatal:`.
+ * Why git refused, from what it printed: its progress comes before its reason, which starts `fatal:` or `error:`, or a
+ * ref it refused.
  * @param {{ code: number, stderr: string }} result
  */
 export function gitsReason(result) {
-  const lines = result.stderr.trim().split('\n');
-  return cutText(lines.find((l) => l.startsWith('fatal:')) ?? lines[0], 200) || `git exited with ${result.code}`;
+  const lines = result.stderr
+    .trim()
+    .split('\n')
+    .map((l) => l.trim());
+  // Its reason, then a ref it refused (` ! [rejected] …`, as a fetch says it), before any progress.
+  const reason = ['fatal:', 'error:', '!'].map((p) => lines.find((l) => l.startsWith(p))).find(Boolean);
+  return cutText(reason ?? lines[0], 200) || `git exited with ${result.code}`;
 }

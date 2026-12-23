@@ -21,6 +21,7 @@ import {
 } from '../../server/remote/host/child-bundle.mjs';
 import { closePlace, takeSnapshot } from '../../server/remote/host/child-place.mjs';
 import { runGit } from '../../server/remote/host/git-run.mjs';
+import { gitsReason } from '../../server/remote/host/worktree-state.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 
 const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
@@ -221,4 +222,13 @@ test('#2592 a branch of the same name made while the child’s is fetched is nev
   await assert.rejects(takeBranch({ repo: c.repo, bundle: out, branch: `postbox/${name}`, name, base: snap.base, git: racing }), /already/);
   assert.equal(run(c.repo, 'rev-parse', `postbox/${name}`).trim(), snap.base, 'theirs is as they made it');
   assert.equal(run(c.repo, 'for-each-ref', 'refs/postbox/incoming/'), '', 'and nothing is left of the fetch');
+});
+
+test('#2592 git’s reason is said when it refuses, not only its exit code', () => {
+  const stderr = "From /tmp/x.bundle\n ! [rejected]        refs/x -> refs/x  (non-fast-forward)\nerror: cannot lock ref 'refs/x'\n";
+  assert.equal(gitsReason({ code: 1, stderr }), "error: cannot lock ref 'refs/x'");
+  assert.equal(
+    gitsReason({ code: 1, stderr: 'From /tmp/x.bundle\n ! [rejected]        refs/x -> refs/x  (non-fast-forward)\n' }),
+    '! [rejected]        refs/x -> refs/x  (non-fast-forward)',
+  );
 });

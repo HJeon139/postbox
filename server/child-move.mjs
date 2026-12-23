@@ -13,6 +13,7 @@ import {
   cacheFor,
   dropBranch,
   dropSnapshot,
+  HISTORY_TIMEOUT_MS,
   haveIn,
   openFromBundle,
   projectKey,
@@ -31,6 +32,9 @@ import { endFile, receiveFile, sendFile } from './remote/transfers.mjs';
  * @typedef {{ hostId: string | null, repo: string, name: string, base: string }} From  the parent’s end: its computer, its
  *   repository, and the name and commit its snapshot is kept under there
  */
+
+/** How long a host gets for an ask that bundles, fetches or checks out history: git’s own limit for it, and as long again for a lost link. */
+const LONG = { waitMs: 2 * HISTORY_TIMEOUT_MS };
 
 /** git as Postbox runs it (git-run.mjs). @type {import('./remote/host/child-place.mjs').Git} */
 const defaultGit = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o });
@@ -95,7 +99,7 @@ async function arriveThere(e, git, dir, { from, to, snap, name, branch }) {
   /** @type {Bundle | null} */
   let bundle = null;
   if (from) {
-    const sent = (await askPlace(e.hosts, from, { do: 'bundle', repo: snap.repo, name, base, have })).bundle;
+    const sent = (await askPlace(e.hosts, from, { do: 'bundle', repo: snap.repo, name, base, have }, LONG)).bundle;
     bundle = sent ? { hostId: from, sent } : null;
   } else {
     const path = join(dir, 'snapshot.bundle');
@@ -115,7 +119,7 @@ async function arriveThere(e, git, dir, { from, to, snap, name, branch }) {
   }
   const transfer = there && 'transfer' in there ? there.transfer : undefined;
   try {
-    return (await askPlace(e.hosts, to, { do: 'arrive', ...arrive, ...(transfer ? { transfer } : {}) })).place;
+    return (await askPlace(e.hosts, to, { do: 'arrive', ...arrive, ...(transfer ? { transfer } : {}) }, LONG)).place;
   } finally {
     if (transfer) endFile(e.hosts, to, transfer);
   }
@@ -143,7 +147,7 @@ export function closeElsewhere(e, { at, place, back, message }) {
     /** @type {Bundle | null} */
     let bundle = null;
     if (at) {
-      const answer = await askPlace(e.hosts, at, { do: 'close', place, message, back: true });
+      const answer = await askPlace(e.hosts, at, { do: 'close', place, message, back: true }, LONG);
       left = answer.left;
       bundle = answer.bundle ? { hostId: at, sent: answer.bundle } : null;
     } else {
@@ -181,7 +185,7 @@ async function takeBack(e, git, back, there, branch) {
   const { hostId, repo, name, base } = back;
   if (hostId) {
     const transfer = there && 'transfer' in there ? there.transfer : undefined;
-    await askPlace(e.hosts, hostId, { do: 'take', repo, name, base, branch, ...(transfer ? { transfer } : {}) });
+    await askPlace(e.hosts, hostId, { do: 'take', repo, name, base, branch, ...(transfer ? { transfer } : {}) }, LONG);
     if (transfer) endFile(e.hosts, hostId, transfer);
   } else if (there && 'path' in there) await takeBranch({ repo, bundle: there.path, branch, name, base, git });
   else await dropSnapshot({ repo, name, base, git });
