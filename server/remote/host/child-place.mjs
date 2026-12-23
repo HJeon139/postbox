@@ -82,20 +82,20 @@ async function snapshot(git, repo, nested) {
 }
 
 /**
- * The child’s worktree at `dir`, on a new branch from a snapshot of `folder`. Null where there’s none to make: a folder
- * that isn’t in a git repository, or is in one with no commit yet.
- * @param {{ folder: string, dir: string, branch: string, git?: Git }} o
- * @returns {Promise<Place | null>}
+ * A snapshot of what `folder` holds now, and where it is in its repository. Null where there’s none to take: a folder that
+ * isn’t in a git repository, or is in one with no commit yet.
+ * @param {string} folder @param {Git} git
+ * @returns {Promise<{ repo: string, prefix: string, base: string, nested: string[], repos: string[] } | null>}  prefix: the
+ *   folder’s path in its repository, ending in /, or empty at its top; repos: as Place’s
  */
-export async function openPlace({ folder, dir, branch, git = defaultGit }) {
+export async function takeSnapshot(folder, git) {
   const top = await git(folder, ['rev-parse', '--show-toplevel', '--show-prefix']);
   if (top.code !== 0 || (await git(folder, ['rev-parse', '--verify', '--quiet', 'HEAD'])).code !== 0) return null;
   const [first = '', prefix = ''] = top.stdout.split('\n');
   const repo = first.trim();
   const nested = await nestedIn(git, repo);
   const base = await snapshot(git, repo, nested);
-  await mkdir(dirname(dir), { recursive: true });
-  const added = await inRepoQueue(await queueOf(git, repo), () => git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]));
+  // The repository’s top as the folder is written, which a link in its path makes another than git’s.
   const written = resolve(
     folder,
     ...prefix
@@ -103,13 +103,28 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
       .filter((x) => x.trim())
       .map(() => '..'),
   );
+  return { repo, prefix: prefix.trim(), base, nested, repos: [...new Set([repo, written])] };
+}
+
+/**
+ * The child’s worktree at `dir`, on a new branch from a snapshot of `folder`. Null where there’s none to make: a folder
+ * that isn’t in a git repository, or is in one with no commit yet.
+ * @param {{ folder: string, dir: string, branch: string, git?: Git }} o
+ * @returns {Promise<Place | null>}
+ */
+export async function openPlace({ folder, dir, branch, git = defaultGit }) {
+  const snap = await takeSnapshot(folder, git);
+  if (!snap) return null;
+  const { repo, prefix, base, nested, repos } = snap;
+  await mkdir(dirname(dir), { recursive: true });
+  const added = await inRepoQueue(await queueOf(git, repo), () => git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]));
   const place = {
-    folder: join(dir, prefix.trim()),
+    folder: join(dir, prefix),
     dir,
     repo,
     branch,
     base,
-    repos: [...new Set([repo, written])],
+    repos,
     ...(nested.length ? { without: nested.slice(0, NAMED_FILES) } : {}),
   };
   if (added.code !== 0) {
@@ -117,7 +132,7 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
     throw new Error(gitsReason(added));
   }
   // Both where the parent works and at the top, since Claude Code reads either.
-  for (const at of new Set(['', prefix.trim()])) await copySettings(join(repo, at), join(dir, at));
+  for (const at of new Set(['', prefix])) await copySettings(join(repo, at), join(dir, at));
   return place;
 }
 
