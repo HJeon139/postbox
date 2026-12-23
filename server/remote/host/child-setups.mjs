@@ -33,8 +33,13 @@ export const SETUPS = Object.freeze(['.claude', '.mcp.json', '.kiro', '.codex', 
 /** The code points HFS+ ignores in a name, as git’s core.protectHFS lists them for `.git`. */
 const IGNORED = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
 
-/** A name as a Mac’s file system compares it: without what it ignores, composed, in one case. @param {string} name */
-const asRead = (name) => name.normalize('NFC').replace(IGNORED, '').toLowerCase();
+/**
+ * A name as a Mac’s file system compares it, or closer: without what it ignores, composed, in one case. A Mac folds
+ * case fully, so ſ reads as s, which lower case alone doesn’t do: going through upper case first does, and the
+ * compatibility forms are folded too. It matches what a Mac folds and some more, and a name that matches
+ * and isn’t a setup’s own is refused. @param {string} name
+ */
+const asRead = (name) => name.normalize('NFKC').replace(IGNORED, '').toUpperCase().toLowerCase().normalize('NFKC');
 
 /** The names, as read. */
 const READ = new Set(SETUPS.map(asRead));

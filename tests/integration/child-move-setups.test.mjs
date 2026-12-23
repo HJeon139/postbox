@@ -124,3 +124,24 @@ test('#2592 a setup’s name in another case, or with a character macOS ignores,
   run(repo, 'commit', '-q', '-m', 'a setup in another case');
   await assert.rejects(openElsewhere(e, { ...o, name: 'th_1-b', branch: 'postbox/b' }), /reads as a harness’s setup: web\/\.Kiro/);
 });
+
+test('#2592 a setup’s name with a letter a Mac folds to an ASCII one, as ſ to s or the Kelvin sign to k, is matched too', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const repo = project(h.home);
+  const o = { from: 'h1', to: null, folder: join(repo, 'web'), branch: 'postbox/a' };
+  const { place, back } = await openElsewhere(e, { ...o, name: 'th_1-a' });
+  writeFileSync(join(place.folder, '.mcp.j\u017Fon'), '{}');
+  mkdirSync(join(place.folder, '.\u212Airo'));
+  writeFileSync(join(place.folder, '.\u212Airo', 'agent.json'), '{}');
+  writeFileSync(join(place.folder, 'a.txt'), 'its work\n');
+  const left = await closeElsewhere(e, { at: null, place, back, message: 'x' });
+  assert.deepEqual(left.files, ['web/a.txt']);
+  assert.deepEqual(left.dropped, ['web/.mcp.j\u017Fon', 'web/.\u212Airo/agent.json']);
+  // A project that names one so is refused here, rather than checked out.
+  mkdirSync(join(repo, 'web', '.agent\u017F'));
+  writeFileSync(join(repo, 'web', '.agent\u017F', 'x.md'), 'x\n');
+  run(repo, 'add', '-A');
+  run(repo, 'commit', '-q', '-m', 'a setup with a letter a Mac folds');
+  await assert.rejects(openElsewhere(e, { ...o, name: 'th_1-b', branch: 'postbox/b' }), /reads as a harness’s setup: web\/\.agent\u017F/);
+});
