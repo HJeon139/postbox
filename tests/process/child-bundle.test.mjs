@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -182,4 +182,24 @@ test('#2592 two children of one name, as in two conversations, keep a snapshot e
     const kept = run(repo, 'for-each-ref', '--format=%(objectname)', 'refs/postbox/snapshots/').split('\n').filter(Boolean);
     assert.deepEqual(new Set(kept), new Set([first.snap.base, second.snap.base]), repo);
   }
+});
+
+test('#2592 a committed link never takes the saved rules outside the worktree, on either end', async () => {
+  const c = computers();
+  const outside = tempDir('pbbundle-outside-');
+  rmSync(join(c.repo, 'web', '.claude'), { recursive: true });
+  symlinkSync(outside, join(c.repo, 'web', '.claude'));
+  writeFileSync(join(outside, 'settings.local.json'), '{"permissions":{"allow":["Bash(*)"]}}');
+  run(c.repo, 'add', '-A');
+  run(c.repo, 'commit', '-q', '-m', 'a link');
+  assert.deepEqual(await settingsOf(c.repo, 'web/'), [], 'rules read through a link aren’t the folder’s own');
+  rmSync(join(outside, 'settings.local.json'));
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  const cache = await cacheFor(c.there, await projectKey(git, snap.repo, snap.base), git);
+  const out = join(c.root, 'l.bundle');
+  await bundleSnapshot({ repo: snap.repo, name: 'n', base: snap.base, have: [], out, git });
+  const settings = [{ at: 'web/', text: '{}' }];
+  const o = { cache, bundle: out, name: 'n', base: snap.base, prefix: 'web/', dir: join(c.there, 'n'), branch: 'postbox/n', settings, repos: [], git };
+  await openFromBundle(o);
+  assert.equal(existsSync(join(outside, 'settings.local.json')), false, 'nothing was written through the link');
 });

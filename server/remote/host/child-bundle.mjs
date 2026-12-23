@@ -9,12 +9,13 @@
 // - A bundle that comes in is verified, must hold just the ref Postbox named at the commit it said, and is fetched with
 //   transfer.fsckObjects. Nothing is checked out from it but the child’s worktree, and no hook runs (git-run.mjs).
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { folderIn } from './child-place.mjs';
 import { WHOLE_TIMEOUT_MS } from './git-run.mjs';
+import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
 import { exists, gitsReason } from './worktree-state.mjs';
 
@@ -28,8 +29,6 @@ export const KEEP = 20;
 /** The folder of the caches, among the children’s worktrees. */
 export const CACHES = '.cache';
 
-/** The rules saved for a folder, which git usually ignores: the child would be denied less than its parent without them. */
-const LOCAL_SETTINGS = join('.claude', 'settings.local.json');
 const COMMIT_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 /** Bundling and fetching a project’s whole history takes as long as copying it. */
 const WHOLE = { timeoutMs: WHOLE_TIMEOUT_MS };
@@ -58,10 +57,8 @@ export async function settingsOf(repo, prefix) {
   /** @type {Settings[]} */
   const found = [];
   for (const at of new Set(['', prefix])) {
-    const path = join(repo, at, LOCAL_SETTINGS);
-    if (!(await exists(path))) continue;
-    const text = await readFile(path, 'utf8');
-    if (Buffer.byteLength(text) <= REMOTE_LIMITS.fileBytes) found.push({ at, text });
+    const text = await readSettings(repo, at);
+    if (text !== null && Buffer.byteLength(text) <= REMOTE_LIMITS.fileBytes) found.push({ at, text });
   }
   return found;
 }
@@ -149,11 +146,7 @@ export async function openFromBundle({ cache, bundle, name, base, prefix, dir, b
     await prune(cache, git);
     await mkdir(dirname(dir), { recursive: true });
     await must(git, cache, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base], WHOLE);
-    for (const s of settings) {
-      const path = join(dir, s.at, LOCAL_SETTINGS);
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, s.text);
-    }
+    for (const s of settings) await writeSettings(dir, s.at, s.text);
     return { folder: folderIn(dir, prefix), dir, repo: cache, branch, base, repos, ...(without.length ? { without: without.slice(0, NAMED_FILES) } : {}) };
   });
 }

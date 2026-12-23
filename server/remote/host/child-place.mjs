@@ -4,12 +4,13 @@
 // worktrees’ do, with the repository’s hooks and filters off (git-run.mjs). It runs where the agents do: here, or in a
 // host’s daemon.
 
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { copyIndex } from './agent-index-copy.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
+import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
 import { exists, gitsReason, removeWorktree } from './worktree-state.mjs';
 
@@ -32,9 +33,6 @@ const IDENTITY = Object.freeze({
   GIT_COMMITTER_NAME: 'Postbox',
   GIT_COMMITTER_EMAIL: 'postbox@postbox.invalid',
 });
-
-/** The rules saved for a folder, which git usually ignores: a child without them would be denied less than its parent. */
-const LOCAL_SETTINGS = join('.claude', 'settings.local.json');
 
 /** Runs git, and throws with git’s reason when it refuses. @param {Git} git @param {string} cwd @param {string[]} args @param {object} [o] */
 async function must(git, cwd, args, o) {
@@ -138,15 +136,14 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
     throw new Error(gitsReason(added));
   }
   // Both where the parent works and at the top, since Claude Code reads either.
-  for (const at of new Set(['', prefix])) await copySettings(join(repo, at), join(dir, at));
+  for (const at of new Set(['', prefix])) await copySettings(repo, dir, at);
   return place;
 }
 
 /** @param {string} from @param {string} to */
-async function copySettings(from, to) {
-  if (!(await exists(join(from, LOCAL_SETTINGS)))) return;
-  await mkdir(dirname(join(to, LOCAL_SETTINGS)), { recursive: true });
-  await copyFile(join(from, LOCAL_SETTINGS), join(to, LOCAL_SETTINGS));
+async function copySettings(from, to, at) {
+  const text = await readSettings(from, at);
+  if (text !== null) await writeSettings(to, at, text);
 }
 
 /** The files that differ between the snapshot and what a child left. @param {Git} git @param {string} at @param {string} base @param {string} head */
