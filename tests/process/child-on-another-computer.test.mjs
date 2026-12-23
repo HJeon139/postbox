@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remote.mjs';
 import { computerOf, ownName } from '../../server/child-computer.mjs';
 import { cantRunOn } from '../../server/child-harness.mjs';
-import { dropAt, moveTo } from '../../server/child-places.mjs';
+import { dropAt, moveTo, snapshotInUse } from '../../server/child-places.mjs';
 import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
 import { childSession, git, setup, start, until } from './child-room.mjs';
 
@@ -120,4 +120,17 @@ test('#2592 one moved to a host but dropped before it starts lets go of its pare
   assert.equal(git(r.folder, 'for-each-ref', 'refs/postbox/'), '');
   assert.equal(existsSync(place.dir), false, 'and its worktree on the host is gone');
   assert.ok(place.dir.startsWith(h.home));
+});
+
+test('#2592 a parent’s snapshot is in use while another child of it, moved elsewhere, is still at work', () => {
+  const back = { hostId: null, repo: '/p', name: 'n', base: 'a'.repeat(40) };
+  const kid = (/** @type {string} */ id, /** @type {any} */ b) => ({ id, child: { parent: 'p', back: b } });
+  const personas = { k1: kid('k1', back), k2: kid('k2', { ...back, name: 'm' }), k3: kid('k3', { ...back, base: 'b'.repeat(40) }) };
+  const sessions = { s1: { id: 's1', personaId: 'k1' }, s2: { id: 's2', personaId: 'k2' }, s3: { id: 's3', personaId: 'k3' } };
+  const rt = /** @type {any} */ ({
+    store: { pending: { sessions: () => sessions, persona: (/** @type {string} */ id) => personas[/** @type {'k1'} */ (id)] } },
+  });
+  assert.equal(snapshotInUse(rt, back, 'k1'), true, 'k2 works from the same snapshot');
+  assert.equal(snapshotInUse(rt, back, 'k2'), true);
+  assert.equal(snapshotInUse(rt, { ...back, base: 'b'.repeat(40) }, 'k3'), false, 'k3 alone works from its own');
 });

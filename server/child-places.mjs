@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { CHILD_PLACES } from '../shared/remote-protocol-place.mjs';
 import { worktreesRootFor } from './adapters/agent-worktree.mjs';
 import { workFolder } from './adapters/folder.mjs';
+import { children } from './child-grants.mjs';
 import { closeElsewhere, dropElsewhere, openElsewhere } from './child-move.mjs';
 import { closePlace, dropPlace, openPlace } from './remote/host/child-place.mjs';
 import { hostFolder } from './remote/host-folder.mjs';
@@ -24,8 +25,20 @@ export async function folderAt(rt, persona, project) {
 /** This computer’s folder of children’s worktrees. @param {any} rt */
 const childrenHere = (rt) => join(worktreesRootFor(rt.config.workRoot), 'children');
 
-/** What moving a folder between computers needs. @param {any} rt @returns {import('./child-move.mjs').Ends} */
-const endsOf = (rt) => ({ hosts: rt.remote.hosts, root: childrenHere(rt) });
+/**
+ * Whether a child other than `self` still works from the same snapshot of the same parent’s repository, whose ref then
+ * stays (the design’s seventh security rule). @param {any} rt @param {import('./child-move.mjs').From} back
+ * @param {string | null} self  the persona of the child that’s going, if it has one yet
+ */
+export function snapshotInUse(rt, back, self) {
+  return children(rt).some(({ persona }) => {
+    const b = persona.child.back;
+    return persona.id !== self && b && b.hostId === back.hostId && b.repo === back.repo && b.base === back.base;
+  });
+}
+
+/** What moving a folder between computers needs. @param {any} rt @param {string | null} [self] @returns {import('./child-move.mjs').Ends} */
+const endsOf = (rt, self = null) => ({ hosts: rt.remote.hosts, root: childrenHere(rt), inUse: (back) => snapshotInUse(rt, back, self) });
 
 /**
  * The child’s worktree on another computer than its parent’s (`at`, its parent as it would be there), with its parent’s
@@ -63,7 +76,7 @@ export async function openAt(rt, parent, { folder, name, branch }) {
 export async function closeAt(rt, persona, message) {
   const { place, back } = persona.child;
   const hostId = hostOf(persona);
-  if (back) return closeElsewhere(endsOf(rt), { at: hostId, place, back, message });
+  if (back) return closeElsewhere(endsOf(rt, persona.id), { at: hostId, place, back, message });
   if (!hostId) return closePlace(place, { message });
   try {
     const { left } = await askPlace(rt.remote.hosts, hostId, { do: 'close', place, message });
