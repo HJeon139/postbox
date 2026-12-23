@@ -37,6 +37,12 @@ import { endFile, receiveFile, sendFile } from './remote/transfers.mjs';
 
 /** How long a host gets for an ask that bundles, fetches or checks out history: git’s own limit for it, and as long again for a lost link. */
 const LONG = { waitMs: 2 * HISTORY_TIMEOUT_MS };
+/**
+ * How long a close waits for a host that’s away to give back a child’s branch, or take it: as long as a host keeps a
+ * bundle by default (logRetention, 7 days), so a laptop closed overnight loses no branch. Postbox stopping in between
+ * leaves the child, and the next start closes it again (child-close.mjs).
+ */
+const BRING_BACK = { waitMs: 7 * 24 * 3_600_000 };
 
 /** git as Postbox runs it (git-run.mjs). @type {import('./remote/host/child-place.mjs').Git} */
 const defaultGit = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o });
@@ -154,7 +160,7 @@ export function closeElsewhere(e, { at, place, back, message }) {
     /** @type {Bundle | null} */
     let bundle = null;
     if (at) {
-      const answer = await askPlace(e.hosts, at, { do: 'close', place, message, back: true }, LONG);
+      const answer = await askPlace(e.hosts, at, { do: 'close', place, message, back: true }, BRING_BACK);
       left = answer.left;
       bundle = answer.bundle ? { hostId: at, sent: answer.bundle } : null;
     } else {
@@ -193,7 +199,7 @@ async function takeBack(e, git, back, there, branch) {
   const keep = e.inUse?.(back) ?? false; // another child of the same snapshot still works from it
   if (hostId) {
     const transfer = there && 'transfer' in there ? there.transfer : undefined;
-    await askPlace(e.hosts, hostId, { do: 'take', repo, name, base, branch, ...(transfer ? { transfer } : {}), ...(keep ? { keep } : {}) }, LONG);
+    await askPlace(e.hosts, hostId, { do: 'take', repo, name, base, branch, ...(transfer ? { transfer } : {}), ...(keep ? { keep } : {}) }, BRING_BACK);
     if (transfer) endFile(e.hosts, hostId, transfer);
   } else if (there && 'path' in there) await takeBranch({ repo, bundle: there.path, branch, name, base, keep, git });
   else if (!keep) await dropSnapshot({ repo, base, git });
