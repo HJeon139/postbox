@@ -15,6 +15,7 @@ import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { bundleWriter } from './bundle-write.mjs';
 import { folderIn } from './child-place.mjs';
+import { SETUPS } from './child-setups.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
 import { exists, gitsReason } from './worktree-state.mjs';
@@ -25,13 +26,6 @@ import { exists, gitsReason } from './worktree-state.mjs';
 
 /** Where a snapshot is kept while its child works, on both ends. */
 export const SNAPSHOTS = 'refs/postbox/snapshots';
-/**
- * Where a harness loads a setup from: settings, hooks, MCP servers or agents, at any depth. A child here of a parent on
- * a host gets none of them from its copy (the design’s sixth security rule): they aren’t checked out in its worktree, as
- * a folder, a file or a link, so they stay on its branch as they were.
- */
-export const SETUPS = Object.freeze(['.claude', '.mcp.json', '.kiro', '.codex', '.agents', '.gemini']);
-
 /** How many snapshots a cache names when asked what it has. */
 export const KEEP = 20;
 /** The folder of the caches, among the children’s worktrees. */
