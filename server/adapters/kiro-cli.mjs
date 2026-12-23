@@ -53,6 +53,7 @@ import { tooLongForArg } from './arg-prompt.mjs';
 import { withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
+import { fromHostsCopy } from './hosts-copy.mjs';
 import { removeKiroAgent, writeKiroAgent } from './kiro-agent-files.mjs';
 import { KIRO_TOOL_RULES, kiroAgent, kiroSystemPrompt } from './kiro-cli-agent.mjs';
 import { findKiro, kiroModel, kiroModels, postboxModel } from './kiro-cli-models.mjs';
@@ -100,6 +101,7 @@ export function kiroArgs({ persona, agent, sessionId = null, prompt, stdin = fal
     // Isolated loads Postbox’s server only, so a turn without it fails rather than runs blind. Your own servers
     // aren’t held to that: one that doesn’t start shouldn’t stop every turn.
     ...(usesHostSetup ? [] : ['--require-mcp-startup']),
+    ...(fromHostsCopy(persona) ? ['--workspace-trust', 'untrusted'] : []), // a copy from a host: none of its setup (hosts-copy.mjs)
     ...(stdin ? ['--no-interactive'] : ['--', prompt]),
   ];
 }

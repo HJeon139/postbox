@@ -1,0 +1,37 @@
+// A temporary agent here of an agent on a host starts its harness with the project’s own settings off (#2592;
+// designs/architecture/child-sessions.md, “On another computer”, the sixth security rule): its copy of the project came
+// from the host, and a task can ask it to write a setup there itself.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { claudeArgs } from '../server/adapters/claude-code-args.mjs';
+import { hostsCopyRefusal } from '../server/adapters/hosts-copy.mjs';
+import { kiroArgs } from '../server/adapters/kiro-cli.mjs';
+
+const fromHost = { child: { back: { hostId: 'h1', repo: '/srv/app', name: 'n', base: 'a'.repeat(40) } }, remote: null };
+const claude = (/** @type {any} */ persona) => claudeArgs({ persona: { model: 'mock', ...persona }, sessionId: 's', resume: false, guide: 'g' });
+const after = (/** @type {string[]} */ args, /** @type {string} */ flag) => args[args.indexOf(flag) + 1];
+
+test('#2592 Claude Code for a child here from a host loads only the person’s own settings, or none when Isolated, and no project servers', () => {
+  const lean = claude({ ...fromHost, usesHostSetup: true });
+  assert.equal(after(lean, '--setting-sources'), 'user');
+  assert.ok(lean.includes('--strict-mcp-config'), 'no .mcp.json from its copy');
+  assert.equal(after(claude({ ...fromHost, usesHostSetup: false }), '--setting-sources'), '');
+  assert.equal(after(claude({ usesHostSetup: true }), '--setting-sources'), 'user,project,local', 'any other agent as before');
+  assert.equal(after(claude({ ...fromHost, remote: { hostId: 'h2' }, usesHostSetup: true }), '--setting-sources'), 'user,project,local', 'or one on a host');
+});
+
+test('#2592 Kiro for a child here from a host trusts nothing in its workspace', () => {
+  const args = kiroArgs({ persona: { model: 'mock', ...fromHost }, agent: 'a', prompt: 'p', stdin: true });
+  assert.equal(after(args, '--workspace-trust'), 'untrusted');
+  assert.ok(!kiroArgs({ persona: { model: 'mock' }, agent: 'a', prompt: 'p', stdin: true }).includes('--workspace-trust'));
+});
+
+test('#2592 Antigravity can’t start a child here of a host’s agent: it loads a setup from every folder it’s given', () => {
+  const at = { remote: null };
+  const parent = { remote: { hostId: 'h1' } };
+  assert.match(hostsCopyRefusal({ backend: 'antigravity-cli', moved: true, parent, at }) ?? '', /Antigravity loads a project’s own setup/);
+  assert.equal(hostsCopyRefusal({ backend: 'claude-code', moved: true, parent, at }), null);
+  assert.equal(hostsCopyRefusal({ backend: 'antigravity-cli', moved: false, parent, at: parent }), null, 'one on its parent’s host, as ever');
+  assert.equal(hostsCopyRefusal({ backend: 'antigravity-cli', moved: true, parent: at, at: parent }), null, 'one sent from here to a host');
+});

@@ -7,6 +7,7 @@ import { terminalToolsEnv } from '../../shared/terminal-tools.mjs';
 import { lintWantsReply } from '../checks.mjs';
 import { withAllowRules, withAskRules } from '../permission-rules.mjs';
 import { memoryRootFor } from './folder.mjs';
+import { fromHostsCopy } from './hosts-copy.mjs';
 import { hostMemoryRoot } from './remote-turn.mjs';
 import {
   deniedTools,
@@ -61,6 +62,15 @@ function sessionArgs(sessionId, resume, fork) {
 }
 
 /** The CLI arguments for one turn. Pure, so the tests can check them. */
+/**
+ * The setting sources an agent’s Claude Code loads: the person’s own and the project’s, or the project’s alone when
+ * Isolated; in a copy from a host, never the project’s (hosts-copy.mjs). @param {any} persona @param {boolean} usesHostSetup
+ */
+function sourcesOf(persona, usesHostSetup) {
+  if (fromHostsCopy(persona)) return usesHostSetup ? ['user'] : [];
+  return usesHostSetup ? HOST_SOURCES : ISOLATED_SOURCES;
+}
+
 /**
  * @param {{ persona: any, sessionId: string, resume: boolean, mcpUrl?: string, guide: string, addDirs?: string[],
  *           fork?: { claudeSessionId: string, uuid?: string }|null, allowOnce?: string[], rules?: { allow?: string[], ask?: string[], deny?: string[] },
@@ -118,7 +128,7 @@ export function claudeArgs({
     // Postbox’s server, next to your own; an Isolated persona loads Postbox’s only.
     '--mcp-config',
     JSON.stringify({ mcpServers: server ?? postboxServer(mcpUrl) }),
-    ...(setup.usesHostSetup ? [] : ['--strict-mcp-config']),
+    ...(setup.usesHostSetup && !fromHostsCopy(persona) ? [] : ['--strict-mcp-config']),
     '--append-system-prompt',
     guide,
     // Postbox’s own tools never need asking: they only show things in the thread.
@@ -131,7 +141,7 @@ export function claudeArgs({
     // without the MCP servers the persona turned off, and without the tools it may not use: those that publish
     // or act outside Postbox, and its unticked Tools (server/adapters/setup.mjs).
     '--setting-sources',
-    (setup.usesHostSetup ? HOST_SOURCES : ISOLATED_SOURCES).join(','),
+    sourcesOf(persona, setup.usesHostSetup).join(','),
     '--settings',
     JSON.stringify(settings),
     ...(denied.length ? ['--disallowedTools', ...denied] : []),
