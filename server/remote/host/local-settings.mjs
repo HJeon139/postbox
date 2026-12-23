@@ -3,7 +3,8 @@
 // it is, and what it may do”). They’re read and written only through real folders, never a link, as the design’s
 // security rules say (“On another computer”, #2592).
 
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /** Where they are, below a folder. */
@@ -28,7 +29,14 @@ async function noLinks(top, at) {
 /** The rules saved at `at` below `top`, or null when there are none, or they’re reached through a link. @param {string} top @param {string} at */
 export async function readSettings(top, at) {
   if (!(await noLinks(top, at))) return null;
-  return readFile(join(top, at, LOCAL_SETTINGS), 'utf8').catch(() => null);
+  // Opened without following a link, should one have taken the file’s place since it was looked at.
+  const fh = await open(join(top, at, LOCAL_SETTINGS), constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => null);
+  if (!fh) return null;
+  try {
+    return await fh.readFile('utf8');
+  } finally {
+    await fh.close();
+  }
 }
 
 /** Writes them at `at` below `top`, unless a link is on the way. Whether they were written. @param {string} top @param {string} at @param {string} text */
@@ -36,6 +44,13 @@ export async function writeSettings(top, at, text) {
   if (!(await noLinks(top, at))) return false;
   await mkdir(join(top, at, '.claude'), { recursive: true });
   if (!(await noLinks(top, at))) return false; // nothing it made can be a link, but look again before the write
-  await writeFile(join(top, at, LOCAL_SETTINGS), text);
+  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW;
+  const fh = await open(join(top, at, LOCAL_SETTINGS), flags, 0o644).catch(() => null);
+  if (!fh) return false;
+  try {
+    await fh.writeFile(text);
+  } finally {
+    await fh.close();
+  }
   return true;
 }
