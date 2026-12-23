@@ -96,6 +96,12 @@ async function ask(hosts, hostId, msg, answers, { moved, stallMs, againMs, answe
   }
 }
 
+/** Waits before asking again, unless the transfer has moved nothing for too long. @param {Pace & { moved: () => number }} o @param {string} why */
+async function waitAgain(o, why) {
+  if (Date.now() - o.moved() > o.stallMs) throw new Error(`Nothing moved: ${why}`);
+  await new Promise((ok) => setTimeout(ok, o.againMs));
+}
+
 /** Keeps a host connected while `fn` runs. @template T @param {any} hosts @param {string} hostId @param {() => Promise<T>} fn */
 async function needing(hosts, hostId, fn) {
   const why = Symbol('a file on its way');
@@ -126,6 +132,8 @@ export function sendFile(hosts, hostId, path, pace = {}) {
         const took = await ask(hosts, hostId, { type: 'file-put', ...sent, offset, base64: bytes.toString('base64') }, ['file-took', 'file-gone'], o);
         if (took.next > size) throw new Error('The host says it holds more than the file has.');
         if (took.next !== offset) last = Date.now();
+        // The host took nothing, as while it hashes what it held after a restart: ask again in a moment, not at once.
+        else if (!first || size) await waitAgain(o, `the host took nothing for ${Math.round(o.stallMs / 60_000)} min`);
         offset = took.next;
       }
       return sent;

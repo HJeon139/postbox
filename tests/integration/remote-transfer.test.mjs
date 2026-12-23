@@ -4,10 +4,10 @@
 // recorded for it.
 
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
@@ -163,4 +163,46 @@ test('#2592 a transfer fails only once it has moved nothing for a while, and say
     return true;
   };
   await assert.rejects(sendFile({ ...h.hosts, link: () => old }, 'h1', a), /older version: update it there/);
+});
+
+test('#2592 a running turn’s messages never wait behind a check of a whole file: the hash is kept as chunks come', async (t) => {
+  const h = await host(t);
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  const small = await offer(dmn, file(h.home, 'small.bin', 10));
+  // A transfer 2 GiB along, as a daemon finds one after a restart: hashing what it holds takes a second or more.
+  const big = crypto.randomUUID();
+  const have = 2 * 1024 ** 3;
+  const fh = await open(join(h.p.transfers, big), 'w', 0o600);
+  await fh.truncate(have);
+  await fh.close();
+  writeFileSync(join(h.p.transfers, `${big}.json`), JSON.stringify({ way: 'in', size: have + 3, sha256: 'a'.repeat(64), whole: false, at: Date.now() }));
+  const asked = Date.now();
+  h.l.send({ type: 'file-put', transfer: big, offset: have, size: have + 3, sha256: 'a'.repeat(64), base64: 'YWJj' });
+  h.l.send({ type: 'file-read', transfer: small.transfer, offset: 0 });
+  await new Promise((ok) => h.l.on('message', (m) => m.type === 'file-chunk' && m.transfer === small.transfer && ok(m)));
+  const waited = Date.now() - asked;
+  assert.ok(waited < 400, `the next message waited ${waited} ms`);
+});
+
+test('#2592 a transfer a daemon finds half done after a restart goes on once it has hashed what it holds', async (t) => {
+  const h = await host(t);
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 } });
+  const whole = randomBytes(CHUNK_BYTES + 5);
+  const sha256 = createHash('sha256').update(whole).digest('hex');
+  const transfer = crypto.randomUUID();
+  mkdirSync(h.p.transfers, { recursive: true });
+  writeFileSync(join(h.p.transfers, transfer), whole.subarray(0, CHUNK_BYTES));
+  writeFileSync(join(h.p.transfers, `${transfer}.json`), JSON.stringify({ way: 'in', size: whole.length, sha256, whole: false, at: Date.now() }));
+  const put = { type: 'file-put', transfer, offset: CHUNK_BYTES, size: whole.length, sha256, base64: whole.subarray(CHUNK_BYTES).toString('base64') };
+  const took = () => new Promise((ok) => h.l.once('message', ok));
+  /** @type {any} */
+  let answer;
+  for (let i = 0; i < 100 && !(await received(dmn, transfer)); i++) {
+    const next = took();
+    h.l.send(put);
+    answer = await next;
+    if (answer.next === CHUNK_BYTES) await new Promise((ok) => setTimeout(ok, 10));
+  }
+  assert.equal(answer.next, whole.length);
+  assert.deepEqual(readFileSync(/** @type {string} */ (await received(dmn, transfer))), whole);
 });

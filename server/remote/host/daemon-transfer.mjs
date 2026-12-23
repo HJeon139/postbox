@@ -18,6 +18,36 @@ import { send } from './daemon-reply.mjs';
 /** What a transfer from Postbox leaves free on the host’s disk, as Postbox keeps on its own (DISK_RESERVE, server/upload.mjs). */
 export const RESERVE_BYTES = 1024 ** 3;
 
+/**
+ * The hash of each transfer from Postbox, kept as its chunks are written, by daemon: so the last chunk is checked
+ * without reading the whole file on the link’s queue, where a running turn’s messages would wait behind it. `at` is
+ * where it has hashed to; `rebuilding`, a hash of what a daemon found on disk after a restart, made off the queue.
+ * @type {WeakMap<object, Map<string, { at: number, hash: import('node:crypto').Hash } | { rebuilding: Promise<void> }>>}
+ */
+const hashing = new WeakMap();
+
+/** @param {Daemon} d */
+const hashesOf = (d) => {
+  let m = hashing.get(d);
+  if (!m) hashing.set(d, (m = new Map()));
+  return m;
+};
+
+/** Hashes the first `upTo` bytes a transfer holds, off the link’s queue. @param {Daemon} d @param {string} dir @param {string} transfer @param {number} upTo */
+function rebuild(d, dir, transfer, upTo) {
+  const hashes = hashesOf(d);
+  /** @type {{ rebuilding: Promise<void> }} */
+  const entry = { rebuilding: Promise.resolve() };
+  hashes.set(transfer, entry);
+  entry.rebuilding = (async () => {
+    const hash = createHash('sha256');
+    if (upTo) await pipeline(createReadStream(bytesOf(dir, transfer), { start: 0, end: upTo - 1 }), hash, { end: false });
+    if (hashes.get(transfer) === entry) hashes.set(transfer, { at: upTo, hash });
+  })().catch(() => {
+    if (hashes.get(transfer) === entry) hashes.delete(transfer);
+  });
+}
+
 /** @param {string} dir @param {string} transfer */
 const bytesOf = (dir, transfer) => `${dir}/${transfer}`;
 /** @param {string} dir @param {string} transfer */
@@ -96,6 +126,14 @@ export async function putChunk(d, c, m) {
   if (rec.way !== 'in' || rec.size !== m.size || rec.sha256 !== m.sha256) return gone('That isn’t the file this transfer began as.');
   const have = await held(dir, m.transfer);
   if (m.offset !== have || rec.whole) return void send(c, 'file-took', { transfer: m.transfer, next: have });
+  const hashes = hashesOf(d);
+  let state = hashes.get(m.transfer);
+  if (!state && have === 0) hashes.set(m.transfer, (state = { at: 0, hash: createHash('sha256') }));
+  // Begun before this daemon started, or still being hashed: it writes nothing until the hash has caught up.
+  if (!state || 'rebuilding' in state || state.at !== have) {
+    if (!state || !('rebuilding' in state)) rebuild(d, dir, m.transfer, have);
+    return void send(c, 'file-took', { transfer: m.transfer, next: have });
+  }
   const bytes = Buffer.from(m.base64, 'base64');
   if (bytes.length !== base64Bytes(m.base64)) return gone('That chunk isn’t base64.');
   if (bytes.length) {
@@ -106,10 +144,13 @@ export async function putChunk(d, c, m) {
       await fh.close();
     }
   }
+  state.hash.update(bytes);
   const next = have + bytes.length;
+  state.at = next;
   // The last chunk, or an empty file’s only put: it’s whole only if it’s the file that was sent.
   if (next === rec.size) {
-    if ((await hashFile(bytesOf(dir, m.transfer))) !== rec.sha256) {
+    hashes.delete(m.transfer);
+    if (state.hash.digest('hex') !== rec.sha256) {
       await drop(dir, m.transfer);
       return gone('The file that came isn’t the one sent: its SHA-256 differs.');
     }
@@ -138,6 +179,7 @@ export async function readChunk(d, c, m) {
 
 /** `file-end`: Postbox is done with a transfer. @param {Daemon} d @param {any} m */
 export async function endTransfer(d, m) {
+  hashesOf(d).delete(m.transfer);
   await drop(await folder(d), m.transfer);
 }
 
