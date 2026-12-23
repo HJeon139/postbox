@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.72.0 (2026-12-23)
+
+### Features
+
+- **agents:** let each computer set how many temporary agents start at once
+
+### Fixes
+
+- **agents:** start waiting agents as soon as a computer's number is raised
+
 ## 5.71.3 (2026-12-22)
 
 ### Fixes

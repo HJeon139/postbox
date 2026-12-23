@@ -18,7 +18,7 @@ import { cantRunOn, harnessName, runsOn } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
 import { dropAt, folderAt, openAt } from './child-places.mjs';
-import { CHILDREN_AT_ONCE, sendTask } from './child-queue.mjs';
+import { atOnceFor, sendTask } from './child-queue.mjs';
 import { quotaFirst } from './child-quota.mjs';
 import { smallModel } from './child-small.mjs';
 import { startFolder } from './child-start-folder.mjs';
@@ -195,11 +195,14 @@ function taskOf(rt, { se, parent, turn, threadId, task, byPostbox }) {
   return { threadId, itemId: ask.id, from: se.handle };
 }
 
-/** That a child waits for a place, and behind how many (child-queue.mjs), or ''. @param {number | null} ahead */
-const waitsText = (ahead) =>
+/**
+ * That a child waits for a place, and behind how many (child-queue.mjs), or ''. @param {number | null} ahead
+ * @param {number} atOnce  the most at once on its computer
+ */
+const waitsText = (ahead, atOnce) =>
   ahead === null
     ? ''
-    : ` It starts once a place frees: ${CHILDREN_AT_ONCE} temporary agents are at work on that computer, the most at once${ahead ? `, and ${ahead} more wait before it` : ''}.`;
+    : ` It starts once a place frees: ${atOnce} temporary agents are at work on that computer, the most at once${ahead ? `, and ${ahead} more wait before it` : ''}.`;
 
 /**
  * A child’s persona record: what it may do, what it runs with, where it works, and whose it is. @param {any} o
@@ -258,21 +261,36 @@ function begin(
   const ahead = sendTask(rt, child, persona, taskOf(rt, { se, parent, turn, threadId, task: place ? inPlace(task, place) : task, byPostbox }), byPostbox);
   if (entry && !fromPerson(entry)) rt.delivery.deliveredNow([entry]); // the child’s now, so it starts no turn of its parent’s
   const goes = named ? { threadId, main: home === conv.id } : null;
-  return startedAnswer(rt, { name, backend, model: persona.model, place, here, entry, se, child, batch, threadId, home, goes, ahead });
+  return startedAnswer(rt, {
+    name,
+    backend,
+    model: persona.model,
+    place,
+    here,
+    entry,
+    se,
+    child,
+    batch,
+    threadId,
+    home,
+    goes,
+    ahead,
+    atOnce: atOnceFor(rt, persona),
+  });
 }
 
 /**
  * What start_agent answers: the child’s name, where it runs and works, and where its result goes. One of a batch gives its
  * parts, which the batch’s answer puts together for all of them (child-batch.mjs). @param {any} rt @param {any} o
  */
-function startedAnswer(rt, { name, backend, model, place, here, entry, se, child, batch, threadId, home, goes, ahead }) {
+function startedAnswer(rt, { name, backend, model, place, here, entry, se, child, batch, threadId, home, goes, ahead, atOnce }) {
   const on = `, on ${harnessName(backend)} with ${modelName(backend, model)}`;
-  if (batch) return { ok: true, message: '', name, on, place, here, waits: ahead !== null, topicId: threadId, replyTo: home, goes };
+  if (batch) return { ok: true, message: '', name, on, place, here, waits: ahead !== null, atOnce, topicId: threadId, replyTo: home, goes };
   const where = place
     ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
-    message: `Started ${name} on it${on}.${goesText(goes, 'It works', 'its')} ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.${waitsText(ahead)}${alsoAtWork(rt, se.id, child.id)}`,
+    message: `Started ${name} on it${on}.${goesText(goes, 'It works', 'its')} ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. It leaves the room once it’s done. An @ before its name interrupts it, so name it without one.${waitsText(ahead, atOnce)}${alsoAtWork(rt, se.id, child.id)}`,
   };
 }
