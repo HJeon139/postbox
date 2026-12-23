@@ -2,11 +2,12 @@
 // “Never against the person’s word”): on the waiting agent’s harness, where it runs, with the strongest model that
 // harness lists now; its answer checked, the room checked again, and the decision carried out or dropped.
 
+import { positionOf } from '../shared/item-index.mjs';
 import { decisionIn } from '../shared/stand-in.mjs';
 import { familyModel } from './child-small.mjs';
 import { VENDOR, vendorOf } from './model-vendor.mjs';
 import { carryOut } from './stand-in-act.mjs';
-import { chainOf, examplesFor, promptOf } from './stand-in-prompt.mjs';
+import { chainOf, examplesFor, promptOf, workAt } from './stand-in-prompt.mjs';
 import { stoppedByPerson, wordOf } from './stand-in-waits.mjs';
 
 /** How long an ask may take before it’s given up, and the wait stays the person’s. */
@@ -55,7 +56,9 @@ export async function ask(rt, conversation, wait, lists, now, seen) {
   const tries = rt.adapters.models?.tries;
   // Published reads, as what goes into a prompt reads (tests/store-held-guard.test.mjs).
   const own = lists.map((l) => l.threadId);
-  const prompt = promptOf(wait, examplesFor(rt, conversation, own), chainOf(rt.store.items(wait.threadId), wait.item), now - wait.since);
+  const items = rt.store.items(wait.threadId);
+  const work = workAt(items, positionOf(items, wait.item.id));
+  const prompt = promptOf(wait, examplesFor(rt, conversation, own), chainOf(items, wait.item), now - wait.since, work);
   const on = { harness: backend, saw: prompt };
   if (!tries) return { ...on, at: now, outcome: 'failed', why: 'Postbox can’t ask a model here.' };
   const model = await standInModel(rt, backend, persona);

@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { standInModel } from '../server/stand-in-ask.mjs';
+import { chainOf } from '../server/stand-in-prompt.mjs';
 import * as arrange from './arrange.mjs';
 import { HOUR, look, MIN, room } from './stand-in-fixture.mjs';
 
@@ -180,4 +181,47 @@ test('an agent’s claim is read against the work Postbox recorded for its turn,
   const rules = prompt.slice(0, prompt.indexOf('<wait'));
   assert.match(rules, /never take an agent’s word that work is done: judge it by the work Postbox recorded for its turns/);
   assert.match(rules, /Never press a decision the stand-in made here that an agent pushed back on or didn’t take: leave it to the person/);
+});
+
+test('a turn’s work is read at its end, its last item of the turn: a block it ends on, past another agent’s turn between', () => {
+  const lines = (/** @type {any[]} */ items) => JSON.parse(chainOf(items, items.at(-1)));
+  const block = lines([
+    { id: 'j1', kind: 'agent', handle: 'a', turnId: 'td', text: 'I wrote y.md, see the review.' },
+    { id: 'j2', kind: 'block', handle: 'a', turnId: 'td', block: { type: 'review', title: 'y.md' }, work: '1 file +9 −0' },
+    { id: 'w2', kind: 'block', handle: 'a', turnId: 'te', block: { type: 'choice', title: 'Ok?' }, work: 'nothing new' },
+  ]);
+  assert.equal(block[0].work, undefined, 'a reply before its turn’s end claims nothing either way');
+  assert.equal(block[1].work, '1 file +9 −0', 'the block that ends the turn carries its work');
+  const between = lines([
+    { id: 'i1', kind: 'agent', handle: 'a', turnId: 'ta', text: 'Starting: I will write x.md' },
+    { id: 'i2', kind: 'agent', handle: 'b', turnId: 'tb', text: 'Reviewing.', work: 'read 2 files' },
+    { id: 'i3', kind: 'agent', handle: 'a', turnId: 'ta', text: 'I wrote x.md.', work: '1 file +3 −0' },
+    { id: 'w', kind: 'block', handle: 'a', turnId: 'tc', block: { type: 'choice', title: 'Merge?' } },
+  ]);
+  assert.deepEqual(
+    between.map((l) => l.work ?? null),
+    [null, 'read 2 files', '1 file +3 −0', 'nothing recorded'],
+  );
+});
+
+test('the wait carries the work of the turn it ends, and the stand-in’s line reads as its own', async () => {
+  const r = room();
+  arrange.setItem(r.rt, r.t.id, r.card.id, { answered: true });
+  const line = arrange.post(r.rt, r.t.id, { kind: 'system', variant: 'stand-in', handle: 'alpha', text: 'Stand-in, for you: earlier.' });
+  arrange.setItem(r.rt, r.t.id, line.id, { at: r.at - 20 * MIN });
+  const block = { id: 'fmt', type: 'choice', version: 1, prompt: 'Which format?', fallback: 'Which format?', options: [{ id: 'b', label: 'CSV' }] };
+  const card = arrange.post(r.rt, r.t.id, {
+    kind: 'block',
+    sessionId: r.alpha.id,
+    handle: 'alpha',
+    turnId: 'tu_card',
+    valid: true,
+    block,
+    work: '2 files +40 −2',
+  });
+  arrange.setSession(r.rt, r.alpha.id, { needs: { kind: 'block', itemId: card.id, text: 'Which format?' }, state: 'needs' });
+  await look(r.rt, card.at + 2 * HOUR);
+  const wait = r.prompts[0].slice(r.prompts[0].indexOf('<wait'), r.prompts[0].indexOf('</wait>'));
+  assert.match(wait, /"work":"2 files \+40 −2"/);
+  assert.match(r.prompts[0], /"who":"the stand-in, for the person","said":"Stand-in, for you: earlier\."/);
 });

@@ -28,6 +28,8 @@ test('a card that has waited 59 minutes isn’t asked about; at 61 the stand-in 
   assert.match(line.text, /^Stand-in, for you after 1 h 1 min waiting, answered @alpha’s card “Which store\?”: SQLite/);
   assert.equal(line.why, 'They chose speed before.');
   assert.deepEqual(line.evidence, ['ship it']);
+  assert.match(NOT_THE_PERSON, /Take its answer as the person’s, a review’s verdict included, and go on without asking them to confirm it/);
+  assert.match(NOT_THE_PERSON, /It isn’t their go-ahead to merge to main, spend money, enter a credential or take any step that can’t be undone/);
   assert.ok(
     r.inbox().some((/** @type {any} */ e) => e.message?.text?.startsWith(NOT_THE_PERSON)),
     'the agent is told it is the stand-in’s, and no go-ahead to merge or spend',
