@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, w
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { putChunk, RESERVE_BYTES, received, sweepTransfers } from '../../server/remote/host/daemon-transfer.mjs';
+import { hashesHeld, putChunk, RESERVE_BYTES, received, sweepTransfers } from '../../server/remote/host/daemon-transfer.mjs';
 import { receiveFile, sendFile } from '../../server/remote/transfers.mjs';
 import { parseLine } from '../../shared/remote-protocol.mjs';
 import { CHUNK_BYTES } from '../../shared/remote-protocol-transfer.mjs';
@@ -236,4 +236,19 @@ test('#2592 a file coming here counts what other files coming still have to writ
   await assert.rejects(receiveFile(h.hosts, 'h1', b, join(h.home, 'b.out'), { statfs }), /room/);
   await first;
   await assert.rejects(receiveFile(h.hosts, 'h1', { ...a, size: 4 * 1024 ** 3 + 1 }, join(h.home, 'c.out')), /larger than 4 GiB/);
+});
+
+test('#2592 the hash kept for a transfer goes with it when it’s swept', async (t) => {
+  const h = await host(t);
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 60_000 } });
+  const c = /** @type {any} */ ({ closed: false, output: { write: () => true } });
+  const transfer = crypto.randomUUID();
+  await putChunk(dmn, c, { transfer, offset: 0, size: 10, base64: 'YWJj' });
+  assert.equal(hashesHeld(dmn), 1);
+  const old = (Date.now() - 120_000) / 1000;
+  for (const n of readdirSync(h.p.transfers)) utimesSync(join(h.p.transfers, n), old, old);
+  const rec = join(h.p.transfers, `${transfer}.json`);
+  writeFileSync(rec, JSON.stringify({ ...JSON.parse(readFileSync(rec, 'utf8')), at: Date.now() - 120_000 }));
+  await sweepTransfers(dmn);
+  assert.equal(hashesHeld(dmn), 0);
 });

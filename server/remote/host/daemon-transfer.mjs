@@ -83,7 +83,13 @@ async function sweep(dir, retention, now) {
 /** The daemon’s regular sweep of the transfers it keeps (daemon-scan.mjs’s armSweep). @param {Daemon} d */
 export async function sweepTransfers(d) {
   await sweep(d.p.transfers, d.settings.logRetention, Date.now());
+  // The hash kept for a transfer that’s gone, swept or abandoned, goes too.
+  const hashes = hashesOf(d);
+  for (const transfer of [...hashes.keys()]) if (!(await readRecord(d.p.transfers, transfer))) hashes.delete(transfer);
 }
+
+/** How many transfers’ hashes a daemon keeps, for its tests. @param {Daemon} d */
+export const hashesHeld = (d) => hashesOf(d).size;
 
 /** The folder, made private if it isn’t there. @param {Daemon} d */
 async function folder(d) {
