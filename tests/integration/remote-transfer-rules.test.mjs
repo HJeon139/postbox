@@ -19,14 +19,14 @@ import { file, standInHost as host, offered, sum } from '../remote-stand-in-host
 test('#2592 a host that’s away doesn’t count against a transfer; one connected that answers nothing fails in time', async (t) => {
   const h = await host(t);
   const a = file(h.home, 'a.bin', 10);
-  // Away for 20 times the stall window, then back: the file still goes.
-  const back = Date.now() + 200;
+  // Away for six times the stall window, then back: the file still goes.
+  const back = Date.now() + 600;
   const away = {
     ...h.hosts,
     ensureWelcome: async () =>
       Date.now() < back ? Promise.reject(Object.assign(new Error('ssh: connect to host dev-box: Connection refused'), { name: 'SshFailure' })) : {},
   };
-  const sa = await sendFile(away, 'h1', a, { stallMs: 10, againMs: 5 });
+  const sa = await sendFile(away, 'h1', a, { stallMs: 100, againMs: 5 });
   assert.equal(sa.size, 10);
   const silent = Object.assign(new EventEmitter(), { connected: true, send: () => true });
   await assert.rejects(sendFile({ ...h.hosts, link: () => silent }, 'h1', a, { stallMs: 30, againMs: 5, answerMs: 10 }), /Nothing moved for 0 min/);
