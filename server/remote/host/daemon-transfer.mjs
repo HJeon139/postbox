@@ -115,13 +115,31 @@ async function folder(d) {
   return d.p.transfers;
 }
 
-/** Why a new transfer from Postbox can’t begin, or ''. @param {string} dir @param {number} size */
-async function noRoom(dir, size) {
-  const fs = await fsp.statfs(dir).catch(() => null);
-  if (!fs) return '';
+/** What the transfers from Postbox under way still have to write, together. @param {string} dir */
+async function stillToCome(dir) {
+  let bytes = 0;
+  for (const name of await fsp.readdir(dir).catch(() => /** @type {string[]} */ ([]))) {
+    const transfer = name.replace(/\.json$/, '');
+    if (!name.endsWith('.json') || !TRANSFER_RE.test(transfer)) continue;
+    const rec = await readRecord(dir, transfer);
+    if (rec?.way === 'in' && !rec.whole) bytes += Math.max(0, rec.size - (await held(dir, transfer)));
+  }
+  return bytes;
+}
+
+/**
+ * Why a new transfer from Postbox can’t begin, or '': what it and the others under way still have to write must leave
+ * RESERVE_BYTES free. A host that can’t say how much room it has takes none. @param {Daemon} d @param {string} dir @param {number} size
+ */
+async function noRoom(d, dir, size) {
+  /** @type {(dir: string) => Promise<{ bsize: number, bavail: number }>} */
+  const statfs = /** @type {any} */ (d).statfs ?? fsp.statfs; // a test’s, or the disk’s
+  const fs = await statfs(dir).catch(() => null);
+  if (!fs) return 'The host couldn’t read how much room its disk has, so it takes no file.';
   const free = fs.bavail * fs.bsize;
-  return free - size < RESERVE_BYTES
-    ? `The host has ${Math.floor(free / 1024 ** 2)} MiB free, too little for ${Math.ceil(size / 1024 ** 2)} MiB and the 1 GiB it keeps free.`
+  const want = size + (await stillToCome(dir));
+  return free - want < RESERVE_BYTES
+    ? `The host has ${Math.floor(free / 1024 ** 2)} MiB free, too little for ${Math.ceil(want / 1024 ** 2)} MiB still to come and the 1 GiB it keeps free.`
     : '';
 }
 
@@ -139,7 +157,7 @@ export async function putChunk(d, c, m) {
   if (!rec) {
     if (m.offset !== 0) return void send(c, 'file-took', { transfer: m.transfer, next: 0 });
     await sweep(dir, d.settings.logRetention, Date.now());
-    const why = await noRoom(dir, m.size);
+    const why = await noRoom(d, dir, m.size);
     if (why) return gone(why);
     rec = { way: 'in', size: m.size, sha256: m.sha256, whole: false, at: Date.now() };
     await fsp.writeFile(bytesOf(dir, m.transfer), '', { mode: FILE_MODE, flag: 'wx' });

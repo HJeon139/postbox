@@ -11,7 +11,7 @@ import { open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { offer, received, sweepTransfers } from '../../server/remote/host/daemon-transfer.mjs';
+import { offer, putChunk, RESERVE_BYTES, received, sweepTransfers } from '../../server/remote/host/daemon-transfer.mjs';
 import { hashFile, receiveFile, sendFile } from '../../server/remote/transfers.mjs';
 import { createMessageReader, encode, hostPaths, message, PROTOCOL_VERSION, parseLine } from '../../shared/remote-protocol.mjs';
 import { CHUNK_BYTES } from '../../shared/remote-protocol-transfer.mjs';
@@ -253,4 +253,21 @@ test('#2592 a record whose bytes are gone starts its transfer over, and a send t
   const counted = { ...away, link: () => ({ send: (/** @type {any} */ m) => (ends += Number(m.type === 'file-end')) }) };
   await assert.rejects(sendFile(counted, 'h1', a, { stallMs: 10, againMs: 2 }), /Nothing moved/);
   assert.equal(ends, 1, 'the host is told to drop what it has of it');
+});
+
+test('#2592 a new transfer counts what others still have to write, and a host that can’t say its free space takes none', async (t) => {
+  const h = await host(t);
+  const lines = /** @type {any[]} */ ([]);
+  const c = /** @type {any} */ ({ closed: false, output: { write: (/** @type {string} */ s) => lines.push(JSON.parse(s)) } });
+  let free = RESERVE_BYTES + 100;
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 }, statfs: async () => ({ bsize: 1, bavail: free }) });
+  const put = (/** @type {number} */ size) => ({ transfer: crypto.randomUUID(), offset: 0, size, sha256: '0'.repeat(64), base64: 'YQ==' });
+  await putChunk(dmn, c, put(80));
+  assert.equal(lines.at(-1).type, 'file-took', 'the first fits');
+  free -= 1;
+  await putChunk(dmn, c, put(50));
+  assert.match(lines.at(-1).why ?? '', /too little/, 'the second doesn’t, with the first’s 79 bytes still to come');
+  dmn.statfs = async () => Promise.reject(new Error('ENOSYS'));
+  await putChunk(dmn, c, put(1));
+  assert.match(lines.at(-1).why ?? '', /couldn’t read how much room/);
 });
