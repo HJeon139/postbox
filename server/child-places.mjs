@@ -5,7 +5,7 @@
 import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CHILD_PLACES } from '../shared/remote-protocol-place.mjs';
-import { worktreesRootFor } from './adapters/agent-worktree.mjs';
+import { childrenRootFor } from './adapters/agent-worktree.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { children } from './child-grants.mjs';
 import { closeElsewhere, dropElsewhere, openElsewhere } from './child-move.mjs';
@@ -24,7 +24,7 @@ export async function folderAt(rt, persona, project) {
 }
 
 /** This computer’s folder of children’s worktrees. @param {any} rt */
-export const childrenHere = (rt) => join(worktreesRootFor(rt.config.workRoot), 'children');
+export const childrenHere = (rt) => childrenRootFor(rt.config.workRoot);
 
 /**
  * Whether a child other than `self` still works from the same snapshot of the same parent’s repository, whose ref then

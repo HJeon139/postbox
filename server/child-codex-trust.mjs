@@ -9,6 +9,8 @@ import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { agentEnv } from '../shared/agent-env.mjs';
+import { childrenRootFor } from './adapters/agent-worktree.mjs';
+import { fromHostsCopy } from './adapters/hosts-copy.mjs';
 
 /** A table header that names one project: `[projects."<path>"]`, `[projects.'<path>']` or a bare key. */
 const PROJECT = /^\[\s*projects\s*\.\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*\]\s*(?:#.*)?$/;
@@ -102,3 +104,15 @@ export async function codexTrustRefusal({ codexHome = codexHomeOf(), children })
  * in HOME. @param {Record<string, string | undefined>} [env]
  */
 export const codexHomeOf = (env = agentEnv(process.env)) => env.CODEX_HOME || join(env.HOME || homedir(), '.codex');
+
+/**
+ * Throws, saying why, if a Codex turn here can’t start: checked again at each turn of a child here in a host’s copy, so
+ * a trust entry added since its start, by the person or by the child itself, stops its next turn.
+ * @param {any} persona @param {any} remote  the turn’s host, if it runs on one @param {string} workRoot  the data
+ *   folder’s workspaces, below which children’s worktrees go
+ */
+export async function refuseCodexTurn(persona, remote, workRoot) {
+  if (remote || !fromHostsCopy(persona)) return;
+  const no = await codexTrustRefusal({ codexHome: codexHomeOf(), children: childrenRootFor(workRoot) });
+  if (no) throw new Error(no);
+}

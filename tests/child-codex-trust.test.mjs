@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { CodexAdapter } from '../server/adapters/codex.mjs';
 import { codexHomeOf, codexTrustRefusal } from '../server/child-codex-trust.mjs';
+import { fakeAppServer } from './codex-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** A Codex home with this config, and where children’s worktrees go. @param {string | null} config */
@@ -68,4 +70,23 @@ test('#2592 other ways TOML can write a trusted project are read, or refused, ne
 test('#2592 the Codex folder is read as the agent’s Codex finds it, from the environment it runs with', () => {
   assert.equal(codexHomeOf({ HOME: '/home/user' }), join('/home/user', '.codex'));
   assert.equal(codexHomeOf({ HOME: '/home/user', CODEX_HOME: '/opt/codex' }), '/opt/codex');
+});
+
+test('#2592 each Codex turn of a child here in a host’s copy is checked again, so a trust added later stops the next', async (t) => {
+  const data = tempDir('pbdata-');
+  const workRoot = join(data, 'workspaces');
+  const children = join(data, 'worktrees', 'children');
+  const folder = join(children, 'th_1-a');
+  mkdirSync(folder, { recursive: true });
+  const home = tempDir('pbcodex-');
+  const was = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = home;
+  t.after(() => (was === undefined ? delete process.env.CODEX_HOME : (process.env.CODEX_HOME = was)));
+  writeFileSync(join(home, 'config.toml'), `[projects."${children}"]\ntrust_level = "trusted"\n`);
+  let spawned = 0;
+  const adapter = new CodexAdapter({ workRoot, spawnImpl: /** @type {any} */ (() => ++spawned && fakeAppServer([])) });
+  const persona = { handle: 'kid', backend: 'codex', folder, permissionMode: 'auto', child: { hostsCopy: true } };
+  const ctx = /** @type {any} */ ({ persona, project: null, state: {}, signal: new AbortController().signal, text() {}, saveState() {} });
+  await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'go' }, ctx), /Your Codex config trusts/);
+  assert.equal(spawned, 0, 'Codex never started');
 });
