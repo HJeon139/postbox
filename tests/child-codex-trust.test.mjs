@@ -45,3 +45,22 @@ test('#2592 one is refused when the Codex config can’t be read, or holds proje
   const inline = setup('projects = { "/x" = { trust_level = "trusted" } }\n');
   assert.match((await codexTrustRefusal({ codexHome: inline.home, children: inline.children })) ?? '', /couldn’t read/);
 });
+
+test('#2592 other ways TOML can write a trusted project are read, or refused, never passed', async () => {
+  const forms = [
+    '["projects"."CHILDREN"]\ntrust_level = "trusted"\n',
+    '[projects."CHILDREN"]\n"trust_level" = "trusted"\n',
+    '[projects."CHILDREN"]\ntrust_level = """trusted"""\n',
+    "[\"projects\".'CHILDREN']\n'trust_level' = 'trusted'\n",
+    '[[projects]]\npath = "CHILDREN"\ntrust_level = "trusted"\n',
+  ];
+  for (const form of forms) {
+    const { home, children } = setup(form);
+    assert.notEqual(await codexTrustRefusal({ codexHome: home, children }), null, form);
+  }
+  // A path with a letter written as a \u escape is the path it names.
+  const { home, children } = setup('[projects."CHILDREN"]\ntrust_level = "trusted"\n');
+  const text = `[projects."${children.replace('children', '\\u0063hildren')}"]\ntrust_level = "trusted"\n`;
+  writeFileSync(join(home, 'config.toml'), text);
+  assert.match((await codexTrustRefusal({ codexHome: home, children })) ?? '', /trusts/);
+});
