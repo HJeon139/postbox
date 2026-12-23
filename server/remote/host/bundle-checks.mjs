@@ -2,6 +2,7 @@
 // computer”, the security rules): a git that makes them, a fetch whose checks no config weakens, and a bundle that holds
 // just the ref Postbox named. Moved out of child-bundle.mjs.
 
+import { pinned, refusesBadBundle } from './bundle-selftest.mjs';
 import { gitsReason } from './worktree-state.mjs';
 
 /** @typedef {import('./child-place.mjs').Git} Git */
@@ -21,6 +22,9 @@ async function must(git, cwd, args, o) {
   return r.stdout.trim();
 }
 
+/** The checks every fetch from a bundle runs with, on its command line, and hooks off. */
+const CHECKS = ['-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true', '-c', 'core.hooksPath=/dev/null'];
+
 /** Git with no config but the repository’s own: not the system’s, nor the person’s global one. */
 const OWN_CONFIG_ONLY = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
 
@@ -35,7 +39,7 @@ async function checksOn(git, repo) {
   const set = await git(repo, ['config', '--name-only', '--get-regexp', '^(fetch\\.)?fsck\\.'], { env: OWN_CONFIG_ONLY });
   const names = set.code === 0 ? [...new Set(set.stdout.split('\n').filter(Boolean))] : [];
   const back = names.flatMap((n) => ['-c', `${n}=${n.toLowerCase().endsWith('.skiplist') ? '/dev/null' : 'error'}`]);
-  return ['-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true', '-c', 'core.hooksPath=/dev/null', ...back];
+  return [...CHECKS, ...back];
 }
 
 /** The first git that checks every object a fetch from a bundle brings (2.46), under its `fetch.fsck.` settings (2.48). */
@@ -60,8 +64,13 @@ export async function gitFloor(git, cwd) {
  * at `at` when that’s given. @param {{ repo: string, bundle: string, ref: string, to: string, at?: string, git: Git }} o
  * @returns {Promise<string>}  the commit it fetched
  */
-export async function fetchBundle({ repo, bundle, ref, to, at, git }) {
+export async function fetchBundle({ repo, bundle, ref, to, at, git: asked }) {
+  // One git program for every step, found once, and checked once to refuse what it should (bundle-selftest.mjs).
+  const git = await pinned(asked);
   await gitFloor(git, repo);
+  await refusesBadBundle(git, (into, file, name) =>
+    git(into, [...CHECKS, 'fetch', '--no-tags', '--no-write-fetch-head', file, `${name}:${name}`], { env: OWN_CONFIG_ONLY }),
+  );
   await must(git, repo, ['bundle', 'verify', '--quiet', bundle], WHOLE);
   const heads = (await must(git, repo, ['bundle', 'list-heads', bundle])).split('\n').filter(Boolean);
   const [commit = '', named = ''] = (heads[0] ?? '').split(' ');

@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { forgetChecks } from '../../server/remote/host/bundle-selftest.mjs';
 import {
   bundleBranch,
   bundleSnapshot,
@@ -241,4 +242,28 @@ test('#2592 a snapshot is checked out only with room for it unpacked, and the 1 
   };
   await assert.rejects(openFromBundle(o), /room/);
   assert.equal(existsSync(join(c.there, 'n')), false, 'nothing was checked out');
+});
+
+test('#2592 a git that takes a known-bad bundle takes no bundle from another computer, and one program does every step', async (t) => {
+  const c = computers();
+  const { snap, out } = await sendChild(c, 'th_1-a');
+  // A git whose fetches skip their checks, as a build of git patched to could.
+  /** @type {typeof git} */
+  const lax = (cwd, args, o) => {
+    const at = args.indexOf('fetch');
+    return git(cwd, at < 0 ? args : [...args.slice(0, at), '-c', 'fetch.fsckObjects=false', '-c', 'transfer.fsckObjects=false', ...args.slice(at)], o);
+  };
+  forgetChecks(); // earlier tests here passed this program
+  await assert.rejects(
+    fetchBundle({ repo: c.repo, bundle: out, ref: snapshotRef(snap.base), to: 'refs/postbox/x', git: lax }),
+    /took a bundle git should refuse/,
+  );
+  // This computer’s own git passes, and once found it runs by its full path, whatever the PATH says after.
+  /** @type {typeof git} */
+  const own = (cwd, args, o) => git(cwd, args, o);
+  await fetchBundle({ repo: c.repo, bundle: out, ref: snapshotRef(snap.base), to: 'refs/postbox/x', git: own });
+  const path = process.env.PATH;
+  t.after(() => void (process.env.PATH = path));
+  process.env.PATH = '/nonexistent';
+  await fetchBundle({ repo: c.repo, bundle: out, ref: snapshotRef(snap.base), to: 'refs/postbox/y', git: own });
 });
