@@ -13,12 +13,14 @@ import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
+import { bundleWriter } from './bundle-write.mjs';
 import { folderIn } from './child-place.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
 import { exists, gitsReason } from './worktree-state.mjs';
 
 /** @typedef {import('./child-place.mjs').Git} Git @typedef {import('./child-place.mjs').Place} Place */
+/** @typedef {import('./bundle-write.mjs').Sum} Sum */
 /** @typedef {{ at: string, text: string }} Settings  a folder’s saved rules, by where they are in the repository */
 
 /** Where a snapshot is kept while its child works, on both ends. */
@@ -67,17 +69,27 @@ export async function settingsOf(repo, prefix) {
 }
 
 /**
- * Keeps the snapshot while its child works, and writes a bundle of it to `out` without what the other end named it has.
- * False when that end has all of it already. @param {{ repo: string, name: string, base: string, have: string[], out: string, git: Git }} o
+ * Keeps the snapshot while its child works, and writes a bundle of it to `out` without what the other end named it has:
+ * its size and SHA-256, or null when that end has all of it already. @param {{ repo: string, name: string, base: string, have: string[], out: string, git: Git }} o
  */
 export async function bundleSnapshot({ repo, name, base, have, out, git }) {
   await must(git, repo, ['update-ref', snapshotRef(name, base), base]);
   const known = [];
   for (const c of have) if (COMMIT_RE.test(c) && (await git(repo, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`])).code === 0) known.push(c);
   const not = known.length ? ['--not', ...known] : [];
-  if ((await must(git, repo, ['rev-list', '--count', base, ...not])) === '0') return false;
-  await must(git, repo, ['bundle', 'create', out, snapshotRef(name, base), ...not], WHOLE);
-  return true;
+  if ((await must(git, repo, ['rev-list', '--count', base, ...not])) === '0') return null;
+  return writeBundle(git, repo, [snapshotRef(name, base), ...not], out);
+}
+
+/**
+ * Writes a bundle of `refs` to `out`, hashed as git writes it (bundle-write.mjs). Its size and SHA-256.
+ * @param {Git} git @param {string} repo @param {string[]} refs @param {string} out @returns {Promise<Sum>}
+ */
+async function writeBundle(git, repo, refs, out) {
+  /** @type {Partial<Sum>} */
+  const sum = {};
+  await must(git, repo, ['bundle', 'create', '-', ...refs], { ...WHOLE, exec: bundleWriter(out, sum) });
+  return /** @type {Sum} */ (sum);
 }
 
 /** Lets a snapshot go, once its child’s branch is back or it left none. @param {{ repo: string, name: string, base: string, git: Git }} o */
@@ -155,13 +167,13 @@ export async function openFromBundle({ cache, bundle, name, base, prefix, dir, b
 }
 
 /**
- * A bundle of the branch a child left in its cache, past its snapshot, at `out`. False when it left none.
+ * A bundle of the branch a child left in its cache, past its snapshot, at `out`: its size and SHA-256, or null when it
+ * left none.
  * @param {{ cache: string, branch: string | null, base: string, out: string, git: Git }} o
  */
 export async function bundleBranch({ cache, branch, base, out, git }) {
-  if (!branch || (await git(cache, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code !== 0) return false;
-  await must(git, cache, ['bundle', 'create', out, `refs/heads/${branch}`, '--not', base], WHOLE);
-  return true;
+  if (!branch || (await git(cache, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code !== 0) return null;
+  return writeBundle(git, cache, [`refs/heads/${branch}`, '--not', base], out);
 }
 
 /** Takes the branch out of the cache, once its parent has it. @param {{ cache: string, branch: string, git: Git }} o */

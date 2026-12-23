@@ -3,8 +3,8 @@
 // host makes is recorded as a transfer for Postbox to read (daemon-transfer.mjs); one Postbox sent is found by its
 // transfer, never by a path.
 
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, rm } from 'node:fs/promises';
 import { normalize } from 'node:path';
 import { DIR_MODE } from '../../../shared/remote-protocol.mjs';
 import {
@@ -25,14 +25,16 @@ import { offer, received } from './daemon-transfer.mjs';
 
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./child-place.mjs').Git} Git */
 
-/** A bundle made at a temporary path in the transfers folder, recorded for Postbox to read, or null when `make` made none. @param {Daemon} d @param {(out: string) => Promise<boolean>} make */
+/**
+ * A bundle made at a temporary path in the transfers folder, recorded for Postbox to read with the size and hash it was
+ * made with, or null when `make` made none. @param {Daemon} d @param {(out: string) => Promise<import('./bundle-write.mjs').Sum | null>} make
+ */
 async function offered(d, make) {
   await mkdir(d.p.transfers, { recursive: true, mode: DIR_MODE });
   const out = `${d.p.transfers}/${randomUUID()}.bundle.tmp`;
   try {
-    if (!(await make(out))) return null;
-    const bytes = await readFile(out);
-    return await offer(d, out, { size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+    const sum = await make(out);
+    return sum ? await offer(d, out, sum) : null;
   } finally {
     await rm(out, { force: true });
   }
