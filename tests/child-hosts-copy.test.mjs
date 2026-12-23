@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { claudeArgs } from '../server/adapters/claude-code-args.mjs';
-import { hostsCopyRefusal } from '../server/adapters/hosts-copy.mjs';
+import { hostsCopyRefusal, inHostsCopy } from '../server/adapters/hosts-copy.mjs';
 import { kiroArgs } from '../server/adapters/kiro-cli.mjs';
 
 const fromHost = { child: { back: { hostId: 'h1', repo: '/srv/app', name: 'n', base: 'a'.repeat(40) } }, remote: null };
@@ -28,15 +28,20 @@ test('#2592 Kiro for a child here from a host trusts nothing in its workspace', 
 });
 
 test('#2592 Antigravity can’t start a child here of a host’s agent: it loads a setup from every folder it’s given', () => {
-  const at = { remote: null };
-  const parent = { remote: { hostId: 'h1' } };
-  assert.match(hostsCopyRefusal({ backend: 'antigravity-cli', moved: true, parent, at }) ?? '', /Antigravity loads a project’s own setup/);
-  assert.match(
-    hostsCopyRefusal({ backend: 'antigravity-cli', moved: true, parent, at }) ?? '',
-    /Claude Code, Codex or Kiro/,
-    'it names the harnesses that can',
-  );
-  assert.equal(hostsCopyRefusal({ backend: 'claude-code', moved: true, parent, at }), null);
-  assert.equal(hostsCopyRefusal({ backend: 'antigravity-cli', moved: false, parent, at: parent }), null, 'one on its parent’s host, as ever');
-  assert.equal(hostsCopyRefusal({ backend: 'antigravity-cli', moved: true, parent: at, at: parent }), null, 'one sent from here to a host');
+  assert.match(hostsCopyRefusal({ backend: 'antigravity-cli', hostsCopy: true }) ?? '', /Antigravity loads a project’s own setup/);
+  assert.match(hostsCopyRefusal({ backend: 'antigravity-cli', hostsCopy: true }) ?? '', /Claude Code, Codex or Kiro/, 'it names the harnesses that can');
+  assert.equal(hostsCopyRefusal({ backend: 'claude-code', hostsCopy: true }), null);
+  assert.equal(hostsCopyRefusal({ backend: 'antigravity-cli', hostsCopy: false }), null);
+});
+
+test('#2592 a child runs in a host’s copy here when moved here from a host’s agent, or started here by one that does', () => {
+  const here = { remote: null };
+  const host = { remote: { hostId: 'h1' } };
+  assert.equal(inHostsCopy(host, here), true, 'moved here from a host’s agent');
+  assert.equal(inHostsCopy(host, host), false, 'on its parent’s host, as ever');
+  assert.equal(inHostsCopy(here, host), false, 'sent from here to a host');
+  assert.equal(inHostsCopy(here, here), false, 'here, of an agent here');
+  const inCopy = { remote: null, child: { hostsCopy: true } };
+  assert.equal(inHostsCopy(inCopy, inCopy), true, 'here, of a child in a host’s copy');
+  assert.equal(inHostsCopy(inCopy, host), false, 'sent from that child to a host');
 });

@@ -7,7 +7,7 @@
 // the message its parent started it from, with its siblings’, so their work stays out of the conversation. Its parent
 // may name where the work lives instead, with `thread` (#2575; homeOf).
 
-import { hostsCopyRefusal } from './adapters/hosts-copy.mjs';
+import { hostsCopyRefusal, inHostsCopy } from './adapters/hosts-copy.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { wrongArgs } from './child-args.mjs';
 import { startBatch } from './child-batch.mjs';
@@ -126,8 +126,8 @@ async function runsWith(rt, se, parent, { agent, harness, model, computer, here 
     (moved && here === true ? `Only your own computer has your folder, so \`here\` can’t go with \`computer\` ${where.name}.` : null) ??
     cantRunOn(rt, backend, copy ? { ...at, ...narrowed(parent, copy) } : at, moved ? where.name : null) ??
     (await cantUse(rt, backend, { ...like, remote: at.remote }, model)) ??
-    hostsCopyRefusal({ backend, moved, parent, at }) ??
-    (moved && backend === 'codex' && parent.remote && !at.remote ? await codexTrustRefusal({ codexHome: codexHomeOf(), children: childrenHere(rt) }) : null);
+    hostsCopyRefusal({ backend, hostsCopy: inHostsCopy(parent, at) }) ??
+    (inHostsCopy(parent, at) && backend === 'codex' ? await codexTrustRefusal({ codexHome: codexHomeOf(), children: childrenHere(rt) }) : null);
   if (cant) return { no: `No agent started. ${cant}` };
   const small = model === 'small' ? await smallModel(rt, backend, at) : null;
   return { copy, backend, where, at, small };
@@ -240,6 +240,7 @@ function recordOf({ entry, se, parent, copy, home, name, text, model, small, bac
       replyTo: home, // where its result wakes its parent, so the parent’s answer posts there too
       place,
       back, // where its branch goes back to, from another computer than its parent’s, or null (child-move.mjs)
+      hostsCopy: inHostsCopy(parent, at), // here in a host’s copy, so its harness loads none of its setup (hosts-copy.mjs)
       startIn,
       copyOf: copy?.id ?? null,
       ...(entry ? { handed: handedOf(entry) } : {}),

@@ -9,6 +9,8 @@ import { test } from 'node:test';
 import { AGY_CAPABILITIES } from '../../server/adapters/agy-capabilities.mjs';
 import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remote.mjs';
 import { CODEX_CAPABILITIES } from '../../server/adapters/codex-remote.mjs';
+import { fromHostsCopy } from '../../server/adapters/hosts-copy.mjs';
+import { KIRO_CAPABILITIES } from '../../server/adapters/kiro-cli-remote.mjs';
 import { ownName } from '../../server/child-computer.mjs';
 import { childrenHere } from '../../server/child-places.mjs';
 import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
@@ -19,7 +21,7 @@ import { setup, until } from './child-room.mjs';
 async function hostsAgent(t) {
   const h = await standInHost(t, 'pbroom-');
   const hosts = { ...standInHosts({ h1: h }), status: () => null };
-  const harnesses = { 'claude-code': CLAUDE_CODE_CAPABILITIES, 'antigravity-cli': AGY_CAPABILITIES, codex: CODEX_CAPABILITIES };
+  const harnesses = { 'claude-code': CLAUDE_CODE_CAPABILITIES, 'antigravity-cli': AGY_CAPABILITIES, codex: CODEX_CAPABILITIES, 'kiro-cli': KIRO_CAPABILITIES };
   const r = setup({ harnesses, hosts });
   r.store.emit('host', { id: 'h1', name: 'me@dev-box', settings: {}, createdAt: 1 });
   // The project’s folder on the host is the same repository, which the host’s daemon here in this process reaches.
@@ -69,4 +71,30 @@ test('#2592 a host’s agent starts a child here on a computer where no child ha
   const kid = r.child();
   assert.deepEqual([kid.remote, kid.child.back.hostId], [null, 'h1']);
   assert.ok(kid.child.place.dir.startsWith(realpathSync(childrenHere(r.rt))), 'its worktree is here');
+});
+
+test('#2592 a child here of a host’s agent passes the host’s copy on to its own children, on every harness', async (t) => {
+  const r = await hostsAgent(t);
+  const was = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = tempDir('pbcodex-'); // a Codex that trusts no folder
+  t.after(() => (was === undefined ? delete process.env.CODEX_HOME : (process.env.CODEX_HOME = was)));
+  /** @type {Record<string, any>} */
+  const said = {};
+  // P, here from the host’s agent, starts one child of its own on each harness: two levels below the host’s agent.
+  r.play.child.push(async (/** @type {any} */ c) => {
+    for (const harness of ['antigravity-cli', 'claude-code', 'kiro-cli', 'codex']) said[harness] = await c.tools.start_agent({ task: 'Look', harness });
+    c.text('Done.');
+  });
+  // Each of its children holds its turn until they’re all read, so none has left by then.
+  let release = () => {};
+  const held = new Promise((ok) => void (release = () => ok(undefined)));
+  r.play.child.push(...[1, 2, 3].map(() => () => held));
+  const first = await startHere(r, 'claude-code');
+  assert.equal(first.ok, true, first.message);
+  await until(() => Object.keys(said).length === 4, 'its children’s answers');
+  assert.match(said['antigravity-cli'].message, /Antigravity loads a project’s own setup/);
+  const below = Object.values(r.store.state.personas).filter((/** @type {any} */ p) => p.child?.level === 2);
+  assert.deepEqual(below.map((/** @type {any} */ p) => p.backend).sort(), ['claude-code', 'codex', 'kiro-cli']);
+  for (const g of below) assert.equal(fromHostsCopy(g), true, `its ${g.backend} child runs in the host’s copy too`);
+  release();
 });
