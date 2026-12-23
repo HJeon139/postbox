@@ -6,7 +6,7 @@
 
 import { noteEnding, toldOfWork } from './ending-reaction.mjs';
 import { clip } from './helpers.mjs';
-import { didNoWork, endedExchange } from './reply-back.mjs';
+import { didNoWork, endedExchange, mayEndExchange } from './reply-back.mjs';
 import { isOwnWork, NO_ANSWER, READ_TOOLS } from './tool-gate.mjs';
 
 /**
@@ -66,6 +66,14 @@ function askedByAgentOnly(turn) {
   const asked = (turn.asked?.message?.entries ?? []).filter((/** @type {any} */ e) => e.source !== 'notice');
   return asked.length > 0 && asked.every((/** @type {any} */ e) => e.source === 'mention' && e.from && e.from !== 'you');
 }
+
+/**
+ * Whether a turn may end quietly, posting nothing, if it does no work and writes nothing: only other agents’
+ * @-mentions or replies going back woke it (#1543, #2531). Its thoughts start no reply until it writes or takes a step
+ * (reply-segment.mjs, startsReply), so one that only thinks leaves no row; its working row shows the thinking
+ * meanwhile. A turn the person asked shows its thoughts in its reply as they’re written. @param {any} turn
+ */
+export const mayEndQuietly = (turn) => ASKED.has(turn.kind) && !turn.slash && (askedByAgentOnly(turn) || mayEndExchange(turn));
 
 /** Whether a turn asked by a message wrote nothing, answered nothing and its exchange didn’t end. @param {any} turn */
 const silent = (turn) => ASKED.has(turn.kind) && !turn.slash && !turn.said.trim() && !turn.answered && !endedExchange(turn);

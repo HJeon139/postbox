@@ -98,3 +98,27 @@ test('#2531: a turn the person asked that only thinks still fails, its thoughts 
   );
   assert.equal(store.state.sessions[critic.id].needs?.kind, 'failed');
 });
+
+test('#2531: a turn the person asked shows its first thought in its reply while it runs', async () => {
+  // The reply shows a turn’s thoughts as they’re written (designs/intent.md): only a turn that may end quietly holds
+  // them back until it writes or takes a step.
+  const { store, rt, adapter, t, critic } = room();
+  let go = () => {};
+  const held = new Promise((resolve) => {
+    go = resolve;
+  });
+  adapter.next.push(async (c) => {
+    c.activity({ id: 'th1', label: 'Checking the figure', state: 'running', kind: 'thought', detail: THOUGHT });
+    await held;
+    c.text('The figure holds.');
+  });
+  rt.sendMessage(t.id, { text: '@critic review the figure update' });
+  for (let i = 0; i < 100 && !adapter.calls.length; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(repliesOf(store, t, critic).length, 1, 'the thought started its reply');
+  go();
+  await settle(rt);
+  assert.deepEqual(
+    repliesOf(store, t, critic).map((i) => i.text),
+    ['The figure holds.'],
+  );
+});

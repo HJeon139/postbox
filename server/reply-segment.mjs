@@ -6,6 +6,7 @@
 // after a post below the reply show below it too, with the words they led to. replySegment moved from
 // server/runtime.mjs; its caller is adapterContext (server/turn-context.mjs).
 
+import { mayEndQuietly } from './empty-reply.mjs';
 import { liveStored, storedStep } from './live-buffer.mjs';
 import { replyMarks } from './turn-marks.mjs';
 
@@ -39,11 +40,12 @@ export function replySegment(rt, turn, se0) {
 
 /**
  * Whether a step starts the turn’s reply, when it has none yet. A lint turn that only calls tools (define_term, say) is
- * quiet: it ends as a one-line note, not a reply. A thought alone starts none either: a turn that only thinks posts
- * nothing (#2531), and the thoughts before its first words or step go into the reply that starts then
- * (replySegment). The working row shows the thinking meanwhile. @param {any} turn @param {string|null} kind
+ * quiet: it ends as a one-line note, not a reply. In a turn that may end quietly (empty-reply.mjs, mayEndQuietly), a
+ * thought alone starts none either, so one that only thinks posts nothing (#2531): the thoughts before its first words
+ * or step go into the reply that starts then (replySegment), and its working row shows the thinking meanwhile.
+ * @param {any} turn @param {string|null} kind
  */
-export const startsReply = (turn, kind) => !turn.first && turn.kind !== 'lint' && kind !== 'thought';
+export const startsReply = (turn, kind) => !turn.first && turn.kind !== 'lint' && !(kind === 'thought' && mayEndQuietly(turn));
 
 /**
  * The part the turn’s next words go to. They start a new part at the end, where they were written, when anything was

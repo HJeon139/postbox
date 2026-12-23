@@ -174,7 +174,13 @@ export function reactedOnlyFrom(entries, marks, handle) {
  * second may have done its work before it was cut off.
  * @param {any} turn
  */
-export const endedExchange = (turn) => !turn.asked?.message?.retry && !turn.origin && !turn.backTo && onlyBounces(turn) && didNoWork(turn);
+export const endedExchange = (turn) => mayEndExchange(turn) && didNoWork(turn);
+
+/**
+ * Whether only replies going back woke a turn, with no Retry, no continued host turn and no `backTo`: one that then
+ * does no work ends the exchange (endedExchange). @param {any} turn
+ */
+export const mayEndExchange = (turn) => !turn.asked?.message?.retry && !turn.origin && !turn.backTo && onlyBounces(turn);
 
 /**
  * Whether a turn did no work: it took no step, and acted through none of Postbox’s tools, a reaction aside. Read by
