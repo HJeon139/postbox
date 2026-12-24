@@ -267,4 +267,7 @@ test('a wait whose turn still runs carries no work: its record isn’t written y
   await look(r.rt, card.at + 2 * HOUR);
   const wait = r.prompts[0].slice(r.prompts[0].indexOf('<wait'), r.prompts[0].indexOf('</wait>'));
   assert.doesNotMatch(wait, /"work"/);
+  const chain = r.prompts[0].slice(r.prompts[0].indexOf('<chain>'), r.prompts[0].indexOf('</chain>'));
+  assert.match(chain, /"said":"Which format\?"/, 'the live card is in the chain');
+  assert.doesNotMatch(chain, /"said":"Which format\?","work"/, 'and carries no work there either');
 });
