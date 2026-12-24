@@ -6,10 +6,14 @@
 // looked for those words was fooled twice, by a quoted key and then by an escape in one.
 
 /**
- * A backslash that starts no escape TOML 1.0 has: a newer TOML reads `\x74` or `\e` as a character, which this would
- * read as text, so a string with one is refused.
+ * Each escape in a basic string, read in pairs from the left, so an escaped backslash is never taken as the start of
+ * another. One TOML 1.0 doesn’t have, the last group, is refused: a newer TOML reads `\x74` or `\e` as a character,
+ * which this would read as text.
  */
-const UNREAD_ESCAPE = /\\(?![btnfr"\\]|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})/;
+const ESCAPES = /\\(?:[btnfr"\\]|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|([\s\S]|$))/g;
+
+/** Whether a basic string’s text holds an escape TOML 1.0 doesn’t have. @param {string} raw */
+const unreadEscape = (raw) => [...raw.matchAll(ESCAPES)].some((m) => m[1] !== undefined);
 
 /** A TOML basic string’s escapes, as Codex writes paths, \u and \U ones included. @param {string} s */
 const fromBasic = (s) =>
@@ -81,7 +85,7 @@ class Reader {
     }
     if (t[this.at] === '"') {
       const raw = this.skipString('"', true, false);
-      if (UNREAD_ESCAPE.test(raw)) throw this.refuse();
+      if (unreadEscape(raw)) throw this.refuse();
       return { kind: 'string', text: fromBasic(raw) };
     }
     if (t[this.at] === "'") return { kind: 'string', text: this.skipString("'", false, false) };

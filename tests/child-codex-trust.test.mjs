@@ -115,6 +115,26 @@ test('#2592 a string with an escape outside TOML 1.0’s refuses by its line, si
   assert.match((await codexTrustRefusal({ codexHome: home, children })) ?? '', /trusts/, 'a \\u escape is read as the letter it names');
 });
 
+test('#2592 escapes are read in pairs: an escaped backslash before a letter is text, and a string with one passes', async () => {
+  // Strings a person writes: a Windows path and a shell command, each with an escaped backslash.
+  const fine = setup('x = "C:\\\\Users\\\\me"\ny = "echo \\\\$HOME"\n[projects."/Users/me/elsewhere"]\ntrust_level = "trusted"\n');
+  assert.equal(await codexTrustRefusal({ codexHome: fine.home, children: fine.children }), null);
+  // Each of these trusts where children’s worktrees go, or can’t be read: none passes.
+  const cases = [
+    '[projects."/w/children"]\ntrust_level = "\\U00000074rusted"\n',
+    'x = "a\\\\e"\n[projects."/w/children"]\ntrust_level = "trusted"\n',
+    'x = "\\\\\\e"\n[projects."/w/children"]\ntrust_level = "trusted"\n',
+    'x = "\\ "\n[projects."/w/children"]\ntrust_level = "trusted"\n',
+    'x = "\\u12"\n[projects."/w/children"]\ntrust_level = "trusted"\n',
+    'x = "\\U0001F600"\n[projects."/w/children"]\ntrust_level = "trusted"\n',
+    'x = "\\U00110000"\n[projects."/w/children"]\ntrust_level = "trusted"\n',
+  ];
+  for (const text of cases) {
+    const { home, children } = setup(text.replaceAll('/w/children', 'CHILDREN'));
+    assert.notEqual(await codexTrustRefusal({ codexHome: home, children }), null, text);
+  }
+});
+
 test('#2592 the Codex folder is read as the agent’s Codex finds it, from the environment it runs with', () => {
   assert.equal(codexHomeOf({ HOME: '/home/user' }), join('/home/user', '.codex'));
   assert.equal(codexHomeOf({ HOME: '/home/user', CODEX_HOME: '/opt/codex' }), '/opt/codex');
