@@ -173,3 +173,42 @@ test('#2602 a copy that couldn’t be placed ahead, in a call refused, is still 
   await tidy(f.store, f.t.id, f.review('fig').id);
   assert.ok(!existsSync(left));
 });
+
+/** A folder of copies with no item, in a live conversation, as a crash before a show’s item leaves one. @param {any} f @param {string} name */
+const leftIn = async (f, name) => {
+  const folder = join(f.root, 'data/reviews', f.t.id, name);
+  await fsp.mkdir(folder, { recursive: true });
+  await writeFile(join(folder, 'a'.repeat(32)), 'x');
+  return folder;
+};
+
+test('#2602 a Retry leaves a show’s unnamed copies, since a call may be placing them', async () => {
+  const f = await withFile();
+  await f.store.close();
+  const { store } = await openDataFolder(join(f.root, 'data'));
+  const left = await leftIn(f, 'it_placing.files');
+  store.fail(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }));
+  await store.reload();
+  assert.ok(existsSync(left));
+  await store.close();
+});
+
+test('#2602 a start removes only a show’s folder of copies, not a text or a journal with no item', async () => {
+  const f = await withFile();
+  const [files, texts, journal] = [await leftIn(f, 'it_x.files'), await leftIn(f, 'it_x.texts'), join(f.root, 'data/reviews', f.t.id, 'it_x.jsonl')];
+  await writeFile(journal, '');
+  await f.store.close();
+  const { store } = await openDataFolder(join(f.root, 'data'));
+  assert.deepEqual([files, texts, journal].map(existsSync), [false, true, true]);
+  await store.close();
+});
+
+test('#2602 a fault while placing a call’s copies ahead removes them, and refuses the call', async (t) => {
+  const f = await withFile();
+  t.mock.method(fsp, 'rename', () => Promise.reject(new TypeError('not the disk’s')));
+  syncBuiltinESMExports();
+  await assert.rejects(shownAhead(f), TypeError);
+  t.mock.restoreAll();
+  syncBuiltinESMExports();
+  assert.deepEqual(await readdir(join(f.root, 'data/reviews/staged')), []);
+});
