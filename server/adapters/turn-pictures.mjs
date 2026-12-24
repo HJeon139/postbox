@@ -177,14 +177,43 @@ function serialized(pictures) {
   });
 }
 
+/**
+ * The turn’s pathOf with the path of each picture that goes by its path here (Codex’s localImage, the files Kiro and
+ * Antigravity open) resolved once, at the handoff (#2581 round 13): attachmentPath reads the review’s current files,
+ * so a review changed between the handoff and the adapter’s call would have no path for one its text then says came.
+ * Each keeps the path it had, a copy its turn holds (grantTo); one with none already is noted as missing, so the text
+ * says it didn’t come, no input names it, its turn doesn’t count it as had, and the next turn carries it. Claude’s
+ * parts carry their bytes, and need none; a host turn’s files are read once, in carryAttachments.
+ * @param {any} message @param {(a: any) => string | null} pathOf @returns {(a: any) => string | null}
+ */
+export function pathsAtHandoff(message, pathOf) {
+  const pics = message?.pictures;
+  if (!pics || pics.as === 'parts') return pathOf;
+  /** @type {Map<any, string>} */
+  const at = new Map();
+  for (const p of pics.given ?? []) {
+    const path = pathOf(p);
+    if (path) at.set(p, path);
+    else missed(pics, p);
+  }
+  return (a) => at.get(a) ?? pathOf(a);
+}
+
 /** Notes on a message’s pictures one its turn couldn’t send (review-pictures.mjs reads them). @param {any} pictures @param {{ itemId: string, name: string }} p */
 export function missed(pictures, { itemId, name }) {
   pictures.missing = [...(pictures.missing ?? []).filter((m) => !(m.itemId === itemId && m.name === name)), { itemId, name }];
 }
 
-/** The message’s pictures as Codex’s localImage inputs, at the paths it reads them by. @param {any} message @param {(a: any) => string | null} pathOf */
-export const pictureInputs = (message, pathOf) =>
-  /** @type {Picture[]} */ (message?.pictures?.as === 'paths' ? (message.pictures.given ?? []) : []).flatMap((p) => {
-    const path = pathOf(p);
+/**
+ * The message’s pictures as Codex’s localImage inputs, at the paths it reads them by: none for one its text says
+ * didn’t come (missing). @param {any} message @param {(a: any) => string | null} pathOf
+ */
+export const pictureInputs = (message, pathOf) => {
+  const pics = message?.pictures;
+  const gone = new Set((pics?.missing ?? []).map((/** @type {any} */ m) => `${m.itemId}\n${m.name}`));
+  return /** @type {Picture[]} */ (pics?.as === 'paths' ? (pics.given ?? []) : []).flatMap((p) => {
+    const path = gone.has(`${p.itemId}\n${p.name}`) ? null : pathOf(p);
+    if (!path) missed(pics, p);
     return path ? [{ type: 'localImage', path }] : [];
   });
+};

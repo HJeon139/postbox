@@ -26,7 +26,7 @@ import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { REMOTE_LIMITS } from '../shared/remote-protocol.mjs';
 import { owes } from '../shared/review-states.mjs';
 import { formatMessage } from './adapters/guide.mjs';
-import { pictureParts } from './adapters/turn-pictures.mjs';
+import { pathsAtHandoff, pictureParts } from './adapters/turn-pictures.mjs';
 import { askAgain, followKey } from './review-picture-asks.mjs';
 import { carriable, comesAgain, copiesOf, fitWithin, grantTo, picturesOf } from './review-picture-files.mjs';
 import { gotOf, scopeOf, sessionOf } from './review-picture-had.mjs';
@@ -332,8 +332,11 @@ export async function withTurnPictures(rt, se, turn, message, ctx, { adapter, ho
     );
   const out = { ...message, pictures };
   // Claude’s parts are made now, before any prompt is written, here or on a host (where prepare records what they left
-  // out before the host turn), so the prompt says what they left out (turn-pictures.mjs, picturesNote).
+  // out before the host turn), so the prompt says what they left out (turn-pictures.mjs, picturesNote). Here, the other
+  // pictures’ paths are resolved now, once, so the text and the inputs agree (pathsAtHandoff); a host turn’s are read
+  // once, in carryAttachments.
   pictureParts(out);
+  if (!hostId) ctx.pathOf = pathsAtHandoff(out, ctx.pathOf ?? (() => null));
   return out;
 }
 

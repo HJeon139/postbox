@@ -80,6 +80,8 @@ export async function carryAttachments(message, pathOf = () => null) {
   // Pictures whose bytes go in the message itself (turn-pictures.mjs, Claude Code’s) aren’t sent a second time.
   const pictures = message?.pictures?.as === 'parts' ? [] : (message?.pictures?.given ?? []);
   const sent = [...(Array.isArray(message?.attachments) ? message.attachments : []), ...pictures];
+  // A review’s picture with no path here (its review changed since the handoff) is missing, so the prompt says so.
+  for (const p of pictures) if (!pathOf(p)) missed(message.pictures, p);
   const found = sent.map((a) => ({ a, path: pathOf(a) })).filter((x) => x.path);
   if (found.length > REMOTE_LIMITS.attachments)
     throw new Error(
