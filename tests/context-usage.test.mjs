@@ -201,3 +201,18 @@ test('a request past the window Postbox has makes the ring unknown, never 100% (
   moveSubagent(sub, { tokens: 328_000, window: 200_000 });
   assert.deepEqual([sub.tokens, sub.ctx], [328_000, null]);
 });
+
+test('an Antigravity step past its assumed window clears the ring rather than keep the last reading (#2582)', () => {
+  /** @type {any[]} */
+  const rings = [];
+  const ctx = {
+    status: (/** @type {any} */ s) => 'ctx' in s && rings.push(s.ctx),
+    activity: () => {},
+    text: () => {},
+    persona: { model: 'gemini-4-argon-medium' },
+  };
+  const mapper = createAgyMapper(ctx);
+  for (const input of [990_000, 1_200_000])
+    mapper.push({ event: 'step_update', step_update: { step_type: 'agent_response', usage: { input_tokens: input, cache_read_tokens: 0 } } });
+  assert.deepEqual(rings, [99, null], 'a step the model took past 1,000,000 shows that window is wrong');
+});

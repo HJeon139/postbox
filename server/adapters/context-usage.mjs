@@ -38,14 +38,17 @@ export const shareOf = (used, window) => (isCount(used) && isCount(window) && wi
  * A count that isn’t a finite, non-negative number makes the percentage unknown, rather than one added as text or NaN.
  */
 export function agyContextPercent(usage, window) {
-  if (!usage || !isCount(window) || window <= 0) return null;
-  const input = usage.input_tokens ?? 0;
-  const cached = usage.cache_read_tokens ?? 0;
-  if (!isCount(input) || !isCount(cached)) return null;
-  const used = input + cached;
-  if (used <= 0) return null;
+  const used = agyContextTokens(usage);
+  if (!used) return null;
   const share = shareOf(used, window);
   return share === null ? null : Math.round(share);
+}
+
+/** The tokens of context an Antigravity step carried (agyContextPercent), or null when its counts aren’t usable. @param {any} usage */
+export function agyContextTokens(usage) {
+  const input = usage?.input_tokens ?? 0;
+  const cached = usage?.cache_read_tokens ?? 0;
+  return usage && isCount(input) && isCount(cached) ? input + cached : null;
 }
 
 /**
