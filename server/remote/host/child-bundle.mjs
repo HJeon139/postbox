@@ -19,7 +19,7 @@ import { folderThrough } from './child-place.mjs';
 import { refuseSetupLookalikes, SETUPS } from './child-setups.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
-import { exists, gitsReason } from './worktree-state.mjs';
+import { exists, gitsReason, removeWorktree } from './worktree-state.mjs';
 
 export { CACHES } from '../../../shared/remote-protocol-place.mjs';
 export { fetchBundle, GIT_FLOOR, gitFloor, HISTORY_TIMEOUT_MS } from './bundle-checks.mjs';
@@ -218,13 +218,21 @@ export async function openFromBundle({
     const protect = ['-c', 'core.protectHFS=true', '-c', 'core.protectNTFS=true'];
     const own = ownConfigOnly(git); // what came from another computer is checked out with no config but its own
     const checkout = noSetups ? ['--no-checkout'] : [];
-    await must(own, cache, [...protect, '-c', 'submodule.recurse=false', 'worktree', 'add', ...checkout, '-b', branch, dir, base], WHOLE);
-    if (noSetups) {
-      await must(own, dir, ['sparse-checkout', 'set', '--no-cone', '/*', ...SETUPS.map((p) => `!${p}`)]);
-      await must(own, dir, [...protect, 'checkout', '--quiet'], WHOLE);
+    let folder;
+    try {
+      await must(own, cache, [...protect, '-c', 'submodule.recurse=false', 'worktree', 'add', ...checkout, '-b', branch, dir, base], WHOLE);
+      if (noSetups) {
+        await must(own, dir, ['sparse-checkout', 'set', '--no-cone', '/*', ...SETUPS.map((p) => `!${p}`)]);
+        await must(own, dir, [...protect, 'checkout', '--quiet'], WHOLE);
+      }
+      for (const s of settings) await writeSettings(dir, s.at, s.text);
+      folder = await folderThrough(dir, prefix);
+    } catch (e) {
+      // What a failed start made goes with it: the folder, the worktree git registered, and its branch.
+      await removeWorktree(own, cache, dir);
+      await own(cache, ['branch', '-D', '--end-of-options', branch]);
+      throw e;
     }
-    for (const s of settings) await writeSettings(dir, s.at, s.text);
-    const folder = await folderThrough(dir, prefix);
     return {
       folder,
       dir,

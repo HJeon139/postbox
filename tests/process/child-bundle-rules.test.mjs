@@ -192,3 +192,19 @@ test('#2592 the folder a child works in is reached through no link in what came,
   await assert.rejects(openFromBundle({ ...o, prefix: 'linked/' }), /a link or a file/);
   assert.deepEqual(readdirSync(outside), [], 'nothing was made through it');
 });
+
+test('#2592 a checkout that fails after its worktree is made leaves no folder, worktree or branch behind', async () => {
+  const c = computers();
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  const cache = await cacheFor(c.there, await projectKey(git, snap.repo, snap.base), git);
+  const out = join(c.root, 'p.bundle');
+  await bundleSnapshot({ repo: snap.repo, base: snap.base, have: [], out, git });
+  /** @type {typeof git} */
+  const failing = (cwd, args, o) =>
+    args.includes('checkout') ? Promise.resolve({ code: 1, stdout: '', stderr: 'fatal: the disk is full' }) : git(cwd, args, o);
+  const o = { cache, bundle: out, name: 'n', base: snap.base, prefix: 'web/', dir: join(c.there, 'n'), branch: 'postbox/n', settings: [], repos: [] };
+  await assert.rejects(openFromBundle({ ...o, noSetups: true, git: failing }), /the disk is full/);
+  assert.equal(existsSync(join(c.there, 'n')), false, 'no folder');
+  assert.doesNotMatch(run(cache, 'worktree', 'list', '--porcelain'), /\/n\n/, 'no worktree');
+  assert.equal(run(cache, 'branch', '--list', 'postbox/n'), '', 'no branch');
+});
