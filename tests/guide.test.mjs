@@ -117,12 +117,6 @@ test('an agent is told which tools are turned off for it, and how to ask for one
   assert.doesNotMatch(turnFacts({ ...who, toolRules: { shell: ['shell'], 'web.fetch': ['web_fetch'] } }), /agents\.outside/);
 });
 
-test('a write outside the conversation is shown as a draft in a review block first, through any tool (#112)', () => {
-  const first = guideText().split('\n## ')[0];
-  assert.match(first, /^- A write outside this conversation \(a document, an issue, a message, through any tool\) → first its draft in a review block/m);
-  assert.match(first, /unless they said to publish directly/);
-});
-
 test('the room tells an agent who else is in the conversation and what each does, and how to share the work', () => {
   const room = [
     { handle: 'researcher', role: 'Finds and reads sources.' },

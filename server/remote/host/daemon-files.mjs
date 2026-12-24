@@ -4,6 +4,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, promises as fsp, lstatSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { DIR_MODE, FILE_MODE, TURN_FILES, validateExitRecord } from '../../../shared/remote-protocol.mjs';
+import { readJson, unreadable } from './cleanup-files.mjs';
 import { ASK_TIMEOUT_MS } from './daemon-constants.mjs';
 
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon */
@@ -13,21 +14,11 @@ export const exists = (/** @type {string} */ path) =>
     () => true,
     () => false,
   );
-/** exit.json, when it’s there and valid. @param {Daemon} d @param {string} turn */
+export { readJson };
+/** exit.json, when it’s there and valid; one that can’t be read is logged. @param {Daemon} d @param {string} turn */
 export const readExit = async (d, turn) => {
-  try {
-    const r = validateExitRecord(JSON.parse(await fsp.readFile(d.p.turn(turn, TURN_FILES.exit), 'utf8')));
-    return r.ok ? r.msg : null;
-  } catch {
-    return null;
-  }
-};
-export const readJson = async (/** @type {string} */ path) => {
-  try {
-    return JSON.parse(await fsp.readFile(path, 'utf8'));
-  } catch {
-    return undefined;
-  }
+  const r = validateExitRecord(await readJson(d, d.p.turn(turn, TURN_FILES.exit)));
+  return r.ok ? r.msg : null;
 };
 export const sizeOf = (/** @type {string} */ path) =>
   fsp.stat(path).then(
@@ -46,11 +37,12 @@ export const writeAtomicSync = (d, path, text) => {
   writeFileSync(tmp, text, { mode: FILE_MODE, flag: 'wx' });
   renameSync(tmp, path);
 };
-/** A JSON file, or undefined if it’s missing or isn’t JSON. @param {string} path */
-export const readJsonSync = (path) => {
+/** readJson, synchronously. @param {Daemon} d @param {string} path */
+export const readJsonSync = (d, path) => {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
-  } catch {
+  } catch (e) {
+    unreadable(d, path, e);
     return undefined;
   }
 };
