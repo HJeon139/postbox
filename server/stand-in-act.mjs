@@ -63,7 +63,7 @@ export async function carryOut(rt, wait, d, { now, gone }) {
   let done = 'messaged';
   let what = d.text;
   /** @type {Woken} */
-  let woken = { woke: [], dismissed: [] };
+  let woken = { woke: [], waiting: [], dismissed: [] };
   if (d.decision === 'answer') {
     const given = answerOf(item.block, d);
     const words = [...d.selected, d.other].filter(Boolean).join(', ');
@@ -113,8 +113,9 @@ export async function carryOut(rt, wait, d, { now, gone }) {
 }
 
 /**
- * @typedef {{ woke: string[], dismissed: string[] }} Woken  the other agents a message woke, and whose failures it dismissed
- * @typedef {{ outcome: string, woke?: string[], dismissed?: string[] }} Done
+ * @typedef {{ woke: string[], waiting: { handle: string, why: string }[], dismissed: string[] }} Woken  the named agents a
+ *   message woke, those its words wait for and why, and whose failures it dismissed
+ * @typedef {{ outcome: string, woke?: string[], waiting?: { handle: string, why: string }[], dismissed?: string[] }} Done
  */
 
 /**
@@ -130,7 +131,7 @@ async function message(rt, { kind, threadId, item, se }, text, tell, gone) {
   const said = `${NOT_THE_PERSON}\n\n${text}`;
   if (kind === 'failed') {
     const dropped = await retried(rt, threadId, item.id, () => rt.sessions.tell(se.id, said), gone);
-    return dropped ?? { woke: [], dismissed: [] };
+    return dropped ?? { woke: [], waiting: [], dismissed: [] };
   }
   const woken = wakeFor(rt, { threadId, se }, text, (to) => tell(said, true, to));
   if (kind !== 'question') return woken;
@@ -168,7 +169,7 @@ async function retried(rt, threadId, itemId, told, gone) {
  * The stand-in’s line in the room. @param {any} wait @param {any} d @param {string} done @param {string} what @param {number} now
  * @param {Woken} woken
  */
-function lineOf(wait, d, done, what, now, { woke, dismissed }) {
+function lineOf(wait, d, done, what, now, { woke, waiting, dismissed }) {
   const on = wait.item.block?.title ?? wait.item.block?.prompt ?? wait.item.block?.fallback ?? '';
   const said = {
     answered: `answered @${wait.se.handle}’s card “${on}”: ${what}`,
@@ -178,7 +179,8 @@ function lineOf(wait, d, done, what, now, { woke, dismissed }) {
   }[done];
   const also = [
     woke.length ? `It woke ${woke.map((h) => `@${h}`).join(', ')}, whom its words name.` : '',
-    dismissed.length ? `It dismissed the failed turn of ${dismissed.map((h) => `@${h}`).join(', ')}, replied past since.` : '',
+    ...waiting.map((x) => `Its words wait for @${x.handle}: ${x.why}.`),
+    ...dismissed.map((h) => `It dismissed @${h}’s failed turn, which @${h} has replied since.`),
   ].filter(Boolean);
   return {
     kind: 'system',
@@ -187,6 +189,6 @@ function lineOf(wait, d, done, what, now, { woke, dismissed }) {
     handle: wait.se.handle,
     why: d.why,
     evidence: d.evidence,
-    standIn: { decision: d.decision, wait: wait.kind, itemId: wait.item.id, waitedMs: now - wait.since, woke, dismissed },
+    standIn: { decision: d.decision, wait: wait.kind, itemId: wait.item.id, waitedMs: now - wait.since, woke, waiting, dismissed },
   };
 }
