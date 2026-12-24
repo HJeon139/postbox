@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.75.1 (2026-12-24)
+
+### Fixes
+
+- **adapters:** a Claude compaction’s ring is what it kept, and a saved window holds on resume
+- **adapters:** an Antigravity step past its assumed window clears the ring
+- **adapters:** a Claude child’s ring follows the model it runs, and never fills past its window
+
 ## 5.75.0 (2026-12-24)
 
 ### Features
