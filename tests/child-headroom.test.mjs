@@ -42,8 +42,9 @@ test('#2634 each harness an agent can name shows its share used and when each wi
   const text = headroomFor(rtWith(QUOTA), persona, NOW);
   assert.match(text, /Claude Code: 5 h 40% used, resets in 3 h; 7 d 65% used, resets in 2 d \(read 5 min ago\)/);
   assert.match(text, /Codex: out\. 7 d 100% used, resets in 30 min \(read 2 h ago\)/);
-  // A pool of its own is named; a window past its reset says so, since its figure no longer holds.
-  assert.match(text, /Antigravity CLI: 7 d 28% used, resets in 4 d; Claude Models 7 d 90% used, reset since \(read 1 min ago\)/);
+  // Only its own pool: a harness tests its own model, so Antigravity’s Claude pool isn’t offered.
+  assert.match(text, /Antigravity CLI: 7 d 28% used, resets in 4 d \(read 1 min ago\)/);
+  assert.doesNotMatch(text, /Claude Models/);
   assert.match(text, /Kiro CLI: no usage reading/);
 });
 
@@ -58,6 +59,11 @@ test('#2634 a place signed in to another’s account shows that account’s figu
   const rt = { s: { quota }, adapters: { runsHere: () => false }, placement: { placement: () => ({}) } };
   const text = headroomFor(rt, { ...persona, remote: { hostId: 'h1' } }, NOW);
   assert.match(text, /Claude Code: 5 h 40% used/);
+});
+
+test('#2634 a window past its reset says so, since its figure no longer holds', () => {
+  const report = { status: 'ok', seenAt: NOW - 2 * H, windows: [{ name: '5 h', used: 0.9, resetsAt: NOW - H }] };
+  assert.equal(headroomText([{ backend: 'codex', report }], NOW), '- Codex: 5 h 90% used, reset since (read 2 h ago)');
 });
 
 test('#2634 no reading at all still lists the harnesses, each saying it has none', () => {

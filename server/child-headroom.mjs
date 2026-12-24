@@ -17,10 +17,15 @@ function span(ms) {
   return `${Math.floor(ms / (24 * HOUR))} d`;
 }
 
-/** One window: its pool where it has one of its own, its length, the share used and when it resets. @param {any} w @param {number} now */
+/**
+ * A harness’s windows of its default limit only. A named one is another pool: Antigravity’s Claude and GPT models’, which
+ * a helper there shouldn’t be steered to, since a harness tests its own model. @param {any} report
+ */
+const ownWindows = (report) => (Array.isArray(report?.windows) ? report.windows.filter((/** @type {any} */ w) => !w.limit) : []);
+
+/** One window: its length, the share used and when it resets. @param {any} w @param {number} now */
 function windowText(w, now) {
-  const name = w.limitName ? `${w.limitName} ${w.name}` : w.name;
-  return `${name} ${Math.round(w.used * 100)}% used${resetText(w.resetsAt, now)}`;
+  return `${w.name} ${Math.round(w.used * 100)}% used${resetText(w.resetsAt, now)}`;
 }
 
 /** When a window resets, or that it has since its reading, so its figure no longer holds. @param {number | null} at @param {number} now */
@@ -37,7 +42,7 @@ function resetText(at, now) {
 export function headroomText(rows, now) {
   return rows
     .map(({ backend, report }) => {
-      const windows = Array.isArray(report?.windows) ? report.windows : [];
+      const windows = ownWindows(report);
       if (!windows.length) return `- ${harnessName(backend)}: no usage reading`;
       const out = report.status === 'out' ? 'out. ' : '';
       const age = Number.isFinite(report.seenAt) ? ` (read ${span(Math.max(0, now - report.seenAt))} ago)` : '';
