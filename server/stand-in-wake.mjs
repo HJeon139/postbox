@@ -28,11 +28,9 @@ function namedIn(rt, threadId, se, text) {
 
 /**
  * Sends the stand-in’s words to the agent it’s for and each agent they name, as an entry that wakes it. A failure an agent
- * has replied since takes nothing but the person’s own action (entry-starts.mjs), so it’s dismissed first, as the person’s
- * Dismiss would, and marked as the stand-in’s; a failure it hasn’t replied since stays the person’s, and its words wait
- * for that agent’s next turn. A dismissal Postbox refuses leaves that failure as it was. Returns, for its line and its
- * record, the named agents it woke, those its words wait for and why (entry-starts.mjs’s stoppedBy), and whose failures
- * it dismissed: a named agent its words didn’t wake is never said to be woken.
+ * has replied since is dismissed first, as the person’s Dismiss would, and marked as the stand-in’s; one it hasn’t stays
+ * the person’s, and the words wait for its next turn. Returns the named agents it woke, those its words wait for and why
+ * (stoppedBy), and whose failures it dismissed, so its line never says it woke one it didn’t.
  * @param {any} rt @param {{ threadId: string, se: any }} wait @param {string} text  what the stand-in said
  * @param {(to: string) => void} send  sends the words to one agent, waking it
  * @returns {{ woke: string[], waiting: { handle: string, why: string }[], dismissed: string[] }}

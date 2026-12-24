@@ -57,11 +57,10 @@ function personsIn(items) {
 const lastAt = (rt, id) => rt.store.items(id).at(-1)?.at ?? 0;
 
 /**
- * What Postbox’s ledger recorded for an agent’s turn (#195), wherever workLine put it among the turn’s items: on its last
- * reply or block, which may come after the item, past other agents’ turns, as a reply that talks about the review the
- * turn opened. “nothing recorded” for a finished turn whose items carry none, so a claim of work is read against it (on
- * 23 December 2026 the stand-in took an agent’s word that it wrote a file it never wrote, in a turn with no tool call);
- * null, no claim either way, for an item of no turn or of one still running.
+ * What Postbox’s ledger recorded for an agent’s turn (#195), on the turn’s last reply or block wherever workLine put it,
+ * past other agents’ turns too. “nothing recorded” for a finished turn whose items carry none, so a claim of work is read
+ * against it; null for an item of no turn or of one still running (designs/architecture/stand-in.md, “How it learns the
+ * person”).
  * @param {readonly any[]} items  the thread’s @param {any} it @param {(turnId: string) => boolean} running @returns {string | null}
  */
 export function workOf(items, it, running) {

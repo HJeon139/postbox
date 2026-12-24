@@ -43,9 +43,8 @@ const ON_PERSON = new Set(['you', 'failed']);
 /**
  * The waits on the person in one conversation, oldest first: each agent’s need it may answer, then, when no other agent
  * runs or waits on something besides the person, a stop (open progress steps) or a quiet end (an agent’s reply after the
- * person’s last word). An agent that waits on the person, for a need the stand-in may take or one only the person
- * answers, or on its own scheduled wake, doesn’t keep the others’ stop or quiet end from it: in the burndown-2 room on
- * 23–24 December 2026 one failed turn did, for 5.5 hours.
+ * person’s last word). An agent that waits on the person or on its own scheduled wake doesn’t keep the others’ stop or
+ * quiet end from it (designs/architecture/stand-in.md, “When a room is stuck on the person”).
  * @param {any} rt @param {{ sessions: any[], lists: { threadId: string, items: any[] }[], word: () => Word }} room  word: the person’s newest, read
  *   only for a quiet end that has passed the hour @param {number} now @param {number} after  the hour
  * @returns {Wait[]}
