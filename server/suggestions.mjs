@@ -15,41 +15,44 @@ export const SUGGEST_QUIET_MS = 60_000;
 export const SUGGEST_GAP_MS = 10 * 60_000;
 /** The longest suggestion: one line of the composer, so it never makes the composer grow. */
 export const SUGGESTION_MAX = 80;
+/**
+ * How old a leaf may be and still get a suggestion: one made for a reply from days ago would be read by no one, and the
+ * first look after Postbox starts would otherwise ask for every quiet conversation it has.
+ */
+export const SUGGEST_RECENT_MS = 24 * 60 * 60_000;
 /** How long an ask may take before it’s given up. */
 const ASK_MS = 2 * 60_000;
 
-/** The conversations with an ask under way, per runtime. @type {WeakMap<object, Set<string>>} */
-const asking = new WeakMap();
+/** The runtimes with a suggestion’s ask under way: one at a time. @type {WeakSet<object>} */
+const asking = new WeakSet();
 
 /** Whether the person’s settings leave suggestions on: on unless turned off. @param {any} rt */
 export const suggestionsOn = (rt) => rt.config.hosted !== true && rt.store.state.settings?.suggestions !== false;
 
 /**
- * Makes a suggestion for each conversation whose newest item an agent or the stand-in wrote, quiet a minute, not yet
- * suggested for. Returns each ask’s promise, so a test awaits them. @param {any} rt @param {number} [now]
+ * Makes one suggestion at a time, for the conversation whose leaf is newest of those due: in the conversation’s own
+ * thread, written by an agent or the stand-in within SUGGEST_RECENT_MS, quiet a minute, not yet suggested for. Nothing
+ * while an ask is under way, so a look never asks many harnesses at once. Returns the ask’s promise, so a test awaits it.
+ * @param {any} rt @param {number} [now]
  */
 export function checkSuggestions(rt, now = Date.now()) {
-  if (!rt.store.writable || !suggestionsOn(rt)) return [];
+  if (!rt.store.writable || !suggestionsOn(rt) || asking.has(rt)) return [];
   const threads = /** @type {any[]} */ (Object.values(rt.store.pending.threads()));
   const byParent = new Map();
   for (const t of threads) if (t.parentId) byParent.set(t.parentId, [...(byParent.get(t.parentId) ?? []), t]);
-  const set = asking.get(rt) ?? new Set();
-  asking.set(rt, set);
-  const asks = [];
+  /** @type {{ c: any, family: any[], leaf: { threadId: string, item: any } } | null} */
+  let next = null;
   for (const c of threads) {
-    if (c.parentId || set.has(c.id)) continue;
+    if (c.parentId) continue;
     const family = [c, ...(byParent.get(c.id) ?? [])];
     const leaf = leafOf(rt, family);
     if (!leaf || !due(rt, c, family, leaf, now)) continue;
-    set.add(c.id);
-    // A suggestion that fails is none: nothing waits on it, and the next leaf asks again.
-    asks.push(
-      suggest(rt, c, family, leaf)
-        .catch(() => null)
-        .finally(() => set.delete(c.id)),
-    );
+    if (!next || (leaf.item.at ?? 0) > (next.leaf.item.at ?? 0)) next = { c, family, leaf };
   }
-  return asks;
+  if (!next) return [];
+  asking.add(rt);
+  const { c, family, leaf } = next;
+  return [suggest(rt, c, family, leaf).finally(() => asking.delete(rt))];
 }
 
 /** The conversation’s newest item, across its threads, with its thread. @param {any} rt @param {any[]} family */
@@ -64,17 +67,18 @@ function leafOf(rt, family) {
 }
 
 /** What a reply can follow: an agent’s finished message or block, or the stand-in’s line. @param {any} it */
-const follows = (it) =>
+export const follows = (it) =>
   (it.kind === 'agent' && it.status !== 'streaming') || (it.kind === 'block' && it.valid) || (it.kind === 'system' && it.variant === 'stand-in');
 
 /**
  * Whether a suggestion is due: the leaf is one a reply follows, not yet suggested for, the room quiet a minute with no
- * turn running, and the last suggestion at least SUGGEST_GAP_MS ago. @param {any} rt @param {any} c @param {any[]} family
- * @param {{ item: any }} leaf @param {number} now
+ * turn running, and the last suggestion at least SUGGEST_GAP_MS ago; the leaf in the conversation’s own thread and recent. @param {any} rt @param {any} c @param {any[]} family
+ * @param {{ threadId: string, item: any }} leaf @param {number} now
  */
 function due(rt, c, family, leaf, now) {
   const it = leaf.item;
-  if (!follows(it) || c.suggestion?.leafId === it.id) return false;
+  // A topic or side thread’s leaf isn’t the main composer’s to answer.
+  if (leaf.threadId !== c.id || !follows(it) || c.suggestion?.leafId === it.id || now - (it.at ?? 0) > SUGGEST_RECENT_MS) return false;
   if (now - (it.at ?? 0) < SUGGEST_QUIET_MS || now - (c.suggestion?.at ?? 0) < SUGGEST_GAP_MS) return false;
   const ids = new Set(family.flatMap((t) => t.members ?? []));
   return ![...ids].some((id) => ['running', 'stopping'].includes(agentState(rt.store.pending.session(id), now).state));
@@ -86,7 +90,11 @@ function due(rt, c, family, leaf, now) {
  */
 async function suggest(rt, c, family, leaf) {
   const se = agentOf(rt, family, leaf.item);
-  const got = se ? await askFor(rt, c, family, leaf, se) : { text: null, failed: undefined };
+  const got = se
+    ? await askFor(rt, c, family, leaf, se).catch((/** @type {any} */ e) => ({ text: null, failed: `the ask failed: ${e?.message ?? e}` }))
+    : { text: null, failed: undefined };
+  // An ask Postbox cut off as it closed says nothing of the harness: the leaf is asked again after the restart.
+  if (rt.closing) return null;
   const now = leafOf(rt, family);
   if (now?.item.id !== leaf.item.id) return null;
   // A failed or unreadable ask is said, and kept apart from the model’s own “nothing to suggest”, so a harness that never

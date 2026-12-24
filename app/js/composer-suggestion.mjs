@@ -1,7 +1,7 @@
 // The person’s suggested next reply, in an empty composer (#2604; designs/architecture/stand-in.md, “Suggesting the
 // person’s next reply”). It shows as the placeholder, marked, only while the box is empty and only when it fits on the
 // composer’s one line, so it never makes the composer grow. A click on the empty box, or → there, puts it in the box,
-// where Enter sends it as any message and typing changes it. It asks for nothing: there is nothing to dismiss.
+// selected, where Enter sends it as any message and typing replaces it. It asks for nothing: there is nothing to dismiss.
 
 import { S } from './client.mjs';
 
@@ -25,7 +25,7 @@ function take(ta) {
   const text = ta.dataset.suggestion;
   if (!text || ta.value) return false;
   ta.value = text;
-  ta.setSelectionRange(text.length, text.length);
+  ta.setSelectionRange(0, text.length); // all of it, so Enter sends it and typing replaces it, never adds to it
   ta.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
 }

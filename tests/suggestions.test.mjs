@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { saveSettings } from '../server/settings-route.mjs';
-import { checkSuggestions, clearSuggestion, SUGGEST_GAP_MS, suggestionIn } from '../server/suggestions.mjs';
+import { checkSuggestions, clearSuggestion, follows, SUGGEST_GAP_MS, SUGGEST_RECENT_MS, suggestionIn } from '../server/suggestions.mjs';
 import * as arrange from './arrange.mjs';
 import { setup } from './side-threads-fixture.mjs';
 
@@ -172,4 +172,66 @@ test('a harness that can’t answer one turn on its own is never asked, and noth
   assert.equal(r.prompts.length, 0);
   assert.equal(r.suggestion().failed, undefined);
   assert.equal(logged.mock.callCount(), 0);
+});
+
+test('one ask at a time, for the newest leaf due; a leaf older than a day, or in a topic thread, isn’t asked about', async () => {
+  const r = room();
+  const second = r.rt.createThread({ projectId: 'p1', title: 'Second', personaIds: [r.a.id] });
+  const [se] = arrange.sessionsIn(r.rt, second.id);
+  const newer = arrange.post(r.rt, second.id, { kind: 'agent', sessionId: se.id, handle: 'alpha', text: 'Which port?' });
+  arrange.setItem(r.rt, second.id, newer.id, { at: r.at + 1000 });
+  const first = checkSuggestions(r.rt, r.at + MIN + 2000);
+  assert.equal(first.length, 1, 'one ask');
+  assert.equal(checkSuggestions(r.rt, r.at + MIN + 2000).length, 0, 'none while it is under way');
+  await Promise.all(first);
+  assert.equal(r.rt.store.pending.thread(second.id).suggestion?.leafId, newer.id, 'the newest leaf first');
+  await look(r.rt, r.at + MIN + 3000);
+  assert.equal(r.suggestion()?.leafId, r.reply.id, 'then the next, on a later look');
+  const old = room();
+  await look(old.rt, old.at + SUGGEST_RECENT_MS + 1);
+  assert.equal(old.prompts.length, 0, 'older than a day');
+  const topic = room();
+  const t = arrange.putThread(topic.rt, {
+    id: 'th_q',
+    projectId: 'p1',
+    title: 'Q',
+    kind: 'topic',
+    parentId: topic.t.id,
+    members: [],
+    queue: [],
+    hops: 0,
+    createdAt: Date.now(),
+  });
+  const asked = arrange.post(topic.rt, t.id, { kind: 'agent', sessionId: topic.alpha.id, handle: 'alpha', text: 'A question in the topic?' });
+  arrange.setItem(topic.rt, t.id, asked.id, { at: topic.at + 1000 });
+  await look(topic.rt, topic.at + MIN + 2000);
+  assert.equal(topic.prompts.length, 0, 'a topic thread’s leaf isn’t the main composer’s');
+});
+
+test('an ask that throws is kept as failed; one cut off as Postbox closes is kept as nothing, to ask again', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const r = room(() => {
+    throw new Error('the harness went away');
+  });
+  await look(r.rt, r.at + MIN + 1);
+  assert.match(r.suggestion().failed, /the ask failed: the harness went away/);
+  /** @type {any} */
+  let closing;
+  closing = room(undefined, () => {
+    t.mock.getter(closing.rt, 'closing', () => true); // Postbox closes while the ask runs
+    return { why: 'aborted' };
+  });
+  await look(closing.rt, closing.at + MIN + 1);
+  assert.equal(closing.suggestion(), undefined);
+});
+
+test('a reply follows an agent’s finished message or valid block, or the stand-in’s line, and nothing else', () => {
+  assert.equal(follows({ kind: 'agent' }), true);
+  assert.equal(follows({ kind: 'agent', status: 'streaming' }), false);
+  assert.equal(follows({ kind: 'block', valid: true }), true);
+  assert.equal(follows({ kind: 'block', valid: false }), false);
+  assert.equal(follows({ kind: 'system', variant: 'stand-in' }), true);
+  assert.equal(follows({ kind: 'system', variant: 'wake' }), false);
+  assert.equal(follows({ kind: 'user' }), false);
+  assert.equal(follows({ kind: 'voice' }), false);
 });

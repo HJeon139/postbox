@@ -39,6 +39,12 @@ test('an empty composer shows the suggestion without growing; a click puts it in
   expect(await box.evaluate((el) => el.getBoundingClientRect().height)).toBe(before);
   await box.click();
   await expect(box).toHaveValue('Go with SQLite.');
+  // Taken whole and selected: typing replaces it, never adds to it.
+  await page.keyboard.type('Postgres, actually.');
+  await expect(box).toHaveValue('Postgres, actually.');
+  await box.fill('');
+  await box.press('ArrowRight');
+  await expect(box).toHaveValue('Go with SQLite.', { timeout: 5000 });
   await page.keyboard.press('Enter');
   await expect.poll(() => app.store.pending.items(r.t.id).some((/** @type {any} */ x) => x.kind === 'user' && x.text === 'Go with SQLite.')).toBe(true);
   await expect(box).not.toHaveAttribute('data-suggestion', /./);

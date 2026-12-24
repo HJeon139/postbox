@@ -12,7 +12,7 @@ When the person comes back to a room, the next step is often a short reply they�
 - **How often:** there’s at most one suggestion per newest item, and none sooner than 10 minutes after the last in that conversation.
 - **When it doesn’t appear:** none appears in a topic or side composer, after your own message, or when the model finds nothing worth suggesting.
 - **Size:** it fits on the composer’s one line and never makes the composer grow. A suggestion too wide for the line isn’t shown, and the usual help shows instead.
-- **Taking it:** a click on the empty box, or → there, puts the suggestion in the box. Enter sends it as any message. Typing first, or after it’s in the box, changes nothing else.
+- **Taking it:** a click on the empty box, or → there, puts the suggestion in the box. Enter sends it as any message. It goes in selected, so typing replaces it. Typing first leaves it out.
 - **When it goes:** anything new in the conversation clears it.
 - **No prompts:** it asks for nothing. There’s no card, notice or button to dismiss.
 - **The switch:** suggestions are on by default. Turning the switch off removes them from every composer.
