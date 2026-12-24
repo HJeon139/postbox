@@ -78,16 +78,20 @@ async function dragOverItself(page) {
   await expect(page.locator('.nest-hint'), 'once it’s cancelled').toBeHidden();
 }
 
-/** The indexer’s grip is whole in the rail’s gutter, before its row. @param {import('@playwright/test').Page} page */
-async function gripInGutter(page) {
-  // Whole in the rail’s gutter, at the top level too: at -11 px only one column of its dots showed at the rail’s edge.
-  const grip = await rowOf(page, 'indexer')
-    .locator('.nest-grip')
-    .evaluate((g) => {
-      const [b, rail] = [g.getBoundingClientRect(), /** @type {Element} */ (g.closest('.rail')).getBoundingClientRect()];
-      return { inRail: b.left >= rail.left, beforeRow: b.right <= /** @type {Element} */ (g.parentElement).getBoundingClientRect().left };
-    });
-  expect(grip).toEqual({ inRail: true, beforeRow: true });
+/** No drag grip: the owner asked for it gone (#2594). The row drags as it is, and Select’s bar is the keyboard way. @param {import('@playwright/test').Page} page */
+async function noGrip(page) {
+  const row = rowOf(page, 'indexer');
+  await expect(row).toHaveAttribute('draggable', 'true');
+  expect(await row.textContent(), 'no ⠿ in the row').not.toContain('⠿');
+  // Nothing of the row is drawn in the rail’s gutter, before its line, whatever it’s called.
+  const before = await row.locator('.agent-line').evaluate((line) => {
+    const left = line.getBoundingClientRect().left;
+    return [...line.querySelectorAll('*')].filter((e) => {
+      const b = e.getBoundingClientRect();
+      return b.width > 0 && b.right <= left;
+    }).length;
+  });
+  expect(before, 'nothing in the gutter').toBe(0);
 }
 
 /** indexer dragged onto researcher, which is nested under it: refused, and nothing moves. @param {import('@playwright/test').Page} page */
@@ -107,8 +111,7 @@ test('a row dragged onto another nests there; a drop on a temporary agent is ref
     await researcher.locator('.agent-line').dragTo(rowOf(page, 'indexer').locator('.agent-line'));
     await expect(researcher).toHaveClass(/\bchild\b/); // indented under it
     await expect(researcher).toHaveCSS('--depth', '1');
-    await expect(rowOf(page, 'indexer').locator('.nest-grip'), 'a row says it drags').toBeVisible();
-    await gripInGutter(page);
+    await noGrip(page);
   });
   await test.step('a drag over its own row says nothing, during it and once it’s cancelled there', () => dragOverItself(page));
   await test.step('indexer dragged onto researcher, nested in it, is refused by the page: that would make a loop', () => refusedLoop(page));

@@ -63,10 +63,26 @@ export async function removeWorktree(git, repo, dir) {
 }
 
 /**
- * Why git refused, from what it printed: its progress comes before its reason, which starts `fatal:`.
+ * Why git refused, from what it printed: its progress comes before its reason, which starts `fatal:` or `error:`, or a
+ * ref it refused.
  * @param {{ code: number, stderr: string }} result
  */
 export function gitsReason(result) {
-  const lines = result.stderr.trim().split('\n');
-  return cutText(lines.find((l) => l.startsWith('fatal:')) ?? lines[0], 200) || `git exited with ${result.code}`;
+  const lines = result.stderr
+    .trim()
+    .split('\n')
+    .map((l) => l.trim());
+  // Its reason, then a ref it refused (` ! [rejected] …`, as a fetch says it), before any progress.
+  const reason = ['fatal:', 'error:', '!'].map((p) => lines.find((l) => l.startsWith(p))).find(Boolean);
+  return cutText(reason ?? lines[0], 200) || `git exited with ${result.code}`;
+}
+
+/**
+ * Runs git and hands each NUL-separated record of its output to `each` as it comes, for a list as long as a tree; throws
+ * with git’s reason when it refuses. @param {import('./child-place.mjs').Git} git @param {string} cwd @param {string[]} args
+ * @param {(record: string) => void} each @param {object} [o]
+ */
+export async function mustEach(git, cwd, args, each, o = {}) {
+  const r = await git(cwd, args, { ...o, each });
+  if (r.code !== 0) throw new Error(gitsReason(r));
 }

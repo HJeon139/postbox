@@ -8,6 +8,7 @@ import fsp, { readdir } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { asideRemoved } from '../server/review-folders.mjs';
 import { keepTextAhead, servedRevision } from '../server/review-revisions.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
@@ -110,8 +111,8 @@ test('#2602 a review deleted before its text is written ahead gets none, and its
   // what stops any other caller from naming the set-aside folder back.
   rt.deleteThread(thread.id);
   await keepTextAhead(store, thread.id, item);
-  const folders = async () => readdir(join(store.dir, 'reviews')).catch(() => []);
-  for (let i = 0; i < 200 && (await folders()).length; i++) await new Promise((ok) => setTimeout(ok, 5));
-  assert.deepEqual(await folders(), [], 'nothing of the deleted conversation is left');
+  // The delete removes the folder it set aside once its own commit is synced, which a busy disk holds for seconds (#2617).
+  await asideRemoved(store);
+  assert.deepEqual(await readdir(join(store.dir, 'reviews')), [], 'nothing of the deleted conversation is left');
   await store.close();
 });

@@ -134,11 +134,30 @@ function putBack(store, threadIds) {
     }
 }
 
+/** The removals under way, a store each, as one promise that settles when the last of them has (asideRemoved). */
+const removing = new WeakMap();
+
 /**
  * Removes the folders set aside for threads just deleted, once that is on disk. One that fails is finished at the next
  * load or Retry (settleErased). @param {any} store @param {string[]} threadIds
  */
-export async function removeAside(store, threadIds) {
+export function removeAside(store, threadIds) {
+  const removed = removeNow(store, threadIds);
+  removing.set(
+    store,
+    Promise.allSettled([removing.get(store), removed]).then(() => {}),
+  );
+  return removed;
+}
+
+/**
+ * Settles once every removal begun before it has, removed or failed: a delete's ends after its commit is synced, which
+ * a busy disk holds for seconds (#2617). @param {any} store @returns {Promise<unknown>}
+ */
+export const asideRemoved = (store) => removing.get(store) ?? Promise.resolve();
+
+/** @param {any} store @param {string[]} threadIds */
+async function removeNow(store, threadIds) {
   const aside = store.dir ? threadIds.filter((id) => PLAIN.test(id) && existsSync(folderOf(store, id) + ERASED)) : [];
   if (!aside.length) return;
   await store.flush();
