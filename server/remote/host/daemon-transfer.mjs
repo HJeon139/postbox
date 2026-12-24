@@ -265,6 +265,12 @@ export async function endTransfer(d, m) {
  * @param {{ size: number, sha256: string }} sum @returns {Promise<{ transfer: string, size: number, sha256: string }>}
  */
 export async function offer(d, path, { size, sha256 }) {
+  /** A file of its own, of the size it was written as: not a link, a folder or a pipe, nor one with a second name. @param {import('node:fs').Stats} st */
+  const own = (st) => st.isFile() && st.nlink === 1 && st.size === size;
+  const notOwn = 'the file to send isn’t a file of its own of the size it was written as';
+  // Checked before it’s moved in, so nothing else ever lands among the transfers.
+  const before = await fsp.lstat(path).catch(() => null);
+  if (!before || !own(before)) throw new Error(notOwn);
   const dir = await folder(d);
   await sweep(dir, d.settings.logRetention, Date.now());
   const transfer = randomUUID();
@@ -274,21 +280,20 @@ export async function offer(d, path, { size, sha256 }) {
     await fsp.copyFile(path, bytesOf(dir, transfer));
     await fsp.rm(path, { force: true });
   });
-  // Its mode and size are those of the file itself, opened through no link, never of what a link points at.
+  // And again as it is now, opened through no link and without waiting on a pipe, before its mode is set.
   let fits = false;
-  const fh = await fsp.open(bytesOf(dir, transfer), constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => null);
+  const fh = await fsp.open(bytesOf(dir, transfer), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => null);
   if (fh) {
     try {
-      await fh.chmod(FILE_MODE);
-      const st = await fh.stat();
-      fits = st.isFile() && st.size === size;
+      fits = own(await fh.stat());
+      if (fits) await fh.chmod(FILE_MODE);
     } finally {
       await fh.close();
     }
   }
   if (!fits) {
     await drop(dir, transfer);
-    throw new Error('the file to send isn’t a file of the size it was written as');
+    throw new Error(notOwn);
   }
   await writeRecord(dir, transfer, { way: 'out', size, sha256, whole: true, at: Date.now() });
   return { transfer, size, sha256 };
