@@ -69,9 +69,11 @@ test('a temporary agent can’t name who must approve its parent’s review, so 
   assert.equal(r.ok, false);
   assert.match(r.message, /Only @author, which showed plan, decides who must approve it/);
   assert.equal(s.item().required, undefined, 'it still waits on the person');
-  const approved = await s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', verdict: 'approve' });
-  assert.equal(reviewState(s.item()), 'review', approved.message);
-  assert.equal(waitsOn(s.item()), 'person');
+  // Of the revision it reads, so the approval lands rather than being refused as stale.
+  const approved = await s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', revision: 2, verdict: 'approve' });
+  assert.equal(approved.ok, true, approved.message);
+  assert.equal(reviewState(s.item()), 'review', 'its approval doesn’t accept the review');
+  assert.equal(waitsOn(s.item()), 'person', 'the person still has the final say');
 });
 
 test('a temporary agent’s revision of a review that waits on the person needs the person, as its parent’s would', async () => {
