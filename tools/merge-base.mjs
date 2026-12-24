@@ -28,25 +28,28 @@ function answer(git, args) {
  * The merge base of HEAD with the refs that exist, in one git merge-base so it is the newest base of them all, and
  * those refs; at is '' when there is none (no such ref, or no history in common). While a merge waits to be committed,
  * the working tree holds both sides, so it is the newer of the two sides’ bases: a merge of main isn’t blamed for main.
+ * from is the side it’s the base of.
  * @param {(args: string[]) => string} git @param {string[]} candidates
+ * @returns {{ at: string, refs: string[], from: string }}
  */
 export function mergeBase(git, candidates) {
   const exists = (/** @type {string} */ ref) => answer(git, ['rev-parse', '--verify', '-q', `${ref}^{commit}`]) !== '';
   const refs = candidates.filter(exists);
-  if (!refs.length) return { at: '', refs };
+  const from = 'HEAD';
+  if (!refs.length) return { at: '', refs, from };
   const ours = answer(git, ['merge-base', 'HEAD', ...refs]);
-  if (!exists('MERGE_HEAD')) return { at: ours, refs };
+  if (!exists('MERGE_HEAD')) return { at: ours, refs, from };
   const theirs = answer(git, ['merge-base', 'MERGE_HEAD', ...refs]);
-  if (!ours || !theirs) return { at: ours || theirs, refs };
-  return { at: answer(git, ['merge-base', '--independent', ours, theirs]).split('\n')[0], refs };
+  const newer = ours && theirs ? answer(git, ['merge-base', '--independent', ours, theirs]).split('\n')[0] : ours || theirs;
+  return { at: newer, refs, from: newer === ours ? from : 'MERGE_HEAD' };
 }
 
 /**
  * The line a failure ends with, naming the base and the refs it came from, and outside CI how to bring them up to date.
- * @param {string} at @param {string[]} refs @param {Record<string, string | undefined>} env
+ * @param {{ at: string, refs: string[], from: string }} base @param {Record<string, string | undefined>} env
  */
-export function comparedWith(at, refs, env) {
-  const line = `Compared with ${at.slice(0, 8)}, the merge base of HEAD with ${refs.join(' and ')}.`;
+export function comparedWith({ at, refs, from }, env) {
+  const line = `Compared with ${at.slice(0, 8)}, the merge base of ${from} with ${refs.join(' and ')}.`;
   return env.CI ? line : `${line} If that is behind, run git fetch and try again.`;
 }
 

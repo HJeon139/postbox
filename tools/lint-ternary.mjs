@@ -207,10 +207,10 @@ export function changedRanges(diff) {
 /**
  * Prints what a failing run found, and a line for each failing file whose lint-allow-file ternary excused nothing, and
  * returns the exit code.
- * @param {string} top @param {{ at: string, refs: string[] }} base @param {{ path: string, start: number }[]} hits
+ * @param {string} top @param {{ at: string, refs: string[], from: string }} base @param {{ path: string, start: number }[]} hits
  * @param {{ path: string, before: number, after: number }[]} risen
  */
-function failed(top, { at, refs }, hits, risen) {
+function failed(top, base, hits, risen) {
   for (const hit of hits) console.log(`${hit.path}:${hit.start}: nested ternary on a changed line`);
   for (const file of risen) console.log(`${file.path}: ${ternaries(file.after)}, up from ${file.before} not allowed at the base`);
   for (const path of new Set([...hits, ...risen].map((found) => found.path))) {
@@ -219,12 +219,12 @@ function failed(top, { at, refs }, hits, risen) {
   }
   const found = [];
   if (hits.length) found.push(`${ternaries(hits.length)} on a changed line`);
-  if (risen.length) found.push(`${risen.length === 1 ? '1 file' : `${risen.length} files`} with more than at ${at.slice(0, 8)}`);
+  if (risen.length) found.push(`${risen.length === 1 ? '1 file' : `${risen.length} files`} with more than at ${base.at.slice(0, 8)}`);
   const how = 'Use an if, or a small named helper with early returns; a real exception carries lint-allow ternary: <reason>.';
   const n = hits.length + risen.length;
   // The count after the name is what the pre-commit hook reads to name this lint (#787).
   console.log(`\nlint-ternary: ${n} problem${n === 1 ? '' : 's'}: ${found.join(', and ')}. ${how}`);
-  console.log(comparedWith(at, refs, process.env));
+  console.log(comparedWith(base, process.env));
   return 1;
 }
 
@@ -239,7 +239,8 @@ function main() {
   const git = (/** @type {string[]} */ args) =>
     execFileSync('git', args, { cwd: top, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
   const candidates = baseRefs(process.argv[2], process.env);
-  const { at, refs } = mergeBase(git, candidates);
+  const base = mergeBase(git, candidates);
+  const { at } = base;
   if (!at) {
     const result = noBase('lint-ternary', candidates.join(' or '), process.env);
     console.log(result.message);
@@ -253,14 +254,14 @@ function main() {
   const deleted = listed('--diff-filter=D').filter((file) => LINTED.test(file.path));
   const files = changed.map((file) => file.path);
   const now = files.length ? unexcused(top, nestedTernaries(biomeReport(top, files))) : [];
-  const base = baseHits(top, git, at, [...changed, ...deleted]);
+  const old = baseHits(top, git, at, [...changed, ...deleted]);
   const marked = now.map((hit) => ({ ...hit, added: overlapsAdded(added.get(hit.path) ?? [], hit.start, hit.end) }));
-  const excess = excessHits(base, marked);
+  const excess = excessHits(old, marked);
   const hits = excess.filter((hit) => hit.added);
   const count = (/** @type {Hit[]} */ among, /** @type {string} */ path) => among.filter((hit) => hit.path === path).length;
   const unchanged = new Set(excess.filter((hit) => !hit.added).map((hit) => hit.path));
-  const risen = [...unchanged].map((path) => ({ path, before: count(base, path), after: count(now, path) }));
-  if (hits.length || risen.length) return failed(top, { at, refs }, hits, risen);
+  const risen = [...unchanged].map((path) => ({ path, before: count(old, path), after: count(now, path) }));
+  if (hits.length || risen.length) return failed(top, base, hits, risen);
   console.log(`lint-ternary: no nested ternary added since ${at.slice(0, 8)}: each one here matches one there, moved or not.`);
   console.log('Files git doesn’t track aren’t checked: CI sees only committed files.');
   return 0;

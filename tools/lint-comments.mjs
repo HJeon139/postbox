@@ -2,7 +2,7 @@
 // a comment or a doc is there, and so is a file named in a comment the app ships. And a change adds no words past LIMIT in
 // one comment, and no note of the file code moved from: those already on main stay, and only come down.
 //
-//   node tools/lint-comments.mjs        what’s added since origin/main and upstream/main, or origin/$BASE_REF when that is set
+//   node tools/lint-comments.mjs        what’s added since the base baseRefs gives (merge-base.mjs)
 //   node tools/lint-comments.mjs REF    what’s added since REF
 
 import { execFileSync } from 'node:child_process';
@@ -233,7 +233,8 @@ function main() {
   if (!paths.length) throw new Error('git lists no files here, so nothing was checked');
   const dead = deadRefs(paths, (path) => readFileSync(join(top, path), 'utf8'));
   const candidates = baseRefs(process.argv[2], process.env);
-  const { at, refs } = mergeBase(git, candidates);
+  const base = mergeBase(git, candidates);
+  const { at } = base;
   const skipped = at ? null : noBase('lint-comments', candidates.join(' or '), process.env);
   const { long, over, notes } = at ? added(top, git, at) : { long: [], over: 0, notes: [] };
   const found = [...dead, ...long, ...notes];
@@ -244,7 +245,7 @@ function main() {
     console.log(`\nThis change’s long comments run ${over} more words past the limit than before. Cut at least that many, from any of them: keep the`);
     console.log('constraint in a line, and move the reasoning to its design doc or delete it (designs/developing.md, “Code comments”).');
   }
-  if (long.length || notes.length) console.log(comparedWith(at, refs, process.env));
+  if (long.length || notes.length) console.log(comparedWith(base, process.env));
   if (skipped) console.log(skipped.message);
   // The count after the name is what the pre-commit hook reads to name this lint (#787).
   if (found.length) console.log(`\nlint-comments: ${found.length} problem${found.length === 1 ? '' : 's'}.`);
