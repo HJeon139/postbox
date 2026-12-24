@@ -67,15 +67,15 @@ test('a host turn carries the pictures it opens to its folder, named by their ty
   assert.equal(carried[0].of, message.pictures.given[0]);
 });
 
-test('a revision’s pictures go to a reviewer once, and a new revision’s again', async () => {
+test('a revision’s pictures go to a reviewer once, and a new revision’s are named as given before when unchanged', async () => {
   const f = await room();
   assert.equal(f.asked().message.pictures.given.length, 1);
   await f.during('beta');
   assert.equal(f.turnsOf('beta').at(-1).message.pictures, undefined, 'not again for the same revision');
   assert.deepEqual(
     f.rt.s.sessions[f.sb.id].reviewPictures[f.item().id],
-    { revision: 1, scope: 'mock@', names: ['chart.png'] },
-    'kept on the session, of the conversation of its backend and host',
+    { revision: 1, scope: 'mock@', names: ['chart.png'], shas: { 'chart.png': f.item().files[0].sha256 } },
+    'kept on the session, of the conversation of its backend and host, with each picture’s hash',
   );
   const updated = await f.during('alpha', (c) => f.mcp(c, f.sa, 'update_block', { block: f.block('![chart.png](figs/chart.png) revised') }));
   assert.equal(updated.result.isError, false, updated.result.content[0].text);
@@ -83,7 +83,12 @@ test('a revision’s pictures go to a reviewer once, and a new revision’s agai
   const carried = f.turnsOf('beta').filter((g) => g.message.pictures);
   assert.deepEqual(
     carried.map((g) => g.message.pictures.given.map((p) => p.revision)),
-    [[1], [2]],
+    [[1], []],
+    'revision 2’s unchanged picture isn’t sent again',
+  );
+  assert.deepEqual(
+    carried.at(-1).message.pictures.taken[0].earlier.map((/** @type {any} */ e) => [e.name, e.revision]),
+    [['chart.png', 1]],
   );
 });
 

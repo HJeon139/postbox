@@ -1,6 +1,7 @@
 // A review’s pictures for the agents asked to review it (#2581). read_message gives a review’s Markdown, where a picture
 // is only its name, and a reviewer that never opened the file could approve a picture it hadn’t seen. So the turn of an
-// agent that owes a review its word carries the pictures of the review’s current revision, once a revision: as images
+// agent that owes a review its word carries the pictures of the review’s current revision, once a revision, and only
+// those whose bytes changed since one it had (review-picture-earlier.mjs; it names the rest as given then): as images
 // where its backend takes them with the message (capabilities.promptImages), and as files it’s told to open where it
 // doesn’t (server/adapters/turn-pictures.mjs). read_message on the review returns them too, as images to a backend that
 // sees them in a tool’s result (capabilities.images), on a host too when its daemon and shim carry them (the tool’s
@@ -31,9 +32,10 @@ import { owes } from '../shared/review-states.mjs';
 import { formatMessage } from './adapters/guide.mjs';
 import { pathsAtHandoff, pictureParts } from './adapters/turn-pictures.mjs';
 import { askAgain, followKey } from './review-picture-asks.mjs';
+import { earlierOf } from './review-picture-earlier.mjs';
 import { carriable, comesAgain, copiesOf, fitWithin, grantTo, picturesOf } from './review-picture-files.mjs';
 import { gotOf, scopeOf, sessionOf } from './review-picture-had.mjs';
-import { openAsk, recordPatch } from './review-picture-record.mjs';
+import { openAsk, recordOf, recordPatch } from './review-picture-record.mjs';
 import { openReviewsIn, reviewAt } from './review-required.mjs';
 
 /** @typedef {import('./review-picture-files.mjs').Picture} Picture */
@@ -49,7 +51,8 @@ import { openReviewsIn, reviewAt } from './review-required.mjs';
  * What a turn takes of one review: its revision; the pictures it carries (carried) and those it only names, with all
  * there is of them (omitted, each with why), so neither is looked at again until its next revision; whether a read
  * asked for it (asked); and those left for room (later). Held on the record as it is (noteHeld).
- * @typedef {{ itemId: string, revision: number, carried: string[], omitted: { name: string, why: string }[], asked?: boolean, later?: string[] }} Taken
+ * And the hash of each it carries (shas), and those unchanged since an earlier revision that it only names (earlier).
+ * @typedef {{ itemId: string, revision: number, carried: string[], omitted: { name: string, why: string }[], asked?: boolean, later?: string[], shas?: Record<string, string>, earlier?: import('./review-picture-earlier.mjs').Earlier[] }} Taken
  */
 
 /**
@@ -62,9 +65,9 @@ const AGAIN = new WeakMap();
 /**
  * Notes on the record what a turn holds of the review (Taken), merged with what the same turn noted before, until the
  * turn reached its agent. A record of a newer revision is left as it is. @param {any} rt @param {string} sessionId
- * @param {{ itemId: string, revision: number, scope: string, turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], asked?: boolean, filed?: boolean }} got
+ * @param {Taken & { scope: string, turn: string, filed?: boolean }} got
  */
-function noteHeld(rt, sessionId, { itemId, revision, scope, turn, carried, omitted = [], later = [], asked, filed }) {
+function noteHeld(rt, sessionId, { itemId, revision, scope, turn, carried, omitted = [], later = [], asked, filed, shas = {}, earlier = [] }) {
   rt.sessions.update(
     sessionId,
     (/** @type {any} */ now) =>
@@ -81,6 +84,10 @@ function noteHeld(rt, sessionId, { itemId, revision, scope, turn, carried, omitt
           ...(later.length ? { later: union(had?.later, later) } : {}),
           ...(asked || had?.asked ? { asked: true } : {}),
           ...(filed || had?.filed ? { filed: true } : {}),
+          ...(Object.keys(shas).length ? { shas: { ...had?.shas, ...shas } } : {}),
+          ...(earlier.length || had?.earlier
+            ? { earlier: [...(had?.earlier ?? []), ...earlier].filter((e, i, all) => all.findIndex((x) => x.name === e.name) === i) }
+            : {}),
         };
         return { ...r, held: [...(r.held ?? []).filter((x) => !mine(x)), h] };
       }) ?? {},
@@ -163,7 +170,10 @@ function dueOf(rt, se, turn, message) {
   if (message.slash || typeof message.attach === 'string' || turn.summarizeTo) return [];
   return askedOf(rt, se).filter(({ where, it }) => {
     const got = gotOf(rt, se, it);
-    return !got || picturesOf(rt.assets, where, it).some((p) => !got.has(p.name));
+    // One unchanged since an earlier revision is due once, to be named as given then (the owner’s changed-only rule).
+    return (
+      !got || picturesOf(rt.assets, where, it).some((p) => !got.has(p.name)) || earlierOf(recordOf(sessionOf(rt, se), it.id), it, scopeOf(rt, se)).length > 0
+    );
   });
 }
 
@@ -251,10 +261,14 @@ async function fitOne(rt, se, out, { where, it: live }, room, { remote, checks }
   // What it has of the review after this turn: the pictures given, and those named with all there is of them; one left
   // out for room comes with its next turn. One with none is noted too, so it isn’t looked at again until its next revision.
   const later = left.filter((l) => comesAgain(l.why)).map((l) => l.name);
+  // Those unchanged since an earlier revision aren’t sent again: the turn names them as given then.
+  const earlier = earlierOf(recordOf(sessionOf(rt, se), it.id), it, scopeOf(rt, se)).filter((e) => !mine.includes(e.name));
   out.taken.push({
     itemId: it.id,
     revision: it.revision,
     carried: given.map((p) => p.name),
+    shas: Object.fromEntries(given.map((p) => [p.name, p.sha256])),
+    ...(earlier.length ? { earlier } : {}),
     omitted: left.filter((l) => !comesAgain(l.why)).map((l) => ({ name: l.name, why: l.why })),
     ...(owed.length ? { asked: true } : {}),
     ...(later.length ? { later } : {}),

@@ -111,13 +111,22 @@ test('an update’s new picture replaces the typed copy of the one it replaced, 
   await writeFile(join(f.root, 'work', 'figs', 'wide.png'), png(320, 180, 0, 0x90));
   const updated = await f.during('alpha', (c) => f.mcp(c, f.sa, 'update_block', { block: f.block(undefined, ['wide.png', 'kept.png']) }));
   assert.equal(updated.result.isError, false, updated.result.content[0].text);
-  const [now, keptNow] = f
+  const pics = f
     .turnsOf('beta')
     .filter((g) => g.message.pictures)
-    .at(-1).message.pictures.given;
+    .at(-1).message.pictures;
+  const [now] = pics.given;
   assert.equal(now.revision, 2);
   assert.notEqual(now.path, old.path);
-  assert.equal(keptNow.path, kept.path, 'the same file has the same copy');
+  // kept.png, unchanged, isn’t sent again (the owner’s changed-only rule): its copy stays.
+  assert.deepEqual(
+    pics.given.map((/** @type {any} */ p) => p.name),
+    ['wide.png'],
+  );
+  assert.deepEqual(
+    pics.taken[0].earlier.map((/** @type {any} */ e) => e.name),
+    ['kept.png'],
+  );
   // The update’s tidy isn’t waited for: look again as each I/O step can end, a bounded number of times.
   for (let i = 0; i < 2000 && (await stat(old.path).catch(() => null)); i++) await new Promise((ok) => setImmediate(ok));
   await f.rt.store.flush();

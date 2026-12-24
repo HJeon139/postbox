@@ -2,6 +2,7 @@
 // backend conversation they went into (scopeOf), what reached it, or its running turn holds or read (gotOf), and what a
 // read in that turn returned (picturesRead). Every turn and read asks these; moved here from review-pictures.mjs.
 
+import { earlierOf } from './review-picture-earlier.mjs';
 import { deliveredOf, heldNames, missingOf, recordOf } from './review-picture-record.mjs';
 
 /** The session as held writes leave it. @param {any} rt @param {any} se */
@@ -45,6 +46,10 @@ function hadOf(rt, se, it, { named, filed }) {
   const read = running?.picturesRead?.get(it.id);
   const of = (/** @type {boolean} */ yes, /** @type {string[] | undefined} */ list) => (yes ? (list ?? []) : []);
   const reads = read?.revision === revision ? [...read.names, ...of(filed, read.filed), ...of(named, read.named)] : [];
+  // Unchanged since an earlier revision, by hash (the owner’s changed-only rule): had, and received where it came as an image.
+  const early = earlierOf(got, it, scopeOf(rt, se))
+    .filter((e) => filed || e.as === 'names')
+    .map((e) => e.name);
   if (!got || got.revision !== revision || got.scope !== scopeOf(rt, se)) return reads.length ? new Set(reads) : null;
   const missing = missingOf(running);
   const mine = (got.held ?? []).filter((h) => h.turn === running?.id && (filed || !h.filed));
@@ -53,7 +58,7 @@ function hadOf(rt, se, it, { named, filed }) {
     named,
     (got.named ?? []).map((o) => o.name),
   );
-  return new Set([...got.names, ...of(filed, got.filed), ...told, ...held, ...reads]);
+  return new Set([...got.names, ...of(filed, got.filed), ...told, ...held, ...reads, ...early]);
 }
 
 /**

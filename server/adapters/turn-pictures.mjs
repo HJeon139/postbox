@@ -80,7 +80,8 @@ export function picturesNote(message, pathOf) {
       const came = given.filter((p) => !gone.has(`${p.itemId}\n${p.name}`));
       const lost = given.filter((p) => gone.has(`${p.itemId}\n${p.name}`)).map((p) => p.name);
       const left = /** @type {any[]} */ (pics.left ?? []).filter((l) => l.itemId === t.itemId);
-      if (!given.length && !left.length) return [];
+      const earlier = earlierLines(t);
+      if (!given.length && !left.length) return earlier;
       return [
         headOf(t, came, pics.as),
         ...came.map((p) => {
@@ -93,9 +94,27 @@ export function picturesNote(message, pathOf) {
             ]
           : []),
         ...leftLines(left, { per: 'a turn', of: ` of ${t.itemId}`, again: again(t.itemId) }),
+        ...earlier,
       ];
     })
     .join('\n');
+}
+
+/** The read that gives these pictures of a review again (read_message’s pictures). @param {string} id @param {string[]} names */
+export const picturesAgain = (id, names) => `read_message { id: "${id}", pictures: ${JSON.stringify(names.slice(0, 1))} }`;
+
+/**
+ * What a turn says of the pictures of a review unchanged since its agent was given them at an earlier revision, which
+ * it doesn’t send again (the owner’s changed-only rule, review-picture-earlier.mjs). @param {{ itemId: string, earlier?: { name: string, revision: number }[] }} t
+ */
+function earlierLines(t) {
+  const earlier = t.earlier ?? [];
+  if (!earlier.length) return [];
+  const names = earlier.map((e) => e.name);
+  const list = earlier.map((e) => `${e.name} (given at revision ${e.revision})`).join(', ');
+  return [
+    `[Postbox] Unchanged since you were given them, so not sent again: ${list} of review ${t.itemId}. If you no longer have one, ${picturesAgain(t.itemId, names)} gives it again.`,
+  ];
 }
 
 /**

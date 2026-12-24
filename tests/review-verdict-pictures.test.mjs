@@ -4,6 +4,8 @@
 // page’s line under the review says when one was given without them (tests/browser/review-verdict-pictures.spec.mjs).
 
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { handleMcp } from '../server/mcp.mjs';
@@ -50,13 +52,14 @@ test('a verdict in the turn that carried the pictures records received, and its 
   assert.match(authorReads(f), /@beta approved having received the pictures of revision 1\./);
 });
 
-test('a verdict at revision 2 from a reviewer that received the pictures only at revision 1 records not-received, and stands', async () => {
+test('a verdict at revision 2 from a reviewer that received a changed picture only at revision 1 records not-received, and stands', async () => {
   const f = await room({ 'chart.png': png(40, 30), 'b.png': png(30, 20) });
   const rec = f.rt.store.pending.session(f.sb.id).reviewPictures?.[f.item().id];
   assert.equal(rec?.revision, 1, 'beta’s first turn got revision 1’s pictures');
   assert.deepEqual([...rec.names].sort(), ['b.png', 'chart.png']);
-  // In a later turn, which carries nothing (it has them), the author revises the review with the same pictures, and beta
-  // approves revision 2 before any turn carried them.
+  // In a later turn, which carries nothing (it has them), the author revises the review with b.png changed, and beta
+  // approves revision 2 before any turn carried it. chart.png, unchanged, it had (the owner’s changed-only rule).
+  await writeFile(join(f.root, 'work', 'figs', 'b.png'), png(30, 20, 0, 0x30));
   await f.during('beta', async (/** @type {any} */ c) => {
     await f.edit('revision 2 ![chart](figs/chart.png) ![b](figs/b.png)', ['chart.png', 'b.png']);
     assert.equal(f.item().revision, 2);

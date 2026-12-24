@@ -8,7 +8,7 @@
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { picturesFollowLine } from '../shared/remote-protocol-parts.mjs';
 
-import { leftLines } from './adapters/turn-pictures.mjs';
+import { leftLines, picturesAgain } from './adapters/turn-pictures.mjs';
 import { READ_ITEM } from './read-message.mjs';
 import { askPictures, turnLives } from './review-picture-asks.mjs';
 import { carriable, comesAgain, fitWithin, mayOpen, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
@@ -98,7 +98,11 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
   const read = given.map((p) => p.name);
   const named = left.filter((l) => !comesAgain(l.why));
   if (turn?.id) picturesRead(turn, it, { [images ? 'names' : 'filed']: read, named: named.map((l) => l.name) });
-  readNoted(rt, se.id, it, scopeOf(rt, se), { [images ? 'names' : 'filed']: read, named: named.map((l) => ({ name: l.name, why: l.why })) });
+  readNoted(rt, se.id, it, scopeOf(rt, se), {
+    [images ? 'names' : 'filed']: read,
+    named: named.map((l) => ({ name: l.name, why: l.why })),
+    shas: given,
+  });
   if (gone.length)
     lines.push(
       `Couldn’t be read just now, as its file changed or went while this read ran: ${gone.join(', ')}. ${again} returns it if the review still shows it.`,
@@ -117,9 +121,6 @@ const ownLine = (revision, names) =>
  */
 const hadLine = (it, names) =>
   `[Postbox] Postbox gave you these pictures of revision ${it.revision ?? 1} already, or named them with why they can’t come, so this read doesn’t give them again: ${names.join(', ')}. If you no longer have one, ${picturesAgain(it.id, names)} gives it again.`;
-
-/** The read that gives these pictures again. @param {string} id @param {string[]} names */
-export const picturesAgain = (id, names) => `read_message { id: "${id}", pictures: ${JSON.stringify(names.slice(0, 1))} }`;
 
 /**
  * Which of a review’s pictures a read gives, or the line it answers with instead. A read that names pictures

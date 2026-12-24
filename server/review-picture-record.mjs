@@ -6,6 +6,7 @@
 // one of a newer starts the record over. A record that holds or owes nothing is the only kind eviction takes.
 
 import { ON_HOST } from './remote/turns-shared.mjs';
+import { priorOf, withShas } from './review-picture-earlier.mjs';
 
 /** Records a session keeps that hold and owe nothing, the newest: the open ones it’s asked to review are far fewer. */
 const KEPT = 50;
@@ -16,7 +17,9 @@ const KEPT = 50;
  * asked for them (asked). Kept on the session, so a host turn’s batch outlives a restart and its reattach
  * (picturesReattached). What a read returned is the turn’s alone, in memory (review-picture-reads.mjs). filed: the turn
  * gave its pictures as files for its agent to open (Kiro, Antigravity), not as images Postbox saw go with its message.
- * @typedef {{ turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], gone?: string[], asked?: boolean, filed?: boolean }} Held
+ * shas: the hash of each it carried; earlier: those of this revision it named as had at an earlier one
+ * (review-picture-earlier.mjs), which settle as what they were then.
+ * @typedef {{ turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], gone?: string[], asked?: boolean, filed?: boolean, shas?: Record<string, string>, earlier?: import('./review-picture-earlier.mjs').Earlier[] }} Held
  */
 /**
  * What a read asked for: the names still owed, the turns started for this revision (wakes; with the inbox’s keys, each
@@ -25,8 +28,9 @@ const KEPT = 50;
 /**
  * names: the pictures that reached the agent as images; filed: those it was given as files to open, which Postbox
  * can’t see it open; named: those it was only told of, with why none can come. Each is kept apart so none is sent or
- * asked for again at this revision, and the verdict tells them apart (review-picture-verdict.mjs).
- * @typedef {{ revision: number, scope: string, names: string[], filed?: string[], named?: { name: string, why: string }[], held?: Held[], ask?: Ask }} PictureRecord
+ * asked for again at this revision, and the verdict tells them apart (review-picture-verdict.mjs). shas: the hash of
+ * each in names and filed; prior: what reached the reader at earlier revisions, by hash (review-picture-earlier.mjs).
+ * @typedef {{ revision: number, scope: string, names: string[], filed?: string[], named?: { name: string, why: string }[], shas?: Record<string, string>, prior?: Record<string, import('./review-picture-earlier.mjs').Prior>, held?: Held[], ask?: Ask }} PictureRecord
  */
 
 /** @param {any} se @param {string} itemId @returns {PictureRecord | null} */
@@ -90,9 +94,10 @@ export const heldNames = (h, itemId, missing) => [...deliveredOf(h, itemId, miss
  * why they can’t come (named). They’re its from now on at this revision, so a reread in a later turn gives none of
  * them, as one in the same turn doesn’t (#2581 round 13): an agent that lost one names it in read_message’s pictures.
  * @param {any} rt @param {string} sessionId @param {any} it @param {string} scope
- * @param {{ names?: string[], filed?: string[], named?: { name: string, why: string }[] }} got
+ * @param {{ names?: string[], filed?: string[], named?: { name: string, why: string }[], shas?: { name: string, sha256?: string }[] }} got
+ *   shas: the pictures it gave, for their hashes
  */
-export function readNoted(rt, sessionId, it, scope, { names = [], filed = [], named = [] }) {
+export function readNoted(rt, sessionId, it, scope, { names = [], filed = [], named = [], shas = [] }) {
   if (!names.length && !filed.length && !named.length) return;
   rt.sessions.update(
     sessionId,
@@ -103,7 +108,7 @@ export function readNoted(rt, sessionId, it, scope, { names = [], filed = [], na
         const told = [...(r.named ?? []), ...named].filter(
           (o, i, all) => !shown.includes(o.name) && !files.includes(o.name) && all.findIndex((x) => x.name === o.name) === i,
         );
-        return { ...r, names: shown, ...(files.length ? { filed: files } : {}), ...(told.length ? { named: told } : {}) };
+        return { ...r, names: shown, ...(files.length ? { filed: files } : {}), ...(told.length ? { named: told } : {}), ...withShas(r, shas) };
       }) ?? {},
   );
 }
@@ -122,8 +127,13 @@ export function recordPatch(now, itemId, revision, scope, fn) {
   const was = recordOf(now, itemId);
   if (was && was.revision > revision) return null;
   const same = was?.revision === revision;
+  // A newer revision in the same scope keeps what reached the reader before, by hash, so an unchanged picture isn’t sent again.
+  const prior = !same && was ? priorOf(was, revision, scope) : {};
   /** @type {PictureRecord} */
-  const base = same && was.scope === scope ? was : { revision, scope, names: [], ...(same && was.ask ? { ask: was.ask } : {}) };
+  const base =
+    same && was.scope === scope
+      ? was
+      : { revision, scope, names: [], ...(same && was.ask ? { ask: was.ask } : {}), ...(Object.keys(prior).length ? { prior } : {}) };
   const { [itemId]: _, ...rest } = now.reviewPictures ?? {};
   return { reviewPictures: kept({ ...rest, [itemId]: fn(base) }) };
 }

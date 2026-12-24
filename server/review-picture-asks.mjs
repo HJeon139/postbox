@@ -298,10 +298,14 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
       const delivered = mine.flatMap((h) => deliveredOf(h, id, missing));
       // What reached it as images, what it was given as files to open, and what it was only named, with why, are kept
       // apart: none comes again, and the verdict tells them apart (review-picture-verdict.mjs).
-      const names = [...new Set([...r.names, ...mine.filter((h) => !h.filed).flatMap((h) => deliveredOf(h, id, missing))])];
-      const filed = [...new Set([...(r.filed ?? []), ...mine.filter((h) => h.filed).flatMap((h) => deliveredOf(h, id, missing))])].filter(
+      // One unchanged since an earlier revision, named as given then, settles as it reached the reader then.
+      const early = mine.flatMap((h) => h.earlier ?? []);
+      const as = (/** @type {'names' | 'filed'} */ k) => early.filter((e) => e.as === k).map((e) => e.name);
+      const names = [...new Set([...r.names, ...mine.filter((h) => !h.filed).flatMap((h) => deliveredOf(h, id, missing)), ...as('names')])];
+      const filed = [...new Set([...(r.filed ?? []), ...mine.filter((h) => h.filed).flatMap((h) => deliveredOf(h, id, missing)), ...as('filed')])].filter(
         (n) => !names.includes(n),
       );
+      const shas = { ...r.shas, ...Object.assign({}, ...mine.map((h) => h.shas ?? {})), ...Object.fromEntries(early.map((e) => [e.name, e.sha256])) };
       const named = [...(r.named ?? []), ...mine.flatMap((h) => h.omitted ?? [])].filter(
         (o, i, all) => !names.includes(o.name) && !filed.includes(o.name) && all.findIndex((x) => x.name === o.name) === i,
       );
@@ -313,6 +317,7 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
         names,
         ...(filed.length ? { filed } : {}),
         ...(named.length ? { named } : {}),
+        ...(Object.keys(shas).length ? { shas } : {}),
         ...(held.length ? { held } : {}),
         ...(ask ? { ask: { ...ask, names: owed } } : {}),
       };
