@@ -25,13 +25,30 @@ export function shownBy(apps, sessionId, id, threadId, se) {
 export function updatedAs(apps, sessionId, id, threadId, se) {
   const own = shownBy(apps, sessionId, id, threadId, se);
   if (own.existing) return { ...own, sessionId, se };
-  const seen = new Set([sessionId]);
-  for (let at = starterOf(apps, se); at && !seen.has(at.id); at = starterOf(apps, at)) {
-    seen.add(at.id);
+  for (const at of starters(apps, se)) {
     const theirs = shownBy(apps, at.id, id, threadId, at);
     if (theirs.existing?.block.type === 'review') return { ...theirs, sessionId: at.id, se: at };
   }
   return { ...own, sessionId, se };
+}
+
+/**
+ * Whether a temporary agent still works for an agent that started it, as its update is written: it waits to be stored,
+ * and meanwhile the person may have made it a room agent (#2417). @param {{ store: any }} apps @param {string} callerId
+ * @param {string} asId  the agent the update is made as
+ */
+export function actsFor(apps, callerId, asId) {
+  const caller = apps.store.pending.session(callerId);
+  return Boolean(caller) && [...starters(apps, caller)].some((at) => at.id === asId);
+}
+
+/** The agents that started a temporary one, its parent first, while each is here. @param {{ store: any }} apps @param {any} se */
+function* starters(apps, se) {
+  const seen = new Set([se.id]);
+  for (let at = starterOf(apps, se); at && !seen.has(at.id); at = starterOf(apps, at)) {
+    seen.add(at.id);
+    yield at;
+  }
 }
 
 /**

@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { placeAgent } from '../server/agent-nesting.mjs';
 import { nextNeed } from '../server/card-needs.mjs';
 import { reviewState, waitsOn } from '../shared/review-states.mjs';
 import { base, sleep } from './review-rereview-fixture.mjs';
@@ -243,4 +244,17 @@ test('a temporary agent’s update refused over an answer its parent hasn’t re
   assert.match(r?.message ?? '', /@author hasn’t read it yet/);
   assert.doesNotMatch(r?.message ?? '', /Cut line 3\./, 'the answer is its parent’s to read');
   assert.deepEqual(s.words(s.item().block.threads[0].id), ['you Cut line 3.']);
+});
+
+test('a temporary agent’s update made after it became a room agent is refused', async () => {
+  const s = withChild([on('c1')]);
+  const content = [...LINES.slice(0, 9), 'Line 10, revised.'].join('\n');
+  const update = s.as(s.perf, { ...base, content });
+  placeAgent(s.rt, s.perf.id, null);
+  assert.equal(s.rt.store.pending.persona(s.perf.personaId).child, undefined, 'it’s a room agent now');
+  const r = await update;
+  assert.equal(r.ok, false);
+  assert.equal(r.message, 'Nothing was changed: you no longer work for the agent that showed this review, so you can’t update it.');
+  assert.equal(s.item().revision, 2);
+  assert.equal(s.item().block.content, LINES.join('\n'));
 });

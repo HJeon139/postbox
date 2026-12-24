@@ -3,6 +3,7 @@
 
 import { validateBlock } from '../shared/catalog.mjs';
 import { appCodeOf } from './apps.mjs';
+import { actsFor } from './block-changes.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { planOf, written } from './block-written.mjs';
 import { changeReview, isStopped, TURN_STOPPED } from './review-change.mjs';
@@ -16,19 +17,16 @@ import { withWords } from './review-working.mjs';
  * An author’s update of its review, in the review’s turn (review-change.mjs). A host’s turn may end while its queued
  * call is stored, and its agent heard “sent”, so only a turn stopped here refuses one.
  * @param {any} apps @param {string} sessionId @param {string} itemId @param {any} at  updateBlock’s, with where
- * @param {{ block: any, alone: boolean, entries: any[], wrong: any[], names: any, given: import('./review-files.mjs').GivenFiles, forStarter?: boolean }} sent
- *   block: the update, checked, without its entries; alone: it has nothing else; forStarter: a temporary agent makes it as
- *   an agent that started it (#2417), whose session is sessionId and se, while turn is the temporary agent’s own
+ * @param {{ block: any, alone: boolean, entries: any[], wrong: any[], names: any, given: import('./review-files.mjs').GivenFiles, caller?: string | null }} sent
+ *   block: the update, checked, without its entries; alone: it has nothing else; caller: the temporary agent that makes it
+ *   as an agent that started it (#2417), whose session is sessionId and se, while turn is the temporary agent’s own
  * @returns {Promise<import('./block-update.mjs').Answer>}
  */
-export function updateReview(apps, sessionId, itemId, at, { block, alone, entries, wrong, names, given, forStarter = false }) {
+export function updateReview(apps, sessionId, itemId, at, { block, alone, entries, wrong, names, given, caller = null }) {
   const { where, se, turn } = at;
   const refuse = (/** @type {string} */ message) => ({ says: { ok: false, message } });
-  // Its author may leave while the update waits to be stored: a temporary agent’s parent, whose update it makes (#2417).
-  const may = () => {
-    if (isStopped(turn)) return { ok: false, message: TURN_STOPPED };
-    return se() ? null : { ok: false, message: AUTHOR_LEFT };
-  };
+  const forStarter = caller !== null;
+  const may = () => refusal(apps, { turn, se, caller, as: sessionId });
   const change = changeReview(apps, where, itemId, { names: entries.map((e) => e.id), may }, (it, rest) => {
     const refused = may();
     if (refused) return { says: refused };
@@ -72,8 +70,23 @@ const notReadYet = (it) => ({
   message: `Nothing was changed: the person answered ${it.block.id}, and @${it.handle} hasn’t read it yet. It reaches @${it.handle}, whose review it is: say in your result what you’d change.`,
 });
 
+/**
+ * Why an update can’t be written now, asked again as it’s written, or null. Its turn may be stopped while it waits to be
+ * stored. A temporary agent’s update is made as an agent that started it (#2417), which may leave meanwhile, or the
+ * person may make the temporary agent a room agent, so it no longer works for that agent.
+ * @param {any} apps @param {{ turn: any, se: () => any, caller: string | null, as: string }} o  as: the agent it’s made as
+ */
+function refusal(apps, { turn, se, caller, as }) {
+  if (isStopped(turn)) return { ok: false, message: TURN_STOPPED };
+  if (!se()) return { ok: false, message: AUTHOR_LEFT };
+  if (caller !== null && !actsFor(apps, caller, as)) return { ok: false, message: NO_LONGER_FOR };
+  return null;
+}
+
 /** What an update hears whose review’s author left while it waited to be stored. */
 const AUTHOR_LEFT = 'Nothing was changed: the agent that showed this review left the conversation while your update waited, so it can’t be updated.';
+/** What a temporary agent’s update hears when the agent became a room agent while it waited to be stored. */
+const NO_LONGER_FOR = 'Nothing was changed: you no longer work for the agent that showed this review, so you can’t update it.';
 
 /**
  * What an agent that changed only threads is told when its review isn’t on the app’s code as it is. An open review is,

@@ -59,8 +59,9 @@ export const PENDING = {
   'app-entries.mjs': ['lostEvent'], // the voice line an app’s event posted, maybe behind a held commit, read when its turn starts (#1425)
   'block-show.mjs': ['showBlock', 'showBlock', 'showBlock', 'showBlock', 'shownAgain'], // show_block of an app or a block id the turn may have just shown; the review just shown, whose reviewers are asked (#2221)
   // the answer a turn brings, maybe held behind a commit as the turn starts; update_block of a block the turn just showed
-  // the block an update is to, with what a held update made of it; the agents that started a temporary one, whose review it updates (#2417)
-  'block-changes.mjs': ['shownBy', 'starterOf', 'starterOf'],
+  // the block an update is to, with what a held update made of it; the agents that started a temporary one, whose review it updates,
+  // and the temporary agent as its update is written, which may have become a room agent meanwhile (#2417)
+  'block-changes.mjs': ['shownBy', 'actsFor', 'starterOf', 'starterOf'],
   // (and askedAgain, the review as the update leaves it, for its answer); the starter a temporary agent's update is made as (#2417)
   'block-update.mjs': ['answerDelivered', 'updateBlock'],
   'block-written.mjs': ['askedAgain'],
