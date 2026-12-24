@@ -1,29 +1,7 @@
-// A review’s pictures for the agents asked to review it (#2581). read_message gives a review’s Markdown, where a picture
-// is only its name, and a reviewer that never opened the file could approve a picture it hadn’t seen. So the turn of an
-// agent that owes a review its word carries the pictures of the review’s current revision, once a revision, and only
-// those whose bytes changed since one it had (review-picture-earlier.mjs; it names the rest as given then): as images
-// where its backend takes them with the message (capabilities.promptImages), and as files it’s told to open where it
-// doesn’t (server/adapters/turn-pictures.mjs). read_message on the review returns them too, as images to a backend that
-// sees them in a tool’s result (capabilities.images), on a host too when its daemon and shim carry them (the tool’s
-// `images`, shared/remote-protocol.mjs), and by path to the others here. Where a read has no route for them (a host
-// whose agent sees no image in a tool’s result, or whose Postbox there is older, or a file the turn can’t open), the
-// read asks for them (pictureAsks), and the agent’s next turn, which the ask starts, carries them as an owed review’s
-// do. Both keep to REVIEW_PICTURES: each picture as it is (review-picture-files.mjs), and the ones past the limits
-// named, with how to fetch them, or plainly that there’s no way to. A read gives only pictures its reader hasn’t had,
-// and names the rest; one that names pictures (read_message’s pictures, #2581 round 13) gives those whatever it had,
-// so an agent that lost one, as to a compaction, can look at it again.
-// What each reviewer got of each review, and what its reads asked for, is one record on its session
-// (review-picture-record.mjs), of the backend’s conversation it went into (its backend and host, scopeOf), so a restart
-// doesn’t send them again and a switch to another backend does. Its names are what reached the agent; what a turn
-// carries is held apart (held) until the turn reached its agent (picturesSettled). What a read in it returned is the
-// turn’s own, in memory (picturesRead), and its reader’s on the record too (readNoted, #2581 round 13), so no reread
-// and no later turn gives them again. Postbox can’t see a tool’s answer reach the agent (a local MCP response can be
-// lost after it’s written, server/index.mjs; a host’s reply after a reconnect), so a read’s line says how to get one
-// again, and read_message’s pictures gives the ones it names whatever was had. A turn’s message settles only once it
-// reached its agent. One stopped or failed before it reached its agent gives
-// back what it held (picturesBack); one a restart cut off is dropped (pendingDropped), unless its host turn may still
-// be attached (attachable), whose attached turn settles it (picturesReattached), or whose abandoning releases it
-// (picturesAbandoned).
+// A review’s pictures for the agents asked to review it (#2581): the turn of an agent that owes a review its word
+// carries the pictures of that revision it hasn’t had, and a read gives those its reader hasn’t had. The design is in
+// designs/architecture/review-pictures.md, “Turns”, “Reads” and “The record”. Here a turn’s pictures are fitted
+// (turnPictures) and handed to its adapter (withTurnPictures).
 
 import { stat } from 'node:fs/promises';
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
@@ -192,10 +170,9 @@ function readable(rt, se, remote) {
 }
 
 /**
- * The pictures a turn carries to its agent: those of each review that asks it, or that a read asked for, that it hasn’t
- * had, and what it takes of each review (taken), which notePictures records once the turn is handed to its adapter.
- * Nothing is noted here: a Stop meanwhile ends the turn with nothing to give back. Null when there are none, or when the
- * turn is a command or an attach, whose message is the prompt as it is. @param {any} rt @param {any} se @param {any} turn
+ * The pictures a turn carries, and what it takes of each review (taken), which notePictures records at the handoff;
+ * nothing is noted here, so a Stop meanwhile leaves nothing to give back. Null with none, or for a command or an
+ * attach, whose message is the prompt as it is. @param {any} rt @param {any} se @param {any} turn
  * @param {any} message @param {{ pathOf: (a: any) => string | null, remote: boolean, as: PicturesAs, checks?: import('./review-picture-files.mjs').Checks }} o
  *   as: how the backend takes them; checks: the copies this turn’s start has checked
  * @returns {Promise<{ as: PicturesAs, given: Picture[], left: Left[], taken: Taken[], scope: string, readable: boolean, missing?: { itemId: string, name: string }[] } | null>}
@@ -322,14 +299,10 @@ function notePictures(rt, se, turn, pics) {
 }
 
 /**
- * The turn’s message with the pictures it carries (turnPictures), for its adapter: the message itself when there are
- * none. Here, the checked copies of the pictures of the reviews that ask it join what the agent may read first
- * (grantsOf), and each one’s file, and the file of each one too large for a turn, joins what the agent may read
- * (ctx.readFiles), for a backend that opens it, as the message’s attachments do, and the turn keeps them, so a read
- * gives no path it can’t open (readPictures); a host turn reads its own copies of them, as it does theirs (turn-run.mjs).
- * A picture that goes as a part of the message gets no file: its bytes are in it. A turn written into a live Claude Code
- * process (live) holds its grants with no Read rule, as a rule would make its arguments differ from the process’s and
- * keep the message out (claude-admit.mjs) until the process exits; permission_prompt allows those reads (grantedRead).
+ * The turn’s message with its pictures (turnPictures), for its adapter, or the message itself with none. Here the
+ * copies its agent may open join its grants (grantsOf, grantTo), a part getting none; a turn written into a live
+ * Claude Code process holds them with no Read rule, which would keep it out (claude-admit.mjs), and permission_prompt
+ * allows those reads (grantedRead). Each picture’s path is resolved here, once (pathsAtHandoff).
  * @param {any} rt @param {any} se @param {any} turn @param {any} message @param {any} ctx
  * @param {{ adapter: any, hostId: string | null, live?: boolean }} o
  */
@@ -363,13 +336,10 @@ export async function withTurnPictures(rt, se, turn, message, ctx, { adapter, ho
 }
 
 /**
- * The pictures of the reviews that ask the agent here, or that a read asked for, whose typed copies its turn may read
- * (ctx.readFiles), whichever turn carried them: a backend that opens a picture with its file tool may read only the
- * files its turn names at its start (Kiro’s agent file, Antigravity’s hook), and its review may take more than the turn
- * that got the pictures. All of them for a backend whose read gives a path; for one that sees a read’s images (Claude
- * Code) only those no read carries as an image (carriable), whose path the read names instead. Each is a copy made, or
- * found, and checked (copiesOf), never a path predicted for a file not there; the turn keeps them (grantTo), so a read
- * gives no path it can’t open (readPictures). @param {any} rt @param {any} se @param {any} adapter
+ * The copies of the pictures of the reviews that ask the agent here, or that a read asked for, that its turn may
+ * open: a backend that opens files may open only those its turn names at its start. For one that sees a read’s
+ * images, only those no read carries as one (carriable). Each is a checked copy (copiesOf). @param {any} rt
+ * @param {any} se @param {any} adapter
  */
 function grantsOf(rt, se, adapter) {
   const images = adapter?.capabilities?.images === true;

@@ -9,8 +9,8 @@ export const REVIEW_PENDING = {
   'review-comments.mjs': ['record', 'find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214); and the review it leaves, for its answer (#2221)
   'review-copies.mjs': ['placeAhead', 'place', 'place', 'tidy'], // the review’s files and its conversation as written: a copy a held write names isn’t removed (#2219), and none is placed ahead into a folder a delete set aside (#2602)
   // The session as held writes leave it: what a reviewer got, its asks and whether a turn for them waits, the records a
-  // restart drops, whether a turn holds any to settle, give back or hand to its attached turn, and whether an open ask
-  // still owes a waiting follow-up, before a turn may take it; and the review as written, for whether it moved on while a turn fitted it (#2581).
+  // restart drops, whether a turn holds any to settle or give back, and whether an open ask still owes a waiting
+  // follow-up; and the review as written, for whether it moved on while a turn fitted it (#2581).
   'review-picture-had.mjs': ['sessionOf'],
   'review-pictures.mjs': ['handedOff'],
   'review-picture-asks.mjs': ['sessionNow', 'pendingDropped'],

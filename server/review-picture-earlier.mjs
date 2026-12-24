@@ -1,10 +1,6 @@
-// The pictures of a review a reader had at an earlier revision, by their bytes (#2581 round 13; the owner’s decision of
-// 24 December 2026: “send only changed pictures and name the rest”). A record of one revision keeps the sha256 of each
-// picture that reached its reader (shas: as an image, in names, or as a file, in filed); when the review moves on, the
-// record of the new revision keeps them by hash (prior). A picture of the new revision with one of those hashes isn’t
-// sent again: its turn names it as given at that revision, with the read that gives it again, and it counts as had,
-// and as received where it reached the reader as an image. Only what reached the reader carries over: a picture only
-// named is named again. Another scope, a backend’s conversation started over or another backend, keeps none.
+// The pictures of a review a reader had at an earlier revision, by their bytes (#2581 round 13; the owner’s decision
+// of 24 December 2026, “send only changed pictures and name the rest”): designs/architecture/review-pictures.md,
+// “Unchanged pictures”.
 
 /** @typedef {import('./review-picture-record.mjs').PictureRecord} PictureRecord */
 /** One picture had at an earlier revision: how it reached the reader, and at which revision. @typedef {{ as: 'names' | 'filed', revision: number }} Prior */

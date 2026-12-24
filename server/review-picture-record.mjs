@@ -1,9 +1,6 @@
-// The one record of a review’s pictures for a session’s agent (#2581; review-pictures.mjs’s header is the design):
-// se.reviewPictures[itemId], of one revision, holds what reached the agent (names), what it was only told of, with why
-// none can come (named: a kind no model takes, a file too large, one that can’t be read), what each turn that carried or read
-// them holds until it reached its agent (held), and what a read asked for that is still owed (ask). Every write goes
-// through recordPatch, which is monotonic by revision: one of an older revision than the record’s changes nothing, and
-// one of a newer starts the record over. A record that holds or owes nothing is the only kind eviction takes.
+// The one record of a review’s pictures for a session’s agent (#2581): designs/architecture/review-pictures.md, “The
+// record”. Every write goes through recordPatch, monotonic by revision: one of an older revision changes nothing, and
+// one of a newer starts it over. A record that holds and owes nothing is the only kind eviction takes.
 
 import { ON_HOST } from './remote/turns-shared.mjs';
 import { priorOf, withShas } from './review-picture-earlier.mjs';
@@ -12,13 +9,10 @@ import { priorOf, withShas } from './review-picture-earlier.mjs';
 const KEPT = 50;
 
 /**
- * What one turn holds of a review until it reached its agent: the pictures it carried, those it named with why
- * (omitted), those left for room (later), those its transport found gone as it sent them (gone), and whether a read
- * asked for them (asked). Kept on the session, so a host turn’s batch outlives a restart and its reattach
- * (picturesReattached). What a read returned is the turn’s alone, in memory (review-picture-reads.mjs). filed: the turn
- * gave its pictures as files for its agent to open (Kiro, Antigravity), not as images Postbox saw go with its message.
- * shas: the hash of each it carried; earlier: those of this revision it named as had at an earlier one
- * (review-picture-earlier.mjs), which settle as what they were then.
+ * What one turn holds of a review until it reached its agent: what it carried (their hashes in shas), named with why
+ * (omitted), left for room (later), found gone as it sent them (gone), and named as had at an earlier revision
+ * (earlier); whether a read asked for them (asked), and whether it gave them as files to open (filed). Kept on the
+ * session, so a host turn’s batch outlives a restart and its reattach (picturesReattached).
  * @typedef {{ turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], gone?: string[], asked?: boolean, filed?: boolean, shas?: Record<string, string>, earlier?: import('./review-picture-earlier.mjs').Earlier[] }} Held
  */
 /**

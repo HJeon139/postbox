@@ -1,9 +1,6 @@
-// read_message on a review (#2581, server/review-pictures.mjs, whose header is the design): the pictures of the
-// revision it read that its reader hasn’t had (gotOf), as images to a backend that sees them in a tool’s result, here
-// or on a host whose daemon and shim carry them, and by path to the others here. Where a read has no route for them, it
-// asks for them (pictureAsks), and the agent’s next turn, which the ask starts, carries them. What a read returned is
-// kept on its turn in memory (picturesRead) and on its reader’s record (readNoted), so no reread gives it again; as
-// Postbox can’t see a tool’s answer reach the agent, read_message’s pictures gives the ones it names again.
+// read_message on a review (#2581): the pictures of the revision it read that its reader hasn’t had, or those it names
+// (pictures), as images or by path; where it has no route for them, it asks, and the next turn carries them
+// (designs/architecture/review-pictures.md, “Reads”).
 
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { picturesFollowLine } from '../shared/remote-protocol-parts.mjs';

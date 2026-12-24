@@ -4,8 +4,8 @@
 // the name server/upload-name.mjs kept, so a file attachment takes all three from there: a right-to-left override the
 // upload replaced can’t come back in the message, to its chip or to the agents it’s sent to. A record stored before
 // that cleaning keeps its raw name, so it’s cleaned here as it’s read (#1067).
-// Once sent, an attachment is read from disk where attachmentPath finds it: a stored upload, a file in the project’s
-// folder, or a review’s picture. They are Assets’ (server/asset-service.mjs), which takes them as its methods.
+// Once sent, an attachment is read from disk where attachmentPath finds it: a stored upload, a project file or a
+// review’s picture, which Assets (server/asset-service.mjs) takes as its methods.
 
 import { join, resolve, sep } from 'node:path';
 import { extensionOf } from './attachment-extension.mjs';

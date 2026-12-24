@@ -195,13 +195,10 @@ export const REVIEW_IMAGES = Object.freeze({
 });
 
 /**
- * A review’s pictures as its reviewer gets them (#2581), with the turn that asks it and from read_message, each as it is:
- * models scale a large picture down themselves, and Claude 4.7 and later read up to 2,576 px on the long side, so
- * Postbox never scales or encodes one again. The Claude vision docs (“Request limits”) bound one picture at 8,000 px on
- * either side (`side`) and, on Bedrock, 5 MB as base64 (`base64Bytes`): one past either isn’t sent, but named. `count`
- * keeps one turn or read to a few pictures, far below the 100 a request Claude takes; `bytes` keeps them together, a
- * third larger as base64, inside a host turn’s message file (REMOTE_LIMITS.fileBytes, 4 MiB) beside its prompt, and its
- * attachments (attachmentsBytes, 3.5 MiB). The rest are named, with the read_message call that returns them.
+ * A review’s pictures as a reviewer gets them (#2581), each as it is: models scale a large one down, so Postbox never
+ * scales or encodes one. The Claude vision docs (“Request limits”) bound one at 8,000 px a side (`side`) and, on
+ * Bedrock, 5 MB as base64 (`base64Bytes`); one past either is named, not sent. `count` and `bytes` keep a turn or a
+ * read to a few, within a host turn’s message file (REMOTE_LIMITS.fileBytes) and attachments (attachmentsBytes).
  */
 export const REVIEW_PICTURES = Object.freeze({ count: 8, bytes: 2.5 * 1024 * 1024, side: 8000, base64Bytes: 5 * 1000 * 1000 });
 

@@ -17,11 +17,9 @@ const ofWhat = (p) => `${p.name}, of @${p.handle}’s review “${p.blockId}” 
 const sideText = `${REVIEW_PICTURES.side.toLocaleString('en-US')} px`;
 
 /**
- * What a turn or a read says of the pictures it left out, by why (review-picture-files.mjs, fitWithin): past what’s
- * left of the turn’s or the read’s limits, which `again` returns; larger than any turn or read carries, past what a
- * model takes, or of a kind it doesn’t, which the agent opens at its path where it has one, and where it has none
- * (on a host) is said plainly to have no route; a file that couldn’t be read just now, which `again` returns too; or
- * one that can’t be read as a picture.
+ * What a turn or a read says of the pictures it left out, by why (review-picture-files.mjs, Why): what returns one
+ * left for room or unread (`again`), the path to open for one too large or of another kind, or that it has no route
+ * (on a host), and to ask its author for one that can’t be decoded.
  * @param {{ name: string, why: import('../review-picture-files.mjs').Why, path?: string }[]} left @param {{ per: string, of: string, again: string }} o
  *   per: “a turn” or “a read”; of: what names the review, or ''; again: what returns the rest, such as the read_message call
  * @returns {string[]}
@@ -162,12 +160,9 @@ export function unspokenBody(message, one, many) {
 export const showsPictures = (message) => Boolean(message?.pictures?.as === 'parts' && message.pictures.given?.length);
 
 /**
- * The message’s pictures as Claude’s content parts, each after its name, read from this computer and checked against
- * the picture’s size and hash (verifiedSync). One gone or changed since it was fitted (removed with its review
- * meanwhile) has no part, and is noted on the message’s pictures as missing, so the message’s text says it didn’t come
- * (picturesNote), its turn doesn’t count it as had (review-pictures.mjs, picturesSettled) and the next turn carries it.
- * Made once a batch (SERIALIZED), before the prompt is written (turn-run.mjs), and on a host before its start, so what
- * they left out is on its record first, and each attempt of the turn sends those. @param {any} message
+ * The message’s pictures as Claude’s content parts, each after its name, read and checked now (verifiedSync). One gone
+ * or changed since it was fitted has no part and is noted missing, so the text says so and the next turn carries it.
+ * Made once a batch (SERIALIZED), before any prompt is written, here or on a host. @param {any} message
  * @returns {any[]}
  */
 export function pictureParts(message) {
@@ -197,12 +192,9 @@ function serialized(pictures) {
 }
 
 /**
- * The turn’s pathOf with the path of each picture that goes by its path here (Codex’s localImage, the files Kiro and
- * Antigravity open) resolved once, at the handoff (#2581 round 13): attachmentPath reads the review’s current files,
- * so a review changed between the handoff and the adapter’s call would have no path for one its text then says came.
- * Each keeps the path it had, a copy its turn holds (grantTo); one with none already is noted as missing, so the text
- * says it didn’t come, no input names it, its turn doesn’t count it as had, and the next turn carries it. Claude’s
- * parts carry their bytes, and need none; a host turn’s files are read once, in carryAttachments.
+ * The turn’s pathOf with each picture’s path resolved once, at the handoff (#2581 round 13): attachmentPath reads the
+ * review’s current files, so a review changed before the adapter’s call would lose one its text says came. One with
+ * no path then is noted missing. Claude’s parts need none; a host turn’s files are read once, in carryAttachments.
  * @param {any} message @param {(a: any) => string | null} pathOf @returns {(a: any) => string | null}
  */
 export function pathsAtHandoff(message, pathOf) {

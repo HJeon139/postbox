@@ -210,11 +210,10 @@ export function turnLives(rt, se, turn) {
 }
 
 /**
- * Asks for these pictures of a review for the agent’s next turn, and says where that stands: its record no longer
- * counts them as had, so each is due again, and an entry starts that turn (followUp), unless one already waits, or
- * FOLLOW_UPS is reached, when its next turn carries them whatever starts it. Checked as it’s made, after the read’s
- * waits: a turn stopped meanwhile, a store that can’t be written, or a review that moved on (moved, its note; or a
- * record of a newer revision) asks for nothing. @param {any} rt @param {any} se @param {any} turn @param {any} it
+ * Asks for these pictures for the agent’s next turn, and says where that stands: its record no longer counts them as
+ * had, and an entry starts that turn (followUp), unless one waits or FOLLOW_UPS is reached. Checked after the read’s
+ * waits: a stopped turn, a store that can’t be written, or a review that moved on asks for nothing.
+ * @param {any} rt @param {any} se @param {any} turn @param {any} it
  * @param {string[]} names @param {{ saves: boolean }} asked  set once the ask is written @param {{ scope: string, moved: () => string }} o
  */
 export function askPictures(rt, se, turn, it, names, asked, { scope, moved }) {
@@ -267,15 +266,11 @@ function askedRecord(r, names) {
 }
 
 /**
- * The turn reached its agent (turn-finish.mjs, turn-stop.mjs): what it delivered of each review (deliveredOf: what it
- * carried, less what its transport found gone) and what it named with why are the agent’s; what a read in it
- * returned, here or on a host, stays due, since Postbox can’t see a tool’s answer reach the agent (the header). An ask
- * loses the names the turn gave. A host turn that may still be attached settles nothing yet (attachable): the attached
- * turn settles what it held, on its end. One left owing names starts the next turn when this one delivered some or was short
- * of room for them, queued without waking (followUp), so the end of this turn decides once its quota or failure is
- * recorded, and none after the person’s Stop (stopped); what another turn left held, one no attach can settle now,
- * goes without being credited; one whose names went as they were sent tells its agent which
- * wait. A waiting turn for an ask that owes nothing now is stopped (supersededDropped). @param {any} rt @param {string} sessionId
+ * The turn reached its agent (turn-finish.mjs, turn-stop.mjs): what it delivered of each review, named with why, or
+ * named as had at an earlier revision is the agent’s, and an ask loses those names. A host turn that may still be
+ * attached settles nothing yet (attachable). One still owing names starts the next turn, unwoken, when this one
+ * delivered some or was short of room, and none after a Stop; one whose names went as they were sent says so; a
+ * waiting turn no ask owes is stopped (supersededDropped). @param {any} rt @param {string} sessionId
  * @param {any} turn @param {{ stopped?: boolean }} [o]
  */
 export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
@@ -336,15 +331,10 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
 }
 
 /**
- * After a restart (restart-sweep.mjs, settleInterrupted), before Delivery’s start: what a record holds is of a turn the
- * restart cut off before Postbox knew it reached its agent, so it goes, and the next turn sends those pictures again;
- * one of a host turn that may still be attached stays (attachable), for its attached turn to settle
- * (picturesReattached). What reached the agent stays. An ask of a review that’s gone goes, and past ASKS the oldest
- * of those no follow-up waits for lapse (lapseAsks), before any turn is queued. One still owed with no turn to carry it queues its turn again
- * (followUp), which Delivery’s start wakes; one whose entry Delivery’s start will reopen (reopens) keeps that one, as
- * one waiting or going on on a host does, so a restart makes one entry for one ask, and spends no other. Delivery’s
- * wake then stops any entry no open ask owes (supersededDropped). Only a session with an open ask reads its
- * conversation. @param {any} rt
+ * After a restart (restart-sweep.mjs, settleInterrupted), before Delivery’s start: what a record holds of a turn the
+ * restart cut off goes, unless its host turn may still be attached (attachable); what reached the agent stays. An ask
+ * of a review that’s gone goes, the oldest past ASKS lapse, and one still owed with no turn queues one (followUp),
+ * keeping an entry Delivery will reopen, so one ask makes one entry. @param {any} rt
  */
 export function pendingDropped(rt) {
   for (const se of /** @type {any[]} */ (Object.values(rt.store.pending.sessions()))) {

@@ -19,6 +19,8 @@ export const count = (n) => n.toLocaleString('en-US');
 /** A call’s or prompt’s identity: (turn, id). @param {string} turn @param {string} id */
 export const key = (turn, id) => `${turn} ${id}`;
 
+// BrokerOptions’ driverImages (#2581): whether the driving Postbox takes a reply’s pictures, undefined until its
+// `features` are known, which a call that may carry pictures waits for (broker-pictures.mjs, sendTool).
 /**
  * @typedef {{ turn: string, id: string, name: string, route: 'queue' | 'ask' | 'read', args: Record<string, any> | null, replied: boolean,
  *   owner?: string | null, result?: { ok: boolean, text: string }, saved?: Promise<string>, replying?: Promise<string>, offline?: boolean,
@@ -56,9 +58,7 @@ export const key = (turn, id) => `${turn} ${id}`;
  *   codexCompleted?: (turn: string) => void,
  *   queueLimits?: { calls: number, bytes: number, recordBytes: number } }} BrokerOptions
  *   toPostbox: sends to the attached Postbox, false if none is; interrupted: the daemon found the turn’s runner isn’t
- *   the one runner.json names; writeStdin: one line for a turn’s held stdin, through its runner; driverImages: whether
- *   the driving Postbox takes a reply’s pictures, undefined until its `features` are known, which a call that may carry
- *   pictures waits for (broker-pictures.mjs, sendTool)
+ *   the one runner.json names; writeStdin: one line for a turn’s held stdin, through its runner
  * @typedef {ReturnType<typeof brokerState>} Broker
  */
 

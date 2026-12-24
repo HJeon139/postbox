@@ -184,13 +184,10 @@ function oneAtATime(path, make) {
 }
 
 /**
- * A picture’s typed copy, made once: the one a turn or a read made before while it’s still a regular file there with
- * the picture’s bytes and no other name (sameCopy), else a new one from the review’s own bytes, checked the same way,
- * written read-only through a temporary file of its own and a rename, so a link or another file left at its name is
- * replaced, never followed. Only in the review’s own folder (contained), checked before a copy there is used and again
- * once one is written. One copy of a path is written at a time (oneAtATime), and each writer looks for one again first:
- * a turn’s start and a read that need one copy at once get the one file, so neither’s rename lands between the other’s
- * checks (which found no copy, #2581 round 11) or replaces the file the other was checked as. @param {any} store
+ * A picture’s typed copy, made once: one there already with its bytes and no other name (sameCopy), else a new one,
+ * written read-only through a temporary file and a rename, so nothing left at its name is followed, and only in the
+ * review’s own folder (contained). One writer a path at a time (oneAtATime), each looking again first, so two that
+ * need one copy get one file (#2581 round 11). @param {any} store
  * @param {string | null} folder @param {Source} p @returns {Promise<Sent | null>}
  */
 async function typedCopy(store, folder, p) {

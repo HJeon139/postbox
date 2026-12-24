@@ -1,10 +1,8 @@
-// The turn a read’s ask starts (#2581, server/review-pictures.mjs, followUp and askSettled): a hosted read whose agent
-// can’t take a review’s pictures in its answer asks for them, and the next turn carries them. Only waiting work is the
-// same work, so a later reread gets its own turn; a batch goes on while it makes headway, within FOLLOW_UPS; an ask is
-// settled against its revision and the names a turn gave; a Stop during the read asks for nothing; and a session that
-// can’t start a turn yet (paused, out of quota, failed) keeps the ask until it can. The reader here, alpha, isn’t asked
-// to review: only its ask makes the review’s pictures due. A reread of pictures it has asks for none, so a spec that
-// rereads first has it forget them, as a backend that starts its conversation over does (forgotten).
+// The turn a read’s ask starts (#2581, followUp and askSettled): a hosted read whose agent can’t take a review’s
+// pictures in its answer asks for them, and the next turn carries them. A later reread gets its own turn; a batch goes
+// on while it makes headway, within FOLLOW_UPS; an ask settles against its revision; a Stop during the read asks for
+// nothing; a session that can’t start a turn yet keeps the ask. The reader, alpha, isn’t asked to review, and forgets
+// the pictures before a reread (forgotten), as a read of pictures it has asks for none.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -1,7 +1,6 @@
 // The items of a list that pass a named test, kept beside the list so a turn finds them without reading every item of
 // the thread (#2113): the items with reactions (reactionLines, server/thread-catch-up.mjs), whatever their age, and the
-// cards that may wait for the person (server/card-needs.mjs, designs/508/2113-open-cards.md), and the open reviews a
-// turn start reads for the pictures it owes (server/review-required.mjs, openReviewsIn; #2581). The fields a test reads
+// cards that may wait for the person (server/card-needs.mjs, designs/508/2113-open-cards.md). The fields a test reads
 // come when an item is added, or by a patch of one of the test's keys, which the reducer reports (item-index.mjs,
 // notePatched), as it reports a patched turnId to the turn index; a position that stops passing (its reactions all
 // taken back, its card answered) leaves the index then. Built lazily from the list, kept beside it in a WeakMap, never
@@ -48,9 +47,6 @@ function waits(it) {
  * - appReviews: an open review of an app, which the app's new code revises (server/app-review.mjs, #2221).
  * - progress: a progress block with open steps, whose agent a stalled room wakes (server/stall-wakes.mjs, #1746).
  * - authorTurn: a review that waits on its author, whom a stalled room wakes too (server/stall-wakes.mjs, #2586).
- * - openReviews: a review block that isn't closed, which a turn start reads for the pictures it owes
- *   (server/review-required.mjs, openReviewsIn; #2581), so it reads a conversation's open reviews, not its history or
- *   every review it ever had. A revision opens a closed one again (closed: null), which marks it again.
  */
 const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
@@ -65,6 +61,7 @@ const MARKS = /** @type {const} */ ({
     test: (/** @type {any} */ it) => it?.kind === 'block' && it.valid && it.block?.type === 'review' && it.block.format === 'app' && !it.closed,
     keys: ['block', 'closed'],
   },
+  // A review block that isn’t closed, whose pictures a turn start reads (openReviewsIn, #2581).
   openReviews: {
     test: (/** @type {any} */ it) => it?.kind === 'block' && it.block?.type === 'review' && !it.closed,
     keys: ['block', 'closed'],

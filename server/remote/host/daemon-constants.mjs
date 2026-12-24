@@ -60,6 +60,8 @@ export const EXIT = Object.freeze({ ok: 0, usage: 64, unavailable: 69, software:
 /** How much of a log a follower reads at a time. */
 export const READ_CHUNK = 64 * 1024;
 
+// Conn’s images (#2581): it takes a reply’s pictures (`features`); featuresKnown: whether its `features` came, or its
+// first other message said none will (daemon-hello.mjs, featuresKnown).
 /**
  * runner.mjs’s and proc.mjs’s functions, injectable so tests run without processes.
  * @typedef {(o: { node: string, turn: string, paths: ReturnType<typeof import('../../../shared/remote-protocol.mjs').hostPaths>, scope: 'auto' | 'setsid', spawn: any, logind?: any })
@@ -77,8 +79,7 @@ export const READ_CHUNK = 64 * 1024;
  * @typedef {{ write: (s: string) => boolean, end: () => void, once?: (e: 'drain', fn: () => void) => any }} Output
  * @typedef {{ id: number, output: Output, ready: boolean, closed: boolean, follows: Map<string, Follower>,
  *   queue: Promise<void>, close: (reason?: 'replaced' | 'relayed' | 'taken-over') => void, instance?: string | null, images?: boolean, featuresKnown?: boolean }} Conn
- *   instance: the Postbox its hello named, once it’s the driver (daemon-hello.mjs); images: it takes a reply’s pictures (`features`, #2581);
- *   featuresKnown: whether its `features` came, or its first other message said none will (daemon-hello.mjs, featuresKnown)
+ *   instance: the Postbox its hello named, once it’s the driver (daemon-hello.mjs)
  * @typedef {{ stop: () => void, poke: () => void }} Follower
  * @typedef {{ since: number, checked: number, look: number, pid: number, over: boolean, killedAt: number | null, unkilled: boolean }} Silence
  *   a runner’s silence: since its first miss, on the daemon’s monotonic clock (mono), on look number `look`; checked: when its process was
