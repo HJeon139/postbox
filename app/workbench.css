@@ -364,6 +364,8 @@ pb-ring[role="button"] { cursor: pointer; border-radius: 50%; }
 .who .who-state { font-size: 12px; color: var(--dim); }
 .who .who-state:empty { display: none; }
 .turn.me { align-items: flex-end; }
+/* The stand-in’s answer for the person (#2590) is drawn on the room’s side, never as their own message. */
+.turn.stand-in .voice { align-self: flex-start; font-style: italic; }
 .me-card { max-width: 82%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .turn.me .who { justify-content: flex-end; }
 

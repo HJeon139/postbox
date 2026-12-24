@@ -213,6 +213,7 @@ const KINDS = {
   ],
   'subagent-end.mjs': [['endSubagent:rt.turns.get', 'endSubagent:rt.turns.has'], 'identity: a background subagent between turns isn’t reached yet'],
   'thread-erase.mjs': [['eraseThreads:rt.turns.has', 'eraseThreads:running.executionOf'], 'process control: erasing a conversation stops its live process too'],
+  'stand-in-ask.mjs': [['ask:running.all'], 'identity: whether a turn whose work the stand-in reads still runs (#2590)'],
   'thread-summary.mjs': [['<top>:running.all'], 'identity'],
   'tool-ask.mjs': [['<top>:rt.turns.get'], 'identity'],
   'topic-open.mjs': [['post:rt.turns.get'], 'identity'],
