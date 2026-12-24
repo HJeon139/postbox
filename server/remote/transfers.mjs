@@ -122,7 +122,13 @@ async function ask(hosts, hostId, msg, answers, o) {
       // After an ask went unanswered, its chunk may still be on its way: ask where things stand with none, so one chunk
       // at most is ever in flight. Its answer says what to send or read next.
       const asked = probing ? probeOf(msg) : msg;
-      const answer = await oneAtATime(l, () => exchange(l, asked, answers, answerMs));
+      const answer = await oneAtATime(l, async () => {
+        let a = await exchange(l, asked, answers, answerMs);
+        // A chunk whose answer is late may still be in the pipe: it keeps the link, asking with no bytes where things
+        // stand, until an answer comes or the link drops, so no other file’s chunk goes in beside it.
+        while (a === null && l.connected && !o.stalled()) a = await exchange(l, probeOf(msg), answers, answerMs);
+        return a;
+      });
       if (answer?.type === 'file-gone') throw Object.assign(new Error(answer.why), { final: true });
       if (answer) return answer;
       probing = true;

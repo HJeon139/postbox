@@ -130,3 +130,12 @@ test('#2592 a whole file is found only by a transfer’s id, never a path', asyn
   writeFileSync(join(h.home, 'x'), 'not a transfer');
   assert.equal(await received(dmn, '../../x'), null);
 });
+
+test('#2592 a chunk whose answer is late keeps the link until it’s answered: another file’s chunk waits behind it', async (t) => {
+  const h = await host(t);
+  const [a, b] = [file(h.home, 'a.bin', 2 * CHUNK_BYTES), file(h.home, 'b.bin', 2 * CHUNK_BYTES)];
+  Object.assign(h.l, { slow: 1, slowMs: 300 }); // the first answer comes after the ask has timed out
+  const pace = { answerMs: 50, againMs: 5 };
+  await Promise.all([sendFile(h.hosts, 'h1', a, pace), sendFile(h.hosts, 'h1', b, pace)]);
+  assert.equal(h.l.mostBig, 1, 'one chunk in flight on the link at a time');
+});
