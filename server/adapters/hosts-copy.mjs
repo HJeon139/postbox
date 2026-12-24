@@ -3,6 +3,8 @@
 // then starts with the project’s own settings off, by each harness’s own flag, since a task from the host can ask it to
 // write one there itself: it has only the grants Postbox records for its parent here.
 
+import { HOST_SOURCES, ISOLATED_SOURCES } from './setup.mjs';
+
 /**
  * Whether an agent runs here in a host’s copy: a child here of a host’s agent, or a child here of one, at any depth, whose
  * worktree is cut from that copy. @param {any} persona
@@ -14,6 +16,16 @@ export const fromHostsCopy = (persona) => Boolean(persona?.child?.hostsCopy || p
  * runs in one. @param {any} parent @param {any} at  its parent as it would be where the child runs
  */
 export const inHostsCopy = (parent, at) => !at.remote && (Boolean(parent.remote) || fromHostsCopy(parent));
+
+/**
+ * The settings sources an agent’s Claude Code loads, which Postbox reads its rules and hooks from too: in a host’s copy,
+ * only the person’s own, or none when Isolated, as its turns start (claude-code-args.mjs). @param {any} persona
+ * @param {boolean} usesHostSetup @returns {readonly string[]}
+ */
+export function settingSourcesOf(persona, usesHostSetup) {
+  if (fromHostsCopy(persona)) return usesHostSetup ? ['user'] : [];
+  return usesHostSetup ? HOST_SOURCES : ISOLATED_SOURCES;
+}
 
 /**
  * Why a child here of an agent on a host can’t run on a harness that has no way to leave a project’s setup unloaded, or

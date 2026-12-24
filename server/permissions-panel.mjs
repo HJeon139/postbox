@@ -12,6 +12,7 @@ import { stat } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { asksForWrites } from '../shared/hook-modes.mjs';
 import { workFolder } from './adapters/folder.mjs';
+import { settingSourcesOf } from './adapters/hosts-copy.mjs';
 import { PUBLISHING_TOOLS, setupOf, TOOL_RULES, writeRules } from './adapters/setup.mjs';
 import { placesOf } from './child-grants.mjs';
 import { copiesOf } from './child-worktree.mjs';
@@ -66,7 +67,7 @@ export async function permissionsView(rt, who) {
   // The mock shows its rules too (the Tools ones); a real backend that doesn’t read Claude Code’s shows none.
   const readsRules = !real || rt.readsRules(persona.backend);
   const { usesHostSetup, canPublish, allowRequested } = setupOf(persona);
-  const read = { folder, home: rt.home, configDir: rt.configDir, usesHostSetup };
+  const read = { folder, home: rt.home, configDir: rt.configDir, usesHostSetup, sources: settingSourcesOf(persona, usesHostSetup) };
   // This computer’s files, which an agent on a host never reads: listed, but not changed for it (#404).
   const onHost = Boolean(hostOf(persona));
   const files = (real && readsRules && folder ? await readRules(read) : []).map((f) => (onHost ? { ...f, writable: false } : f));

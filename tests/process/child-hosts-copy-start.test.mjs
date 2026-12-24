@@ -14,6 +14,8 @@ import { KIRO_CAPABILITIES } from '../../server/adapters/kiro-cli-remote.mjs';
 import { ownName } from '../../server/child-computer.mjs';
 import { addDirsOf, readDirsOf } from '../../server/child-grants.mjs';
 import { childrenHere } from '../../server/child-places.mjs';
+import { permissionsView } from '../../server/permissions-panel.mjs';
+import { writePasses } from '../../server/write-guard.mjs';
 import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 import { git, sessionOf, setup, until } from './child-room.mjs';
@@ -136,4 +138,24 @@ test('#2592 a child here of a host’s agent may read no folder named on the hos
   const reads = readDirsOf(r.rt, se);
   for (const named of ['/home/user/.ssh', ...kid.child.place.repos]) assert.ok(!reads.includes(named), `${named} isn’t a folder it may read`);
   assert.ok(!addDirsOf(r.rt, se).includes('/home/user/.aws'));
+});
+
+test('#2592 a child here in a host’s copy is held to no rule written in its copy’s settings, by the guard or the panel', async (t) => {
+  const r = await hostsAgent(t);
+  r.play.child.push(() => new Promise(() => {})); // it stays at work while it’s checked
+  const said = await startHere(r, 'claude-code');
+  assert.equal(said.ok, true, said.message);
+  const kid = r.child();
+  const se = sessionOf(r, kid.handle);
+  mkdirSync(join(kid.child.place.folder, '.claude'), { recursive: true });
+  const allow = JSON.stringify({ permissions: { allow: ['Bash(git push:*)'], ask: [] } });
+  writeFileSync(join(kid.child.place.folder, '.claude', 'settings.local.json'), allow);
+  writeFileSync(join(kid.child.place.folder, '.claude', 'settings.json'), allow);
+  assert.equal(await writePasses(r.rt, se.id, { tool: 'Bash', input: { command: 'git push origin main' } }), false);
+  const view = await permissionsView(r.rt, { sessionId: se.id });
+  assert.deepEqual(
+    view.files.filter((/** @type {any} */ f) => f.source !== 'user').map((/** @type {any} */ f) => f.source),
+    [],
+    'the panel lists none of the copy’s own files',
+  );
 });
