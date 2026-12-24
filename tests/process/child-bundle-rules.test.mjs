@@ -259,3 +259,20 @@ test('#2592 a child’s folder never climbs out of its worktree, and one on this
   assert.deepEqual(readdirSync(outside), []);
   assert.equal(existsSync(here), false, 'its worktree is taken away');
 });
+
+test('#2592 a start that fails after git made its branch takes that branch away, from a cache too', async () => {
+  const c = computers();
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  const cache = await cacheFor(c.there, await projectKey(git, snap.repo, snap.base), git);
+  const out = join(c.root, 'p.bundle');
+  await bundleSnapshot({ repo: snap.repo, base: snap.base, have: [], out, git });
+  /** @type {typeof git} Git that makes the worktree and its branch, then says the checkout failed. */
+  const failing = async (cwd, args, o) => {
+    const r = await git(cwd, args, o);
+    return args.includes('worktree') && args.includes('add') ? { code: 1, stdout: '', stderr: 'fatal: the disk is full' } : r;
+  };
+  const o = { cache, bundle: out, name: 'n', base: snap.base, prefix: 'web/', dir: join(c.there, 'n'), branch: 'postbox/n', settings: [], repos: [] };
+  await assert.rejects(openFromBundle({ ...o, git: failing }), /the disk is full/);
+  assert.equal(run(cache, 'branch', '--list', 'postbox/n'), '', 'no branch');
+  assert.equal(existsSync(join(c.there, 'n')), false, 'no folder');
+});

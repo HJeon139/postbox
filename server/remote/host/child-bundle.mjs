@@ -15,7 +15,7 @@ import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { fetchBundle, HISTORY_TIMEOUT_MS, ownConfigOnly } from './bundle-checks.mjs';
 import { bundleWriter } from './bundle-write.mjs';
-import { folderThrough } from './child-place.mjs';
+import { branchThere, folderThrough } from './child-place.mjs';
 import { refuseSetupLookalikes, SETUPS } from './child-setups.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
@@ -220,10 +220,10 @@ export async function openFromBundle({
     const own = ownConfigOnly(git); // what came from another computer is checked out with no config but its own
     const checkout = noSetups ? ['--no-checkout'] : [];
     let folder;
-    let made = false; // the branch is this start’s: worktree add made it, and refuses one already there
+    // Asked before the add, since git can make the branch and then fail the checkout: only a branch this start made goes.
+    const before = await branchThere(own, cache, branch);
     try {
       await must(own, cache, [...protect, '-c', 'submodule.recurse=false', 'worktree', 'add', ...checkout, '-b', branch, dir, base], WHOLE);
-      made = true;
       if (noSetups) {
         await must(own, dir, ['sparse-checkout', 'set', '--no-cone', '/*', ...SETUPS.map((p) => `!${p}`)]);
         await must(own, dir, [...protect, 'checkout', '--quiet'], WHOLE);
@@ -234,7 +234,7 @@ export async function openFromBundle({
       // What a failed start made goes with it: the folder, the worktree git registered, and its branch, never a branch
       // that was there before it, such as one an earlier child of the same name left here.
       await removeWorktree(own, cache, dir);
-      if (made) await own(cache, ['branch', '-D', '--end-of-options', branch]);
+      if (!before) await own(cache, ['branch', '-D', '--end-of-options', branch]);
       throw e;
     }
     return {

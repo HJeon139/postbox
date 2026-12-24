@@ -147,7 +147,12 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
   if (!snap) return null;
   const { repo, prefix, base, nested, repos } = snap;
   await mkdir(dirname(dir), { recursive: true });
-  const added = await inRepoQueue(await queueOf(git, repo), () => git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]));
+  // Whether the branch was there before is asked first: git can make it and then fail the checkout, and only a branch
+  // this start made goes with it.
+  const { added, before } = await inRepoQueue(await queueOf(git, repo), async () => ({
+    before: await branchThere(git, repo, branch),
+    added: await git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]),
+  }));
   const place = {
     folder: folderIn(dir, prefix),
     dir,
@@ -158,7 +163,7 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
     ...(nested.length ? { without: nested.slice(0, NAMED_FILES) } : {}),
   };
   if (added.code !== 0) {
-    await dropPlace(place, { git });
+    await dropPlace(place, { git, keepBranch: before });
     throw new Error(gitsReason(added));
   }
   await folderThrough(dir, prefix).catch(async (e) => {
@@ -239,8 +244,16 @@ export async function closePlace(place, { message, git: asked = defaultGit }) {
   }
 }
 
-/** Takes away a worktree whose child never started, with its branch. @param {Place} place @param {{ git?: Git }} [o] */
-export async function dropPlace({ dir, repo, branch }, { git = defaultGit } = {}) {
+/**
+ * Takes away a worktree whose child never started, with its branch, unless `keepBranch`: one that was there before.
+ * @param {Place} place @param {{ git?: Git, keepBranch?: boolean }} [o]
+ */
+export async function dropPlace({ dir, repo, branch }, { git = defaultGit, keepBranch = false } = {}) {
   await removeWorktree(git, repo, dir);
-  await inRepoQueue(await queueOf(git, repo), () => git(repo, ['branch', '-D', branch]));
+  if (!keepBranch) await inRepoQueue(await queueOf(git, repo), () => git(repo, ['branch', '-D', '--end-of-options', branch]));
+}
+
+/** Whether `branch` is in `repo` now. @param {Git} git @param {string} repo @param {string} branch */
+export async function branchThere(git, repo, branch) {
+  return (await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0;
 }
