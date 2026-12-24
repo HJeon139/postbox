@@ -2,6 +2,7 @@
 // question about background jobs and a job’s own Stop (#129); and deleting a persona, which deletes its sessions
 // (#208). Moved out of server/index.mjs, whose route() keeps one line that calls this.
 
+import { placeAgent } from './agent-nesting.mjs';
 import { removeChild } from './child-close.mjs';
 import { joinConversation } from './conversation-join.mjs';
 import { httpError } from './helpers.mjs';
@@ -27,6 +28,8 @@ export async function sessionRoute(rt, path, method, body) {
   // The Agents header’s −: the same delete, refused rather than erase the conversation if it’s the last agent (#1620).
   if ((m = path.match(/^\/api\/sessions\/([^/]+)\/remove$/)) && method === 'POST')
     return done(200, removeChild(rt, m[1]) ?? rt.deleteSession(m[1], { keepConversation: true }));
+  // Where it sits in the Agents list: under another agent, or at the top, which makes a temporary agent a room agent (#2594).
+  if ((m = path.match(/^\/api\/sessions\/([^/]+)\/under$/)) && method === 'POST') return done(200, placed(rt, m[1], body.under));
   // The agent’s run clock: start, pause, resume or stop (server/run-clock.mjs). Only with run clocks on; else no such route.
   if (rt.runClock && (m = path.match(/^\/api\/sessions\/([^/]+)\/clock$/)) && method === 'POST') return done(200, clockAction(rt, m[1], body));
   // Stop’s ask about background jobs, dismissed, and a background job’s own Stop (#129).
@@ -39,6 +42,16 @@ export async function sessionRoute(rt, path, method, body) {
   // Deleting a persona (#208, Runtime.deletePersona), at once.
   if ((m = path.match(/^\/api\/personas\/([^/]+)$/)) && method === 'DELETE') return done(200, { handle: rt.deletePersona(m[1]).handle });
   return null;
+}
+
+/** placeAgent, with what it refuses as a 409 that says why. @param {any} rt @param {string} id @param {unknown} under */
+function placed(rt, id, under) {
+  if (under != null && typeof under !== 'string') throw httpError(400, '`under` must be an agent’s session id, or null for the top.');
+  try {
+    return placeAgent(rt, id, /** @type {string | null} */ (under ?? null));
+  } catch (e) {
+    throw httpError(409, /** @type {Error} */ (e).message);
+  }
 }
 
 /**

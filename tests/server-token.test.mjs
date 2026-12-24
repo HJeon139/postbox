@@ -62,6 +62,7 @@ const WRITE_ROUTES = {
   'POST ^\\/api\\/sessions\\/([^/]+)\\/resume$': ['/api/sessions/se_none/resume'],
   'DELETE ^\\/api\\/sessions\\/([^/]+)$': ['/api/sessions/se_none'],
   'POST ^\\/api\\/sessions\\/([^/]+)\\/remove$': ['/api/sessions/se_none/remove'],
+  'POST ^\\/api\\/sessions\\/([^/]+)\\/under$': ['/api/sessions/se_none/under'],
   'DELETE ^\\/api\\/sessions\\/([^/]+)\\/stop-ask$': ['/api/sessions/se_none/stop-ask'],
   'POST ^\\/api\\/sessions\\/([^/]+)\\/clock$': ['/api/sessions/se_none/clock'],
   'POST ^\\/api\\/sessions\\/([^/]+)\\/jobs\\/([^/]+)\\/stop$': ['/api/sessions/se_none/jobs/job_none/stop'],

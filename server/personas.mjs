@@ -243,6 +243,15 @@ export class Personas {
   }
 
   /**
+   * A child agent the person made a room agent is one no longer (agent-nesting.mjs, #2594), with what `patch` changes of
+   * its record as well. @param {string} id @param {Record<string, unknown>} [patch]
+   */
+  unmarkChild(id, patch = {}) {
+    const { child, ...rest } = this.store.pending.persona(id) ?? {};
+    if (child) this.store.emit('persona', { ...rest, ...patch });
+  }
+
+  /**
    * Removes a persona at once, with no Undo window, and each backend forgets what it remembered (an adapter’s forget,
    * such as the Claude adapters’ memory folders, #208). A new persona with the same name starts clean, since memory is
    * kept by id. Its sessions go first, in the facade’s deletePersona, and the backends forget it once `after` settles:
