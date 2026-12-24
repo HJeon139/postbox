@@ -48,3 +48,12 @@ test('#2592 a file coming here stops at the size it was recorded with, whatever 
   const sent = await offered(dmn, file(h.home, 'a.bin', 10));
   await assert.rejects(receiveFile(h.hosts, 'h1', { ...sent, size: 9 }, join(h.home, 'a.out')), /another part of the file/);
 });
+
+test('#2592 two transfers that begin at once on a host each count the other: room for one is room for one', async (t) => {
+  const h = await host(t);
+  const { c, lines } = conn();
+  const free = RESERVE_BYTES + 6;
+  const dmn = /** @type {any} */ ({ p: h.p, settings: { logRetention: 86_400_000 }, statfs: async () => ({ bsize: 1, bavail: free }) });
+  await Promise.all([1, 2].map(() => putChunk(dmn, c, { transfer: crypto.randomUUID(), offset: 0, size: 6, base64: 'YWJj' })));
+  assert.deepEqual(lines.map((l) => l.type).sort(), ['file-gone', 'file-took']);
+});

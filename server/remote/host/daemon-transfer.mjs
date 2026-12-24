@@ -125,6 +125,29 @@ async function noRoom(d, dir, size) {
     : '';
 }
 
+/** Each daemon’s transfers being begun, one after another. @type {WeakMap<object, Promise<unknown>>} */
+const beginning = new WeakMap();
+
+/**
+ * Begins a transfer from Postbox, or says why it can’t: one at a time on a daemon, so each new one’s room check counts
+ * the record of the one begun before it. @param {Daemon} d @param {string} dir @param {any} m @returns {Promise<string>}
+ */
+function begin(d, dir, m) {
+  const mine = (beginning.get(d) ?? Promise.resolve()).then(async () => {
+    await sweep(dir, d.settings.logRetention, Date.now());
+    const why = await noRoom(d, dir, m.size);
+    if (why) return why;
+    await fsp.writeFile(bytesOf(dir, m.transfer), '', { mode: FILE_MODE, flag: 'wx' });
+    await writeRecord(dir, m.transfer, { way: 'in', size: m.size, whole: false, at: Date.now() });
+    return '';
+  });
+  beginning.set(
+    d,
+    mine.catch(() => {}),
+  );
+  return mine;
+}
+
 /** Each transfer’s puts, in turn, by daemon. @type {WeakMap<object, Map<string, Promise<void>>>} */
 const turns = new WeakMap();
 
@@ -167,12 +190,10 @@ async function putInTurn(d, m) {
   }
   if (!rec) {
     if (m.offset !== 0) return took(0);
-    await sweep(dir, d.settings.logRetention, Date.now());
-    const why = await noRoom(d, dir, m.size);
+    const why = await begin(d, dir, m);
     if (why) return gone(why);
-    rec = { way: 'in', size: m.size, whole: false, at: Date.now() };
-    await fsp.writeFile(bytesOf(dir, m.transfer), '', { mode: FILE_MODE, flag: 'wx' });
-    await writeRecord(dir, m.transfer, rec);
+    rec = await readRecord(dir, m.transfer);
+    if (!rec) return gone('The host couldn’t keep a record of the file.');
   }
   if (rec.way !== 'in' || rec.size !== m.size) return gone('That isn’t the file this transfer began as.');
   const have = await held(dir, m.transfer);
