@@ -1,9 +1,5 @@
-// What each agent runs with (#60), in its row in the sidebar’s Agents section (#105) and the menus; the mock marker,
-// the demo banner and the line on installing Claude Code (#12); and what the top bar keeps at each width (#72, #105),
-// at 1280 and 375 px, in both color schemes, with its measurements noted on each test.
-// On a room with four of the demo’s agents, two moved to real backends without running a turn, one of them with a
-// last turn answered by a model other than the one set. No agent turn runs. A second Postbox, without --demo, looks
-// for Claude Code at a path that doesn’t exist, as on a computer without it. Moved from tools/check-header.mjs (#303).
+// Agent model/effort reporting (#60), mock markers and demo/install banners (#12), and top-bar fit and responsive drops
+// at 1280 and 375 px in light and dark themes (#72, #105).
 
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';

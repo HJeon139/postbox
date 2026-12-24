@@ -1,12 +1,5 @@
-// While you follow, the transcript keeps the room below its newest message that a working row or a card gave up
-// (view-state.mjs follow() and release(), #712a). It was a custom property on the transcript, `--held`, read by its
-// bottom padding. Every element in the transcript inherits a custom property, so setting it or clearing it restyled
-// them all: in the person’s Firefox profile, 614,000 elements and 1.2–1.5 s a time, once per new message (#1150).
-// Chromium’s trace gives each style recalc the number of elements it styled. Here the hold is set as follow() sets it
-// and cleared as release() clears it, and each restyles only the transcript. The page reads its hold off the
-// transcript’s style, so the case does the same, whatever property it lives in. The counts are taken around those two
-// writes alone: with events late, the frames around a new message also restyle for other reasons, 21,000 elements once
-// on the fix, which would hide what the hold costs. That a new message does clear the hold is checked on its own.
+// Setting and clearing the room held below the newest message while following restyles only the transcript, not the
+// whole room, and clears on the next message (#1150, #712a).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

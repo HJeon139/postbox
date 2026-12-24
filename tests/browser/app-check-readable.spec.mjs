@@ -1,9 +1,5 @@
-// The pre-display check holds back a visual that can’t be read, and tells the agent which elements to fix (#997): text
-// in boxes (an accent strip on each box too, and a Mermaid flowchart) and a sentence in a box, text under 12 px, low
-// contrast on an SVG label, a label cut off by its SVG’s edge, labels drawn over each other, and a figure below the
-// first view at 1000 × 680. A chart whose labels sit beside its marks, a legend’s swatches, and a page that shows its
-// title and figure at once pass. Every app goes up in one conversation, which a page opened before the tests checks;
-// each test reads what the check found, and what the agent was sent.
+// The pre-display check holds back unreadable visuals and names the offending elements (#997): text in boxes, text
+// under 12 px, low SVG contrast, clipped or overlapping labels, and figures below the first view.
 
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';

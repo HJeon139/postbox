@@ -1,10 +1,6 @@
-// How Postbox’s controls look, in the dark theme, at 375 and 1280 px:
-// - #199: nothing with a border that wraps to a second line has fully rounded (pill) ends;
-// - #116: the composer in a topic thread is as tall as the conversation’s, and sits as high; a side thread, read-only
-//   since #372, has none, and says so at its foot;
-// - #182: every text button has the --line-strong border or the one inline-action style, an underline in
-//   --line-strong; only an icon button may be bare.
-// look-amber.spec.mjs checks selected and on states (#181). Moved from tools/checks/look.mjs (#303).
+// Dark-theme control styling at 375 and 1280 px: wrapped bordered elements lose pill radii (#199), topic composers
+// align with the main composer while side threads are read-only (#116, #372), and text buttons carry a border or
+// underline (#182).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

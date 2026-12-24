@@ -1,13 +1,5 @@
-// The sidebar’s Agents section (#105), driven with real key presses and clicks:
-// - the rows in the sidebar, and a topic thread’s line of who is in it (#228);
-// - an agent’s name opens its persona sheet, and a change there applies from its next turn, in every conversation;
-//   what an agent does is a command to it, `@indexer /compact`, `@indexer /delete`;
-// - the subagents at work in the tree, with their step and not their narration (#476), and the working row, from a
-//   recorded stream (#73), with End on each, by keyboard (#229);
-// - and at 375 px, a top bar with no agent rings whose menu names each agent (#320).
-// On the demo’s conversations, with @indexer and @researcher moved to Claude Code, and the Kiro CLI there to switch to. Those backends
-// are fakes that only record what they’re sent, so no real agent runs. Each test starts from @indexer as the demo
-// left it. Moved from tools/check-agents.mjs (#303).
+// The sidebar’s Agents section (#105), topic-thread attribution (#228), persona edits from the next turn, agent slash
+// commands (#320), subagent tree and keyboard End (#73, #229, #476), and the narrow top bar.
 
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';

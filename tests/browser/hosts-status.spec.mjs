@@ -1,10 +1,5 @@
-// A host’s status in the Hosts tab of Settings (#120), as the host manager reports it: a failed sign-in with the
-// command to run, a host key, another Postbox driving it with Take over and its confirm, the daemon’s findings with
-// the linger warning and where it looked for a missing harness; and removing a host: the confirm saying it removes
-// Postbox from the host (or, with no token here, only forgets it), refused with a 409 that names the turn it can’t
-// stop, refused again when the host can’t be reached, with the next step, then removed. Each step is checked at 1280
-// and 375 px, with axe. Adding, installing and editing a host are hosts.spec.mjs. With a fake host manager
-// (tests/browser/hosts.mjs), so nothing connects to a host. Moved from tools/check-hosts-status.mjs (#303).
+// Host status cards and removal flows in Settings › Hosts at 1280 and 375 px with axe (#120, #464): sign-in/host-key
+// failures, takeover confirm, daemon findings and linger warnings, and remove confirmations and 409 refusals.
 
 import { expect, test } from '@playwright/test';
 import { classifyExit, failure } from '../../server/remote/ssh.mjs';

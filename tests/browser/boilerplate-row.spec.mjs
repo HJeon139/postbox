@@ -1,9 +1,5 @@
-// Settings › Personas shows the boilerplates, so a fresh install can find Gemini and GPT without opening New agent
-// first: one chip each, in the sheet’s order, opens the New agent sheet with that boilerplate chosen, and focus comes
-// back to the chip when the sheet closes. Blank has no chip, since New agent beside the row starts on it. A boilerplate
-// whose backend isn’t here is unavailable, with its reason, as in the sheet: this fresh install runs the mock, with an
-// Antigravity CLI stand-in and no Codex. The New agent sheet starts on Blank, whose description is only a placeholder,
-// and on a fresh install, which has no project, its subtitle says so instead of “undefined”.
+// Settings › Personas lists every boilerplate except Blank with unavailable-backend reasons, opens New agent with the
+// chosen boilerplate, and on a fresh install starts Blank with a placeholder description and no-project subtitle.
 
 import { expect, test } from '@playwright/test';
 import { AGY_CAPABILITIES } from '../../server/adapters/antigravity-cli.mjs';

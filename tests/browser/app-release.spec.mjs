@@ -1,15 +1,5 @@
-// Leaving a view lets go of its apps (#930). A room switch, or closing the side panel, takes every app’s frame off
-// the page, but the page kept each one: in its set of mounted frames, until some frame posted a message or the theme
-// changed, and as a target of a ResizeObserver per app and of the shared IntersectionObserver, which nothing ever
-// unobserved. Whether the engine then keeps the frame alive is its own business; what the page holds is ours.
-//
-// Two observables, from init scripts, that no production code knows about:
-// - Every ResizeObserver’s and IntersectionObserver’s observe, unobserve and disconnect are wrapped to keep a set of
-//   each one’s targets. After a view goes, no .app-body that has left the page is still a target.
-// - The set of mounted frames is read only through what the page does with it. A window resize sizes each frame in
-//   it, which reads the frame’s isConnected first: the getter is wrapped to count reads on iframes that have left
-//   the page. After a room switch, a resize reads none, so the set kept none of the old room’s frames. (A collection
-//   count of live iframes after a switch isn’t a spec: a heap’s timing isn’t the page’s. The PR measures it.)
+// Leaving a room or closing a side panel unmounts and releases its apps, leaving no disconnected app bodies observed
+// or frames touched on resize (#930).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

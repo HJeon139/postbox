@@ -1,10 +1,5 @@
-// #2237: Mermaid diagrams draw in Postbox’s look, in both themes, wherever Mermaid draws: a reply’s, a review’s and the side
-// panel’s diagrams (app/kit/diagram.js), and an agent app’s Mermaid (postbox.load('mermaid')), all from
-// app/kit/mermaid-style.js. Mermaid’s own defaults gave notes a yellow fill and group titles a cool gray, colors
-// Postbox has no token for, and Postbox’s `.label` heading style turned every node’s name into small spaced capitals.
-// Each diagram type agents draw is checked: every fill, stroke and text color is one of the page’s tokens, nodes are
-// Postbox’s cards (a panel fill, a firm edge, rounded corners), connectors are the quieter ink, text is Postbox’s font
-// at 12 or 13 px in plain case, and no label runs past its box.
+// Mermaid diagrams in replies and apps use Postbox’s design tokens, typography, and strict securityLevel in both
+// themes, while apps that set their own Mermaid theme keep it (#2237).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

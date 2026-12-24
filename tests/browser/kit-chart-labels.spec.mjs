@@ -1,9 +1,5 @@
-// The kit’s bar (stacked) chart and heatmap made room for their category labels with a fixed left margin, so a long
-// label, such as a note’s file name, ran off the page’s left edge (“s-from-the-coast.md”). The app check flagged it,
-// and the agent couldn’t fix it, since the chart is the kit’s. The margin now grows with the longest label, measured as
-// the chart draws it (tabular figures: dates measured on a canvas came out too narrow and were cut), up to half the
-// chart’s width, and a label longer than that ends in “…” on a whole character, with its full name in a title and in
-// the table view. Both charts pass the app check, at 375 and 1280 px, with every label inside its chart.
+// Kit bar, heatmap, and line charts size their margins for long and tabular-digit labels, truncate past the cap on
+// grapheme boundaries with full-text titles, and pass the app check at 375 and 1280 px.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -16,12 +12,8 @@ const DATES = ['2024-11-01', '2024-11-11', '2024-12-31', 'v1.10.11'];
 const FAMILY = '👨‍👩‍👧‍👦';
 const LONG = `x${FAMILY.repeat(60)}`;
 const LABELS = [...NOTES, ...DATES, LONG];
-// No padding around the charts: a label past its chart’s edge must show as past the page’s.
-// A chart of dates alone, where the digits’ width sets the margin.
-// A line chart whose first x label and series name are long: its x labels sit centered on their points, and its end
-// labels had a fixed 96 px on the right.
-// Line charts of ten dates and of six months, whose x labels must each be drawn whole, apart, even at 375 px; and one
-// whose series name is far past the end labels’ 40% cap; and one with no series yet.
+// Charts have no outer padding so any label spilling past its chart also spills past the page; covers tabular dates,
+// wide line endpoints, 375 px tick labels, capped series names, and empty series.
 const TEN_DAYS = Array.from({ length: 10 }, (_v, i) => `2024-11-${String(i + 1).padStart(2, '0')}`);
 const MONTHS = ['January 2025', 'February 2025', 'March 2025', 'April 2025', 'May 2025', 'June 2025'];
 const CAPPED = `${'a very long series name '.repeat(8)}end`;

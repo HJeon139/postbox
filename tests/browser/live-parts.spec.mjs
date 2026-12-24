@@ -1,6 +1,5 @@
-// A running reply in parts, and a finished one (designs/rooms-at-scale.md, “Live state”): a post landing below a
-// running reply doesn’t break it, and a finished turn’s record sits with its words. From agents on a scripted backend
-// (tests/browser/live-scripts.mjs). Moved from live-steps.spec.mjs.
+// Running and finished multi-part replies (designs/rooms-at-scale.md, “Live state”): interleaved posts keep live steps
+// with their words, finished turns keep records and diagrams intact, and running replies fit and resize with the window.
 
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

@@ -1,13 +1,5 @@
-// Whom the composer says a message reaches, typed as a person types:
-// - a draft that opens with an agent’s name and “:” or “,”, in a room where another agent spoke last, shows “Did you
-//   mean @critic?”, whose one click adds the @; a name later in the draft, or the last speaker’s own, shows nothing
-//   (#134, the rule the end-to-end tester uses);
-// - a topic thread says who an unaddressed message goes to, “Replying to @x”, as the conversation does (#134); side
-//   threads have no composer since #372, so no hint either;
-// - a draft that @-mentions an agent says it wakes that one, and not the agent it would otherwise go to (#107).
-// - a draft that only quotes an agent’s line wakes no one, so the hint says who it replies to (#1370).
-// On the demo’s mock agents, each test in a room of its own where @researcher spoke last. Moved from
-// tools/checks/composer-address.mjs (#303).
+// Composer addressing hints (#107, #134, #1370): “Did you mean @handle?” for leading un-@-mentioned names, “Wakes”
+// for real mentions only (never quoted lines), and reply targets in topic threads.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

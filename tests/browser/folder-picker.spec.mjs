@@ -1,9 +1,5 @@
-// The folder picker stays usable around symbolic links (#28): a link that leads out of the project’s folder is marked
-// and offers no Open or Attach, a link inside it opens as a folder, and a folder that won’t open (it became a link out
-// since it was listed) says why above the list, which stays, with its Up. On a project whose folder, in the spec’s
-// temp folder, holds the links. Moved from tools/checks/folder-picker.mjs (#303). A file whose name holds a
-// right-to-left override is listed with it marked, its row’s title naming it, and sending it is refused (#1046), and a
-// folder whose name holds an isolate heads the list marked once opened (#1052).
+// Folder picker handling of symlinks and bidi characters (#28, #1046, #1052): links outside the project are marked
+// unactionable, links inside open, failed opens keep the list with Up, and bidi names are marked and refused on send.
 
 import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

@@ -1,12 +1,5 @@
-// The agent contract, in a real browser and a real sandboxed app frame:
-// - #50: postbox.send with values over the event limit rejects inside the app, naming the limit, and nothing reaches
-//   the conversation; the same hand-off by id goes through.
-// - #94: update_block with outcome on an answered confirm shows the result as a Markdown line under the answer, and the
-//   block stays answered, with no needs-you.
-// - #109: asked to review another agent’s 5,000-character reply, @critic quotes its last paragraph: its history cut the
-//   reply and gave its id, and read_message gave it the rest.
-// - #153: asked to review the draft @researcher showed in a review block, @critic quotes how the draft ends.
-// On the demo’s mock agents, each case in a conversation of its own. Moved from tools/check-contract.mjs (#303).
+// Core agent contract in the browser: 64 KB postbox.send event limits (#50), Markdown outcomes on answered confirms
+// (#94), and reading truncated peer replies and review drafts (#109, #153).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

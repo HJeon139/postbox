@@ -1,9 +1,5 @@
-// The transcript reads its gap to the end (`gapOf`, view-geometry.mjs) to decide whether the pill shows and whether
-// you’re at the end, and a read with a layout pending lays out the whole page (#1047). A reply that arrived while you
-// read higher up read it at once (grew() → showJump()), before the frame’s own layout, so each reply cost a layout of
-// its own: in the person’s Firefox profile, 12 of about 130 ms in one 1.28 s task. Chromium’s trace marks a layout
-// that script forced with the script’s stack. Here none may read the gap to the end, and only a few, follow()’s,
-// may come from anywhere else in Postbox’s own code during the burst.
+// Replies arriving while reading higher up never force a gapOf layout, and streaming deltas while following force at
+// most one layout per delta, in both windowed and whole rooms (#1047).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -104,13 +100,8 @@ for (const mode of ROOM_MODES)
   });
 
 /**
- * Waits for a posted reply to become a node, and on a miss records which side lost it (#1814): the store’s seq once the
- * reply was posted, against the page’s last applied seq, its stream’s state, whether its state holds the item, the
- * conversation’s loaded range, whether it’s open there, and whether the node exists by the time of the read. A page seq
- * short of the store’s means the event never arrived. One caught up with the item not in the state means the range
- * check kept it out (app/js/item-ranges.mjs): as already loaded when the range’s seq is at or past the post’s, kept past
- * the range’s end when `beyond`, or held for a load in flight when `loads` is above 0. The item in the state with no
- * node means it wasn’t drawn.
+ * Waits for a posted reply to mount in the DOM; on timeout, logs store vs. client seq, stream state, loaded range, and
+ * node presence to diagnose dropped replies (#1814).
  * @param {import('@playwright/test').Page} page @param {string} threadId @param {string} id
  */
 async function reachesPage(page, threadId, id) {

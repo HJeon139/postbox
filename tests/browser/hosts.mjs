@@ -1,7 +1,5 @@
-// What the Hosts tab specs share (#120): a Postbox with a fake host manager in place of server/remote/hosts.mjs, so
-// nothing connects to a host (a spec sets each status the manager would report, and reads what the page asked of it),
-// the tab opened in Settings, and what each step checks: axe, and nothing in a dialog running off the window. Moved
-// from tools/hosts-check.mjs (#303).
+// Shared fixture for Settings › Hosts specs (#120): a fake host manager, tab helper, and axe/overflow dialog audit at
+// 1280 and 375 px.
 
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';

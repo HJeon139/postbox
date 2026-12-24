@@ -1,10 +1,5 @@
-// A diagram is drawn only while its frame is laid out. Mermaid places a diagram’s parts by measuring its words, and
-// Chromium gives nothing a size in a frame that isn’t shown: one in a message the transcript skips off screen
-// (content-visibility, app/workbench.css), or in a box that’s hidden. Drawn there, a flowchart came out blank and a
-// sequence diagram as “couldn’t be drawn”, both for good, and the page told the agent its diagram was too small or wrong.
-// A message drawn again keeps its diagram’s frame (keepDiagrams) in a new node, which off screen has no layout until
-// the next frame. So here Mermaid reaches the diagram’s frame in the step its message is drawn again, as a reply in the
-// message’s thread can do while the page loads. Once shown, each diagram draws as usual.
+// Diagrams draw only once their frame is laid out: a diagram whose message redraws while skipped off screen renders
+// cleanly with no error or agent report once scrolled into view.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

@@ -1,7 +1,5 @@
-// #193: an app its agent retired shows as one line where it was, with no sandbox. The line says who retired it and
-// why, its link scrolls to the app that replaced it, and its version menu opens a version read-only, which Close puts
-// back. Retiring moves nothing, and a new version brings the app back. Moved from tools/checks/app-retire.mjs (#303).
-// One story, in steps that build on each other; each finding is soft, so a run reports all of them.
+// A retired app shows as one quiet line with no sandbox, links to its replacement, opens older versions read-only,
+// and returns on a new version (#193).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

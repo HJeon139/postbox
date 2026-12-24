@@ -1,9 +1,6 @@
-// #1975, slice 2, part 2b-i (designs/508/1975-live-process.md, “Which message enters a live process”): a message to an
-// agent whose Claude Code process runs on past its turn, with its background job, enters that process when a process
-// started for it now would be the same one. Between turns the agent reads as free, with its job running, since a message
-// can enter; its reply arrives in the room while the job still runs, and the job’s own report comes after it. The CLI is a stand-in that plays delivery-routes’ scenarioa-prime-framing1-plain-postresult
-// (2.1.296), held after the first result (line 12) until the test lets it go on: the written message’s turn (13 to
-// 19, its reply “STEER-OK:PINEAPPLE-7 acknowledged.”), then the job’s report (23 to 25). Its kill is a fake.
+// A message to an agent whose Claude Code process outlived its turn with a background job enters that live process,
+// showing the agent free between turns and replying before the job’s report (#1975; designs/508/1975-live-process.md,
+// “Which message enters a live process”).
 
 import { expect, test } from '@playwright/test';
 import { ClaudeCodeAdapter } from '../../server/adapters/claude-code.mjs';

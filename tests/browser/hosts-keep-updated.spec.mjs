@@ -1,9 +1,6 @@
-// Keeping a host’s Postbox up to date (#464-b2b; designs/architecture/remote-hosts.md, “Keeping a host up to date”), in the Hosts tab of
-// Settings: the toggle in the host’s editor, which saves at once through PUT /api/hosts/:id/keep-updated and goes back
-// with the server’s message when that fails, and follows the host’s status; and the card’s line for its newest
-// automatic install: installing, installed by itself, or failed with Install… beside it, never a token or a path,
-// and nothing for busy or present. Each is checked at 1280 and 375 px, with axe. With a fake host manager
-// (tests/browser/hosts.mjs), so nothing connects to a host.
+// Remote-host auto-update settings and status lines (#464-b2b; designs/architecture/remote-hosts.md, “Keeping a host up
+// to date”): toggle saves and reverts on server error, cards show update outcomes without leaking tokens or paths, and
+// axe passes at 1280 and 375 px.
 
 import { expect, test } from '@playwright/test';
 import { failure } from '../../server/remote/ssh.mjs';

@@ -1,8 +1,5 @@
-// What a running turn’s steps cost the page (#573’s rule, for the live view, designs/rooms-at-scale.md “Live state”):
-// four agents work at once, on a CPU slowed six times, and Chromium counts its layouts while their steps land. Each
-// agent’s turn is the mock citation turn’s shape, 11 calls with words between some, sent through the turn’s own
-// activity and text, which main has too, so the same stream runs on both. A step paints its reply’s live block, not the
-// whole reply, so the page does no more layout a step than main did. MAIN is main’s count, measured with this spec.
+// Four agents running concurrently under 6× CPU throttle must stay at or below main’s per-step Chromium layout
+// baseline (#573; designs/rooms-at-scale.md, “Live state”).
 
 import { setTimeout as pace } from 'node:timers/promises';
 import { expect, test } from '@playwright/test';

@@ -1,11 +1,5 @@
-// What the readability checks of #997 must not hold back, from the review of #1008: apps a person can read. Every app
-// goes up in one conversation, which a page opened before the tests checks; each test reads what the check found.
-// - Contrast: a label the check can’t measure the background of is left unjudged (a gradient, a shape drawn by <use>,
-//   a label in a box that scrolls sideways), and one on a solid shape or a thick route line is measured against it.
-//   One that is too faint on its shape is told to change its ink for that fill, never to use the page’s text color.
-// - The kit’s own styles meet the 12 px floor in an app: kbd and every class the guide offers.
-// - Text in boxes: a chart’s marks that carry its values aren’t boxes holding names (a treemap, a Gantt chart, bars with
-//   their names inside), nor is a backing the color of the page behind a label, nor a legend’s frame.
+// Readability checks must not hold back readable apps (#997, #1008): unmeasurable SVG backgrounds, value-carrying chart
+// marks, page-colored label backings, legend frames, and kit controls pass, while faint ink on a solid fill names that fill.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
