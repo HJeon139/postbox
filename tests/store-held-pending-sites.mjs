@@ -61,7 +61,7 @@ export const PENDING = {
   // the answer a turn brings, maybe held behind a commit as the turn starts; update_block of a block the turn just showed
   // the block an update is to, with what a held update made of it; the agents that started a temporary one, whose review it updates,
   // and the temporary agent as its update is written, which may have become a room agent, or its review’s reviewer, meanwhile (#2417)
-  'block-changes.mjs': ['shownBy', 'reviewsNow', 'actsFor', 'starterOf', 'starterOf'],
+  'block-changes.mjs': ['shownBy', 'chainTo', 'starterOf', 'starterOf'],
   // (and askedAgain, the review as the update leaves it, for its answer); the starter a temporary agent's update is made as (#2417)
   'block-update.mjs': ['answerDelivered', 'updateBlock'],
   'block-written.mjs': ['askedAgain'],

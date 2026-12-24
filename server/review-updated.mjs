@@ -3,7 +3,7 @@
 
 import { validateBlock } from '../shared/catalog.mjs';
 import { appCodeOf } from './apps.mjs';
-import { actedBy, actsFor, reviewerRefused, reviewsNow } from './block-changes.mjs';
+import { actedBy, chainTo, reviewerRefused } from './block-changes.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { planOf, written } from './block-written.mjs';
 import { changeReview, isStopped, TURN_STOPPED } from './review-change.mjs';
@@ -26,8 +26,9 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
   const { where, se, turn } = at;
   const refuse = (/** @type {string} */ message) => ({ says: { ok: false, message } });
   const forStarter = caller !== null;
-  // Who acts as the author is recorded on the review, so a reviewer is never also its author (block-changes.mjs).
-  const actor = forStarter ? apps.sessions.get(caller)?.personaId : null;
+  // Who acts as the author is recorded on the review, each agent from the caller up to it, so a reviewer is never also
+  // its author, nor through a helper it started (block-changes.mjs).
+  const acting = () => (forStarter ? (chainTo(apps, caller, sessionId) ?? []).map((at) => at.personaId) : []);
   const may = (it = apps.store.pending.item(where, itemId)) => refusal(apps, { turn, se, caller, as: sessionId, it });
   const change = changeReview(apps, where, itemId, { names: entries.map((e) => e.id), may }, (it, rest) => {
     const refused = may(it);
@@ -51,7 +52,7 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
       write(put) {
         const save = (/** @type {any} */ patch, /** @type {any} */ stub) =>
           put(
-            actor ? { ...patch, actedBy: actedBy(it, actor) } : patch,
+            forStarter ? { ...patch, actedBy: actedBy(it, acting()) } : patch,
             stub && ((/** @type {any} */ p, /** @type {any} */ beside) => apps.threads.bringForward(where, itemId, stub, p, beside)),
           );
         const { wrote, ...done } = written(apps, { ...at, save, ...(forStarter ? { turn: null } : {}) }, it, next, plan);
@@ -78,17 +79,19 @@ const notReadYet = (it) => ({
 /**
  * Why an update can’t be written now, asked again as it’s written, or null. Its turn may be stopped while it waits to be
  * stored. A temporary agent’s update is made as an agent that started it (#2417), which may leave meanwhile, or the
- * person may make the temporary agent a room agent, so it no longer works for that agent; or the review may come to
- * have it as a reviewer, which never acts as the review’s author.
+ * person may make the temporary agent, or one between, a room agent, so it no longer works for that agent; or the
+ * review may come to have it, or one between, as a reviewer, which never acts as the review’s author.
  * @param {any} apps @param {{ turn: any, se: () => any, caller: string | null, as: string, it: any }} o  as: the agent
  *   it’s made as; it: the review’s item
  */
 function refusal(apps, { turn, se, caller, as, it }) {
   if (isStopped(turn)) return { ok: false, message: TURN_STOPPED };
   if (!se()) return { ok: false, message: AUTHOR_LEFT };
-  if (caller !== null && !actsFor(apps, caller, as)) return { ok: false, message: NO_LONGER_FOR };
-  if (caller !== null && reviewsNow(apps, caller, it)) return { ok: false, message: reviewerRefused(it) };
-  return null;
+  if (caller === null) return null;
+  const chain = chainTo(apps, caller, as);
+  if (!chain) return { ok: false, message: NO_LONGER_FOR };
+  const reviewer = it ? reviewerRefused(it, chain) : null;
+  return reviewer ? { ok: false, message: reviewer } : null;
 }
 
 /** What an update hears whose review’s author left while it waited to be stored. */
