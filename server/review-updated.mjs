@@ -3,7 +3,7 @@
 
 import { validateBlock } from '../shared/catalog.mjs';
 import { appCodeOf } from './apps.mjs';
-import { actsFor } from './block-changes.mjs';
+import { actsFor, reviewerRefused, reviewsNow } from './block-changes.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { planOf, written } from './block-written.mjs';
 import { changeReview, isStopped, TURN_STOPPED } from './review-change.mjs';
@@ -26,9 +26,9 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
   const { where, se, turn } = at;
   const refuse = (/** @type {string} */ message) => ({ says: { ok: false, message } });
   const forStarter = caller !== null;
-  const may = () => refusal(apps, { turn, se, caller, as: sessionId });
+  const may = (it = apps.store.pending.item(where, itemId)) => refusal(apps, { turn, se, caller, as: sessionId, it });
   const change = changeReview(apps, where, itemId, { names: entries.map((e) => e.id), may }, (it, rest) => {
-    const refused = may();
+    const refused = may(it);
     if (refused) return { says: refused };
     // The answer is its author’s to read: a temporary agent’s refusal leaves it waiting for its parent (#2417).
     if (it.answered && it.answer?.read === false) return { says: forStarter ? notReadYet(it) : unreadAnswer(apps, sessionId, where, it) };
@@ -73,13 +73,16 @@ const notReadYet = (it) => ({
 /**
  * Why an update can’t be written now, asked again as it’s written, or null. Its turn may be stopped while it waits to be
  * stored. A temporary agent’s update is made as an agent that started it (#2417), which may leave meanwhile, or the
- * person may make the temporary agent a room agent, so it no longer works for that agent.
- * @param {any} apps @param {{ turn: any, se: () => any, caller: string | null, as: string }} o  as: the agent it’s made as
+ * person may make the temporary agent a room agent, so it no longer works for that agent; or the review may come to
+ * have it as a reviewer, which never acts as the review’s author.
+ * @param {any} apps @param {{ turn: any, se: () => any, caller: string | null, as: string, it: any }} o  as: the agent
+ *   it’s made as; it: the review’s item
  */
-function refusal(apps, { turn, se, caller, as }) {
+function refusal(apps, { turn, se, caller, as, it }) {
   if (isStopped(turn)) return { ok: false, message: TURN_STOPPED };
   if (!se()) return { ok: false, message: AUTHOR_LEFT };
   if (caller !== null && !actsFor(apps, caller, as)) return { ok: false, message: NO_LONGER_FOR };
+  if (caller !== null && reviewsNow(apps, caller, it)) return { ok: false, message: reviewerRefused(it) };
   return null;
 }
 

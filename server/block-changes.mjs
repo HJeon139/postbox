@@ -20,16 +20,40 @@ export function shownBy(apps, sessionId, id, threadId, se) {
  * for an agent with a queue is reviews of its own review, and a child given that work could only hand it back to apply.
  * Only a review, and only up the agents that started it: no other agent’s block, nor a question its parent asked.
  * @param {{ store: any }} apps @param {string} sessionId @param {string} id @param {string} threadId  where the turn speaks @param {any} se
- * @returns {{ where: string, existing: any, sessionId: string, se: any }}  sessionId and se: who the update is made as
+ * A temporary agent that reviews the review is refused: a reviewer doesn’t also act as its author.
+ * @returns {{ where: string, existing: any, sessionId: string, se: any, refused: string | null }}  sessionId and se: who
+ *   the update is made as
  */
 export function updatedAs(apps, sessionId, id, threadId, se) {
   const own = shownBy(apps, sessionId, id, threadId, se);
-  if (own.existing) return { ...own, sessionId, se };
+  if (own.existing) return { ...own, sessionId, se, refused: null };
   for (const at of starters(apps, se)) {
     const theirs = shownBy(apps, at.id, id, threadId, at);
-    if (theirs.existing?.block.type === 'review') return { ...theirs, sessionId: at.id, se: at };
+    const it = theirs.existing;
+    if (it?.block.type === 'review') return { ...theirs, sessionId: at.id, se: at, refused: reviews(it, se.personaId) ? reviewerRefused(it) : null };
   }
-  return { ...own, sessionId, se };
+  return { ...own, sessionId, se, refused: null };
+}
+
+/**
+ * Whether an agent reviews a review: it’s named to approve it, or it gave its word on it. Such an agent never acts as
+ * the review’s author (#2417), since an author doesn’t approve its own review (review-required.mjs), nor settle what
+ * its reviewers asked of it for them. @param {any} it  the review’s item @param {string} personaId
+ */
+const reviews = (it, personaId) =>
+  Boolean(it.required?.some((/** @type {any} */ r) => r.who === personaId) || it.reviews?.some((/** @type {any} */ r) => r.personaId === personaId));
+
+/** What a temporary agent that reviews its parent’s review hears when it updates it. @param {any} it  the review’s item */
+export const reviewerRefused = (it) =>
+  `Nothing was changed: you review ${it.block.id}, so you can’t also update it as @${it.handle}, its author. Give your word on it with review_block, and say in your result what you’d change.`;
+
+/**
+ * Whether a temporary agent reviews this review as its update is written: while the update waited to be stored, its
+ * author may have named it, or it may have given its word. @param {{ store: any }} apps @param {string} callerId @param {any} it
+ */
+export function reviewsNow(apps, callerId, it) {
+  const caller = apps.store.pending.session(callerId);
+  return Boolean(caller && it) && reviews(it, caller.personaId);
 }
 
 /**
