@@ -54,10 +54,11 @@ const VERDICT_SAID = /** @type {Record<string, string>} */ ({ approve: 'approved
  */
 export function picturesLine(event) {
   const { pictures, verdict } = event.values ?? {};
-  if (pictures !== 'received' && pictures !== 'not-received') return '';
   const said = VERDICT_SAID[verdict];
   const of = `the pictures of revision ${event.revision ?? 1}`;
-  return pictures === 'received'
-    ? `\n@${event.from} ${said} having received ${of}.`
-    : `\n@${event.from} ${said} without having received ${of}, so it may not have looked at them.`;
+  if (pictures === 'received') return `\n@${event.from} ${said} having received ${of}.`;
+  // A backend that only gets files to open (Kiro, Antigravity): Postbox can’t see it open them.
+  if (pictures === 'files-given') return `\n@${event.from} ${said} having been given ${of} as files to open, which Postbox can’t see it open.`;
+  if (pictures === 'not-received') return `\n@${event.from} ${said} without having received ${of}, so it may not have looked at them.`;
+  return '';
 }

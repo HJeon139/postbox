@@ -42,3 +42,12 @@ test('a verdict given without the pictures says so beside the reviewer’s name;
   await expect(line).toContainText('styleasked for changes without having received the pictures');
   await expect(line.getByText('without having received the pictures')).toHaveCount(2);
 });
+
+test('a verdict given the pictures only as files to open says so (#2581 round 13)', async ({ page }) => {
+  const r = await room.open(page, 'Files', { content: '# The chart\n\nIt falls.', required: ['critic'] });
+  const a = await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'approve' });
+  expect(a.ok, a.message).toBe(true);
+  const it = r.itemOf();
+  room.app.rt.threads.patchItem(r.where, it.id, { reviews: it.reviews.map((/** @type {any} */ e) => ({ ...e, pictures: 'files-given' })) });
+  await expect(r.block.locator('.rv-who')).toContainText('criticapproved given the pictures only as files to open');
+});

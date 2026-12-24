@@ -252,10 +252,12 @@ export function askPictures(rt, se, turn, it, names, asked, { scope, moved }) {
 function askedRecord(r, names) {
   const out = (/** @type {string[]} */ list) => list.filter((n) => !names.includes(n));
   const named = (r.named ?? []).filter((o) => !names.includes(o.name));
-  const { named: _, ...rest } = r;
+  const filed = out(r.filed ?? []);
+  const { named: _, filed: _f, ...rest } = r;
   return {
     ...rest,
     names: out(r.names),
+    ...(filed.length ? { filed } : {}),
     ...(named.length ? { named } : {}),
     ...(r.held
       ? { held: r.held.map((h) => ({ ...h, carried: out(h.carried), ...(h.omitted ? { omitted: h.omitted.filter((o) => !names.includes(o.name)) } : {}) })) }
@@ -294,18 +296,22 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
         continue;
       }
       const delivered = mine.flatMap((h) => deliveredOf(h, id, missing));
-      const names = [...new Set([...r.names, ...delivered])];
-      // What it only named, with why, is kept apart from what it delivered: neither comes again, and only names counts
-      // as received (review-picture-verdict.mjs).
-      const named = [...(r.named ?? []), ...mine.flatMap((h) => h.omitted ?? [])].filter(
-        (o, i, all) => !names.includes(o.name) && all.findIndex((x) => x.name === o.name) === i,
+      // What reached it as images, what it was given as files to open, and what it was only named, with why, are kept
+      // apart: none comes again, and the verdict tells them apart (review-picture-verdict.mjs).
+      const names = [...new Set([...r.names, ...mine.filter((h) => !h.filed).flatMap((h) => deliveredOf(h, id, missing))])];
+      const filed = [...new Set([...(r.filed ?? []), ...mine.filter((h) => h.filed).flatMap((h) => deliveredOf(h, id, missing))])].filter(
+        (n) => !names.includes(n),
       );
-      const gave = new Set([...names, ...named.map((o) => o.name)]);
+      const named = [...(r.named ?? []), ...mine.flatMap((h) => h.omitted ?? [])].filter(
+        (o, i, all) => !names.includes(o.name) && !filed.includes(o.name) && all.findIndex((x) => x.name === o.name) === i,
+      );
+      const gave = new Set([...names, ...filed, ...named.map((o) => o.name)]);
       const owed = (r.ask?.names ?? []).filter((n) => !gave.has(n));
-      const { held: _, ask, named: _n, ...rest } = r;
+      const { held: _, ask, named: _n, filed: _f, ...rest } = r;
       out[id] = {
         ...rest,
         names,
+        ...(filed.length ? { filed } : {}),
         ...(named.length ? { named } : {}),
         ...(held.length ? { held } : {}),
         ...(ask ? { ask: { ...ask, names: owed } } : {}),

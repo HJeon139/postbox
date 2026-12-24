@@ -79,6 +79,11 @@ export function standingTags(item, { past, titleId }) {
 }
 
 const SAID = /** @type {Record<string, string>} */ ({ approve: 'approved', request_changes: 'asked for changes', comment: 'commented' });
+/** What a verdict’s line adds of the review’s pictures (#2581): nothing when its reviewer received them. */
+const PICTURES_SAID = /** @type {Record<string, string>} */ ({
+  'not-received': ' without having received the pictures',
+  'files-given': ' given the pictures only as files to open',
+});
 const MARKS = /** @type {Record<string, string>} */ ({ approve: 'check', request_changes: 'x' });
 
 /** What became of an ask to an agent whose turn it is, when it isn’t simply on its way. @param {any} item @param {any} r @param {string[]} due */
@@ -97,8 +102,9 @@ function placeOf(item, r, due, you) {
     const now = item.revision ?? 1;
     return `${you ? 'haven’t' : 'hasn’t'} reviewed ${r.revision === null ? 'it' : `revision ${now}`} yet`;
   }
-  // An agent’s verdict given without the review’s pictures says so (#2581); the owner keeps it from holding the verdict.
-  const said = `${SAID[r.verdict]}${r.pictures === 'not-received' ? ' without having received the pictures' : ''}`;
+  // An agent’s verdict given without the review’s pictures says so (#2581), and one given them only as files to open
+  // (Kiro, Antigravity) says that; the owner keeps either from holding the verdict.
+  const said = `${SAID[r.verdict]}${PICTURES_SAID[r.pictures] ?? ''}`;
   return r.turn === 'reviewer' && !item.closed ? `${said}; ${asked || `${item.handle} answered`}` : said;
 }
 

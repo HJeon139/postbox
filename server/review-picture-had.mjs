@@ -22,43 +22,52 @@ export function scopeOf(rt, se) {
  * read in it returned (picturesRead). What another turn held (one a stop, a failure or a restart left behind) never
  * reached its agent as far as Postbox knows. @param {any} rt @param {any} se @param {any} it
  */
-export const gotOf = (rt, se, it) => hadOf(rt, se, it, { named: true });
+export const gotOf = (rt, se, it) => hadOf(rt, se, it, { named: true, filed: true });
 
 /**
- * What a session received of a review at its current revision, the verdict’s flag (review-picture-verdict.mjs): as
- * gotOf, less what it was only named, with why it can’t come (the record’s named, a held entry’s omitted, and what a
- * read named). @param {any} rt @param {any} se @param {any} it
+ * What a session received of a review at its current revision as images, the verdict’s flag
+ * (review-picture-verdict.mjs): as gotOf, less what it was given as files to open (filedOf) or only named, with why it
+ * can’t come (the record’s named, a held entry’s omitted, and what a read named). @param {any} rt @param {any} se @param {any} it
  */
-export const receivedOf = (rt, se, it) => hadOf(rt, se, it, { named: false });
+export const receivedOf = (rt, se, it) => hadOf(rt, se, it, { named: false, filed: false });
+
+/** As receivedOf, and what it was given as files to open, which Postbox can’t see it open. @param {any} rt @param {any} se @param {any} it */
+export const filedOf = (rt, se, it) => hadOf(rt, se, it, { named: false, filed: true });
 
 /**
- * gotOf and receivedOf: with named, what the session was only told of counts too. @param {any} rt @param {any} se @param {any} it
- * @param {{ named: boolean }} o
+ * gotOf, receivedOf and filedOf: with named, what the session was only told of counts too; with filed, what it was
+ * given as files to open. @param {any} rt @param {any} se @param {any} it @param {{ named: boolean, filed: boolean }} o
  */
-function hadOf(rt, se, it, { named }) {
+function hadOf(rt, se, it, { named, filed }) {
   const got = recordOf(sessionOf(rt, se), it.id);
   const revision = it.revision ?? 1;
   const running = rt.turns.get(se.id);
   const read = running?.picturesRead?.get(it.id);
-  const reads = read?.revision === revision ? [...read.names, ...(named ? (read.named ?? []) : [])] : [];
+  const of = (/** @type {boolean} */ yes, /** @type {string[] | undefined} */ list) => (yes ? (list ?? []) : []);
+  const reads = read?.revision === revision ? [...read.names, ...of(filed, read.filed), ...of(named, read.named)] : [];
   if (!got || got.revision !== revision || got.scope !== scopeOf(rt, se)) return reads.length ? new Set(reads) : null;
   const missing = missingOf(running);
-  const mine = (got.held ?? []).filter((h) => h.turn === running?.id);
+  const mine = (got.held ?? []).filter((h) => h.turn === running?.id && (filed || !h.filed));
   const held = mine.flatMap((h) => (named ? heldNames(h, it.id, missing) : deliveredOf(h, it.id, missing)));
-  return new Set([...got.names, ...(named ? (got.named ?? []).map((o) => o.name) : []), ...held, ...reads]);
+  const told = of(
+    named,
+    (got.named ?? []).map((o) => o.name),
+  );
+  return new Set([...got.names, ...of(filed, got.filed), ...told, ...held, ...reads]);
 }
 
 /**
- * Keeps on the turn, in memory, what a read in it returned of a review (names) and what it only named, with why it
- * can’t come (named): a reread in the same turn gives them no more (gotOf), only names counts as received
- * (receivedOf), and nothing else counts either, as a read never settles (the header). @param {any} turn @param {any} it
- * @param {string[]} names @param {string[]} [named]
+ * Keeps on the turn, in memory, what a read in it returned of a review: as images (names), as files to open (filed),
+ * and what it only named, with why it can’t come (named). A reread in the same turn gives them no more (gotOf), the
+ * verdict tells them apart (receivedOf, filedOf), and nothing else counts them, as a read never settles (the header).
+ * @param {any} turn @param {any} it @param {{ names?: string[], filed?: string[], named?: string[] }} got
  */
-export function picturesRead(turn, it, names, named = []) {
+export function picturesRead(turn, it, { names = [], filed = [], named = [] }) {
   const revision = it.revision ?? 1;
   const was = turn.picturesRead?.get(it.id);
   const same = was?.revision === revision;
-  const got = [...new Set([...(same ? was.names : []), ...names])];
-  const told = [...new Set([...(same ? (was.named ?? []) : []), ...named])].filter((n) => !got.includes(n));
-  turn.picturesRead = new Map([...(turn.picturesRead ?? []), [it.id, { revision, names: got, named: told }]]);
+  const shown = [...new Set([...(same ? was.names : []), ...names])];
+  const files = [...new Set([...(same ? (was.filed ?? []) : []), ...filed])].filter((n) => !shown.includes(n));
+  const told = [...new Set([...(same ? (was.named ?? []) : []), ...named])].filter((n) => !shown.includes(n) && !files.includes(n));
+  turn.picturesRead = new Map([...(turn.picturesRead ?? []), [it.id, { revision, names: shown, filed: files, named: told }]]);
 }

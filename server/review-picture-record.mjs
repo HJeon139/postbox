@@ -14,17 +14,19 @@ const KEPT = 50;
  * What one turn holds of a review until it reached its agent: the pictures it carried, those it named with why
  * (omitted), those left for room (later), those its transport found gone as it sent them (gone), and whether a read
  * asked for them (asked). Kept on the session, so a host turn’s batch outlives a restart and its reattach
- * (picturesReattached). What a read returned is the turn’s alone, in memory (review-picture-reads.mjs).
- * @typedef {{ turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], gone?: string[], asked?: boolean }} Held
+ * (picturesReattached). What a read returned is the turn’s alone, in memory (review-picture-reads.mjs). filed: the turn
+ * gave its pictures as files for its agent to open (Kiro, Antigravity), not as images Postbox saw go with its message.
+ * @typedef {{ turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], gone?: string[], asked?: boolean, filed?: boolean }} Held
  */
 /**
  * What a read asked for: the names still owed, the turns started for this revision (wakes; with the inbox’s keys, each
  * turn’s key is its own, review-picture-asks.mjs), and when a read last asked (at). @typedef {{ names: string[], wakes: number, at: number }} Ask
  */
 /**
- * names: the pictures that reached the agent; named: those it was only told of, with why none can come, kept apart so
- * neither is sent or asked for again at this revision, and only names counts as received (review-picture-verdict.mjs).
- * @typedef {{ revision: number, scope: string, names: string[], named?: { name: string, why: string }[], held?: Held[], ask?: Ask }} PictureRecord
+ * names: the pictures that reached the agent as images; filed: those it was given as files to open, which Postbox
+ * can’t see it open; named: those it was only told of, with why none can come. Each is kept apart so none is sent or
+ * asked for again at this revision, and the verdict tells them apart (review-picture-verdict.mjs).
+ * @typedef {{ revision: number, scope: string, names: string[], filed?: string[], named?: { name: string, why: string }[], held?: Held[], ask?: Ask }} PictureRecord
  */
 
 /** @param {any} se @param {string} itemId @returns {PictureRecord | null} */
@@ -151,7 +153,7 @@ export function mapHeld(records = {}, fn, { drop = false } = {}) {
     }
     const { held: _, ...rest } = r;
     const held = /** @type {Held[]} */ (r.held.map((h) => fn(h, id)).filter(Boolean));
-    if (drop && !held.length && !rest.names.length && !rest.named?.length && !rest.ask) continue;
+    if (drop && !held.length && !rest.names.length && !rest.filed?.length && !rest.named?.length && !rest.ask) continue;
     out[id] = { ...rest, ...(held.length ? { held } : {}) };
   }
   return kept(out);

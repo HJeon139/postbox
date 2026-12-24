@@ -59,9 +59,9 @@ const AGAIN = new WeakMap();
 /**
  * Notes on the record what a turn holds of the review (Taken), merged with what the same turn noted before, until the
  * turn reached its agent. A record of a newer revision is left as it is. @param {any} rt @param {string} sessionId
- * @param {{ itemId: string, revision: number, scope: string, turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], asked?: boolean }} got
+ * @param {{ itemId: string, revision: number, scope: string, turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], asked?: boolean, filed?: boolean }} got
  */
-function noteHeld(rt, sessionId, { itemId, revision, scope, turn, carried, omitted = [], later = [], asked }) {
+function noteHeld(rt, sessionId, { itemId, revision, scope, turn, carried, omitted = [], later = [], asked, filed }) {
   rt.sessions.update(
     sessionId,
     (/** @type {any} */ now) =>
@@ -77,6 +77,7 @@ function noteHeld(rt, sessionId, { itemId, revision, scope, turn, carried, omitt
           ...(named.length ? { omitted: named } : {}),
           ...(later.length ? { later: union(had?.later, later) } : {}),
           ...(asked || had?.asked ? { asked: true } : {}),
+          ...(filed || had?.filed ? { filed: true } : {}),
         };
         return { ...r, held: [...(r.held ?? []).filter((x) => !mine(x)), h] };
       }) ?? {},
@@ -288,12 +289,13 @@ function handedOff(rt, se, out, wheres, room) {
  * the batch for its adapter, which notes on it a picture whose file was gone as it sent it (missing). Called once its
  * pictures are ready, after the Stop check: a turn stopped while they were made ready records nothing, one stopped or
  * failed after gives them back (picturesBack), and one a restart cut off is dropped, unless it goes on on its host
- * (pendingDropped). @param {any} rt @param {any} se @param {any} turn @param {{ taken: Taken[], scope: string }} pics
+ * (pendingDropped). @param {any} rt @param {any} se @param {any} turn @param {{ taken: Taken[], scope: string, as?: PicturesAs }} pics
  */
 function notePictures(rt, se, turn, pics) {
   turn.abort?.signal.throwIfAborted();
   askedAgain(rt, se, pics);
-  for (const t of pics.taken) noteHeld(rt, se.id, { ...t, scope: pics.scope, turn: turn.id });
+  // A batch for a backend that opens files (as: files) gives them as files, which Postbox can’t see it open.
+  for (const t of pics.taken) noteHeld(rt, se.id, { ...t, scope: pics.scope, turn: turn.id, ...(pics.as === 'files' ? { filed: true } : {}) });
   turn.picturesOut = [...(turn.picturesOut ?? []), pics];
 }
 

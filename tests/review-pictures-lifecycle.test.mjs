@@ -125,7 +125,8 @@ test('a fresh conversation keeps only what its own attempt carries, so a picture
     c.saveState({ kiroSessionId: 'fresh' });
     return imageNames(f.turnsOf('beta').at(-1).message);
   });
-  const settled = current(f).names;
+  // Given as files to open, on this backend: kept as filed, apart from what reached it as images (#2581 round 13).
+  const settled = [...current(f).names, ...(current(f).filed ?? [])];
   await f.during('beta');
   assert.deepEqual(
     { first, retry, settled, next: imageNames(f.turnsOf('beta').at(-1).message) },

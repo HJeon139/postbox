@@ -44,7 +44,7 @@ export async function reviewBlock(apps, sessionId, args, pictures) {
   ).catch((e) => no(`${e.message} If it goes on, say what you’d change in a message instead.`));
 }
 
-/** @typedef {(se: any, it: any) => 'received' | 'not-received' | 'none'} Pictures */
+/** @typedef {(se: any, it: any) => 'received' | 'files-given' | 'not-received' | 'none'} Pictures */
 
 /**
  * What a review does to the threads it’s in, or why it’s refused. @param {any} apps @param {any} se  the reviewer’s session

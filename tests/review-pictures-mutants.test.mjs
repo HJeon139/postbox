@@ -22,7 +22,11 @@ const record = (f) => f.rt.store.pending.session(f.sa.id).reviewPictures?.[f.ite
 /** Writes alpha’s record of the review at a revision, with an ask of these names. @param {any} f @param {number} revision @param {string[]} [asked] */
 const recordAt = (f, revision, asked) =>
   f.rt.sessions.update(f.sa.id, (/** @type {any} */ s) =>
-    recordPatch(s, f.item().id, revision, 'mock@', (r) => ({ ...r, names: [], ...(asked ? { ask: { names: asked, wakes: 0, at: Date.now() } } : {}) })),
+    recordPatch(s, f.item().id, revision, 'mock@', ({ filed: _f, named: _n, ...r }) => ({
+      ...r,
+      names: [],
+      ...(asked ? { ask: { names: asked, wakes: 0, at: Date.now() } } : {}),
+    })),
   );
 /** A room of gamma’s review, which alpha only reads. */
 const gammas = () => room(undefined, { promptImages: 'files' }, { author: 'gamma' });
