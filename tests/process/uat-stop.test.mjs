@@ -1,10 +1,6 @@
-// How a host-mode UAT run stops on Ctrl-C (#120; tools/uat/stop.mjs): with a host set up and installed, a SIGINT to
-// the run’s whole process group, as a terminal sends it, must leave Postbox and Chromium up long enough to remove the
-// host through the UI, then remove the run’s own folder there and nothing else of ~/postbox-uat, then exit 130 with
-// Postbox and Chromium gone. The run is tests/fixtures/uat/stop-run.mjs, the host a folder on this computer, and ssh a
-// stand-in that runs the remote command there with sh: Postbox’s install and Remove run for real. It starts the run,
-// its Postbox and its Chromium as processes, so it’s under tests/process/ (npm run test:process). Moved from
-// tools/check-uat-stop.mjs.
+// Verifies Ctrl-C cleanup in a host-mode UAT run (#120; tools/uat/stop.mjs) using `tests/fixtures/uat/stop-run.mjs`
+// and a local `sh` stand-in for ssh: SIGINT to the process group removes the host via the UI, deletes only this run’s
+// folder, stops Postbox and Chromium, and exits 130.
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';

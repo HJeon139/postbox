@@ -1,11 +1,6 @@
-// A Claude Code mod, or any hook in the person’s settings or plugins, that approves a call in its tool check skips
-// Postbox’s ask rules for writes outside (WRITE_TOOLS, #112) and its permission prompt (#817, confirmed by #806). So in
-// the modes where Postbox adds those ask rules (Ask me and Accept edits), its own settings overlay (`--settings`,
-// a host turn’s `--settings`) carries `disableAllHooks: true`. It sits in the flag-settings layer,
-// above user, project and local settings, so a `disableAllHooks: false` in any of them doesn’t undo it; hooks from
-// managed settings still run. In Auto (harness first, #961) Postbox adds no ask rules for writes, so there’s no card
-// for a hook to skip: the person’s hooks run, as in their terminal, and so in an unset or unknown mode (which runs as
-// Auto) and in bypass (#806).
+// #806, #817: in Ask me and Accept edits, Postbox’s `--settings` overlay sets `disableAllHooks: true` so user/plugin
+// hooks can’t skip Postbox’s ask rules (`WRITE_TOOLS`, #112). In Auto (#961), unset/unknown modes and bypass, Postbox
+// adds no write ask rules, so hooks stay enabled.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

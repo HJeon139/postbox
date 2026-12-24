@@ -1,14 +1,6 @@
-// The life of Postbox’s host program on a host (#120, the researcher’s G2: the issue’s last “Done when” items), for
-// real, with only ssh replaced. Each “ssh” runs its remote command on this machine with /bin/sh -c, as sshd hands it
-// to the login shell, with a temp folder as HOME: the install script (`/bin/sh -c '<script>' postbox-install
-// <version>`, as installHost builds it) unpacks the real bundle, the ustar and its manifest, there; `host token` makes
-// the token; and every attach runs the installed copy’s launcher, `~/.postbox-remote/<version>/server/remote/host/host
-// attach`, which starts the installed daemon, and the daemon its runners. The harness is a stand-in written to the temp
-// folder, as a CLI installed on the host would be, started as claudePath; it can start the installed shim, as Claude
-// Code starts its MCP servers. Covered here: the install and a first welcome, and the idle exit, after which nothing
-// of Postbox’s runs on the host. Remove from the runtime with a turn running, and no TCP listener on either machine
-// during a turn, are in remote-lifecycle-remove.test.mjs. The processes talk over pipes and Unix sockets only, and the
-// tests open no TCP port.
+// Host program install and idle-exit lifecycle (#120, G2) with real bundle unpacking, daemon, relay and runner,
+// replacing only ssh with `/bin/sh -c` in a temp HOME. Communicates over pipes and Unix sockets with no TCP ports;
+// remove-while-running lives in remote-lifecycle-remove.test.mjs.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

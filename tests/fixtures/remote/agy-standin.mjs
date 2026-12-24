@@ -1,18 +1,5 @@
-// A stand-in for `agy` on a remote host, for tests/integration/remote-agy.test.mjs (#2315). It isn’t Antigravity: it plays a
-// headless turn’s part as a spike on a Linux host showed the real one to (agy 1.5.31, 15 December 2026):
-// - its message is one line on stdin, { event: 'user', message: { content } }, and it exits 0 once the turn is done;
-// - it reads the workspace plugin of the folder it starts in, starts the plugin’s server there as a child, closes that
-//   server’s stdin at the end, and passes both the server and the hook its own environment;
-// - before each tool call it runs the plugin’s hook with `sh -c`, with the call on stdin. A hook that
-//   answers anything but a decision is ignored, so the call runs: agy fails open;
-// - a refused call ends in ERROR with “tool call denied by pre-tool hook: …”, and the turn goes on;
-// - --conversation with an id it doesn’t have ends the run with `conversation "<id>" not found`, exit 1, before any init;
-// - SIGINT writes a result with status ERROR and exits 1.
-// The message says what to do, one thing a word: `remember:<word>`, `recall`, `block` (show_block through the server),
-// `touch:<file>` (a routine command that makes that file where it starts), `run:<file>` (the same through `sh -c`, which isn’t
-// routine), `gate` (writes until `go` is in the trace folder), and `quota`
-// (ends as a turn out of quota did, recorded in tests/agy-quota-stderr.test.mjs: the words on stdout, the status on stderr).
-// POSTBOX_STANDIN_TRACE gets `<pid>.jsonl`, its events, and `<pid>.out.jsonl`, every line it wrote, as claude-standin.mjs’s.
+// Stand-in for `agy` on a remote host for tests/integration/remote-agy.test.mjs (#2315), matching a Linux agy 1.5.31
+// probe (fails open on non-decision hook output; writes trace events and stdout lines under POSTBOX_STANDIN_TRACE).
 
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';

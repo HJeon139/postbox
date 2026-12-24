@@ -1,6 +1,6 @@
 // Git’s checks of a bundle that comes from another computer (#2592; designs/architecture/child-sessions.md, “On another
 // computer”, the third security rule), with real git: checks no config weakens, a git that makes them, and git’s reason
-// when it refuses. Moved out of child-bundle-rules.test.mjs.
+// when it refuses.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

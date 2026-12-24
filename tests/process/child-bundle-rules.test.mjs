@@ -1,7 +1,6 @@
 // The design’s security rules for a temporary agent’s folder on another computer (#2592;
 // designs/architecture/child-sessions.md, “On another computer”), with real git: git’s checks of what comes back, names
-// that don’t collide, no write through a link, and a branch made only if none is there. Moved out of
-// child-bundle.test.mjs, which has the rest.
+// that don’t collide, no write through a link, and a branch made only if none is there.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

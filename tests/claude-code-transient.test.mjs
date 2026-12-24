@@ -1,12 +1,6 @@
-// #1713: a turn Anthropic’s API failed for a while (529 Overloaded) is marked as one that passes, from the result’s
-// structured `api_error_status`, never from its words, by Claude Code’s adapter.
-//
-// No recorded turn has been overloaded yet, so its stream is built from a recorded one: model-effort.jsonl (claude
-// 2.1.296, tests/claude-code.test.mjs), its init line and its result line, which carries `api_error_status: null` as
-// recorded. The result keeps every other field, and takes what an API error sets: `is_error`, the status, and the
-// text Claude Code writes for it. The status’s type is the CLI’s own (2.1.318’s bundle declares
-// `api_error_status: int().nullable().optional()` on a result); the overloaded request has no reply, so the assistant
-// and tool lines between go.
+// #1713: a Claude Code result with structured `api_error_status: 529` fails as a transient error, never by matching
+// wording. Built from the recorded init and result of model-effort.jsonl (claude 2.1.296; `api_error_status` schema
+// verified in claude 2.1.318).
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

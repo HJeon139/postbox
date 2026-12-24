@@ -1,5 +1,5 @@
 // What the held-stdin tests share (#1975): Claude Code’s recorded streams, a turn context, and a spawn that plays a
-// stream as the CLI would. Moved from tests/claude-stdin.test.mjs.
+// stream as the CLI would.
 
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';

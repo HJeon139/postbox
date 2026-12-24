@@ -1,8 +1,6 @@
-// #1125: git lfs doesn’t read GIT_ALLOW_PROTOCOL, so in a UAT run with no git-remote seed, which has no stand-in for
-// git-lfs on its PATH, it would send a .netrc login to whatever server a repository names. The guard’s environment sets
-// lfs.url and lfs.pushurl to a local path that isn’t there, which git config reads over every file, and an agent’s login
-// profile doesn’t undo, as it can a PATH. Each way a repository can name its LFS server is tried, against a local server
-// that counts what reaches it, with the rest of the guard, GIT_ALLOW_PROTOCOL=file included, as the control. Skipped where git lfs isn’t installed.
+// #1125: `git lfs` ignores `GIT_ALLOW_PROTOCOL`, so in a UAT run without a git-remote seed the guard overrides
+// `lfs.url` and `lfs.pushurl` via git config env to prevent `.netrc` leaks and custom transfer agents. Tests each LFS
+// config surface against a local server; skips where `git lfs` isn’t installed.
 
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';

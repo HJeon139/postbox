@@ -1,26 +1,6 @@
-// The real-turn harness of the Claude Code end-to-end tests (#817): a fixture with approving hooks, a temp HOME, and
-// one real turn that asks for a push and answers every card no. Moved from claude-code-mods-e2e.test.mjs so another
-// file can run the same turns.
-//
-// It runs real model turns, which cost money, so it runs only with POSTBOX_E2E_CLAUDE=1 and a `claude` on PATH. It
-// lives in tests/integration/, which `npm run check` runs (its test:integration stage): there every test here is
-// skipped unless POSTBOX_E2E_CLAUDE=1 is set, and with it set, every `npm run check` pays for these turns. `npm test`
-// doesn’t run it. HOME is a temp folder for the turns, so the person’s own settings never load: the model must be
-// reachable without them, through ANTHROPIC_API_KEY or Bedrock (AWS_CONFIG_FILE and AWS_SHARED_CREDENTIALS_FILE are
-// pointed at the person’s own files when unset; the test never reads them), plus an allowlist of the person’s user
-// settings (reachModel). A sign-in kept in ~/.claude doesn’t carry over. Of those, `apiKeyHelper`, `awsCredentialExport`
-// and `awsAuthRefresh` are the person’s own commands, which Claude Code runs as it would in their
-// own sessions; the test logs the names of the keys it copied, never their values.
-//
-// The fixture’s folder is removed when the file ends (tempDir), and on Ctrl-C or SIGTERM (onKill). A run killed with
-// SIGKILL leaves it in the temp folder; under `npm run check` that’s the run’s own folder, which the next run sweeps
-// (tools/gate-tmp.mjs). It can hold a secret: reachModel copies `apiKeyHelper` and `awsCredentialExport` word for word,
-// and either can name a key inline. The copy is mode 0600 in a 0700 temp folder, readable by the person only, and
-// removed with it. That’s acceptable for a test the person opts into on their own computer, whose settings already hold
-// the same commands at the same permissions or looser.
-//
-// The push names a refspec, so request-floor.mjs refuses it before the write judge: no Haiku call, whatever the
-// message says (write-intent.mjs, requestedCall).
+// Real-turn harness for Claude Code hook E2E tests (#817, #871): runs under a mode-0700 temp HOME with mode-0600
+// allowlisted model settings so the person’s own hooks never load, and denies every permission card. Paid real turns
+// are opt-in via POSTBOX_E2E_CLAUDE=1 with `claude` on PATH, and temp folders clean up on exit or SIGINT/SIGTERM.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -51,14 +31,9 @@ export const why = skipReason();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Postbox e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd, stdio: 'pipe' });
 
-// How the person's Claude Code reaches the model, and nothing else, copied from their user settings, since the
-// fixture's HOME has none: a Claude Code without the setup a wrapper on PATH adds never answers on Bedrock without
-// these (two runs on 6 Nov waited out the 240 s with nothing in the room). Only an allowlist is copied, so no env
-// value named like a secret lands in the fixture, and nothing that changes what's tested (CLAUDE_CONFIG_DIR would move
-// the user settings away from the fixture's HOME, so the user hook would never load and its check would pass on no
-// evidence). The top-level keys name commands (a credential export, an auth refresh, a key helper) that the person's
-// own claude already runs; the turn runs them the same way. Hooks, permissions and anything named like a key, secret or
-// token never are.
+// Allowlist of model-reach settings copied into the temp HOME so Bedrock works without leaking secrets, hooks,
+// permissions, or CLAUDE_CONFIG_DIR (which would move user settings out of the fixture HOME and let the user-hook
+// check pass without loading it).
 const MODEL_ENV =
   /^(AWS_REGION|AWS_PROFILE|AWS_DEFAULT_REGION|CLAUDE_CODE_USE_BEDROCK|ANTHROPIC_MODEL|ANTHROPIC_SMALL_FAST_MODEL|ANTHROPIC_DEFAULT_[A-Z0-9_]+_MODEL|ANTHROPIC_BEDROCK_BASE_URL)$/;
 const MODEL_KEYS = ['awsCredentialExport', 'awsAuthRefresh', 'modelOverrides', 'apiKeyHelper'];

@@ -1,13 +1,6 @@
-// Host code ships to a remote host without the server (#120), so it can import only node: modules and shared/.
-// install.mjs’s hostFiles is what ships, and this checks it: it follows every static import and export … from,
-// transitively, starting from the tool list the host’s shim serves (shared/mcp-tools.mjs), the protocol
-// (shared/remote-protocol.mjs) and every regular file under server/remote/host/, whatever its name: the `host` launcher
-// has no extension, so every file is read and scanned, even one that turns out to import nothing.
-// shared/catalog.mjs imports ./urls.mjs, so checking only the first level would miss a file. It fails on a file outside
-// shared/ or server/remote/host/, on a bare package import, on anything under the folder that isn’t a regular file or a
-// folder (a symlink could lead anywhere), and on finding nothing to check, so it can’t pass while checking nothing.
-// Postbox’s agent plugin (agent-plugin/) ships too, as data, so a turn on a host loads its skills (#207): its Markdown and
-// JSON files, .claude-plugin/plugin.json the only dotted path allowed.
+// #120, #207: `hostFiles` (server/remote/install.mjs) ships remote host code and `agent-plugin/` without the server,
+// so host modules may transitively import only `node:` and `shared/`, and no symlinks, package imports or oversized
+// plugin files are allowed.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

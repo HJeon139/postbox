@@ -61,12 +61,9 @@ function recordedServer(seen, { compact } = {}) {
 }
 
 /**
- * Spawns app-servers for three turns, one process each, as Postbox runs them: the first message, /compact, and the
- * next message. The first two answer from compact-continue.jsonl (thread/start and its turn, then the compaction); the
- * third from compact-resume.jsonl, a new process that resumed the compacted thread and ran one turn on it. Nothing
- * recorded the /compact turn’s own resume, so it gets the thread/resume answer compact-resume.jsonl recorded for the
- * same thread, without the notifications after it: the turn reads only the thread’s id and model from it.
- * The recording’s driver asked without excludeTurns, so its answer holds the history Postbox’s request leaves out.
+ * Spawns app-servers for three turns (first message, /compact, next message) from compact-continue.jsonl and
+ * compact-resume.jsonl. The /compact turn reuses compact-resume.jsonl’s thread/resume answer without its notifications,
+ * since Postbox reads only thread id and model there.
  * @param {any[]} seen what Postbox sent @param {any[]} answered what each request got, beside it
  */
 function compactedServers(seen, answered) {

@@ -1,6 +1,5 @@
-// Moved from tests/antigravity-cli.test.mjs, at its size ceiling (designs/architecture/code-size.md, “Module and
-// function size”): Postbox’s plugin folder for an Antigravity turn is kept out of git status by the repository’s
-// exclude file, found from the files without running git (server/adapters/agy-plugin.mjs).
+// Postbox’s plugin folder for an Antigravity turn is kept out of git status by the repository’s exclude file, found
+// from the files without running git (server/adapters/agy-plugin.mjs).
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

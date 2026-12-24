@@ -1,9 +1,6 @@
-// How a piece of work grows with its input, for a test that guards against quadratic or backtracking work (#2607).
-// A limit in ms fails on a loaded machine, which can slow linear work as much as it likes, and passes a regression on a
-// fast one. A ratio holds: ten times the input takes about ten times as long when the work is linear, and about a
-// hundred times when it’s quadratic. The time is this process’s CPU time, which leaves out the time the machine gives
-// other processes: timed by the wall clock on a CI runner running many test files at once, quadratic work grew 32 times,
-// not 100. Each size is timed at its fastest of a few tries, after a warm-up.
+// Measures how work scales at 10x input to guard against quadratic or backtracking regressions (#2607). Uses this
+// process’s fastest CPU time after warm-up rather than wall-clock limits, which flake under load and hide regressions
+// on fast machines.
 
 import assert from 'node:assert/strict';
 

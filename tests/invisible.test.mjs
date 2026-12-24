@@ -1,9 +1,5 @@
-// #1049: shared/invisible.mjs’s INVISIBLE takes in every default-ignorable code point and the line and paragraph
-// separators, so each place that refuses, replaces or marks a character that shows as nothing does it for these too:
-// an asset’s name, a folder here, a path on a host, an upload’s name, a project file attached to a message, a hook’s
-// text in the Permissions panel and a refused folder shown in a message. The wider set also holds ZWNJ, ZWJ and VS16,
-// and each caller keeps the exceptions it had: a folder and a host path take ZWNJ and ZWJ, an upload’s name and a
-// project file keep all three, and an asset’s name, a hook’s text and a refused folder’s message take none.
+// #1049: shared/invisible.mjs’s INVISIBLE covers all default-ignorable code points plus line/paragraph separators across
+// every name, path, upload, hook and error-message check, while preserving each caller’s ZWNJ/ZWJ/VS16 exceptions.
 
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';

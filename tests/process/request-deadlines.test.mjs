@@ -62,11 +62,9 @@ async function serverOf(t) {
 const server = async (t) => (await serverOf(t)).port;
 
 /**
- * A raw connection that sends `steps` (text, then a pause in ms) and resolves with what came back, when it closed,
- * and how long that took. It stops sending once the server closes it. After its last step it ends its side, unless
- * `hangUp` is false: then it waits for the server to answer and close, as a browser does. Node’s server drops a
- * request whose client ends its side before the answer is sent, so a client that hangs up after a fixed pause loses
- * the answer whenever storing the body takes longer than that pause, as a slow disk’s sync can.
+ * Sends `[text, pauseMs]` steps over a raw TCP socket and resolves with the response and elapsed ms.
+ * Ends the write side after the last step unless `hangUp` is false—Node drops a request if the client closes before
+ * the response, so slow-disk uploads wait for the server to close.
  */
 function client(port, steps, { hangUp = true } = {}) {
   return new Promise((resolve) => {

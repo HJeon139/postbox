@@ -1,41 +1,6 @@
-// A stand-in for `claude` on a remote host, for tests/integration/remote-pipeline.test.mjs (#120, V1). It isn’t a
-// recording, and it isn’t Claude Code: it plays a turn’s part as the host’s runner sees it, replaying recorded lines.
-// The host’s claudePath names a two-line sh wrapper that execs it with the test’s node, so the daemon finds it, asks it
-// `--version`, and the runner starts it with the arguments Postbox’s Claude Code adapter built.
-//
-// What it does, as Claude Code does in a print-mode turn:
-// - `--version` prints “2.1.308 (Claude Code)”, the version of the latest recording here (permission-timeout.json).
-// - `auth status`, which the daemon runs when Postbox asks it for sign-ins (#1608), prints and exits as the recorded signed-in run
-//   (tests/fixtures/remote/signin/claude-signed-in.json), and isn’t traced: it’s no turn.
-// - Otherwise it reads its message from stdin (the turn’s message file) and Postbox’s server from `--mcp-config`, and
-//   starts that server exactly as configured: its command and arguments (the host’s node and shim.mjs with the turn’s
-//   ID), with its environment. It speaks MCP to it over stdio, one JSON-RPC message per line: initialize, the
-//   initialized notification, tools/list, then the scenario’s calls.
-// - It writes the lines of a recorded stream to stdout, one by one, so the runner appends them to out.jsonl.
-// - While a call waits (a permission prompt, or a tool held at the gate below) it writes a tool_progress heartbeat
-//   every HEARTBEAT_MS, in the shape a probe recorded on a Linux host (P3, Claude Code 2.x: one tool_progress line with
-//   heartbeat: true, tool_use_id `<id>-heartbeat-<n>`, host name removed), far more often than the CLI’s 30 s.
-// - SIGINT ends its turn, as it ends Claude Code’s (C5): it writes the result line Claude Code wrote when a recorded
-//   turn was stopped with SIGINT (the last line of tests/fixtures/claude-code/background-stopped.jsonl, with this
-//   stream’s session ID), and exits 1 (that recording didn’t keep the exit code). SIGTERM is left at Node’s default.
-//
-// The scenario is a word in the message, `standin:<name>`:
-// - allow: tests/fixtures/claude-code/permission-allow.jsonl (claude 2.1.296: a Bash call the person allowed). It
-//   writes the lines up to the Bash call’s message_stop, calls show_block, then permission_prompt for that call with a
-//   progress token, and writes the rest once it has the answer.
-// - gate: as allow, and once allowed, the Bash call “runs” until the file `go` appears in the trace folder, writing
-//   heartbeats meanwhile, so a test can drop the connection, restart the daemon or Postbox, stop the turn or kill it.
-// - deny: tests/fixtures/claude-code/permission-deny.jsonl (claude 2.1.296: a Bash call the person refused), asking
-//   permission_prompt for its call and writing the rest once answered.
-// - child: calls start_agent with the task “standin:edit”, then replies as with none of these; here: the same, with here: true.
-// - edit: a temporary agent’s: changes a.txt and adds b.txt where it was started, then replies as with none of these.
-// - none of these (a turn Postbox resumed on its own, say): tests/fixtures/claude-code/model-effort.jsonl whole
-//   (claude 2.1.296), with no tool calls.
-//
-// What happened goes in POSTBOX_STANDIN_TRACE, if set: `<pid>.jsonl`, one event per line (start, with its argv and
-// CLAUDE_CODE_RESUME_INTERRUPTED_TURN; shim, with the server’s PID; mcp; block; progress; decision; gate; sigint;
-// end), and `<pid>.out.jsonl`, every line it wrote to stdout, so a test can compare what Postbox applied with what was
-// written.
+// Stand-in for `claude` on a remote host for tests/integration/remote-pipeline.test.mjs (#120, V1).
+// Plays recorded Claude Code streams over MCP/stdio, emits tool_progress heartbeats while gated, exits 1 on SIGINT
+// with the recorded stopped result, and traces events/stdout to POSTBOX_STANDIN_TRACE.
 
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';

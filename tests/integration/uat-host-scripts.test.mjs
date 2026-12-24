@@ -1,9 +1,6 @@
-// The UAT runner’s own scripts on a host (#120; tools/uat/hosts-ssh.mjs), run for real by a local `sh -s` in place of
-// ssh, in a temporary home: the run’s own folder, made once and removed alone; the measuring scripts failing closed
-// when a program they measure with is missing; and Stop’s check finding a tool shell that outlived its runner.
-// Where a program’s output is stood in for, the stand-in prints what the real one does: pgrep’s exit statuses are
-// procps’s (pgrep(1), “EXIT STATUS”: 1 when nothing matched, 2 for a syntax error), and ss’s output is the recorded
-// one tests/uat-hosts.test.mjs reads.
+// UAT host shell scripts (#120; tools/uat/hosts-ssh.mjs) run via local `sh -s` in a temp HOME: folder isolation,
+// fail-closed measurement when tools are missing, and Stop’s orphan-shell check. Stand-ins match real tool contracts
+// (procps pgrep exit codes 1/2; recorded `ss` output from tests/uat-hosts.test.mjs).
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
