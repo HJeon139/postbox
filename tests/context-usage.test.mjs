@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { createAgyMapper } from '../server/adapters/antigravity-cli.mjs';
 import { createStreamMapper } from '../server/adapters/claude-stream.mjs';
 import { createCodexMapper } from '../server/adapters/codex.mjs';
-import { agyContextPercent, agyWindowFor, codexContextPercent, windowFor } from '../server/adapters/context-usage.mjs';
+import { agyContextPercent, agyWindowFor, codexContextPercent, shareOf, windowFor } from '../server/adapters/context-usage.mjs';
 import { moveSubagent } from '../server/harness-tools.mjs';
 import { setup } from './side-threads-fixture.mjs';
 
@@ -171,18 +171,26 @@ test('Antigravity’s ring keeps the last step’s context at the turn’s end, 
 /** A Claude Code turn’s mapper, with the ring readings it reported. @param {any} [state] @param {number} [contextWindow] */
 function claudeTurn(state = {}, contextWindow = windowFor(undefined)) {
   const rings = [];
-  const ctx = { status: (s) => 'ctx' in s && rings.push(s.ctx), activity: () => {}, text: () => {}, persona: {}, state };
-  return { rings, m: createStreamMapper(ctx, { contextWindow, now: () => 1000 }) };
+  const compactions = [];
+  const ctx = {
+    status: (s) => 'ctx' in s && rings.push(s.ctx),
+    compaction: (c) => compactions.push(c),
+    activity: () => {},
+    text: () => {},
+    persona: {},
+    state,
+  };
+  return { rings, compactions, m: createStreamMapper(ctx, { contextWindow, now: () => 1000 }) };
 }
 const request = (input) => ({
   type: 'stream_event',
   event: { type: 'message_start', message: { id: `m${input}`, usage: { input_tokens: 10, cache_read_input_tokens: input - 10 } } },
 });
 
-test('a Claude child that names no model takes its window from the model its harness says it runs (#2582)', () => {
-  // A child on another harness than its parent names no model, so its turn starts from the 200,000-token guess; one
-  // long turn gives no result to correct it until it ends.
-  const { rings, m } = claudeTurn();
+test('a Claude child named by a short alias takes its window from the model its harness says it runs (#2582)', () => {
+  // An agent may start a child on `opus` (server/child-model.mjs), a name of no known family, so its turn starts from
+  // the 200,000-token guess; one long turn gives no result to correct it until it ends.
+  const { rings, m } = claudeTurn({}, windowFor('opus'));
   m.push({ type: 'system', subtype: 'init', session_id: 's1', model: 'claude-opus-5-5' });
   for (const input of [191_000, 198_000, 328_000]) m.push(request(input));
   assert.deepEqual(rings.map(Math.round), [19, 20, 33], 'of 1,000,000, not stuck at 100%');
@@ -215,4 +223,64 @@ test('an Antigravity step past its assumed window clears the ring rather than ke
   for (const input of [990_000, 1_200_000])
     mapper.push({ event: 'step_update', step_update: { step_type: 'agent_response', usage: { input_tokens: input, cache_read_tokens: 0 } } });
   assert.deepEqual(rings, [99, null], 'a step the model took past 1,000,000 shows that window is wrong');
+});
+
+test('a session saved with one window keeps it for that model on resume, and a model of no known family gets 200,000 (#2582)', () => {
+  // A session saved before each model’s window was kept has only the one its last result reported.
+  const saved = claudeTurn({ model: 'claude-opus-5-5', contextWindow: 200_000 }, 200_000);
+  saved.m.push({ type: 'system', subtype: 'init', session_id: 's1', model: 'claude-opus-5-5' });
+  saved.m.push(request(198_000));
+  assert.deepEqual(saved.rings, [99]);
+  // A model it switched to that no result has reported doesn’t take the last one’s window.
+  const other = claudeTurn({ model: 'claude-opus-5-5', contextWindow: 1_000_000 }, 1_000_000);
+  other.m.push({ type: 'system', subtype: 'init', session_id: 's1', model: 'mystery-model' });
+  other.m.push(request(100_000));
+  assert.deepEqual(other.rings, [50]);
+});
+
+test('a result’s window corrects the ring either way, to unknown when the last request was past it, and it recovers (#2582)', () => {
+  const { rings, m } = claudeTurn({}, 1_000_000);
+  m.push({ type: 'system', subtype: 'init', session_id: 's1', model: 'claude-opus-5-5' });
+  m.push(request(198_000));
+  m.push({ type: 'result', subtype: 'success', result: '', modelUsage: { 'claude-opus-5-5': { contextWindow: 150_000 } } });
+  assert.equal(m.contextWindow, 150_000);
+  m.push(request(100_000));
+  assert.deepEqual(
+    rings.map((r) => (r === null ? r : Math.round(r))),
+    [20, null, 67],
+  );
+});
+
+test('a recorded compaction’s ring is what it kept, of the window, sent whatever the last reading was (#2582)', () => {
+  // tests/fixtures/claude-code/compact.jsonl, a /compact on claude-opus-5-5: 20,668 tokens before and 1,767 after.
+  const { rings, compactions, m } = claudeTurn({}, windowFor('opus'));
+  for (const line of readFileSync(new URL('./fixtures/claude-code/compact.jsonl', import.meta.url), 'utf8')
+    .trim()
+    .split('\n'))
+    m.push(JSON.parse(line));
+  assert.deepEqual(
+    compactions.map((c) => [c.kept, c.total]),
+    [[1_767, 20_668]],
+  );
+  assert.equal(rings.at(-1), (1_767 / 1_000_000) * 100, 'what it kept, of the model’s window');
+  // The compaction set the ring from its counts, so the same reading again is sent, not taken as unchanged.
+  const again = claudeTurn({}, 1_000_000);
+  again.m.push(request(1_767));
+  again.m.push({ type: 'system', subtype: 'compact_boundary', compact_metadata: { pre_tokens: 20_668, post_tokens: 1_767 } });
+  assert.equal(again.rings.length, 2);
+});
+
+test('a share is of a window it fits: full at the window, unknown past it or without one', () => {
+  assert.deepEqual([shareOf(200_000, 200_000), shareOf(200_001, 200_000), shareOf(0, 200_000)], [100, null, 0]);
+  for (const [used, window] of [
+    [1, 0],
+    [-1, 200_000],
+    [1, -1],
+    [Number.NaN, 200_000],
+    [1, Number.POSITIVE_INFINITY],
+  ])
+    assert.equal(shareOf(used, window), null, `${used} of ${window}`);
+  assert.equal(codexContextPercent(500_000, 475_000), null, 'Codex’s reported window too');
+  assert.equal(codexContextPercent(475_000, 475_000), 100);
+  assert.equal(agyContextPercent({ input_tokens: 0, cache_read_tokens: 0 }, 1_000_000), null, 'a step with nothing counted says nothing');
 });

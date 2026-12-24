@@ -86,7 +86,7 @@ flowchart TD
 | Antigravity | The tokens of each step, cached reads included, and no window | 1,000,000 for Gemini; nothing is shown for another provider’s model |
 | Kiro | The share itself | Nothing is shown |
 
-The family is the model’s the harness says it runs, when it says one: a Claude Code turn takes it from its `init` event, so a child that names no model isn’t held to 200,000 for a whole turn. A request a model took can’t be larger than its window, so one past the window Postbox has means that window is wrong, and the ring shows the share as unknown rather than full (#2582).
+The family is the model’s the harness says it runs, when it says one: a Claude Code turn takes it from its `init` event, so a child started on a short name such as `opus` isn’t held to 200,000 for a whole turn. A window a result reported for that model, or the one saved with the session for it, comes first, and a compaction’s ring is what Claude Code says it kept (`post_tokens`), of the window. A request a model took can’t be larger than its window, so one past the window Postbox has means that window is wrong, and the ring shows the share as unknown rather than full (#2582).
 
 **Antigravity’s window isn’t looked up.** From #2041 until 16 December 2026, Postbox reopened a finished session with `agy acp` to read it. On agy 1.5.32 that answers for the CLI’s default model, whatever model the session ran on (a Hydrogen session reopened as `gemini-4-neon-high`), so it could tell nothing of any other, and no flag names one. It reported 1,048,576 for Neon, so the assumed window is off by under 5%.
 

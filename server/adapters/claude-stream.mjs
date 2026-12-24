@@ -9,7 +9,7 @@ import { contentBlocks, isToolBlock } from './claude-content.mjs';
 import { commandsOf, postboxServerStatus } from './claude-init.mjs';
 import { subagentEvent } from './claude-subagent.mjs';
 import { addTokens, forkOf, resultTokens, sessionTotals, turnCost } from './claude-usage.mjs';
-import { assumedWindow, contextPercent } from './context-usage.mjs';
+import { contextPercent, shareOf, windowFor } from './context-usage.mjs';
 import { claudeQuota, emitQuota } from './quota-windows.mjs';
 
 export { describePermission } from './claude-permission.mjs';
@@ -140,8 +140,7 @@ function systemEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /** @
     case 'init':
       st.sessionId = e.session_id ?? st.sessionId;
       st.model = e.model ?? st.model;
-      // The model it runs decides the window: as a result reported it, else by its family, until this turn’s result (#2582).
-      if (e.model) st.contextWindow = st.windows[e.model] ?? assumedWindow(e.model) ?? st.contextWindow;
+      if (e.model) st.contextWindow = windowAtInit(ctx, st, e.model);
       // MCP servers with their status, for the persona sheet (#59); the model and effort the turn runs with (#60).
       ctx.reported?.({
         ...(Array.isArray(e.mcp_servers) ? { mcpServers: e.mcp_servers } : {}),
@@ -181,13 +180,31 @@ function systemEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /** @
     case 'task_summary':
       if (e.detail) emit({ kind: 'progress', text: e.detail });
       return;
-    case 'compact_boundary': {
-      const total = e.compact_metadata?.pre_tokens ?? 0;
-      // How much survives isn’t reported; the next request’s usage shows it, so start from a summary’s worth.
-      const kept = Math.min(total, Math.round(st.contextWindow * 0.05));
-      return emit({ kind: 'compaction', kept, total, summary: e.compact_metadata?.summary ?? 'Claude Code summarized the earlier conversation to make room.' });
-    }
+    case 'compact_boundary':
+      return compacted(emit, st, e.compact_metadata ?? {});
   }
+}
+
+/**
+ * The window of the model a turn’s init names, until this turn’s result reports one (#2582): as a result reported it for
+ * that model, then the one saved with the session for it (a session saved before each model’s was kept), then its family’s.
+ * @param {any} ctx @param {any} st @param {string} model
+ */
+function windowAtInit(ctx, st, model) {
+  const saved = model === ctx.state?.model ? ctx.state?.contextWindow : undefined;
+  return st.windows[model] ?? saved ?? windowFor(model);
+}
+
+/**
+ * A compaction, with how much there was before and how much it kept: what Claude Code reports (post_tokens), else a
+ * summary’s worth until the next request’s usage shows it. The ring follows what was kept, of the window (#2582).
+ * @param {Function} emit @param {any} st @param {any} meta
+ */
+function compacted(emit, st, meta) {
+  const total = meta.pre_tokens ?? 0;
+  const kept = Number.isFinite(meta.post_tokens) ? meta.post_tokens : Math.min(total, Math.round(st.contextWindow * 0.05));
+  emit({ kind: 'compaction', kept, total, summary: meta.summary ?? 'Claude Code summarized the earlier conversation to make room.' });
+  if (total > 0) emit({ kind: 'context', percent: shareOf(kept, st.contextWindow) });
 }
 
 /** A refusal, as the stream or the result reports it. @param {any} d */
