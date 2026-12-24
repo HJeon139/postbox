@@ -28,6 +28,18 @@ test('lint-comments: a section reference fails on words the doc doesn’t hold a
   assert.deepEqual(dead('/**\n * See gone.md, “How a stop works”.\n */\n'), ['2 no file here is named gone.md']);
 });
 
+test('lint-comments: each title after a doc is checked, joined by a comma or an “and”', () => {
+  assert.deepEqual(dead('// stops.md, “How a stop works” and “Gone”.\n'), ['1 stops.md doesn’t say “Gone”']);
+  assert.deepEqual(dead('// stops.md, “Gone”, “How a stop\n// works”, and “Away”.\n'), ['1 stops.md doesn’t say “Gone”', '1 stops.md doesn’t say “Away”']);
+});
+
+test('lint-comments: a reason on its line or the line above allows a doc’s dead reference', () => {
+  const doc = (/** @type {string} */ text) => dead(text, 'designs/y.md').length;
+  assert.equal(doc('See stops.md, “Gone”. <!-- lint-allow comment-ref: on another branch -->\n'), 0);
+  assert.equal(doc('<!-- lint-allow comment-ref: on another branch -->\nSee stops.md, “Gone”.\n'), 0);
+  assert.equal(doc('<!-- lint-allow comment-ref: on another branch -->\n\nSee stops.md, “Gone”.\n'), 1);
+});
+
 test('lint-comments: a doc’s own references are checked too, and the changelog’s aren’t', () => {
   assert.deepEqual(dead('Text.\n\nSee `stops.md`, “Gone”.\n', 'designs/y.md'), ['3 stops.md doesn’t say “Gone”']);
   assert.deepEqual(dead('See stops.md, “Gone”.\n', 'CHANGELOG.md'), []);
@@ -35,6 +47,8 @@ test('lint-comments: a doc’s own references are checked too, and the changelog
 
 test('lint-comments: a file a shipped comment names must be here, but not one in a test, a string or CLAUDE.md', () => {
   assert.deepEqual(dead('// Moved to server/gone.mjs.\n'), ['1 no file here is named server/gone.mjs']);
+  assert.deepEqual(dead('// Styled in app/gone.css and app/gone.js.\n').length, 2);
+  assert.deepEqual(dead('// Runs `rm *.mjs`, https://example.com/a.js and {name}.md under Node.js.\n'), []);
   assert.deepEqual(dead('// See stop.mjs, and the person’s CLAUDE.md.\n'), []);
   assert.deepEqual(dead('// Moved to server/gone.mjs.\n', 'tests/x.test.mjs'), []);
   assert.deepEqual(dead('const a = "server/gone.mjs";\n'), []);
@@ -43,6 +57,7 @@ test('lint-comments: a file a shipped comment names must be here, but not one in
 test('lint-comments: a reason allows a dead reference, and an empty one doesn’t', () => {
   assert.deepEqual(dead('// Reads the person’s gone.md. lint-allow comment-ref: a file in their folder\n'), []);
   assert.equal(dead('// Reads the person’s gone.md. lint-allow comment-ref:\n').length, 1);
+  assert.equal(dead('// Reads the person’s gone.md. lint-allow comment-ref:\n// Then it goes on.\n').length, 1, 'the next line isn’t its reason');
 });
 
 test('lint-comments: `//` lines are one comment across blank lines, and code or a JSDoc comment ends it', () => {
@@ -66,6 +81,7 @@ test('lint-comments: a sentence saying where code came from is a history note, a
   const notes = (/** @type {string} */ text) => historyNotes('a.mjs', text).map(({ key }) => key);
   assert.deepEqual(notes('// How a cell shows. Moved out of\n// app/js/blocks.mjs, at its ceiling.\n'), ['Moved out of app/js/blocks.mjs']);
   assert.deepEqual(notes('/** Split from x.mjs. */\n'), ['Split from x.mjs']);
+  assert.deepEqual(notes('/** Extracted from the reply’s text. Lifted from a.mjs. Ported from b.js. */\n'), ['Lifted from a.mjs', 'Ported from b.js']);
   assert.deepEqual(notes('// The button moved from under the pointer. A file moved out of the folder is gone.\n'), []);
   assert.deepEqual(notes('// Moved from x.mjs. lint-allow comment-history: its tests name the old path\n'), []);
 });
@@ -84,6 +100,17 @@ test('lint-comments: a long comment may move or be cut, but not grow, be copied 
     grown(old, [...old, ...long('b.mjs', 150)]).map(({ path }) => path),
     ['b.mjs'],
     'copied',
+  );
+  assert.deepEqual(
+    grown(old, [...long('a.mjs', 140), ...long('b.mjs', 130)]).map(({ path }) => path),
+    ['b.mjs'],
+    'the one that shrank isn’t named',
+  );
+  const typed = (/** @type {string} */ type) => longComments('a.mjs', `/** ${words(150)} @param {${type}} a */\n`);
+  assert.deepEqual(
+    grown(typed('string'), [...typed('number'), ...long('a.mjs', 130)]).map(({ words: n }) => n),
+    [130],
+    'a new type isn’t new words',
   );
   assert.deepEqual(
     grown([], old).map(({ path }) => path),

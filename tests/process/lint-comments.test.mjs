@@ -48,8 +48,11 @@ test('lint-comments: an old long comment passes where it is, renamed, or moved o
   git('mv', 'server/old.mjs', 'server/renamed.mjs');
   assert.equal(run().status, 0, run().out);
   git('rm', '-q', '-f', 'server/renamed.mjs');
-  write('server/new.mjs', `import './ref.mjs';\nexport const other = 2;\n${essay(150)}// Moved out of server/ref.mjs.\n`);
+  // Enough code of its own that git doesn’t take it for a rename.
+  const code = Array.from({ length: 300 }, (_, i) => `export const other${i} = ${i};\n`).join('');
+  write('server/new.mjs', `${code}${essay(150)}// Moved out of server/ref.mjs.\n`);
   git('add', '.');
+  assert.match(git('diff', '-M', '--name-status', 'origin/main'), /^D\tserver\/old\.mjs$/m);
   assert.equal(run().status, 0, run().out);
 });
 
@@ -59,7 +62,7 @@ test('lint-comments: a new long comment fails, and the count line is the one the
   git('add', '.');
   const r = run();
   assert.equal(r.status, 1, r.out);
-  assert.match(r.out, /^server\/new\.mjs:1: a comment of 130 words, over the 100 a new one may hold$/m);
+  assert.match(r.out, /^server\/new\.mjs:1: a comment of 130 words, over the limit of 100, new or edited here$/m);
   assert.match(r.out, /run 30 more words past the limit/);
   assert.match(r.out, /^lint-comments: 1 problem\.$/m);
 });
@@ -88,8 +91,32 @@ test('lint-comments: a vendored file isn’t read, and neither is one deleted bu
   write('app/kit/vendor/lib.mjs', `// See gone.md, “Gone”. Moved from gone.mjs.\nexport const v = 1;\n${essay(200)}`);
   git('add', '.');
   assert.equal(run().status, 0, run().out);
+  git('commit', '-q', '-m', 'vendored');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   rmSync(join(dir, 'server/old.mjs'));
   assert.equal(run().status, 0, run().out);
+});
+
+test('lint-comments: a merge of main with a conflict isn’t blamed for main’s comments, only for what it adds', () => {
+  const { git, run, write } = repo();
+  git('switch', '-q', '-c', 'work');
+  write('server/ref.mjs', '// Ours.\n');
+  git('commit', '-q', '-am', 'ours');
+  git('switch', '-q', 'main');
+  write('server/ref.mjs', '// Theirs.\n');
+  write('server/theirs.mjs', essay(160));
+  git('add', '.');
+  git('commit', '-q', '-m', 'theirs');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git('switch', '-q', 'work');
+  assert.throws(() => git('merge', '-q', 'main'), 'the merge conflicts');
+  write('server/ref.mjs', '// Both.\n');
+  git('add', '.');
+  assert.equal(run().status, 0, run().out);
+  write('server/new.mjs', essay(130));
+  git('add', '.');
+  assert.match(run().out, /^server\/new\.mjs:1: a comment of 130 words/m);
+  assert.doesNotMatch(run().out, /theirs/);
 });
 
 test('lint-comments: with no base, references are still checked, and lengths fail in CI and are skipped elsewhere', () => {
