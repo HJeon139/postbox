@@ -68,3 +68,29 @@ test('a temporary agent its parent’s review doesn’t name still updates it as
   assert.equal(s.item().block.content, REVISED);
   assert.deepEqual(s.words('c1'), ['@critic Why?', '@author Done.']);
 });
+
+test('a temporary agent that updated its parent’s review as its parent can’t then give its word on it', async () => {
+  const s = await naming(['critic']);
+  const r = await s.as(s.perf, { ...base, content: REVISED });
+  assert.equal(r.ok, true, r.message);
+  const approve = await s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', revision: 3, verdict: 'approve' });
+  assert.equal(approve.ok, false);
+  assert.equal(approve.message, 'You updated plan as @author, its author, so you can’t also review it. Say in your result what you’d change.');
+  assert.equal(
+    (s.item().reviews ?? []).some((/** @type {any} */ e) => e.handle === 'perf'),
+    false,
+  );
+});
+
+test('a review’s author can’t name a temporary agent that updated the review as its author to approve it', async () => {
+  const s = withChild([on('c1')]);
+  const r = await s.as(s.perf, SETTLE);
+  assert.equal(r.ok, true, r.message);
+  const named = await s.call({ ...base, content: s.item().block.content, required: ['perf'] });
+  assert.equal(named.ok, false);
+  assert.match(named.message, /^required names perf, which updated plan as its author, and an author doesn’t approve its own review\./);
+  assert.equal(
+    (s.item().required ?? []).some((/** @type {any} */ x) => x.who === s.perf.personaId),
+    false,
+  );
+});

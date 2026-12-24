@@ -7,6 +7,7 @@ import { PERSON } from '../shared/review-comments.mjs';
 import { isRequired, nobodyLeft, personSpoke, requiredOf, reviewState, standOf } from '../shared/review-states.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { actedAsAuthor } from './block-changes.mjs';
 import { standsText } from './review-stands.mjs';
 import { nextTurn, noReviewSays, staleNotice, tellAuthor } from './review-turns.mjs';
 import { personAsked } from './turn-marks.mjs';
@@ -83,6 +84,9 @@ export function namedReviewers(apps, author, names) {
 export function addRequired(apps, author, existing, names) {
   if (names === null) return {};
   const named = namedReviewers(apps, author, names);
+  // A temporary agent that updated it as its author (#2417) is its author too.
+  const own = 'required' in named && named.required.find((r) => actedAsAuthor(existing, r.who));
+  if (own) return { message: `required names ${own.handle}, which updated ${existing.block.id} as its author, and an author doesn’t approve its own review.` };
   if (!existing.required && !personSpoke(existing)) return named;
   const now = requiredOf(existing);
   const whos = (/** @type {any[]} */ list) =>

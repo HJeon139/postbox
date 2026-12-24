@@ -43,6 +43,16 @@ export function updatedAs(apps, sessionId, id, threadId, se) {
 const reviews = (it, personaId) =>
   Boolean(it.required?.some((/** @type {any} */ r) => r.who === personaId) || it.reviews?.some((/** @type {any} */ r) => r.personaId === personaId));
 
+/**
+ * Whether a temporary agent updated this review as its author (#2417). It’s then the review’s author as much as the
+ * agent that showed it, which doesn’t approve its own review: it can’t give its word on it, nor be named to approve it.
+ * @param {any} it  the review’s item @param {string} personaId
+ */
+export const actedAsAuthor = (it, personaId) => Boolean(it.actedBy?.includes(personaId));
+
+/** The temporary agents that updated a review as its author, with this one. @param {any} it @param {string} personaId */
+export const actedBy = (it, personaId) => (actedAsAuthor(it, personaId) ? it.actedBy : [...(it.actedBy ?? []), personaId]);
+
 /** What a temporary agent that reviews its parent’s review hears when it updates it. @param {any} it  the review’s item */
 export const reviewerRefused = (it) =>
   `Nothing was changed: you review ${it.block.id}, so you can’t also update it as @${it.handle}, its author. Give your word on it with review_block, and say in your result what you’d change.`;

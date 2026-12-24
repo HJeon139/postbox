@@ -3,7 +3,7 @@
 
 import { validateBlock } from '../shared/catalog.mjs';
 import { appCodeOf } from './apps.mjs';
-import { actsFor, reviewerRefused, reviewsNow } from './block-changes.mjs';
+import { actedBy, actsFor, reviewerRefused, reviewsNow } from './block-changes.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { planOf, written } from './block-written.mjs';
 import { changeReview, isStopped, TURN_STOPPED } from './review-change.mjs';
@@ -26,6 +26,8 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
   const { where, se, turn } = at;
   const refuse = (/** @type {string} */ message) => ({ says: { ok: false, message } });
   const forStarter = caller !== null;
+  // Who acts as the author is recorded on the review, so a reviewer is never also its author (block-changes.mjs).
+  const actor = forStarter ? apps.sessions.get(caller)?.personaId : null;
   const may = (it = apps.store.pending.item(where, itemId)) => refusal(apps, { turn, se, caller, as: sessionId, it });
   const change = changeReview(apps, where, itemId, { names: entries.map((e) => e.id), may }, (it, rest) => {
     const refused = may(it);
@@ -48,7 +50,10 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
       ...(plan.revises ? { block: next } : {}),
       write(put) {
         const save = (/** @type {any} */ patch, /** @type {any} */ stub) =>
-          put(patch, stub && ((/** @type {any} */ p, /** @type {any} */ beside) => apps.threads.bringForward(where, itemId, stub, p, beside)));
+          put(
+            actor ? { ...patch, actedBy: actedBy(it, actor) } : patch,
+            stub && ((/** @type {any} */ p, /** @type {any} */ beside) => apps.threads.bringForward(where, itemId, stub, p, beside)),
+          );
         const { wrote, ...done } = written(apps, { ...at, save, ...(forStarter ? { turn: null, named: true } : {}) }, it, next, plan);
         if (!done.ok) return done;
         const { note, left } = toldText(told, wrong, wrote);
