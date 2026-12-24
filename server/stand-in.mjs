@@ -99,9 +99,11 @@ function lookAt(rt, c, family, now, after) {
   const word = () => (read ??= wordOf(lists));
   // The person’s own word comes first (“Never against the person’s word”): a wait they have seen, by speaking in the
   // room since it began or within the hour, is theirs, and the next one is looked at; and while they have written or
-  // answered anywhere in Postbox within the hour, they aren’t away. The hour is checked before any word is read.
+  // answered anywhere in Postbox within the hour, they aren’t away. The hour is checked before any word is read. A failed
+  // turn asks the person nothing, so a word of theirs since isn’t an answer to it: in burndown-2 on 24 December 2026 the
+  // person sent new work after one, and it waited on them for good.
   const wait = waitsIn(rt, { sessions, lists, word }, now, after).find(
-    (w) => now - w.since >= after && now - personAt(rt) >= after && w.since > word().at && !taken(c, w),
+    (w) => now - w.since >= after && now - personAt(rt) >= after && (w.kind === 'failed' || w.since > word().at) && !taken(c, w),
   );
   if (!wait) return null;
   const base = { conversation: c.id, threadId: wait.threadId, wait: wait.kind, itemId: wait.item.id, agent: wait.se.handle, waitedMs: now - wait.since };

@@ -159,3 +159,33 @@ test('with a scheduled wake pending, the stand-in’s message on a quiet end is 
     arrange.cancelScheduledTimer(r.rt, sc.id);
   }
 });
+
+// In burndown-2 on 24 December 2026 the person sent new work after an agent’s turn failed, and never answered the
+// failure: a word of theirs since it isn’t a reply to it, so it still waits on them.
+test('a failed turn the person wrote after, without answering it, is still the stand-in’s after the hour', async () => {
+  const r = room({ answer: () => ({ decision: 'message', text: 'Try again.', why: 'It may pass now.' }) });
+  const it = failed(r);
+  const more = arrange.post(r.rt, r.t.id, { kind: 'user', text: 'Also add a JSON export.' });
+  arrange.setItem(r.rt, r.t.id, more.id, { at: it.at + 50 * MIN });
+  await look(r.rt, it.at + 111 * MIN);
+  assert.deepEqual(
+    r.records().map((/** @type {any} */ x) => [x.wait, x.outcome]),
+    [['failed', 'messaged']],
+  );
+});
+
+// In burndown-2 an agent’s turn failed, then its scheduled wake’s turn ran well and replied, and its session still read
+// failed: its failure was no longer what the room waited on, and its reply was the room’s quiet end.
+test('an agent that replied after its failed turn is the room’s quiet end, not a failure to retry', async () => {
+  const r = room({ answer: () => ({ decision: 'message', text: 'The JSON export is left.', why: 'They asked for both.' }) });
+  const it = failed(r);
+  const later = arrange.post(r.rt, r.t.id, { kind: 'agent', sessionId: r.alpha.id, handle: 'alpha', turnId: 'tu_w', text: 'CI is green.' });
+  arrange.setItem(r.rt, r.t.id, later.id, { at: it.at + 30 * MIN });
+  arrange.setSession(r.rt, r.alpha.id, { finishedAt: it.at + 30 * MIN });
+  await look(r.rt, it.at + 92 * MIN);
+  assert.deepEqual(
+    r.records().map((/** @type {any} */ x) => [x.wait, x.agent, x.outcome]),
+    [['end', 'alpha', 'messaged']],
+  );
+  assert.equal(r.rt.store.pending.item(r.t.id, it.id).status, 'failed', 'the old failure isn’t retried');
+});
