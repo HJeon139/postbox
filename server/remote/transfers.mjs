@@ -23,10 +23,43 @@ const AGAIN_MS = 2000;
 /** @typedef {{ transfer: string, size: number, sha256: string }} Sent */
 /** @typedef {{ stallMs: number, againMs: number, answerMs: number, statfs?: import('../disk-room.mjs').Statfs }} Pace */
 
-/** @typedef {Pace & { moved: () => number, away: () => void }} Clock  when the transfer last moved, and that its host is away, which doesn’t count */
+/**
+ * @typedef {Pace & { moved: () => void, away: () => void, back: () => void, stalled: () => boolean }} Clock  moved: the
+ *   transfer moved something new; away: its host is out of reach; back: it’s reachable again; stalled: whether it has
+ *   moved nothing for stallMs of the time its host was reachable
+ */
 
 /** @param {Partial<Pace>} o @returns {Pace} */
 const paced = ({ stallMs = STALL_MS, againMs = AGAIN_MS, answerMs = ANSWER_MS }) => ({ stallMs, againMs, answerMs });
+
+/**
+ * A transfer’s stall clock: it counts only the time its host is reachable, paused while it’s away and going on when
+ * it’s back, so a link that keeps dropping and coming back still fails a transfer that moves nothing. @param {Partial<Pace>} pace
+ * @returns {Clock}
+ */
+function clockOf(pace) {
+  const p = paced(pace);
+  let idle = 0;
+  let since = Date.now();
+  let reachable = true;
+  return {
+    ...p,
+    moved: () => {
+      idle = 0;
+      since = Date.now();
+      reachable = true;
+    },
+    away: () => {
+      if (reachable) idle += Date.now() - since;
+      reachable = false;
+    },
+    back: () => {
+      if (!reachable) since = Date.now();
+      reachable = true;
+    },
+    stalled: () => idle + (reachable ? Date.now() - since : 0) > p.stallMs,
+  };
+}
 
 /** Each link’s chunk in flight: the promise the next one waits for. @type {WeakMap<object, Promise<unknown>>} */
 const inFlight = new WeakMap();
@@ -74,14 +107,16 @@ function exchange(l, msg, answers, ms) {
 }
 
 /**
- * Asks until an answer comes, or the transfer has moved nothing for `stallMs`: then it throws, as it does when the host
- * refuses. `moved()` says when the transfer last moved.
+ * Asks until an answer comes, or the transfer has moved nothing for `stallMs` of the time its host was reachable: then
+ * it throws, as it does when the host refuses.
  * @param {any} hosts @param {string} hostId @param {any} msg @param {string[]} answers @param {Clock} o
  */
-async function ask(hosts, hostId, msg, answers, { moved, away, stallMs, againMs, answerMs }) {
+async function ask(hosts, hostId, msg, answers, o) {
+  const { away, stallMs, againMs, answerMs } = o;
   for (let lost = 'the host didn’t answer', probing = false; ; ) {
     try {
       await hosts.ensureWelcome(hostId);
+      o.back(); // reachable: the time from here on counts
       const l = hosts.link(hostId);
       // After an ask went unanswered, its chunk may still be on its way: ask where things stand with none, so one chunk
       // at most is ever in flight. Its answer says what to send or read next.
@@ -98,7 +133,7 @@ async function ask(hosts, hostId, msg, answers, { moved, away, stallMs, againMs,
       probing = true;
       away(); // the host is out of reach: it goes on when it’s back, however long that takes
     }
-    if (Date.now() - moved() > stallMs) throw new Error(`Nothing moved for ${Math.round(stallMs / 60_000)} min: ${lost}`);
+    if (o.stalled()) throw new Error(`Nothing moved for ${Math.round(stallMs / 60_000)} min: ${lost}`);
     await new Promise((ok) => setTimeout(ok, againMs));
   }
 }
@@ -116,7 +151,7 @@ function probeOf(msg) {
 
 /** Waits before asking again, unless the transfer has moved nothing for too long. @param {Clock} o @param {string} why */
 async function waitAgain(o, why) {
-  if (Date.now() - o.moved() > o.stallMs) throw new Error(`Nothing moved: ${why}`);
+  if (o.stalled()) throw new Error(`Nothing moved: ${why}`);
   await new Promise((ok) => setTimeout(ok, o.againMs));
 }
 
@@ -145,8 +180,7 @@ export function sendFile(hosts, hostId, path, pace = {}) {
     let hashed = 0;
     const fh = await open(path, 'r');
     try {
-      let last = Date.now();
-      const o = { ...paced(pace), moved: () => last, away: () => void (last = Date.now()) };
+      const o = clockOf(pace);
       let furthest = 0;
       let restarts = 0;
       /** @type {string} */
@@ -172,7 +206,7 @@ export function sendFile(hosts, hostId, path, pace = {}) {
         }
         if (took.next > furthest) {
           furthest = took.next;
-          last = Date.now();
+          o.moved();
         }
         // The host took nothing new, as while it hashes what it held after a restart: ask again in a moment, not at once.
         else if (!first || size) await waitAgain(o, `the host took nothing for ${Math.round(o.stallMs / 60_000)} min`);
@@ -232,8 +266,7 @@ const coming = new Map();
 async function copyIn(hosts, hostId, from, to, pace, room, counted) {
   const fh = await open(to, 'w', 0o600);
   const hash = createHash('sha256');
-  let last = Date.now();
-  const o = { ...paced(pace), moved: () => last, away: () => void (last = Date.now()) };
+  const o = clockOf(pace);
   try {
     for (let offset = 0; offset < from.size; ) {
       await room(offset);
@@ -245,7 +278,7 @@ async function copyIn(hosts, hostId, from, to, pace, room, counted) {
       hash.update(bytes);
       offset += bytes.length;
       counted.written = offset;
-      last = Date.now();
+      o.moved();
     }
   } finally {
     await fh.close();
