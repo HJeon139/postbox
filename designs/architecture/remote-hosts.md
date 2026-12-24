@@ -193,6 +193,7 @@ Postbox starts its own `ssh` with `-o BatchMode=yes -o ControlPath=none -o Forwa
 - **The laptop’s environment and credentials stay,** and agent forwarding is off by default. Turned on, it copies no private key, but while Postbox is connected any process running as the person on the host, the agent and its commands included, can use the laptop’s ssh agent to sign in elsewhere ([ssh_config(5)](https://man.openbsd.org/ssh_config): “Agent forwarding should be enabled with caution”).
 - **No shell strings.** The SSH command line is fixed, argument lists and files go as JSON, and the runner starts the harness without a shell.
 - **What the host keeps:** each turn’s message, attachments, conversation snapshot and logs, in a `0700` folder of `0600` files.
+- **A host’s agent can start work on this computer** (the owner, 23 December 2026), as a temporary agent here ([child-sessions.md](child-sessions.md), “On another computer”). That child has only the grants Postbox records for its parent on this computer, and none from a file the host sends. Every bundle that comes from a host is checked before it lands, under that section’s security rules.
 
 ## Keeping a host up to date
 

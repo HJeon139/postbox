@@ -2,6 +2,37 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.73.0 (2026-12-23)
+
+### Features
+
+- **agents:** nest agents in the list by drag and drop, and make a temporary agent a room agent
+
+### Fixes
+
+- **agents:** fit the drag grip in the rail's gutter, and pin Stop's ask and a drag over itself
+- **agents:** draw the drag grip in the row's gutter, so its ring and name stay put
+- **agents:** brief a promoted agent as a room agent, and stop nested agents only as Stop does
+- **agents:** let a room's Agents section go when the person leaves the room
+
+## 5.72.6 (2026-12-23)
+
+### Fixes
+
+- **kiro:** hold a run of space chunks in linear time
+
+## 5.72.5 (2026-12-23)
+
+### Fixes
+
+- **review:** sync a review's texts and folders off the server's thread
+
+## 5.72.4 (2026-12-23)
+
+### Fixes
+
+- **agents:** name only the agents in a topic thread now
+
 ## 5.72.3 (2026-12-23)
 
 ### Fixes

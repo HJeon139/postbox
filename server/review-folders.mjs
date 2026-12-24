@@ -7,7 +7,7 @@
 // never reached the disk. Any other folder nothing names is kept, as a room’s asset is (server/asset-orphans.mjs).
 
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, renameSync } from 'node:fs';
-import { readdir, rename, rm } from 'node:fs/promises';
+import { open, readdir, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { httpError } from './helpers.mjs';
 
@@ -26,28 +26,51 @@ export function reviewFolder(store, threadId, name) {
   return join(store.dir, REVIEWS, threadId, name);
 }
 
-/** Syncs a folder, so a name made in it is durable. A platform that can’t says so with one of these codes. @param {string} folder */
+/** The codes a platform that can’t sync a folder answers with. */
+const CANT_SYNC = ['EINVAL', 'ENOTSUP', 'EPERM', 'EISDIR'];
+
+/** Syncs a folder, so a name made in it is durable. A platform that can’t says so with one of CANT_SYNC. @param {string} folder */
 export function syncFolder(folder) {
   const fd = openSync(folder, 'r');
   try {
     fsyncSync(fd);
   } catch (e) {
-    if (!['EINVAL', 'ENOTSUP', 'EPERM', 'EISDIR'].includes(/** @type {any} */ (e).code)) throw e;
+    if (!CANT_SYNC.includes(/** @type {any} */ (e).code)) throw e;
   } finally {
     closeSync(fd);
   }
 }
 
+/** syncFolder off the server’s thread (#2602): a write in a review’s turn waits for it, and nothing else does. @param {string} folder */
+export async function syncFolderSoon(folder) {
+  const handle = await open(folder, 'r');
+  try {
+    await handle.sync();
+  } catch (e) {
+    if (!CANT_SYNC.includes(/** @type {any} */ (e).code)) throw e;
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
- * Makes a thread’s review folder down to this one, and the names of those it made durable. One still set aside, since a
- * delete stopped halfway and couldn’t put it back, gets its name back first: a second one beside it would keep either
- * from ever being settled. @param {string} folder  a thread’s folder, or one in it
+ * Makes a thread’s review folder down to this one, and gives the folders whose names that made, to sync. One still set
+ * aside, since a delete stopped halfway and couldn’t put it back, gets its name back first: a second one beside it would
+ * keep either from ever being settled. In the tick it’s called in, so a delete can’t come between its check and its
+ * names. @param {string} folder  a thread’s folder, or one in it @returns {string[]}
  */
-export function madeFolder(folder) {
+export function madeFolders(folder) {
   const thread = basename(dirname(folder)) === REVIEWS ? folder : dirname(folder);
   if (!existsSync(thread) && existsSync(thread + ERASED)) renameSync(thread + ERASED, thread);
   const first = mkdirSync(folder, { recursive: true, mode: 0o700 });
-  for (let at = folder; first && at.length >= first.length; at = join(at, '..')) syncFolder(join(at, '..'));
+  const named = [];
+  for (let at = folder; first && at.length >= first.length; at = join(at, '..')) named.push(join(at, '..'));
+  return named;
+}
+
+/** madeFolders, with the names it made durable before it returns. @param {string} folder  a thread’s folder, or one in it */
+export function madeFolder(folder) {
+  for (const named of madeFolders(folder)) syncFolder(named);
 }
 
 /**

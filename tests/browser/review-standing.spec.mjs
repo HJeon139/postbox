@@ -269,9 +269,10 @@ for (const [width, topic] of /** @type {[number, boolean][]} */ ([
     const was = await places();
     const same = async (/** @type {string} */ state) => {
       await expect(r.state).toHaveText(state);
-      expect(await places(), state).toEqual(was);
-      const fits = await r.state.evaluate((e) => e.scrollWidth <= e.clientWidth);
-      expect(fits, `${state} is whole`).toBe(true);
+      // Polled: an answer’s agent reading it redraws the block once more (answerDelivered), and a block read as it’s
+      // replaced has no box; a detached state would fit by measuring nothing (#2602).
+      await expect.poll(places, { message: state }).toEqual(was);
+      await expect.poll(() => r.state.evaluate((e) => e.isConnected && e.scrollWidth <= e.clientWidth), { message: `${state} is whole` }).toBe(true);
     };
     await same('In review');
     await r.said('critic', 'request_changes', WHY);

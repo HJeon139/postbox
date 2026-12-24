@@ -9,6 +9,7 @@ export const REVIEW_PENDING = {
   'review-comments.mjs': ['record', 'find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214); and the review it leaves, for its answer (#2221)
   'review-copies.mjs': ['place', 'place', 'tidy'], // the review’s files and its conversation as written: a copy a held write names isn’t removed (#2219)
   'review-change.mjs': ['write'], // the review as it’s written over, for what a change leaves as it is (#2217)
+  'review-revisions.mjs': ['keepTextAhead'], // the review as written, so a text isn’t written ahead into a folder a delete set aside (#2602)
   'review-pass.mjs': ['moveReviews'], // that a review is still inline as its move is sent (#2217)
   'review-correct.mjs': ['correctComment'], // that it’s a review, which may be shown behind a held commit; its threads come in its turn (#2217)
   // whether a waiting re-review has anything left for its agent, and the review whose stopped wake is recorded on it, each
