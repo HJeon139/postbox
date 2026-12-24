@@ -61,7 +61,7 @@ export function reload(store) {
   return store.retrying;
 }
 
-/** The header’s order. @param {import('./store.mjs').Store} store */
+/** Retry’s four steps, in #508’s storage design’s order (“When a write fails (ST-3)”). @param {import('./store.mjs').Store} store */
 async function retry(store) {
   await quiesced(store);
   if (store.retiring) throw gone(store); // close() may begin between any two awaits here: each step checks before it acts
@@ -102,7 +102,7 @@ async function retry(store) {
 }
 
 /**
- * Step a’s wait: a write still in flight on the old descriptor, and a reconciliation an earlier Retry gave up waiting
+ * Step 1’s wait: a write still in flight on the old descriptor, and a reconciliation an earlier Retry gave up waiting
  * for (its listener may yet commit, and two reconciliations must not overlap: gpt’s condition on the sweep), each get
  * the bound; past it Retry refuses, and a restart ends them one way or the other.
  * @param {import('./store.mjs').Store} store

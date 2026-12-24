@@ -103,7 +103,7 @@ function applyCommits(store, commits) {
   }
 }
 
-/** A commit’s events as its log line (the header): the event itself for one, the array for several. */
+/** A commit’s events as one log line (designs/508/storage-design.md, “The line format”): the event for one, the array for several. */
 const lineOf = (events) => `${JSON.stringify(events.length === 1 ? events[0] : events)}\n`;
 
 /**
@@ -255,7 +255,7 @@ export async function run(store, gen) {
 }
 
 /**
- * Commits events as one durable line (see the header). `events` is an array of `{type, data}`, or a function of the
+ * Commits events as one durable line (designs/508/storage-design.md, “The line format”). `events` is an array of `{type, data}`, or a function of the
  * state that gives one, evaluated when the commit is sequenced. Resolves `{ seq, duplicate }` once the line is fsynced;
  * rejects with the cause while the store is closed.
  * @param {import('./store.mjs').Store} store @param {any[] | ((state: any) => any[])} events @param {{ opId?: string, internal?: boolean }} [opts]
