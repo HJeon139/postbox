@@ -99,7 +99,7 @@ function goneSince(rt, conversation, wait, seen, was) {
   const now = rt.store.pending.item(wait.threadId, wait.item.id);
   const se = rt.store.pending.session(wait.se.id);
   if (!now || now.answered !== was.answered || (now.revision ?? 1) !== was.revision) return 'what it waited on changed';
-  if (['card', 'review', 'question'].includes(wait.kind) && se?.needs?.itemId !== wait.item.id) return 'the agent no longer waits on it';
+  if (['card', 'review', 'question', 'failed'].includes(wait.kind) && se?.needs?.itemId !== wait.item.id) return 'the agent no longer waits on it';
   if (stoppedByPerson(se)) return 'the person stopped the agent';
   const newest = rt.store.pending.items(wait.threadId).at(-1);
   if (['stop', 'end'].includes(wait.kind) && (newest?.at ?? 0) > wait.since) return 'the room moved on';

@@ -2,9 +2,10 @@
 // “When a room is stuck on the person”): each agent’s need, the room’s newest item, and the person’s newest word, found
 // at most STAND_IN_LOOKBACK items back. So a look is O(agents) plus a constant, never the room’s history.
 
+import { agentState } from '../shared/agent-state.mjs';
 import { markedItemsOf } from '../shared/marked-items.mjs';
 import { waitsOnPerson } from '../shared/review-states.mjs';
-import { roomLine } from '../shared/room-line.mjs';
+import { roomLine, wakeOf } from '../shared/room-line.mjs';
 
 /** How far back from a thread’s end the person’s newest word is looked for. */
 export const STAND_IN_LOOKBACK = 500;
@@ -13,7 +14,8 @@ export const STAND_IN_LOOKBACK = 500;
 export const CARDS = new Set(['choice', 'form']);
 
 /**
- * @typedef {{ kind: 'card' | 'review' | 'question' | 'stop' | 'end', threadId: string, item: any, se: any, since: number }} Wait
+ * @typedef {{ kind: 'card' | 'review' | 'question' | 'failed' | 'stop' | 'end', threadId: string, item: any, se: any, since: number,
+ *   wakesIn?: number }} Wait  wakesIn: for a stop or a quiet end, the minutes until its agent’s next scheduled wake
  * @typedef {{ at: number }} Word  when the person last wrote or answered; what they said is the model’s to judge
  *   (stand-in-prompt.mjs)
  */
@@ -35,9 +37,15 @@ export const wordOf = (lists) => ({ at: Math.max(0, ...lists.map((l) => newestWo
 /** Whether the person stopped this agent and it hasn’t run since. @param {any} se */
 export const stoppedByPerson = (se) => Boolean(se?.stoppedAt) && se.stoppedAt >= (se.finishedAt ?? 0);
 
+/** An agent’s state, where it waits on the person: for a card, a review or a question, or after a failed turn. */
+const ON_PERSON = new Set(['you', 'failed']);
+
 /**
- * The waits on the person in one conversation, oldest first: each agent’s need it may answer, and, when nothing needs
- * the person, runs or waits, a stop (open progress steps) or a quiet end (an agent’s reply after the person’s last word).
+ * The waits on the person in one conversation, oldest first: each agent’s need it may answer, then, when no other agent
+ * runs or waits on something besides the person, a stop (open progress steps) or a quiet end (an agent’s reply after the
+ * person’s last word). An agent that waits on the person, for a need the stand-in may take or one only the person
+ * answers, or on its own scheduled wake, doesn’t keep the others’ stop or quiet end from it: in the burndown-2 room on
+ * 23–24 December 2026 one failed turn did, for 5.5 hours.
  * @param {any} rt @param {{ sessions: any[], lists: { threadId: string, items: any[] }[], word: () => Word }} room  word: the person’s newest, read
  *   only for a quiet end that has passed the hour @param {number} now @param {number} after  the hour
  * @returns {Wait[]}
@@ -49,35 +57,59 @@ export function waitsIn(rt, { sessions, lists, word }, now, after) {
     const l = lists.find((x) => x.threadId === threadId) ?? null;
     return l ? { threadId: l.threadId, item: rt.store.pending.item(l.threadId, itemId) } : null;
   };
+  const free = [];
   for (const se of sessions) {
     const need = se.needs;
-    if (!need || se.state !== 'needs') continue;
+    if (!need || !ON_PERSON.has(agentState(se, now).state)) {
+      free.push(se);
+      continue;
+    }
     const at = find(need.threadId ?? se.threadId, need.itemId);
     if (!at?.item) continue;
     const since = se.needsAt?.itemId === need.itemId ? se.needsAt.at : (at.item.at ?? 0);
     const kind = kindOf(need.kind, at.item);
     if (kind) out.push({ kind, threadId: at.threadId, item: at.item, se, since });
   }
-  if (out.length) return out.sort((a, b) => a.since - b.since);
-  const lastAt = Math.max(0, ...lists.map((l) => l.items.at(-1)?.at ?? 0)) || null;
-  const line = roomLine({ sessions, schedules: rt.store.pending.schedules(), clocks: rt.store.state.clocks, lastAt, now });
-  if (line.kind !== 'quiet') return out;
-  const quietSince = Math.max(lastAt ?? 0, ...sessions.map((se) => se.finishedAt ?? 0));
-  const owner = (/** @type {any} */ it) => sessions.find((se) => se.id === it.sessionId) ?? null;
-  for (const l of lists)
-    for (const it of markedItemsOf(l.items, 'progress'))
-      if (owner(it)) out.push({ kind: 'stop', threadId: l.threadId, item: it, se: owner(it), since: quietSince });
-  if (out.length) return out.slice(0, 1);
-  const last = lists.map((l) => ({ threadId: l.threadId, item: l.items.at(-1) })).sort((a, b) => (b.item?.at ?? 0) - (a.item?.at ?? 0))[0];
-  const se = last?.item?.kind === 'agent' ? owner(last.item) : null;
-  if (se && now - quietSince >= after && word().at && word().at < (last.item.at ?? 0))
-    out.push({ kind: 'end', threadId: last.threadId, item: last.item, se, since: quietSince });
-  return out;
+  out.sort((a, b) => a.since - b.since);
+  const idle = idleWait(rt, { free, lists, word }, now, after);
+  return idle ? [...out, idle] : out;
 }
 
-/** The wait a need is, for the stand-in: only a card it may answer, a review, or a question. @param {string} need @param {any} it */
+/**
+ * The stop or quiet end of the agents that don’t wait on the person, or null while one of them runs or waits on its
+ * background work, its quota, a retry or a paused run clock. A scheduled wake keeps nothing: an agent polling on a timer
+ * would keep the room “waiting” for good, so the wait says when it wakes, for the model to judge.
+ * @param {any} rt @param {{ free: any[], lists: { threadId: string, items: any[] }[], word: () => Word }} room @param {number} now @param {number} after
+ * @returns {Wait | null}
+ */
+function idleWait(rt, { free, lists, word }, now, after) {
+  // A scheduled wake’s line is dated when it wakes, ahead of now, so it says nothing of when the room went quiet.
+  const lastAt = Math.max(0, ...lists.map((l) => l.items.findLast((it) => it?.variant !== 'schedule')?.at ?? 0)) || null;
+  if (roomLine({ sessions: free, clocks: rt.store.state.clocks, lastAt, now }).kind !== 'quiet') return null;
+  const quietSince = Math.max(lastAt ?? 0, ...free.map((se) => se.finishedAt ?? 0));
+  const owner = (/** @type {any} */ it) => free.find((se) => se.id === it.sessionId) ?? null;
+  const wakesIn = (/** @type {any} */ se) => {
+    const wake = wakeOf(rt.store.pending.schedules(), se.id);
+    return wake ? { wakesIn: Math.max(0, Math.round((wake.at - now) / 60_000)) } : {};
+  };
+  for (const l of lists)
+    for (const it of markedItemsOf(l.items, 'progress')) {
+      const se = owner(it);
+      if (se) return { kind: 'stop', threadId: l.threadId, item: it, se, since: quietSince, ...wakesIn(se) };
+    }
+  // The newest reply, past Postbox’s own lines after it.
+  const replies = lists.map((l) => ({ threadId: l.threadId, item: l.items.findLast((it) => it?.kind !== 'system') }));
+  const last = replies.sort((a, b) => (b.item?.at ?? 0) - (a.item?.at ?? 0))[0];
+  const se = last?.item?.kind === 'agent' ? owner(last.item) : null;
+  if (se && now - quietSince >= after && word().at && word().at < (last.item.at ?? 0))
+    return { kind: 'end', threadId: last.threadId, item: last.item, se, since: quietSince, ...wakesIn(se) };
+  return null;
+}
+
+/** The wait a need is, for the stand-in: only a card it may answer, a review, a question, or a failed turn. @param {string} need @param {any} it */
 function kindOf(need, it) {
   if (need === 'mention') return 'question';
+  if (need === 'failed') return it.kind === 'agent' && it.status === 'failed' ? 'failed' : null;
   if ((need !== 'block' && need !== 'review') || it.kind !== 'block' || !it.valid || it.question) return null;
   // An app review takes a comment only on a part of the app, which the stand-in can’t name yet, so it isn’t asked.
   if (it.block?.type === 'review') return waitsOnPerson(it) && it.block.format !== 'app' ? 'review' : null;

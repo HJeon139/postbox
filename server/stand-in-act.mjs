@@ -97,19 +97,32 @@ export async function carryOut(rt, wait, d, { now, gone }) {
     markVoice(rt, threadId, item.id);
     done = 'reviewed';
     what = d.verdict.replace('_', ' ');
-  } else {
-    tell(`${NOT_THE_PERSON}\n\n${d.text}`, true);
-    if (wait.kind === 'question') {
-      // Answered as the person’s reading would mark it (readAsks, person-mentions.mjs), so the need falls to what else waits.
-      rt.threads.patchItem(threadId, item.id, { asksSeen: true });
-      forgetAsk(rt, se.id, item.id);
-      releaseNeed(rt, rt.store.pending.session(se.id), item.id);
-    }
-  }
+  } else await message(rt, wait, d.text, tell);
   // When it was carried out, which a later answer of the person’s comes after (stands, app/js/review-offers.mjs).
   rt.threads.patchItem(threadId, item.id, { standIn: { at: Date.now(), decision: d.decision, why: d.why } });
   rt.threads.addItem(threadId, lineOf(wait, d, done, what, now));
   return done;
+}
+
+/**
+ * Sends the stand-in’s words to the agent that waits: with the person’s own Retry for a failed turn, the one action a
+ * failure that waits on them starts a turn for, its words going with the retried turn and no other; as the person’s
+ * reading of a question; or as an entry that wakes the agent.
+ * @param {any} rt @param {import('./stand-in-waits.mjs').Wait} wait @param {string} text
+ * @param {(text: string, wake: boolean) => void} tell
+ */
+async function message(rt, { kind, threadId, item, se }, text, tell) {
+  const said = `${NOT_THE_PERSON}\n\n${text}`;
+  if (kind === 'failed') {
+    await rt.turnService.retry(threadId, item.id, () => tell(said, false));
+    return;
+  }
+  tell(said, true);
+  if (kind !== 'question') return;
+  // Answered as the person’s reading would mark it (readAsks, person-mentions.mjs), so the need falls to what else waits.
+  rt.threads.patchItem(threadId, item.id, { asksSeen: true });
+  forgetAsk(rt, se.id, item.id);
+  releaseNeed(rt, rt.store.pending.session(se.id), item.id);
 }
 
 /** The stand-in’s line in the room. @param {any} wait @param {any} d @param {string} done @param {string} what @param {number} now */

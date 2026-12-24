@@ -33,8 +33,8 @@ export function intentIn(d) {
 export const FITS = /** @type {const} */ ({
   answer: ['card'],
   review: ['review'],
-  message: ['question', 'stop', 'end'],
-  leave: ['card', 'review', 'question', 'stop', 'end'],
+  message: ['question', 'failed', 'stop', 'end'],
+  leave: ['card', 'review', 'question', 'failed', 'stop', 'end'],
 });
 
 /** The verdicts it may give a review. */
@@ -50,7 +50,7 @@ const words = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 /**
  * The decision in the stand-in’s answer, checked against the wait it was asked about, or why it isn’t one. Its answer
  * is a JSON object, alone or among other words.
- * @param {string} text  what the model answered @param {'card' | 'review' | 'question' | 'stop' | 'end'} wait
+ * @param {string} text  what the model answered @param {'card' | 'review' | 'question' | 'failed' | 'stop' | 'end'} wait
  * @returns {{ ok: true, decision: any } | { ok: false, why: string }}
  */
 export function decisionIn(text, wait) {

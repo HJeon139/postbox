@@ -37,26 +37,28 @@ Postbox follows each request and response chain to its latest leaf, as the owner
 
 So each look reads, per conversation with the stand-in on: each agent’s session and the newest item of each thread; the away leaf, O(1); and only once a wait has passed the hour, at most 500 items back in each of the conversation’s threads. A room that waits on no one costs O(agents), and one that waits costs O(agents) plus a constant, never the room’s history (designs/architecture/rooms-at-scale.md; the owner’s scaling bounds, 4 December 2026).
 
-There are four waits the stand-in can end. Each has the item it is about, and the time it started:
+There are five waits the stand-in can end. Each has the item it is about, and the time it started:
 
 | The wait | The leaf | Since | What the stand-in may do |
 |---|---|---|---|
 | **A card** | A session’s need of kind `block`, on a `choice` or `form` block | The need’s `needsAt` | Answer it, with an option it lists or with words of its own |
 | **A review** | A session’s need of kind `review`: the review waits on the person (`waitsOnPerson`) | The need’s `needsAt` | Comment, approve or request changes |
 | **A question** | A session’s need of kind `mention`: an agent’s reply that asks the person | The need’s `needsAt` | Answer it in the room |
+| **A failed turn** | A session’s need of kind `failed`: a turn that failed and waits on the person’s Retry, its error included | The need’s `needsAt` | Retry it through the person’s own Retry, with words for the retried turn: try again, or go on another way |
 | **A stop** | The room line reads “Stalled” (`shared/room-line.mjs`), so the stall wake has already had its turn | The room’s last activity | Tell the agent with the open work what the person would say: go on, or say who it waits on |
 
 And one more, at the room’s end:
 
 | The wait | The leaf | Since | What the stand-in may do |
 |---|---|---|---|
-| **A quiet end** | Nothing needs the person, nothing runs or waits, and the room’s newest item is an agent’s reply after the person’s last message | That reply’s time | Judge whether the person’s last request is done; if not, tell the agent that holds it what’s left |
+| **A quiet end** | Nothing runs or waits but on the person, and the room’s newest item, past Postbox’s own lines, is an agent’s reply after the person’s last message | That reply’s time | Judge whether the person’s last request is done; if not, tell the agent that holds it what’s left |
 
 A need of any other kind is never the stand-in’s:
 - **`permission`, `toolask`, `viewask`:** each grants an agent something, a tool, a folder or a view. These are the person’s security decisions (designs/architecture/security-boundaries.md).
-- **`failed`:** Retry repeats a paid turn that failed.
 - **`hop`:** a chain the loop guard stopped (`server/chain-stop.mjs`). Starting it again is what the guard is there to stop, and the owner wants nothing built around it (#1623).
 - **A `confirm` block,** and an AskUserQuestion card’s waiting call: a confirm stands before something destructive or costly (designs/intent.md, “Function first”), and stays the person’s.
+
+**An agent waiting on the person keeps no other wait from it.** A stop or a quiet end is looked for among the agents that don’t wait on the person, whatever the others wait on: a need the stand-in may take, or one only the person answers. Nor does an agent’s scheduled wake hold it off: the wait says when the agent wakes (`wakesInMinutes`), and the stand-in judges whether a nudge is needed. A scheduled wake’s line is dated when it wakes, so the quiet is measured without it. In the burndown-2 room on 23–24 December 2026, one agent’s failed turn kept the stand-in out for 5.5 hours: a failure was no wait it could take, and the room line read “needs” for it, so no other agent’s quiet end was looked at. An agent polling a pull request on 90-minute wakes would have kept the line at “waiting” the same way. A failed turn was first left to the person, since Retry repeats a paid turn; the owner expects the stand-in to step in on it after the hour, as on any wait.
 
 ## The hour, and the 10-minute wakes
 
@@ -148,7 +150,7 @@ It answers with one of these, in JSON, and Postbox checks it against the wait:
 |---|---|---|
 | `answer` | A card | Answers the card through the person’s own path (`act` in `server/blocks.mjs`), with options it lists, or `other` words where the card takes them. Where a card has no `other` and the stand-in names an option that isn’t listed, Postbox closes the card and sends its words to the agent as the answer |
 | `review` | A review | Gives its verdict, `approve`, `request_changes` or `comment`, through the person’s own path (`submitReview`), with its comment on the review’s first line. The room is checked again inside the review’s own write (`may`, `server/review-change.mjs`), after any send of the person’s that queued first, and the author is told it’s the stand-in’s only once the write lands. Its approval answers for the person on that review, as they turned it on to; the review’s receipt reads “The stand-in approved revision 2” until the person gives their own. An app review isn’t asked about: a comment there names a part of the app, which the stand-in can’t yet |
-| `message` | A question, a stop, a quiet end | Sends its words to the agent that waits or holds the work, as an entry that wakes it |
+| `message` | A question, a failed turn, a stop, a quiet end | Sends its words to the agent that waits or holds the work, as an entry that wakes it; for a failed turn, with the person’s own Retry (`retry`, `server/turn-run.mjs`), the one action a failure that waits on them starts a turn for |
 | `leave` | Any | Nothing: the wait stays the person’s. Recorded with why |
 
 Postbox refuses any other decision, and any that doesn’t fit the wait (a verdict for a card, two options on a card that takes one), and records the refusal. Each answer is checked against the card or review as the person’s own would be (`buildEvent`) before anything is written, so a refused answer leaves the wait as it was, with no notice sent.
@@ -199,7 +201,8 @@ Unit tests, with a scripted model answer and a scripted clock (`tests/stand-in*.
 - A card at 59 minutes isn’t asked about, and at 61 minutes is answered once, as the stand-in’s; its reply after is a new leaf, asked about once.
 - An unlisted option on a card with no `other` closes the card and sends the words; an answer the card refuses leaves nothing half sent.
 - A review sent back and one approved by the stand-in; the person’s own verdict after it stands; the person’s verdict sent while the stand-in is asked stands, and the stand-in’s is dropped inside the review’s write with nothing told; an app review, and one that waits on its author, aren’t asked about.
-- A confirm, an AskUserQuestion card, a permission, a tool or view ask, a failed turn and a stopped chain are never asked about.
+- A confirm, an AskUserQuestion card, a permission, a tool or view ask and a stopped chain are never asked about.
+- A turn that failed an hour ago is retried once, with the stand-in’s words for the retried turn; a failure it leaves, or a confirm only the person answers, keeps no other agent’s quiet end from it; nor does a scheduled wake, which the wait names.
 - The person’s intent, judged by the model: a hold, “don’t wait for me”, a narrowed ask, “ask me with a choice card”, a later cancel, a missing or unclear judgment, and a side thread’s word read first.
 - The facts in code: a Stop, the person speaking since the wait began, three decisions in a row, the stand-in’s own answers not counted as the person’s, a taken-back message, no word found, the person writing in another room, a paused run clock.
 - Each check made again before acting drops the answer: the person back, a Stop, the switch off, the item changed, the need gone, the room moved on.

@@ -105,7 +105,7 @@ test('a decision that doesn’t fit the wait is refused and recorded, and the ca
   assert.equal(left.lines().length, 0, 'leaving adds no line');
 });
 
-test('a confirm, a question card, a permission, a tool or view ask, a failed turn and a stopped chain are never asked about', async () => {
+test('a confirm, a question card, a permission, a tool or view ask and a stopped chain are never asked about', async () => {
   const r = room();
   const post = (/** @type {any} */ item) => arrange.post(r.rt, r.t.id, { sessionId: r.alpha.id, handle: 'alpha', ...item });
   const choice = { type: 'choice', version: 1, prompt: 'Pick', fallback: 'Pick', options: [{ id: 'a', label: 'A' }] };
@@ -115,7 +115,6 @@ test('a confirm, a question card, a permission, a tool or view ask, a failed tur
     ['permission', post({ kind: 'permission', summary: 'run rm', status: 'open' })],
     ['toolask', post({ kind: 'toolask', label: 'Shell', tool: 'shell', status: 'open' })],
     ['viewask', post({ kind: 'viewask', status: 'open' })],
-    ['failed', post({ kind: 'agent', text: 'Failed.', status: 'failed' })],
     ['hop', post({ kind: 'hop', from: 'alpha', to: 'beta', status: 'open', text: 'please' })],
   ];
   for (const [kind, it] of waits) {

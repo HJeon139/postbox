@@ -4,8 +4,8 @@
 
 export const STAND_IN_PENDING = {
   'stand-in.mjs': ['setStandIn', 'setStandIn', 'checkStandIn', 'lookAt', 'lookAt'],
-  'stand-in-waits.mjs': ['waitsIn', 'waitsIn'],
+  'stand-in-waits.mjs': ['waitsIn', 'idleWait'],
   'stand-in-ask.mjs': ['ask', 'goneSince', 'goneSince', 'goneSince', 'goneSince', 'goneSince', 'goneSince'],
-  'stand-in-act.mjs': ['markVoice', 'carryOut'],
+  'stand-in-act.mjs': ['markVoice', 'message'],
   'stand-in-away.mjs': ['personAt'], // the person’s newest word in each thread, found once after a restart
 };
