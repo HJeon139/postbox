@@ -11,6 +11,7 @@ import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remo
 import { CODEX_CAPABILITIES } from '../../server/adapters/codex-remote.mjs';
 import { fromHostsCopy } from '../../server/adapters/hosts-copy.mjs';
 import { KIRO_CAPABILITIES } from '../../server/adapters/kiro-cli-remote.mjs';
+import { agentFolders } from '../../server/agent-files.mjs';
 import { ownName } from '../../server/child-computer.mjs';
 import { addDirsOf, readDirsOf, ruleFolders } from '../../server/child-grants.mjs';
 import { childrenHere } from '../../server/child-places.mjs';
@@ -180,4 +181,14 @@ test('#2592 a child here in a host’s copy is offered no Always allow, and no f
   const card = r.store.items(threadId).find((/** @type {any} */ i) => i.kind === 'denial' && i.toolUseId === 'tu_denied');
   assert.equal(card?.rules.always, null);
   assert.equal(existsSync(join(r.folder, '.claude', 'settings.local.json')), false, 'the project here took no rule');
+});
+
+test('#2592 a child here in a host’s copy reads review files in its copy only', async (t) => {
+  const r = await hostsAgent(t);
+  r.play.child.push(() => new Promise(() => {})); // it stays at work while it’s read
+  const said = await startHere(r, 'claude-code');
+  assert.equal(said.ok, true, said.message);
+  const kid = r.child();
+  const se = sessionOf(r, kid.handle);
+  assert.deepEqual(await agentFolders(r.rt, se.id), [kid.child.place.folder], 'not the project’s folder here');
 });
