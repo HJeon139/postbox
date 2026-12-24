@@ -1,5 +1,4 @@
-// The base a change is compared with, for the lints that check only what a change adds (tools/lint-caps.mjs,
-// tools/lint-ternary.mjs): the merge base of HEAD with origin/main and upstream/main, whichever exist, so a fork whose
+// The base a change is compared with, for the lints that check only what a change adds: the merge base of HEAD with origin/main and upstream/main, whichever exist, so a fork whose
 // origin/main is behind upstream/main isn’t blamed for upstream’s own code (#786); or with origin/$BASE_REF alone when
 // that is set (CI); or with the ref given on the command line. Nothing is fetched: the refs are as the person last
 // fetched them, so a failure names them. With no base to find, a lint fails in CI and skips elsewhere (noBase).
@@ -15,26 +14,30 @@ export function baseRefs(/** @type {string | undefined} */ given, /** @type {Rec
   return ['origin/main', 'upstream/main'];
 }
 
+/** What git prints for these arguments, trimmed, or '' when it fails. @param {(args: string[]) => string} git @param {string[]} args */
+function answer(git, args) {
+  try {
+    return git(args).trim();
+  } catch {
+    return '';
+  }
+}
+
 /**
  * The merge base of HEAD with the refs that exist, in one git merge-base so it is the newest base of them all, and
- * those refs; at is '' when there is none (no such ref, or no history in common).
+ * those refs; at is '' when there is none (no such ref, or no history in common). While a merge waits to be committed,
+ * the working tree holds both sides, so it is the newer of the two sides’ bases: a merge of main isn’t blamed for main.
  * @param {(args: string[]) => string} git @param {string[]} candidates
  */
 export function mergeBase(git, candidates) {
-  const refs = candidates.filter((ref) => {
-    try {
-      git(['rev-parse', '--verify', '-q', `${ref}^{commit}`]);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  const exists = (/** @type {string} */ ref) => answer(git, ['rev-parse', '--verify', '-q', `${ref}^{commit}`]) !== '';
+  const refs = candidates.filter(exists);
   if (!refs.length) return { at: '', refs };
-  try {
-    return { at: git(['merge-base', 'HEAD', ...refs]).trim(), refs };
-  } catch {
-    return { at: '', refs };
-  }
+  const ours = answer(git, ['merge-base', 'HEAD', ...refs]);
+  if (!exists('MERGE_HEAD')) return { at: ours, refs };
+  const theirs = answer(git, ['merge-base', 'MERGE_HEAD', ...refs]);
+  if (!ours || !theirs) return { at: ours || theirs, refs };
+  return { at: answer(git, ['merge-base', '--independent', ours, theirs]).split('\n')[0], refs };
 }
 
 /**

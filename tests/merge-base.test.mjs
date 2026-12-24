@@ -47,10 +47,23 @@ test('merge-base: every existing ref goes to one git merge-base with HEAD', () =
 test('merge-base: a missing ref is dropped, and with none left there is no base and no merge-base call', () => {
   const origin = fakeGit(['origin/main']);
   assert.deepEqual(mergeBase(origin.git, ['origin/main', 'upstream/main']).refs, ['origin/main']);
-  assert.deepEqual(origin.calls.at(-1), ['merge-base', 'HEAD', 'origin/main']);
+  assert.deepEqual(
+    origin.calls.findLast((args) => args[0] === 'merge-base'),
+    ['merge-base', 'HEAD', 'origin/main'],
+  );
   const none = fakeGit([]);
   assert.deepEqual(mergeBase(none.git, ['origin/main', 'upstream/main']), { at: '', refs: [] });
   assert.equal(none.calls.filter((args) => args[0] === 'merge-base').length, 0);
+});
+
+test('merge-base: while a merge waits to be committed, the base is the newer of its two sides’ bases', () => {
+  const answers = new Map([
+    ['merge-base HEAD origin/main', 'old\n'],
+    ['merge-base MERGE_HEAD origin/main', 'new\n'],
+    ['merge-base --independent old new', 'new\n'],
+  ]);
+  const git = (/** @type {string[]} */ args) => (args[0] === 'rev-parse' ? 'f'.repeat(40) : (answers.get(args.join(' ')) ?? ''));
+  assert.equal(mergeBase(git, ['origin/main']).at, 'new');
 });
 
 test('merge-base: refs with no history in common give no base', () => {
