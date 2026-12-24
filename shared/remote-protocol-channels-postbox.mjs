@@ -44,6 +44,7 @@ import {
 import { checkPlaceAsked, checkPlaced } from './remote-protocol-place.mjs';
 import { checkAgentPlugin } from './remote-protocol-plugin.mjs';
 import { checkSigned } from './remote-protocol-signins.mjs';
+import { TRANSFER_ANSWERS, TRANSFER_ASKED } from './remote-protocol-transfer.mjs';
 
 export const POSTBOX_CHANNELS = {
   /** Postbox → daemon, over the SSH channel’s stdin. */
@@ -155,6 +156,7 @@ export const POSTBOX_CHANNELS = {
      * message it doesn’t carry, and never asks for what it names.
      */
     features: (m) => fields(m, 'features', [], ['images']) || opt(m.images, (v) => bool(v, 'features.images')),
+    ...TRANSFER_ASKED,
   },
 
   /** daemon → Postbox, over the SSH channel’s stdout. */
@@ -287,6 +289,7 @@ export const POSTBOX_CHANNELS = {
     signed: checkSigned,
     accounted: checkAccounted,
     placed: checkPlaced,
+    ...TRANSFER_ANSWERS,
     error: (m) => checkError(m),
   },
 };

@@ -41,6 +41,7 @@ const PUBLISHED = {
   'read-message.mjs': ['readMessage', 'readMessage', 'readMessage', 'readConversation'], // read tools (T-31)
   'remote/turns-snapshot.mjs': ['readable'], // the snapshot sent to a host: it leaves the process
   'memory-service.mjs': ['reviewRead'], // which thread a review read_message names is in, as the agent sees it (#2217)
+  'review-copies.mjs': ['clearUnnamed'], // the items as loaded, at a start, before any call can place a copy (#2602)
   'review-files.mjs': ['findReviewFile'], // a review’s image, as an HTTP answer to the page (#780)
   'review-picture-reads.mjs': ['movedNote'], // a review’s pictures, for a read tool: has it changed since its text was read (#2581)
   'review-route.mjs': ['servedReview'], // that it’s a review the page has, as an HTTP answer to it (#2217)

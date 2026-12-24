@@ -6,6 +6,7 @@ import { REMOTE_LIMITS, TURN_FILES, validateStartRecord } from '../../../shared/
 import { readExit, readJson, sizeOf } from './daemon-files.mjs';
 import { tidyJobs } from './daemon-jobs.mjs';
 import { forgetSilence, turnRunning, unkilled } from './daemon-running.mjs';
+import { sweepTransfers } from './daemon-transfer.mjs';
 
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').TurnFound} TurnFound */
 
@@ -117,6 +118,7 @@ export function armSweep(d) {
     d.cleanup
       .sweep()
       .then(() => tidyJobs(d))
+      .then(() => sweepTransfers(d))
       .catch((e) => d.log(`The cleanup sweep failed: ${e.message}`))
       .then(() => armSweep(d));
   }, d.sweepMs);
