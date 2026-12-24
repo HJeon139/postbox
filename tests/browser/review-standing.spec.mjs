@@ -52,7 +52,11 @@ async function shown(page, title, opts = {}) {
     },
   };
 }
-/** The border of an element, and its color by the token it’s meant to be. @param {import('@playwright/test').Locator} el @param {string} token */
+/**
+ * The border of an element, and its color by the token it’s meant to be. Read with expect.poll: a redraw can replace the
+ * block between the locator and the read, and a detached element’s computed border is empty.
+ * @param {import('@playwright/test').Locator} el @param {string} token
+ */
 const border = (el, token) =>
   el.evaluate((/** @type {HTMLElement} */ e, t) => {
     const probe = document.createElement('i');
@@ -72,7 +76,7 @@ test('a review between agents waits on them and needs nothing of you; once they 
   await expect(r.block.locator('.rv-standing, .rv-who').locator('button, input, select, textarea, a, [tabindex]')).toHaveCount(0);
   await expect(r.line).toHaveText('critichasn’t reviewed it yetperfhasn’t reviewed it yetYou’reasked last');
   await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
-  expect(await border(r.block, '--line')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(r.block, '--line')).toEqual(['2px', true, 'solid']);
 
   await r.said('critic', 'approve');
   await expect(r.waits).toHaveText('Waiting on perf');
@@ -80,14 +84,14 @@ test('a review between agents waits on them and needs nothing of you; once they 
   await r.said('perf', 'approve');
   await expect(r.block.locator('.rv-waits-you')).toHaveText('Waiting on you');
   await expect(r.line).toContainText('Youhaven’t reviewed it yet');
-  expect(await border(r.block, '--text')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(r.block, '--text')).toEqual(['2px', true, 'solid']);
 
   await r.block.getByRole('radio', { name: 'Approve' }).click();
   await r.block.getByRole('button', { name: 'Submit review' }).click();
   await expect(r.state).toHaveText('Accepted');
   await expect(r.waits).toHaveCount(0);
   await expect(r.line).toContainText('Youapproved');
-  expect(await border(r.block, '--good')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(r.block, '--good')).toEqual(['2px', true, 'solid']);
 });
 
 test('rejected, it waits on its author; a change puts it in review again; closed, it says how it ended', async ({ page }) => {
@@ -96,7 +100,7 @@ test('rejected, it waits on its author; a change puts it in review again; closed
   await expect(r.state).toHaveText('Rejected');
   await expect(r.waits).toHaveText('Waiting on author');
   await expect(r.line).toContainText('criticasked for changes');
-  expect(await border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
   await r.address();
   await expect(r.line).toContainText('criticasked for changes; author answered');
   await r.reviseTo(`${TEXT}\nMore.`, TEXT);
@@ -108,7 +112,7 @@ test('rejected, it waits on its author; a change puts it in review again; closed
   await r.block.getByRole('button', { name: 'Dismiss' }).click();
   await expect(r.state).toHaveText('Closed · rejected');
   await expect(r.waits).toHaveCount(0);
-  expect(await border(r.block, '--line')).toEqual(['2px', true, 'dashed']);
+  await expect.poll(() => border(r.block, '--line')).toEqual(['2px', true, 'dashed']);
 });
 
 test('an older revision on screen says which the state is of', async ({ page }) => {
@@ -170,7 +174,7 @@ test('two people: a request for changes is its own person’s, and answers in it
   // Answers in Robin’s comments don’t ask Robin again: only changed text does (#2573).
   await expect(r.waits).toHaveText('Waiting on author');
   await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
-  expect(await border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
   await r.you('approve', [], 'pn_robin');
   await expect(r.state).toHaveText('Accepted');
 });
@@ -265,9 +269,10 @@ for (const [width, topic] of /** @type {[number, boolean][]} */ ([
     const was = await places();
     const same = async (/** @type {string} */ state) => {
       await expect(r.state).toHaveText(state);
-      expect(await places(), state).toEqual(was);
-      const fits = await r.state.evaluate((e) => e.scrollWidth <= e.clientWidth);
-      expect(fits, `${state} is whole`).toBe(true);
+      // Polled: an answer’s agent reading it redraws the block once more (answerDelivered), and a block read as it’s
+      // replaced has no box; a detached state would fit by measuring nothing (#2602).
+      await expect.poll(places, { message: state }).toEqual(was);
+      await expect.poll(() => r.state.evaluate((e) => e.isConnected && e.scrollWidth <= e.clientWidth), { message: `${state} is whole` }).toBe(true);
     };
     await same('In review');
     await r.said('critic', 'request_changes', WHY);
@@ -292,7 +297,7 @@ test('by screen reader, the block’s name says the state and whom it waits on, 
   await r.block.getByRole('button', { name: 'Full screen' }).click();
   const full = page.getByRole('dialog', { name: 'plan.md In review Waiting on you' });
   await expect(full).toBeVisible();
-  expect(await border(full, '--text')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(full, '--text')).toEqual(['2px', true, 'solid']);
   await r.you('request_changes', WHY);
   await expect(page.getByRole('dialog', { name: 'plan.md Rejected Waiting on author' })).toBeVisible();
   await page.keyboard.press('Escape');

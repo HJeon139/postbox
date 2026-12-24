@@ -16,6 +16,7 @@ export const REVIEW_PENDING = {
   'review-picture-record.mjs': ['followUpOwed', 'picturesReattached', 'picturesBack'],
   'review-picture-files.mjs': ['tidyTyped'], // the review as written: a typed copy a held write names isn’t removed (#2581)
   'review-change.mjs': ['write'], // the review as it’s written over, for what a change leaves as it is (#2217)
+  'review-revisions.mjs': ['keepTextAhead'], // the review as written, so a text isn’t written ahead into a folder a delete set aside (#2602)
   'review-pass.mjs': ['moveReviews'], // that a review is still inline as its move is sent (#2217)
   'review-correct.mjs': ['correctComment'], // that it’s a review, which may be shown behind a held commit; its threads come in its turn (#2217)
   // whether a waiting re-review has anything left for its agent, and the review whose stopped wake is recorded on it, each

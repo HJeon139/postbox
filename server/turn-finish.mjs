@@ -7,7 +7,7 @@ import { whileRunning } from './adapters/exit-how.mjs';
 import { failsToParent } from './child-waits.mjs';
 import { emptyReply, endedQuietly, endedWithoutReply, tellSenders } from './empty-reply.mjs';
 import { failureClass } from './harness-failure.mjs';
-import { liveEnd } from './live-buffer.mjs';
+import { liveEnd, storedStep } from './live-buffer.mjs';
 import { modelStopMessage } from './model-stop-message.mjs';
 import { keepCut } from './quota-again.mjs';
 import { picturesSettled } from './review-picture-asks.mjs';
@@ -134,6 +134,27 @@ function markFailed(rt, se, turn, { target, message, failure, transient, wake })
   if (!quota && !waits && !wake && !cli && !failsToParent(rt, se.id)) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);
 }
 
+/**
+ * The reply a failed turn that posted none ends as. A turn that only thought posted none (turn-context.mjs, #2531), so
+ * its thoughts go in this one, folded as a reply’s steps are at its end. @param {any} rt @param {any} se @param {any} turn
+ */
+function failedReply(rt, se, turn) {
+  const steps = (turn.steps ?? []).map(storedStep);
+  const { id } = rt.threads.addItem(turn.threadId, {
+    kind: 'agent',
+    sessionId: se.id,
+    personaId: se.personaId,
+    handle: se.handle,
+    turnId: turn.id,
+    text: '',
+    status: 'failed',
+    ...(steps.length ? { activity: { steps } } : {}),
+    ...replyMarks(turn),
+  });
+  if (steps.length) foldSteps(rt, turn.threadId, id);
+  return id;
+}
+
 /** What a reply lost to the network says, as Postbox sends what its turn took once more (#466). */
 export const RESENT = 'The network dropped during this turn, so Postbox sent it again.';
 
@@ -158,19 +179,7 @@ function endFailed(rt, se, turn, err) {
   const wake = wakeRetry(rt, turn, failure);
   const said = whileRunning(err.userMessage ?? err.message ?? 'The agent stopped unexpectedly.', err, turn);
   const message = modelStopMessage(said, failure);
-  const target =
-    turn.segment ??
-    turn.first ??
-    rt.threads.addItem(turn.threadId, {
-      kind: 'agent',
-      sessionId: se.id,
-      personaId: se.personaId,
-      handle: se.handle,
-      turnId: turn.id,
-      text: '',
-      status: 'failed',
-      ...replyMarks(turn),
-    }).id;
+  const target = turn.segment ?? turn.first ?? failedReply(rt, se, turn);
   rt.threads.patchItem(turn.threadId, target, {
     status: resends ? 'retried' : 'failed',
     error: message,

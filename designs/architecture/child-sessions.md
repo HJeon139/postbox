@@ -185,8 +185,9 @@ A child’s worktree starts from **a snapshot of its parent’s folder**: what�
 
 **What an agent is told:**
 - each turn’s message says to give work over a minute to a temporary agent, and to use one wherever it would use a subagent (`handOff`, `server/adapters/guide.mjs`);
+- the same message says work counts as reviewed only when the review is in the conversation, a review block’s verdict or a temporary agent’s result, never a subagent’s: a Codex agent asked for a review through `start_agent` had a subagent of its own review the work, unseen, and told the person “Review passed” (a live test on 22 December 2026, [#2585](https://github.com/HJeon139/postbox/issues/2585));
 - `start_agent` says the same;
-- after a turn that used a subagent, its next turn’s message says so once (`server/subagent-note.mjs`).
+- after a turn that used a subagent, its next turn’s message says so once (`server/subagent-note.mjs`). It reads the turn’s Agent steps, which Claude Code’s `Agent` and `Task`, Codex’s `subAgentActivity` items and Antigravity’s `invoke_subagent` become. Kiro’s agents don’t get it yet: its `use_subagent` call shows under Kiro’s own title, not as an Agent step, and no recording of one exists to match it by ([#2585](https://github.com/HJeon139/postbox/issues/2585)).
 
 - once its turn has run for two minutes and someone waits for it, a word in the running turn says who, and to hand off what’s left (`server/busy-nudge.mjs`). Only Claude Code on this computer and Codex take one: Antigravity and Kiro take no input while they run.
 - a minute after the word, if the same turn still runs, its agent started no temporary agent meanwhile, and messages still wait, Postbox starts one for each, as the agent would have, on its harness and in its folder, to answer and change nothing (`server/busy-handover.mjs`). The agent’s turn goes on. Its own start counts from its call, as a worktree can take longer than the minute.
@@ -210,7 +211,7 @@ In a test with Claude Code’s `Agent` tool denied, the agent called it anyway, 
 | Harness | How | Checked |
 |---|---|---|
 | Claude Code | A `PreToolUse` hook on `Agent` and `Task` hands the call’s prompt to Postbox, which starts a child, and answers with its name | One run with a stand-in hook: the agent ended its turn and used the result. The hook’s answer is a denial, which it read as “a hook error” that said the agent was started. Whether a hook can answer without a denial isn’t known |
-| Codex | Its multi-agent feature off for the turn, and `start_agent` in its place | Not checked. `codex features list` (0.174.0) shows `multi_agent` on and deprecated |
+| Codex | Its multi-agent feature off for the turn, and `start_agent` in its place | Doesn’t hold (#2585). On codex-cli 0.179.0, against a fake model on 127.0.0.1, a model’s own catalog entry decides its agent tools (`multi_agent_version`, v2 for most current models): with an entry copied from the catalog, `-c features.multi_agent=false` and `features.multi_agent_v2=false` still left `spawn_agent` offered. Only `multi_agent_version: "disabled"` in the entry took it away, and that means writing Codex’s catalog |
 | Kiro | Its subagent tool left out of the agent file Postbox writes | Not checked |
 | Antigravity | Its `PreToolUse` hook refuses the subagent tool and names `start_agent` | Not checked |
 
@@ -258,6 +259,7 @@ On 17 December 2026 the owner chose four features of Claude Managed Agents’ mu
 **Why.** On 17 December 2026 too many browser runs at once crashed macOS’s window server on this computer. Children running `npm run check` or browser specs can do the same, and a batch makes ten at once easy. Managed Agents caps a run at 64 threads at once and a session at 25 children.
 
 - **At most 4 children are on their first turn at once on one computer** (the owner, 17 December 2026), across every room, as browser runs here keep to 4 workers. A first turn is where a child does its task, so it’s what’s counted. Each host has its own 4, since its children run there.
+- **Each computer sets its own number** ([#2576](https://github.com/HJeon139/postbox/issues/2576); the owner, 22 December 2026): this one in Settings › Backends, a host in its host settings, 1 to 64 (Managed Agents’ 64 threads at once), and 4 where none is set. It’s a computer’s, not a room’s, since the cap protects the computer across every room: two rooms set to 8 would put 16 on one. A raised number starts those waiting at once, without waiting for a turn to end. A lowered number stops no child at work; no new one starts until enough have finished their first turns. Agents told that a child waits hear that computer’s number.
 - **A start past it still answers at once,** with the child’s name, its worktree and its line. Its first turn waits until a place frees, first come first served, and its line and row say “waiting” with how many are ahead.
 - **Only a first turn waits.** A child that’s already started keeps going: its later turns, such as an answer to its question, aren’t held, or a child could wait on one that waits for it.
 - **Two never wait.** Postbox’s own helper, which answers the person for an agent that’s busy (`server/busy-handover.mjs`), changes no files and answers someone waiting, so it starts at once. And a waiting child that an @-mention wakes starts then, with its task first in that turn, since a mention always wakes its agent (the owner, 26 November 2026).
@@ -337,6 +339,27 @@ A Claude Code agent on this computer is woken when a command it left running end
 - **Not told:** a child, which is the one that waits, and an agent whose shell is off.
 
 Whether agents do it is their choice, so only a run with real agents shows it: the `longcheck` scenario, on each harness.
+
+## Nesting in the Agents list
+
+**Built** (23 December 2026, #2594), as the owner decided that day: the person moves agents in a room’s Agents list, by dragging a row or from Select’s bar, the same moves by keyboard (`app/js/agent-nesting.mjs`, `server/agent-nesting.mjs`).
+
+```mermaid
+stateDiagram-v2
+  state "a room agent, at the top" as top
+  state "a room agent, nested under another" as nested
+  state "a temporary agent, under its starter" as temp
+  top --> nested: dropped on another agent, or Nest under…
+  nested --> top: dropped in the zone under the list, or Nest under… › The top of the list
+  nested --> nested: dropped on another agent
+  temp --> top: dropped in the zone under the list, or Make room agent
+```
+
+- **A room agent nested under another is grouped there, and that agent’s Stop is a Stop on it too,** and on any nested under it in turn. Nothing else changes: it never ends, leaves or is removed with that agent, and its replies go where they went (the owner, 23 December 2026). The Stop reaches it only once the person’s own Stop stops something: not for an answer about a turn that has ended since, and not while Stop still asks what to do with background jobs, whose answer then goes to the nested agents too. It’s the session’s `under`, so it holds in that room only.
+- **A temporary agent made a room agent keeps its session, its worktree as its folder, and its branch,** at any time, at work or idle (the owner, 23 December 2026). It no longer leaves when its task ends, and no result comes: its starter is told in its next turn, and @-mentions it as any teammate. Its brief changes from a temporary agent’s, one task whose last words reach its starter, to a room agent’s, which names its folder and branch and says nothing commits them for it now. Its description says who started it rather than whom it works for. Its rules stay: its folder is still its own copy, and its starter’s folder is still its starter’s. Three are refused, each with why, since its starter or its place waits on it as it is: one waiting for a place on its computer, one of several started together, and one answering a message for its starter.
+- **Refused drops say why, and move nothing:** a room agent onto a temporary agent, which leaves the room and would take it along (the owner, 23 December 2026); onto itself, or an agent nested under it; and a temporary agent onto another agent, since it stays under the one that started it. The page refuses with the server’s words while the drag is over the row, and the reason stays under the list after the drop.
+- **Nothing moves under the pointer.** The zone a drag shows, and its hint, are under the rows, not above them. A grip at each row’s start says it drags. The hint says what a drop on the row under the pointer would do; a row over itself says nothing, and only a refused drop that lands leaves its reason in view.
+- **Select** turns on a checkbox on each row, Space or a click to pick, Shift-click for a run, and a bar of one row at the sidebar’s 231 px: the count, Stop, Remove and More, whose menu has Nest under… and Make room agent (the owner’s choice of 23 December 2026, over a bar of five buttons). Remove goes through the room’s own confirm, once for each agent.
 
 ## What changes in intent.md
 

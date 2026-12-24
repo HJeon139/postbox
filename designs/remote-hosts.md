@@ -47,6 +47,7 @@ An agent’s turns can run on another computer you reach with `ssh`, such as a b
 | permissionWaitMax (“Longest wait for a permission answer”) | 24 h | How long a prompt waits on the host before it’s denied |
 | denyPrompts | Off | On, Claude Code denies what it would ask about (`--permission-prompts none`) instead of waiting on a card, for unattended runs |
 | signInCheck | None | A command that exits 0 while the host’s sign-in is good, one argument per line, run without a shell: such as `klist` and `-s`. With one, a turn stopped for its sign-in resumes once it passes; without one, the turn waits for you |
+| helpersAtOnce (“Temporary agents at work at once”) | 4 | How many temporary agents may start at once on the host, across every room, 1 to 64. More wait their turn, in order. This computer sets its own in Settings › Backends |
 | idleTimeout (“Daemon’s idle time”) | 30 min | The daemon on the host exits after this long with no turn running and no Postbox connected. Postbox closes its own connection 2 minutes after nothing needs it |
 | How turns detach | Own session, and a user scope | “Own session only” for a host without systemd |
 | forwardAgent (“Forward your ssh agent”) | Off | Lets turns sign in to other machines with the keys in this computer’s ssh agent |

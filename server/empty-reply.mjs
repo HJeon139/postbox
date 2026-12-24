@@ -67,6 +67,16 @@ function askedByAgentOnly(turn) {
   return asked.length > 0 && asked.every((/** @type {any} */ e) => e.source === 'mention' && e.from && e.from !== 'you');
 }
 
+/**
+ * Whether the person asked for a turn: their message, a slash command or Retry, or a host turn they continued. Only
+ * such a turn shows its thoughts in its reply from the first, as they’re written (designs/intent.md). Any other may
+ * end with nothing to say, so its thoughts start no reply until it writes or takes a step, and one that only thinks
+ * leaves no row (#2531): a turn only other agents’ @-mentions or replies going back woke, an event’s (a block answered,
+ * a review, a scheduled wake) and one its harness started itself (a job’s or a Monitor’s end). Its working row shows
+ * the thinking meanwhile (reply-segment.mjs, startsReply). @param {any} turn
+ */
+export const personAsked = (turn) => ASKED.has(turn.kind) && !askedByAgentOnly(turn);
+
 /** Whether a turn asked by a message wrote nothing, answered nothing and its exchange didn’t end. @param {any} turn */
 const silent = (turn) => ASKED.has(turn.kind) && !turn.slash && !turn.said.trim() && !turn.answered && !endedExchange(turn);
 

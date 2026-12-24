@@ -3,6 +3,7 @@
 // Moved from server/runtime.mjs (#1236); Runtime keeps a method of each name its callers use, and each function here
 // takes the runtime first.
 
+import { stopNested } from './agent-nesting.mjs';
 import { stopChildren, stopWaiting } from './child-close.mjs';
 import { leaveStopped } from './child-stopped.mjs';
 import { runningJobs, runningProgress, settleJobs } from './job-records.mjs';
@@ -255,7 +256,7 @@ export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagen
   if (subagent) return endSubagent(rt, sessionId, String(subagent));
   const se = rt.session(sessionId);
   const turn = rt.turns.get(sessionId);
-  if (!turn) return idleStop(rt, se, jobs);
+  if (!turn) return nestedToo(rt, sessionId, idleStop(rt, se, jobs), jobs);
   if (turnId && turnId !== turn.id) return { stopped: false, ended: true };
   // A remote turn’s jobs stop with it (#120), so there’s nothing to ask.
   const running = turn.remote ? [] : jobsOf(rt, sessionId, turn);
@@ -264,11 +265,18 @@ export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagen
     rt.sessions.update(sessionId, { stopAsk: { ...ask, at: Date.now() } });
     return { ask };
   }
+  stopNested(rt, sessionId, jobs); // the room agents nested under it, with the person’s answer about jobs (#2594)
   const stopped = rt.stop(sessionId, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' });
   // The person pressed Stop on this turn, where a stop by 'you' also covers those made on their behalf (a parent closing
   // its child, an erase, Send now): a host that never confirms this one is said on its reply (stop-unreached.mjs, #2081).
   turn.pressedStop = true;
   return { stopped };
+}
+
+/** An idle Stop’s answer, once it asks nothing: the room agents nested under it are stopped too. @param {any} rt @param {string} sessionId @param {any} answer @param {'stop' | 'keep' | null} jobs */
+function nestedToo(rt, sessionId, answer, jobs) {
+  if (!answer?.ask) stopNested(rt, sessionId, jobs);
+  return answer;
 }
 
 /**

@@ -55,6 +55,7 @@ import { sandboxRoute } from './sandbox-routes.mjs';
 import { seed } from './seed.mjs';
 import { decodePath, file, mediaPath, servedFile } from './served-files.mjs';
 import { sessionRoute } from './session-routes.mjs';
+import { saveSettings } from './settings-route.mjs';
 import { setupRoute } from './setup-routes.mjs';
 import { watchStalls } from './stall-wakes.mjs';
 import { startupPass } from './startup-pass.mjs';
@@ -449,12 +450,7 @@ export async function start({
       return send(res, 200, { ok: true });
     }
     if (path === '/api/me' && req.method === 'PUT') return send(res, 200, who.saveProfile(person, body));
-    if (path === '/api/settings' && req.method === 'PUT') {
-      const patch = {};
-      if ('theme' in body) patch.theme = ['system', 'light', 'dark'].includes(body.theme) ? body.theme : 'system';
-      store.emit('settings', patch);
-      return send(res, 200, store.state.settings);
-    }
+    if (path === '/api/settings' && req.method === 'PUT') return send(res, 200, saveSettings(store, body));
     if (demo && path === '/api/demo/offline' && req.method === 'POST') {
       // Drops every live connection and refuses new ones for a while, to show reconnecting.
       offlineUntil = Date.now() + Math.min(60000, Number(body.ms) || 5000);

@@ -9,10 +9,10 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { open, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SAME_ORIGIN_ONLY, sameFiles } from './review-files.mjs';
-import { madeFolder, reviewFolder, syncFolder } from './review-folders.mjs';
+import { madeFolder, madeFolders, reviewFolder, syncFolder, syncFolderSoon } from './review-folders.mjs';
 
 /**
  * A revision a review replaced: when it came, or null when that wasn’t recorded; its text’s hash, or none for an app
@@ -28,15 +28,18 @@ const hashOf = (/** @type {string | Buffer} */ text) => createHash('sha256').upd
 /** A review’s folder of texts, or null for a store kept in memory. @param {any} store @param {string} threadId @param {string} itemId */
 const textsOf = (store, threadId, itemId) => reviewFolder(store, threadId, `${itemId}.texts`);
 
+/** Where a text is drafted before it has its name: a name of this process’s own. @param {string} folder @param {string} name */
+const draftOf = (folder, name) => join(folder, `${name}.${process.pid}.${randomBytes(4).toString('hex')}.draft`);
+
 /**
  * Writes a text whole or not at all: synced, then renamed to its name, and the folder synced, so the commit that names
- * it never finds half of it, or none. In place, not awaited: an update is decided and written in one step, and a text
- * is at most 200,000 characters, 12 to 20 ms for the longest and 46 at worst, once a revision. One a crash left unnamed is written
- * over when that revision comes again. @param {string} folder @param {string} name @param {string} text
+ * it never finds half of it, or none. In place, not awaited, where it wasn’t written ahead (keepTextAhead): an update is
+ * decided and written in one step. One a crash left unnamed is written over when that revision comes again.
+ * @param {string} folder @param {string} name @param {string} text
  */
 function writeText(folder, name, text) {
   madeFolder(folder);
-  const draft = join(folder, `${name}.${process.pid}.${randomBytes(4).toString('hex')}.draft`);
+  const draft = draftOf(folder, name);
   try {
     const fd = openSync(draft, 'wx', 0o600);
     try {
@@ -53,15 +56,70 @@ function writeText(folder, name, text) {
   }
 }
 
+/** writeText off the server’s thread: the same steps, each awaited. @param {string} folder @param {string} name @param {string} text */
+async function writeTextSoon(folder, name, text) {
+  const made = madeFolders(folder);
+  const draft = draftOf(folder, name);
+  try {
+    const handle = await open(draft, 'wx', 0o600);
+    try {
+      await handle.writeFile(text);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(draft, join(folder, name));
+    for (const named of [...made, folder]) await syncFolderSoon(named);
+  } catch (e) {
+    await rm(draft, { force: true });
+    throw e;
+  }
+}
+
+/** The texts written ahead of the revision that names them, by path: each one’s hash. @type {Map<string, string>} */
+const ahead = new Map();
+
 /**
- * Puts the replaced text on disk, and gives its hash, or undefined where there’s none to keep: an app review’s, or with a
- * store kept in memory. @param {any} store @param {string} threadId @param {any} item @returns {string | undefined}
+ * Writes the text a revision will replace, in the review’s turn and before it’s decided in one tick, so its syncs don’t
+ * stop the server’s thread: a busy disk took seconds over them, and every conversation waited (#2602). The tick finds it
+ * written (keepText). One that fails is written again there, which says why. A review that’s gone, or a store that
+ * takes nothing more, gets none: a delete may have set the folder aside. Gives where it’s noted, for forgetAhead.
+ * @param {any} store @param {string} threadId @param {any} item  the review as the revision will replace it
+ * @returns {Promise<string | null>}
+ */
+export async function keepTextAhead(store, threadId, item) {
+  const folder = textsOf(store, threadId, item.id);
+  const text = item.block.content;
+  if (!folder || typeof text !== 'string' || !store.writable || store.retiring || !store.pending.item(threadId, item.id)) return null;
+  const path = join(folder, String(item.revision ?? 1));
+  try {
+    await writeTextSoon(folder, String(item.revision ?? 1), text);
+    ahead.set(path, hashOf(text));
+  } catch {
+    ahead.delete(path);
+  }
+  return path;
+}
+
+/** Forgets texts written ahead that no revision named: the change was refused, stopped or decided nothing. @param {(string | null)[]} paths */
+export function forgetAhead(paths) {
+  for (const path of paths) if (path) ahead.delete(path);
+}
+
+/**
+ * Puts the replaced text on disk, unless it was written ahead, and gives its hash, or undefined where there’s none to
+ * keep: an app review’s, or with a store kept in memory. @param {any} store @param {string} threadId @param {any} item
+ * @returns {string | undefined}
  */
 function keepText(store, threadId, item) {
   const folder = textsOf(store, threadId, item.id);
   if (!folder || typeof item.block.content !== 'string') return undefined;
-  writeText(folder, String(item.revision ?? 1), item.block.content);
-  return hashOf(item.block.content);
+  const name = String(item.revision ?? 1);
+  const sha256 = hashOf(item.block.content);
+  const written = ahead.get(join(folder, name)) === sha256;
+  ahead.delete(join(folder, name));
+  if (!written) writeText(folder, name, item.block.content);
+  return sha256;
 }
 
 /** What an entry of `past` keeps of its revision’s files, where the next one’s differ. @param {any} item @param {{ files?: any[], skipped?: any[] }} next */

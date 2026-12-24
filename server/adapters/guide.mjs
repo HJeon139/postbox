@@ -96,7 +96,9 @@ const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
  * piling up”). A message to an agent waits for its turn’s end, whether it works itself or waits for a subagent: a question
  * waited up to three minutes. In each turn’s message, since Antigravity’s rules file has no room for it.
  * command: what it does with a long command, where nothing wakes it when one it left running ends. A Claude Code agent’s
- * own background work wakes it, so it keeps those (LONG_COMMANDS).
+ * own background work wakes it, so it keeps those (LONG_COMMANDS). A Codex agent asked for a review through start_agent
+ * had a subagent of its own review the work, unseen, and told the person “Review passed” (#2585): so a review counts
+ * only when it’s in the conversation.
  * @param {{ command: boolean }} o
  */
 const handOff = ({ command }) => `## Work over a minute
@@ -105,7 +107,7 @@ Messages to you wait while you work. So give any work that may take over a minut
   command
     ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task. To wait for a pull request’s checks, call schedule_wake with checks instead: Postbox wakes you once, when they end, and the wait costs nothing.'
     : ''
-} Never report a result you haven’t read.`;
+} Never report a result you haven’t read. Say work was reviewed only when the review is in this conversation: a review block’s verdict, or a temporary agent’s result. A subagent’s isn’t one.`;
 
 /**
  * Worktrees of one repository share one stash stack, so one lane’s `git stash pop` can take another’s entry (#1607).

@@ -8,7 +8,7 @@
 import { constants } from 'node:fs';
 import { dirname } from 'node:path';
 import { crc32 } from './crc32.mjs';
-import { madeFolder, syncFolder } from './review-folders.mjs';
+import { madeFolders, syncFolderSoon } from './review-folders.mjs';
 import { writeAll } from './store-commit.mjs';
 
 /** @typedef {import('./review-index.mjs').Span} Span */
@@ -161,13 +161,14 @@ class Lines {
 export async function writeJournal(io, path, bytes, at, isNew) {
   try {
     const folder = dirname(path);
-    if (isNew) madeFolder(folder);
+    const made = isNew ? madeFolders(folder) : [];
     await withFile(io, path, constants.O_RDWR | (isNew ? constants.O_CREAT : 0), async (file, size) => {
       if (size < at && bytes[0] !== NEWLINE) throw new Error('it was cut short while Postbox ran');
       await writeAll(file, bytes, 'A review’s journal', at);
       await file.sync();
     });
-    if (isNew) for (const named of [dirname(folder), dirname(dirname(folder)), folder]) syncFolder(named);
+    // Off the server’s thread, as the file’s own sync is (#2602).
+    if (isNew) for (const named of new Set([...made, dirname(folder), dirname(dirname(folder)), folder])) await syncFolderSoon(named);
   } catch (e) {
     throw failed('write', e);
   }
