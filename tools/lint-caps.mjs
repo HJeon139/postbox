@@ -237,7 +237,8 @@ function configs(rev) {
 
 if (isEntry(import.meta.url, process.argv[1])) {
   const candidates = baseRefs(process.argv[2], process.env);
-  const { at, refs } = mergeBase(git, candidates);
+  const base = mergeBase(git, candidates);
+  const { at } = base;
   if (!at) {
     const r = noBase('lint-caps', candidates.join(' or '), process.env);
     console.log(r.message);
@@ -253,7 +254,7 @@ if (isEntry(import.meta.url, process.argv[1])) {
     console.log(
       `\nlint-caps: ${problems.length} problem${problems.length === 1 ? '' : 's'}. A length limit only comes down: move a concern into a module of its own instead (designs/architecture/code-size.md, “Module and function size: a ceiling that only comes down”).`,
     );
-    console.log(comparedWith(at, refs, process.env));
+    console.log(comparedWith(base, process.env));
     process.exitCode = 1;
   } else console.log(`lint-caps: no length limit loosened since ${at.slice(0, 8)}.`);
 }

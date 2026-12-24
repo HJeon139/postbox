@@ -109,8 +109,8 @@ const finished = (/** @type {Turn} */ t, /** @type {Set<string>} */ busy) =>
 const movable = (/** @type {Turn} */ t) => t.work.length > 0 || t.replies.length > 0;
 
 /**
- * The archive file’s text: what archiving the turn removes from the state, and what I5 hashes again. The read side
- * (server/work-archive-read.mjs) parses exactly this shape. O(the turn’s entries and activity).
+ * The archive file’s text: what archiving the turn removes from the state, and what I5 hashes again. O(the turn’s
+ * entries and activity).
  * @param {string} convId @param {Turn} t
  */
 function payload(convId, t) {

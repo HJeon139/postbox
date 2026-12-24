@@ -108,6 +108,16 @@ Most rounds after the first were spent on the fixes, not on the original diff. O
 - How: Search the code for the rule the PR implements. If two files compute it, they will drift apart. Ask for one function that both call.
 - Caught in #624 and #632. In #624, “the latest reply” was decided in two modules that disagreed in two cases. In #632, a rejected op’s record was built twice, with different error text each time.
 
+**Is the text true, and in the right place?**
+
+- How: Read each comment and doc section the PR adds, changes or makes untrue against the head’s code. Search for every name it cites: `tools/lint-comments.mjs` checks files and design sections, not functions, fields or behavior. A text fails for one of three reasons, and a finding names which. Style alone isn’t one.
+  - It’s false, or names what’s gone. That blocks: the next agent builds on it.
+  - It says what another text already says. Keep the one in `designs/`, and link it.
+  - It narrates the code, tells the change’s history, or argues a design in a comment. Delete it, or move the reasoning to its design doc.
+- Then ask which doc describes what the PR changes. A design doc or UAT doc left describing the old behavior is a finding, and so is a new design that no doc holds.
+- The fix is to delete or move text, never to add a comment that explains a comment.
+- Missed in two reviews of #2609. A 404-word header in server/review-pictures.mjs held the design, which no doc had, and named pictureAsks, which the code no longer has.
+
 **Did the PR shrink a file by splitting a concern, or by compressing it?**
 
 - How: Sizes are a signal, not a target. Compare Biome’s counts for main and the head. Each new module should own one thing you can name, and come in under the defaults: 300 lines a file, 50 a function. Joined lines, dense one-liners and dropped names fail review even when Biome passes them. After a merge that shrinks a file, lower its ceiling.
@@ -117,7 +127,7 @@ Most rounds after the first were spent on the fixes, not on the original diff. O
 
 - First line: The head SHA you reviewed, and the verdict: approved or changes requested, with the one reason in a sentence.
 - Does it fix the concern?: Judge it against the line from step 1, with your own rerun of the specs failing first.
-- Blocking: Wrong behavior, a regression from main, or a false claim in a rule. Give the file and line, a probe or mutant that shows it, and a fix.
+- Blocking: Wrong behavior, a regression from main, or a false claim in a rule, a doc or a comment. Give the file and line, a probe or mutant that shows it, and a fix.
 - Should fix: Real gaps that don’t block: an untested line, a missed caller, a missing seam.
 - Separation of concerns: One concern per module, one decision in one place, nothing compressed, and the size comparison.
 - Checked and sound: What you tried that held up. This shows what was covered, so the next reviewer doesn’t redo it.

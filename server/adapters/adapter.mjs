@@ -28,7 +28,7 @@
 //   ctx.reported({ mcpServers?, model?, effort? })  what the backend reported about the run: the MCP servers
 //                                           that loaded, [{ name, status, source? }]; the model that answered;
 //                                           the effort the turn was started with
-//   ctx.tools.*                             the same tools MCP exposes (see server/tools.mjs)
+//   ctx.tools.*                             the same tools MCP exposes (see server/ui-tools.mjs)
 //   ctx.signal                              aborted when you press Stop; stop work promptly
 //   ctx.mcpUrl                              where a real agent connects for the UI tools
 //   ctx.readFiles                           the stored paths of the files attached to the message, which the agent
