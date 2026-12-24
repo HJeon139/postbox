@@ -4,7 +4,7 @@
 // where children’s worktrees go, or if the config can’t be read.
 
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CodexAdapter } from '../server/adapters/codex.mjs';
@@ -137,4 +137,12 @@ test('#2592 each Codex turn of a child here in a host’s copy is checked again,
   const ctx = /** @type {any} */ ({ persona, project: null, state: {}, signal: new AbortController().signal, text() {}, saveState() {} });
   await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'go' }, ctx), /Your Codex config trusts/);
   assert.equal(spawned, 0, 'Codex never started');
+});
+
+test('#2592 a trusted folder that’s a link to where children’s worktrees go is read as the folder it points at', async () => {
+  const { home, children } = setup(null);
+  const link = join(tempDir('pblink-'), 'to-children');
+  symlinkSync(children, link);
+  writeFileSync(join(home, 'config.toml'), `[projects."${link}"]\ntrust_level = "trusted"\n`);
+  assert.match((await codexTrustRefusal({ codexHome: home, children })) ?? '', /trusts/);
 });
