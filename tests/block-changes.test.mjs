@@ -101,6 +101,24 @@ test('a temporary agent’s revision of a review that waits on the person needs 
   assert.equal(s.rt.store.pending.session(s.perf.id).needs ?? null, null);
 });
 
+test('a temporary agent’s revision that needs the person leaves who must approve the review to its parent', async () => {
+  const s = withChild([]);
+  const turn = { id: 'tu_child', sessionId: s.perf.id, threadId: s.t.id };
+  const content = [...LINES.slice(0, 9), 'Line 10, revised.'].join('\n');
+  const r = await s.rt.toolsFor(s.perf.id, turn).update_block({ block: { ...base, content } });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(s.item().required, undefined, 'the person’s need is raised without naming them');
+  assert.equal(s.rt.store.pending.session(s.author.id).needs?.kind, 'review');
+  const named = await s.call({ ...base, content, required: ['critic'] });
+  assert.equal(named.ok, true, named.message);
+  assert.doesNotMatch(named.message, /a review’s list doesn’t change/);
+  assert.deepEqual(
+    s.item().required.map((/** @type {any} */ x) => x.who),
+    [s.critic.personaId],
+    'its parent still names an agent to approve it',
+  );
+});
+
 test('a temporary agent’s update is refused, not crashed, when its parent leaves while it waits to be stored', async () => {
   const s = withChild([on('c1')]);
   const content = [...LINES.slice(0, 9), 'Line 10, revised.'].join('\n');

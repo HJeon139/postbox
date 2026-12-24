@@ -5,7 +5,7 @@
 // ended. Functions take the Runtime, or the Apps service, first; both read the review as written, held writes included.
 
 import { PERSON } from '../shared/review-comments.mjs';
-import { dueNow, isRequired, owes, reviewState } from '../shared/review-states.mjs';
+import { dueNow, isRequired, needOutlastsTurn, owes, reviewState } from '../shared/review-states.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 
 /** An asked reviewer that hasn’t spoken: its ask is on its way or in hand, or it came to nothing. */
@@ -22,11 +22,10 @@ const authorOf = (apps, it) => apps.store.pending.session(it.sessionId) ?? null;
  * change asks again. A review stored before `asked` was counts those due as asked: nobody is rung for an old one.
  * @param {any} apps @param {string} where  the thread it’s in @param {any} it  the review’s item, as the write leaves it
  * @param {any} [turn]  the author’s turn whose call moves it, whose block a review that names no one is (#69)
- * @param {{ after?: any, named?: boolean }} [o]  after: a turn still changing what’s reviewed, whose end the agents’ asks
- *   wait for; named: no turn of its author’s moves it, but a temporary agent’s update made as its author (#2417)
+ * @param {{ after?: any }} [o]  after: a turn still changing what’s reviewed, whose end the agents’ asks wait for
  * @returns {{ patch: Record<string, any>, ask: (itemId?: string) => string[] }}
  */
-export function nextTurn(apps, where, it, turn = null, { after, named = false } = {}) {
+export function nextTurn(apps, where, it, turn = null, { after } = {}) {
   const author = authorOf(apps, it);
   const due = dueNow(it);
   const had = it.asked ?? Object.fromEntries(due.map((who) => [who, WAITS]));
@@ -34,7 +33,7 @@ export function nextTurn(apps, where, it, turn = null, { after, named = false } 
   const agents = due.filter((who) => who !== PERSON && !Object.hasOwn(kept, who)).flatMap((who) => reviewerToAsk(apps, where, it, { who, author }));
   const person = due.includes(PERSON) && !Object.hasOwn(kept, PERSON);
   const asked = { ...kept, ...Object.fromEntries(agents.map((se) => [se.personaId, WAITS])), ...(person ? { [PERSON]: WAITS } : {}) };
-  const own = person && !it.required ? ownedBy(turn, named) : {};
+  const own = person && !it.required && turn?.id ? { turnId: turn.id } : {};
   return {
     patch: { ...(JSON.stringify(asked) === JSON.stringify(it.asked) ? {} : { asked }), ...own },
     ask(itemId = it.id) {
@@ -54,20 +53,6 @@ export function nextTurn(apps, where, it, turn = null, { after, named = false } 
 }
 
 /**
- * What ties the person’s turn on a review that names no reviewers to whoever asked them. Such a review is a block of
- * its author’s turn that asked (#69), whose need counts while that turn is the last. A temporary agent’s update made as
- * its author (#2417) comes in the agent’s own turn, which counts for neither, so it names the person, whom the review
- * asks already: their need is then raised as for a review that names its reviewers (card-needs.mjs, reviewNeed),
- * whatever its author is doing, read again after a restart, and kept until they answer. A revision asks them, and so does
- * a reply in place that gives them their turn back; a request for changes waits on new text first (#2573).
- * @param {any} turn @param {boolean} named
- */
-function ownedBy(turn, named) {
-  if (turn?.id) return { turnId: turn.id };
-  return named ? { required: [{ who: PERSON }] } : {};
-}
-
-/**
  * The session of an agent to ask, counted in the wake chain, or none: it’s gone, or the chain is at its cap, which its
  * author is told at its next turn. @param {any} apps @param {string} where @param {any} it @param {{ who: string, author: any }} r
  */
@@ -81,12 +66,12 @@ function reviewerToAsk(apps, where, it, { who, author }) {
 }
 
 /**
- * The person’s turn. A review that names its reviewers needs them until they answer, whatever turn runs (card-needs.mjs,
- * reviewNeed). One that names none is a block of the turn that asked, as any that asks (#69).
- * @param {any} apps @param {string} where @param {any} it @param {any} author
+ * The person’s turn. A review that names its reviewers, or that a temporary agent updated as its author, needs them
+ * until they answer, whatever turn runs (card-needs.mjs, reviewNeed). One that names none is a block of the turn that
+ * asked, as any that asks (#69). @param {any} apps @param {string} where @param {any} it @param {any} author
  */
 function askPerson(apps, where, it, author) {
-  if (it.required) apps.bus.emit('review.turn', { se: author, item: it, threadId: where, theirs: true });
+  if (needOutlastsTurn(it)) apps.bus.emit('review.turn', { se: author, item: it, threadId: where, theirs: true });
   else if (it.turnId) apps.bus.emit('block.asking', { se: author, item: it, threadId: where });
 }
 
@@ -129,7 +114,7 @@ function openAsks(rt, sessionId) {
 export function askedStill(apps, it, turn) {
   const here = apps.sessions.pendingIn(apps.store.pending.session(it.sessionId)?.threadId);
   const waits = (/** @type {string} */ who) => {
-    if (who === PERSON) return Boolean(it.required);
+    if (who === PERSON) return needOutlastsTurn(it);
     const se = here.find((/** @type {any} */ s) => s.personaId === who && !s.retiredFork);
     const asks = se ? openAsks(apps, se.id).filter((e) => e.itemId === it.id && apps.store.pending.inboxEntry(se.id, e.id)?.state === 'waiting') : [];
     if (turn) for (const e of asks) apps.delivery.after.hold(e, turn);

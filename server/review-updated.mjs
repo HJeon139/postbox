@@ -54,7 +54,7 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
             actor ? { ...patch, actedBy: actedBy(it, actor) } : patch,
             stub && ((/** @type {any} */ p, /** @type {any} */ beside) => apps.threads.bringForward(where, itemId, stub, p, beside)),
           );
-        const { wrote, ...done } = written(apps, { ...at, save, ...(forStarter ? { turn: null, named: true } : {}) }, it, next, plan);
+        const { wrote, ...done } = written(apps, { ...at, save, ...(forStarter ? { turn: null } : {}) }, it, next, plan);
         if (!done.ok) return done;
         const { note, left } = toldText(told, wrong, wrote);
         const app = alone && it.block.format === 'app' && appCodeOf(apps, it.block.appId) !== it.appCode ? newCodeText(it) : '';
