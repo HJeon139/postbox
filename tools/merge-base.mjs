@@ -1,7 +1,8 @@
-// The base a change is compared with, for the lints that check only what a change adds: the merge base of HEAD with origin/main and upstream/main, whichever exist, so a fork whose
-// origin/main is behind upstream/main isn’t blamed for upstream’s own code (#786); or with origin/$BASE_REF alone when
-// that is set (CI); or with the ref given on the command line. Nothing is fetched: the refs are as the person last
-// fetched them, so a failure names them. With no base to find, a lint fails in CI and skips elsewhere (noBase).
+// The base a change is compared with, for the lints that check only what a change adds: the merge base of HEAD with
+// origin/main and upstream/main, whichever exist, so a fork whose origin/main is behind upstream/main isn’t blamed for
+// upstream’s own code (#786); or with origin/$BASE_REF alone when that is set (CI); or with the ref given on the
+// command line. Nothing is fetched: the refs are as the person last fetched them, so a failure names them. With no base
+// to find, a lint fails in CI and skips elsewhere (noBase).
 
 /**
  * The refs to compare with: the one given, else $BASE_SHA, an exact base tools/signoff.mjs has just fetched, else

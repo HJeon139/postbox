@@ -18,7 +18,7 @@ That runs, in order:
   - `lint-security`: the code rules in [SECURITY.md](../SECURITY.md)
   - `lint-caps`: no change raises a length ceiling in `biome.json`
   - `lint-ternary`: no new nested ternary on a changed line
-  - `lint-comments`: no reference to a file or design section that isn’t there, and no new long comment or note of where code moved from
+  - `lint-comments`: no reference to a file or design section that isn’t there, and no more words in long comments than before, or notes of the file code moved from
 - **Contrast:** every token pair in both modes.
 - **Unit tests** (`npm test`): the `node:test` files in `tests/`. Each loads [`tests/guard.mjs`](../tests/guard.mjs) first, which fails any test that touches the network or starts a process.
 - **Integration tests** (`npm run test:integration`): the files in [`tests/integration/`](../tests/integration/), which run the remote host’s programs as real local processes over pipes and Unix sockets, never the network. Where a test stands in for ssh, it runs the remote command on this machine with `/bin/sh -c` and a temporary home folder, so nothing touches your own `~/.postbox-remote`. A test that needs Linux (`/proc`, logind) skips elsewhere and says why.

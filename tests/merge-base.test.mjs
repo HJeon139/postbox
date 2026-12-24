@@ -64,6 +64,10 @@ test('merge-base: while a merge waits to be committed, the base is the newer of 
   ]);
   const git = (/** @type {string[]} */ args) => (args[0] === 'rev-parse' ? 'f'.repeat(40) : (answers.get(args.join(' ')) ?? ''));
   assert.equal(mergeBase(git, ['origin/main']).at, 'new');
+  answers.set('merge-base HEAD origin/main', 'new\n').set('merge-base MERGE_HEAD origin/main', 'old\n').set('merge-base --independent new old', 'new\n');
+  assert.equal(mergeBase(git, ['origin/main']).at, 'new', 'a merge of an older branch');
+  answers.delete('merge-base MERGE_HEAD origin/main');
+  assert.equal(mergeBase(git, ['origin/main']).at, 'new', 'a merge of history that shares nothing with main');
 });
 
 test('merge-base: refs with no history in common give no base', () => {

@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DIFF_OPTIONS } from './diff-added-lines.mjs';
-import { allowedOnLine, isEntry, scan } from './lint-lib.mjs';
+import { isEntry, scan } from './lint-lib.mjs';
 import { changedFiles, excessHits } from './lint-ternary.mjs';
 import { baseRefs, comparedWith, mergeBase, noBase } from './merge-base.mjs';
 
@@ -22,12 +22,12 @@ const VENDORED = /^app\/kit\/vendor\//;
 const SHIPPED = /^(server|shared|app)\//;
 // Its entries say what was true at each release.
 const HISTORY = 'CHANGELOG.md';
-// A file the agents’ own tools read in the person’s folders, and names that only look like files.
-const NOT_OURS = new Set(['CLAUDE.md', 'Next.js', 'Node.js']);
+// Files the agents’ own tools read in the person’s folders, and names that only look like files.
+const NOT_OURS = new Set(['CLAUDE.md', 'CLAUDE.local.md', 'Next.js', 'Node.js']);
 
 // A doc’s path and the titles after it: “One”, “Two” and “Three”.
 const SECTION_REF = /((?:[\w.-]+\/)*[\w-]+\.md)`?\)?,?\s+(“[^”]+”(?:(?:,|,?\s+and)\s+“[^”]+”)*)/g;
-const FILE_REF = /(?<![\w./*<>$}{-])((?:[\w-]+\/)*[\w-]+\.(?:mjs|cjs|js|css|html|md))\b/g;
+const FILE_REF = /(?<![\w./*<>$}{-])((?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:mjs|cjs|js|css|html|md))\b/g;
 
 // A sentence that says which file code came from. Only one that starts so: “the button moved from under it” is behavior.
 const HISTORY_NOTE =
@@ -127,14 +127,17 @@ export function deadFiles(text, paths) {
     .map((found) => ({ line: lineAt(text, found.index), message: `no file here is named ${found[1]}` }));
 }
 
+// In a doc the allow is an HTML comment, so a doc that only describes it allows nothing.
+const DOC_ALLOW = /<!-- lint-allow comment-ref:\s*(?!-->)\S/;
+
 /**
- * A doc’s dead references, less those a `lint-allow comment-ref: <reason>` allows on their line or the line above.
+ * A doc’s dead references, less those a DOC_ALLOW on their line or the line above allows.
  * @param {string} file @param {string} text @param {Map<string, string>} docs @returns {Finding[]}
  */
 function deadInDoc(file, text, docs) {
   const lines = text.split('\n');
   return deadSections(text, docs)
-    .filter(({ line }) => !allowedOnLine(lines, line, 'comment-ref'))
+    .filter(({ line }) => !DOC_ALLOW.test(lines.slice(Math.max(0, line - 2), line).join('\n')))
     .map((dead) => ({ file, ...dead }));
 }
 

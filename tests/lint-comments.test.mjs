@@ -38,6 +38,8 @@ test('lint-comments: a reason on its line or the line above allows a doc’s dea
   assert.equal(doc('See stops.md, “Gone”. <!-- lint-allow comment-ref: on another branch -->\n'), 0);
   assert.equal(doc('<!-- lint-allow comment-ref: on another branch -->\nSee stops.md, “Gone”.\n'), 0);
   assert.equal(doc('<!-- lint-allow comment-ref: on another branch -->\n\nSee stops.md, “Gone”.\n'), 1);
+  assert.equal(doc('See stops.md, “Gone”. <!-- lint-allow comment-ref: -->\n'), 1, 'no reason');
+  assert.equal(doc('It carries `lint-allow comment-ref:` and why (stops.md, “Gone”).\n'), 1, 'a doc that only describes it');
 });
 
 test('lint-comments: a doc’s own references are checked too, and the changelog’s aren’t', () => {
@@ -48,6 +50,7 @@ test('lint-comments: a doc’s own references are checked too, and the changelog
 test('lint-comments: a file a shipped comment names must be here, but not one in a test, a string or CLAUDE.md', () => {
   assert.deepEqual(dead('// Moved to server/gone.mjs.\n'), ['1 no file here is named server/gone.mjs']);
   assert.deepEqual(dead('// Styled in app/gone.css and app/gone.js.\n').length, 2);
+  assert.deepEqual(dead('// Tested in tests/gone.test.mjs, beside stop.mjs.\n'), ['1 no file here is named tests/gone.test.mjs']);
   assert.deepEqual(dead('// Runs `rm *.mjs`, https://example.com/a.js and {name}.md under Node.js.\n'), []);
   assert.deepEqual(dead('// See stop.mjs, and the person’s CLAUDE.md.\n'), []);
   assert.deepEqual(dead('// Moved to server/gone.mjs.\n', 'tests/x.test.mjs'), []);
@@ -105,6 +108,12 @@ test('lint-comments: a long comment may move or be cut, but not grow, be copied 
     grown(old, [...long('a.mjs', 140), ...long('b.mjs', 130)]).map(({ path }) => path),
     ['b.mjs'],
     'the one that shrank isn’t named',
+  );
+  const moved = [...long('a.mjs', 140), ...long('b.mjs', 150)];
+  assert.deepEqual(
+    grown(old, moved).map(({ path }) => path),
+    ['a.mjs'],
+    'a run that fails names one, even where only moved words raised a file’s total',
   );
   const typed = (/** @type {string} */ type) => longComments('a.mjs', `/** ${words(150)} @param {${type}} a */\n`);
   assert.deepEqual(

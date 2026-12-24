@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -97,6 +97,14 @@ test('lint-comments: a vendored file isn’t read, and neither is one deleted bu
   assert.equal(run().status, 0, run().out);
 });
 
+test('lint-comments: a link to a folder is skipped, even with a source file’s name', () => {
+  const { dir, git, run } = repo();
+  symlinkSync('server', join(dir, 'link.md'));
+  symlinkSync('server', join(dir, 'link.mjs'));
+  git('add', '.');
+  assert.equal(run().status, 0, run().out);
+});
+
 test('lint-comments: a merge of main with a conflict isn’t blamed for main’s comments, only for what it adds', () => {
   const { git, run, write } = repo();
   git('switch', '-q', '-c', 'work');
@@ -110,6 +118,8 @@ test('lint-comments: a merge of main with a conflict isn’t blamed for main’s
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   git('switch', '-q', 'work');
   assert.throws(() => git('merge', '-q', 'main'), 'the merge conflicts');
+  write('server/ref.mjs', '// See gone.md, “Gone”.\n');
+  assert.equal(run().out.match(/server\/ref\.mjs:1:/g)?.length, 1, 'git lists a file in conflict once for each side');
   write('server/ref.mjs', '// Both.\n');
   git('add', '.');
   assert.equal(run().status, 0, run().out);
@@ -124,6 +134,7 @@ test('lint-comments: with no base, references are still checked, and lengths fai
   assert.equal(run().status, 0, run().out);
   assert.match(run().out, /skipped, there is no origin\/main/);
   assert.equal(run({ CI: 'true' }).status, 1);
+  assert.doesNotMatch(run({ CI: 'true' }).out, /no problems/);
   write('doc.md', '# Another\n');
   assert.equal(run().status, 1);
 });
