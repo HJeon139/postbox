@@ -6,8 +6,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { tidyTyped } from '../server/review-picture-files.mjs';
 import { room, sized } from './review-pictures-room.mjs';
+
+/** Longer than a copy takes to settle before its check is kept (review-picture-bytes.mjs, SETTLED_MS). */
+const SETTLED = 120;
 
 /** Counts the bytes read through fs.promises.open from one path while fn runs. @param {string} path @param {() => Promise<any>} fn */
 async function bytesRead(path, fn) {
@@ -41,11 +45,15 @@ async function bytesRead(path, fn) {
 test('a turn of a backend that sees a read’s images reads no copy once it has the pictures, and checks a due one once', async () => {
   const f = await room({ 'chart.png': sized(2_621_000) });
   const pic = f.asked().message.pictures.given[0];
+  await sleep(SETTLED);
   const settled = await bytesRead(pic.path, () => f.during('beta', async () => {}));
   assert.equal(settled, 0, 'no grant for a picture a read gives as an image, and nothing due');
   f.rt.sessions.update(f.sb.id, { reviewPictures: {} });
   const due = await bytesRead(pic.path, () => f.during('beta', async () => {}));
-  assert.equal(due, 0, 'the due copy was checked as its first turn wrote it; Claude’s parts verify it again where they’re read');
+  assert.equal(due, pic.size, 'the due copy is checked once, as its first check came as it was written; Claude’s parts verify it where they’re read');
+  f.rt.sessions.update(f.sb.id, { reviewPictures: {} });
+  const again = await bytesRead(pic.path, () => f.during('beta', async () => {}));
+  assert.equal(again, 0, 'and that check is kept (review-pictures-check-cache.test.mjs)');
   assert.deepEqual(
     f
       .turnsOf('beta')
@@ -58,12 +66,13 @@ test('a turn of a backend that sees a read’s images reads no copy once it has 
 test('a backend that opens files is still let read the owed review’s copies, checked once for grant and fitting', async () => {
   const f = await room({ 'chart.png': sized(500_000) }, { promptImages: 'files' });
   const pic = f.asked().message.pictures.given[0];
+  await sleep(SETTLED);
   const settled = await bytesRead(pic.path, () => f.during('beta', async () => {}));
-  assert.equal(settled, 0, 'its grant finds the copy its first turn checked, unchanged (review-pictures-check-cache.test.mjs)');
+  assert.equal(settled, pic.size, 'its grant checks the copy once, as its first check came as it was written');
   assert.ok(f.turnsOf('beta').at(-1).ctx.readFiles.includes(pic.path));
   f.rt.sessions.update(f.sb.id, { reviewPictures: {} });
   const due = await bytesRead(pic.path, () => f.during('beta', async () => {}));
-  assert.equal(due, 0, 'nor do its grant and fitting read it again');
+  assert.equal(due, 0, 'its grant and fitting find that check kept (review-pictures-check-cache.test.mjs)');
 });
 
 test('a typed copy left with another mode is made again, never reused', async () => {

@@ -43,8 +43,19 @@ const CHECKED_MAX = 256;
 /** A file’s key in checked. @param {import('node:fs').Stats} s */
 const checkKey = (s) => `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
 
-/** Notes that a file, as it was before its bytes were read (s), had the picture’s bytes. @param {import('node:fs').Stats} s @param {string} sha256 */
+/**
+ * How long before a check a file must have last changed for the check to be kept. A file’s times come from a clock that
+ * moves in ticks of a few milliseconds, so a write within the tick of its check can leave every field of its key as it
+ * was, as git’s index calls an entry “racy”. A file changed more recently than this is read again at its next check.
+ */
+const SETTLED_MS = 50;
+
+/**
+ * Notes that a file, as it was before its bytes were read (s), had the picture’s bytes, unless it changed too recently
+ * to tell a later write by its times (SETTLED_MS). @param {import('node:fs').Stats} s @param {string} sha256
+ */
 function noteChecked(s, sha256) {
+  if (Date.now() - s.ctimeMs < SETTLED_MS) return;
   const key = checkKey(s);
   checked.delete(key);
   checked.set(key, sha256);
