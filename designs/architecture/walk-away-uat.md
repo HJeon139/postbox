@@ -73,7 +73,7 @@ With one request open the two add about 2,000 characters to a turn, and at most 
 
 **A teammate that can’t work says so** in each turn’s list of the room’s agents: out of quota, with its reset, or failed and waiting for the person (`stoppedBy`, `server/entry-starts.mjs`). Without it, in the burndown room of 15 December 2026 ([#2314](https://github.com/HJeon139/postbox/issues/2314)), one agent asked another that had been out of quota for 14 minutes how it was getting on, and counted its work as under way. It’s a fact and no advice: the agent decides whether to wait or hand the work to another.
 
-Three sentences nearby are required reviewers’ ([`review-state.md`](../review-state.md)): the guide’s rows on drafts and on outside writes, and the room’s line on @-mentions. They agree with these. An agent here signs off, so a review requires agents; what’s the person’s to decide, and any write outside, requires “you”.
+Three sentences nearby are required reviewers’ ([`review-state.md`](../review-state.md)): the guide’s rows on drafts and on outside writes, and the room’s line on @-mentions. They agree with these. An agent here signs off, so a review requires agents; what’s the person’s to decide, and any write outside they didn’t ask for, requires “you” (#2625).
 
 ## What the rooms showed
 

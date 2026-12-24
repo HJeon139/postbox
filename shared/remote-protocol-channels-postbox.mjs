@@ -43,6 +43,7 @@ import {
 import { checkPlaceAsked, checkPlaced } from './remote-protocol-place.mjs';
 import { checkAgentPlugin } from './remote-protocol-plugin.mjs';
 import { checkSigned } from './remote-protocol-signins.mjs';
+import { TRANSFER_ANSWERS, TRANSFER_ASKED } from './remote-protocol-transfer.mjs';
 
 export const POSTBOX_CHANNELS = {
   /** Postbox → daemon, over the SSH channel’s stdin. */
@@ -147,6 +148,7 @@ export const POSTBOX_CHANNELS = {
     forget: (m) => fields(m, 'forget', ['persona']) || id(m.persona, 'forget.persona'),
     /** Make or close a temporary agent’s copy of its parent’s folder, answered by `placed` (#1614). */
     place: checkPlaceAsked,
+    ...TRANSFER_ASKED,
   },
 
   /** daemon → Postbox, over the SSH channel’s stdout. */
@@ -276,6 +278,7 @@ export const POSTBOX_CHANNELS = {
     signed: checkSigned,
     accounted: checkAccounted,
     placed: checkPlaced,
+    ...TRANSFER_ANSWERS,
     error: (m) => checkError(m),
   },
 };

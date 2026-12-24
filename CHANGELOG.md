@@ -2,6 +2,110 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.75.1 (2026-12-24)
+
+### Fixes
+
+- **adapters:** a Claude compaction’s ring is what it kept, and a saved window holds on resume
+- **adapters:** an Antigravity step past its assumed window clears the ring
+- **adapters:** a Claude child’s ring follows the model it runs, and never fills past its window
+
+## 5.75.0 (2026-12-24)
+
+### Features
+
+- **children:** move a temporary agent's folder to another computer and its branch back
+
+### Fixes
+
+- **children:** sweep quarantines a crash left in a cache before the next fetch into it
+- **children:** set a fetched bundle's ref only if nothing moved it during the checks
+- **children:** delete a failed start's branch only if it wasn't there before the add
+- **remote:** fail a git call whose reader throws on its last record
+- **children:** take away only a branch a failed start made, never one already there
+- **children:** read a tree's every name as git lists it, so a large project still moves
+- **children:** take away what a moved child's failed start made
+- **children:** start no housekeeping of git's own in a repository from another computer
+- **children:** decide what a child gives back of a setup from Postbox's record, not its worktree
+- **children:** reach a child's folder in its worktree through no link
+- **children:** fetch a bundle from another computer into a quarantine, then move it in
+- **children:** make and name a moved child's worktree at the root as resolved
+- **children:** run no program a foreign repository's config names, nor any transport but a file
+- **children:** pass the check of this computer's git only when git refuses its bundle for its checks
+- **children:** match a setup's name with a letter a Mac folds to an ASCII one
+- **children:** match a setup's name as a Mac reads it, in what a child here gives back or gets
+- **children:** make a cache and a worktree below a root resolved once, through no link
+- **children:** check out and close a worktree from a cache with no config but its own
+- **children:** run one git by its full path for a bundle, and check it refuses a known-bad one
+- **children:** check out a snapshot only with room for it unpacked
+- **children:** pass what the other end names after the end of git's options
+- **children:** open the saved rules file without following a link
+- **children:** refuse a move when either end's git doesn't check what a bundle brings
+- **children:** give back none of a child here's setup changes, and keep its other work
+- **children:** leave out of a child here a setup's name as a file or a link too
+- **children:** reserve a moved child's branch in its parent's repository as it starts
+- **children:** leave out of a child here the folders its harness would load a setup from
+- **children:** wait as long as a host keeps a bundle for a child's branch to come back
+- **children:** refuse to move a shallow clone's folder to another computer
+- **children:** name a snapshot's ref by its commit, and keep what a running child uses
+- **children:** give a child here no saved rules from its parent's host
+- **children:** check an incoming bundle with its repository's config alone, and protect its checkout
+- **children:** hash a bundle as git writes it, never by reading it again
+- **children:** give a whole history an hour, and say why git refused
+- **children:** make a child's branch in its parent's repository only if none of that name is there
+- **children:** let a parent's snapshot go whenever a move fails or ends without its branch
+- **children:** read and write a folder's saved rules only through real folders
+- **children:** name each snapshot's ref by its commit too, so two children of one name don't collide
+- **children:** check every object of a bundle that comes back, whatever config says
+- **children:** name a host child's folder below its repository's top without a trailing slash
+
+## 5.74.2 (2026-12-24)
+
+### Fixes
+
+- **agents:** draw no drag grip on the Agents list's rows
+
+## 5.74.1 (2026-12-24)
+
+### Fixes
+
+- **review:** place a review's files off the server's thread
+
+## 5.74.0 (2026-12-24)
+
+### Features
+
+- **remote:** move a file to or from a host a chunk at a time
+
+### Fixes
+
+- **remote:** record to send on a host only a file of its own, checked before it moves in
+- **remote:** begin a host's transfers one at a time, so each counts the one begun before
+- **remote:** keep the link through a chunk's late answer, so no second chunk goes in beside it
+- **remote:** fail a file at the third time its host loses what it held, as the design says
+- **remote:** record a file to send on a host through no link
+- **remote:** write a file from a host as a new file, through no link
+- **remote:** count only the time a host is reachable toward a transfer's stall
+- **remote:** answer a file-put outside its transfer's turn, so a dropped link holds up nothing
+- **remote:** read what other files coming still have to write at each room check
+- **remote:** drop the hash kept for a transfer the daemon's sweep removes
+- **remote:** count the other files coming here before a file's first byte, and none past 4 GiB
+- **remote:** take one transfer's puts in turn, from whichever connection
+- **remote:** keep an empty file's hash on the probe that stands for its only put
+- **remote:** fail a file whose host loses it a fourth time
+- **remote:** count only time a host is connected against a transfer
+- **remote:** move no file larger than 4 GiB, either way
+- **remote:** start a transfer over after a daemon restart, rather than read what it held again
+- **remote:** hash a file as it's sent and as it's received, never by reading it again
+- **remote:** find a received file only by a transfer id, and record one from another disk
+- **remote:** count only bytes a host never held before as a transfer moving
+- **remote:** ask where a transfer stands after a silence, so one chunk at most is ever in flight
+- **remote:** count what transfers under way still have to write before a host takes another
+- **remote:** sweep what failed transfers leave on a host, and drop a failed send's copy
+- **remote:** hold a file from a host to this computer's free space, and remove what failed
+- **remote:** hash a transfer as its chunks come, never the whole file on the link's queue
+- **remote:** keep a transfer's waits from letting the process exit
+
 ## 5.73.0 (2026-12-23)
 
 ### Features

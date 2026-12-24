@@ -1,5 +1,5 @@
 // #2216: a reply in a finished thread opens it again, whoever replies, and nothing else of the author's does
-// (designs/architecture/review-threads.md, “Reopening a finished thread”).
+// (designs/architecture/review-threads.md, “Changes to a thread”).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setup, sleep, V1 } from './review-rereview-fixture.mjs';

@@ -59,6 +59,13 @@ export const EXIT = Object.freeze({ ok: 0, usage: 64, unavailable: 69, software:
 
 /** How much of a log a follower reads at a time. */
 export const READ_CHUNK = 64 * 1024;
+/**
+ * How many turn folders a scan looks at together. Each one in flight holds one or two of the daemon’s file
+ * descriptors: the record it reads (start.json, exit.json, runner.json or .ack, one at a time), and the runner’s
+ * socket while it asks a live runner who it is. Opening every retained turn’s files at once could run out of them,
+ * and a failed read left a valid turn out of the welcome (#1217); a few at a time still overlaps the socket checks.
+ */
+export const SCAN_CONCURRENCY = 16;
 
 /**
  * runner.mjs’s and proc.mjs’s functions, injectable so tests run without processes.

@@ -2,10 +2,13 @@
 // idle exit waits for nobody attached and no turn running, and the sweep runs cleanup.mjs every sweepMs.
 
 import { promises as fsp } from 'node:fs';
+import { Readable } from 'node:stream';
 import { REMOTE_LIMITS, TURN_FILES, validateStartRecord } from '../../../shared/remote-protocol.mjs';
+import { SCAN_CONCURRENCY } from './daemon-constants.mjs';
 import { readExit, readJson, sizeOf } from './daemon-files.mjs';
 import { tidyJobs } from './daemon-jobs.mjs';
 import { forgetSilence, turnRunning, unkilled } from './daemon-running.mjs';
+import { sweepTransfers } from './daemon-transfer.mjs';
 
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').TurnFound} TurnFound */
 
@@ -22,20 +25,26 @@ export async function scan(d) {
     if (e.code !== 'ENOENT') d.log(`Couldn’t list ${d.p.turns}: ${e.message}`);
     return [];
   }
-  const found = await Promise.all(names.slice(0, REMOTE_LIMITS.turns).map((turn) => scanTurn(d, turn)));
+  // A few folders at a time, so a host with many retained turns doesn’t run out of file descriptors (#1217).
+  const folders = Readable.from(names.slice(0, REMOTE_LIMITS.turns));
+  const found = await folders.map((turn) => scanTurn(d, turn), { concurrency: SCAN_CONCURRENCY }).toArray();
   return /** @type {TurnFound[]} */ (found.filter(Boolean));
 }
 
-/** One turn folder, as scan finds it, or null for one that isn’t a turn. @param {Daemon} d @param {string} turn */
+/**
+ * One turn folder, as scan finds it, or undefined for one that isn’t a turn. Never null: scan maps the folders with
+ * Readable#map, which rejects a null (ERR_STREAM_NULL_VALUES), so one stray folder would fail every welcome.
+ * @param {Daemon} d @param {string} turn
+ */
 async function scanTurn(d, turn) {
   let dir;
   try {
     dir = d.p.turn(turn);
   } catch {
-    return null;
+    return;
   }
-  const start = validateStartRecord(await readJson(`${dir}/${TURN_FILES.start}`));
-  if (!start.ok) return null;
+  const start = validateStartRecord(await readJson(d, `${dir}/${TURN_FILES.start}`));
+  if (!start.ok) return;
   const { state, exit } = await turnState(d, turn);
   return /** @type {TurnFound} */ ({
     turn,
@@ -117,6 +126,7 @@ export function armSweep(d) {
     d.cleanup
       .sweep()
       .then(() => tidyJobs(d))
+      .then(() => sweepTransfers(d))
       .catch((e) => d.log(`The cleanup sweep failed: ${e.message}`))
       .then(() => armSweep(d));
   }, d.sweepMs);

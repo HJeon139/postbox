@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import fs, { existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile, rename, stat, truncate, writeFile } from 'node:fs/promises';
+import fsp, { appendFile, mkdir, readFile, rename, stat, truncate, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,6 +13,7 @@ import { place, stage, tidy } from '../server/review-copies.mjs';
 import { settleErased } from '../server/review-folders.mjs';
 import * as arrange from './arrange.mjs';
 import { copiesIn, copyOf, png, reviewBlock, setup } from './review-files-fixture.mjs';
+import { handleWith } from './store-jsonl-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 import { untilTurns } from './until-turns.mjs';
 
@@ -45,22 +46,23 @@ test('#2219 a copy is its owner’s alone, in a folder of the review’s own, an
   for (const folder of [folderOf(f, 'fig'), join(f.root, 'data/reviews/staged')]) assert.equal((await stat(folder)).mode & 0o777, 0o700);
 });
 
-test('#2219 the folder is synced once every copy has its name in it, before the item names them', async (t) => {
+test('#2219 the folder is synced once every copy has its name in it, before the item names them, off the server’s thread', async (t) => {
   const f = await withFile();
   await writeFile(join(f.folder, 'figs/b.png'), png(5, 5));
   /** @type {string[]} */
   const calls = [];
-  const folders = new Map();
-  for (const name of /** @type {const} */ (['openSync', 'renameSync', 'fsyncSync'])) {
-    const real = fs[name];
-    t.mock.method(fs, name, (/** @type {any[]} */ ...args) => {
-      const out = /** @type {any} */ (real)(...args);
-      if (name === 'openSync') folders.set(out, args[0]);
-      if (name === 'renameSync' && String(args[1]).includes('.files/')) calls.push('named');
-      if (name === 'fsyncSync' && String(folders.get(args[0])).endsWith('.files')) calls.push('synced');
-      return out;
-    });
-  }
+  // Off the server’s thread (#2602): renamed and synced through node:fs/promises, and no fsyncSync at all.
+  const { open: realOpen, rename: realRename } = fsp;
+  t.mock.method(fsp, 'rename', async (/** @type {any} */ from, /** @type {any} */ to) => {
+    await realRename(from, to);
+    if (String(to).includes('.files/')) calls.push('named');
+  });
+  t.mock.method(fsp, 'open', async (/** @type {any} */ p, /** @type {any} */ flags, /** @type {any} */ mode) => {
+    const handle = await realOpen(p, flags, mode);
+    if (!String(p).endsWith('.files')) return handle;
+    return handleWith(handle, { sync: () => handle.sync().then(() => calls.push('synced')) });
+  });
+  t.mock.method(fs, 'fsyncSync', () => calls.push('fsyncSync'));
   t.mock.method(f.store, 'emit', function (/** @type {any[]} */ ...args) {
     if (args[0] === 'item.add' && args[1].item.block) calls.push('item');
     return Object.getPrototypeOf(this).emit.apply(this, args);

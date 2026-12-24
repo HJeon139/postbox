@@ -12,15 +12,16 @@ From an agent on this computer, a review takes up to 8 files (`LIMITS.appFiles`)
 flowchart LR
   A["blockFiles: is it the file the review has?"] -->|"same name, size and hash"| K["Kept, with nothing written"]
   A -->|no| S["reviews/staged/: copied whole, hashed, synced"]
-  S --> P["place: renamed into item.files/, in the step that writes the item"]
+  S --> H["placeAhead: renamed into item.files/ and synced, before the step that writes the item"]
+  H --> P["place: in that step, finds them there"]
   K --> I["The item"]
   P --> I
   I --> T["tidy, once that’s on disk: copies the item no longer names go"]
 ```
 
-- **The copy is made during the call** (`server/review-copies.mjs`). Until its item names it, it’s in `reviews/staged/`, which a start empties, so a crash leaves no file that’s shown and isn’t whole. Eight of 56 MB took 0.7 seconds (*measured*).
-- **`place` runs in the tick that writes the item,** beside a replaced text’s write: 22 ms at the median for eight files and the longest text, 50 at worst (*measured*), what [review-threads.md](review-threads.md) allows.
-- **A crash between the two** leaves a copy nothing names in the review’s folder. The review’s next update removes it, or the erase of its conversation.
+- **The copy is made during the call** (`server/review-copies.mjs`), in `reviews/staged/`, which a start empties. Eight of 56 MB took 0.7 seconds (*measured*).
+- **Then it’s placed, before the tick that writes the item** (`placeAhead`): renamed into the folder of the item that will name it, a show’s item id chosen with its files, and that folder synced, all off the server’s thread, since a busy disk took seconds over a sync and every conversation waited (#2602). The tick finds them there and syncs nothing; where placing ahead failed, it places them itself, as before, and says why it can’t. A copy waiting to be named is one `tidy` leaves, and a conversation that’s gone gets no folder made again.
+- **A crash before the item is written** leaves copies nothing names. Beside a review’s other copies, the review’s next update removes them, or the erase of its conversation. In the folder of a show whose item was never written, the next start removes them, but not a Retry, when a call may be placing, and not in a data folder whose log once lost a record, where the item may be what was lost. A refused call’s copies go when it settles, and the folder made for them once it’s empty.
 - **What the person has seen** is a file’s name, its path in the draft and its bytes. Only a change of those is a revision. A lost copy goes back under its own id, and is written in place.
 - **After the files are read,** the call asks again whether its turn still runs and the store is open: a Stop or an outage during a long copy refuses it.
 - **An older revision’s files:** an entry of `past` names them by name, path and SHA-256, only where the next one’s differ, as its title is kept.

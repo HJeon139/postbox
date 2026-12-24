@@ -1,6 +1,6 @@
 {
   "name": "postbox",
-  "version": "5.73.0",
+  "version": "5.75.1",
   "description": "A chat room for directing several AI agents, where agents reply with software they write.",
   "license": "Apache-2.0",
   "type": "module",
@@ -29,7 +29,7 @@
     "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
     "typecheck": "tsc -p jsconfig.json",
-    "lint:project": "node tools/lint-tokens.mjs && node tools/lint-dom.mjs && node tools/lint-copy.mjs && node tools/lint-security.mjs && node tools/lint-caps.mjs && node tools/lint-ternary.mjs && node tools/lint-specs.mjs",
+    "lint:project": "node tools/lint-tokens.mjs && node tools/lint-dom.mjs && node tools/lint-copy.mjs && node tools/lint-security.mjs && node tools/lint-caps.mjs && node tools/lint-ternary.mjs && node tools/lint-specs.mjs && node tools/lint-comments.mjs",
     "check:contrast": "node tools/contrast.mjs",
     "test:process": "node tools/heavy-lock.mjs test:process -- node --test --test-timeout=120000 tests/process/*.test.mjs",
     "check": "node tools/check.mjs",

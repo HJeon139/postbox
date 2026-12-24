@@ -6,7 +6,7 @@
 // The diff options that fix the shape readDiff reads, so a person’s own git config can’t change it: hunks without
 // context, whatever diff.interHunkContext says; no colors, external diff or text conversion; renames; and “a/” and “b/”
 // prefixes on every file’s path from the repository’s root, whatever diff.noprefix, diff.mnemonicPrefix or
-// diff.relative say. Both tools that read such diffs ask git for them with these.
+// diff.relative say. Every tool that reads such a diff asks git for it with these.
 export const DIFF_OPTIONS = Object.freeze([
   ...['-U0', '--inter-hunk-context=0', '--no-color', '--no-ext-diff', '--no-textconv', '-M'],
   ...['--no-relative', '--src-prefix=a/', '--dst-prefix=b/'],

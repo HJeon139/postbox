@@ -16,6 +16,7 @@ import { checkIdle } from './daemon-scan.mjs';
 import { signins } from './daemon-signins.mjs';
 import { start } from './daemon-start.mjs';
 import { stop } from './daemon-stop.mjs';
+import { endTransfer, putChunk, readChunk } from './daemon-transfer.mjs';
 import { write } from './daemon-write.mjs';
 import { closeRelays, toOlder } from './relay.mjs';
 
@@ -103,7 +104,17 @@ const handlers = {
   accounts: (d, c, m) => accounts(d, c, m),
   forget: (d, c, m) => forget(d, c, m),
   place: (d, c, m) => place(d, c, m),
+  'file-put': (d, c, m) => perTransfer(c, m, putChunk(d, c, m)),
+  'file-read': (d, c, m) => perTransfer(c, m, readChunk(d, c, m)),
+  'file-end': (d, c, m) => perTransfer(c, m, endTransfer(d, m)),
 };
+
+/**
+ * A transfer’s failure as its own answer, `file-gone`, which names it, so Postbox never reads a late one as another
+ * ask’s (shared/remote-protocol-transfer.mjs). @param {Conn} c @param {any} m @param {Promise<void>} work
+ */
+const perTransfer = (c, m, work) =>
+  work.catch((e) => void send(c, 'file-gone', { transfer: m.transfer, why: `The host couldn’t: ${e.message}`.slice(0, 2000) }));
 
 /** @param {Daemon} d @param {Conn} c @param {any} m */
 async function dispatch(d, c, m) {

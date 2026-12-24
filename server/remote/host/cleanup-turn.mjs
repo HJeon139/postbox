@@ -29,7 +29,7 @@ import { dropAgentPlugin } from './cleanup-plugin.mjs';
 /** @param {Cleanup} cl @param {string} dir @returns {Promise<{ state: TurnState, version: string | null }>} */
 async function stateOf(cl, dir) {
   if (await lstat(`${dir}/${TURN_FILES.exit}`)) return { state: 'ended', version: null };
-  const rec = validateRunnerRecord(await readJson(`${dir}/${TURN_FILES.runner}`));
+  const rec = validateRunnerRecord(await readJson(cl, `${dir}/${TURN_FILES.runner}`));
   if (rec.ok) return { state: (await cl.sameProcess(rec.msg)) ? 'running' : 'interrupted', version: rec.msg.version };
   // No runner.json yet: a turn being started, or one whose runner never got going.
   return { state: cl.now() - (await newest(dir)) < START_GRACE_MS ? 'starting' : 'interrupted', version: null };
@@ -43,7 +43,7 @@ async function stateOf(cl, dir) {
  * @param {Cleanup} cl @param {string} turn @param {string} dir
  */
 async function dropAgentFile(cl, turn, dir) {
-  const rec = await readJson(`${dir}/${AGENT_RECORD}`);
+  const rec = await readJson(cl, `${dir}/${AGENT_RECORD}`);
   if (!rec || typeof rec.path !== 'string' || !rec.path.startsWith('/') || !rec.path.endsWith('.json') || typeof rec.sha256 !== 'string') {
     if (rec !== undefined) await unlink(cl, `${dir}/${AGENT_RECORD}`);
     return;

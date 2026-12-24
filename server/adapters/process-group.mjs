@@ -214,8 +214,8 @@ export function stopOnAbort(signal, start) {
 /**
  * Stops one background job by its tool shell, found under a CLI that’s still running. Resolves to the job’s group, or
  * null if no shell runs its command. For a remote child it’s false, at once: a job’s own Stop isn’t offered for a turn
- * on a host (#120, remote-hosts.md “Stop, in all three”), and like null it’s falsy, so a caller that only checks for a
- * group still refuses.
+ * on a host (#120, designs/architecture/remote-hosts.md, “A background job’s own Stop”), and like null it’s falsy, so a
+ * caller that only checks for a group still refuses.
  * @param {any} child @param {{ command: string }} job
  * @param {{ kill?: KillFn, list?: () => Promise<Proc[]>, graceMs?: number }} [opts]
  */

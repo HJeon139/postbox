@@ -1,5 +1,5 @@
-// A remote turn’s writes to its session’s remoteTurn while a commit is held (#623, designs/508/601-held-view.md, “a
-// read that decides a write reads pending”). A write held behind a commit is pending, not published, so a write of
+// A remote turn’s writes to its session’s remoteTurn while a commit is held (#623, designs/508/601-held-view.md, “A
+// read whose result decides a write”). A write held behind a commit is pending, not published, so a write of
 // remoteTurn built or decided from the published session drops what the held one left: a kept reply, a stop’s entry,
 // the turn’s state. Each test holds a commit, drives a real remote turn over the fake daemon
 // (tests/remote-turns-held-fixture.mjs), then releases it and reads what was kept. Resumes are

@@ -11,6 +11,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const PACKED = join(ROOT, 'server', 'build-commit.txt');
 const home = await mkdtemp(join(tmpdir(), 'pb-test-pre-push-'));
 after(() => rm(home, { recursive: true, force: true }));
 await writeFile(join(home, 'gitconfig'), '[user]\n\tname = Agent\n\temail = agent@example.com\n[init]\n\tdefaultBranch = main\n');
@@ -30,7 +31,10 @@ async function clone(name) {
   git(home, 'init', '-q', '--bare', bare);
   await mkdir(dir);
   git(dir, 'init', '-q');
-  for (const folder of ['tools', 'server', '.githooks']) await cp(join(ROOT, folder), join(dir, folder), { recursive: true });
+  // Not server/build-commit.txt: the install test’s `npm pack` writes and removes it in this checkout while this file
+  // runs, so a copy that listed it could find it gone (#2613).
+  const filter = (/** @type {string} */ from) => from !== PACKED;
+  for (const folder of ['tools', 'server', '.githooks']) await cp(join(ROOT, folder), join(dir, folder), { recursive: true, filter });
   git(dir, 'add', '.githooks');
   git(dir, 'commit', '-qm', 'chore: start');
   git(dir, 'remote', 'add', 'origin', bare);
