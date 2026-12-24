@@ -10,8 +10,9 @@ import { LIMITS, REVIEW_FILES, REVIEW_IMAGES, REVIEW_SKIPPED } from '../shared/l
 import { carriesBlockFiles } from '../shared/remote-protocol.mjs';
 import { AgentFileError, FILE_NAME, withAgentFile } from './agent-files.mjs';
 import { shownBy } from './block-changes.mjs';
+import { newId } from './ids.mjs';
 import { HEAD_BYTES, mediaInfo } from './media-check.mjs';
-import { isWhole, stage, unstage } from './review-copies.mjs';
+import { isWhole, placeAhead, stage, unstage } from './review-copies.mjs';
 import { skippedFile, skippedText } from './review-skips.mjs';
 
 /**
@@ -22,7 +23,11 @@ import { skippedFile, skippedText } from './review-skips.mjs';
 /** @typedef {import('./review-copies.mjs').Staged} Staged */
 /** @typedef {import('./review-skips.mjs').SkipCode} SkipCode */
 /** @typedef {import('./review-skips.mjs').SkippedFile} SkippedFile */
-/** The files a show or an update carries for a review, and the copies made for them; held is set once its item took them. @typedef {{ files?: ReviewFile[], staged?: Staged[], skipped?: SkippedFile[], held?: boolean }} GivenFiles */
+/**
+ * The files a show or an update carries for a review, and the copies made for them; a show’s item id, chosen with them
+ * (blockFiles); held is set once its item took them.
+ * @typedef {{ files?: ReviewFile[], staged?: Staged[], skipped?: SkippedFile[], itemId?: string, held?: boolean }} GivenFiles
+ */
 /**
  * Opens a file a call names and gives it to use, with check, what it is by its first bytes: from the agent’s folder here,
  * or a host’s base64 (server/remote/turns-tools.mjs).
@@ -205,7 +210,14 @@ export async function blockFiles(assets, sessionId, name, args, { threadId, open
   if (rest.type !== 'review')
     throw new AgentFileError('Only a review block carries files: pictures and videos its Markdown shows. Send this block without files.');
   const at = name === 'update_block' ? shownAt(assets, sessionId, String(rest.id ?? ''), threadId) : null;
-  return { args: { ...args, block: rest }, ...(await storeReviewFiles(assets, wanted, opens, { content: String(rest.content ?? ''), at })) };
+  const stored = await storeReviewFiles(assets, wanted, opens, { content: String(rest.content ?? ''), at });
+  // The copies go in the folder of the item that will name them, before the call’s tick (#2602): an update’s review, or
+  // the item a show will add, whose id is chosen here.
+  const itemId = at?.item.id ?? (name === 'show_block' ? newId('it') : null);
+  const where = at?.threadId ?? threadId ?? assets.sessions.get(sessionId).threadId;
+  // A fault while placing them isn’t the call’s to keep: its copies go with it.
+  if (itemId) await placeAhead(assets.store, where, itemId, stored.staged).catch((e) => stored.settle(false).then(() => Promise.reject(e)));
+  return { args: { ...args, block: rest }, ...stored, ...(at ? {} : { itemId }) };
 }
 
 /** The review an update is to, with the thread it’s in, or null. @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @param {string} id @param {string} [threadId] */
@@ -220,13 +232,13 @@ function shownAt(assets, sessionId, id, threadId) {
  * removed otherwise, so a call that refused, threw, or answered without showing them leaves nothing behind. The tool says an item took them by setting given.held where it writes them onto the item
  * (server/block-show.mjs, server/blocks.mjs); its reply’s ok decides nothing. Once one did, the reply also names each
  * file that was skipped, and why (#2219).
- * @param {{ args: any, files?: any[], staged?: Staged[], skipped?: SkippedFile[], more?: number, settle?: (keep: boolean) => Promise<void> }} app  what blockFiles gave, or an
+ * @param {{ args: any, files?: any[], staged?: Staged[], skipped?: SkippedFile[], itemId?: string | null, more?: number, settle?: (keep: boolean) => Promise<void> }} app  what blockFiles gave, or an
  *   app’s data files, staged the same way (stageFiles, #1702)
  * @param {(given: { files?: any[], staged?: Staged[], skipped?: SkippedFile[], held?: boolean }) => any} call  the tool, given the files
  */
 export async function keptIfShown(app, call) {
-  /** @type {{ files?: any[], staged?: Staged[], skipped?: SkippedFile[], held?: boolean }} */
-  const given = app.files ? { files: app.files, staged: app.staged, skipped: app.skipped, held: false } : {};
+  /** @type {{ files?: any[], staged?: Staged[], skipped?: SkippedFile[], itemId?: string, held?: boolean }} */
+  const given = app.files ? { files: app.files, staged: app.staged, skipped: app.skipped, ...(app.itemId ? { itemId: app.itemId } : {}), held: false } : {};
   try {
     const reply = await call(given);
     return given.held && app.skipped?.length ? { ...reply, message: `${reply.message}${skippedText(app.skipped, app.more ?? 0)}` } : reply;
