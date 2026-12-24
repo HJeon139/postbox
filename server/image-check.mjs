@@ -1,8 +1,5 @@
-// What an image attached to a review is, read from its bytes and never its name (#780). Here, the four types the app
-// shows inline (INLINE_TYPES in shared/files.mjs); AVIF and SVG have checks of their own (avif-check.mjs,
-// svg-check.mjs). Only headers are read, with no decoding and no dependency. Given the start of a longer file, with its
-// length, it reads that (#2219), and refuses one whose size comes later. A header this can’t read is refused, not
-// passed, and so is a size past REVIEW_IMAGES, so a small file can’t decode to a huge bitmap.
+// What an image attached to a review is, from its header’s bytes, never its name (#780). A header it can’t read is
+// refused, not passed, and so is a size past REVIEW_IMAGES, so a small file can’t decode to a huge bitmap.
 
 import { REVIEW_IMAGES } from '../shared/limits.mjs';
 

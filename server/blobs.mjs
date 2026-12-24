@@ -30,11 +30,8 @@ export class Blobs {
   }
 
   /**
-   * The blob at a path ending in `ext`, for an agent whose backend reads a file by its extension (#1307): a hard link
-   * in the store’s typed folder, made once, so it’s the same bytes and takes no more space. An entry already there is
-   * kept only when it’s that link: a regular file, not a symlink, on the blob’s own inode. Anything else, such as a
-   * symlink planted to lead an agent elsewhere, is removed and linked afresh. With no extension, or when the link can’t
-   * be made, the blob’s own path.
+   * The blob at a path ending in `ext`, for a backend that reads a file by its extension (#1307), else the blob’s own.
+   * An entry kept there must be a regular file on the blob’s inode: anything else, such as a planted symlink, is replaced.
    * @param {string} sha256 @param {string} ext  such as .png
    */
   typedPathOf(sha256, ext) {

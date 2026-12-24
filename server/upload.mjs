@@ -1,10 +1,5 @@
-// The person’s upload of an attachment (POST /api/files).
-//
-// No fixed size limit beyond free disk space (#870, the person’s choice of 6 November 2026): the body streams into
-// the blob store (Blobs.putStream), so memory stays at a chunk whatever the size. Only the page can upload, with its
-// token, so the disk used is the person’s own files, or their team’s on a hosted Postbox. An upload that would leave
-// less than DISK_RESERVE free is refused with that reason, before it’s written when the browser says its size, or as
-// soon as the disk fills while it streams.
+// The person’s upload of an attachment (POST /api/files), streamed, with no size limit but DISK_RESERVE (#870;
+// designs/architecture/assets.md, “Attachments”). Only the page, with its token, can upload, so the disk holds their own.
 
 import { roomCheck } from './disk-room.mjs';
 import { httpError } from './helpers.mjs';

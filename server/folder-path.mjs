@@ -76,12 +76,10 @@ export function fullPath(folder, whose = 'A project’s') {
 export const agentFolderPath = (folder) => (folder === undefined || folder === null || folder === '' ? '' : fullPath(folder, 'An agent’s'));
 
 /**
- * An agent’s folder as it’s stored, by where it runs (#990, #120). On a host its turn works in a folder there, never
- * this one, so it’s kept as written, unchecked, as text of at most MAX_FOLDER characters: the sheet re-sends Folder
- * with every save, and one stored before #990 would refuse them all.
+ * An agent’s folder as it’s stored, by where it runs (#990, #120). A host’s folder is never this computer’s, so it’s
+ * kept unchecked, up to MAX_FOLDER: the sheet re-sends Folder with every save, and one from before #990 would fail them.
  * @param {unknown} folder @param {{ hostId?: string } | null | undefined} remote  where the agent runs, after the change
- * @param {boolean} [hosted]  on a server for a team (designs/architecture/hosted.md): an agent placed on the server
- *   has no folder there, so one that names any is refused, the same for a path that exists and one that doesn’t
+ * @param {boolean} [hosted]  on a server for a team (designs/architecture/hosted.md), where any folder is refused
  * @returns {string}
  */
 export function placedFolder(folder, remote, hosted = false) {

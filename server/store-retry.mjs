@@ -117,12 +117,8 @@ async function quiesced(store) {
 }
 
 /**
- * Reconciliation runs after the install, through store.reconcile(), and is awaited: its lines are durable before writes
- * open and the status listeners run what waited. Meanwhile `writable` stays false, so the router, the tools and turn
- * starts are still refused: only the listeners’ internal path writes. A listener that fails leaves the store closed,
- * naming it; the next Retry reloads and reconciles afresh. Bounded: a listener that never settles would otherwise leave
- * `retrying` set, every later Retry joining it until a restart; the late one stays tracked in `lateReconcile`, which
- * quiesced() waits for before the next Retry.
+ * Runs the reload listeners while writes stay closed, within retryBoundMs; one still running stays in lateReconcile
+ * (designs/architecture/store.md, “When a write fails”).
  * @param {import('./store.mjs').Store} store
  */
 async function reconciled(store) {

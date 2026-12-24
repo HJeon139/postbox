@@ -1,9 +1,5 @@
-// Postbox’s store: an append-only event log (JSON Lines) plus periodic snapshots, all reads served from memory
-// (designs/architecture/store.md, “The store”; #508’s storage design). emit() applies, numbers and tells one event at
-// once, and what one run of code emits is appended as ONE line (server/store-run.mjs); commit() writes several as one
-// fsynced line and applies them only once the disk has them (server/store-commit.mjs); both number through sequence().
-// A write that fails closes the store to commits until Retry (server/store-retry.mjs) or a restart. Every file access
-// goes through this.io (node:fs/promises unless a test gives one), so a test can fail one operation.
+// Postbox’s store: an append-only event log plus snapshots, read from memory (designs/architecture/store.md, “The store”).
+// Every access to the data folder goes through this.io (node:fs/promises unless a test gives one), so a test can fail one.
 
 import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
