@@ -108,8 +108,12 @@ async function sent(store, threadId, it, p, checks) {
   try {
     const file = await checkedCopy(store, reviewFolder(store, threadId, `${it.id}.typed`), p, checks);
     return file ? { ...at, file: fileName(p.name, p.type), ...file } : null;
-  } catch {
-    return null; // a file gone or unreadable is named instead, as one past the limits is
+  } catch (e) {
+    // A file that couldn’t be read or written just now (a full disk, a file gone) is tried again (why: unread). One
+    // with no error code isn’t the file system’s: it’s logged, as a fault to look into, and tried again the same way.
+    if (typeof (/** @type {any} */ (e)?.code) !== 'string')
+      console.error(`Postbox couldn’t make the typed copy of the review picture “${p.name}”; it tries again at the next turn or read:`, e);
+    return null;
   }
 }
 

@@ -138,3 +138,36 @@ test('#2581 an SVG whose copy fails to write once is tried again too: the read g
   assert.match(first, /Couldn’t be read just now: plan\.svg/);
   assert.match(seen.read.result.content[0].text, /- plan\.svg: \/.+\.svg/, 'the read gives the copy made since');
 });
+
+test('#2581 a copy that fails with no file system error code is logged as a fault, and still tried again; one with a code isn’t logged', async () => {
+  const real = fs.promises.writeFile;
+  const logged = /** @type {any[]} */ ([]);
+  const error = console.error;
+  console.error = (...a) => logged.push(a);
+  let mode = /** @type {'bug' | 'disk' | null} */ ('bug');
+  // @ts-expect-error a stand-in that fails the next write of a temporary copy, once each way
+  fs.promises.writeFile = async (/** @type {any} */ path, /** @type {any[]} */ ...args) => {
+    if (mode && String(path).endsWith('.tmp') && String(path).includes('.typed')) {
+      const was = mode;
+      mode = null;
+      throw was === 'bug' ? new TypeError('a bug') : Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' });
+    }
+    return real(path, ...args);
+  };
+  syncBuiltinESMExports();
+  try {
+    const f = await room({ 'chart.png': png(40, 30) });
+    assert.match(formatMessage(f.asked().message), /Couldn’t be read just now: chart\.png/);
+    assert.equal(logged.length, 1, 'the fault is logged');
+    assert.match(String(logged[0][0]), /couldn’t make the typed copy of the review picture “chart\.png”/);
+    assert.ok(logged[0][1] instanceof TypeError);
+    mode = 'disk';
+    const g = await room({ 'chart.png': png(40, 31) });
+    assert.match(formatMessage(g.asked().message), /Couldn’t be read just now: chart\.png/);
+    assert.equal(logged.length, 1, 'a full disk isn’t');
+  } finally {
+    console.error = error;
+    fs.promises.writeFile = real;
+    syncBuiltinESMExports();
+  }
+});
