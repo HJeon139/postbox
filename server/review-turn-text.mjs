@@ -44,3 +44,20 @@ export function partsLine(parts) {
   const n = (/** @type {number} */ k) => k.toLocaleString('en-US');
   return `[Postbox] ${n(parts.length)} more ${parts.length === 1 ? 'part' : 'parts'} of this send, with ${n(comments)} comments, aren’t given here: read_message { id: "${parts[0].line ?? parts[0].blockId}" } has the first, and the rest follow it in the conversation.`;
 }
+
+const VERDICT_SAID = /** @type {Record<string, string>} */ ({ approve: 'approved', request_changes: 'asked for changes' });
+
+/**
+ * Whether an agent’s verdict was given having received the review’s pictures at its revision (#2581), as its author
+ * reads it. Said, never a refusal: the verdict stands either way. Nothing for a review without pictures, or for an
+ * entry from before the flag; else its line, after the event’s values (guide.mjs, eventBody). @param {any} event
+ */
+export function picturesLine(event) {
+  const { pictures, verdict } = event.values ?? {};
+  if (pictures !== 'received' && pictures !== 'not-received') return '';
+  const said = VERDICT_SAID[verdict];
+  const of = `the pictures of revision ${event.revision ?? 1}`;
+  return pictures === 'received'
+    ? `\n@${event.from} ${said} having received ${of}.`
+    : `\n@${event.from} ${said} without having received ${of}, so it may not have looked at them.`;
+}

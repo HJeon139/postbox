@@ -11,7 +11,7 @@ import { formatLint } from '../checks.mjs';
 import { uploadNote } from '../message-attachments.mjs';
 import { partsNote } from '../review-parts.mjs';
 import { rereviewText } from '../review-rereview.mjs';
-import { givenOf, moreOf, partsLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
+import { givenOf, moreOf, partsLine, picturesLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
@@ -438,7 +438,7 @@ function eventBody(event, last = true, left = turnBudget()) {
   const said = isReview(event) ? givenOf(event, left) : null;
   const values = said ? valuesOf(event.values, said.given) : event.values;
   return [
-    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(values ?? {})}`,
+    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(values ?? {})}${picturesLine(event)}`,
     // A late answer to an AskUserQuestion (#521): Postbox made the block, so its ids mean nothing to the agent.
     event.question ? lateQuestion(event.question) : '',
     // A review’s comments, as the history gives them (#179): “line 12, col 5–23 “the quoted text”: the comment”.

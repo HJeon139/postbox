@@ -15,6 +15,7 @@ import { startAgent } from './children.mjs';
 import { notedTools } from './empty-reply.mjs';
 import { reactTool } from './reactions.mjs';
 import { withReviewPictures } from './review-picture-reads.mjs';
+import { picturesReceived } from './review-picture-verdict.mjs';
 
 import { cancelWake, scheduleWakeTool } from './schedule-tools.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
@@ -47,7 +48,8 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
     update_block(args, given = {}) {
       return rt.apps.updateBlock(sessionId, args, { turn, se, threadId, endSegment }, given);
     },
-    review_block: (args) => rt.apps.reviewBlock(sessionId, args),
+    // With a verdict it keeps whether the reviewer had the review’s pictures (#2581): it never refuses one for it.
+    review_block: (args) => rt.apps.reviewBlock(sessionId, args, (se, it) => picturesReceived(rt, se, it)),
     show_app(args, given = {}) {
       return rt.apps.showApp(sessionId, this, args, given);
     },
