@@ -142,6 +142,7 @@ export const PENDING = {
   // maybe written behind a held commit (#623).
   'live-process.mjs': ['cliTurn', 'waitingOnProcess', 'processGone', 'processGone', 'replyOf'], // replyOf: the reply an idle Stop’s line goes under, maybe added behind a held commit (#2182)
   ...CHILD_PENDING,
+  'message-attachments.mjs': ['reviewPicturePath'], // the review as written: a review picture’s path is one of the files it shows (#2581)
   'narrow-save.mjs': ['guardNarrowing', 'guardNarrowing', 'narrowedSince', 'updatePersonaGuarded'], // the sessions a save reaches, each one’s probe turn and its conversation’s title for the confirm, and the session whose grant a save narrowed since its process started, maybe made behind a held commit
   'live-buffer.mjs': ['liveSession', 'closeLive', 'liveUpdate', 'liveFields'], // a live field sent only when it differs from the stored one, put back to it at the turn’s end, a running turn’s state stored only when it changed, and its calls and step from what was stored as it began, held writes included
   // The session an answered refusal releases, tells and adds its allow-once rule to, maybe written behind a held commit

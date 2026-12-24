@@ -22,7 +22,7 @@ const SENT = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
  * A picture as it goes: its typed copy’s path, and the size and hash its bytes are checked against wherever they’re
  * read (verifiedBytes, verifiedSync), and the file it was checked as (copy), which each of them, and the turn that lets
  * its agent open it (grantTo), holds it to.
- * @typedef {{ kind: 'review-picture', name: string, file: string, type: string, size: number, sha256: string, path: string, copy?: Copy, itemId: string, blockId: string, handle: string, revision: number }} Picture
+ * @typedef {{ kind: 'review-picture', name: string, file: string, type: string, size: number, sha256: string, path: string, copy?: Copy, threadId: string, itemId: string, blockId: string, handle: string, revision: number }} Picture
  */
 /** The file a typed copy was checked as: its device and inode. @typedef {{ dev: number, ino: number }} Copy */
 /**
@@ -91,6 +91,7 @@ async function sent(store, threadId, it, p, checks) {
   const at = {
     kind: /** @type {const} */ ('review-picture'),
     name: p.name,
+    threadId,
     itemId: it.id,
     blockId: it.block.id,
     handle: it.handle,
