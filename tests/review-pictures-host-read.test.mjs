@@ -5,9 +5,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { withoutPictures } from '../server/remote/host/broker-pictures.mjs';
 import { snapshotOf } from '../server/remote/turns-snapshot.mjs';
 import { onTool } from '../server/remote/turns-tools.mjs';
-
 import { validateMessage } from '../shared/remote-protocol.mjs';
 import { png } from './png.mjs';
 import { connectShim, makeBroker, makeHome, until } from './remote-broker-fixtures.mjs';
@@ -64,7 +64,7 @@ test('the protocol refuses a reply’s pictures past REVIEW_PICTURES or of a kin
 const READ = 'The review.\n[Postbox] The pictures of revision 1 follow, each after its name: chart.png.';
 /** That answer given again without its picture (broker-pictures.mjs, withoutPictures): the line that said it follows is replaced. */
 const AGAIN =
-  'The review.\n[Postbox] This answer is given again without its pictures (chart.png): they went only with its first delivery, which may not have reached you. read_message { id: "viz" } again returns them with its answer.';
+  'The review.\n[Postbox] This answer is given again without its pictures (chart.png): they went only with its first delivery, which may not have reached you. read_message { id: "viz", pictures: ["chart.png"] } returns them with its answer.';
 /** And to a connection of its shim that doesn’t take pictures. */
 const PLAIN =
   'The review.\n[Postbox] This answer came without its pictures (chart.png): this connection to Postbox on the host doesn’t carry pictures in a tool’s answer. read_message { id: "viz" } again says how they reach you.';
@@ -158,4 +158,58 @@ test('a review read on the host while Postbox is away names its pictures and how
     /didn’t come with this read: Postbox isn’t connected to this host\. Your backend sees no picture in a tool’s answer, so no read on this host carries them; once Postbox is connected, read_message \{ id: "it_\w+" \} again says how they come\.$/,
   );
   assert.doesNotMatch(files, /returns them/);
+});
+
+/** A host turn of alpha’s whose daemon and shim carry a reply’s pictures; each call’s reply is pushed to `sent`. @param {any} f @param {any[]} sent */
+function hostWithImages(f, sent) {
+  const turn = f.rt.turns.get(f.sa.id);
+  const rts = {
+    rt: f.rt,
+    needed: new Map([['h1', { link: { send: (/** @type {any} */ msg) => sent.push(msg) > 0 } }]]),
+    applying: new Set(),
+    byTurn: new Map([['ht_lost', { sessionId: f.sa.id, rt: { ...turn, remote: { hostId: 'h1' } } }]]),
+  };
+  let n = 0;
+  return (/** @type {any} */ args) =>
+    onTool(/** @type {any} */ (rts), 'h1', { turn: 'ht_lost', id: `lost_${++n}`, name: 'read_message', args: { id: 'viz', ...args }, images: true });
+}
+
+test('#2581 a hosted reply whose pictures never reached the agent: the replay names the read that gives them, and it does', async () => {
+  const f = await room(undefined, undefined, { author: 'gamma' });
+  const sent = /** @type {any[]} */ ([]);
+  await f.during('alpha', async () => {
+    const read = hostWithImages(f, sent);
+    await read({});
+    assert.equal(sent[0].images?.length, 1, 'the first reply carried the picture');
+    // The shim lost that reply; the daemon gives its kept text again, which says how to get the pictures.
+    const kept = withoutPictures(sent[0].text, ['chart.png'], 'viz', { again: true });
+    assert.match(kept, /read_message \{ id: "viz", pictures: \["chart\.png"\] \} returns them with its answer\./);
+    // A fresh plain read gives none: the first one’s pictures count as given. The one the replay names gives them.
+    await read({});
+    assert.equal(sent[1].images, undefined);
+    await read({ pictures: ['chart.png'] });
+    assert.equal(sent[2].images?.length, 1, 'the named read gives the picture again');
+  });
+});
+
+test('#2581 a hosted read whose ask couldn’t be saved still carries its pictures, as a read here does', async () => {
+  const f = await room(undefined, undefined, { author: 'gamma' });
+  const sent = /** @type {any[]} */ ([]);
+  const image = { name: 'chart.png', mimeType: 'image/png', data: PICTURE };
+  const toolsFor = f.rt.toolsFor.bind(f.rt);
+  f.rt.toolsFor = (/** @type {string} */ id, /** @type {any} */ turn, /** @type {any} */ o) => ({
+    ...toolsFor(id, turn, o),
+    read_message: async () => ({ ok: true, message: 'The review.', images: [image], saves: true }),
+  });
+  const flush = f.rt.store.flush.bind(f.rt.store);
+  await f.during('alpha', async () => {
+    f.rt.store.flush = () => Promise.reject(new Error('The disk is full.'));
+    try {
+      await hostWithImages(f, sent)({});
+    } finally {
+      f.rt.store.flush = flush;
+    }
+  });
+  assert.match(sent[0].text, /Postbox couldn’t save what this read asked for/);
+  assert.deepEqual(sent[0].images, [image]);
 });

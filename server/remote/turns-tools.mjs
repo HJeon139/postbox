@@ -115,7 +115,9 @@ async function answerSaved(rts, link, m, { ok, text, images, saves }) {
   const lost = await unsaved(rts.rt, m.name, { saves });
   if (!lost) send(link, 'reply', { turn: m.turn, id: m.id, ok, text, ...(images ? { images } : {}) });
   // A read still gives what it read, with why its promise may not hold.
-  else if (READ_TOOLS.has(m.name)) send(link, 'reply', { turn: m.turn, id: m.id, ok, text: cutText(`${text}\n\n${lost}`, REMOTE_LIMITS.replyChars) });
+  // Its pictures go with it, as a read here keeps them (mcp.mjs, answerOf): only its ask may not hold.
+  else if (READ_TOOLS.has(m.name))
+    send(link, 'reply', { turn: m.turn, id: m.id, ok, text: cutText(`${text}\n\n${lost}`, REMOTE_LIMITS.replyChars), ...(images ? { images } : {}) });
   else if (toolRoute(m.name, m.args) !== 'queue') send(link, 'reply', { turn: m.turn, id: m.id, ok: false, text: lost });
 }
 

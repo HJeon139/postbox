@@ -72,8 +72,10 @@ export function featuresKnown(b) {
  */
 export const replayNote = (names, id, { again }) => {
   const read = typeof id === 'string' ? `read_message { id: "${id}" }` : 'read_message';
+  // Postbox counts a read’s pictures as given once it answers (#2581 round 13), so only naming them gives them again.
+  const named = typeof id === 'string' ? `read_message { id: "${id}", pictures: ${JSON.stringify(names)} }` : 'read_message with pictures naming them';
   return again
-    ? `[Postbox] This answer is given again without its pictures (${names.join(', ')}): they went only with its first delivery, which may not have reached you. ${read} again returns them with its answer.`
+    ? `[Postbox] This answer is given again without its pictures (${names.join(', ')}): they went only with its first delivery, which may not have reached you. ${named} returns them with its answer.`
     : `[Postbox] This answer came without its pictures (${names.join(', ')}): this connection to Postbox on the host doesn’t carry pictures in a tool’s answer. ${read} again says how they reach you.`;
 };
 
