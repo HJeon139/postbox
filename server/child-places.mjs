@@ -58,7 +58,7 @@ export async function moveTo(rt, parent, at, { folder, name, branch }) {
  * Whether the worktree a computer says it made is the one Postbox asked for: under `root` when that’s given, else under
  * a host’s folder of children. @param {Place} place @param {string} name @param {string} branch @param {string | null} [root]
  */
-const asAsked = (place, name, branch, root = null) =>
+export const asAsked = (place, name, branch, root = null) =>
   place.branch === branch &&
   (root ? place.dir === join(root, name) : place.dir.endsWith(`/${CHILD_PLACES}/${name}`)) &&
   (place.folder === place.dir || place.folder.startsWith(`${place.dir}/`));

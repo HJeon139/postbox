@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code-remote.mjs';
 import { computerOf, ownName } from '../../server/child-computer.mjs';
 import { cantRunOn } from '../../server/child-harness.mjs';
-import { dropAt, moveTo, snapshotInUse } from '../../server/child-places.mjs';
+import { asAsked, dropAt, moveTo, snapshotInUse } from '../../server/child-places.mjs';
 import { workText } from '../../server/child-work-text.mjs';
 import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
 import { childSession, git, setup, start, until } from './child-room.mjs';
@@ -154,4 +154,13 @@ test('#2592 a moved child’s result names its setup changes by the one list the
   const text = workText({ branch: 'postbox/a', files, more: 0 }, place, back);
   const named = text.match(/sets up agents and tools: ([^\n]*?)\. Read it/)?.[1].split(', ') ?? [];
   assert.deepEqual(named, files.slice(0, -1));
+});
+
+test('#2592 a worktree moved here is the one asked for only at its name in this computer’s children’s folder, as it really is', () => {
+  const root = '/private/var/data/worktrees/children';
+  const place = (/** @type {string} */ dir) => ({ dir, folder: `${dir}/web`, branch: 'postbox/a', repo: '', base: '' });
+  assert.equal(asAsked(place(`${root}/th_1-a`), 'th_1-a', 'postbox/a', root), true);
+  assert.equal(asAsked(place('/elsewhere/postbox-work/children/th_1-a'), 'th_1-a', 'postbox/a', root), false, 'a host’s folder of children isn’t this one');
+  assert.equal(asAsked(place(`${root}/x/th_1-a`), 'th_1-a', 'postbox/a', root), false, 'nor a folder below it');
+  assert.equal(asAsked(place(`${root}/th_1-a`), 'th_1-a', 'postbox/b', root), false, 'nor another branch');
 });
