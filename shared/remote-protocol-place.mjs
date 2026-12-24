@@ -8,13 +8,18 @@
 //   id (#2426): `placed { id }`, with `kept`, the folder that stays, where the agent’s own files are in it.
 // - `placed { id, why }` says why it couldn’t. Asked again with the same id, as after a lost connection, the daemon gives
 //   the same answer and does it once.
+// The asks that move it to another computer are remote-protocol-move.mjs’s (#2592).
 // New without a version number, as `models` is: a daemon from before it refuses it as a message it doesn’t carry.
 
 import { fields, hostPath, id, int, isObj, list, oneOf, opt, str } from './remote-protocol-checks.mjs';
 import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';
+import { checkMoveAsked, checkMoved, MOVE_ASKS } from './remote-protocol-move.mjs';
 
 /** The folder under the host’s home where those worktrees are. */
 export const CHILD_PLACES = 'postbox-work/children';
+
+/** The folder among those of the caches a child on another computer’s folder comes from (#2592). */
+export const CACHES = '.cache';
 
 /** How many of the files an agent changed its result names. */
 export const NAMED_FILES = 50;
@@ -46,6 +51,7 @@ const checkPlace = (p, at) =>
 
 /** @param {any} m */
 export function checkPlaceAsked(m) {
+  if (MOVE_ASKS.includes(m.do)) return checkMoveAsked(m, checkPlace);
   if (m.do === 'open')
     return (
       fields(m, 'place', ['id', 'do', 'folder', 'name', 'branch']) ||
@@ -62,8 +68,9 @@ export function checkPlaceAsked(m) {
       (typeof m.session === 'string' && SESSION_RE.test(m.session) ? '' : 'place.session must be a session’s id.')
     );
   return (
-    oneOf(m.do, 'place.do', ['open', 'close', 'drop', 'forget']) ||
-    fields(m, 'place', ['id', 'do', 'place', ...(m.do === 'close' ? ['message'] : [])]) ||
+    oneOf(m.do, 'place.do', ['open', 'close', 'drop', 'forget', ...MOVE_ASKS]) ||
+    fields(m, 'place', ['id', 'do', 'place', ...(m.do === 'close' ? ['message'] : [])], m.do === 'close' ? ['back'] : []) ||
+    (m.back === undefined || m.back === true ? '' : 'place.back must be true, or left out.') ||
     id(m.id, 'place.id') ||
     checkPlace(m.place, 'place.place') ||
     (m.do === 'close' ? str(m.message, 'place.message', 200, 1) : '')
@@ -73,18 +80,20 @@ export function checkPlaceAsked(m) {
 /** What an agent left, as closePlace gives it. @param {any} v */
 const checkLeft = (v) =>
   isObj(v)
-    ? fields(v, 'placed.left', ['branch', 'files', 'more'], ['why']) ||
+    ? fields(v, 'placed.left', ['branch', 'files', 'more'], ['why', 'dropped']) ||
       (v.branch === null ? '' : branch(v.branch, 'placed.left.branch')) ||
       list(v.files, 'placed.left.files', NAMED_FILES, (f, i) => str(f, `placed.left.files[${i}]`, REMOTE_LIMITS.pathBytes, 1)) ||
       int(v.more, 'placed.left.more', 0, Number.MAX_SAFE_INTEGER) ||
-      opt(v.why, (w) => str(w, 'placed.left.why', REMOTE_LIMITS.messageChars, 1))
+      opt(v.why, (w) => str(w, 'placed.left.why', REMOTE_LIMITS.messageChars, 1)) ||
+      opt(v.dropped, (d) => list(d, 'placed.left.dropped', NAMED_FILES, (f, i) => str(f, `placed.left.dropped[${i}]`, REMOTE_LIMITS.pathBytes, 1)))
     : 'placed.left must be an object.';
 
 /** @param {any} m */
 export const checkPlaced = (m) =>
-  fields(m, 'placed', ['id'], ['place', 'left', 'kept', 'why']) ||
+  fields(m, 'placed', ['id'], ['place', 'left', 'kept', 'why', 'snap', 'bundle', 'have']) ||
   id(m.id, 'placed.id') ||
   opt(m.place, (v) => (v === null ? '' : checkPlace(v, 'placed.place'))) ||
   opt(m.left, checkLeft) ||
   opt(m.kept, (v) => hostPath(v, 'placed.kept')) ||
+  checkMoved(m) ||
   opt(m.why, (v) => str(v, 'placed.why', REMOTE_LIMITS.messageChars, 1));
