@@ -38,8 +38,8 @@ const HISTORY_NOTE =
 /** @typedef {{ line: number, message: string }} Dead a dead reference, on this line of the text it’s in */
 
 /**
- * A file’s comments, each with its markers removed. `//` lines with only space between them are one comment, blank
- * lines included, so a long one can’t pass as several.
+ * A file’s comments, each with its markers removed. `//` lines are one comment until a line that isn’t one, a
+ * blank line included, so a lint-allow excuses only the comment it’s in.
  * @param {string} src @returns {Comment[]}
  */
 export function comments(src) {
@@ -49,7 +49,7 @@ export function comments(src) {
     if (token.kind !== 'comment') continue;
     const lines = token.text.startsWith('//');
     const last = found.at(-1);
-    if (last?.lines && lines && src.slice(last.end, token.start).trim() === '') {
+    if (last?.lines && lines && /^\r?\n[ \t]*$/.test(src.slice(last.end, token.start))) {
       last.text += src.slice(last.end, token.start) + token.text;
       last.end = token.end;
     } else found.push({ line: token.line, text: token.text, end: token.end, lines });

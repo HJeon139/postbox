@@ -20,6 +20,7 @@ const words = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => `
 
 test('lint-comments: a section reference passes on a heading or on words in the doc, wrapped, shortened or marked up', () => {
   assert.deepEqual(dead('// Late (designs/architecture/stops.md, “How a stop works”).\n'), []);
+  assert.deepEqual(dead("// Late (stops.md, “A stop that's late”).\n"), [], 'either apostrophe');
   assert.deepEqual(dead('// Late (stops.md, “A stop\n// that’s late … for exit”).\n'), []);
 });
 
@@ -64,8 +65,9 @@ test('lint-comments: a reason allows a dead reference, and an empty one doesn’
   assert.equal(dead('// Reads the person’s gone.md. lint-allow comment-ref:\n// Then it goes on.\n').length, 1, 'the next line isn’t its reason');
 });
 
-test('lint-comments: `//` lines are one comment across blank lines, and code or a JSDoc comment ends it', () => {
-  assert.equal(comments('// a\n\n// b\n').length, 1);
+test('lint-comments: `//` lines are one comment, and a blank line, code or a JSDoc comment ends it', () => {
+  assert.equal(comments('// a\n//\n  // b\r\n// c\n').length, 1);
+  assert.equal(comments('// a\n\n// b\n').length, 2);
   assert.equal(comments('// a\nf();\n// b\n').length, 2);
   assert.equal(comments('// a\n/** b */\n').length, 2);
 });
@@ -79,6 +81,8 @@ test('lint-comments: a comment at the limit passes, one past it is long, and a r
   assert.equal(longComments('a.mjs', `// ${words(LIMIT + 1)}\n`).length, 1);
   assert.equal(longComments('a.mjs', `// ${words(LIMIT + 1)}\n// lint-allow comment-length: a table of codes\n`).length, 0);
   assert.equal(longComments('a.mjs', `// ${words(LIMIT + 1)}\n// lint-allow comment-length:\n`).length, 1);
+  assert.equal(longComments('a.mjs', `// lint-allow comment-length: a table\n\n// ${words(LIMIT + 1)}\n`).length, 1, 'not its neighbor');
+  assert.equal(longComments('a.mjs', `// ${words(60)}\n\n// ${words(60)}\n`).length, 0, 'two short ones');
 });
 
 test('lint-comments: a sentence saying where code came from is a history note, and one about behavior isn’t', () => {
@@ -86,6 +90,7 @@ test('lint-comments: a sentence saying where code came from is a history note, a
   assert.deepEqual(notes('// How a cell shows. Moved out of\n// app/js/blocks.mjs, at its ceiling.\n'), ['Moved out of app/js/blocks.mjs']);
   assert.deepEqual(notes('/** Split from x.mjs. */\n'), ['Split from x.mjs']);
   assert.deepEqual(notes('/** Extracted from the reply’s text. Lifted from a.mjs. Ported from b.js. */\n'), ['Lifted from a.mjs', 'Ported from b.js']);
+  assert.deepEqual(notes('// The page follows a file Moved from a.mjs to b.mjs.\n'), [], 'not at a sentence’s start');
   assert.deepEqual(notes('// The button moved from under the pointer. A file moved out of the folder is gone.\n'), []);
   assert.deepEqual(notes('// Moved from x.mjs. lint-allow comment-history: its tests name the old path\n'), []);
 });
