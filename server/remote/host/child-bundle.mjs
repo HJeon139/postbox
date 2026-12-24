@@ -204,7 +204,7 @@ export async function openFromBundle({
   git,
 }) {
   return inRepoQueue(cache, async () => {
-    if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(base), to: snapshotRef(base), at: base, git });
+    if (bundle) await fetchBundle({ repo: cache, bundle, ref: snapshotRef(base), to: snapshotRef(base), at: base, cache: true, git });
     else await must(git, cache, ['update-ref', snapshotRef(base), base]);
     await prune(cache, git);
     if (noSetups) await refuseSetupLookalikes(git, cache, base);

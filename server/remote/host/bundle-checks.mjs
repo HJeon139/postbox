@@ -2,6 +2,7 @@
 // computer”, the security rules): a git that makes them, a fetch whose checks no config weakens, and a bundle that holds
 // just the ref Postbox named. Moved out of child-bundle.mjs.
 
+import { inQuarantine, QUARANTINED } from './bundle-quarantine.mjs';
 import { pinned, refusesBadBundle } from './bundle-selftest.mjs';
 import { gitsReason } from './worktree-state.mjs';
 
@@ -65,24 +66,35 @@ export async function gitFloor(git, cwd) {
 
 /**
  * Checks a bundle that came from another computer, and fetches its one ref into `repo` as `to`. It must hold just `ref`,
- * at `at` when that’s given. @param {{ repo: string, bundle: string, ref: string, to: string, at?: string, git: Git }} o
+ * at `at` when that’s given. It’s fetched into a quarantine first (inQuarantine): `repo`’s own config is never read for
+ * it. `cache`: `repo` is a cache Postbox made, which never lends objects from elsewhere.
+ * @param {{ repo: string, bundle: string, ref: string, to: string, at?: string, cache?: boolean, git: Git }} o
  * @returns {Promise<string>}  the commit it fetched
  */
-export async function fetchBundle({ repo, bundle, ref, to, at, git: asked }) {
+export async function fetchBundle({ repo, bundle, ref, to, at, cache = false, git: asked }) {
   // One git program for every step, found once, and checked once to refuse what it should (bundle-selftest.mjs).
   const git = await pinned(asked);
   await gitFloor(git, repo);
   await refusesBadBundle(git, (into, file, name) =>
     git(into, [...CHECKS, 'fetch', '--no-tags', '--no-write-fetch-head', file, `${name}:${name}`], { foreign: true }),
   );
-  await must(git, repo, ['bundle', 'verify', '--quiet', bundle], WHOLE);
-  const heads = (await must(git, repo, ['bundle', 'list-heads', bundle])).split('\n').filter(Boolean);
-  const [commit = '', named = ''] = (heads[0] ?? '').split(' ');
-  if (heads.length !== 1 || named !== ref || !COMMIT_RE.test(commit) || (at && commit !== at))
-    throw new Error('the bundle that came holds something other than the branch Postbox asked for');
-  await must(git, repo, [...(await checksOn(git, repo)), 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `${ref}:${to}`], {
-    ...WHOLE,
-    foreign: true,
+  return inQuarantine(git, repo, cache, async (q) => {
+    await must(git, q, ['bundle', 'verify', '--quiet', bundle], { ...WHOLE, foreign: true });
+    const heads = (await must(git, q, ['bundle', 'list-heads', bundle], { foreign: true })).split('\n').filter(Boolean);
+    const [commit = '', named = ''] = (heads[0] ?? '').split(' ');
+    if (heads.length !== 1 || named !== ref || !COMMIT_RE.test(commit) || (at && commit !== at))
+      throw new Error('the bundle that came holds something other than the branch Postbox asked for');
+    // Every object in a pack, so moving it in is moving files, never writing objects one by one.
+    const packed = ['-c', 'fetch.unpackLimit=1', '-c', 'transfer.unpackLimit=1'];
+    await must(git, q, [...(await checksOn(git, q)), ...packed, 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `${ref}:${QUARANTINED}`], {
+      ...WHOLE,
+      foreign: true,
+    });
+    if ((await must(git, q, ['rev-parse', '--verify', '--end-of-options', QUARANTINED], { foreign: true })) !== commit)
+      throw new Error('the bundle that came holds something other than the branch Postbox asked for');
+    return commit;
+  }).then(async ({ value: commit }) => {
+    await must(git, repo, ['update-ref', '--end-of-options', to, commit], { foreign: true });
+    return commit;
   });
-  return commit;
 }
