@@ -1,5 +1,5 @@
 // Which folders a Codex config trusts, read from its TOML (#2592; designs/architecture/child-sessions.md, “On another
-// computer”, rule 6). Moved out of child-codex-trust.mjs.
+// computer”, rule 6).
 //
 // It reads only forms it parses in full and refuses the rest, naming the line: every header and every key is a bare
 // key or a quoted one with no backslash, so no escape can spell `projects` or `trust_level` past it. A check that

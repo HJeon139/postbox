@@ -1,5 +1,5 @@
 // Where a temporary agent’s work is, for its parent’s result (#1614; designs/architecture/child-sessions.md, “Its files”):
-// its branch, the files it changed, and the commands that apply them and delete it. Moved out of child-close.mjs.
+// its branch, the files it changed, and the commands that apply them and delete it.
 
 import { applyCommand, dropCommand } from './child-worktree.mjs';
 import { asRead, isSetupPath } from './remote/host/child-setups.mjs';

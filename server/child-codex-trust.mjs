@@ -2,8 +2,7 @@
 // “On another computer”, rule 6; the owner, 23 December 2026: “Rely on it, checked”). Codex has no flag that turns a
 // project’s settings off: it loads a project’s config and hooks only for a folder its person trusted. So a Codex child
 // here of an agent on a host starts only if no folder the person’s Codex trusts covers where children’s worktrees go.
-// Only the trust entries of `$CODEX_HOME/config.toml` are read; the config is never copied, and nothing else in that
-// folder, such as auth.json, is opened.
+// Only the trust entries of `$CODEX_HOME/config.toml` are read; nothing else there is opened or copied.
 
 import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';

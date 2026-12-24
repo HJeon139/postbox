@@ -1,6 +1,5 @@
 // What start_agent answers (#1614; designs/architecture/child-sessions.md, “What an agent sees”): the child’s name, where
-// it runs and works, where its result goes, whether it waits for a place, and the parent’s other children at work. Moved
-// out of children.mjs.
+// it runs and works, where its result goes, whether it waits for a place, and the parent’s other children at work.
 
 import { modelName } from '../shared/agent-facts.mjs';
 import { goesText } from './child-batch.mjs';
