@@ -2,6 +2,41 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.74.0 (2026-12-24)
+
+### Features
+
+- **remote:** move a file to or from a host a chunk at a time
+
+### Fixes
+
+- **remote:** record to send on a host only a file of its own, checked before it moves in
+- **remote:** begin a host's transfers one at a time, so each counts the one begun before
+- **remote:** keep the link through a chunk's late answer, so no second chunk goes in beside it
+- **remote:** fail a file at the third time its host loses what it held, as the design says
+- **remote:** record a file to send on a host through no link
+- **remote:** write a file from a host as a new file, through no link
+- **remote:** count only the time a host is reachable toward a transfer's stall
+- **remote:** answer a file-put outside its transfer's turn, so a dropped link holds up nothing
+- **remote:** read what other files coming still have to write at each room check
+- **remote:** drop the hash kept for a transfer the daemon's sweep removes
+- **remote:** count the other files coming here before a file's first byte, and none past 4 GiB
+- **remote:** take one transfer's puts in turn, from whichever connection
+- **remote:** keep an empty file's hash on the probe that stands for its only put
+- **remote:** fail a file whose host loses it a fourth time
+- **remote:** count only time a host is connected against a transfer
+- **remote:** move no file larger than 4 GiB, either way
+- **remote:** start a transfer over after a daemon restart, rather than read what it held again
+- **remote:** hash a file as it's sent and as it's received, never by reading it again
+- **remote:** find a received file only by a transfer id, and record one from another disk
+- **remote:** count only bytes a host never held before as a transfer moving
+- **remote:** ask where a transfer stands after a silence, so one chunk at most is ever in flight
+- **remote:** count what transfers under way still have to write before a host takes another
+- **remote:** sweep what failed transfers leave on a host, and drop a failed send's copy
+- **remote:** hold a file from a host to this computer's free space, and remove what failed
+- **remote:** hash a transfer as its chunks come, never the whole file on the link's queue
+- **remote:** keep a transfer's waits from letting the process exit
+
 ## 5.73.0 (2026-12-23)
 
 ### Features
