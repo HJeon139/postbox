@@ -209,11 +209,9 @@ async function putChunk(store, blobs, convId, busy, canWrite, chunk) {
 
 /**
  * Archives a conversation’s turns older than each agent’s last two, oldest first, one commit each, until none that can
- * go is left. A turn that fails I4 or has only kept entries is passed over, so it blocks nothing after it. Files are put
- * a chunk at a time outside any commit; the commits go one at a time, so an emit is held behind at most one fsync, and
- * the pass yields between chunks. Stops quietly when the state changed under a commit, or it was a duplicate (the next
- * turn’s end tries again); a failed put or commit, a closed store’s included, rejects with no retry.
- * O(the conversation) per chunk and per commit, plus one file write and one fsync per archived turn.
+ * go is left (designs/305-archive-turns.md, “Invariants”). Stops quietly when the state changed under a commit, or it
+ * was a duplicate (the next turn’s end tries again); a failed put or commit, a closed store’s included, rejects with no
+ * retry.
  * @param {{ store: any, blobs: { put(buf: Buffer): Promise<{ sha256: string }> }, convId: string,
  *   running: Set<string> | (() => Set<string>), canWrite?: () => boolean, chunk?: number }} o
  *   running: the turns still running or with a kept job (the runtime’s to say), read again at each check

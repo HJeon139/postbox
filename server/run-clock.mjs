@@ -1,8 +1,6 @@
-// Agents’ run clocks on the server: the person starts, pauses, resumes and stops one (POST /api/sessions/:id/clock); a
-// pause stops the agent’s turn and holds its next until the resume, and a stop ends the run for good (#1749). Each turn the agent starts carries its line and records a clock.turn event, and when the budget runs out Postbox records
-// clock.expired, stops the running turn and starts no other. The clock itself is in the store (shared/run-clock.mjs);
-// the timer here is only derived from it, set again at each start of Postbox (rearmClocks), so a budget that ran out
-// while Postbox was down expires as it starts. Time while Postbox is down counts: an agent on a host goes on working.
+// Agents’ run clocks on the server (#1749; designs/architecture/run-clock.md, “How it holds the agent”). The clock itself
+// is in the store (shared/run-clock.mjs); the timer here is only derived from it, set again at each start of Postbox
+// (rearmClocks), so a budget that ran out while Postbox was down expires as it starts.
 
 import { CLOCK_BUDGET_MAX_S, clockElapsed, clockLine, clockOver, isLocalStop } from '../shared/run-clock.mjs';
 import { takeable } from './entry-held.mjs';
@@ -205,9 +203,9 @@ function expireClock(rt, sessionId, now) {
 }
 
 /**
- * A turn the clock’s pause, end or expiry stopped is over (server/remote/turns-stops.mjs, stopConfirmed, for a host’s turn;
- * turnExited, as its CLI exits, for one here, `turn:` and its id): clock.stopped records when, and a paused clock whose
- * last such turn it was stops counting. While the store can’t be written, it’s recorded once it can, at that time.
+ * A turn the clock’s pause, end or expiry stopped is over (one here is `turn:` and its id): clock.stopped records when,
+ * and a paused clock whose last such turn it was stops counting. While the store can’t be written, it’s recorded once
+ * it can, at that time.
  * forced: why Postbox stopped waiting for a turn here that may still work ('watchdog', 'unkilled', 'restart'): the
  * clock then ends its timed run as void, since its time can’t be known, and no turn of the agent starts again.
  * @param {any} rt @param {string} sessionId @param {string} turn @param {number} [at] @param {string} [forced]

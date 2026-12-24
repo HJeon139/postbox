@@ -1,14 +1,8 @@
 // The pages’ live updates over server-sent events (server/index.mjs, /api/stream): each event the store applies, with
 // its seq as the event id, so a browser that reconnects asks for everything after the last one it saw.
 //
-// A page’s place in history is its seq within a history epoch (Store.epoch; #508’s design, “Storage”): a token new at
-// each load(). /api/state gives the page both, and the page echoes the epoch when its stream connects (?epoch=, or an
-// X-Postbox-Epoch header for a tool) beside its Last-Event-ID. The seq alone can’t tell a tab merely behind from one on
-// a lost timeline: after a restart, startup emits before any tab is back, so the seq passes the id of a tab that saw
-// events the restarted store never kept, and the tab would get the backlog after its own id and keep what the store
-// lost. A stream that names another epoch, or a seq past the store’s, is told to resync, whatever its seq. Event ids
-// stay the plain seq, so tools reading the stream (tools/uat/history.mjs) are unchanged; the stream names its epoch in
-// its first frame, which they ignore.
+// A stream that names another history epoch, or a seq past the store’s, is told to resync, whatever its seq
+// (designs/508/storage-design.md, “The history epoch”).
 //
 // Every event frame is built from the event’s public form (server/public-state.mjs): a type the page may not see goes
 // out as a cursor with its seq. The control frames’ names are shared/state.mjs’s STREAM, which no event type may take.

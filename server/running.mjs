@@ -1,18 +1,7 @@
-// Which turns run now (designs/architecture/services.md, “Running”): the live turn per session, the stopped turns
-// whose process hasn’t exited yet (#126), the sessions whose turn on a host, from before a restart or a link that gave
-// up, waits to be attached again (#1135), and whether Postbox is shutting down. It depends on nothing. Only Turns
-// writes it; until Turns is a service, Runtime keeps `turns` and `exiting` as getters onto its maps for the code that
-// still takes the runtime.
-//
-// Its invariants, which a write that would break one throws for: at most one live turn per session; no turn starts
-// while the session’s stopped one is still exiting; once closing, nothing starts. A session awaiting attach is busy,
-// so the queue and wakes hold what’s for it, but begin doesn’t refuse it: Send now, a direct delivery and a scheduled
-// wake reach deliver without the queue and start a turn there, as they did before Running, a gap #1135 leaves open.
-//
-// It also keeps each live process that can outlive its turn, its execution (designs/508/1975-live-process.md): a Claude
-// Code CLI on this computer. The execution holds the process’s MCP token. It retires the moment Postbox decides to end
-// the process (exit() below; designs/508/1975-live-process.md, “Retiring is decided, not waited for”), so its token is
-// refused from then (mcp-caller.mjs), and it goes when the process exits, or when the Stop watchdog gives up on it.
+// Which turns run now (designs/architecture/services.md, “Running”). Only Turns writes it, and a write that would break
+// one of its invariants throws. It also keeps each live process that can outlive its turn, its execution
+// (designs/508/1975-live-process.md, “The execution”), which retires the moment Postbox decides to end the process, so
+// its MCP token is refused from then (mcp-caller.mjs).
 
 import { randomUUID } from 'node:crypto';
 

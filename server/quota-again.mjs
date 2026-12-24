@@ -1,13 +1,6 @@
-// What a quota cut off goes again by itself once the quota is back (#2344). A refused turn’s work stays with its failed
-// reply, and nobody may be there to press Retry: in a room that ran while the person was away, it stayed undone. So each
-// refused reply is kept on its session (`quotaCut`), and goes again through the person’s own Retry, oldest first, at the
-// reset, or when a turn on that quota ends well, whichever is first. Each is kept, unlike a provider’s failure
-// (turn-transient.mjs), since a message the person sends meanwhile is refused too, and neither may be lost.
-//
-// All of it goes back to the agent’s inbox before any of it starts, so one turn takes what waits in a thread together, as
-// messages that arrive together. A later one may call off an earlier: nobody is there to stop an agent told only to deploy.
-//
-// What decides is the reply itself: one that’s retried or dismissed by then is left alone. So a restart loses nothing.
+// What a quota cut off goes again by itself once the quota is back (#2344; designs/architecture/adapters.md, “Quota back:
+// what it cut off goes again”). What decides is the reply itself: one that’s retried or dismissed by then is left
+// alone, so a restart loses nothing.
 
 import { quotaOut } from '../shared/agent-state.mjs';
 import { TURN_INPUT } from '../shared/limits.mjs';

@@ -1,5 +1,5 @@
 // The words of what a request may cover (request-floor.mjs, #296): a command’s words as the shell splits them, the
-// paths it names, and the person’s words, compared whole. Moved out of server/request-floor.mjs.
+// paths it names, and the person’s words, compared whole.
 
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';

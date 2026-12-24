@@ -1,6 +1,6 @@
 // What a catch-up keeps of the items since an agent last took part, and the line that says what it left out (#484): the
 // conversation's catch-up (server/catch-up.mjs) and a thread's (server/thread-summary.mjs, #507) keep them by the same
-// rules. Moved from server/catch-up.mjs, so the two summaries share it without importing each other.
+// rules. Its own module, so the two summaries share it without importing each other.
 
 import { positionOf } from '../shared/item-index.mjs';
 import { parseMentions } from '../shared/text.mjs';

@@ -1,8 +1,5 @@
-// The low-cost model an agent asks for as `small` (designs/architecture/child-sessions.md, “Who it is, and what it may
-// do”), read from the models its harness lists as the child starts, never a fixed id: models come and go, and a fixed one
-// would start children on a model that’s gone (the owner, 17 December 2026: “these are just point in time. Note that the
-// versions can go out of date. So you must not hard code these model ids”). The families are the owner’s words (16
-// December 2026: “for simple jobs, it should prefer low cost models like haiku, luna, or hydrogen”).
+// The low-cost model an agent asks for as `small` (designs/architecture/child-sessions.md, “What an agent sees”), read
+// from the models its harness lists as the child starts, never a fixed id: models come and go.
 
 /** The low-cost families, as a model’s id names them. */
 const FAMILIES = ['haiku', 'luna', 'hydrogen'];

@@ -1,9 +1,6 @@
-// Whether a message enters a Claude Code process that outlived its turn (#1975, slice 2, part 2b; designs/508/
-// 1975-live-process.md, “Which message enters a live process”). The runtime asks before the message’s turn begins, so a
-// message that can’t enter waits for the exit with nothing taken or begun, as in 2a. The adapter decides from the
-// arguments (claude-admit.mjs); the runtime adds what only it knows: the process is idle (outlived, with no turn in
-// it; the adapter refuses one being ended), nothing waits ahead of the message, and the message isn’t a slash command or a host turn’s attach, whose
-// turn the CLI runs as the prompt of a process of its own.
+// Whether a message enters a Claude Code process that outlived its turn (#1975; designs/508/1975-live-process.md,
+// “Which message enters a live process”). The runtime asks before the message’s turn begins, so a message that can’t
+// enter waits for the exit with nothing taken or begun. The adapter decides from the arguments (claude-admit.mjs).
 
 import { attachedFiles } from './adapters/attached-files.mjs';
 import { hostOf } from './remote/placement.mjs';

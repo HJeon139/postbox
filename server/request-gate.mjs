@@ -2,7 +2,7 @@
 // requests addressed to it, no write from another site, and for what runs as the person, only while it listens on this
 // computer alone and the request came from it. On your own computer “addressed to it” is 127.0.0.1 or localhost on its
 // port; a hosted Postbox answers its one public origin instead (designs/architecture/hosted.md, “The address it
-// answers”). Moved out of server/index.mjs, which calls these before the page’s token is checked.
+// answers”). server/index.mjs calls these before the page’s token is checked.
 
 import { httpError } from './helpers.mjs';
 import { isLoopback } from './shell.mjs';

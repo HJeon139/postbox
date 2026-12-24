@@ -1,15 +1,7 @@
-// A push the person asked for, done by Postbox itself (#296). The review of #562 found every check of an agent’s own
-// `git push` had a way past it: the push does what the repository’s config, hooks and remotes say (a mirror, a push
-// refspec, insteadOf, origin’s URL set elsewhere, a pre-push hook), and the agent can change all of them with calls
-// Postbox never sees. So Postbox decides by consequence and performs it:
-// - the consequence is one sentence: commit <sha> lands on branch <b> of the project’s repository, with no force. The
-//   repository is the one the person set on the project in Settings, never anything in .git/config;
-// - Postbox reads the branch and the commit from the files in .git (HEAD, the branch’s ref), and never runs git in
-//   the agent’s repository, so nothing configured there runs;
-// - it pushes from an empty repository of its own that borrows the agent’s objects (objects/info/alternates), with no
-//   system, global or local config, no hooks, nothing from the environment but PATH and the SSH agent, and the
-//   person’s own gh as the credential helper: Postbox never sees a token;
-// - then it reads the branch back from the remote, and the line in the conversation says what happened.
+// A push the person asked for, done by Postbox itself (#296; designs/architecture/agent-setup.md, “Writes outside
+// Postbox”). An agent can change everything its own `git push` does with calls Postbox never sees, so Postbox decides by
+// the consequence (commit <sha> lands on branch <b> of the project’s repository, with no force), never runs git in the
+// agent’s repository, and pushes from an empty repository of its own with no config, hooks or token.
 
 import { execFile } from 'node:child_process';
 import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

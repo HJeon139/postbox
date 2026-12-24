@@ -459,6 +459,10 @@ Their listeners run in that order and share `open`, `viewing` and `topic`. Stopp
 
 **`card.opened` must be synchronous.** When a card opens, the turn’s reply segment must be closed before `offerNeed`, so the reply goes on below the card and the need points at a settled segment. As built (#1429), `permission-cards.mjs` and `ask-question.mjs` raise `card.opened` and Turns closes the segment in a listener, so the bus must call it synchronously, before `offerNeed`; the bus above does.
 
+### What Retry sends again
+
+A failed reply keeps what its turn was asked ([#151](https://github.com/HJeon139/postbox/issues/151), `askedOf` in `server/turn-marks.mjs`), so Retry sends it again as it was, with its own kind: a wake is asked again as a wake, and an agent’s or Postbox’s turn never comes back as the person’s. A continued host turn’s request too large to keep inline is kept as a ref to it in Postbox’s store, with its kind, and one that couldn’t be kept is lost (`server/remote/turns-origin.mjs`): `askedAgain` reads the one back and refuses the other. A turn attached again with no record of it, whose message only names the host turn, has nothing to send again. A turn the CLI started itself (a job’s end, a Monitor event) was asked nothing, and is marked so (`cli`), so Retry refuses it rather than send the person’s last message again, which would run their work again (#1975).
+
 ## The composition root
 
 `Runtime`’s constructor builds the services in the order above, then the waiting code and the agent tools, then binds the ports, wires the signals, and keeps a thin facade. Nothing outside `server/runtime.mjs` builds a service, except a service’s own tests and the test fixture below.

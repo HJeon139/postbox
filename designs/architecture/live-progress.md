@@ -82,6 +82,12 @@ The steps it stores keep `at` and `part`, which place them among the words (`app
 
 **On the wire, a change crosses once.** A page that was sent a step live since its last commit point isn’t sent that commit point’s `item.patch` (`server/live-sent.mjs`). A running turn’s change of `state` or `ctx` is stored as ever, and rides on the session frame sent with it, so its `session.patch` isn’t sent to a page either, and nor is the turn’s end’s write of the tool calls and their count, which the pages had live. Both are skipped per stream: a session’s only for a stream that has been sent that session’s frames, a step’s only for one sent that step since its last commit point. A cursor would only move the page’s place on, which its next numbered frame does, and a reconnect that replays such an event changes nothing the page has. A reconnect is a new stream: it has been sent nothing, so it’s spared nothing, and it gets the backlog whole, then the running turns’ snapshots (“A page that reconnects”). A page that opened after the step went live, a page without the conversation open, and a tool’s stream, which names no open conversations, get the stored events whole. A write that changes nothing isn’t stored, since it would store and send its `updatedAt` alone.
 
+**Why a page can’t miss what it’s spared** (`server/live-sent.mjs`):
+- a skipped event moves neither the page’s place nor its EventSource’s Last-Event-ID, so a reconnect gets it whole in the backlog, and a new stream (a reload, a tab that joins) was sent nothing live, so it’s spared nothing;
+- a backlog is built from the store, never skipped, and only frames sent to a stream after it joined count;
+- an emit held behind a commit is released from its JSON, a copy, so it’s never marked and goes whole;
+- a page that drops a live frame it was sent (`shared/live-apply.mjs`, past its held frames) loads the state again.
+
 A commit point of the steps comes:
 - at a step boundary: a new step of the agent’s own;
 - when the buffer holds `LIVE_CAPS.steps` changed steps;

@@ -1,17 +1,7 @@
-// A write outside Postbox the person asked for runs without a card (#296). In one room, every push and PR the person
-// approved then waited on a permission card for the same call, at least seven times in three days, and Always allow
-// didn’t help: each call had its own title. For a persona in Auto, a call that comes to Postbox through its own rules
-// for writes outside (shared WRITE_TOOLS; never the person’s own ask rules, or a host’s) can run without a card in two
-// ways, as the person decided on 30 October 2026 (designs/intent.md):
-// - the turn began with the person confirming a confirm block whose statement shows this exact command, in code: they
-//   saw what runs, so no model is asked;
-// - the person typed a message that asks for it: one Haiku call quotes their words, and Postbox checks the quote is
-//   theirs, on word boundaries, and shares a word with the call. A block’s words are the agent’s, so never quoted.
-// A lone git push is the one git command a request covers, and never as the agent wrote it: Postbox makes the push
-// itself, to the project’s repository, and tells the agent (push-on-request.mjs).
-// Postbox keeps the rest in code: the call must pass request-floor.mjs’s allow-list (never a git command), five calls a
-// turn at most, none after the person stops them on the line each one leaves, none for a subagent, and anything that
-// fails is a card.
+// A write outside Postbox the person asked for runs without a card (#296; designs/architecture/agent-setup.md, “Writes
+// outside Postbox”): for a persona in Auto, when the turn began with the person confirming this exact command, or their
+// typed message asks for it, as one Haiku call quotes and Postbox checks. The call must still pass request-floor.mjs’s
+// allow-list, five calls a turn at most, none for a subagent, and anything that fails is a card.
 
 import { randomBytes } from 'node:crypto';
 import { escapeRegExp } from '../shared/regex.mjs';

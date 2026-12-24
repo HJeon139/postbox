@@ -59,6 +59,14 @@ From [#817](https://github.com/HJeon139/postbox/issues/817), [#806](https://gith
 
 From [#5](https://github.com/HJeon139/postbox/issues/5). An unticked tool is a deny rule in `--disallowedTools` (`disallowedTools`): `shell` denies Bash and Monitor, `web.fetch` denies WebFetch, WebSearch and Monitor. A ticked tool is not an allow rule: `--allowedTools Bash` would skip the permission mode’s ask for every command, so ticked only means “not denied”, and the mode still decides. The map lives in `setup.mjs` (`TOOL_RULES`), taken from a real `init`’s `tools`.
 
+## When Postbox’s tools change
+
+An agent whose session resumes after Postbox’s tools changed is told so at its next turn, so it loads them again, as upgrades heal themselves (the owner’s rule). A resumed Claude Code agent keeps the tool schemas it loaded in its conversation: after an upgrade one still saw `start_agent` with no `tasks`, said the tool “takes one task per call”, and made three calls, while a new agent on the same build saw the new schema (a long room, 18 December 2026).
+
+- **A session keeps one short hash of the tools it was given** (`backendState.toolsHash`, `server/tools-changed.mjs`), of their whole definitions, leaving out `permission_prompt`, which Claude Code’s CLI calls and never the model. Every session reaches the page, so it keeps no more than that: a list of each tool’s would ride on every patch of the session. Naming which tools changed would need such a list kept privately, a new kind of record in the store and so a new data format; the agent is told its tools changed, and loads again the ones it uses.
+- **How it loads one again is its backend’s** (each adapter’s `toolsReload`): Claude Code’s says to load them again with ToolSearch. A backend given the whole list at each process start, as Codex is, has nothing to load and is told nothing.
+- **A session from before the hash** that has run is told its tools may have changed; a new one is told nothing. A slash command is its whole prompt, so the note waits for the next turn.
+
 ## Agents outside Postbox
 
 SendMessage, ListAgents, RemoteTrigger, CronCreate, CronDelete, CronList, ScheduleWakeup and Workflow are denied unless the persona has `agents.outside` (“Message, schedule or start agents outside Postbox”). They bypass the wake cap and the record of who woke whom; `schedule_wake` and `wake_agent` are Postbox’s way. Personas from before the id existed don’t have it, so they’re denied. Monitor is a command (the Tools above decide it), and EnterWorktree stays: it works in a git worktree of the agent’s own folder, which the permission mode governs.

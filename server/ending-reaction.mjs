@@ -1,14 +1,6 @@
-// A turn that ends on a reaction (#2381). An agent with nothing to add may react and write nothing (#1712), but a model
-// closes its turn with a line, and some harnesses make it write one. In a room of 15 December 2026 agents reacted and
-// then wrote “✅” or “I reacted to @gem’s ✅ and am not replying.”, and each line woke the next agent. So the agent says
-// that its reaction is the turn’s end (react’s `end`), and what it writes after that isn’t posted: it wakes no one,
-// whatever it names. Nothing is counted or held: an @-mention in anything posted still always wakes (#1591).
-//
-// A turn that began on a result (a child’s, a handed task’s) owes its report as much as one that worked: the agent was
-// woken to say what came of it (#2517), so its reaction doesn’t end it until it has written words.
-//
-// The turn goes on if the agent does: a step of its own, or another of Postbox’s tools, and its words post again. Every
-// doubt is settled that way, since a line too many costs a turn, and an answer not posted is lost.
+// A turn that ends on a reaction (#2381; designs/rooms-at-scale.md, “A turn that ends on a reaction”): what the agent
+// writes after react’s `end` isn’t posted. Nothing is counted or held: an @-mention in anything posted still always
+// wakes (#1591).
 
 import { postboxTool } from './tool-gate.mjs';
 

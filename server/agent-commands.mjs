@@ -1,6 +1,5 @@
 // An agent’s own skills and commands (#67, #207): `/name args` run as that agent’s turn. The list its backend reports
-// is kept on its session for the / menu (server/sessions.mjs, recordCommands). Moved out of server/runtime.mjs; Runtime
-// keeps a method of the same name that delegates here.
+// is kept on its session for the / menu (server/sessions.mjs, recordCommands).
 
 import { cutText } from '../shared/text-parts.mjs';
 import { httpError, retiredError } from './helpers.mjs';

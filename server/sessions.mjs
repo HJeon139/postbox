@@ -1,15 +1,9 @@
-// Sessions (designs/architecture/services.md, “Sessions”): one per agent per conversation (#228), their unread counts,
-// the Postbox notices an agent reads at the start of its next turn, and the commands each agent offers. Sessions is a
-// service: Runtime’s constructor builds it with the store, the bus, Threads and Personas, and its code never takes the
-// runtime. When an agent joins a conversation it signals session.joined, and the root’s listener lifts a decline of
-// adding it there (#789). Needs stay with asks.
+// Sessions (designs/architecture/services.md, “Sessions”): one per agent per conversation (#228). A service: Runtime’s
+// constructor builds it, and its code never takes the runtime.
 //
-// The writes of a session that exists: its changed fields as a session.patch (server/session-patch.mjs). Each starts
-// from the session as memory will hold it once what is held behind a commit is released (store.pending.session), as a
-// thread write does (#796, server/threads.mjs): diffed against the published session, a change back to its published
-// value was dropped behind a held change, and a notice appended to the published context dropped the one before it. A
-// field built from the session's own is built in a function of the pending session; tests/session-write-guard.test.mjs
-// places those still built from a published one.
+// Each write is a session.patch of the changed fields (server/session-patch.mjs), from the session as memory will hold
+// it once what is held behind a commit is released (store.pending.session; designs/508/storage-design.md, “Reading what
+// is held”). tests/session-write-guard.test.mjs places the fields still built from a published session.
 
 import { reportedStale } from '../shared/agent-facts.mjs';
 import { itemOf } from '../shared/item-index.mjs';

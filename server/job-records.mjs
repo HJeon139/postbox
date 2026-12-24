@@ -1,6 +1,6 @@
 // A turn's background jobs (#129): what its adapter reports of each, a job's end and the step that shows it, the jobs
 // that went with their CLI, and those a restart leaves behind. Jobs Postbox kept running after a Stop are watched in
-// server/kept-jobs.mjs. Moved from server/runtime.mjs (#1236); each function here takes the runtime first.
+// server/kept-jobs.mjs. Each function here takes the runtime first.
 
 import { cutText } from '../shared/text-parts.mjs';
 import { recheckChild } from './child-recheck.mjs';

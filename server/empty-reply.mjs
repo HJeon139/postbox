@@ -17,8 +17,7 @@ const ASKED = new Set(['user', 'agent']);
 
 /**
  * Marks a turn that answered through one of Postbox’s tools that act, such as a reaction or a term, which leave no
- * item of the turn’s own. server/mcp.mjs and a host’s calls (remote/turns-tools.mjs) both call it, and so does a call
- * in Postbox’s own process (notedTools). `acted` marks one that did work (tool-gate.mjs, isOwnWork): a turn that showed
+ * item of the turn’s own. `acted` marks one that did work (tool-gate.mjs, isOwnWork): a turn that showed
  * or changed something has it to report, so its reply goes back (reply-back.mjs, endedExchange). `wrote` names each
  * call that wasn’t only a read, for a retry to check (turn-transient.mjs).
  * @param {any} turn  the turn the call came from, or null @param {string} name @param {any} r  the tool’s result
@@ -69,11 +68,8 @@ function askedByAgentOnly(turn) {
 
 /**
  * Whether the person asked for a turn: their message, a slash command or Retry, or a host turn they continued. Only
- * such a turn shows its thoughts in its reply from the first, as they’re written (designs/intent.md). Any other may
- * end with nothing to say, so its thoughts start no reply until it writes or takes a step, and one that only thinks
- * leaves no row (#2531): a turn only other agents’ @-mentions or replies going back woke, an event’s (a block answered,
- * a review, a scheduled wake) and one its harness started itself (a job’s or a Monitor’s end). Its working row shows
- * the thinking meanwhile (reply-segment.mjs, startsReply). @param {any} turn
+ * such a turn shows its thoughts in its reply from the first (#2531; designs/architecture/adapters.md, “Thinking,
+ * subagents and the guide”). @param {any} turn
  */
 export const personAsked = (turn) => ASKED.has(turn.kind) && !askedByAgentOnly(turn);
 
@@ -113,12 +109,8 @@ export function emptyReply(rt, se, turn) {
 
 /**
  * A turn that ended quietly (endedQuietly) tells each agent whose @-mention woke it, as a notice at that agent’s next
- * turn (the owner’s ruling on #2531: “Quiet, but tell the sender”), so a task handed by @-mention and dropped still
- * reaches an agent that can act on it. The notice wakes no one: sessions.tell adds to the sender’s context, which its
- * next turn reads, whatever starts that turn. A reply that came back on its own (`bounce`) isn’t a mention its sender
- * made, so its sender isn’t told: that exchange ended (#1591). Nor is an @all’s: it is a broadcast, whose line asks
- * each agent to end quietly when it only tells (room-mentions.mjs, toEveryAgent), and a room’s quiet answers to it
- * would fill the sender’s notices and push out the rest. @param {any} rt @param {any} se @param {any} turn
+ * turn, which wakes no one; not for a reply that came back on its own, nor for an @all (#2531; designs/rooms-at-scale.md,
+ * “A turn that ends quietly”). @param {any} rt @param {any} se @param {any} turn
  */
 export function tellSenders(rt, se, turn) {
   const conv = rt.threads.conversationToWrite(turn.threadId);

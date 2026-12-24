@@ -163,11 +163,8 @@ export function failsToParent(rt, sessionId) {
 }
 
 /**
- * The failed reply of its last turn that the person dismissed, or undefined, in any thread of its conversation: a review
- * in a topic thread that requires it runs its turn there. The dismiss ends a retry’s wait and leaves the child idle, not
- * failed, yet its task wasn’t done, so its parent hears that it failed, not that it finished (#2555). One nobody dismissed
- * isn’t that: a turn its CLI started itself, as for a job’s end, holds no agent as failed when it fails (#2188). Nor is a
- * failed line of a turn that ended well, such as a view_app download card or a confirmed push.
+ * The failed reply of its last turn that the person dismissed, or undefined, in any thread of its conversation, which
+ * its parent hears of as a failure (#2555; designs/architecture/child-sessions.md, “Who hears of a failed child”).
  * @param {any} rt @param {any} se @returns {any}
  */
 export function lastTurnDismissed(rt, se) {

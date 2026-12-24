@@ -1,12 +1,5 @@
-// Temporary copies of room agents (designs/architecture/child-sessions.md, “Temporary copies of room agents”): start_agent
-// can name a persona in the room, or the agent itself, and the child runs with that persona’s instructions, harness, model
-// and effort. A child otherwise has no instructions but its task, so an agent that wanted @critic’s review in a child had
-// to retell what @critic is for, or wake @critic. Managed Agents can start a predefined agent, or a copy of itself.
-//
-// It is still a child: a temporary name, a snapshot of its parent’s folder, one task, its result to its parent. What it may
-// do is that persona’s, narrowed to its parent’s (the owner, 17 December 2026; narrowed, child-grants.mjs), so it can do
-// no more than the agent that started it, which is why it needs no card. It has none of that persona’s sessions or
-// memory: it starts from its task.
+// Temporary copies of room agents (designs/architecture/child-sessions.md, “Temporary copies of room agents”): the persona
+// a child copies, whose tools are narrowed to its parent’s (child-grants.mjs), so it needs no card.
 
 /** Words an agent uses for itself in `agent`. */
 const SELF = new Set(['you', 'me', 'self', 'myself', 'yourself']);
