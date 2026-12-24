@@ -189,6 +189,32 @@ intent.md says what only the person decides: merging to `main`, a product or arc
 
 When to revisit: if the studies show the stand-in agrees with the agent it is deciding for too often, run it on another vendor’s harness, as the advisor does.
 
+## Suggesting the person’s next reply
+
+The owner, 23 December 2026: “can the stand in agent create auto-complete suggestions in the input? not while the user is typing, but before they type … the user can see the suggested text and simply click and press enter to submit the recommended phrase. It should stay below a text limit so that the suggestion does not resize the input pane.” On when, that day: “Whenever a suggestion is relevant. The only hazard to avoid is constant regeneration of suggestion”; on by default, off in the person’s preferences; and a follow-up after the stand-in acted too ([#2604](https://github.com/HJeon139/postbox/issues/2604)).
+
+```mermaid
+flowchart TD
+  L[The conversation’s newest item: an agent’s reply or block, or the stand-in’s line] --> Q{Quiet a minute, no turn running, 10 minutes since the last suggestion, this leaf not asked yet?}
+  Q -->|no| N[Nothing]
+  Q -->|yes| A[One ask of a low-cost model on the agent’s harness: the chain and the person’s own words]
+  A --> S{One line of 80 characters at most?}
+  S -->|no, or none worth making| K[Kept as none for this leaf]
+  S -->|yes, and the leaf is still the newest| P[Kept on the conversation: suggestion]
+  P --> C[An empty composer shows it as its placeholder, if it fits the line]
+  C --> T[A click, or →, puts it in the box; Enter sends it]
+  P --> X[Anything new in the conversation clears it]
+```
+
+- **One at a time, and only what’s recent.** A look asks for one suggestion, for the newest leaf that is due, and none while an ask is under way, so the first look after a start never asks every quiet conversation at once. A leaf older than a day isn’t asked about, and nor is one in a topic or side thread: the main composer answers the conversation’s own thread. Newest first means a busy Postbox can leave an older conversation’s leaf unasked until it passes the day; that is accepted, since the newest leaf is the one the person is likeliest to answer next. Anything that throws after the ask is logged, never left unhandled.
+- **Not again and again.** A leaf is asked about once, whatever the answer (`suggestion.leafId`), and a conversation no more often than every 10 minutes (`SUGGEST_GAP_MS`), only once it has been quiet a minute with no turn running. The look is the stand-in’s, once a minute (`server/suggestions.mjs`).
+- **A failed ask is said, never taken for none.** An ask that fails, says nothing, or answers what can’t be read (no JSON suggestion, one too long) is logged with its harness, its model and the reason, and kept as `suggestion.failed`, apart from the model’s own “nothing to suggest”; the leaf isn’t asked again, so it costs no more than an answer. On 23 December 2026 a Codex room’s leaf came back as none with nothing logged, and which it was couldn’t be told.
+- **Relevant, or none.** The model suggests only a reply that is clearly due: an answer to a question or a card, a confirmation or a correction of what was decided for the person, or telling an agent to go on. Otherwise it answers none. Never merging, spending, a credential or a step that can’t be undone.
+- **The person’s words.** It reads the same examples and chain as the stand-in, as JSON (“How it learns the person”), on the low-cost model of the agent’s harness (`smallModel`), since a one-line suggestion needs less than a decision.
+- **Never grows the composer.** At most 80 characters on one line (`SUGGESTION_MAX`), shown only when it fits the composer’s width, measured as its help is (`placeholderRoom`), and drawn unwrapped.
+- **Asks for nothing.** It is a placeholder: no card, notice or button. Typing ignores it, and Enter sends only what is in the box. A click on the empty box, or →, takes it, selected, so Enter sends it and typing replaces it (`app/js/composer-suggestion.mjs`).
+- **On by default,** with “Suggest my next reply” in Settings, Appearance (`settings.suggestions`). Off on a hosted Postbox, as the stand-in is. Unlike the stand-in, it needs no room switch: it decides nothing, and sends nothing on its own.
+
 ## Measuring it
 
 For the UAT session’s controlled studies:

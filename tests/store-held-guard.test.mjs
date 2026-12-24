@@ -38,6 +38,7 @@ const PUBLISHED = {
   'permission-cards.mjs': ['resolvePermission'], // the person’s answer to a card they see
   'permission-expiry.mjs': ['dismissPermission'], // the person’s Dismiss on a card they see (#721)
   'stand-in-prompt.mjs': ['examplesFor', 'examplesFor', 'lastAt'], // the stand-in’s prompt: the person’s past decisions, newest conversations first (#2590)
+  'suggestions.mjs': ['askFor'], // the suggestion’s prompt: the chain that led to its leaf (#2604)
   'stand-in-ask.mjs': ['ask'], // the stand-in’s prompt: the chain that led to its wait (#2590)
   'reactions.mjs': ['reactTool'], // reactTool finds an item the agent sees; toggleReaction reads store.pending (#2067)
   'read-message.mjs': ['readMessage', 'readMessage', 'readConversation'], // read tools (T-31)
