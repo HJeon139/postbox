@@ -1,6 +1,5 @@
-// What the host manager knows about each host (hosts.mjs, whose header is the design): the host itself, its token on
-// this laptop, and its status, emitted as 'status' when it changes. Also the manager’s state, which every part of the
-// manager takes first, as `m`.
+// What the host manager (hosts.mjs) knows about each host: the host itself, its token on this laptop, and its status,
+// emitted as 'status' when it changes. Also the manager’s state, which every part of the manager takes first, as `m`.
 
 import { randomBytes } from 'node:crypto';
 import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';

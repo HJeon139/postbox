@@ -122,7 +122,7 @@ export class RemoteProcess extends EventEmitter {
   /**
    * Sends the daemon’s `stop`, once, and never a `start` from here on. False if the turn has already ended. A start
    * that may have reached the host but isn’t confirmed is stopped again at each welcome and at its `started` (the
-   * header). @param {string} [_signal]  any: the daemon decides
+   * design, “The link and the remote process on the laptop”). @param {string} [_signal]  any: the daemon decides
    */
   kill(_signal) {
     if (this.ended) return false;

@@ -1,8 +1,8 @@
-// Stops the daemon confirms (#120, server/remote/turns.mjs, the header): a turn Postbox asked its host to stop may run
-// on until the daemon says it’s over, so the stop is kept on the session, the host is needed, and the stop goes again
-// at each welcome. Removing a host waits for these (confirmStops), and renaming one refuses while any is left (busyOn).
-// A session removed while one is unconfirmed leaves it in its host’s record (`hostStops`, keepStops), which outlives
-// sessions, so a restart asks it again and a deleted persona’s removal there stays held (#1796).
+// Stops the daemon confirms (#120; designs/architecture/remote-hosts.md, “Turn states”): a turn Postbox asked its host
+// to stop may run on until the daemon says it’s over, so the stop is kept on the session, the host is needed, and the
+// stop goes again at each welcome. Removing a host waits for these (confirmStops), and renaming one refuses while any
+// is left (busyOn). A session removed while one is unconfirmed leaves it in its host’s record (`hostStops`, keepStops),
+// which outlives sessions, so a restart asks it again and a deleted persona’s removal there stays held (#1796).
 
 import { REMOTE_STOP_MS } from '../adapters/process-group.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';

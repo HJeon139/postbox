@@ -1,5 +1,6 @@
-// ssh’s arguments for one host, and the one remote command sshd runs there (ssh.mjs, whose header says why both are
-// fixed): options first, so they win over ~/.ssh/config, then the checked destination, then the command.
+// ssh’s arguments for one host, and the one remote command sshd runs there (designs/architecture/remote-hosts.md, “The
+// SSH connection” and “Security”, say why both are fixed): options first, so they win over ~/.ssh/config, then the
+// checked destination, then the command.
 
 import { HOST_ENFORCED, hostPaths } from '../../shared/remote-protocol.mjs';
 import { checkDestination, checkHostSettings } from '../../shared/remote-settings.mjs';

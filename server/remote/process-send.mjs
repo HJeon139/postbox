@@ -1,5 +1,6 @@
-// What a remote turn’s child sends the daemon (process.mjs, whose header is the design): start, read, ack, the held
-// stdin’s lines one at a time, and whatever didn’t reach the daemon, at each welcome. Each takes the child first.
+// What a remote turn’s child sends the daemon (designs/architecture/remote-hosts.md, “The link and the remote process
+// on the laptop”): start, read, ack, the held stdin’s lines one at a time, and whatever didn’t reach the daemon, at
+// each welcome. Each takes the child first.
 
 import { MESSAGE_FILE, message, utf8Bytes } from '../../shared/remote-protocol.mjs';
 

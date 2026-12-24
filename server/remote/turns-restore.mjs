@@ -1,7 +1,7 @@
-// After a Postbox restart, and when Postbox gives up on a turn on a host (#120, server/remote/turns.mjs, the header):
-// a turn that was running is attached again once the host’s welcome lists it, its cards stay open, and the stops
-// asked before the restart are asked again, a removed session’s from its host’s record (#1796); delete and removing
-// the host give up on what waits to attach or to resume.
+// After a Postbox restart, and when Postbox gives up on a turn on a host (#120; designs/architecture/remote-hosts.md,
+// “Turn states”): a turn that was running is attached again once the host’s welcome lists it, its cards stay open, and
+// the stops asked before the restart are asked again, a removed session’s from its host’s record (#1796); delete and
+// removing the host give up on what waits to attach or to resume.
 
 import { recheckChild } from '../child-recheck.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
