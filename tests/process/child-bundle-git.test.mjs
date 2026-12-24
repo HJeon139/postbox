@@ -180,3 +180,17 @@ test('#2592 the check of this computer’s git passes only when git refuses its 
   forgetChecks();
   await assert.rejects(fetchBundle({ ...fetch, git: broken, to: 'refs/postbox/y' }), /took a bundle git should refuse|didn’t refuse it for its checks/);
 });
+
+test('#2592 a check of this computer’s git that can’t set itself up says so, and takes no bundle', async () => {
+  const c = computers();
+  const { snap, out } = await sendChild(c, 'th_1-a');
+  /** @type {typeof git} A git that can’t make the check’s repositories, as on a full disk. */
+  const full = (cwd, args, o) =>
+    args.includes('init') ? Promise.resolve({ code: 1, stdout: '', stderr: 'fatal: no space left on device' }) : git(cwd, args, o);
+  forgetChecks();
+  await assert.rejects(
+    fetchBundle({ repo: c.repo, bundle: out, ref: snapshotRef(snap.base), to: 'refs/postbox/x', git: full }),
+    /couldn’t set itself up: fatal: no space left on device/,
+  );
+  forgetChecks();
+});
