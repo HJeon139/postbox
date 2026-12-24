@@ -57,10 +57,23 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * room: the other agents in this conversation, with their roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean }} who  setup: false leaves out what Postbox knows
- *           of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string }} who  setup: false leaves out
+ *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
+ *           each harness’s quota (../child-headroom.mjs)
  */
-export function turnFacts({ persona, handles, room = [], asked, project, brief, session, toolRules = TOOL_RULES, setup = true, jobsWake = false }) {
+export function turnFacts({
+  persona,
+  handles,
+  room = [],
+  asked,
+  project,
+  brief,
+  session,
+  toolRules = TOOL_RULES,
+  setup = true,
+  jobsWake = false,
+  headroom = '',
+}) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
@@ -74,7 +87,7 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
     room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
-    handOffFor(persona, { command: !jobsWake && !off.includes('shell') }),
+    handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom }),
     offText(off),
     askedText(asked),
   ]

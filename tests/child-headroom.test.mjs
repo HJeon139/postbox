@@ -1,0 +1,86 @@
+// What an agent that can start a temporary one reads of each harness’s quota as it chooses one (#2634).
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { turnFacts } from '../server/adapters/guide.mjs';
+import { headroomFor, headroomText } from '../server/child-headroom.mjs';
+import { AGENT_TOOL_DEFS } from '../shared/mcp-tools-agents.mjs';
+
+const NOW = Date.UTC(2026, 11, 24, 22, 0);
+const H = 3_600_000;
+
+/** The quota records as Postbox keeps them (quota-usage.mjs), one per place. */
+const QUOTA = {
+  'claude-code': {
+    status: 'ok',
+    seenAt: NOW - 5 * 60_000,
+    windows: [
+      { name: '5 h', used: 0.4, resetsAt: NOW + 3 * H },
+      { name: '7 d', used: 0.65, resetsAt: NOW + 50 * H },
+    ],
+  },
+  codex: { status: 'out', seenAt: NOW - 2 * H, windows: [{ name: '7 d', used: 1, resetsAt: NOW + 30 * 60_000 }] },
+  'antigravity-cli': {
+    status: 'ok',
+    seenAt: NOW - 60_000,
+    windows: [
+      { name: '7 d', used: 0.28, resetsAt: NOW + 100 * H },
+      { name: '7 d', used: 0.9, resetsAt: NOW - H, limit: 'Claude Models', limitName: 'Claude Models' },
+    ],
+  },
+};
+
+/** A runtime with only what headroomFor reads: the quotas, and which harnesses run here. */
+const rtWith = (/** @type {any} */ quota, here = ['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']) => ({
+  s: { quota },
+  adapters: { runsHere: (/** @type {string} */ b) => here.includes(b) },
+});
+
+const persona = { handle: 'dev', backend: 'claude-code', tools: ['shell'] };
+
+test('#2634 each harness an agent can name shows its share used and when each window resets, as it last reported', () => {
+  const text = headroomFor(rtWith(QUOTA), persona, NOW);
+  assert.match(text, /Claude Code: 5 h 40% used, resets in 3 h; 7 d 65% used, resets in 2 d \(read 5 min ago\)/);
+  assert.match(text, /Codex: out\. 7 d 100% used, resets in 30 min \(read 2 h ago\)/);
+  // A pool of its own is named; a window past its reset says so, since its figure no longer holds.
+  assert.match(text, /Antigravity CLI: 7 d 28% used, resets in 4 d; Claude Models 7 d 90% used, reset since \(read 1 min ago\)/);
+  assert.match(text, /Kiro CLI: no usage reading/);
+});
+
+test('#2634 the headroom names no cap Postbox doesn’t know and no harness the agent can’t name', () => {
+  const text = headroomFor(rtWith(QUOTA, ['claude-code', 'antigravity-cli']), persona, NOW);
+  assert.doesNotMatch(text, /Codex|Kiro/);
+  assert.doesNotMatch(text, /\bcap\b|of \d+%/i);
+});
+
+test('#2634 a place signed in to another’s account shows that account’s figures', () => {
+  const quota = { ...QUOTA, 'claude-code@h1': { as: 'claude-code' } };
+  const rt = { s: { quota }, adapters: { runsHere: () => false }, placement: { placement: () => ({}) } };
+  const text = headroomFor(rt, { ...persona, remote: { hostId: 'h1' } }, NOW);
+  assert.match(text, /Claude Code: 5 h 40% used/);
+});
+
+test('#2634 no reading at all still lists the harnesses, each saying it has none', () => {
+  assert.equal(headroomText([{ backend: 'codex', report: null }], NOW), '- Codex: no usage reading');
+});
+
+test('#2634 each turn tells an agent to choose a helper’s harness by headroom and its model by size, naming no model id', () => {
+  const headroom = headroomFor(rtWith(QUOTA), persona, NOW);
+  // Without the session’s own line, which names the agent’s own model.
+  const facts = turnFacts({ persona, handles: ['dev'], headroom, setup: false });
+  assert.match(facts, /reading, finding, inventories and checks go to a smaller model of a harness \(model: "small"\); reasoning and design keep a strong one/);
+  assert.match(facts, /Choose its harness by headroom/);
+  assert.ok(facts.includes(headroom), 'the headroom lines reach the turn');
+  assert.doesNotMatch(facts, /\b(claude|gpt|gemini|haiku|sonnet|opus|luna|terra)-[\w.]+/i, 'no model id');
+  assert.doesNotMatch(facts, /prefer (Claude|Codex|Kiro|Antigravity|Gemini)/i, 'no harness preference');
+  // A temporary agent starts none, so it reads none of it.
+  assert.doesNotMatch(turnFacts({ persona: { ...persona, child: { by: 'se_1' } }, handles: ['dev'], headroom }), /headroom/);
+});
+
+test('#2634 start_agent’s harness and model ask for a choice by headroom and size, not only the default', () => {
+  const props = /** @type {any} */ (AGENT_TOOL_DEFS.find((t) => t.name === 'start_agent')?.inputSchema.properties);
+  assert.match(props.harness.description, /^By headroom, else yours\.$/);
+  assert.match(props.model.description, /small to read, find or check, not to reason\./);
+  assert.match(props.model.description, /Default: yours/);
+  assert.doesNotMatch(`${props.harness.description} ${props.model.description}`, /\b(claude|gpt|gemini)-[\w.]+/i);
+});

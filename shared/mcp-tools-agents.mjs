@@ -18,11 +18,11 @@ export const AGENT_TOOL_DEFS = [
         harness: {
           type: 'string',
           enum: ['claude-code', 'codex', 'kiro-cli', 'antigravity-cli'],
-          description: 'Default: yours.',
+          description: 'By headroom, else yours.',
         },
         model: {
           type: 'string',
-          description: 'small only to run or find, not to reason. Default: yours, or the harness’s own.',
+          description: 'small to read, find or check, not to reason. Default: yours, or its harness’s.',
         },
       },
     },

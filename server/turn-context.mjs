@@ -6,6 +6,7 @@ import { cutText } from '../shared/text-parts.mjs';
 import { busyHook } from './busy-nudge.mjs';
 import { lateCommandHook } from './child-command.mjs';
 import { addDirsOf, rulesOf } from './child-grants.mjs';
+import { headroomFor } from './child-headroom.mjs';
 import { noteSubagentEnd, stepGoesOn, toldOfWork } from './ending-reaction.mjs';
 import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
@@ -69,6 +70,8 @@ function whatTheTurnIs(rt, se0, turn) {
     room: rt.sessions.roomOf(turn.threadId, se0),
     asked: askedFor(rt, turn),
     standIn: standInOn(rt, turn.threadId),
+    /** Each harness’s quota, for choosing a temporary agent’s (#2634); none for one, which starts none. */
+    headroom: persona.child ? '' : headroomFor(rt, persona),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
     saveState: (patch) => saveBackendState(rt, turn.sessionId, patch),
