@@ -31,6 +31,13 @@ const noResumeNow = (/** @type {any} */ rt, /** @type {any} */ se, /** @type {an
   it?.status === 'failed' && RESUMED.has(it.remote?.state) && rt.turns.has(se.id);
 
 /**
+ * Whether the agent has worked past a failed reply: a later turn of its own ended well (`workedAt`, turn-needs.mjs), so
+ * it isn't failed any more (#2646). A wake keeps the failure while it runs (#366), and after a restart that cut it off.
+ * @param {any} se @param {any} it
+ */
+const workedPast = (se, it) => (se.workedAt ?? 0) > (it.at ?? 0);
+
+/**
  * The need a card makes, or null if it doesn't wait. Wake requests, waiting permission cards and a review that names
  * its reviewers (#2221) wait until answered; asking blocks, refusals and tool requests wait only from the agent's last ended turn, so older ones you
  * moved past stay quiet (#69). `turnIds` are the turns whose cards count (turnsOf); `keep` is a card that still counts
@@ -63,7 +70,7 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
   // one the person dismissed (#883) doesn't, nor a host turn's card that can't be resumed any more (#2087), nor a
   // scheduled wake's reply the network took, which its schedule retries on its own (server/wake-retry.mjs), nor one its
   // quota refused, which needed no one (#442), and doesn't ring once the quota is back and a wake's turn ends (#2221).
-  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !it.outOfQuota && !pastResume(se, it)) {
+  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !it.outOfQuota && !pastResume(se, it) && !workedPast(se, it)) {
     const text = it.error ?? `@${se.handle}’s turn failed.`;
     return { kind: 'failed', itemId: it.id, text, ...where };
   }

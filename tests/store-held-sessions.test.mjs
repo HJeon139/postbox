@@ -83,16 +83,17 @@ test('a job’s end reported while its start is held behind a commit ends it (#6
   await env.close();
 });
 
-test('a turn’s end reads the turns it keeps as a held commit left them, so their failed reply stays the need (#623, turn-finish endTurn)', async () => {
+test('a turn’s end reads the turns it keeps as a held commit left them, so their tool request stays the need (#623, turn-finish endTurn)', async () => {
   const env = await heldRoom();
+  // A tool request, turn-tied as a failed reply was here before a turn that goes well ended a failure (#2646).
   const old = arrange.post(env.rt, env.t.id, {
-    kind: 'agent',
+    kind: 'toolask',
     sessionId: env.se.id,
     handle: 'researcher',
+    label: 'Shell',
+    tool: 'shell',
     turnId: 'tu_old',
-    text: '',
-    status: 'failed',
-    error: 'It failed.',
+    status: 'open',
   });
   /** @type {(() => Promise<void>) | null} */
   let release = null;
@@ -105,7 +106,7 @@ test('a turn’s end reads the turns it keeps as a held commit left them, so the
   arrange.deliver(env.rt, env.se.id, { kind: 'agent', from: '@critic', text: 'Here are the numbers.' });
   await until(() => release !== null && !arrange.running(env.rt, env.se.id), 'the turn’s end');
   await /** @type {any} */ (release)();
-  assert.equal(env.store.state.sessions[env.se.id].needs?.itemId, old.id, 'the kept turn’s failed reply is the need');
+  assert.equal(env.store.state.sessions[env.se.id].needs?.itemId, old.id, 'the kept turn’s tool request is the need');
   await env.close();
 });
 

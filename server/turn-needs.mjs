@@ -29,9 +29,11 @@ export function needsAfter(rt, se, turn, items) {
   const viewing = rt.threads.isViewing(turn.threadId);
   const topic = turn.threadId !== se.threadId && rt.store.pending.thread(turn.threadId)?.kind === 'topic' ? turn.threadId : null;
   // The newest card that still waits (card-needs.mjs): this turn's asks, the kept turns' (a failed reply's Retry
-  // among them), and the cards that wait until answered.
+  // among them), and the cards that wait until answered. A turn that went well is the agent working again, so a failed
+  // reply before it is no longer its need, whoever started this turn (#2646): read with this end's `workedAt`.
   const asks = rt.turnService.asks;
-  const needs = asks.nextNeed(se, { turnIds: [turn.id, ...(se.keptTurnIds ?? [])], keep: waiting?.id ?? null });
+  const workedAt = Date.now();
+  const needs = asks.nextNeed({ ...se, workedAt }, { turnIds: [turn.id, ...(se.keptTurnIds ?? [])], keep: waiting?.id ?? null });
   // One rule for “it asked a person”: the need its reply made (server/person-mentions.mjs), not a second reading of the words.
   const mentionsYou = needs?.kind === 'mention';
   rt.sessions.update(se.id, (se) => ({
@@ -42,7 +44,8 @@ export function needsAfter(rt, se, turn, items) {
     subagents: [],
     currentStep: needs ? 'Waiting for you' : `Idle since ${new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}`,
     lastMessage: last ? clip(last.text) : se.lastMessage,
-    finishedAt: Date.now(),
+    finishedAt: workedAt,
+    workedAt,
     // A reply in a topic thread counts on the thread, not the conversation it answers from (#228). The count is the
     // pending session's (se, here): behind a held commit, the published one lost the increment of a turn before.
     unread: topic ? se.unread : viewing ? 0 : se.unread + (turn.said || open.length ? 1 : 0),

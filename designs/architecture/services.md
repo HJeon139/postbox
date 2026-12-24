@@ -294,7 +294,7 @@ flowchart LR
 - running, with its current step;
 - waiting on a job;
 - waiting on you;
-- failed;
+- failed, while its last turn that ended is the one that failed: a later turn of its own that ends well, whoever started it, means it worked again, and the failed reply keeps its Retry only as a record (#2646);
 - idle.
 
 The facade gives it to `server/public-state.mjs`. With the state always in view, the person has no reason to ask an agent for status. Postbox doesn’t try to tell a status question from work, so a question still wakes the agent it mentions.
