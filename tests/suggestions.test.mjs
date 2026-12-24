@@ -18,6 +18,7 @@ const MIN = 60_000;
  */
 function room(say = () => ({ suggestion: 'Go with SQLite.' }), raw) {
   const f = setup();
+  f.adapter.tryModel = async () => ''; // a harness that answers one turn on its own, as the real ones do (withTry)
   const prompts = /** @type {string[]} */ ([]);
   f.rt.adapters.models = /** @type {any} */ ({
     list: async () => ({ models: [] }),
@@ -161,4 +162,14 @@ test('a failed or unreadable ask is logged and kept apart from the model’s own
   nowhere.rt.adapters.models = null;
   await look(nowhere.rt, nowhere.at + MIN + 1);
   assert.match(nowhere.suggestion().failed, /can’t ask a model here/);
+});
+
+test('a harness that can’t answer one turn on its own is never asked, and nothing is said of it', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const r = room();
+  delete r.adapter.tryModel;
+  await look(r.rt, r.at + MIN + 1);
+  assert.equal(r.prompts.length, 0);
+  assert.equal(r.suggestion().failed, undefined);
+  assert.equal(logged.mock.callCount(), 0);
 });

@@ -114,6 +114,8 @@ async function askFor(rt, c, family, leaf, se) {
   if (!tries) return { text: null, failed: 'Postbox can’t ask a model here.' };
   const persona = rt.personas.forSession(se, (/** @type {string} */ id) => rt.store.pending.persona(id)) ?? {};
   const backend = persona.backend ?? se.backend;
+  // A harness that can’t answer one turn on its own (the demo’s mock) is never asked: that is no failure to say.
+  if (typeof rt.adapters.get?.(backend)?.tryModel !== 'function') return { text: null };
   const model = await smallModel(rt, backend, persona).catch(() => null);
   const examples = examplesFor(
     rt,
