@@ -111,6 +111,8 @@
 //   with an HMAC of each, keyed by the run’s salt, or null (#2484): remote-protocol-accounts.mjs has both.
 // - `place` makes or closes a temporary agent’s copy of its parent’s folder, answered by `placed` (#1614):
 //   remote-protocol-place.mjs has both.
+// - `file-put`, `file-read` and `file-end` move a file a chunk at a time, answered by `file-took`, `file-chunk` or
+//   `file-gone` (#2592): remote-protocol-transfer.mjs has them.
 //
 // This module is the protocol’s one entry point, and its parts are the remote-protocol-*.mjs modules beside it, one
 // concern each: constants, checks (single values), parts (what several messages carry), files (the host’s), the
