@@ -3,10 +3,13 @@
 // from the host, and a task can ask it to write a setup there itself.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
 import { claudeArgs } from '../server/adapters/claude-code-args.mjs';
 import { hostsCopyRefusal, inHostsCopy } from '../server/adapters/hosts-copy.mjs';
 import { kiroArgs } from '../server/adapters/kiro-cli.mjs';
+import { tempDir } from './temp-dirs.mjs';
 
 const fromHost = { child: { back: { hostId: 'h1', repo: '/srv/app', name: 'n', base: 'a'.repeat(40) } }, remote: null };
 const claude = (/** @type {any} */ persona) => claudeArgs({ persona: { model: 'mock', ...persona }, sessionId: 's', resume: false, guide: 'g' });
@@ -44,4 +47,18 @@ test('#2592 a child runs in a host’s copy here when moved here from a host’s
   const inCopy = { remote: null, child: { hostsCopy: true } };
   assert.equal(inHostsCopy(inCopy, inCopy), true, 'here, of a child in a host’s copy');
   assert.equal(inHostsCopy(inCopy, host), false, 'sent from that child to a host');
+});
+
+test('#2592 each Antigravity turn of an agent in a host’s copy is refused, as when its harness is changed after its start', async () => {
+  let spawned = 0;
+  const adapter = new AntigravityCliAdapter({
+    bin: '/bin/false',
+    workRoot: tempDir('pbagy-'),
+    settingsFile: join(tempDir('pbagy-'), 'settings.json'),
+    spawnImpl: /** @type {any} */ (() => ++spawned),
+  });
+  const persona = { handle: 'kid', backend: 'antigravity-cli', permissionMode: 'auto', child: { hostsCopy: true } };
+  const ctx = /** @type {any} */ ({ persona, project: null, state: {}, signal: new AbortController().signal, text() {}, saveState() {} });
+  await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'go' }, ctx), /Antigravity loads a project’s own setup/);
+  assert.equal(spawned, 0, 'Antigravity never started');
 });

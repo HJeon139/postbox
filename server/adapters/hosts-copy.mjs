@@ -37,3 +37,12 @@ export function hostsCopyRefusal({ backend, hostsCopy }) {
   if (backend !== 'antigravity-cli' || !hostsCopy) return null;
   return 'Antigravity loads a project’s own setup from every folder it’s given, and this copy came from a host, so an Antigravity agent from a host can’t start here. Start it on Claude Code, Codex or Kiro.';
 }
+
+/**
+ * Throws, saying why, if an Antigravity turn here can’t start: checked at each turn too, since the agent’s harness can be
+ * changed after its start. @param {any} persona
+ */
+export function refuseAgyTurn(persona) {
+  const no = hostsCopyRefusal({ backend: 'antigravity-cli', hostsCopy: fromHostsCopy(persona) });
+  if (no) throw new Error(no);
+}
