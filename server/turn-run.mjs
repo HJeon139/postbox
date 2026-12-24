@@ -253,7 +253,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     if (!adapter) refuseUnregistered(se, persona);
     if (!hostId) rt.placement.refuseHere(se, persona);
     if (isRereview(message)) ctx.plain = plainOf(turn, (message = await readAgain(rt, se, turn, message)));
-    if (picturesDue(rt, se, turn, message, hostId)) message = await withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId });
+    if (picturesDue(rt, se, turn, message, hostId)) message = await withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId, live: Boolean(into) });
     const sent = hostId ? await rt.remote.prepare(turn, ctx, message) : message;
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop
     // names its host turn and goes to the host, and the clock hears when the host confirms it (#1526).

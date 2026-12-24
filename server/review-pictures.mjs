@@ -343,15 +343,19 @@ function notePictures(rt, se, turn, pics) {
  * (grantsOf), and each one’s file, and the file of each one too large for a turn, joins what the agent may read
  * (ctx.readFiles), for a backend that opens it, as the message’s attachments do, and the turn keeps them, so a read
  * gives no path it can’t open (readPictures); a host turn reads its own copies of them, as it does theirs (turn-run.mjs).
+ * A picture that goes as a part of the message gets no file: its bytes are in it. A turn written into a live Claude Code
+ * process (live) holds its grants with no Read rule, as a rule would make its arguments differ from the process’s and
+ * keep the message out (claude-admit.mjs) until the process exits; permission_prompt allows those reads (grantedRead).
  * @param {any} rt @param {any} se @param {any} turn @param {any} message @param {any} ctx
- * @param {{ adapter: any, hostId: string | null }} o
+ * @param {{ adapter: any, hostId: string | null, live?: boolean }} o
  */
-export async function withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId }) {
+export async function withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId, live = false }) {
   // Each copy is checked once for this start, whether a grant or the fitting asks first; its bytes are checked again
   // where they’re read (verifiedBytes, verifiedSync).
   /** @type {import('./review-picture-files.mjs').Checks} */
   const checks = new Map();
-  if (!hostId) grantTo(turn, ctx, await copiesOf(rt.store, grantsOf(rt, se, adapter), checks));
+  const rules = !live;
+  if (!hostId) grantTo(turn, ctx, await copiesOf(rt.store, grantsOf(rt, se, adapter), checks), { rules });
   turn.abort?.signal.throwIfAborted();
   const as = /** @type {PicturesAs} */ (adapter?.capabilities?.promptImages ?? 'files');
   const pictures = await turnPictures(rt, se, turn, message, { pathOf: ctx.pathOf ?? (() => null), remote: Boolean(hostId), as, checks });
@@ -361,7 +365,8 @@ export async function withTurnPictures(rt, se, turn, message, ctx, { adapter, ho
     grantTo(
       turn,
       ctx,
-      [...pictures.given, ...pictures.left].flatMap((p) => (p.path && p.copy ? [{ path: p.path, copy: p.copy }] : [])),
+      [...(as === 'parts' ? [] : pictures.given), ...pictures.left].flatMap((p) => (p.path && p.copy ? [{ path: p.path, copy: p.copy }] : [])),
+      { rules },
     );
   const out = { ...message, pictures };
   // Claude’s parts are made now, before any prompt is written, here or on a host (where prepare records what they left

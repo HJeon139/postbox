@@ -137,6 +137,7 @@ const KINDS = {
   'net-fetch-line.mjs': [['noteFetch:running.turnOf'], 'identity'],
   'newer-waiting.mjs': [['newerFromSender:rt.turns.get'], 'identity: only the turn still running'],
   'permission-cards.mjs': [['<top>:running.executionOf'], 'identity'],
+  'permission-prompt.mjs': [['permission:rt.turns.get'], 'identity: a Read of a review picture’s copy its running turn holds needs no card (#2581)'],
   'permissions-panel.mjs': [['runningOf:rt.turns.get', 'runningOf:rt.turns.has'], 'the ring'],
   'person-mentions.mjs': [['<top>:running.turnFor'], 'identity'],
   'prompt-asker.mjs': [['askerOf:rt.turns.get', 'askerOf:running.executionOf'], 'identity'],

@@ -278,17 +278,32 @@ const fileKey = (c) => `${c.dev}:${c.ino}`;
  * Lets the turn’s agent open these copies (ctx.readFiles), each as long as its name is still the file it was checked
  * as, and the turn keeps which file each path was (pictureReads), so a read gives no path it can’t open, nor one whose
  * file changed since its turn let it (mayOpen); each copy stays while the turn runs (granted), as the grant does.
- * @param {any} turn @param {any} ctx @param {Granted[]} files
+ * Without rules, as for a turn written into a live Claude Code process, the turn holds them but its arguments don’t
+ * (ctx.readFiles), and its permission_prompt allows each one’s Read (grantedRead).
+ * @param {any} turn @param {any} ctx @param {Granted[]} files @param {{ rules?: boolean }} [o]
  */
-export function grantTo(turn, ctx, files) {
+export function grantTo(turn, ctx, files, { rules = true } = {}) {
   const fresh = files.filter((f) => turn.pictureReads?.get(f.path) !== fileKey(f.copy) && stillIs(f));
   if (!fresh.length) return;
-  ctx.readFiles = [...new Set([...(ctx.readFiles ?? []), ...fresh.map((f) => f.path)])];
+  if (rules) ctx.readFiles = [...new Set([...(ctx.readFiles ?? []), ...fresh.map((f) => f.path)])];
   turn.pictureReads = new Map([...(turn.pictureReads ?? []), ...fresh.map((f) => /** @type {[string, string]} */ ([f.path, fileKey(f.copy)]))]);
   granted(
     fresh.map((f) => f.path),
     turn.exited ?? Promise.resolve(),
   );
+}
+
+/**
+ * Whether a tool call is a Read of a copy the session’s running turn lets its agent open (grantTo), still the file it
+ * was checked as: permission_prompt allows it with no card (#2581), as a Read rule would have, for a turn written into
+ * a live Claude Code process, which holds its grants without one. @param {any} turn @param {unknown} tool @param {any} input
+ */
+export function grantedRead(turn, tool, input) {
+  const path = tool === 'Read' && typeof input?.file_path === 'string' ? input.file_path : null;
+  const key = path ? turn?.pictureReads?.get(path) : undefined;
+  if (!key) return false;
+  const s = lstatSync(/** @type {string} */ (path), { throwIfNoEntry: false });
+  return Boolean(s?.isFile() && fileKey(s) === key);
 }
 
 /** Whether a copy’s name is still the file it was checked as. @param {Granted} f */
