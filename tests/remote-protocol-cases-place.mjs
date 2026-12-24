@@ -41,6 +41,9 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ ...put, sha256: 'A'.repeat(64) }, /file-put\.sha256/],
         [{ ...put, size: 9 }, /only with its last chunk/],
         [{ ...put, size: -1 }, /file-put\.size/],
+        // A chunk past 256 KiB, within the file’s size, and within a large declared one.
+        [{ transfer, offset: 0, size: 2 * 262_144, base64: Buffer.alloc(262_144 + 3).toString('base64') }, /must be at most 262144 bytes/],
+        [{ transfer, offset: 0, size: 2 ** 31, base64: Buffer.alloc(262_144 + 3).toString('base64') }, /must be at most 262144 bytes/],
       ],
     },
     'file-read': {

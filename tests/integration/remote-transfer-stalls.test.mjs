@@ -38,3 +38,17 @@ test('#2592 a link that keeps dropping and coming back still fails a transfer th
   };
   await assert.rejects(within(sendFile(flapping, 'h1', a, { stallMs: 100, againMs: 5, answerMs: 15 }), 3000), /Nothing moved/);
 });
+
+test('#2592 a host that answers but never takes the chunk fails the transfer in time', async (t) => {
+  const h = await host(t);
+  const a = file(h.home, 'a.bin', 10);
+  const stuck = answering((m) => ({ type: 'file-took', transfer: m.transfer, offset: m.offset, next: 0 }));
+  await assert.rejects(within(sendFile({ ...h.hosts, link: () => stuck }, 'h1', a, { stallMs: 60, againMs: 5, answerMs: 50 }), 3000), /Nothing moved/);
+});
+
+test('#2592 a host that says it holds more than the file has fails the transfer', async (t) => {
+  const h = await host(t);
+  const a = file(h.home, 'a.bin', 10);
+  const over = answering((m) => ({ type: 'file-took', transfer: m.transfer, offset: m.offset, next: 11 }));
+  await assert.rejects(sendFile({ ...h.hosts, link: () => over }, 'h1', a, { stallMs: 1000, againMs: 5, answerMs: 50 }), /holds more than the file has/);
+});
