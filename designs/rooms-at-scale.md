@@ -241,6 +241,8 @@ A person’s entry is from “The person” while Postbox knows one person. With
 
 **Reviews of one block that wait go in one turn,** whatever came between them, in the order sent, up to a turn’s budget and always at least one (`server/entry-groups.mjs`). Each says when it was written of an earlier revision, and marks a comment that has been settled or addressed since. Each still starts a turn of its own when it finds its author free. Before, each of 30 took a turn, most to find that a later revision had already dealt with it.
 
+**A notice gets no room header of its own, since it gets no turn of its own** ([#2417](https://github.com/HJeon139/postbox/issues/2417)). The issue asked for a shorter header in a turn whose only entry is a notification, such as one that needs only a reaction. Since #2215, Postbox’s notices (the person’s resolve on a review, a handed message’s answer, an app’s new data, what a child waits for) start no turn and ride the next one (`startsTurn`, `server/entry-starts.mjs`), so only the person’s Send now on one gives it a turn alone. Every other entry that starts a turn asks the agent for something: a message, a review, a child’s result, a check. Which of those need only a reaction is in their words, which Postbox doesn’t read to decide, and what they need, the person’s words and who a reply wakes, is what the header carries. A child’s result that needs nothing, a handed message’s answer, is a notice already.
+
 A turn with two entries in a topic thread reads like this:
 
 ```text
