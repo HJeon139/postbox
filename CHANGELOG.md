@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.75.2 (2026-12-24)
+
+### Fixes
+
+- **uploads:** wait for the held sync before releasing it in #2064's commit test
+- **server:** report skipped cleanup for a linked claude config folder
+- **server:** report incomplete child cleanup without claiming the transcript remains
+- **guide:** make a write outside directly when the person asked for it
+- **hosts:** bound a scan's open turn folders by a constant of its own
+- **hosts:** log a host record the daemon can't read for any reason but absence
+- **hosts:** keep acknowledged turns in the welcome when many folders are retained
+- **server:** finish claude child cleanup after an inaccessible project
+
 ## 5.75.1 (2026-12-24)
 
 ### Fixes
