@@ -1,5 +1,5 @@
-// A review as its rules read it, and what they did to it as journal lines (designs/architecture/review-move.md, “Rules
-// and lines”). A rule takes the review’s item with the threads it may change and gives them back as they’d be, so it’s
+// A review as its rules read it, and what they did to it as journal lines (designs/architecture/review-move.md, “A rule
+// is a function from threads to threads”). A rule takes the review’s item with the threads it may change and gives them back as they’d be, so it’s
 // the same rule wherever the words are. It gets the open threads and those it names; what it asks of the others is rest.
 
 import { PERSON } from '../shared/review-comments.mjs';

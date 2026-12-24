@@ -1,5 +1,5 @@
 // #2216: each of the re-review's guards, held by a test: whose threads ask, what is listed, what a reviewer may settle,
-// and that a reply reopens a finished thread (designs/architecture/review-threads.md, “Reopening a finished thread”).
+// and that a reply reopens a finished thread (designs/architecture/review-threads.md, “Changes to a thread”).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';

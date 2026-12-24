@@ -1,5 +1,4 @@
-// A remote turn interrupted while a commit is held (#623, designs/508/601-held-view.md, “a read that decides a write
-// reads pending”): its Interrupted state and its resume are pending, not published, so a decision read from the
+// A remote turn interrupted while a commit is held (#623, designs/508/601-held-view.md, “A read whose result decides a write”): its Interrupted state and its resume are pending, not published, so a decision read from the
 // published session doesn’t resume it, loses a resume’s count, or gives it up as if it were still on the host. The rig
 // is tests/remote-turns-held-fixture.mjs, as tests/remote-turns-held.test.mjs uses it.
 
