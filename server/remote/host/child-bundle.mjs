@@ -15,7 +15,7 @@ import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { fetchBundle, HISTORY_TIMEOUT_MS, ownConfigOnly } from './bundle-checks.mjs';
 import { bundleWriter } from './bundle-write.mjs';
-import { folderIn } from './child-place.mjs';
+import { folderThrough } from './child-place.mjs';
 import { refuseSetupLookalikes, SETUPS } from './child-setups.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
@@ -223,7 +223,8 @@ export async function openFromBundle({
       await must(own, dir, [...protect, 'checkout', '--quiet'], WHOLE);
     }
     for (const s of settings) await writeSettings(dir, s.at, s.text);
-    return { folder: folderIn(dir, prefix), dir, repo: cache, branch, base, repos, ...(without.length ? { without: without.slice(0, NAMED_FILES) } : {}) };
+    const folder = await folderThrough(dir, prefix);
+    return { folder, dir, repo: cache, branch, base, repos, ...(without.length ? { without: without.slice(0, NAMED_FILES) } : {}) };
   });
 }
 

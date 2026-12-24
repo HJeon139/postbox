@@ -177,3 +177,18 @@ test('#2592 a cache and a worktree are made below a root resolved once, through 
   assert.equal(place.dir, join(realpathSync(c.there), 'm'));
   assert.ok(place.folder.startsWith(place.dir));
 });
+
+test('#2592 the folder a child works in is reached through no link in what came, whatever folder the other end names', async () => {
+  const c = computers();
+  const outside = tempDir('pbbundle-outside-');
+  symlinkSync(outside, join(c.repo, 'linked'));
+  run(c.repo, 'add', 'linked');
+  run(c.repo, 'commit', '-q', '-m', 'a link to a folder outside');
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  const cache = await cacheFor(c.there, await projectKey(git, snap.repo, snap.base), git);
+  const out = join(c.root, 'p.bundle');
+  await bundleSnapshot({ repo: snap.repo, base: snap.base, have: [], out, git });
+  const o = { cache, bundle: out, name: 'n', base: snap.base, dir: join(c.there, 'n'), branch: 'postbox/n', settings: [], repos: [], git };
+  await assert.rejects(openFromBundle({ ...o, prefix: 'linked/' }), /a link or a file/);
+  assert.deepEqual(readdirSync(outside), [], 'nothing was made through it');
+});

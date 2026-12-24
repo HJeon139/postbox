@@ -4,7 +4,7 @@
 // worktrees’ do, with the repository’s hooks and filters off (git-run.mjs). It runs where the agents do: here, or in a
 // host’s daemon.
 
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
@@ -113,6 +113,26 @@ export async function takeSnapshot(folder, git) {
 export const folderIn = (dir, prefix) => join(dir, prefix).replace(/\/+$/, '');
 
 /**
+ * That folder, reached through no link: each step below `dir` must be a folder, and one that isn’t there is made. What
+ * the other end names as the prefix, or commits at it, can’t put the child, and what it’s granted, in a folder elsewhere.
+ * @param {string} dir @param {string} prefix @returns {Promise<string>}
+ */
+export async function folderThrough(dir, prefix) {
+  let at = dir;
+  for (const part of prefix.split('/').filter(Boolean)) {
+    if (part === '.' || part === '..') throw new Error(`${prefix} isn’t a folder in the worktree`);
+    at = join(at, part);
+    let st = await lstat(at).catch(() => null);
+    if (!st) {
+      await mkdir(at);
+      st = await lstat(at);
+    }
+    if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`${at} is a link or a file, where the child’s folder goes`);
+  }
+  return folderIn(dir, prefix);
+}
+
+/**
  * The child’s worktree at `dir`, on a new branch from a snapshot of `folder`. Null where there’s none to make: a folder
  * that isn’t in a git repository, or is in one with no commit yet.
  * @param {{ folder: string, dir: string, branch: string, git?: Git }} o
@@ -137,6 +157,10 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
     await dropPlace(place, { git });
     throw new Error(gitsReason(added));
   }
+  await folderThrough(dir, prefix).catch(async (e) => {
+    await dropPlace(place, { git });
+    throw e;
+  });
   // Both where the parent works and at the top, since Claude Code reads either.
   for (const at of new Set(['', prefix])) await copySettings(repo, dir, at);
   return place;
