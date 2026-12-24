@@ -1,6 +1,6 @@
 // Which block an agent’s update names (server/block-changes.mjs): a temporary agent acts on the review of the agent that
 // started it, as that agent could, so review work handed to it doesn’t come back to its parent to apply (#2417;
-// designs/architecture/child-sessions.md, “A message handed over”). Any other agent’s blocks stay their own.
+// designs/architecture/child-sessions.md, “Its parent’s reviews”). Any other agent’s blocks stay their own.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
