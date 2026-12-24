@@ -1,5 +1,5 @@
 // Whose models a harness runs and an id names, read by the advisor (server/child-advisor.mjs) and the stand-in
-// (server/stand-in-ask.mjs). Moved from server/child-advisor.mjs.
+// (server/stand-in-ask.mjs).
 
 /** Whose models each harness runs by default: the advisor is another vendor’s (the owner: “e.g. gpt for claude”). */
 export const VENDOR = /** @type {Record<string, string>} */ ({
