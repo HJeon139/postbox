@@ -79,8 +79,7 @@ export function tokenMatches(d, given) {
 /**
  * The host’s token, made if missing: 32 random bytes as hex, 0600, in a 0700 folder. An existing one that’s group-
  * or other-accessible is set back to 0600, and said in the log, since the daemon can fix that itself; one that isn’t
- * a regular file of this user’s is refused, since anyone who could replace it could choose the token. Used by the
- * daemon at its start and by `host token`, install’s step that prints it for the laptop to keep.
+ * a regular file of this user’s is refused, since anyone who could replace it could choose the token.
  * @param {{ p: ReturnType<typeof import('../../../shared/remote-protocol.mjs').hostPaths>, uid: number, log: (line: string) => void }} o
  *   uid: this user’s, which the token file must be owned by (-1 where there are no user IDs)
  * @returns {string} the token

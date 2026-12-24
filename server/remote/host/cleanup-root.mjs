@@ -1,5 +1,5 @@
-// ~/.postbox-remote itself (cleanup.mjs’s header, #120): whether it’s safe to clean, and the older versions in it
-// that retire.
+// ~/.postbox-remote itself (#120; designs/architecture/remote-hosts.md, “What the daemon deletes, and when”): whether
+// it’s safe to clean, and the older versions in it that retire.
 
 import { promises as fsp } from 'node:fs';
 import { hostPaths, REMOTE_DIR } from '../../../shared/remote-protocol.mjs';
