@@ -24,12 +24,19 @@ const NO_COMMANDS = [
  * What else is set off for a command in a repository that holds what came from another computer (#2592;
  * designs/architecture/child-sessions.md, “On another computer”, the third security rule), whose config a child there
  * can write: no system or global config, no program its config names to sign a commit or list another repository’s
- * refs, and no transport but a local file, so a URL its config rewrites reaches no other computer and runs no ssh.
+ * refs, no transport but a local file, so a URL its config rewrites reaches no other computer and runs no ssh, and no
+ * housekeeping of git’s own.
  */
 const FOREIGN_CONFIG = [
   ['commit.gpgSign', 'false'],
   ['tag.gpgSign', 'false'],
   ['core.alternateRefsCommand', ''],
+  // No housekeeping a fetch or a commit starts on its own, and none in the background, where it would run outside the
+  // repository’s queue: a cache’s is run in it, on purpose (child-bundle.mjs, prune).
+  ['gc.auto', '0'],
+  ['maintenance.auto', 'false'],
+  ['gc.autoDetach', 'false'],
+  ['maintenance.autoDetach', 'false'],
 ];
 const FOREIGN_ENV = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_ALLOW_PROTOCOL: 'file' };
 /** The subcommands that can run a diff driver or a textconv, which these flags turn off. */

@@ -155,7 +155,8 @@ async function prune(cache, git) {
     const used = await someAsync(branches, async (b) => (await git(cache, ['merge-base', '--is-ancestor', commit, b])).code === 0);
     if (!used && (await git(cache, ['update-ref', '-d', ref])).code === 0) dropped++;
   }
-  if (dropped) await git(cache, ['gc', '--auto', '--quiet'], /** @type {any} */ (WHOLE));
+  // In the cache’s queue, in the foreground: git’s own default for when, which the cache’s config doesn’t change.
+  if (dropped) await git(cache, ['-c', 'gc.auto=6700', 'gc', '--auto', '--quiet'], /** @type {any} */ ({ ...WHOLE, foreign: true }));
 }
 
 /** Whether `ok` holds for any of `items`, asked one at a time. @template T @param {T[]} items @param {(item: T) => Promise<boolean>} ok */
