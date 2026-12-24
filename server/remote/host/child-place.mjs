@@ -210,9 +210,8 @@ const NONE = Object.freeze({ files: [], count: 0 });
  * the worktree stays, and `why` says so: its work is there.
  * @param {Place} place @param {{ message: string, git?: Git }} o
  * @returns {Promise<{ branch: string | null, files: string[], more: number, kept?: import('./child-keep.mjs').Kept, why?: string, dropped?: string[] }>}
- *   files: what differs from the snapshot, the first NAMED_FILES of them, and how many more; kept: where its ignored files
- *   are; dropped: what it changed that sets up a harness, which a child here of a parent on a host gives none of back
- *   (child-setups.mjs)
+ *   files: the first NAMED_FILES that differ from the snapshot, and how many more; kept: where its ignored files are;
+ *   dropped: setup files a child here of a host’s parent gives none of back (child-setups.mjs)
  */
 export async function closePlace(place, { message, git: asked = defaultGit }) {
   const { dir, repo, branch, base } = place;

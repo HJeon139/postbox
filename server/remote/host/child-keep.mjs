@@ -57,8 +57,7 @@ async function holdsPackages(at) {
 /**
  * What at or under `path` the parent’s folder doesn’t have the same of: a folder it lacks whole, as one entry and one
  * move, unless it holds installed packages; else each file. A folder is read through, one entry at a time, a link isn’t,
- * and `node_modules` at any depth is left out, as the agents’ worktree sweep leaves it: installed packages are no one’s
- * work, and a copy of them would keep a folder that size for nothing. Adds to `out`, so a large tree makes no list per
+ * and `node_modules` at any depth is left out (child-sessions.md, “Keeping what git ignores”). Adds to `out`, so a large tree makes no list per
  * folder. @param {string} dir  the worktree’s top @param {string} repo  the parent’s repository’s top
  * @param {string} path @param {string[]} out
  */

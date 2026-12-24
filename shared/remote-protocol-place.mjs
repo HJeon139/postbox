@@ -1,20 +1,13 @@
 // The messages that make and close a temporary agent’s copy of its parent’s folder on a host (#1614;
 // designs/architecture/child-sessions.md, “On a host”): `place` asks, and `placed` answers the one with its id.
-// - `place { id, do: 'open', folder, name, branch }` makes a git worktree named `name` under ~/postbox-work/children from
-//   what `folder` holds now. `placed { id, place }` says where it is, or null where there’s none to make.
-// - `place { id, do: 'close', place, message }` commits what’s left there, keeps what git ignores beside it, and takes the
-//   worktree away: `placed { id, left }`.
-// - `place { id, do: 'drop', place }` takes away one whose agent never started: `placed { id }`.
-// - `place { id, do: 'forget', harness, session }` deletes what a harness there keeps of one that has left, by its session’s
-//   id (#2426): `placed { id }`, with `kept`, the folder that stays, where the agent’s own files are in it.
-// - `place { id, do: 'forget-kept', conversation }` removes the kept folders of a deleted conversation’s temporary
-//   agents, under ~/postbox-work/children/kept (#2594): `placed { id }`.
-// - `placed { id, why }` says why it couldn’t. Asked again with the same id, as after a lost connection, the daemon gives
-//   the same answer and does it once.
+// - `open { folder, name, branch }` makes a git worktree under ~/postbox-work/children: `placed { id, place }`, or null.
+// - `close { place, message }` commits what’s left, keeps what git ignores, removes the worktree: `placed { id, left }`.
+// - `drop { place }` removes one whose agent never started. `forget { harness, session }` deletes what a harness keeps of
+//   one that left (#2426), with `kept` where its own files stay. `forget-kept { conversation }` removes a deleted
+//   conversation’s kept folders (#2594). Each answers `placed { id }`.
+// - `placed { id, why }` says why it couldn’t. The same id asked again gets the same answer, done once.
 // The asks that move it to another computer are remote-protocol-move.mjs’s (#2592).
-// New without a version number, as `models` is: a daemon from before it refuses it as a message it doesn’t carry, and one
-// from before a `do` (forget, forget-kept) refuses that as a bad `place`, in words that start `place.`. Postbox reads
-// either as an older Postbox there (server/remote/hosts-places.mjs).
+// New without a version number: an older daemon’s refusal reads as an older Postbox (server/remote/hosts-places.mjs).
 
 import { fields, hostPath, id, int, isObj, list, oneOf, opt, str } from './remote-protocol-checks.mjs';
 import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';

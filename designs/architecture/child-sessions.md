@@ -438,6 +438,7 @@ As it closes, before its worktree goes, the files it left that git ignores are m
 - **It runs where the worktree is,** in `closePlace`, so on a host the daemon keeps them on the host, and the result names the host’s folder; Postbox checks it’s the one beside that child’s worktree.
 - **Nobody is asked.** The starter reads where they are with the result and copies what it wants; a card would wait on the person for what only an agent can judge. An agent that wants a file in the room’s assets publishes it, as the child was told to.
 - **A keep that fails stays where it is:** the worktree stays with what wasn’t moved, and the result says why and where those that were moved are. A kept folder that’s there already, or under a link, is refused before anything moves.
+- **An older daemon refuses the ask to clear them,** as one from before any new `do` refuses it, in words that start `place.`. Postbox reads that at once as an older Postbox, without waiting out the ask, and those kept folders stay on that host.
 - **They’re kept as long as the conversation:** its deletion removes them, here and on each host its record names, and a start here clears those of conversations already gone (disk.md, “What a temporary agent leaves”).
 
 ### An ignored input
