@@ -240,7 +240,8 @@ function begin(
 ) {
   const task = entry ? taskWith(rt, text, entry) : text;
   const startIn = !place && folder && !parent.remote && backend === 'antigravity-cli' ? startFolder(rt.config.workRoot, conv.id, name) : null;
-  const persona = rt.personas.create(recordOf({ entry, se, parent, copy, home, name, text, model, small, backend, folder, place, startIn, batch }));
+  const record = recordOf({ entry, se, parent, copy, home, name, text, model, small, backend, folder, place, startIn, batch });
+  const persona = rt.personas.create(record, record.child);
   const threadId = entry && fromPerson(entry) ? entry.threadId : threadFor(rt, turn, se, conv.id, text, home, batch); // the person’s, where they wrote
   const line = rt.threads.addItem(threadId, { ...lineOf({ se, name, text, entry, byPostbox, copy }), batch });
   const inTheirs = folder

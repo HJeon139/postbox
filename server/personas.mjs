@@ -103,28 +103,34 @@ export class Personas {
 
   // ── Writing ────────────────────────────────────────────────────────────────────────
 
-  /** A new persona, at version 1. @param {any} spec */
-  create({
-    handle,
-    description = '',
-    instructions = '',
-    backend = 'mock',
-    model = defaultModelFor(this.placement, backend),
-    effort = DEFAULT_EFFORT,
-    contextWindow = null,
-    permissionMode = 'auto',
-    usesHostSetup = LEAN,
-    canPublish = false,
-    mcpOff = [],
-    skillsOff = [],
-    folder = '',
-    tools = [],
-    examples = [],
-    createdBy = null,
-    remote = null,
-    allowRequested = undefined,
+  /**
+   * A new persona, at version 1. child: a temporary agent’s record of whose it is (children.mjs), apart from the spec so
+   * that only Postbox sets it: it decides whose reviews the agent updates as their author (#2417), and a spec can come
+   * from the page. @param {any} spec @param {any} [child]
+   */
+  create(
+    {
+      handle,
+      description = '',
+      instructions = '',
+      backend = 'mock',
+      model = defaultModelFor(this.placement, backend),
+      effort = DEFAULT_EFFORT,
+      contextWindow = null,
+      permissionMode = 'auto',
+      usesHostSetup = LEAN,
+      canPublish = false,
+      mcpOff = [],
+      skillsOff = [],
+      folder = '',
+      tools = [],
+      examples = [],
+      createdBy = null,
+      remote = null,
+      allowRequested = undefined,
+    },
     child = null,
-  }) {
+  ) {
     handle = handleOf(handle);
     if (this.byHandle(handle)) throw httpError(409, `@${handle} already exists. Pick another name.`);
     if (!this.adapters.names().includes(backend)) throw httpError(422, this.placement.notHere(backend));
