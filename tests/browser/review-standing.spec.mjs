@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, settled } from './postbox.mjs';
-import { roundsRoom } from './review-rounds.mjs';
+import { border, roundsRoom } from './review-rounds.mjs';
 import { expectTidyText } from './text-layout.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
@@ -52,21 +52,6 @@ async function shown(page, title, opts = {}) {
     },
   };
 }
-/**
- * The border of an element, and its color by the token it’s meant to be. Read with expect.poll: a redraw can replace the
- * block between the locator and the read, and a detached element’s computed border is empty.
- * @param {import('@playwright/test').Locator} el @param {string} token
- */
-const border = (el, token) =>
-  el.evaluate((/** @type {HTMLElement} */ e, t) => {
-    const probe = document.createElement('i');
-    probe.style.color = `var(${t})`;
-    e.append(probe);
-    const want = getComputedStyle(probe).color;
-    probe.remove();
-    const { borderTopWidth, borderTopColor, borderTopStyle } = getComputedStyle(e);
-    return [borderTopWidth, borderTopColor === want, borderTopStyle];
-  }, token);
 
 test('a review between agents waits on them and needs nothing of you; once they approve it waits on you, and then it’s accepted', async ({ page }) => {
   const r = await shown(page, 'Between agents', { required: ['critic', 'perf', 'you'] });
