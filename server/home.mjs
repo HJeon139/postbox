@@ -1,11 +1,9 @@
 // Where Postbox keeps the person’s own data (#90): conversations, attachments, agents’ workspaces and the media their
 // apps show, in ~/.postbox. POSTBOX_HOME moves it, and --data still wins. A project’s own data stays in the project,
-// under <project>/.postbox/ (#47).
+// under <project>/.postbox/ (#47). A clone whose data/ holds conversations keeps using it (designs/running.md, “A clone
+// that ran an earlier version”).
 //
-// Before this, a clone kept everything in its data/ folder, inside the source tree. A clone that has conversations
-// there keeps using it, and says so, until the person moves it with --move-data. Postbox never moves it unasked.
-//
-// Every clone, worktree and installed copy now shares one default folder, so a run claims it with a lock: a second
+// Every clone, worktree and installed copy shares one default folder, so a run claims it with a lock: a second
 // Postbox on the same folder would append to the same log, and delete segments the first is still writing.
 
 import { linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';

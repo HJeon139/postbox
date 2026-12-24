@@ -32,10 +32,9 @@ export class Blobs {
   /**
    * The blob at a path ending in `ext`, for an agent whose backend reads a file by its extension (#1307): a hard link
    * in the store’s typed folder, made once, so it’s the same bytes and takes no more space. An entry already there is
-   * kept only when it’s that link: a regular file, not a symlink, on the blob’s own inode. Anything else (a symlink
-   * planted to lead an agent elsewhere, or a copy left from before the blob was written again) is removed and linked
-   * afresh. With no extension, or when the link can’t be made, the blob’s own path. Sync, as attachmentPath is
-   * (server/message-attachments.mjs).
+   * kept only when it’s that link: a regular file, not a symlink, on the blob’s own inode. Anything else, such as a
+   * symlink planted to lead an agent elsewhere, is removed and linked afresh. With no extension, or when the link can’t
+   * be made, the blob’s own path.
    * @param {string} sha256 @param {string} ext  such as .png
    */
   typedPathOf(sha256, ext) {
@@ -56,10 +55,9 @@ export class Blobs {
   }
 
   /**
-   * Stores bytes and returns { sha256, size, path }. Storing the same bytes twice keeps one copy. A blob is published
-   * whole or not at all: written to a draft beside it, synced, then renamed over its name, and the folder synced, so a
-   * crash or a reader mid-write never finds a short file under the hash (a truncated one left by an older build is
-   * replaced). Blobs can hold command lines and output, so they are the owner’s alone: files 0600, folders 0700 (#305).
+   * Stores bytes and returns { sha256, size, path }. A blob is published whole or not at all, so a crash or a reader
+   * mid-write never finds a short file under the hash. Blobs can hold command lines and output, so they are the owner’s
+   * alone: files 0600, folders 0700 (#305).
    * A staged put (#780) is settled once its call is known to keep it or not (settle); fresh says this put made the
    * file: none was there before, so one it only made whole again is never removed (#706).
    * @param {Buffer} buffer @param {{ staged?: boolean }} [opts]

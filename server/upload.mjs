@@ -1,4 +1,4 @@
-// The person’s upload of an attachment (POST /api/files). Moved from server/index.mjs.
+// The person’s upload of an attachment (POST /api/files).
 //
 // No fixed size limit beyond free disk space (#870, the person’s choice of 6 November 2026): the body streams into
 // the blob store (Blobs.putStream), so memory stays at a chunk whatever the size. Only the page can upload, with its

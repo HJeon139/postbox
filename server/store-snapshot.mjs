@@ -1,8 +1,7 @@
 // Snapshots, pruning and the folder’s syncs (#508’s storage design, “Snapshots and pruning”; the 1b invariants, I5):
 // a snapshot is written in pieces to a temporary file, fsynced, renamed over snapshot.json, then the folder is synced,
 // the log rotates to a new segment and the covered segments are deleted. Nothing of it renames or prunes once the store
-// is retiring (the integrator’s review of 1a: a snapshot that outlived close() deleted the next store’s segment). Split
-// from server/store-commit.mjs under the file-length rule.
+// is retiring (the integrator’s review of 1a: a snapshot that outlived close() deleted the next store’s segment).
 
 import { stepOn, stepped, writeAll } from './store-commit.mjs';
 import { snapshotFailed, snapshotSucceeded } from './store-retry.mjs';
