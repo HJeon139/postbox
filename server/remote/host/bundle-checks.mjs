@@ -1,6 +1,6 @@
 // Git’s checks of a bundle that comes from another computer (#2592; designs/architecture/child-sessions.md, “On another
 // computer”, the security rules): a git that makes them, a fetch whose checks no config weakens, and a bundle that holds
-// just the ref Postbox named. Moved out of child-bundle.mjs.
+// just the ref Postbox named.
 
 import { inQuarantine, QUARANTINED } from './bundle-quarantine.mjs';
 import { pinned, refusesBadBundle } from './bundle-selftest.mjs';
