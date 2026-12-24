@@ -96,7 +96,11 @@ function gitEach(program, cwd, args, env, timeoutMs, each) {
     child.on('close', (code) => {
       clearTimeout(timer);
       if (thrown) return fail(thrown);
-      if (rest && code === 0) each(rest);
+      try {
+        if (rest && code === 0) each(rest);
+      } catch (e) {
+        return fail(e);
+      }
       done({ code: code ?? 1, stdout: '', stderr });
     });
   });
