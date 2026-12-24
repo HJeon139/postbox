@@ -13,7 +13,7 @@ import { fromHostsCopy } from '../../server/adapters/hosts-copy.mjs';
 import { KIRO_CAPABILITIES } from '../../server/adapters/kiro-cli-remote.mjs';
 import { agentFolders } from '../../server/agent-files.mjs';
 import { ownName } from '../../server/child-computer.mjs';
-import { addDirsOf, readDirsOf, ruleFolders, rulesOf } from '../../server/child-grants.mjs';
+import { addDirsOf, placesOf, readDirsOf, ruleFolders, rulesOf } from '../../server/child-grants.mjs';
 import { childrenHere } from '../../server/child-places.mjs';
 import { permissionsView } from '../../server/permissions-panel.mjs';
 import { writePasses } from '../../server/write-guard.mjs';
@@ -203,4 +203,12 @@ test('#2592 a child here of a host’s agent is held to its host parent’s asks
   const rules = rulesOf(r.rt, sessionOf(r, r.child().handle));
   assert.deepEqual(rules.allow, [], 'its host parent’s allows don’t hold here');
   assert.ok(rules.ask.includes('Bash(rm:*)') && rules.deny.includes('Bash(curl:*)'), 'its asks and denies do');
+});
+
+test('#2592 a copy moved here from a host isn’t one of this computer’s copies of a folder here', async (t) => {
+  const r = await hostsAgent(t);
+  r.play.child.push(() => new Promise(() => {})); // it stays at work while it’s read
+  const said = await startHere(r, 'claude-code');
+  assert.equal(said.ok, true, said.message);
+  assert.ok(!placesOf(r.rt).some((p) => p.dir === r.child().child.place.dir));
 });

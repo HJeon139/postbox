@@ -54,8 +54,11 @@ export function childrenOf(rt, personaId) {
 /** A child’s worktree on this computer. One on a host has paths that mean nothing here, or something else. @param {any} persona @returns {import('./child-worktree.mjs').Place | null} */
 const placeHere = (persona) => (hostOf(persona) ? null : (persona?.child?.place ?? null));
 
-/** The worktrees on this computer of the children here now. @param {any} rt @returns {import('./child-worktree.mjs').Place[]} */
-export const placesOf = (rt) => children(rt).flatMap(({ persona }) => placeHere(persona) ?? []);
+/**
+ * The worktrees on this computer of the children here now, copies of a folder here: not one moved from another computer,
+ * whose repositories are paths there (child-move.mjs). @param {any} rt @returns {import('./child-worktree.mjs').Place[]}
+ */
+export const placesOf = (rt) => children(rt).flatMap(({ persona }) => (persona?.child?.back ? [] : (placeHere(persona) ?? [])));
 
 /** The children a session started, and theirs. @param {any} rt @param {string} sessionId @returns {any[]}  their sessions */
 export function under(rt, sessionId) {
