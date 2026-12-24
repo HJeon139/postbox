@@ -51,6 +51,9 @@ export function updateBlock(apps, sessionId, { block }, at, given = {}) {
   // A temporary agent’s update may be to a review of the agent that started it, and is made as that agent (#2417).
   const { where, existing: found, sessionId: as } = updatedAs(apps, sessionId, id, threadId(), se());
   if (!found) return notShown(apps, sessionId, id);
+  // Only a review’s author decides who must approve it (#2417): a child naming itself could approve its parent’s review.
+  if (as !== sessionId && names !== null)
+    return { ok: false, message: `Only @${found.handle}, which showed ${id}, decides who must approve it. Send the update without required.` };
   const { type } = found.block;
   if (kind === 'threads' && type !== 'review')
     return { ok: false, message: `threads is for a review; ${id} is ${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type}.` };

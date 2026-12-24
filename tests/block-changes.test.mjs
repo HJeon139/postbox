@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { reviewState, waitsOn } from '../shared/review-states.mjs';
 import { base } from './review-rereview-fixture.mjs';
 import { LINES, on, room } from './review-updates-fixture.mjs';
 
@@ -59,4 +60,15 @@ test('a temporary agent can’t update a block of its parent’s that isn’t a 
     shown.block.options.map((/** @type {any} */ o) => o.id),
     ['a'],
   );
+});
+
+test('a temporary agent can’t name who must approve its parent’s review, so it can’t hand the review to itself', async () => {
+  const s = withChild([]);
+  const r = await s.as(s.perf, { ...base, content: s.item().block.content, required: ['perf'] });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /Only @author, which showed plan, decides who must approve it/);
+  assert.equal(s.item().required, undefined, 'it still waits on the person');
+  const approved = await s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', verdict: 'approve' });
+  assert.equal(reviewState(s.item()), 'review', approved.message);
+  assert.equal(waitsOn(s.item()), 'person');
 });
