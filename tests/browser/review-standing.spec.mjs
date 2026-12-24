@@ -4,7 +4,7 @@
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, settled } from './postbox.mjs';
+import { failOnPageErrors, settled, synced } from './postbox.mjs';
 import { border, roundsRoom } from './review-rounds.mjs';
 import { expectTidyText } from './text-layout.mjs';
 
@@ -49,6 +49,8 @@ async function shown(page, title, opts = {}) {
       const threads = it.block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' }));
       const a = await r.tools('author').update_block({ block: { ...it.block, threads } });
       expect(a.ok, a.message).toBe(true);
+      // What follows can already hold on a rejected review, so wait for the page to hear this, or it checks the old one.
+      await synced(page, room.app);
     },
   };
 }
