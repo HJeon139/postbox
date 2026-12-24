@@ -8,6 +8,10 @@ Part of [the architecture](../architecture.md). Agents’ worktrees and the file
 | A file in `blobs/` | A conversation that named it was deleted, and nothing else names it | `server/file-orphans.mjs` |
 | A room’s assets | [assets.md](assets.md), “Assets” | `server/asset-orphans.mjs` |
 | What a harness keeps of a temporary agent’s session | That agent left its room | `server/child-record.mjs` |
+| A temporary agent’s cache, for a child on another computer | Never whole; snapshots no running child or transfer uses go past the newest 20 | “A temporary agent’s cache”, below (planned, [#2592](https://github.com/HJeon139/postbox/issues/2592)) |
+| A snapshot’s ref in a parent’s repository (`refs/postbox/snapshots/<commit>`) | No child of that snapshot is left | `server/child-move.mjs` (planned, [#2592](https://github.com/HJeon139/postbox/issues/2592)) |
+| A bundle on its way, here or on a host | It landed, or failed; on a host, also when it has been still for `logRetention` | `server/remote/host/daemon-transfer.mjs`, `server/child-move.mjs` (planned, [#2592](https://github.com/HJeon139/postbox/issues/2592)) |
+| What a child left that git ignores, in `children/kept/<name>`, on the computer it worked on | [#2594](https://github.com/HJeon139/postbox/issues/2594) decides | [#2594](https://github.com/HJeon139/postbox/issues/2594) |
 | A review’s files | [review-media.md](review-media.md), “Where files live” | `server/review-folders.mjs` |
 
 The warning as the disk fills that #2230 also asks for, and any count of what worktrees hold, isn’t built here.
@@ -42,6 +46,14 @@ flowchart TD
 - **A removal cut off partway is finished later.** Git gets 5 minutes, then it’s stopped, as it is when Postbox closes. A half-deleted folder would read as changes nobody committed, for good. So before git starts, Postbox writes where the repository keeps its record of the worktree to `<worktree>.removing`. The next start that finds that file makes every check again, where a missing file is no change, and deletes the rest. What git can’t delete, such as a folder it may not write, stays, and the log says what’s in the way.
 
 **What can still be lost:** hand edits among installed packages, and an ignored file that a process the agent started, and left running, writes between the last check and git’s removal.
+
+## A temporary agent’s cache
+
+A child on another computer than its parent’s gets its parent’s folder as a git bundle, fetched into a bare repository per project on the computer it runs on: `~/postbox-work/children/.cache/<first commit>.git` on a host, and the same under the children’s worktrees here. `<first commit>` is the project’s first commit, the lowest id where it has several, so every computer names it alike ([child-sessions.md](child-sessions.md), “On another computer”). It’s what lets a later child send only what’s new, so it isn’t removed whole.
+
+- **A snapshot goes** once no running child and no transfer uses it, and the cache holds more than 20.
+- **Git’s own clean-up** (`git gc --auto`) runs on one cache at a time, after a snapshot goes, and never while a bundle is fetched into that cache.
+- **A bundle on its way** is deleted once it has landed or failed. On a host one that’s been still for `logRetention`, a host setting that defaults to 7 days, goes with the daemon’s regular sweep, as do its half-written files.
 
 ## A temporary agent’s transcript
 
