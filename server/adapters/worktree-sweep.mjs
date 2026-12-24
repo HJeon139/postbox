@@ -11,11 +11,11 @@
 
 import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { lstat, readdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import { lstat, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { gitPointer } from '../remote/host/agy-git-dir.mjs';
 import { runGit, WHOLE_TIMEOUT_MS } from '../remote/host/git-run.mjs';
-import { inRepoQueue } from '../remote/host/repo-queue.mjs';
+import { inRepoQueue, queueOf } from '../remote/host/repo-queue.mjs';
 import { exists, gitsReason } from '../remote/host/worktree-state.mjs';
 import { folderName } from './agent-own-folder.mjs';
 import { worktreesRootFor } from './agent-worktree.mjs';
@@ -168,7 +168,8 @@ async function remove(dir, { git, workRoot, made, may, saved }) {
     await rename(`${mark}.tmp`, mark);
   } else if (there) await deleteRest(dir, may);
   const commonDir = resolve(record, common);
-  const done = await inRepoQueue(await realpath(commonDir).catch(() => commonDir), () => git(['worktree', 'remove', dir], { cwd: commonDir }));
+  const key = await queueOf((cwd, args) => git(args, { cwd }), commonDir);
+  const done = await inRepoQueue(key, () => git(['worktree', 'remove', dir], { cwd: commonDir }));
   if (await exists(dir)) {
     const failed = /^error: .*$/m.exec(done.stderr)?.[0];
     if (failed) return `git couldn’t delete all of it (${failed}). See who may change its files`;

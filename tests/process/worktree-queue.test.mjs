@@ -3,78 +3,19 @@
 // sessions (child-place.mjs). Git is real and wrapped to hold each worktree add/remove or branch change until another begins.
 
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { addSubmodules } from '../../server/adapters/agent-submodules.mjs';
 import { agentPlace } from '../../server/adapters/agent-worktree.mjs';
 import { deletedWorktrees, sweepWorktrees } from '../../server/adapters/worktree-sweep.mjs';
 import { closePlace, openPlace } from '../../server/remote/host/child-place.mjs';
-import { runGit } from '../../server/remote/host/git-run.mjs';
 import { Store } from '../../server/store.mjs';
 import { tempDir } from '../temp-dirs.mjs';
-
-const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' });
-
-const HOLD_MS = 250;
-
-/** Whether `args` add or remove a worktree, or make or delete a branch. @param {string[]} args */
-const mutatesRepo = (args) => (args.includes('worktree') && (args.includes('add') || args.includes('remove'))) || (args[0] === 'branch' && args.length > 2);
-
-/**
- * Shared overlap detector across both `git(cwd, args, o)` and `exec(file, args, o, cb)` callers.
- * @param {string[]} overlaps
- */
-function tracker(overlaps) {
-  /** @type {Set<string>} */
-  const running = new Set();
-  /** @type {Array<() => void>} */
-  let waiting = [];
-  const hold = async (/** @type {string[]} */ args, /** @type {() => Promise<any>} */ fn) => {
-    if (!mutatesRepo(args)) return fn();
-    const name = args
-      .filter((a) => !a.startsWith('-') && a !== 'submodule.recurse=false')
-      .slice(0, 2)
-      .join(' ');
-    for (const other of running) overlaps.push(`${name} began while ${other} ran`);
-    running.add(name);
-    for (const wake of waiting) wake();
-    waiting = [];
-    await new Promise((done) => {
-      waiting.push(done);
-      setTimeout(done, HOLD_MS);
-    });
-    try {
-      return await fn();
-    } finally {
-      running.delete(name);
-    }
-  };
-  const git = (/** @type {string} */ cwd, /** @type {string[]} */ args, /** @type {object} */ o) => hold(args, () => runGit(cwd, args, o));
-  const exec = /** @type {typeof execFile} */ (
-    /** @type {unknown} */ (
-      (/** @type {string} */ file, /** @type {string[]} */ args, /** @type {any} */ o, /** @type {any} */ cb) => {
-        void hold(args, () => new Promise((done) => execFile(file, args, o, (...res) => done(res)))).then((res) => cb(...res));
-      }
-    )
-  );
-  return { git, exec };
-}
-
-/** A repository with one commit. */
-function repository() {
-  const top = tempDir('pb-wt-queue-');
-  run(top, 'init', '-q', '-b', 'main');
-  writeFileSync(join(top, 'a.txt'), 'a\n');
-  run(top, 'add', '-A');
-  run(top, 'commit', '-q', '-m', 'first');
-  return top;
-}
+import { repository, run, tracker } from './worktree-race.mjs';
 
 test('agent-worktree.mjs and child-place.mjs never add or remove worktrees in one repository at the same time', async () => {
-  const top = repository();
+  const top = repository('pb-wt-queue-');
   const workRoot = join(tempDir('pb-wt-queue-data-'), 'workspaces');
   const project = { id: 'pr_1', folder: top };
   const overlaps = /** @type {string[]} */ ([]);
@@ -94,7 +35,7 @@ test('agent-worktree.mjs and child-place.mjs never add or remove worktrees in on
 });
 
 test('worktree-sweep.mjs never removes a worktree while child-place.mjs adds one in the same repository', async () => {
-  const top = repository();
+  const top = repository('pb-wt-queue-');
   const workRoot = join(tempDir('pb-wt-queue-sweep-'), 'workspaces');
   const project = { id: 'pr_1', folder: top };
   await agentPlace({ id: 'pe_Gone', handle: 'gone' }, project, workRoot, { log: () => {} });
@@ -112,8 +53,8 @@ test('worktree-sweep.mjs never removes a worktree while child-place.mjs adds one
 });
 
 test('agent-submodules.mjs never adds two worktrees to the same submodule repository at the same time', async () => {
-  const sub = repository();
-  const top = repository();
+  const sub = repository('pb-wt-queue-');
+  const top = repository('pb-wt-queue-');
   run(top, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'libs/sub');
   run(top, 'commit', '-q', '-m', 'add sub');
   const wt1 = join(tempDir('pb-wt-queue-sub-'), 'wt1');
