@@ -101,7 +101,8 @@ function goneSince(rt, conversation, wait, seen, was) {
   if (!now || now.answered !== was.answered || (now.revision ?? 1) !== was.revision) return 'what it waited on changed';
   if (['card', 'review', 'question', 'failed'].includes(wait.kind) && se?.needs?.itemId !== wait.item.id) return 'the agent no longer waits on it';
   if (stoppedByPerson(se)) return 'the person stopped the agent';
-  const newest = rt.store.pending.items(wait.threadId).at(-1);
+  // A scheduled wake’s line is dated when it wakes, ahead of now, so it isn’t the room moving on (idleWait).
+  const newest = rt.store.pending.items(wait.threadId).findLast((/** @type {any} */ it) => it?.variant !== 'schedule');
   if (['stop', 'end'].includes(wait.kind) && (newest?.at ?? 0) > wait.since) return 'the room moved on';
   return null;
 }

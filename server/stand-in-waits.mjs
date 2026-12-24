@@ -109,7 +109,8 @@ function idleWait(rt, { free, lists, word }, now, after) {
 /** The wait a need is, for the stand-in: only a card it may answer, a review, a question, or a failed turn. @param {string} need @param {any} it */
 function kindOf(need, it) {
   if (need === 'mention') return 'question';
-  if (need === 'failed') return it.kind === 'agent' && it.status === 'failed' ? 'failed' : null;
+  // A turn its Retry can’t send again (askedAgain, turn-marks.mjs) is left before paying for an ask.
+  if (need === 'failed') return it.kind === 'agent' && it.status === 'failed' && !it.asked?.cli && !it.asked?.lost ? 'failed' : null;
   if ((need !== 'block' && need !== 'review') || it.kind !== 'block' || !it.valid || it.question) return null;
   // An app review takes a comment only on a part of the app, which the stand-in can’t name yet, so it isn’t asked.
   if (it.block?.type === 'review') return waitsOnPerson(it) && it.block.format !== 'app' ? 'review' : null;

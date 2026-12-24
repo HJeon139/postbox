@@ -97,7 +97,10 @@ export async function carryOut(rt, wait, d, { now, gone }) {
     markVoice(rt, threadId, item.id);
     done = 'reviewed';
     what = d.verdict.replace('_', ' ');
-  } else await message(rt, wait, d.text, tell);
+  } else {
+    const sent = await message(rt, wait, d.text, tell, gone);
+    if (sent?.dropped) return sent;
+  }
   // When it was carried out, which a later answer of the person’s comes after (stands, app/js/review-offers.mjs).
   rt.threads.patchItem(threadId, item.id, { standIn: { at: Date.now(), decision: d.decision, why: d.why } });
   rt.threads.addItem(threadId, lineOf(wait, d, done, what, now));
@@ -106,23 +109,45 @@ export async function carryOut(rt, wait, d, { now, gone }) {
 
 /**
  * Sends the stand-in’s words to the agent that waits: with the person’s own Retry for a failed turn, the one action a
- * failure that waits on them starts a turn for, its words going with the retried turn and no other; as the person’s
- * reading of a question; or as an entry that wakes the agent.
+ * failure that waits on them starts a turn for; as the person’s reading of a question; or as an entry that wakes the
+ * agent. Returns why a retry was dropped, or null.
  * @param {any} rt @param {import('./stand-in-waits.mjs').Wait} wait @param {string} text
- * @param {(text: string, wake: boolean) => void} tell
+ * @param {(text: string, wake: boolean) => void} tell @param {() => string | null} gone
+ * @returns {Promise<{ dropped: string } | null>}
  */
-async function message(rt, { kind, threadId, item, se }, text, tell) {
+async function message(rt, { kind, threadId, item, se }, text, tell, gone) {
   const said = `${NOT_THE_PERSON}\n\n${text}`;
-  if (kind === 'failed') {
-    await rt.turnService.retry(threadId, item.id, () => tell(said, false));
-    return;
-  }
+  if (kind === 'failed') return retried(rt, threadId, item.id, () => rt.sessions.tell(se.id, said), gone);
   tell(said, true);
-  if (kind !== 'question') return;
+  if (kind !== 'question') return null;
   // Answered as the person’s reading would mark it (readAsks, person-mentions.mjs), so the need falls to what else waits.
   rt.threads.patchItem(threadId, item.id, { asksSeen: true });
   forgetAsk(rt, se.id, item.id);
   releaseNeed(rt, rt.store.pending.session(se.id), item.id);
+  return null;
+}
+
+/**
+ * Retries a failed turn with the stand-in’s words as context its turn reads, as a provider retry’s are
+ * (turn-transient.mjs). The room is checked again in the retry’s send, which may first read the kept request back, so a
+ * person who came back meanwhile drops it with nothing sent; the send writes nothing before that check.
+ * @param {any} rt @param {string} threadId @param {string} itemId @param {() => void} told @param {() => string | null} gone
+ * @returns {Promise<{ dropped: string } | null>}
+ */
+async function retried(rt, threadId, itemId, told, gone) {
+  /** @type {string | null} */
+  let dropped = null;
+  const onSend = () => {
+    dropped = gone();
+    if (dropped) throw new Error(dropped);
+    told();
+  };
+  try {
+    await rt.turnService.retry(threadId, itemId, onSend);
+  } catch (e) {
+    if (!dropped) throw e;
+  }
+  return dropped ? { dropped } : null;
 }
 
 /** The stand-in’s line in the room. @param {any} wait @param {any} d @param {string} done @param {string} what @param {number} now */

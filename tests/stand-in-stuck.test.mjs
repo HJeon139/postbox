@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { dismissFailed } from '../server/card-needs.mjs';
 import * as arrange from './arrange.mjs';
 import { HOUR, look, MIN, room } from './stand-in-fixture.mjs';
 
@@ -50,6 +51,10 @@ test('a turn that failed an hour ago is the stand-in’s: it tells the agent wha
   assert.match(r.prompts[0], /An agent’s turn failed over an hour ago/);
   assert.match(r.lines()[0].text, /told @alpha: Leave the pull request to me and go on with the docs\./);
   assert.notEqual(r.rt.store.pending.session(r.alpha.id).needs?.kind, 'failed', 'its failure no longer waits on the person');
+  const retried = r.adapter.calls.filter((/** @type {any} */ c) => c.sessionId === r.alpha.id);
+  assert.equal(retried.length, 1, 'the failed turn was retried');
+  assert.match(JSON.stringify(retried[0]), /Leave the pull request to me and go on with the docs\./, 'with the stand-in’s words in that turn');
+  assert.equal(r.inbox().length, 0, 'and none left waiting for a later turn');
   await look(r.rt, it.at + 3 * HOUR);
   assert.equal(r.records().filter((/** @type {any} */ x) => x.wait === 'failed').length, 1, 'a failure is taken once');
 });
@@ -89,6 +94,67 @@ test('an agent’s scheduled wake doesn’t keep a quiet end from the stand-in, 
       ['end'],
     );
     assert.match(r.prompts[0], /"wakesInMinutes":29/, 'it was told the agent wakes on its own in 29 minutes');
+  } finally {
+    arrange.cancelScheduledTimer(r.rt, sc.id);
+  }
+});
+
+test('a failed turn its Retry can’t send again, as the CLI started it or its request was lost, isn’t asked about', async () => {
+  for (const asked of [{ cli: true }, { lost: true }]) {
+    const r = room();
+    const it = failed(r);
+    arrange.setItem(r.rt, r.t.id, it.id, { asked });
+    await look(r.rt, it.at + 2 * HOUR);
+    assert.equal(r.prompts.length, 0, JSON.stringify(asked));
+  }
+});
+
+for (const [what, meanwhile, why] of /** @type {[string, (r: any, it: any) => void, string][]} */ ([
+  ['presses Retry', (r, it) => r.rt.turnService.retry(r.t.id, it.id), 'the agent no longer waits on it'],
+  ['dismisses it', (r, it) => dismissFailed(r.rt, r.t.id, it.id), 'the agent no longer waits on it'],
+  // Between the last check and the retry’s send, which reads the kept request back first (askedAgain, turn-marks.mjs).
+  ['writes as the retry is sent', (r) => arrange.post(r.rt, r.t.id, { kind: 'user', text: 'Hold on.' }), 'the person came back'],
+])) {
+  test(`a retry is dropped when the person ${what} while the stand-in is asked`, async () => {
+    /** @type {any} */
+    let r;
+    /** @type {any} */
+    let it;
+    const sent = what.startsWith('writes');
+    r = room({
+      answer: () => {
+        if (!sent) meanwhile(r, it);
+        return { decision: 'message', text: 'Try again.', why: 'It may pass now.' };
+      },
+    });
+    it = failed(r);
+    if (sent) {
+      const retry = r.rt.turnService.retry.bind(r.rt.turnService);
+      r.rt.turnService.retry = (/** @type {any[]} */ ...a) => {
+        meanwhile(r, it);
+        return retry(...a);
+      };
+    }
+    await look(r.rt, it.at + 61 * MIN);
+    const [rec] = r.records();
+    assert.equal(rec.outcome, 'dropped');
+    assert.equal(rec.dropped, why);
+    assert.equal(r.lines().length, 0, 'nothing of the stand-in’s in the room');
+    assert.doesNotMatch(JSON.stringify(r.adapter.calls), /Try again\./, 'and its words reach no turn');
+    if (sent) assert.equal(r.rt.store.pending.item(r.t.id, it.id).status, 'failed', 'the reply is still the person’s to retry');
+  });
+}
+
+test('with a scheduled wake pending, the stand-in’s message on a quiet end is sent, not dropped as the room moving on', async () => {
+  const r = room({ answer: () => ({ decision: 'message', text: 'The JSON export is left.', why: 'They asked for both.' }) });
+  arrange.setItem(r.rt, r.t.id, r.card.id, { answered: true });
+  arrange.setSession(r.rt, r.alpha.id, { needs: null, state: 'idle' });
+  const said = betaEnds(r, Date.now());
+  const sc = arrange.schedule(r.rt, r.beta.id, { inMs: 90 * MIN, note: 'Check the pull request’s CI' });
+  try {
+    await look(r.rt, said.at + 61 * MIN);
+    assert.equal(r.records()[0].outcome, 'messaged');
+    assert.match(r.lines()[0].text, /told @beta: The JSON export is left\./);
   } finally {
     arrange.cancelScheduledTimer(r.rt, sc.id);
   }
