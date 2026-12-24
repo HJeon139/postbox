@@ -12,7 +12,7 @@ import { CODEX_CAPABILITIES } from '../../server/adapters/codex-remote.mjs';
 import { fromHostsCopy } from '../../server/adapters/hosts-copy.mjs';
 import { KIRO_CAPABILITIES } from '../../server/adapters/kiro-cli-remote.mjs';
 import { ownName } from '../../server/child-computer.mjs';
-import { addDirsOf, readDirsOf } from '../../server/child-grants.mjs';
+import { addDirsOf, readDirsOf, ruleFolders } from '../../server/child-grants.mjs';
 import { childrenHere } from '../../server/child-places.mjs';
 import { permissionsView } from '../../server/permissions-panel.mjs';
 import { writePasses } from '../../server/write-guard.mjs';
@@ -158,4 +158,26 @@ test('#2592 a child here in a host’s copy is held to no rule written in its co
     [],
     'the panel lists none of the copy’s own files',
   );
+});
+
+test('#2592 a child here in a host’s copy is offered no Always allow, and no folder takes a rule for it', async (t) => {
+  const r = await hostsAgent(t);
+  r.play.child.push(() => new Promise(() => {})); // it stays at work while it’s asked
+  const said = await startHere(r, 'claude-code');
+  assert.equal(said.ok, true, said.message);
+  const kid = r.child();
+  const se = sessionOf(r, kid.handle);
+  const call = { tool: 'Bash', input: { command: 'git push origin main' } };
+  assert.equal(r.rt.alwaysFor(se, call), null, 'Postbox’s own Always allow');
+  const harness = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'git push:*' }], behavior: 'allow', destination: 'localSettings' }];
+  assert.equal(r.rt.alwaysFor(se, { ...call, suggestions: harness }), null, 'nor the harness’s');
+  const persona = r.rt.personas.forSession(se);
+  const adapter = r.rt.placement.requestAdapter(se.handle, persona);
+  await assert.rejects(ruleFolders(r.rt, persona, null, adapter), /no folder keeps a rule/);
+  // A refusal’s card offers Allow once only.
+  const threadId = se.threadId;
+  r.rt.recordDenial({ sessionId: se.id, threadId, remote: null }, { tool: 'Bash', input: call.input, toolUseId: 'tu_denied' });
+  const card = r.store.items(threadId).find((/** @type {any} */ i) => i.kind === 'denial' && i.toolUseId === 'tu_denied');
+  assert.equal(card?.rules.always, null);
+  assert.equal(existsSync(join(r.folder, '.claude', 'settings.local.json')), false, 'the project here took no rule');
 });

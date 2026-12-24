@@ -2,7 +2,9 @@
 // parent may, as the parent is now, and never more. Its record holds a copy of its parent’s grants, changed whenever the
 // parent’s are, and the conversation’s rules are read from its parent at each turn.
 
+import { fromHostsCopy } from './adapters/hosts-copy.mjs';
 import { copiesOf } from './child-worktree.mjs';
+import { httpError } from './helpers.mjs';
 import { hostOf } from './remote/placement.mjs';
 
 /** The persona fields that say what an agent may do. Its folder is its own worktree, and its model its own choice. */
@@ -132,6 +134,7 @@ function sameComputerAbove(rt, persona) {
  * @param {any} rt @param {any} persona @param {any} project @param {any} adapter  its own @returns {Promise<string[]>}
  */
 export async function ruleFolders(rt, persona, project, adapter) {
+  if (fromHostsCopy(persona)) throw httpError(409, 'An agent working in a copy from a host reads no saved rules, so no folder keeps a rule for it.');
   let at = persona;
   while (at.child) at = rt.store.pending.persona(at.child.parent);
   if (at === persona) return [await adapter.folderFor(persona, project)];
