@@ -10,7 +10,7 @@ import { roomLine } from '../shared/room-line.mjs';
 export const STAND_IN_LOOKBACK = 500;
 
 /** The card types the stand-in may answer: never a confirm, which stands before something destructive or costly. */
-const CARDS = new Set(['choice', 'form']);
+export const CARDS = new Set(['choice', 'form']);
 
 /**
  * @typedef {{ kind: 'card' | 'review' | 'question' | 'stop' | 'end', threadId: string, item: any, se: any, since: number }} Wait

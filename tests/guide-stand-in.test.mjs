@@ -9,6 +9,7 @@ import { argsNow } from '../server/adapters/claude-admit.mjs';
 import { turnGuide } from '../server/adapters/guide.mjs';
 import { STAND_IN } from '../server/adapters/guide-stand-in.mjs';
 import { standInOn } from '../server/stand-in.mjs';
+import { CARDS } from '../server/stand-in-waits.mjs';
 import * as arrange from './arrange.mjs';
 import { RECORDING } from './live-admission-room.mjs';
 import { room, until } from './live-process-room.mjs';
@@ -27,6 +28,14 @@ test('a turn’s facts say to take the stand-in’s answer as the person’s onl
   );
   assert.match(STAND_IN, /never their go-ahead to merge to main, spend money, use a credential or take a step that can’t be undone/);
   assert.equal(turnGuide({ text: 'hi' }, who(false)).message.facts.includes(STAND_IN), false);
+});
+
+// On 23 December 2026 a GPT agent read “answers a card” as any card, put two confirms for `gh pr create` to the stand-in,
+// and parked both pull requests on them: the stand-in never answers a confirm, so they waited for the person.
+test('the line names each card type the stand-in answers, and says a confirm waits for the person', () => {
+  for (const type of CARDS) assert.match(STAND_IN, new RegExp(`\\b${type}\\b`), `the line names a ${type}`);
+  assert.equal(CARDS.has('confirm'), false);
+  assert.match(STAND_IN, /A confirm waits for the person: the stand-in never answers one/);
 });
 
 test('a topic thread follows its conversation’s switch, and a hosted Postbox has it off', () => {
