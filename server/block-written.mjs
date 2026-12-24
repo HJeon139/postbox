@@ -16,8 +16,9 @@ import { standsText } from './review-stands.mjs';
 import { nextTurn } from './review-turns.mjs';
 
 /**
- * Where an update is written, and for whom. save: writes its patch, and with a stub, brings the block forward.
- * @typedef {{ where: string, se: () => any, turn: any, save: (patch: Record<string, any>, stub?: any) => any }} Writes
+ * Where an update is written, and for whom. save: writes its patch, and with a stub, brings the block forward. named: a
+ * temporary agent’s update made as its author, in no turn of the author’s (review-turns.mjs, nextTurn).
+ * @typedef {{ where: string, se: () => any, turn: any, save: (patch: Record<string, any>, stub?: any) => any, named?: boolean }} Writes
  */
 
 /**
@@ -53,12 +54,12 @@ export function planOf(apps, existing, block, { given, required, alone = false }
  * @param {ReturnType<typeof planOf>} plan
  * @returns {{ ok: boolean, message: string, wrote?: boolean, asksNoOne?: boolean }}  wrote: false when it changed nothing
  */
-export function written(apps, { where, se, turn, threadId, endSegment, save }, existing, block, { files, newFiles, skips, given, required, alone }) {
+export function written(apps, { where, se, turn, threadId, endSegment, save, named }, existing, block, { files, newFiles, skips, given, required, alone }) {
   const now = Date.now();
   const refused = alone || block.type !== 'review' ? null : placeFiles(apps, where, existing.id, given);
   if (refused) return { ok: false, message: `The update wasn’t applied: ${refused}` };
   // One that asks nothing new (inPlace) is written in place: the block stays as it is, waiting, answered or closed.
-  const kept = newFiles ? null : keptAsItIs(apps, { where, se, turn, save }, existing, block, { now, skips, required });
+  const kept = newFiles ? null : keptAsItIs(apps, { where, se, turn, save, named }, existing, block, { now, skips, required });
   if (kept) {
     if (given.files) given.held = true;
     return kept;
@@ -68,13 +69,13 @@ export function written(apps, { where, se, turn, threadId, endSegment, save }, e
   // Both ways below write the patch, and with it the images, onto the item (#828).
   if (given.files) given.held = true;
   if (!followsConversation(block)) {
-    asked(apps, { where, se, turn, save }, existing, patch);
+    asked(apps, { where, se, turn, save, named }, existing, patch);
     return { ok: true, message: `Updated block ${block.id}.` };
   }
   // It asks again, so it comes to the newest point, where the person will look for it (#92). Text the turn writes
   // next goes after it, when it’s in the turn’s own thread.
   if (where === threadId()) endSegment();
-  const moved = asked(apps, { where, se, turn, save }, existing, patch, { what: 'block', title: blockTitle(block) });
+  const moved = asked(apps, { where, se, turn, save, named }, existing, patch, { what: 'block', title: blockTitle(block) });
   return { ok: true, message: askedAgain(apps, where, existing.id, moved) };
 }
 
@@ -123,10 +124,10 @@ function askedAgain(apps, where, itemId, moved) {
  * @param {any} apps @param {Writes & { after?: any }} at  after: a turn still changing what’s reviewed, whose end the
  *   agents’ asks wait for @param {any} existing @param {any} patch @param {any} [stub]
  */
-export function asked(apps, { where, se, turn, save, after }, existing, patch, stub) {
+export function asked(apps, { where, se, turn, save, after, named }, existing, patch, stub) {
   // A revision over a reviewer’s threads asks it to re-review (#2216), once the revision is written.
   const again = rereview(apps, se(), { ...existing, required: patch.required ?? existing.required }, patch, where, { after });
-  const next = patch.block.type === 'review' ? nextTurn(apps, where, { ...existing, ...patch }, turn, { after }) : null;
+  const next = patch.block.type === 'review' ? nextTurn(apps, where, { ...existing, ...patch }, turn, { after, named }) : null;
   const done = save({ ...patch, ...next?.patch }, stub);
   again();
   if (next) next.ask();

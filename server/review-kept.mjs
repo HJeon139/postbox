@@ -32,7 +32,7 @@ function keptPrevious(block, was) {
  * @param {{ now: number, skips: Record<string, any>, required?: any[] }} given  required: the reviewers it names, for a
  *   review that named none
  */
-export function keptReview(apps, { where, se, turn, save }, existing, sent, { now, skips, required }) {
+export function keptReview(apps, { where, se, turn, save, named }, existing, sent, { now, skips, required }) {
   const { outcome } = existing.block;
   const block = { ...keptPrevious(sent, existing.block), ...(outcome === undefined ? {} : { outcome }) };
   const wrote = [...changedKeys(block, existing.block), ...skipsNamed(skips)];
@@ -44,7 +44,7 @@ export function keptReview(apps, { where, se, turn, save }, existing, sent, { no
     ...(answered ? { reviews: answered } : {}),
     ...(required ? { required, asked: {} } : {}),
   };
-  const next = open ? nextTurn(apps, where, { ...existing, ...answers }, turn) : null;
+  const next = open ? nextTurn(apps, where, { ...existing, ...answers }, turn, { named }) : null;
   const patch = { ...answers, ...next?.patch };
   if (Object.keys(patch).length) save(patch);
   const asked = [...ask(), ...(next?.ask() ?? [])];

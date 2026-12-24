@@ -9,14 +9,30 @@ import { reviewState, waitsOn } from '../shared/review-states.mjs';
 import { base } from './review-rereview-fixture.mjs';
 import { LINES, on, room } from './review-updates-fixture.mjs';
 
-/** The room, with @perf started by @author as a temporary agent. @param {any[]} threads */
-function withChild(threads) {
-  const s = room(threads);
+/** The room, with @perf then started by @author as a temporary agent. @param {ReturnType<typeof room>} s */
+function adopted(s) {
   const { store } = s.rt;
   store.emit('persona', { ...store.pending.persona(s.perf.personaId), child: { by: s.author.id, parent: s.author.personaId } });
   const as = (/** @type {any} */ se, /** @type {any} */ block) => s.rt.toolsFor(se.id).update_block({ block });
   return { ...s, as };
 }
+
+/** The room, with @perf started by @author as a temporary agent. @param {any[]} threads */
+const withChild = (threads) => adopted(room(threads));
+
+/**
+ * The room once the person has answered the review and @author has read it, with @perf then started by @author: a
+ * temporary agent with no task leaves when a turn ends. @param {any} values  the person’s answer
+ */
+async function answered(values) {
+  const s = room([]);
+  await s.rt.act(s.t.id, s.item().id, 'submit', values, 2);
+  await s.settle();
+  return adopted(s);
+}
+
+/** A reply that addresses the person’s first thread on the review. @param {any} s @param {string} text */
+const reply = (s, text) => ({ id: 'plan', threads: [{ id: s.item().block.threads[0].id, status: 'addressed', comments: [{ text }] }] });
 
 test('a temporary agent settles a thread on the review of the agent that started it, as that agent would', async () => {
   const done = { id: 'plan', threads: [{ id: 'c1', status: 'resolved', comments: [{ text: 'Done: the index comes first.' }] }] };
@@ -169,3 +185,25 @@ test('once its parent is gone, a temporary agent can’t update the review, nor 
   }
   assert.deepEqual(s.words('c1'), ['@critic Why?']);
 });
+
+test('a temporary agent’s reply to the person’s comment on its parent’s review needs the person again, as its parent’s would', async () => {
+  const s = await answered({ verdict: 'comment', comments: [{ line: 3, text: 'Why line 3?' }] });
+  assert.equal(waitsOn(s.item()), 'author');
+  const r = await s.as(s.perf, reply(s, 'Because the index comes first.'));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(s.item().revision, 2, 'written in place');
+  assert.equal(waitsOn(s.item()), 'person');
+  const need = s.rt.store.pending.session(s.author.id).needs;
+  assert.deepEqual([need?.kind, need?.itemId], ['review', s.item().id], 'its parent needs the person for it');
+  assert.deepEqual(nextNeed(s.rt, s.rt.store.pending.session(s.author.id)), need, 'read again from what’s stored');
+});
+
+test('a temporary agent’s reply to the person’s request for changes leaves the review with its parent until the text changes', async () => {
+  const s = await answered({ verdict: 'request_changes', comments: [{ line: 3, text: 'Cut line 3.' }] });
+  const r = await s.as(s.perf, reply(s, 'I’ll cut it.'));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(waitsOn(s.item()), 'author', 'a request for changes waits on new text (#2573)');
+  assert.equal(s.item().required, undefined, 'nobody is named for it');
+  assert.equal(s.rt.store.pending.session(s.author.id).needs ?? null, null);
+});
+

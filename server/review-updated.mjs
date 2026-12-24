@@ -2,7 +2,6 @@
 // (review-change.mjs), by review-update.mjs, and written as any block’s is (block-written.mjs).
 
 import { validateBlock } from '../shared/catalog.mjs';
-import { PERSON } from '../shared/review-comments.mjs';
 import { appCodeOf } from './apps.mjs';
 import { unreadAnswer } from './block-unread.mjs';
 import { planOf, written } from './block-written.mjs';
@@ -41,8 +40,7 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
     const errors = keptErrors(apps, next);
     if (errors.length) return refuse(`The update wasn’t applied: ${errors.join(' ')}`);
     const code = next.format === 'app' ? appCodeOf(apps, next.appId) : null;
-    const made = planOf(apps, it, next, { given, required: list.required, alone });
-    const plan = { ...made, ...personsFor(forStarter && made.revises, it) };
+    const plan = planOf(apps, it, next, { given, required: list.required, alone });
     return {
       threads: next.threads ?? [],
       // Someone it names may have left meanwhile, or its app may have new code.
@@ -52,7 +50,7 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
       write(put) {
         const save = (/** @type {any} */ patch, /** @type {any} */ stub) =>
           put(patch, stub && ((/** @type {any} */ p, /** @type {any} */ beside) => apps.threads.bringForward(where, itemId, stub, p, beside)));
-        const { wrote, ...done } = written(apps, { ...at, save, ...(forStarter ? { turn: null } : {}) }, it, next, plan);
+        const { wrote, ...done } = written(apps, { ...at, save, ...(forStarter ? { turn: null, named: true } : {}) }, it, next, plan);
         if (!done.ok) return done;
         const { note, left } = toldText(told, wrong, wrote);
         const app = alone && it.block.format === 'app' && appCodeOf(apps, it.block.appId) !== it.appCode ? newCodeText(it) : '';
@@ -65,17 +63,6 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
 
 /** What an update hears whose review’s author left while it waited to be stored. */
 const AUTHOR_LEFT = 'Nothing was changed: the agent that showed this review left the conversation while your update waited, so it can’t be updated.';
-
-/**
- * A review that names no reviewers waits on the person as a block of its author’s turn (#69): its need counts while that
- * turn is the last. A temporary agent’s revision comes in its own turn, which isn’t its parent’s, so stamped with it the
- * need counted for no one, and stamped with none it would ring only if the parent’s turn happened to match (#2417). So it
- * names the person, whom the review waited on already: their need is then raised as one that names its reviewers is
- * (card-needs.mjs, reviewNeed), whatever the parent is doing, read again from the item after a restart, and kept until
- * they answer rather than dropped when they move on. The list is fixed from then, as once the person has spoken.
- * An update in place asks nothing new, so it’s left as it is. @param {boolean} revisedForStarter @param {any} it  the review as it is
- */
-const personsFor = (revisedForStarter, it) => (revisedForStarter && !it.required ? { required: [{ who: PERSON }] } : {});
 
 /**
  * What an agent that changed only threads is told when its review isn’t on the app’s code as it is. An open review is,
