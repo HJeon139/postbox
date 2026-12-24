@@ -24,7 +24,7 @@ async function claudeProjects(dir, id) {
 async function dropClaudeRecord(root, id) {
   try {
     // A trailing slash on CLAUDE_CONFIG_DIR makes even lstat follow the link.
-    if ((await lstat(resolve(root))).isSymbolicLink()) return;
+    if ((await lstat(resolve(root))).isSymbolicLink()) throw new Error(`Skipped “${root}” because it’s a symbolic link.`);
   } catch (e) {
     if (e.code === 'ENOENT') return;
     throw e;

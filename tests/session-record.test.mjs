@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { dropRecords, recordsOf } from '../server/child-record.mjs';
 import { dropRecord } from '../server/remote/host/session-record.mjs';
+import { hello, setup } from './remote-daemon-setup.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const ID = '01a282d6-5ebd-7ad3-830b-0b4923f8dd0c';
@@ -129,8 +130,29 @@ test('Claude Code reports a failed project listing after clearing the history it
   await dropRecord(moved); // So is a missing config folder.
 });
 
-test('Claude Code skips links to the configuration, projects and history folders', async () => {
-  for (const folder of ['.claude', '.claude/projects', '.claude/session-env', '.claude/file-history']) {
+test('Claude Code reports a linked CLAUDE_CONFIG_DIR even with a trailing slash and leaves its target alone', async () => {
+  const home = homeWith(CLAUDE(ID));
+  const root = join(home, 'config');
+  symlinkSync(join(home, '.claude'), root);
+  const env = { CLAUDE_CONFIG_DIR: `${root}/` };
+  await assert.rejects(dropRecord({ harness: 'claude-code', session: ID, home, env }), { message: `Skipped “${root}/” because it’s a symbolic link.` });
+  assert.deepEqual(there(home, CLAUDE(ID)), CLAUDE(ID));
+});
+
+test('a host reports a linked .claude folder in its reply and leaves the transcript alone', async (t) => {
+  const host = setup();
+  t.after(host.done);
+  const { send, msgs } = await hello(host);
+  const home = homeWith(CLAUDE(ID));
+  const root = join(host.home, '.claude');
+  symlinkSync(join(home, '.claude'), root);
+  send('place', { id: 'p1', do: 'forget', harness: 'claude-code', session: ID });
+  assert.deepEqual(await msgs.next('placed'), { type: 'placed', id: 'p1', why: `Skipped “${root}” because it’s a symbolic link.` });
+  assert.deepEqual(there(home, CLAUDE(ID)), CLAUDE(ID));
+});
+
+test('Claude Code skips links to the projects and history folders', async () => {
+  for (const folder of ['.claude/projects', '.claude/session-env', '.claude/file-history']) {
     const home = homeWith(CLAUDE(ID));
     const link = join(home, folder);
     renameSync(link, join(home, 'mine'));
