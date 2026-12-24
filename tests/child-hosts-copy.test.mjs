@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
+import { addDirsFor } from '../server/adapters/claude-admit.mjs';
 import { claudeArgs } from '../server/adapters/claude-code-args.mjs';
 import { hostsCopyRefusal, inHostsCopy } from '../server/adapters/hosts-copy.mjs';
-import { kiroArgs } from '../server/adapters/kiro-cli.mjs';
+import { kiroArgs, kiroFolders } from '../server/adapters/kiro-cli.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const fromHost = { child: { back: { hostId: 'h1', repo: '/srv/app', name: 'n', base: 'a'.repeat(40) } }, remote: null };
@@ -61,4 +62,11 @@ test('#2592 each Antigravity turn of an agent in a host’s copy is refused, as 
   const ctx = /** @type {any} */ ({ persona, project: null, state: {}, signal: new AbortController().signal, text() {}, saveState() {} });
   await assert.rejects(adapter.deliver({}, { kind: 'user', text: 'go' }, ctx), /Antigravity loads a project’s own setup/);
   assert.equal(spawned, 0, 'Antigravity never started');
+});
+
+test('#2592 an agent in a host’s copy is given no folder of this computer’s project besides its copy, on Claude Code or Kiro', () => {
+  const ctx = { persona: { child: { hostsCopy: true } }, project: { folder: '/home/user/app' }, addDirs: ['/home/user/notes'] };
+  assert.deepEqual(addDirsFor(ctx, '/w/children/th_1-a'), []);
+  assert.deepEqual(addDirsFor({ ...ctx, persona: {} }, '/w/children/th_1-a'), ['/home/user/app', '/home/user/notes'], 'as ever for any other');
+  assert.deepEqual(kiroFolders(ctx, '/w/children/th_1-a'), ['/w/children/th_1-a']);
 });

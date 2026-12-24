@@ -53,7 +53,7 @@ import { tooLongForArg } from './arg-prompt.mjs';
 import { withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
-import { fromHostsCopy } from './hosts-copy.mjs';
+import { folderGrantsOf, fromHostsCopy } from './hosts-copy.mjs';
 import { removeKiroAgent, writeKiroAgent } from './kiro-agent-files.mjs';
 import { KIRO_TOOL_RULES, kiroAgent, kiroSystemPrompt } from './kiro-cli-agent.mjs';
 import { findKiro, kiroModel, kiroModels, postboxModel } from './kiro-cli-models.mjs';
@@ -76,6 +76,9 @@ export { KIRO_CAPABILITIES, kiroRemoteEnv } from './kiro-cli-remote.mjs';
 export { kiroExitError as exitError } from './kiro-errors.mjs';
 // Moved to kiro-result.mjs; kept here for those that import it from this module (tools/uat/room-checks-backends.mjs).
 export { REFUSED };
+
+/** The folders a Kiro turn here works in: its own, and those it’s granted (folderGrantsOf). @param {any} ctx @param {string} cwd */
+export const kiroFolders = (ctx, cwd) => [cwd, ...folderGrantsOf(ctx, cwd)].filter(Boolean);
 
 /**
  * The CLI arguments for one turn. Pure, so the tests can check them.
@@ -291,7 +294,7 @@ export class KiroCliAdapter {
     const cwd = ctx.remote ? ctx.remote.folder : await this.folderFor(persona, ctx.project);
     const { guide, message: turnMessage } = turnGuide(message, { ...ctx, persona, session, brief: session?.brief, toolRules: KIRO_TOOL_RULES });
     const promptOn = (turn = ctx.remote?.turn) => formatMessage(turnMessage, attachmentPaths(ctx, turn));
-    const folders = ctx.remote ? [cwd] : [...new Set([cwd, ctx.project?.folder, ...(ctx.addDirs ?? [])])].filter(Boolean);
+    const folders = ctx.remote ? [cwd] : kiroFolders(ctx, cwd);
     // Before anything starts on the host: the turn ID and version the runtime owns. After a Postbox restart,
     // ctx.remote.attach names a turn already there instead, which is replayed from the start and never started again.
     const attach = ctx.remote?.attach?.turn ?? null;

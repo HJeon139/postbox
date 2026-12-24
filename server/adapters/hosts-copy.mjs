@@ -46,3 +46,12 @@ export function refuseAgyTurn(persona) {
   const no = hostsCopyRefusal({ backend: 'antigravity-cli', hostsCopy: fromHostsCopy(persona) });
   if (no) throw new Error(no);
 }
+
+/**
+ * The folders on this computer a turn gets besides its own: the project’s and those the person added (#66), but none for
+ * an agent in a host’s copy, whose host parent never had them. @param {any} ctx @param {string} cwd @returns {string[]}
+ */
+export function folderGrantsOf(ctx, cwd) {
+  if (fromHostsCopy(ctx.persona)) return [];
+  return [...new Set([ctx.project?.folder, ...(ctx.addDirs ?? [])])].filter((d) => d && d !== cwd);
+}
