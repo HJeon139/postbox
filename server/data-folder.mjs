@@ -8,7 +8,7 @@ import { assetBlobs } from './assets.mjs';
 import { sweepDrafts } from './blob-drafts.mjs';
 import { Blobs } from './blobs.mjs';
 import { sweepFiles } from './file-orphans.mjs';
-import { clearStaged } from './review-copies.mjs';
+import { clearStaged, clearUnnamed } from './review-copies.mjs';
 import { settleErased } from './review-folders.mjs';
 import { Store } from './store.mjs';
 
@@ -38,6 +38,8 @@ export async function openDataFolder(dataDir, { fresh = false } = {}) {
   await settle();
   // Review files a call was copying when Postbox stopped (server/review-copies.mjs): now, never at a Retry, when one may be.
   await clearStaged(store).catch((e) => console.error(`Postbox couldn’t remove unfinished review files: ${e.message}. It tries again at the next start.`));
+  // And those placed for a review whose item was never written.
+  await clearUnnamed(store).catch((e) => console.error(`Postbox couldn’t remove unfinished review files: ${e.message}. It tries again at the next start.`));
   // The files deleted conversations left in the blob folder, after their reviews’, which can name them (server/file-orphans.mjs, #2230).
   if (store.state.incomplete)
     console.warn('Postbox clears no worktrees or files in this data folder: its event log lost a record once, so what looks unneeded may not be.');
