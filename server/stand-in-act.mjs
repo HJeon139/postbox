@@ -5,11 +5,10 @@
 // lock (server/review-change.mjs), as the person’s does.
 
 import { buildEvent } from '../shared/events.mjs';
-import { dismissFailed, releaseNeed } from './card-needs.mjs';
+import { releaseNeed } from './card-needs.mjs';
 import { forgetAsk } from './person-mentions.mjs';
-import { mentionedIn } from './room-mentions.mjs';
 import { answeringFor } from './stand-in-away.mjs';
-import { movedPast } from './stand-in-waits.mjs';
+import { wakeFor } from './stand-in-wake.mjs';
 
 /** What every entry the stand-in sends an agent says first, so no agent reads it as the person’s own word. */
 export const NOT_THE_PERSON =
@@ -45,15 +44,16 @@ function markVoice(rt, threadId, itemId) {
 }
 
 /**
- * Carries out a checked decision on its wait. Returns what was done: answered, reviewed, messaged, closed (a card
- * answered with words it couldn’t take), or left; or, for a review the room moved on from inside its write, why it was
- * dropped. Throws what the person’s own path would refuse.
+ * Carries out a checked decision on its wait. Returns what was done, `outcome`: answered, reviewed, messaged, closed (a
+ * card answered with words it couldn’t take), or left, with a message’s other agents it woke and failures it dismissed
+ * (stand-in-wake.mjs); or, for a review or a retry the room moved on from inside its write, why it was dropped. Throws
+ * what the person’s own path would refuse.
  * @param {any} rt @param {import('./stand-in-waits.mjs').Wait} wait @param {any} d  the decision (decisionIn)
  * @param {{ now: number, gone: () => string | null }} at  gone: why the decision no longer applies, asked again in a review’s write
- * @returns {Promise<string | { dropped: string }>}
+ * @returns {Promise<Done | { dropped: string }>}
  */
 export async function carryOut(rt, wait, d, { now, gone }) {
-  if (d.decision === 'leave') return 'left';
+  if (d.decision === 'leave') return { outcome: 'left' };
   const { threadId, item, se } = wait;
   const tell = (/** @type {string} */ text, /** @type {boolean} */ wake, to = se.id) =>
     rt.delivery.send(
@@ -62,6 +62,8 @@ export async function carryOut(rt, wait, d, { now, gone }) {
     );
   let done = 'messaged';
   let what = d.text;
+  /** @type {Woken} */
+  let woken = { woke: [], dismissed: [] };
   if (d.decision === 'answer') {
     const given = answerOf(item.block, d);
     const words = [...d.selected, d.other].filter(Boolean).join(', ');
@@ -101,41 +103,42 @@ export async function carryOut(rt, wait, d, { now, gone }) {
     what = d.verdict.replace('_', ' ');
   } else {
     const sent = await message(rt, wait, d.text, tell, gone);
-    if (sent?.dropped) return sent;
+    if ('dropped' in sent) return sent;
+    woken = sent;
   }
   // When it was carried out, which a later answer of the person’s comes after (stands, app/js/review-offers.mjs).
   rt.threads.patchItem(threadId, item.id, { standIn: { at: Date.now(), decision: d.decision, why: d.why } });
-  rt.threads.addItem(threadId, lineOf(wait, d, done, what, now));
-  return done;
+  rt.threads.addItem(threadId, lineOf(wait, d, done, what, now, woken));
+  return { outcome: done, ...woken };
 }
+
+/**
+ * @typedef {{ woke: string[], dismissed: string[] }} Woken  the other agents a message woke, and whose failures it dismissed
+ * @typedef {{ outcome: string, woke?: string[], dismissed?: string[] }} Done
+ */
 
 /**
  * Sends the stand-in’s words to the agent that waits: with the person’s own Retry for a failed turn, the one action a
  * failure that waits on them starts a turn for; as the person’s reading of a question; or as an entry that wakes the
- * agent, and each agent in the room its words @mention, as the person’s message would. Returns why a retry was dropped,
- * or null.
+ * agent it’s for and each agent its words @mention (wakeFor). A retry’s words go to its turn alone, and wake no one they
+ * name. Returns why a retry was dropped, or whom it woke.
  * @param {any} rt @param {import('./stand-in-waits.mjs').Wait} wait @param {string} text
  * @param {(text: string, wake: boolean, to?: string) => void} tell @param {() => string | null} gone
- * @returns {Promise<{ dropped: string } | null>}
+ * @returns {Promise<{ dropped: string } | Woken>}
  */
 async function message(rt, { kind, threadId, item, se }, text, tell, gone) {
   const said = `${NOT_THE_PERSON}\n\n${text}`;
-  if (kind === 'failed') return retried(rt, threadId, item.id, () => rt.sessions.tell(se.id, said), gone);
-  const { handles } = mentionedIn(rt, threadId, text);
-  const named = rt.sessions.pendingIn(threadId).filter((/** @type {any} */ x) => x.id !== se.id && handles.includes(x.handle));
-  for (const to of [se, ...named]) {
-    tell(said, true, to.id);
-    // A failure it has replied since takes only the person’s own action, so it’s dismissed as theirs would be, and the
-    // agent wakes to the words (burndown-2, 24 December 2026, where the stand-in’s words woke no one).
-    const now = rt.store.pending.session(to.id);
-    if (movedPast(rt, now)) dismissFailed(rt, now.needs.threadId ?? now.threadId, now.needs.itemId);
+  if (kind === 'failed') {
+    const dropped = await retried(rt, threadId, item.id, () => rt.sessions.tell(se.id, said), gone);
+    return dropped ?? { woke: [], dismissed: [] };
   }
-  if (kind !== 'question') return null;
+  const woken = wakeFor(rt, { threadId, se }, text, (to) => tell(said, true, to));
+  if (kind !== 'question') return woken;
   // Answered as the person’s reading would mark it (readAsks, person-mentions.mjs), so the need falls to what else waits.
   rt.threads.patchItem(threadId, item.id, { asksSeen: true });
   forgetAsk(rt, se.id, item.id);
   releaseNeed(rt, rt.store.pending.session(se.id), item.id);
-  return null;
+  return woken;
 }
 
 /**
@@ -161,8 +164,11 @@ async function retried(rt, threadId, itemId, told, gone) {
   return dropped ? { dropped } : null;
 }
 
-/** The stand-in’s line in the room. @param {any} wait @param {any} d @param {string} done @param {string} what @param {number} now */
-function lineOf(wait, d, done, what, now) {
+/**
+ * The stand-in’s line in the room. @param {any} wait @param {any} d @param {string} done @param {string} what @param {number} now
+ * @param {Woken} woken
+ */
+function lineOf(wait, d, done, what, now, { woke, dismissed }) {
   const on = wait.item.block?.title ?? wait.item.block?.prompt ?? wait.item.block?.fallback ?? '';
   const said = {
     answered: `answered @${wait.se.handle}’s card “${on}”: ${what}`,
@@ -170,13 +176,17 @@ function lineOf(wait, d, done, what, now) {
     reviewed: `gave @${wait.se.handle}’s review “${on}” its verdict: ${what}`,
     messaged: `told @${wait.se.handle}: ${what}`,
   }[done];
+  const also = [
+    woke.length ? `It woke ${woke.map((h) => `@${h}`).join(', ')}, whom its words name.` : '',
+    dismissed.length ? `It dismissed the failed turn of ${dismissed.map((h) => `@${h}`).join(', ')}, replied past since.` : '',
+  ].filter(Boolean);
   return {
     kind: 'system',
     variant: 'stand-in',
-    text: `Stand-in, for you after ${waited(now - wait.since)} waiting, ${said}`,
+    text: [`Stand-in, for you after ${waited(now - wait.since)} waiting, ${said}`, ...also].join(' '),
     handle: wait.se.handle,
     why: d.why,
     evidence: d.evidence,
-    standIn: { decision: d.decision, wait: wait.kind, itemId: wait.item.id, waitedMs: now - wait.since },
+    standIn: { decision: d.decision, wait: wait.kind, itemId: wait.item.id, waitedMs: now - wait.since, woke, dismissed },
   };
 }

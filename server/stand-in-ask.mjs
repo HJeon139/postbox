@@ -78,7 +78,9 @@ export async function ask(rt, conversation, wait, lists, now, seen) {
   if (gone) return { ...decided, at, outcome: 'dropped', dropped: gone };
   try {
     const done = await carryOut(rt, wait, d, { now, gone: () => goneSince(rt, conversation, wait, seen, was) });
-    return typeof done === 'string' ? { ...decided, at, outcome: done } : { ...decided, at, outcome: 'dropped', dropped: done.dropped };
+    if ('dropped' in done) return { ...decided, at, outcome: 'dropped', dropped: done.dropped };
+    const { outcome, woke, dismissed } = done;
+    return { ...decided, at, outcome, ...(woke?.length ? { woke } : {}), ...(dismissed?.length ? { dismissed } : {}) };
   } catch (/** @type {any} */ e) {
     return { ...decided, at, outcome: 'refused', why: `Postbox couldn’t carry it out: ${e?.message ?? e}` };
   }

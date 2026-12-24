@@ -6,6 +6,7 @@ export const STAND_IN_PENDING = {
   'stand-in.mjs': ['setStandIn', 'setStandIn', 'checkStandIn', 'lookAt', 'lookAt'],
   'stand-in-waits.mjs': ['waitsIn', 'idleWait', 'movedPast', 'movedPast'],
   'stand-in-ask.mjs': ['ask', 'goneSince', 'goneSince', 'goneSince', 'goneSince', 'goneSince', 'goneSince'],
-  'stand-in-act.mjs': ['markVoice', 'message', 'message'],
+  'stand-in-act.mjs': ['markVoice', 'message'],
+  'stand-in-wake.mjs': ['namedIn', 'wakeFor'], // whom a message wakes, and the failures it dismisses first
   'stand-in-away.mjs': ['personAt'], // the person’s newest word in each thread, found once after a restart
 };
