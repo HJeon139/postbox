@@ -1,8 +1,6 @@
 // A reply that goes back (#1518; designs/rooms-at-scale.md, “A reply that names no one”): a turn only other agents’
-// @-mentions started, whose replies @-mention no one, goes back to the agents whose mentions woke it, as if it had
-// mentioned them. A reply stops going back after a reaction to the reply that came back (#1553), or at an agent’s
-// second reply in a row to the same agent from a turn that reply woke and that did nothing but write (#1591). Neither
-// holds a wake an @-mention asks for.
+// @-mentions started, whose replies @-mention no one, goes back to the agents whose mentions woke it, until a reaction
+// (#1553) or a second words-only reply in a row (#1591) ends the exchange. Neither holds a wake an @-mention asks for.
 
 /**
  * Whom a turn that took these entries goes back to when its replies @-mention no one: the agents whose mentions it
@@ -18,10 +16,8 @@ export function backTo(entries) {
 }
 
 /**
- * Whom the reply of a turn that went well goes back to, decided as the turn ends and before anything it took settles:
- * if it named no agent, its last reply goes back to whom backTo says, less those its exchange has ended with. An agent
- * no longer in the conversation is skipped, since only the person adds one (designs/rooms-at-scale.md, “A reply that
- * names no one”).
+ * Whom the reply of a turn that went well goes back to, decided as the turn ends and before anything it took settles,
+ * less those its exchange has ended with. An agent no longer in the conversation is skipped: only the person adds one.
  * @param {any} rt @param {any} turn @param {any} se @param {any[]} took  the entries the turn took
  * @returns {{ reply: any, to: string[] } | null}  the reply and whom it goes back to, or null when it goes back to no one
  */
@@ -88,10 +84,9 @@ export function wroteOnlyTo(rt, se, threadId, turnId = null) {
 }
 
 /**
- * Whether the agent ended its exchange with this one by a reaction (#1553): everything from it that woke this turn is a
- * reply that came back on its own, and the agent reacted to it. Its words then post, don’t go back to it, and still
- * wake whom they @-mention (designs/rooms-at-scale.md, “A reply that names no one”). Only a reaction made since this
- * turn began counts: one from a failed attempt the person retried doesn’t stop the Retry’s answer.
+ * Whether the agent ended its exchange with this one by a reaction (#1553): everything from it that woke this turn came
+ * back on its own, and the agent reacted to it since this turn began, so one from a failed attempt the person retried
+ * doesn’t stop the Retry’s answer.
  * @param {any} rt @param {any} se  the agent @param {any[]} took  the entries the turn took @param {string} handle
  * @param {number} since  when this turn began
  */

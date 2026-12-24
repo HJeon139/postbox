@@ -11,10 +11,9 @@ import { plainMessage } from './turn-batch.mjs';
 export const alone = (e) => e.source === 'event' || (Boolean(e.message) && !plainMessage(e.message));
 
 /**
- * What a turn takes with a lead given a turn of its own (alone), in order: the lead, then the person’s sends on its block
- * that wait right after it, which take one turn together (#2215), each still its own entry, with nothing else that
- * arrived between them passed over; and Postbox’s notices, which ride it, as any turn. Reviews of one block go together
- * up to the budget (designs/rooms-at-scale.md, “What a turn is given”).
+ * What a turn takes with a lead given a turn of its own (alone), in order: the lead, the person’s sends on its block
+ * that wait right after it (#2215), and Postbox’s notices. Reviews of one block go together up to the budget
+ * (designs/rooms-at-scale.md, “What a turn is given”).
  * @param {any} lead @param {any[]} waiting  the agent’s waiting entries, oldest first, the lead among them
  * @param {{ budget?: number, sizeOf?: (e: any) => number }} [room]  the characters a turn’s entries may take, and what one takes
  */

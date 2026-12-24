@@ -23,9 +23,8 @@ export { HOP_LIMIT };
 export const SUMMARY_WAKES_NO_ONE = 'A summary for the conversation wakes no one: finish it, and the person decides the rest.';
 
 /**
- * An agent wakes another (#110, #228, #372) by an @-mention in what it said (itemId, that message), as an entry in
- * its session’s inbox (designs/rooms-at-scale.md, “What an entry is”). `bounce`: the wake is a reply going back on its
- * own, which an add card and the entry keep (designs/rooms-at-scale.md, “A reply that names no one”). `wake: false`
+ * An agent wakes another by an @-mention in what it said (itemId, that message), as an entry in its inbox (#110, #228,
+ * #372). `bounce`: a reply going back on its own (reply-back.mjs), which an add card and the entry keep. `wake: false`
  * stores it for the end of the waker’s turn to wake (mention-entries.mjs). Past HOP_LIMIT wakes in a row without the
  * person, the chain stops: the wake doesn’t go, and the room says so once (#1623).
  */

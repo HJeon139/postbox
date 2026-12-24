@@ -22,10 +22,9 @@ function keptPrevious(block, was) {
 }
 
 /**
- * An update to a review that changes none of its content, whatever state it’s in: what differs is written in place, with
- * its revision, its answer, every verdict, the outcome and where it is kept. The reply says where the review stands;
- * wrote, whether it changed anything; asksNoOne, that no one is asked, which a host’s agent isn’t there to read in the
- * call (remote/turns-tools.mjs). Read before the write, which patches the item in place.
+ * An update to a review that changes none of its content, written in place. Read before the write, which patches the
+ * item in place. Its asksNoOne says no one is asked, which a host’s agent isn’t there to read in the call
+ * (remote/turns-tools.mjs).
  * @param {any} apps @param {import('./block-written.mjs').Writes} at @param {any} existing @param {any} sent  the update, checked
  * @param {{ now: number, skips: Record<string, any>, required?: any[] }} given  required: the reviewers it names, for a
  *   review that named none

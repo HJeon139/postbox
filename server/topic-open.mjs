@@ -125,11 +125,9 @@ function repeatOf(rt, se, threadId, text, who, created) {
 }
 
 /**
- * Posts the first message in the topic as the agent's own, then wakes each agent it @-mentions from it, as prose, as
- * a reply's mentions are (a declined agent isn't asked about again, #693). Posting first means the ask is never lost
- * when every wake is refused (a self-mention, a mistyped handle), and a card keeps the message's id, so Allow wakes from
- * it rather than posting it again; the reply carries each wake's result. It keeps the handles it named (`opened`), which
- * repeatOf compares. Returns the message's id and the wakes' replies.
+ * Posts the first message in the topic as the agent's own, then wakes each agent it @-mentions (#693). Posting first
+ * means the ask is never lost when every wake is refused, and an add card keeps the message's id, so Allow wakes from
+ * it rather than posting it again. It keeps the handles it named (`opened`), which repeatOf compares.
  */
 function post(rt, se, threadId, text, who) {
   const turn = rt.turns.get(se.id);
