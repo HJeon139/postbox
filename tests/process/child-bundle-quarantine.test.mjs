@@ -92,3 +92,21 @@ test('#2592 a cache that names other object stores takes no bundle: their object
   writeFileSync(join(into, 'objects', 'info', 'alternates'), `${join(elsewhere, 'objects')}\n`);
   await assert.rejects(fetchBundle({ repo: into, bundle, ref: 'refs/heads/bad', to: 'refs/x', at: bad, cache: true, git }), /names other object stores/);
 });
+
+test('#2592 a bundle with more than the one head, or whose head isn’t the commit asked for, is refused', async () => {
+  const { root, bad, into } = badBundle();
+  const from = join(root, 'from');
+  writeFileSync(join(from, 'f'), 'x\n');
+  g(from, 'add', 'f');
+  g(from, 'commit', '-qm', 'ok');
+  const ok = g(from, 'rev-parse', 'HEAD');
+  g(from, 'update-ref', 'refs/heads/ok', ok);
+  g(from, 'update-ref', 'refs/heads/also', ok);
+  const two = join(root, 'two.bundle');
+  g(from, 'bundle', 'create', two, 'refs/heads/ok', 'refs/heads/also');
+  await assert.rejects(fetchBundle({ repo: into, bundle: two, ref: 'refs/heads/ok', to: 'refs/x', git }), /something other than the branch/);
+  const one = join(root, 'one.bundle');
+  g(from, 'bundle', 'create', one, 'refs/heads/ok');
+  await assert.rejects(fetchBundle({ repo: into, bundle: one, ref: 'refs/heads/ok', to: 'refs/x', at: bad, git }), /something other than the branch/);
+  assert.equal(await fetchBundle({ repo: into, bundle: one, ref: 'refs/heads/ok', to: 'refs/x', at: ok, git }), ok);
+});

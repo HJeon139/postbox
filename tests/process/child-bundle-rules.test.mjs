@@ -208,3 +208,15 @@ test('#2592 a checkout that fails after its worktree is made leaves no folder, w
   assert.doesNotMatch(run(cache, 'worktree', 'list', '--porcelain'), /\/n\n/, 'no worktree');
   assert.equal(run(cache, 'branch', '--list', 'postbox/n'), '', 'no branch');
 });
+
+test('#2592 what the other end says it has counts only as full ids: a ref’s name leaves nothing out of the bundle', async () => {
+  const c = computers();
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  const out = join(c.root, 'p.bundle');
+  await bundleSnapshot({ repo: snap.repo, base: snap.base, have: ['HEAD', 'main', 'refs/heads/main'], out, git });
+  // A bundle with nothing left out needs nothing in the repository it goes into.
+  const empty = join(c.root, 'empty');
+  mkdirSync(empty);
+  run(empty, 'init', '-q');
+  run(empty, 'bundle', 'verify', out);
+});
