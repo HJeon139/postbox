@@ -99,13 +99,14 @@ export function addRequired(apps, author, existing, names) {
 /** Reviewers as an agent reads them: “critic, perf and the person”. @param {{ who: string, handle?: string }[]} list */
 const listed = (list) => namesOf(list.map((r) => (r.who === PERSON ? 'the person' : (r.handle ?? ''))));
 
-/** A conversation’s reviews, in topic threads too. @param {any} rt @param {string} conversationId @returns {{ where: string, it: any }[]} */
+/**
+ * A conversation’s reviews, in topic threads too, from each thread’s index of them (shared/marked-items.mjs, reviews):
+ * a turn start reads them, so what it costs grows with the reviews, not the history. @param {any} rt
+ * @param {string} conversationId @returns {{ where: string, it: any }[]}
+ */
 export function reviewsIn(rt, conversationId) {
   return [...rt.threads.conversationThreads(conversationId)].flatMap((/** @type {string} */ where) =>
-    rt.store.pending
-      .items(where)
-      .filter((/** @type {any} */ it) => it.kind === 'block' && it.block?.type === 'review')
-      .map((/** @type {any} */ it) => ({ where, it })),
+    rt.store.pending.reviews(where).map((/** @type {any} */ it) => ({ where, it })),
   );
 }
 

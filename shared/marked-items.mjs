@@ -1,6 +1,7 @@
 // The items of a list that pass a named test, kept beside the list so a turn finds them without reading every item of
 // the thread (#2113): the items with reactions (reactionLines, server/thread-catch-up.mjs), whatever their age, and the
-// cards that may wait for the person (server/card-needs.mjs, designs/508/2113-open-cards.md). The fields a test reads
+// cards that may wait for the person (server/card-needs.mjs, designs/508/2113-open-cards.md), and the reviews a turn
+// start reads for the pictures it owes (server/review-required.mjs, reviewsIn; #2581). The fields a test reads
 // come when an item is added, or by a patch of one of the test's keys, which the reducer reports (item-index.mjs,
 // notePatched), as it reports a patched turnId to the turn index; a position that stops passing (its reactions all
 // taken back, its card answered) leaves the index then. Built lazily from the list, kept beside it in a WeakMap, never
@@ -45,6 +46,8 @@ function waits(it) {
  * - said: a message the person wrote, not a command (server/standing-ask.mjs).
  * - running: a progress block with a step still running, which a turn's end marks stalled (stallSteps).
  * - appReviews: an open review of an app, which the app's new code revises (server/app-review.mjs, #2221).
+ * - reviews: a review block, open or not, which a turn start reads for the pictures it owes (server/review-required.mjs,
+ *   reviewsIn; #2581), so it reads a conversation's reviews and not its whole history.
  */
 const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
@@ -58,6 +61,10 @@ const MARKS = /** @type {const} */ ({
   appReviews: {
     test: (/** @type {any} */ it) => it?.kind === 'block' && it.valid && it.block?.type === 'review' && it.block.format === 'app' && !it.closed,
     keys: ['block', 'closed'],
+  },
+  reviews: {
+    test: (/** @type {any} */ it) => it?.kind === 'block' && it.block?.type === 'review',
+    keys: ['block'],
   },
   progress: {
     test: (/** @type {any} */ it) => openSteps(it) > 0,
