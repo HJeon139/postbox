@@ -2,7 +2,7 @@
 // decision of 24 December 2026), kept on the verdict’s entry (review-comments.mjs, designs/review-state.md, “pictures”).
 // It only says so: a verdict is never refused or held for it, as the owner ruled before.
 
-import { gotOf } from './review-pictures.mjs';
+import { gotOf } from './review-picture-had.mjs';
 
 /** The names of a review’s pictures at its current revision: its image files, whether or not their bytes are still here. @param {any} it */
 const pictureNames = (it) =>

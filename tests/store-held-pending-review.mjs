@@ -11,7 +11,8 @@ export const REVIEW_PENDING = {
   // The session as held writes leave it: what a reviewer got, its asks and whether a turn for them waits, the records a
   // restart drops, whether a turn holds any to settle, give back or hand to its attached turn, and whether an open ask
   // still owes a waiting follow-up, before a turn may take it; and the review as written, for whether it moved on while a turn fitted it (#2581).
-  'review-pictures.mjs': ['sessionOf', 'handedOff'],
+  'review-picture-had.mjs': ['sessionOf'],
+  'review-pictures.mjs': ['handedOff'],
   'review-picture-asks.mjs': ['sessionNow', 'pendingDropped'],
   'review-picture-record.mjs': ['followUpOwed', 'picturesReattached', 'picturesBack'],
   'review-picture-files.mjs': ['tidyTyped'], // the review as written: a typed copy a held write names isn’t removed (#2581)

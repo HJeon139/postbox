@@ -12,8 +12,8 @@ import { leftLines } from './adapters/turn-pictures.mjs';
 import { READ_ITEM } from './read-message.mjs';
 import { askPictures, turnLives } from './review-picture-asks.mjs';
 import { carriable, fitWithin, mayOpen, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
+import { gotOf, picturesRead, scopeOf, sessionOf } from './review-picture-had.mjs';
 import { deliveredOf, missingOf, recordOf } from './review-picture-record.mjs';
-import { gotOf, picturesRead, scopeOf, sessionOf } from './review-pictures.mjs';
 
 /** @typedef {import('./review-picture-files.mjs').Picture} Picture */
 
