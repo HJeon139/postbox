@@ -7,7 +7,7 @@ import { ASKING, validateBlock } from '../shared/catalog.mjs';
 import { LIMITS } from '../shared/limits.mjs';
 import { validateSent } from '../shared/review-content.mjs';
 import { reviewState } from '../shared/review-states.mjs';
-import { shownBy } from './block-changes.mjs';
+import { shownBy, updatedAs } from './block-changes.mjs';
 import { answerWaits, unreadAnswer } from './block-unread.mjs';
 import { planOf, saver, written } from './block-written.mjs';
 import { echoedId } from './helpers.mjs';
@@ -48,7 +48,8 @@ export function updateBlock(apps, sessionId, { block }, at, given = {}) {
   if (v && !v.ok) return { ok: false, message: updateRefused(v.errors, block) };
   const { threadId, se } = at;
   const id = String(whole.id ?? '');
-  const { where, existing: found } = shownBy(apps, sessionId, id, threadId(), se());
+  // A temporary agent’s update may be to a review of the agent that started it, and is made as that agent (#2417).
+  const { where, existing: found, sessionId: as } = updatedAs(apps, sessionId, id, threadId(), se());
   if (!found) return notShown(apps, sessionId, id);
   const { type } = found.block;
   if (kind === 'threads' && type !== 'review')
@@ -57,7 +58,13 @@ export function updateBlock(apps, sessionId, { block }, at, given = {}) {
   // Any other update asks again, so it reopens a block you already answered. Not over an answer the agent hasn’t
   // read (#123): the person would see it vanish, and the agent would never learn what it erased.
   if (type === 'review')
-    return updateReview(apps, sessionId, found.id, { ...at, where }, { block: v?.block, alone: kind === 'threads', entries, wrong, names, given });
+    return updateReview(
+      apps,
+      as,
+      found.id,
+      { ...at, where, se: as === sessionId ? se : () => apps.store.pending.session(as) },
+      { block: v?.block, alone: kind === 'threads', entries, wrong, names, given },
+    );
   if (found.answered && found.answer?.read === false) return unreadAnswer(apps, sessionId, where, found);
   return written(apps, { ...at, where, save: saver(apps, where, found.id) }, found, v?.block, planOf(apps, found, v?.block, { given }));
 }

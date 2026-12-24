@@ -1,5 +1,5 @@
 // Which block an agent’s update names: what update_block (block-update.mjs) and the files it carries (review-files.mjs,
-// #2219) both need, so neither imports the other; and what it calls a block.
+// #2219) both need, so neither imports the other; who acts on it; and what it calls a block.
 
 import { clip } from './helpers.mjs';
 
@@ -12,6 +12,32 @@ export function shownBy(apps, sessionId, id, threadId, se) {
   const mine = (t) => [...apps.store.pending.items(t)].reverse().find((x) => x.kind === 'block' && x.valid && x.block.id === id && x.sessionId === sessionId);
   const where = mine(threadId) ? threadId : se.threadId;
   return { where, existing: mine(where) };
+}
+
+/**
+ * The block an update names, and the agent it’s updated as. An agent’s own comes first. Else, for a temporary agent, a
+ * review the agent that started it showed, all the way up, as that agent could update it (#2417): most of what waits
+ * for an agent with a queue is reviews of its own review, and a child given that work could only hand it back to apply.
+ * Only a review, and only up the agents that started it: no other agent’s block, nor a question its parent asked.
+ * @param {{ store: any }} apps @param {string} sessionId @param {string} id @param {string} threadId  where the turn speaks @param {any} se
+ * @returns {{ where: string, existing: any, sessionId: string, se: any }}  sessionId and se: who the update is made as
+ */
+export function updatedAs(apps, sessionId, id, threadId, se) {
+  const own = shownBy(apps, sessionId, id, threadId, se);
+  if (own.existing) return { ...own, sessionId, se };
+  const seen = new Set([sessionId]);
+  for (let at = starterOf(apps, se); at && !seen.has(at.id); at = starterOf(apps, at)) {
+    seen.add(at.id);
+    const theirs = shownBy(apps, at.id, id, threadId, at);
+    if (theirs.existing?.block.type === 'review') return { ...theirs, sessionId: at.id, se: at };
+  }
+  return { ...own, sessionId, se };
+}
+
+/** The session of the agent that started a temporary one, while it’s here, else null. @param {{ store: any }} apps @param {any} se */
+function starterOf(apps, se) {
+  const by = apps.store.pending.persona(se.personaId)?.child?.by;
+  return (by && apps.store.pending.session(by)) || null;
 }
 
 /** What a block’s stub calls it once it moved (#92): its title, or the start of what it asks. @param {any} b */

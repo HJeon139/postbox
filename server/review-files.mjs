@@ -9,7 +9,7 @@ import { updateKind } from '../shared/block-updates.mjs';
 import { LIMITS, REVIEW_FILES, REVIEW_IMAGES, REVIEW_SKIPPED } from '../shared/limits.mjs';
 import { carriesBlockFiles } from '../shared/remote-protocol.mjs';
 import { AgentFileError, FILE_NAME, withAgentFile } from './agent-files.mjs';
-import { shownBy } from './block-changes.mjs';
+import { updatedAs } from './block-changes.mjs';
 import { newId } from './ids.mjs';
 import { HEAD_BYTES, mediaInfo } from './media-check.mjs';
 import { isWhole, placeAhead, stage, unstage } from './review-copies.mjs';
@@ -223,7 +223,7 @@ export async function blockFiles(assets, sessionId, name, args, { threadId, open
 /** The review an update is to, with the thread it’s in, or null. @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @param {string} id @param {string} [threadId] */
 function shownAt(assets, sessionId, id, threadId) {
   const se = assets.sessions.get(sessionId);
-  const { where, existing } = shownBy(assets, sessionId, id, threadId ?? se.threadId, se);
+  const { where, existing } = updatedAs(assets, sessionId, id, threadId ?? se.threadId, se);
   return existing ? { threadId: where, item: existing } : null;
 }
 

@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Where it stands** (16 December 2026): steps 1, 3 and 4 are built: an agent on any of the four harnesses can start one, on its own harness or another, on this computer or on a host. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. A child can take a message that waits for its parent ([#2417](https://github.com/HJeon139/postbox/issues/2417)). **What’s next** (17 December 2026): four features from Managed Agents’ orchestration, in “From Managed Agents’ orchestration”: fan-out with one result is built, then the advisor, the cap on children at once, and copies of room agents. **Then** (23 December 2026): a child on another computer than its parent’s, in “On another computer” ([#2592](https://github.com/HJeon139/postbox/issues/2592)).
+**Where it stands** (16 December 2026): steps 1, 3 and 4 are built: an agent on any of the four harnesses can start one, on its own harness or another, on this computer or on a host. The owner asked for it, decided the points below and approved the changes to [intent.md](../intent.md) that day. The compact rows are built for every agent. A child can take a message that waits for its parent, and update its parent’s reviews ([#2417](https://github.com/HJeon139/postbox/issues/2417)). **What’s next** (17 December 2026): four features from Managed Agents’ orchestration, in “From Managed Agents’ orchestration”: fan-out with one result is built, then the advisor, the cap on children at once, and copies of room agents. **Then** (23 December 2026): a child on another computer than its parent’s, in “On another computer” ([#2592](https://github.com/HJeon139/postbox/issues/2592)).
 
 ## Why
 
@@ -158,7 +158,15 @@ An agent with about 30 messages waiting was asked to give each to a child ([#241
 - **Its agent is woken as ever when there’s something for it to do:** the child left work on a branch, didn’t finish, said nothing, or who wrote has left.
 - **Only another agent’s message, when the agent hands it over.** The person’s can’t be: they asked that agent, and can change their words until it reads them. Nor can a temporary agent’s question, since it would leave once nothing waits on it.
 - **When Postbox answers for an agent that went on working,** the person’s message is answered too, in the thread they wrote in, and still reaches the agent at its turn’s end, with a note of the answer, so a “stop” or a change of plan does (the owner, 17 December 2026). See the next section’s last rule.
-- **Reviews can’t be yet.** Only a block’s author settles its threads or revises it, so a child’s work on one would come back to it. The reviews that wait come in one turn instead ([rooms-at-scale.md](../rooms-at-scale.md)).
+- **A review isn’t handed over by its id:** the reviews of one block that wait come in one turn ([rooms-at-scale.md](../rooms-at-scale.md)). Its agent gives that work to a child in its task instead, and the child can finish it, as the next section says.
+
+## Its parent’s reviews
+
+Most of what waited for the agent in [#2417](https://github.com/HJeon139/postbox/issues/2417) was reviews of its own review block, and only a block’s author could settle their threads or revise it, so a child’s work on one came back to its parent to apply. So **a child updates a review its parent showed as its parent could,** with `update_block` (`updatedAs`, `server/block-changes.mjs`): it settles threads, answers them and posts revisions, files included.
+
+- **The update is made as its parent.** The review stays its parent’s, its replies read as its parent’s, and its reviewers hear from its parent and answer it there. A thread its parent hasn’t yet read a change to is kept from the child’s update just as from its parent’s.
+- **Starting the child is the grant.** It runs with its parent’s tools, and the parent gave it the work: nothing more is asked.
+- **Only a review, and only up the agents that started it,** a grandchild’s to its grandparent’s too. Not its parent’s question, choice, form or confirm, which the person answers to its parent, and no other agent’s block.
 
 ## Its files
 

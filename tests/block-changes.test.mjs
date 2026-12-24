@@ -1,0 +1,62 @@
+// Which block an agent’s update names (server/block-changes.mjs): a temporary agent acts on the review of the agent that
+// started it, as that agent could, so review work handed to it doesn’t come back to its parent to apply (#2417;
+// designs/architecture/child-sessions.md, “A message handed over”). Any other agent’s blocks stay their own.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { base } from './review-rereview-fixture.mjs';
+import { LINES, on, room } from './review-updates-fixture.mjs';
+
+/** The room, with @perf started by @author as a temporary agent. @param {any[]} threads */
+function withChild(threads) {
+  const s = room(threads);
+  const { store } = s.rt;
+  store.emit('persona', { ...store.pending.persona(s.perf.personaId), child: { by: s.author.id, parent: s.author.personaId } });
+  const as = (/** @type {any} */ se, /** @type {any} */ block) => s.rt.toolsFor(se.id).update_block({ block });
+  return { ...s, as };
+}
+
+test('a temporary agent settles a thread on the review of the agent that started it, as that agent would', async () => {
+  const done = { id: 'plan', threads: [{ id: 'c1', status: 'resolved', comments: [{ text: 'Done: the index comes first.' }] }] };
+  const s = withChild([on('c1')]);
+  const r = await s.as(s.perf, done);
+  assert.equal(r.ok, true, r.message);
+  const itself = withChild([on('c1')]);
+  assert.equal((await itself.as(itself.author, done)).ok, true);
+  assert.deepEqual(s.thread('c1'), itself.thread('c1'), 'the same as its parent’s own update');
+  assert.equal(s.thread('c1').status, 'addressed', 'a reviewer’s thread waits for the reviewer to settle');
+  assert.deepEqual(s.words('c1'), ['@critic Why?', '@author Done: the index comes first.'], 'it answers as the review’s author');
+});
+
+test('a temporary agent posts a revision of the review of the agent that started it', async () => {
+  const s = withChild([on('c1')]);
+  const content = [...LINES.slice(0, 9), 'Line 10, revised.'].join('\n');
+  const r = await s.as(s.perf, { ...base, content });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(s.item().revision, 3);
+  assert.equal(s.item().block.content, content);
+  assert.equal(s.item().sessionId, s.author.id, 'the review stays its author’s');
+});
+
+test('an agent that wasn’t started by the review’s author can’t update it', async () => {
+  const s = withChild([on('c1')]);
+  const r = await s.as(s.critic, { id: 'plan', threads: [{ id: 'c1', status: 'resolved', comments: [{ text: 'Mine now.' }] }] });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /There’s no block with id plan to update/);
+  assert.equal(s.thread('c1').status, 'open');
+  assert.deepEqual(s.words('c1'), ['@critic Why?']);
+});
+
+test('a temporary agent can’t update a block of its parent’s that isn’t a review', async () => {
+  const s = withChild([]);
+  const pick = { id: 'pick', type: 'choice', version: 1, fallback: 'Pick one', options: [{ id: 'a', label: 'A' }] };
+  assert.equal(s.rt.toolsFor(s.author.id).show_block({ block: pick }).ok, true);
+  const r = await s.as(s.perf, { ...pick, options: [{ id: 'b', label: 'B' }] });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /There’s no block with id pick to update/);
+  const shown = [...s.rt.store.pending.items(s.t.id)].find((/** @type {any} */ x) => x.block?.id === 'pick');
+  assert.deepEqual(
+    shown.block.options.map((/** @type {any} */ o) => o.id),
+    ['a'],
+  );
+});
