@@ -1,7 +1,6 @@
 // A turn’s words, as the harness-event contract reports them (server/harness-events.mjs): the reply’s text, a
 // paragraph break between its blocks, thoughts and a subagent’s narration as steps, and the glimpse of what the agent
-// is thinking or writing now. Moved from server/adapters/claude-stream.mjs and claude-reply.mjs, which built these for
-// Claude Code alone, while each other adapter built its own.
+// is thinking or writing now.
 
 import { STEP_TEXT } from '../shared/limits.mjs';
 import { appendGlimpseSource, glimpseOf } from '../shared/text.mjs';

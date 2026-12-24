@@ -40,7 +40,7 @@ export function conversationOf(state, threadId) {
 
 /**
  * When an agent started waiting on you: when its ask was posted, which the session keeps beside its need
- * (server/session-write.mjs, needsAt), or for a need from before it did, the item’s time where the state holds it, or
+ * (server/sessions.mjs, needsAt), or for a need from before it did, the item’s time where the state holds it, or
  * failing that, its session’s last change.
  */
 export function waitedSince(state, se) {

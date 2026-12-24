@@ -1,6 +1,6 @@
 // #796: more of the reads that decide a thread write, each read pending (store.pending.thread, or a sweep over every
 // pending thread), each pinned by what a published read gets wrong behind a held commit: the queue a purge posts from,
-// the queue a turn's end batches from, a chain's count, and the header of a topic just opened (designs/508/601-held-view.md, “a read that decides a write reads pending”).
+// the queue a turn's end batches from, a chain's count, and the header of a topic just opened (designs/508/601-held-view.md, “A read whose result decides a write”).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

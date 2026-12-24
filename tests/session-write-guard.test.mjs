@@ -1,5 +1,5 @@
 // Where server code builds a session's field from a session it read (#796's class in sessions,
-// designs/508/601-held-view.md, “a read that decides a write reads pending”). A session.patch replaces each field
+// designs/508/601-held-view.md, “A read whose result decides a write”). A session.patch replaces each field
 // whole, so a field built from the published session (its context, its backend state, its jobs) overwrites the same
 // field a write still held behind a commit left: a Postbox notice, or a backend's resume id, was lost. Sessions.update
 // (server/sessions.mjs) takes a function of the pending session for these. This guard finds every Sessions.update

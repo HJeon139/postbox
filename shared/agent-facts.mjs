@@ -267,7 +267,7 @@ const offeredBy = (id, config) => {
 
 /**
  * The model a backend starts with, decided here for the New agent sheet, the server’s persona with no model
- * (persona-write.mjs) and an Antigravity turn (agyModel), so they agree (#390):
+ * (server/personas.mjs) and an Antigravity turn (agyModel), so they agree (#390):
  * 1. Postbox’s default (config.defaultModel), while the backend lists it.
  * 2. auto, the harness’s own choice, when the backend lists it: Codex, Kiro.
  * 3. The backend’s preferred model (capabilities.preferModel: { id, prefix }), or the first of its family: Antigravity’s
