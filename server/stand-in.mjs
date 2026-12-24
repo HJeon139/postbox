@@ -105,7 +105,7 @@ function lookAt(rt, c, family, now, after) {
   // The person’s own word comes first (“Never against the person’s word”): a wait they have seen, by speaking in the
   // room since it began or within the hour, is theirs, and the next one is looked at; and while they have written or
   // answered anywhere in Postbox within the hour, they aren’t away. The hour is checked before any word is read. A failed
-  // turn is no exception (the owner, 24 December 2026: “your later word holds it”).
+  // turn is no exception (designs/architecture/stand-in.md, “When a room is stuck on the person”).
   const wait = waitsIn(rt, { sessions, lists, word }, now, after).find(
     (w) => now - w.since >= after && now - personAt(rt) >= after && w.since > word().at && !taken(c, w),
   );
