@@ -1,6 +1,6 @@
-// The asset store’s failure table (#516 S3, design-516-s3.md, “Failure table”), one test per row, on a store with a
-// data folder; F1 is in tests/assets.test.mjs. A reopen goes through openDataFolder, as Postbox’s start does, so the
-// asset folder’s pass at load (server/asset-orphans.mjs) runs where it runs in production.
+// The asset store’s failure table (#516 S3), one test per row, on a store with a data folder; F1 is in
+// tests/assets.test.mjs. A reopen goes through openDataFolder, as Postbox’s start does, so the asset folder’s pass at
+// load (server/asset-orphans.mjs) runs where it runs in production.
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';

@@ -1,6 +1,6 @@
 // #796's class in sessions: a session read published behind a held commit misses what is held. A session just made
 // there doesn't exist yet for the turn its message starts, a change back to the published value is diffed away, and
-// a second notice for an agent drops the first (designs/508/601-held-view.md, “a read that decides a write reads pending”).
+// a second notice for an agent drops the first (designs/508/601-held-view.md, “A read whose result decides a write”).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
