@@ -5,7 +5,7 @@
 // One older than logRetention goes at the next transfer that begins.
 
 import { createHash, randomUUID } from 'node:crypto';
-import { promises as fsp } from 'node:fs';
+import { constants, promises as fsp } from 'node:fs';
 import { DIR_MODE, FILE_MODE } from '../../../shared/remote-protocol.mjs';
 import { base64Bytes, CHUNK_BYTES, TRANSFER_RE } from '../../../shared/remote-protocol-transfer.mjs';
 import { readJson } from './cleanup-files.mjs';
@@ -253,10 +253,21 @@ export async function offer(d, path, { size, sha256 }) {
     await fsp.copyFile(path, bytesOf(dir, transfer));
     await fsp.rm(path, { force: true });
   });
-  await fsp.chmod(bytesOf(dir, transfer), FILE_MODE);
-  if ((await held(dir, transfer)) !== size) {
+  // Its mode and size are those of the file itself, opened through no link, never of what a link points at.
+  let fits = false;
+  const fh = await fsp.open(bytesOf(dir, transfer), constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => null);
+  if (fh) {
+    try {
+      await fh.chmod(FILE_MODE);
+      const st = await fh.stat();
+      fits = st.isFile() && st.size === size;
+    } finally {
+      await fh.close();
+    }
+  }
+  if (!fits) {
     await drop(dir, transfer);
-    throw new Error('the file to send isn’t the size it was written as');
+    throw new Error('the file to send isn’t a file of the size it was written as');
   }
   await writeRecord(dir, transfer, { way: 'out', size, sha256, whole: true, at: Date.now() });
   return { transfer, size, sha256 };
