@@ -1,8 +1,5 @@
-// Inlined after the kit in every app page (#1480): a web link the person clicks opens in a new tab, rather than in the
-// app’s own frame, which can’t leave its page. The kit hands it to Postbox, which opens it only right after a click or
-// key press in this app (the same check as postbox.send), so an app can’t send the person anywhere on its own. The page
-// has no allow-popups: in the Claude desktop app’s pane, a popup replaced Postbox’s own page. A link within the app,
-// to a place on its page (#end) or written relative to it, resolves to Postbox’s own address, so it’s left to the frame.
+// Inlined after kit.js (#1480; designs/architecture/sandbox.md, “No popups; links through the bridge”): forwards
+// external link clicks with user activation so Postbox opens them outside the frame; in-page/same-host links stay.
 (function () {
   const init = JSON.parse(document.querySelector('script[data-init]')?.dataset.init || '{}');
   addEventListener('click', (e) => {

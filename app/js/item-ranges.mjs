@@ -1,11 +1,7 @@
-// The items the page holds of each open conversation (#1155): one contiguous range of its list, loaded from the server
-// (/api/threads/:id/items) when the conversation opens and grown as you scroll or jump, never every item of every
-// conversation. Pure: app/js/client.mjs applies the stream’s events through gate(), and app/js/open-threads.mjs loads.
-//
-// A range knows where it starts in the conversation, how many items the conversation has, and the seq its last load
-// was as of: the stream’s events at or before that seq are in the load already. While a load is in flight, the item
-// events the page hears for that conversation are kept, and those after the load’s seq are applied again once it lands,
-// so nothing the page heard meanwhile is lost or applied twice.
+// Contiguous per-conversation item range held by the page (#1155; designs/architecture/front-end.md, “The transcript window”).
+// Pure: app/js/client.mjs gates stream events through gate(), and app/js/open-threads.mjs drives loads.
+// Events at or before a range’s `seq` are already included; events heard while a load is in flight
+// buffer in `heard` and replay past the load’s `seq` so nothing is lost or applied twice.
 
 import { itemOf, noteReplaced, positionOf } from '/shared/item-index.mjs';
 import { apply } from '/shared/state.mjs';
@@ -35,11 +31,8 @@ export async function fetchRange(threadId, query = '') {
 export const atEnd = (list, r) => r.start + list.length >= r.total;
 
 /**
- * What the page does with an item event for a conversation: apply it, or not (it’s in a load already, or names an item
- * the range doesn’t hold, which a load will bring as it is then), keep it apart (an item added past the range’s end,
- * keepBeyond), draw a moved item's stub where the item was and keep the item apart, as an add (an item moved past
- * the range's end, 'moved'), or load the latest range again (an item moved to an end the range holds, from a place it
- * doesn’t). Keeps the event while a load is in flight.
+ * Decides how to handle a stream item event for a conversation’s range, buffers it in `heard` while
+ * a load is in flight, and keeps off-range caches (`beyond`, `head`, `tail`, `asks`) current.
  * @param {State} state @param {Map<string, Range>} ranges @param {string} type @param {any} d @param {number} seq
  * @returns {'apply' | 'skip' | 'reload' | 'beyond' | 'moved'}
  */
@@ -60,13 +53,10 @@ export function gate(state, ranges, type, d, seq) {
 }
 
 /**
- * Whether a load is in flight that kept items can’t be placed past: one that replaces the range, whose events they
- * would have to wait for. A load past an edge isn’t one. It’s in flight for most of a scroll up, now that the next
- * range is asked for ahead of need, and Home, End or a jump waited for it and for a load of their own behind it
- * (1,224 ms against 15, #2101). The kept items are current by their own events, so they’re placed at once, and the
- * load, asked for an edge the range no longer has, is let go when it lands (landed). A load that replaces the range
- * counts from when it’s asked for (replaceAsked), not from when it starts: one waiting its turn behind a load past an
- * edge would land after the kept items and put its own range back over them.
+ * Whether a range-replacing load is in flight or queued, blocking kept-item placement (#2101;
+ * designs/architecture/front-end.md, “The transcript window”). Edge loads (`joins`) don’t block—they’re
+ * discarded on arrival (`landed`)—but queued replaces (`replaceAsked`) must block immediately so they
+ * can’t overwrite kept items later.
  * @param {Range} r
  */
 const replacing = (r) => r.loads > (r.joins ?? 0) || (r.replaces ?? 0) > 0;

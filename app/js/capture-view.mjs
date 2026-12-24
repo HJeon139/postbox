@@ -1,11 +1,6 @@
-// view_app’s capture mode (#95; designs/architecture/view-app.md, “Agents see their app”): the page Postbox’s own headless
-// browser opens with ?capture=<item id>&thread=<thread id>. It shows that one app, as the conversation shows it,
-// inline and as wide as the conversation (thread.mjs), and nothing else: no stream, no composer, no report that a
-// thread is open.
-// The conversation is as wide as the person’s tab reported (&column=<px>), beside their rail and any open pane; with
-// no report, it sits beside the rail in the page’s own shell, as a person opening Postbox at that size would see it.
-// It marks itself ready once the app’s frame has loaded and sized, and missing when there’s no such app. The page’s
-// state holds no conversation’s items (#1155), so it asks the server for the app’s item first.
+// view_app capture mode (#95; designs/architecture/view-app.md, “Agents see their app”): renders only the requested app
+// item (?capture=&thread=&column=) with no stream or composer. Fetches the item first because initial state omits
+// conversation items (#1155), then marks itself ready once the frame loads and sizes.
 
 import { mountApp, renderAppItem } from './apps.mjs';
 import { S } from './client.mjs';

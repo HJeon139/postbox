@@ -1,11 +1,6 @@
-// The composer’s quota line (#442; designs/architecture/adapters.md, “Quota: each backend’s usage, in the composer”):
-// one bar for each backend the room’s agents run on, with its most-used window and when it resets, in the one row under
-// the conversation’s input (#1437), which a hint takes while it applies. A quota is a backend’s, shared by its agents,
-// so a bar is labeled with the backend, never an agent; running out shows in the agent’s row (agents.mjs), not here.
-// Agents on this computer and on a host signed in to one account share one bar (shared/quota-key.mjs, #2484).
-// A backend that reports no usage gets no bar. A figure seen over an hour ago is marked “~” and says its age, and a
-// window past its reset shows no number, so an old figure is never shown as current. How the bars fit the row is
-// quota-fit.mjs’s, from the line’s width as a ResizeObserver reports it, so painting reads no layout.
+// Composer quota line (#442, #1437, #2484; designs/architecture/adapters.md, “Quota: each backend’s usage, in the
+// composer”): renders one bar per backend account (shared/quota-key.mjs), sizing via ResizeObserver width in
+// quota-fit.mjs so painting reads no layout.
 
 import { BACKEND_NAMES } from '/shared/agent-facts.mjs';
 import { quotaKeyOf } from '/shared/quota-key.mjs';

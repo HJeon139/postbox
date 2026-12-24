@@ -108,14 +108,9 @@
       text.er.entityLabel[id*=-attr-] { font-size: 12px !important; }
       marker circle[fill=white] { fill: ${t.bg}; stroke: ${t.dim}; }
     `;
-  // A flowchart’s shape is its meaning, and Mermaid marks it by the rect’s own rx: none for a rectangle “[ ]”, 5 for a
-  // rounded one “( )”, half its height for a stadium “([ ])”. Each keeps its own corners, a rectangle’s crisp and a
-  // rounded one’s plainly round, so the three stay apart; other diagrams’ boxes are 8 px cards.
-  // Only flowchart and state lines are drawn heavier: their arrowheads keep their own size. An ER, class or sequence
-  // diagram’s markers grow with their line’s width, and an ER’s “zero” circle then slid under the relationship’s name.
-  // A group is marked by its edge and its heading, not a fill, and every edge label sits on the diagram’s background:
-  // on a filled group, or on a class diagram’s panel or an ER diagram’s sunk box, it showed as a box. A composite
-  // state’s inner rect is left unfilled too, or its square corners notch the group’s rounded edge.
+  // Flowchart shapes keep Mermaid’s rx distinctions ([ ] crisp, ( ) round, ([ ]) stadium). Only flowchart and state
+  // lines widen because ER/class/sequence markers scale with stroke width (ER’s “zero” circle collided with labels).
+  // Groups and composite-state inner rects stay unfilled so edge labels and rounded outer corners stay clean.
 
   /** Mermaid’s settings for a diagram in Postbox’s look, read from the page’s tokens now. */
   const config = () => {

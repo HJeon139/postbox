@@ -56,6 +56,10 @@ sequenceDiagram
 
 **Revisit when** a write’s change takes longer than 1 s to reach the page often enough to matter, a control needs two writes in flight at once, or another pair of redraws turns up that puts a different action where a press just was: it gets a held place of its own (`press-still.mjs`), never a rule that drops a press.
 
+## Uncapped app frame height
+
+An app inside a review has no fixed height cap (`app/js/app-height.mjs`), so its frame follows the height reported by `app/kit/size.js`. An app styled slightly taller than its viewport (such as `min-height: 100vh` with a margin) would grow forever as Postbox resizes its frame. Past the transcript cap, Postbox separates app-driven growth from resize-induced growth: the first report past the cap is tested at the cap first (if the app grows by the exact window delta within 1 px, it stays at the cap); growth while idle is always granted; and after three consecutive growths right after Postbox resizes (within 500 ms), Postbox pauses 500 ms, then probes at the cap for 400 ms — if the app shrinks there it stays at the cap, otherwise it keeps its height without growing from resizes alone.
+
 ## The right pane
 
 A conversation’s ledger comes from its Work route ([#2112](https://github.com/HJeon139/postbox/issues/2112)). The page reads turn rows and linked entries by id, and places a multi-page ledger read after all of its pages arrive. It keeps stream patches newer than each answer and retries failed reads when the connection reopens.

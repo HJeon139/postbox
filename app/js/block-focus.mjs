@@ -59,11 +59,9 @@ function sameControl(now, held) {
 }
 
 /**
- * Notes the control with focus in the block on the page for item, before it’s drawn again, and returns what gives the
- * same control focus in the next frame, in the block on the page then, if nothing else has taken it by then: a repaint
- * the person made moves focus itself. A line’s button goes to the line its text moved to, and to none if the line
- * changed or went: Enter there would comment on other text. In a frame the page has worked out the new block’s styles
- * already, so focus() costs nothing more; given focus at once, it made the page do that twice.
+ * Saves focus inside a block before redraw and restores it on the next frame (avoiding a second style pass) if nothing
+ * else took focus. A review line’s button follows its moved line and drops focus if the line changed or went so Enter
+ * never comments on different text.
  * @param {string} itemId @param {string} [from]  a review’s text on the page @param {string} [to]  its text now
  * @returns {() => void}
  */

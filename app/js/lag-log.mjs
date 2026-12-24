@@ -1,8 +1,6 @@
-// The page’s lag log (#821): each key or click that took 500 ms or more to answer, as the browser’s Event Timing
-// measured it, from its input to the next frame drawn. Off the input path: entries arrive in the observer’s callback,
-// after the frame they describe, and Postbox’s own handlers change in nothing. A browser without Event Timing gets a
-// coarser fallback, for keys only: a timer from the keydown to the second frame after it. A record holds only Postbox’s
-// values, never the room’s text. It stays in this page, bounded; sending it to the server is #821’s next slice.
+// Bounded in-page lag log (#821): records keys or clicks taking >= 500 ms via Event Timing off the
+// input path, with a two-frame keydown fallback when Event Timing is unavailable. Records store
+// only Postbox metadata (role, timing), never room text.
 
 /** A key or click this slow, or slower, is a lag event (#821). */
 const SLOW_MS = 500;

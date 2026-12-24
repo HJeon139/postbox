@@ -2,13 +2,8 @@
 
 import { h } from './dom.mjs';
 
-// ── Hover cards ─────────────────────────────────────────────────────────────────────────
-// A loading bar fills under the card’s header; once full, the card is sticky and its links can be
-// clicked. When the pointer leaves, the same bar counts back down before the card closes. Keyboard
-// focus works the same way; Enter or Space pins at once and moves into the card, and Esc closes.
-// A term inside a card opens a card of its own over it (#103). Cards stack up to MAX_DEPTH deep, and a term whose card
-// is already open below never opens another, so a cycle (U → U:13 → U) stops. Leaving a card closes it and the cards
-// above it, not the one it was opened from; Esc closes the top card and returns focus to its term.
+// Dwell-pinned hover cards (designs/intent.md, “Conversation”). Nested cards (#103) stack up to
+// MAX_DEPTH and reject any term already open lower in the stack to stop cycles (e.g. U → U:13 → U).
 
 const DWELL = 650;
 const MAX_DEPTH = 3;

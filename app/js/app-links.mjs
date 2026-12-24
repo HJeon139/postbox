@@ -5,11 +5,9 @@
 import { api } from './client.mjs';
 import { toast } from './ui.mjs';
 
-// A click’s activation lasts about 5 s in Chromium, and nothing in the frame uses it up: a burst of links, or a timer
-// after the click, would each find it still active. So one open spends it, and the frame’s next open waits for a new
-// click. Opening a tab uses up the activation of the whole page, frames included, so in a browser a new click shows up
-// as this page’s activation again. The pane opens no tab here, so there a new click can’t be told from the old one until
-// the old one has lapsed. The 5 s count from the open, when Postbox spent the click, not from when the app asked.
+// One link open per click activation (designs/architecture/sandbox.md, “No popups; links through the bridge”):
+// counts 5 s from when Postbox spent the click (not when requested), and in browsers where window.open consumes page
+// activation, detects a fresh click via navigator.userActivation.
 const ACTIVATION_MS = 5000;
 /** @type {WeakMap<HTMLIFrameElement, { at: number, usedUp: boolean, told?: boolean }>} each app frame’s last open */
 const spent = new WeakMap();

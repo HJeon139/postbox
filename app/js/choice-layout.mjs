@@ -1,9 +1,6 @@
-// A choice uses pills while each option fits on one line at the block’s width, and full-width panels when any option
-// would wrap (#673). One observer follows every live choice as its block or window changes width.
-//
-// The observer measures every choice it’s called for in one pass: it sets each one up to be measured, then reads them
-// all, then writes the results. A read between two writes forces a layout of the whole page, so measuring them one at
-// a time cost a layout per choice: in a room with many choices, a switch into it grew with choices × items (#866).
+// Switches choice blocks between single-line pills and full-width panels when options wrap (#673).
+// Batches setup, measurement, and class writes across all observed choices in one pass to avoid choices × items forced
+// layouts (#866).
 
 const fitter = new ResizeObserver((entries, observer) => {
   const live = [];

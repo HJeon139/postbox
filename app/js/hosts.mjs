@@ -1,12 +1,6 @@
-// Remote hosts in Settings (#120): the hosts agents can run on, each with its connection’s status, what to do about a
-// failure, what its daemon found there, its settings (the design’s table, shared/remote-settings.mjs) and each
-// project’s folder there. Installing Postbox there, taking a host over from another Postbox and removing a host each
-// ask first. The checks are the server’s own, from shared/remote-settings.mjs, so a refusal here reads as the
-// server’s would; the server checks again where the input enters.
-//
-// The tab is one panel (Panel, below) that the parts it’s built from take first: the status in hosts-status.mjs, the
-// editor in hosts-editor.mjs and its fields in hosts-fields.mjs, the settings’ table in hosts-settings.mjs, and what
-// it asks first in hosts-confirm.mjs.
+// Remote hosts tab in Settings (#120; designs/architecture/remote-hosts.md, “Settings”): status, settings,
+// project folders, and confirmations for install, takeover, and removal. Validates input with the server’s
+// checks in shared/remote-settings.mjs so refusals match; the server still validates at the boundary.
 
 import { checkDestination } from '/shared/remote-settings.mjs';
 import { api, client, S } from './client.mjs';

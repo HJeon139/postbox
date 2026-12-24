@@ -183,29 +183,10 @@ addEventListener('message', async (e) => {
   }
 });
 
-// ── Sends in your voice (#38) ────────────────────────────────────────────────────────────
-// An app’s postbox.send writes a line in your voice and starts an agent turn only right after you click or press a
-// key in that app; any other send is a note for the agent (app-send.mjs, #1488). Two things have to hold, and the
-// frame can vouch for neither:
-//
-// 1. The send carries a real gesture in that frame. The kit posts each send with includeUserActivation, and
-//    Chrome attaches the sending frame’s own transient activation (a click or key press in that frame in the
-//    last few seconds). It’s per frame: false for a frame that only focused itself, false after Tab into it,
-//    and false five seconds later. The page’s own navigator.userActivation is no use: activation propagates up
-//    to it (User Activation v2) from every frame and from the composer.
-//
-// 2. The frame got your keyboard rightfully. A frame can focus itself without a gesture (on load, while you type
-//    in the composer, right after you click another app), and then your key presses really happen in it, which
-//    passes 1. Measured in headless Chrome (tests/browser/app-send.spec.mjs), the page sees no pointer events, and no
-//    :hover, when the pointer moves over a frame, so it can’t tell a click into a frame from a steal. So frames
-//    take no pointer events until the pointer is over them (CSS: iframe.app-iframe:not(.live)): over a frame,
-//    the pointer is over this page, which sees it and makes that frame live. A frame may hold focus only if
-//    it’s live (you pointed at it) or you tabbed into it. Any other frame that takes focus gives it straight
-//    back, and its sends are notes until you click or tab into it. One that keeps doing it (an app that autofocuses
-//    a field does it once) is stopped, and shows a card to reload it: inert doesn’t stop a frame that runs in
-//    its own process from taking focus (measured), so only unloading it does.
-//
-// A browser without MessageEvent.userActivation can’t do 1, so it fails closed: every send is a note.
+// ── Sends in your voice (#38, #1488) ───────────────────────────────────────────────────────
+// Boundary (designs/architecture/sandbox.md, “One turn per click, from the browser’s snapshot alone” and “Focus stays
+// with the person”): a send starts a turn only with a frame-scoped MessageEvent.userActivation snapshot AND rightful
+// focus (hovered `.live` frame or Tab); repeated focus steals unload the frame. Without snapshots, fail closed to notes.
 const SNAPSHOTS = typeof MessageEvent !== 'undefined' && 'userActivation' in MessageEvent.prototype;
 
 /** @type {{ frame: HTMLIFrameElement, at: number } | null} the app frame a Tab key press is moving focus into */

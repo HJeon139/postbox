@@ -1,16 +1,6 @@
-// An agent host of a hosted Postbox (designs/architecture/hosted.md, “What runs an agent host, weighed”): one
-// machine where agents work, which the server reaches over SSH as it reaches any host (designs/remote-hosts.md).
-// The server is a web server with one disk; this is the remote host machine. They are apart because an agent has a
-// shell, and a shell beside the server would hold every room’s data.
-//
-// What is the machine’s alone, and why:
-//   - its role may call Anthropic’s models on Amazon Bedrock, and have Bedrock turn one on for the account at its
-//     first call, and nothing else. An agent can use that role, since it runs on the machine, so the role holds
-//     nothing an agent shouldn’t have;
-//   - its work disk is a volume of its own, kept when the machine is replaced, with the agents’ folders, the
-//     daemon’s records and the host’s SSH identity on it;
-//   - SSH is admitted from the server’s security group alone (lib/network.mjs), for one key, made here, whose
-//     private half only the server’s task reads.
+// Agent host for a hosted Postbox (designs/architecture/hosted.md, “What runs an agent host, weighed”;
+// designs/remote-hosts.md): separate machine so agent shells can’t reach server room data. Its IAM role allows Bedrock
+// only, its work volume persists across replacements, and SSH is admitted from the server’s security group alone.
 
 import { readFileSync } from 'node:fs';
 import { CfnWaitCondition, CfnWaitConditionHandle, Fn, RemovalPolicy, Size, Stack } from 'aws-cdk-lib';
@@ -47,20 +37,15 @@ const SETUP = readFileSync(new URL('../host/setup.sh', import.meta.url), 'utf8')
 /**
  * @typedef {object} PostboxAgentHostProps
  * @property {import('aws-cdk-lib/aws-ec2').IVpc} vpc
- * @property {import('aws-cdk-lib/aws-ec2').ISecurityGroup} hostGroup  admits SSH from the server alone (PostboxNetwork)
- * @property {string} parameters  the prefix of this deployment’s parameters, such as /postbox/test: where the host
- *   says its public key and address, for the server to read as it starts
- * @property {string} [instanceType]  t4g.large: two ARM cores and 8 GB, for a few agents at once
- * @property {number} [workGiB]  the size of a new work disk; 100
- * @property {import('aws-cdk-lib/aws-ec2').IVolume} [workDisk]  a work disk kept from a machine before this one, in
- *   the availability zone of the VPC’s first private subnet; left out, a new one
- * @property {string} [claudeCode]  the version of Claude Code to install; CLAUDE_CODE above
- * @property {string} [codex]  a version of Codex to install; left out, Codex isn’t installed
- * @property {string[]} [models]  the ARNs of the models and inference profiles the role may call; left out,
- *   Anthropic’s models and the account’s inference profiles, in any region, since an inference profile calls across them
- * @property {boolean} [sessionManager]  lets an operator open a shell on the machine through Systems Manager; false.
- *   An agent on the machine holds the same permission, and with it could take the machine’s place in an operator’s
- *   session, so turn it on for a test and not where people’s rooms are
+ * @property {import('aws-cdk-lib/aws-ec2').ISecurityGroup} hostGroup  SSH from the server alone (PostboxNetwork)
+ * @property {string} parameters  SSM prefix where the host writes its public key and address
+ * @property {string} [instanceType]  default t4g.large
+ * @property {number} [workGiB]  new work disk size in GiB (default 100)
+ * @property {import('aws-cdk-lib/aws-ec2').IVolume} [workDisk]  existing work disk in the first private subnet’s AZ
+ * @property {string} [claudeCode]  Claude Code version (default CLAUDE_CODE)
+ * @property {string} [codex]  Codex version; omitted skips Codex
+ * @property {string[]} [models]  allowed Bedrock model/inference-profile ARNs (defaults to Anthropic across regions)
+ * @property {boolean} [sessionManager]  SSM shell access (default false; test only, since agents share the role)
  */
 
 export class PostboxAgentHost extends Construct {
@@ -104,13 +89,10 @@ export class PostboxAgentHost extends Construct {
         removalPolicy: RemovalPolicy.RETAIN,
       });
     new CfnVolumeAttachment(this, 'WorkDiskAttached', { device: WORK_DEVICE, instanceId: this.machine.instanceId, volumeId: disk.volumeId });
-    // The deployment waits here until the machine has set itself up and said its public key, which the deployment
-    // then keeps where the server reads it as it starts. The machine’s role can’t write there. But the address it
-    // is said to is in the machine’s user data, which anything on the machine can read, and CloudFormation reads
-    // what was said again at each update of this stack: a signal sent later replaces the identity then (tried, 27
-    // November 2026). So the server reads it as untrusted (infra/image/hosted-start.sh). What a false identity
-    // gets an agent is a host the server refuses, which it can have by stopping the daemon: the address the
-    // server dials is the deployment’s, and only root on the machine answers there, with the true key.
+    // Wait for setup to signal its public key, then save it in SSM (the host role can’t write SSM). Because the signal
+    // URL sits in user data and CloudFormation re-reads it on stack update, the server treats the identity as untrusted
+    // (infra/image/hosted-start.sh): a forged key only causes refusal, never a rogue host, since the server dials this
+    // deployment’s own address.
     this.ready = new CfnWaitCondition(this, 'IsReady', { handle: done.ref, timeout: '900', count: 1 });
     this.ready.node.addDependency(this.machine);
     // The condition’s data is {"host":"<what was said>"}: the fourth piece between its quotes.

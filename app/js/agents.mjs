@@ -1,16 +1,6 @@
-// The agents in a conversation (#105): one row each in the sidebar with its ring, name, model and open asks, and its
-// state in words on hover. Its name opens its persona sheet, the one place its settings change; what an agent does
-// (Stop, Compact, Delete session) is a command addressed to it in the composer, `@handle /stop`, so settings have one
-// place and one scope.
-//
-// An agent whose turns run on a host (#120) says so in its row: the host, the connection in words, when
-// Postbox last heard from it, and a turn there that’s stopping, lost or waiting to be resumed (app/js/remote.mjs).
-//
-// A temporary agent one of them started is right under it, indented (child-agents.mjs, #1614).
-//
-// Under each row, the room’s agent tree (#121), in agent-tree.mjs: where the agent’s turn is when it’s in a side or
-// topic thread, then the subagents at work in its turn (#73), its only children (#228), each under the one that
-// started it, with what it was asked and what it’s doing now, a line each, without hover.
+// Sidebar agent list (#105, #120, #121, #1614): renders each agent row with host status (remote.mjs), temporary
+// children (child-agents.mjs), and subagent tree (agent-tree.mjs). Clicking a name opens the persona sheet (the one
+// place settings change); agent actions stay composer commands (`@handle /stop`, etc.).
 
 import { BACKEND_NAMES, chipEffort, chipModel, modelName } from '/shared/agent-facts.mjs';
 import { agentState } from '/shared/agent-state.mjs';

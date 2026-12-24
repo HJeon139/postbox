@@ -212,12 +212,8 @@
     const cs = getComputedStyle(el);
     return /gradient\(/.test(`${cs.maskImage} ${cs.webkitMaskImage}`);
   };
-  // What cuts a label short: the element, an SVG’s edge, or another ancestor whose overflow is hidden, or the page’s
-  // top or left edge, where no one can scroll. A box that scrolls doesn’t cut: you scroll to the rest. It still clips
-  // what it holds, so only the part of the label it shows goes on to the boxes around it and to the page’s edge: a
-  // label it scrolled past the window’s edge isn’t cut by the page (#1985). A label cut away whole is hidden on purpose
-  // (a carousel’s other slides, a closed accordion). The first box that cuts it decides:
-  // one that fades it out there cuts it on purpose, and the label isn’t reported (an empty string).
+  // Returns the first ancestor or page top/left edge that clips el’s label (#1985); scrolling boxes clip without
+  // reporting cut, and a faded edge returns '' because it hides text intentionally.
   function cutBy(el, r) {
     let { left, top, right, bottom } = r;
     let by = null;

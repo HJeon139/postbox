@@ -1,9 +1,5 @@
-// The files attached to a composer’s unsent draft, kept per thread as its text is (#849). A composer mounts again each
-// time its conversation or topic thread is shown, so a list of its own started empty and lost them without a word.
-// Every change to a draft’s files goes through here: adding one, an upload finishing or failing, removing one, and
-// sending them. The list lives in memory for the page, so an upload still going when its composer is gone finishes
-// into the draft it was added to; what’s uploaded is kept in localStorage too, beside the text, so a reload keeps it.
-// Only what the composer already holds is kept: a file’s id, name, size and type, or a project file’s path.
+// Unsent composer file attachments, keyed per thread (#849): kept in memory so remounting a composer preserves
+// in-flight uploads, with completed file metadata persisted to localStorage across reloads.
 
 /**
  * @typedef {{ kind: 'file', name: string, size?: number, type?: string, fileId?: string, uploading?: boolean, percent?: number,

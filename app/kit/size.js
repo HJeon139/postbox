@@ -1,11 +1,6 @@
-// Inlined before the kit in every app page: whether the app is laid out yet, and how tall it is, which the kit reports
-// to Postbox, and Postbox sizes the app’s frame to it, up to its cap (app/js/apps.mjs), or past it
-// (app/js/app-height.mjs, which reads how tall the window was). Moved out of kit.js.
-//
-// A frame can load, and hear from Postbox, before Postbox’s page has laid it out, most often off screen. Its document
-// has no boxes for a moment then, though it may have a window already, and nothing says when they come: the browser runs
-// neither a ResizeObserver nor animation frames there. So the kit looks again, less and less often, until they’re there.
-// In a block of its own, so none of its names can clash with an app’s.
+// Inlined before kit.js in a block scope so names can’t clash with app code: reports layout and height to Postbox
+// (app/js/apps.mjs, app/js/app-height.mjs). Off-screen frames have no layout boxes initially and fire neither
+// ResizeObserver nor rAF, so this polls with backoff until boxes appear.
 {
   const SOON_MS = 20;
   const LATEST_MS = 1000;

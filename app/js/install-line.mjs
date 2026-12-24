@@ -1,4 +1,4 @@
-// The note at the top of the page when a backend isn’t installed (#320), moved from app/js/shell.mjs, which re-exports it.
+// The note at the top of the page when a backend isn’t installed (#320); app/js/shell.mjs re-exports it.
 
 import { installNote } from '/shared/agent-facts.mjs';
 import { client } from './client.mjs';
