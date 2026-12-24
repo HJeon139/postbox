@@ -5,6 +5,7 @@
 // it off in Settings; off on a hosted Postbox, as the stand-in is.
 
 import { agentState } from '../shared/agent-state.mjs';
+import { cutText } from '../shared/text-parts.mjs';
 import { smallModel } from './child-small.mjs';
 import { chainOf, examplesFor } from './stand-in-prompt.mjs';
 
@@ -85,11 +86,14 @@ function due(rt, c, family, leaf, now) {
  */
 async function suggest(rt, c, family, leaf) {
   const se = agentOf(rt, family, leaf.item);
-  const text = se ? await askFor(rt, c, family, leaf, se) : null;
+  const got = se ? await askFor(rt, c, family, leaf, se) : { text: null, failed: undefined };
   const now = leafOf(rt, family);
   if (now?.item.id !== leaf.item.id) return null;
-  rt.threads.patch(c.id, { suggestion: { text, leafId: leaf.item.id, at: Date.now() } });
-  return text;
+  // A failed or unreadable ask is said, and kept apart from the model’s own “nothing to suggest”, so a harness that never
+  // suggests is found; it isn’t asked again for the leaf, so a failure costs no more than an answer (#2604).
+  if (got.failed) console.error(`Postbox couldn’t suggest a reply in “${c.title}”: ${got.failed}`);
+  rt.threads.patch(c.id, { suggestion: { text: got.text, leafId: leaf.item.id, at: Date.now(), ...(got.failed ? { failed: got.failed } : {}) } });
+  return got.text;
 }
 
 /** The agent whose harness is asked: the leaf’s, or for the stand-in’s line, the agent it acted for. @param {any} rt @param {any[]} family @param {any} it */
@@ -100,12 +104,14 @@ function agentOf(rt, family, it) {
 }
 
 /**
- * The model’s suggestion, one line within SUGGESTION_MAX, or null: none worth making, too long, or the ask failed.
+ * The model’s suggestion, one line within SUGGESTION_MAX, or null when it suggests none; with `failed`, why the ask failed
+ * or its answer couldn’t be read, naming the harness and model.
  * @param {any} rt @param {any} c @param {any[]} family @param {{ threadId: string, item: any }} leaf @param {any} se
+ * @returns {Promise<{ text: string | null, failed?: string }>}
  */
 async function askFor(rt, c, family, leaf, se) {
   const tries = rt.adapters.models?.tries;
-  if (!tries) return null;
+  if (!tries) return { text: null, failed: 'Postbox can’t ask a model here.' };
   const persona = rt.personas.forSession(se, (/** @type {string} */ id) => rt.store.pending.persona(id)) ?? {};
   const backend = persona.backend ?? se.backend;
   const model = await smallModel(rt, backend, persona).catch(() => null);
@@ -115,23 +121,42 @@ async function askFor(rt, c, family, leaf, se) {
     family.map((t) => t.id),
   );
   const prompt = promptOf(chainOf(rt.store.items(leaf.threadId), leaf.item), examples);
-  const { text } = await tries.ask(backend, persona.remote?.hostId ?? null, model, { prompt, effort: 'low' }, AbortSignal.timeout(ASK_MS));
-  return suggestionIn(text ?? '');
+  const { text, why } = await tries.ask(backend, persona.remote?.hostId ?? null, model, { prompt, effort: 'low' }, AbortSignal.timeout(ASK_MS));
+  const on = `${backend} with ${model ?? 'its own model'}`;
+  if (!text?.trim()) return { text: null, failed: `${on} said nothing${why ? `: ${cutText(why, WHY_MAX)}` : '.'}` };
+  const read = readSuggestion(text);
+  return 'unreadable' in read ? { text: null, failed: `${on} answered ${read.unreadable}: “${cutText(text.trim(), WHY_MAX)}”` } : read;
 }
 
-/** The suggestion in the model’s answer: one line of at most SUGGESTION_MAX characters, or null. @param {string} text */
-export function suggestionIn(text) {
+/** The most of a failure’s reason, or of an answer that couldn’t be read, kept and said. */
+const WHY_MAX = 300;
+
+/**
+ * What the model’s answer says: a suggestion of one line within SUGGESTION_MAX, none (its own JSON null), or why it can’t
+ * be read. @param {string} text @returns {{ text: string | null } | { unreadable: string }}
+ */
+export function readSuggestion(text) {
   const at = text.indexOf('{');
   const end = text.lastIndexOf('}');
   /** @type {any} */
-  let said = null;
+  let said;
   try {
-    said = at >= 0 && end > at ? JSON.parse(text.slice(at, end + 1)) : null;
+    said = at >= 0 && end > at ? JSON.parse(text.slice(at, end + 1)) : undefined;
   } catch {
-    said = null; // Not JSON: no suggestion.
+    said = undefined; // Not JSON: refused below with its reason.
   }
-  const line = typeof said?.suggestion === 'string' ? said.suggestion.replace(/\s+/g, ' ').trim() : '';
-  return line && line.length <= SUGGESTION_MAX ? line : null;
+  if (!said || typeof said !== 'object' || !Object.hasOwn(said, 'suggestion')) return { unreadable: 'with no JSON suggestion' };
+  if (said.suggestion === null) return { text: null };
+  if (typeof said.suggestion !== 'string') return { unreadable: 'with a suggestion that isn’t text' };
+  const line = said.suggestion.replace(/\s+/g, ' ').trim();
+  if (!line) return { text: null };
+  return line.length <= SUGGESTION_MAX ? { text: line } : { unreadable: `with a suggestion longer than ${SUGGESTION_MAX} characters` };
+}
+
+/** The suggestion in the model’s answer, or null for none or one that can’t be read. @param {string} text */
+export function suggestionIn(text) {
+  const read = readSuggestion(text);
+  return 'text' in read ? read.text : null;
 }
 
 /** What the model is asked. @param {string} chain @param {string[]} examples */

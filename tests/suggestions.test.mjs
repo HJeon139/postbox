@@ -11,8 +11,12 @@ import { setup } from './side-threads-fixture.mjs';
 
 const MIN = 60_000;
 
-/** A conversation where @alpha just replied, and a model that answers `say`, counting its asks. @param {(prompt: string) => any} [say] */
-function room(say = () => ({ suggestion: 'Go with SQLite.' })) {
+/**
+ * A conversation where @alpha just replied, and a model that answers `say` as JSON, counting its asks; or, with `raw`,
+ * gives what `raw` gives: its words, or why it failed. @param {(prompt: string) => any} [say]
+ * @param {(prompt: string) => { text?: string, why?: string }} [raw]
+ */
+function room(say = () => ({ suggestion: 'Go with SQLite.' }), raw) {
   const f = setup();
   const prompts = /** @type {string[]} */ ([]);
   f.rt.adapters.models = /** @type {any} */ ({
@@ -20,7 +24,7 @@ function room(say = () => ({ suggestion: 'Go with SQLite.' })) {
     tries: {
       ask: async (/** @type {any[]} */ ...a) => {
         prompts.push(a[3].prompt);
-        return { text: JSON.stringify(say(a[3].prompt)) };
+        return raw ? raw(a[3].prompt) : { text: JSON.stringify(say(a[3].prompt)) };
       },
     },
   });
@@ -130,4 +134,31 @@ test('the setting is true or false, and a refused one saves nothing', () => {
   assert.throws(() => saveSettings(r.rt.store, { suggestions: 'no' }), /true or false/);
   assert.equal(r.rt.store.state.settings.suggestions, undefined);
   assert.equal(saveSettings(r.rt.store, { suggestions: false }).suggestions, false);
+});
+
+test('a failed or unreadable ask is logged and kept apart from the model’s own none, and isn’t asked again', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  for (const [raw, why] of /** @type {[() => any, RegExp][]} */ ([
+    [() => ({ why: 'Codex turn failed: unsupported effort' }), /mock with its own model said nothing: Codex turn failed: unsupported effort/],
+    [() => ({ text: 'Sure! Go with SQLite.' }), /answered with no JSON suggestion: “Sure! Go with SQLite\.”/],
+    [() => ({ text: `{"suggestion": "${'y'.repeat(81)}"}` }), /answered with a suggestion longer than 80 characters/],
+    [() => ({ text: '{"suggestion": 42}' }), /with a suggestion that isn’t text/],
+  ])) {
+    const r = room(undefined, raw);
+    await look(r.rt, r.at + MIN + 1);
+    assert.equal(r.suggestion().text, null);
+    assert.match(r.suggestion().failed, why);
+    await look(r.rt, r.at + 2 * SUGGEST_GAP_MS);
+    assert.equal(r.prompts.length, 1, 'once per leaf, failed or not');
+  }
+  assert.equal(logged.mock.callCount(), 4, 'each said once');
+  assert.match(String(logged.mock.calls[0].arguments[0]), /couldn’t suggest a reply in “T”: mock with its own model said nothing/);
+  const none = room(() => ({ suggestion: null }));
+  await look(none.rt, none.at + MIN + 1);
+  assert.equal(none.suggestion().failed, undefined, 'the model’s own none isn’t a failure');
+  assert.equal(logged.mock.callCount(), 4);
+  const nowhere = room();
+  nowhere.rt.adapters.models = null;
+  await look(nowhere.rt, nowhere.at + MIN + 1);
+  assert.match(nowhere.suggestion().failed, /can’t ask a model here/);
 });

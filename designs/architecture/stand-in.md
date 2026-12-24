@@ -204,6 +204,7 @@ flowchart TD
 ```
 
 - **Not again and again.** A leaf is asked about once, whatever the answer (`suggestion.leafId`), and a conversation no more often than every 10 minutes (`SUGGEST_GAP_MS`), only once it has been quiet a minute with no turn running. The look is the stand-in’s, once a minute (`server/suggestions.mjs`).
+- **A failed ask is said, never taken for none.** An ask that fails, says nothing, or answers what can’t be read (no JSON suggestion, one too long) is logged with its harness, its model and the reason, and kept as `suggestion.failed`, apart from the model’s own “nothing to suggest”; the leaf isn’t asked again, so it costs no more than an answer. On 23 December 2026 a Codex room’s leaf came back as none with nothing logged, and which it was couldn’t be told.
 - **Relevant, or none.** The model suggests only a reply that is clearly due: an answer to a question or a card, a confirmation or a correction of what was decided for the person, or telling an agent to go on. Otherwise it answers none. Never merging, spending, a credential or a step that can’t be undone.
 - **The person’s words.** It reads the same examples and chain as the stand-in, as JSON (“How it learns the person”), on the low-cost model of the agent’s harness (`smallModel`), since a one-line suggestion needs less than a decision.
 - **Never grows the composer.** At most 80 characters on one line (`SUGGESTION_MAX`), shown only when it fits the composer’s width, measured as its help is (`placeholderRoom`), and drawn unwrapped.
