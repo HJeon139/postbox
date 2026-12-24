@@ -2,12 +2,15 @@
 // worktree under ~/postbox-work/children, is made as it starts and closed as it leaves, by the code that does it on the
 // laptop (child-place.mjs). It runs beside the daemon’s other work, since a large repository takes a while.
 
+import { realpath } from 'node:fs/promises';
 import { dirname, normalize } from 'node:path';
 import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
+import { MOVE_ASKS } from '../../../shared/remote-protocol-move.mjs';
 import { CHILD_PLACES } from '../../../shared/remote-protocol-place.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { closePlace, dropPlace, openPlace } from './child-place.mjs';
 import { turnEnv } from './daemon-login.mjs';
+import { move } from './daemon-move.mjs';
 import { send } from './daemon-reply.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { dropRecord } from './session-record.mjs';
@@ -42,9 +45,13 @@ async function run(d, m) {
     const kept = await dropRecord({ harness: m.harness, session: m.session, home: d.home, env, codex });
     return kept ? { kept } : {};
   }
-  // Closing one deletes its folder, so only one this daemon makes.
-  if (dirname(m.place.dir) !== root || normalize(m.place.dir) !== m.place.dir)
+  // Closing one deletes its folder, so only one this daemon makes: below the root as written, or as it really is, which
+  // is where a child from another computer is made (openFromBundle).
+  const roots = m.place ? [root, await realpath(root).catch(() => root)] : [];
+  if (m.place && (!roots.includes(dirname(m.place.dir)) || normalize(m.place.dir) !== m.place.dir))
     throw new Error(`${m.place.dir} isn’t a folder Postbox made for a temporary agent`);
+  // Moving one between this host and another computer (#2592).
+  if (MOVE_ASKS.includes(m.do) || m.back) return move(d, m, root, git, (place) => closePlace(place, { message: m.message, git }));
   if (m.do === 'close') return { left: await closePlace(m.place, { message: m.message, git }) };
   await dropPlace(m.place, { git });
   return {};

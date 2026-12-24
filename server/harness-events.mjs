@@ -259,7 +259,11 @@ export class HarnessEvents {
   on_compaction(e) {
     // A total of 0 is a count the harness didn’t give (claude-stream.mjs): no compaction to show. None at all is a
     // harness that never counts (Codex, #425): the compaction shows without counts.
-    if (e.total !== 0) this.ctx.compaction({ kept: e.kept, total: e.total, summary: e.summary });
+    if (e.total !== 0) {
+      this.ctx.compaction({ kept: e.kept, total: e.total, summary: e.summary });
+      // The compaction sets the ring from its counts, so the next reading is sent whatever the last one was (#2582).
+      this.st.ctx = undefined;
+    }
     this.words.compacted();
   }
 

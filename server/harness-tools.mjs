@@ -5,6 +5,7 @@
 
 import { glimpseOf } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { shareOf } from './adapters/context-usage.mjs';
 import { stepDiff } from './step-diff.mjs';
 import { stepInput, stepOutput, stepTool } from './step-text.mjs';
 import { postboxTool } from './tool-gate.mjs';
@@ -234,7 +235,7 @@ export function moveSubagent(sub, { state, doing, thinking = false, said, tokens
   if (state) sub.state = state;
   if (Number.isFinite(tokens) && Number(tokens) > 0) {
     sub.tokens = tokens;
-    sub.ctx = Math.min(100, (Number(tokens) / (window || UNTOLD_WINDOW)) * 100);
+    sub.ctx = shareOf(Number(tokens), window || UNTOLD_WINDOW);
   }
   if (doing !== undefined) {
     if (clip(doing, 120) !== sub.doing) sub.since = !!sub.said;
