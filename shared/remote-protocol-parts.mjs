@@ -142,7 +142,6 @@ function canonical(s) {
 }
 
 /** The kinds of picture a tool reply’s images may be: those models take (server/review-picture-files.mjs). */
-
 const IMAGE_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 /**
@@ -176,7 +175,6 @@ export const PICTURES_FOLLOW = /^\[Postbox\] The pictures of revision \d+ follow
 export const PICTURE_TOOLS = new Set(['read_message']);
 
 /** `hello.settings`: only HOST_ENFORCED, each checked by remote-settings.mjs so the ranges and the path rule live in one place. */
-
 export function checkSettings(v) {
   const e = fields(v, 'hello.settings', [], [...HOST_ENFORCED]);
   if (e) return e;
