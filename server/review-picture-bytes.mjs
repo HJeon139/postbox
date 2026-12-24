@@ -30,6 +30,49 @@ export async function verifiedBytes(path, p) {
   }
 }
 
+/**
+ * The files whose bytes were checked as a picture’s, by device, inode, size, modification and change time, each with
+ * the hash it was checked as, newest last: a file checked once isn’t read and hashed again on every turn start and read
+ * while none of those changed (#2581 round 12). The change time is in the key as no one can set it back (utimes sets
+ * only the access and modification times), so any write to the file since gives it another key. At most CHECKED_MAX,
+ * the oldest going first. @type {Map<string, string>}
+ */
+const checked = new Map();
+const CHECKED_MAX = 256;
+
+/** A file’s key in checked. @param {import('node:fs').Stats} s */
+const checkKey = (s) => `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
+
+/** Notes that a file, as it was before its bytes were read (s), had the picture’s bytes. @param {import('node:fs').Stats} s @param {string} sha256 */
+function noteChecked(s, sha256) {
+  const key = checkKey(s);
+  checked.delete(key);
+  checked.set(key, sha256);
+  if (checked.size > CHECKED_MAX) checked.delete(/** @type {string} */ (checked.keys().next().value));
+}
+
+/**
+ * Whether an opened file (h, as it is now, s) has the picture’s bytes, read and hashed only if this file wasn’t checked
+ * as them before (checked): for a reader that needs the check and not the bytes, as a found typed copy and a read that
+ * gives paths do. A reader that sends the bytes reads them (bytesOf). @param {import('node:fs/promises').FileHandle} h
+ * @param {import('node:fs').Stats} s @param {{ size: number, sha256?: string, copy?: Copy }} p
+ */
+export async function hasBytes(h, s, p) {
+  if (!s.isFile() || s.size !== p.size || !sameFile(s, p) || !p.sha256) return false;
+  return checked.get(checkKey(s)) === p.sha256 || Boolean(await bytesOf(h, s, p));
+}
+
+/** hasBytes at a path, opened as verifiedBytes opens one. @param {string} path @param {{ size: number, sha256?: string, copy?: Copy }} p */
+export async function verifiedFile(path, p) {
+  const h = await open(path, OPEN_FLAGS).catch(() => null);
+  if (!h) return false;
+  try {
+    return await hasBytes(h, await h.stat(), p);
+  } finally {
+    await h.close();
+  }
+}
+
 /** Whether an opened file is the one a copy was checked as, when it was. @param {import('node:fs').Stats} s @param {{ copy?: Copy }} p */
 const sameFile = (s, p) => !p.copy || (s.dev === p.copy.dev && s.ino === p.copy.ino);
 
@@ -48,7 +91,9 @@ export async function bytesOf(h, s, p) {
     n += bytesRead;
   }
   const bytes = buf.subarray(0, n);
-  return isPicture(bytes, p) ? bytes : null;
+  if (!isPicture(bytes, p)) return null;
+  noteChecked(s, /** @type {string} */ (p.sha256));
+  return bytes;
 }
 
 /** verifiedBytes, for a reader that can’t wait (claude-stdin.mjs’s one stream-json line). @param {string} path @param {{ size: number, sha256?: string, copy?: Copy }} p @returns {Buffer | null} */
@@ -70,7 +115,9 @@ export function verifiedSync(path, p) {
       n += read;
     }
     const bytes = buf.subarray(0, n);
-    return isPicture(bytes, p) ? bytes : null;
+    if (!isPicture(bytes, p)) return null;
+    noteChecked(s, /** @type {string} */ (p.sha256));
+    return bytes;
   } catch {
     return null;
   } finally {

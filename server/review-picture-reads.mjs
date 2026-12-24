@@ -11,7 +11,7 @@ import { picturesFollowLine } from '../shared/remote-protocol-parts.mjs';
 import { leftLines } from './adapters/turn-pictures.mjs';
 import { READ_ITEM } from './read-message.mjs';
 import { askPictures, turnLives } from './review-picture-asks.mjs';
-import { carriable, fitWithin, mayOpen, picturesOf, verifiedBytes } from './review-picture-files.mjs';
+import { carriable, fitWithin, mayOpen, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
 import { deliveredOf, missingOf, recordOf } from './review-picture-record.mjs';
 import { gotOf, picturesRead, scopeOf, sessionOf } from './review-pictures.mjs';
 
@@ -129,8 +129,9 @@ const stoppedNote = (again) => `[Postbox] This turn was stopped, so this read gi
 const CLOSED = 'your turn may open only the files Postbox let it read as it started, and this review’s weren’t among them';
 
 /**
- * Each picture’s bytes as they’re checked now (verifiedBytes): one gone or changed since it was fitted is named, not
- * the whole read lost. @param {Picture[]} list @param {boolean} images  whether its bytes go as images
+ * Each picture as it’s checked now: its bytes where they go as images (verifiedBytes), else its file (verifiedFile),
+ * which reads them only if it changed since it was checked. One gone or changed since it was fitted is named, not the
+ * whole read lost. @param {Picture[]} list @param {boolean} images  whether its bytes go as images
  */
 async function checked(list, images) {
   /** @type {Picture[]} */
@@ -140,11 +141,11 @@ async function checked(list, images) {
   /** @type {{ name: string, mimeType: string, data: string }[]} */
   const parts = [];
   for (const p of list) {
-    const bytes = await verifiedBytes(p.path, p).catch(() => null);
+    const bytes = images ? await verifiedBytes(p.path, p).catch(() => null) : await verifiedFile(p.path, p).catch(() => false);
     if (!bytes) gone.push(p.name);
     else {
       given.push(p);
-      if (images) parts.push({ name: p.name, mimeType: p.type, data: bytes.toString('base64') });
+      if (bytes instanceof Buffer) parts.push({ name: p.name, mimeType: p.type, data: bytes.toString('base64') });
     }
   }
   return { given, gone, parts };

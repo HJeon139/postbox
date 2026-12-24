@@ -45,7 +45,7 @@ test('a turn of a backend that sees a read’s images reads no copy once it has 
   assert.equal(settled, 0, 'no grant for a picture a read gives as an image, and nothing due');
   f.rt.sessions.update(f.sb.id, { reviewPictures: {} });
   const due = await bytesRead(pic.path, () => f.during('beta', async () => {}));
-  assert.equal(due, pic.size, 'the due copy is checked once; Claude’s parts verify it again where they’re read');
+  assert.equal(due, 0, 'the due copy was checked as its first turn wrote it; Claude’s parts verify it again where they’re read');
   assert.deepEqual(
     f
       .turnsOf('beta')
@@ -59,11 +59,11 @@ test('a backend that opens files is still let read the owed review’s copies, c
   const f = await room({ 'chart.png': sized(500_000) }, { promptImages: 'files' });
   const pic = f.asked().message.pictures.given[0];
   const settled = await bytesRead(pic.path, () => f.during('beta', async () => {}));
-  assert.equal(settled, pic.size, 'its grant checks the copy');
+  assert.equal(settled, 0, 'its grant finds the copy its first turn checked, unchanged (review-pictures-check-cache.test.mjs)');
   assert.ok(f.turnsOf('beta').at(-1).ctx.readFiles.includes(pic.path));
   f.rt.sessions.update(f.sb.id, { reviewPictures: {} });
   const due = await bytesRead(pic.path, () => f.during('beta', async () => {}));
-  assert.equal(due, pic.size, 'grant and fitting share one check');
+  assert.equal(due, 0, 'nor do its grant and fitting read it again');
 });
 
 test('a typed copy left with another mode is made again, never reused', async () => {

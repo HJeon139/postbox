@@ -11,9 +11,9 @@ import { basename, dirname, join, relative } from 'node:path';
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { extensionOf } from './attachment-extension.mjs';
 import { madeFolder, reviewFolder } from './review-folders.mjs';
-import { bytesOf, OPEN_FLAGS, verifiedBytes } from './review-picture-bytes.mjs';
+import { hasBytes, OPEN_FLAGS, verifiedBytes } from './review-picture-bytes.mjs';
 
-export { verifiedBytes, verifiedSync } from './review-picture-bytes.mjs';
+export { verifiedBytes, verifiedFile, verifiedSync } from './review-picture-bytes.mjs';
 
 /** The kinds of picture models take (the Claude vision docs, “Supported formats”); Codex’s are the same. */
 const SENT = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
@@ -124,8 +124,9 @@ const ownCopy = (s) => process.platform === 'win32' || ((s.mode & 0o777) === 0o4
 /**
  * The file at path, if it’s a copy of the picture that no other name can change: a regular file, not a link, with one
  * name, written as Postbox writes one (ownCopy), the same file as the one opened, and, read through that one opening,
- * of the picture’s size and hash; else null. One left with another mode (an earlier version’s 0600) or owner is made
- * again. Its device and inode are what each later reader holds it to (Copy). @param {string} path @param {Source} p
+ * of the picture’s size and hash, read and hashed once while the file is unchanged (hasBytes); else null. One left with
+ * another mode (an earlier version’s 0600) or owner is made again. Its device and inode are what each later reader
+ * holds it to (Copy). @param {string} path @param {Source} p
  * @returns {Promise<Copy | null>}
  */
 async function sameCopy(path, p) {
@@ -136,7 +137,7 @@ async function sameCopy(path, p) {
   try {
     const o = await h.stat();
     if (o.ino !== s.ino || o.dev !== s.dev || !ownCopy(o)) return null;
-    return (await bytesOf(h, o, p)) ? { dev: o.dev, ino: o.ino } : null;
+    return (await hasBytes(h, o, p)) ? { dev: o.dev, ino: o.ino } : null;
   } finally {
     await h.close();
   }
