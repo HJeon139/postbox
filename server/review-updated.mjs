@@ -25,8 +25,14 @@ import { withWords } from './review-working.mjs';
 export function updateReview(apps, sessionId, itemId, at, { block, alone, entries, wrong, names, given, forStarter = false }) {
   const { where, se, turn } = at;
   const refuse = (/** @type {string} */ message) => ({ says: { ok: false, message } });
-  const may = () => (isStopped(turn) ? { ok: false, message: TURN_STOPPED } : null);
+  // Its author may leave while the update waits to be stored: a temporary agent’s parent, whose update it makes (#2417).
+  const may = () => {
+    if (isStopped(turn)) return { ok: false, message: TURN_STOPPED };
+    return se() ? null : { ok: false, message: AUTHOR_LEFT };
+  };
   const change = changeReview(apps, where, itemId, { names: entries.map((e) => e.id), may }, (it, rest) => {
+    const refused = may();
+    if (refused) return { says: refused };
     if (it.answered && it.answer?.read === false) return { says: unreadAnswer(apps, sessionId, where, it) };
     const list = addRequired(apps, se(), it, names);
     if (list.message) return refuse(`${list.message} The update wasn’t applied.`);
@@ -56,6 +62,9 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
   });
   return change.catch((e) => ({ ok: false, message: `${e.message} If it goes on, show your text in a new review block with show_block, and say why.` }));
 }
+
+/** What an update hears whose review’s author left while it waited to be stored. */
+const AUTHOR_LEFT = 'Nothing was changed: the agent that showed this review left the conversation while your update waited, so it can’t be updated.';
 
 /**
  * A review that names no reviewers waits on the person as a block of its author’s turn (#69): its need counts while that

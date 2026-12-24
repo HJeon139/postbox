@@ -91,3 +91,14 @@ test('a temporary agent’s revision of a review that waits on the person needs 
   assert.deepEqual(nextNeed(s.rt, s.rt.store.pending.session(s.author.id)), need);
   assert.equal(s.rt.store.pending.session(s.perf.id).needs ?? null, null);
 });
+
+test('a temporary agent’s update is refused, not crashed, when its parent leaves while it waits to be stored', async () => {
+  const s = withChild([on('c1')]);
+  const content = [...LINES.slice(0, 9), 'Line 10, revised.'].join('\n');
+  const update = s.as(s.perf, { ...base, content });
+  s.rt.deleteSession(s.author.id);
+  const r = await update;
+  assert.equal(r.ok, false);
+  assert.equal(r.message, 'Nothing was changed: the agent that showed this review left the conversation while your update waited, so it can’t be updated.');
+  assert.equal(s.item().revision, 2);
+});
