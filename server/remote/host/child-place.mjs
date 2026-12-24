@@ -4,18 +4,21 @@
 // worktrees’ do, with the repository’s hooks and filters off (git-run.mjs). It runs where the agents do: here, or in a
 // host’s daemon.
 
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
+import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { copyIndex } from './agent-index-copy.mjs';
+import { ownConfigOnly } from './bundle-checks.mjs';
+import { withoutSetups } from './child-setups.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
+import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
-import { exists, gitsReason, removeWorktree } from './worktree-state.mjs';
+import { exists, gitsReason, mustEach, removeWorktree } from './worktree-state.mjs';
 
 /** @typedef {import('../../adapters/agent-worktree.mjs').Git} Git */
 /**
- * @typedef {{ folder: string, dir: string, repo: string, branch: string, base: string, repos: string[], without?: string[] }} Place
+ * @typedef {{ folder: string, dir: string, repo: string, branch: string, base: string, repos: string[], without?: string[], noSetups?: boolean }} Place
  *   folder: where the child works, in its worktree; dir: the worktree’s top; repo: the repository’s, of the parent;
  *   base: the snapshot’s commit, which its branch started at; repos: the repository’s top as git says it, and as the
  *   parent’s folder is written, which a link in its path makes another; without: the repositories nested in the parent’s
@@ -33,9 +36,6 @@ const IDENTITY = Object.freeze({
   GIT_COMMITTER_EMAIL: 'postbox@postbox.invalid',
 });
 
-/** The rules saved for a folder, which git usually ignores: a child without them would be denied less than its parent. */
-const LOCAL_SETTINGS = join('.claude', 'settings.local.json');
-
 /** Runs git, and throws with git’s reason when it refuses. @param {Git} git @param {string} cwd @param {string[]} args @param {object} [o] */
 async function must(git, cwd, args, o) {
   const r = await git(cwd, args, o);
@@ -47,8 +47,12 @@ async function must(git, cwd, args, o) {
  * The new folders in a repository that are repositories of their own, such as a clone in a scratch folder. Git lists each as
  * a folder, and every other new file by its name. @param {Git} git @param {string} repo @returns {Promise<string[]>}
  */
-const nestedIn = async (git, repo) =>
-  (await must(git, repo, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0').filter((path) => path.endsWith('/'));
+async function nestedIn(git, repo) {
+  /** @type {string[]} */
+  const nested = [];
+  await mustEach(git, repo, ['ls-files', '--others', '--exclude-standard', '-z'], (path) => path.endsWith('/') && nested.push(path));
+  return nested;
+}
 
 /**
  * The queue a repository’s branch changes wait in (repo-queue.mjs): its common git dir, where its branches and their
@@ -82,20 +86,20 @@ async function snapshot(git, repo, nested) {
 }
 
 /**
- * The child’s worktree at `dir`, on a new branch from a snapshot of `folder`. Null where there’s none to make: a folder
- * that isn’t in a git repository, or is in one with no commit yet.
- * @param {{ folder: string, dir: string, branch: string, git?: Git }} o
- * @returns {Promise<Place | null>}
+ * A snapshot of what `folder` holds now, and where it is in its repository. Null where there’s none to take: a folder that
+ * isn’t in a git repository, or is in one with no commit yet.
+ * @param {string} folder @param {Git} git
+ * @returns {Promise<{ repo: string, prefix: string, base: string, nested: string[], repos: string[] } | null>}  prefix: the
+ *   folder’s path in its repository, ending in /, or empty at its top; repos: as Place’s
  */
-export async function openPlace({ folder, dir, branch, git = defaultGit }) {
+export async function takeSnapshot(folder, git) {
   const top = await git(folder, ['rev-parse', '--show-toplevel', '--show-prefix']);
   if (top.code !== 0 || (await git(folder, ['rev-parse', '--verify', '--quiet', 'HEAD'])).code !== 0) return null;
   const [first = '', prefix = ''] = top.stdout.split('\n');
   const repo = first.trim();
   const nested = await nestedIn(git, repo);
   const base = await snapshot(git, repo, nested);
-  await mkdir(dirname(dir), { recursive: true });
-  const added = await inRepoQueue(await queueOf(git, repo), () => git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]));
+  // The repository’s top as the folder is written, which a link in its path makes another than git’s.
   const written = resolve(
     folder,
     ...prefix
@@ -103,77 +107,153 @@ export async function openPlace({ folder, dir, branch, git = defaultGit }) {
       .filter((x) => x.trim())
       .map(() => '..'),
   );
+  return { repo, prefix: prefix.trim(), base, nested, repos: [...new Set([repo, written])] };
+}
+
+/**
+ * Where a child works in its worktree: as far below its top as its parent is in its repository. Without a trailing
+ * slash, which a host’s path can’t have (checkHostPath, shared/remote-settings.mjs). @param {string} dir @param {string} prefix
+ */
+export const folderIn = (dir, prefix) => join(dir, prefix).replace(/\/+$/, '');
+
+/**
+ * That folder, reached through no link: each step below `dir` must be a folder, and one that isn’t there is made. What
+ * the other end names as the prefix, or commits at it, can’t put the child, and what it’s granted, in a folder elsewhere.
+ * @param {string} dir @param {string} prefix @returns {Promise<string>}
+ */
+export async function folderThrough(dir, prefix) {
+  let at = dir;
+  for (const part of prefix.split('/').filter(Boolean)) {
+    if (part === '.' || part === '..') throw new Error(`${prefix} isn’t a folder in the worktree`);
+    at = join(at, part);
+    let st = await lstat(at).catch(() => null);
+    if (!st) {
+      await mkdir(at);
+      st = await lstat(at);
+    }
+    if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`${at} is a link or a file, where the child’s folder goes`);
+  }
+  return folderIn(dir, prefix);
+}
+
+/**
+ * The child’s worktree at `dir`, on a new branch from a snapshot of `folder`. Null where there’s none to make: a folder
+ * that isn’t in a git repository, or is in one with no commit yet.
+ * @param {{ folder: string, dir: string, branch: string, git?: Git }} o
+ * @returns {Promise<Place | null>}
+ */
+export async function openPlace({ folder, dir, branch, git = defaultGit }) {
+  const snap = await takeSnapshot(folder, git);
+  if (!snap) return null;
+  const { repo, prefix, base, nested, repos } = snap;
+  await mkdir(dirname(dir), { recursive: true });
+  // Whether the branch was there before is asked first: git can make it and then fail the checkout, and only a branch
+  // this start made goes with it.
+  const { added, before } = await inRepoQueue(await queueOf(git, repo), async () => ({
+    before: await branchThere(git, repo, branch),
+    added: await git(repo, ['-c', 'submodule.recurse=false', 'worktree', 'add', '-b', branch, dir, base]),
+  }));
   const place = {
-    folder: join(dir, prefix.trim()),
+    folder: folderIn(dir, prefix),
     dir,
     repo,
     branch,
     base,
-    repos: [...new Set([repo, written])],
+    repos,
     ...(nested.length ? { without: nested.slice(0, NAMED_FILES) } : {}),
   };
   if (added.code !== 0) {
-    await dropPlace(place, { git });
+    await dropPlace(place, { git, keepBranch: before });
     throw new Error(gitsReason(added));
   }
+  await folderThrough(dir, prefix).catch(async (e) => {
+    await dropPlace(place, { git });
+    throw e;
+  });
   // Both where the parent works and at the top, since Claude Code reads either.
-  for (const at of new Set(['', prefix.trim()])) await copySettings(join(repo, at), join(dir, at));
+  for (const at of new Set(['', prefix])) await copySettings(repo, dir, at);
   return place;
 }
 
 /** @param {string} from @param {string} to */
-async function copySettings(from, to) {
-  if (!(await exists(join(from, LOCAL_SETTINGS)))) return;
-  await mkdir(dirname(join(to, LOCAL_SETTINGS)), { recursive: true });
-  await copyFile(join(from, LOCAL_SETTINGS), join(to, LOCAL_SETTINGS));
+async function copySettings(from, to, at) {
+  const text = await readSettings(from, at);
+  if (text !== null) await writeSettings(to, at, text);
 }
 
-/** The files that differ between the snapshot and what a child left. @param {Git} git @param {string} at @param {string} base @param {string} head */
-const changedSince = async (git, at, base, head) => (await must(git, at, ['diff', '--name-only', '-z', base, head])).split('\0').filter(Boolean);
+/**
+ * The files that differ between the snapshot and what a child left: the first NAMED_FILES, and how many in all, read as
+ * git lists them, however many there are. @param {Git} git @param {string} at @param {string} base @param {string} head
+ * @returns {Promise<{ files: string[], count: number }>}
+ */
+async function changedSince(git, at, base, head) {
+  /** @type {string[]} */
+  const files = [];
+  let count = 0;
+  await mustEach(git, at, ['diff', '--name-only', '-z', base, head], (path) => {
+    if (!path) return;
+    if (files.length < NAMED_FILES) files.push(path);
+    count++;
+  });
+  return { files, count };
+}
 
-/** @param {string} branch @param {string[]} changed */
-const leftOn = (branch, changed) => ({
-  branch: changed.length ? branch : null,
-  files: changed.slice(0, NAMED_FILES),
-  more: Math.max(0, changed.length - NAMED_FILES),
-});
+/** @param {string} branch @param {{ files: string[], count: number }} changed */
+const leftOn = (branch, { files, count }) => ({ branch: count ? branch : null, files, more: count - files.length });
+
+const NONE = Object.freeze({ files: [], count: 0 });
 
 /**
  * The child is done: what it left is committed to its branch, its worktree goes, and so does its branch if nothing on it
  * differs from the snapshot. If what it left can’t be committed, the worktree stays, and `why` says so: its work is there.
  * @param {Place} place @param {{ message: string, git?: Git }} o
- * @returns {Promise<{ branch: string | null, files: string[], more: number, why?: string }>}  files: what differs from the
- *   snapshot, the first NAMED_FILES of them, and how many more
+ * @returns {Promise<{ branch: string | null, files: string[], more: number, why?: string, dropped?: string[] }>}  files: what
+ *   differs from the snapshot, the first NAMED_FILES of them, and how many more; dropped: what it changed that sets up a
+ *   harness, which a child here of a parent on a host gives none of back (child-setups.mjs)
  */
-export async function closePlace(place, { message, git = defaultGit }) {
+export async function closePlace(place, { message, git: asked = defaultGit }) {
   const { dir, repo, branch, base } = place;
+  // A worktree from a cache holds what came from another computer: no config but its own (bundle-checks.mjs).
+  const git = repo.split('/').includes(CACHES) ? ownConfigOnly(asked) : asked;
   try {
     // Closed before, and the answer was lost, as when a daemon restarts: its branch, if it has one, still holds its work.
     if (!(await exists(dir))) {
       const kept = await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
-      const changed = kept.code === 0 ? await changedSince(git, repo, base, kept.stdout.trim()) : [];
-      return changed.length ? leftOn(branch, changed) : { ...leftOn(branch, []), why: 'its worktree was already gone' };
+      const changed = kept.code === 0 ? await changedSince(git, repo, base, kept.stdout.trim()) : NONE;
+      return changed.count ? leftOn(branch, changed) : { ...leftOn(branch, NONE), why: 'its worktree was already gone' };
     }
     // A branch holds no repository nested in it, so the worktree stays rather than lose the child’s.
     const [own] = await nestedIn(git, dir);
     if (own) throw new Error(`it holds a repository of its own, ${own}`);
-    await must(git, dir, ['add', '-A']);
+    // One that leaves out what sets up a harness stages what it left there too, and gives none of it back below. Postbox’s
+    // own record says which one it is, never the worktree, whose config the child can change.
+    const leftOut = place.noSetups === true;
+    await must(git, dir, ['add', '-A', ...(leftOut ? ['--sparse'] : [])]);
     if ((await git(dir, ['diff', '--cached', '--quiet'])).code !== 0) await must(git, dir, ['commit', '--no-verify', '-m', message], { env: IDENTITY });
     // Wherever the child left HEAD: what it committed on another branch, or on none, is its work too.
-    const head = await must(git, dir, ['rev-parse', 'HEAD']);
+    const ended = await must(git, dir, ['rev-parse', 'HEAD']);
+    const { head, dropped } = leftOut ? await withoutSetups(git, dir, base, ended) : { head: ended, dropped: [] };
     const changed = await changedSince(git, dir, base, head);
     await removeWorktree(git, repo, dir);
     const queue = await queueOf(git, repo);
     await inRepoQueue(queue, () => must(git, repo, ['branch', '--force', branch, head]));
-    if (!changed.length) await inRepoQueue(queue, () => git(repo, ['branch', '-D', branch]));
-    return leftOn(branch, changed);
+    if (!changed.count) await inRepoQueue(queue, () => git(repo, ['branch', '-D', branch]));
+    return { ...leftOn(branch, changed), ...(dropped.length ? { dropped: dropped.slice(0, NAMED_FILES) } : {}) };
   } catch (e) {
     return { branch, files: [], more: 0, why: /** @type {Error} */ (e).message };
   }
 }
 
-/** Takes away a worktree whose child never started, with its branch. @param {Place} place @param {{ git?: Git }} [o] */
-export async function dropPlace({ dir, repo, branch }, { git = defaultGit } = {}) {
+/**
+ * Takes away a worktree whose child never started, with its branch, unless `keepBranch`: one that was there before.
+ * @param {Place} place @param {{ git?: Git, keepBranch?: boolean }} [o]
+ */
+export async function dropPlace({ dir, repo, branch }, { git = defaultGit, keepBranch = false } = {}) {
   await removeWorktree(git, repo, dir);
-  await inRepoQueue(await queueOf(git, repo), () => git(repo, ['branch', '-D', branch]));
+  if (!keepBranch) await inRepoQueue(await queueOf(git, repo), () => git(repo, ['branch', '-D', '--end-of-options', branch]));
+}
+
+/** Whether `branch` is in `repo` now. @param {Git} git @param {string} repo @param {string} branch */
+export async function branchThere(git, repo, branch) {
+  return (await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0;
 }
