@@ -48,6 +48,10 @@ test('#2592 the host records to send only a file of its own: not a hard link, a 
   linkSync(target, hard);
   await assert.rejects(offer(dmn, hard, { size: 7, sha256: 'a'.repeat(64) }), /isn’t a file/);
   assert.equal(statSync(target).mode & 0o777, 0o755, 'the file it shares is left as it was');
+  const short = join(h.home, 'short.bin');
+  writeFileSync(short, 'abcdefg');
+  await assert.rejects(offer(dmn, short, { size: 10, sha256: 'a'.repeat(64) }), /isn’t a file/);
+  assert.equal(readFileSync(short, 'utf8'), 'abcdefg', 'a file of another size than given stays where it is');
   const dir = join(h.home, 'a-folder');
   mkdirSync(dir);
   await assert.rejects(within(offer(dmn, dir, { size: 64, sha256: 'a'.repeat(64) }), 3000), /isn’t a file/);
