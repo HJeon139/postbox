@@ -3,7 +3,6 @@
 // another computer is fetched, one that holds an object git’s checks refuse is fetched, and must be refused. It also
 // finds the git program once, by its full path, so the check and every fetch after it run the same one.
 
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -30,10 +29,8 @@ export function pinned(git) {
       const at = await git(tmpdir(), ['--exec-path']);
       if (at.code !== 0) throw new Error('git didn’t say where it is');
       const program = await realpath(join(at.stdout.trim(), 'git'));
-      /** @type {any} */
-      const exec = (/** @type {string} */ _file, /** @type {any[]} */ ...rest) => /** @type {any} */ (execFile)(program, ...rest);
       /** @type {Git} */
-      const one = (cwd, args, o) => git(cwd, args, /** @type {any} */ ({ ...o, exec: /** @type {any} */ (o)?.exec ?? exec }));
+      const one = (cwd, args, o) => git(cwd, args, { ...o, program: o?.program ?? program });
       programOf.set(one, program);
       return one;
     })();

@@ -4,7 +4,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gitsReason } from './worktree-state.mjs';
+import { gitsReason, mustEach } from './worktree-state.mjs';
 
 /** @typedef {import('./child-place.mjs').Git} Git */
 
@@ -55,8 +55,11 @@ export const isSetupPath = (path) => path.split('/').some(isSetupName);
  * character a Mac ignores: on this computer it would load as the setup. @param {Git} git @param {string} repo @param {string} base
  */
 export async function refuseSetupLookalikes(git, repo, base) {
-  const paths = (await must(git, repo, ['ls-tree', '-r', '-z', '--name-only', '--end-of-options', base])).split('\0');
-  const odd = paths.filter((p) => p.split('/').some((n) => isSetupName(n) && !SETUPS.includes(n)));
+  /** @type {string[]} */
+  const odd = [];
+  await mustEach(git, repo, ['ls-tree', '-r', '-z', '--name-only', '--end-of-options', base], (p) => {
+    if (odd.length < 5 && p.split('/').some((n) => isSetupName(n) && !SETUPS.includes(n))) odd.push(p);
+  });
   if (odd.length) throw new Error(`its project names what this computer reads as a harness’s setup: ${odd.slice(0, 5).join(', ')}`);
 }
 
@@ -68,8 +71,9 @@ export async function refuseSetupLookalikes(git, repo, base) {
  */
 export async function withoutSetups(git, dir, base, head) {
   // Every change, sorted out here rather than by git’s pathspecs, which don’t compare names as a Mac does.
-  const changed = await must(git, dir, ['diff', '--name-only', '-z', '--no-renames', '--end-of-options', base, head]);
-  const dropped = changed.split('\0').filter((p) => p && isSetupPath(p));
+  /** @type {string[]} */
+  const dropped = [];
+  await mustEach(git, dir, ['diff', '--name-only', '-z', '--no-renames', '--end-of-options', base, head], (p) => p && isSetupPath(p) && dropped.push(p));
   if (!dropped.length) return { head, dropped };
   const tmp = await mkdtemp(join(tmpdir(), 'postbox-setups-'));
   try {

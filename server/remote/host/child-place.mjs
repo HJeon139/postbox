@@ -14,7 +14,7 @@ import { withoutSetups } from './child-setups.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
-import { exists, gitsReason, removeWorktree } from './worktree-state.mjs';
+import { exists, gitsReason, mustEach, removeWorktree } from './worktree-state.mjs';
 
 /** @typedef {import('../../adapters/agent-worktree.mjs').Git} Git */
 /**
@@ -47,8 +47,12 @@ async function must(git, cwd, args, o) {
  * The new folders in a repository that are repositories of their own, such as a clone in a scratch folder. Git lists each as
  * a folder, and every other new file by its name. @param {Git} git @param {string} repo @returns {Promise<string[]>}
  */
-const nestedIn = async (git, repo) =>
-  (await must(git, repo, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0').filter((path) => path.endsWith('/'));
+async function nestedIn(git, repo) {
+  /** @type {string[]} */
+  const nested = [];
+  await mustEach(git, repo, ['ls-files', '--others', '--exclude-standard', '-z'], (path) => path.endsWith('/') && nested.push(path));
+  return nested;
+}
 
 /**
  * The queue a repository’s branch changes wait in (repo-queue.mjs): its common git dir, where its branches and their
@@ -172,15 +176,27 @@ async function copySettings(from, to, at) {
   if (text !== null) await writeSettings(to, at, text);
 }
 
-/** The files that differ between the snapshot and what a child left. @param {Git} git @param {string} at @param {string} base @param {string} head */
-const changedSince = async (git, at, base, head) => (await must(git, at, ['diff', '--name-only', '-z', base, head])).split('\0').filter(Boolean);
+/**
+ * The files that differ between the snapshot and what a child left: the first NAMED_FILES, and how many in all, read as
+ * git lists them, however many there are. @param {Git} git @param {string} at @param {string} base @param {string} head
+ * @returns {Promise<{ files: string[], count: number }>}
+ */
+async function changedSince(git, at, base, head) {
+  /** @type {string[]} */
+  const files = [];
+  let count = 0;
+  await mustEach(git, at, ['diff', '--name-only', '-z', base, head], (path) => {
+    if (!path) return;
+    if (files.length < NAMED_FILES) files.push(path);
+    count++;
+  });
+  return { files, count };
+}
 
-/** @param {string} branch @param {string[]} changed */
-const leftOn = (branch, changed) => ({
-  branch: changed.length ? branch : null,
-  files: changed.slice(0, NAMED_FILES),
-  more: Math.max(0, changed.length - NAMED_FILES),
-});
+/** @param {string} branch @param {{ files: string[], count: number }} changed */
+const leftOn = (branch, { files, count }) => ({ branch: count ? branch : null, files, more: count - files.length });
+
+const NONE = Object.freeze({ files: [], count: 0 });
 
 /**
  * The child is done: what it left is committed to its branch, its worktree goes, and so does its branch if nothing on it
@@ -198,8 +214,8 @@ export async function closePlace(place, { message, git: asked = defaultGit }) {
     // Closed before, and the answer was lost, as when a daemon restarts: its branch, if it has one, still holds its work.
     if (!(await exists(dir))) {
       const kept = await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
-      const changed = kept.code === 0 ? await changedSince(git, repo, base, kept.stdout.trim()) : [];
-      return changed.length ? leftOn(branch, changed) : { ...leftOn(branch, []), why: 'its worktree was already gone' };
+      const changed = kept.code === 0 ? await changedSince(git, repo, base, kept.stdout.trim()) : NONE;
+      return changed.count ? leftOn(branch, changed) : { ...leftOn(branch, NONE), why: 'its worktree was already gone' };
     }
     // A branch holds no repository nested in it, so the worktree stays rather than lose the child’s.
     const [own] = await nestedIn(git, dir);
@@ -216,7 +232,7 @@ export async function closePlace(place, { message, git: asked = defaultGit }) {
     await removeWorktree(git, repo, dir);
     const queue = await queueOf(git, repo);
     await inRepoQueue(queue, () => must(git, repo, ['branch', '--force', branch, head]));
-    if (!changed.length) await inRepoQueue(queue, () => git(repo, ['branch', '-D', branch]));
+    if (!changed.count) await inRepoQueue(queue, () => git(repo, ['branch', '-D', branch]));
     return { ...leftOn(branch, changed), ...(dropped.length ? { dropped: dropped.slice(0, NAMED_FILES) } : {}) };
   } catch (e) {
     return { branch, files: [], more: 0, why: /** @type {Error} */ (e).message };

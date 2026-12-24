@@ -2,7 +2,7 @@
 // every command a repository’s config could have it run set off. The work ledger reads with it (server/ledger-git.mjs,
 // #132), and agents’ worktrees are made with it (agent-worktree.mjs, #1709; child-place.mjs, #1614).
 
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 
 /** How long git may take over a whole worktree: it writes, deletes or reads every file, which a large repository needs time for. */
 export const WHOLE_TIMEOUT_MS = 5 * 60_000;
@@ -50,16 +50,55 @@ const SUBMODULE_READS = new Set(['status', 'diff']);
 const REF_ONLY = new Set(['rev-parse', 'symbolic-ref', 'for-each-ref', 'branch', 'rev-list']);
 
 /** One git process, as execFile runs it; tests pass a fake. */
-function gitOnce(exec, cwd, args, env, timeoutMs) {
+function gitOnce(exec, cwd, args, env, timeoutMs, program = 'git') {
   return new Promise((done) => {
     try {
-      exec('git', args, { cwd, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, env }, (err, stdout, stderr) => {
+      exec(program, args, { cwd, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, env }, (err, stdout, stderr) => {
         const code = err ? (typeof (/** @type {any} */ (err).code) === 'number' ? /** @type {any} */ (err).code : 1) : 0;
         done({ code, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') });
       });
     } catch (e) {
       done({ code: 127, stdout: '', stderr: e.message });
     }
+  });
+}
+
+/**
+ * One git process whose output is read as it comes, a NUL-separated record at a time, so a list of every file in a
+ * large tree never has to fit in memory or under a buffer’s limit. Its stdout isn’t kept. @param {string} program
+ * @param {string} cwd @param {string[]} args @param {NodeJS.ProcessEnv} env @param {number} timeoutMs
+ * @param {(record: string) => void} each @returns {Promise<{ code: number, stdout: string, stderr: string }>}
+ */
+function gitEach(program, cwd, args, env, timeoutMs, each) {
+  return new Promise((done, fail) => {
+    const child = spawn(program, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+    let rest = '';
+    let stderr = '';
+    /** @type {unknown} */
+    let thrown = null;
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (/** @type {string} */ d) => {
+      const records = (rest + d).split('\0');
+      rest = records.pop() ?? '';
+      try {
+        for (const r of records) each(r);
+      } catch (e) {
+        thrown = e;
+        child.kill('SIGKILL');
+      }
+    });
+    child.stderr.on('data', (d) => void (stderr = (stderr + d).slice(-64 * 1024)));
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      done({ code: 127, stdout: '', stderr: e.message });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (thrown) return fail(thrown);
+      if (rest && code === 0) each(rest);
+      done({ code: code ?? 1, stdout: '', stderr });
+    });
   });
 }
 
@@ -72,12 +111,14 @@ function gitOnce(exec, cwd, args, env, timeoutMs) {
  * place of the repository’s own (#1844). env sets git’s environment over Postbox’s own, such as the identity of a commit
  * Postbox makes, which nothing in the repository’s config or Postbox’s environment then outranks (#1932); it can’t
  * override the keys set here. foreign runs it as in a repository that holds what came from another computer
- * (FOREIGN_CONFIG).
+ * (FOREIGN_CONFIG). program: git’s full path, as pinned (bundle-selftest.mjs). each: reads the output a NUL-separated
+ * record at a time (gitEach), for a list as long as a tree.
  * @param {string} cwd @param {string[]} args
- * @param {{ timeoutMs?: number, exec?: typeof execFile, index?: string, env?: Record<string, string>, foreign?: boolean }} [opts]
+ * @param {{ timeoutMs?: number, exec?: typeof execFile, index?: string, env?: Record<string, string>, foreign?: boolean,
+ *   program?: string, each?: (record: string) => void }} [opts]
  * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
  */
-export async function runGit(cwd, args, { timeoutMs = 10000, exec = execFile, index, env = {}, foreign = false } = {}) {
+export async function runGit(cwd, args, { timeoutMs = 10000, exec = execFile, index, env = {}, foreign = false, program = 'git', each } = {}) {
   // env over Postbox’s own environment, but under the keys that keep git safe, which no caller turns off.
   const base = {
     ...process.env,
@@ -102,7 +143,7 @@ export async function runGit(cwd, args, { timeoutMs = 10000, exec = execFile, in
   const [sub, ...rest] = args;
   let off = [];
   if (!REF_ONLY.has(sub)) {
-    const named = await gitOnce(exec, cwd, ['config', '--null', '--name-only', '--get-regexp', '^filter\\.'], withConfig(always), timeoutMs);
+    const named = await gitOnce(exec, cwd, ['config', '--null', '--name-only', '--get-regexp', '^filter\\.'], withConfig(always), timeoutMs, program);
     // A key is filter.<name>.<setting>; the name may hold dots.
     const filters = new Set(
       named.stdout.split('\0').flatMap((k) => (k.startsWith('filter.') && k.lastIndexOf('.') > 6 ? [k.slice(7, k.lastIndexOf('.'))] : [])),
@@ -113,5 +154,6 @@ export async function runGit(cwd, args, { timeoutMs = 10000, exec = execFile, in
   }
   const flags = [...(DIFFS.has(sub) ? ['--no-ext-diff', '--no-textconv'] : []), ...(SUBMODULE_READS.has(sub) ? ['--ignore-submodules=all'] : [])];
   const argv = flags.length ? [sub, ...flags, ...rest] : args;
-  return gitOnce(exec, cwd, argv, withConfig([...always, ...off]), timeoutMs);
+  const envOf = withConfig([...always, ...off]);
+  return each ? gitEach(program, cwd, argv, envOf, timeoutMs, each) : gitOnce(exec, cwd, argv, envOf, timeoutMs, program);
 }

@@ -76,3 +76,13 @@ export function gitsReason(result) {
   const reason = ['fatal:', 'error:', '!'].map((p) => lines.find((l) => l.startsWith(p))).find(Boolean);
   return cutText(reason ?? lines[0], 200) || `git exited with ${result.code}`;
 }
+
+/**
+ * Runs git and hands each NUL-separated record of its output to `each` as it comes, for a list as long as a tree; throws
+ * with git’s reason when it refuses. @param {import('./child-place.mjs').Git} git @param {string} cwd @param {string[]} args
+ * @param {(record: string) => void} each @param {object} [o]
+ */
+export async function mustEach(git, cwd, args, each, o = {}) {
+  const r = await git(cwd, args, { ...o, each });
+  if (r.code !== 0) throw new Error(gitsReason(r));
+}

@@ -38,8 +38,10 @@ import { agentFolder } from './folder.mjs';
 /**
  * git as Postbox runs it; index names an index file of Postbox’s own in place of the repository’s (#1844), and env sets
  * git’s environment over Postbox’s, such as a commit’s identity (#1932). foreign runs it as in a repository that holds
- * what came from another computer (git-run.mjs).
- * @typedef {(cwd: string, args: string[], o?: { index?: string, env?: Record<string, string>, foreign?: boolean }) => Promise<{ code: number, stdout: string, stderr: string }>} Git
+ * what came from another computer, program runs git by its full path, and each reads a long list a record at a time
+ * (git-run.mjs).
+ * @typedef {(cwd: string, args: string[], o?: { index?: string, env?: Record<string, string>, foreign?: boolean, program?: string,
+ *   each?: (record: string) => void }) => Promise<{ code: number, stdout: string, stderr: string }>} Git
  */
 
 /** Where agents’ worktrees go: `worktrees` in Postbox’s data folder, beside the workspaces at workRoot. @param {string} workRoot */

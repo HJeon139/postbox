@@ -19,7 +19,7 @@ import { folderThrough } from './child-place.mjs';
 import { refuseSetupLookalikes, SETUPS } from './child-setups.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
-import { exists, gitsReason, removeWorktree } from './worktree-state.mjs';
+import { exists, gitsReason, mustEach, removeWorktree } from './worktree-state.mjs';
 
 export { CACHES } from '../../../shared/remote-protocol-place.mjs';
 export { fetchBundle, GIT_FLOOR, gitFloor, HISTORY_TIMEOUT_MS } from './bundle-checks.mjs';
@@ -174,9 +174,10 @@ const KEEP_FREE = 1024 ** 3;
  * @param {Git} git @param {string} cache @param {string} base @param {string} where @param {typeof fsStatfs} statfs
  */
 async function roomUnpacked(git, cache, base, where, statfs) {
-  const listed = await must(git, cache, ['ls-tree', '-r', '-l', '--end-of-options', base]);
   let size = 0;
-  for (const line of listed.split('\n')) size += Number(line.split('\t')[0].split(/\s+/)[3]) || 0;
+  await mustEach(git, cache, ['ls-tree', '-r', '-l', '-z', '--end-of-options', base], (entry) => {
+    size += Number(entry.split('\t')[0].split(/\s+/)[3]) || 0;
+  });
   const { bsize, bavail } = await statfs(where);
   if (bsize * bavail - size < KEEP_FREE)
     throw new Error(`there isn’t room to check it out: it needs ${Math.ceil(size / 1024 ** 2)} MiB unpacked, with the 1 GiB kept free`);
