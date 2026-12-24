@@ -17,6 +17,7 @@ import { agentState } from '/shared/agent-state.mjs';
 import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf } from './agent-facts.mjs';
 import { everyMinute, hostBadge } from './agent-host.mjs';
+import { dropNesting, nestingControls, paintNesting } from './agent-nesting.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
@@ -45,7 +46,9 @@ export function agentsSection(threadId) {
   const headId = `agents-head-${threadId}`;
   const list = h('ul.agent-rows', { 'aria-labelledby': headId });
   const head = agentsHeaderButtons(threadId, { openSettings });
-  const el = h('section.agents-sec', h('div.rail-sec', h('h2.label', { id: headId }, 'Agents'), head), list);
+  const nest = nestingControls(threadId, () => paint()); // Select, its bar, and the drop zone (#2594)
+  head.prepend(nest.button);
+  const el = h('section.agents-sec', h('div.rail-sec', h('h2.label', { id: headId }, 'Agents'), head), nest.bar, list, nest.zone, nest.hint); // below the rows, so nothing moves under a drag
   const paint = () => {
     const ses = sessionsOf(threadId).filter((x) => !x.retiredFork);
     el.hidden = !ses.length;
@@ -62,7 +65,14 @@ export function agentsSection(threadId) {
     if (ch.type === 'session' && ch.data.threadId !== threadId && S().threads[ch.data.threadId]?.parentId !== threadId) return;
     if (['session', 'thread', 'persona', 'load', 'remove', 'host', 'host.status', 'schedule'].includes(ch.type) || ch.type.startsWith('clock.')) paint();
   });
-  return { el, destroy: everyMinute(el, paint, off) };
+  const stop = everyMinute(el, paint, off);
+  return {
+    el,
+    destroy: () => {
+      stop();
+      dropNesting(threadId); // its controls, or the section would outlive the room (#856)
+    },
+  };
 }
 
 /** An agent’s state in words, after its name: what it’s doing, or what it waits on. */
@@ -130,6 +140,7 @@ function agentRow(se, depth) {
 
 function paintRow(n, se, depth, fresh = false) {
   paintChild(n, se, depth);
+  paintNesting(n, se);
   const f = factsOf(se);
   const rest = f.mock ? [] : [chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean);
   const runs = f.mock ? '' : [chipModel(f), ...rest].filter(Boolean).join(' · ');
@@ -149,7 +160,7 @@ function paintRow(n, se, depth, fresh = false) {
   const waits = [childOf(se)?.queued ? 'Waits for a place' : '', waitWords(se)].filter(Boolean).join(' · ');
   // The ring shows the state; when a quota comes back is a time no ring can.
   const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
-  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits]);
+  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits, Boolean(childOf(se))]); // a temporary agent made a room agent repaints
   paintTree(n, se, fresh);
   paintMark(n.querySelector('.ring-slot'), backend);
   if (!fresh && n.dataset.sig === sig) return;
