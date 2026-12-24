@@ -78,6 +78,8 @@ export async function fetchBundle({ repo, bundle, ref, to, at, cache = false, gi
   await refusesBadBundle(git, (into, file, name) =>
     git(into, [...CHECKS, 'fetch', '--no-tags', '--no-write-fetch-head', file, `${name}:${name}`], { foreign: true }),
   );
+  // What `to` holds now, or nothing: it’s set at the end only if nothing moved it while git checked the bundle.
+  const was = (await git(repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', to], { foreign: true })).stdout.trim();
   return inQuarantine(git, repo, cache, async (q) => {
     await must(git, q, ['bundle', 'verify', '--quiet', bundle], { ...WHOLE, foreign: true });
     const heads = (await must(git, q, ['bundle', 'list-heads', bundle], { foreign: true })).split('\n').filter(Boolean);
@@ -94,7 +96,7 @@ export async function fetchBundle({ repo, bundle, ref, to, at, cache = false, gi
       throw new Error('the bundle that came holds something other than the branch Postbox asked for');
     return commit;
   }).then(async ({ value: commit }) => {
-    await must(git, repo, ['update-ref', '--end-of-options', to, commit], { foreign: true });
+    await must(git, repo, ['update-ref', '--end-of-options', to, commit, was], { foreign: true });
     return commit;
   });
 }

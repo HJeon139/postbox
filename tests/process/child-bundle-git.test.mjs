@@ -194,3 +194,17 @@ test('#2592 a check of this computer’s git that can’t set itself up says so,
   );
   forgetChecks();
 });
+
+test('#2592 a ref a bundle is fetched to is set only if nothing moved it while git checked the bundle', async () => {
+  const c = computers();
+  const { snap, out } = await sendChild(c, 'th_1-a');
+  const first = run(c.repo, 'rev-list', '--max-parents=0', 'main').trim();
+  /** @type {typeof git} Git, and someone who sets the same ref while the fetch into the quarantine runs. */
+  const racing = async (cwd, args, o) => {
+    const r = await git(cwd, args, o);
+    if (cwd.includes('postbox-quarantine-') && args.includes('fetch')) run(c.repo, 'update-ref', 'refs/postbox/x', first);
+    return r;
+  };
+  await assert.rejects(fetchBundle({ repo: c.repo, bundle: out, ref: snapshotRef(snap.base), to: 'refs/postbox/x', git: racing }));
+  assert.equal(run(c.repo, 'rev-parse', 'refs/postbox/x').trim(), first, 'theirs stands');
+});
