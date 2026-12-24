@@ -104,7 +104,7 @@ test('#2634 each window’s reading is aged by its own time, as a sparse update 
 test('#2634 an agent that can name only its own harness gets no headroom, having no choice to make', () => {
   assert.equal(headroomFor(rtWith(QUOTA, ['claude-code']), persona, NOW), '');
   const facts = turnFacts({ persona, handles: ['dev'], headroom: '', setup: false });
-  assert.doesNotMatch(facts, /headroom/);
+  assert.doesNotMatch(facts, /Choose by headroom/);
 });
 
 test('#2634 no reading at all still lists the harnesses, each saying it has none', () => {
@@ -123,12 +123,13 @@ test('#2634 each turn tells an agent to choose a helper’s harness by headroom,
   assert.doesNotMatch(turnFacts({ persona: { ...persona, child: { by: 'se_1' } }, handles: ['dev'], headroom }), /headroom/);
 });
 
-test('#2634 start_agent’s harness and model ask for a choice by headroom and size, not only the default; the size rule is said there alone', () => {
+test('#2634 the size rule is in each turn of an agent that can start one, with or without a choice of harness, and not in the tool', () => {
+  // In the #2630 rerun, with the rule only in model’s description, Claude started 8 helpers and none on small.
+  const SIZE = /Size each one by its task: model: "small" to read, find, list or check; a strong one to reason or design\./;
+  assert.match(turnFacts({ persona, handles: ['dev'], headroom: headroomFor(rtWith(QUOTA), persona, NOW), setup: false }), SIZE);
+  assert.match(turnFacts({ persona, handles: ['dev'], headroom: '', setup: false }), SIZE, 'with only its own harness too');
+  assert.doesNotMatch(turnFacts({ persona: { ...persona, child: { by: 'se_1' } }, handles: ['dev'], setup: false }), SIZE);
   const props = /** @type {any} */ (AGENT_TOOL_DEFS.find((t) => t.name === 'start_agent')?.inputSchema.properties);
-  assert.match(props.harness.description, /^By headroom, else yours\.$/);
-  assert.match(props.model.description, /small to read, find or check, not to reason\./);
-  assert.match(props.model.description, /Default: yours/);
-  assert.doesNotMatch(`${props.harness.description} ${props.model.description}`, /\b(claude|gpt|gemini)-[\w.]+/i);
-  const facts = turnFacts({ persona, handles: ['dev'], headroom: headroomFor(rtWith(QUOTA), persona, NOW), setup: false });
-  assert.doesNotMatch(facts, /inventories|reason/, 'the turn doesn’t repeat it');
+  assert.equal(props.harness.description, 'By headroom, else yours.');
+  assert.equal(props.model.description, 'Default: yours, or its harness’s.', 'said once, in the turn');
 });

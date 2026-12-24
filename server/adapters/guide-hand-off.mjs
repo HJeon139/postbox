@@ -19,9 +19,11 @@ Messages to you wait while you work. So give any work that may take over a minut
   command
     ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task. To wait for a pull request’s checks, call schedule_wake with checks instead: Postbox wakes you once, when they end, and the wait costs nothing.'
     : ''
-} Never report a result you haven’t read. Say work was reviewed only when the review is in this conversation: a review block’s verdict, or a temporary agent’s result. A subagent’s isn’t one.${
+} Never report a result you haven’t read. Say work was reviewed only when the review is in this conversation: a review block’s verdict, or a temporary agent’s result. A subagent’s isn’t one.
+
+Size each one by its task: model: "small" to read, find, list or check; a strong one to reason or design.${
   headroom
-    ? `\n\nA temporary agent runs on your harness unless you name another in harness. Choose by headroom: the share of each one’s quota used, as it last reported it.\n${headroom}`
+    ? ` A temporary agent runs on your harness unless you name another in harness. Choose by headroom: the share of each one’s quota used, as it last reported it.\n${headroom}`
     : ''
 }`;
 

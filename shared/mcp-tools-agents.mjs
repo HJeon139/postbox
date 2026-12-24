@@ -22,7 +22,7 @@ export const AGENT_TOOL_DEFS = [
         },
         model: {
           type: 'string',
-          description: 'small to read, find or check, not to reason. Default: yours, or its harness’s.',
+          description: 'Default: yours, or its harness’s.',
         },
       },
     },
