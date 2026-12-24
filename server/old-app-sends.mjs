@@ -1,7 +1,7 @@
 // Old data folders, from before #1488, can hold `appsend` items: the card that held an app’s sends for the person to
-// allow, which Postbox no longer makes, since a click’s send starts its turn and any other is a note. This is all that’s
-// left of it, so such a folder still loads. At startup each one still open is closed, so nothing waits on the person,
-// and each gets a plain line the page shows as it shows any item of a kind it no longer draws (app/js/thread.mjs).
+// allow. This is all that’s left of it, so such a folder still loads. At startup each one still open is closed, so
+// nothing waits on the person, and each gets a plain line the page shows as it shows any item of a kind it no longer
+// draws (app/js/thread.mjs).
 // card-needs.mjs no longer knows the kind, so none makes anyone need you, and a need saved for one is settled by the
 // restart sweep (restart-sweep.mjs, settleDeadNeeds).
 

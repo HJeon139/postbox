@@ -1,5 +1,5 @@
 // The check a folder’s path passes before Postbox works in it, a project’s (#547) or an agent’s (#990): a full path,
-// as text, with nothing hidden in it and nothing to resolve. Moved out of server/projects.mjs.
+// as text, with nothing hidden in it and nothing to resolve.
 
 import { isAbsolute } from 'node:path';
 import { hasControl, hiddenInFolder, INVISIBLE } from '../shared/invisible.mjs';
@@ -76,11 +76,9 @@ export function fullPath(folder, whose = 'A project’s') {
 export const agentFolderPath = (folder) => (folder === undefined || folder === null || folder === '' ? '' : fullPath(folder, 'An agent’s'));
 
 /**
- * An agent’s folder as it’s stored, by where it runs (#990, #120). On this computer it passes agentFolderPath. On a
- * host its turn works in the project’s folder there, or one of its own there (server/remote/turns-start.mjs), never
- * this one, so it’s kept as written, unchecked, as text of at most MAX_FOLDER characters, and anything else is refused
- * as fullPath refuses it: the sheet re-sends Folder with every save, and one stored before #990 would refuse them all.
- * It’s checked again when the agent moves back here, and read here as none whatever it names (storedFolder).
+ * An agent’s folder as it’s stored, by where it runs (#990, #120). On a host its turn works in a folder there, never
+ * this one, so it’s kept as written, unchecked, as text of at most MAX_FOLDER characters: the sheet re-sends Folder
+ * with every save, and one stored before #990 would refuse them all.
  * @param {unknown} folder @param {{ hostId?: string } | null | undefined} remote  where the agent runs, after the change
  * @param {boolean} [hosted]  on a server for a team (designs/architecture/hosted.md): an agent placed on the server
  *   has no folder there, so one that names any is refused, the same for a path that exists and one that doesn’t
@@ -138,8 +136,6 @@ export function sessionFolder(cwd) {
  * files it names and the work ledger. One stored before it was checked (#990), a relative one say, is refused with a
  * 409 rather than used: it would be resolved against the folder Postbox was started from. A 409, not a 422: the
  * request that reads it is fine, the agent’s stored folder isn’t, and the person changes it in the agent’s sheet.
- * An agent on a host keeps its folder unchecked (placedFolder), and never works in it here: it is read here as none
- * of its own, whatever it names, and checked again once the agent moves back.
  * @param {{ handle: string, folder?: unknown, remote?: { hostId?: string } | null } | null | undefined} persona @returns {string}
  */
 export function storedFolder(persona) {

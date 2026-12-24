@@ -1,5 +1,5 @@
 // How the work ledger (server/ledger.mjs) reads and writes the person’s files, and the blobs it keeps in memory when
-// the runtime has no data folder. Moved from server/ledger.mjs, which exports nodeIo again.
+// the runtime has no data folder. server/ledger.mjs exports nodeIo again.
 
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
