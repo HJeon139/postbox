@@ -15,7 +15,7 @@ import { agentFolders } from '../../server/agent-files.mjs';
 import { ownName } from '../../server/child-computer.mjs';
 import { addDirsOf, placesOf, readDirsOf, ruleFolders, rulesOf } from '../../server/child-grants.mjs';
 import { childrenHere } from '../../server/child-places.mjs';
-import { permissionsView } from '../../server/permissions-panel.mjs';
+import { changePermissionRule, permissionsView } from '../../server/permissions-panel.mjs';
 import { writePasses } from '../../server/write-guard.mjs';
 import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -186,6 +186,10 @@ test('#2592 a child here in a host’s copy is offered no Always allow, and no f
   const persona = r.rt.personas.forSession(se);
   const adapter = r.rt.placement.requestAdapter(se.handle, persona);
   await assert.rejects(ruleFolders(r.rt, persona, null, adapter), /no folder keeps a rule/);
+  // Nor the panel’s save in its folder’s local settings, which its harness doesn’t read.
+  const local = { sessionId: se.id, behavior: 'allow', rule: 'Bash(git push:*)', where: 'local' };
+  await assert.rejects(changePermissionRule(r.rt, local), (/** @type {any} */ e) => e.status === 409 && /reads no rules saved in its folder/.test(e.message));
+  assert.equal(existsSync(join(kid.child.place.folder, '.claude', 'settings.local.json')), false, 'its copy took no rule');
   // A refusal’s card offers Allow once only.
   const threadId = se.threadId;
   r.rt.recordDenial({ sessionId: se.id, threadId, remote: null }, { tool: 'Bash', input: call.input, toolUseId: 'tu_denied' });

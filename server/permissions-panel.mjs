@@ -195,19 +195,8 @@ export async function changePermissionRule(
     return { ok: true, where, changed, applies: 'next turn' };
   }
   if (where === 'conversation') return conversationRule(rt, se, { behavior: b, rule: clean, remove, confirmStop });
-  // An agent on a host reads the settings files there, never this computer’s, which local agents in the same folder
-  // do read (#404): a rule saved here would change them and not it, as Always allow on a host card would (#120).
-  const host = hostOf(persona);
-  if (host)
-    throw httpError(
-      409,
-      `@${persona.handle} runs on ${rt.s.hosts[host]?.name ?? 'a host'}, where Claude Code reads its folder’s settings there, not this computer’s, so Postbox doesn’t change this computer’s for it. Save the rule for this conversation, or use Always allow on its card. To change this computer’s settings files, open the panel on an agent that runs here.`,
-    );
-  if (where === 'user' && !setupOf(persona).usesHostSetup)
-    throw httpError(
-      409,
-      `@${persona.handle} is isolated, so it doesn’t read your user settings. Save the rule in this folder’s local settings, or this conversation.`,
-    );
+  const unread = unreadFile(rt, persona, where);
+  if (unread) throw unread;
   if (!folder) throw httpError(409, `@${persona.handle} has no folder yet, so there’s no local settings file to save in.`);
   const files = settingsFiles(folder, rt.home, rt.configDir);
   const change = { behavior: b, rule: clean, remove };
@@ -215,6 +204,33 @@ export async function changePermissionRule(
   // A child at work has a copy of the folder’s local settings (child-worktree.mjs): the rule reaches it too.
   if (where === 'local') for (const copy of copiesOf(placesOf(rt), folder)) await changeRule(settingsFiles(copy, rt.home, rt.configDir).local, change);
   return { ok: true, where, file, changed, applies: 'next turn' };
+}
+
+/**
+ * Why `persona` wouldn’t read a rule saved in this computer’s `where` settings file, as an error to throw, or null.
+ * @param {any} rt @param {any} persona @param {string} where  'local' or 'user'
+ */
+function unreadFile(rt, persona, where) {
+  // An agent on a host reads the settings files there, never this computer’s, which local agents in the same folder
+  // do read (#404): a rule saved here would change them and not it, as Always allow on a host card would (#120).
+  const host = hostOf(persona);
+  if (host)
+    return httpError(
+      409,
+      `@${persona.handle} runs on ${rt.s.hosts[host]?.name ?? 'a host'}, where Claude Code reads its folder’s settings there, not this computer’s, so Postbox doesn’t change this computer’s for it. Save the rule for this conversation, or use Always allow on its card. To change this computer’s settings files, open the panel on an agent that runs here.`,
+    );
+  if (where === 'user' && !setupOf(persona).usesHostSetup)
+    return httpError(
+      409,
+      `@${persona.handle} is isolated, so it doesn’t read your user settings. Save the rule in this folder’s local settings, or this conversation.`,
+    );
+  // A host’s copy here loads no settings from its folder (settingSourcesOf, #2592).
+  if (where === 'local' && fromHostsCopy(persona))
+    return httpError(
+      409,
+      `@${persona.handle} works in a copy from a host, and reads no rules saved in its folder. Save the rule for this conversation, or use Allow once on its card.`,
+    );
+  return null;
 }
 
 /**
