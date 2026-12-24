@@ -66,7 +66,7 @@ export function updateBlock(apps, sessionId, { block }, at, given = {}) {
       as,
       found.id,
       { ...at, where, se: as === sessionId ? se : () => apps.store.pending.session(as) },
-      { block: v?.block, alone: kind === 'threads', entries, wrong, names, given },
+      { block: v?.block, alone: kind === 'threads', entries, wrong, names, given, forStarter: as !== sessionId },
     );
   if (found.answered && found.answer?.read === false) return unreadAnswer(apps, sessionId, where, found);
   return written(apps, { ...at, where, save: saver(apps, where, found.id) }, found, v?.block, planOf(apps, found, v?.block, { given }));

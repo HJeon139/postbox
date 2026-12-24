@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { nextNeed } from '../server/card-needs.mjs';
 import { reviewState, waitsOn } from '../shared/review-states.mjs';
 import { base } from './review-rereview-fixture.mjs';
 import { LINES, on, room } from './review-updates-fixture.mjs';
@@ -71,4 +72,22 @@ test('a temporary agent can’t name who must approve its parent’s review, so 
   const approved = await s.rt.toolsFor(s.perf.id).review_block({ blockId: 'plan', verdict: 'approve' });
   assert.equal(reviewState(s.item()), 'review', approved.message);
   assert.equal(waitsOn(s.item()), 'person');
+});
+
+test('a temporary agent’s revision of a review that waits on the person needs the person, as its parent’s would', async () => {
+  const s = withChild([]);
+  assert.equal(waitsOn(s.item()), 'person');
+  // Made in the child’s own turn, which isn’t its parent’s: the parent is idle.
+  const turn = { id: 'tu_child', sessionId: s.perf.id, threadId: s.t.id };
+  const content = [...LINES.slice(0, 9), 'Line 10, revised.'].join('\n');
+  const r = await s.rt.toolsFor(s.perf.id, turn).update_block({ block: { ...base, content } });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(s.item().revision, 3);
+  assert.notEqual(s.item().turnId, turn.id, 'the child’s turn isn’t stamped on its parent’s review');
+  assert.equal(waitsOn(s.item()), 'person');
+  const need = s.rt.store.pending.session(s.author.id).needs;
+  assert.deepEqual([need?.kind, need?.itemId], ['review', s.item().id], 'its parent needs the person for it');
+  // Read again from what’s stored, as a restart or another card’s answer reads it.
+  assert.deepEqual(nextNeed(s.rt, s.rt.store.pending.session(s.author.id)), need);
+  assert.equal(s.rt.store.pending.session(s.perf.id).needs ?? null, null);
 });
