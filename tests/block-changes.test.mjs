@@ -7,19 +7,9 @@ import { test } from 'node:test';
 import { placeAgent } from '../server/agent-nesting.mjs';
 import { nextNeed } from '../server/card-needs.mjs';
 import { reviewState, waitsOn } from '../shared/review-states.mjs';
+import { adopted, withChild } from './child-review-fixture.mjs';
 import { base, sleep } from './review-rereview-fixture.mjs';
 import { LINES, on, room } from './review-updates-fixture.mjs';
-
-/** The room, with @perf then started by @author as a temporary agent. @param {ReturnType<typeof room>} s */
-function adopted(s) {
-  const { store } = s.rt;
-  store.emit('persona', { ...store.pending.persona(s.perf.personaId), child: { by: s.author.id, parent: s.author.personaId } });
-  const as = (/** @type {any} */ se, /** @type {any} */ block) => s.rt.toolsFor(se.id).update_block({ block });
-  return { ...s, as };
-}
-
-/** The room, with @perf started by @author as a temporary agent. @param {any[]} threads */
-const withChild = (threads) => adopted(room(threads));
 
 /**
  * The room once the person has answered the review and @author has read it, with @perf then started by @author: a
