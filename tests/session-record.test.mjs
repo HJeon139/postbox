@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, symlinkSync, writ
 import { readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { recordsOf } from '../server/child-record.mjs';
+import { dropRecords, recordsOf } from '../server/child-record.mjs';
 import { dropRecord } from '../server/remote/host/session-record.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -95,6 +95,24 @@ test('#2583 Claude Code reports an inaccessible project after cleaning the next 
   assert.ok(!existsSync(join(work, ID)));
   assert.deepEqual(there(home, history), []);
   assert.deepEqual(there(home, kept), kept);
+});
+
+test('#2583 the log names the failed check without claiming a deleted transcript stays', async (t) => {
+  const said = t.mock.method(console, 'error', () => {});
+  const home = homeWith([...CLAUDE(ID), `.claude/projects/other/${OTHER}.jsonl`]);
+  const blocked = join(home, '.claude', 'projects', 'other');
+  chmodSync(blocked, 0o000);
+  try {
+    assert.equal(await dropRecords({ home }, { handle: 'helper' }, [{ harness: 'claude-code', session: ID }]), '');
+  } finally {
+    chmodSync(blocked, 0o700);
+  }
+  assert.deepEqual(there(home, CLAUDE(ID)), []);
+  assert.equal(said.mock.callCount(), 1);
+  const warning = String(said.mock.calls[0].arguments[0]);
+  assert.match(warning, /couldn’t finish cleaning up @helper’s claude-code session.*EACCES/);
+  assert.ok(warning.includes(join(blocked, `${ID}.jsonl`)));
+  assert.doesNotMatch(warning, /stays/);
 });
 
 test('Claude Code reports a failed project listing after clearing the history it can reach', async () => {

@@ -52,7 +52,7 @@ export async function dropRecords(rt, persona, records) {
         : await dropRecord({ ...r, home: rt.home, env: envOf(rt), codex: findCodex() });
       if (kept) own.push(kept);
     } catch (e) {
-      console.error(`Postbox couldn’t delete what ${r.harness} keeps of @${persona.handle}’s session, so it stays: ${/** @type {Error} */ (e).message}`);
+      console.error(`Postbox couldn’t finish cleaning up @${persona.handle}’s ${r.harness} session. ${/** @type {Error} */ (e).message}`);
     }
   }
   return own
