@@ -21,6 +21,14 @@ export const agyWindowFor = (model) => (String(model ?? '').startsWith('gemini-'
 const isCount = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 
 /**
+ * The share of a window some tokens of context are, in percent, or null when it can’t be known. A request a model took
+ * can’t be larger than its window, so one past the window Postbox has shows that window is wrong: the share is unknown,
+ * never a full ring on an agent that goes on working (#2582).
+ * @param {number} used @param {number} window @returns {number|null}
+ */
+export const shareOf = (used, window) => (isCount(used) && isCount(window) && window > 0 && used <= window ? (used / window) * 100 : null);
+
+/**
  * The active context percentage for an Antigravity step.
  * In Antigravity CLI usage reporting, total_tokens = input_tokens + output_tokens, meaning
  * input_tokens counts only uncached prompt tokens and cache_read_tokens counts cached prompt tokens.
@@ -36,7 +44,8 @@ export function agyContextPercent(usage, window) {
   if (!isCount(input) || !isCount(cached)) return null;
   const used = input + cached;
   if (used <= 0) return null;
-  return Math.min(100, Math.round((used / window) * 100));
+  const share = shareOf(used, window);
+  return share === null ? null : Math.round(share);
 }
 
 /**
@@ -45,8 +54,9 @@ export function agyContextPercent(usage, window) {
  * tokenUsage.last.inputTokens represents active prompt context (cachedInputTokens is a subset of inputTokens).
  */
 export function codexContextPercent(inputTokens, window) {
-  if (!isCount(inputTokens) || !isCount(window) || window <= 0 || inputTokens <= 0) return null;
-  return Math.min(100, Math.round((inputTokens / window) * 100));
+  if (!isCount(inputTokens) || inputTokens <= 0) return null;
+  const share = shareOf(inputTokens, window);
+  return share === null ? null : Math.round(share);
 }
 
 /** A Claude turn’s window until its result reports the real one. */
@@ -55,8 +65,8 @@ export const windowFor = (/** @type {unknown} */ model, fallback = 200_000) => a
 /** The tokens of context a Claude request carried, cached ones included. @param {any} usage */
 export const contextTokens = (usage) => (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
 
-/** The share of the context window a request used, in percent. */
+/** The share of the context window a request used, in percent, or null when unknown (shareOf). */
 export function contextPercent(usage, window) {
   if (!usage || !window) return null;
-  return Math.min(100, (contextTokens(usage) / window) * 100);
+  return shareOf(contextTokens(usage), window);
 }

@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createAgyMapper } from '../server/adapters/antigravity-cli.mjs';
+import { createStreamMapper } from '../server/adapters/claude-stream.mjs';
 import { createCodexMapper } from '../server/adapters/codex.mjs';
 import { agyContextPercent, agyWindowFor, codexContextPercent, windowFor } from '../server/adapters/context-usage.mjs';
+import { moveSubagent } from '../server/harness-tools.mjs';
 import { setup } from './side-threads-fixture.mjs';
 
 test('new sessions initialize with ctx: null instead of 2%', () => {
@@ -164,4 +166,38 @@ test('Antigravity’s ring keeps the last step’s context at the turn’s end, 
   const rings = updates.filter((x) => typeof x.ctx === 'number').map((x) => x.ctx);
   assert.ok(rings.length > 0, 'the steps reported their context');
   assert.equal(rings.at(-1), 2, 'the last step’s context, not the turn’s total');
+});
+
+/** A Claude Code turn’s mapper, with the ring readings it reported. @param {any} [state] @param {number} [contextWindow] */
+function claudeTurn(state = {}, contextWindow = windowFor(undefined)) {
+  const rings = [];
+  const ctx = { status: (s) => 'ctx' in s && rings.push(s.ctx), activity: () => {}, text: () => {}, persona: {}, state };
+  return { rings, m: createStreamMapper(ctx, { contextWindow, now: () => 1000 }) };
+}
+const request = (input) => ({
+  type: 'stream_event',
+  event: { type: 'message_start', message: { id: `m${input}`, usage: { input_tokens: 10, cache_read_input_tokens: input - 10 } } },
+});
+
+test('a Claude child that names no model takes its window from the model its harness says it runs (#2582)', () => {
+  // A child on another harness than its parent names no model, so its turn starts from the 200,000-token guess; one
+  // long turn gives no result to correct it until it ends.
+  const { rings, m } = claudeTurn();
+  m.push({ type: 'system', subtype: 'init', session_id: 's1', model: 'claude-opus-5-5' });
+  for (const input of [191_000, 198_000, 328_000]) m.push(request(input));
+  assert.deepEqual(rings.map(Math.round), [19, 20, 33], 'of 1,000,000, not stuck at 100%');
+});
+
+test('a request past the window Postbox has makes the ring unknown, never 100% (#2582)', () => {
+  // The window a result reported for this model before wins over the family’s, and a request it took past that window
+  // shows the window is wrong.
+  const { rings, m } = claudeTurn({ contextWindows: { 'claude-model-x': 200_000 } }, 200_000);
+  m.push({ type: 'system', subtype: 'init', session_id: 's1', model: 'claude-model-x' });
+  for (const input of [198_000, 200_000, 328_000]) m.push(request(input));
+  assert.deepEqual(rings, [99, 100, null]);
+  // The same holds where a window is only assumed: agy’s, and a subagent’s.
+  assert.equal(agyContextPercent({ input_tokens: 1_200_000, cache_read_tokens: 0 }, 1_000_000), null);
+  const sub = {};
+  moveSubagent(sub, { tokens: 328_000, window: 200_000 });
+  assert.deepEqual([sub.tokens, sub.ctx], [328_000, null]);
 });

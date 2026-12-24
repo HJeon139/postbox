@@ -9,7 +9,7 @@ import { contentBlocks, isToolBlock } from './claude-content.mjs';
 import { commandsOf, postboxServerStatus } from './claude-init.mjs';
 import { subagentEvent } from './claude-subagent.mjs';
 import { addTokens, forkOf, resultTokens, sessionTotals, turnCost } from './claude-usage.mjs';
-import { contextPercent } from './context-usage.mjs';
+import { assumedWindow, contextPercent } from './context-usage.mjs';
 import { claudeQuota, emitQuota } from './quota-windows.mjs';
 
 export { describePermission } from './claude-permission.mjs';
@@ -140,6 +140,8 @@ function systemEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /** @
     case 'init':
       st.sessionId = e.session_id ?? st.sessionId;
       st.model = e.model ?? st.model;
+      // The model it runs decides the window: as a result reported it, else by its family, until this turn’s result (#2582).
+      if (e.model) st.contextWindow = st.windows[e.model] ?? assumedWindow(e.model) ?? st.contextWindow;
       // MCP servers with their status, for the persona sheet (#59); the model and effort the turn runs with (#60).
       ctx.reported?.({
         ...(Array.isArray(e.mcp_servers) ? { mcpServers: e.mcp_servers } : {}),
@@ -206,8 +208,7 @@ function streamEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @t
     st.endTurn = false;
     st.blocks.clear();
     st.lastUsage = ev.message?.usage ?? st.lastUsage;
-    const pct = contextPercent(ev.message?.usage, st.contextWindow);
-    if (pct !== null) emit({ kind: 'context', percent: pct });
+    if (ev.message?.usage) emit({ kind: 'context', percent: contextPercent(ev.message.usage, st.contextWindow) });
     if (ev.message?.id) st.current = ev.message.id;
   } else if (ev.type === 'content_block_start') {
     const b = ev.content_block ?? {};
@@ -305,8 +306,7 @@ function resultEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /** @
   const usage = (st.model && e.modelUsage?.[st.model]) || Object.values(e.modelUsage ?? {})[0];
   if (usage?.contextWindow && usage.contextWindow !== st.contextWindow) {
     st.contextWindow = usage.contextWindow;
-    const pct = contextPercent(st.lastUsage, st.contextWindow);
-    if (pct !== null) emit({ kind: 'context', percent: pct });
+    if (st.lastUsage) emit({ kind: 'context', percent: contextPercent(st.lastUsage, st.contextWindow) });
   }
   // What this turn has spent so far: the result’s totals run for the session, so less where it stood (#295).
   st.spent = sessionTotals(e);
