@@ -1,14 +1,9 @@
 // Which folders a Codex config trusts, read from its TOML (#2592; designs/architecture/child-sessions.md, “On another
 // computer”, rule 6). Moved out of child-codex-trust.mjs.
-
-/** A table header that names one project: `[projects."<path>"]`, `[projects.'<path>']` or a bare key. */
-const PROJECT = /^\[\s*projects\s*\.\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*\]\s*(?:#.*)?$/;
-const HEADER = /^\[/;
-const TRUSTED = /^trust_level\s*=\s*["']trusted["']\s*(?:#.*)?$/;
-/** A trust level other than trusted, written as the check reads one. */
-const OTHER_LEVEL = /^trust_level\s*=\s*(["'])[a-z_]*\1\s*(?:#.*)?$/;
-/** A key that names projects or a trust level, in any form TOML allows. */
-const TRUST_WORDS = /projects|trust_level/;
+//
+// It reads only forms it parses in full and refuses the rest, naming the line: every header and every key is a bare
+// key or a quoted one with no backslash, so no escape can spell `projects` or `trust_level` past it. A check that
+// looked for those words was fooled twice, by a quoted key and then by an escape in one.
 
 /** A TOML basic string’s escapes, as Codex writes paths, \u and \U ones included. @param {string} s */
 const fromBasic = (s) =>
@@ -16,29 +11,128 @@ const fromBasic = (s) =>
     u || U ? String.fromCodePoint(Number.parseInt(u || U, 16)) : ({ b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' }[c] ?? c),
   );
 
-/** Refuses a config the check can’t follow, so it never passes one it misreads. */
-const unread = () => new Error('its projects are written in a form Postbox doesn’t read');
+/** One part of a key: bare, or quoted with no backslash. */
+const KEY_PART = /[ \t]*(?:([A-Za-z0-9_-]+)|"([^"\\\n]*)"|'([^'\\\n]*)')[ \t]*/y;
+/** What may end a line: spaces, a comment, the line’s end. */
+const LINE_END = /[ \t\r]*(?:#[^\n]*)?(?:\n|$)/y;
+/** Space, blank lines and comments between entries. */
+const BETWEEN = /(?:[ \t\r\n]+|#[^\n]*)*/y;
+/** A value that isn’t a string, an array or an inline table: a number, a boolean or a date, to the line’s end. */
+const SCALAR = /[^\s#,\]}][^\n#,\]}]*/y;
+
+/** The config, read from the start, with the line it has reached. */
+class Reader {
+  /** @param {string} text */
+  constructor(text) {
+    this.text = text;
+    this.at = 0;
+  }
+  /** Matches a sticky pattern here, and moves past it. @param {RegExp} re */
+  take(re) {
+    re.lastIndex = this.at;
+    const m = re.exec(this.text);
+    if (m) this.at = re.lastIndex;
+    return m;
+  }
+  /** The line the reader is on, counted from 1. */
+  line() {
+    return this.text.slice(0, this.at).split('\n').length;
+  }
+  /** Refuses the config at the line the reader is on. @param {number} [n] */
+  refuse(n = this.line()) {
+    return new Error(`line ${n} is in a form Postbox doesn’t read`);
+  }
+  /** A dotted key, as its parts. */
+  key() {
+    const parts = [];
+    do {
+      const m = this.take(KEY_PART);
+      if (!m) throw this.refuse();
+      parts.push(m[1] ?? m[2] ?? m[3]);
+    } while (this.text[this.at] === '.' && ++this.at);
+    return parts;
+  }
+  /** Past the closing quote of a string that opens here. @param {string} quote @param {boolean} escapes @param {boolean} lines */
+  skipString(quote, escapes, lines) {
+    const start = this.at;
+    this.at += quote.length;
+    while (this.at < this.text.length && !this.text.startsWith(quote, this.at)) {
+      if (!lines && this.text[this.at] === '\n') throw this.refuse();
+      this.at += escapes && this.text[this.at] === '\\' ? 2 : 1;
+    }
+    if (this.at >= this.text.length) throw this.refuse();
+    this.at += quote.length;
+    // A multi-line string may end with up to two more quotes that are its own.
+    for (let more = 0; lines && more < 2 && this.text[this.at] === quote[0]; more++) this.at++;
+    return this.text.slice(start + quote.length, this.at - quote.length);
+  }
+  /** A value: what kind it is, and a one-line string’s text. @returns {{ kind: 'string' | 'long' | 'list' | 'other', text?: string }} */
+  value() {
+    const t = this.text;
+    if (t.startsWith('"""', this.at) || t.startsWith("'''", this.at)) {
+      this.skipString(t.slice(this.at, this.at + 3), t[this.at] === '"', true);
+      return { kind: 'long' };
+    }
+    if (t[this.at] === '"') return { kind: 'string', text: fromBasic(this.skipString('"', true, false)) };
+    if (t[this.at] === "'") return { kind: 'string', text: this.skipString("'", false, false) };
+    if (t[this.at] === '[' || t[this.at] === '{') return this.list();
+    if (!this.take(SCALAR)) throw this.refuse();
+    return { kind: 'other' };
+  }
+  /** An array or an inline table, over as many lines as it takes. @returns {{ kind: 'list' }} */
+  list() {
+    const close = this.text[this.at++] === '[' ? ']' : '}';
+    for (;;) {
+      this.take(BETWEEN);
+      if (this.at >= this.text.length) throw this.refuse();
+      if (this.text[this.at] === close) {
+        this.at++;
+        return { kind: 'list' };
+      }
+      if (this.text[this.at] === ',') this.at++;
+      else if (close === '}') {
+        this.key();
+        if (this.text[this.at++] !== '=') throw this.refuse();
+        this.take(BETWEEN);
+        this.value();
+      } else this.value();
+    }
+  }
+}
 
 /**
- * The folders a Codex config trusts. Throws on any header or key that names projects or a trust level in a form other
- * than the one it reads, such as a quoted key, an inline table or a multi-line string, so a config Postbox can’t
- * follow refuses rather than passes. @param {string} text @returns {string[]}
+ * The folders a Codex config trusts: each `projects.<folder>.trust_level` that is "trusted", however its table and its
+ * keys split that path. Throws, naming the line, on anything it doesn’t read in full, and on a `projects` that isn’t
+ * plain tables and strings, so a config Postbox can’t follow refuses rather than passes. @param {string} text
+ * @returns {string[]}
  */
 export function trustedIn(text) {
+  const r = new Reader(text);
   /** @type {string[]} */
   const trusted = [];
-  /** @type {string | null} */
-  let project = null;
-  for (const raw of text.split('\n')) {
-    const line = raw.trim();
-    const named = line.match(PROJECT);
-    if (named) project = named[1] !== undefined ? fromBasic(named[1]) : (named[2] ?? named[3]);
-    else if (HEADER.test(line)) {
-      if (TRUST_WORDS.test(line)) throw unread();
-      project = null;
-    } else if (!TRUST_WORDS.test(line.split('=')[0])) continue;
-    else if (project !== null && TRUSTED.test(line)) trusted.push(project);
-    else if (project === null || !OTHER_LEVEL.test(line)) throw unread();
+  /** @type {string[]} */
+  let table = [];
+  for (r.take(BETWEEN); r.at < text.length; r.take(BETWEEN)) {
+    const n = r.line();
+    if (text[r.at] === '[') {
+      const many = text[r.at + 1] === '[';
+      r.at += many ? 2 : 1;
+      table = r.key();
+      if (!text.startsWith(many ? ']]' : ']', r.at)) throw r.refuse(n);
+      r.at += many ? 2 : 1;
+      if (many && table[0] === 'projects') throw r.refuse(n);
+    } else {
+      const path = [...table, ...r.key()];
+      if (text[r.at++] !== '=') throw r.refuse(n);
+      r.take(/[ \t]*/y);
+      const v = r.value();
+      if (path[0] === 'projects' && path.length < 3 && v.kind === 'list') throw r.refuse(n);
+      if (path[0] === 'projects' && path.length === 3 && path[2] === 'trust_level') {
+        if (v.kind !== 'string') throw r.refuse(n);
+        if (v.text === 'trusted') trusted.push(path[1]);
+      }
+    }
+    if (!r.take(LINE_END)) throw r.refuse(n);
   }
   return trusted;
 }

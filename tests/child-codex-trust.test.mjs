@@ -60,11 +60,50 @@ test('#2592 other ways TOML can write a trusted project are read, or refused, ne
     const { home, children } = setup(form);
     assert.notEqual(await codexTrustRefusal({ codexHome: home, children }), null, form);
   }
-  // A path with a letter written as a \u escape is the path it names.
+  // A path with a letter written as a \u escape is a key with a backslash, which is refused, by its line.
   const { home, children } = setup('[projects."CHILDREN"]\ntrust_level = "trusted"\n');
   const text = `[projects."${children.replace('children', '\\u0063hildren')}"]\ntrust_level = "trusted"\n`;
   writeFileSync(join(home, 'config.toml'), text);
-  assert.match((await codexTrustRefusal({ codexHome: home, children })) ?? '', /trusts/);
+  assert.match((await codexTrustRefusal({ codexHome: home, children })) ?? '', /line 1 is in a form Postbox doesn’t read/);
+});
+
+test('#2592 only forms the check reads in full are read: a key with an escape, or any line in another form, refuses by its number', async () => {
+  const forms = [
+    '["\\u0070rojects"."CHILDREN"]\n"\\u0074rust_level" = "trusted"\n',
+    '"\\u0070rojects"."CHILDREN"."\\u0074rust_level" = "trusted"\n',
+    'model = "x"\n["a\\\\b"]\nk = 1\n',
+    'model = "x"\n\n= "y"\n',
+  ];
+  for (const form of forms) {
+    const { home, children } = setup(form);
+    assert.match((await codexTrustRefusal({ codexHome: home, children })) ?? '', /line \d+ is in a form Postbox doesn’t read/, form);
+  }
+  // What Codex writes, and other forms read in full, still pass: arrays over several lines, strings with escapes in values,
+  // and a multi-line string whose text looks like a trust but isn’t one.
+  const fine = setup(
+    [
+      'model = "gpt"',
+      '[mcp_servers.docs]',
+      'command = "npx"',
+      'args = [',
+      '  "-y", # the package',
+      '  "docs\\"x[",',
+      ']',
+      'env = { A = "1" }',
+      'note = """',
+      '[projects."CHILDREN"]',
+      'trust_level = "trusted"',
+      '"""',
+      '',
+      '[projects."/Users/me/elsewhere"]',
+      'trust_level = "trusted"',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(await codexTrustRefusal({ codexHome: fine.home, children: fine.children }), null);
+  // A dotted key that spells the trust in bare and plain quoted parts is read as the trust it is.
+  const dotted = setup('projects."CHILDREN".trust_level = "trusted"\n');
+  assert.match((await codexTrustRefusal({ codexHome: dotted.home, children: dotted.children })) ?? '', /trusts/);
 });
 
 test('#2592 the Codex folder is read as the agent’s Codex finds it, from the environment it runs with', () => {
