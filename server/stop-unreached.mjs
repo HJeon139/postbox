@@ -10,9 +10,8 @@ import { clock } from './remote/turns-shared.mjs';
 /**
  * The hook a turn’s adapter calls when its host never confirmed the stop: on a turn the person stopped with Stop
  * (turn.pressedStop, turn-stop.mjs’s requestStop), its stopped reply says so, with what to do. Only that turn’s own
- * replies, so a turn the session started since (after the Stop’s watchdog let it go) is left alone. Any other stop, or
- * a turn that ended on its own, isn’t told: the adapter logs it, and the runtime asks the host again at each reconnect
- * either way (remote/turns-stops.mjs).
+ * replies, so a turn the session started since (after the Stop’s watchdog let it go) is left alone. Any other stop isn’t
+ * told.
  * @param {any} rt  the runtime @param {any} turn
  */
 export function stopUnreachedHook(rt, turn) {
