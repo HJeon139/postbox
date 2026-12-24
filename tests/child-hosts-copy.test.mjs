@@ -3,13 +3,15 @@
 // from the host, and a task can ask it to write a setup there itself.
 
 import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
 import { addDirsFor } from '../server/adapters/claude-admit.mjs';
 import { claudeArgs } from '../server/adapters/claude-code-args.mjs';
 import { hostsCopyRefusal, inHostsCopy } from '../server/adapters/hosts-copy.mjs';
-import { kiroArgs, kiroFolders } from '../server/adapters/kiro-cli.mjs';
+import { KiroCliAdapter, kiroArgs, kiroFolders } from '../server/adapters/kiro-cli.mjs';
+import { fakeCtx, fakeSpawn, fixture } from './kiro-cli-fakes.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const fromHost = { child: { back: { hostId: 'h1', repo: '/srv/app', name: 'n', base: 'a'.repeat(40) } }, remote: null };
@@ -70,4 +72,21 @@ test('#2592 an agent in a host’s copy is given no folder of this computer’s 
   assert.deepEqual(addDirsFor(ctx, '/w/children/th_1-a'), ['/home/user/notes']);
   assert.deepEqual(addDirsFor({ ...ctx, persona: {} }, '/w/children/th_1-a'), ['/home/user/app', '/home/user/notes'], 'as ever for any other');
   assert.deepEqual(kiroFolders(ctx, '/w/children/th_1-a'), ['/w/children/th_1-a', '/home/user/notes']);
+});
+
+test('#2592 a Kiro turn in a host’s copy is given the folders the person added, and not the project’s here', async () => {
+  const root = tempDir('pb-kiro-hosts-copy-');
+  /** @type {any[]} */
+  const seen = [];
+  const spawnImpl = /** @type {any} */ (fakeSpawn([{ lines: fixture('first'), code: 0 }], seen));
+  const adapter = new KiroCliAdapter({ workRoot: join(root, 'work'), isolatedHome: join(root, 'home'), spawnImpl, env: {} });
+  const [app, copy, notes] = ['app', 'copy', 'notes'].map((n) => join(root, n));
+  for (const d of [app, copy, notes]) mkdirSync(d);
+  const ctx = fakeCtx();
+  const persona = { ...ctx.persona, folder: copy, permissionMode: 'acceptEdits', child: { hostsCopy: true } };
+  await adapter.deliver({}, { kind: 'user', text: 'Hi.' }, { ...ctx, persona, project: { folder: app }, addDirs: [notes] });
+  const file = JSON.stringify(seen[0].agentFile);
+  assert.equal(seen[0].cwd, copy);
+  assert.ok(file.includes(notes), 'the folder the person added');
+  assert.ok(!file.includes(app), 'not the project’s folder here');
 });

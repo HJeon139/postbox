@@ -183,6 +183,9 @@ test('#2592 a child here in a host’s copy is offered no Always allow, and no f
   assert.equal(r.rt.alwaysFor(se, call), null, 'Postbox’s own Always allow');
   const harness = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'git push:*' }], behavior: 'allow', destination: 'localSettings' }];
   assert.equal(r.rt.alwaysFor(se, { ...call, suggestions: harness }), null, 'nor the harness’s');
+  // A harness’s own offer, which it would save itself (Codex’s), isn’t passed on either.
+  const offer = { lines: ['Allow `git push` from now on'], updates: [{ type: 'acceptForSession' }], harness: true };
+  assert.equal(r.rt.alwaysFor(se, { ...call, suggestions: offer }), null, 'nor one the harness saves itself');
   const persona = r.rt.personas.forSession(se);
   const adapter = r.rt.placement.requestAdapter(se.handle, persona);
   await assert.rejects(ruleFolders(r.rt, persona, null, adapter), /no folder keeps a rule/);
