@@ -1,29 +1,10 @@
 // The public keys a hosted Postbox checks sign-in tokens with (designs/architecture/hosted.md, “The check, whole”;
-// server/identity/alb-token.mjs makes the check). An Application Load Balancer names the key it signed with by a key
-// id, and its region serves that key at a fixed address. The region comes from the deployment’s configuration, never
-// from a token, and the token’s check has already held the key id to a key id’s shape, and the token to this
-// deployment’s own load balancer, before it asks here.
+// server/identity/alb-token.mjs makes the check). The region comes from the deployment’s configuration, never from a
+// token, and only AWS’s main partition’s. What a flood of made-up key ids can make Postbox do is bounded: a key in use
+// stays kept, a failed id waits a minute, and lookups are bounded in a minute and at once. An answer that isn’t a
+// P-256 public key is never kept.
 //
-// The port is open to whatever the network lets reach it, and a key id is one of 2^122, so what a flood of made-up ids
-// can make Postbox do is bounded four ways:
-//   - a key is kept once had, and one in use stays kept, so made-up ids the endpoint has no key for can’t shut it out;
-//   - a key id whose lookup failed isn’t looked up again for a minute;
-//   - lookups of ids not yet had are bounded over time: so many in any minute, however many ids are tried;
-//   - lookups in flight are bounded at once, and what is remembered is bounded.
-// What a flood can still do, if it reaches the port without the load balancer and names its ARN, client and issuer:
-// take each lookup as the minute frees it, so a key Postbox hasn’t had yet (just after a start, after the load balancer
-// changes its key, or after other load balancers’ key ids have pushed it out while unused) is refused for as long as
-// the flood lasts. People whose key is kept are unaffected. The deployment’s network rules are what close that
-// (designs/architecture/hosted.md, “What it costs”).
-//
-// It fetches nothing itself: the caller gives it `get`, so nothing here reaches the network in a test. A hosted
-// Postbox gives it the real fetch, with its time and size bound (server/identity/alb-key-fetch.mjs).
-//
-// Not confirmed: the form the endpoint serves a key in. Its documentation doesn’t say (read 26 November 2026). An
-// answer that isn’t a P-256 public key is handed back once, so the check can say it was the key’s form and not its
-// absence, and is never kept: a surprise there refuses every request rather than letting one in. It is confirmed
-// against a real load balancer in the deployment slice. Other partitions (GovCloud, China) serve keys at other
-// addresses, also unconfirmed, so their regions are refused here until one is needed.
+// It fetches nothing itself: the caller gives it `get`, so nothing here reaches the network in a test.
 
 import { p256Key } from './alb-token.mjs';
 
