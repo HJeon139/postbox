@@ -52,6 +52,7 @@ export function argsNow({ workRoot, cwd, session, message, ctx }) {
     room: ctx.room,
     asked: ctx.asked,
     standIn: ctx.standIn,
+    headroom: ctx.headroom,
     project: ctx.project,
     brief: session?.brief,
     jobsWake: true,
