@@ -31,7 +31,11 @@ export async function scan(d) {
   return /** @type {TurnFound[]} */ (found.filter(Boolean));
 }
 
-/** One turn folder, as scan finds it, or undefined for one that isn’t a turn. @param {Daemon} d @param {string} turn */
+/**
+ * One turn folder, as scan finds it, or undefined for one that isn’t a turn. Never null: scan maps the folders with
+ * Readable#map, which rejects a null (ERR_STREAM_NULL_VALUES), so one stray folder would fail every welcome.
+ * @param {Daemon} d @param {string} turn
+ */
 async function scanTurn(d, turn) {
   let dir;
   try {
