@@ -1,6 +1,7 @@
-// Opening, closing and dropping children’s worktrees in one repository don’t change its refs at the same time (#2513):
-// git removes the folder of `postbox/*` reflogs when the last branch in it goes, while another command is about to
-// write into it. Git is real, and wrapped to hold each command that makes or deletes a branch until another one begins.
+// Opening, closing and dropping children’s worktrees in one repository don’t change its worktrees or refs at the same
+// time (#2513, #2500): git removes the folder of `postbox/*` reflogs when the last branch in it goes, and removes
+// `.git/worktrees/` when the last linked worktree goes, while another command is about to write into either. Git is
+// real, and wrapped to hold each command that adds or removes a worktree or changes a branch until another one begins.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -17,12 +18,12 @@ const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
 /** How long a command waits for another to begin, at most: a queue never lets one, so it waits this out each time. */
 const HOLD_MS = 250;
 
-/** Whether `args` make or delete a branch. @param {string[]} args */
-const changesRefs = (args) => (args.includes('worktree') && args.includes('add') ? true : args[0] === 'branch' && args.length > 2);
+/** Whether `args` add or remove a worktree, or make or delete a branch. @param {string[]} args */
+const mutatesRepo = (args) => (args.includes('worktree') && (args.includes('add') || args.includes('remove'))) || (args[0] === 'branch' && args.length > 2);
 
 /**
- * Git, as Postbox runs it, that holds every command changing a branch until another such command has begun, and
- * records each pair that ran at the same time. @param {string[]} overlaps
+ * Git, as Postbox runs it, that holds every command changing a worktree or branch until another such command has begun,
+ * and records each pair that ran at the same time. @param {string[]} overlaps
  */
 function holdingGit(overlaps) {
   /** @type {Set<string>} */
@@ -30,7 +31,7 @@ function holdingGit(overlaps) {
   /** @type {Array<() => void>} */
   let waiting = [];
   return async (/** @type {string} */ cwd, /** @type {string[]} */ args, /** @type {object} */ o) => {
-    if (!changesRefs(args)) return runGit(cwd, args, o);
+    if (!mutatesRepo(args)) return runGit(cwd, args, o);
     const name = args
       .filter((a) => !a.startsWith('-') && a !== 'submodule.recurse=false')
       .slice(0, 2)
@@ -81,22 +82,36 @@ async function race(top, [one, two, three]) {
   return { overlaps, closed, opened, branches };
 }
 
-test('opening a child’s worktree while another’s closes or drops never changes the repository’s branches at the same time', async () => {
+test('opening a child’s worktree while another’s closes or drops never changes worktrees or branches at the same time', async () => {
   const top = repository();
   const { overlaps, closed, opened, branches } = await race(top, [top, top, top]);
-  assert.deepEqual(overlaps, [], 'git commands that change branches ran at the same time');
+  assert.deepEqual(overlaps, [], 'git commands that change worktrees or branches ran at the same time');
   assert.deepEqual(closed, { branch: null, files: [], more: 0 });
   assert.equal(opened?.branch, 'postbox/third-one');
   assert.equal(branches.join(), 'main,postbox/third-one');
 });
 
-test('children of agents in two worktrees of one repository never change its branches at the same time', async () => {
-  // Each linked worktree has a top of its own, but its branches and their reflogs are the repository’s, in the common dir.
+test('closing alone, or dropping alone, never removes a worktree while another opens in the same repository', async () => {
+  const at = (/** @type {string} */ name) => ({ dir: join(tempDir('pb-child-refs-wt-'), name), branch: `postbox/${name}` });
+  for (const mode of ['close', 'drop']) {
+    const top = repository();
+    const overlaps = /** @type {string[]} */ ([]);
+    const git = holdingGit(overlaps);
+    const first = /** @type {any} */ (await openPlace({ folder: top, ...at(`${mode}-first`), git }));
+    const end = mode === 'close' ? closePlace(first, { message: 'x', git }) : dropPlace(first, { git });
+    const [, opened] = await Promise.all([end, openPlace({ folder: top, ...at(`${mode}-next`), git })]);
+    assert.deepEqual(overlaps, [], `${mode}: worktree remove overlapped with worktree add`);
+    assert.equal(opened?.branch, `postbox/${mode}-next`);
+  }
+});
+
+test('children of agents in two worktrees of one repository never change its worktrees or branches at the same time', async () => {
+  // Each linked worktree has a top of its own, but its worktrees, branches and reflogs are the repository’s, in the common dir.
   const top = repository();
   const linked = join(tempDir('pb-child-refs-linked-'), 'linked');
   run(top, 'worktree', 'add', '-q', '-b', 'side', linked);
   const { overlaps, closed, opened, branches } = await race(top, [top, linked, linked]);
-  assert.deepEqual(overlaps, [], 'git commands that change branches ran at the same time');
+  assert.deepEqual(overlaps, [], 'git commands that change worktrees or branches ran at the same time');
   assert.deepEqual(closed, { branch: null, files: [], more: 0 });
   assert.equal(opened?.branch, 'postbox/third-one');
   assert.equal(branches.join(), 'main,postbox/third-one,side');

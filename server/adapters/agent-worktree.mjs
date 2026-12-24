@@ -30,6 +30,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { storedFolder } from '../folder-path.mjs';
 import { gitPointer } from '../remote/host/agy-git-dir.mjs';
 import { gitTimeoutFor, runGit } from '../remote/host/git-run.mjs';
+import { inRepoQueue, queueOf } from '../remote/host/repo-queue.mjs';
 import { exists, gitsOwnLock, gitsReason, removeWorktree, stateOf } from '../remote/host/worktree-state.mjs';
 import { folderName, ownFolderFor, ownFoldersRootFor } from './agent-own-folder.mjs';
 import { addSubmodules } from './agent-submodules.mjs';
@@ -151,28 +152,30 @@ async function whole(git, { repo, folder, dir, branch }) {
 async function worktree(git, repo, dir, branch) {
   const state = await stateOf(dir);
   if (state === 'finished') return { dir };
-  // One git didn’t finish making (a Postbox stopped mid-add) can hold no agent’s work, since no turn ever ran there: it
-  // goes, through git and then from disk. Any other folder there is left as it is, since it may hold an agent’s work;
-  // git refuses to add over it, and the log says so.
-  if (state === 'unfinished') await removeWorktree(git, repo, dir);
-  const there = state !== 'unfinished' && (await exists(dir));
-  await mkdir(dirname(dir), { recursive: true });
-  // A worktree whose folder was deleted is still registered, and git refuses to add one there until its record goes.
-  // Only this one’s goes: `worktree prune` would forget every worktree of the repository whose folder is missing, such
-  // as the person’s own on a drive that isn’t mounted (#766). Git keeps a record someone locked.
-  if (!(await exists(dir))) await git(repo, ['worktree', 'remove', '--force', dir]);
-  const has = (await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0;
-  // Git’s own submodule checkout stays off: it could reach the network with the repository’s own ssh command. Theirs
-  // are made after, from the person’s own repositories (agent-submodules.mjs).
-  const add = ['-c', 'submodule.recurse=false', 'worktree', 'add'];
-  const added = await git(repo, has ? [...add, dir, branch] : [...add, '-b', branch, dir]);
-  if (added.code === 0) return { dir };
-  // An add git stopped (its timeout) or refused may have made the folder, even its .git, and checked out part of it.
-  // Only a folder this add made goes, through git and then from disk, so the next turn can make it whole. With no
-  // folder there, git’s record of one still being made goes too (a hard stop mid-add, its folder deleted after), since
-  // prune keeps it; a record someone locked stays, as for a locked worktree whose folder they moved.
-  if (!there && ((await exists(dir)) || (await gitsOwnLock(git, repo, dir)))) await removeWorktree(git, repo, dir);
-  return { why: gitsReason(added) };
+  return inRepoQueue(await queueOf(git, repo), async () => {
+    // One git didn’t finish making (a Postbox stopped mid-add) can hold no agent’s work, since no turn ever ran there: it
+    // goes, through git and then from disk. Any other folder there is left as it is, since it may hold an agent’s work;
+    // git refuses to add over it, and the log says so.
+    if (state === 'unfinished') await removeWorktree(git, repo, dir);
+    const there = state !== 'unfinished' && (await exists(dir));
+    await mkdir(dirname(dir), { recursive: true });
+    // A worktree whose folder was deleted is still registered, and git refuses to add one there until its record goes.
+    // Only this one’s goes: `worktree prune` would forget every worktree of the repository whose folder is missing, such
+    // as the person’s own on a drive that isn’t mounted (#766). Git keeps a record someone locked.
+    if (!(await exists(dir))) await git(repo, ['worktree', 'remove', '--force', dir]);
+    const has = (await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0;
+    // Git’s own submodule checkout stays off: it could reach the network with the repository’s own ssh command. Theirs
+    // are made after, from the person’s own repositories (agent-submodules.mjs).
+    const add = ['-c', 'submodule.recurse=false', 'worktree', 'add'];
+    const added = await git(repo, has ? [...add, dir, branch] : [...add, '-b', branch, dir]);
+    if (added.code === 0) return { dir };
+    // An add git stopped (its timeout) or refused may have made the folder, even its .git, and checked out part of it.
+    // Only a folder this add made goes, through git and then from disk, so the next turn can make it whole. With no
+    // folder there, git’s record of one still being made goes too (a hard stop mid-add, its folder deleted after), since
+    // prune keeps it; a record someone locked stays, as for a locked worktree whose folder they moved.
+    if (!there && ((await exists(dir)) || (await gitsOwnLock(git, repo, dir)))) await removeWorktree(git, repo, dir);
+    return { why: gitsReason(added) };
+  });
 }
 
 /**

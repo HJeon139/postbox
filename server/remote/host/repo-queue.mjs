@@ -1,11 +1,25 @@
-// One queue per repository for the git commands that make or delete a child’s branch (#2513). Every child’s branch is
-// `postbox/<name>`, so all their reflogs sit in one folder, and git removes that folder when the last branch in it goes,
-// while another command is about to write into it: `git worktree add -b` then fails with “unable to append to
-// .git/logs/refs/heads/postbox/<name>”. Git doesn’t guard against it (a held lock file doesn’t cause it), so these
-// commands run one at a time in a repository. It runs where the agents do: here, or in a host’s daemon.
+// One queue per repository for the git commands that add or remove a worktree or change a branch (#2513, #2500).
+// Every child and agent branch is `postbox/<name>`, so all their reflogs sit in one folder that git removes when the
+// last branch in it goes, while another command is about to write into it (`git worktree add -b` then fails with
+// “unable to append to .git/logs/refs/heads/postbox/<name>”). Likewise, `git worktree remove` removes `.git/worktrees/`
+// when the last linked worktree goes, while a concurrent `git worktree add` fails with “could not create directory of
+// '.git/worktrees/<name>': No such file or directory”. Git doesn’t guard against either (a held lock file doesn’t cause
+// them), so these commands run one at a time in a repository. It runs where the agents do: here, or in a host’s daemon.
+
+/** @typedef {import('../../adapters/agent-worktree.mjs').Git} Git */
 
 /** The last command queued in each repository, until it ends. @type {Map<string, Promise<unknown>>} */
 const tails = new Map();
+
+/**
+ * The queue a repository’s worktree and branch changes wait in: its common git dir, where `.git/worktrees/`, its
+ * branches and their reflogs are. Each linked worktree of it has a top of its own, so keying by the top let children of
+ * agents in two worktrees race (#2513). The top, where git can’t say. @param {Git} git @param {string} repo @returns {Promise<string>}
+ */
+export async function queueOf(git, repo) {
+  const common = await git(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  return (common.code === 0 && common.stdout.trim()) || repo;
+}
 
 /**
  * Runs `task` after every earlier one for `repo` has ended, whether it succeeded or not, and answers as `task` does.

@@ -13,7 +13,7 @@ import { ownConfigOnly } from './bundle-checks.mjs';
 import { withoutSetups } from './child-setups.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
-import { inRepoQueue } from './repo-queue.mjs';
+import { inRepoQueue, queueOf } from './repo-queue.mjs';
 import { exists, gitsReason, mustEach, removeWorktree } from './worktree-state.mjs';
 
 /** @typedef {import('../../adapters/agent-worktree.mjs').Git} Git */
@@ -52,16 +52,6 @@ async function nestedIn(git, repo) {
   const nested = [];
   await mustEach(git, repo, ['ls-files', '--others', '--exclude-standard', '-z'], (path) => path.endsWith('/') && nested.push(path));
   return nested;
-}
-
-/**
- * The queue a repository’s branch changes wait in (repo-queue.mjs): its common git dir, where its branches and their
- * reflogs are. Each linked worktree of it has a top of its own, so keying by the top let children of agents in two
- * worktrees race (#2513). The top, where git can’t say. @param {Git} git @param {string} repo @returns {Promise<string>}
- */
-async function queueOf(git, repo) {
-  const common = await git(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
-  return (common.code === 0 && common.stdout.trim()) || repo;
 }
 
 /**
@@ -234,10 +224,11 @@ export async function closePlace(place, { message, git: asked = defaultGit }) {
     const ended = await must(git, dir, ['rev-parse', 'HEAD']);
     const { head, dropped } = leftOut ? await withoutSetups(git, dir, base, ended) : { head: ended, dropped: [] };
     const changed = await changedSince(git, dir, base, head);
-    await removeWorktree(git, repo, dir);
-    const queue = await queueOf(git, repo);
-    await inRepoQueue(queue, () => must(git, repo, ['branch', '--force', branch, head]));
-    if (!changed.count) await inRepoQueue(queue, () => git(repo, ['branch', '-D', branch]));
+    await inRepoQueue(await queueOf(git, repo), async () => {
+      await removeWorktree(git, repo, dir);
+      await must(git, repo, ['branch', '--force', branch, head]);
+      if (!changed.count) await git(repo, ['branch', '-D', branch]);
+    });
     return { ...leftOn(branch, changed), ...(dropped.length ? { dropped: dropped.slice(0, NAMED_FILES) } : {}) };
   } catch (e) {
     return { branch, files: [], more: 0, why: /** @type {Error} */ (e).message };
@@ -249,8 +240,10 @@ export async function closePlace(place, { message, git: asked = defaultGit }) {
  * @param {Place} place @param {{ git?: Git, keepBranch?: boolean }} [o]
  */
 export async function dropPlace({ dir, repo, branch }, { git = defaultGit, keepBranch = false } = {}) {
-  await removeWorktree(git, repo, dir);
-  if (!keepBranch) await inRepoQueue(await queueOf(git, repo), () => git(repo, ['branch', '-D', '--end-of-options', branch]));
+  await inRepoQueue(await queueOf(git, repo), async () => {
+    await removeWorktree(git, repo, dir);
+    if (!keepBranch) await git(repo, ['branch', '-D', '--end-of-options', branch]);
+  });
 }
 
 /** Whether `branch` is in `repo` now. @param {Git} git @param {string} repo @param {string} branch */
