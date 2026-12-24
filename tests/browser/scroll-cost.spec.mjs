@@ -134,12 +134,9 @@ async function traced(page, firstId) {
   return { moved, count, ms };
 }
 
-// Dark draws its icons with nothing on them, so it is the measure: on light, a filter per icon (5,000 of them here)
-// made each repaint of a scroll lay out, commit and map the images of every one, about 35 times dark’s cost. With the
-// filter put back (#1649), light painted 3.3 times as often as dark with the window on, and took 4.5 times as long to
-// lay out, commit and map with the whole room, at the same count. So light’s counts are bound to dark’s, and its time
-// to a ratio of dark’s with no fixed slack: before #1649 it was 3 times dark plus 50 ms, which let light take 8 times
-// dark on a fast machine and failed a runner slow enough that dark took 60 ms.
+// Dark draws unrimmed icons and serves as the baseline; light’s commit/paint counts and compositing time are bound as
+// ratios of dark’s with no fixed slack so a regression (like per-icon CSS filters) fails regardless of machine speed
+// (#572, #1649).
 const COMPOSITING = ['Layerize', 'ProxyImpl::Commit', 'DiscardableImageMap::Generate'];
 const COUNTED = ['ProxyImpl::Commit', 'Paint'];
 

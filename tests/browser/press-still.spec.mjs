@@ -1,9 +1,6 @@
-// The layout stays still under a press, for as long as a double press takes (#2102’s review, app/js/press-still.mjs).
-// A press redraws the page, and the composer’s Send became Stop where it stood: pressed twice quickly, the second
-// press stopped the reply the first had started. Send now stays Send for a second after its press, or until the
-// pointer moves away. Where the next press at a point is the same action on the next thing (the next agent’s Stop, the
-// next queued message’s Send now), it goes through: that is what pressing again there means. And the composer’s own
-// send holds no control, so a second message can go by the button while the first is unanswered.
+// Double-press protection (#2102, app/js/press-still.mjs): Send stays Send briefly so a fast second press never hits
+// Stop, while consecutive presses of the same action on the next target (Stop, Send now) and queued composer sends go
+// through immediately.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

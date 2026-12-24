@@ -1,8 +1,5 @@
-// #1715: a progress step still running read as stalled once its agent wasn't thinking, writing or calling a tool and
-// the block hadn't moved for a minute. A long step that's working, such as a 20-minute browser gate, then looked stuck,
-// and agents spent turns sending updates only to reset the minute. The server marks a step stalled when the turn that
-// owns it ends, fails, stops or hangs (stallSteps, turn-checks.mjs), and the page now reads the turn's own state: a step
-// is stalled once its turn has ended, with no background job kept running for it, not when a minute passes.
+// Running progress steps stay running past a minute without updates while their turn or kept background job is active,
+// and read as stalled immediately once the turn ends without marking them (#1715).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

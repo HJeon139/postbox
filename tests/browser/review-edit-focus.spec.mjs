@@ -1,6 +1,6 @@
-// #858: a review’s comment boxes, the new comment’s and a draft’s open for editing, over a repaint. Each keeps its
-// text, caret and focus, takes focus back only if it had it, and never from another review’s box or the message box.
-// Text a new comment’s box had when Edit closed it comes back with its place. Moved from review-edit-draft.spec.mjs.
+// Review comment box focus across repaints and resyncs (#858): keeps text, caret, and focus only if focused, never
+// steals focus from the composer or another review, and restores shelved new-comment text (tracking line shifts on
+// revision).
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, synced } from './postbox.mjs';

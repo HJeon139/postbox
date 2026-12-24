@@ -1,11 +1,6 @@
-// Tab through an app among skipped items (#712a). The transcript skips the items off screen (`content-visibility:
-// auto`, app/workbench.css), and an app’s frame sits in one of them (app/js/apps.mjs). The browser’s own Tab order
-// takes in the controls of skipped items, and draws and scrolls to the one it lands on:
-// - with the app in view, Tab from the control before the frame goes into it, Tab out lands on the next control in
-//   document order (the app’s own message actions, in its item), and Shift+Tab comes back in;
-// - with focus in the app and the view scrolled away, so the app’s item and the ones after it are skipped, Tab out of
-//   the app reaches the next control, and Tab from the app’s last control reaches the one in the skipped item below.
-// The view keeps saying what the page shows throughout.
+// Tab navigation across skipped items and app iframes (#712a, #906, app/js/apps.mjs): verifies Tab/Shift+Tab in and
+// out of an app both in view and scrolled away into skipped items, keeping anchor state accurate and avoiding full-room
+// layout storms on Tab from the composer.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

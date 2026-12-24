@@ -1,7 +1,6 @@
-// A thread in the right pane goes full screen in place (#132), keeping its draft, its scroll and a streaming reply, and
-// comes back as it was, by Escape or the icon; a reload restores it. Read a little way up from the end, it keeps its
-// place too (#837). At 1280 and at 375 px, on the demo’s “Citation fixes” (tests/browser/work-pane.mjs). Moved from
-// tools/check-work-pane.mjs (#303), beside work-pane.spec.mjs.
+// Thread full-screen and scroll stability in the right pane (#132, #837, #966) at 1280 and 375 px: preserves draft,
+// DOM nodes, scroll position, and streaming replies across full screen and reloads, and keeps following or reading
+// across viewport growth and transient layout widenings.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, PHONE, settled } from './postbox.mjs';

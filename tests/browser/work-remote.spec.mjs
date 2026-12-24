@@ -1,10 +1,6 @@
-// The Work view for an agent on a remote host (#120): one line per host says its files aren’t recorded, with the
-// host’s name; the files the agent edited there are listed without lines, a diff or Restore, in the pane, in a turn
-// and full screen; a host’s commit doesn’t claim to be pushed or not; axe finds nothing; and nothing scrolls
-// sideways. Every case runs at 1280 and at 375 px.
-// The server’s own work ledger is fed two recorded Claude Code turns (tests/fixtures/claude-code/ledger-*.jsonl) as
-// turns on a host, the way the runtime does for a remote persona. No host or SSH is involved. Moved from
-// tools/check-work-remote.mjs (#303).
+// Remote-host Work view (#120) at 1280 and 375 px with axe and overflow checks: shows the unrecorded-files host note,
+// lists remote edits without diffs or Restore across pane/turn/full-screen views without requesting diff endpoints, and
+// avoids unverified push claims on host commits.
 
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';

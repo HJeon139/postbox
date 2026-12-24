@@ -1,10 +1,6 @@
-// Summarize back in a side thread (#225), by keyboard: the panel’s Summarize back opens a menu of the thread’s two
-// agents, the one that started it first; the agent picked writes the summary in the side thread, and it’s posted in
-// the conversation as a summary from that thread. Its @-mention of the other agent wakes no one, and the wake limit
-// doesn’t move. Asked while that agent is busy in the side thread, it waits behind that turn, and the button waits until
-// the summary is posted. Since #372 a wake makes no side thread, so each test builds one from before it, in a room of
-// its own (tests/browser/side-threads.mjs), and Summarize back still works on it.
-// Moved from tools/checks/side-summary.mjs (#303).
+// Legacy side-thread “Summarize back” (#225, #283, #372): picks an active member via keyboard to summarize into the
+// parent conversation without waking mentions or spending hops, handles deleted members, and queues behind a running
+// turn until posted.
 
 import { expect, test } from '@playwright/test';
 import { allowPageError, failOnPageErrors, focused, startPostbox, synced } from './postbox.mjs';

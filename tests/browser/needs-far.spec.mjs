@@ -1,9 +1,6 @@
-// The top bar’s “needs you” for a card far back in a long room (#2100). Two cases failed on a seeded store, each
-// ending in “That message isn’t here” about a card that exists. One: the card’s agent was at work in another thread,
-// which another agent had woken it in, and the jump went to that thread. Two: the card was in a thread of another
-// room, and its load was slow, so the jump gave up after its 3 s. Here the first is arranged with a held turn and the
-// second with the items route behind a latch and the page’s clock moved on, never a wait. A card that doesn’t exist
-// still says so.
+// Top bar “needs you” jumps to cards far back in a long room (#2100): reaches a card while its agent works in another
+// thread, waits out slow item loads without falsely reporting it missing, and still reports truly deleted or failed
+// loads accurately.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

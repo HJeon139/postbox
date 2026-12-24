@@ -1,10 +1,6 @@
-// The shell, driven with real key presses and clicks:
-// - an open block from an earlier turn is shown quietly instead of “needs you” (#69);
-// - the words for conversations (#4);
-// - focus stays on the control you used in a sheet, and goes back to where you opened it (#26);
-// - menus close when you click their button again (#29);
-// - and a fresh install leads to a first project.
-// On the demo’s conversations. Moved from tools/check-shell.mjs (#303).
+// Shell interactions and focus management (#69, #4, #26, #29, #320, #549): older open blocks show quietly, sheets and
+// dialogs preserve and restore focus, clicking an open menu’s button closes it even after repaint, and fresh installs
+// open the first created project.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

@@ -1,11 +1,6 @@
-// The main pane’s size changing while you read near the end (#712a). Its items off screen are
-// skipped, so after a change the items that come into view draw from their estimates over the frames after. Where the
-// change clamps the view to the end (the window taller than the gap), the transcript’s own hold of your place through
-// those draws moved the view down to the end, and onScroll took that for you reaching it: the view followed, then took
-// a new anchor. Narrowing and widening, with Work beside or the window, and growing taller and back: the view keeps
-// reading, at its place: the item it reads at stays where it was. The gap to the end is recorded too, but isn’t the
-// place: on a Mac the items around the view draw at heights other than x86’s and their estimates, and moved it 12 px in
-// Chromium and 78 px in Firefox with the view still reading (a Mac check).
+// Viewport and pane resizing while reading near the end of a skipped-item room (#712a): widening, narrowing, toggling
+// Work, growing taller, and subsequent bottom shrinks keep the view in `reading` mode at the same anchor instead of
+// flipping to `following`.
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, synced, wholeRoom } from './postbox.mjs';
 import { bigRoom, still } from './view-skipped-fixture.mjs';

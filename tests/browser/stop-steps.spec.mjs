@@ -1,10 +1,6 @@
-// A stopped reply settles its steps (#288), driven with real clicks. The agent has a background job and a foreground
-// call running when you press Stop, as in the p0 UAT:
-// - Stop it too: the reply’s header doesn’t say “running”, and the foreground call reads as stopped;
-// - Keep running: the header says its background work is running, not that the reply is, and the job keeps its row;
-//   so it does when a card split the reply, and the steps are on its first part, which isn’t the stopped one.
-// With a scripted Claude Code agent (no real turns or processes: the job’s process group is a fake), in a room of its
-// own for each test. Moved from tools/check-stop-steps.mjs (#303).
+// Stopped reply step states (#288, #1837): stopping a turn with a running background job settles foreground calls as
+// stopped, updates activity headers accurately for “Stop it too” vs “Keep running” (including split replies), and
+// preserves focus on a kept job’s Stop button across repaints.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

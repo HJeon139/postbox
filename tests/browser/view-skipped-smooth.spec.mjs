@@ -195,11 +195,9 @@ test('a wheel up during the jump is you reading: the view stays where you turned
   expect.soft(v.gap, `it isn’t at the end: more than ${short} px short of it`).toBeGreaterThan(short);
 });
 
-// A click or a key that can’t scroll the page doesn’t stop the jump, so it isn’t you reading: starting a reply while
-// the jump runs leaves it to go the rest of the way and follow (app/js/view-smooth.mjs). Two cases, so a click and a
-// key are told apart: a click into the composer, and typing into it after a focus that no input made. The items are
-// taller than their estimates, so the page grows under the jump and its glide ends short of the end, and only
-// smoothEnded() takes it the rest of the way (#1069): at their usual size the glide reaches the end on its own here.
+// Non-scrolling input (clicking or typing in the composer) during a smooth jump leaves it to finish following
+// (app/js/view-smooth.mjs, #1069). Items are styled taller than estimates so the glide ends short and exercises
+// `smoothEnded()`.
 for (const [how, act] of /** @type {const} */ ([
   ['a click into the composer', (page) => page.locator('#composer-input').click()],
   [

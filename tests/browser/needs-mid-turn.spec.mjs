@@ -1,9 +1,6 @@
-// #1748: an agent shows a form and keeps working in the same turn. On 25 Nov the sidebar said “1 open form” while the
-// top bar said “Nothing needs you” for over an hour, until the turn ended. Now the form is the agent's need from when
-// it's shown: the top bar counts it at once, the sidebar's open-form button goes (the form is the need), and the ring
-// doesn't pulse, since the agent is still working. Answering it mid-turn clears the count. #1868: a tool request
-// raised mid-turn counts the same way, and its ring pulses once the turn ends. #1928: once you stop the turn, its form
-// stops counting, and stays quiet when you answer another card of the agent's, such as a wake request.
+// Mid-turn asks (#1748, #1868, #1928): forms and tool requests raised mid-turn count immediately in the top bar
+// without pulsing the working ring until the turn ends, clear when answered mid-turn, and a stopped turn’s form stays
+// quiet after later cards are answered.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

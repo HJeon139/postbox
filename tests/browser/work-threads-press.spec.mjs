@@ -1,10 +1,6 @@
-// A press on the Work pane, the transcript’s work chip (#1121) or the Threads page isn’t lost to a refill (#1010), as in
-// an agent’s quick panel (#898).
-// Each of the three views rebuilds every button in it when it repaints: the Work pane’s list and a turn’s view on each
-// work.add or work.patch of their conversation, the Threads page on each thread, session or item.patch event. A refill
-// between mousedown and mouseup put a new button under the mouseup, so the browser fired no click. Here the refill
-// comes while the press is held: the test holds the mouse down on the control, changes what the view shows on the
-// server, waits until the page has heard it and drawn, then lets go.
+// Refill-safe pointer presses (#1010, #1101, #1121) at 375 and 1280 px: holds mouse down across live Work and Threads
+// repaints to verify opening and closing Work items, clicking the transcript’s work chip, and opening thread cards
+// still fire on mouseup.
 
 import { expect, test } from '@playwright/test';
 import { turnLine } from '../../shared/work.mjs';

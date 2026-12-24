@@ -1,6 +1,5 @@
-// V1 at 2× pixels (#531, B1b-a; designs/508/b1-view-state.md): the transcript's data-view-offset says where its anchor
-// starts to 0.1 px, so rounding never adds to the 1 px V1 allows. Moved from view-read.spec.mjs at its length limit.
-// Each test has a conversation of its own.
+// V1 at 2× pixel density (#531, #1245, #1252, designs/508/b1-view-state.md): `data-view-offset` publishes anchor
+// position to 0.1 px after fractional holds, sub-pixel growth, and repeated jump holds without accumulating drift.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, startPostbox } from './postbox.mjs';

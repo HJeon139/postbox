@@ -1,9 +1,6 @@
-// Skipped items and a screen reader (#1048). With items off screen skipped (content-visibility: auto, #712a), Chromium
-// keeps no accessibility tree for a skipped item’s contents until it draws: 23 of a 500-item room’s items have words in
-// the tree, before and after #1048. Every item’s box is in the tree, and focusing one draws it. Each is now an article,
-// named by its words once focused as it was before, carrying its place among the room’s shown items, “4 of 500”.
-// Chromium’s DevTools protocol doesn’t list aria-posinset, so the place is read from the DOM, beside the articles in
-// the tree; whether a reader announces it wasn’t run.
+// Accessibility semantics for skipped items (#1048): in whole-room views, shown items appear as `article` nodes with
+// updated `aria-posinset`/`aria-setsize` (excluding replaced items and command `group`s), clear `aria-labelledby` on
+// blur, drop positions when windowed, and avoid focus theft on redraw.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, synced, wholeRoom } from './postbox.mjs';

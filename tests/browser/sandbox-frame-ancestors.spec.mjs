@@ -1,20 +1,6 @@
-// #992: the sandbox pages (an app’s version and the Mermaid page) can be framed only by Postbox’s own page. Their
-// policy names the origin the request came to in frame-ancestors, so apps and diagrams still draw on a Postbox page
-// opened at 127.0.0.1 or at localhost, in the transcript and in reviews, and a page on another origin (the other
-// spelling, or another port) that frames one gets a frame whose content never runs.
-//
-// A page on another origin is played by page.route: the browser asks for it at that origin and the test answers, so
-// it carries no policy of its own, and only the sandbox page’s header can refuse the frame. Chromium treats a page the
-// test answers as a public site’s, and its Local Network Access checks refuse that page any frame of a loopback
-// address before asking for it, header or not. Those checks are turned off here, so the spec tests the header alone,
-// as it is in a browser without them, and in Chromium for a page in the local address space (another server on this
-// computer). Each case checks the sandbox page was asked for and answered, so a refusal before that can’t pass it.
-//
-// Once the frame has fired load, the test reads the document it holds from Playwright: a refused frame holds the
-// browser’s error page (Chromium’s chrome-error://chromewebdata/, Firefox’s empty URL) or, on WebKit, which keeps the
-// URL, an empty document, so the sandbox page and its scripts never ran. A message it didn’t send can’t serve alone: a cross-origin frame’s first message can reach the
-// page after its load event, so its absence proves little. The case where the page frames its own origin shows the
-// frame holding the sandbox page and its first message heard, and without the header every refused case does too.
+// Sandbox `frame-ancestors` CSP (#992): apps and Mermaid diagrams render on Postbox at `127.0.0.1` and `localhost`,
+// while framing from another origin or port fails to execute. Chromium’s Local Network Access checks are disabled so
+// the test exercises the CSP header itself (verifying a 200 response and an error/empty child document).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

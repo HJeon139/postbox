@@ -1,9 +1,5 @@
-// The top bar never makes a phone’s page wider than its window (#866, #837). On a phone the viewport widens to fit
-// content that overflows, so a top bar a few pixels too wide, for the one frame before fitTopbar (shell.mjs) drops a
-// crumb, lays the whole page out wider: the side thread’s text wraps shorter, the view scrolls to that end, and when the
-// page snaps back the thread is hundreds of pixels above its end and stops following. #940’s Search button was 8 px too
-// many at 375 px. Read after every change to the page and every frame from its start, since the wide layout lasts only
-// until the top bar’s own ResizeObserver runs, before the frame is painted.
+// Narrow phone top bar overflow (#866, #837, #940): at 375 px with a side thread and Work open, samples every frame
+// and DOM mutation to ensure the top bar never widens the page past 375 px even for one pre-paint frame.
 
 import { expect, test } from '@playwright/test';
 import { widestRight } from './page-width.mjs';

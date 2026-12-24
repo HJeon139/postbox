@@ -38,11 +38,8 @@ export const uncovered = (page, id) =>
   }, id);
 
 /**
- * Records, in the page, what moves the conversation’s scroll box around a press of End (#1884): End after going to a
- * message sometimes doesn’t scroll at all on CI, and never did locally. Add it before the page loads. It keeps the last
- * 400 entries, read only when End misses (readOnPast): our writes to the box with where they came from, its scroll
- * events, keys and whether End’s default was prevented, focus, pointer downs and address changes, and each frame for
- * 500 ms after End. The parts run in the page, so each is self-contained and gets what it shares from recorder().
+ * Records scroll writes, scroll/focus/pointer/key events, and 500 ms of post-End frames in a 400-entry ring buffer
+ * read only when `readOnPast` misses (#1884). Install before page load; each injected helper is self-contained.
  * @param {import('@playwright/test').Page} page
  */
 export const recordEnd = (page) =>

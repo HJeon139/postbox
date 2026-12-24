@@ -1,11 +1,6 @@
-// The right pane (#132, reworked from #138’s tabs):
-// - a conversation’s Work and a thread open beside it alone or together, split by a divider that moves by keyboard
-//   and mouse;
-// - either goes full screen with the app frames’ icon and comes back with Escape or the icon, with focus on it;
-// - a reply’s work line opens the pane at its turn, a reload restores what was open, and nothing scrolls sideways.
-// Every test runs at 1280 and at 375 px, on the demo’s “Citation fixes” (tests/browser/work-pane.mjs). Each test opens
-// the pane as it needs it; a thread full screen is in work-pane-thread.spec.mjs.
-// Moved from tools/check-work-pane.mjs (#303).
+// Right pane Work and thread views (#132, #183, #1446) at 1280 and 375 px: Work and thread open alone or split with a
+// keyboard/mouse divider, toggle full screen and file viewers with focus restoration, jump from reply work records and
+// legacy `/work` links, and persist across reloads.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, PHONE, settled } from './postbox.mjs';

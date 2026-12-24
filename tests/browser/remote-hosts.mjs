@@ -1,7 +1,5 @@
-// What the specs of agents on remote hosts (#120) share: a Postbox with a fake host manager, so no ssh, no host and
-// no daemon (each host’s status is set by the spec, as the real manager reports it), Claude Code on this computer by a
-// fake probe, and Kiro CLI and Codex only on a host. Also axe, and what sticks out of the window. Moved from the
-// setup of tools/check-remote-ui.mjs and tools/remote-turns-kit.mjs (#303).
+// Shared remote-host browser fixture (#120): a Postbox with a fake host manager (no ssh, host, or daemon), a local
+// Claude Code probe with Kiro CLI and Codex remote-only, plus axe and viewport-overflow helpers.
 
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';

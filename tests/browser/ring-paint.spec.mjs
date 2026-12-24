@@ -1,10 +1,6 @@
-// A working agent’s ring doesn’t keep the page painting (#463, PF-2 in designs/508): Safari repainted a thinking
-// ring’s SVG every frame, because each of its ~12 segments animated its own stroke-width. Chromium repaints it too, so
-// its paint count stands in for Safari’s here: with one agent working, the transcript (div.main) and the rest of the
-// page are painted on few of the frames over 5 s, not on each. The ring still moves, with one animation of transform
-// and opacity, and with reduced motion every ring holds still.
-// On a seeded conversation of 60 messages from one mock agent, marked working as #463 measured it (updateSession,
-// 40% of its context): thinking, as #463 measured, and generating and calling tools, the other two working states.
+// Working agent ring paint budget (#463, #1565): working rings (`think`, `gen`, `tool`) animate via one
+// transform/opacity animation rather than repainting the page every frame, draw a tapered swell for thinking, and hold
+// still under reduced motion.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

@@ -1,12 +1,5 @@
-// The remote-hosts UI (#120) in one running Postbox, at 1280 and at 375 px, with axe and nothing running off the
-// window:
-// - an agent placed on a host: its ring says where it runs and the connection, and at 1280 its row in the agents list
-//   says it too;
-// - the Work view of its conversation has the host’s one line: its files there aren’t recorded;
-// - Settings has a Hosts tab with the host’s card, and the tabs row fits the window at 375 px (it wraps);
-// - the persona sheet’s Runs on names the host the agent runs on.
-// With a fake host manager (tests/browser/remote-hosts.mjs) and no turn run: the Work view is fed two recorded Claude
-// Code turns (tests/fixtures/claude-code/ledger-*.jsonl) as turns on the host. Moved from tools/check-remote-ui.mjs (#303).
+// Remote-hosts UI (#120) at 1280 and 375 px with axe and overflow checks: remote agent rings and rows, the Work pane’s
+// remote-files note, the Settings Hosts tab, and the persona sheet’s “Runs on” field.
 
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';

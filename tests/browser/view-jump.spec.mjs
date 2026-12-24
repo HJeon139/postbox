@@ -1,9 +1,6 @@
-// A jump in a room of skipped items (#712a): with `content-visibility: auto`, the items off screen sit at an estimate
-// until they draw, so a jump lands where the estimates put its target, and the items around it then draw at their
-// real sizes. jumpTo (app/js/view-jump.mjs) puts the target where its block says and keeps its item as the anchor
-// while they do (view-state.mjs, pin()), until you scroll. On a 10,000-item room at 1280×800, opened at its end: jumps
-// to the first item, the middle, the last and an item far above with block 'start', and a wheel turn after a jump.
-// A plain scrollIntoView left the first item 166 px above the view. Items with a diagram: view-jump-diagram.spec.mjs.
+// Whole-room jumps across skipped `content-visibility: auto` items (#712a, app/js/view-jump.mjs): verifies `jumpTo`
+// pins the target anchor across 10,000 items as estimates resolve, clamps last-item jumps to following even with
+// shorter items, and yields anchoring back on user wheel scroll.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, wholeRoom } from './postbox.mjs';

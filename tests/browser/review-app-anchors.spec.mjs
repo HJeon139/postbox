@@ -1,8 +1,6 @@
-// #855: comments on an app in a review attach to the parts it names with postbox.anchors. An app that names none had
-// nothing to click, while the review still said “Click a highlighted part of the app to comment on it.” Now the review
-// always offers a comment on the whole app, which reaches the agent as anchor “the whole app”, and its hint follows what
-// the app names: none, or parts named at once or only after an await, as data apps do. An app that names parts keeps
-// its name tags, and a tag’s click opens a comment box on that part. The first two apps are the issue’s repro.
+// App review anchoring (#855): always offers “the whole app” commenting, updates hints for immediate or async
+// `postbox.anchors` parts, opens part comments on tag or area clicks without blocking app controls, and ignores parts
+// named “the whole app”.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

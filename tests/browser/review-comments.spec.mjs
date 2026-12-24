@@ -1,10 +1,6 @@
-// Comments on the review block (#179, #133):
-// - selecting text in Preview shows a Comment button beside it, which Tab reaches; Enter opens the comment box, and
-//   adding the comment brings focus back to the text, which is marked; the agent gets its line, columns and quote;
-// - another agent’s comments (review_block, #133) show on their lines with its name, the line under the header says who reviewed
-//   it, and the block still waits on the person.
-// review.spec.mjs checks Preview and Lines. Each test has a conversation of its own, where a scripted @drafter shows
-// the draft (tests/browser/review.mjs). Moved from tools/check-review.mjs (#303).
+// Comments on the review block (#179, #133, #468): selecting text in Preview opens a keyboard-reachable Comment button
+// that sends line, columns, and quote; draft text survives concurrent updates; and another agent’s `review_block`
+// comments display while keeping the block waiting on the person.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, synced } from './postbox.mjs';

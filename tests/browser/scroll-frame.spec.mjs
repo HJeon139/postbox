@@ -1,10 +1,6 @@
-// A scroll the transcript hasn’t heard about yet: the browser fires the scroll event in the next frame’s scroll steps,
-// not when the view moves (#341; the view’s rules are #508’s design, “Browser”). In the frame between:
-// - a reply that lands right after you scroll up is counted as unseen, so Jump to latest shows;
-// - a scroll down while you’re reading back isn’t taken back when something resizes in that frame. #341 saw it about once
-//   in 45 to 90 runs. The resize must change the transcript’s height: a 1 px padding on a reply doesn’t (its margins
-//   absorb it), which is why this spec passed on main before. 40 px grows the transcript every time.
-// Each test has a conversation of its own.
+// Same-frame scroll races (#341, #357, #712a, #2114): handles scrolls occurring before the next frame’s scroll event,
+// ensuring unseen replies trigger Jump to latest, reading scrolls survive same-frame resizes (using 40 px so margins
+// don’t absorb the height change), and browser layout adjustments don’t break following.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
