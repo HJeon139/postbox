@@ -97,7 +97,8 @@ function placeOf(item, r, due, you) {
     const now = item.revision ?? 1;
     return `${you ? 'haven’t' : 'hasn’t'} reviewed ${r.revision === null ? 'it' : `revision ${now}`} yet`;
   }
-  const said = SAID[r.verdict];
+  // An agent’s verdict given without the review’s pictures says so (#2581); the owner keeps it from holding the verdict.
+  const said = `${SAID[r.verdict]}${r.pictures === 'not-received' ? ' without having received the pictures' : ''}`;
   return r.turn === 'reviewer' && !item.closed ? `${said}; ${asked || `${item.handle} answered`}` : said;
 }
 
