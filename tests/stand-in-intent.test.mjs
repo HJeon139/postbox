@@ -152,6 +152,11 @@ test('a plan, what to do after a review, or ending a turn is told to the model a
     assert.match(rules, /cheap to undo and within what they asked, pick what best serves their ask and say why/, 'and to pick and explain');
     assert.match(
       rules,
+      /Answer what the agent asked, as it asked it\. Never correct how a question or a card to the person was phrased or addressed, or ask the agent to ask it again/,
+      'and to answer the question as asked, never send it back to be asked again',
+    );
+    assert.match(
+      rules,
       /Never approve or ask for merging to main, spending money, a credential, deleting anything, or any other step that can’t be undone/,
       'and never to go ahead on a step that only the person takes',
     );
