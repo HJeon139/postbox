@@ -4,20 +4,47 @@
 // here, or in a host’s daemon.
 
 import { execFile } from 'node:child_process';
-import { readdir, rm, rmdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { lstat, readdir, rm, rmdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { RECORDED, SESSION_RE } from '../../../shared/remote-protocol-place.mjs';
 
 const DELETE_MS = 20_000;
 
-/** Claude Code’s: its transcript, its subagents’ beside it, and its folders by the same id. @param {string} root @param {string} id */
-async function claudeFiles(root, id) {
-  const projects = await readdir(join(root, 'projects'), { withFileTypes: true }).catch(() => []);
-  return [
-    ...projects.filter((p) => p.isDirectory()).flatMap((p) => [join(root, 'projects', p.name, `${id}.jsonl`), join(root, 'projects', p.name, id)]),
-    join(root, 'session-env', id),
-    join(root, 'file-history', id),
-  ];
+/** Only real project folders can hold the transcript and the subagents beside it. @param {string} dir @param {string} id */
+async function claudeProjects(dir, id) {
+  const projects = await readdir(dir, { withFileTypes: true });
+  return projects.filter((p) => p.isDirectory()).flatMap((p) => [join(dir, p.name, `${id}.jsonl`), join(dir, p.name, id)]);
+}
+
+/**
+ * A child’s saved id doesn’t say which project holds its transcript. An unrelated project can refuse access, so report
+ * the first failure only after trying every candidate, including the folders outside projects (#2583).
+ * @param {string} root @param {string} id
+ */
+async function dropClaudeRecord(root, id) {
+  try {
+    // A trailing slash on CLAUDE_CONFIG_DIR makes even lstat follow the link.
+    if ((await lstat(resolve(root))).isSymbolicLink()) throw new Error(`Skipped “${root}” because it’s a symbolic link.`);
+  } catch (e) {
+    if (e.code === 'ENOENT') return;
+    throw e;
+  }
+  /** @type {NodeJS.ErrnoException | undefined} */
+  let failure;
+  function remember(/** @type {NodeJS.ErrnoException} */ e) {
+    if (e.code !== 'ENOENT') failure ??= e;
+  }
+  for (const name of ['projects', 'session-env', 'file-history']) {
+    const dir = join(root, name);
+    try {
+      if ((await lstat(dir)).isSymbolicLink()) continue;
+      const files = name === 'projects' ? await claudeProjects(dir, id) : [join(dir, id)];
+      for (const file of files) await rm(file, { recursive: true, force: true }).catch(remember);
+    } catch (e) {
+      remember(e);
+    }
+  }
+  if (failure) throw failure;
 }
 
 /**
@@ -63,10 +90,12 @@ export async function dropRecord({ harness, session, home, env, codex, run = exe
     await codexDelete(codex, session, env, run);
     return null;
   }
-  const agy = harness === 'antigravity-cli' ? join(home, '.gemini', 'antigravity-cli') : null;
-  const files = agy ? agyFiles(agy, session) : await claudeFiles(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), session);
-  for (const f of files) await rm(f, { recursive: true, force: true });
-  if (!agy) return null;
+  if (harness === 'claude-code') {
+    await dropClaudeRecord(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), session);
+    return null;
+  }
+  const agy = join(home, '.gemini', 'antigravity-cli');
+  for (const f of agyFiles(agy, session)) await rm(f, { recursive: true, force: true });
   const own = join(agy, 'brain', session);
   const gone = await removeEmpty(own).catch((e) => e.code === 'ENOENT');
   return gone ? null : own;

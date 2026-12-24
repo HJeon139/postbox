@@ -179,7 +179,7 @@ async function removeAll(cl, signal) {
   }
   for (const name of await fsp.readdir(p.root).catch(() => [])) {
     if (!INSTALLED.test(name) || name === cl.version) continue;
-    const r = await readJson(`${p.root}/${name}/daemon.pid`);
+    const r = await readJson(cl, `${p.root}/${name}/daemon.pid`);
     if (r && (await daemonHolds(cl, `${p.root}/${name}`))) signal(r.pid);
   }
   await fsp.rm(p.root, { recursive: true, force: true });

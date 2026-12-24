@@ -58,5 +58,5 @@ test('a transcript that can’t be deleted keeps no one in the room', async (t) 
   start(r);
   await r.gone();
   await until(() => r.results().length === 1, 'its result');
-  await until(() => said.mock.calls.some((c) => /couldn’t delete what claude-code keeps of @/.test(String(c.arguments[0]))), 'a line in the log');
+  await until(() => said.mock.calls.some((c) => /@.*can’t tell what claude-code keeps of that session/.test(String(c.arguments[0]))), 'a line in the log');
 });

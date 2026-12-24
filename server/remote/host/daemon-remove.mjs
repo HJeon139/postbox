@@ -61,7 +61,7 @@ async function stopAll(d) {
   const records = [];
   for (const t of (await scan(d)).filter((x) => x.state === 'running')) {
     await stopTurn(d, t.turn);
-    const rec = validateRunnerRecord(await readJson(d.p.turn(t.turn, TURN_FILES.runner)));
+    const rec = validateRunnerRecord(await readJson(d, d.p.turn(t.turn, TURN_FILES.runner)));
     if (rec.ok) records.push({ turn: t.turn, rec: rec.msg });
   }
   const live = async () => {

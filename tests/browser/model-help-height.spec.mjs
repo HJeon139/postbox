@@ -44,6 +44,8 @@ for (const width of [1280, 375])
         await settled(page);
         const before = await save.boundingBox();
         answer([...models]);
+        // The help’s count is 1 before an empty answer too: wait for the answer itself.
+        await expect(sheet.getByLabel('Model', { exact: true })).toHaveAttribute('data-models-asking', '0');
         await expect(sheet.locator('[data-model-help]')).toHaveCount(models.length ? 0 : 1);
         await settled(page);
         expect(await save.boundingBox(), 'Save where it was before the answer').toEqual(before);
