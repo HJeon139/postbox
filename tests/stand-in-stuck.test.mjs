@@ -160,18 +160,15 @@ test('with a scheduled wake pending, the stand-in’s message on a quiet end is 
   }
 });
 
-// In burndown-2 on 24 December 2026 the person sent new work after an agent’s turn failed, and never answered the
-// failure: a word of theirs since it isn’t a reply to it, so it still waits on them.
-test('a failed turn the person wrote after, without answering it, is still the stand-in’s after the hour', async () => {
+// The owner, 24 December 2026, on whether a word of the person’s after a failed turn holds it: “your later word holds it”.
+test('a failed turn the person wrote after is theirs, as any wait they have seen is', async () => {
   const r = room({ answer: () => ({ decision: 'message', text: 'Try again.', why: 'It may pass now.' }) });
   const it = failed(r);
   const more = arrange.post(r.rt, r.t.id, { kind: 'user', text: 'Also add a JSON export.' });
   arrange.setItem(r.rt, r.t.id, more.id, { at: it.at + 50 * MIN });
   await look(r.rt, it.at + 111 * MIN);
-  assert.deepEqual(
-    r.records().map((/** @type {any} */ x) => [x.wait, x.outcome]),
-    [['failed', 'messaged']],
-  );
+  assert.equal(r.prompts.length, 0);
+  assert.equal(r.rt.store.pending.item(r.t.id, it.id).status, 'failed', 'its Retry is still the person’s');
 });
 
 // In burndown-2 an agent’s turn failed, then its scheduled wake’s turn ran well and replied, and its session still read
