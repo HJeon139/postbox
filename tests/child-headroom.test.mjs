@@ -81,16 +81,41 @@ test('#2634 a full pool of another vendor’s models doesn’t mark its harness 
   assert.match(headroomText([{ backend: 'antigravity-cli', report: full }], NOW), /: out\. 7 d 100% used/);
 });
 
+test('#2634 a full window that has reset since its reading doesn’t mark its harness out', () => {
+  const report = { status: 'out', seenAt: NOW - 8 * H, windows: [{ name: '5 h', used: 1, resetsAt: NOW - 3 * H }] };
+  assert.equal(headroomText([{ backend: 'codex', report }], NOW), '- Codex: 5 h 100% used, reset since (read 8 h ago)');
+});
+
+test('#2634 each window’s reading is aged by its own time, as a sparse update leaves older ones with theirs', () => {
+  const report = {
+    status: 'ok',
+    seenAt: NOW - 60_000,
+    windows: [
+      { name: '5 h', used: 0.2, resetsAt: NOW + 3 * H, seenAt: NOW - 60_000 },
+      { name: '7 d', used: 0.7, resetsAt: NOW + 100 * H, seenAt: NOW - 72 * H },
+    ],
+  };
+  assert.equal(
+    headroomText([{ backend: 'codex', report }], NOW),
+    '- Codex: 5 h 20% used, resets in 3 h, read 1 min ago; 7 d 70% used, resets in 4 d, read 3 d ago',
+  );
+});
+
+test('#2634 an agent that can name only its own harness gets no headroom, having no choice to make', () => {
+  assert.equal(headroomFor(rtWith(QUOTA, ['claude-code']), persona, NOW), '');
+  const facts = turnFacts({ persona, handles: ['dev'], headroom: '', setup: false });
+  assert.doesNotMatch(facts, /headroom/);
+});
+
 test('#2634 no reading at all still lists the harnesses, each saying it has none', () => {
   assert.equal(headroomText([{ backend: 'codex', report: null }], NOW), '- Codex: no usage reading');
 });
 
-test('#2634 each turn tells an agent to choose a helper’s harness by headroom and its model by size, naming no model id', () => {
+test('#2634 each turn tells an agent to choose a helper’s harness by headroom, naming no model id', () => {
   const headroom = headroomFor(rtWith(QUOTA), persona, NOW);
   // Without the session’s own line, which names the agent’s own model.
   const facts = turnFacts({ persona, handles: ['dev'], headroom, setup: false });
-  assert.match(facts, /reading, finding, inventories and checks go to a smaller model of a harness \(model: "small"\); reasoning and design keep a strong one/);
-  assert.match(facts, /Choose its harness by headroom/);
+  assert.match(facts, /A temporary agent runs on your harness unless you name another in harness\. Choose by headroom:/);
   assert.ok(facts.includes(headroom), 'the headroom lines reach the turn');
   assert.doesNotMatch(facts, /\b(claude|gpt|gemini|haiku|sonnet|opus|luna|terra)-[\w.]+/i, 'no model id');
   assert.doesNotMatch(facts, /prefer (Claude|Codex|Kiro|Antigravity|Gemini)/i, 'no harness preference');
@@ -98,10 +123,12 @@ test('#2634 each turn tells an agent to choose a helper’s harness by headroom 
   assert.doesNotMatch(turnFacts({ persona: { ...persona, child: { by: 'se_1' } }, handles: ['dev'], headroom }), /headroom/);
 });
 
-test('#2634 start_agent’s harness and model ask for a choice by headroom and size, not only the default', () => {
+test('#2634 start_agent’s harness and model ask for a choice by headroom and size, not only the default; the size rule is said there alone', () => {
   const props = /** @type {any} */ (AGENT_TOOL_DEFS.find((t) => t.name === 'start_agent')?.inputSchema.properties);
   assert.match(props.harness.description, /^By headroom, else yours\.$/);
   assert.match(props.model.description, /small to read, find or check, not to reason\./);
   assert.match(props.model.description, /Default: yours/);
   assert.doesNotMatch(`${props.harness.description} ${props.model.description}`, /\b(claude|gpt|gemini)-[\w.]+/i);
+  const facts = turnFacts({ persona, handles: ['dev'], headroom: headroomFor(rtWith(QUOTA), persona, NOW), setup: false });
+  assert.doesNotMatch(facts, /inventories|reason/, 'the turn doesn’t repeat it');
 });

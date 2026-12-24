@@ -19,46 +19,62 @@ function span(ms) {
 
 /**
  * A harness’s windows of its default limit only. A named one is another pool: Antigravity’s Claude and GPT models’, which
- * a helper there shouldn’t be steered to, since a harness tests its own model. @param {any} report
+ * a helper there shouldn’t be steered to, since a harness tests its own model, or a Codex limit of one model alone.
+ * @param {any} report
  */
 const ownWindows = (report) => (Array.isArray(report?.windows) ? report.windows.filter((/** @type {any} */ w) => !w.limit) : []);
 
+/** Whether a window has reset since it was read, so its figure no longer holds. @param {any} w @param {number} now */
+const pastReset = (w, now) => w.resetsAt !== null && w.resetsAt <= now;
+
 /**
- * Whether the harness’s own limit is used up: one of its windows is full, or its report says out and has no other pool
- * that could have said it, as Claude’s has none. A report’s status covers every pool (quota-windows.mjs).
- * @param {any} report @param {any[]} own
+ * Whether the harness’s own limit is used up now: one of its windows is full and hasn’t reset, or its report says out,
+ * has no other pool that could have said it (as Claude’s has none), and no window of its has reset since. A report’s
+ * status covers every pool (quota-windows.mjs).
+ * @param {any} report @param {any[]} own @param {number} now
  */
-function isOut(report, own) {
-  if (own.some((w) => w.used >= 1)) return true;
-  return report.status === 'out' && own.length === report.windows.length;
+function isOut(report, own, now) {
+  if (own.some((w) => w.used >= 1 && !pastReset(w, now))) return true;
+  return report.status === 'out' && own.length === report.windows.length && !own.some((w) => pastReset(w, now));
 }
 
-/** One window: its length, the share used and when it resets. @param {any} w @param {number} now */
-function windowText(w, now) {
-  return `${w.name} ${Math.round(w.used * 100)}% used${resetText(w.resetsAt, now)}`;
+/** How long ago a window was read: its own time, as a sparse update leaves older windows with theirs. @param {any} w @param {any} report @param {number} now */
+function age(w, report, now) {
+  const at = Number.isFinite(w.seenAt) ? w.seenAt : report.seenAt;
+  return Number.isFinite(at) ? `read ${span(Math.max(0, now - at))} ago` : '';
 }
 
-/** When a window resets, or that it has since its reading, so its figure no longer holds. @param {number | null} at @param {number} now */
-function resetText(at, now) {
-  if (at === null) return '';
-  if (at <= now) return ', reset since';
-  return `, resets in ${span(at - now)}`;
+/** One window: its length, the share used, when it resets, and, when given, how old its reading is. @param {any} w @param {number} now @param {string} [read] */
+function windowText(w, now, read = '') {
+  return `${w.name} ${Math.round(w.used * 100)}% used${resetText(w, now)}${read ? `, ${read}` : ''}`;
+}
+
+/** When a window resets, or that it has since its reading. @param {any} w @param {number} now */
+function resetText(w, now) {
+  if (w.resetsAt === null) return '';
+  if (pastReset(w, now)) return ', reset since';
+  return `, resets in ${span(w.resetsAt - now)}`;
 }
 
 /**
- * The lines for each harness: its windows and how old the reading is, or that it has none.
- * @param {{ backend: string, report: any }[]} rows @param {number} now
+ * One harness’s line: its windows, with how old the reading is once for all when they were read together, or for each.
+ * @param {string} backend @param {any} report @param {number} now
+ */
+function harnessLine(backend, report, now) {
+  const windows = ownWindows(report);
+  if (!windows.length) return `- ${harnessName(backend)}: no usage reading`;
+  const out = isOut(report, windows, now) ? 'out. ' : '';
+  const reads = windows.map((w) => age(w, report, now));
+  const together = reads.every((r) => r === reads[0]);
+  const text = windows.map((w, i) => windowText(w, now, together ? '' : reads[i])).join('; ');
+  return `- ${harnessName(backend)}: ${out}${text}${together && reads[0] ? ` (${reads[0]})` : ''}`;
+}
+
+/**
+ * The lines for each harness. @param {{ backend: string, report: any }[]} rows @param {number} now
  */
 export function headroomText(rows, now) {
-  return rows
-    .map(({ backend, report }) => {
-      const windows = ownWindows(report);
-      if (!windows.length) return `- ${harnessName(backend)}: no usage reading`;
-      const out = isOut(report, windows) ? 'out. ' : '';
-      const age = Number.isFinite(report.seenAt) ? ` (read ${span(Math.max(0, now - report.seenAt))} ago)` : '';
-      return `- ${harnessName(backend)}: ${out}${windows.map((w) => windowText(w, now)).join('; ')}${age}`;
-    })
-    .join('\n');
+  return rows.map(({ backend, report }) => harnessLine(backend, report, now)).join('\n');
 }
 
 /**
@@ -72,5 +88,6 @@ export function headroomFor(rt, persona, now = Date.now()) {
     const key = quotaKeyOf({ backend, remote: persona.remote }, quotas);
     return { backend, report: Object.hasOwn(quotas, key) ? quotas[key] : null };
   });
-  return headroomText(rows, now);
+  // With only its own harness to name, there’s no choice to inform.
+  return rows.length > 1 ? headroomText(rows, now) : '';
 }
