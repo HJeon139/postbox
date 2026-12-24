@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { nextNeed } from '../server/card-needs.mjs';
 import { reviewState, waitsOn } from '../shared/review-states.mjs';
-import { base } from './review-rereview-fixture.mjs';
+import { base, sleep } from './review-rereview-fixture.mjs';
 import { LINES, on, room } from './review-updates-fixture.mjs';
 
 /** The room, with @perf then started by @author as a temporary agent. @param {ReturnType<typeof room>} s */
@@ -207,3 +207,40 @@ test('a temporary agent’s reply to the person’s request for changes leaves t
   assert.equal(s.rt.store.pending.session(s.author.id).needs ?? null, null);
 });
 
+/**
+ * The person asks for changes while @author’s turn runs, so their answer waits for it; then @perf, started by @author,
+ * may try to reply. How many times @author heard the answer. @param {boolean} tries
+ */
+async function answerWhileBusy(tries) {
+  /** @type {() => void} */
+  let release = () => {};
+  let busy = false;
+  const s = adopted(
+    room([], async (handle) => {
+      if (handle !== 'author' || busy) return;
+      busy = true;
+      await new Promise((r) => (release = () => r(undefined)));
+    }),
+  );
+  s.rt.sendMessage(s.t.id, { text: '@author go' });
+  for (let i = 0; i < 200 && !busy; i++) await sleep(5);
+  await s.rt.act(s.t.id, s.item().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Cut line 3.' }] }, 2);
+  const r = tries ? await s.as(s.perf, reply(s, 'Cut.')) : null;
+  const unread = s.item().answer.read === false;
+  release();
+  await s.settle();
+  const heard = s.heard.filter((h) => h.handle === 'author' && h.message.event?.action === 'submit').length;
+  return { r, unread, heard, s };
+}
+
+test('a temporary agent’s update refused over an answer its parent hasn’t read leaves that answer to its parent', async () => {
+  const control = await answerWhileBusy(false);
+  assert.equal(control.heard, 1, 'with no update, its parent hears the answer once');
+  const { r, unread, heard, s } = await answerWhileBusy(true);
+  assert.equal(r?.ok, false);
+  assert.equal(unread, true, 'the answer stays unread');
+  assert.equal(heard, 1, 'its parent still hears it, once');
+  assert.match(r?.message ?? '', /@author hasn’t read it yet/);
+  assert.doesNotMatch(r?.message ?? '', /Cut line 3\./, 'the answer is its parent’s to read');
+  assert.deepEqual(s.words(s.item().block.threads[0].id), ['you Cut line 3.']);
+});

@@ -32,7 +32,8 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
   const change = changeReview(apps, where, itemId, { names: entries.map((e) => e.id), may }, (it, rest) => {
     const refused = may();
     if (refused) return { says: refused };
-    if (it.answered && it.answer?.read === false) return { says: unreadAnswer(apps, sessionId, where, it) };
+    // The answer is its author’s to read: a temporary agent’s refusal leaves it waiting for its parent (#2417).
+    if (it.answered && it.answer?.read === false) return { says: forStarter ? notReadYet(it) : unreadAnswer(apps, sessionId, where, it) };
     const list = addRequired(apps, se(), it, names);
     if (list.message) return refuse(`${list.message} The update wasn’t applied.`);
     const { threads: _t, ...asItIs } = it.block;
@@ -60,6 +61,16 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
   });
   return change.catch((e) => ({ ok: false, message: `${e.message} If it goes on, show your text in a new review block with show_block, and say why.` }));
 }
+
+/**
+ * What a temporary agent’s update hears over an answer its parent hasn’t read. The refusal of the parent’s own update
+ * gives the answer and counts as reading it (block-unread.mjs); this one gives nothing and changes nothing, so the answer
+ * still reaches the parent, once, as it would have. @param {any} it  the review’s item
+ */
+const notReadYet = (it) => ({
+  ok: false,
+  message: `Nothing was changed: the person answered ${it.block.id}, and @${it.handle} hasn’t read it yet. It reaches @${it.handle}, whose review it is: say in your result what you’d change.`,
+});
 
 /** What an update hears whose review’s author left while it waited to be stored. */
 const AUTHOR_LEFT = 'Nothing was changed: the agent that showed this review left the conversation while your update waited, so it can’t be updated.';
