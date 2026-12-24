@@ -48,10 +48,11 @@ export function refuseAgyTurn(persona) {
 }
 
 /**
- * The folders on this computer a turn gets besides its own: the project’s and those the person added (#66), but none for
- * an agent in a host’s copy, whose host parent never had them. @param {any} ctx @param {string} cwd @returns {string[]}
+ * The folders on this computer a turn gets besides its own: the project’s and those the person added (#66). An agent in
+ * a host’s copy gets only those the person added to its own conversation: its host parent never had the project’s
+ * folder here. @param {any} ctx @param {string} cwd @returns {string[]}
  */
 export function folderGrantsOf(ctx, cwd) {
-  if (fromHostsCopy(ctx.persona)) return [];
-  return [...new Set([ctx.project?.folder, ...(ctx.addDirs ?? [])])].filter((d) => d && d !== cwd);
+  const project = fromHostsCopy(ctx.persona) ? null : ctx.project?.folder;
+  return [...new Set([project, ...(ctx.addDirs ?? [])])].filter((d) => d && d !== cwd);
 }

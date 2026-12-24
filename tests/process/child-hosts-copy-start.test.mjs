@@ -165,6 +165,11 @@ test('#2592 a child here in a host’s copy is held to no rule written in its co
     [],
     'nor their hooks',
   );
+  assert.deepEqual(
+    view.folders.filter((/** @type {any} */ f) => f.source === 'project'),
+    [],
+    'nor the project’s folder here, which it isn’t given',
+  );
 });
 
 test('#2592 a child here in a host’s copy is offered no Always allow, and no folder takes a rule for it', async (t) => {

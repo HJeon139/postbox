@@ -12,7 +12,7 @@ import { stat } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { asksForWrites } from '../shared/hook-modes.mjs';
 import { workFolder } from './adapters/folder.mjs';
-import { settingSourcesOf } from './adapters/hosts-copy.mjs';
+import { fromHostsCopy, settingSourcesOf } from './adapters/hosts-copy.mjs';
 import { PUBLISHING_TOOLS, setupOf, TOOL_RULES, writeRules } from './adapters/setup.mjs';
 import { placesOf } from './child-grants.mjs';
 import { copiesOf } from './child-worktree.mjs';
@@ -104,16 +104,25 @@ export async function permissionsView(rt, who) {
     publishing: canPublish ? [] : [...PUBLISHING_TOOLS],
     // Writes outside Postbox ask first (#112), except what the persona may publish, for a backend that reads rules.
     writes: { rules: real && readsRules ? writeRules(persona) : [], unless: canPublish ? [...PUBLISHING_TOOLS] : [] },
-    folders: [
-      ...(folder ? [{ path: folder, source: 'folder' }] : []),
-      ...(project?.folder && project.folder !== folder ? [{ path: project.folder, source: 'project' }] : []),
-      ...(se?.addDirs ?? []).map((path) => ({ path, source: 'conversation' })),
-      // Folders it may only read, from Always allow on a read card (#338, read-folders.mjs).
-      ...(se?.readDirs ?? []).map((path) => ({ path, source: 'read' })),
-      ...files.flatMap((f) => f.dirs.map((path) => ({ path, source: f.source }))),
-    ],
+    folders: foldersOf({ se, persona, project, folder, files }),
     ...runningOf(rt, persona),
   };
+}
+
+/**
+ * The folders the panel lists for an agent: its own, the project’s, those the person added, those it may only read,
+ * and each settings file’s. @param {{ se: any, persona: any, project: any, folder: string | null, files: any[] }} o
+ */
+function foldersOf({ se, persona, project, folder, files }) {
+  return [
+    ...(folder ? [{ path: folder, source: 'folder' }] : []),
+    // A host’s copy here isn’t given this computer’s project folder (folderGrantsOf).
+    ...(project?.folder && project.folder !== folder && !fromHostsCopy(persona) ? [{ path: project.folder, source: 'project' }] : []),
+    ...(se?.addDirs ?? []).map((path) => ({ path, source: 'conversation' })),
+    // Folders it may only read, from Always allow on a read card (#338, read-folders.mjs).
+    ...(se?.readDirs ?? []).map((path) => ({ path, source: 'read' })),
+    ...files.flatMap((f) => f.dirs.map((path) => ({ path, source: f.source }))),
+  ];
 }
 
 /**

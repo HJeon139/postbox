@@ -66,7 +66,8 @@ test('#2592 each Antigravity turn of an agent in a host’s copy is refused, as 
 
 test('#2592 an agent in a host’s copy is given no folder of this computer’s project besides its copy, on Claude Code or Kiro', () => {
   const ctx = { persona: { child: { hostsCopy: true } }, project: { folder: '/home/user/app' }, addDirs: ['/home/user/notes'] };
-  assert.deepEqual(addDirsFor(ctx, '/w/children/th_1-a'), []);
+  // What the person added to its own conversation it still has.
+  assert.deepEqual(addDirsFor(ctx, '/w/children/th_1-a'), ['/home/user/notes']);
   assert.deepEqual(addDirsFor({ ...ctx, persona: {} }, '/w/children/th_1-a'), ['/home/user/app', '/home/user/notes'], 'as ever for any other');
-  assert.deepEqual(kiroFolders(ctx, '/w/children/th_1-a'), ['/w/children/th_1-a']);
+  assert.deepEqual(kiroFolders(ctx, '/w/children/th_1-a'), ['/w/children/th_1-a', '/home/user/notes']);
 });
