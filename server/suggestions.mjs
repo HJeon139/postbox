@@ -20,7 +20,7 @@ export const SUGGESTION_MAX = 80;
  * first look after Postbox starts would otherwise ask for every quiet conversation it has.
  */
 export const SUGGEST_RECENT_MS = 24 * 60 * 60_000;
-/** How long an ask may take before it’s given up. */
+/** How long an ask may take before it’s given up, and with it no other ask, since one runs at a time. */
 const ASK_MS = 2 * 60_000;
 
 /** The runtimes with a suggestion’s ask under way: one at a time. @type {WeakSet<object>} */
@@ -52,7 +52,13 @@ export function checkSuggestions(rt, now = Date.now()) {
   if (!next) return [];
   asking.add(rt);
   const { c, family, leaf } = next;
-  return [suggest(rt, c, family, leaf).finally(() => asking.delete(rt))];
+  // The look’s caller drops the promise (stand-in.mjs): anything that throws past the ask is said here, never left
+  // unhandled, which would end Postbox.
+  return [
+    suggest(rt, c, family, leaf)
+      .catch((/** @type {any} */ e) => console.error(`Postbox couldn’t keep a suggestion for “${c.title}”: ${e?.message ?? e}`))
+      .finally(() => asking.delete(rt)),
+  ];
 }
 
 /** The conversation’s newest item, across its threads, with its thread. @param {any} rt @param {any[]} family */

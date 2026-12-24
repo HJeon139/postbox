@@ -235,3 +235,15 @@ test('a reply follows an agent’s finished message or valid block, or the stand
   assert.equal(follows({ kind: 'user' }), false);
   assert.equal(follows({ kind: 'voice' }), false);
 });
+
+test('a throw past the ask, as keeping the suggestion fails, is said and handled, and the next look can ask again', async (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const r = room();
+  t.mock.method(r.rt.threads, 'patch', () => {
+    throw new Error('the store refused the write');
+  });
+  const [ask] = checkSuggestions(r.rt, r.at + MIN + 1);
+  await ask; // resolves: nothing is left unhandled
+  assert.match(String(logged.mock.calls.at(-1)?.arguments[0]), /couldn’t keep a suggestion for “T”: the store refused the write/);
+  assert.equal(checkSuggestions(r.rt, r.at + MIN + 2).length, 1, 'the in-flight guard was let go');
+});
