@@ -5,9 +5,15 @@
 // key or a quoted one with no backslash, so no escape can spell `projects` or `trust_level` past it. A check that
 // looked for those words was fooled twice, by a quoted key and then by an escape in one.
 
+/**
+ * A backslash that starts no escape TOML 1.0 has: a newer TOML reads `\x74` or `\e` as a character, which this would
+ * read as text, so a string with one is refused.
+ */
+const UNREAD_ESCAPE = /\\(?![btnfr"\\]|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})/;
+
 /** A TOML basic string’s escapes, as Codex writes paths, \u and \U ones included. @param {string} s */
 const fromBasic = (s) =>
-  s.replace(/\\(?:u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|(["\\/bfnrt]))/g, (_, u, U, c) =>
+  s.replace(/\\(?:u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|(["\\bfnrt]))/g, (_, u, U, c) =>
     u || U ? String.fromCodePoint(Number.parseInt(u || U, 16)) : ({ b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' }[c] ?? c),
   );
 
@@ -73,7 +79,11 @@ class Reader {
       this.skipString(t.slice(this.at, this.at + 3), t[this.at] === '"', true);
       return { kind: 'long' };
     }
-    if (t[this.at] === '"') return { kind: 'string', text: fromBasic(this.skipString('"', true, false)) };
+    if (t[this.at] === '"') {
+      const raw = this.skipString('"', true, false);
+      if (UNREAD_ESCAPE.test(raw)) throw this.refuse();
+      return { kind: 'string', text: fromBasic(raw) };
+    }
     if (t[this.at] === "'") return { kind: 'string', text: this.skipString("'", false, false) };
     if (t[this.at] === '[' || t[this.at] === '{') return this.list();
     if (!this.take(SCALAR)) throw this.refuse();

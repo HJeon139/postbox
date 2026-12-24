@@ -106,6 +106,15 @@ test('#2592 only forms the check reads in full are read: a key with an escape, o
   assert.match((await codexTrustRefusal({ codexHome: dotted.home, children: dotted.children })) ?? '', /trusts/);
 });
 
+test('#2592 a string with an escape outside TOML 1.0’s refuses by its line, since a newer TOML reads it as a letter', async () => {
+  for (const value of ['"\\x74rusted"', '"tru\\e"', '"\\/trusted"']) {
+    const { home, children } = setup(`[projects."CHILDREN"]\ntrust_level = ${value}\n`);
+    assert.match((await codexTrustRefusal({ codexHome: home, children })) ?? '', /line 2 is in a form Postbox doesn’t read/, value);
+  }
+  const { home, children } = setup('[projects."CHILDREN"]\ntrust_level = "tru\\u0073ted"\n');
+  assert.match((await codexTrustRefusal({ codexHome: home, children })) ?? '', /trusts/, 'a \\u escape is read as the letter it names');
+});
+
 test('#2592 the Codex folder is read as the agent’s Codex finds it, from the environment it runs with', () => {
   assert.equal(codexHomeOf({ HOME: '/home/user' }), join('/home/user', '.codex'));
   assert.equal(codexHomeOf({ HOME: '/home/user', CODEX_HOME: '/opt/codex' }), '/opt/codex');
