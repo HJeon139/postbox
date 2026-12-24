@@ -61,3 +61,19 @@ for (const [what, figures, parts] of /** @type {const} */ ([
     await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'the process exited');
   });
 }
+
+test('#2581 a message to the reviewer after the ask waits only for the ask’s turn, not for the process to exit', { timeout: 20_000 }, async () => {
+  const r = await pictureRoom({ 'chart.png': png(40, 30) });
+  await until(() => lines(r.spawned[0]).length === 2, 'the ask was written into the running process');
+  // The person’s message, sent while the ask’s turn runs in the process the job keeps alive.
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'One word, please: are you there?' });
+  const exec = r.rt.running.executionOf(r.se.id);
+  assert.notEqual(exec?.refused, true, 'the process takes messages still');
+  assert.equal(exec?.held.length ?? 0, 0, 'nothing waits for the process’s exit');
+  assert.equal(r.rt.turns.get(r.se.id)?.pending.length, 1, 'it waits behind the ask’s turn, as any message does');
+  r.go();
+  // Once the ask’s turn ends, the message goes into the same process, the job still running in it.
+  await until(() => lines(r.spawned[0]).length === 3, 'the message was written into the running process');
+  assert.match(JSON.parse(lines(r.spawned[0])[2]).message.content[0].text, /are you there\?/);
+  assert.equal(r.spawned.length, 1, 'no second process');
+});
