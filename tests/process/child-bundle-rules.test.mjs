@@ -220,3 +220,19 @@ test('#2592 what the other end says it has counts only as full ids: a ref’s na
   run(empty, 'init', '-q');
   run(empty, 'bundle', 'verify', out);
 });
+
+test('#2592 a start refused for a branch already there leaves that branch, as one kept from an earlier child', async () => {
+  const c = computers();
+  const snap = /** @type {any} */ (await takeSnapshot(c.folder, git));
+  const cache = await cacheFor(c.there, await projectKey(git, snap.repo, snap.base), git);
+  const out = join(c.root, 'p.bundle');
+  await bundleSnapshot({ repo: snap.repo, base: snap.base, have: [], out, git });
+  const o = { cache, bundle: out, name: 'n', base: snap.base, prefix: 'web/', settings: [], repos: [], git };
+  // An earlier child of the same name left its branch here, with work on it.
+  const first = await openFromBundle({ ...o, dir: join(c.there, 'n'), branch: 'postbox/n' });
+  writeFileSync(join(first.folder, 'work.txt'), 'its work\n');
+  await closePlace(first, { message: 'kept', git });
+  const kept = run(cache, 'rev-parse', 'refs/heads/postbox/n').trim();
+  await assert.rejects(openFromBundle({ ...o, dir: join(c.there, 'n2'), branch: 'postbox/n' }));
+  assert.equal(run(cache, 'rev-parse', 'refs/heads/postbox/n').trim(), kept, 'the kept branch is still there');
+});

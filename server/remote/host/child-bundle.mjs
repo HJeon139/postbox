@@ -220,8 +220,10 @@ export async function openFromBundle({
     const own = ownConfigOnly(git); // what came from another computer is checked out with no config but its own
     const checkout = noSetups ? ['--no-checkout'] : [];
     let folder;
+    let made = false; // the branch is this start’s: worktree add made it, and refuses one already there
     try {
       await must(own, cache, [...protect, '-c', 'submodule.recurse=false', 'worktree', 'add', ...checkout, '-b', branch, dir, base], WHOLE);
+      made = true;
       if (noSetups) {
         await must(own, dir, ['sparse-checkout', 'set', '--no-cone', '/*', ...SETUPS.map((p) => `!${p}`)]);
         await must(own, dir, [...protect, 'checkout', '--quiet'], WHOLE);
@@ -229,9 +231,10 @@ export async function openFromBundle({
       for (const s of settings) await writeSettings(dir, s.at, s.text);
       folder = await folderThrough(dir, prefix);
     } catch (e) {
-      // What a failed start made goes with it: the folder, the worktree git registered, and its branch.
+      // What a failed start made goes with it: the folder, the worktree git registered, and its branch, never a branch
+      // that was there before it, such as one an earlier child of the same name left here.
       await removeWorktree(own, cache, dir);
-      await own(cache, ['branch', '-D', '--end-of-options', branch]);
+      if (made) await own(cache, ['branch', '-D', '--end-of-options', branch]);
       throw e;
     }
     return {
