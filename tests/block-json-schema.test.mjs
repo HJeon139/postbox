@@ -191,7 +191,8 @@ test('#1319 the tool list stays a sane size with the schemas in it', () => {
   // 21.5 KB before the schemas (main at 77b94031). Every request of every agent carries the list, so each KB is paid for
   // each time. 49 KB with amend_message (#212), and 39 once update_block no longer repeats each type (#2346). 40.2 with
   // read_message’s cursor, a review’s pages (#2217), which main was 2 bytes short of. Back under 40 KB once start_agent’s
-  // `agent` names self in fewer words (#2516).
+  // `agent` names self in fewer words (#2516). Exactly 40 KB with read_message’s pictures (#2581), its other
+  // descriptions said in fewer words.
   const bytes = Buffer.byteLength(JSON.stringify(TOOL_DEFS));
   assert.ok(bytes <= 40 * 1024, `${bytes} bytes`);
 });

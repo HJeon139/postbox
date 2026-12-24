@@ -21,18 +21,22 @@ import { deliveredOf, missingOf, recordOf } from './review-picture-record.mjs';
  * read_message’s answer with the pictures of the review it read: the ones its reader hasn’t had first, as images to a
  * backend that sees them in a tool’s result and by path to the others, within REVIEW_PICTURES, and the rest named. The
  * review is the one the answer read (read-message.mjs, READ_ITEM), so its text and its pictures are of one revision.
- * @param {any} rt @param {any} se @param {any} turn @param {{ id?: unknown, from?: unknown, cursor?: unknown, version?: unknown }} args @param {any} answer  readMessage’s
+ * @param {any} rt @param {any} se @param {any} turn @param {{ id?: unknown, from?: unknown, cursor?: unknown, version?: unknown, pictures?: unknown }} args @param {any} answer  readMessage’s
  * @param {{ hostImages?: boolean }} [o]  hostImages: the call came from a host whose daemon and shim carry a tool’s images
  */
 export function withReviewPictures(rt, se, turn, args, answer, o = {}) {
   // A review with a journal (a comment or a verdict on it) is read from it, so its answer comes later (read-message.mjs).
   if (answer instanceof Promise) return answer.then((a) => withReviewPictures(rt, se, turn, args, a, o));
+  const pictures = args?.pictures;
+  if (pictures !== undefined && !(Array.isArray(pictures) && pictures.length && pictures.every((n) => typeof n === 'string')))
+    return { ok: false, message: 'pictures takes the names of a review’s pictures, such as ["chart.png"].' };
   // A later page of a long read, or an older version, carries none: the first read gives them.
   if (!answer?.ok || args?.from || args?.cursor || args?.version) return answer;
   const at = answer[READ_ITEM];
   const list = at ? picturesOf(rt.assets, at.threadId, at.item) : [];
+  if (pictures && !list.length) return { ...answer, message: `${answer.message}\n\n[Postbox] This item has no pictures, so pictures gives none.` };
   // Any other read answers as it did, at once.
-  return list.length ? readPictures(rt, se, turn, at, list, answer, o) : answer;
+  return list.length ? readPictures(rt, se, turn, at, list, answer, { ...o, pictures }) : answer;
 }
 
 /**
@@ -40,7 +44,7 @@ export function withReviewPictures(rt, se, turn, args, answer, o = {}) {
  * so a reread, or a read in the turn that carried them, sends no picture again, nor asks for one. A review updated while the read ran gives
  * none, rather than pictures of another revision than its text: the agent reads it again. A picture whose file went
  * while it was read is named, with the read that returns it, and the rest still come. @param {any} rt @param {any} se
- * @param {any} turn @param {{ threadId: string, item: any }} at @param {any[]} all @param {any} r @param {{ hostImages?: boolean }} o
+ * @param {any} turn @param {{ threadId: string, item: any }} at @param {any[]} all @param {any} r @param {{ hostImages?: boolean, pictures?: string[] }} o
  */
 async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
   // The review as this read read it, its revision with it, whatever an update does to it meanwhile.
@@ -50,17 +54,10 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
   const asked = { saves: false };
   const with_ = answerWith(r, asked);
   if (moved()) return with_(moved());
-  // Its author showed these files, so it never needs them back (#2581 round 13, the integrator’s live run).
-  if (it.sessionId === se.id)
-    return with_(
-      ownLine(
-        it.revision,
-        all.map((p) => p.name),
-      ),
-    );
-  const { list, had } = unhad(rt, se, it, all);
-  const note = (/** @type {string[]} */ lines, /** @type {any} */ extra = {}) =>
-    with_([...(had.length ? [hadLine(it.revision, had)] : []), ...lines].join('\n'), extra);
+  const pick = picked(rt, se, it, all, o.pictures);
+  if ('line' in pick) return with_(pick.line);
+  const { list, had } = pick;
+  const note = (/** @type {string[]} */ lines, /** @type {any} */ extra = {}) => with_([...(had.length ? [hadLine(it, had)] : []), ...lines].join('\n'), extra);
   if (!list.length) return note([]);
   const caps = rt.adapters.get(rt.personas.forSession(se)?.backend)?.capabilities;
   const remote = Boolean(turn?.remote);
@@ -112,9 +109,43 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
 const ownLine = (revision, names) =>
   `[Postbox] This is your own review, so this read gives none of the pictures of revision ${revision}: they’re the files you showed: ${names.join(', ')}.`;
 
-/** What a read says of the pictures its reader has at this revision, which it doesn’t give again. @param {number} revision @param {string[]} names */
-const hadLine = (revision, names) =>
-  `[Postbox] Postbox gave you these pictures of revision ${revision} already, or named them with why they can’t come, so this read doesn’t give them again: ${names.join(', ')}.`;
+/**
+ * What a read says of the pictures its reader has at this revision, which it doesn’t give again, and how to get one
+ * again (read_message’s pictures). @param {any} it @param {string[]} names
+ */
+const hadLine = (it, names) =>
+  `[Postbox] Postbox gave you these pictures of revision ${it.revision ?? 1} already, or named them with why they can’t come, so this read doesn’t give them again: ${names.join(', ')}. If you no longer have one, ${picturesAgain(it.id, names)} gives it again.`;
+
+/** The read that gives these pictures again. @param {string} id @param {string[]} names */
+export const picturesAgain = (id, names) => `read_message { id: "${id}", pictures: ${JSON.stringify(names.slice(0, 1))} }`;
+
+/**
+ * Which of a review’s pictures a read gives, or the line it answers with instead. A read that names pictures
+ * (read_message’s pictures, #2581 round 13) gives those, whatever its reader had, as the way to look at one again; one
+ * it names that the review hasn’t is refused. Else an author gets none of its own review’s (it showed those files),
+ * and a reader those it hasn’t had (unhad). @param {any} rt @param {any} se @param {any} it @param {any[]} all
+ * @param {string[] | undefined} pictures @returns {{ list: any[], had: string[] } | { line: string }}
+ */
+function picked(rt, se, it, all, pictures) {
+  if (pictures) {
+    const unknown = pictures.filter((n) => !all.some((p) => p.name === n));
+    if (unknown.length) return { line: unknownLine(it, unknown, all) };
+    return { list: all.filter((p) => pictures.includes(p.name)), had: [] };
+  }
+  // Its author showed these files, so it never needs them back (the integrator’s live run).
+  if (it.sessionId === se.id)
+    return {
+      line: ownLine(
+        it.revision,
+        all.map((p) => p.name),
+      ),
+    };
+  return unhad(rt, se, it, all);
+}
+
+/** What a read that names pictures the review hasn’t says. @param {any} it @param {string[]} unknown @param {any[]} all */
+const unknownLine = (it, unknown, all) =>
+  `[Postbox] Revision ${it.revision ?? 1} of this review has no picture named ${unknown.map((n) => `“${n}”`).join(', ')}, so this read gives none. Its pictures are: ${all.map((p) => p.name).join(', ')}.`;
 
 /**
  * Which of a review’s pictures a read gives (list), and which its reader has at this revision (had: gotOf), which it

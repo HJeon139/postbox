@@ -8,7 +8,9 @@
 // whose agent sees no image in a tool’s result, or whose Postbox there is older, or a file the turn can’t open), the
 // read asks for them (pictureAsks), and the agent’s next turn, which the ask starts, carries them as an owed review’s
 // do. Both keep to REVIEW_PICTURES: each picture as it is (review-picture-files.mjs), and the ones past the limits
-// named, with how to fetch them, or plainly that there’s no way to.
+// named, with how to fetch them, or plainly that there’s no way to. A read gives only pictures its reader hasn’t had,
+// and names the rest; one that names pictures (read_message’s pictures, #2581 round 13) gives those whatever it had,
+// so an agent that lost one, as to a compaction, can look at it again.
 // What each reviewer got of each review, and what its reads asked for, is one record on its session
 // (review-picture-record.mjs), of the backend’s conversation it went into (its backend and host, scopeOf), so a restart
 // doesn’t send them again and a switch to another backend does. Its names are what reached the agent; what a turn
