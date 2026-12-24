@@ -137,17 +137,27 @@ export function putChunk(d, c, m) {
   let byDaemon = turns.get(d);
   if (!byDaemon) turns.set(d, (byDaemon = new Map()));
   const map = byDaemon;
-  const mine = (map.get(m.transfer) ?? Promise.resolve()).then(() => putInTurn(d, c, m));
-  const tail = mine.catch(() => {});
+  // Only the disk work and the hash take turns. The answer goes outside them, and nothing waits for it to drain: an
+  // answer stuck on a connection that dropped would otherwise hold up this transfer’s puts on the next one, and with
+  // them everything that connection asks after.
+  const mine = (map.get(m.transfer) ?? Promise.resolve()).then(() => putInTurn(d, m));
+  const tail = mine.then(
+    () => {},
+    () => {},
+  );
   map.set(m.transfer, tail);
   void tail.then(() => map.get(m.transfer) === tail && map.delete(m.transfer));
-  return mine;
+  return mine.then(({ type, body }) => void send(c, type, body));
 }
 
-/** @param {Daemon} d @param {Conn} c @param {any} m */
-async function putInTurn(d, c, m) {
+/**
+ * The put’s disk work, in its transfer’s turn: the answer to send. @param {Daemon} d @param {any} m
+ * @returns {Promise<{ type: 'file-took' | 'file-gone', body: Record<string, unknown> }>}
+ */
+async function putInTurn(d, m) {
   const dir = await folder(d);
-  const gone = (/** @type {string} */ why) => void send(c, 'file-gone', { transfer: m.transfer, why });
+  const gone = (/** @type {string} */ why) => ({ type: /** @type {const} */ ('file-gone'), body: { transfer: m.transfer, why } });
+  const took = (/** @type {number} */ next) => ({ type: /** @type {const} */ ('file-took'), body: { transfer: m.transfer, offset: m.offset, next } });
   let rec = await readRecord(dir, m.transfer);
   // A record whose bytes are gone, as after someone deleted them, starts over.
   if (rec && rec.way === 'in' && !rec.whole && !(await changedAt(bytesOf(dir, m.transfer)))) {
@@ -156,7 +166,7 @@ async function putInTurn(d, c, m) {
     rec = undefined;
   }
   if (!rec) {
-    if (m.offset !== 0) return void send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next: 0 });
+    if (m.offset !== 0) return took(0);
     await sweep(dir, d.settings.logRetention, Date.now());
     const why = await noRoom(d, dir, m.size);
     if (why) return gone(why);
@@ -166,7 +176,7 @@ async function putInTurn(d, c, m) {
   }
   if (rec.way !== 'in' || rec.size !== m.size) return gone('That isn’t the file this transfer began as.');
   const have = await held(dir, m.transfer);
-  if (m.offset !== have || rec.whole) return void send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next: have });
+  if (m.offset !== have || rec.whole) return took(have);
   const hashes = hashesOf(d);
   let state = hashes.get(m.transfer);
   // Begun before this daemon started, so no hash of it is kept: it starts over rather than read what it holds again.
@@ -174,7 +184,7 @@ async function putInTurn(d, c, m) {
     hashes.set(m.transfer, (state = { at: 0, hash: createHash('sha256') }));
     if (have) {
       await fsp.truncate(bytesOf(dir, m.transfer), 0);
-      return void send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next: 0 });
+      return took(0);
     }
   }
   const bytes = Buffer.from(m.base64, 'base64');
@@ -201,7 +211,7 @@ async function putInTurn(d, c, m) {
     }
     await writeRecord(dir, m.transfer, { ...rec, sha256: m.sha256, whole: true });
   }
-  await send(c, 'file-took', { transfer: m.transfer, offset: m.offset, next });
+  return took(next);
 }
 
 /** `file-read`: the next chunk of a file the daemon recorded for Postbox. @param {Daemon} d @param {Conn} c @param {any} m */
