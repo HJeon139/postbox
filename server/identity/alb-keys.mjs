@@ -1,8 +1,7 @@
-// The public keys a hosted Postbox checks sign-in tokens with (designs/architecture/hosted.md, “The check, whole”;
-// server/identity/alb-token.mjs makes the check). The region comes from the deployment’s configuration, never from a
-// token, and only AWS’s main partition’s. What a flood of made-up key ids can make Postbox do is bounded: a key in use
-// stays kept, a failed id waits a minute, and lookups are bounded in a minute and at once. An answer that isn’t a
-// P-256 public key is never kept.
+// The public keys a hosted Postbox checks sign-in tokens with (designs/architecture/hosted.md, “The check, whole”,
+// whose key bullet also bounds what a flood of made-up key ids can make it do; server/identity/alb-token.mjs makes the
+// check). The region comes from the deployment’s configuration, never from a token, and only from AWS’s main partition.
+// An answer that isn’t a P-256 key is never kept.
 //
 // It fetches nothing itself: the caller gives it `get`, so nothing here reaches the network in a test.
 
