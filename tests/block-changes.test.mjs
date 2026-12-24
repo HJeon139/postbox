@@ -102,3 +102,15 @@ test('a temporary agent’s update is refused, not crashed, when its parent leav
   assert.equal(r.message, 'Nothing was changed: the agent that showed this review left the conversation while your update waited, so it can’t be updated.');
   assert.equal(s.item().revision, 2);
 });
+
+test('a temporary agent in another conversation than the agent that started it can’t update that agent’s review', async () => {
+  const s = withChild([on('c1')]);
+  const { rt } = s;
+  const elsewhere = rt.createThread({ projectId: 'p1', title: 'U', personaIds: [rt.createPersona({ handle: 'kid' }).id] });
+  const kid = rt.sessions.in(elsewhere.id)[0];
+  rt.store.emit('persona', { ...rt.store.pending.persona(kid.personaId), child: { by: s.author.id, parent: s.author.personaId } });
+  const r = await s.as(kid, { id: 'plan', threads: [{ id: 'c1', status: 'resolved', comments: [{ text: 'From elsewhere.' }] }] });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /There’s no block with id plan to update/);
+  assert.deepEqual(s.words('c1'), ['@critic Why?']);
+});

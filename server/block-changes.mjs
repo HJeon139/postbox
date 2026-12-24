@@ -34,10 +34,15 @@ export function updatedAs(apps, sessionId, id, threadId, se) {
   return { ...own, sessionId, se };
 }
 
-/** The session of the agent that started a temporary one, while it’s here, else null. @param {{ store: any }} apps @param {any} se */
+/**
+ * The session of the agent that started a temporary one, while it’s here, else null. A child is started in its parent’s
+ * conversation (children.mjs), so one recorded elsewhere is refused here too, and the boundary doesn’t rest on that.
+ * @param {{ store: any }} apps @param {any} se
+ */
 function starterOf(apps, se) {
   const by = apps.store.pending.persona(se.personaId)?.child?.by;
-  return (by && apps.store.pending.session(by)) || null;
+  const starter = by ? apps.store.pending.session(by) : null;
+  return starter && starter.threadId === se.threadId ? starter : null;
 }
 
 /** What a block’s stub calls it once it moved (#92): its title, or the start of what it asks. @param {any} b */
