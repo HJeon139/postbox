@@ -54,7 +54,7 @@ function checkedLately(d, turn) {
 
 /** runner.json, while it’s valid and names this runner’s process still, else null. @param {Daemon} d @param {string} turn */
 async function liveRunner(d, turn) {
-  const rec = validateRunnerRecord(await readJson(d.p.turn(turn, TURN_FILES.runner)));
+  const rec = validateRunnerRecord(await readJson(d, d.p.turn(turn, TURN_FILES.runner)));
   if (!rec.ok) return null;
   return (await d.proc.sameProcess(rec.msg)) ? rec.msg : null;
 }

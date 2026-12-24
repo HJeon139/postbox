@@ -39,7 +39,7 @@ async function scanTurn(d, turn) {
   } catch {
     return;
   }
-  const start = validateStartRecord(await readJson(`${dir}/${TURN_FILES.start}`));
+  const start = validateStartRecord(await readJson(d, `${dir}/${TURN_FILES.start}`));
   if (!start.ok) return;
   const { state, exit } = await turnState(d, turn);
   return /** @type {TurnFound} */ ({
