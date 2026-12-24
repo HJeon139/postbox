@@ -160,14 +160,14 @@ test('#2592 the sender hashes as it sends: only the last chunk carries the fileâ
   assert.match(lines.at(-1).why ?? '', /SHA-256 differs/);
 });
 
-test('#2592 Postbox starts a file over with a host that lost what it held, a few times at most', async (t) => {
+test('#2592 Postbox starts a file over with a host that lost what it held, twice at most', async (t) => {
   const h = await host(t);
   const a = file(h.home, 'a.bin', 3 * CHUNK_BYTES);
   let losses = 0;
   const send = h.l.send.bind(h.l);
   h.l.send = (/** @type {any} */ m) => {
     // Before each third chunk, the host loses what it held, as when its daemon restarts.
-    if (m.type === 'file-put' && m.offset === 2 * CHUNK_BYTES && m.base64 && losses < (h.l.lossesAllowed ?? 1)) {
+    if (m.type === 'file-put' && m.offset === 2 * CHUNK_BYTES && m.base64 && losses < (h.l.lossesAllowed ?? 2)) {
       losses++;
       writeFileSync(join(h.p.transfers, m.transfer), '');
     }
@@ -180,8 +180,8 @@ test('#2592 Postbox starts a file over with a host that lost what it held, a few
   h.l.lossesAllowed = 100;
   await assert.rejects(
     sendFile(h.hosts, 'h1', a, { againMs: 1 }),
-    /lost what it held of the file 4 times/,
-    'one that loses it every time fails on the fourth, at once',
+    /lost what it held of the file 3 times/,
+    'one that loses it every time fails on the third, as the design says, at once',
   );
 });
 
