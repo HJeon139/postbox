@@ -14,6 +14,9 @@ import { gitsReason } from './worktree-state.mjs';
 /** The ref the bundle’s branch is fetched to in the quarantine. */
 export const QUARANTINED = 'refs/postbox/quarantined';
 
+/** What a quarantine’s folder is named with, beside the target’s objects. */
+const PREFIX = 'postbox-quarantine-';
+
 /** Runs git, and throws with git’s reason when it refuses. @param {Git} git @param {string} cwd @param {string[]} args */
 async function must(git, cwd, args) {
   const r = await git(cwd, args, { foreign: true });
@@ -32,8 +35,10 @@ export async function inQuarantine(git, repo, cache, fn) {
   if (cache && ['alternates', 'http-alternates'].some((f) => existsSync(join(objects, 'info', f))))
     throw new Error('the cache names other object stores, which Postbox never makes, so nothing more is fetched into it');
   const format = await must(git, repo, ['rev-parse', '--show-object-format']);
+  // A cache is fetched into one bundle at a time, in its queue: a quarantine there now is one a crash left.
+  if (cache) await sweep(dirname(objects));
   // Beside the target’s objects, on the same disk, so the packs move in by renaming.
-  const q = await mkdtemp(join(dirname(objects), 'postbox-quarantine-'));
+  const q = await mkdtemp(join(dirname(objects), PREFIX));
   try {
     await must(git, q, ['init', '--bare', '--quiet', `--object-format=${format}`]);
     await writeFile(join(q, 'objects', 'info', 'alternates'), `${objects}\n`);
@@ -43,6 +48,11 @@ export async function inQuarantine(git, repo, cache, fn) {
   } finally {
     await rm(q, { recursive: true, force: true });
   }
+}
+
+/** Takes away the quarantines a crash left in `dir`. A link is taken away itself, never followed. @param {string} dir */
+async function sweep(dir) {
+  for (const name of await readdir(dir)) if (name.startsWith(PREFIX)) await rm(join(dir, name), { recursive: true, force: true });
 }
 
 /** Moves a quarantine’s packs, each index last, and any loose objects, into `to`. @param {string} from @param {string} to */
