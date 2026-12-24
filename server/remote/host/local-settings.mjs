@@ -29,7 +29,8 @@ async function noLinks(top, at) {
 /** The rules saved at `at` below `top`, or null when there are none, or they’re reached through a link. @param {string} top @param {string} at */
 export async function readSettings(top, at) {
   if (!(await noLinks(top, at))) return null;
-  // Opened without following a link, should one have taken the file’s place since it was looked at.
+  // Opened without following a link, should one have taken the file’s place since it was looked at. noLinks above
+  // already refused a link here: this holds only for one swapped in between the two.
   const fh = await open(join(top, at, LOCAL_SETTINGS), constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => null);
   if (!fh) return null;
   try {

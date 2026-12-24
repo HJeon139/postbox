@@ -59,7 +59,8 @@ async function sweep(dir) {
 async function moveObjects(from, to) {
   const packs = await readdir(join(from, 'pack')).catch(() => /** @type {string[]} */ ([]));
   await mkdir(join(to, 'pack'), { recursive: true });
-  // A pack is found by its index, so the index goes in after the pack it names.
+  // A pack is found by its index, so the index goes in after the pack it names. Only a crash between the two renames
+  // could see the other order.
   const order = [...packs.filter((n) => !n.endsWith('.idx')), ...packs.filter((n) => n.endsWith('.idx'))];
   for (const name of order) await rename(join(from, 'pack', name), join(to, 'pack', name));
   for (const dir of await readdir(from)) {

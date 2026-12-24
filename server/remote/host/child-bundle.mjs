@@ -82,6 +82,7 @@ export async function settingsOf(repo, prefix) {
 export async function bundleSnapshot({ repo, base, have, out, git }) {
   await must(git, repo, ['update-ref', snapshotRef(base), base]);
   // What the other end names: only a full id, after --end-of-options, and only one this repository has (rule 7).
+  // COMMIT_RE admits only hex, so no id can read as an option: --end-of-options is a second guard, kept for that.
   const known = [];
   for (const c of have)
     if (COMMIT_RE.test(c) && (await git(repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${c}^{commit}`])).code === 0) known.push(c);

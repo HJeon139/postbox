@@ -30,6 +30,8 @@ const NO_COMMANDS = [
 const FOREIGN_CONFIG = [
   ['commit.gpgSign', 'false'],
   ['tag.gpgSign', 'false'],
+  // A fetch reads it only from the repository fetched into: a quarantine, whose config only Postbox writes, and a cache
+  // that lends objects from elsewhere is refused (bundle-quarantine.mjs). Kept for every other command.
   ['core.alternateRefsCommand', ''],
   // No housekeeping a fetch or a commit starts on its own, and none in the background, where it would run outside the
   // repository’s queue: a cache’s is run in it, on purpose (child-bundle.mjs, prune).

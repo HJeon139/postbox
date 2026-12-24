@@ -43,6 +43,7 @@ const CHECKS = ['-c', 'transfer.fsckObjects=true', '-c', 'fetch.fsckObjects=true
 async function checksOn(git, repo) {
   const set = await git(repo, ['config', '--name-only', '--get-regexp', '^(fetch\\.)?fsck\\.'], { foreign: true });
   const names = set.code === 0 ? [...new Set(set.stdout.split('\n').filter(Boolean))] : [];
+  // In a quarantine, whose config only Postbox writes, there are none to set back: kept for any repository it’s given.
   const back = names.flatMap((n) => ['-c', `${n}=${n.toLowerCase().endsWith('.skiplist') ? '/dev/null' : 'error'}`]);
   return [...CHECKS, ...back];
 }
@@ -87,6 +88,7 @@ export async function fetchBundle({ repo, bundle, ref, to, at, cache = false, gi
     if (heads.length !== 1 || named !== ref || !COMMIT_RE.test(commit) || (at && commit !== at))
       throw new Error('the bundle that came holds something other than the branch Postbox asked for');
     // Every object in a pack, so moving it in is moving files, never writing objects one by one.
+    // Without it the same objects still arrive, as loose ones, which moveObjects moves too: this keeps the move to a few files.
     const packed = ['-c', 'fetch.unpackLimit=1', '-c', 'transfer.unpackLimit=1'];
     await must(git, q, [...(await checksOn(git, q)), ...packed, 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `${ref}:${QUARANTINED}`], {
       ...WHOLE,
@@ -96,6 +98,7 @@ export async function fetchBundle({ repo, bundle, ref, to, at, cache = false, gi
       throw new Error('the bundle that came holds something other than the branch Postbox asked for');
     return commit;
   }).then(async ({ value: commit }) => {
+    // `foreign` here matters less than it looks: the hook update-ref would run is off for every git call (git-run.mjs).
     await must(git, repo, ['update-ref', '--end-of-options', to, commit, was], { foreign: true });
     return commit;
   });
