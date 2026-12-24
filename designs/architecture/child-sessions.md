@@ -398,6 +398,7 @@ The other way, a parent on a host and its child here, is the same with the two e
 - A new file git doesn’t ignore goes too, such as a `.env` with no ignore rule, as it does into any child’s branch (“Its files”).
 - Between two hosts all of it passes through this computer, and is deleted here once the other end has it.
 - **A host’s agent can run work on this computer** (the owner, 23 December 2026: “Allow it”). A child it starts here has only the grants Postbox records for that agent on this computer, and none from the host’s files. There’s no switch per host.
+- **Codex’s check reads one config.** Before a Codex child here works in a host’s copy, Postbox looks for that copy among the projects trusted in the person’s own Codex config (`config.toml` in Codex’s home). A system-wide or managed Codex config could trust it too, and Postbox doesn’t read those.
 - **The project code a host sends runs here with the child’s grants:** what the child runs, such as an install script, a build file or a test, is the host’s copy. The grants limit what the child may run, not what that code does once it runs.
 - A large first send takes as long as the link does. The child’s start answers at once, and its first turn waits for its folder.
 - A project whose history bundles to more than 4 GiB can’t go to another computer: the start says so.
