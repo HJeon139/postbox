@@ -45,13 +45,16 @@ export function runsWhere(rt, backend, parent) {
 
 /**
  * Why a child can’t run on a harness, or null. Codex can’t turn off a tool that’s unticked for its parent: the shell, or
- * the web in Run everything, where it has no sandbox. @param {any} rt @param {string} backend @param {any} parent  its persona
+ * the web in Run everything, where it has no sandbox. @param {any} rt @param {string} backend @param {any} parent  its
+ * persona, as it would be where the child runs @param {string | null} [elsewhere]  the name of that computer, when it isn’t
+ * its parent’s: even its parent’s harness may not be there
  */
-export function cantRunOn(rt, backend, parent) {
-  if (backend === parent.backend) return null;
+export function cantRunOn(rt, backend, parent, elsewhere = null) {
+  if (backend === parent.backend && !elsewhere) return null;
   const runs = (/** @type {string} */ b) => runsWhere(rt, b, parent);
+  const there = elsewhere ?? (parent.remote ? 'your host' : 'this computer');
   if (!HARNESSES.includes(backend) || !runs(backend))
-    return `${HARNESSES.includes(backend) ? `${harnessName(backend)} isn’t on ${parent.remote ? 'your host' : 'this computer'}` : `There’s no harness called “${backend}”`}. Here: ${HARNESSES.filter(runs).join(', ')}.`;
+    return `${HARNESSES.includes(backend) ? `${harnessName(backend)} isn’t on ${there}` : `There’s no harness called “${backend}”`}. ${elsewhere ? `On ${elsewhere}` : 'Here'}: ${HARNESSES.filter(runs).join(', ') || 'none'}.`;
   const off = (/** @type {string} */ id) => !parent.tools?.includes(id);
   if (backend === 'codex' && (off('shell') || (off('web.fetch') && parent.permissionMode === 'bypass')))
     return 'Codex can’t turn off a tool that’s off for you. Leave `harness` out, or name another.';

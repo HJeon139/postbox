@@ -91,7 +91,7 @@ const KINDS = {
     'identity and the ring',
   ],
   'child-close.mjs': [
-    ['close:running.busy', 'close:running.executionOf', 'close:running.processExit', 'settleChild:running.busy'],
+    ['close:running.busy', 'close:running.executionOf', 'exitedWithin:running.processExit', 'settleChild:running.busy'],
     'process control: a temporary agent isn’t done while its turn or its process goes on, and closing it ends both',
   ],
   'child-queue.mjs': [['<top>:running.busy'], 'admission: a temporary agent whose first turn runs holds one of its computer’s places'],
