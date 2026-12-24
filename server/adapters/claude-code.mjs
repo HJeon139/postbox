@@ -154,6 +154,7 @@ export class ClaudeCodeAdapter {
       handles: ctx.handles,
       room: ctx.room,
       asked: ctx.asked,
+      headroom: ctx.headroom,
       project: ctx.project,
       brief: session?.brief,
       // Here the process outlives its turn, and its background work’s end starts one (claude-live.mjs). On a host, the

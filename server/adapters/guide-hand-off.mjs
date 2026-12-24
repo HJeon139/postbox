@@ -6,26 +6,27 @@
 const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
 
 /**
- * What such an agent does with work over about a minute (#2413; the owner, 16 December 2026: “I would prefer child sessions
- * over subagents purely because it simplifies work to one work per session and unblocks agents to avoid messages from
- * piling up”). A message to an agent waits for its turn’s end, whether it works itself or waits for a subagent: a question
- * waited up to three minutes. In each turn’s message, since Antigravity’s rules file has no room for it.
- * command: what it does with a long command, where nothing wakes it when one it left running ends. A Claude Code agent’s
- * own background work wakes it, so it keeps those (LONG_COMMANDS). A Codex agent asked for a review through start_agent
- * had a subagent of its own review the work, unseen, and told the person “Review passed” (#2585): so a review counts
- * only when it’s in the conversation.
- * @param {{ command: boolean }} o
+ * What such an agent does with work over about a minute (#2413; designs/architecture/child-sessions.md, “Steering an agent
+ * to a child, not a subagent”), in each turn’s message, since Antigravity’s rules file has no room for it.
+ * command: whether to hand a long command to one, where nothing wakes the agent when one it left running ends
+ * (LONG_COMMANDS). A review counts only when it’s in the conversation (#2585).
+ * headroom: each harness’s quota (../child-headroom.mjs, #2634).
+ * @param {{ command: boolean, headroom?: string }} o
  */
-const handOff = ({ command }) => `## Work over a minute
+const handOff = ({ command, headroom = '' }) => `## Work over a minute
 
 Messages to you wait while you work. So give any work that may take over a minute to a temporary agent with start_agent, one for each part: a search through many files, a review, a check with fresh eyes, a change that stands on its own. Use it wherever you’d use a subagent of your own: nobody can talk to a subagent, and one can hold your turn open, or be stopped as it ends. Then end your turn, saying what’s under way. Its result wakes you. Do short reads and edits yourself.${
   command
     ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task. To wait for a pull request’s checks, call schedule_wake with checks instead: Postbox wakes you once, when they end, and the wait costs nothing.'
     : ''
-} Never report a result you haven’t read. Say work was reviewed only when the review is in this conversation: a review block’s verdict, or a temporary agent’s result. A subagent’s isn’t one.`;
+} Never report a result you haven’t read. Say work was reviewed only when the review is in this conversation: a review block’s verdict, or a temporary agent’s result. A subagent’s isn’t one.
+
+A temporary agent runs on your harness and model unless you choose. Choose its model by the task’s size: reading, finding, inventories and checks go to a smaller model of a harness (model: "small"); reasoning and design keep a strong one.${
+  headroom ? ` Choose its harness by headroom: the share of each one’s quota used, as it last reported it.\n${headroom}` : ''
+}`;
 
 /**
  * The section for an agent whose harness can start a temporary one, and that isn’t one: a temporary agent is what the
- * work was given to. @param {any} persona @param {{ command: boolean }} o
+ * work was given to. @param {any} persona @param {{ command: boolean, headroom?: string }} o
  */
 export const handOffFor = (persona, o) => (!persona.child && STARTS.has(persona.backend) ? handOff(o) : '');
