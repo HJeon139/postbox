@@ -40,6 +40,7 @@ test('lint-comments: a reason on its line or the line above allows a doc’s dea
   assert.equal(doc('<!-- lint-allow comment-ref: on another branch -->\n\nSee stops.md, “Gone”.\n'), 1);
   assert.equal(doc('See stops.md, “Gone”. <!-- lint-allow comment-ref: -->\n'), 1, 'no reason');
   assert.equal(doc('It carries `lint-allow comment-ref:` and why (stops.md, “Gone”).\n'), 1, 'a doc that only describes it');
+  assert.equal(doc('It carries `<!-- lint-allow comment-ref: why -->` (stops.md, “Gone”).\n'), 1, 'a doc that quotes the whole form');
 });
 
 test('lint-comments: a doc’s own references are checked too, and the changelog’s aren’t', () => {

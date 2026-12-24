@@ -127,8 +127,8 @@ export function deadFiles(text, paths) {
     .map((found) => ({ line: lineAt(text, found.index), message: `no file here is named ${found[1]}` }));
 }
 
-// In a doc the allow is an HTML comment, so a doc that only describes it allows nothing.
-const DOC_ALLOW = /<!-- lint-allow comment-ref:\s*(?!-->)\S/;
+// In a doc the allow is an HTML comment, and one quoted in backticks allows nothing.
+const DOC_ALLOW = /(?<!`)<!-- lint-allow comment-ref:\s*(?!-->)\S/;
 
 /**
  * A doc’s dead references, less those a DOC_ALLOW on their line or the line above allows.
