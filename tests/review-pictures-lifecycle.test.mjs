@@ -79,7 +79,7 @@ for (const [label, capabilities] of /** @type {const} */ ([
   ['Claude Code’s parts, through a host from before a reply carried pictures', { promptImages: 'parts', images: true }],
 ]))
   test(`a host read of a review its agent wasn’t asked to review, by ${label}, asks for them, and its next turn carries them`, async () => {
-    const f = await room(undefined, capabilities);
+    const f = await room(undefined, capabilities, { author: 'gamma' });
     /** @type {any} */
     let wire;
     // A turn that replies, as an agent’s does: one that ends with none fails, and a failed agent waits for the person.

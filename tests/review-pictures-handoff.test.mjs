@@ -10,7 +10,7 @@ import { formatMessage } from '../server/adapters/guide.mjs';
 import { pictureParts } from '../server/adapters/turn-pictures.mjs';
 import { followUp, pendingDropped } from '../server/review-picture-asks.mjs';
 import { recordPatch } from '../server/review-picture-record.mjs';
-import { editWhileTaken, FILES, hostRead } from './review-pictures-asks-room.mjs';
+import { editWhileTaken, FILES, forgotten, hostRead } from './review-pictures-asks-room.mjs';
 import { room, sized } from './review-pictures-room.mjs';
 
 const asks = await import('../server/review-picture-asks.mjs');
@@ -51,7 +51,7 @@ test('an edit while a taken follow-up fits drops the old revision’s batch whol
 });
 
 test('a restart after a local follow-up took its check reopens that one entry, and spends no other', async () => {
-  const f = await room();
+  const f = await room(undefined, undefined, { author: 'gamma' });
   await f.during('alpha', async (/** @type {any} */ c) => {
     assert.match(await hostRead(f), /starts once this turn ends/);
     const { rt, sa } = f;
@@ -74,7 +74,7 @@ test('a restart after a local follow-up took its check reopens that one entry, a
 });
 
 test('a follow-up of a revision its review moved past starts nothing when a Retry or a restart reopens it', async () => {
-  const f = await room();
+  const f = await room(undefined, undefined, { author: 'gamma' });
   await f.during('alpha', async (/** @type {any} */ c) => {
     assert.match(await hostRead(f), /starts once this turn ends/);
     const { rt, sa } = f;
@@ -138,8 +138,9 @@ test('a mixed local read stopped while it checks the files it asks for gives no 
   let entered = () => {};
   const ready = new Promise((r) => (entered = () => r(undefined)));
   const gate = new Promise((r) => (release = () => r(undefined)));
-  // b.png’s copy can’t be opened as the turn starts, so the turn may not open it; the read finds it, and asks for
-  // it, and its ask’s check of the file (askedLines) is held while the person stops the turn.
+  // b.png’s copy can’t be opened as the turn starts, so the turn may not open it; the read, once beta no longer has
+  // the pictures (forgotten), finds it, and asks for it, and its ask’s check of the file (askedLines) is held while the
+  // person stops the turn.
   // @ts-expect-error a stand-in for b.png’s copy’s opens
   fs.promises.open = async (/** @type {any} */ p, /** @type {any[]} */ ...args) => {
     if (p === b && starting) throw Object.assign(new Error('gone'), { code: 'ENOENT' });
@@ -154,6 +155,7 @@ test('a mixed local read stopped while it checks the files it asks for gives no 
   try {
     await f.during('beta', async (/** @type {any} */ c) => {
       starting = false;
+      forgotten(f, f.sb);
       const turn = f.rt.turns.get(f.sb.id);
       const output = f.mcp(c, f.sb, 'read_message', { id });
       await ready;

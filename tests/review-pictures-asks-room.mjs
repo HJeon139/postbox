@@ -1,5 +1,6 @@
 // What the specs of a read’s ask and the turn it starts share (#2581, server/review-picture-asks.mjs): a room whose
-// reader, alpha, isn’t asked to review, on a backend that opens pictures as files, and reads from its host turn.
+// reader, alpha, isn’t asked to review, on a backend that opens pictures as files, and reads from its host turn. The
+// review is gamma’s (sg): an author asks for none of its own review’s pictures.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,6 +8,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pictureParts } from '../server/adapters/turn-pictures.mjs';
 import { onTool } from '../server/remote/turns-tools.mjs';
+import { recordPatch } from '../server/review-picture-record.mjs';
 import { holdOpen, room } from './review-pictures-room.mjs';
 
 export const FILES = { promptImages: 'files' };
@@ -28,9 +30,9 @@ export const open = (f) => {
   return !a ? [] : (a.names ?? names(f.asked()));
 };
 
-/** A room as a test starts in it: the turn alpha’s review’s first ask ends in (beta’s, which didn’t review) is over. @param {any} [figures] */
+/** A room as a test starts in it: the turn gamma’s review’s first ask ends in (beta’s, which didn’t review) is over. @param {any} [figures] */
 export async function roomOf(figures, o) {
-  const f = await room(figures, FILES, o);
+  const f = await room(figures, FILES, { author: 'gamma', ...o });
   await sleep(20);
   await f.idle();
   return f;
@@ -63,6 +65,17 @@ export async function hostRead(f, se = f.sa, o = {}) {
   return /** @type {string} */ (wire.text);
 }
 
+/**
+ * se’s agent no longer has the review’s pictures it got, as when its backend starts its conversation over
+ * (picturesForgotten), for this review alone: a reread asks for them again, where one of pictures it has asks for none.
+ * @param {any} f @param {any} [se] @param {string} [id]
+ */
+export const forgotten = (f, se = f.sa, id = f.item().id) =>
+  f.rt.sessions.update(se.id, (/** @type {any} */ s) => {
+    const r = s.reviewPictures?.[id];
+    return (r && recordPatch(s, id, r.revision, r.scope, (x) => ({ ...x, names: [] }))) ?? {};
+  });
+
 /** Queues n turns of alpha’s that only reply, as the ones an ask starts do. @param {any} f @param {number} n */
 export const replies = (f, n) => {
   for (let i = 0; i < n; i++) f.adapter.queue('alpha', async (/** @type {any} */ c) => c.text('Figures received.'));
@@ -82,32 +95,11 @@ export async function reads(f, count = 1, follow = 1) {
   return { texts, turns: f.turnsOf('alpha').slice(before).map(names) };
 }
 
-/**
- * Holds handle’s next turn until released: beta’s, as an edit asks it to review the new revision. As that turn ends,
- * Postbox sends alpha beta’s review entry, which a turn takes alone (server/entry-groups.mjs, alone), so whether it
- * waits before or after a read’s follow-up decides which leads alpha’s next turn. @param {any} f @param {string} handle
- */
-export function heldTurn(f, handle) {
-  /** @type {() => void} */
-  let release = () => {};
-  const gate = new Promise((ok) => (release = () => ok(undefined)));
-  f.adapter.queue(handle, async () => gate);
-  return release;
-}
-
-/** Resolves once beta’s review entry waits for alpha. @param {any} f */
-export const reviewWaits = (f) =>
-  new Promise((ok) => {
-    const look = () =>
-      f.rt.delivery.waiting(f.sa.id).some((/** @type {any} */ e) => e.source === 'review' && e.from === 'beta') ? ok(undefined) : setImmediate(look);
-    look();
-  });
-
 export const promised = /Postbox sends these with your next turn’s message, which starts once this turn ends: /;
 
 /**
- * beta reads a review on its host, which asks for its pictures; its follow-up is taken, and fitting the second when
- * alpha replaces both. With stop, the person stops beta’s turn then, and this waits for it to exit. Returns the parts
+ * beta reads a review on its host once it no longer has its pictures (forgotten), which asks for them; its follow-up
+ * is taken, and fitting the second when the author replaces both. With stop, the person stops beta’s turn then, and this waits for it to exit. Returns the parts
  * the follow-up’s adapter got. @param {any} f
  */
 export async function editWhileTaken(f, stop = false) {
@@ -119,6 +111,7 @@ export async function editWhileTaken(f, stop = false) {
   let holding = () => {};
   const hook = new Promise((resolve) => (holding = () => resolve(undefined)));
   const readers = f.during('beta', async (/** @type {any} */ c) => {
+    forgotten(f, f.sb);
     assert.match(await hostRead(f, f.sb), /starts once this turn ends: a\.png/);
     held = holdOpen(f.asked().message.pictures.given[1].path);
     holding();
@@ -133,8 +126,8 @@ export async function editWhileTaken(f, stop = false) {
   /** @type {(a: any) => void} */
   let editDone = () => {};
   const edited = new Promise((resolve) => (editDone = resolve));
-  const authors = f.during('alpha', async (/** @type {any} */ c) => {
-    editDone(await f.mcp(c, f.sa, 'update_block', { block: f.block('revision 2 ![b](figs/b.png)', ['b.png']) }));
+  const authors = f.during(f.author, async (/** @type {any} */ c) => {
+    editDone(await f.mcp(c, f.sg, 'update_block', { block: f.block('revision 2 ![b](figs/b.png)', ['b.png']) }));
     c.text('Updated.');
   });
   /** @type {any} */

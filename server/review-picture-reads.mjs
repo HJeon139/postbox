@@ -157,15 +157,18 @@ async function askedNote(rt, se, turn, at, why) {
 }
 
 /**
- * Asks for the review’s pictures for the agent’s next turn, unless this turn delivered them, and says which come and
- * which can’t. Only a picture the turn delivered came with it, as settlement counts it (deliveredOf: what it carried,
- * less what its transport found gone); one the turn only named is named again here, with the reason the turn gave.
+ * Asks for the review’s pictures for the agent’s next turn, unless this turn delivered them or the agent has them at
+ * this revision already (gotOf), and never for its author, and says which come and which can’t. Only a picture the
+ * turn delivered came with it, as settlement counts it (deliveredOf: what it carried, less what its transport found
+ * gone); one the turn only named is named again here, with the reason the turn gave.
  * @param {any} rt @param {any} se @param {any} turn
  * @param {{ th: string, it: any, list: any[], asked: { saves: boolean } }} at @param {string[]} [only]
  */
 async function askedLines(rt, se, turn, { th, it, list, asked }, only) {
   const revision = it.revision ?? 1;
   const names = only ?? list.map((p) => p.name);
+  // Its author gave the review these files, so no turn of its own is started for them.
+  if (it.sessionId === se.id) return [`This is your own review, so Postbox asks for none of its pictures: ${names.join(', ')}.`];
   const r = recordOf(sessionOf(rt, se), it.id);
   const mine = r && r.revision === revision ? (r.held ?? []).filter((h) => turn?.id && h.turn === turn.id) : [];
   const delivered = mine.flatMap((h) => deliveredOf(h, it.id, missingOf(turn)));
@@ -174,14 +177,18 @@ async function askedLines(rt, se, turn, { th, it, list, asked }, only) {
     .flatMap((h) => h.omitted ?? [])
     .filter((l, i, all) => names.includes(l.name) && !came.includes(l.name) && all.findIndex((x) => x.name === l.name) === i);
   const named = omitted.map((l) => /** @type {any} */ ({ name: l.name, itemId: it.id, blockId: it.block.id, why: l.why }));
+  // What reached the agent at this revision, by an earlier turn or a read in this one (gotOf), isn’t asked for again.
+  const got = gotOf(rt, se, it) ?? new Set();
+  const had = names.filter((n) => got.has(n) && !came.includes(n) && !named.some((l) => l.name === n));
   // Those no turn carries are named as a turn names them: past what a model takes, of another kind, or unreadable.
-  const rest = list.filter((p) => names.includes(p.name) && !came.includes(p.name) && !named.some((l) => l.name === p.name));
+  const rest = list.filter((p) => names.includes(p.name) && !came.includes(p.name) && !had.includes(p.name) && !named.some((l) => l.name === p.name));
   const { left } = await fitWithin(rt.store, th, it, rest, { count: Number.MAX_SAFE_INTEGER, bytes: Number.MAX_SAFE_INTEGER });
   const never = [...named, ...left.filter((l) => l.why !== 'room')];
   const coming = rest.map((p) => p.name).filter((n) => !never.some((l) => l.name === n));
   const sentGone = mine.flatMap((h) => h.carried).filter((n) => names.includes(n) && !delivered.includes(n));
   const lines = [];
   if (came.length) lines.push(`These came with this turn’s message, where it gave them: ${came.join(', ')}.`);
+  if (had.length) lines.push(`These of revision ${revision} reached you already, so Postbox asks for none of them again: ${had.join(', ')}.`);
   if (sentGone.length)
     lines.push(`This turn was to carry these, but their files went as its message was sent, so they didn’t come with it: ${sentGone.join(', ')}.`);
   const moved = () => movedNote(rt, th, it, `read_message { id: "${it.id}" } again`);

@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { followUp, pendingDropped } from '../server/review-picture-asks.mjs';
 import { picturesOf } from '../server/review-picture-files.mjs';
 import { recordPatch } from '../server/review-picture-record.mjs';
-import { editWhileTaken, hostRead } from './review-pictures-asks-room.mjs';
+import { editWhileTaken, forgotten, hostRead } from './review-pictures-asks-room.mjs';
 import { holdOpen, room, sized } from './review-pictures-room.mjs';
 
 const ASKS = (await import('../server/review-picture-asks.mjs')).ASKS ?? 20;
@@ -38,16 +38,16 @@ test('a follow-up the person stops while it fits, after an edit, asks for nothin
 });
 
 /**
- * alpha’s host read asks for chart.png, its follow-up is taken by a turn cut off, and the review moves to revision 2,
- * whose idle record the next 55 records’ writes evict. Returns that entry. @param {any} f @param {any} c
+ * alpha’s host read asks for chart.png, its follow-up is taken by a turn cut off, and gamma moves the review to revision 2,
+ * whose idle record the next 55 records’ writes evict. Returns that entry. @param {any} f
  */
-async function evictedAfterEdit(f, c) {
+async function evictedAfterEdit(f) {
   const { rt, sa } = f;
   assert.match(await hostRead(f), /starts once this turn ends/);
   const id = f.item().id;
   const original = rt.delivery.waiting(sa.id).find(isFollow);
   rt.delivery.patch(original, { state: 'taken', takenBy: 'rt_cut_off' });
-  const result = await f.mcp(c, sa, 'update_block', { block: f.block('edited revision') });
+  const result = await f.edit('edited revision');
   assert.equal(result.result.isError, false, result.result.content[0].text);
   assert.equal(rt.store.pending.session(sa.id).reviewPictures[id].revision, 2);
   for (let i = 0; i < 55; i++) rt.sessions.update(sa.id, (/** @type {any} */ s) => recordPatch(s, `it_idle_${i}`, 1, 'mock@', (r) => r));
@@ -56,10 +56,10 @@ async function evictedAfterEdit(f, c) {
 }
 
 test('a restart stops an old taken follow-up after the record that replaced it was evicted', async () => {
-  const f = await room();
+  const f = await room(undefined, undefined, { author: 'gamma' });
   await f.during('alpha', async (/** @type {any} */ c) => {
     const { rt, sa } = f;
-    const original = await evictedAfterEdit(f, c);
+    const original = await evictedAfterEdit(f);
     pendingDropped(rt);
     rt.delivery.start();
     assert.equal(rt.delivery.inbox(sa.id).find((/** @type {any} */ e) => e.id === original.id).state, 'stopped');
@@ -69,10 +69,10 @@ test('a restart stops an old taken follow-up after the record that replaced it w
 });
 
 test('a Retry stops an old taken follow-up after the record that replaced it was evicted', async () => {
-  const f = await room();
+  const f = await room(undefined, undefined, { author: 'gamma' });
   await f.during('alpha', async (/** @type {any} */ c) => {
     const { rt, sa } = f;
-    const original = await evictedAfterEdit(f, c);
+    const original = await evictedAfterEdit(f);
     rt.turnService.retryEntries(sa.id, 'rt_cut_off', []);
     assert.equal(rt.delivery.inbox(sa.id).find((/** @type {any} */ e) => e.id === original.id).state, 'stopped');
     c.text('Done.');
@@ -216,6 +216,7 @@ test('a follow-up the person stops while it fits the replacement revision asks f
   let hooked = () => {};
   const ready = new Promise((r) => (hooked = () => r(undefined)));
   const readers = f.during('beta', async (/** @type {any} */ c) => {
+    forgotten(f, f.sb);
     assert.match(await hostRead(f, f.sb), /starts once this turn ends: a\.png/);
     first = holdOpen(f.asked().message.pictures.given[1].path);
     hooked();

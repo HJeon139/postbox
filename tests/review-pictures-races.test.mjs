@@ -1,5 +1,6 @@
 // Races between a read’s ask, the turns that carry it, and the record they share (#2581, round 6’s review): each was a
-// probe that showed the fault, and asserts here what the one record (review-picture-record.mjs) does instead.
+// probe that showed the fault, and asserts here what the one record (review-picture-record.mjs) does instead. The
+// reader, alpha, isn’t the review’s author, gamma: an author asks for none of its own review’s pictures.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { missed } from '../server/adapters/turn-pictures.mjs';
 import { onTool } from '../server/remote/turns-tools.mjs';
-import { askOf, FOLLOW_UPS, heldTurn, reviewWaits } from './review-pictures-asks-room.mjs';
+import { askOf, FOLLOW_UPS, forgotten } from './review-pictures-asks-room.mjs';
 
 const { ASKS = 20 } = await import('../server/review-picture-asks.mjs');
 
@@ -63,20 +64,15 @@ const checkStates = (/** @type {any} */ f) =>
     .map((/** @type {any} */ e) => [e.retryId.split(' ').slice(-2).join(' '), e.state]);
 
 test('an older read that finishes after the review changed asks for nothing, and a reread of the new revision gets its own turn', async () => {
-  const f = await room({ 'a.png': sized(1000, 1), 'b.png': sized(1000, 2) }, FILES, { perReview: 1 });
+  const f = await room({ 'a.png': sized(1000, 1), 'b.png': sized(1000, 2) }, FILES, { perReview: 1, author: 'gamma' });
   const { ready, release, real } = holdOpen(f.asked().message.pictures.given.find((/** @type {any} */ p) => p.name === 'a.png').path);
   try {
     await f.during('alpha', async (/** @type {any} */ c) => {
       const old = read(f);
       await ready;
-      // beta’s turn for revision 2 ends once the reread has queued its follow-up, so that leads alpha’s next turn
-      // (review-pictures-follow-up.test.mjs has the other order).
-      const beta = heldTurn(f, 'beta');
-      const changed = await f.mcp(c, f.sa, 'update_block', { block: f.block('revision 2 ![b](figs/b.png)', ['b.png']) });
+      const changed = await f.edit('revision 2 ![b](figs/b.png)', ['b.png']);
       assert.equal(changed.result.isError, false, changed.result.content[0].text);
       assert.match(await read(f), /revision 2/);
-      beta();
-      await reviewWaits(f);
       release();
       const result = await old;
       assert.match(result, /changed to revision 2 while this read ran/);
@@ -94,6 +90,8 @@ test('an older read that finishes after the review changed asks for nothing, and
   assert.deepEqual(checkStates(f), [['2 1', 'delivered']]);
   assert.equal(askOf(session(f), f.item().id).wakes, 1, 'its count stands');
   const before = f.turnsOf('alpha').length;
+  // A reread once alpha no longer has b.png (forgotten): one of a picture it has asks for nothing.
+  forgotten(f);
   const again = await f.during('alpha', async (/** @type {any} */ c) => {
     const answer = await read(f);
     reply(f);
@@ -111,7 +109,7 @@ test('an older read that finishes after the review changed asks for nothing, and
 });
 
 test('two asks one turn has no room for together come in two turns, with no notice that a file went, and nothing comes again', async () => {
-  const f = await room({ 'a.png': sized(1_400_000, 1), 'b.png': sized(1_400_000, 2) }, FILES, { perReview: 1 });
+  const f = await room({ 'a.png': sized(1_400_000, 1), 'b.png': sized(1_400_000, 2) }, FILES, { perReview: 1, author: 'gamma' });
   const start = f.turnsOf('alpha').length;
   await f.during('alpha', async (/** @type {any} */ c) => {
     for (const id of ['viz', 'viz-2']) assert.match(await read(f, id), /starts once this turn ends/);
@@ -135,7 +133,7 @@ test('two asks one turn has no room for together come in two turns, with no noti
 });
 
 test('a reread in the turn whose transport left its picture out says it didn’t come, as settlement counts it', async () => {
-  const f = await room(undefined, FILES);
+  const f = await room(undefined, FILES, { author: 'gamma' });
   /** @type {string} */
   let repeated = '';
   await f.during('alpha', async (/** @type {any} */ c) => {
@@ -155,7 +153,7 @@ test('a reread in the turn whose transport left its picture out says it didn’t
 
 test('reads of 51 reviews keep at most ASKS asks, those with a turn first, start at most FOLLOW_UPS.perHour turns, none of them empty, and the first carries the first', async () => {
   const figures = Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`p${i}.png`, sized(1000, i)]));
-  const f = await room(figures, FILES, { perReview: 1 });
+  const f = await room(figures, FILES, { perReview: 1, author: 'gamma' });
   const before = f.turnsOf('alpha').length;
   await f.during('alpha', async (/** @type {any} */ c) => {
     for (let i = 0; i < 51; i++) {
@@ -186,7 +184,7 @@ test('reads of 51 reviews keep at most ASKS asks, those with a turn first, start
 
 test('the review whose read started a turn goes first in it, ahead of an older ask past its count', async () => {
   const figures = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`p${i}.png`, sized(1_400_000, i)]));
-  const f = await room(figures, FILES, { perReview: 6 });
+  const f = await room(figures, FILES, { perReview: 6, author: 'gamma' });
   const before = f.turnsOf('alpha').length;
   await f.during('alpha', async (/** @type {any} */ c) => {
     assert.match(await read(f), /starts once this turn ends/);
@@ -209,7 +207,7 @@ test('the review whose read started a turn goes first in it, ahead of an older a
 });
 
 test('a split follow-up that runs out of quota keeps its next turn waiting, for after the quota is back', async () => {
-  const f = await room({ 'a.png': sized(1_400_000, 1), 'b.png': sized(1_400_000, 2) }, FILES);
+  const f = await room({ 'a.png': sized(1_400_000, 1), 'b.png': sized(1_400_000, 2) }, FILES, { author: 'gamma' });
   const before = f.turnsOf('alpha').length;
   await f.during('alpha', async (/** @type {any} */ c) => {
     assert.match(await read(f), /starts once this turn ends/);

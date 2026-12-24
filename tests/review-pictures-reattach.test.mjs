@@ -19,6 +19,15 @@ const imagesOf = (/** @type {any} */ start) =>
   JSON.parse(messageOf(start))
     .message.content.filter((/** @type {any} */ p) => p.type === 'image')
     .map((/** @type {any} */ p) => p.source.data);
+/**
+ * Makes the review another agent’s, so the one here reads it as a reader, not its author, who asks for none of its own
+ * review’s pictures. @param {any} r @param {any} it
+ */
+function shownByAnother(r, it) {
+  const p = r.rt.createPersona({ handle: 'author', backend: 'claude-code' });
+  const se = r.rt.ensureSession(r.t.id, p.id);
+  r.rt.threads.patchItem(r.t.id, it.id, { sessionId: se.id, handle: 'author' });
+}
 /** @param {any} r @param {string} turn @param {string} name @param {any} args */
 async function tool(r, turn, name, args) {
   const id = r.d.tool(turn, name, args);
@@ -39,6 +48,7 @@ test('a host follow-up attached again after a restart settles what it carried, a
   });
   const it = store.items(first.t.id).find((/** @type {any} */ x) => x.block?.id === 'viz');
   assert.ok(it);
+  shownByAnother(first, it);
   assert.match((await tool(first, reading, 'read_message', { id: it.id })).text, /starts once this turn ends/);
   first.d.end(reading);
   await until(() => starts(first.d).length === 2 && reads(first, starts(first.d)[1].turn).length > 0, 'the follow-up');
@@ -79,6 +89,7 @@ async function followUpOf(before = () => {}) {
   });
   const it = store.items(first.t.id).find((/** @type {any} */ x) => x.block?.id === 'viz');
   assert.ok(it);
+  shownByAnother(first, it);
   assert.match((await tool(first, reading, 'read_message', { id: it.id })).text, /starts once this turn ends/);
   before(first);
   first.d.end(reading);

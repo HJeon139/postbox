@@ -76,14 +76,31 @@ function idleOf(rt) {
 }
 
 /**
+ * The author updates the review in a turn of its own, beside any turn that runs, and gives the tool’s answer as it
+ * comes, before that turn ends. @param {{ rt: any, t: any, adapter: InFolder, author: string, sg: any, mcp: any, block: any }} r
+ */
+const editOf =
+  ({ rt, t, adapter, author, sg, mcp, block }) =>
+  (/** @type {string} */ content, /** @type {string[]} */ names) =>
+    new Promise((ok, fail) => {
+      adapter.queue(author, async (c) => {
+        await mcp(c, sg, 'update_block', { block: block(content, names) }).then(ok, fail);
+        c.text('Updated.');
+      });
+      rt.sendMessage(t.id, { text: `@${author} update it` });
+    });
+
+/**
  * A room where alpha shows a review of `figures` (name → PNG bytes) that requires beta, on a backend with these
- * capabilities. `before` runs on the adapter before the review is shown, to queue the step of beta’s first turn.
- * @param {Record<string, Buffer>} figures @param {any} capabilities @param {{ perReview?: number, before?: (a: InFolder, r: { rt: any, sb: any }) => void }} [o]
+ * capabilities. `before` runs on the adapter before the review is shown, to queue the step of beta’s first turn. With
+ * `author`, a third agent of that handle shows it (sg), and alpha only reads it, as an agent that isn’t asked to.
+ * @param {Record<string, Buffer>} figures @param {any} capabilities
+ * @param {{ perReview?: number, author?: string, before?: (a: InFolder, r: { rt: any, sb: any }) => void }} [o]
  */
 export async function room(
   figures = { 'chart.png': png(40, 30) },
   capabilities = { promptImages: 'parts', images: true },
-  { perReview = 8, before = () => {} } = {},
+  { perReview = 8, author = 'alpha', before = () => {} } = {},
 ) {
   const root = tempDir('pb-pictures-');
   const folder = join(root, 'work');
@@ -100,10 +117,11 @@ export async function room(
   });
   const idle = idleOf(rt);
   store.emit('project', { id: 'p1', name: 'P', folder: null });
-  const a = rt.createPersona({ handle: 'alpha' });
-  const b = rt.createPersona({ handle: 'beta' });
-  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [a.id, b.id] });
+  const handles = [...new Set(['alpha', 'beta', author])];
+  const [a, b, ...more] = handles.map((handle) => rt.createPersona({ handle }));
+  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [a.id, b.id, ...more.map((p) => p.id)] });
   const [sa, sb] = ['alpha', 'beta'].map((h) => arrange.sessionsIn(rt, t.id).find((s) => s.handle === h));
+  const sg = arrange.sessionsIn(rt, t.id).find((s) => s.handle === author);
   /** Runs step(ctx) in a turn of handle’s, woken by a message to it, and gives what it returns once the turn ends. */
   const during = async (handle, step = async () => null) => {
     const done = new Promise((ok, fail) => adapter.queue(handle, async (c) => step(c).then(ok, fail)));
@@ -119,18 +137,19 @@ export async function room(
   const groups = Array.from({ length: Math.ceil(all.length / perReview) }, (_, i) => all.slice(i * perReview, (i + 1) * perReview));
   const block = (content, names = groups[0], id = 'viz') => reviewOf(id, names, content);
   before(adapter, { rt, sb });
-  const shown = await during('alpha', async (c) => {
+  const shown = await during(author, async (c) => {
     let last;
-    for (const [i, names] of groups.entries()) last = await mcp(c, sa, 'show_block', { block: block(undefined, names, i ? `viz-${i + 1}` : 'viz') });
+    for (const [i, names] of groups.entries()) last = await mcp(c, sg, 'show_block', { block: block(undefined, names, i ? `viz-${i + 1}` : 'viz') });
     return last;
   });
   assert.equal(shown.result.isError, false, shown.result.content[0].text);
   await idle();
+  const edit = editOf({ rt, t, adapter, author, sg, mcp, block });
   /** What handle’s turns were given, the first one the turn that asked it to review. */
   const turnsOf = (handle) => adapter.given.filter((g) => g.handle === handle);
   const asked = () => turnsOf('beta')[0];
   const item = () => rt.store.items(t.id).find((i) => i.block?.id === 'viz');
-  return { rt, t, a, sa, sb, during, idle, mcp, block, turnsOf, asked, adapter, item, root };
+  return { rt, t, a, sa, sb, sg, author, during, idle, mcp, block, edit, turnsOf, asked, adapter, item, root };
 }
 
 export const imageParts = (out) => (out.result?.content ?? []).filter((p) => p.type === 'image');

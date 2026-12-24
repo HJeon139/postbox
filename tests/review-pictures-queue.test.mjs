@@ -25,11 +25,11 @@ const checkStates = (/** @type {any} */ f) =>
 
 test('an edit while a read’s turn waits retires that turn and its ask, and tells the reader, so no turn promises the old revision', async () => {
   const figures = { 'a.png': sized(1000, 1), 'filler.png': sized(1000, 2), 'b.png': sized(1_400_000, 3), 'c.png': sized(1_400_000, 4) };
-  const f = await room(figures, FILES, { perReview: 2 });
+  const f = await room(figures, FILES, { perReview: 2, author: 'gamma' });
   const before = f.turnsOf('alpha').length;
   await f.during('alpha', async (/** @type {any} */ c) => {
     assert.match(await read(f), /starts once this turn ends: a\.png, filler\.png/);
-    const changed = await f.mcp(c, f.sa, 'update_block', { block: f.block('revision 2 ![b](figs/b.png) ![c](figs/c.png)', ['b.png', 'c.png']) });
+    const changed = await f.edit('revision 2 ![b](figs/b.png) ![c](figs/c.png)', ['b.png', 'c.png']);
     assert.equal(changed.result.isError, false, changed.result.content[0].text);
     c.text('Read and updated.');
   });
@@ -44,7 +44,7 @@ test('an edit while a read’s turn waits retires that turn and its ask, and tel
 });
 
 test('a turn Delivery doesn’t queue spends neither the review’s count nor the hour’s', async () => {
-  const f = await room(undefined, FILES);
+  const f = await room(undefined, FILES, { author: 'gamma' });
   const send = f.rt.delivery.send.bind(f.rt.delivery);
   f.rt.delivery.send = (/** @type {any} */ e, /** @type {any} */ o) => (e.source === 'check' ? { ...e, state: 'stopped' } : send(e, o));
   const answer = await f.during('alpha', async (/** @type {any} */ c) => {
@@ -83,7 +83,7 @@ test('a read whose turn is stopped while it checks the files returns none of the
 });
 
 test('a read that can’t save its ask, or be sure it’s saved, says what to do, and not why the store failed', async () => {
-  const f = await room(undefined, FILES);
+  const f = await room(undefined, FILES, { author: 'gamma' });
   const secret = '/private/store/events.log';
   const answer = await f.during('alpha', async (/** @type {any} */ c) => {
     const store = f.rt.store;

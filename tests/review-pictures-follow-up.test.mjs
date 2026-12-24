@@ -3,7 +3,8 @@
 // same work, so a later reread gets its own turn; a batch goes on while it makes headway, within FOLLOW_UPS; an ask is
 // settled against its revision and the names a turn gave; a Stop during the read asks for nothing; and a session that
 // can’t start a turn yet (paused, out of quota, failed) keeps the ask until it can. The reader here, alpha, isn’t asked
-// to review: only its ask makes the review’s pictures due.
+// to review: only its ask makes the review’s pictures due. A reread of pictures it has asks for none, so a spec that
+// rereads first has it forget them, as a backend that starts its conversation over does (forgotten).
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,21 +13,7 @@ import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { missed } from '../server/adapters/turn-pictures.mjs';
 import { recordPatch } from '../server/review-picture-record.mjs';
-import {
-  ask,
-  checks,
-  FOLLOW_UPS,
-  heldTurn,
-  hostRead,
-  names,
-  open,
-  promised,
-  reads,
-  replies,
-  reviewWaits,
-  roomOf,
-  turnsUpTo,
-} from './review-pictures-asks-room.mjs';
+import { ask, checks, FOLLOW_UPS, forgotten, hostRead, names, open, promised, reads, replies, roomOf, turnsUpTo } from './review-pictures-asks-room.mjs';
 import { sized } from './review-pictures-room.mjs';
 
 test('a busy reader’s two reads share one turn, and a reread after its settled record was evicted gets its own, under a key of its own', async () => {
@@ -105,7 +92,8 @@ test('the person’s Stop stops a queued check, and the ask waits for the next t
   });
   assert.deepEqual(next, ['chart.png']);
   assert.deepEqual(open(f), []);
-  // And a reread later still gets a turn: the stopped check isn’t the same work.
+  // And a reread later, once it no longer has them, still gets a turn: the stopped check isn’t the same work.
+  forgotten(f);
   assert.deepEqual((await reads(f)).turns, [[], ['chart.png']]);
 });
 
@@ -118,13 +106,9 @@ test('an older turn finishing leaves a newer revision’s ask, and its turn carr
     assert.match(await hostRead(f), promised);
     f.adapter.queue('alpha', async (/** @type {any} */ next) => {
       assert.deepEqual(names(f.turnsOf('alpha').at(-1)), ['a.png']);
-      // beta’s turn for revision 2 ends once the read has queued its follow-up, so that leads alpha’s next turn.
-      const beta = heldTurn(f, 'beta');
-      const changed = await f.mcp(next, f.sa, 'update_block', { block: f.block('Second revision ![B](figs/b.png)', ['b.png']) });
+      const changed = await f.edit('Second revision ![B](figs/b.png)', ['b.png']);
       assert.equal(changed.result.isError, false, changed.result.content[0].text);
       text = await hostRead(f);
-      beta();
-      await reviewWaits(f);
       replies(f, 1);
       next.text('Reread the revised draft.');
     });
@@ -134,7 +118,7 @@ test('an older turn finishing leaves a newer revision’s ask, and its turn carr
   assert.equal(f.item().revision, 2);
   assert.match(text, /revision 2/);
   assert.match(text, promised);
-  // The author’s own turns (beta didn’t review revision 2 when asked) carry nothing of it.
+  // alpha’s turns carry each revision’s picture once, as its asks owed them.
   assert.deepEqual(
     f
       .turnsOf('alpha')
@@ -154,10 +138,11 @@ test('a turn another entry starts first carries a newer revision’s ask, and it
   await f.during('alpha', async (/** @type {any} */ c) => {
     assert.match(await hostRead(f), promised);
     f.adapter.queue('alpha', async (/** @type {any} */ next) => {
-      const changed = await f.mcp(next, f.sa, 'update_block', { block: f.block('Second revision ![B](figs/b.png)', ['b.png']) });
+      const changed = await f.edit('Second revision ![B](figs/b.png)', ['b.png']);
       assert.equal(changed.result.isError, false, changed.result.content[0].text);
-      // beta’s review entry waits before the read queues its follow-up: it leads alpha’s next turn, alone.
-      await reviewWaits(f);
+      // An entry a turn takes alone, as a review’s entry to its author is (entry-groups.mjs, alone), waits before the
+      // read queues its follow-up: it leads alpha’s next turn.
+      f.rt.delivery.send({ sessionId: f.sa.id, threadId: f.t.id, source: 'review', itemId: f.item().id, from: 'beta' });
       assert.match(await hostRead(f), promised);
       replies(f, 1);
       next.text('Reread the revised draft.');
@@ -166,7 +151,7 @@ test('a turn another entry starts first carries a newer revision’s ask, and it
   });
   await turnsUpTo(f, before + 3);
   const after = f.turnsOf('alpha').slice(before);
-  assert.deepEqual(after.map(names), [[], ['a.png'], ['b.png']], 'the turn beta’s review started carried b.png, and no turn came after it');
+  assert.deepEqual(after.map(names), [[], ['a.png'], ['b.png']], 'the turn the other entry started carried b.png, and no turn came after it');
   assert.match(formatMessage(after[2].message), /revision 2 of review \S+ that your read_message asked for come with this message: b\.png/);
   assert.deepEqual(checks(f), ['delivered', 'stopped'], 'the follow-up for revision 2 stopped once that turn delivered b.png');
   assert.deepEqual(open(f), []);
@@ -221,7 +206,11 @@ test('a read whose turn is stopped while it checks the pictures gives its text a
 
 test(`rereads start at most FOLLOW_UPS.perRevision (${FOLLOW_UPS.perRevision}) turns for a revision, and past it the ask waits for the next turn`, async () => {
   const f = await roomOf(undefined);
-  for (let i = 0; i < FOLLOW_UPS.perRevision; i++) assert.deepEqual((await reads(f)).turns, [[], ['chart.png']]);
+  for (let i = 0; i < FOLLOW_UPS.perRevision; i++) {
+    forgotten(f);
+    assert.deepEqual((await reads(f)).turns, [[], ['chart.png']]);
+  }
+  forgotten(f);
   const past = await reads(f, 1, 0);
   assert.match(past.texts[0], new RegExp(`Postbox starts no turn for these, as it started ${FOLLOW_UPS.perRevision} for revision 1 of this review already`));
   assert.deepEqual(past.turns, [[]]);
