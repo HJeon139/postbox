@@ -3,11 +3,12 @@
 // to a held stdin.
 
 import assert from 'node:assert/strict';
-import { readFileSync, statSync } from 'node:fs';
+import { promises as fsp, readFileSync, statSync } from 'node:fs';
 import { appendFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { MESSAGE_FILE, PROTOCOL_VERSION, REMOTE_LIMITS, TURN_FILES, validateStartRecord } from '../shared/remote-protocol.mjs';
+import { fixtureLines } from './kiro-cli-remote-fixture.mjs';
 import { hello, linesUntilEnded, makeTurn, setup, startMsg, TOKEN } from './remote-daemon-setup.mjs';
 
 test('start writes the turn folder (0700) and its files (0600), start.json, then launches the runner', async () => {
@@ -203,6 +204,7 @@ test('scan classifies turn folders: a live runner is running, exit.json is ended
     makeTurn(s.p, 'done', { out: '{"a":1}\n{"b":2}\n', exit: { code: 1, signal: null, at: 3 }, harness: 'codex' });
     makeTurn(s.p, 'lost', {});
     makeTurn(s.p, 'stray', { start: false });
+    await writeFile(join(s.p.turns, 'invalid name'), '');
     s.alive.add('run');
     const turns = (await s.daemon.scan()).sort((a, b) => a.turn.localeCompare(b.turn));
     assert.deepEqual(turns, [
@@ -216,6 +218,42 @@ test('scan classifies turn folders: a live runner is running, exit.json is ended
   } finally {
     await s.done();
   }
+});
+
+test('#1217 the welcome keeps acknowledged exits when the host has more turn folders than free file descriptors', async (t) => {
+  const s = setup();
+  t.after(s.done);
+  const exit = { code: 0, signal: null, at: 1 };
+  const out = `${fixtureLines('first').join('\n')}\n`;
+  const size = Buffer.byteLength(out);
+  const turns = Array.from({ length: 40 }, (_, i) => `t${i}`);
+  for (const turn of turns) {
+    makeTurn(s.p, turn, { harness: 'kiro-cli', out, exit });
+    await s.daemon.cleanup.ack(turn, size);
+  }
+
+  // Model the host’s open files without changing the test process’s descriptor budget.
+  const read = fsp.readFile;
+  let open = 0;
+  t.mock.method(fsp, 'readFile', async (path, options) => {
+    if (open >= 32) throw Object.assign(new Error('Too many open files'), { code: 'EMFILE' });
+    open++;
+    try {
+      return await read(path, options);
+    } finally {
+      open--;
+    }
+  });
+  const c = await hello(s);
+  assert.deepEqual(c.welcome.turns.map((entry) => entry.turn).sort(), turns.sort());
+  for (const entry of c.welcome.turns) {
+    assert.equal(entry.state, 'ended');
+    assert.deepEqual(entry.exit, exit);
+    assert.equal(entry.size, size);
+  }
+  const turn = turns.at(-1);
+  c.send('read', { turn, from: 0 });
+  assert.deepEqual(await c.msgs.next('ended'), { type: 'ended', turn, exit, size });
 });
 
 test('write forwards a line to a held stdin’s runner, and refuses a turn whose stdin isn’t held', async () => {
