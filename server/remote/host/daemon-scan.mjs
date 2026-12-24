@@ -2,8 +2,9 @@
 // idle exit waits for nobody attached and no turn running, and the sweep runs cleanup.mjs every sweepMs.
 
 import { promises as fsp } from 'node:fs';
-import { getDefaultHighWaterMark, Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import { REMOTE_LIMITS, TURN_FILES, validateStartRecord } from '../../../shared/remote-protocol.mjs';
+import { SCAN_CONCURRENCY } from './daemon-constants.mjs';
 import { readExit, readJson, sizeOf } from './daemon-files.mjs';
 import { tidyJobs } from './daemon-jobs.mjs';
 import { forgetSilence, turnRunning, unkilled } from './daemon-running.mjs';
@@ -24,10 +25,9 @@ export async function scan(d) {
     if (e.code !== 'ENOENT') d.log(`Couldn’t list ${d.p.turns}: ${e.message}`);
     return [];
   }
-  // Opening every start.json at once can exhaust the daemon’s file descriptors and leave valid turns out of the
-  // welcome (#1217). Scan one stream buffer’s worth concurrently so the checks on live runners still overlap.
+  // A few folders at a time, so a host with many retained turns doesn’t run out of file descriptors (#1217).
   const folders = Readable.from(names.slice(0, REMOTE_LIMITS.turns));
-  const found = await folders.map((turn) => scanTurn(d, turn), { concurrency: getDefaultHighWaterMark(true) }).toArray();
+  const found = await folders.map((turn) => scanTurn(d, turn), { concurrency: SCAN_CONCURRENCY }).toArray();
   return /** @type {TurnFound[]} */ (found.filter(Boolean));
 }
 

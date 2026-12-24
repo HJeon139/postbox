@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { promises as fsp, readFileSync, statSync } from 'node:fs';
 import { appendFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { getDefaultHighWaterMark, setDefaultHighWaterMark } from 'node:stream';
 import { test } from 'node:test';
 import { MESSAGE_FILE, PROTOCOL_VERSION, REMOTE_LIMITS, TURN_FILES, validateStartRecord } from '../shared/remote-protocol.mjs';
 import { fixtureLines } from './kiro-cli-remote-fixture.mjs';
@@ -232,6 +233,10 @@ test('#1217 the welcome keeps acknowledged exits when the host has more turn fol
     await s.daemon.cleanup.ack(turn, size);
   }
 
+  // Node’s default buffer for object streams is no bound on the daemon’s open files: growing it mustn’t widen the scan.
+  const highWaterMark = getDefaultHighWaterMark(true);
+  t.after(() => setDefaultHighWaterMark(true, highWaterMark));
+  setDefaultHighWaterMark(true, turns.length);
   // Model the host’s open files without changing the test process’s descriptor budget.
   const read = fsp.readFile;
   let open = 0;
