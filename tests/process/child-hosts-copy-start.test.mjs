@@ -12,6 +12,7 @@ import { CODEX_CAPABILITIES } from '../../server/adapters/codex-remote.mjs';
 import { fromHostsCopy } from '../../server/adapters/hosts-copy.mjs';
 import { KIRO_CAPABILITIES } from '../../server/adapters/kiro-cli-remote.mjs';
 import { ownName } from '../../server/child-computer.mjs';
+import { addDirsOf, readDirsOf } from '../../server/child-grants.mjs';
 import { childrenHere } from '../../server/child-places.mjs';
 import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -121,4 +122,18 @@ test('#2592 a moved child’s close writes only once its process has exited: one
     inbox.some((/** @type {string} */ x) => /its process was still running, so nothing was moved back/.test(x)),
     'and its parent hears why',
   );
+});
+
+test('#2592 a child here of a host’s agent may read no folder named on the host: not its parent’s, nor its copy’s repositories', async (t) => {
+  const r = await hostsAgent(t);
+  r.play.child.push(() => new Promise(() => {})); // it stays at work while it’s read
+  const parentSe = sessionOf(r, 'planner');
+  r.rt.sessions.update(parentSe.id, { readDirs: ['/home/user/.ssh'], addDirs: ['/home/user/.aws'] });
+  const said = await startHere(r, 'claude-code');
+  assert.equal(said.ok, true, said.message);
+  const kid = r.child();
+  const se = sessionOf(r, kid.handle);
+  const reads = readDirsOf(r.rt, se);
+  for (const named of ['/home/user/.ssh', ...kid.child.place.repos]) assert.ok(!reads.includes(named), `${named} isn’t a folder it may read`);
+  assert.ok(!addDirsOf(r.rt, se).includes('/home/user/.aws'));
 });

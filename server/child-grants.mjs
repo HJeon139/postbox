@@ -99,8 +99,8 @@ export function rulesOf(rt, se, saved) {
 
 /** The folders the person added for this conversation, the same way. @param {any} rt @param {any} se @param {Saved} [saved] @returns {string[]} */
 export function addDirsOf(rt, se, saved) {
-  const up = rt.store.pending.persona(se?.personaId)?.child;
-  const above = up && rt.store.pending.session(up.by);
+  const persona = rt.store.pending.persona(se?.personaId);
+  const above = sameComputerAbove(rt, persona);
   const own = (saved?.id === se?.id && saved?.addDirs) || se?.addDirs;
   return [...new Set([...(above ? addDirsOf(rt, above, saved) : []), ...(own ?? [])])];
 }
@@ -108,9 +108,22 @@ export function addDirsOf(rt, se, saved) {
 /** The folders the person let an agent read, the same way, and for a child the one its copy was made from. @param {any} rt @param {any} se @returns {string[]} */
 export function readDirsOf(rt, se) {
   const persona = rt.persona(se.personaId);
+  const above = sameComputerAbove(rt, persona);
+  // The repositories its copy was made from, where they are on this computer: one moved here from another names its
+  // parent’s, which are paths on that computer (child-move.mjs).
+  const from = persona?.child?.back ? [] : (placeHere(persona)?.repos ?? []);
+  return [...new Set([...(above ? readDirsOf(rt, above) : []), ...from, ...(se?.readDirs ?? [])])];
+}
+
+/**
+ * The session that started a child, when it’s on the same computer: the folders a parent on another computer may read
+ * or add are paths there, and mean nothing, or something else, here (#2592). @param {any} rt @param {any} persona
+ */
+function sameComputerAbove(rt, persona) {
   const up = persona?.child;
   const above = up && rt.store.pending.session(up.by);
-  return [...new Set([...(above ? readDirsOf(rt, above) : []), ...(placeHere(persona)?.repos ?? []), ...(se?.readDirs ?? [])])];
+  if (!above) return null;
+  return hostOf(rt.store.pending.persona(above.personaId)) === hostOf(persona) ? above : null;
 }
 
 /**
