@@ -50,6 +50,14 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
   const asked = { saves: false };
   const with_ = answerWith(r, asked);
   if (moved()) return with_(moved());
+  // Its author showed these files, so it never needs them back (#2581 round 13, the integrator’s live run).
+  if (it.sessionId === se.id)
+    return with_(
+      ownLine(
+        it.revision,
+        all.map((p) => p.name),
+      ),
+    );
   const { list, had } = unhad(rt, se, it, all);
   const note = (/** @type {string[]} */ lines, /** @type {any} */ extra = {}) =>
     with_([...(had.length ? [hadLine(it.revision, had)] : []), ...lines].join('\n'), extra);
@@ -99,6 +107,10 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
   lines.push(...leftLines(left, { per: 'a read', of: '', again }));
   return note(lines, parts.length ? { images: parts } : {});
 }
+
+/** What its author’s read says of its own review’s pictures, none of which it gives. @param {number} revision @param {string[]} names */
+const ownLine = (revision, names) =>
+  `[Postbox] This is your own review, so this read gives none of the pictures of revision ${revision}: they’re the files you showed: ${names.join(', ')}.`;
 
 /** What a read says of the pictures its reader has at this revision, which it doesn’t give again. @param {number} revision @param {string[]} names */
 const hadLine = (revision, names) =>

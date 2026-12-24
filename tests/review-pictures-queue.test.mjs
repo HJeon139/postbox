@@ -61,7 +61,8 @@ test('a turn Delivery doesn’t queue spends neither the review’s count nor th
 });
 
 test('a read whose turn is stopped while it checks the files returns none of them, and keeps nothing of them', async () => {
-  const f = await room();
+  // gamma shows it, so alpha’s read is a reader’s: an author’s gives none of its own pictures.
+  const f = await room(undefined, undefined, { author: 'gamma' });
   const { ready, release, real } = holdOpen(f.asked().message.pictures.given[0].path);
   const id = f.item().id;
   try {
