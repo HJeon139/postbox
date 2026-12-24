@@ -30,8 +30,9 @@ export class Blobs {
   }
 
   /**
-   * The blob at a path ending in `ext`, for a backend that reads a file by its extension (#1307), else the blob’s own.
-   * An entry kept there must be a regular file on the blob’s inode: anything else, such as a planted symlink, is replaced.
+   * The blob at a path ending in `ext`, for a backend that reads a file by its extension (#1307): a hard link to the
+   * same bytes. An entry kept there must be a regular file on the blob’s inode: anything else, such as a planted
+   * symlink, is replaced. With no extension, or when the link can’t be made, the blob’s own path.
    * @param {string} sha256 @param {string} ext  such as .png
    */
   typedPathOf(sha256, ext) {

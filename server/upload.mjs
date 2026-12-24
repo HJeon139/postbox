@@ -1,5 +1,6 @@
-// The person’s upload of an attachment (POST /api/files), streamed, with no size limit but DISK_RESERVE (#870;
-// designs/architecture/assets.md, “Attachments”). Only the page, with its token, can upload, so the disk holds their own.
+// The person’s upload of an attachment (POST /api/files; #870, designs/architecture/assets.md, “Attachments”). It
+// streams with no size limit but the free space DISK_RESERVE keeps. Only the page can upload, with its token, so the
+// disk it fills holds the person’s own files, or their team’s on a hosted Postbox.
 
 import { roomCheck } from './disk-room.mjs';
 import { httpError } from './helpers.mjs';

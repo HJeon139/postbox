@@ -1,8 +1,7 @@
-// One store per data folder (designs/508/storage-design.md, “The data-folder lock”): load() takes an exclusive lock
-// file there, naming the process holding it (its pid and start time) and a token only this store knows, so two stores
-// can’t interleave their lines in one log, whatever started them. The command line claims a folder too
-// (server/home.mjs, lockData), but a store opened by anything else (a tool, a test) bypasses that; this lock is the one
-// that counts. A stale lock is taken over only under a takeover mutex, and only the lock’s owner removes it.
+// One store per data folder, so two stores can’t interleave their lines in one log (designs/508/storage-design.md, “The
+// data-folder lock”, which holds what the lock names and how a stale one is taken over). The command line claims a
+// folder too (server/home.mjs, lockData), but a store opened by anything else (a tool, a test) bypasses that: this lock
+// is the one that counts.
 
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';

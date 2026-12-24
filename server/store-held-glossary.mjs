@@ -1,7 +1,6 @@
-// A thread’s glossary as memory will hold it once the emits held behind a commit are released (#1819): a term an
-// agent defines with define_term while a commit is held is pending, not published, and the reply that uses it in the
-// same turn is checked at the turn’s end (server/turn-checks.mjs), so the check reads the glossary as written. Only a
-// thread’s removal deletes terms: no event removes one.
+// A thread’s glossary as memory will hold it once the emits held behind a commit are released (#1819): a term an agent
+// defines with define_term while a commit is held is pending, not published, and the reply that uses it in the same
+// turn is checked at the turn’s end (server/turn-checks.mjs), so the check reads the glossary as written.
 //
 // A read walks what is held: its readers run once per turn end or define_term, so no index of held events names
 // glossaries.
