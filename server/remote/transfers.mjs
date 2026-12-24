@@ -5,6 +5,7 @@
 // nothing new for STALL_MS while its host is connected, or the host refuses it or is removed.
 
 import { createHash, randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
 import { open, rm, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { message, refusesType } from '../../shared/remote-protocol.mjs';
@@ -242,11 +243,15 @@ export function receiveFile(hosts, hostId, from, to, pace = {}) {
   );
   coming.set(mine, mine);
   return needing(hosts, hostId, async () => {
+    let made = false;
     try {
-      if ((await copyIn(hosts, hostId, from, to, pace, room, mine)) !== from.sha256)
+      // A new file, through no link: what’s at `to` already, a link included, is never written over or removed.
+      const fh = await open(to, NEW_FILE, 0o600);
+      made = true;
+      if ((await copyIn(hosts, hostId, from, fh, pace, room, mine)) !== from.sha256)
         throw new Error('The file that came isn’t the one the host recorded: its SHA-256 differs.');
     } catch (e) {
-      await rm(to, { force: true });
+      if (made) await rm(to, { force: true });
       throw e;
     } finally {
       coming.delete(mine);
@@ -255,16 +260,19 @@ export function receiveFile(hosts, hostId, from, to, pace = {}) {
   });
 }
 
+/** How a file that comes from a host is opened: made new, and never through a link. */
+const NEW_FILE = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW;
+
 /** The files coming to this computer now, each with what it still has to write. @type {Map<object, { size: number, written: number }>} */
 const coming = new Map();
 
 /**
- * Writes the host’s file to `to` a chunk at a time, each checked for room before it’s written, so a host can’t fill this
- * computer’s disk whatever size it gave, and hashed as it’s written. Its SHA-256. @param {any} hosts @param {string} hostId @param {Sent} from @param {string} to
+ * Writes the host’s file to `fh` a chunk at a time, each checked for room before it’s written, so a host can’t fill this
+ * computer’s disk whatever size it gave, and hashed as it’s written; it closes `fh`. Its SHA-256. @param {any} hosts
+ * @param {string} hostId @param {Sent} from @param {import('node:fs/promises').FileHandle} fh
  * @param {Partial<Pace>} pace @param {(written: number) => Promise<void>} room @param {{ written: number }} counted  where it’s told how far it’s got
  */
-async function copyIn(hosts, hostId, from, to, pace, room, counted) {
-  const fh = await open(to, 'w', 0o600);
+async function copyIn(hosts, hostId, from, fh, pace, room, counted) {
   const hash = createHash('sha256');
   const o = clockOf(pace);
   try {
