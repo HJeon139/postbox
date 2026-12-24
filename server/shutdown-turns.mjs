@@ -1,5 +1,5 @@
-// Stopping every turn as Postbox shuts down. server/turn-stop.mjs stops one turn, and re-exports this for Runtime’s
-// stopTurns.
+// Stopping every turn as Postbox shuts down, and what each leaves for the restart. server/turn-stop.mjs stops one turn,
+// and re-exports this for Runtime’s stopTurns.
 
 import { stopIdleProcess } from './live-stop.mjs';
 import { wakeAfterShutdown } from './live-wakes.mjs';
@@ -20,6 +20,7 @@ export async function stopTurns(rt, { graceMs = 4000 } = {}) {
     if (turn.remote) continue;
     try {
       rt.stop(id, { silent: true, by: 'shutdown' });
+      keepResend(rt, id);
     } catch (e) {
       failed(`the turn of session ${id}`, e);
     }
@@ -52,4 +53,14 @@ export async function stopTurns(rt, { graceMs = 4000 } = {}) {
   rt.running.releaseWaits();
   // Last: a stopped turn’s end may have queued an archive pass, whose file mustn’t land after the store closes (#305).
   await rt.work.stopArchive();
+}
+
+/**
+ * What a turn the shutdown stopped took stays taken, for the start to reopen as a resend (Delivery’s start), even an
+ * entry that was one already: a shutdown isn’t a loss, and only a loss uses up an entry’s one resend (#466). Before, a
+ * temporary agent whose task a crash had sent again lost it at the next clean restart, and closed as finished (#2644).
+ * @param {any} rt @param {string} sessionId
+ */
+function keepResend(rt, sessionId) {
+  for (const e of rt.delivery.inbox(sessionId)) if (e.state === 'taken' && e.resend) rt.delivery.patch(e, { resend: false });
 }
