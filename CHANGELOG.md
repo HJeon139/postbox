@@ -2,6 +2,69 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.75.1 (2026-12-24)
+
+### Fixes
+
+- **adapters:** a Claude compaction’s ring is what it kept, and a saved window holds on resume
+- **adapters:** an Antigravity step past its assumed window clears the ring
+- **adapters:** a Claude child’s ring follows the model it runs, and never fills past its window
+
+## 5.75.0 (2026-12-24)
+
+### Features
+
+- **children:** move a temporary agent's folder to another computer and its branch back
+
+### Fixes
+
+- **children:** sweep quarantines a crash left in a cache before the next fetch into it
+- **children:** set a fetched bundle's ref only if nothing moved it during the checks
+- **children:** delete a failed start's branch only if it wasn't there before the add
+- **remote:** fail a git call whose reader throws on its last record
+- **children:** take away only a branch a failed start made, never one already there
+- **children:** read a tree's every name as git lists it, so a large project still moves
+- **children:** take away what a moved child's failed start made
+- **children:** start no housekeeping of git's own in a repository from another computer
+- **children:** decide what a child gives back of a setup from Postbox's record, not its worktree
+- **children:** reach a child's folder in its worktree through no link
+- **children:** fetch a bundle from another computer into a quarantine, then move it in
+- **children:** make and name a moved child's worktree at the root as resolved
+- **children:** run no program a foreign repository's config names, nor any transport but a file
+- **children:** pass the check of this computer's git only when git refuses its bundle for its checks
+- **children:** match a setup's name with a letter a Mac folds to an ASCII one
+- **children:** match a setup's name as a Mac reads it, in what a child here gives back or gets
+- **children:** make a cache and a worktree below a root resolved once, through no link
+- **children:** check out and close a worktree from a cache with no config but its own
+- **children:** run one git by its full path for a bundle, and check it refuses a known-bad one
+- **children:** check out a snapshot only with room for it unpacked
+- **children:** pass what the other end names after the end of git's options
+- **children:** open the saved rules file without following a link
+- **children:** refuse a move when either end's git doesn't check what a bundle brings
+- **children:** give back none of a child here's setup changes, and keep its other work
+- **children:** leave out of a child here a setup's name as a file or a link too
+- **children:** reserve a moved child's branch in its parent's repository as it starts
+- **children:** leave out of a child here the folders its harness would load a setup from
+- **children:** wait as long as a host keeps a bundle for a child's branch to come back
+- **children:** refuse to move a shallow clone's folder to another computer
+- **children:** name a snapshot's ref by its commit, and keep what a running child uses
+- **children:** give a child here no saved rules from its parent's host
+- **children:** check an incoming bundle with its repository's config alone, and protect its checkout
+- **children:** hash a bundle as git writes it, never by reading it again
+- **children:** give a whole history an hour, and say why git refused
+- **children:** make a child's branch in its parent's repository only if none of that name is there
+- **children:** let a parent's snapshot go whenever a move fails or ends without its branch
+- **children:** read and write a folder's saved rules only through real folders
+- **children:** name each snapshot's ref by its commit too, so two children of one name don't collide
+- **children:** check every object of a bundle that comes back, whatever config says
+- **children:** name a host child's folder below its repository's top without a trailing slash
+
+## 5.74.2 (2026-12-24)
+
+### Fixes
+
+- **agents:** draw no drag grip on the Agents list's rows
+
 ## 5.74.1 (2026-12-24)
 
 ### Fixes
