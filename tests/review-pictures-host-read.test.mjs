@@ -16,19 +16,20 @@ import { room } from './review-pictures-room.mjs';
 const PICTURE = png(40, 30).toString('base64');
 
 test('a hosted read_message’s reply carries the review’s pictures, and the protocol takes them', async () => {
-  const f = await room();
+  // alpha reads gamma’s review, which no turn of its carried: a read gives no picture its reader has.
+  const f = await room(undefined, undefined, { author: 'gamma' });
   // The transport alone: the tools answer as they do for a turn here, whatever server/review-pictures.mjs decides for one on a host.
   const toolsFor = f.rt.toolsFor.bind(f.rt);
   f.rt.toolsFor = (/** @type {string} */ id, /** @type {any} */ turn, /** @type {any} */ o) => toolsFor(id, turn && { ...turn, remote: undefined }, o);
   /** @type {any[]} */
   const replies = [];
-  await f.during('beta', async () => {
-    const turn = f.rt.turns.get(f.sb.id);
+  await f.during('alpha', async () => {
+    const turn = f.rt.turns.get(f.sa.id);
     const rts = {
       rt: f.rt,
       needed: new Map([['h1', { link: { send: (/** @type {any} */ msg) => replies.push(msg) > 0 } }]]),
       applying: new Set(),
-      byTurn: new Map([['ht_read', { sessionId: f.sb.id, rt: { ...turn, remote: { hostId: 'h1' } } }]]),
+      byTurn: new Map([['ht_read', { sessionId: f.sa.id, rt: { ...turn, remote: { hostId: 'h1' } } }]]),
     };
     // The daemon says its shim and this Postbox take a reply’s pictures (`features`): the tool’s images.
     await onTool(/** @type {any} */ (rts), 'h1', { turn: 'ht_read', id: 'call_1', name: 'read_message', args: { id: 'viz' }, images: true });

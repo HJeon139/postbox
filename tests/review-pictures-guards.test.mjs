@@ -89,6 +89,8 @@ test('a host turn adds no file of this computer to what its agent may read', asy
 
 test('a later page or an older version’s read_message gets the answer as it was; a host turn’s gets the pictures', async () => {
   const f = await room();
+  // beta reads it as one that has none of its pictures: a read gives none its reader has.
+  arrange.setSession(f.rt, f.sb.id, { reviewPictures: {} });
   const se = f.rt.s.sessions[f.sb.id];
   const answer = f.rt.memory.readMessage(se, { id: 'viz' });
   const read = (turn, args, o = {}) => withReviewPictures(f.rt, se, turn, { id: 'viz', ...args }, answer, o);

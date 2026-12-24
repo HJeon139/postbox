@@ -62,7 +62,9 @@ test('a picture just under the limits goes byte for byte as it is', async () => 
 });
 
 test('a picture past what a model takes is named, not sent, and its turn goes on', async () => {
-  const f = await room({ 'wide.png': png(REVIEW_PICTURES.side + 1, 2), 'huge.png': sized(3_800_000), 'chart.png': png(40, 30) });
+  const f = await room({ 'wide.png': png(REVIEW_PICTURES.side + 1, 2), 'huge.png': sized(3_800_000), 'chart.png': png(40, 30) }, undefined, {
+    author: 'gamma',
+  });
   const { message, ctx } = f.asked();
   assert.deepEqual(
     message.pictures.given.map((p) => p.name),
@@ -80,7 +82,8 @@ test('a picture past what a model takes is named, not sent, and its turn goes on
     /Not sent, past what a model takes of one picture \(8,000 px on a side, or 5 MB as base64\): open each with your file tool before you judge it of it_[^:]+:\n- wide\.png: \/.+\.png\n- huge\.png: \/.+\.png/,
   );
   assert.equal(f.rt.store.items(f.t.id).filter((i) => i.status === 'failed').length, 0, 'no turn failed');
-  const out = await f.during('beta', (c) => f.mcp(c, f.sb, 'read_message', { id: 'viz' }));
+  // alpha reads it, which no turn of its carried: a read gives no picture its reader has.
+  const out = await f.during('alpha', (c) => f.mcp(c, f.sa, 'read_message', { id: 'viz' }));
   assert.equal(imageParts(out).length, 1, 'a read gives the one a model takes');
 });
 
@@ -91,12 +94,12 @@ const reviewFiles = async (f, kind) => {
 };
 
 test('a picture’s typed copy is made once and read after that', async () => {
-  const f = await room({ 'chart.png': png(40, 30) });
+  const f = await room({ 'chart.png': png(40, 30) }, undefined, { author: 'gamma' });
   const [p] = f.asked().message.pictures.given;
   assert.ok(p.path.includes('.typed'), 'a copy named by its type');
   // Without its source, only the copy can give it.
   for (const file of await reviewFiles(f, 'files')) await rm(file);
-  const out = await f.during('beta', (c) => f.mcp(c, f.sb, 'read_message', { id: 'viz' }));
+  const out = await f.during('alpha', (c) => f.mcp(c, f.sa, 'read_message', { id: 'viz' }));
   assert.equal(imageParts(out).length, 1);
   assert.equal(imageParts(out)[0].data, (await readFile(p.path)).toString('base64'));
 });

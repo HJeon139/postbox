@@ -1,13 +1,16 @@
-// A reread of a review starts no turn for pictures its reader already has (#2581, review guide “Waits and waste”): a
-// reviewer that has the current revision’s pictures, in the turn that carried them or a later one, and the author,
-// whose own review it is, ask for none. Each case counts the reader’s turns with the read and without it.
+// A reread of a review sends nothing its reader already has (#2581, review guide “Waits and waste”): a reviewer that
+// has the current revision’s pictures, in the turn that carried them or a later one, and the author, whose own review
+// it is, ask for none, which the first cases show by counting the reader’s turns with the read and without it; and no
+// read gives again, as images, a picture its turn carried or a read before it in that turn gave.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { handleMcp } from '../server/mcp.mjs';
 import { FILES, hostRead } from './review-pictures-asks-room.mjs';
-import { room } from './review-pictures-room.mjs';
+import { imageParts, room } from './review-pictures-room.mjs';
+
+const names = (/** @type {any} */ g) => (g?.message?.pictures?.given ?? []).map((/** @type {any} */ p) => p.name);
 
 /** Waits until no turn runs and no follow-up waits to start one, or a while. @param {any} f */
 async function settled(f) {
@@ -60,7 +63,7 @@ test('a reviewer that rereads the review it approved, in the turn that carried i
   assert.deepEqual(followUps(again.f, again.f.sb), [], 'no follow-up waits or was taken');
   assert.equal(again.f.turnsOf('beta').at(-1).message.pictures, undefined, 'its last turn carries no picture');
   for (const text of again.texts) {
-    assert.match(text, /reached you already|came with this turn’s message/, text);
+    assert.match(text, /already/, text);
     assert.doesNotMatch(text, /Postbox sends these|already asked for these/, text);
   }
 });
@@ -85,4 +88,33 @@ test('the author reading its own review asks for no pictures and starts no turn'
   assert.deepEqual(followUps(read.f, read.f.sa), [], 'no follow-up waits or was taken');
   assert.equal(read.f.rt.store.pending.session(read.f.sa.id).reviewPictures?.[read.f.item().id]?.ask, undefined, 'no ask');
   assert.match(read.text, /your own review/, read.text);
+});
+
+test('a read in the turn that carried the pictures, and a reread after a read gave them, send no picture again and name them', async () => {
+  /** @type {any[]} */
+  const outs = [];
+  const f = await room(undefined, undefined, {
+    author: 'gamma',
+    before: (adapter, { rt, sb }) =>
+      adapter.queue('beta', async (/** @type {any} */ c) => {
+        const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'read_message', arguments: { id: 'viz' } } };
+        outs.push(await handleMcp(rt, sb.id, call, new URL(c.mcpUrl).searchParams.get('turn')));
+        c.text('Read it.');
+      }),
+  });
+  assert.deepEqual(names(f.asked()), ['chart.png'], 'beta’s turn carried it');
+  // alpha, which no turn carried them to, gets them from its first read, and not from its second.
+  outs.push(
+    ...(await f.during('alpha', async (/** @type {any} */ c) => {
+      const both = [await f.mcp(c, f.sa, 'read_message', { id: 'viz' }), await f.mcp(c, f.sa, 'read_message', { id: 'viz' })];
+      c.text('Read it twice.');
+      return both;
+    })),
+  );
+  const [owed, first, again] = outs;
+  assert.equal(imageParts(first).length, 1, 'a reader that hasn’t had it gets it');
+  for (const out of [owed, again]) {
+    assert.equal(imageParts(out).length, 0, 'none is sent again');
+    assert.match(out.result.content[0].text, /Postbox gave you these pictures of revision 1 already, .*: chart\.png\./);
+  }
 });

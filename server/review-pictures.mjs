@@ -13,12 +13,13 @@
 // (review-picture-record.mjs), of the backend’s conversation it went into (its backend and host, scopeOf), so a restart
 // doesn’t send them again and a switch to another backend does. Its names are what reached the agent; what a turn
 // carries is held apart (held) until the turn reached its agent (picturesSettled). What a read in it returned is the
-// turn’s own, in memory (picturesRead), and only orders a reread in it. A read’s pictures are never settled, here or on a host: Postbox
-// can’t see a tool’s answer reach the agent (a local MCP response can be lost after it’s written, server/index.mjs), so
-// they stay due, and the next turn that owes the review carries them, at worst a second time. Only a turn’s own message
-// is known to have reached its agent. One stopped or failed before it reached its agent gives back what it held
-// (picturesBack); one a restart cut off is dropped (pendingDropped), unless its host turn may still be attached
-// (attachable), whose attached turn settles it (picturesReattached), or whose abandoning releases it (picturesAbandoned).
+// turn’s own, in memory (picturesRead), so a reread in it gives them no more. A read’s pictures are never settled, here
+// or on a host: Postbox can’t see a tool’s answer reach the agent (a local MCP response can be lost after it’s written,
+// server/index.mjs), so they stay due, and the next turn that owes the review carries them, at worst a second time.
+// Only a turn’s own message is known to have reached its agent. One stopped or failed before it reached its agent gives
+// back what it held (picturesBack); one a restart cut off is dropped (pendingDropped), unless its host turn may still
+// be attached (attachable), whose attached turn settles it (picturesReattached), or whose abandoning releases it
+// (picturesAbandoned).
 
 import { stat } from 'node:fs/promises';
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
@@ -85,8 +86,8 @@ export function gotOf(rt, se, it) {
 }
 
 /**
- * Keeps on the turn, in memory, what a read in it returned of a review: it orders a reread in the same turn, and
- * nothing else, as it never settles (the header). @param {any} turn @param {any} it @param {string[]} names
+ * Keeps on the turn, in memory, what a read in it returned of a review: a reread in the same turn gives them no more
+ * (gotOf), and nothing else counts it, as it never settles (the header). @param {any} turn @param {any} it @param {string[]} names
  */
 export function picturesRead(turn, it, names) {
   const revision = it.revision ?? 1;

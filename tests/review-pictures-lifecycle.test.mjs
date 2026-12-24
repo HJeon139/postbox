@@ -173,7 +173,7 @@ test('a picture whose file went as Claude Code’s parts were made is named as n
 });
 
 test('a review updated while a read reads a picture’s bytes gives its text and says to read again, not an error', async () => {
-  const f = await room({ 'a.png': sized(1000, 1), 'b.png': sized(1000, 2) }, undefined, { perReview: 1 });
+  const f = await room({ 'a.png': sized(1000, 1), 'b.png': sized(1000, 2) }, undefined, { perReview: 1, author: 'gamma' });
   const path = f.asked().message.pictures.given[0].path;
   const { open: oldOpen, readFile: oldRead } = fs.promises;
   /** @type {() => void} */
@@ -205,13 +205,10 @@ test('a review updated while a read reads a picture’s bytes gives its text and
   /** @type {any} */
   let read;
   try {
-    read = f.during('beta', (c) => f.mcp(c, f.sb, 'read_message', { id: 'viz' })).catch((e) => e);
+    // alpha reads it, which no turn of its carried: a read gives no picture its reader has.
+    read = f.during('alpha', (c) => f.mcp(c, f.sa, 'read_message', { id: 'viz' })).catch((e) => e);
     await reached;
-    const updated = new Promise((ok, fail) =>
-      f.adapter.queue('alpha', (c) => f.mcp(c, f.sa, 'update_block', { block: f.block('Revision two ![B](figs/b.png)', ['b.png']) }).then(ok, fail)),
-    );
-    f.rt.sendMessage(f.t.id, { text: '@alpha go' });
-    assert.equal((await updated).result.isError, false);
+    assert.equal((await f.edit('Revision two ![B](figs/b.png)', ['b.png'])).result.isError, false);
     for (let tries = 0; tries < 100 && fs.existsSync(path); tries++) await sleep(5);
     assert.equal(fs.existsSync(path), false, 'the old copy went with its revision');
   } finally {
