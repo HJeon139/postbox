@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { standInModel } from '../server/stand-in-ask.mjs';
-import { chainOf } from '../server/stand-in-prompt.mjs';
+import { chainOf, workOf } from '../server/stand-in-prompt.mjs';
 import * as arrange from './arrange.mjs';
 import { HOUR, look, MIN, room } from './stand-in-fixture.mjs';
 
@@ -224,4 +224,47 @@ test('the wait carries the work of the turn it ends, and the stand-in’s line r
   const wait = r.prompts[0].slice(r.prompts[0].indexOf('<wait'), r.prompts[0].indexOf('</wait>'));
   assert.match(wait, /"work":"2 files \+40 −2"/);
   assert.match(r.prompts[0], /"who":"the stand-in, for the person","said":"Stand-in, for you: earlier\."/);
+});
+
+test('a turn’s work is found wherever it landed: on a reply after the review it waits on, far off, not while it runs', () => {
+  const review = [
+    { id: 'k1', kind: 'agent', handle: 'a', turnId: 'tf', text: 'Writing z.md' },
+    { id: 'k2', kind: 'block', valid: true, handle: 'a', turnId: 'tf', block: { type: 'review', title: 'z.md' } },
+    { id: 'k3', kind: 'agent', handle: 'a', turnId: 'tf', text: 'Opened a review, please look.', work: '1 file +20 −0' },
+  ];
+  const idle = () => false;
+  const chain = JSON.parse(chainOf(review, review[1], idle));
+  assert.deepEqual(
+    chain.map((/** @type {any} */ l) => l.work ?? null),
+    [null, '1 file +20 −0'],
+    'the wait’s turn’s work, from the reply after it, on the turn’s last item up to the wait',
+  );
+  assert.equal(workOf(review, review[1], idle), '1 file +20 −0', 'and on the wait itself');
+  const far = [{ id: 'm0', kind: 'agent', handle: 'a', turnId: 'tg', text: 'Starting the migration' }];
+  for (let i = 0; i < 300; i++) far.push({ id: `o${i}`, kind: 'agent', handle: 'b', turnId: `tb${i}`, text: 'x', work: 'w' });
+  far.push({ id: 'm1', kind: 'agent', handle: 'a', turnId: 'tg', text: 'Done', work: '3 files' });
+  assert.equal(workOf(far, far[0], idle), '3 files', 'past 300 other turns');
+  const running = [{ id: 'r', kind: 'agent', handle: 'a', turnId: 'tr', text: 'Working on it' }];
+  assert.equal(
+    workOf(running, running[0], (id) => id === 'tr'),
+    null,
+    'a turn still running claims nothing yet',
+  );
+  assert.equal(workOf(running, running[0], idle), 'nothing recorded', 'a finished turn with no work recorded says so');
+  assert.equal(
+    workOf([{ id: 'n', kind: 'agent', handle: 'a', text: 'Hi' }], { id: 'n', kind: 'agent', handle: 'a', text: 'Hi' }, idle),
+    null,
+    'an item of no turn claims nothing',
+  );
+});
+
+test('a wait whose turn still runs carries no work: its record isn’t written yet', async (t) => {
+  const r = room();
+  const block = { id: 'fmt', type: 'choice', version: 1, prompt: 'Which format?', fallback: 'Which format?', options: [{ id: 'b', label: 'CSV' }] };
+  const card = arrange.post(r.rt, r.t.id, { kind: 'block', sessionId: r.alpha.id, handle: 'alpha', turnId: 'tu_live', valid: true, block });
+  arrange.setSession(r.rt, r.alpha.id, { needs: { kind: 'block', itemId: card.id, text: 'Which format?' }, state: 'needs' });
+  t.mock.method(r.rt.running, 'all', () => [{ id: 'tu_live' }]);
+  await look(r.rt, card.at + 2 * HOUR);
+  const wait = r.prompts[0].slice(r.prompts[0].indexOf('<wait'), r.prompts[0].indexOf('</wait>'));
+  assert.doesNotMatch(wait, /"work"/);
 });

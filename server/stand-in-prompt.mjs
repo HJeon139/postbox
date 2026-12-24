@@ -2,7 +2,7 @@
 // decisions as examples, newest first, from this conversation and then the project’s others; the wait; and the chain of
 // messages that led to it. Nothing new is stored: each ask reads them again, within fixed bounds.
 
-import { positionOf } from '../shared/item-index.mjs';
+import { positionOf, turnItemsOf } from '../shared/item-index.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { isPersons, STAND_IN_LOOKBACK } from './stand-in-waits.mjs';
 
@@ -56,31 +56,22 @@ function personsIn(items) {
 /** When a thread’s newest item came. @param {any} rt @param {string} id */
 const lastAt = (rt, id) => rt.store.items(id).at(-1)?.at ?? 0;
 
-/** How far past an item a later item of its turn is looked for: a turn’s items lie close together. */
-const TURN_AHEAD = 200;
-
 /**
- * What Postbox’s ledger recorded for the turn an agent’s item ends (#195), as workLine puts it on the turn’s last reply
- * or block: its line, “nothing recorded” for a turn that recorded none, or null for an item before its turn’s end,
- * whose turn may go on to record work. The end is the last item of its turn, looked for past the item, since another
- * agent’s turn can come between. A claim is read against it: on 23 December 2026 the stand-in took an agent’s word that it
- * wrote a file it never wrote, in a turn with no tool call. @param {any[]} items @param {number} at  the item’s place
- * @returns {string | null}
+ * What Postbox’s ledger recorded for an agent’s turn (#195), wherever workLine put it among the turn’s items: on its last
+ * reply or block, which may come after the item, past other agents’ turns, as a reply that talks about the review the
+ * turn opened. “nothing recorded” for a finished turn whose items carry none, so a claim of work is read against it (on
+ * 23 December 2026 the stand-in took an agent’s word that it wrote a file it never wrote, in a turn with no tool call);
+ * null, no claim either way, for an item of no turn or of one still running.
+ * @param {readonly any[]} items  the thread’s @param {any} it @param {(turnId: string) => boolean} running @returns {string | null}
  */
-export function workAt(items, at) {
-  const it = items[at];
-  if (it?.kind !== 'agent' && it?.kind !== 'block') return null;
-  if (it.work) return it.work;
-  if (!it.turnId) return 'nothing recorded';
-  for (let i = at + 1; i < Math.min(items.length, at + 1 + TURN_AHEAD); i++) {
-    if (items[i].turnId === it.turnId) return null;
-  }
-  return 'nothing recorded';
+export function workOf(items, it, running) {
+  if ((it?.kind !== 'agent' && it?.kind !== 'block') || !it.turnId || running(it.turnId)) return null;
+  return turnItemsOf(items, it.turnId).findLast((x) => x.work)?.work ?? 'nothing recorded';
 }
 
 /**
  * An item of the chain: who said it, set by Postbox, and what, as the speaker wrote it. Encoded as JSON, so no text in it
- * can pass for another speaker’s line. An agent’s reply or block that ends its turn carries `work` (workAt).
+ * can pass for another speaker’s line. The last item of a turn in the chain carries `work` (workOf).
  * @param {any} it @param {string | null} work @returns {{ who: string, said: string, work?: string } | null}
  */
 function lineOf(it, work) {
@@ -96,15 +87,14 @@ function lineOf(it, work) {
 }
 
 /**
- * The items that led to the wait, oldest first, as a JSON list, cut from the front. @param {any[]} items @param {any} item
+ * The items that led to the wait, oldest first, as a JSON list, cut from the front. Each turn’s last item in it carries
+ * the turn’s work. @param {any[]} items @param {any} item @param {(turnId: string) => boolean} [running]  whether a turn still runs
  */
-export function chainOf(items, item) {
+export function chainOf(items, item, running = () => false) {
   const end = Math.max(0, positionOf(items, item.id));
-  const start = Math.max(0, end - CHAIN_ITEMS);
-  const lines = items
-    .slice(start, end + 1)
-    .map((it, i) => lineOf(it, workAt(items, start + i)))
-    .filter(Boolean);
+  const chain = items.slice(Math.max(0, end - CHAIN_ITEMS), end + 1);
+  const last = new Map(chain.map((it, i) => [it.turnId, i]));
+  const lines = chain.map((it, i) => lineOf(it, last.get(it.turnId) === i ? workOf(items, it, running) : null)).filter(Boolean);
   while (lines.length > 1 && JSON.stringify(lines).length > CHAIN_CHARS) lines.shift();
   return JSON.stringify(lines.map((l) => ({ ...l, said: cutText(l?.said ?? '', CHAIN_CHARS) })));
 }
@@ -129,7 +119,7 @@ const ASKS = {
 
 /**
  * The whole ask. @param {{ kind: keyof typeof ASKS, item: any, se: any }} wait @param {string[]} examples @param {string} chain
- * @param {number} waitedMs @param {string | null} [work]  what the ledger recorded for the turn the wait’s item ends (workAt)
+ * @param {number} waitedMs @param {string | null} [work]  what the ledger recorded for the wait’s turn (workOf)
  */
 export function promptOf(wait, examples, chain, waitedMs, work = null) {
   const minutes = Math.round(waitedMs / 60_000);
