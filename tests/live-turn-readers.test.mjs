@@ -195,6 +195,10 @@ const KINDS = {
     'admission, process control, and removal waits for the live process’s exit',
   ],
   'share-back.mjs': [['shareToConversation:rt.turns.values', 'summarizing:rt.turns.values'], 'identity'],
+  'shutdown-turns.mjs': [
+    ['<top>:running.executions.keys', 'failed:[...rt.turns]'],
+    'process control: the shutdown stops every turn, and every process that ran on past its last',
+  ],
   'side-threads.mjs': [
     ['<top>:rt.turns.get', '<top>:running.busy', 'agentWake:rt.turns.get', 'endChain:rt.turns.has', 'replyInOf:rt.turns.get'],
     'identity and admission',
@@ -230,16 +234,8 @@ const KINDS = {
     'admission: a message enters the idle live process, or waits behind it',
   ],
   'turn-stop.mjs': [
-    [
-      '<top>:rt.turns.get',
-      '<top>:running.executions.keys',
-      'failed:[...rt.turns]',
-      'idleStop:running.executionOf',
-      'jobsOf:running.executionOf',
-      'stop:rt.turns.get',
-      'watchExit:running.executionOf',
-    ],
-    'process control: Stop, the watchdog and shutdown reach the process, and a Stop’s jobs in a live process',
+    ['<top>:rt.turns.get', 'idleStop:running.executionOf', 'jobsOf:running.executionOf', 'stop:rt.turns.get', 'watchExit:running.executionOf'],
+    'process control: Stop and the watchdog reach the process, and a Stop’s jobs in a live process',
   ],
   'view-app/consent.mjs': [['showCard:rt.turns.get'], 'identity'],
   'wake-cards.mjs': [['needsCard:rt.turns.has'], 'the ring'],
