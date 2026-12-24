@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.74.2 (2026-12-24)
+
+### Fixes
+
+- **agents:** draw no drag grip on the Agents list's rows
+
 ## 5.74.1 (2026-12-24)
 
 ### Fixes
