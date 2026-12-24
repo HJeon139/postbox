@@ -8,7 +8,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { deleteProject } from '../server/project-delete.mjs';
-import { madeFolder, reviewFolder } from '../server/review-folders.mjs';
+import { asideRemoved, madeFolder, reviewFolder } from '../server/review-folders.mjs';
 import { Store } from '../server/store.mjs';
 import { fail } from '../server/store-retry.mjs';
 import * as arrange from './arrange.mjs';
@@ -36,9 +36,12 @@ async function two() {
   const at = (/** @type {string} */ name) => join(/** @type {string} */ (store.dir), 'reviews', name);
   const folders = async () => (await readdir(at(''))).sort();
   const textOf = async (/** @type {string} */ id) => readFile(join(at(id), (await readdir(at(id))).filter((n) => !n.startsWith('it_new'))[0], '1'), 'utf8');
-  /** The folders, once they’re these: a delete removes its own after it’s on disk. @param {string[]} want */
+  /**
+   * The folders once every delete has removed its own, after it’s on disk: a busy disk holds that for seconds (#2617).
+   * @param {string[]} want
+   */
   const left = async (want) => {
-    for (let i = 0; i < 200 && (await folders()).join() !== want.sort().join(); i++) await new Promise((ok) => setTimeout(ok, 5));
+    await asideRemoved(store);
     assert.deepEqual(await folders(), want.sort());
   };
   return { store, rt, t, se, solo, rooms, at, folders, textOf, left };
