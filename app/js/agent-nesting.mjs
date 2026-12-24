@@ -180,8 +180,7 @@ export function paintNesting(row, se) {
   if (!box) {
     box = /** @type {HTMLInputElement} */ (h('input.nest-pick', { type: 'checkbox' }));
     box.addEventListener('click', (e) => pick(se.threadId, se.id, /** @type {MouseEvent} */ (e), controls.bar));
-    // The grip says the row drags; the checkbox comes first while selecting.
-    row.querySelector('.agent-line')?.prepend(box, h('span.nest-grip', { 'aria-hidden': 'true', title: 'Drag to nest under another agent' }, '⠿'));
+    row.querySelector('.agent-line')?.prepend(box); // the checkbox comes first while selecting
     dragRow(row, se.id, controls);
   }
   box.hidden = !sel.on;
