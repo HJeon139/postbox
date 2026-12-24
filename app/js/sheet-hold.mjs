@@ -1,8 +1,6 @@
-// An agent sheet that fills in late moves nothing under the pointer (#1326). The New agent sheet and a persona’s
-// sheet ask for your MCP servers and the skills the agent loads once they open, and each list, of any length, takes
-// the place of its “Looking for…” line when it comes. A sheet that grew to fit moved Save or Create agent from under
-// the pointer. So such a sheet keeps one height, the most the window gives it (fullHeight), and what comes late scrolls
-// inside its body, which holds still whatever is under the pointer when what’s above it changes (holdSheet).
+// Keeps late-loading agent sheets from shifting buttons under the pointer (#1326; designs/architecture/reading-place.md,
+// “What moves or holds the place”). `fullHeight` fixes sheet height so async MCP/skill lists scroll inside `.d-body`,
+// and `holdSheet` pins the element under the pointer across redraws.
 
 import { onPointerMoved, onPointerPressed, pointer } from './pointer-rest.mjs';
 

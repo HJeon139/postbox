@@ -1,23 +1,8 @@
-// <pb-ring>: an agent’s status ring. The center arc is the agent’s share of context in use; each subagent
-// adds a thinner ring outside it with its own context and activity. Motion shows the state, and every
-// motion eases in, eases out, then rests: generating turns the arc once; thinking runs a short bulge of
-// thickness along it; calling tools sends a dot across the free part of the ring and back. Needs-you
-// pulses amber. With reduced motion everything holds still (see workbench.css). What moves is drawn in an
-// overlay of its own that turns and fades as one, so the page isn’t painted again each frame (#463).
-//
-//   <pb-ring name="indexer" state="tool" ctx="62" subs="gen:22:chunker:220000,tool:31:embedder:310000" size="sm">
-//
-// An agent on a host (#120) also says where it runs in its label: where="on host.example.com, connected, last heard
-// from 2 min ago" (app/js/remote.mjs), in words, since the ring’s color says only what the agent is doing.
-//
-// A ring at rest, state="rest", says only whose it is: the ring beside an agent’s earlier reply, whose state and
-// context show beside its latest one (#622). It draws its track alone, in the idle color.
-//
-// An agent out of quota (#442), state="quota", holds still in the idle color: it isn’t an alarm. Nor is one whose turn
-// its provider failed and Postbox tries again on its own (#1713), state="retrying". Nor is one that has replied and waits
-// only on its background work, a job or a subagent (#189), state="background-wait": its session’s state stays “tool”
-// so delivery waits on it, and `background` says what it waits on. A ring is a button to what its agent needs only
-// when the agent needs the person now (needs="you", from shared/needs.mjs).
+// <pb-ring>: an agent’s status ring and thinner subagent rings, with motion isolated to a compositor-only overlay
+// SVG so frames don’t repaint the page (#463; reduced motion holds still in workbench.css).
+//   <pb-ring name="indexer" state="tool" ctx="62" subs="gen:22:chunker:220000" size="sm">
+// Non-alarm states (rest, quota, retrying, background-wait) hold still in the idle color; the ring is a button only
+// when needs="you" (shared/needs.mjs).
 
 import { quotaOut, retryingNow } from '/shared/agent-state.mjs';
 import { formatTokens } from '/shared/codex-context.mjs';
@@ -100,12 +85,9 @@ function ringSvg(c, r, sw, state, ctx) {
 }
 
 /**
- * The thinking bulge, from the top of the ring clockwise along len of it: discs centered on the arc, close enough to
- * read as one shape, whose radius rises from half the arc’s width at both ends to the arc’s full width in the middle,
- * on a raised cosine, as the arc’s segments once swelled one after another. Discs keep both ends as round as the arc’s
- * own caps, and a short bulge is a round blob, as a single swollen segment was. It’s drawn once and only turned and
- * faded (#463), so its shape costs no paint: measured against the block it replaced, it took the same paints (none),
- * main-thread time and CPU in Chromium and WebKit (#1565).
+ * Draws the thinking bulge as overlapping discs along `len` on a raised-cosine radius (sw/2 to sw) so ends stay
+ * round at any length. Rendered once and rotated/faded in the overlay (#463): zero paints, matching main-thread
+ * and CPU cost in Chromium and WebKit (#1565).
  */
 function swell(c, r, sw, len, color) {
   // A quarter of the arc’s width apart, the discs’ outline dips by under 2% of that width between them.

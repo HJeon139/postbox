@@ -1,12 +1,6 @@
-// Agents whose turns run on a host (#120): the host an agent is on, its connection in words, when Postbox last heard
-// from it, and how its turn there stands, for the ring’s label, the agents list, the agent’s panel and the transcript.
-// The words for each state are the design’s (designs/architecture/remote-hosts.md, “Remote hosts”, “Turn states”) and #120’s Proposal 7
-// (G3): Connected, Reconnecting, Disconnected (working) when a turn runs there while Postbox can’t reach it, and
-// Disconnected (idle). Each is said in words, never by color alone.
-//
-// What it reads: the persona’s placement (persona.remote.hostId), the session’s remote turn (se.remoteTurn, kept by
-// server/remote/turns.mjs: its state, host, and whether it waits to be resumed), the hosts (state.hosts) and their
-// status (state.hostStatus, from the runtime’s hostStatus: state, failure, lastHeard).
+// Host placement, connection status, and remote-turn text for rings, lists, panels, and transcripts (#120;
+// designs/architecture/remote-hosts.md, “Remote hosts”, “Turn states”). States (Connected, Reconnecting,
+// Disconnected (working), Disconnected (idle)) are always stated in words, never by color alone.
 
 import { busy, client, S } from './client.mjs';
 import { ago } from './dom.mjs';

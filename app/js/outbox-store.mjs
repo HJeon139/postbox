@@ -1,11 +1,6 @@
-// The person’s messages with no answer yet, kept in this browser from the press until the server answers, so a page
-// closed or crashed in the middle of a send loses none. (The whole browser killed within a minute or so can: it writes
-// localStorage to disk late, as it does the drafts kept there.) Each has a key of its own, so two pages open on the
-// same Postbox never write over each other’s.
-//
-// A page holds a Web Lock of its own from when it loads, which the browser lets go of when the page closes or crashes.
-// Other pages wait for that lock before they take what it left, and whoever gets it holds it on, so one page at a time
-// sends a message. One the server took, unanswered, is sent again with the same id, and stored once (#1138).
+// Unanswered messages kept in localStorage until the server answers (designs/architecture/front-end.md, “A press shows
+// at once”, #1138). Per-message keys avoid cross-tab overwrites, and a per-page Web Lock ensures only one open page
+// retries a closed page’s entries under their original client id.
 
 /** @typedef {{ threadId: string, text: string, attachments?: any[], clientId: string }} Unsent */
 

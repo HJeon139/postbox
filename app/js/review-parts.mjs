@@ -1,9 +1,6 @@
-// The person’s review send of more comments than one request takes (#2217, designs/review-cases.md, 9.6 to 9.8): parts
-// of SEND_PART, in order, the verdict and what Approve settles on the last. Each part is one request, stored whole or not
-// at all, and leaves the draft once it’s in; a part that fails stops the rest, which stay the draft. Its agents hear the
-// send once, at the last part (server/review-parts.mjs). A send that stopped partway goes on as itself when the review is
-// opened again, on the revision it answers (the owner, 17 December 2026); past 10 minutes the server has let its parts
-// go, and what follows is a send of its own there.
+// Splits oversized review sends into ordered SEND_PART requests (#2217; server/review-parts.mjs). Verdict and settles
+// ride on the final part so agents wake once; any failed part stops the rest and leaves them in draft. An interrupted
+// send resumes on the same revision until the server expires its parts after 10 minutes.
 
 import { SEND_PART } from '/shared/review-parts.mjs';
 

@@ -1,12 +1,6 @@
-// The permissions panel (#66): what one agent may do in one conversation, and why, without a terminal. Reached from
-// the room’s form in the main menu (Permissions…), the persona editor, and /permissions in the composer. It shows:
-// - the mode, which is the persona’s, for every conversation;
-// - the rules, in Claude Code’s order (deny, ask, allow), each with where it comes from: your user settings, the
-//   project’s shared settings, this folder’s local settings, this conversation, or the persona’s Tools;
-// - the folders it may work in, and its MCP servers;
-// - an effective view: type a call, see which rule decides it.
-// The server reads and writes the settings files (GET /api/permissions, POST /api/permissions/…), so a rule made
-// here shows in the CLI’s /permissions, and the reverse.
+// The permissions panel (#66; designs/architecture/permissions.md, “The permissions panel”): one agent’s mode, rules
+// (deny, ask, allow), folders, MCP servers, hooks, and effective-rule check, synced with settings files via
+// /api/permissions.
 
 import { BACKEND_NAMES } from '/shared/agent-facts.mjs';
 import { decide } from '/shared/permission-match.mjs';

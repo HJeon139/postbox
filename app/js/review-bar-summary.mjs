@@ -1,5 +1,5 @@
 // The review bar’s line of text: the person’s drafts, and what they said last. Each reviewer’s verdict is in the line
-// under the header (review-standing.mjs). Moved out of app/js/review-threads.mjs, which had reached its length limit.
+// under the header (review-standing.mjs).
 
 import { plural } from './dom.mjs';
 import { stands } from './review-offers.mjs';

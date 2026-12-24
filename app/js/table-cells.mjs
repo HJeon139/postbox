@@ -1,11 +1,8 @@
-// How a table block shows one cell’s value. Moved out of app/js/blocks.mjs.
+// How a table block shows one cell’s value.
 
-// A column named for a year or an id: its whole numbers are names, not amounts, so 2023 never reads “2,023” (#836).
-// The name ending the label is a name (“Year”, “Fiscal year”, “Paper IDs”), and so is the singular starting it when
-// no amount follows (“Year founded”, “ID number”, but not “Year-end revenue” or “ID count”). The plural with words
-// after it (“IDs found”, “Years active”), or a name after “per”, “by”, “of”, a slash and the like (“Revenue per
-// year”, “Revenue/year”, “Count of IDs”), is an amount, which keeps its separators (#844). A label that names none of
-// these leaves it to the column’s id, as in { id: 'year', label: 'FY' }.
+// Whole numbers in year/ID columns skip thousand separators so 2023 isn’t “2,023” (#836, #844): matches trailing
+// year/id (“Fiscal year”, “Paper IDs”) or leading singular without an amount word (“Year founded”, not “ID count”),
+// never amounts like “Revenue/year” or “IDs found”; falls back to `col.id`.
 const SINGULAR = /^(?:year|yr|id)$/i;
 const NAME = /^(?:years?|yr|ids?)$/i;
 const BEFORE_AMOUNT = /^(?:per|by|of|a|an|each|every|in|for)$/i;

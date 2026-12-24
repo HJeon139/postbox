@@ -11,12 +11,9 @@ const SENDING = 'Sending';
 const WAITING = { connection: 'Waiting for the connection', soon: 'Not sent yet. Trying again', slow: 'Not sent yet' };
 
 /**
- * Offline messages aren’t assigned to an agent yet, so they remain in the composer without duplicating on repaint:
- * at most two rows, then one line counting the rest, so the composer stays bounded. Past the quick tries with the
- * connection open, a last line says what the page saw and that it goes on trying, with Send now. One still on its way
- * (`sending`, outbox.mjs) says so in the same row.
- * Each paint draws the rows anew, so the keyboard’s focus on Send now goes to the new one, or to the composer’s `input`
- * once the line goes.
+ * Paints unsent and sending rows above the composer, bounded to OFFLINE_ROWS plus a count line
+ * (designs/architecture/front-end.md, “A press shows at once”). Each paint replaces the rows, so focus on Send now
+ * moves to the new button or falls back to `input`.
  * @param {Element} container @param {any[]} messages
  * @param {{ wait?: 'connection' | 'soon' | 'slow', sendNow?: () => void, input?: HTMLElement }} [how]
  */

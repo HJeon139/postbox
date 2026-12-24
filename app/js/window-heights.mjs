@@ -1,10 +1,6 @@
-// The transcript window’s heights (#866, designs: sprint 4 window note r2, “Heights”): what the items outside the
-// mounted range would take, so its spacers stand in for them at about their real height. Pure, so node can test it.
-//
-// Measured heights live in a Fenwick tree over item indices (0 where unmeasured). Unmeasured items aren’t stored one
-// by one: each kind keeps a tree of 0/1 marking its unmeasured items, and an estimate (the running median of its
-// measured heights). So a span’s height is its measured sum plus, per kind, its unmeasured count × that kind’s
-// estimate: O(kinds × log n). When an estimate moves, no item’s entry changes.
+// Pure height estimator for unmounted transcript spacers (#866; designs/architecture/front-end.md, “The transcript
+// window”). Measured heights sit in a Fenwick tree; each kind keeps a 0/1 unmeasured Fenwick tree and a running
+// median so span queries are O(kinds × log n) and estimate updates touch no item entries.
 
 /** Prefix sums over a growing array, each update and query O(log n). */
 export class Fenwick {

@@ -1,10 +1,6 @@
-// The permissions panel’s hooks section (#817). Postbox’s own settings turn off hooks from settings files and plugins,
-// and the custom status line, in its turns in Ask me and Accept edits: there a hook that approves a call would skip
-// the ask rules for writes outside Postbox and the permission card. In Auto and Run everything they run (#806,
-// shared/hook-modes.mjs). This section names each PreToolUse and
-// PermissionRequest hook the server found in the settings files the agent reads, with its event (#871,
-// server/permission-hooks.mjs), says plugins’ hooks can’t be listed, and says what still runs. A hook’s matcher and
-// command are the person’s data: they go in as text, through h().
+// The permissions panel’s hooks section (#817, #806, #871; designs/architecture/agent-setup.md, “Hooks off where
+// Postbox’s write asks apply”). Lists PreToolUse and PermissionRequest hooks found in the agent’s settings files
+// (server/permission-hooks.mjs); matcher and command are untrusted data rendered as text through h().
 
 import { PERMISSIONS } from '/shared/agent-facts.mjs';
 import { asksForWrites } from '/shared/hook-modes.mjs';

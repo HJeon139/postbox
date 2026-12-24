@@ -1,8 +1,8 @@
-// The transcript’s view (#508’s design, “Browser”): following the newest message, or reading at an anchor, a message
-// and how far down the view it starts. Only your own scrolling changes which, or opening or typing in a field in it,
-// which stops following (view-bind.mjs); every change in size re-applies it.
+// The transcript’s view (designs/508/design.md, “Browser”): following the newest message, or reading at an anchor, a
+// message and how far down the view it starts. Only your own scrolling changes which, or opening or typing in a field
+// in it, which stops following (view-bind.mjs); every change in size re-applies it.
 // It owns that state for one transcript, holds the anchor through changes in size (#88, #297, #341), and publishes what
-// it is on the transcript as data-view-* (publish, view-publish.mjs). Moved from thread.mjs’s mountTranscript (#531).
+// it is on the transcript as data-view-* (publish, view-publish.mjs).
 
 import { bind, unbind } from './view-bind.mjs';
 import { browserMoved, clamped, measure } from './view-box.mjs';
@@ -153,11 +153,9 @@ function onScroll(v) {
   // after what’s above has moved again: hold it in place again before taking the anchor there, or you lose your place
   // (#297).
   const moved = s.scrollTop !== v.lastTop;
-  // Reaching the end follows it only when you went there: by a scroll the transcript didn’t make (moved, or one heard()
-  // took in first), and down from where the last scroll event saw the view (seenTop; holding the anchor may already
-  // have moved lastTop). A clamp of the view to an end that came up only moves it up: the box grew (full screen and
-  // back, the window, #837), or what’s below shrank, as items around the view draw at their real sizes (#712a). The
-  // transcript’s own hold of your place can move it down to the end, but it isn’t a scroll the transcript didn’t make.
+  // Only a user scroll downward (`yours && s.scrollTop > v.seenTop`) re-sticks to the end: box growth or content
+  // shrinking below clamps upward (#837, #712a), and our own hold isn’t a user scroll (`seenTop` beats `lastTop`,
+  // which holdAnchor may have shifted).
   const yours = moved || v.heardYou;
   v.heardYou = false;
   const youReachedEnd = yours && s.scrollTop > v.seenTop;

@@ -21,14 +21,10 @@ export function skipOffscreen(el) {
 }
 
 /**
- * An item drawn again is a new node, which the browser skips until a frame decides it's on screen, and a skipped
- * item's innerText is empty: copy as text, an assistive tool or a find read nothing from it for that frame (#1246).
- * So the new node is drawn until it has painted when the one it replaces wasn't skipped, whether the browser drew it
- * or drawUntilPainted holds it, which the browser says nothing of. One that was skipped stays skipped, so a redraw off
- * screen lays nothing out. What the browser last said of it (DRAWN) answers for one it drew: asking it, of the old
- * node’s first child, lays the whole page out, once per redraw of the items on screen (#2114). An item it said nothing
- * of isn’t skipped: one in a transcript that doesn’t skip, or held drawn. One it last said it skips is asked, since it
- * says so only at the next frame: scrolled on screen in this one, the item is drawn now (#2124’s review).
+ * Keeps a replaced node’s `content-visibility` visible until painted if `old` wasn’t skipped, preventing a one-frame
+ * empty `innerText` for copy, find, and assistive tools (#1246) without laying out off-screen redraws. Checks
+ * `skippedNow` (from DRAWN) first so visible redraws avoid `checkVisibility()` layout thrash (#2114), falling back
+ * to `checkVisibility()` only for skipped items that may have just scrolled on screen (#2124).
  * @param {Element | undefined} old  @param {HTMLElement} next
  */
 export function keepDrawn(old, next) {

@@ -1,5 +1,5 @@
 // Each conversation’s measurements for the transcript window (#866), kept across switches so they aren’t lost: its
-// items’ ids, kinds, heights and element costs (window-cost.mjs). Moved from window.mjs.
+// items’ ids, kinds, heights and element costs (window-cost.mjs).
 
 import { Costs } from './window-cost.mjs';
 import { createHeights } from './window-heights-ends.mjs';

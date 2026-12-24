@@ -1,6 +1,6 @@
 // Where a transcript’s view is: its scroll box, how far it is from the end, and the message it reads at (the anchor),
-// taken again when the window moves the range (heldBy), or kept as the window moves the page under it (carry).
-// Moved from view-state.mjs, which is at its length limit (#866). The View type is view-state.mjs’s.
+// taken again when the window moves the range (heldBy), or kept as the window moves the page under it (carry). The
+// View type is view-state.mjs’s.
 
 /** @typedef {import('./view-state.mjs').View} View */
 
@@ -68,12 +68,9 @@ function firstInView(v, s) {
 /** Whether the browser is skipping an item’s content: laid out at an estimate it hasn’t drawn (view-skip.mjs). */
 export const skipped = (/** @type {HTMLElement} */ n) => !!n.firstElementChild && !n.firstElementChild.checkVisibility({ contentVisibilityAuto: true });
 /**
- * The anchor: the reply across the middle. A scroll into skipped items (the browser’s own, as scrollIntoView, focus and
- * find do) lands where their estimates put things, and the reply across the middle is then skipped too, at a place the
- * page never showed: held, it carried what the scroll brought to the top off screen as a long reply above it drew,
- * 2,345 px in view-skipped-tab.spec.mjs (#1257). So then the anchor is the first reply in view, which the scroll put
- * there, and which what draws below it doesn’t move. It’s marked inView, and kept until you scroll again
- * (view-state.mjs, onScroll), so it isn’t traded for the middle once that has drawn.
+ * Picks the anchor reply: normally the one across the middle, or `firstInView` (marked `inView`) when the middle
+ * is still skipped (#1257). Holding a skipped middle let items drawing above pull a browser-scrolled target off
+ * screen (2,345 px in view-skipped-tab.spec.mjs); `inView` holds until the next user scroll (`onScroll`).
  * @param {View} v
  */
 export function findAnchor(v) {
@@ -101,13 +98,9 @@ export function heldBy(v) {
 }
 
 /**
- * The window put items above what you see and moves the page by as much, so nothing you see moves (window.mjs, growUp;
- * window-extend.mjs, a range joining above). The view makes the move and counts it as its own: where the last scroll
- * event left it moves on by that much, so a scroll of yours it hasn’t heard of stays one, and the next scroll event
- * takes it for yours (scroll-ahead-held.spec.mjs: 120 px scrolled in the task a range lands in were undone otherwise).
- * The anchor and what the pointer holds keep their item and their place: taken again here, they lost a correction
- * still owed for an item above the view that changed height in the same frame, and the line you read moved by that
- * much (858 px in the same spec, #2101).
+ * Shifts scroll position after the window prepends items above the view (designs/architecture/front-end.md, “The
+ * transcript window”, #2101). Advances `lastTop` by the actual delta so unheard user scrolls stay preserved, and
+ * leaves `anchor`/`hold` untouched so pending above-view height corrections aren’t dropped (scroll-ahead-held.spec.mjs).
  * @param {View} v @param {number} px
  */
 export function carry(v, px) {

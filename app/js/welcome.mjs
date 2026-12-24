@@ -1,5 +1,5 @@
-// A conversation with no messages yet: its agent, ready, and its example prompts to start from. Moved from
-// thread.mjs, which hands it outbox.mjs’s sendMessage, since importing thread.mjs from here would make a cycle.
+// A conversation with no messages yet: its agent, ready, and its example prompts to start from. thread.mjs passes
+// outbox.mjs’s sendMessage in, avoiding a circular import.
 
 import { S, sessionsOf } from './client.mjs';
 import { h } from './dom.mjs';

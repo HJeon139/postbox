@@ -56,12 +56,9 @@ export function canonical(r, current = null) {
 }
 
 /**
- * What a message’s address opens beside it (#168), from the route on screen: the one place that decides, for an address
- * made here (goToAddress, needs-nav.mjs) and one that comes in (canonical). Work is the conversation’s, so it stays open,
- * or opens as it was left in another conversation (#122), where the window has room for it beside the conversation: in
- * one too narrow, it would cover the message (#197). The side is the message’s thread. In the conversation on screen,
- * Work keeps its turn and an item open beside the thread, and a full view stays only if it’s the message’s own thread:
- * full-screen Work, or another thread, would cover the message.
+ * Decides what opens beside an addressed message for both goToAddress (needs-nav.mjs) and canonical (#168;
+ * designs/architecture/front-end.md, “The right pane”). Drops Work when it would cover the message (#197), and keeps
+ * full screen only for the message’s own thread.
  * @param {any} r  the route on screen @param {string} conv  the message’s conversation @param {string | null} side  its thread, if not the conversation
  */
 export function messagePane(r, conv, side) {

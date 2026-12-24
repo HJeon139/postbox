@@ -1,9 +1,6 @@
-// The transcript window taking a range the page loaded past an edge of its list (#2101, open-threads.mjs): the items
-// join the window’s records where they are, ahead of the first or after the last, and nothing on the page is drawn
-// again. Before, each range landed as a rebuild of the transcript, which drew every mounted item again in one task.
-// And the next range is asked for ahead of need: while about a page of loaded items is still unmounted toward that
-// edge, not once the view has reached the last of them. Each function takes the window, and nothing here reads the
-// page but through it, so node can test it.
+// Appends or prepends newly loaded item ranges onto the transcript window without rebuilding mounted items (#2101;
+// designs/architecture/front-end.md, “The transcript window”), and prefetches the next range before the view
+// reaches the edge. Pure of direct DOM reads so Node can test it.
 
 import { kindOf } from './window-entry.mjs';
 import { MARGIN, PAGE } from './window-limits.mjs';
@@ -55,12 +52,9 @@ function movedOn(map, n) {
 const SAMPLE = 32;
 
 /**
- * Whether the list is the window’s own with only new items ahead of it or after it. The window’s ids follow its list
- * item by item (window-items.mjs: an item added, a stub in a moved item’s place), so a list that isn’t the window’s is
- * another range, placed over it: other items from end to end. So it compares a fixed number of places, the first
- * and the last among them, and costs the same however much the page has loaded, where a comparison of every id grew
- * with it (#2083’s bar: nothing on a live path grows with a room’s history). The list is longer than the window’s
- * (joined), by `ahead` when the new items come before.
+ * Checks whether `list` extends the window’s items (shifted by `ahead`) rather than replacing them with another
+ * range. Samples a fixed SAMPLE positions (including first and last) to stay O(1) as history grows (#2083);
+ * window-items.mjs keeps window ids aligned with its list.
  * @param {any} w the window @param {any[]} list @param {number} ahead  how many of the list’s items come before the window’s
  */
 function sameItems(w, list, ahead) {
