@@ -114,3 +114,56 @@ test('a temporary agent in another conversation than the agent that started it c
   assert.match(r.message, /There’s no block with id plan to update/);
   assert.deepEqual(s.words('c1'), ['@critic Why?']);
 });
+
+test('a grandchild updates the review of the agent that started its parent', async () => {
+  const s = withChild([on('c1')]);
+  const { store } = s.rt;
+  // @critic, started by @perf, which @author started.
+  store.emit('persona', { ...store.pending.persona(s.critic.personaId), child: { by: s.perf.id, parent: s.perf.personaId } });
+  const content = [...LINES.slice(0, 9), 'Line 10, from the grandchild.'].join('\n');
+  const r = await s.as(s.critic, { ...base, content });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(s.item().block.content, content);
+  assert.equal(s.item().sessionId, s.author.id);
+});
+
+test('a temporary agent’s update of its parent’s review asks the reviewer again as from its parent', async () => {
+  const s = withChild([on('c1')]);
+  const r = await s.as(s.perf, { id: 'plan', threads: [{ id: 'c1', status: 'resolved', comments: [{ text: 'Done.' }] }] });
+  assert.equal(r.ok, true, r.message);
+  await s.settle();
+  assert.deepEqual(
+    s.rereviews('critic').map((h) => h.message.event.from),
+    ['author'],
+  );
+});
+
+test('a temporary agent can’t withdraw its parent’s review or set its outcome', async () => {
+  const s = withChild([on('c1')]);
+  for (const block of [
+    { id: 'plan', withdraw: 'Not needed.' },
+    { id: 'plan', outcome: 'Merged.' },
+  ]) {
+    const r = await s.as(s.perf, block);
+    assert.equal(r.ok, false, JSON.stringify(block));
+    assert.match(r.message, /There’s no block with id plan to update/);
+  }
+  assert.equal(s.item().closed ?? null, null);
+  assert.equal(s.item().block.outcome, undefined);
+});
+
+test('once its parent is gone, a temporary agent can’t update the review, nor through a new agent given the handle', async () => {
+  const s = withChild([on('c1')]);
+  const { rt } = s;
+  rt.deletePersona(s.author.personaId);
+  const again = rt.ensureSession(s.t.id, rt.createPersona({ handle: 'author' }).id);
+  assert.equal(rt.store.pending.session(s.perf.id)?.handle, 'perf', 'the child is still here');
+  rt.store.emit('persona', { ...rt.store.pending.persona(s.critic.personaId), child: { by: again.id, parent: again.personaId } });
+  const done = { id: 'plan', threads: [{ id: 'c1', status: 'resolved', comments: [{ text: 'Mine now.' }] }] };
+  for (const se of [s.perf, s.critic]) {
+    const r = await s.as(se, done);
+    assert.equal(r.ok, false, se.handle);
+    assert.match(r.message, /There’s no block with id plan to update/);
+  }
+  assert.deepEqual(s.words('c1'), ['@critic Why?']);
+});
