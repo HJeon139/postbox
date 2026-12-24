@@ -87,6 +87,13 @@ From [#66](https://github.com/HJeon139/postbox/issues/66) and [#10](https://gith
 
 A subagent’s prompt names the subagent. The CLI passes only the call’s id, but the subagent’s `tool_use` streams before its prompt arrives, so the stream mapper already knows who made the call.
 
+## A question the harness asks: AskUserQuestion
+
+From [#521](https://github.com/HJeon139/postbox/issues/521). Claude Code sends AskUserQuestion to its permission prompt tool, in Auto and Ask me alike; with Bypass it passes no prompt tool and doesn’t offer the question at all ([`ask-user-question-prompts.json`](../../tests/fixtures/claude-code/ask-user-question-prompts.json)). So the prompt reaches `rt.requestPermission`, and Postbox asks it as its own choice blocks, one per question and one at a time ([`server/ask-question.mjs`](../../server/ask-question.mjs)). The person’s answers are the tool’s result, `{ behavior: 'allow', updatedInput: { questions, answers } }`, keyed by each question’s text, with several labels joined by “, ” as Claude Code joins them. A question the catalog can’t show keeps the permission card it had before.
+- **The wait.** Each block waits as a permission card does, in `rt.permissionWaits` under its item’s id, marked `question`. The person’s answer settles the wait and isn’t sent as an event, since the tool’s result carries it.
+- **A wait that ends first** (the turn ends or stops, `CARD_WAIT_MS`, or the CLI closes its prompt, found by the block’s `toolUseId`) leaves the block asking. Its answer then reaches the agent as an event, as any block’s does, and the call is refused with `STILL_OPEN`, so the agent doesn’t ask it again. A restart drops the wait the same way, since the call died with the process. The block holds its call’s `toolUseId`, so the CLI’s refusal of a dismissed or ended question (`permission_denials`) raises no refusal card either.
+- **On a host** ([#1059](https://github.com/HJeon139/postbox/issues/1059)), each block also carries the host prompt it answers as `remote`, with its part, the question’s index in the call. The host’s `permissionWaitMax` ends the wait there, not `CARD_WAIT_MS`, and after a restart the daemon’s resend of the prompt carries on from the blocks already shown ([`server/remote/turns-prompts.mjs`](../../server/remote/turns-prompts.mjs)).
+
 ## The permissions panel
 
 The panel shows one agent in one conversation: its mode, its rules, its folders and its MCP servers. It’s reached from the room’s form in the main menu (the gear after the conversation’s title) and the persona editor.

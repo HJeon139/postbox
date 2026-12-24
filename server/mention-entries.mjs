@@ -3,7 +3,6 @@
 // item.final with it, so a mention is handed over once its message is whole, never mid-stream (#834), and in place of
 // the wakes the end of a turn made. Each mention still goes through agentWake (server/side-threads.mjs), which stops
 // the chain at its cap (#1623) and asks the person, on a card, to add an absent agent until Asks replaces it.
-// Functions take the Runtime first, as waiting code does until Turns is a service.
 
 import { EVERY_AGENT } from '../shared/limits.mjs';
 import { copiedLine } from './copied-line.mjs';

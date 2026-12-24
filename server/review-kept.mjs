@@ -1,6 +1,6 @@
 // A review update that changes none of its content, written in place (#2214, designs/review-experience.md, “What a review
-// offers”): what’s kept, who is asked, and what its agent is told. Moved out of server/block-update.mjs, which decides
-// that an update asks nothing new.
+// offers”): what’s kept, who is asked, and what its agent is told. server/block-update.mjs decides that an update asks
+// nothing new.
 
 import { changedKeys } from '../shared/block-updates.mjs';
 import { answeredBy, verdictsOn, waitsOn } from '../shared/review-states.mjs';
@@ -23,11 +23,9 @@ function keptPrevious(block, was) {
 
 /**
  * An update to a review that changes none of its content, whatever state it’s in: what differs is written in place, with
- * its revision, its answer, every verdict, the outcome and where it is kept. On an open review it can answer a reviewer’s
- * comments, which gives that reviewer its turn back (#2221), and it asks one that isn’t required to re-review (#2216); a
- * closed one stays closed and asks no one. The reply says where the review stands; wrote, whether it changed anything;
- * asksNoOne, that no one is asked, which a host’s agent isn’t there to read in the call (remote/turns-tools.mjs). Read
- * before the write, which patches the item in place.
+ * its revision, its answer, every verdict, the outcome and where it is kept. The reply says where the review stands;
+ * wrote, whether it changed anything; asksNoOne, that no one is asked, which a host’s agent isn’t there to read in the
+ * call (remote/turns-tools.mjs). Read before the write, which patches the item in place.
  * @param {any} apps @param {import('./block-written.mjs').Writes} at @param {any} existing @param {any} sent  the update, checked
  * @param {{ now: number, skips: Record<string, any>, required?: any[] }} given  required: the reviewers it names, for a
  *   review that named none

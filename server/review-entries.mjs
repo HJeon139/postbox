@@ -42,14 +42,13 @@ function named(comments, said, { own, same }) {
 }
 
 /**
- * The words of an entry that its thread doesn’t have. Each comment is matched in order, to the next one after the last
- * match: from the start for a copy of the thread, and for a reply from after the last comment by someone else, so a
- * second “Done.” is new once someone has spoken since the first.
+ * The words of an entry that its thread doesn’t have, each comment matched in order (designs/architecture/review-updates.md,
+ * “Which words are new”).
  * @param {Sent[]} comments @param {Said[]} said  the thread’s @param {{ own: string, same: (c: Sent, s: Said) => boolean }} by
  *   own: the author’s @handle; same: whether two have the same words
  * @returns {{ words: string[], others: number, unsure: number, copy: boolean }}  words: the author’s new ones; others: how
  *   many in another name the thread never had; unsure: how many with no name that nothing there matches, before one that
- *   does: an old or rephrased reading of someone’s comment, as likely as the author’s own; copy: whether it’s the thread sent back
+ *   does; copy: whether it’s the thread sent back
  */
 export function newWords(comments, said, { own, same }) {
   const sent = named(comments, said, { own, same });
