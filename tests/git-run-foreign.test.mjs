@@ -18,11 +18,16 @@ async function configOf(/** @type {boolean} */ foreign) {
   );
   await runGit('/tmp', ['commit', '-m', 'x'], { exec, foreign });
   const pairs = Array.from({ length: Number(env.GIT_CONFIG_COUNT) }, (_, i) => [env[`GIT_CONFIG_KEY_${i}`], env[`GIT_CONFIG_VALUE_${i}`]]);
-  return Object.fromEntries(pairs);
+  return { ...Object.fromEntries(pairs), env };
 }
 
 test('#2592 git in a repository from another computer starts no housekeeping of its own, in the background or not', async () => {
   const c = await configOf(true);
   assert.deepEqual([c['gc.auto'], c['maintenance.auto'], c['gc.autoDetach'], c['maintenance.autoDetach']], ['0', 'false', 'false', 'false']);
   assert.equal((await configOf(false))['gc.auto'], undefined, 'elsewhere, git does as the repository says');
+});
+
+test('#2592 git in a repository from another computer reads no system or global config, and reaches nothing but files', async () => {
+  const { env } = await configOf(true);
+  assert.deepEqual([env.GIT_CONFIG_GLOBAL, env.GIT_CONFIG_NOSYSTEM, env.GIT_ALLOW_PROTOCOL], ['/dev/null', '1', 'file']);
 });

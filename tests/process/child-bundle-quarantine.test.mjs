@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
@@ -109,4 +109,36 @@ test('#2592 a bundle with more than the one head, or whose head isn’t the comm
   g(from, 'bundle', 'create', one, 'refs/heads/ok');
   await assert.rejects(fetchBundle({ repo: into, bundle: one, ref: 'refs/heads/ok', to: 'refs/x', at: bad, git }), /something other than the branch/);
   assert.equal(await fetchBundle({ repo: into, bundle: one, ref: 'refs/heads/ok', to: 'refs/x', at: ok, git }), ok);
+});
+
+test('#2592 the quarantine goes when the fetch is done, and a bundle swapped after it’s read is refused', async () => {
+  const { root, bad, bundle, into } = badBundle();
+  const from = join(root, 'from');
+  writeFileSync(join(from, 'f'), 'x\n');
+  g(from, 'add', 'f');
+  g(from, 'commit', '-qm', 'one');
+  const one = g(from, 'rev-parse', 'HEAD');
+  g(from, 'update-ref', 'refs/heads/b', one);
+  const first = join(root, 'one.bundle');
+  g(from, 'bundle', 'create', first, 'refs/heads/b');
+  writeFileSync(join(from, 'f'), 'y\n');
+  g(from, 'commit', '-qam', 'two');
+  g(from, 'update-ref', 'refs/heads/b', g(from, 'rev-parse', 'HEAD'));
+  const second = join(root, 'two.bundle');
+  g(from, 'bundle', 'create', second, 'refs/heads/b');
+  const leftovers = () => readdirSync(into).filter((n) => n.startsWith('postbox-quarantine-'));
+  assert.equal(await fetchBundle({ repo: into, bundle: first, ref: 'refs/heads/b', to: 'refs/x', at: one, git }), one);
+  assert.deepEqual(leftovers(), [], 'no quarantine is left after a fetch');
+  await assert.rejects(fetchBundle({ repo: into, bundle, ref: 'refs/heads/bad', to: 'refs/y', at: bad, git }));
+  assert.deepEqual(leftovers(), [], 'nor after a refused one');
+  // The file is read once to say what it holds, and once to fetch: one swapped between the two is refused.
+  const moving = join(root, 'moving.bundle');
+  copyFileSync(first, moving);
+  /** @type {typeof git} */
+  const swapping = async (cwd, args, o) => {
+    const r = await git(cwd, args, o);
+    if (args.includes('list-heads')) copyFileSync(second, moving);
+    return r;
+  };
+  await assert.rejects(fetchBundle({ repo: into, bundle: moving, ref: 'refs/heads/b', to: 'refs/z', git: swapping }), /something other than the branch/);
 });

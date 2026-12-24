@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync, 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { bundleBranch, bundleSnapshot, cacheFor, KEEP, openFromBundle, projectKey, settingsOf, takeBranch } from '../../server/remote/host/child-bundle.mjs';
-import { closePlace, takeSnapshot } from '../../server/remote/host/child-place.mjs';
+import { closePlace, folderThrough, openPlace, takeSnapshot } from '../../server/remote/host/child-place.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 import { computers, git, run, sendChild } from './child-bundle-setup.mjs';
 
@@ -235,4 +235,27 @@ test('#2592 a start refused for a branch already there leaves that branch, as on
   const kept = run(cache, 'rev-parse', 'refs/heads/postbox/n').trim();
   await assert.rejects(openFromBundle({ ...o, dir: join(c.there, 'n2'), branch: 'postbox/n' }));
   assert.equal(run(cache, 'rev-parse', 'refs/heads/postbox/n').trim(), kept, 'the kept branch is still there');
+});
+
+test('#2592 a child’s folder never climbs out of its worktree, and one on this computer’s own path is reached through no link', async () => {
+  const c = computers();
+  const dir = join(c.root, 'wt');
+  mkdirSync(join(dir, 'x'), { recursive: true });
+  await assert.rejects(folderThrough(dir, '../wt/x/'), /isn’t a folder in the worktree/);
+  await assert.rejects(folderThrough(dir, 'x/../../'), /isn’t a folder in the worktree/);
+  // A checkout that holds a link where the child’s folder goes, as a tree can.
+  const outside = tempDir('pbbundle-outside-');
+  const here = join(c.root, 'here', 'n');
+  /** @type {typeof git} */
+  const linking = async (cwd, args, o) => {
+    const r = await git(cwd, args, o);
+    if (args.includes('worktree') && args.includes('add') && r.code === 0) {
+      rmSync(join(here, 'web'), { recursive: true, force: true });
+      symlinkSync(outside, join(here, 'web'));
+    }
+    return r;
+  };
+  await assert.rejects(openPlace({ folder: c.folder, dir: here, branch: 'postbox/n', git: linking }), /a link or a file/);
+  assert.deepEqual(readdirSync(outside), []);
+  assert.equal(existsSync(here), false, 'its worktree is taken away');
 });
