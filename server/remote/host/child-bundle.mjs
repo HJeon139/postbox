@@ -224,7 +224,16 @@ export async function openFromBundle({
     }
     for (const s of settings) await writeSettings(dir, s.at, s.text);
     const folder = await folderThrough(dir, prefix);
-    return { folder, dir, repo: cache, branch, base, repos, ...(without.length ? { without: without.slice(0, NAMED_FILES) } : {}) };
+    return {
+      folder,
+      dir,
+      repo: cache,
+      branch,
+      base,
+      repos,
+      ...(without.length ? { without: without.slice(0, NAMED_FILES) } : {}),
+      ...(noSetups ? { noSetups: true } : {}), // what its close goes by (closePlace)
+    };
   });
 }
 

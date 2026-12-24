@@ -61,14 +61,6 @@ export async function refuseSetupLookalikes(git, repo, base) {
 }
 
 /**
- * Whether a child’s worktree leaves those names out, as one here of a parent on a host does. @param {Git} git @param {string} dir
- * @returns {Promise<boolean>}
- */
-export async function setupsLeftOut(git, dir) {
-  return (await git(dir, ['config', '--get', 'core.sparseCheckout'])).stdout.trim() === 'true';
-}
-
-/**
  * The commit a child left with every change it made to those names taken back to the snapshot, so its branch carries
  * none of them, and the paths it changed. A child here of a parent on a host may change none: they set up the harness
  * that runs as the person (the design’s sixth security rule). @param {Git} git @param {string} dir @param {string} base

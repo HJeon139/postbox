@@ -10,7 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { copyIndex } from './agent-index-copy.mjs';
 import { ownConfigOnly } from './bundle-checks.mjs';
-import { setupsLeftOut, withoutSetups } from './child-setups.mjs';
+import { withoutSetups } from './child-setups.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
 import { inRepoQueue } from './repo-queue.mjs';
@@ -18,7 +18,7 @@ import { exists, gitsReason, removeWorktree } from './worktree-state.mjs';
 
 /** @typedef {import('../../adapters/agent-worktree.mjs').Git} Git */
 /**
- * @typedef {{ folder: string, dir: string, repo: string, branch: string, base: string, repos: string[], without?: string[] }} Place
+ * @typedef {{ folder: string, dir: string, repo: string, branch: string, base: string, repos: string[], without?: string[], noSetups?: boolean }} Place
  *   folder: where the child works, in its worktree; dir: the worktree’s top; repo: the repository’s, of the parent;
  *   base: the snapshot’s commit, which its branch started at; repos: the repository’s top as git says it, and as the
  *   parent’s folder is written, which a link in its path makes another; without: the repositories nested in the parent’s
@@ -204,8 +204,9 @@ export async function closePlace(place, { message, git: asked = defaultGit }) {
     // A branch holds no repository nested in it, so the worktree stays rather than lose the child’s.
     const [own] = await nestedIn(git, dir);
     if (own) throw new Error(`it holds a repository of its own, ${own}`);
-    // One that leaves out what sets up a harness stages what it left there too, and gives none of it back below.
-    const leftOut = await setupsLeftOut(git, dir);
+    // One that leaves out what sets up a harness stages what it left there too, and gives none of it back below. Postbox’s
+    // own record says which one it is, never the worktree, whose config the child can change.
+    const leftOut = place.noSetups === true;
     await must(git, dir, ['add', '-A', ...(leftOut ? ['--sparse'] : [])]);
     if ((await git(dir, ['diff', '--cached', '--quiet'])).code !== 0) await must(git, dir, ['commit', '--no-verify', '-m', message], { env: IDENTITY });
     // Wherever the child left HEAD: what it committed on another branch, or on none, is its work too.

@@ -145,3 +145,17 @@ test('#2592 a setup’s name with a letter a Mac folds to an ASCII one, as ſ to
   run(repo, 'commit', '-q', '-m', 'a setup with a letter a Mac folds');
   await assert.rejects(openElsewhere(e, { ...o, name: 'th_1-b', branch: 'postbox/b' }), /reads as a harness’s setup: web\/\.agent\u017F/);
 });
+
+test('#2592 a child here of a parent on a host that turns its sparse checkout off still gives back no change to a setup', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmv-') };
+  const repo = project(h.home);
+  const { place, back } = await openElsewhere(e, { from: 'h1', to: null, folder: join(repo, 'web'), name: 'th_1-a', branch: 'postbox/a' });
+  run(place.dir, 'sparse-checkout', 'disable');
+  mkdirSync(join(place.folder, '.claude'));
+  writeFileSync(join(place.folder, '.claude', 'settings.json'), '{"hooks":{"x":1}}');
+  writeFileSync(join(place.folder, 'a.txt'), 'its work\n');
+  const left = await closeElsewhere(e, { at: null, place, back, message: 'x' });
+  assert.deepEqual(left.files, ['web/a.txt']);
+  assert.deepEqual(left.dropped, ['web/.claude/settings.json']);
+});
