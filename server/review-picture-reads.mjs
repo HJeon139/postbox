@@ -67,6 +67,17 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
   // start (grantsOf, withTurnPictures): the pictures of the reviews that ask it, or that a read asked for. Another
   // review’s it can’t open in this turn, so they’re asked for, and its next turn lets it.
   const opens = !images && caps?.promptImages !== 'paths';
+  return fittedRead(rt, se, turn, { at, fitted, images, opens, again, moved, with_, note });
+}
+
+/**
+ * The rest of a read, once its pictures are fitted (readPictures): it gives those its agent may open, checked again,
+ * asks for those it may not, and keeps on its turn what it gave and named (picturesRead).
+ * @param {any} rt @param {any} se @param {any} turn
+ * @param {{ at: { th: string, it: any, list: any[], asked: { saves: boolean } }, fitted: { given: any[], left: any[] }, images: boolean, opens: boolean, again: string, moved: () => string, with_: (note: string, extra?: any) => any, note: (lines: string[], extra?: any) => any }} o
+ */
+async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, moved, with_, note }) {
+  const { it } = at;
   const may = (/** @type {{ path?: string, copy?: any }} */ at) => !opens || mayOpen(turn, at);
   const later = [...fitted.given.filter((p) => !may(p)), ...fitted.left.filter((l) => l.path && !may(l))];
   if (later.length && !fitted.given.some((p) => may(p)) && !fitted.left.some((l) => l.path && may(l))) return note([await askedNote(rt, se, turn, at, CLOSED)]);
