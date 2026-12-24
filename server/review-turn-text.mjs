@@ -45,7 +45,7 @@ export function partsLine(parts) {
   return `[Postbox] ${n(parts.length)} more ${parts.length === 1 ? 'part' : 'parts'} of this send, with ${n(comments)} comments, aren’t given here: read_message { id: "${parts[0].line ?? parts[0].blockId}" } has the first, and the rest follow it in the conversation.`;
 }
 
-const VERDICT_SAID = /** @type {Record<string, string>} */ ({ approve: 'approved', request_changes: 'asked for changes' });
+const VERDICT_SAID = /** @type {Record<string, string>} */ ({ approve: 'approved', request_changes: 'asked for changes', comment: 'commented' });
 
 /**
  * Whether an agent’s verdict was given having received the review’s pictures at its revision (#2581), as its author
@@ -54,7 +54,9 @@ const VERDICT_SAID = /** @type {Record<string, string>} */ ({ approve: 'approved
  */
 export function picturesLine(event) {
   const { pictures, verdict } = event.values ?? {};
-  const said = VERDICT_SAID[verdict];
+  // A verdict this has no words for says nothing of pictures, rather than “undefined” (#2581 round 13).
+  const said = Object.hasOwn(VERDICT_SAID, verdict) ? VERDICT_SAID[verdict] : null;
+  if (!said) return '';
   const of = `the pictures of revision ${event.revision ?? 1}`;
   if (pictures === 'received') return `\n@${event.from} ${said} having received ${of}.`;
   // A backend that only gets files to open (Kiro, Antigravity): Postbox can’t see it open them.
