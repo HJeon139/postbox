@@ -71,9 +71,8 @@ test('#2592 an agent here starts one on a host: its folder goes there, and it’
   assert.match(patch, /\+three/, 'its branch is in its parent’s repository');
   assert.equal(git(r.folder, 'for-each-ref', 'refs/postbox/'), '', 'and its snapshot let go');
   const [result] = r.results();
-  assert.match(
-    result,
-    new RegExp(`git -C '${realpathSync(r.folder).replace(/[/.]/g, '\\$&')}' diff-tree`),
+  assert.ok(
+    result.includes(`git -C '${realpathSync(r.folder)}' diff-tree`),
     'its command applies it in its parent’s repository',
   );
   assert.doesNotMatch(result, /\.cache/, 'not in the host’s copy');
