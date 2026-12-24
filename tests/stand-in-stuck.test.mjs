@@ -189,3 +189,23 @@ test('an agent that replied after its failed turn is the room’s quiet end, not
   );
   assert.equal(r.rt.store.pending.item(r.t.id, it.id).status, 'failed', 'the old failure isn’t retried');
 });
+
+// In burndown-2 on 24 December 2026 the stand-in told @gem, flagged failed from an old turn, what was left, naming
+// @gpt in its words, and neither agent ran: a failed agent takes only the person’s own action, and a name inside the
+// stand-in’s line wakes no one.
+test('the stand-in’s message wakes the agent it’s for, past an old failure, and each agent its words name', async () => {
+  const r = room({ answer: () => ({ decision: 'message', text: '@beta Your re-review of the export is left.', why: 'They asked for it.' }) });
+  const it = failed(r);
+  const later = arrange.post(r.rt, r.t.id, { kind: 'agent', sessionId: r.alpha.id, handle: 'alpha', turnId: 'tu_w', text: 'CI is green.' });
+  arrange.setItem(r.rt, r.t.id, later.id, { at: it.at + 30 * MIN });
+  arrange.setSession(r.rt, r.alpha.id, { finishedAt: it.at + 30 * MIN });
+  arrange.setSession(r.rt, r.beta.id, { needs: null, state: 'idle', finishedAt: it.at });
+  await look(r.rt, it.at + 92 * MIN);
+  assert.equal(r.records()[0].outcome, 'messaged');
+  const ran = (/** @type {any} */ se) => r.adapter.calls.filter((/** @type {any} */ c) => c.sessionId === se.id);
+  assert.equal(ran(r.alpha).length, 1, 'the agent it told ran a turn');
+  assert.match(JSON.stringify(ran(r.alpha)), /Your re-review of the export is left\./);
+  assert.equal(ran(r.beta).length, 1, 'and so did the agent its words name');
+  assert.match(JSON.stringify(ran(r.beta)), /Your re-review of the export is left\./);
+  assert.equal(r.rt.store.pending.item(r.t.id, it.id).dismissed, true, 'the old failure is dismissed, as the person’s Dismiss would');
+});

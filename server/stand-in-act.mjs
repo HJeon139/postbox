@@ -5,9 +5,11 @@
 // lock (server/review-change.mjs), as the person’s does.
 
 import { buildEvent } from '../shared/events.mjs';
-import { releaseNeed } from './card-needs.mjs';
+import { dismissFailed, releaseNeed } from './card-needs.mjs';
 import { forgetAsk } from './person-mentions.mjs';
+import { mentionedIn } from './room-mentions.mjs';
 import { answeringFor } from './stand-in-away.mjs';
+import { movedPast } from './stand-in-waits.mjs';
 
 /** What every entry the stand-in sends an agent says first, so no agent reads it as the person’s own word. */
 export const NOT_THE_PERSON =
@@ -53,9 +55,9 @@ function markVoice(rt, threadId, itemId) {
 export async function carryOut(rt, wait, d, { now, gone }) {
   if (d.decision === 'leave') return 'left';
   const { threadId, item, se } = wait;
-  const tell = (/** @type {string} */ text, /** @type {boolean} */ wake) =>
+  const tell = (/** @type {string} */ text, /** @type {boolean} */ wake, to = se.id) =>
     rt.delivery.send(
-      { sessionId: se.id, threadId, source: wake ? 'check' : 'notice', text: 'The person’s stand-in', message: { kind: 'notice', text } },
+      { sessionId: to, threadId, source: wake ? 'check' : 'notice', text: 'The person’s stand-in', message: { kind: 'notice', text } },
       { wake },
     );
   let done = 'messaged';
@@ -110,15 +112,24 @@ export async function carryOut(rt, wait, d, { now, gone }) {
 /**
  * Sends the stand-in’s words to the agent that waits: with the person’s own Retry for a failed turn, the one action a
  * failure that waits on them starts a turn for; as the person’s reading of a question; or as an entry that wakes the
- * agent. Returns why a retry was dropped, or null.
+ * agent, and each agent in the room its words @mention, as the person’s message would. Returns why a retry was dropped,
+ * or null.
  * @param {any} rt @param {import('./stand-in-waits.mjs').Wait} wait @param {string} text
- * @param {(text: string, wake: boolean) => void} tell @param {() => string | null} gone
+ * @param {(text: string, wake: boolean, to?: string) => void} tell @param {() => string | null} gone
  * @returns {Promise<{ dropped: string } | null>}
  */
 async function message(rt, { kind, threadId, item, se }, text, tell, gone) {
   const said = `${NOT_THE_PERSON}\n\n${text}`;
   if (kind === 'failed') return retried(rt, threadId, item.id, () => rt.sessions.tell(se.id, said), gone);
-  tell(said, true);
+  const { handles } = mentionedIn(rt, threadId, text);
+  const named = rt.sessions.pendingIn(threadId).filter((/** @type {any} */ x) => x.id !== se.id && handles.includes(x.handle));
+  for (const to of [se, ...named]) {
+    tell(said, true, to.id);
+    // A failure it has replied since takes only the person’s own action, so it’s dismissed as theirs would be, and the
+    // agent wakes to the words (burndown-2, 24 December 2026, where the stand-in’s words woke no one).
+    const now = rt.store.pending.session(to.id);
+    if (movedPast(rt, now)) dismissFailed(rt, now.needs.threadId ?? now.threadId, now.needs.itemId);
+  }
   if (kind !== 'question') return null;
   // Answered as the person’s reading would mark it (readAsks, person-mentions.mjs), so the need falls to what else waits.
   rt.threads.patchItem(threadId, item.id, { asksSeen: true });

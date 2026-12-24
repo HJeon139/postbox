@@ -114,6 +114,18 @@ function idleWait(rt, { free, lists, word }, now, after) {
 }
 
 /**
+ * Whether an agent is flagged failed for a turn it has since replied after: it went on working, and only that flag, which
+ * takes nothing but the person’s own action, keeps it from waking (entry-starts.mjs). @param {any} rt @param {any} se
+ */
+export function movedPast(rt, se) {
+  const need = se?.needs;
+  if (se?.state !== 'failed' || need?.kind !== 'failed') return false;
+  const threadId = need.threadId ?? se.threadId;
+  const it = rt.store.pending.item(threadId, need.itemId);
+  return Boolean(it) && repliedSince([{ items: rt.store.pending.items(threadId) }], se.id, it.at ?? 0);
+}
+
+/**
  * Whether an agent replied after a time, found at most STAND_IN_LOOKBACK items back in each thread.
  * @param {{ items: any[] }[]} lists @param {string} sessionId @param {number} at
  */
