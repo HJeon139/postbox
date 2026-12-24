@@ -15,13 +15,9 @@ export function shownBy(apps, sessionId, id, threadId, se) {
 }
 
 /**
- * The block an update names, and the agent it’s updated as. An agent’s own comes first. Else, for a temporary agent, a
- * review the agent that started it showed, all the way up, as that agent could update it (#2417): most of what waits
- * for an agent with a queue is reviews of its own review, and a child given that work could only hand it back to apply.
- * Only a review, and only up the agents that started it: no other agent’s block, nor a question its parent asked.
+ * The block an update names, and the agent it’s updated as: an agent’s own first, else a review an agent up its chain of
+ * starters showed, refused when a reviewer is on that chain (designs/architecture/child-sessions.md, “Its parent’s reviews”).
  * @param {{ store: any }} apps @param {string} sessionId @param {string} id @param {string} threadId  where the turn speaks @param {any} se
- * A temporary agent is refused when it, or an agent between it and the author, reviews the review: a reviewer doesn’t
- * also act as its author, nor through a helper it started.
  * @returns {{ where: string, existing: any, sessionId: string, se: any, refused: string | null }}  sessionId and se: who
  *   the update is made as
  */
