@@ -14,6 +14,7 @@ const setupFiles = (files) => files.filter((f) => isSetupPath(f) || f.split('/')
 const isToolName = (name) => ['.githooks', 'package.json'].includes(asRead(name));
 
 /** @typedef {{ dir: string, files: string[], more: number }} Kept */
+/** @typedef {{ branch: string | null, files: string[], more: number, kept?: Kept, why?: string, dropped?: string[] }} Left */
 
 /** Some files, named. @param {{ files: string[], more: number }} o */
 const named = ({ files, more }) => `${files.join(', ')}${more ? `, and ${more} more` : ''}`;
@@ -30,14 +31,15 @@ export const keptText = (kept, back = null) =>
 /**
  * Where its work is, for its parent. A child on another computer (`back`) brought its branch back to its parent’s
  * repository, which the commands name, and its result names what it changed that sets up agents and tools.
- * @param {{ branch: string | null, files: string[], more: number, kept?: Kept, why?: string, dropped?: string[] } | null} left @param {any} place @param {any} [back]
+ * @param {Left | null} left @param {any} place @param {any} [back]
  */
 export function workText(left, place, back = null) {
   if (!left) return '';
   if (left.why) return `\n\nPostbox couldn’t put its work away (${left.why}), so look in ${place.dir}${back ? ', on the computer it worked on' : ''}.`;
   // What a child here of an agent on a host changed of what sets up a harness, which isn’t on its branch (child-setups.mjs).
   const dropped = left.dropped?.length ? ` Postbox left out its changes to what sets up agents: ${left.dropped.join(', ')}.` : '';
-  if (!left.branch) return dropped ? `\n\nIt gives back no changes.${dropped}` : left.kept ? '' : '\n\nIt changed no files.';
+  if (!left.branch && dropped) return `\n\nIt gives back no changes.${dropped}`;
+  if (!left.branch) return left.kept ? '' : '\n\nIt changed no files.';
   const at = back ? { ...place, repo: back.repo } : place;
   const files = named(left);
   const setup = back ? setupFiles(left.files) : [];

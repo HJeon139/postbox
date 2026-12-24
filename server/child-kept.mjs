@@ -4,14 +4,14 @@
 // start clears those here of conversations already gone.
 
 import { join } from 'node:path';
-import { worktreesRootFor } from './adapters/agent-worktree.mjs';
+import { childrenRootFor } from './adapters/agent-worktree.mjs';
 import { closeAt } from './child-places.mjs';
 import { dropKeptIn, ofConversation, removeKept } from './remote/host/child-keep.mjs';
 import { askPlace } from './remote/hosts-places.mjs';
 import { hostOf } from './remote/placement.mjs';
 
 /** Where the kept folders are on this computer. @param {string} workRoot */
-export const keptRoot = (workRoot) => join(worktreesRootFor(workRoot), 'children', 'kept');
+export const keptRoot = (workRoot) => join(childrenRootFor(workRoot), 'kept');
 
 /** A conversation is deleted: its temporary agents’ kept folders on this computer go with it. @param {string} workRoot @param {string} conversation */
 export const dropKept = (workRoot, conversation) => dropKeptIn(keptRoot(workRoot), conversation);

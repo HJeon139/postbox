@@ -85,7 +85,13 @@ const HOW = Object.freeze({
  * since a process still running could change what a write goes through (the design’s fifth security rule).
  * @param {any} place
  */
-const leftInPlace = async (place) => ({ branch: place.branch, files: [], more: 0, why: 'its process was still running, so nothing was moved back' });
+const leftInPlace = async (place) =>
+  /** @type {import('./child-work-text.mjs').Left} */ ({
+    branch: place.branch,
+    files: [],
+    more: 0,
+    why: 'its process was still running, so nothing was moved back',
+  });
 
 /** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */
 const never = (atOnce) => ` It never started: it was waiting for a place, as ${atOnce} temporary agents were at work on that computer.`;

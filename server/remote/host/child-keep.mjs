@@ -6,6 +6,7 @@
 import { lstat, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { CONVERSATION_RE, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
+import { LOCAL_SETTINGS } from './local-settings.mjs';
 
 /** @typedef {import('../../adapters/agent-worktree.mjs').Git} Git */
 /** @typedef {{ dir: string, files: string[], more: number }} Kept  dir: where they are; files: the first NAMED_FILES */
@@ -33,9 +34,10 @@ const SAME_BYTES = 64 * 1024;
 /**
  * Whether the parent’s file at a path is the child’s: the same size, and the same time or, for a small one, the same bytes.
  * The parent’s is read through its links, as its own folder is its; the child’s isn’t, so a link of the child’s is never
- * followed out of its worktree. @param {string} mine @param {string} theirs
+ * followed out of its worktree. @param {string} mine @param {string | null} theirs  null for none to compare with
  */
 async function same(mine, theirs) {
+  if (theirs === null) return false;
   const [a, b] = [await lstat(mine), await stat(theirs).catch(() => null)];
   if (!b || !a.isFile() || !b.isFile() || a.size !== b.size) return false;
   if (a.mtimeMs === b.mtimeMs) return true;
@@ -45,11 +47,24 @@ async function same(mine, theirs) {
 /** How many entries of a folder are compared at once. */
 const AT_ONCE = 16;
 
-/** Whether a folder holds a `node_modules` folder anywhere in it, read one folder at a time and never through a link. @param {string} at */
-async function holdsPackages(at) {
-  for (const e of await readdir(at, { withFileTypes: true })) {
+/**
+ * What a child on another computer has that Postbox wrote as its worktree was made: the copies of its parent’s saved
+ * rules (child-bundle.mjs). @param {string} path
+ */
+const rulesCopy = (path) => path === LOCAL_SETTINGS || path.endsWith(`/${LOCAL_SETTINGS}`);
+
+/** @typedef {{ dir: string, repo: string | null, skip: (path: string) => boolean }} Compare  repo: null for none to compare with */
+
+/**
+ * Whether a folder holds a `node_modules` folder, or a file `skip` leaves out, anywhere in it, read one folder at a time
+ * and never through a link. @param {Compare} c @param {string} path
+ */
+async function holdsLeftOut(c, path) {
+  for (const e of await readdir(join(c.dir, path), { withFileTypes: true })) {
+    const own = join(path, e.name);
+    if (e.isFile() && c.skip(own)) return true;
     if (!e.isDirectory()) continue;
-    if (e.name === 'node_modules' || (await holdsPackages(join(at, e.name)))) return true;
+    if (e.name === 'node_modules' || (await holdsLeftOut(c, own))) return true;
   }
   return false;
 }
@@ -58,17 +73,17 @@ async function holdsPackages(at) {
  * What at or under `path` the parent’s folder doesn’t have the same of: a folder it lacks whole, as one entry and one
  * move, unless it holds installed packages; else each file. A folder is read through, one entry at a time, a link isn’t,
  * and `node_modules` at any depth is left out (child-sessions.md, “Keeping what git ignores”). Adds to `out`, so a large tree makes no list per
- * folder. @param {string} dir  the worktree’s top @param {string} repo  the parent’s repository’s top
- * @param {string} path @param {string[]} out
+ * folder. @param {Compare} c @param {string} path @param {string[]} out
  */
-async function newTo(dir, repo, path, out) {
-  if (basename(path) === 'node_modules') return;
-  const at = join(dir, path);
+async function newTo(c, path, out) {
+  if (basename(path) === 'node_modules' || c.skip(path)) return;
+  const at = join(c.dir, path);
+  const theirs = c.repo === null ? null : join(c.repo, path);
   if (!(await lstat(at)).isDirectory()) {
-    if (!(await same(at, join(repo, path)))) out.push(path);
+    if (!(await same(at, theirs))) out.push(path);
     return;
   }
-  if (!(await stat(join(repo, path)).catch(() => null)) && !(await holdsPackages(at))) return void out.push(path);
+  if (!(theirs && (await stat(theirs).catch(() => null))) && !(await holdsLeftOut(c, path))) return void out.push(path);
   const names = await readdir(at);
   // A few at a time: one at a time is slow over many files both have, and all at once holds a list of each in memory.
   for (let i = 0; i < names.length; i += AT_ONCE) {
@@ -76,7 +91,7 @@ async function newTo(dir, repo, path, out) {
       names.slice(i, i + AT_ONCE).map(async (name) => {
         /** @type {string[]} */
         const part = [];
-        await newTo(dir, repo, join(path, name), part);
+        await newTo(c, join(path, name), part);
         return part;
       }),
     );
@@ -87,13 +102,17 @@ async function newTo(dir, repo, path, out) {
 /**
  * Moves what git ignores in a closing child’s worktree, and its parent’s folder doesn’t have the same of, to its kept
  * folder, made new here, under a kept folder that isn’t a link: nothing is moved through one. Null when there’s none.
- * Throws when a file can’t be moved, so the worktree stays with the rest, and says where those it moved are.
- * @param {Git} git @param {{ dir: string, repo: string }} place @returns {Promise<Kept | null>}
+ * Throws when a file can’t be moved, so the worktree stays with the rest, and says where those it moved are. One whose
+ * repository is a cache, on another computer than its parent, has no parent’s folder to compare with: all it leaves is
+ * its own, but for the rules copies Postbox wrote. @param {Git} git @param {{ dir: string, repo: string }} place
+ * @param {boolean} [fromCache] @returns {Promise<Kept | null>}
  */
-export async function keepIgnored(git, { dir, repo }) {
+export async function keepIgnored(git, { dir, repo }, fromCache = false) {
+  /** @type {Compare} */
+  const c = fromCache ? { dir, repo: null, skip: rulesCopy } : { dir, repo, skip: () => false };
   /** @type {string[]} */
   const fresh = [];
-  for (const path of await ignoredIn(git, dir)) await newTo(dir, repo, path, fresh);
+  for (const path of await ignoredIn(git, dir)) await newTo(c, path, fresh);
   if (!fresh.length) return null;
   const kept = keptDir(dir);
   await mkdir(dirname(kept), { recursive: true });

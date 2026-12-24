@@ -216,7 +216,8 @@ const NONE = Object.freeze({ files: [], count: 0 });
 export async function closePlace(place, { message, git: asked = defaultGit }) {
   const { dir, repo, branch, base } = place;
   // A worktree from a cache holds what came from another computer: no config but its own (bundle-checks.mjs).
-  const git = repo.split('/').includes(CACHES) ? ownConfigOnly(asked) : asked;
+  const fromCache = repo.split('/').includes(CACHES);
+  const git = fromCache ? ownConfigOnly(asked) : asked;
   try {
     // Closed before, and the answer was lost, as when a daemon restarts: its branch, if it has one, still holds its work.
     if (!(await exists(dir))) {
@@ -236,7 +237,7 @@ export async function closePlace(place, { message, git: asked = defaultGit }) {
     const ended = await must(git, dir, ['rev-parse', 'HEAD']);
     const { head, dropped } = leftOut ? await withoutSetups(git, dir, base, ended) : { head: ended, dropped: [] };
     const changed = await changedSince(git, dir, base, head);
-    const kept = await keepIgnored(git, place); // what git ignores, or it would go with the worktree (#2594)
+    const kept = await keepIgnored(git, place, fromCache); // what git ignores, or it would go with the worktree (#2594)
     await removeWorktree(git, repo, dir);
     const queue = await queueOf(git, repo);
     await inRepoQueue(queue, () => must(git, repo, ['branch', '--force', branch, head]));
