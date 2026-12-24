@@ -11,7 +11,7 @@ import { sendStdin } from './runner-client.mjs';
 /** @param {Daemon} d @param {Conn} c @param {any} m */
 export async function write(d, c, m) {
   if (!(await needTurn(d, c, m.turn, 'write'))) return;
-  const start = validateStartRecord(await readJson(d.p.turn(m.turn, TURN_FILES.start)));
+  const start = validateStartRecord(await readJson(d, d.p.turn(m.turn, TURN_FILES.start)));
   if (!start.ok || start.msg.stdin !== 'held') return fail(c, 'not-held', `Turn ${m.turn}’s stdin isn’t held, so it takes no lines.`, 'write', m.turn);
   if (await readExit(d, m.turn)) return fail(c, 'turn-ended', `Turn ${m.turn} has ended.`, 'write', m.turn);
   // A Codex answer to a request the broker already declined would be a second answer to it.

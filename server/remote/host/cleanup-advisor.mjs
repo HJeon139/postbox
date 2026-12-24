@@ -19,6 +19,6 @@ export const advisorFolder = (home, turn) => `${home === '/' ? '' : home}/postbo
  */
 export async function dropAdvisorFolder(cl, turn, dir) {
   const own = advisorFolder(cl.home, turn);
-  if ((await readJson(`${dir}/${TURN_FILES.start}`))?.folder !== own) return;
+  if ((await readJson(cl, `${dir}/${TURN_FILES.start}`))?.folder !== own) return;
   if ((await lstat(own))?.isDirectory()) await fsp.rm(own, { recursive: true, force: true });
 }

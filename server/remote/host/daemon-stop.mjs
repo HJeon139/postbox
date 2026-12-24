@@ -56,7 +56,7 @@ export async function stopTurn(d, turn) {
   // First, so a shim call made from here on is refused, as on the laptop (#126).
   await d.brk.stopping?.(turn);
   if (await readExit(d, turn)) return false;
-  const rec = validateRunnerRecord(await readJson(d.p.turn(turn, TURN_FILES.runner)));
+  const rec = validateRunnerRecord(await readJson(d, d.p.turn(turn, TURN_FILES.runner)));
   if (!rec.ok || !(await d.proc.sameProcess(rec.msg))) {
     d.log(
       `Stop for turn ${turn}: ${rec.ok ? `process ${rec.msg.pid} isn’t its runner any more` : 'no valid runner.json'}, so it’s interrupted; nothing was signaled.`,

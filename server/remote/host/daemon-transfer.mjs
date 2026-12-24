@@ -36,8 +36,8 @@ const bytesOf = (dir, transfer) => `${dir}/${transfer}`;
 /** @param {string} dir @param {string} transfer */
 const recordOf = (dir, transfer) => `${dir}/${transfer}.json`;
 
-/** @param {string} dir @param {string} transfer @returns {Promise<Kept | undefined>} */
-const readRecord = (dir, transfer) => readJson(recordOf(dir, transfer));
+/** @param {Daemon} d @param {string} dir @param {string} transfer @returns {Promise<Kept | undefined>} */
+const readRecord = (d, dir, transfer) => readJson(d, recordOf(dir, transfer));
 
 /** Writes a record whole or not at all, through a file of its own that’s renamed over it. @param {string} dir @param {string} transfer @param {Kept} rec */
 async function writeRecord(dir, transfer, rec) {
@@ -64,15 +64,15 @@ const changedAt = async (path) => (await fsp.lstat(path).catch(() => null))?.mti
 /**
  * Deletes what’s been still for longer than `retention`: a transfer by the later of its start and its last chunk, and
  * anything else in the folder by when it was written, such as bytes whose record never came or a file half written.
- * @param {string} dir @param {number} retention @param {number} now
+ * @param {Daemon} d @param {string} dir @param {number} retention @param {number} now
  */
-async function sweep(dir, retention, now) {
+async function sweep(d, dir, retention, now) {
   const names = await fsp.readdir(dir).catch(() => /** @type {string[]} */ ([]));
   for (const name of names) {
     const transfer = name.replace(/\.json$/, '');
     const own = TRANSFER_RE.test(transfer) && names.includes(transfer) && names.includes(`${transfer}.json`);
     if (own && name === transfer) continue; // its record says, below
-    const rec = own ? await readRecord(dir, transfer) : undefined;
+    const rec = own ? await readRecord(d, dir, transfer) : undefined;
     const at = Math.max(rec?.at ?? 0, await changedAt(`${dir}/${own ? transfer : name}`));
     if (now - at <= retention) continue;
     if (own) await drop(dir, transfer);
@@ -82,10 +82,10 @@ async function sweep(dir, retention, now) {
 
 /** The daemon’s regular sweep of the transfers it keeps (daemon-scan.mjs’s armSweep). @param {Daemon} d */
 export async function sweepTransfers(d) {
-  await sweep(d.p.transfers, d.settings.logRetention, Date.now());
+  await sweep(d, d.p.transfers, d.settings.logRetention, Date.now());
   // The hash kept for a transfer that’s gone, swept or abandoned, goes too.
   const hashes = hashesOf(d);
-  for (const transfer of [...hashes.keys()]) if (!(await readRecord(d.p.transfers, transfer))) hashes.delete(transfer);
+  for (const transfer of [...hashes.keys()]) if (!(await readRecord(d, d.p.transfers, transfer))) hashes.delete(transfer);
 }
 
 /** How many transfers’ hashes a daemon keeps, for its tests. @param {Daemon} d */
@@ -97,13 +97,13 @@ async function folder(d) {
   return d.p.transfers;
 }
 
-/** What the transfers from Postbox under way still have to write, together. @param {string} dir */
-async function stillToCome(dir) {
+/** What the transfers from Postbox under way still have to write, together. @param {Daemon} d @param {string} dir */
+async function stillToCome(d, dir) {
   let bytes = 0;
   for (const name of await fsp.readdir(dir).catch(() => /** @type {string[]} */ ([]))) {
     const transfer = name.replace(/\.json$/, '');
     if (!name.endsWith('.json') || !TRANSFER_RE.test(transfer)) continue;
-    const rec = await readRecord(dir, transfer);
+    const rec = await readRecord(d, dir, transfer);
     if (rec?.way === 'in' && !rec.whole) bytes += Math.max(0, rec.size - (await held(dir, transfer)));
   }
   return bytes;
@@ -119,7 +119,7 @@ async function noRoom(d, dir, size) {
   const fs = await statfs(dir).catch(() => null);
   if (!fs) return 'The host couldn’t read how much room its disk has, so it takes no file.';
   const free = fs.bavail * fs.bsize;
-  const want = size + (await stillToCome(dir));
+  const want = size + (await stillToCome(d, dir));
   return free - want < RESERVE_BYTES
     ? `The host has ${Math.floor(free / 1024 ** 2)} MiB free, too little for ${Math.ceil(want / 1024 ** 2)} MiB still to come and the 1 GiB it keeps free.`
     : '';
@@ -134,7 +134,7 @@ const beginning = new WeakMap();
  */
 function begin(d, dir, m) {
   const mine = (beginning.get(d) ?? Promise.resolve()).then(async () => {
-    await sweep(dir, d.settings.logRetention, Date.now());
+    await sweep(d, dir, d.settings.logRetention, Date.now());
     const why = await noRoom(d, dir, m.size);
     if (why) return why;
     await fsp.writeFile(bytesOf(dir, m.transfer), '', { mode: FILE_MODE, flag: 'wx' });
@@ -181,7 +181,7 @@ async function putInTurn(d, m) {
   const dir = await folder(d);
   const gone = (/** @type {string} */ why) => ({ type: /** @type {const} */ ('file-gone'), body: { transfer: m.transfer, why } });
   const took = (/** @type {number} */ next) => ({ type: /** @type {const} */ ('file-took'), body: { transfer: m.transfer, offset: m.offset, next } });
-  let rec = await readRecord(dir, m.transfer);
+  let rec = await readRecord(d, dir, m.transfer);
   // A record whose bytes are gone, as after someone deleted them, starts over.
   if (rec && rec.way === 'in' && !rec.whole && !(await changedAt(bytesOf(dir, m.transfer)))) {
     await drop(dir, m.transfer);
@@ -192,7 +192,7 @@ async function putInTurn(d, m) {
     if (m.offset !== 0) return took(0);
     const why = await begin(d, dir, m);
     if (why) return gone(why);
-    rec = await readRecord(dir, m.transfer);
+    rec = await readRecord(d, dir, m.transfer);
     if (!rec) return gone('The host couldn’t keep a record of the file.');
   }
   if (rec.way !== 'in' || rec.size !== m.size) return gone('That isn’t the file this transfer began as.');
@@ -238,7 +238,7 @@ async function putInTurn(d, m) {
 /** `file-read`: the next chunk of a file the daemon recorded for Postbox. @param {Daemon} d @param {Conn} c @param {any} m */
 export async function readChunk(d, c, m) {
   const dir = await folder(d);
-  const rec = await readRecord(dir, m.transfer);
+  const rec = await readRecord(d, dir, m.transfer);
   const gone = (/** @type {string} */ why) => void send(c, 'file-gone', { transfer: m.transfer, why });
   if (rec?.way !== 'out') return gone('There’s no such file to send on this host.');
   if ((await held(dir, m.transfer)) !== rec.size) return gone('The file changed on the host since it was recorded.');
@@ -272,7 +272,7 @@ export async function offer(d, path, { size, sha256 }) {
   const before = await fsp.lstat(path).catch(() => null);
   if (!before || !own(before)) throw new Error(notOwn);
   const dir = await folder(d);
-  await sweep(dir, d.settings.logRetention, Date.now());
+  await sweep(d, dir, d.settings.logRetention, Date.now());
   const transfer = randomUUID();
   // A file on another disk can’t be renamed in: it’s copied, then removed.
   await fsp.rename(path, bytesOf(dir, transfer)).catch(async (e) => {
@@ -303,6 +303,6 @@ export async function offer(d, path, { size, sha256 }) {
 export async function received(d, transfer) {
   if (!TRANSFER_RE.test(transfer)) return null;
   const dir = await folder(d);
-  const rec = await readRecord(dir, transfer);
+  const rec = await readRecord(d, dir, transfer);
   return rec?.way === 'in' && rec.whole ? bytesOf(dir, transfer) : null;
 }
