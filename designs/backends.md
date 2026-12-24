@@ -134,7 +134,7 @@ Every real adapter shares a system prompt that teaches the catalog, the kit and 
 - `show_app`, `update_app`, and `retire_app`, which leaves an app that’s no longer needed as one line in its place, with a link to what replaced it and its versions (#193)
 - `define_term`
 - `propose_agent`
-- `schedule_wake`, and `cancel_wake`, which cancels a wake the agent scheduled, once its work is done (#458). With `checks`, a GitHub pull request, the wake fires when its checks end, and `in_minutes` is only its limit (#1614)
+- `schedule_wake`, and `cancel_wake`, which cancels a wake the agent scheduled, once its work is done (#458). With `checks`, a GitHub pull request, the wake fires when its checks end or it gets a review or a label change, and `in_minutes` is only its limit (#1614, #2643)
 - `open_topic`, which opens the topic thread of a message in the agent’s conversation, or finds the one it has, and can post a first message there that wakes each agent it @-mentions; its answer says whether that message was posted, by its id (#637)
 - `bring_to_conversation`, which posts in the main conversation from a topic or side thread: the thread’s outcome, or what you asked for there. Any turn there but a Summarize back one may use it, and the post wakes only the agents it @-mentions (#128, #382)
 - `ask_for_tool`, which asks you on a card to turn on a tool that’s turned off for the agent

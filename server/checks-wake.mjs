@@ -1,7 +1,7 @@
-// A wake that waits for a pull request’s checks (#1614): schedule_wake { checks }. An agent that looked at its checks
-// with timed wakes spent a turn on each look, and most found nothing new (the steering experiment’s waste-ci-poll, 5 of
-// 5 rooms). Postbox reads the checks itself between turns, with the person’s gh, and wakes the agent once, when they’ve
-// all ended, with what they found. The schedule’s own time is the limit: past it, the wake fires as any other does.
+// A wake that waits for a pull request’s checks (#1614): schedule_wake { checks }. Postbox reads them between turns,
+// with the person’s gh, and wakes the agent once, when they’ve all ended, or at a review or label change since it was
+// scheduled (#2643), saying what it was. The schedule’s own time is the limit. Why, in
+// designs/architecture/background-processes.md, “The guide and intent.md”.
 
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -35,7 +35,58 @@ export function checksOf(text) {
 export const checksName = (/** @type {{ repo: string, number: number }} */ pr) => `${pr.repo}#${pr.number}`;
 
 /** gh’s arguments, as an array: a read of the checks and nothing else. @param {{ repo: string, number: number }} pr */
-export const ghChecksArgs = (pr) => ['pr', 'checks', String(pr.number), '--repo', pr.repo, '--json', 'name,bucket'];
+export const ghChecksArgs = (pr) => ['pr', 'checks', String(pr.number), '--repo', pr.repo, '--json', 'name,bucket,completedAt'];
+
+/** GitHub’s query for a pull request’s reviews and labels added or removed since a time, each with when it happened. */
+const NEWS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $since: DateTime!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    timelineItems(since: $since, first: 50, itemTypes: [PULL_REQUEST_REVIEW, LABELED_EVENT, UNLABELED_EVENT]) { nodes {
+      __typename
+      ... on PullRequestReview { state submittedAt author { login } }
+      ... on LabeledEvent { createdAt label { name } }
+      ... on UnlabeledEvent { createdAt label { name } }
+    } }
+  } }
+}`;
+
+/**
+ * gh’s arguments for that query, as an array: the repository, number and time go in as GraphQL variables, never into it.
+ * @param {{ repo: string, number: number, since: number }} pr
+ */
+export function ghNewsArgs(pr) {
+  const [owner, name] = pr.repo.split('/');
+  const vars = [`owner=${owner}`, `name=${name}`, `since=${new Date(pr.since).toISOString()}`].flatMap((v) => ['-f', v]);
+  return ['api', 'graphql', '-f', `query=${NEWS_QUERY}`, ...vars, '-F', `number=${pr.number}`];
+}
+
+/**
+ * What GitHub’s answer to that query holds, oldest first. A review still pending, so not yet submitted, isn’t news.
+ * @param {any} answer @returns {{ kind: 'review' | 'labeled' | 'unlabeled', at: string, by?: string, state?: string, label?: string }[]}
+ */
+export function newsOf(answer) {
+  const nodes = answer?.data?.repository?.pullRequest?.timelineItems?.nodes ?? [];
+  return nodes.flatMap((n) => {
+    if (n?.__typename === 'PullRequestReview')
+      return n.submittedAt ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state }] : [];
+    if (n?.__typename === 'LabeledEvent') return [{ kind: 'labeled', at: n.createdAt, label: n.label?.name ?? '' }];
+    if (n?.__typename === 'UnlabeledEvent') return [{ kind: 'unlabeled', at: n.createdAt, label: n.label?.name ?? '' }];
+    return [];
+  });
+}
+
+/** A review’s state as GitHub names it, in words: CHANGES_REQUESTED is “changes requested”. @param {unknown} state */
+const stateWords = (state) =>
+  String(state ?? '')
+    .toLowerCase()
+    .replaceAll('_', ' ');
+
+/** Each piece of news in words, in the order it happened: “gem reviewed it (changes requested)”. @param {ReturnType<typeof newsOf>} news */
+export function describeNews(news) {
+  const said = news.map((n) =>
+    n.kind === 'review' ? `${n.by} reviewed it (${stateWords(n.state)})` : `“${n.label}” was ${n.kind === 'labeled' ? 'added' : 'removed'}`,
+  );
+  return cutText(said.join('; '), 300);
+}
 
 /**
  * What the checks found once none is pending, or null while one is. A pull request with no checks has ended too.
@@ -50,11 +101,25 @@ export function summarizeChecks(checks) {
 }
 
 /**
- * Reads the checks with the person’s gh, from a folder that’s no repository, so only --repo says which. gh exits 8 while
- * checks are pending and 1 when one failed, with the JSON still written, so its output is read whatever the exit code.
- * @param {{ repo: string, number: number }} pr @returns {Promise<{ name: string, bucket: string }[]>}
+ * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending (checks
+ * that had all ended before it are the state it was asked from, not news), and the news newsOf found. A pull request
+ * with no checks has ended, as summarizeChecks says.
+ * @param {string} name @param {{ since?: number }} pr
+ * @param {{ checks: { name: string, bucket: string, completedAt?: string }[], news: ReturnType<typeof newsOf> }} read
  */
-export function readChecks(pr) {
+export function whatsNew(name, pr, { checks, news }) {
+  const since = pr.since ?? 0;
+  const fresh = news.filter((n) => Date.parse(n.at) >= since);
+  const summary = summarizeChecks(checks);
+  const ended = summary !== null && (!checks.length || checks.some((c) => !(Date.parse(c.completedAt ?? '') < since)));
+  if (!ended && !fresh.length) return null;
+  const said = fresh.length ? [`${name}: ${describeNews(fresh)}.`] : [];
+  said.push(summary === null ? 'Its checks haven’t ended.' : `${name}’s checks ended: ${summary}.`);
+  return said.join(' ');
+}
+
+/** Runs the person’s gh, from a folder that’s no repository, so only the arguments say which. @param {string[]} args */
+function runGh(args) {
   const env = {
     PATH: process.env.PATH ?? '',
     HOME: homedir(),
@@ -64,17 +129,52 @@ export function readChecks(pr) {
     GH_NO_UPDATE_NOTIFIER: '1',
     NO_COLOR: '1',
   };
-  return new Promise((resolve, reject) => {
-    execFile('gh', ghChecksArgs(pr), { env, cwd: tmpdir(), timeout: GH_TIMEOUT_MS }, (err, stdout, stderr) => {
-      try {
-        resolve(JSON.parse(stdout));
-      } catch {
-        // gh says “no checks reported” on stderr, with exit code 1 and no JSON, for a pull request with none.
-        if (/no checks reported/i.test(stderr)) resolve([]);
-        else reject(new Error(String(stderr || err?.message || 'gh gave no answer').trim()));
-      }
-    });
-  });
+  return /** @type {Promise<{ err: Error | null, stdout: string, stderr: string }>} */ (
+    new Promise((resolve) => {
+      execFile('gh', args, { env, cwd: tmpdir(), timeout: GH_TIMEOUT_MS }, (err, stdout, stderr) => resolve({ err, stdout, stderr }));
+    })
+  );
+}
+
+const failed = (/** @type {{ err: Error | null, stderr: string }} */ r) => new Error(String(r.stderr || r.err?.message || 'gh gave no answer').trim());
+
+/**
+ * Reads the checks. gh exits 8 while checks are pending and 1 when one failed, with the JSON still written, so its
+ * output is read whatever the exit code.
+ * @param {{ repo: string, number: number }} pr @returns {Promise<{ name: string, bucket: string, completedAt?: string }[]>}
+ */
+export async function readChecks(pr) {
+  const r = await runGh(ghChecksArgs(pr));
+  try {
+    return JSON.parse(r.stdout);
+  } catch {
+    // gh says “no checks reported” on stderr, with exit code 1 and no JSON, for a pull request with none.
+    if (/no checks reported/i.test(r.stderr)) return [];
+    throw failed(r);
+  }
+}
+
+/** Reads the news since the wake was scheduled. GitHub answers a pull request that doesn’t exist with errors. @param {{ repo: string, number: number, since: number }} pr */
+export async function readNews(pr) {
+  const r = await runGh(ghNewsArgs(pr));
+  let answer;
+  try {
+    answer = JSON.parse(r.stdout);
+  } catch {
+    throw failed(r);
+  }
+  if (answer?.errors?.length) throw new Error(String(answer.errors[0]?.message ?? 'GitHub answered with an error'));
+  return newsOf(answer);
+}
+
+/**
+ * One read of a pull request: its checks, and its news since the wake was scheduled. A wake scheduled before #2643
+ * has no since, so only its checks are read.
+ * @param {{ repo: string, number: number, since?: number }} pr
+ */
+export async function readPr(pr) {
+  const [checks, news] = await Promise.all([readChecks(pr), pr.since ? readNews({ ...pr, since: pr.since }) : []]);
+  return { checks, news };
 }
 
 /** Whether gh is on this computer’s PATH, so a checks wake can be read at all. @param {string} [path] */
@@ -111,12 +211,12 @@ export function armChecks(rt, sc, fire) {
 }
 
 /**
- * One read of a wake’s checks: still running, it reads again later; ended, the wake fires now, its note saying what they
- * found. A read gh can’t answer is tried again, up to READ_TRIES in a row, and then the wake fires saying why, so the
- * agent can look itself; a pull request that doesn’t exist fires at once.
- * @param {any} rt @param {string} id @param {(rt: any, id: string) => void} fire @param {typeof readChecks} [read]
+ * One read of a wake’s pull request: with nothing new, it reads again later; with its checks ended, a review or a label
+ * change, the wake fires now, its note saying what. A read gh can’t answer is tried again, up to READ_TRIES in a row,
+ * and then the wake fires saying why, so the agent can look itself; a pull request that doesn’t exist fires at once.
+ * @param {any} rt @param {string} id @param {(rt: any, id: string) => void} fire @param {typeof readPr} [read]
  */
-export async function pollChecks(rt, id, fire, read = readChecks) {
+export async function pollChecks(rt, id, fire, read = readPr) {
   rt.timers.delete(key(id));
   const sc = rt.store.pending.schedule(id);
   if (!sc?.checks || sc.running) return;
@@ -125,10 +225,9 @@ export async function pollChecks(rt, id, fire, read = readChecks) {
   const name = checksName(sc.checks);
   let found;
   try {
-    const summary = summarizeChecks(await read(sc.checks));
+    found = whatsNew(name, sc.checks, await read(sc.checks));
     misses.delete(id);
-    if (summary === null) return armChecks(rt, rt.store.pending.schedule(id) ?? sc, fire);
-    found = `${name}’s checks ended: ${summary}.`;
+    if (found === null) return armChecks(rt, rt.store.pending.schedule(id) ?? sc, fire);
   } catch (err) {
     const why = String(err?.message ?? err);
     const tries = (misses.get(id) ?? 0) + 1;
