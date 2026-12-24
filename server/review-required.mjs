@@ -99,15 +99,39 @@ export function addRequired(apps, author, existing, names) {
 /** Reviewers as an agent reads them: “critic, perf and the person”. @param {{ who: string, handle?: string }[]} list */
 const listed = (list) => namesOf(list.map((r) => (r.who === PERSON ? 'the person' : (r.handle ?? ''))));
 
-/**
- * A conversation’s reviews, in topic threads too, from each thread’s index of them (shared/marked-items.mjs, reviews):
- * a turn start reads them, so what it costs grows with the reviews, not the history. @param {any} rt
- * @param {string} conversationId @returns {{ where: string, it: any }[]}
- */
-export function reviewsIn(rt, conversationId) {
+/** A conversation’s reviews, open or closed, in topic threads too: an agent that leaves reads them once (leaveReviews). @param {any} rt @param {string} conversationId */
+function reviewsIn(rt, conversationId) {
   return [...rt.threads.conversationThreads(conversationId)].flatMap((/** @type {string} */ where) =>
-    rt.store.pending.reviews(where).map((/** @type {any} */ it) => ({ where, it })),
+    rt.store.pending
+      .items(where)
+      .filter((/** @type {any} */ it) => it.kind === 'block' && it.block?.type === 'review')
+      .map((/** @type {any} */ it) => ({ where, it })),
   );
+}
+
+/**
+ * A conversation’s open reviews, in topic threads too, from each thread’s index of them (shared/marked-items.mjs,
+ * openReviews): a turn start reads them for the pictures it owes (#2581), so what it costs grows with the reviews open
+ * now, not the history or every review the conversation had. @param {any} rt @param {string} conversationId
+ * @returns {{ where: string, it: any }[]}
+ */
+export function openReviewsIn(rt, conversationId) {
+  return [...rt.threads.conversationThreads(conversationId)].flatMap((/** @type {string} */ where) =>
+    rt.store.pending.openReviews(where).map((/** @type {any} */ it) => ({ where, it })),
+  );
+}
+
+/**
+ * The review of this id in a conversation, its topic threads too, open or closed, and where it is: one a session’s own
+ * record of its asks names (#2581), found by its id, not by reading the reviews. @param {any} rt @param {string} conversationId
+ * @param {string} itemId @returns {{ where: string, it: any } | null}
+ */
+export function reviewAt(rt, conversationId, itemId) {
+  for (const where of rt.threads.conversationThreads(conversationId)) {
+    const it = rt.store.pending.item(where, itemId);
+    if (it) return { where, it };
+  }
+  return null;
 }
 
 /**

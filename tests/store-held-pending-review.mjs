@@ -32,6 +32,8 @@ export const REVIEW_PENDING = {
   // and, once a reviewer’s removal succeeded, each review it left, as written
   'review-required.mjs': [
     'reviewsIn',
+    'openReviewsIn',
+    'reviewAt',
     'reviewerLeft',
     'leaveReview',
     'tellLeft',

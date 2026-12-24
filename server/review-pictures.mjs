@@ -31,7 +31,7 @@ import { askAgain, followKey } from './review-picture-asks.mjs';
 import { carriable, comesAgain, copiesOf, fitWithin, grantTo, picturesOf } from './review-picture-files.mjs';
 import { gotOf, scopeOf, sessionOf } from './review-picture-had.mjs';
 import { openAsk, recordPatch } from './review-picture-record.mjs';
-import { reviewsIn } from './review-required.mjs';
+import { openReviewsIn, reviewAt } from './review-required.mjs';
 
 /** @typedef {import('./review-picture-files.mjs').Picture} Picture */
 /** @typedef {import('./review-picture-files.mjs').Left} Left */
@@ -85,16 +85,21 @@ function noteHeld(rt, sessionId, { itemId, revision, scope, turn, carried, omitt
 }
 
 /**
- * The reviews in the agent’s conversation, its topic threads too (reviewsIn), that wait on its word now: owes, which
- * decides it for the delivery’s asks too (review-turns.mjs, checkAsks). One it has answered, or that’s closed, doesn’t.
- * And those whose pictures a read of it asked for (the record’s ask), whoever’s word they wait on.
+ * The reviews in the agent’s conversation, its topic threads too, that wait on its word now (openReviewsIn, owes, which
+ * decides it for the delivery’s asks too: review-turns.mjs, checkAsks). One it has answered, or that’s closed, doesn’t.
+ * And those whose pictures a read of it asked for, whoever’s word they wait on, open or closed, found from the
+ * session’s own record of its asks (reviewAt), at most ASKS of them.
  * @param {any} rt @param {any} se @returns {{ where: string, it: any, asked: boolean, at: number }[]}
  */
 function askedOf(rt, se) {
   const now = sessionOf(rt, se);
-  return reviewsIn(rt, se.threadId).flatMap(({ where, it }) => {
+  const owed = openReviewsIn(rt, se.threadId).filter(({ it }) => owes(it, se.personaId));
+  const asks = Object.keys(now?.reviewPictures ?? {})
+    .filter((id) => openAsk(now, id) && !owed.some(({ it }) => it.id === id))
+    .flatMap((id) => reviewAt(rt, se.threadId, id) ?? []);
+  return [...owed, ...asks].map(({ where, it }) => {
     const ask = openAsk(now, it.id);
-    return owes(it, se.personaId) || ask ? [{ where, it, asked: ask !== null, at: ask?.at ?? 0 }] : [];
+    return { where, it, asked: ask !== null, at: ask?.at ?? 0 };
   });
 }
 

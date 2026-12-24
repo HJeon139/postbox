@@ -17,7 +17,7 @@ import {
   recordPatch,
   supersededDropped,
 } from './review-picture-record.mjs';
-import { reviewsIn } from './review-required.mjs';
+import { reviewAt } from './review-required.mjs';
 
 /** @typedef {import('./review-picture-record.mjs').PictureRecord} PictureRecord */
 /** @typedef {import('./review-picture-record.mjs').Held} Held */
@@ -346,8 +346,7 @@ export function pendingDropped(rt) {
     const asking = Object.keys(se.reviewPictures ?? {}).filter((id) => openAsk(se, id));
     if (!asking.length && !holds(se)) continue;
     const onHost = attachable(se, se.remoteTurn?.rtTurn) ? se.remoteTurn.rtTurn : null;
-    const shown = new Set(asking.length && se.threadId ? reviewsIn(rt, se.threadId).map(({ it }) => it.id) : []);
-    const gone = asking.filter((id) => !shown.has(id));
+    const gone = asking.filter((id) => !se.threadId || !reviewAt(rt, se.threadId, id));
     rt.sessions.update(se.id, (/** @type {any} */ now) => {
       const records = Object.fromEntries(Object.entries(now.reviewPictures ?? {}).map(([id, r]) => [id, gone.includes(id) ? withoutAsk(r) : r]));
       return { reviewPictures: mapHeld(records, (h) => (h.turn === onHost ? h : null), { drop: true }) };

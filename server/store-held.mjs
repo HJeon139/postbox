@@ -117,7 +117,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  *   cards: (threadId: string) => Entry[],
  *   running: (threadId: string) => Entry[],
  *   appReviews: (threadId: string) => Entry[],
- *   reviews: (threadId: string) => Entry[],
+ *   openReviews: (threadId: string) => Entry[],
  *   inboxEntry: (sessionId: string, id: string) => Entry | undefined,
  *   workEntry: (convId: string, id: string) => Entry | undefined,
  *   workQuery: (convId: string) => ReturnType<typeof workQuery>,
@@ -153,7 +153,7 @@ export function pendingReads(store) {
   reads.cards = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'cards');
   reads.running = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'running');
   reads.appReviews = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'appReviews');
-  reads.reviews = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'reviews');
+  reads.openReviews = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'openReviews');
   reads.inboxEntry = (/** @type {string} */ sessionId, /** @type {string} */ id) => pendingEntry(store, 'inbox', sessionId, id);
   reads.workEntry = (/** @type {string} */ convId, /** @type {string} */ id) => pendingEntry(store, 'work', convId, id);
   reads.workQuery = (/** @type {string} */ convId) => workQuery(listView(store, 'work', convId)?.entries ?? store.state.work?.[convId] ?? []);
