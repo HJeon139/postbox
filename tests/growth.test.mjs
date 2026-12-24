@@ -28,9 +28,10 @@ test('#2607 linear work passes the growth check', async () => {
   await assertLinear('a linear read', linear, 200_000);
 });
 
-test('#2607 quadratic work fails it, by far', async () => {
+test('#2607 quadratic work fails it', async () => {
+  // About 100 times here, and 58 on a busy CI runner (#2611): what the check needs is past LINEAR, on every measure.
   const { small, large, ratio } = await growth(quadratic, 1_000);
-  assert.ok(ratio > LINEAR * 2, `quadratic work grew ${ratio.toFixed(1)} times (${small.toFixed(2)} ms, then ${large.toFixed(2)} ms)`);
+  assert.ok(ratio > LINEAR, `quadratic work grew ${ratio.toFixed(1)} times (${small.toFixed(2)} ms, then ${large.toFixed(2)} ms)`);
   await assert.rejects(assertLinear('a quadratic read', quadratic, 1_000), /a quadratic read: ten times the input took/);
 });
 

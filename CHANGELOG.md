@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.74.1 (2026-12-24)
+
+### Fixes
+
+- **review:** place a review's files off the server's thread
+
 ## 5.74.0 (2026-12-24)
 
 ### Features
