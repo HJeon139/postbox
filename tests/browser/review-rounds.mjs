@@ -240,3 +240,19 @@ function rounds(base, itemOf, tools) {
   };
   return { comment, spread, revise, settle, round, to, revision: () => revision, sent: () => sent };
 }
+
+/**
+ * The border of an element, and its color by the token it’s meant to be. Read with expect.poll: a redraw can replace the
+ * block between the locator and the read, and a detached element’s computed border is empty.
+ * @param {import('@playwright/test').Locator} el @param {string} token
+ */
+export const border = (el, token) =>
+  el.evaluate((/** @type {HTMLElement} */ e, t) => {
+    const probe = document.createElement('i');
+    probe.style.color = `var(${t})`;
+    e.append(probe);
+    const want = getComputedStyle(probe).color;
+    probe.remove();
+    const { borderTopWidth, borderTopColor, borderTopStyle } = getComputedStyle(e);
+    return [borderTopWidth, borderTopColor === want, borderTopStyle];
+  }, token);
