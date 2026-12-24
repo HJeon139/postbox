@@ -26,11 +26,19 @@ const SENT = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
  */
 /** The file a typed copy was checked as: its device and inode. @typedef {{ dev: number, ino: number }} Copy */
 /**
- * Why a picture was left out: past what’s left of the turn’s or the read’s count or bytes (room), which a fresh read
- * or the next turn carries; larger than any turn or read carries (whole); past what a model takes of one (large); of a
- * kind no model takes (kind); or a file that can’t be read (unread).
- * @typedef {'room' | 'whole' | 'large' | 'kind' | 'unread'} Why
+ * Why a picture was left out: past what’s left of the turn’s or the read’s count or bytes (room), or a file that couldn’t
+ * be read or copied just now (unread: a write that failed, a file gone or changed), both of which a fresh read or the
+ * next turn tries again (comesAgain); larger than any turn or read carries (whole); past what a model takes of one
+ * (large); of a kind no model takes (kind); or one whose size the review never recorded, so it can’t be told a picture
+ * a model takes (undecodable).
+ * @typedef {'room' | 'unread' | 'whole' | 'large' | 'kind' | 'undecodable'} Why
  */
+
+/**
+ * Whether a picture left out for this why is still due: not had, so the next turn or a read tries it again (#2581
+ * round 13). Every other why names it once a revision, as all there is of it. @param {string} why
+ */
+export const comesAgain = (why) => why === 'room' || why === 'unread';
 /**
  * A picture left out, and for one whole, large or of another kind, the path of its typed copy, which the agent may
  * open with its file tool (fitWithin’s files) and its turn lets it read.
@@ -65,7 +73,7 @@ const base64Bytes = (size) => Math.ceil(size / 3) * 4;
  */
 function refusedOf(p) {
   if (!SENT.has(p.type)) return 'kind';
-  if (!p.width || !p.height) return 'unread';
+  if (!p.width || !p.height) return 'undecodable';
   if (Math.max(p.width, p.height) > REVIEW_PICTURES.side || base64Bytes(p.size) > REVIEW_PICTURES.base64Bytes) return 'large';
   return null;
 }
@@ -230,7 +238,9 @@ export async function fitWithin(store, threadId, it, list, room, { files = false
     /** @param {Why} why @param {Picture | null} [at]  its copy, for one whose file the agent may open */
     const out = (why, at) => left.push({ name: p.name, itemId: it.id, blockId: it.block.id, why, ...(at ? { path: at.path, copy: at.copy } : {}) });
     const refused = refusedOf(p) ?? (p.size > REVIEW_PICTURES.bytes ? 'whole' : null);
-    if (refused) out(refused, files && refused !== 'unread' ? await sent(store, threadId, it, p, checks) : null);
+    // One whose file the agent would open but whose copy couldn’t be made just now is tried again (unread).
+    const copy = refused && files && refused !== 'undecodable' ? await sent(store, threadId, it, p, checks) : null;
+    if (refused) out(files && refused !== 'undecodable' && !copy ? 'unread' : refused, copy);
     else if (room.count <= 0 || p.size > room.bytes) out('room');
     else {
       const pic = await sent(store, threadId, it, p, checks);

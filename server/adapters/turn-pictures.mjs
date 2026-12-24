@@ -20,7 +20,8 @@ const sideText = `${REVIEW_PICTURES.side.toLocaleString('en-US')} px`;
  * What a turn or a read says of the pictures it left out, by why (review-picture-files.mjs, fitWithin): past what’s
  * left of the turn’s or the read’s limits, which `again` returns; larger than any turn or read carries, past what a
  * model takes, or of a kind it doesn’t, which the agent opens at its path where it has one, and where it has none
- * (on a host) is said plainly to have no route; or a file that can’t be read as a picture.
+ * (on a host) is said plainly to have no route; a file that couldn’t be read just now, which `again` returns too; or
+ * one that can’t be read as a picture.
  * @param {{ name: string, why: import('../review-picture-files.mjs').Why, path?: string }[]} left @param {{ per: string, of: string, again: string }} o
  *   per: “a turn” or “a read”; of: what names the review, or ''; again: what returns the rest, such as the read_message call
  * @returns {string[]}
@@ -46,6 +47,7 @@ export function leftLines(left, { per, of, again }) {
   };
   const room = names('room');
   const unread = names('unread');
+  const undecodable = names('undecodable');
   return [
     ...(room
       ? [
@@ -55,7 +57,8 @@ export function leftLines(left, { per, of, again }) {
     ...route('whole', `Not ${per === 'a turn' ? 'attached' : 'here'}, larger than ${sizeText(REVIEW_PICTURES.bytes)}, more than any turn or read carries`),
     ...route('large', `Not sent, past what a model takes of one picture (${sideText} on a side, or ${REVIEW_PICTURES.base64Bytes / 1e6} MB as base64)`),
     ...route('kind', 'Not sent, as models take only PNG, JPEG, GIF and WebP'),
-    ...(unread ? [`Couldn’t be read as a picture: ${unread}${of}. Ask its author for it in another format.`] : []),
+    ...(unread ? [`Couldn’t be read just now: ${unread}${of}. ${again} returns it, or your next turn’s message carries it.`] : []),
+    ...(undecodable ? [`Couldn’t be read as a picture: ${undecodable}${of}. Ask its author for it in another format.`] : []),
   ];
 }
 

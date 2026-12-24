@@ -68,7 +68,7 @@ test('a picture whose size its review never recorded isn’t sent, as it can’t
   assert.deepEqual(due.given, []);
   assert.deepEqual(
     due.left.map((l) => [l.name, l.why]),
-    [['chart.png', 'unread']],
+    [['chart.png', 'undecodable']],
   );
 });
 

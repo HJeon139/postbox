@@ -11,7 +11,7 @@ import { picturesFollowLine } from '../shared/remote-protocol-parts.mjs';
 import { leftLines } from './adapters/turn-pictures.mjs';
 import { READ_ITEM } from './read-message.mjs';
 import { askPictures, turnLives } from './review-picture-asks.mjs';
-import { carriable, fitWithin, mayOpen, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
+import { carriable, comesAgain, fitWithin, mayOpen, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
 import { gotOf, picturesRead, scopeOf, sessionOf } from './review-picture-had.mjs';
 import { deliveredOf, missingOf, recordOf } from './review-picture-record.mjs';
 
@@ -83,7 +83,7 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
       turn,
       it,
       given.map((p) => p.name),
-      left.filter((l) => l.why !== 'room').map((l) => l.name),
+      left.filter((l) => !comesAgain(l.why)).map((l) => l.name),
     );
   if (gone.length)
     lines.push(
@@ -189,7 +189,7 @@ async function askedLines(rt, se, turn, { th, it, list, asked }, only) {
   // Those no turn carries are named as a turn names them: past what a model takes, of another kind, or unreadable.
   const rest = list.filter((p) => names.includes(p.name));
   const { left } = await fitWithin(rt.store, th, it, rest, { count: Number.MAX_SAFE_INTEGER, bytes: Number.MAX_SAFE_INTEGER });
-  const never = left.filter((l) => l.why !== 'room');
+  const never = left.filter((l) => !comesAgain(l.why));
   const coming = rest.map((p) => p.name).filter((n) => !never.some((l) => l.name === n));
   const sentGone = mine.flatMap((h) => h.carried).filter((n) => names.includes(n) && !delivered.includes(n));
   const lines = [];

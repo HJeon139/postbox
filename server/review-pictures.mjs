@@ -28,7 +28,7 @@ import { owes } from '../shared/review-states.mjs';
 import { formatMessage } from './adapters/guide.mjs';
 import { pictureParts } from './adapters/turn-pictures.mjs';
 import { askAgain, followKey } from './review-picture-asks.mjs';
-import { carriable, copiesOf, fitWithin, grantTo, picturesOf } from './review-picture-files.mjs';
+import { carriable, comesAgain, copiesOf, fitWithin, grantTo, picturesOf } from './review-picture-files.mjs';
 import { gotOf, scopeOf, sessionOf } from './review-picture-had.mjs';
 import { openAsk, recordPatch } from './review-picture-record.mjs';
 import { reviewsIn } from './review-required.mjs';
@@ -241,12 +241,12 @@ async function fitOne(rt, se, out, { where, it: live }, room, { remote, checks }
   out.left.push(...left);
   // What it has of the review after this turn: the pictures given, and those named with all there is of them; one left
   // out for room comes with its next turn. One with none is noted too, so it isn’t looked at again until its next revision.
-  const later = left.filter((l) => l.why === 'room').map((l) => l.name);
+  const later = left.filter((l) => comesAgain(l.why)).map((l) => l.name);
   out.taken.push({
     itemId: it.id,
     revision: it.revision,
     carried: given.map((p) => p.name),
-    omitted: left.filter((l) => l.why !== 'room').map((l) => ({ name: l.name, why: l.why })),
+    omitted: left.filter((l) => !comesAgain(l.why)).map((l) => ({ name: l.name, why: l.why })),
     ...(owed.length ? { asked: true } : {}),
     ...(later.length ? { later } : {}),
   });
