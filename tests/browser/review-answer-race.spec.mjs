@@ -122,7 +122,7 @@ test('#518 when the page never drew the answered block, what it sent leaves the 
   const drafted = r.block.locator('.rv-thread', { has: page.locator('.status-tag.draft') });
   await expect(drafted.filter({ hasText: 'Index the titles too.' })).toHaveCount(0);
   await expect(drafted.filter({ hasText: 'Then by author. And by date.' }), 'the edit open on the later comment is kept').toHaveCount(1);
-  // The draft above holds before the settle too: Submit coming back says the page has had the answer's reply (#2638).
+  // The draft above holds before the settle too: Submit coming back says the page has had the answer’s reply (#2638).
   await expect(submit(r.block), 'on its way').toHaveAttribute('aria-disabled', 'true');
   const settled = page.waitForResponse(`**/api/threads/${r.t.id}/items/${r.item.id}/act`);
   release();
