@@ -1,5 +1,6 @@
 // The one record of a review’s pictures for a session’s agent (#2581; review-pictures.mjs’s header is the design):
-// se.reviewPictures[itemId], of one revision, holds what reached the agent (names), what each turn that carried or read
+// se.reviewPictures[itemId], of one revision, holds what reached the agent (names), what it was only told of, with why
+// none can come (named: a kind no model takes, a file too large, one that can’t be read), what each turn that carried or read
 // them holds until it reached its agent (held), and what a read asked for that is still owed (ask). Every write goes
 // through recordPatch, which is monotonic by revision: one of an older revision than the record’s changes nothing, and
 // one of a newer starts the record over. A record that holds or owes nothing is the only kind eviction takes.
@@ -20,7 +21,11 @@ const KEPT = 50;
  * What a read asked for: the names still owed, the turns started for this revision (wakes; with the inbox’s keys, each
  * turn’s key is its own, review-picture-asks.mjs), and when a read last asked (at). @typedef {{ names: string[], wakes: number, at: number }} Ask
  */
-/** @typedef {{ revision: number, scope: string, names: string[], held?: Held[], ask?: Ask }} PictureRecord */
+/**
+ * names: the pictures that reached the agent; named: those it was only told of, with why none can come, kept apart so
+ * neither is sent or asked for again at this revision, and only names counts as received (review-picture-verdict.mjs).
+ * @typedef {{ revision: number, scope: string, names: string[], named?: { name: string, why: string }[], held?: Held[], ask?: Ask }} PictureRecord
+ */
 
 /** @param {any} se @param {string} itemId @returns {PictureRecord | null} */
 export const recordOf = (se, itemId) => se?.reviewPictures?.[itemId] ?? null;
@@ -146,7 +151,7 @@ export function mapHeld(records = {}, fn, { drop = false } = {}) {
     }
     const { held: _, ...rest } = r;
     const held = /** @type {Held[]} */ (r.held.map((h) => fn(h, id)).filter(Boolean));
-    if (drop && !held.length && !rest.names.length && !rest.ask) continue;
+    if (drop && !held.length && !rest.names.length && !rest.named?.length && !rest.ask) continue;
     out[id] = { ...rest, ...(held.length ? { held } : {}) };
   }
   return kept(out);

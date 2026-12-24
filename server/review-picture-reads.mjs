@@ -78,7 +78,13 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
   // none of them, and keeps nothing of them.
   const late = moved() || (turnLives(rt, se, turn) ? '' : stoppedNote(again));
   if (late) return with_(late);
-  if (turn?.id) picturesRead(turn, it, [...given.map((p) => p.name), ...left.filter((l) => l.why !== 'room').map((l) => l.name)]);
+  if (turn?.id)
+    picturesRead(
+      turn,
+      it,
+      given.map((p) => p.name),
+      left.filter((l) => l.why !== 'room').map((l) => l.name),
+    );
   if (gone.length)
     lines.push(
       `Couldn’t be read just now, as its file changed or went while this read ran: ${gone.join(', ')}. ${again} returns it if the review still shows it.`,
