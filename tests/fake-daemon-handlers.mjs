@@ -131,7 +131,6 @@ export const HANDLERS = {
     /** @type {any} */ (c).images = m.images === true;
   },
   // As daemon-forget.mjs answers a persona whose memory folder it removed (#491); the fake keeps no folders.
-
   forget(d, c, m) {
     send(d, c, 'forgotten', { persona: m.persona });
   },

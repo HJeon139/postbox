@@ -221,7 +221,6 @@ async function readAgain(rt, se, turn, message) {
 /**
  * The files a turn here lets its agent read: those attached to its message (#1307), where turn-context.mjs’s pathOf
  * finds them. The pictures of the reviews that ask it join them once their copies are checked (withTurnPictures, #2581).
-
  * @param {any} rt @param {any} turn @param {any} message
  */
 const readsOf = (rt, turn, message) => attachedFiles(message, (/** @type {any} */ a) => rt.assets.attachmentPath(turn.threadId, a));

@@ -82,7 +82,6 @@ async function handle(b, c, refuse, text) {
       // It takes a result with a review’s pictures (#2581): only then is one sent to it, or asked of Postbox for it.
       c.images = m.images === true;
       return;
-
     case 'permission-expired':
     case CANCELED_MSG:
       return endFromShim(b, c, turn, m, m.type === 'permission-expired' ? 'expired' : CANCELED);

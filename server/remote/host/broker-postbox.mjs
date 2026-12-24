@@ -84,7 +84,6 @@ export async function onHello(b, send) {
         }
       }
       sendTool(b, t, send);
-
       if (t.route === 'read') armReadTimer(b, t);
     }
   }

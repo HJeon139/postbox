@@ -55,7 +55,6 @@ export const HOST_CHANNELS = {
      */
     features: (m) => fields(m, 'features', [], ['images']) || opt(m.images, (v) => bool(v, 'features.images')),
     /** { id, at }: the harness canceled the call (MCP’s cancel notification), so nobody waits on the answer. */
-
     'permission-canceled': (m) =>
       fields(m, 'permission-canceled', ['id', 'at']) || id(m.id, 'permission-canceled.id') || int(m.at, 'permission-canceled.at', 0, Number.MAX_SAFE_INTEGER),
   },

@@ -79,7 +79,6 @@ export const READ_CHUNK = 64 * 1024;
  *   queue: Promise<void>, close: (reason?: 'replaced' | 'relayed' | 'taken-over') => void, instance?: string | null, images?: boolean, featuresKnown?: boolean }} Conn
  *   instance: the Postbox its hello named, once it’s the driver (daemon-hello.mjs); images: it takes a reply’s pictures (`features`, #2581);
  *   featuresKnown: whether its `features` came, or its first other message said none will (daemon-hello.mjs, featuresKnown)
-
  * @typedef {{ stop: () => void, poke: () => void }} Follower
  * @typedef {{ since: number, checked: number, look: number, pid: number, over: boolean, killedAt: number | null, unkilled: boolean }} Silence
  *   a runner’s silence: since its first miss, on the daemon’s monotonic clock (mono), on look number `look`; checked: when its process was

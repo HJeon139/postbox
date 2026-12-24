@@ -233,7 +233,6 @@ export async function fitWithin(store, threadId, it, list, room, { files = false
     else if (room.count <= 0 || p.size > room.bytes) out('room');
     else {
       const pic = await sent(store, threadId, it, p, checks);
-
       if (!pic) out('unread');
       else {
         given.push(pic);

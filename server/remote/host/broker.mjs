@@ -116,7 +116,6 @@ export function createBroker(o) {
     hello: (send) => onHello(b, send),
     /** The driving Postbox’s `features` are known, said or not (daemon-conn.mjs): the calls held for them go (sendTool). */
     features: () => featuresKnown(b),
-
     /** The driving Postbox went away (not replaced by the same one): its unsettled reads (and on a takeover, asked calls) settle now. @param {string} [reason] */
     driverLost: (reason) => driverLost(b, reason),
     /** Replays every turn folder’s records, and starts watching the held Codex turns still running. @param {{ turn: string, state: string }[]} turns */

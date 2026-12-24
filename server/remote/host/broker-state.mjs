@@ -101,9 +101,7 @@ export function brokerState({
     attached,
     driverInstance,
     driverImages,
-
     interrupted,
-
     writeStdin,
     codexCompleted,
     codexPollMs,

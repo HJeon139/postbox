@@ -112,9 +112,8 @@ const answerWith =
   (/** @type {string} */ note, /** @type {any} */ extra = {}) => ({ ...r, message: `${r.message}\n\n${note}`, ...extra, ...(asked.saves && { saves: true }) });
 
 /**
- * What a read says when its review changed since it read the text
-: none of its pictures came, and the read that has them.
- * '' while it’s the same revision. @param {any} rt @param {string} th @param {any} it @param {string} again
+ * What a read says when its review changed since it read the text: none of its pictures came, and the read that has
+ * them. '' while it’s the same revision. @param {any} rt @param {string} th @param {any} it @param {string} again
  */
 function movedNote(rt, th, it, again) {
   const now = rt.store.item(th, it.id)?.revision ?? 1;

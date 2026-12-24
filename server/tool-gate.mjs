@@ -68,7 +68,6 @@ function synced(store) {
  */
 export async function unsaved(rt, name, r) {
   if ((READ_TOOLS.has(name) && r?.saves !== true) || isSynced(rt.store)) return null;
-
   try {
     await synced(rt.store);
     return null;

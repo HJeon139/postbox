@@ -174,7 +174,6 @@ async function answerOf(rt, sessionId, { name, r, turn }) {
   // An urgent note for the agent comes first (#229): this is how it hears one mid-turn.
   const said = r.results ? JSON.stringify(r.results) : r.message;
   const text = withUrgent(rt, sessionId, lost ? `${said}\n\n${lost}` : said, turn);
-
   return { content: contentOf(text, r), isError: refused };
 }
 

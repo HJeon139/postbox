@@ -114,7 +114,6 @@ async function dispatch(d, c, m) {
   if (m.type === 'hello') return hello(d, c, m);
   if (!c.ready) return fail(c, 'not-ready', 'Say hello with the host’s token first.', m.type, m.turn);
   featuresKnown(d, c, m);
-
   if (d.removing) return fail(c, 'internal', 'Postbox is being removed from this host.', m.type, m.turn);
   if (Object.hasOwn(handlers, m.type)) return handlers[m.type](d, c, m);
   // A turn this daemon relays to an older version’s (relay.mjs, #759): its answers and replies go there.

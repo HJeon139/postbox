@@ -107,7 +107,6 @@ for (const [label, capabilities] of /** @type {const} */ ([
       'one turn carries them, the one the ask started',
     );
     assert.deepEqual(f.rt.s.sessions[f.sa.id].reviewPictures?.[f.item().id]?.ask?.names ?? [], [], 'and the ask is answered');
-
     await f.during('alpha');
     assert.deepEqual(imageNames(f.turnsOf('alpha').at(-1).message), [], 'not again');
   });

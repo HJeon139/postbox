@@ -96,7 +96,6 @@ export async function carryAttachments(message, pathOf = () => null) {
       missed(message.pictures, a);
       continue;
     }
-
     total += bytes.length;
     if (total > REMOTE_LIMITS.attachmentsBytes)
       throw new Error(
