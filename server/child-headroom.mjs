@@ -23,6 +23,16 @@ function span(ms) {
  */
 const ownWindows = (report) => (Array.isArray(report?.windows) ? report.windows.filter((/** @type {any} */ w) => !w.limit) : []);
 
+/**
+ * Whether the harness’s own limit is used up: one of its windows is full, or its report says out and has no other pool
+ * that could have said it, as Claude’s has none. A report’s status covers every pool (quota-windows.mjs).
+ * @param {any} report @param {any[]} own
+ */
+function isOut(report, own) {
+  if (own.some((w) => w.used >= 1)) return true;
+  return report.status === 'out' && own.length === report.windows.length;
+}
+
 /** One window: its length, the share used and when it resets. @param {any} w @param {number} now */
 function windowText(w, now) {
   return `${w.name} ${Math.round(w.used * 100)}% used${resetText(w.resetsAt, now)}`;
@@ -44,7 +54,7 @@ export function headroomText(rows, now) {
     .map(({ backend, report }) => {
       const windows = ownWindows(report);
       if (!windows.length) return `- ${harnessName(backend)}: no usage reading`;
-      const out = report.status === 'out' ? 'out. ' : '';
+      const out = isOut(report, windows) ? 'out. ' : '';
       const age = Number.isFinite(report.seenAt) ? ` (read ${span(Math.max(0, now - report.seenAt))} ago)` : '';
       return `- ${harnessName(backend)}: ${out}${windows.map((w) => windowText(w, now)).join('; ')}${age}`;
     })

@@ -66,6 +66,21 @@ test('#2634 a window past its reset says so, since its figure no longer holds', 
   assert.equal(headroomText([{ backend: 'codex', report }], NOW), '- Codex: 5 h 90% used, reset since (read 2 h ago)');
 });
 
+test('#2634 a full pool of another vendor’s models doesn’t mark its harness out while its own has room', () => {
+  const report = {
+    status: 'out',
+    seenAt: NOW,
+    windows: [
+      { name: '7 d', used: 0.28, resetsAt: NOW + 100 * H },
+      { name: '7 d', used: 1, resetsAt: NOW + H, limit: 'Claude Models', limitName: 'Claude Models' },
+    ],
+  };
+  assert.doesNotMatch(headroomText([{ backend: 'antigravity-cli', report }], NOW), /out/);
+  // Its own window used up is out, whatever the status.
+  const full = { ...report, status: 'ok', windows: [{ name: '7 d', used: 1, resetsAt: NOW + H }] };
+  assert.match(headroomText([{ backend: 'antigravity-cli', report: full }], NOW), /: out\. 7 d 100% used/);
+});
+
 test('#2634 no reading at all still lists the harnesses, each saying it has none', () => {
   assert.equal(headroomText([{ backend: 'codex', report: null }], NOW), '- Codex: no usage reading');
 });
