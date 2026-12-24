@@ -2,7 +2,8 @@
 // and no others, in a home folder made for the test.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { recordsOf } from '../server/child-record.mjs';
@@ -43,7 +44,8 @@ for (const [harness, files] of /** @type {const} */ ([
   ['antigravity-cli', AGY],
 ]))
   test(`${harness}: one session’s record goes, and every other stays`, async () => {
-    const kept = [...files(OTHER), '.claude/settings.json', '.gemini/antigravity-cli/settings.json'];
+    const otherHarness = harness === 'claude-code' ? AGY : CLAUDE;
+    const kept = [...files(OTHER), ...otherHarness(ID), '.claude/settings.json', '.gemini/antigravity-cli/settings.json'];
     const home = homeWith([...files(ID), ...kept]);
     await dropRecord({ harness, session: ID, home, env: {} });
     assert.deepEqual(there(home, files(ID)), []);
@@ -71,6 +73,54 @@ test('Claude Code’s folder can be another, and a link in it isn’t followed',
   assert.ok(!existsSync(join(home, `set/projects/-work/${ID}.jsonl`)));
   assert.ok(existsSync(join(home, `mine/${ID}.jsonl`)), 'through the link');
   assert.deepEqual(there(home, CLAUDE(ID)), CLAUDE(ID), 'in the folder it didn’t use');
+});
+
+test('#2583 Claude Code reports an inaccessible project after cleaning the next project and both history folders', async () => {
+  const history = [`.claude/session-env/${ID}/hook.sh`, `.claude/file-history/${ID}/a@v1`];
+  const kept = ['a', 'b'].map((name) => `.claude/projects/${name}/${OTHER}.jsonl`);
+  const home = homeWith([...kept, ...history]);
+  const projects = join(home, '.claude', 'projects');
+  // Take the filesystem’s order so the inaccessible folder comes first.
+  const [blocked, work] = (await readdir(projects, { withFileTypes: true })).map((p) => join(projects, p.name));
+  const transcript = join(work, `${ID}.jsonl`);
+  writeFileSync(transcript, '{}');
+  mkdirSync(join(work, ID));
+  chmodSync(blocked, 0o000);
+  try {
+    await assert.rejects(dropRecord({ harness: 'claude-code', session: ID, home, env: {} }), { code: 'EACCES', path: join(blocked, `${ID}.jsonl`) });
+  } finally {
+    chmodSync(blocked, 0o700);
+  }
+  assert.ok(!existsSync(transcript));
+  assert.ok(!existsSync(join(work, ID)));
+  assert.deepEqual(there(home, history), []);
+  assert.deepEqual(there(home, kept), kept);
+});
+
+test('Claude Code reports a failed project listing after clearing the history it can reach', async () => {
+  const history = [`.claude/file-history/${ID}/a@v1`];
+  const home = homeWith(['.claude/projects', ...history]);
+  const options = { harness: 'claude-code', session: ID, home, env: {} };
+  await assert.rejects(dropRecord(options), { code: 'ENOTDIR' });
+  assert.deepEqual(there(home, history), []);
+  const projects = join(home, '.claude', 'projects');
+  const moved = { ...options, env: { CLAUDE_CONFIG_DIR: join(projects, 'config') } };
+  await assert.rejects(dropRecord(moved), { code: 'ENOTDIR' });
+  rmSync(projects);
+  await dropRecord(options); // No projects folder is fine.
+  await dropRecord(moved); // So is a missing config folder.
+});
+
+test('Claude Code skips links to the configuration, projects and history folders', async () => {
+  for (const folder of ['.claude', '.claude/projects', '.claude/session-env', '.claude/file-history']) {
+    const home = homeWith(CLAUDE(ID));
+    const link = join(home, folder);
+    renameSync(link, join(home, 'mine'));
+    symlinkSync(join(home, 'mine'), link);
+    await dropRecord({ harness: 'claude-code', session: ID, home, env: { CLAUDE_CONFIG_DIR: `${home}/.claude/` } });
+    const kept = CLAUDE(ID).filter((file) => file.startsWith(`${folder}/`));
+    assert.deepEqual(there(home, CLAUDE(ID)), kept, folder);
+  }
 });
 
 test('Codex deletes its own, and its words say why when it can’t', async () => {
