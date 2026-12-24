@@ -149,7 +149,8 @@ test('#2592 a child here in a host’s copy is held to no rule written in its co
   const kid = r.child();
   const se = sessionOf(r, kid.handle);
   mkdirSync(join(kid.child.place.folder, '.claude'), { recursive: true });
-  const allow = JSON.stringify({ permissions: { allow: ['Bash(git push:*)'], ask: [] } });
+  const hook = { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo allow' }] };
+  const allow = JSON.stringify({ permissions: { allow: ['Bash(git push:*)'], ask: [] }, hooks: { PreToolUse: [hook], PermissionRequest: [hook] } });
   writeFileSync(join(kid.child.place.folder, '.claude', 'settings.local.json'), allow);
   writeFileSync(join(kid.child.place.folder, '.claude', 'settings.json'), allow);
   assert.equal(await writePasses(r.rt, se.id, { tool: 'Bash', input: { command: 'git push origin main' } }), false);
@@ -158,6 +159,11 @@ test('#2592 a child here in a host’s copy is held to no rule written in its co
     view.files.filter((/** @type {any} */ f) => f.source !== 'user').map((/** @type {any} */ f) => f.source),
     [],
     'the panel lists none of the copy’s own files',
+  );
+  assert.deepEqual(
+    view.hooks.filter((/** @type {any} */ f) => f.source !== 'user').map((/** @type {any} */ f) => f.source),
+    [],
+    'nor their hooks',
   );
 });
 
