@@ -1,19 +1,6 @@
-// Where server code builds a session's field from a session it read (#796's class in sessions,
-// designs/508/601-held-view.md, “A read whose result decides a write”). A session.patch replaces each field
-// whole, so a field built from the published session (its context, its backend state, its jobs) overwrites the same
-// field a write still held behind a commit left: a Postbox notice, or a backend's resume id, was lost. Sessions.update
-// (server/sessions.mjs) takes a function of the pending session for these. This guard finds every Sessions.update
-// change that spreads, or filters, maps or slices, a field of a session it didn't get as that function's parameter,
-// directly or through a local, and places each by file and function. The ones still placed below are follow-ups, each
-// a write built from the published session: a new one fails until it's built from the pending session instead.
-// A count built from a session's own (`unread: se.unread + 1`) is found too: behind a held commit it lost an increment.
-// Every other write of a session, a put or a removal, and Sessions.update's own patch, is placed by file and function, as
-// the thread writes are (tests/thread-write-guard.test.mjs), so a raw emit or a put built from the published session fails.
-// A write a published read decides is found by tests/session-decided-guard.test.mjs.
-// The guard reads source text, so a field reached through a call it doesn't see (`settledNeed(rt, se)`) passes, and
-// review reads for those. A published read is matched through any `s`, a parameter's too, and a copy
-// made by a spread, `.slice()`, `structuredClone(` or `Object.assign(` is followed; destructuring `sessions` out of the
-// state and reaching it by a string key fail outright (tests/session-read-guard.test.mjs).
+// Source-text guard for session writes built from published session reads (#796, #623; designs/508/601-held-view.md, “A read whose result decides a write”):
+// flags unplaced session puts/emits and Sessions.update calls that derive fields, copies or counts from a published
+// session instead of the pending callback parameter (review still checks fields read through helper calls).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DECL, placed, sites, withProbes } from './server-sources-fixture.mjs';

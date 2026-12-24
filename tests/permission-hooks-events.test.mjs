@@ -1,10 +1,6 @@
-// #871: the permissions panel names every hook that could approve a tool call, or change its input, without the
-// card, since `disableAllHooks` turns them all off in Postbox’s turns in Ask me and Accept edits (they run in Auto
-// and Run everything, #806): a PreToolUse hook (permissionDecision, updatedInput) and a PermissionRequest hook
-// (decision.behavior allow, updatedInput), as Claude Code’s published types say (PreToolUseHookSpecificOutput and
-// PermissionRequestHookSpecificOutput in sdk.d.ts). Each row says its event. The reader treats a PermissionRequest
-// hook as it does a PreToolUse one: hostile text marked, credentials hidden, long text cut, and a shape it doesn’t
-// know failing the whole file.
+// Permissions panel hook listing (#871): reads both PreToolUse and PermissionRequest hooks (which can approve or edit
+// tool input), orders PreToolUse first, sanitizes and redacts entries, caps at 50 per file, and fails closed on
+// unknown shapes.
 
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';

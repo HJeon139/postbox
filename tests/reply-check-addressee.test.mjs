@@ -1,8 +1,6 @@
-// #1721: in a room of 23 November 2026 (Postbox v4.42.0), an agent ended its reply with review questions for another
-// agent: “critic, please review … The points most worth a hostile read:” and four questions. The reply check asked for a
-// form, the agent showed one, and the person got questions only that agent could answer. #1695 (v4.43.0) skips a reply
-// that @-mentions an agent; this holds that for #1721's shape, and the nudge now says the form is for the person, so
-// questions that name an agent without the @ are asked of it in the reply instead of put in a block.
+// Reply-form lint addressees (#1721, #1695): skips form nudges when questions @-mention another agent, and clarifies
+// in the lint prompt that form and choice blocks are only for the person while agent questions stay in the reply
+// with an @-mention.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

@@ -1,10 +1,6 @@
-// Waiting on a store whose process was killed, or whose fsync is held, in a test. A test that awaits only a child’s
-// exit, or a gate a store’s write will reach, may have nothing else in the event loop; Node then exits before the
-// kernel reports the death (Linux reports a SIGKILLed child late enough for that every time, on CI), and node:test
-// cancels every pending test with “Promise resolution is still pending but the event loop has already resolved”,
-// naming no cause. So the waits here hold the loop with a ref’d timer, and fail naming what they waited for instead
-// of hanging. The module has no side effects, so a plain Node (tests/process/store-commit-child.mjs) can import it as
-// a test file does.
+// Ref’d-timer wait helpers (`holding`, `until`, `gate`, `killed`) for tests that await a SIGKILLed child or a held
+// fsync gate, preventing Node’s event loop from draining prematurely before the kernel reports process exit. Side-effect
+// free so child scripts can import it.
 
 /**
  * Awaits a promise that nothing ref’d may be driving (a gate a store’s sync reaches, a child’s output), holding the

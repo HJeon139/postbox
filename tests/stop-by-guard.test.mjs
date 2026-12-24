@@ -1,10 +1,6 @@
-// #1987: every server call of a turn’s stop names who stopped it. stop() refuses a call without `by`
-// (tests/stop-by.test.mjs), but a new caller on a path no test runs would pass the gate and throw in production, inside
-// a timer at worst. The typecheck can’t catch it, since callers hold `rt` untyped, so this guard reads the source: each
-// `rt.stop(`, `this.stop(` and `stop(rt,` call’s arguments must name `by`, as a key or shorthand. A call that passes
-// its options through, or is another object’s stop, is placed in PASSED_THROUGH by file and enclosing function, with
-// its reason. The guard reads source text: a spread that carries `by` fails it, and is placed; the word `by` anywhere in
-// the arguments, a string’s included, passes it, and review reads for that.
+// Source-text guard for turn stop callers (#1987): ensures every server `rt.stop(`, `this.stop(` and `stop(rt,`
+// call passes `by` (unless listed in PASSED_THROUGH with a reason), since untyped `rt` callers aren’t checked by
+// tsc (review still checks indirect spreads or string matches).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { enclosing, withProbes } from './server-sources-fixture.mjs';

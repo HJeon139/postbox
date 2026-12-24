@@ -1,9 +1,6 @@
-// #2519: a no-reply lint turn’s Claude Code process starts with every Postbox tool in CLAUDE_CODE_TERMINAL_MCP_TOOLS
-// (claude-code-args.mjs, quietTools), and any other turn’s with react alone. The list is in the process’s environment,
-// fixed at its spawn, so which message may enter a process that outlived its turn (claude-live.mjs, admit) reads it too:
-// a turn that may end quietly only after react never enters a process that lets it end after define_term, where it
-// would end with no reply and fail (server/empty-reply.mjs). The other way enters, as on main: a lint turn in a process a
-// user turn started may be re-prompted for a line, but it doesn’t wait for the process’s background work.
+// Live-process admission for quiet terminal tools (#2519): a user turn cannot enter a process spawned for a no-reply
+// lint turn (whose CLAUDE_CODE_TERMINAL_MCP_TOOLS includes every Postbox tool), whereas a lint turn may enter a user
+// turn’s process (react alone).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

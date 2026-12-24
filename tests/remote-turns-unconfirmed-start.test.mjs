@@ -1,9 +1,6 @@
-// A host turn whose start the host never confirmed, when Postbox restarts (#2088): on 3 Dec Postbox died between
-// allocating two host turns and sending their starts, and the restart showed each as “Interrupted · The host has no
-// record of it”, then resumed it with a notice to carry on, so the message that woke it never reached the agent.
-// A start never confirmed is sent again, with the same host turn ID and the entries it took; the host’s turn-exists
-// guard (daemon-start.mjs) makes a start that did arrive attach instead of running twice. A confirmed turn the host
-// has no record of is still Interrupted, as in tests/remote-turns-restart.test.mjs.
+// Unconfirmed host-turn restart recovery (#2088): a host turn whose start was never confirmed is resent with the
+// same host turn ID and entries (attaching via daemon-start.mjs’s turn-exists guard if it arrived), while a
+// confirmed turn missing on the host stays Interrupted.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

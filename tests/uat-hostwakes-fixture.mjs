@@ -1,7 +1,7 @@
 // What the hostwakes tests share (tests/uat-hostwakes*.test.mjs): facts shaped as a host-mode run records them. The
 // wake_agent results are the texts Postbox gives: on a host, the shim’s answer as an agent on a host got it on 26 October
 // 2026 (“Sent your message for … to Postbox. Postbox applies it as soon as it’s connected to this host.”); here, the
-// refusal of a wake while a card waits (server/side-threads.mjs). Moved from tests/uat-hostwakes.test.mjs.
+// refusal of a wake while a card waits (server/side-threads.mjs).
 
 import { HOSTWAKE_CHECKS } from '../tools/uat/triggers-hostwakes.mjs';
 

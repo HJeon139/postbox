@@ -1,11 +1,6 @@
-// A harness that writes one block of the reply at a time streams it exactly as before #1293’s change (#1293). Holding
-// another block’s words back applies only to a block its adapter marks open, as Codex marks a message still streaming,
-// and only while that block is mid-sentence: no recorded turn interleaves, so every one reaches the reply with the same
-// words on the same line of its stream, with nothing held and nothing late, Codex’s included.
-//
-// single-stream-reply-golden.json is what main gave at 724874bc, before the change, for every recorded turn in
-// tests/fixtures (claude-code, kiro-cli, antigravity-cli, codex-app-server): the reply’s text written as each line of
-// the stream was pushed, kept by line number where a line wrote any.
+// Single-stream reply golden test (#1293): verifies every recorded turn in tests/fixtures streams identical text per
+// line against single-stream-reply-golden.json (captured before #1293), ensuring open-block deferral never delays
+// non-interleaved replies.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';

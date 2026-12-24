@@ -1,9 +1,6 @@
-// #991: an uploaded file’s name (POST /api/files, its x-filename header) shows in its attachment chip, so each control
-// character, lone surrogate and character that hides or reorders text becomes “_”, as \ and / do, rather than the
-// upload being refused: the file is the person’s, and its name is only shown. ZWNJ stays, as a folder keeps it (#547).
-// Since #1067, ZWJ stays only after an emoji, a letter or a mark, VS16 (U+FE0F) only after an emoji, and the tag
-// characters only in England’s, Scotland’s and Wales’s flags. The name is cut at 200 characters, never between the two
-// halves of a surrogate pair.
+// Uploaded filename sanitization (#991, #1067; POST /api/files `x-filename`): replaces path separators, control,
+// bidi, invisible and lone-surrogate characters with `_` rather than rejecting, preserves ZWNJ, valid ZWJ/VS16 and
+// UK flag tags, and truncates at 200 characters without splitting surrogate pairs.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';

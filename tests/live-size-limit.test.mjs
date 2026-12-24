@@ -1,10 +1,6 @@
-// #1975, slice 2, part 2b-i, found in the integrator’s review of #2172: a message written into a Claude Code process
-// that outlived its turn, whose session turns out too large to go on (#674). deliver() starts such a session over at
-// an exit; inside the live process that would end the agent’s work, so the session is forgotten, the message goes back
-// to the inbox, and it starts over in a fresh session once the process exits, with the size-limit note, once.
-// The stream is delivery-routes’ scenarioa-prime-framing1-plain-postresult (2.1.296) with the written turn’s reply
-// (lines 17 and 18) cut and its result (19) made the size error, in Claude Code 2.1.318’s own words
-// (claude-result.mjs, overSizeLimit: read from its binary; no turn has been recorded hitting it).
+// Live-process session size-limit recovery (#1975, #674): when a written message hits Claude Code’s size error, the
+// session is cleared and the message restarts in a fresh session after exit with the size-limit note once. Uses
+// delivery-routes/scenarioa-prime-framing1-plain-postresult (2.1.296) with Claude Code 2.1.318’s size-limit error.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

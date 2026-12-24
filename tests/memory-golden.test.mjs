@@ -1,9 +1,6 @@
-// What an agent reads, byte for byte (designs/architecture/services.md, “Memory”): the catch-up a turn starts with,
-// a topic thread’s catch-up and header, a mention given again whole (#484), read_conversation and
-// read_message. One room holds an item of every kind an agent reads, the person’s message to an agent (“The person,
-// to @alpha:”, #1334), a long mention (#499), a held wake (#693), a thread with a summary (#228) and a reaction
-// (#251). Built through the facade and the fixture only, so a change to how Memory is put together can’t change it;
-// ids, temp folders and clock times are replaced by names before comparing.
+// Golden tests for what an agent reads (designs/architecture/services.md, “Memory”): room catch-up, topic catch-up
+// and header, full mentions (#484), read_conversation and read_message across every item kind, built through the
+// facade and fixture with ids, temp folders and clock times normalized.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

@@ -1,8 +1,6 @@
-// #2182, item 3 (SF7; the owner’s choice in the room, 10 December 2026): a Stop of a Claude Code process that runs on
-// with no turn in it puts a line under the reply of the last turn the process ran, once it has exited: “Background
-// work stopped by you at 10:41”, or who else stopped it. That reply stays done. A shutdown marks nothing: the restart’s
-// wake tells the agent instead. Through the turn path, with background-done (2.1.296) held between turns, past its
-// first result (32) and before the job’s end (34), and monitor (2.1.296), whose ticks are turns the CLI starts itself.
+// Idle-process stop marker (#2182): stopping an outlived Claude Code process between turns annotates the process’s
+// newest reply once it exits (leaving the reply done), while shutdown leaves no mark. Driven by background-done and
+// monitor recordings (2.1.296).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

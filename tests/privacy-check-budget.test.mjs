@@ -1,5 +1,5 @@
 // The privacy checker’s time on long input with no address in it: a regex that backtracks on repeated text would
-// spend seconds there. Moved from fixtures-privacy.test.mjs, which is at its size ceiling.
+// spend seconds there.
 import { test } from 'node:test';
 import { checkContentPrivacy } from '../tools/privacy-check.mjs';
 import { assertLinear } from './growth.mjs';

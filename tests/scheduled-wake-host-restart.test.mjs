@@ -1,8 +1,6 @@
-// #466: a scheduled wake whose own turn is on a host at a restart stays that turn’s. The turn attached again carries
-// the wake (its origin record keeps scheduledWakeId), so it settles the wake as the first turn would have: done when
-// it ends, retried with the bounded backoff on a network failure. When Postbox gives up attaching it, the wake’s line
-// never says “done”: an agent moved off that host has its wake retried where it runs now, and one still placed on a
-// host Postbox can’t reach any more has it stopped, since a retry could only fail there.
+// Scheduled wakes whose turn runs on a host across restarts (#466): an attached host turn keeps and settles its
+// wake, retries with bounded backoff if the agent moved off a removed host, and stops (never marked done) if the
+// agent remains on an unreachable host.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

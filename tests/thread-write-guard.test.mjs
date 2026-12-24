@@ -1,10 +1,6 @@
-// Where server code writes a thread (#796, designs/508/601-held-view.md). A write built from the published thread
-// overwrites a write of the same thread still held behind a commit, so every write of a thread that exists goes through
-// Threads.patch (server/threads.mjs), which starts from store.pending.thread. Every write is placed here by file and
-// function, and a patch’s change may not read a published thread: directly (rt.s.threads, state.threads, rt.thread(),
-// threads.get(), convOf()), or through a local of its function bound from one, the form the issue's own regex missed. The
-// guard reads source text, so a local bound from a local bound from a published read passes, and review reads for it.
-// Its deciding reads are pending reads, placed in tests/store-held-guard.test.mjs.
+// Source-text guard for thread writes (#796; designs/508/601-held-view.md): places every thread put/emit by file and
+// function and forbids Threads.patch calls whose change reads a published thread directly or through a local instead
+// of the pending callback parameter.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DECL, placed, sites, withProbes } from './server-sources-fixture.mjs';

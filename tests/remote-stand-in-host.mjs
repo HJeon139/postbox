@@ -1,5 +1,5 @@
 // A host for tests of what moves over the daemon link (#2592): a real daemon in this process, reached through a stand-in
-// for the ssh link that counts the chunks in flight, and can lose a message or hold an answer up. Moved out of tests/integration/remote-transfer.test.mjs.
+// for the ssh link that counts the chunks in flight, and can lose a message or hold an answer up.
 
 import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';

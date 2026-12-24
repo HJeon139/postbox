@@ -1,9 +1,6 @@
-// #1591, the owner’s ruling of 26 November 2026, on PR #1823: “A @mention always wakes. no matter what rule”. No rule
-// that ends an exchange may hold a wake an @-mention asks for. Postbox held one: the name of an agent whose reply the
-// turn had reacted to (#1724). Counts of turns without work, tried on that PR, held others, and each stalled a room
-// whose coordinator, who never does work, named a worker; those rooms are played here too. Agents that go on naming
-// each other are bounded by the chain’s cap alone (1,000 wakes, #1623, tests/chain-stop.test.mjs); here the player’s
-// limit stops them first. The player is tests/bounce-loop-fixture.mjs.
+// Explicit @-mention wake guarantee (#1591): no exchange-ending rule (including reacting to a reply, #1724, or turns
+// without work) may suppress a wake requested by an @-mention; unbounded mutual mentions stop only at the chain cap
+// (#1623). Driven by tests/bounce-loop-fixture.mjs.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

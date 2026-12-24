@@ -1,10 +1,6 @@
-// What Postbox logs while a test runs in the same process, so a test fails on a server error it didn’t expect. A
-// Postbox a browser spec or an integration test starts runs in that test’s process, and its console.error,
-// console.warn and stderr went only to the run’s output: a route that threw a TypeError on every Send now on a queued
-// wake printed its stack in CI’s passing browser jobs, and shipped in v4.0.7 (#1247). The owner’s bar is any error,
-// crash or warning, so everything recorded fails the test it’s logged in, a line without a stack too: a TypeError
-// logged as its message alone (“… couldn’t record something: Cannot read properties of undefined”) reads like any
-// other. A test that causes one on purpose names it with allowServerLog.
+// Captures in-process console.error, console.warn, stderr, unhandled rejections and process warnings during tests so
+// unexpected server errors fail the test (#1247). Tests that trigger an expected error allow it explicitly with
+// allowServerLog.
 
 import { format, inspect } from 'node:util';
 

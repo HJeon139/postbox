@@ -92,12 +92,8 @@ export function makeHome() {
     return write;
   };
   /**
-   * Closes this home’s brokers, waits for what they still have in flight, then removes the home. A broker writes some
-   * records without waiting on them (an expiry sent, a reply after an offline answer), so a spec can end while one
-   * lands in a turn folder: removing the folder under it fails with ENOTEMPTY. Both waits, under one deadline: the
-   * close covers a claim that holds no append yet (a reply reading its snapshot), and `appending` covers the appends
-   * no broker waits for (writeStdin) and any that start during the wait. A held write, as the settle specs make,
-   * waits at most HELD_MS.
+   * Closes this home’s brokers, waits up to HELD_MS for in-flight claims and untracked appends (such as writeStdin)
+   * to finish so folder removal doesn’t hit ENOTEMPTY, then removes the home.
    */
   const done = async () => {
     const end = Date.now() + HELD_MS;
