@@ -59,7 +59,7 @@ test('a read in a turn that only named a picture past the limits says so, with t
   );
 });
 
-test('a picture a local read returned stays due after the turn, since its answer may never have reached the agent', async () => {
+test('a picture a local read returned is its reader’s after the turn, and only read_message’s pictures gives it again', async () => {
   const f = await room({ 'a.png': sized(1_400_000, 1), 'b.png': sized(1_400_000, 2) });
   f.rt.sessions.update(f.sb.id, { reviewPictures: {} });
   const first = await f.during('beta', async (c) => {
@@ -68,7 +68,31 @@ test('a picture a local read returned stays due after the turn, since its answer
     return { turn: carried(f.turnsOf('beta').at(-1)), read: imageParts(out).length };
   });
   assert.deepEqual(first, { turn: ['a.png'], read: 1 }, 'the turn carried a.png, the read returned b.png');
-  assert.deepEqual(f.rt.store.pending.session(f.sb.id).reviewPictures[f.item().id].names, ['a.png'], 'only what the message carried settles');
-  const next = await f.during('beta', async () => carried(f.turnsOf('beta').at(-1)));
-  assert.deepEqual(next, ['b.png'], 'the next turn of the owed review carries it');
+  assert.deepEqual([...f.rt.store.pending.session(f.sb.id).reviewPictures[f.item().id].names].sort(), ['a.png', 'b.png'], 'what the read gave is had too');
+  const next = await f.during('beta', async (c) => ({
+    turn: carried(f.turnsOf('beta').at(-1)),
+    reread: imageParts(await f.mcp(c, f.sb, 'read_message', { id: 'viz' })).length,
+    again: imageParts(await f.mcp(c, f.sb, 'read_message', { id: 'viz', pictures: ['b.png'] })).length,
+  }));
+  assert.deepEqual(next, { turn: [], reread: 0, again: 1 }, 'neither the next turn nor a reread gives it again; naming it does');
 });
+
+for (const [label, capabilities] of /** @type {const} */ ([
+  ['images (Claude Code)', { promptImages: 'parts', images: true }],
+  ['paths (Codex here)', { promptImages: 'paths', images: false }],
+])) {
+  test(`#2581 a reader no turn carried them to rereads in later turns and gets them once, ${label}`, async () => {
+    // As a Claude reviewer whose ask is held behind its background job: the record has nothing, and it reads each turn.
+    const f = await room(undefined, capabilities, { author: 'gamma' });
+    const reads = [];
+    for (let i = 0; i < 3; i++)
+      reads.push(
+        await f.during('alpha', async (c) => {
+          const out = await f.mcp(c, f.sa, 'read_message', { id: 'viz' });
+          return { images: imageParts(out).length, path: /- chart\.png: \//.test(out.result.content[0].text) };
+        }),
+      );
+    const got = reads.map((r) => (r.images || r.path ? 1 : 0));
+    assert.deepEqual(got, [1, 0, 0], 'the first read gives it; the rereads give none');
+  });
+}

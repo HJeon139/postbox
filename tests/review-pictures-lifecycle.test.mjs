@@ -39,7 +39,7 @@ async function hostRead(f, send, { se = f.sb, images = false } = {}) {
   });
 }
 
-test('a host read’s pictures stay due once its turn ends, hold nothing on the record, and settle nothing its turn carried', async () => {
+test('a host read’s pictures are its reader’s once given, hold nothing on the record, and settle nothing its turn carried', async () => {
   const f = await room({ 'a.png': sized(1_400_000, 1), 'b.png': sized(1_400_000, 2) });
   arrange.setSession(f.rt, f.sb.id, { reviewPictures: {} });
   const read = await f.during('beta', async () => {
@@ -58,17 +58,18 @@ test('a host read’s pictures stay due once its turn ends, hold nothing on the 
     const held = current(f).held.map((/** @type {any} */ h) => h.carried);
     return { carried, offered: wire.images.map((/** @type {any} */ i) => i.name), held };
   });
-  const settled = current(f).names;
+  const settled = [...current(f).names].sort();
   await f.during('beta');
   const next = imageNames(f.turnsOf('beta').at(-1).message);
+  // The read’s b.png is beta’s from then on (#2581 round 13): if its reply was lost, read_message’s pictures gives it again.
   assert.deepEqual(
     { ...read, settled, next },
     {
       carried: ['a.png'],
       offered: ['b.png'],
       held: [['a.png']],
-      settled: ['a.png'],
-      next: ['b.png'],
+      settled: ['a.png', 'b.png'],
+      next: [],
     },
   );
 });

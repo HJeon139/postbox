@@ -99,7 +99,8 @@ test('a later page or an older version’s read_message gets the answer as it wa
   assert.equal(await read(null, { cursor: 'p2' }), answer);
   assert.equal(await read(null, { version: 1 }), answer);
   // A backend that sees a tool’s images gets them on a host too, through the host’s reply (remote/turns-tools.mjs),
-  // where the host’s daemon and shim said they carry them.
+  // where the host’s daemon and shim said they carry them. The first read gave them, so beta has none again first.
+  arrange.setSession(f.rt, f.sb.id, { reviewPictures: {} });
   assert.equal((await read({ remote: { hostId: 'h1' } }, {}, { hostImages: true })).images?.length, 1);
 });
 

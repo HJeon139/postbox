@@ -15,10 +15,11 @@
 // (review-picture-record.mjs), of the backend’s conversation it went into (its backend and host, scopeOf), so a restart
 // doesn’t send them again and a switch to another backend does. Its names are what reached the agent; what a turn
 // carries is held apart (held) until the turn reached its agent (picturesSettled). What a read in it returned is the
-// turn’s own, in memory (picturesRead), so a reread in it gives them no more. A read’s pictures are never settled, here
-// or on a host: Postbox can’t see a tool’s answer reach the agent (a local MCP response can be lost after it’s written,
-// server/index.mjs), so they stay due, and the next turn that owes the review carries them, at worst a second time.
-// Only a turn’s own message is known to have reached its agent. One stopped or failed before it reached its agent gives
+// turn’s own, in memory (picturesRead), and its reader’s on the record too (readNoted, #2581 round 13), so no reread
+// and no later turn gives them again. Postbox can’t see a tool’s answer reach the agent (a local MCP response can be
+// lost after it’s written, server/index.mjs; a host’s reply after a reconnect), so a read’s line says how to get one
+// again, and read_message’s pictures gives the ones it names whatever was had. A turn’s message settles only once it
+// reached its agent. One stopped or failed before it reached its agent gives
 // back what it held (picturesBack); one a restart cut off is dropped (pendingDropped), unless its host turn may still
 // be attached (attachable), whose attached turn settles it (picturesReattached), or whose abandoning releases it
 // (picturesAbandoned).

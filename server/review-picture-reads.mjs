@@ -2,8 +2,8 @@
 // revision it read that its reader hasn’t had (gotOf), as images to a backend that sees them in a tool’s result, here
 // or on a host whose daemon and shim carry them, and by path to the others here. Where a read has no route for them, it
 // asks for them (pictureAsks), and the agent’s next turn, which the ask starts, carries them. What a read returned is
-// kept on its turn in memory (picturesRead), apart from what the turn carried, and never settles: Postbox can’t see a
-// tool’s answer reach the agent.
+// kept on its turn in memory (picturesRead) and on its reader’s record (readNoted), so no reread gives it again; as
+// Postbox can’t see a tool’s answer reach the agent, read_message’s pictures gives the ones it names again.
 
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { picturesFollowLine } from '../shared/remote-protocol-parts.mjs';
@@ -13,7 +13,7 @@ import { READ_ITEM } from './read-message.mjs';
 import { askPictures, turnLives } from './review-picture-asks.mjs';
 import { carriable, comesAgain, fitWithin, mayOpen, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
 import { gotOf, picturesRead, scopeOf, sessionOf } from './review-picture-had.mjs';
-import { deliveredOf, missingOf, recordOf } from './review-picture-record.mjs';
+import { deliveredOf, missingOf, readNoted, recordOf } from './review-picture-record.mjs';
 
 /** @typedef {import('./review-picture-files.mjs').Picture} Picture */
 
@@ -96,7 +96,9 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
   if (late) return with_(late);
   // Given as images, or by path as files to open, which Postbox can’t see it open.
   const read = given.map((p) => p.name);
-  if (turn?.id) picturesRead(turn, it, { [images ? 'names' : 'filed']: read, named: left.filter((l) => !comesAgain(l.why)).map((l) => l.name) });
+  const named = left.filter((l) => !comesAgain(l.why));
+  if (turn?.id) picturesRead(turn, it, { [images ? 'names' : 'filed']: read, named: named.map((l) => l.name) });
+  readNoted(rt, se.id, it, scopeOf(rt, se), { [images ? 'names' : 'filed']: read, named: named.map((l) => ({ name: l.name, why: l.why })) });
   if (gone.length)
     lines.push(
       `Couldn’t be read just now, as its file changed or went while this read ran: ${gone.join(', ')}. ${again} returns it if the review still shows it.`,

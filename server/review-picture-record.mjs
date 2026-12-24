@@ -85,6 +85,29 @@ export const deliveredOf = (h, itemId, missing) => h.carried.filter((n) => !h.go
 /** What a held entry counts as had while its turn runs: what it delivered, and what it named with why. @param {Held} h @param {string} itemId @param {Set<string>} missing */
 export const heldNames = (h, itemId, missing) => [...deliveredOf(h, itemId, missing), ...(h.omitted ?? []).map((o) => o.name)];
 
+/**
+ * A read gave its reader these pictures (review-picture-reads.mjs): as images (names), by path (filed), or named with
+ * why they can’t come (named). They’re its from now on at this revision, so a reread in a later turn gives none of
+ * them, as one in the same turn doesn’t (#2581 round 13): an agent that lost one names it in read_message’s pictures.
+ * @param {any} rt @param {string} sessionId @param {any} it @param {string} scope
+ * @param {{ names?: string[], filed?: string[], named?: { name: string, why: string }[] }} got
+ */
+export function readNoted(rt, sessionId, it, scope, { names = [], filed = [], named = [] }) {
+  if (!names.length && !filed.length && !named.length) return;
+  rt.sessions.update(
+    sessionId,
+    (/** @type {any} */ now) =>
+      recordPatch(now, it.id, it.revision ?? 1, scope, (r) => {
+        const shown = [...new Set([...r.names, ...names])];
+        const files = [...new Set([...(r.filed ?? []), ...filed])].filter((n) => !shown.includes(n));
+        const told = [...(r.named ?? []), ...named].filter(
+          (o, i, all) => !shown.includes(o.name) && !files.includes(o.name) && all.findIndex((x) => x.name === o.name) === i,
+        );
+        return { ...r, names: shown, ...(files.length ? { filed: files } : {}), ...(told.length ? { named: told } : {}) };
+      }) ?? {},
+  );
+}
+
 /** Whether a record holds anything of a turn, or owes anything. @param {PictureRecord | null | undefined} r */
 const busy = (r) => Boolean(r?.held?.length || r?.ask?.names?.length);
 

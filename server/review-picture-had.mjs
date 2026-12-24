@@ -59,7 +59,7 @@ function hadOf(rt, se, it, { named, filed }) {
 /**
  * Keeps on the turn, in memory, what a read in it returned of a review: as images (names), as files to open (filed),
  * and what it only named, with why it can’t come (named). A reread in the same turn gives them no more (gotOf), the
- * verdict tells them apart (receivedOf, filedOf), and nothing else counts them, as a read never settles (the header).
+ * verdict tells them apart (receivedOf, filedOf). The record keeps them too (readNoted), for later turns.
  * @param {any} turn @param {any} it @param {{ names?: string[], filed?: string[], named?: string[] }} got
  */
 export function picturesRead(turn, it, { names = [], filed = [], named = [] }) {
