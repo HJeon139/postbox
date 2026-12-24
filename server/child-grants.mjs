@@ -100,9 +100,9 @@ export function rulesOf(rt, se, saved) {
   const above = up && rt.store.pending.session(up.by);
   const own = (saved?.id === se?.id && saved?.rules) || se?.rules;
   const inherited = above ? rulesOf(rt, above, saved) : { allow: [], ask: [], deny: [] };
-  // A parent on another computer allowed what it did there, with paths of that computer: its asks and denies still hold
-  // a child here, its allows don’t (#2592).
-  const parents = above && !sameComputerAbove(rt, persona) ? { ...inherited, allow: [] } : inherited;
+  // A parent on another computer’s allows and asks name what it may do there, with that computer’s paths: they stop at
+  // the computer’s edge. Its denies still hold a child here, since they only take away (#2592).
+  const parents = above && !sameComputerAbove(rt, persona) ? { ...inherited, allow: [], ask: [] } : inherited;
   return /** @type {any} */ (Object.fromEntries(LISTS.map((k) => [k, [...new Set([...parents[k], ...(own?.[k] ?? [])])]])));
 }
 

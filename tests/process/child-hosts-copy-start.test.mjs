@@ -193,7 +193,7 @@ test('#2592 a child here in a host’s copy reads review files in its copy only'
   assert.deepEqual(await agentFolders(r.rt, se.id), [kid.child.place.folder], 'not the project’s folder here');
 });
 
-test('#2592 a child here of a host’s agent is held to its host parent’s asks and denies, not its allows', async (t) => {
+test('#2592 a child here of a host’s agent is held to its host parent’s denies, not its allows or asks', async (t) => {
   const r = await hostsAgent(t);
   r.play.child.push(() => new Promise(() => {})); // it stays at work while it’s read
   const parentSe = sessionOf(r, 'planner');
@@ -201,8 +201,8 @@ test('#2592 a child here of a host’s agent is held to its host parent’s asks
   const said = await startHere(r, 'claude-code');
   assert.equal(said.ok, true, said.message);
   const rules = rulesOf(r.rt, sessionOf(r, r.child().handle));
-  assert.deepEqual(rules.allow, [], 'its host parent’s allows don’t hold here');
-  assert.ok(rules.ask.includes('Bash(rm:*)') && rules.deny.includes('Bash(curl:*)'), 'its asks and denies do');
+  assert.deepEqual([rules.allow, rules.ask], [[], []], 'its host parent’s allows and asks don’t hold here');
+  assert.ok(rules.deny.includes('Bash(curl:*)'), 'its denies do');
 });
 
 test('#2592 a copy moved here from a host isn’t one of this computer’s copies of a folder here', async (t) => {
