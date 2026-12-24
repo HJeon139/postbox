@@ -129,6 +129,7 @@ A comment like `// refuses here (see wave 2 prompt, step 4)` fails correctness: 
 |---|---|
 | Lint and formatting in `app/js`, `app/kit/kit.js`, `app/kit/check.js`, `app/kit/check-layout.js`, `app/kit/diagram.js`, `app/theme.js`, `server`, `shared`, `tools` and `tests` | Biome, with warnings as errors. `app/workbench.css` and `app/index.html` aren’t in its `includes` |
 | No new nested ternary on a line a change adds (#685) | `tools/lint-ternary.mjs`, which runs Biome’s `style/noNestedTernary` on the changed files and at the base, and fails a hit whose trimmed text has more copies now than the change had there. So a pure move, a reindent or a split passes, even out of a deleted file, and a copy fails (#752). The gap is accepted: deleting a hit in one file and adding the same text in another changed file passes, as a move. The rule isn’t on in `biome.json` yet, since `main` still has hits; those stay until they’re fixed. A real exception carries `lint-allow ternary: <reason>` on the line lint-ternary names or the line above; it takes no `lint-allow-file`, and a `biome-ignore` for the rule fails Biome as unused (#753). Like `lint-caps`, it compares with the merge base of HEAD with `origin/main` and `upstream/main`, whichever is newer, so a fork’s stale `origin/main` doesn’t blame a change for upstream’s code; nothing is fetched, and a failure names the base and suggests `git fetch` (#786) |
+| No dead reference to a design section or a file, and no new comment over 100 words or note of where code moved from | `tools/lint-comments.mjs` (“Code comments”, below). Whether a comment is true is a review finding |
 | The length of each file and function, with a ceiling for each file that was already past it | Biome, and `tools/lint-caps.mjs` for a ceiling raised in `biome.json` (architecture/code-size.md, “Module and function size”). Lowering a ceiling after a file shrinks is a review finding |
 | Types in `shared/` and `server/` | `tsc -p jsconfig.json`. `app/js/`, `tools/` and `tests/` aren’t type-checked at all, and `noImplicitAny` is off, so an untyped parameter is silently `any` |
 | No raw colors outside the token blocks | `lint-tokens`, in CSS and JavaScript |
@@ -427,6 +428,13 @@ One line carries the only fact a reader can’t get from the code:
 
 **Prefer deleting a comment to shortening it, and a named function to either.** Read every comment you pass: one that no longer fits the code is fixed or removed, which is habit 7 applied to prose.
 
+**Part of this is checked.** `tools/lint-comments.mjs`, in `npm run lint:project`, fails:
+- a design section named in a comment or a doc whose words aren’t in that doc, anywhere in the tree, so renaming a heading means fixing what points at it;
+- a file named in a comment in `server/`, `shared/` or `app/` that isn’t in the repo;
+- a comment of over 100 words, or a sentence that says where code moved from, that a change adds. Those already on `main` stay until someone cuts them: a change may move one or shorten it, and the files it touches may not end up with more. JSDoc’s tag names and types aren’t counted.
+
+A real exception carries `lint-allow comment-ref:`, `comment-length:` or `comment-history:` with its reason, in the comment itself. No check can tell whether a comment is true, so that stays with the author and the review (review-guide.md, “Is the text true, and in the right place?”).
+
 **Write comments in the same English as the UI.** American spelling (`lint-copy` checks comments too), curly quotes and apostrophes, and no lint level restated: the config is the authority.
 
 ## Commits and pull requests
@@ -452,6 +460,7 @@ Only 37% of pull requests passed their first review in late November 2026, and m
 - The PR has an issue you’ve claimed, and `Fixes #n` in its body.
 - Each fix is its own commit, and a move of code is alone in its commit.
 - No lines joined or names dropped to fit a limit.
+- Every comment and doc section about what you changed is reread against the head: what’s no longer true is fixed or deleted, and reasoning in a comment has moved to its design doc.
 
 **Fix commits meet the same bar.** 57% of the findings in later reviews were defects in the fixes. When you ask for re-review, map each finding to its fix commit and its evidence:
 - its test fails on the previous head;
