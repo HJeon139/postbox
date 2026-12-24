@@ -1,12 +1,8 @@
-// One queue per repository for the git commands that add or remove a worktree or change a branch (#2513, #2500).
-// Three git races share this folder layout: (1) every child and agent branch is `postbox/<name>`, so all their reflogs
-// sit in one folder that git removes when the last branch in it goes, while a concurrent `git worktree add -b` fails
-// with “unable to append to .git/logs/refs/heads/postbox/<name>”; (2) `git worktree remove` removes `.git/worktrees/`
-// when the last linked worktree goes, while a concurrent `git worktree add` fails with “could not create directory of
-// '.git/worktrees/<name>': No such file or directory”; and (3) concurrent `git worktree add` calls with no remove fail
-// with “failed to read .git/worktrees/<other>/commondir”. Git doesn’t guard against any of the three (a held lock file
-// doesn’t cause them), so these commands run one at a time in a repository. It runs where the agents do: here, or in a
-// host’s daemon.
+// One queue per repository for git commands that add or remove a worktree or change a branch (#2513, #2500).
+// Git doesn’t guard three races on this layout: deleting the last `postbox/<name>` branch removes its reflog folder,
+// removing the last linked worktree deletes `.git/worktrees/`, and concurrent `worktree add` calls race on
+// `.git/worktrees/<other>/commondir`. All three fail concurrent commands, so these run one at a time per repository,
+// here or in a host’s daemon.
 
 /** @typedef {import('../../adapters/agent-worktree.mjs').Git} Git */
 
