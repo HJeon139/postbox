@@ -1,12 +1,6 @@
-// What Antigravity’s PreToolUse hook (agy-hook.mjs) refuses in Run everything, where agy runs with
-// --dangerously-skip-permissions and the hook is all that holds the persona’s limits: Shell and Web here, and
-// publishing, which agy-hook.mjs refuses in every mode (publishingCall), as Kiro’s and Claude Code’s Run everything do.
-//
-// Web off goes by the words in a tool’s name, not a list of names, so a web tool a later agy adds is refused too (PR
-// #1515’s review: a list missed view_content_chunk, which reads back a page agy fetched). The words come from agy’s
-// own tool list, as its init event names it (recorded: tests/fixtures/antigravity-cli/first.jsonl), and the
-// agy_tool_safety monitor config built into the agy binary, which also names view_content_chunk, search_in_file and
-// trajectory_search: search_web, read_url_content, open_browser_url, browser_get_dom, browser_subagent and the rest.
+// What Antigravity’s PreToolUse hook (agy-hook.mjs) refuses in Run everything, where the hook is all that holds the
+// persona’s limits (designs/backends.md, “Tools in Run everything”). Web off goes by the words in a tool’s name, not a
+// list of names, so a web tool a later agy adds is refused too.
 
 const WEB_WORDS = /web|url|browser|search|fetch|chunk/;
 /** agy’s own tools on that list whose names share those words but that read only the folder or the conversation. */

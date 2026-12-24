@@ -1,56 +1,8 @@
-// A remote turn’s life on the laptop (#120, the plan’s L5): what the runtime does for an agent whose persona runs on
-// a host (persona.remote.hostId), between its adapter and the host’s daemon. The design is designs/architecture/remote-hosts.md, “Remote
-// hosts” (“Turn states”, “Permission prompts while nobody is connected”, “Postbox’s tools on the host”); D2 decided
-// when a turn resumes on its own. server/runtime.mjs builds it as rt.remote, and a turn’s modules call it as the turn
-// starts, asks, ends or stops (server/turn-run.mjs, turn-context.mjs, turn-finish.mjs, turn-stop.mjs); the runtime owns
-// everything else.
-//
-// - Before the adapter starts, the host has its welcome (the host manager’s ensureWelcome), and the runtime allocates
-//   the host turn’s ID and keeps it on the session as se.remoteTurn = { hostId, turn, offset, ... }, so it survives a
-//   restart. The conversation snapshot goes before the adapter’s `start` (the reading tools never find it missing),
-//   again in full at each welcome, and as snapshot-items while the turn runs. An adapter that needs a second host turn
-//   in one deliver gets it from ctx.remote.nextTurn(), which does the same for the new ID. The host is needed
-//   (need(hostId, 'turn')) while any of its turns runs, so its link reconnects while one does.
-// - The daemon’s `tool` and `prompt` are applied as the laptop’s MCP server applies a call (server/mcp.mjs): the same
-//   tools, from toolsFor, and the same permission card, from requestPermission. Each is an identity, (turn, id), which
-//   the daemon sends again after every hello until Postbox has answered it: a queued tool’s reply is kept on the
-//   session, and a prompt’s answer on its card, so a repeat gets the same answer and is never applied twice.
-// - A prompt nobody can answer any more (`prompt-expired`: the host’s permissionWaitMax, or the harness canceled the
-//   call) marks its card expired or canceled. One the person already answered keeps its answer: the expiry raced the
-//   answer, and the card says what the person chose. `error { re: 'prompt-expired', id }` is the daemon saying it couldn’t
-//   write an expiry down: the card is marked ended.
-// - Turn states, on se.remoteTurn.state: running, waiting (a card is open), hung, signin, interrupted, lost (the link
-//   gave up while it ran: it’s attached again when the host is back) and done. Hung is no stdout line for the host’s
-//   stallTimeout with no card open and, for an adapter whose sign of work is an open tool call
-//   (capabilities.remote.work), no step running; time while the link is down doesn’t count. A hung turn is stopped
-//   (the daemon sends SIGINT, then SIGKILL), and says so with the last line’s time.
-// - Resuming (D2): after Interrupted, the turn resumes on its own once the host is back, with
-//   ctx.remote.resumeInterrupted: not while its agent’s backend isn’t registered here (#909), and never for one whose
-//   process there may still run (resume.unkilled: killed and still there, #872, or left to end on its own after a
-//   restart, #909), which waits for the person. After Sign-in needed, only when the host’s signInCheck passes, and
-//   with no check it waits for the person (resume()). Either way the resumed turn starts with a line saying why the
-//   last one stopped.
-//   Before a new turn on a host with a signInCheck, the check runs, and a failure is a warning, not a refusal.
-// - After a Postbox restart, a turn that was running is attached again (ctx.remote.attach) once the host’s welcome
-//   lists it, and replayed from the start into a fresh mapper; the partial reply from before is marked replaced. One
-//   the welcome doesn’t list is Interrupted, and so is one whose agent moved off the host or whose backend isn’t
-//   registered here (#874, #909). One the welcome lists as running there, or as interrupted with its process unkilled
-//   (#872), is asked to stop, and the person’s Resume on that host waits until the daemon confirms it (#965).
-// - A turn attached again, or resumed, is delivered as a notice, but ends as the turn it continues would have: its
-//   kind, thread, summary target, sender line and request for Retry are kept with it (se.remoteTurn.origin, written
-//   when it starts), and checked when they’re read back (turns-origin.mjs).
-// - A turn Postbox asked its host to stop (Stop, delete, removing the host, or one that ended here with its
-//   runner maybe still there) may run on until the daemon says it’s over: its `ended`, a no-turn answer to the stop, or
-//   a welcome that doesn’t list it running. Until then it’s kept on the session (remoteTurn.stopping, so a restart asks
-//   again), the host is needed, so its link reconnects, and the stop goes again at each welcome. A turn given up
-//   without its own Stop is in state `stopping` meanwhile, never `done`. Removing a host waits for these
-//   (confirmStops), and renaming one refuses while any is left (busyOn).
-// - A dropped channel and the one after it run on their own on the daemon, so a `start` written just before a drop may
-//   still reach it, or be under way there, when the stop on the new channel comes. The daemon answers that stop once
-//   it knows the turn won’t run: no-turn means it never will, since a start for a turn it was asked to stop first is
-//   refused (turn-stopped, shared/remote-protocol.mjs). A welcome that doesn’t list such a turn, whose start was
-//   written and never confirmed (no `started` or turn-exists; remoteTurn.stopping’s `unconfirmed`), says nothing yet:
-//   the stop goes again, and its answer decides.
+// A remote turn’s life on the laptop (#120): what the runtime does for an agent whose persona runs on a host
+// (persona.remote.hostId), between its adapter and the host’s daemon, built as rt.remote. The design is
+// designs/architecture/remote-hosts.md, “Turn states”, “Permission prompts while nobody is connected” and “Postbox’s
+// tools on the host: a stdio shim”. A tool call or a prompt is an identity, (turn, id), which the daemon sends again
+// after every hello until Postbox has answered it, so its answer is kept and a repeat is never applied twice.
 
 import { recheckChild } from '../child-recheck.mjs';
 import { hostOf } from './placement.mjs';
@@ -140,13 +92,10 @@ export class RemoteTurns {
   }
 
   /**
-   * Tells Running whether a session’s turn on its host, from before a restart or after its link gave up, waits for the
-   * host’s welcome to be attached again (#1135). The agent is idle here meanwhile, but a message for it waits in the
-   * queue, as for a busy one: a new turn would run on the host beside the one about to be attached. Only while the
-   * agent still runs on that host: once it’s moved off, that turn can’t be attached (reattach), and a message goes
-   * where the agent runs now; moved back before the attach, it waits again. Called wherever `restoring` changes, and
-   * when the agent’s persona is written (personas.mjs). It reads the session and the persona as written, held
-   * behind a commit or not, so every caller sees a move the moment updatePersona makes it.
+   * Tells Running whether a session’s turn on its host waits to be attached again, so a message for its agent waits in
+   * the queue (#1135; designs/architecture/remote-hosts.md, “Turn states”). Called wherever `restoring` changes, and
+   * when the agent’s persona is written; it reads both as written, held behind a commit or not, so every caller sees a
+   * move the moment updatePersona makes it.
    * @param {string} sessionId
    */
   noteAttach(sessionId) {

@@ -1,15 +1,6 @@
-// Which account a harness is signed in to, as a keyed fingerprint (#2484; designs/architecture/adapters.md, “Quota:
-// each backend’s usage, in the composer”), so a host signed in to the same account as this computer shares its quota
-// bar. Each harness names its account in its own way, and both read here run no model:
-// - Claude Code’s `claude auth status --json` gives the account’s email and organization id (2.1.339).
-// - Codex’s app-server answers `account/read` with the ChatGPT account’s email and workspace (0.179.0), about a second
-//   after it starts; signed in with an API key, it names no account.
-// Antigravity’s quota is read on this computer alone, and Kiro reports none, so neither is read.
-//
-// What names the account never leaves this module: only an HMAC-SHA256 of it does, keyed by a random value Postbox
-// makes for each run and sends with its ask, so the value means nothing outside that run, and two runs’ values can’t
-// be matched. The server keeps it in memory to compare (server/quota-accounts.mjs), never in the state, the page or
-// the logs. Here, so a host’s daemon reads its own the same way (install-bundle.mjs).
+// Which account a harness is signed in to, as an HMAC keyed by this run’s salt, so a host on the same account as this
+// computer shares its quota bar. What names the account never leaves this module, which a host’s daemon ships too
+// (#2484; designs/architecture/adapters.md, “Quota: each backend’s usage, in the composer”).
 
 import { createHmac } from 'node:crypto';
 import { stopProbe } from './probe-stop.mjs';

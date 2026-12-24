@@ -1,17 +1,5 @@
-// Keeping a host’s Postbox up to date (#464-b2a; designs/architecture/remote-hosts.md, “Keeping a host up to date”): with the person’s standing consent for a
-// host (install-record.mjs’s keepUpdated), a 127 from its launcher, meaning this Postbox’s version isn’t there,
-// installs that version once, with the same commands and checks as the person’s Install… (install.mjs).
-//
-// - maybeUpdate(m, id, failure): hosts-links.mjs’s follow() calls it (through m.onFailure) for each link failure,
-//   before any other listener. It’s synchronous up to putting the install in m.updating, so a caller that hears the
-//   same failure finds it there, and it never throws: an error is the host’s status’s update.error, and nothing
-//   installs.
-// - One install at a time per host: m.updating holds each install under way, the person’s or this rule’s, as
-//   { done, abort }. done never rejects: it resolves to { ok: true, result } or { ok: false, failure }. abort stops its
-//   ssh (close()).
-// - The record says started before ssh runs, and how it ended after; a try that couldn’t be written installs
-//   nothing. A version is tried once until another version is tried after it (install-record.mjs’s isTried).
-// - Exit 75 (another attach or install holds the version’s lock) is noted busy, and the host connects once more.
+// Keeping a host’s Postbox up to date (#464; designs/architecture/remote-hosts.md, “Keeping a host up to date”): with
+// the person’s standing consent, a 127 from the host’s launcher installs this version once, as Install… does.
 
 import { sameToken } from '../helpers.mjs';
 import { connectNow, dropLink } from './hosts-links.mjs';
@@ -248,12 +236,9 @@ async function noteEnd(m, id, tried, outcome) {
 const UNFIXED = new Set(['failed', 'busy', 'started']);
 
 /**
- * The person’s own Install… worked (hosts.mjs, install): a failed, busy or cut-off automatic try of this version, the
- * newest in the record, is rewritten as present, so the card stops offering Install… for a host that has this version
- * and says nothing of an install Postbox didn’t do by itself (the integrator’s reviews of #770). Not installed: the
- * card would say Postbox installed it by itself, and UAT’s host-auto-installed would count it. Not an outcome of its
- * own: an older Postbox reads the record strictly, and would read a new one as no record. The try stays this
- * version’s, so it stays tried. Nothing else is written: the record is the automatic installs’. Never throws.
+ * The person’s own Install… worked (hosts.mjs, install): the newest automatic try of this version, if it failed, was
+ * busy or was cut off, is rewritten as present (designs/architecture/remote-hosts.md, “Keeping a host up to date”).
+ * Never throws.
  * @param {Manager} m @param {string} id
  */
 export async function supersedeTry(m, id) {

@@ -1,21 +1,10 @@
-// A turn’s runner on a remote host (#120; designs/architecture/remote-hosts.md, “Remote hosts”, “A turn doesn’t depend on anything staying
-// connected”). The daemon writes the turn folder and start.json, then runs `<node> runner.mjs <turn>` detached, so the
-// runner leads its own session and process group, with no terminal and no stdio. The runner starts the harness from
-// start.json’s program and argument list, never a shell, with its stdout appended to out.jsonl and its stderr to
-// err.log. It records itself in runner.json first, and writes exit.json when the harness exits. It needs nothing else
-// to stay up: the daemon can restart and the SSH connection can drop while it runs.
+// A turn’s runner on a remote host (#120; designs/architecture/remote-hosts.md, “A turn doesn’t depend on anything
+// staying connected”): `<node> runner.mjs <turn>`, which runs the harness and records how it ended, needing nothing
+// else to stay up. Stop signals the runner’s process group, so the runner ignores SIGINT, SIGTERM and SIGHUP to outlive
+// the harness; on SIGINT or SIGTERM it also closes a held stdin, the first step in stopping a stdio JSON-RPC server.
 //
-// It listens on the turn folder’s `sock`, which answers the daemon’s `who` with its turn ID and, for a held stdin
-// (Codex), takes each line for the harness, appending it to in.jsonl before writing it to the pipe. Each connection
-// proves the token first, as every connection on the host does.
-//
-// Stop signals the runner’s process group, so the harness gets SIGINT straight from the daemon. The runner ignores
-// SIGINT, SIGTERM and SIGHUP, so it outlives the harness and can record how it ended. On SIGINT or SIGTERM it also
-// closes a held stdin, the first step in stopping a stdio JSON-RPC server (C7). Otherwise the held pipe stays open
-// until the harness exits; the protocol has no message to close it sooner.
-//
-// This file is also how the daemon starts runners and talks to them: launchRunner, askRunner and sendStdin
-// (runner-client.mjs). The runner itself is runner-turn.mjs, and its side of the socket runner-serve.mjs.
+// The daemon starts runners and talks to them through runner-client.mjs; the runner itself is runner-turn.mjs, and its
+// side of the socket runner-serve.mjs.
 
 import { realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

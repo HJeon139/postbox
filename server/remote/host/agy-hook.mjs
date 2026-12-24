@@ -1,14 +1,9 @@
 #!/usr/bin/env node
-// Antigravity CLI PreToolUse hook (#370): runs before every tool call. In Ask me and Accept edits agy starts with
-// --dangerously-skip-permissions, and the hook allows safe calls for the mode, denies edits to Postbox’s plugin, this
-// script or ~/.gemini/antigravity-cli, and asks the person through Postbox’s permission_prompt MCP tool for the rest. In
-// Auto agy starts with --mode auto and its own auto mode decides every call: the hook refuses only edits to Postbox’s own
-// files and its permission_prompt, and never asks (agy-auto.mjs, #2502). In Run everything it holds the persona’s limits
-// (agy-bypass.mjs).
-// On a remote host (#2315) the same script runs beside agy there, told its turn by POSTBOX_AGY_TURN, and asks through the
-// turn’s shim (agy-hook-ask.mjs).
-// Fails closed to { decision: "deny", reason } on any error; never outputs ask, force_ask or empty stdout, which agy
-// fails open on under --dangerously-skip-permissions. Its answers are allow, deny and, in Auto, auto_approve.
+// Antigravity CLI PreToolUse hook (#370), run before every tool call, here and beside agy on a host (#2315). What it
+// answers in each mode: designs/backends.md, “How it asks”, and designs/architecture/security-boundaries.md, “What an
+// Antigravity agent’s hook holds”.
+// It fails closed to { decision: "deny", reason } on any error, and never outputs ask, force_ask or empty stdout, which
+// agy fails open on under --dangerously-skip-permissions.
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';

@@ -41,11 +41,9 @@ export const HEARD_EVERY_MS = 10_000;
  *   installRecords: Map<string, import('./install-record.mjs').KeptRecord>, recordWrites: Map<string, Promise<unknown>>,
  *   consentAsked: Map<string, { on: boolean }>, signIns: Map<string, { welcome: any, value: SignIns | null, pending?: Promise<SignIns | null> | null }>,
  *   onFailure: (id: string, failure: any) => void }} Manager
- *   reasons: per host, each reason it’s needed and how many times. tokens: tokens read from dataDir. emitted: the last
- *   'status' emitted, per host. heardTimers: a 'status' held back for lastHeard alone. checks and removals: the sign-in
- *   check and the removal under way, per host. updating: the install under way, per host (hosts-update.mjs).
- *   installRecords and recordWrites: each host’s install record as kept, and its writes in order (install-record.mjs).
- *   onFailure: told of each link failure before anything else hears it (hosts-update.mjs’s maybeUpdate).
+ *   reasons: per host, each reason it’s needed and how many times. emitted: the last 'status' emitted, per host.
+ *   heardTimers: a 'status' held back for lastHeard alone. checks and removals: the sign-in check and the removal under
+ *   way, per host. onFailure: told of each link failure before anything else hears it (hosts-update.mjs’s maybeUpdate).
  *   signIns: per host, the welcome it last asked after and the answer kept (hosts-signins.mjs).
  */
 

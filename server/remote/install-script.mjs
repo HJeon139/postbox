@@ -1,5 +1,5 @@
-// The two remote commands an install runs over ssh (install.mjs, whose header is the design): the install script,
-// one line in single quotes, with the version as its $1, and the launcher’s `token`.
+// The two remote commands an install runs over ssh (designs/architecture/remote-hosts.md, “Installing the host code”):
+// the install script, one line in single quotes, with the version as its $1, and the launcher’s `token`.
 // lint-allow-file quotes: INSTALL_SCRIPT is a shell script, whose straight quotes are the shell’s.
 
 import { REMOTE_DIR } from '../../shared/remote-protocol.mjs';
@@ -30,46 +30,10 @@ export const pauseFunction = (limitS = TEST_PAUSE_LIMIT_S) =>
   `pause() { [ -n "$1" ] || return 0; : > "$1.$2"; pw=0; until [ -e "$1" ] || [ $pw -ge ${limitS} ]; do sleep 1; pw=$((pw+1)); done; };`;
 
 /**
- * The install script, joined into one line (the top of install.mjs says why). $1 is the version, which installCommand
- * checks. Every path starts with $HOME, which must be absolute, so none can be read as an option, and neither
- * ~/.postbox-remote nor the version’s folder may be a symbolic link, so nothing outside ~/.postbox-remote changes.
- * Exit codes are SCRIPT_EXITS’; any other failure (a folder it can’t make, say) exits as set -e does, with the
- * command’s own message on stderr.
- *
- * A version that’s there is present only when its manifest is the incoming one, byte for byte (`same`; the x keeps
- * trailing new lines, which $(…) drops), and its files pass the same check (`check`, run in its folder). Anything
- * else at that path (other code under the same version, a changed file, a folder that isn’t a complete install) is
- * replaced: the old folder renamed aside, the new one renamed in, the old one removed. All of that happens holding the
- * version’s start lock, ~/.postbox-remote/locks/<version>.lock (hostPaths().lock, a folder made with mkdir), which an
- * attach holds while it starts `host serve`, before there’s a daemon.pid (daemon.mjs’s takeLock). It’s outside the
- * version’s folder, so renaming that folder doesn’t move it, and an attach makes nothing in the folder without it.
- * Once made, it gets this shell’s owner record, `me` (proc.mjs, “The start lock’s owner”: $$, and where there’s /proc
- * the boot ID and start time, as `live` reads them; the PID alone without), written beside it and renamed in. A lock
- * this can’t take stops it with 75 (an attach is starting the daemon; install again in a moment), unless it’s `dead`:
- * its owner record names a process that isn’t `live`, or it has had no record for more than a minute (daemon.mjs’s
- * LOCK_STALE_MS is shorter). That one is removed, as takeLock does: under `<lock>.break`, judged once more there, set
- * aside and removed. The break lock holds `me` too, from the moment it’s there (`takeb`: made beside it with the
- * record in it, then moved in; one that’s there already makes mv put it inside instead, so it isn’t `mine`, and it
- * goes). One this can’t take stops it with 75, unless it’s `dead` by the same rules, its breaker gone (`unb`: moved
- * aside, judged once more there, and put back if it’s live after all), and then this tries once more. The age tests
- * are find’s -mmin +1, which GNU, BSD and BusyBox find have (POSIX find has only -mtime); a find without it finds
- * nothing, so the lock counts as held. Age alone never breaks a lock or a break lock whose owner is live, so one
- * suspended while it removes a stale lock keeps its break lock, and nobody else removes a lock meanwhile. Each is
- * dropped when the script exits, whichever way (the EXIT trap), only while it’s still `mine`: its record is `me` (or
- * still the temporary one this shell was writing), so a lock another broke and took is left to them. With it held, a daemon.pid or a turn’s runner.json of that version naming a live process stops it with 75
- * too; no daemon can start meanwhile, and no turn without a daemon. A record sed can’t read counts as live, so a
- * missing tool refuses rather than replaces. `live` is proc.mjs’s sameProcess in sh: the PID is alive and, where
- * there’s /proc, the boot ID and start time (stat’s field 22, counted after the command name’s last paren) are the
- * record’s; without /proc (macOS), an alive PID is enough. If something without the lock made the version’s folder
- * meanwhile, mv puts this one inside it: that’s removed, and it stops with 75.
- *
- * Tests only: with POSTBOX_INSTALL_TEST_WAIT set to a path, the script stops just before it takes the lock, makes
- * `<path>.paused`, and waits until the path exists; with POSTBOX_INSTALL_TEST_HOLD, it does the same just after it
- * has taken the lock, making `<path>.held`; with POSTBOX_INSTALL_TEST_BREAK, holding the break lock, between finding
- * the lock stale and removing it, making `<path>.breaking` (tests/integration/remote-install-lock.test.mjs and
- * remote-install-break.test.mjs). sshd passes them only if the host’s own configuration says to, and they can only
- * delay this install, by at most TEST_PAUSE_LIMIT_S: a test that’s killed before it makes the path doesn’t leave the
- * script waiting forever (#824).
+ * The install script, joined into one line. $1 is the version, which installCommand checks. Exit codes are
+ * SCRIPT_EXITS’; any other failure exits as set -e does, with the command’s own message on stderr. `same` appends an x
+ * to each file it compares, since $(…) drops trailing new lines. What it refuses, when it replaces a version and how it
+ * holds the start lock: designs/architecture/remote-hosts.md, “Installing the host code” and “Locks on the host”.
  */
 export const INSTALL_SCRIPT = `
   set -eu;

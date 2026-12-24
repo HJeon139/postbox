@@ -1,25 +1,6 @@
-// A host’s turns left under an older Postbox (#759, designs/759-adopt-old-turns.md). A turn started under version A
-// keeps its shim on A’s daemon after version B is installed, and the laptop talks only to B’s. So after each Postbox
-// hello, B connects to A’s daemon as Postbox would, with the host’s shared token, and relays that turn’s tool calls,
-// prompts and answers. Reads, exits and Stop already work through B: they use the shared turn folder.
-//
-// - Only for turns B finds running whose runner.json names another version. A’s socket comes from hostPaths with that
-//   version, and must be a Unix socket inside the account’s own ~/.postbox-remote. The token goes in the hello alone,
-//   never in a log, an error or a forwarded frame.
-// - The relay’s hello never takes over: A refuses it as busy while another Postbox drives it, and leaves it be.
-// - A relay says so by its instance, RELAY_PREFIX and random hex, which every version takes, since an older daemon
-//   refuses any field it doesn’t know. It’s the same for each of a daemon’s relays, so a relay opened again replaces
-//   the one before it. A daemon never relays from such a connection, so two versions can’t loop.
-// - Up, only tool, prompt, prompt-expired and an error that names a turn, each only for the relay’s own turns. Down,
-//   only snapshot, snapshot-items, answer and reply, for those turns.
-// - A relay is planned before the driver’s welcome and connects after it: Postbox sends each turn’s snapshot as soon
-//   as it’s welcomed, and those for a relayed turn wait for the relay’s hello, then go to the older daemon.
-// - The relay’s hello carries the driver’s settings, which an older daemon may refuse if it doesn’t know one; it then
-//   says hello again without them, so its own defaults hold.
-// - Each relay belongs to the driver it was opened for, and ends with it, or once none of its turns runs, so the older
-//   daemon can idle out. Postbox hears `relay` for the turns it couldn’t relay (off) and for those whose relay dropped
-//   after it carried anything (lost), so their turn says so, and a prompt that was open can’t wait on an answer that
-//   won’t come.
+// A host’s turns left under an older Postbox (#759): this version’s daemon relays each such turn’s tool calls, prompts
+// and answers to that version’s daemon (designs/759-adopt-old-turns.md, “The design: B relays A’s turns”). The token
+// goes in the relay’s hello alone, never in a log, an error or a forwarded frame.
 
 import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
@@ -34,11 +15,10 @@ import { olderTurns, socketOf, stopped } from './relay-turns.mjs';
  * @typedef {{ version: string, turns: Set<string>, driver: Conn, settings: Record<string, unknown> | null,
  *   link: RelayLink | null, waiting: string[] | null, ready: boolean, crossed: boolean, told: Set<string>, done: boolean,
  *   timer: any, welcomeTimer: any, holdsAnswers: boolean }} Relay
- *   settings: the driver’s, for the hello, or null. link: once connected; waiting: Postbox’s lines for it until the
- *   older daemon welcomes it, then null: a line it can’t read before then would read as a refused hello. ready: the
- *   older daemon welcomed it; crossed: a frame of its went to Postbox, which may wait on it now. told: its turns Postbox
- *   has heard are lost while it still relays them. timer: its next look at whether its turns still run; welcomeTimer:
- *   how long the older daemon has to welcome it. holdsAnswers: an answer or a reply waits in `waiting`.
+ *   settings: the driver’s, for the hello, or null. link: once connected. waiting: Postbox’s lines held until the older
+ *   daemon welcomes it, then null. ready: it has. crossed: a frame of its went to Postbox. told: its turns Postbox has
+ *   heard are lost while it still relays them. timer: its next look at whether its turns still run; welcomeTimer: how
+ *   long the older daemon has to welcome it. holdsAnswers: an answer or a reply waits in `waiting`.
  */
 
 export { RELAY_PREFIX };
