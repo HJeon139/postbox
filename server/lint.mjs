@@ -13,7 +13,9 @@ import { foldTerm, termKey } from '../shared/term-key.mjs';
 // The coined references, one pattern each, matched in their own case in a reply (“step 3” in prose is just words):
 // a numbered label such as “Step 7” or “Requirement F3”;
 const NUMBERED_LABEL = /\b(?:Step|Requirement|Phase|Stage|Rule|Option|Milestone|Scenario)\s+[A-Z]?\d{1,3}[a-z]?\b/;
-// a citation by a capital letter and a number or a range, such as “R:31” or “U:45–52” (a time such as “10:30” has no letter);
+// a citation by a capital letter and a number or a range, such as “R:31” or “U:45–52” (a time such as “10:30” has no letter),
+// which still flags a few that are fine, kept as rare next to what it catches: a list such as “X:10, Y:20”, sizes such
+// as “S:2 M:3”, and the “A:1” in an IPv6 address;
 const CITATION = /\b[A-Z]:\d{1,4}(?:[-\u2010\u2011\u2012\u2013\u2014\u2212]\d{1,4})?\b/;
 // a section, such as “§4.2”;
 const SECTION = /§\s?\d+(?:\.\d+)*/;
@@ -21,9 +23,7 @@ const SECTION = /§\s?\d+(?:\.\d+)*/;
 const PLACEHOLDER = /(?<![\w&/])#[A-Z]\b/;
 // Left out on purpose, as each would flag more that is fine than it catches (#102): a line number such as “L120”, which
 // would flag “L2 cache”; “Table 3”, most often a real label on the page; a bare issue number such as “#208”; and the
-// lowercase forms, such as “r:31”, which are mostly something else. The citation pattern still flags a few that are
-// fine, kept as rare next to what it catches: a list such as “X:10, Y:20”, sizes such as “S:2 M:3”, and the “A:1” in an
-// IPv6 address.
+// lowercase forms, such as “r:31”, which are mostly something else.
 // lint-allow regex: the four patterns just above, each a constant.
 const CODED = new RegExp([NUMBERED_LABEL, CITATION, SECTION, PLACEHOLDER].map((re) => re.source).join('|'), 'g');
 
