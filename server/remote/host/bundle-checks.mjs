@@ -51,14 +51,19 @@ async function checksOn(git, repo) {
 /** The first git that checks every object a fetch from a bundle brings (2.46), under its `fetch.fsck.` settings (2.48). */
 export const GIT_FLOOR = [2, 48];
 
+/** Whether a git version, such as “2.43.0”, is at least GIT_FLOOR. @param {string} version */
+export function meetsGitFloor(version) {
+  const [major = 0, minor = 0] = version.split('.').map(Number);
+  return major > GIT_FLOOR[0] || (major === GIT_FLOOR[0] && minor >= GIT_FLOOR[1]);
+}
+
 /**
  * Throws unless git here checks what a bundle brings (GIT_FLOOR; the design’s third security rule), saying what to
  * install. Asked of both ends as a child starts, and again before any fetch. @param {Git} git @param {string} cwd
  */
 export async function gitFloor(git, cwd) {
   const said = (await must(git, cwd, ['version'])).match(/(\d+)\.(\d+)(?:\.(\d+))?/);
-  const [major = 0, minor = 0] = said ? [Number(said[1]), Number(said[2])] : [];
-  if (major > GIT_FLOOR[0] || (major === GIT_FLOOR[0] && minor >= GIT_FLOOR[1])) return;
+  if (said && meetsGitFloor(said[0])) return;
   const which = said ? `git ${said[0]}` : 'This git';
   throw new Error(
     `${which} is older than ${GIT_FLOOR.join('.')}, which checks what a bundle from another computer brings: install git ${GIT_FLOOR.join('.')} or newer on that computer`,

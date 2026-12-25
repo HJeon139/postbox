@@ -86,6 +86,8 @@ export const statusView = (p, host) => {
     owedView(host),
     linkView(p, host, st),
     st?.welcome ? welcomeView(host, st.welcome) : null,
+    // This computer’s git, too old to move work to this host (#2689), whether or not the host is connected.
+    st?.hereGit ? problemView(host, st.hereGit) : null,
   ];
 };
 

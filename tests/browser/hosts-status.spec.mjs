@@ -108,6 +108,30 @@ async function daemonFound(page) {
   await audit(page, 'a connected host with warnings');
 }
 
+/**
+ * This computer’s git, older than a move to a host needs (#2689), read as the host is added: the card says so whether
+ * or not the host is connected, with what to run. @param {import('@playwright/test').Page} page
+ */
+async function hereGitOld(page) {
+  const service = app.rt.hostService;
+  const real = service.gitVersion;
+  service.gitVersion = async () => ({ version: '2.39.5' });
+  try {
+    const id = freshHost(app, fake, NAME);
+    fake.set(id, { state: 'not-installed' });
+    await openHosts(page, app);
+    const old = card(page, NAME).locator('.ho-problem[data-code="old-git-here"]');
+    await expect(old, 'this computer’s git is named in the host’s card').toContainText(
+      'This computer’s git is 2.39.5; moving work to another computer needs 2.48.',
+    );
+    await expect.soft(old, 'with what to run').toContainText(process.platform === 'darwin' ? 'brew install git' : 'Install git 2.48 or newer');
+    await audit(page, 'this computer’s git too old');
+  } finally {
+    service.gitVersion = real;
+    await service.checkHereGit();
+  }
+}
+
 /** @param {import('@playwright/test').Page} page */
 async function forgetOnly(page) {
   const id = freshHost(app, fake, NAME);
@@ -178,6 +202,8 @@ for (const { width, use } of SIZES)
     test('#120 with another Postbox driving the host, Take over asks first, then retries with takeover', ({ page }) => takeOver(page));
 
     test('#120 a connected host shows what the daemon found, where it looked for a missing harness, and the linger warning', ({ page }) => daemonFound(page));
+
+    test('#2689 this computer’s git older than 2.48 shows in the host’s card, with what to run', ({ page }) => hereGitOld(page));
 
     test('#120 with no token here, Remove… says Postbox only forgets the host', ({ page }) => forgetOnly(page));
 

@@ -23,7 +23,7 @@ test('#120: each host’s status reaches the state, at each change the manager e
   arrange.watchHosts(rt);
   assert.deepEqual(
     { ...store.state.hostStatus },
-    { [h.id]: { state: 'disconnected', failure: null, welcome: null, lastHeard: 1, keepUpdated: false, update: null, signIns: null } },
+    { [h.id]: { state: 'disconnected', failure: null, welcome: null, lastHeard: 1, keepUpdated: false, update: null, signIns: null, hereGit: null } },
   );
 
   const events = [];

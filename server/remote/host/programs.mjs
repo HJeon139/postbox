@@ -9,7 +9,7 @@ import { constants, promises as fsp } from 'node:fs';
 import { versionIn } from '../../../shared/cli-version.mjs';
 import { checkHostPath } from '../../../shared/remote-settings.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
-import { GIT_FLOOR } from './bundle-checks.mjs';
+import { GIT_FLOOR, meetsGitFloor } from './bundle-checks.mjs';
 import { mergePath } from './login-path.mjs';
 
 /** The oldest Node a runner runs on (the design’s “Finding programs”). */
@@ -174,8 +174,7 @@ export function gitTooOld(git) {
   const what = `Install git ${floor} or newer on the host (on Ubuntu, the git-core PPA has it: “sudo add-apt-repository ppa:git-core/ppa”, then “sudo apt install git”).`;
   if (!git.version)
     return { code: 'old-git', message: `git didn’t run on this host (${cutText(git.error ?? 'it printed no version', 200)}), ${cant}. ${what}` };
-  const [major = 0, minor = 0] = git.version.split('.').map(Number);
-  if (major > GIT_FLOOR[0] || (major === GIT_FLOOR[0] && minor >= GIT_FLOOR[1])) return null;
+  if (meetsGitFloor(git.version)) return null;
   return { code: 'old-git', message: `git ${git.version} on this host is older than ${floor}, ${cant}. ${what}` };
 }
 
