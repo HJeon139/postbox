@@ -7,22 +7,18 @@
 // the message its parent started it from, with its siblings’, so their work stays out of the conversation. Its parent
 // may name where the work lives instead, with `thread` (#2575; homeOf).
 
-import { hostsCopyRefusal, inHostsCopy } from './adapters/hosts-copy.mjs';
+import { inHostsCopy } from './adapters/hosts-copy.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { wrongArgs } from './child-args.mjs';
 import { startBatch } from './child-batch.mjs';
-import { codexHomeOf, codexTrustRefusal } from './child-codex-trust.mjs';
-import { computerOf } from './child-computer.mjs';
-import { copyOf } from './child-copy.mjs';
 import { grantsOf, narrowed } from './child-grants.mjs';
 import { fromPerson, handedOf, taskWith, toHand } from './child-handed.mjs';
-import { cantRunOn, runsOn } from './child-harness.mjs';
-import { cantUse } from './child-model.mjs';
+import { runsOn } from './child-harness.mjs';
 import { childName } from './child-names.mjs';
-import { childrenHere, dropAt, folderAt, moveTo, openAt } from './child-places.mjs';
+import { dropAt, folderAt, moveTo, openAt } from './child-places.mjs';
 import { atOnceFor, freeElsewhere, sendTask } from './child-queue.mjs';
 import { quotaFirst } from './child-quota.mjs';
-import { smallModel } from './child-small.mjs';
+import { runsWith } from './child-runs.mjs';
 import { startFolder } from './child-start-folder.mjs';
 import { startedAnswer } from './child-started.mjs';
 import { endText } from './child-stay.mjs';
@@ -109,30 +105,6 @@ const starting = new Set();
 
 /** A child with no worktree: in its parent’s folder, or in none. */
 const NOWHERE = Object.freeze({ place: null, back: null });
-
-/**
- * What a child runs with, and where: a copy of a room agent starts on its harness, model and effort, and may do what both
- * may (child-copy.mjs); `computer` puts it on another computer than its parent’s (child-computer.mjs), whose harnesses,
- * models and quota are then the ones asked about. @param {any} rt @param {any} se @param {any} parent @param {any} args
- */
-async function runsWith(rt, se, parent, { agent, harness, model, computer, here }) {
-  const copy = copyOf(rt, se, parent, agent);
-  if (typeof copy === 'string') return { no: copy };
-  const where = /** @type {any} */ (computerOf(rt, computer, parent));
-  if (where.no) return { no: where.no };
-  const { at, moved } = where;
-  const like = copy ?? parent;
-  const backend = String(harness || like.backend);
-  const cant =
-    (moved && here === true ? `Only your own computer has your folder, so \`here\` can’t go with \`computer\` ${where.name}.` : null) ??
-    cantRunOn(rt, backend, copy ? { ...at, ...narrowed(parent, copy) } : at, moved ? where.name : null) ??
-    (await cantUse(rt, backend, { ...like, remote: at.remote }, model)) ??
-    hostsCopyRefusal({ backend, hostsCopy: inHostsCopy(parent, at) }) ??
-    (inHostsCopy(parent, at) && backend === 'codex' ? await codexTrustRefusal({ codexHome: codexHomeOf(), children: childrenHere(rt) }) : null);
-  if (cant) return { no: `No agent started. ${cant}` };
-  const small = model === 'small' ? await smallModel(rt, backend, at) : null;
-  return { copy, backend, where, at, small };
-}
 
 /**
  * The child’s worktree: on its parent’s computer as ever, or on another, with its parent’s folder moved there and `back`,
