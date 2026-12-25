@@ -188,6 +188,7 @@ test('#2641 an open menu, a modifier or a selection keeps Up and Down', async ({
     personaIds: ['critic', 'researcher'].map((h) => arrange.persona(rt, h).id),
   });
   arrange.post(rt, t.id, { kind: 'user', text: 'An earlier ask' });
+  arrange.post(rt, t.id, { kind: 'user', text: 'The newest ask' });
   const { input } = await open(page, t);
   await input.pressSequentially('@');
   await expect(page.locator('#mention-list')).toBeVisible();
@@ -200,12 +201,16 @@ test('#2641 an open menu, a modifier or a selection keeps Up and Down', async ({
   await expect(input, 'nothing recalled with the menu open').toHaveValue('@');
   await input.press('Escape');
   await input.press('Backspace');
+  // Each guarded press is followed by a plain Up: had the guarded one recalled, the plain one would go a message older.
   await input.press('Shift+ArrowUp');
-  await expect(input, 'nothing recalled with a modifier').toHaveValue('');
+  await input.press('ArrowUp');
+  await expect(input, 'Shift+Up recalled nothing, so Up brings the newest').toHaveValue('The newest ask');
   await input.fill('a draft');
   await input.press('ControlOrMeta+a');
   await input.press('ArrowUp');
-  await expect(input, 'Up only collapses a selection').toHaveValue('a draft');
+  await expect.poll(() => caret(input), { message: 'Up only collapses a selection' }).toBe(0);
+  await input.press('ArrowUp');
+  await expect(input, 'so the next Up brings the newest').toHaveValue('The newest ask');
 });
 
 test('#2641 a thread’s composer recalls only that thread’s messages', async ({ page }) => {

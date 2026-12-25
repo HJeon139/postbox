@@ -55,8 +55,8 @@ export function recallSent(ta, threadId, shown) {
   const f = { found: [], low: 0, high: 0 };
   /** @type {Series} */
   const s = { draft: '', going: [], at: -1, put: null, presses: Promise.resolve() };
-  /** What a press steps through: those on their way, then those found, the same text twice running once. */
   const show = (/** @type {string} */ text, /** @type {'start' | 'end'} */ caret) => put(ta, s, text, caret, shown);
+  /** What a press steps through: those on their way, then those found, the same text twice running once. */
   const entries = () => [...s.going, ...f.found].filter((text, i, all) => i === 0 || text !== all[i - 1]);
 
   /** Loads what’s newer than the messages found, or older; false when the box changed meanwhile or the load failed. */

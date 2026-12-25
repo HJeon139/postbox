@@ -25,4 +25,4 @@ You often send an earlier message again, or rework it: the same ask after a repl
 5. Press Up, add a word and press Enter.
 6. Open a thread, send a message there, and press Up in its composer.
 
-**Pass if:** After the first Up, Up shows your newer message, then the older one, and stops; Down walks back and ends on “draft”. With the menu open the arrows move its choice. The edited message is sent as a new message and the one it came from is unchanged. The thread’s Up shows only what you sent in that thread.
+**Pass if:** After the first Up, Up shows your newer message, then the older one, and on to earlier ones the demo sent; Down walks back and ends on “draft”. With the menu open the arrows move its choice. The edited message is sent as a new message and the one it came from is unchanged. The thread’s Up shows only what you sent in that thread.

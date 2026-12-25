@@ -150,3 +150,18 @@ test('#2641 said=n leaves out agents’ replies and / commands, however many lie
   const r = await get('/api/threads/said-room/items?said=5');
   assert.deepEqual([r.json.at, ids(r), r.json.more], [[702, 0], ['again', 'ask'], false]);
 });
+
+test('#2641 said=n with bad input answers within its bounds and never throws', async () => {
+  const at = async (/** @type {string} */ q) => {
+    const r = await get(`/api/threads/room/items?${q}`);
+    assert.equal(r.status, 200, q);
+    return [r.json.at.length, r.json.at[0], r.json.more];
+  };
+  assert.deepEqual(await at('said=100000&below=600'), [500, 599, true], 'a huge said is cut to the most a range has');
+  assert.deepEqual(await at('said=abc&below=600'), [100, 599, true], 'one that isn’t a number is a page');
+  assert.deepEqual(await at('said=-3&below=600'), [1, 599, true], 'a negative one is one');
+  assert.deepEqual(await at('said=5&below=-5'), [0, undefined, false], 'a negative place is the start');
+  assert.deepEqual((await at('said=1&below=nope'))[0], 1, 'a place that isn’t a number is the end');
+  assert.deepEqual(await at('said=5&below=10&from=50'), [0, undefined, false], 'from above below is nothing');
+  assert.deepEqual(await at('said=5&below=3&from=-9'), [3, 2, false], 'a negative from is the start');
+});
