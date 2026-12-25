@@ -186,3 +186,42 @@ test('#2726 a press elsewhere doesn’t hold a running reply’s streaming text'
     })
     .toBe(0);
 });
+
+test('#2726 two replies changed under one press, then reacted to under another, are each drawn once it ends', async ({ page }) => {
+  const { rt } = scripted.app;
+  const { t, se, it: first, reply: one } = await withReply(page, 'Two at once', 'pair');
+  const second = arrange.post(rt, t.id, {
+    kind: 'agent',
+    sessionId: se.id,
+    personaId: se.personaId,
+    handle: se.handle,
+    text: 'A second reply.',
+    status: 'done',
+  });
+  const two = page.locator(`[data-key="${second.id}"]`);
+  await expect(two).toBeVisible();
+  const both = /** @type {const} */ ([
+    ['the first', first, one],
+    ['the second', second, two],
+  ]);
+  const inThread = one.getByRole('button', { name: 'Reply in thread' });
+  /** Lets go away from the button, so the press ends with no click. */
+  const letGo = async () => {
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  };
+
+  await pressAcross(page, inThread, async () => {
+    for (const [, it] of both) arrange.setItem(rt, t.id, it.id, { text: `${it.text} Amended.` });
+  });
+  for (const [name, , reply] of both) await expect.soft(reply, `${name}’s change waits while the press is down`).not.toContainText('Amended.');
+  await letGo();
+  for (const [name, , reply] of both) await expect.soft(reply, `${name}’s change, once the press ended`).toContainText('Amended.');
+
+  await pressAcross(page, inThread, async () => {
+    for (const [, it] of both) arrange.react(rt, t.id, it.id, '✅', se);
+  });
+  await letGo();
+  for (const [name, , reply] of both)
+    await expect.soft(reply.getByRole('button', { name: /^Done/ }), `${name}’s reaction, once the press ended`).toHaveAttribute('aria-label', /from pair/);
+});
