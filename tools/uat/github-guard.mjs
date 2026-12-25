@@ -30,8 +30,8 @@ export function noGithubEnv(scenario, dir) {
 
 /**
  * Whether the guard holds in the person’s login shell, whose profile could undo it: throws when gh there hands out any
- * token but the run’s, or git isn’t refused https. The shell compares the token itself, so a real one is never printed
- * or kept.
+ * token but the run’s, git can still hand out a password, git isn’t refused https, or git lfs can reach a server past
+ * the guard. The shell compares the token itself, so a real one is never printed or kept.
  * @param {Record<string, string|undefined>} env  the run’s environment @param {string} workspace
  */
 function preflightNoGithub(env, workspace) {

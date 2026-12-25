@@ -1,6 +1,7 @@
 // The runner’s own ssh to a host (#120): its scripts, the values they take and how a measurement that couldn’t be made
-// reads are in tests/uat/e2e/README.md, “Host mode”. Every script is a constant fed to `sh -s` on stdin, so the login
-// shell parses nothing else. The parsers are pure, so tests feed them recorded output.
+// reads are in tests/uat/e2e/README.md, “Host mode”. Every script is fed to `sh -s` on stdin, built only from constants
+// and the checked values the README names, so the login shell parses nothing else. The parsers are pure, so tests feed
+// them recorded output.
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import { HARDENING } from '../../server/remote/ssh-args.mjs';
