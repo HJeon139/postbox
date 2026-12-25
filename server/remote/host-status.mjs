@@ -16,9 +16,9 @@ function hostManager(hosts) {
 /**
  * A host’s connection as the page shows it: the link’s state, its failure in words with the next step, what the
  * daemon’s welcome said about the host (its home, Node, harnesses and problems, not its turns), and when Postbox last
- * heard from it, and whether Postbox keeps it up to date by itself, with its newest automatic install (its version,
- * when, how it ended, and why the record couldn’t be read or written, never a token or a path), and whether each
- * harness there is signed in (signIns, #1608). Null before the host manager knows of it.
+ * heard from it, and whether Postbox keeps it up to date by itself, with its newest automatic install (never a token
+ * or a path), whether each harness there is signed in (signIns, #1608), and this computer’s too-old git (hereGit). Null
+ * before the host manager knows of it.
  * @param {import('./host-service.mjs').Hosts} hosts @param {string} id
  */
 export function hostStatus(hosts, id) {

@@ -254,12 +254,12 @@ async function gitProblems(said, error) {
 test('#2689 a host whose git is older than 2.48 says so in its welcome, before any start, and what to run', async () => {
   const [old] = await gitProblems('git version 2.43.0\n');
   assert.equal(old?.code, 'old-git');
-  assert.match(old.message, /git 2\.43\.0 on this host is older than 2\.48/);
-  assert.match(old.message, /temporary agent/);
-  assert.match(old.message, /Install git 2\.48 or newer/);
+  assert.match(old.message, /^This host’s git is 2\.43\.0; a temporary agent can move between this host and another computer only with git 2\.48 or newer\./);
+  assert.match(old.message, /`sudo apt install git`/, 'a command to copy');
   assert.deepEqual(await gitProblems('git version 2.48.0\n'), [], 'the floor itself is enough');
   assert.deepEqual(await gitProblems('git version 2.56.1.windows.1\n'), []);
-  const [none] = await gitProblems('', 'spawn git ENOENT');
+  const [none] = await gitProblems('', 'spawn /opt/secret-tools/git ENOENT');
   assert.equal(none?.code, 'old-git');
-  assert.match(none.message, /git didn’t run on this host/);
+  assert.match(none.message, /^git didn’t run on this host/);
+  assert.doesNotMatch(none.message, /secret-tools|ENOENT/, 'never the error’s text, which can name a path');
 });

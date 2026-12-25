@@ -51,6 +51,9 @@ async function checksOn(git, repo) {
 /** The first git that checks every object a fetch from a bundle brings (2.46), under its `fetch.fsck.` settings (2.48). */
 export const GIT_FLOOR = [2, 48];
 
+/** The version in what `git --version` printed, such as “2.43.0”, and nothing else of it, or null. @param {string | null | undefined} said */
+export const gitVersionIn = (said) => /\d+\.\d+(?:\.\d+)?/.exec(String(said ?? ''))?.[0] ?? null;
+
 /** Whether a git version, such as “2.43.0”, is at least GIT_FLOOR. @param {string} version */
 export function meetsGitFloor(version) {
   const [major = 0, minor = 0] = version.split('.').map(Number);

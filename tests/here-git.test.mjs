@@ -8,16 +8,17 @@ import { test } from 'node:test';
 import { hereGitProblem } from '../server/remote/here-git.mjs';
 import { Hosts } from '../server/remote/host-service.mjs';
 
-test('#2689 this computer’s git older than 2.48 is named with what to run on macOS', () => {
-  const p = hereGitProblem({ version: '2.39.5' }, 'darwin');
+test('#2689 this computer’s git older than 2.48 is named with what to run on macOS, and only its version', () => {
+  const p = hereGitProblem({ version: '2.39.5 (Apple Git-154)' }, 'darwin');
   assert.equal(p?.code, 'old-git-here');
-  assert.match(p.message, /^This computer’s git is 2\.39\.5; moving work to another computer needs 2\.48\./);
-  assert.match(p.message, /brew install git/);
+  assert.match(p.message, /^This computer’s git is 2\.39\.5; a temporary agent can move between this computer and another only with git 2\.48 or newer\./);
+  assert.match(p.message, /Update Apple’s command line tools in Software Update, or install git with Homebrew: `brew install git`\./);
+  assert.doesNotMatch(p.message, /Apple Git|git-scm/, 'only the version, and no installer that’s gone');
   assert.match(p.message, /checks again when it starts or a host is added/);
-  assert.match(hereGitProblem({ version: '2.43.0' }, 'linux')?.message ?? '', /Install git 2\.48 or newer/);
-  assert.match(hereGitProblem({ error: 'spawn git ENOENT' }, 'darwin')?.message ?? '', /git didn’t run on this computer/);
+  assert.match(hereGitProblem({ version: '2.43.0' }, 'linux')?.message ?? '', /Install git 2\.48 or newer\./);
+  assert.match(hereGitProblem({ version: null }, 'darwin')?.message ?? '', /^git didn’t run on this computer.*`xcode-select --install`/);
   assert.equal(hereGitProblem({ version: '2.48.0' }, 'darwin'), null);
-  assert.equal(hereGitProblem({ version: '2.52.0' }, 'darwin'), null);
+  assert.equal(hereGitProblem({ version: '2.54.0 (Apple Git-157)' }, 'darwin'), null, 'current command line tools are new enough');
 });
 
 /** Hosts with one host the manager knows, and a git here that answers `said`. @param {{ version?: string, error?: string }} said */
