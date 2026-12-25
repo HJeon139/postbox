@@ -75,7 +75,8 @@ function showRefusal(input, err, text) {
 
 /**
  * Keeps an open “Temporary agents at work at once” field current when a settings or load event arrives, without
- * replacing the input or clobbering what the person is typing. A refusal stays until the saved value changes (#2725).
+ * replacing the input or clobbering what the person is typing. A refusal stays until the saved value changes while the
+ * field isn’t focused (#2725).
  * @param {{ lastSaved: string, refused: string }} state
  */
 function followAtOnce(state) {

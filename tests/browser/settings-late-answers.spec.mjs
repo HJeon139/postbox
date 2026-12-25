@@ -1,6 +1,6 @@
-// A save’s answer that arrives late changes nothing it shouldn’t (#2725). Every event that can reach the page between a
-// host’s Save and its answer has a test: a change to the host, a rename, a project folder change and a `load` here, and
-// a delete in helpers-at-once-live.spec.mjs. An Appearance save answered after you’ve moved to Backends doesn’t replace
+// A save’s answer that arrives late changes nothing it shouldn’t (#2725). These events, landing between a host’s Save
+// and its answer, each have a test: a change to the host, a rename, a project folder change and a `load` here, and a
+// delete in helpers-at-once-live.spec.mjs. An Appearance save answered after you’ve moved to Backends doesn’t replace
 // the field you’re typing in there, and a settings answer the stream has passed doesn’t put the older value back.
 
 import { expect, test } from '@playwright/test';
