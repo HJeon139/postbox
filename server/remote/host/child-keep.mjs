@@ -17,14 +17,20 @@ import { LOCAL_SETTINGS } from './local-settings.mjs';
  */
 export const keptDir = (dir) => join(dirname(dir), 'kept', basename(dir));
 
-/** What git ignores in a worktree, a whole folder as one entry. @param {Git} git @param {string} dir @returns {Promise<string[]>} */
+/**
+ * What git ignores in a worktree, a whole folder as one entry. A folder that holds only what git ignores is listed with
+ * what’s in it too, which reading the folder covers, so those go. @param {Git} git @param {string} dir @returns {Promise<string[]>}
+ */
 async function ignoredIn(git, dir) {
   const listed = await git(dir, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z']);
   if (listed.code !== 0) throw new Error(`git couldn’t list what it ignores: ${listed.stderr.trim() || `it exited with ${listed.code}`}`);
-  return listed.stdout
-    .split('\0')
-    .filter(Boolean)
-    .map((path) => path.replace(/\/$/, ''));
+  const paths = listed.stdout.split('\0').filter(Boolean);
+  const folders = new Set(paths.filter((path) => path.endsWith('/')));
+  const under = (/** @type {string} */ path) => {
+    for (let at = path.indexOf('/'); at > 0 && at < path.length - 1; at = path.indexOf('/', at + 1)) if (folders.has(path.slice(0, at + 1))) return true;
+    return false;
+  };
+  return paths.filter((path) => !under(path)).map((path) => path.replace(/\/$/, ''));
 }
 
 /** The most of a file that’s read to tell whether the parent’s at the same path is the same: Postbox’s copy of the
