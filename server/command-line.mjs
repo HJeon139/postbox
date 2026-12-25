@@ -1,9 +1,5 @@
 // A shell command line that goes into another agent’s prompt (#2648, server/agents-running.mjs): whether it only waits,
-// and a short cut of it with the common shapes of a secret masked. It’s a cut of common shapes, not a scrubber
-// (designs/architecture/child-sessions.md, “What the others are running”).
-
-/** How much of the first line is masked: past the 100 characters shown, so a value that crosses them is whole. */
-const WINDOW = 400;
+// and what it runs, with none of its arguments (designs/architecture/child-sessions.md, “What the others are running”).
 
 /**
  * One shell word, its parts run together: quoted (an unclosed quote runs to the end), `${…}`, `$(…)`, backticks, an
@@ -17,16 +13,18 @@ const WORD =
 const NAME = String.raw`[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=`;
 /** An assignment’s value: a word or a `(…)` array. */
 const VALUE = String.raw`(?:\([^)]*\)|${WORD})`;
-/** What names a secret in a key or a flag. */
-const KEY = '(?:token|secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|signature|credential)';
-/** A flag whose whole name is a short word for a secret. */
-const SHORT_FLAG = '(?:pass|pwd|key|auth|otp|bearer|oauth2-bearer)';
 
 // lint-allow regex: every part is one of the constants above.
 const shape = (/** @type {string} */ source, flags = 'g') => new RegExp(source, flags);
 
-/** A leading `cd <folder> &&` or `;`, its folder maybe quoted, or a leading assignment. */
-const LEAD = shape(String.raw`^\s*(?:cd\s+${WORD}\s*(?:&&|;)|${NAME}${VALUE}?(?=[\s;&]|$)\s*(?:&&|;)?)\s*`, '');
+/**
+ * A leading `cd <folder> &&` or `;`, its folder maybe quoted; a leading assignment; or a prefix that runs what follows:
+ * `env` with its `-i`, `-u NAME` and assignments, `time`, `nohup` or `exec`.
+ */
+const LEAD = shape(
+  String.raw`^\s*(?:cd\s+${WORD}\s*(?:&&|;)|${NAME}${VALUE}?(?=[\s;&]|$)\s*(?:&&|;)?|env(?:\s+(?:-i|-u\s+\S+|${NAME}${VALUE}?))*\s|(?:time|nohup|exec)\s)\s*`,
+  '',
+);
 
 /** The command with no leading `cd` or assignment. @param {string} command */
 function withoutLead(command) {
@@ -38,73 +36,32 @@ function withoutLead(command) {
   return rest;
 }
 
-/** Where a secret commonly sits. Each keeps its first group, and what follows it becomes `…`. */
-const SECRETS = [
-  // `"NAME=value"` inside quotes, as in `docker run -e "DBPASS=v"`.
-  shape(String.raw`(["']${NAME})[^"'\n]*`),
-  // NAME=value anywhere a command can start: `env`, `export`, `sudo`, `docker run -e`, after `&&` or `(`.
-  shape(String.raw`((?:^|[\s;|(]|&&)${NAME})${VALUE}`),
-  // A secret-like key with `=`: `--token=v`, `--api-key="v"`, `?access_token=v`, `:_authToken=v`, `"password": "v"`.
-  shape(String.raw`((?<![\w.-])[\w.-]*${KEY}[\w.-]*=)${WORD}`, 'gi'),
-  shape(String.raw`("[\w.-]*${KEY}[\w.-]*"\s*:\s*)"(?:[^"\\]|\\.)*(?:"|$)`, 'gi'),
-  shape(String.raw`([?&](?:key|sig|code|auth)=)[^\s&#"']+`, 'gi'),
-  // A secret-like flag and its value: `--token v`, `--password 'v'`, `--pass v`, `--pwd=v`.
-  shape(String.raw`(\s--(?:[\w-]*${KEY}[\w-]*|${SHORT_FLAG})(?:\s+|=))(?!--|<)${WORD}`, 'gi'),
-  // `password v`, `password: v`, `token: v`: a `.netrc` line, YAML, or a JSON key, escaped or not.
-  shape(String.raw`((?<![\w-])(?:(?:password|passwd|token)\s*:\s*|password\s+)(?![:"'\\]))[^\s"']+`, 'gi'),
-  shape(String.raw`(\\"[\w.-]*${KEY}[\w.-]*\\"\s*:\s*\\")(?:[^"\\]|\\[^"])*`, 'gi'),
-  // `curl -u user:password`, `--user=u:p`, `-su u:p`; not a URL such as `redis-cli -u redis://host`.
-  shape(String.raw`(\s(?:-[a-zA-Z]*u|--(?:proxy-)?user)(?:\s+|=)?)(?![^\s:]*:\/\/)(?:'[^']*(?:'|$)|"(?:[^"\\]|\\.)*(?:"|$)|[^\s"']*:[^\s"']*)`),
-  // `mysql -pPASSWORD`, written with no space, and the value of `docker login -p` or `sshpass -p`.
-  shape(String.raw`(\b(?:mysql|mariadb)\w*\b[^;&|\n]*?\s-p)(?=\S)${WORD}`),
-  shape(String.raw`(\b(?:docker\s+login|sshpass|az\s+login)\b[^;&|\n]*?\s-p\s*)${WORD}`),
-  shape(String.raw`(\b(?:zip|unzip)\b[^;&|\n]*?\s-P\s*)${WORD}`),
-  shape(String.raw`(\b7z\b[^;&|\n]*?\s-p)(?=\S)${WORD}`),
-  shape(String.raw`(\bopenssl\b[^;&|\n]*?\s-k\s+)${WORD}`),
-  shape(String.raw`(\bhtpasswd\s+-\w*b\w*\s+\S+\s+\S+\s+)${WORD}`),
-  shape(String.raw`(\s-U\s+[^\s%]+%)\S+`),
-  shape(String.raw`(\bvault\s+login\s+)(?!-)${WORD}`),
-  shape(String.raw`(\bgh\s+secret\s+set\b[^;&|\n]*?\s(?:-b|--body)\s+)${WORD}`),
-  shape(String.raw`(--from-literal=[^=\s]+=)${WORD}`),
-  shape(String.raw`(:_(?:authToken|auth|password)\s+)${WORD}`),
-  // `openssl … -pass pass:v`, and `aws configure set <key> v`.
-  shape(String.raw`(\spass:)\S+`),
-  shape(String.raw`(\baws\s+configure\s+set\s+\S+\s+)${WORD}`),
-  // A credential header, whatever its scheme: `Authorization: Bearer v`, `X-API-Key: v`, `Cookie: v`.
-  shape(
-    String.raw`((?<![\w-])(?:proxy-)?(?:authorization|x-api-key|apikey|api-key|x-auth-token|private-token|cookie)\s*:\s*["']?(?:(?:bearer|basic|token|digest)\s+)?)(?:\\.|[^"'\n])+`,
-    'gi',
-  ),
-  // What’s echoed or written into `--with-token` or `--password-stdin`.
-  shape(
-    String.raw`(\b(?:echo|printf)(?:\s+-\w+)*(?:\s+(?:'%s[^']*'|"%s[^"]*"))?\s+)${WORD}(?=\s*(?:\|[^\n]*(?:--(?:with-token|password-stdin)|\bsudo\s+-S)|>>?\s*\S*(?:token|secret|pass|netrc|key)))`,
-  ),
-  shape(String.raw`(--(?:with-token|password-stdin)\s*<<<\s*)${WORD}`),
-  // A user and password in a URL, `https://user:pass@host`, or a token as its user.
-  shape(String.raw`(\/\/)[^\s/@:]*(?::\S*)?(?=@)`),
-  // A private key, and a long run of mixed letters and digits that reads as a key.
-  shape(String.raw`(-----BEGIN [A-Z ]*PRIVATE KEY-----)[\s\S]*`),
-  shape(String.raw`()(?<![\w+/-])(?=[\w+-]*\d)(?=[\w+-]*[a-z])(?=[\w+-]*[A-Z])[\w+-]{32,}={0,2}`),
-  // A token known by its prefix: AWS, GitHub, OpenAI-style, Slack, and a JWT.
-  shape(String.raw`()\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]*)`),
-];
-
-/** The text with each common shape of a secret replaced by `…`. @param {string} text */
-const masked = (text) => SECRETS.reduce((t, secret) => t.replace(secret, (_, kept) => `${kept}…`), text);
+/** A program, by its file name: letters, digits, `.`, `_`, `+` and `-`. */
+const PROGRAM = /^[\w.+-]+$/;
+/** A subcommand word, as in `npm run test:browser` or `docker compose up`: lowercase letters, `-`, `_` and `:`. */
+const SUBCOMMAND = /^[a-z][a-z_:-]*$/;
 
 /**
- * What a command does, in a line of at most 100 characters: no leading `cd <folder> &&` or `NAME=value`, common shapes
- * of a secret masked, and no backtick, which would end the code span it’s shown in. @param {string} command
+ * What a command runs: its program’s file name and the subcommand words after it, up to the first word that isn’t one
+ * (a flag, a value, a path, a number, a quote) and at most three, then `…` if more follows. No argument is shown, so
+ * none can carry a secret. A program run by path, such as `./login.sh`, shows its name alone, as its arguments are
+ * its own. @param {string} command
  */
 export function shortCommand(command) {
-  const line = masked(
-    withoutLead(command)
-      .split(/\r?\n|\r/)[0]
-      .slice(0, WINDOW),
-  )
-    .replaceAll('\x60', "'")
-    .trim();
-  return line.length > 100 ? `${line.slice(0, 99)}…` : line;
+  const [first = '', ...rest] = withoutLead(command)
+    .split(/\r?\n|\r/)[0]
+    .slice(0, 400)
+    .trim()
+    .split(/\s+/);
+  const program = first.split('/').pop() ?? '';
+  if (!PROGRAM.test(program)) return '…';
+  const words = [program];
+  if (!first.includes('/'))
+    for (const word of rest.slice(0, 3)) {
+      if (!SUBCOMMAND.test(word)) break;
+      words.push(word);
+    }
+  return words.length - 1 < rest.length ? `${words.join(' ')} …` : words.join(' ');
 }
 
 /** A command chained with another: `;`, `&`, `|` or a new line. */

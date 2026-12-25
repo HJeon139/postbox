@@ -48,7 +48,7 @@ test('#2648 a helper sees the long command a sibling runs now, with its start an
   });
   const text = runningNear(rt, rt.s.sessions.b, NOW);
   // Its own run and a stranger’s are left out, and so is a sibling on another computer.
-  assert.equal(text, '- @calm-swan: `env -u BASE_SHA npm run check > /tmp/check.txt 2>&1` for 12 min');
+  assert.equal(text, '- @calm-swan: `npm run check …` for 12 min');
 });
 
 test('#2648 a parent sees its children’s, and a child its parent’s', () => {
@@ -107,21 +107,16 @@ test('#2648 a call still running stays as it prints, and one that goes on as a j
   assert.equal(turn.commands.size, 0, 'its job shows it, so it isn’t listed twice');
 });
 
-test('#2648 a command is shown in a line of at most 100 characters, with no token or password and no backtick', () => {
-  const long = `npx playwright test ${'tests/browser/some-spec.spec.mjs '.repeat(5)}`;
+test('#2648 a command is shown as its program and subcommand words, with none of its arguments', () => {
   const rt = room({
     a: [
       job("cd /w && GH_TOKEN=s3cr3t API_KEY='a b' npm run check\nnpm run lint", 2),
       // Split, so the privacy scan doesn’t take it for an address.
       job(`git push https://me:hunter2${'@'}github.com/o/r.git && echo \`date\``, 3),
-      job(long, 4),
     ],
   });
   const lines = runningNear(rt, rt.s.sessions.b, NOW).split('\n');
-  assert.equal(lines[0], '- @calm-swan: `npm run check` for 2 min');
-  assert.equal(lines[1], "- @calm-swan: `git push https://…@github.com/o/r.git && echo 'date'` for 3 min");
-  assert.equal(lines[2], `- @calm-swan: \`${long.slice(0, 99)}…\` for 4 min`);
-  assert.doesNotMatch(lines.join('\n'), /s3cr3t|hunter2/);
+  assert.deepEqual(lines, ['- @calm-swan: `npm run check` for 2 min', '- @calm-swan: `git push …` for 3 min']);
 });
 
 test('#2648 a command that mostly waits, such as a loop polling GitHub, isn’t listed: it takes no processor', () => {
@@ -130,13 +125,10 @@ test('#2648 a command that mostly waits, such as a loop polling GitHub, isn’t 
   assert.equal(runningNear(rt, rt.s.sessions.b, NOW), '- @calm-swan: `npm run check` for 2 min');
   // A sleep outside a loop doesn’t make a wait, nor a loop that doesn’t sleep.
   const work = room({ a: [job('npm run check && sleep 1', 2), job('for f in a b; do npm test -- $f; done', 3)] });
-  assert.equal(
-    runningNear(work, work.s.sessions.b, NOW),
-    '- @calm-swan: `npm run check && sleep 1` for 2 min\n- @calm-swan: `for f in a b; do npm test -- $f; done` for 3 min',
-  );
+  assert.equal(runningNear(work, work.s.sessions.b, NOW), '- @calm-swan: `npm run check …` for 2 min\n- @calm-swan: `for f in a …` for 3 min');
   // A word that only contains one isn’t a wait.
   const words = room({ a: [job('npm run nosleep -- --nowatch x', 2)] });
-  assert.equal(runningNear(words, words.s.sessions.b, NOW), '- @calm-swan: `npm run nosleep -- --nowatch x` for 2 min');
+  assert.equal(runningNear(words, words.s.sessions.b, NOW), '- @calm-swan: `npm run nosleep …` for 2 min');
 });
 
 test('#2648 a running turn is told, as its agent starts a shell call, of a long command started since, once', () => {
