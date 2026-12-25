@@ -4,6 +4,7 @@
 // screen reader hears nothing from the icon or the count.
 
 import { REACTIONS } from '/shared/reactions.mjs';
+import { afterPress } from './after-press.mjs';
 import { api, client, itemIn } from './client.mjs';
 import { fill, h } from './dom.mjs';
 import { toast } from './ui.mjs';
@@ -63,14 +64,19 @@ export function reactTo(bar, _node, it, ctx) {
 }
 
 // A reaction’s patch (it carries `reaction`) repaints that item’s buttons wherever they’re shown, and nothing else of it.
+// Under a press on the page it waits, so a button pressed isn’t replaced before its click (after-press.mjs, #2726).
 client.on((ch) => {
-  if (ch.type !== 'item.patch' || !ch.data.reaction) return;
-  const it = itemIn(ch.data.threadId, ch.data.id);
+  if (ch.type === 'item.patch' && ch.data.reaction) afterPress(`reactions:${ch.data.threadId}:${ch.data.id}`, () => repaint(ch.data.threadId, ch.data.id));
+});
+
+/** Repaints an item’s reaction buttons wherever they’re shown, as its reactions stand now. @param {string} threadId @param {string} id */
+function repaint(threadId, id) {
+  const it = itemIn(threadId, id);
   if (!it) return;
   for (const row of document.querySelectorAll(`.react-row[data-reactions="${CSS.escape(it.id)}"]`)) {
     // Focus stays on the button you used (designs/engineering-practices.md, “Accessibility (axe)”).
     const had = row.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.emoji : null;
-    fill(row, ...buttons(it, /** @type {HTMLElement} */ (row).dataset.thread ?? ch.data.threadId));
+    fill(row, ...buttons(it, /** @type {HTMLElement} */ (row).dataset.thread ?? threadId));
     if (had) /** @type {HTMLElement | null} */ (row.querySelector(`[data-emoji="${had}"]`))?.focus();
   }
-});
+}

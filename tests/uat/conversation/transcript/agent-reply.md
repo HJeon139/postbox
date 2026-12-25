@@ -19,6 +19,7 @@ The agent’s answer, streamed as it’s written, in Markdown.
 - Bold and italic text can hold inline code: **Add three checks to `rename.py`:** is bold, with no asterisks showing (#82).
 - The one exception: `<details><summary>Answer</summary> … </details>`, with no attributes, folds its Markdown away until you open it (agents use it to hide an exercise’s answer). It opens by click or by Enter on the summary, and folds can nest. A `<details>` with attributes, or one that’s never closed, stays text.
 - **Reactions** (#251, #320, #418). Under each reply, block and app, beside “Reply in thread”, all five reactions are buttons, always shown: Good, Not good, Flag this, Unclear and Done. Clicking one adds yours, and clicking it again takes it back. Yours is highlighted (pressed); one only agents made shows a count of 1, so it’s visible without hover and remains distinct from yours. With more than one reactor, the count rises. Hovering one, or Tabbing to it, opens a card saying who reacted (“You and critic”), and the button’s name says it too (“Good, from you and critic, 2 reactions: take yours back”). Enter or Space reacts, as on any button. Reacting doesn’t redraw the message, or an app’s frame.
+- **A press in a reply still clicks when the reply changes under it** (#2726). A link, Copy link, a reaction or a side thread’s line pressed as the turn ends, the reply is changed, an agent reacts, a term it uses is defined or a host’s turn changes: the change waits until the press ends (the mouse comes up, or Space’s keyup), 3 seconds at most, and the click lands. A running reply’s streaming text doesn’t wait for a press elsewhere.
 
 ## Steps to reproduce
 
@@ -26,9 +27,10 @@ The agent’s answer, streamed as it’s written, in Markdown.
 2. Watch a reply stream in “Asset explorer”.
 3. Run Postbox with real agents (`node server/index.mjs --port 4181 --data /tmp/pb-uat-real --fresh`, with Claude Code installed and signed in) and open <http://127.0.0.1:4181/>. Ask an agent to reply with `<b>hi</b>` and a link, then ask @researcher to explain something step by step and end with an exercise whose answer is hidden. Ask for a numbered list of steps whose labels are bold and name a file in backticks.
 4. Under a reply, click 👍, hover it, then Tab to 🚩 and press Enter. Ask the agent to react to your message with ✅, then add yours to the same message.
-5. Run `npx playwright test thinking-only-turn` (`tests/browser/thinking-only-turn.spec.mjs`): an agent another agent’s @-mention wakes thinks and ends with nothing to say, and blank words alone draw no row either.
+5. Run `npx playwright test reply-press` (`tests/browser/reply-press.spec.mjs` and `reply-press-host.spec.mjs`): each holds the mouse down on a control in a reply while the reply changes, then lets go.
+6. Run `npx playwright test thinking-only-turn` (`tests/browser/thinking-only-turn.spec.mjs`): an agent another agent’s @-mention wakes thinks and ends with nothing to say, and blank words alone draw no row either.
 
-**Pass if:** A turn the person didn’t ask for that only thinks leaves no row. Text streams smoothly, HTML stays text, links open in a new tab, the exercise’s answer is folded under “Answer”, with no tags showing, and bold labels with code in them show no asterisks. Your reactions are highlighted, an agent’s alone shows 1, the card names who reacted on hover and on focus, and a reaction two made shows 2. `npx playwright test reactions` passes.
+**Pass if:** A turn the person didn’t ask for that only thinks leaves no row. Text streams smoothly, HTML stays text, links open in a new tab, the exercise’s answer is folded under “Answer”, with no tags showing, and bold labels with code in them show no asterisks. Your reactions are highlighted, an agent’s alone shows 1, the card names who reacted on hover and on focus, and a reaction two made shows 2. `npx playwright test reactions` and `npx playwright test reply-press` pass.
 
 ## Related
 

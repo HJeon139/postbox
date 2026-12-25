@@ -29,6 +29,40 @@ Options:
   -v, --version    Print the version.
   -h, --help       Print this help.`;
 
+/** A signal this long after the first, in ms, is a second try: `npm start` sends one Ctrl-C as two, a few ms apart. */
+const SECOND_TRY_MS = 1000;
+
+/**
+ * What Ctrl-C does: the first signal closes Postbox and exits, and every later one joins that close, since a second close
+ * would exit before the first had ended the kept jobs (designs/architecture/background-processes.md, “Shutdown and
+ * restart”). The first second try is told what the close waits for. @param {{ close: () => Promise<void> }} app
+ */
+function closesOnce(app) {
+  /** @type {number | null} */
+  let since = null;
+  let told = false;
+  return async () => {
+    if (since !== null) {
+      if (told || performance.now() - since < SECOND_TRY_MS) return;
+      told = true;
+      console.log(
+        'Postbox is still closing. It’s waiting for agents and their background jobs to stop, or for a request that’s still arriving, such as an upload. It exits by itself after that.',
+      );
+      return;
+    }
+    since = performance.now();
+    // A close that can’t finish (a disk that isn’t answering) says so and keeps its lock: the exit releases it.
+    const code = await app.close().then(
+      () => 0,
+      (e) => {
+        console.error(e.message);
+        return 1;
+      },
+    );
+    process.exit(code);
+  };
+}
+
 /**
  * Reads the flags and runs: prints help or the version, moves a clone’s data when asked, or starts Postbox and stops
  * it on Ctrl-C.
@@ -107,17 +141,7 @@ export async function main(argv, start) {
     console.log(
       `This clone’s data/ folder has your conversations, so Postbox keeps using it. Postbox now keeps its data in ${postboxHome()}: to move it there, stop Postbox and run \`npm start -- --move-data\`.`,
     );
-  const bye = async () => {
-    // A close that can’t finish (a disk that isn’t answering) says so and keeps its lock: the exit releases it.
-    const code = await app.close().then(
-      () => 0,
-      (e) => {
-        console.error(e.message);
-        return 1;
-      },
-    );
-    process.exit(code);
-  };
+  const bye = closesOnce(app);
   process.on('SIGINT', bye);
   process.on('SIGTERM', bye);
 }

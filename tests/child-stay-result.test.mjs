@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stays } from '../server/child-stay.mjs';
+import { leavesText, stays } from '../server/child-stay.mjs';
 
 /**
  * The result a staying agent sends as it first settles, with `back` set for one moved to another computer.
@@ -58,4 +58,13 @@ test('its result says to keep it only with a planned use, and, to a temporary st
   assert.match(room, /Keep it only while you have a planned further use for it: with none, end it with stop_agent\./);
   assert.match(room, /It leaves by itself after a day with no turn\./);
   assert.match(resultOf(null, true).text, /It leaves by itself when you leave, or after a day with no turn\./);
+});
+
+// The owner, 25 December 2026: one that stays may keep the harness, model and effort it was started with, “but it can also
+// choose to switch if needed”. No tool of an agent’s changes a running agent’s model, so its starter switches by starting another.
+test('#2742 its start and its result tell its starter how to switch a staying agent’s model: end it and start one that fits', () => {
+  const SWITCH = /If a later task needs another harness, model or effort than it runs with, end it with stop_agent and start one that fits\./;
+  assert.match(resultOf(null).text, SWITCH);
+  assert.match(leavesText(true), SWITCH);
+  assert.doesNotMatch(leavesText(false), SWITCH, 'not for one that leaves after its result');
 });

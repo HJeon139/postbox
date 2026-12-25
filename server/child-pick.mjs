@@ -131,14 +131,15 @@ async function askOnce(rt, backend, parent, model, prompt, stop) {
 
 /**
  * A model’s or a CLI’s words, made safe to quote inside Postbox’s own: one line, at most WHY_CHARS, with no quotation
- * marks or parentheses that would seem to close the quote, and no direction controls that would reorder what’s shown.
+ * marks or parentheses of those listed below, which would seem to close the quote, and no format or control characters.
+ * An apostrophe stays between two letters.
  * @param {string} text
  */
 const plain = (text) =>
   cutText(
     String(text)
       .replace(/[\p{Cf}\p{Cc}]/gu, ' ')
-      .replace(/["“”„‟″＂()（）]/g, '')
+      .replace(/["“”„‟″＂‘‚‛＇«»‹›()（）﹙﹚❨❩⁽⁾₍₎]|(?<!\p{L})['’]|['’](?!\p{L})/gu, '')
       .replace(/\s+/g, ' ')
       .trim(),
     WHY_CHARS,
@@ -146,10 +147,11 @@ const plain = (text) =>
 
 /**
  * Why a pick call gave no answer, in Postbox’s words or quoted as the harness’s: a timeout is Postbox’s own stop, so it’s
- * said as one. @param {string} name  the harness’s @param {string | undefined} why @param {boolean} late  it ran out of time
+ * said as one. @param {string} name  the harness’s @param {string | undefined} why @param {number} late  the time it
+ * had, when it ran out of it, else 0
  */
 export function noAnswer(name, why, late) {
-  if (late) return `${name} didn’t answer within ${PICK_MS / 1000} seconds`;
+  if (late) return `${name} didn’t answer within ${late / 1000} seconds`;
   return why ? `${name}’s call failed: ${JSON.stringify(plain(why))}` : `${name} gave no answer`;
 }
 
@@ -181,7 +183,8 @@ export async function pickFor(rt, { parent, at, harness, task, turn }, now = Dat
   const model = await smallModel(rt, asker, { ...parent, backend: asker }).catch(() => null);
   if (!model) return failed(`${harnessName(asker)} lists no low-cost model now`);
   const prompt = promptOf(cutText(task, TASK_CHARS), harnesses, headroom, parent.backend);
-  const stop = AbortSignal.any([turn.abort.signal, AbortSignal.timeout(PICK_MS)]);
+  const pickMs = rt.config?.pickMs ?? PICK_MS; // a test’s own, shorter
+  const stop = AbortSignal.any([turn.abort.signal, AbortSignal.timeout(pickMs)]);
   /** @type {{ text?: string, why?: string }} */
   let got;
   try {
@@ -189,7 +192,7 @@ export async function pickFor(rt, { parent, at, harness, task, turn }, now = Dat
   } catch (/** @type {any} */ e) {
     got = { why: String(e?.message ?? e) };
   }
-  if (!got.text?.trim()) return failed(noAnswer(harnessName(asker), got.why, stop.aborted && !turn.abort.signal.aborted));
+  if (!got.text?.trim()) return failed(noAnswer(harnessName(asker), got.why, stop.aborted && !turn.abort.signal.aborted ? pickMs : 0));
   const pick = readPick(got.text, harnesses);
   if ('unreadable' in pick) return failed(pick.unreadable);
   return { ...pick, said: pickedText(pick) };
