@@ -25,6 +25,12 @@ export function commandEnded(turn, id, state) {
   if (state !== 'running') turn.commands?.delete(id);
 }
 
+/**
+ * The shell calls a running turn holds. They live on the turn, read only while it’s in rt.turns, which a Stop, an end
+ * or its process’s exit leaves at once (Running.end), so a call cut short is never listed. @param {any} turn
+ */
+const heldCommands = (turn) => turn?.commands?.values() ?? [];
+
 /** What a command does, with no leading `cd <folder> &&` and no more than a line. @param {string} command */
 function shortCommand(command) {
   const line = command
@@ -61,7 +67,7 @@ export function runningNear(rt, se, now = Date.now()) {
   return family(rt, se)
     .flatMap(({ se: other }) => {
       const jobs = (other.jobs ?? []).filter((/** @type {any} */ j) => j.state === 'running' && Number.isFinite(j.startedAt));
-      const held = [...(rt.turns?.get(other.id)?.commands?.values() ?? [])].filter((c) => now - c.since >= LONG_MS);
+      const held = [...heldCommands(rt.turns?.get(other.id))].filter((c) => now - c.since >= LONG_MS);
       return [...jobs.map((/** @type {any} */ j) => line(other.handle, j.command, j.startedAt)), ...held.map((c) => line(other.handle, c.command, c.since))];
     })
     .join('\n');
