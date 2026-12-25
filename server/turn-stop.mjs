@@ -87,7 +87,7 @@ const endsChildren = ({ sendNow, narrowed, by }) => !sendNow && !narrowed && by 
 export function stop(rt, sessionId, opts) {
   const { silent = false, jobs = 'stop', by, why, sendNow = false, narrowed = false } = opts ?? /** @type {any} */ ({});
   if (!STOPPED_BY.has(by)) throw new Error(`stop() needs who stopped the turn: one of ${[...STOPPED_BY].join(', ')}, not ${String(by)}.`);
-  if (endsChildren(opts)) void stopChildren(rt, sessionId);
+  if (endsChildren(opts)) void stopChildren(rt, sessionId, by);
   const turn = rt.turns.get(sessionId);
   // No turn runs, but its process ran on past its last turn (live-stop.mjs): Stop reaches the process.
   if (!turn) return stopIdleProcess(rt, sessionId, { jobs, by });

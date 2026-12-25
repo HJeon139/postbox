@@ -12,7 +12,7 @@ import { atOnceFor, firstTurnOver, listenCapRaised, listenWokenWaiting, startWai
 import { HOLD_ENDED, recheckChild } from './child-recheck.mjs';
 import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
-import { IDLE_OVER, idleFrom, stays } from './child-stay.mjs';
+import { IDLE_OVER, idleFrom, keepOnStop, stays } from './child-stay.mjs';
 import { holdsChild, lastTurnDismissed, noteWrote, tellWaits, whyFailed } from './child-waits.mjs';
 import { keptText, workText } from './child-work-text.mjs';
 import { closeOnce } from './close-once.mjs';
@@ -113,12 +113,6 @@ function endOf(how, stopped, child, left) {
   return { how: how === 'stopped' ? 'left' : how, source: left?.branch ? 'result' : 'notice' };
 }
 
-/** What its parent’s next turn reads of a child stopped with it. @param {string} name @param {any} child @param {string} work */
-const stoppedWithText = (name, child, work) =>
-  child.resulted
-    ? `The person stopped you, and ${name} with you, after its result: it has left the room.${work}`
-    : `The person stopped you, and ${name} with you, before it finished the task you gave it. No result will come.${work}`;
-
 /** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */
 const never = (atOnce) => ` It never started: it was waiting for a place, as ${atOnce} temporary agents were at work on that computer.`;
 
@@ -177,9 +171,8 @@ async function close(rt, se, persona, how, why) {
       answered(rt, se, child, { how, said, branch: left?.branch, files: left?.why ? work : files });
     if (!told) rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source, text: result(), from: se.handle, retryId: `child:${se.id}` });
     // Its parent was stopped, and it with it: nothing wakes its parent, whose next turn says so, or it would wait for it.
-    // One that stayed after its result says so too, with the branch its result promised (#2594).
-    if (how === 'quiet' && rt.store.pending.session(child.by) && !rt.delivery.leaving.has(child.by))
-      rt.sessions.tell(child.by, stoppedWithText(se.handle, child, work));
+    if (how === 'quiet' && !child.resulted && rt.store.pending.session(child.by) && !rt.delivery.leaving.has(child.by))
+      rt.sessions.tell(child.by, `The person stopped you, and ${se.handle} with you, before it finished the task you gave it. No result will come.${work}`);
     const conv = rt.threads.conversationToWrite(se.threadId);
     const line = { state, endedAt: Date.now(), ...(left?.branch ? { branch: left.branch } : {}) };
     // Its line is in its thread, or, for one started before 16 December 2026, in the conversation.
@@ -214,9 +207,11 @@ function turnAway(rt, se, child) {
  * in delivery.stopping with those it covers, so what their leaving tells it waits for its next turn rather than starting
  * one (#2545). A child already closing is one of them (closeChild), and one started after the Stop isn’t. Each goes as its
  * own close ends, so with two Stops the mark stays until the last (#2548). @param {any} rt @param {string} sessionId
+ * @param {string | null} [by]  who stopped it, for a stop, which leaves the ones that stay in the room (keepOnStop)
  */
-export async function stopChildren(rt, sessionId) {
-  const own = children(rt).filter(({ persona }) => persona.child.by === sessionId);
+export async function stopChildren(rt, sessionId, by = null) {
+  const all = children(rt).filter(({ persona }) => persona.child.by === sessionId);
+  const own = by ? keepOnStop(rt, sessionId, all, by) : all;
   if (!own.length) return;
   const { stopping } = rt.delivery;
   const closing = stopping.get(sessionId) ?? new Set();
@@ -254,7 +249,7 @@ export function stopWaiting(rt, se, end = false) {
     return true;
   }
   if (!children(rt).some((c) => c.persona.child.by === se.id)) return false;
-  void stopChildren(rt, se.id);
+  void stopChildren(rt, se.id, 'you');
   return true;
 }
 

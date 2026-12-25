@@ -1,8 +1,7 @@
 // A temporary agent that stays after its result (#2594; designs/architecture/child-sessions.md, “A child that stays”):
 // started with `stay`, it gives its starter its result as any child does, then stays in the room, idle, with its session
 // and worktree, for whoever @-mentions it. It leaves when its starter ends it with stop_agent, the person ends or removes
-// it while it’s idle, it has had no turn for a day, or its starter is stopped or leaves, which ends it with its starter’s
-// other temporary agents.
+// it while it’s idle, it has had no turn for a day, or its starter leaves. A stop of its starter leaves it in the room.
 
 import { whenWritable } from './store-wait.mjs';
 
@@ -20,8 +19,40 @@ export const endText = (by, stay) =>
 /** What start_agent’s answer says of when it leaves. @param {boolean} stay */
 export const leavesText = (stay) =>
   stay
-    ? 'It stays in the room after its result, for @-mentions, until you end it with stop_agent, or after a day with no turn.'
+    ? `It stays in the room after its result, for @-mentions, until you end it with stop_agent, or after a day with no turn. ${KEEP}`
     : 'It leaves the room once it’s done.';
+
+/** How its starter decides whether to keep one that stays (the owner, 25 December 2026). */
+const KEEP = 'Keep it only while you have a planned further use for it: with none, end it with stop_agent.';
+
+/**
+ * A stop of its starter stops work, and makes no agent leave the list (the owner, 25 December 2026: “removing them on a
+ * stop is confusing”): each one that stays after its result has its own turn stopped, if it has one, and stays. Its
+ * starter’s next turn names them, once, so it ends the ones it has no planned use for. Returns the rest, which end with
+ * the stop. @param {any} rt @param {string} starterId @param {{ se: any, persona: any }[]} own @param {string} by
+ */
+export function keepOnStop(rt, starterId, own, by) {
+  const kept = own.filter((c) => c.persona.child.resulted && !rt.delivery.leaving.has(c.se.id));
+  for (const { se } of kept) if (rt.running.busy(se.id)) rt.stop(se.id, { by, silent: true });
+  if (kept.length)
+    askToClean(
+      rt,
+      starterId,
+      kept.map((c) => c.se.handle),
+    );
+  return own.filter((c) => !kept.includes(c));
+}
+
+/** What a stopped starter reads at its next turn of the ones that stay. @param {string[]} names */
+export const cleanText = (names) =>
+  `You were stopped, and ${names.join(', ')} ${names.length > 1 ? 'stay' : 'stays'} in the room, idle after ${names.length > 1 ? 'their results' : 'its result'}. Keep each only while you have a planned further use for it, and end the rest with stop_agent.`;
+
+/** Tells a starter its staying agents stayed, once until its next turn reads it. @param {any} rt @param {string} starterId @param {string[]} names */
+function askToClean(rt, starterId, names) {
+  const se = rt.store.pending.session(starterId);
+  if (!se || rt.delivery.leaving.has(starterId) || se.context?.some((/** @type {string} */ c) => c.includes('You were stopped, and '))) return;
+  rt.sessions.tell(starterId, cleanText(names));
+}
 
 /** The idle ends waiting, by session. @type {Map<string, NodeJS.Timeout>} */
 const timers = new Map();
@@ -46,7 +77,7 @@ function firstResult(rt, se, persona, said) {
   rt.personas.markChild(persona.id, { resulted: now, idleSince: now });
   const words = said ? `\n\nWhat it said:\n\n${said}` : '\n\nIt said nothing.';
   const folder = child.place ? folderText(child.place, child.back) : '';
-  const text = `${se.handle} finished the task you gave it, and stays in the room: @-mention it for more, or end it with stop_agent. It leaves by itself after a day with no turn.${words}${folder}`;
+  const text = `${se.handle} finished the task you gave it, and stays in the room: @-mention it for more. ${KEEP} It leaves by itself after a day with no turn.${words}${folder}`;
   rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source: 'result', text, from: se.handle, retryId: `child:${se.id}:result` });
   const conv = rt.threads.conversationToWrite(se.threadId);
   if (child.lineId) rt.threads.patchItem(rt.store.pending.item(conv, child.lineId) ? conv : child.topicId, child.lineId, { state: 'stays' });

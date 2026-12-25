@@ -1,6 +1,6 @@
 // How a temporary agent that stays after its result ends (#2594, server/child-stay.mjs), through the runtime with a
-// scripted backend and real git: the person’s End while it’s idle, a Stop on one of its turns, and its starter’s Stop,
-// each telling its starter of the branch its result promised.
+// scripted backend and real git: the person’s End while it’s idle, which tells its starter of the branch its result
+// promised, and a Stop on one of its turns. Its starter’s stop is tests/process/child-stay-starter.test.mjs’s.
 
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -68,17 +68,4 @@ test('a Stop on a turn of its own that heeds the abort ends the turn, and an End
   await sleep(100);
   assert.ok(r.child(), 'it stays');
   assert.ok(!r.rt.delivery.leaving.has(se.id), 'and isn’t leaving');
-});
-
-test('its starter’s Stop ends it, and the starter’s next turn reads the branch its result promised', async () => {
-  const r = setup();
-  const { name } = await stayedWithWork(r);
-  const planner = sessionOf(r, 'planner');
-  await until(() => !r.rt.turns.has(planner.id), 'its starter’s turn to end');
-  r.rt.requestStop(planner.id, {});
-  await r.gone();
-  const told = await until(() => plannerReads(r).find((e) => new RegExp(`stopped you, and ${name} with you`).test(e.text ?? '')), 'its starter to be told');
-  assert.equal(told.source, 'context', 'at its next turn, not a wake');
-  assert.match(told.text, /after its result: it has left the room/);
-  assert.match(told.text, new RegExp(`postbox/${name}`));
 });

@@ -5,15 +5,27 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { stays } from '../server/child-stay.mjs';
 
-/** The result a staying agent sends as it first settles, with `back` set for one moved to another computer. @param {unknown} back */
-function resultOf(back) {
+/**
+ * The result a staying agent sends as it first settles, with `back` set for one moved to another computer.
+ * @param {unknown} back @param {boolean} [temporaryStarter]  its starter is a temporary agent too
+ */
+function resultOf(back, temporaryStarter = false) {
   /** @type {any[]} */
   const sent = [];
   const place = { folder: '/work/children/snowy-pond', branch: 'postbox/snowy-pond' };
   const persona = { id: 'pe_1', child: { by: 'se_parent', stay: true, place, ...(back ? { back } : {}) } };
   const se = { id: 'se_1', handle: 'snowy-pond', personaId: persona.id, threadId: 'th_1' };
+  const starter = { id: 'pe_starter', ...(temporaryStarter ? { child: { by: 'se_lead' } } : {}) };
+  const sessions = { [se.id]: se, se_parent: { id: 'se_parent', personaId: starter.id } };
+  const personas = { [persona.id]: persona, [starter.id]: starter };
   const rt = {
-    store: { pending: { session: () => se, persona: () => persona, item: () => null } },
+    store: {
+      pending: {
+        session: (/** @type {string} */ id) => sessions[id],
+        persona: (/** @type {string} */ id) => personas[id],
+        item: () => null,
+      },
+    },
     personas: { markChild: (/** @type {string} */ _id, /** @type {any} */ patch) => Object.assign(persona.child, patch) },
     delivery: { send: (/** @type {any} */ e) => sent.push(e) },
     threads: { conversationToWrite: () => 'th_1', patchItem: () => {} },
@@ -39,4 +51,10 @@ test('on another computer, its result says its folder is there, and not that its
   const { text } = resultOf({ hostId: null });
   assert.ok(text.includes('It works on in its own folder, /work/children/snowy-pond, on the computer it works on.'), text);
   assert.doesNotMatch(text, /you can read it there/);
+});
+
+test('its result says to keep it only with a planned use', () => {
+  const room = resultOf(null).text;
+  assert.match(room, /Keep it only while you have a planned further use for it: with none, end it with stop_agent\./);
+  assert.match(room, /It leaves by itself after a day with no turn\./);
 });
