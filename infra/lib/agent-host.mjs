@@ -46,8 +46,7 @@ const SETUP = readFileSync(new URL('../host/setup.sh', import.meta.url), 'utf8')
  * @property {string} [claudeCode]  CLAUDE_CODE by default
  * @property {string} [codex]  left out, Codex isn’t installed
  * @property {string[]} [models]  the ARNs the role may call
- * @property {boolean} [sessionManager]  false by default; turn it on for a test only (hosted.md, “What runs an agent
- *   host, weighed”)
+ * @property {boolean} [sessionManager]  false by default
  */
 
 export class PostboxAgentHost extends Construct {
@@ -169,6 +168,7 @@ export class PostboxAgentHost extends Construct {
     );
     // A shell for an operator, through Systems Manager, with no port opened. Only what a session needs: the managed
     // policy for this also reads every parameter in the account, which an agent on the machine would then read too.
+    // Turn it on for a test only (designs/architecture/hosted.md, “What runs an agent host, weighed”).
     if (sessionManager)
       role.addToPrincipalPolicy(
         new PolicyStatement({

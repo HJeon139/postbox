@@ -50,7 +50,7 @@ export function hostedSettings(scope, { edge, signIn, claims = { username: 'emai
  * @property {import('aws-cdk-lib/aws-ec2').IVpc} [vpc]  with private subnets that reach the internet
  * @property {string} [openTo]  the CIDR that reaches the listener, everywhere by default
  * @property {import('aws-cdk-lib').Duration} [sessionTimeout]  how long a sign-in lasts, 12 hours by default
- * @property {boolean} [deletionProtection]  whether the load balancer refuses to be deleted, true by default
+ * @property {boolean} [deletionProtection]  protects the load balancer from deletion, true by default
  * @property {false | Partial<import('./agent-host.mjs').PostboxAgentHostProps>} [agentHost]  changes to the agent host, or
  *   false to leave it out
  */
