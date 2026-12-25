@@ -39,8 +39,9 @@ export const heldCount = (page) => page.evaluate(() => /** @type {any} */ (windo
 export const release = (page) => page.evaluate(() => /** @type {any} */ (window).heldTopics.release());
 
 /**
- * Wraps EventSource.prototype.addEventListener so a test can hold and release stream events by type deterministically,
- * delivering held events numberless (`lastEventId: ''`) so hear() applies them even after later events (#2725).
+ * Wraps EventSource.prototype.addEventListener so a test can hold and release stream events by type deterministically:
+ * delivers a held event with its original lastEventId when it still advances client.seq, or numberless (`''`) when a
+ * later event already passed it so hear() applies it instead of dropping it (#2725).
  * @param {import('@playwright/test').Page} page
  */
 export async function holdStreamEvents(page) {
@@ -48,6 +49,7 @@ export async function holdStreamEvents(page) {
     const orig = EventSource.prototype.addEventListener;
     const held = new Map();
     const holding = new Set();
+    let seenSeq = 0;
     const ctl = {
       hold: (/** @type {string} */ type) => holding.add(type),
       count: (/** @type {string} */ type) => held.get(type)?.length ?? 0,
@@ -56,7 +58,12 @@ export async function holdStreamEvents(page) {
         const q = held.get(type);
         if (!q) return;
         held.delete(type);
-        for (const deliver of q) deliver();
+        for (const [es, fn, data, lastEventId] of q) {
+          const seq = Number(lastEventId);
+          const id = seq > seenSeq ? lastEventId : '';
+          if (seq > seenSeq) seenSeq = seq;
+          fn.call(es, { data, lastEventId: id });
+        }
       },
     };
     Object.assign(window, { heldStreamEvents: ctl });
@@ -66,10 +73,14 @@ export async function holdStreamEvents(page) {
         this,
         type,
         function (ev) {
-          if (!holding.has(type)) return fn.call(this, ev);
+          const msg = /** @type {MessageEvent} */ (ev);
+          const seq = Number(msg.lastEventId);
+          if (!holding.has(type)) {
+            if (seq > seenSeq) seenSeq = seq;
+            return fn.call(this, ev);
+          }
           if (!held.has(type)) held.set(type, []);
-          const data = /** @type {MessageEvent} */ (ev).data;
-          held.get(type).push(() => fn.call(this, { data, lastEventId: '' }));
+          held.get(type).push([this, fn, msg.data, msg.lastEventId]);
         },
         opts,
       );
