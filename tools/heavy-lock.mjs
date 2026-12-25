@@ -5,7 +5,7 @@
 //   node tools/heavy-lock.mjs <label> -- <command> [args…]   runs the command holding a slot, and exits with its code
 
 import { spawn } from 'node:child_process';
-import { linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,10 +34,24 @@ function holder(/** @type {string} */ path, /** @type {(pid: number) => boolean}
 }
 
 /**
+ * How many live runs have waited longer than this one: each waiter’s own file, `.<pid>.json`, holds its `since`, and
+ * a run that was killed counts for nothing. Runs that began together go by pid.
+ */
+function waitingAhead(/** @type {string} */ dir, /** @type {number} */ pid, /** @type {string} */ since, /** @type {(pid: number) => boolean} */ alive) {
+  let ahead = 0;
+  for (const name of readdirSync(dir)) {
+    if (!/^\.\d+\.json$/.test(name)) continue;
+    const w = holder(join(dir, name), alive);
+    if (w && w.pid !== pid && typeof w.since === 'string' && (w.since < since || (w.since === since && w.pid < pid))) ahead++;
+  }
+  return ahead;
+}
+
+/**
  * Takes a slot, waiting `every` ms at a time until one is free, and returns the function that lets it go. The slot’s
  * file is written whole beside it, then linked into place, which fails if another run got there first.
  * @param {{ label: string, dir?: string, slots?: number, pid?: number, alive?: (pid: number) => boolean,
- *   log?: (m: string) => void, sleep?: () => Promise<void>, every?: number }} o
+ *   log?: (m: string) => void, sleep?: () => Promise<void>, every?: number, now?: () => Date }} o
  * @returns {Promise<() => void>}
  */
 export async function acquire({
@@ -48,23 +62,29 @@ export async function acquire({
   alive = isAlive,
   log = (m) => process.stderr.write(`${m}\n`),
   every = 1000,
+  now = () => new Date(),
   sleep = () => new Promise((ok) => setTimeout(ok, every)),
 }) {
   mkdirSync(dir, { recursive: true });
   const mine = join(dir, `.${pid}.json`);
-  writeFileSync(mine, JSON.stringify({ pid, label, since: new Date().toISOString() }));
-  let said = false;
+  const since = now().toISOString();
+  writeFileSync(mine, JSON.stringify({ pid, label, since }));
+  let said = -1; // the number ahead when it last said so
   try {
     for (;;) {
       /** @type {{ pid: number, label: string }[]} */
       const held = [];
+      /** @type {string[]} */
+      const free = [];
       for (let i = 0; i < slots; i++) {
         const path = join(dir, `slot-${i}.json`);
         const h = holder(path, alive);
-        if (h) {
-          held.push(h);
-          continue;
-        }
+        if (h) held.push(h);
+        else free.push(path);
+      }
+      // Only the longest waiters take the free slots, so a run that came later can’t go ahead of one that waited.
+      const ahead = waitingAhead(dir, pid, since, alive);
+      for (const path of ahead < free.length ? free : []) {
         // Two runs that both find a slot’s holder gone can both take it, one removing the other’s: then one more suite
         // runs for a while than the slots allow, which is the cost of a lock with no daemon.
         try {
@@ -79,8 +99,11 @@ export async function acquire({
           if (holder(path, () => true)?.pid === pid) unlinkSync(path);
         };
       }
-      if (!said) log(`Waiting for a heavy-suite slot (${held.length} of ${slots} in use: ${held.map((h) => `pid ${h.pid}, ${h.label}`).join('; ')}).`);
-      said = true;
+      if (said !== ahead)
+        log(
+          `Waiting for a heavy-suite slot (${held.length} of ${slots} in use: ${held.map((h) => `pid ${h.pid}, ${h.label}`).join('; ')}; ${ahead} waiting ahead of you).`,
+        );
+      said = ahead;
       await sleep();
     }
   } finally {
