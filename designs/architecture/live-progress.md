@@ -112,7 +112,7 @@ Stored events wait behind a commit in flight (`server/store-held.mjs`), and `POS
 
 **And each frame says where it goes,** for a page that joins midway:
 - a `step` frame carries the step’s `rev`, which Turns bumps on each change. The page keeps the highest;
-- a frame for an item the page doesn’t have yet waits, until the item arrives or the turn ends. At most 200 frames wait per turn; past that the page drops what waits for that turn and asks for its snapshot (`/api/live/:turnId`, through `publicLive`), which replaces it whole.
+- a frame for an item the page doesn’t have yet waits, until the item arrives or the turn ends. At most 200 frames wait (`HELD_MOST`, [`shared/live-apply.mjs`](../../shared/live-apply.mjs)); past that the oldest is dropped and the page loads the state again, with the running turns’ snapshots, since the server doesn’t send a page a commit point of a step it sent live (`server/live-sent.mjs`).
 
 ## What reaches the browser
 

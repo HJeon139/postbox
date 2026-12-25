@@ -1,12 +1,5 @@
-// An agent’s app takes Postbox’s own type (#1322): the sandbox inlines app/workbench.css, which gives text its text
-// stack and code its mono stack, so an app that applies another font looks foreign beside the conversation, and
-// stacks that resolve differently per browser draw apps in different families (#44). The catalog’s app check refuses
-// code that applies one, before anything is shown. Pure and node-free, as the catalog is.
-//
-// Only what the app applies is read (shared/app-code-scan.mjs): CSS in <style> and in style attributes, SVG’s
-// font-family attribute, and script that sets a font (a style’s fontFamily, a canvas font, a d3 or setAttribute
-// font-family). Text it only shows, comments, and a script’s strings are never read. What it can’t read, such as a
-// family held in a variable, is left alone rather than refused. Every step is linear in the code’s length, since
+// The catalog’s app check that refuses code applying a font other than Postbox’s own (#1322; designs/agent-apps.md,
+// “Agent-written apps”). Pure and node-free, as the catalog is. Every step is linear in the code’s length, since
 // validateBlock runs it on the server.
 
 import { htmlParts, scriptTokens, withoutCssComments } from './app-code-scan.mjs';

@@ -139,6 +139,8 @@ Postbox pulls the files from the host’s daemon ([remote-hosts.md](remote-hosts
 
 The route finds a file by its name and `?copy=<id>` on the item, never by a path. Who may read it doesn’t change, and every miss is the same 404.
 
+**A picture in the draft reaches its file only by an exact key** ([#780](https://github.com/HJeon139/postbox/issues/780), [`shared/markdown-inline.mjs`](../../shared/markdown-inline.mjs)). Its address must equal the file’s name or its kept ref byte for byte, with no decoding or tidying, and the whole address with any title after it is looked up too, since a name may hold a space. The URL drawn is the item’s route, built by the page from the stored record, never from the draft’s text. A skipped file’s place says why, after its alt text (“One bad file is skipped”).
+
 - **A range gets at most 2 MiB** in a `206` that says what it holds ([RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#name-206-partial-content)), and the browser asks for more. Both played this way. Without the limit, paused videos held Chromium’s connections, and a send waited up to 13.5 seconds; with it, milliseconds (*measured*).
 - **A request with no range gets the whole file,** streamed. WebKit asks for WebM so (*measured*).
 - **The edges:** a range past the end gets `416`; `bytes=-N` gets the last N bytes; several ranges, or one that can’t be read, get the whole file.
