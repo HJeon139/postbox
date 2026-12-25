@@ -10,7 +10,7 @@ A turn here lets its agent open the copies it names. A picture sent as a part ge
 
 ## Reads
 
-`read_message` on a review gives the pictures of that revision its reader hasn’t had, as images where its backend sees a tool’s images (on a host too, when its daemon and shim carry them), and by path to the others here. A backend that isn’t held to the files its turn named at its start (Claude Code, Codex) gets a path at once, and the turn holds that copy from then on, so opening it raises no permission card (#2731: a Claude Code agent that read a review not waiting on it got an SVG’s path its turn didn’t hold, and the Read raised a card). It names the rest as given already, and says how to get one again: a read that names pictures (`pictures`) gives those whatever was had, so an agent that lost one, as to a compaction, can look at it again. An author’s plain read gives none of its own review’s pictures. Where a read has no route for them (a host whose agent sees no image in a tool’s answer, or a file the turn can’t open), it asks for them, and the agent’s next turn, which the ask starts, carries them: at most 3 follow-ups a revision, 12 an hour and 20 open asks a session.
+`read_message` on a review gives the pictures of its current revision its reader hasn’t had, as images where its backend sees a tool’s images (on a host too, when its daemon and shim carry them), and by path to the others here. A backend that isn’t held to the files its turn named at its start (Claude Code, Codex) gets a path at once, and the turn holds that copy from then on, so opening it raises no permission card (#2731: a Claude Code agent that read a review not waiting on it got an SVG’s path its turn didn’t hold, and the Read raised a card). It names the rest as given already, and says how to get one again: a read that names pictures (`pictures`) gives those whatever was had, so an agent that lost one, as to a compaction, can look at it again. An author’s plain read gives none of its own review’s pictures. Where a read has no route for them (a host whose agent sees no image in a tool’s answer, or a file the turn can’t open), it asks for them, and the agent’s next turn, which the ask starts, carries them: at most 3 follow-ups a revision, 12 an hour and 20 open asks a session.
 
 ## The record
 
@@ -19,6 +19,16 @@ What a session’s agent has of a review is one record on its session (`se.revie
 ## Unchanged pictures
 
 The owner decided on 24 December 2026: send only changed pictures and name the rest. A record of a newer revision keeps what reached its reader before, by hash (`prior`, `server/review-picture-earlier.mjs`). A picture of the new revision with one of those hashes isn’t sent: the turn names it once, as given at the earlier revision, with the read that gives it again, and it counts as had, as it reached the reader then. One a read asks for by name is owed, so the turn that ask starts carries it, unchanged or not. A picture only named is named again; another backend’s conversation keeps none.
+
+## Earlier revisions
+
+The owner ruled on 25 December 2026 that a reviewer can always look at a picture again, one as an earlier revision showed it included, “especially if the new revision fixes the image” (#2731). A review keeps the files a revision replaced (`pastFiles`, the newest 8) and each replaced revision’s list of files (`past`), so `read_message { id, version, pictures }` gives the pictures it names as that revision showed them (`atRevision`, `server/review-picture-past.mjs`), one the current revision replaced or removed included.
+
+It takes the routes a current picture takes. Where the backend sees a tool’s images, it’s an image in the answer. For one no answer carries, Claude Code and Codex here get the path of its copy, which the turn holds. Where the read has no route (Kiro and Antigravity, whose turns open only the files named at their start, and a host whose agent sees no image in a tool’s answer), it asks, and the agent’s next turn carries the picture, within the follow-up limits of “Reads”. An SVG or a picture past what a model takes has no route on a host, as at the current revision.
+
+It says plainly what it can’t give: a file the review no longer keeps, a version the review hasn’t, a name that revision hadn’t. With `version` and no `pictures` it gives none, and lists the pictures that revision showed. Its text is always the current revision’s, and it says so. `pictures` with `from` or `cursor` gives none, and says so.
+
+The record keeps nothing of an earlier revision’s pictures as had, so they never count toward the verdict’s flag, which is about the revision judged. What a read asked for is kept beside the record (`past`, one earlier revision of a review at a time). It outlives a new revision, and goes once a turn that carried it reached its agent; a turn that didn’t leaves it whole, for the next. A turn that gives or names a picture of a review past its first revision says once how to ask for an earlier one.
 
 ## The verdict’s flag
 

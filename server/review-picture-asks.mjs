@@ -14,6 +14,7 @@ import {
   mapHeld,
   missingOf,
   openAsk,
+  pastSettled,
   recordOf,
   recordPatch,
   supersededDropped,
@@ -39,12 +40,11 @@ const HOUR = 60 * 60 * 1000;
 export const followKey = (itemId, revision) => `review-pictures ${itemId} ${revision} `;
 
 /**
- * The next turn’s key for a revision’s ask, and how many it started: past the record’s count and every key of that
- * revision the inbox still holds, so a record evicted or started over never takes a key Delivery would answer with an
- * entry it has (delivery.mjs, send). @param {any} rt @param {string} sessionId @param {string} itemId @param {number} revision @param {number} wakes
+ * The next turn’s key under a prefix (followKey’s, for a revision’s ask), and how many it started: past the count
+ * given and every key of that prefix the inbox still holds, so a record evicted or started over never takes a key
+ * Delivery would answer with an entry it has (delivery.mjs, send). @param {any} rt @param {string} sessionId @param {string} prefix @param {number} wakes
  */
-function keyAfter(rt, sessionId, itemId, revision, wakes) {
-  const prefix = followKey(itemId, revision);
+export function keyAfter(rt, sessionId, prefix, wakes) {
   let started = wakes;
   for (const e of rt.delivery.inbox(sessionId)) if (e.retryId?.startsWith(prefix)) started = Math.max(started, Number(e.retryId.slice(prefix.length)) || 0);
   return { started, retryId: `${prefix}${started + 1}` };
@@ -139,7 +139,7 @@ export function followUp(rt, sessionId, itemId, { wake = true } = {}) {
   if (rt.delivery.waiting(sessionId).some((/** @type {any} */ e) => followOf(e, itemId) === revision)) return { state: 'waiting', held };
   const now = Date.now();
   const lately = (se.pictureWakes ?? []).filter((/** @type {number} */ t) => now - t < HOUR);
-  const { started, retryId } = keyAfter(rt, sessionId, itemId, revision, ask.wakes);
+  const { started, retryId } = keyAfter(rt, sessionId, followKey(itemId, revision), ask.wakes);
   if (started >= FOLLOW_UPS.perRevision) return { state: 'capped', why: `it started ${started} for revision ${revision} of this review already` };
   if (lately.length >= FOLLOW_UPS.perHour) return { state: 'capped', why: `it started ${lately.length} for your reads in the last hour` };
   // Which came, of which revision, the message says from what its turn carries (turn-pictures.mjs, picturesNote), in
@@ -284,6 +284,8 @@ const heldWithout = (h, names) => ({
  * @param {any} turn @param {{ stopped?: boolean }} [o]
  */
 export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
+  // What it carried of an earlier revision settles apart from the records, whatever they hold.
+  pastSettled(rt, sessionId, turn);
   const se = sessionNow(rt, sessionId);
   if (!turn?.id || !holds(se, turn.id) || (turn.remote && attachable(se, turn.id))) return;
   const missing = missingOf(turn);

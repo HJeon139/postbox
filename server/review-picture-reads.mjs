@@ -5,11 +5,12 @@
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { picturesFollowLine } from '../shared/remote-protocol-parts.mjs';
 
-import { leftLines, picturesAgain } from './adapters/turn-pictures.mjs';
+import { leftLines, picturesAgain, picturesAt, UNKEPT } from './adapters/turn-pictures.mjs';
 import { READ_ITEM } from './read-message.mjs';
 import { askPictures, turnLives } from './review-picture-asks.mjs';
 import { carriable, comesAgain, fitWithin, grantTo, mayOpen, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
 import { gotOf, picturesRead, scopeOf, sessionOf } from './review-picture-had.mjs';
+import { askPast, atRevision } from './review-picture-past.mjs';
 import { deliveredOf, missingOf, readNoted, recordOf } from './review-picture-record.mjs';
 
 /** @typedef {import('./review-picture-files.mjs').Picture} Picture */
@@ -27,13 +28,50 @@ export function withReviewPictures(rt, se, turn, args, answer, o = {}) {
   const pictures = args?.pictures;
   if (pictures !== undefined && !(Array.isArray(pictures) && pictures.length && pictures.every((n) => typeof n === 'string')))
     return { ok: false, message: 'pictures takes the names of a review’s pictures, such as ["chart.png"].' };
-  // A later page of a long read, or an older version, carries none: the first read gives them.
-  if (!answer?.ok || args?.from || args?.cursor || args?.version) return answer;
+  if (!answer?.ok) return answer;
   const at = answer[READ_ITEM];
+  // A later page of a long read carries none: the first page gives them, and a read that named some is told so.
+  if (args?.from || args?.cursor) return at && pictures ? { ...answer, message: `${answer.message}\n\n${LATER_PAGE}` } : answer;
+  // A review’s version is an earlier revision, whose pictures it gives; an app’s is its code’s (read-message.mjs).
+  if (at && args?.version !== undefined && args.version !== null && args.version !== (at.item.revision ?? 1))
+    return earlierRead(rt, se, turn, at, { version: args.version, pictures }, answer, o);
   const list = at ? picturesOf(rt.assets, at.threadId, at.item) : [];
   if (pictures && !list.length) return { ...answer, message: `${answer.message}\n\n[Postbox] This item has no pictures, so pictures gives none.` };
   // Any other read answers as it did, at once.
   return list.length ? readPictures(rt, se, turn, at, list, answer, { ...o, pictures }) : answer;
+}
+
+/** What a read of a later page that names pictures says: none come with it. */
+const LATER_PAGE = '[Postbox] pictures come with a review’s first page, so this read gives none: the same read without from or cursor gives them.';
+
+/**
+ * A read of a review that names an earlier revision (version): the pictures it names as that revision showed them,
+ * from the files the review still keeps, by the routes a current one takes, or, naming none, which that revision
+ * showed. Its text is the current revision’s, and the read says so. The record keeps nothing of them: they aren’t the
+ * current revision’s. @param {any} rt @param {any} se @param {any} turn @param {{ threadId: string, item: any }} at
+ * @param {{ version: unknown, pictures?: string[] }} asked @param {any} answer @param {{ hostImages?: boolean }} o
+ */
+function earlierRead(rt, se, turn, at, { version, pictures }, answer, o) {
+  const now = at.item.revision ?? 1;
+  const say = (/** @type {string} */ line) => ({ ...answer, message: `${answer.message}\n\n[Postbox] ${line}` });
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > now)
+    return say(`This review has revisions 1 to ${now}, so that version gives no pictures. This text is revision ${now}’s.`);
+  const { it, lost } = atRevision(at.item, version);
+  const all = picturesOf(rt.assets, at.threadId, it);
+  const head = `This text is revision ${now}’s: version gives an earlier revision’s pictures, not its text.`;
+  const unkept = (/** @type {string[]} */ names) => (names.length ? ` Revision ${version}’s ${names.join(', ')} can’t be had again, as ${UNKEPT}.` : '');
+  if (!pictures) {
+    const names = all.map((p) => p.name);
+    const shown = names.length
+      ? `Revision ${version} showed these pictures: ${names.join(', ')}. ${picturesAt(it.id, version, names.slice(0, 1))} gives one as it was then.`
+      : `Revision ${version} showed no pictures Postbox still keeps.`;
+    return say(`${head} ${shown}${unkept(lost)}`);
+  }
+  const gone = pictures.filter((n) => lost.includes(n));
+  const kept = pictures.filter((n) => !lost.includes(n));
+  const lead = `[Postbox] ${head}${unkept(gone)}`;
+  if (!kept.length) return { ...answer, message: `${answer.message}\n\n${lead}` };
+  return readPictures(rt, se, turn, at, all, { ...answer, message: `${answer.message}\n\n${lead}` }, { ...o, pictures: kept, past: it });
 }
 
 /**
@@ -41,13 +79,15 @@ export function withReviewPictures(rt, se, turn, args, answer, o = {}) {
  * so a reread, or a read in the turn that carried them, sends no picture again, nor asks for one. A review updated while the read ran gives
  * none, rather than pictures of another revision than its text: the agent reads it again. A picture whose file went
  * while it was read is named, with the read that returns it, and the rest still come. @param {any} rt @param {any} se
- * @param {any} turn @param {{ threadId: string, item: any }} at @param {any[]} all @param {any} r @param {{ hostImages?: boolean, pictures?: string[] }} o
+ * @param {any} turn @param {{ threadId: string, item: any }} at @param {any[]} all @param {any} r
+ * @param {{ hostImages?: boolean, pictures?: string[], past?: any }} o  past: the review at an earlier revision
  */
 async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
-  // The review as this read read it, its revision with it, whatever an update does to it meanwhile.
-  const it = { ...item, revision: item.revision ?? 1 };
-  const again = `read_message { id: "${it.id}" } again`;
-  const moved = () => movedNote(rt, th, it, again);
+  // The review as this read read it, its revision with it, whatever an update does to it meanwhile; or as an earlier
+  // revision showed it, which no update changes.
+  const it = o.past ?? { ...item, revision: item.revision ?? 1 };
+  const again = o.past ? picturesAt(it.id, it.revision, o.pictures ?? []) : `read_message { id: "${it.id}" } again`;
+  const moved = () => (o.past ? '' : movedNote(rt, th, it, again));
   const asked = { saves: false };
   const with_ = answerWith(r, asked);
   if (moved()) return with_(moved());
@@ -59,7 +99,7 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
   const caps = rt.adapters.get(rt.personas.forSession(se)?.backend)?.capabilities;
   const remote = Boolean(turn?.remote);
   const images = caps?.images === true && (!remote || o.hostImages === true);
-  const at = { th, it, list, asked };
+  const at = { th, it, list, asked, live: o.past ? item : null };
   // On a host, a read gives no file: only images in its answer, where the agent’s backend sees them and Postbox there
   // carries them; else its next turn does.
   if (remote && !images) return note([await askedNote(rt, se, turn, at, hostWhy(caps))]);
@@ -82,7 +122,7 @@ const copiesIn = (fitted) => fitted.flatMap((p) => (p.path && p.copy ? [{ path: 
  * The rest of a read, once its pictures are fitted (readPictures): it gives those its agent may open, checked again,
  * asks for those it may not, and keeps on its turn what it gave and named (picturesRead).
  * @param {any} rt @param {any} se @param {any} turn
- * @param {{ at: { th: string, it: any, list: any[], asked: { saves: boolean } }, fitted: { given: any[], left: any[] }, images: boolean, opens: boolean, again: string, moved: () => string, with_: (note: string, extra?: any) => any, note: (lines: string[], extra?: any) => any }} o
+ * @param {{ at: { th: string, it: any, list: any[], asked: { saves: boolean }, live: any }, fitted: { given: any[], left: any[] }, images: boolean, opens: boolean, again: string, moved: () => string, with_: (note: string, extra?: any) => any, note: (lines: string[], extra?: any) => any }} o
  */
 async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, moved, with_, note }) {
   const { it } = at;
@@ -103,8 +143,10 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
   const all = left.filter((l) => !comesAgain(l.why));
   const filed = [...(images ? [] : read), ...all.filter((l) => l.path).map((l) => l.name)];
   const named = all.filter((l) => !l.path);
-  if (turn?.id) picturesRead(turn, it, { names: images ? read : [], filed, named: named.map((l) => l.name) });
-  readNoted(rt, se.id, it, scopeOf(rt, se), { names: images ? read : [], filed, named: named.map((l) => ({ name: l.name, why: l.why })), shas: given });
+  // The record is of the current revision: an earlier one’s pictures leave it as it is.
+  if (turn?.id && !at.live) picturesRead(turn, it, { names: images ? read : [], filed, named: named.map((l) => l.name) });
+  if (!at.live)
+    readNoted(rt, se.id, it, scopeOf(rt, se), { names: images ? read : [], filed, named: named.map((l) => ({ name: l.name, why: l.why })), shas: given });
   if (gone.length)
     lines.push(
       `Couldn’t be read just now, as its file changed or went while this read ran: ${gone.join(', ')}. ${again} returns it if the review still shows it.`,
@@ -220,7 +262,7 @@ const hostWhy = (caps) =>
 /**
  * What a read with no route for its review’s pictures says, having asked for them (askPictures): they come with the
  * agent’s next turn. @param {any} rt @param {any} se @param {any} turn
- * @param {{ th: string, it: any, list: any[], asked: { saves: boolean } }} at @param {string} why
+ * @param {{ th: string, it: any, list: any[], asked: { saves: boolean }, live: any }} at @param {string} why
  */
 async function askedNote(rt, se, turn, at, why) {
   return [`[Postbox] This read can’t carry the pictures of revision ${at.it.revision ?? 1} here: ${why}.`, ...(await askedLines(rt, se, turn, at))].join('\n');
@@ -231,13 +273,15 @@ async function askedNote(rt, se, turn, at, why) {
  * agent’s next turn, never for its author, and says which come and which can’t. One this turn carried but its
  * transport found gone (deliveredOf) didn’t come with it, as settlement counts it, and is asked for.
  * @param {any} rt @param {any} se @param {any} turn
- * @param {{ th: string, it: any, list: any[], asked: { saves: boolean } }} at @param {string[]} [only]
+ * @param {{ th: string, it: any, list: any[], asked: { saves: boolean }, live: any }} at @param {string[]} [only]  live: the review as it is, for an earlier revision’s
  */
-async function askedLines(rt, se, turn, { th, it, list, asked }, only) {
+async function askedLines(rt, se, turn, { th, it, list, asked, live }, only) {
   const revision = it.revision ?? 1;
   const names = only ?? list.map((p) => p.name);
   // Its author gave the review these files, so no turn of its own is started for them.
   if (it.sessionId === se.id) return [`This is your own review, so Postbox asks for none of its pictures: ${names.join(', ')}.`];
+  // An earlier revision’s are asked for apart from the record’s own ask, and the turn that carries them says which can’t come.
+  if (live) return [askPast(rt, se, turn, { live, revision }, names, asked)];
   const r = recordOf(sessionOf(rt, se), it.id);
   const mine = r && r.revision === revision ? (r.held ?? []).filter((h) => turn?.id && h.turn === turn.id) : [];
   const delivered = mine.flatMap((h) => deliveredOf(h, it.id, missingOf(turn)));

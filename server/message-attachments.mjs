@@ -89,12 +89,13 @@ function upload(assets, a) {
 
 /**
  * A review picture’s typed copy, in its review’s own folder (review-picture-files.mjs, typedCopy): built from the
- * review it names and the hash of one of that review’s files, never taken from the attachment’s path, so no attachment
- * can lead elsewhere. Null when the review shows no such file. @param {any} store @param {any} a
+ * review it names and the hash of one of that review’s files, those it shows or keeps from an earlier revision
+ * (pastFiles), never taken from the attachment’s path, so no attachment can lead elsewhere. Null when the review has
+ * no such file. @param {any} store @param {any} a
  */
 function reviewPicturePath(store, a) {
   const it = typeof a.threadId === 'string' && typeof a.itemId === 'string' ? store.pending.item(a.threadId, a.itemId) : null;
-  const f = (it?.files ?? []).find((/** @type {any} */ x) => x.sha256 && x.sha256 === a.sha256 && x.type === a.type);
+  const f = [...(it?.files ?? []), ...(it?.pastFiles ?? [])].find((/** @type {any} */ x) => x.sha256 && x.sha256 === a.sha256 && x.type === a.type);
   const folder = f ? reviewFolder(store, a.threadId, `${a.itemId}.typed`) : null;
   return folder ? join(folder, `${typedName(f.sha256)}${extensionOf(f)}`) : null;
 }

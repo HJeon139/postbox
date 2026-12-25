@@ -13,6 +13,7 @@ import { askAgain, followKey } from './review-picture-asks.mjs';
 import { earlierOf } from './review-picture-earlier.mjs';
 import { carriable, comesAgain, copiesOf, fitWithin, grantTo, mayOpen, picturesOf } from './review-picture-files.mjs';
 import { gotOf, scopeOf, sessionOf } from './review-picture-had.mjs';
+import { fitPast, pastDue } from './review-picture-past.mjs';
 import { openAsk, recordOf, recordPatch } from './review-picture-record.mjs';
 import { openReviewsIn, reviewAt } from './review-required.mjs';
 
@@ -148,13 +149,16 @@ async function roomFor(message, pathOf, { remote, as }) {
   };
 }
 
+/** Whether a turn’s message is the prompt as it is, which carries no picture: a command, an attach or a summary. @param {any} turn @param {any} message */
+const asIs = (turn, message) => Boolean(message.slash || typeof message.attach === 'string' || turn.summarizeTo);
+
 /**
  * The reviews whose pictures a turn owes its agent: those that ask it, or that a read asked for, with a picture of their
  * current revision it hasn’t had in this conversation, such as one a turn before left out for room. None for a command
  * or an attach, whose message is the prompt as it is. @param {any} rt @param {any} se @param {any} turn @param {any} message
  */
 function dueOf(rt, se, turn, message) {
-  if (message.slash || typeof message.attach === 'string' || turn.summarizeTo) return [];
+  if (asIs(turn, message)) return [];
   return askedOf(rt, se).filter(({ where, it }) => {
     // A review with no pictures owes none: no work, and no record (the quality review’s P2 4).
     const pictures = picturesOf(rt.assets, where, it);
@@ -171,7 +175,9 @@ function dueOf(rt, se, turn, message) {
  * @param {string | null} [hostId]
  */
 export const picturesDue = (rt, se, turn, message, hostId = null) =>
-  dueOf(rt, se, turn, message).length > 0 || (!hostId && grantsOf(rt, se, rt.adapters.get(rt.personas.forSession(se)?.backend)).length > 0);
+  dueOf(rt, se, turn, message).length > 0 ||
+  (!asIs(turn, message) && pastDue(rt, se).length > 0) ||
+  (!hostId && grantsOf(rt, se, rt.adapters.get(rt.personas.forSession(se)?.backend)).length > 0);
 
 /** Whether a read_message of this session’s agent can return pictures: as images, or as files it opens by path. @param {any} rt @param {any} se @param {boolean} remote */
 function readable(rt, se, remote) {
@@ -189,7 +195,7 @@ function readable(rt, se, remote) {
  */
 export async function turnPictures(rt, se, turn, message, { pathOf, remote, as, checks }) {
   const due = dueOf(rt, se, turn, message);
-  if (!due.length) return null;
+  if (!due.length && (asIs(turn, message) || !pastDue(rt, se).length)) return null;
   const room = await roomFor(message, pathOf, { remote, as });
   const out = {
     as,
@@ -207,6 +213,8 @@ export async function turnPictures(rt, se, turn, message, { pathOf, remote, as, 
     const again = handedOff(rt, se, out, wheres, room);
     order = pass ? [] : again;
   }
+  // Then what a read asked for of an earlier revision, which no newer revision changes.
+  if (!asIs(turn, message)) await fitPast(rt, se, out, room, { remote, checks });
   // After both fits’ waits: a turn stopped during either asks for nothing again, as nothing of it was saved yet.
   turn.abort?.signal.throwIfAborted();
   if (out.taken.length) return out;
@@ -300,7 +308,7 @@ function handedOff(rt, se, out, wheres, room) {
  * pictures are ready, after the Stop check: a turn stopped while they were made ready records nothing, one stopped or
  * failed after gives them back (picturesBack), and one a restart cut off is dropped, unless it goes on on its host
  * (pendingDropped). @param {any} rt @param {any} se @param {any} turn
- * @param {{ taken: Taken[], left?: Left[], scope: string, as?: PicturesAs }} pics
+ * @param {{ taken: any[], left?: Left[], scope: string, as?: PicturesAs }} pics
  */
 function notePictures(rt, se, turn, pics) {
   turn.abort?.signal.throwIfAborted();
@@ -311,13 +319,18 @@ function notePictures(rt, se, turn, pics) {
   noteHeld(
     rt,
     se.id,
-    pics.taken.map((t) => {
+    current(pics.taken).map((t) => {
       const opens = opened.filter((l) => l.itemId === t.itemId).map((l) => l.name);
       return { ...t, scope: pics.scope, turn: turn.id, ...(pics.as === 'files' ? { filed: true } : {}), ...(opens.length ? { opens } : {}) };
     }),
   );
+  // What it takes of an earlier revision isn’t the record’s: its ask is settled from the turn (pastSettled).
+  turn.picturesPast = [...(turn.picturesPast ?? []), ...pics.taken.filter((t) => t.past)];
   turn.picturesOut = [...(turn.picturesOut ?? []), pics];
 }
+
+/** A batch’s reviews at their current revision, without what it takes of an earlier one. @param {any[]} taken @returns {Taken[]} */
+const current = (taken) => taken.filter((t) => !t.past);
 
 /**
  * The turn’s message with its pictures (turnPictures), for its adapter, or the message itself with none. Here the

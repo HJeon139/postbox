@@ -231,7 +231,7 @@ export const TOOL_DEFS = [
       properties: {
         id: { type: 'string', description: 'The id a cut gives, such as it_4kQ2xY9a, or a block’s id.' },
         from: { type: 'number', description: 'The character to start from, in a long message or an app’s code.' },
-        version: { type: 'number', description: 'For an app, the version whose code to read; else the current one.' },
+        version: { type: 'number', description: 'For an app, the version whose code to read; with pictures, the earlier revision of a review that showed them. Else the current one.' },
         cursor: {
           type: 'string',
           description: 'For a review, the page to read, as a page before it gave it. Without it, the first.',

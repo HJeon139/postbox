@@ -5,7 +5,7 @@
 // each file is its copy there (remote-turn.mjs).
 
 import { sizeText } from '../../shared/events.mjs';
-import { REVIEW_PICTURES } from '../../shared/limits.mjs';
+import { REVIEW_IMAGES, REVIEW_PICTURES } from '../../shared/limits.mjs';
 import { verifiedSync } from '../review-picture-files.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
 
@@ -74,15 +74,24 @@ export function picturesNote(message, pathOf) {
   // Claude’s parts are made first (once a batch), so what they left out is known before any line names it.
   pictureParts(message);
   const gone = new Set((pics?.missing ?? []).map((/** @type {any} */ m) => `${m.itemId}\n${m.name}`));
-  const again = (/** @type {string} */ id) => (pics?.readable === false ? 'Your next turn’s message' : `read_message { id: "${id}" }`);
+  /** What returns these pictures of a review: a read, of that earlier revision for one a read asked for, or the next turn. */
+  const again = (/** @type {any} */ t, /** @type {string[]} */ names) => {
+    if (pics?.readable === false) return 'Your next turn’s message';
+    return t.past ? picturesAt(t.itemId, t.revision, names) : `read_message { id: "${t.itemId}" }`;
+  };
+  const due = (/** @type {any[]} */ left) => left.filter((l) => l.why === 'room' || l.why === 'unread').map((l) => l.name);
+  // What a read asked for of an earlier revision (a Taken marked past) has lines of its own, apart from its review’s
+  // current pictures: a picture is told by its revision, and one left out by its mark.
+  const pasts = /** @type {any[]} */ (pics?.taken ?? []).filter((t) => t.past);
+  const isPast = (/** @type {Picture} */ p) => pasts.some((t) => t.itemId === p.itemId && t.revision === p.revision);
   return /** @type {any[]} */ (pics?.taken ?? [])
     .flatMap((t) => {
-      const given = /** @type {Picture[]} */ (pics.given ?? []).filter((p) => p.itemId === t.itemId);
+      const given = /** @type {Picture[]} */ (pics.given ?? []).filter((p) => p.itemId === t.itemId && isPast(p) === Boolean(t.past));
       const came = given.filter((p) => !gone.has(`${p.itemId}\n${p.name}`));
       const lost = given.filter((p) => gone.has(`${p.itemId}\n${p.name}`)).map((p) => p.name);
-      const left = /** @type {any[]} */ (pics.left ?? []).filter((l) => l.itemId === t.itemId);
-      const earlier = earlierLines(t);
-      if (!given.length && !left.length) return earlier;
+      const left = /** @type {any[]} */ (pics.left ?? []).filter((l) => l.itemId === t.itemId && Boolean(l.past) === Boolean(t.past));
+      const earlier = [...earlierLines(t), ...unkeptLines(t)];
+      if (!given.length && !left.length) return [...earlier, ...beforeLines(t, t.earlier ?? [])];
       return [
         headOf(t, came, pics.as),
         ...came.map((p) => {
@@ -92,15 +101,35 @@ export function picturesNote(message, pathOf) {
         }),
         ...(lost.length
           ? [
-              `Not sent, as its file went as this message was made: ${lost.join(', ')} of ${t.itemId}. ${again(t.itemId)} returns it if the review still shows it.`,
+              `Not sent, as its file went as this message was made: ${lost.join(', ')} of ${t.itemId}. ${again(t, lost)} returns it if the review still ${t.past ? 'keeps' : 'shows'} it.`,
             ]
           : []),
-        ...leftLines(left, { per: 'a turn', of: ` of ${t.itemId}`, again: again(t.itemId) }),
+        ...leftLines(left, { per: 'a turn', of: ` of ${t.itemId}`, again: again(t, due(left)) }),
         ...earlier,
+        ...beforeLines(t, [...came, ...left, ...(t.earlier ?? [])]),
       ];
     })
     .join('\n');
 }
+
+/** Why a file of an earlier revision can’t be had: a review keeps only the newest it replaced (REVIEW_IMAGES.reviewPastFiles). */
+export const UNKEPT = `a review keeps only the ${REVIEW_IMAGES.reviewPastFiles} files it replaced last`;
+
+/** The read that gives these pictures as an earlier revision of a review showed them. @param {string} id @param {number} revision @param {string[]} names */
+export const picturesAt = (id, revision, names) => `read_message { id: "${id}", version: ${revision}, pictures: ${JSON.stringify(names)} }`;
+
+/** What a turn says of the pictures of an earlier revision a read asked for that the review no longer keeps. @param {{ itemId: string, revision: number, lost?: string[] }} t */
+const unkeptLines = (t) =>
+  t.lost?.length
+    ? [`[Postbox] No longer kept, as ${UNKEPT}: ${t.lost.join(', ')} of revision ${t.revision} of review ${t.itemId}, which your read_message asked for.`]
+    : [];
+
+/**
+ * How to look at a picture as an earlier revision showed it, said once for a review past its first revision whose
+ * turn gives or names a picture, changed or unchanged (#2731). @param {{ itemId: string, revision: number, past?: boolean }} t @param {{ name: string }[]} told
+ */
+const beforeLines = (t, told) =>
+  !t.past && t.revision > 1 && told.length ? [`To see one as an earlier revision showed it: ${picturesAt(t.itemId, t.revision - 1, [told[0].name])}.`] : [];
 
 /** The read that gives these pictures of a review again (read_message’s pictures). @param {string} id @param {string[]} names */
 export const picturesAgain = (id, names) => `read_message { id: "${id}", pictures: ${JSON.stringify(names.slice(0, 1))} }`;
