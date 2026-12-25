@@ -34,8 +34,10 @@ export async function readingAtTop(app, page, title) {
   await synced(page, app);
   await expect(page.locator(`.transcript[data-thread="${conv.id}"] > .item`)).toHaveCount(1000, { timeout: 15_000 });
   await still(page);
-  // Jump straight to the top and read mode in-page rather than via Playwright locators, which force layout of skipped
-  // items and delay the scroll event (#712a, #959).
+  // Straight to the top with scrollTo, not a wheel turn: on CI’s delayed shard a wheel turn up didn’t make the view
+  // read within 15 s (#712a), and the wheel case turns the wheel itself. The mode is read in the page, not by a
+  // locator: Playwright’s locator check in the frame after the scroll held up the page’s next frame 3.9 s on the build
+  // host (0.6 s with skipping off), and over 15 s on CI’s delayed shard, so the view never heard the scroll (#959).
   await page.evaluate(() => scrollTo(0, 0));
   const mode = () => page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('#main.transcript'))?.dataset.viewMode);
   await expect.poll(mode, { message: 'the view to read at the top', timeout: 15_000 }).toBe('reading');

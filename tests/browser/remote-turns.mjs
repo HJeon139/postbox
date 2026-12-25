@@ -1,5 +1,6 @@
 // Seeded room shared by remote-turns and remote-stop specs (#120): a Postbox with fake hosts (connected, disconnected,
-// reconnecting), a scripted remote Claude Code agent, and sessions seeded across each remote turn state and card outcome.
+// reconnecting), a scripted remote Claude Code agent, and sessions seeded across each remote turn state and
+// card outcome.
 
 import * as arrange from '../arrange.mjs';
 import { startRemote } from './remote-hosts.mjs';

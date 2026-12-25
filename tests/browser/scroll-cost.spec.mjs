@@ -135,8 +135,9 @@ async function traced(page, firstId) {
 }
 
 // Dark draws unrimmed icons and serves as the baseline; light’s commit and paint counts and its compositing time are
-// bound as ratios of dark’s with no fixed slack so a regression (like per-icon CSS filters) fails regardless of machine
-// speed (#572, #1649).
+// bound as ratios of dark’s with no fixed slack, so a regression (like per-icon CSS filters) fails at any machine speed
+// (#572, #1649). With the filter put back, light painted 3.3 times as often as dark and took 4.5 times as long to lay
+// out, commit and map, so 1.25 times the counts and 2 times the time catch it.
 const COMPOSITING = ['Layerize', 'ProxyImpl::Commit', 'DiscardableImageMap::Generate'];
 const COUNTED = ['ProxyImpl::Commit', 'Paint'];
 
