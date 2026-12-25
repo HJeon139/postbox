@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.85.1 (2026-12-25)
+
+### Fixes
+
+- **agents:** keep a run script's `:` only for npm, pnpm, yarn and bun
+
 ## 5.85.0 (2026-12-25)
 
 ### Features
