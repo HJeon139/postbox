@@ -9,6 +9,7 @@ const OWN = new Set(['scheduled', 'notice']);
  * Whether a failed turn was the agent’s own wake and carried no one’s message: it took its scheduled wake and notices
  * alone, or, run with no entries, a wake’s message. Kept on its failed reply as `ownWake` when it fails. One with the
  * person’s message, a teammate’s, a task or a check in it isn’t, and a reply from before this was kept isn’t either.
+ * turn-marks.mjs reads who asked for a turn for other ends: wokeOf for its sender line, personAsked for the person.
  * @param {any} turn @param {{ source: string }[]} took  the entries the turn took
  */
 export function ownWake(turn, took) {
