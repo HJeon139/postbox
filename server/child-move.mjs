@@ -24,6 +24,7 @@ import {
   settingsOf,
   takeBranch,
 } from './remote/host/child-bundle.mjs';
+import { keptDir } from './remote/host/child-keep.mjs';
 import { closePlace, dropPlace, takeSnapshot } from './remote/host/child-place.mjs';
 import { gitTimeoutFor, runGit } from './remote/host/git-run.mjs';
 import { askPlace } from './remote/hosts-places.mjs';
@@ -158,18 +159,21 @@ async function localSnapshot(git, folder, branch) {
  * The child is done on `at`: what it left is committed to its branch, which goes back to its parent’s repository as the
  * same branch. If its branch can’t go back, it stays in the cache on `at`, and `why` says where.
  * @param {Ends} e @param {{ at: string | null, place: Place, back: From, message: string }} o
- * @returns {Promise<{ branch: string | null, files: string[], more: number, why?: string }>}
+ * @returns {Promise<{ branch: string | null, files: string[], more: number, kept?: import('./remote/host/child-keep.mjs').Kept, why?: string }>}
  */
 export function closeElsewhere(e, { at, place, back, message }) {
   const git = e.git ?? defaultGit;
   return scratch(async (dir) => {
-    /** @type {{ branch: string | null, files: string[], more: number, why?: string }} */
+    /** @type {{ branch: string | null, files: string[], more: number, kept?: import('./remote/host/child-keep.mjs').Kept, why?: string }} */
     let left;
     /** @type {Bundle | null} */
     let bundle = null;
     if (at) {
       const answer = await askPlace(e.hosts, at, { do: 'close', place, message, back: true }, BRING_BACK);
       left = answer.left;
+      // Its kept folder is the one beside its own worktree there, or Postbox would name the parent another path (#2594).
+      if (left?.kept && left.kept.dir !== keptDir(place.dir))
+        left = { branch: place.branch, files: [], more: 0, why: 'the host answered with another kept folder than its own' };
       bundle = answer.bundle ? { hostId: at, sent: answer.bundle } : null;
     } else {
       left = await closePlace(place, { message, git });
