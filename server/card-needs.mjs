@@ -66,8 +66,9 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
       ? { kind: 'mention', itemId: it.id, text: clip(it.text, 120), ...(it.asks.length ? { for: it.asks.filter(waits) } : {}), ...where }
       : null;
   if (it.sessionId !== se.id || (!turnIds.includes(it.turnId) && it.id !== keep)) return ask;
-  // A failed reply waits for its Retry while you haven't moved past its turn, so a wake's release finds it again;
-  // one the person dismissed (#883) doesn't, nor a host turn's card that can't be resumed any more (#2087), nor a
+  // A failed reply waits for its Retry until you move past its turn or a later turn of the agent ends well (workedPast;
+  // designs/architecture/services.md, “Delivery and Turns, built as the inbox”), so a running wake's release finds it
+  // again; one the person dismissed (#883) doesn't, nor a host turn's card that can't be resumed any more (#2087), nor a
   // scheduled wake's reply the network took, which its schedule retries on its own (server/wake-retry.mjs), nor one its
   // quota refused, which needed no one (#442), and doesn't ring once the quota is back and a wake's turn ends (#2221).
   if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !it.outOfQuota && !pastResume(se, it) && !workedPast(se, it)) {
@@ -87,10 +88,10 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
 
 /**
  * Which need comes first when several wait, as the turn's end has always chosen: a permission the running turn is
- * blocked on, then a failed turn (its Retry: only its own release clears it, and no card but a permission, which a
- * running turn is blocked on, replaces it; on main a wake request's card did too), then the last turn's asking block,
- * its tool request, and last the cards that wait until answered (wake requests, reviews). Within a kind,
- * the newest. It ranks exactly the kinds a need can have, shared/needs.mjs's NEEDS_KINDS (tests/card-needs-kinds.test.mjs).
+ * blocked on, then a failed turn (its Retry: only its own release or a later turn that ends well, workedPast, clears
+ * it, and no card but a permission, which a running turn is blocked on, replaces it), then the last turn's asking
+ * block, its tool request, and last the cards that wait until answered (wake requests, reviews). Within a kind, the
+ * newest. It ranks exactly the kinds a need can have, shared/needs.mjs's NEEDS_KINDS (tests/card-needs-kinds.test.mjs).
  */
 export const RANK = Object.freeze({ permission: 0, failed: 1, block: 2, toolask: 4, viewask: 4, hop: 5, review: 5, mention: 6 });
 
