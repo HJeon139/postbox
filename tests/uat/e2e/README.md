@@ -360,7 +360,7 @@ flowchart TD
 ## Which runs a change needs
 
 A run takes 5 to 14 minutes, and a matrix of them an hour or more: #508’s plan ran one scenario on four backends, on a baseline and on the head, eight runs. Each run’s `report.md` says where its time went in its first paragraph (“Time: agents …, tester …, waits …, verifier …”), and `run.json`’s `timing` has every step’s. Every run spends real usage, so it needs the owner’s go-ahead (AGENTS.md, “Scope”). So, by default, once you have it:
-- **For a change to how a harness works with Postbox** (an adapter, the tools agents call, the guide, or how turns and messages move): the live harness checks that cover it, on all three harnesses (“Live harness checks”, below). [`coverage.md`](coverage.md) says which. They take a few minutes and no tester.
+- **For a change to how a harness works with Postbox** (an adapter, the tools agents call, the guide, or how turns and messages move): the live harness checks that cover it, on all three harnesses (“Live harness checks”, above). [`coverage.md`](coverage.md) says which. They take a few minutes and no tester.
 - **For any other pull request:** run only the phases the change touches, with `--phases` (`--phases 1,2`). Pick the harness that last showed the function least, not Claude Code by habit: `--backends researcher=codex:gpt-6-luna` puts a scenario’s agent on another.
 - **When a harness’s CLI has a new version:** every live check on it.
 - **Nightly, weekly or before a launch:** every live check on every harness, every scenario, and every `--compat` run.

@@ -85,7 +85,10 @@ export function createFakeDaemon(opts = {}) {
       get stdout() {
         return d.current.stdout;
       },
-      /** A new connection beside the current one, as a reconnect makes, which becomes the current one. */
+      /**
+       * A new connection beside the current one, as a reconnect makes, which becomes the current one. Returns its
+       * { stdin, stdout }.
+       */
       connect: () => connect(d),
       /** Ends the current connection, as a dropped SSH session does; turns go on. */
       drop() {

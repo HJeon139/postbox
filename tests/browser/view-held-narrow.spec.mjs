@@ -1,5 +1,5 @@
-// At 375 and 700 px, under the narrow window’s own padding rule, the newest message holds still while following as
-// the working row below it goes (#712a). The room it holds is the transcript’s bottom margin (app/js/view-state.mjs,
+// At 375 and 700 px, under the narrow window’s own padding rule, the newest message holds still while following as the
+// working row below it goes (#712a). The room the view holds is the transcript’s bottom margin (app/js/view-state.mjs,
 // keepRoom), which that padding rule doesn’t set.
 
 import { expect, test } from '@playwright/test';
