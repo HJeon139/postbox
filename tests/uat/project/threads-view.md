@@ -11,6 +11,7 @@ Threads stay findable after you close the panel: topic threads, each a branch of
 ## Expected functionality
 
 - Lists the project’s topic threads and side threads together, newest activity first, and each says which kind it is.
+- It opens at its top, on the newest thread, whatever the conversation you came from was scrolled to, and each time you open it again (#2694). A thread that starts while it’s open joins at the top, and a list you scrolled stays where you left it.
 - A topic thread: “Topic thread · in <conversation> · n replies · <its agents, by bare name> · when”, such as “Topic thread · in Catalog tour · 2 replies · librarian · just now”.
 - A side thread, from before #372: its title, then “Side thread · in <conversation> · n messages · <the agent at work there and what it’s doing, such as “b is calling tools”, “b needs you” or “b failed”, or idle> · when”, with that agent’s ring, or the pair’s.
 - Each opens the thread in the panel beside its conversation.
@@ -23,8 +24,9 @@ Threads stay findable after you close the panel: topic threads, each a branch of
 2. After the demo, open Agent research › Threads, and open the thread.
 3. In a conversation from before #372 where one agent woke another in a side thread, open the project’s Threads. The demo makes no side thread: its agents wake each other in the conversation. `npx playwright test side-threads` (`tests/browser/side-threads.spec.mjs`) builds one and checks it’s listed.
 4. Run `npx playwright test work-threads-press` (`tests/browser/work-threads-press.spec.mjs`): a press held on a thread while the page redraws.
+5. Run `npx playwright test threads-page-opens` (`tests/browser/threads-page-opens.spec.mjs`): more threads than fit, opened from a conversation read to its end, at 1280 and 375 px.
 
-**Pass if:** The thread opens in the panel with its replies, and its row names its agents without “@”. In step 3, the side thread is listed as a side thread with its state, message count and last activity. The spec passes: the held press opens its thread.
+**Pass if:** The thread opens in the panel with its replies, and its row names its agents without “@”. In step 3, the side thread is listed as a side thread with its state, message count and last activity. The specs pass: the held press opens its thread, and the page opens on its newest thread with the oldest out of view.
 
 ## Related
 

@@ -109,6 +109,8 @@ function render({ rebuild = false, waited = undefined } = {}) {
         h('div.main', rail.strip, page.el),
       ),
     );
+    // From its top, where the Threads page lists its newest thread: the window was left at the end of the conversation.
+    window.scrollTo({ top: 0, behavior: 'instant' });
     setAttention(needsYou().length, `${r.view === 'threads' ? 'Threads · ' : ''}${project.name}`);
     return;
   }
