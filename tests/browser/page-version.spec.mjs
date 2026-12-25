@@ -153,9 +153,10 @@ test('17, 18 it stays while the server doesn’t answer as the new build, and lo
   await page.unroute(/\/$/);
   await loads(page);
   const second = app.store.epoch;
+  // Marked again, so the wait is for this load: asked anything sooner, the page can go while it answers (#2673).
+  await mark(page);
   const one = starts();
-  await synced(page, app);
-  await loads(page).catch(() => {});
+  await loads(page, 'for the second build');
   const first = app.store.epoch;
   // Each is known now, and neither loads the page again however often they change places.
   const was = pages;
