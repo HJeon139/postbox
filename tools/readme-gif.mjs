@@ -1,5 +1,5 @@
 // The README’s three GIFs and its stills, replayed from real recorded sessions on its own Postbox in demo mode
-// (designs/developing.md, “Running the gate”, says how they’re made and published). ffmpeg must be on PATH, or named
+// (designs/developing.md, “Screenshots”, says how they’re made and published). ffmpeg must be on PATH, or named
 // by FFMPEG.
 //
 //   node tools/readme-gif.mjs --out <folder>              → ask.gif, team.gif and outcome.gif there
