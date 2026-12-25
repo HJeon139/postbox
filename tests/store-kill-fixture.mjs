@@ -1,6 +1,6 @@
-// Ref’d-timer wait helpers (`holding`, `until`, `gate`, `killed`) for tests that await a SIGKILLed child or a held
-// fsync gate, preventing Node’s event loop from draining prematurely before the kernel reports process exit. Side-effect
-// free so child scripts can import it.
+// Waits for tests on a store whose process was killed or whose fsync is held (`holding`, `until`, `gate`, `killed`).
+// Each holds the event loop with a ref’d timer, since otherwise Node can exit before the kernel reports a child killed
+// with SIGKILL. The module has no side effects, so a child script can import it.
 
 /**
  * Awaits a promise that nothing ref’d may be driving (a gate a store’s sync reaches, a child’s output), holding the

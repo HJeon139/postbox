@@ -1,6 +1,7 @@
-// Source-text guard for session writes built from published session reads (#796, #623; designs/508/601-held-view.md, “A read whose result decides a write”):
-// flags unplaced session puts/emits and Sessions.update calls that derive fields, copies or counts from a published
-// session instead of the pending callback parameter (review still checks fields read through helper calls).
+// A guard on session writes built from a published read of a session (#796 and #623; designs/508/601-held-view.md,
+// “A read whose result decides a write”). It reads source text, and fails a session put or emit it hasn’t placed, and a
+// Sessions.update call that builds a field, a copy or a count from a published session rather than from the pending
+// session its function is given. Review still checks a field read through a call to a helper.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DECL, placed, sites, withProbes } from './server-sources-fixture.mjs';

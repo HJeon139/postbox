@@ -1,6 +1,6 @@
-// Source-text guard for session writes decided by published session reads (#796; designs/508/601-held-view.md, “A read whose result decides a write”):
-// flags writes whose condition or enclosing loop reads a published session rather than pending state (review still
-// checks indirect early returns and passed-in values).
+// A guard on session writes that a published read of a session decides (#796; designs/508/601-held-view.md, “A read
+// whose result decides a write”). It reads source text, and fails a write whose condition, or whose loop, reads a
+// published session rather than the pending state. Review still checks an early return and a value passed in.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DECL, withProbes } from './server-sources-fixture.mjs';

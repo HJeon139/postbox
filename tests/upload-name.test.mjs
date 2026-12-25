@@ -1,6 +1,8 @@
-// Uploaded filename sanitization (#991, #1067; POST /api/files `x-filename`): replaces path separators, control,
-// bidi, invisible and lone-surrogate characters with `_` rather than rejecting, preserves ZWNJ, valid ZWJ/VS16 and
-// UK flag tags, and truncates at 200 characters without splitting surrogate pairs.
+// #991 and #1067: an uploaded file’s name (POST /api/files) is only shown, so a path separator, a lone surrogate and
+// each control, bidirectional or invisible character becomes `_`, and the upload isn’t refused. The zero-width
+// non-joiner stays, the zero-width joiner only after an emoji, a letter or a mark, variation selector 16 only after an
+// emoji, and tag characters only in England’s, Scotland’s and Wales’s flags. The name is cut at 200 characters, never
+// inside a surrogate pair.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';

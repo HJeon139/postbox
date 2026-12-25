@@ -1,6 +1,7 @@
-// Remote-turn work ledger (#120): records stream events (commands, commits, pushes, edits, effort) without touching
-// local files or local git, since remote paths live on the host. Replays recorded local Claude Code turns
-// (tests/fixtures/claude-code, claude 2.1.309) as remote stream-json (designs/architecture/remote-hosts.md, “The adapters stay; only the process moves”).
+// The work ledger for a turn on a remote host (#120): it records what the stream says (commands, commits, pushes, edits
+// and effort) and never touches a local file or runs local git, since those paths are on the host. It replays the
+// recorded local Claude Code turns in tests/fixtures/claude-code (claude 2.1.309) as a remote stream
+// (designs/architecture/remote-hosts.md, “The adapters stay; only the process moves”).
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

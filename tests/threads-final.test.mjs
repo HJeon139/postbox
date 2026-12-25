@@ -1,6 +1,6 @@
-// `item.final` emission (designs/architecture/services.md, “Delivery and Turns, built as the inbox”; designs/rooms-at-scale.md, “What an entry is”):
-// Threads emits `item.final` once when an item first becomes final (immediately on add, or on settle for a streaming
-// reply, #834), never again on revisions or answers.
+// Threads emits `item.final` once, when an item is first final (designs/architecture/services.md, “Delivery and Turns,
+// built as the inbox”; designs/rooms-at-scale.md, “What an entry is”). An item is final when it’s added, and a reply
+// still streaming is final when it settles (#834). A revision or an answer never emits it again.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

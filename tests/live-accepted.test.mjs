@@ -1,7 +1,7 @@
-// Live-process message acceptance (#1975; designs/architecture/background-processes.md, “When a message counts as delivered”):
-// the CLI’s replay marks a written message accepted (`acceptedAt`); an exit before replay returns it to waiting
-// (not a resend), while an exit after replay fails the turn. Uses a truncated recording of
-// delivery-routes/scenarioa-prime-framing1-plain-postresult (2.1.296).
+// #1975 (designs/architecture/background-processes.md, “When a message counts as delivered”): the CLI’s replay of a
+// message written into its live process marks it accepted (`acceptedAt`). A process that ends before the replay sends
+// the message back to waiting, not as a resend, and one that ends after it fails the turn. It uses a recording of
+// delivery-routes/scenarioa-prime-framing1-plain-postresult (2.1.296), cut short.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

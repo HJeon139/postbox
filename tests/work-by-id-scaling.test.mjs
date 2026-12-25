@@ -1,5 +1,6 @@
-// Sublinear work-entry lookup and changed-file indexing (#2083): counts entry field reads rather than wall time to
-// verify `work.patch`, `Ledger.entry` and `refLookup` stay bounded as a conversation’s work list grows 10x.
+// A conversation’s work is found by id, and its changed files indexed, at a cost that doesn’t grow with how much work
+// it holds (#2083). The tests count reads of an entry’s fields, not time, in `work.patch`, `Ledger.entry` and
+// `refLookup`: the same action on ten times the entries may read no more than three times as much.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

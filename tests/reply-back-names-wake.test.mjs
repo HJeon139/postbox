@@ -1,6 +1,6 @@
-// Explicit @-mention wake guarantee (#1591): no exchange-ending rule (including reacting to a reply, #1724, or turns
-// without work) may suppress a wake requested by an @-mention; unbounded mutual mentions stop only at the chain cap
-// (#1623). Driven by tests/bounce-loop-fixture.mjs.
+// #1591: no rule that ends an exchange may hold a wake an @-mention asks for, whether it ends on a reaction to a reply
+// (#1724) or on turns without work. Agents that go on naming each other stop only at the chain’s cap (#1623), but here
+// the player’s limit stops them first. The player is tests/bounce-loop-fixture.mjs.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

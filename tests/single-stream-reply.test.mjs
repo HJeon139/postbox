@@ -1,6 +1,7 @@
-// Single-stream reply golden test (#1293): verifies every recorded turn in tests/fixtures streams identical text per
-// line against single-stream-reply-golden.json (captured before #1293), ensuring open-block deferral never delays
-// non-interleaved replies.
+// #1293: a harness that writes one block of the reply at a time streams it exactly as before #1293’s change, since
+// holding back another block’s words applies only to a block its adapter marks open. single-stream-reply-golden.json
+// is what main gave at 724874bc, before the change, for every recorded turn in tests/fixtures: the reply’s text as
+// each line of the stream was pushed, kept by line number where a line wrote any.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
