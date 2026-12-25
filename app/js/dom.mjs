@@ -56,6 +56,8 @@ export function fill(el, ...children) {
 
 /** The longest a press holds off a repaint (#898), so a press that rests on a panel doesn’t freeze what it shows. */
 const HOLD_MS = 3000;
+/** How long after a touch lifts its click may still come: the browser sends a tap’s click in a later task. */
+const TAP_MS = 350;
 const TEXT_FIELD = 'input, textarea, [contenteditable]';
 
 /** Whether a keydown starts a press: Space, which clicks on its keyup, on a control and not in a text field. @param {KeyboardEvent} e */
@@ -72,10 +74,12 @@ export function pressEnds(ended) {
   /** @type {AbortController | null} */
   let hold = null;
   let bound = 0;
+  let tap = 0;
   const end = () => {
     hold?.abort();
     hold = null;
     clearTimeout(bound);
+    clearTimeout(tap);
     ended();
   };
   return {
@@ -86,7 +90,15 @@ export function pressEnds(ended) {
       const opts = { capture: true, signal: hold.signal };
       const after = () => setTimeout(end);
       // A mouse press may come as mouse events alone, with no pointer events, as in Firefox with touch emulated.
-      for (const type of ['pointerup', 'pointercancel', 'mouseup']) window.addEventListener(type, after, opts);
+      for (const type of ['pointercancel', 'mouseup']) window.addEventListener(type, after, opts);
+      // A touch’s click isn’t sent with its pointerup: it comes later, with the mouse events the browser makes for a
+      // tap. So a touch ends at that mouseup, or TAP_MS after the last finger lifts when it wasn’t a tap.
+      const up = (/** @type {PointerEvent} */ e) => {
+        if (e.pointerType !== 'touch') return after();
+        clearTimeout(tap);
+        tap = window.setTimeout(end, TAP_MS);
+      };
+      window.addEventListener('pointerup', up, opts);
       window.addEventListener('keyup', (e) => e.key === ' ' && after(), opts);
       bound = window.setTimeout(end, HOLD_MS);
     },

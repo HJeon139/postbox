@@ -221,3 +221,34 @@ test('an SVG that loads under a press of over 2 seconds isn’t noted as too slo
   await expect(page.locator('img.md-img'), 'drawn again, with no notice in its place').toBeVisible();
   await expect(page.getByText('takes too long to draw'), 'not said to take too long').toHaveCount(0);
 });
+
+// A touch’s click comes after its pointerup, with the mouse events the browser makes for a tap (pressEnds, dom.mjs).
+test.describe('a tap', () => {
+  test.use({ viewport: { width: 375, height: 812 }, ...PHONE });
+  for (const kind of KINDS)
+    test(`375 px: a tap below ${kind.name} whose finger is down as it loads still clicks`, async ({ page }) => {
+      const { monday, release } = await openHeld(page, kind, false);
+      await monday.scrollIntoViewIfNeeded();
+      const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await monday.boundingBox());
+      const touch = await page.context().newCDPSession(page);
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+      await release();
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect(monday, 'the tap landed').toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(() => kind.shown(page), { message: `${kind.name} takes its height once the tap ends` }).toBe(true);
+    });
+
+  // A touch that moves isn’t a tap, and has no click: it lets go TAP_MS after it lifts (dom.mjs), not at HOLD_MS.
+  test('375 px: a touch that moves lets a picture take its height soon after it lifts', async ({ page }) => {
+    const { monday, release } = await openHeld(page, KINDS[0], false);
+    const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await monday.boundingBox());
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    await release();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: at.y - 120 }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => KINDS[0].shown(page), { message: 'its height, well before HOLD_MS', timeout: 1500 }).toBe(true);
+    await expect(monday, 'not a click').not.toHaveAttribute('aria-pressed', 'true');
+  });
+});
