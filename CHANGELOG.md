@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.83.1 (2026-12-25)
+
+### Fixes
+
+- **agents:** move focus after End only by keyboard, and to the starter's row itself
+- **agents:** read End's starter at the press, before its row can leave
+- **agents:** move focus to the starter's row after End by keyboard
+- **agents:** name the starter whose uncommitted work a passed-up branch starts from
+
 ## 5.83.0 (2026-12-25)
 
 ### Features
