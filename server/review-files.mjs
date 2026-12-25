@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
+import { misplacedBlockArgs } from '../shared/block-args.mjs';
 import { updateKind } from '../shared/block-updates.mjs';
 import { LIMITS, REVIEW_FILES, REVIEW_IMAGES, REVIEW_SKIPPED } from '../shared/limits.mjs';
 import { carriesBlockFiles } from '../shared/remote-protocol.mjs';
@@ -200,6 +201,9 @@ function openSource(fh, st) {
  * @returns {Promise<{ args: any, more?: number, settle?: (held: boolean) => Promise<void> } & GivenFiles>}
  */
 export async function blockFiles(assets, sessionId, name, args, { threadId, opens = fromFolders(assets, sessionId) } = {}) {
+  // A block’s field sent beside it is refused (#2698), checked as the agent sent it, before the files come off the block.
+  const misplaced = misplacedBlockArgs(name, args);
+  if (misplaced) throw new AgentFileError(misplaced);
   if (!carriesBlockFiles(name, args)) return { args };
   const { files: wanted, ...rest } = args.block;
   // None of these makes a revision, so files with one would be kept with nothing to show them, or dropped without a word.
