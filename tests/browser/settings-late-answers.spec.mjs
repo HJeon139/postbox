@@ -1,11 +1,12 @@
 // A save’s answer that arrives late changes nothing it shouldn’t (#2725). Every event that can reach the page between a
 // host’s Save and its answer has a test: a change to the host, a rename, a project folder change and a `load` here, and
 // a delete in helpers-at-once-live.spec.mjs.
+// An Appearance save answered after you’ve moved to Backends doesn’t replace the field you’re typing in there.
 
 import { expect, test } from '@playwright/test';
 import { holdEvent, holdStreamEvents } from './hold-threads.mjs';
 import { card, freshHost, openHosts, startHosts } from './hosts.mjs';
-import { failOnPageErrors, synced } from './postbox.mjs';
+import { failOnPageErrors, frames, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startHosts>>['app']} */
 let app;
@@ -132,4 +133,30 @@ test('#2725 a project folder change that lands before the folder’s Save answer
   expect.soft((await onPage(page, 'projects', pid)).hostFolders?.[id], 'the page keeps the later folder').toBe('/srv/theirs');
   await page.getByRole('button', { name: `Edit settings for ${NAME}` }).click();
   await expect(page.locator(`#ho-${id}-pf-${pid}`), 'and the editor opens with it').toHaveValue('/srv/theirs');
+});
+
+test('#2725 an Appearance save answered after moving to Backends doesn’t replace the field being typed in', async ({ page }) => {
+  app.store.emit('settings', { helpersAtOnce: undefined, theme: 'system' });
+  await page.goto(`${app.origin}/`);
+  await synced(page, app);
+  await page.evaluate(() => import('/app/js/sheets.mjs').then((m) => m.openSettings('appearance')));
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const answer = await holdAnswers(page, '**/api/settings', (r) => r.method() === 'PUT' && 'theme' in r.postDataJSON());
+  await settings.getByRole('radio', { name: 'Dark' }).click();
+  await answer.fetched;
+
+  await settings.getByRole('tab', { name: 'Backends' }).click();
+  const here = settings.getByRole('spinbutton', { name: LABEL });
+  await here.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('1');
+  answer.release();
+  await synced(page, app);
+  await frames(page);
+  await expect.soft(here, 'the typed 1 is still in the field').toHaveValue('1');
+  await page.keyboard.type('2');
+  await here.press('Tab');
+  await expect.poll(() => app.store.state.settings.helpersAtOnce, { message: '12 is saved, as typed' }).toBe(12);
+  await expect(here).toHaveValue('12');
+  app.store.emit('settings', { theme: 'system' });
 });

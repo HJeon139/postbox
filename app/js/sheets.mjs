@@ -772,7 +772,8 @@ export function openSettings(tab = 'appearance', personaId = null) {
       panel,
       ...{
         profile: () => profile(paint, setFoot),
-        appearance: () => appearance(paint),
+        // A save answered after you’ve moved to another tab repaints nothing: it would replace a field you’re typing in there (#2725).
+        appearance: () => appearance(() => cur === 'appearance' && paint()),
         personas,
         projects: () => projectsTab(paint, setFoot, at),
         rooms: () =>
