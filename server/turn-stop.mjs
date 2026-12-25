@@ -6,13 +6,14 @@
 import { stopNested } from './agent-nesting.mjs';
 import { stopChildren, stopWaiting } from './child-close.mjs';
 import { leaveStopped } from './child-stopped.mjs';
-import { runningJobs, runningProgress, settleJobs } from './job-records.mjs';
+import { runningProgress, settleJobs } from './job-records.mjs';
 import { endLiveProcess, processJobs, releaseHeld, STOP_WATCHDOG_MS, stopIdleProcess } from './live-stop.mjs';
 import { wakeAfterShutdown } from './live-wakes.mjs';
 import * as queue from './message-queue.mjs';
 import { clockStopConfirmed } from './run-clock.mjs';
 import { dropScheduledWake } from './scheduled-wakes.mjs';
 import { dropWakes } from './side-threads.mjs';
+import { jobsOf, stopAskText } from './stop-ask.mjs';
 import { recordStopped } from './stop-record.mjs';
 import { neverReached, STORE_STOPPED, takenBack } from './store-outage.mjs';
 import { whenWritable } from './store-wait.mjs';
@@ -296,15 +297,6 @@ function idleStop(rt, se, jobs) {
   return { stopped: stopIdleProcess(rt, se.id, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' }) };
 }
 
-/**
- * The running jobs a Stop of `turn` asks about and can keep: its own, or, in a process that outlived an earlier turn,
- * every job the process runs, since stopping the turn stops the process (a Monitor an earlier turn started included).
- * @param {any} rt @param {string} sessionId @param {any} turn
- */
-function jobsOf(rt, sessionId, turn) {
-  return rt.running.executionOf(sessionId)?.outlived ? processJobs(rt, sessionId) : runningJobs(rt, sessionId, turn.id);
-}
-
 /** You chose not to stop after all: the ask goes away, and the agent carries on. */
 export function dismissStopAsk(rt, sessionId) {
   rt.session(sessionId);
@@ -359,9 +351,4 @@ export async function stopTurns(rt, { graceMs = 4000 } = {}) {
   rt.running.releaseWaits();
   // Last: a stopped turn’s end may have queued an archive pass, whose file mustn’t land after the store closes (#305).
   await rt.work.stopArchive();
-}
-
-/** What Postbox asks when you stop an agent whose background jobs are running (#129). */
-export function stopAskText(handle, n) {
-  return `@${handle} has ${n === 1 ? '1 background job' : `${n} background jobs`} running. Stop ${n === 1 ? 'it' : 'them'} too?`;
 }
