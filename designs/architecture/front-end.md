@@ -26,6 +26,16 @@ A page doesn’t hold every item of every conversation ([#508](https://github.co
 
 **Revisit when** a row the composer holds needs to be read over a busy message: then that row gets a card of its own, as the input has.
 
+## A command in the composer
+
+**Decision** ([#67](https://github.com/HJeon139/postbox/issues/67), [#405](https://github.com/HJeon139/postbox/issues/405), [#546](https://github.com/HJeon139/postbox/issues/546); [`shared/slash-line.mjs`](../../shared/slash-line.mjs)). A line `/name args` runs a command, and `@handle /name args` runs it for the agent it names. With no @handle, one of Postbox’s own commands is for the agent the composer replies to, and an agent’s skill or command is for the agent the / menu picked, else the agent the composer replies to when it offers one of that name, else the first agent in the conversation that does. Postbox’s own commands (`/compact`, `/mode`, …) act on that agent without a turn. An agent’s skill or command runs as its turn, with `/name args` as the whole prompt, since a CLI runs a slash command only at the start of one.
+- **Postbox’s own commands take no argument.** Typed with one, and no agent offering that name, one that only opens a view runs without it, and any other is refused: running `/stop` or `/delete` without the agent typed after it would act on others. The composer says which before Enter, so a line meant as a command never goes as a paid turn’s message.
+- **An agent’s command named like one of Postbox’s,** such as Claude Code’s `/effort`, runs only when typed with an argument: without one, Postbox’s own runs, even for an agent that offers the name. With an argument, it runs as the agent’s turn, and when no @handle names the agent and the draft has no files, the composer names whose turn it starts, since the person may have meant Postbox’s.
+- **With files in the draft,** the line goes with them as a message, unless it’s refused. One that would run without its argument is refused too, since the files must go before it can run.
+- **A line for no command,** whose @handle names no agent here or an agent that offers no such command, goes as a message, and the composer says why before it’s sent.
+
+**Revisit when** Postbox’s own commands take arguments.
+
 ## A press shows at once
 
 **Decision** (4 December 2026, [#2102](https://github.com/HJeon139/postbox/issues/2102), the owner’s rule: when an action is pressed, the page responds at once, even if the server takes longer). The page never waits for the server’s answer before it shows that a press was taken, and one press is one request.

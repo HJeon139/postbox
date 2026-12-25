@@ -28,7 +28,10 @@ Size each one by its task: model: "small" to read, find, list or check; a strong
 }`;
 
 /**
- * The section for an agent whose harness can start a temporary one, and that isn’t one: a temporary agent is what the
- * work was given to. @param {any} persona @param {{ command: boolean, headroom?: string }} o
+ * Whether an agent can start a temporary one: its harness can, and it isn’t one itself, since a temporary agent is what
+ * the work was given to. @param {any} persona
  */
-export const handOffFor = (persona, o) => (!persona.child && STARTS.has(persona.backend) ? handOff(o) : '');
+export const startsAgents = (persona) => !persona.child && STARTS.has(persona.backend);
+
+/** The section for an agent that can start a temporary one. @param {any} persona @param {{ command: boolean, headroom?: string }} o */
+export const handOffFor = (persona, o) => (startsAgents(persona) ? handOff(o) : '');

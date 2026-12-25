@@ -121,6 +121,7 @@ function agentRow(se, depth) {
   });
   // Its ring is made once and kept, so its animation keeps running; the words beside it repaint.
   const ring = ringFor(se, 'mark');
+  ring.setAttribute('period', '');
   ring.dataset.session = se.id;
   button.append(h('span.name'));
   const n = h(
@@ -168,7 +169,7 @@ function paintRow(n, se, depth, fresh = false) {
   paintMark(slot, backend);
   // Its name is the ring’s own label, then where it goes, so the name holds what the button shows (#2640).
   const goes = /** @type {HTMLElement} */ (slot.querySelector('.ring-goes'));
-  if (goes.textContent !== `. ${ringGoes(se)}`) goes.textContent = `. ${ringGoes(se)}`;
+  if (goes.textContent !== ringGoes(se)) goes.textContent = ringGoes(se);
   if (!fresh && n.dataset.sig === sig) return;
   n.dataset.sig = sig;
   fill(

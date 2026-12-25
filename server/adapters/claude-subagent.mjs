@@ -1,5 +1,4 @@
-// What a subagent of a Claude Code agent does, from the events that carry the call that started it (#73). Moved from
-// claude-stream.mjs, which is at its size ceiling (designs/architecture/code-size.md, “Module and function size”).
+// What a subagent of a Claude Code agent does, from the events that carry the call that started it (#73).
 
 import { contentBlocks, isToolBlock } from './claude-content.mjs';
 import { assumedWindow, contextTokens } from './context-usage.mjs';

@@ -2,6 +2,33 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.80.0 (2026-12-25)
+
+### Features
+
+- **guide:** steer an agent to one independent review before it calls a change ready
+
+### Fixes
+
+- **children:** name each of a parent's later messages once, and only where it was taken
+- **children:** tell a temporary agent at work of its parent's later message
+- **guide:** have the reviewer compare the nearest ordinary cases and check moved claims
+- **guide:** cut the independent-review section by a third, sent only with a change to hand over
+- **guide:** count a review only by its list of files read whole and what it ran, checked
+- **guide:** give an agent with one harness its independent review from a fresh agent on it
+- **guide:** ask for the independent review only for handed-over work, with a harness to name
+
+## 5.79.0 (2026-12-25)
+
+### Features
+
+- **items:** answer the person’s messages before a place, from their index
+- **composer:** Up and Down recall the person’s earlier messages
+
+### Fixes
+
+- **composer:** recall at the box’s very start and end, from the server’s index
+
 ## 5.78.0 (2026-12-25)
 
 ### Features
