@@ -104,7 +104,7 @@ test('#2634 each window’s reading is aged by its own time, as a sparse update 
 test('#2634 an agent that can name only its own harness gets no headroom, having no choice to make', () => {
   assert.equal(headroomFor(rtWith(QUOTA, ['claude-code']), persona, NOW), '');
   const facts = turnFacts({ persona, handles: ['dev'], headroom: '', setup: false });
-  assert.doesNotMatch(facts, /Each harness’s headroom/);
+  assert.doesNotMatch(facts, /hoose by headroom/);
 });
 
 test('#2634 no reading at all still lists the harnesses, each saying it has none', () => {
@@ -115,7 +115,15 @@ test('#2634 each turn shows an agent each harness’s headroom, naming no model 
   const headroom = headroomFor(rtWith(QUOTA), persona, NOW);
   // Without the session’s own line, which names the agent’s own model.
   const facts = turnFacts({ persona, handles: ['dev'], headroom, setup: false });
-  assert.match(facts, /Each harness’s headroom, the share of its quota used on your computer, as it last reported it:\n/);
+  // Where Postbox can’t pick, the agent chooses by it; where it can, the headroom is for naming a harness.
+  assert.match(
+    facts,
+    /A temporary agent runs on your harness unless you name another in harness\. Choose by headroom: the share of each one’s quota used, as it last reported it\.\n/,
+  );
+  assert.match(
+    turnFacts({ persona, handles: ['dev'], headroom, setup: false, picks: true }),
+    /To name a harness yourself, choose by headroom: the share of each one’s quota used on your computer, as it last reported it\.\n/,
+  );
   assert.ok(facts.includes(headroom), 'the headroom lines reach the turn');
   assert.doesNotMatch(facts, /\b(claude|gpt|gemini|haiku|sonnet|opus|luna|terra)-[\w.]+/i, 'no model id');
   assert.doesNotMatch(facts, /prefer (Claude|Codex|Kiro|Antigravity|Gemini)/i, 'no harness preference');

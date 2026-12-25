@@ -24,8 +24,14 @@ Messages to you wait while you work. So give any work that may take over a minut
 } Never report a result you haven’t read. Say work was reviewed only when the review is in this conversation: a review block’s verdict, or a temporary agent’s result. A subagent’s isn’t one.
 
 ${picks ? 'Leave out model, and Postbox picks each one’s harness, size and effort from its task. Name model only to decide yourself: ' : 'Size each one by its task, with model: '}"small" just to read, find, list or check; a strong one to write, edit docs, move comments, or judge what to keep or whether a claim is true.${
-  headroom ? ` Each harness’s headroom, the share of its quota used on your computer, as it last reported it:\n${headroom}` : ''
+  headroom ? headroomLead(picks) + headroom : ''
 }${places ? `\n\n${places}` : ''}`;
+
+/** What precedes each harness’s headroom: where Postbox picks, it’s for naming a harness; where not, the agent chooses. @param {boolean} picks */
+const headroomLead = (picks) =>
+  picks
+    ? ' To name a harness yourself, choose by headroom: the share of each one’s quota used on your computer, as it last reported it.\n'
+    : ' A temporary agent runs on your harness unless you name another in harness. Choose by headroom: the share of each one’s quota used, as it last reported it.\n';
 
 /**
  * Whether an agent can start a temporary one: its harness can, and it isn’t one itself, since a temporary agent is what

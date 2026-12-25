@@ -19,7 +19,7 @@ import { tempDir } from './temp-dirs.mjs';
 
 const HEADROOM = '- Claude Code: 5 h 40% used, resets in 3 h\n- Codex: no usage reading';
 /** The hand-off’s line, then the headroom on the lines after it (server/adapters/guide-hand-off.mjs). */
-const CARRIES = /as it last reported it:\n- Claude Code: 5 h 40% used, resets in 3 h\n- Codex: no usage reading/;
+const CARRIES = /hoose by headroom: [^\n]*\n- Claude Code: 5 h 40% used, resets in 3 h\n- Codex: no usage reading/;
 
 /** A recorded Antigravity stream, as its lines. @param {string} name */
 const agyLines = (name) =>

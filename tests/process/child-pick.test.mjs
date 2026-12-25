@@ -1,6 +1,6 @@
-// The picker (#2697, server/child-pick.mjs): when an agent starts a temporary one and leaves out its model, one call on
-// its own harness’s low-cost model picks the helper’s harness, size and effort. The call is mocked: each test scripts
-// what the model answers, and reads what it was asked.
+// The picker (#2697, server/child-pick.mjs): when an agent starts a temporary one and leaves out its model, one lean call
+// on a low-cost model picks the helper’s harness, size and effort. The call is mocked: each test scripts what the model
+// answers, and reads what it was asked.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -80,7 +80,7 @@ test('#2697 the parent’s word wins: a named model or a copy asks nothing; a na
   assert.equal(named.child().backend, 'antigravity-cli');
 });
 
-test('#2697 a failed pick starts the helper as its parent runs, and says so', async () => {
+test('#2697 a failed pick starts the helper as with no pick, on its parent’s harness and model, and says so', async () => {
   for (const answer of [() => ({ why: 'The operation was aborted due to timeout' }), () => ({ text: 'Codex, I think.' })]) {
     const r = room(answer);
     const said = start(r, 'Fix the flaky test');

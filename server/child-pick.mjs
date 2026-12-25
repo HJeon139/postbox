@@ -1,17 +1,18 @@
 // lint-allow-file quotes: the prompt is read by a model, and straight quotes mark literal values in it.
 // The picker (#2697; designs/architecture/child-sessions.md, “Who picks a helper’s model”): when an agent starts a
-// temporary one and leaves out its model, one call on its own harness’s low-cost model reads the task and each harness’s
-// headroom, and picks the helper’s harness, size and effort. The parent’s word wins, and a failed pick starts the helper
-// as its parent runs.
+// temporary one and leaves out its model, one lean call on a low-cost model reads the task and each harness’s headroom,
+// and picks the helper’s harness, size and effort. The parent’s word wins, and a failed pick starts the helper as it would
+// with no pick.
 
 import { quotaKeyOf } from '../shared/quota-key.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { cantRunOn, HARNESSES, harnessName, runsWhere } from './child-harness.mjs';
 import { headroomText } from './child-headroom.mjs';
+import { nearlyUsed } from './child-quota.mjs';
 import { smallModel } from './child-small.mjs';
 import { claudeHere, claudeOnce } from './claude-once.mjs';
 
-/** How long the pick may take before the helper starts as its parent runs: about 4 times the slowest measured pick (#2697). */
+/** How long the pick may take before the helper starts as with no pick: about 4 times the slowest measured pick (#2697). */
 export const PICK_MS = 15_000;
 /** The most of the task the picker reads, and of its reason the answer quotes. */
 const TASK_CHARS = 6000;
@@ -68,7 +69,9 @@ export function readPick(text, harnesses) {
  * @param {any} rt @param {any} at  where it runs, as a persona @param {string | undefined} named @param {number} now
  */
 function choices(rt, at, named, now) {
-  const harnesses = named ? [named] : HARNESSES.filter((b) => !cantRunOn(rt, b, at));
+  // Not another harness nearly used up, whose start would be held to say so (child-quota.mjs, quotaFirst).
+  const offered = (/** @type {string} */ b) => !cantRunOn(rt, b, at) && (b === at.backend || !nearlyUsed(rt, b, at, now));
+  const harnesses = named ? [named] : HARNESSES.filter(offered);
   const quotas = rt.s.quota ?? {};
   const rows = harnesses.map((backend) => {
     const key = quotaKeyOf({ backend, remote: at.remote }, quotas);
@@ -122,13 +125,28 @@ export function picksFor(rt, parent) {
 async function askOnce(rt, backend, parent, model, prompt, stop) {
   const bin = backend === 'claude-code' && !parent.remote ? claudeHere(rt.adapters) : null;
   const spawnImpl = rt.adapters.get(backend)?.spawn; // the adapter’s own, as its turns use
-  if (bin) return (await claudeOnce(bin, prompt, { model, timeoutMs: PICK_MS, spawnImpl, signal: stop })) ?? { why: 'Claude Code gave no answer' };
+  if (bin) return (await claudeOnce(bin, prompt, { model, timeoutMs: PICK_MS, spawnImpl, signal: stop })) ?? {};
   return rt.adapters.models.tries.ask(backend, parent.remote?.hostId ?? null, model, { prompt, effort: 'low' }, stop);
 }
 
+/**
+ * A model’s or a CLI’s words, made safe to quote inside Postbox’s own: one line, at most WHY_CHARS, with no quotation
+ * marks or parentheses that would seem to close the quote, and no direction controls that would reorder what’s shown.
+ * @param {string} text
+ */
+const plain = (text) =>
+  cutText(
+    String(text)
+      .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+      .replace(/["“”()]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+    WHY_CHARS,
+  );
+
 /** What the start’s answer says of a pick: the model’s reason quoted as its own words, not Postbox’s. @param {any} pick */
 function pickedText({ harness, size, effort, why }) {
-  const said = why ? ` The picker said: ${JSON.stringify(why)}.` : '';
+  const said = why ? ` The picker said: ${JSON.stringify(plain(why))}.` : '';
   return ` (Postbox picked ${harnessName(harness)}, ${size === 'small' ? 'its small model' : 'a strong model'}, ${effort} effort.${said})`;
 }
 
@@ -140,13 +158,13 @@ function pickedText({ harness, size, effort, why }) {
  */
 export async function pickFor(rt, { parent, at, harness, task, turn }, now = Date.now()) {
   const asker = askerOf(rt, parent);
-  const otherwise = harness ? `it runs on ${harnessName(harness)} with that harness’s own model` : 'it runs as you do';
+  const otherwise = harness && harness !== parent.backend ? `it runs on ${harnessName(harness)} with that harness’s own model` : 'it runs as you do';
   const failed = (/** @type {string} */ reason) => ({
     fellBack: reason,
     said: ` (Postbox couldn’t pick for it: ${reason.replace(/[.\s]+$/, '')}. So ${otherwise}.)`,
   });
   if (!rt.adapters.models?.tries) return null;
-  if (!asker) return failed('no harness where you run can make a lean pick');
+  if (!asker) return failed('no harness where you run can pick for it in one short call');
   if (typeof rt.adapters.get?.(asker)?.tryModel !== 'function') return null;
   const { harnesses, headroom } = choices(rt, at, harness, now);
   if (!harnesses.length) return null;
@@ -162,7 +180,7 @@ export async function pickFor(rt, { parent, at, harness, task, turn }, now = Dat
   } catch (/** @type {any} */ e) {
     got = { why: String(e?.message ?? e) };
   }
-  if (!got.text?.trim()) return failed(got.why ? cutText(got.why, WHY_CHARS) : 'the model said nothing');
+  if (!got.text?.trim()) return failed(got.why ? `${harnessName(asker)} said ${JSON.stringify(plain(got.why))}` : `${harnessName(asker)} gave no answer`);
   const pick = readPick(got.text, harnesses);
   if ('unreadable' in pick) return failed(pick.unreadable);
   return { ...pick, said: pickedText(pick) };

@@ -1,5 +1,5 @@
-// What a helper runs with once the picker has answered (#2697, server/child-runs.mjs): the Integrator’s review of
-// fd3f026ac. A pick the start can’t take falls back, Postbox’s own starts aren’t picked for, an empty model is none, and
+// What a helper runs with once the picker has answered (#2697, server/child-runs.mjs), from the Integrator’s first
+// review of the picker. A pick the start can’t take falls back, Postbox’s own starts aren’t picked for, an empty model is none, and
 // a Stop of the turn reaches the pick.
 
 import assert from 'node:assert/strict';
