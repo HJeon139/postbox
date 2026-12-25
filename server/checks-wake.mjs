@@ -91,8 +91,8 @@ const endOf = (/** @type {{ completedAt?: string }} */ check) => Math.max(0, Dat
 /**
  * Whether a check is as it was when the wake was called, so isn’t news: it ended before since, or, with no end time,
  * it shows what seen holds: the last read of it by the agent’s earlier waits, or else this wake’s first read. At a
- * first read with no seen, such a check counts as new only on the agent’s first wait on the pull request, when it may
- * have just ended.
+ * first read with no seen, such a check counts as new only on a first wait (first): the agent’s first on the pull
+ * request, or one after first waits that couldn’t read the checks, when it may have just ended.
  * @param {{ name: string, bucket: string, completedAt?: string }} check
  * @param {{ since: number, first?: boolean, seen?: Record<string, string> }} pr
  */
@@ -119,7 +119,7 @@ function withSeen(sc, checks) {
 /**
  * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending, and
  * the news newsOf found, but for what the agent’s last wait told it in since’s second (told). Checks that had all
- * ended before it aren’t news, unless one failed and this is the agent’s first wait on the pull request (first). No
+ * ended before it aren’t news, unless one failed and this is a first wait (first, as sinceFor gives it). No
  * checks at all is news to a first wait, or a wake with no since, from before #2643. What gh couldn’t read is null,
  * and says nothing. Why, in designs/architecture/background-processes.md.
  * @param {string} name @param {{ since?: number, first?: boolean, seen?: Record<string, string>, told?: string[] }} pr
