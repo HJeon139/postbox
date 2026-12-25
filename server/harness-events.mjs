@@ -1,6 +1,7 @@
-// The harness-event contract (designs/architecture/adapters.md, “The harness-event contract” and “The event kinds”): the
-// one way an adapter tells Postbox what its harness did in a turn, and the only place Postbox builds what it shows and
-// keeps from it.
+// The harness-event contract (designs/architecture/adapters.md, “The harness-event contract” and “The event kinds”): how
+// an adapter tells Postbox what its harness did in a turn, and where Postbox builds what it shows and keeps from those
+// events. An adapter also calls the turn context itself for what no event carries, such as a status line, a job it
+// found left over or an error to show (the context is listed in adapter.mjs).
 
 import { UNNAMED } from '../shared/subagent-words.mjs';
 import { tailText } from '../shared/text-parts.mjs';
