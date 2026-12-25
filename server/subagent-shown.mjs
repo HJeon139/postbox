@@ -1,4 +1,4 @@
-// What the page gets of a subagent at work (turn-context.mjs, its status callback).
+// What the page gets of a subagent at work (turn-reports.mjs, its status callback).
 
 import { cutText } from '../shared/text-parts.mjs';
 
