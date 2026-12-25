@@ -1,7 +1,8 @@
 // A store written before the person’s message became an inbox entry when it’s sent (#1404) can hold messages in a
 // thread’s `queue`. On start, before Delivery’s own start, each is turned into entries once (#1423;
-// designs/architecture/services.md, “Where it stands”). Each entry carries its queue row’s id as its retry id, so a
-// conversion a crash cut short posts nothing twice. Functions take the Runtime first.
+// designs/architecture/services.md, “Where it stands”). The person’s posted message keeps its queue row’s id
+// (`fromQueue`), and each entry carries it as its retry id, so a conversion a crash cut short posts no message and
+// stores no entry twice. Functions take the Runtime first.
 
 import { clip } from './helpers.mjs';
 import { postUserMessage } from './message-queue.mjs';
