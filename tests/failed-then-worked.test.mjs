@@ -121,3 +121,16 @@ test('#2646 the person’s next message after a failure moves on: its good end l
   const se = f.store.state.sessions[f.alpha.id];
   assert.deepEqual([se.state, se.needs], ['idle', null]);
 });
+
+test('#2646 a failure of a turn Claude Code started itself needs no one once the agent works again', async () => {
+  const f = setup();
+  f.adapter.next.push(boom);
+  f.rt.sendMessage(f.t.id, { text: '@alpha please build the report' });
+  await settle(f.rt);
+  // Marked as a turn Claude Code started itself, as live-process.mjs’s cliTurn leaves its failed reply (#2188): Retry
+  // has nothing to send again (turn-marks.mjs, CLI_STARTED), so it’s never the person’s to retry.
+  f.rt.threads.patchItem(f.t.id, failedReply(f).id, { asked: { cli: true } });
+  await wake(f, fine);
+  const se = f.store.state.sessions[f.alpha.id];
+  assert.deepEqual([se.state, se.needs ?? null], ['idle', null], 'no “needs you” whose Retry would refuse');
+});

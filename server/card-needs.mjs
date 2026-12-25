@@ -61,11 +61,10 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
       : null;
   if (it.sessionId !== se.id || (!turnIds.includes(it.turnId) && it.id !== keep)) return ask;
   // A failed reply waits for its Retry until you move past its turn, so a running wake's release finds it again, and
-  // once the agent works again only as failedNow says (`workedSince`, worked-past.mjs). One the person dismissed (#883)
-  // doesn't, nor a host turn's card that can't be resumed any more (#2087), nor a scheduled wake's reply the network
-  // took, which its schedule retries on its own (server/wake-retry.mjs), nor one its quota refused, which needed no one
-  // (#442), and doesn't ring once the quota is back and a wake's turn ends (#2221).
-  const retries = it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !it.outOfQuota && !pastResume(se, it);
+  // once the agent works again only as failedNow says (`workedSince`, worked-past.mjs). Not one the person dismissed
+  // (#883), a host turn's card that can't be resumed (#2087), a wake's reply the network took, which its schedule
+  // retries (wake-retry.mjs), one its quota refused (#442, #2221), or one Claude Code started itself (#2188).
+  const retries = it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !it.outOfQuota && !it.asked?.cli && !pastResume(se, it);
   const now = retries ? failedNow(se, it) : null;
   if (now) {
     const text = it.error ?? `@${se.handle}’s turn failed.`;
