@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dismissFailed } from '../server/card-needs.mjs';
 import * as arrange from './arrange.mjs';
+import { settle, sleep } from './side-threads-fixture.mjs';
 import { HOUR, look, MIN, room } from './stand-in-fixture.mjs';
 
 /** @alpha’s turn failed after its card was answered, and its failure waits on the person. @param {any} r */
@@ -171,14 +172,25 @@ test('a failed turn the person wrote after is theirs, as any wait they have seen
   assert.equal(r.rt.store.pending.item(r.t.id, it.id).status, 'failed', 'its Retry is still the person’s');
 });
 
+/**
+ * @alpha works again: its scheduled wake’s turn replies and ends well, so its session is what that end’s rule leaves
+ * (server/worked-past.mjs), the rule the stand-in reads too (#2646). @param {any} r
+ */
+async function worksAgain(r) {
+  arrange.setSession(r.rt, r.alpha.id, { lastTurnId: 'tu_f' });
+  await sleep(2); // a good end in the failed reply’s own millisecond reads as before it
+  r.adapter.next.push(async (/** @type {any} */ c) => c.text('CI is green.'));
+  r.rt.turnService.run(r.alpha.id, { kind: 'wake', note: 'Check CI.' });
+  await settle(r.rt);
+}
+
 // In burndown-2 an agent’s turn failed, then its scheduled wake’s turn ran well and replied, and its session still read
 // failed: its failure was no longer what the room waited on, and its reply was the room’s quiet end.
-test('an agent that replied after its failed turn is the room’s quiet end, not a failure to retry', async () => {
+test('an agent that worked past its own wake’s failure is the room’s quiet end, not a failure to retry', async () => {
   const r = room({ answer: () => ({ decision: 'message', text: 'The JSON export is left.', why: 'They asked for both.' }) });
   const it = failed(r);
-  const later = arrange.post(r.rt, r.t.id, { kind: 'agent', sessionId: r.alpha.id, handle: 'alpha', turnId: 'tu_w', text: 'CI is green.' });
-  arrange.setItem(r.rt, r.t.id, later.id, { at: it.at + 30 * MIN });
-  arrange.setSession(r.rt, r.alpha.id, { finishedAt: it.at + 30 * MIN });
+  arrange.setItem(r.rt, r.t.id, it.id, { ownWake: true });
+  await worksAgain(r);
   await look(r.rt, it.at + 92 * MIN);
   assert.deepEqual(
     r.records().map((/** @type {any} */ x) => [x.wait, x.agent, x.outcome]),
@@ -187,22 +199,36 @@ test('an agent that replied after its failed turn is the room’s quiet end, not
   assert.equal(r.rt.store.pending.item(r.t.id, it.id).status, 'failed', 'the old failure isn’t retried');
 });
 
+// The integrator’s review of #2655: a later good turn doesn’t answer the message a failed turn carried, so the room
+// still waits on that failure, though the agent worked since.
+test('an agent that worked again after a failed turn that carried someone’s message still has that turn to retry', async () => {
+  const r = room({ answer: () => ({ decision: 'message', text: 'Try the export again.', why: 'It was asked for.' }) });
+  const it = failed(r);
+  await worksAgain(r);
+  assert.equal(r.rt.store.pending.session(r.alpha.id).state, 'needs', 'it waits on the person, not failed');
+  await look(r.rt, it.at + 92 * MIN);
+  assert.deepEqual(
+    r.records().map((/** @type {any} */ x) => [x.wait, x.agent, x.outcome]),
+    [['failed', 'alpha', 'messaged']],
+  );
+  assert.equal(r.rt.store.pending.item(r.t.id, it.id).status, 'retried', 'the stand-in sent it again through Retry');
+});
+
 // In burndown-2 on 24 December 2026 the stand-in told @gem, flagged failed from an old turn, what was left, naming
 // @gpt in its words, and neither agent ran: a failed agent takes only the person’s own action, and a name inside the
 // stand-in’s line wakes no one.
 test('the stand-in’s message wakes the agent it’s for, past an old failure, and each agent its words name', async () => {
   const r = room({ answer: () => ({ decision: 'message', text: '@beta Your re-review of the export is left.', why: 'They asked for it.' }) });
   const it = failed(r);
-  const later = arrange.post(r.rt, r.t.id, { kind: 'agent', sessionId: r.alpha.id, handle: 'alpha', turnId: 'tu_w', text: 'CI is green.' });
-  arrange.setItem(r.rt, r.t.id, later.id, { at: it.at + 30 * MIN });
-  arrange.setSession(r.rt, r.alpha.id, { finishedAt: it.at + 30 * MIN });
+  arrange.setItem(r.rt, r.t.id, it.id, { ownWake: true });
+  await worksAgain(r);
   arrange.setSession(r.rt, r.beta.id, { needs: null, state: 'idle', finishedAt: it.at });
   await look(r.rt, it.at + 92 * MIN);
   assert.equal(r.records()[0].outcome, 'messaged');
   const ran = (/** @type {any} */ se) => r.adapter.calls.filter((/** @type {any} */ c) => c.sessionId === se.id);
-  assert.equal(ran(r.alpha).length, 1, 'the agent it told ran a turn');
-  assert.match(JSON.stringify(ran(r.alpha)), /Your re-review of the export is left\./);
+  assert.equal(ran(r.alpha).length, 2, 'the agent it told ran a turn after its wake’s');
+  assert.match(JSON.stringify(ran(r.alpha).at(-1)), /Your re-review of the export is left\./);
   assert.equal(ran(r.beta).length, 1, 'and so did the agent its words name');
   assert.match(JSON.stringify(ran(r.beta)), /Your re-review of the export is left\./);
-  assert.equal(r.rt.store.pending.item(r.t.id, it.id).dismissed, true, 'the old failure is dismissed, as the person’s Dismiss would');
+  assert.equal(r.rt.store.pending.item(r.t.id, it.id).dismissed, undefined, 'nothing had to be dismissed for it');
 });
