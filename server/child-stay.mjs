@@ -46,6 +46,15 @@ export function keepOnStop(rt, starterId, own, by) {
   return own.filter((c) => !kept.includes(c));
 }
 
+/**
+ * Whether a child holds its temporary starter. One that stays after its result doesn’t, as it leaves with it (the owner,
+ * 25 December 2026), but only once the answer it’s on is over: a turn it’s at, or one a message waiting starts.
+ * @param {any} rt @param {{ se: any, persona: any }} c
+ */
+export function holdsStarter(rt, c) {
+  return !c.persona.child.resulted || rt.running.busy(c.se.id) || rt.delivery.waiting(c.se.id).length > 0;
+}
+
 /** What a stopped starter reads at its next turn of the ones that stay. @param {string[]} names */
 export const cleanText = (names) =>
   `You were stopped, and ${names.join(', ')} ${names.length > 1 ? 'stay' : 'stays'} in the room, idle after ${names.length > 1 ? 'their results' : 'its result'}. Keep each only while you have a planned further use for it, and end the rest with stop_agent.`;
