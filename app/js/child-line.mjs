@@ -12,6 +12,9 @@ const STATE = /** @type {Record<string, string>} */ ({
   done: 'finished',
   failed: 'failed',
   stopped: 'stopped',
+  // One that stays after its result (server/child-stay.mjs), and one that left after a day with no turn.
+  stays: 'finished, and stays for questions',
+  idle: 'left after a day with no turn',
 });
 
 /** @type {Record<string, (it: any) => HTMLElement>} */

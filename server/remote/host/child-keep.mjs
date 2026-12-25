@@ -4,7 +4,7 @@
 // the worktree is: here, or in a host’s daemon.
 
 import { lstat, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { CONVERSATION_RE, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { LOCAL_SETTINGS } from './local-settings.mjs';
 
@@ -55,9 +55,12 @@ const AT_ONCE = 16;
 
 /**
  * What a child on another computer has that Postbox wrote as its worktree was made: the copies of its parent’s saved
- * rules (child-bundle.mjs). @param {string} path
+ * rules, at its worktree’s top and in its folder (child-bundle.mjs), edited or not. @param {string} prefix  its folder in it
  */
-const rulesCopy = (path) => path === LOCAL_SETTINGS || path.endsWith(`/${LOCAL_SETTINGS}`);
+const rulesCopies = (prefix) => {
+  const written = new Set([LOCAL_SETTINGS, join(prefix, LOCAL_SETTINGS)]);
+  return (/** @type {string} */ path) => written.has(path);
+};
 
 /** @typedef {{ dir: string, repo: string | null, skip: (path: string) => boolean }} Compare  repo: null for none to compare with */
 
@@ -75,6 +78,12 @@ async function holdsLeftOut(c, path) {
   return false;
 }
 
+/** Whether a folder holds anything but folders, at any depth: read until the first, never through a link. @param {string} at */
+async function holdsFile(at) {
+  for (const e of await readdir(at, { withFileTypes: true })) if (!e.isDirectory() || (await holdsFile(join(at, e.name)))) return true;
+  return false;
+}
+
 /**
  * What at or under `path` the parent’s folder doesn’t have the same of: a folder it lacks whole, as one entry and one
  * move, unless it holds installed packages; else each file. A folder is read through, one entry at a time, a link isn’t,
@@ -89,6 +98,7 @@ async function newTo(c, path, out) {
     if (!(await same(at, theirs))) out.push(path);
     return;
   }
+  if (!(await holdsFile(at))) return; // an empty folder, such as one Postbox made for its folder, holds nothing of it
   if (!(theirs && (await stat(theirs).catch(() => null))) && !(await holdsLeftOut(c, path))) return void out.push(path);
   const names = await readdir(at);
   // A few at a time: one at a time is slow over many files both have, and all at once holds a list of each in memory.
@@ -110,12 +120,12 @@ async function newTo(c, path, out) {
  * folder, made new here, under a kept folder that isn’t a link: nothing is moved through one. Null when there’s none.
  * Throws when a file can’t be moved, so the worktree stays with the rest, and says where those it moved are. One whose
  * repository is a cache, on another computer than its parent, has no parent’s folder to compare with: all it leaves is
- * its own, but for the rules copies Postbox wrote. @param {Git} git @param {{ dir: string, repo: string }} place
+ * its own, but for the rules copies Postbox wrote. @param {Git} git @param {{ dir: string, repo: string, folder: string }} place
  * @param {boolean} [fromCache] @returns {Promise<Kept | null>}
  */
-export async function keepIgnored(git, { dir, repo }, fromCache = false) {
+export async function keepIgnored(git, { dir, repo, folder }, fromCache = false) {
   /** @type {Compare} */
-  const c = fromCache ? { dir, repo: null, skip: rulesCopy } : { dir, repo, skip: () => false };
+  const c = fromCache ? { dir, repo: null, skip: rulesCopies(relative(dir, folder)) } : { dir, repo, skip: () => false };
   /** @type {string[]} */
   const fresh = [];
   for (const path of await ignoredIn(git, dir)) await newTo(c, path, fresh);

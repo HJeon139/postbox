@@ -12,7 +12,7 @@ import { goFromRing, ringGoes } from './agent-latest.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
-import { childOf, childStop, nested, paintChild } from './child-agents.mjs';
+import { childOf, childStop, nested, paintChild, stayWords } from './child-agents.mjs';
 import { client, headerOf, S, sessionsOf } from './client.mjs';
 import { fill, h, syncList, timeOf } from './dom.mjs';
 import { paintMark } from './harness-mark.mjs';
@@ -124,7 +124,6 @@ function agentRow(se, depth) {
 }
 
 function paintRow(n, se, depth, fresh = false) {
-  paintChild(n, se, depth);
   const f = factsOf(se);
   const rest = f.mock ? [] : [chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean);
   const runs = f.mock ? '' : [chipModel(f), ...rest].filter(Boolean).join(' · ');
@@ -135,13 +134,14 @@ function paintRow(n, se, depth, fresh = false) {
   // What it needs of another person isn’t “you” to the one looking (#1742); every other state reads as it is.
   const words = stateWords(agentState(se));
   const state = words === 'needs you' && needsAnother(se) ? 'waits on another person' : words;
+  paintChild(n, se, depth, Boolean(stayWords(se, state)));
   const backend = S().personas[se.personaId]?.backend;
   const harness = f.mock ? '' : BACKEND_NAMES[backend];
   const model = f.mock ? 'mock' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
   const differs = !f.mock && Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
   const needs = needLine(se);
   // A temporary agent whose first turn waits for a place on its computer says so first (server/child-queue.mjs).
-  const waits = [childOf(se)?.queued ? 'Waits for a place' : '', waitWords(se)].filter(Boolean).join(' · ');
+  const waits = [childOf(se)?.queued ? 'Waits for a place' : '', stayWords(se, state), waitWords(se)].filter(Boolean).join(' · ');
   // The ring shows the state; when a quota comes back is a time no ring can.
   const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
   const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits, Boolean(childOf(se))]); // a temporary agent made a room agent repaints

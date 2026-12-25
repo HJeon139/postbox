@@ -292,10 +292,11 @@ export const busy = (se) => ['think', 'gen', 'tool'].includes(se?.state);
 /**
  * Stops an agent’s turn (#126). With background jobs running, the server asks first (#129): it resolves to { ask }, and
  * the ask shows in the agent’s conversation (se.stopAsk). jobs answers it, 'stop' or 'keep', for the turn it asked about.
- * @param {{ id: string }} se @param {'stop' | 'keep' | null} [jobs] @param {string | null} [turnId]
+ * turnId names the turn a Stop was for; end ends an idle staying temporary agent, which no other Stop does (server/child-stay.mjs).
+ * @param {{ id: string }} se @param {'stop' | 'keep' | null} [jobs] @param {string | null} [turnId] @param {boolean} [end]
  */
-export const stopSession = (se, jobs = null, turnId = null) =>
-  api(`/api/sessions/${se.id}/stop`, jobs ? { jobs, ...(turnId ? { turnId } : {}) } : {}).then((r) => r?.result ?? null);
+export const stopSession = (se, jobs = null, turnId = null, end = false) =>
+  api(`/api/sessions/${se.id}/stop`, { ...(jobs ? { jobs } : {}), ...(turnId ? { turnId } : {}), ...(end ? { end } : {}) }).then((r) => r?.result ?? null);
 /**
  * The sessions of a conversation’s side threads (#121): forks that answered while their session was busy, and from
  * before #110, the sessions each wake started there. Topic threads aren’t in it: the person forked those.
