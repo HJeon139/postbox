@@ -10,8 +10,8 @@ import { cantRunOn, HARNESSES, harnessName } from './child-harness.mjs';
 import { headroomText } from './child-headroom.mjs';
 import { smallModel } from './child-small.mjs';
 
-/** How long the pick may take before the helper starts as its parent runs. */
-export const PICK_MS = 45_000;
+/** How long the pick may take before the helper starts as its parent runs: about 4 times the slowest measured pick (#2697). */
+export const PICK_MS = 15_000;
 /** The most of the task the picker reads, and of its reason the answer quotes. */
 const TASK_CHARS = 6000;
 const WHY_CHARS = 160;
