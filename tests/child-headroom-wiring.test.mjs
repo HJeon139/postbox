@@ -56,10 +56,16 @@ test('#2634 a Claude Code turn carries the headroom from the store’s quota', a
   store.emit('quota', { id: 'claude-code', backend: 'claude-code', host: null, status: 'ok', seenAt: Date.now(), windows });
   const p = rt.createPersona({ handle: 'coder', backend: 'claude-code' });
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [p.id] });
+  // A helper the agent started, running a long command in the background (#2648).
+  const lead = Object.values(store.pending.sessions()).find((/** @type {any} */ se) => se.personaId === p.id);
+  store.emit('persona', { id: 'pe_helper', handle: 'calm-swan', backend: 'claude-code', child: { parent: p.id, by: lead.id } });
+  const job = { id: 'b1', command: 'npm run check', state: 'running', startedAt: Date.now() - 12 * 60_000 };
+  store.emit('session', { id: 'se_helper', personaId: 'pe_helper', handle: 'calm-swan', threadId: t.id, jobs: [job] });
   rt.sendMessage(t.id, { text: 'hi' });
   await until(() => inputs.length >= 1, 'the turn');
   await until(() => !rt.turns.size && !rt.exiting.size, 'the turn to end');
   rt.remote.close();
+  assert.match(inputs[0], /## Running now on this computer[\s\S]*- @calm-swan: `npm run check` for 12 min/);
   assert.match(inputs[0], /Choose by headroom/);
   assert.match(inputs[0], /- Claude Code: 5 h 40% used, resets in \d h/);
   assert.match(inputs[0], /- Kiro CLI: no usage reading/);
@@ -73,7 +79,9 @@ test('#2634 a turn admitted into a running Claude Code process carries the headr
     handles: ['agent'],
     room: [],
     headroom: '- Claude Code: 5 h 40% used\n- Codex: no usage reading',
+    running: '## Running now on this computer\n\n- @calm-swan: `npm run check` for 12 min',
   };
   const turn = argsNow({ workRoot: '/work', cwd: '/work', session: {}, message: { kind: 'user', text: 'Go' }, ctx });
   assert.match(turn.prompt, /Choose by headroom: [^\n]*\n- Claude Code: 5 h 40% used\n- Codex: no usage reading/);
+  assert.match(turn.prompt, /- @calm-swan: `npm run check` for 12 min/);
 });

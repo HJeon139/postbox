@@ -55,8 +55,8 @@ export function listenBusy(rt) {
 }
 
 /**
- * What a turn’s adapter is given to offer a way into its running turn. A temporary agent’s is for its parent’s later
- * message alone (parent-word.mjs). @param {any} rt @param {any} turn
+ * What a turn’s adapter is given to offer a way into its running turn. A temporary agent’s carries its parent’s later
+ * message (parent-word.mjs) and what its kin run (agents-running.mjs), never this word. @param {any} rt @param {any} turn
  * @returns {{ busy?: (say: (text: string) => unknown) => void }}
  */
 export function busyHook(rt, turn) {
