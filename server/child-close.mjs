@@ -53,7 +53,9 @@ export function settleChild(rt, sessionId) {
   if (rt.running.busy(se.id) || rt.exiting.has(se.id)) return;
   const waits = holdsChild(rt, se, persona);
   if (waits) return tellWaits(rt, se, persona, waits);
-  const failed = se.state === 'failed' || Boolean(lastTurnDismissed(rt, se)); // or the person dismissed it (#2555)
+  // Failed; or worked past a failure whose message it still owes, kept as the need (worked-past.mjs, #2646); or the person
+  // dismissed it (#2555).
+  const failed = se.state === 'failed' || se.needs?.kind === 'failed' || Boolean(lastTurnDismissed(rt, se));
   void closeChild(rt, se, persona, failed ? 'failed' : 'done', failed ? whyFailed(rt, se, persona.child) : '');
 }
 
