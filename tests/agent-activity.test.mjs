@@ -1,8 +1,9 @@
 // This file holds what an agent’s subagents and background jobs show while they work (#73, #129, #189), by replaying
 // recorded Claude Code streams (designs/architecture/adapters.md, “Thinking, subagents and the guide”;
-// designs/architecture/background-processes.md, “Recognizing a task”). Each fixture’s init line names the claude
-// version and model it was recorded on. background-moved.jsonl is cut from a UAT run’s stream, and in ledger-push.jsonl
-// Claude Code ran an Agent call without run_in_background in the background.
+// designs/architecture/background-processes.md, “Recognizing a task”). Each recorded stream’s init line names the
+// claude version and model it was recorded on. background-moved.jsonl is cut from a UAT run’s stream, and in
+// ledger-push.jsonl Claude Code ran an Agent call without run_in_background in the background.
+// background-subagent.jsonl was recorded with the adapter’s flags, on Haiku at low effort.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
