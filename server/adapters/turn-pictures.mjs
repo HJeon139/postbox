@@ -80,7 +80,6 @@ export function picturesNote(message, pathOf) {
   const pics = message?.pictures;
   // Claude’s parts are made first (once a batch), so what they left out is known before any line names it.
   pictureParts(message);
-  const gone = new Set((pics?.missing ?? []).map((/** @type {any} */ m) => `${m.itemId}\n${m.name}`));
   /** What returns these pictures of a review: a read, of that earlier revision for one a read asked for, or the next turn. */
   const again = (/** @type {any} */ t, /** @type {string[]} */ names) => {
     if (pics?.readable === false) return NEXT_TURN;
@@ -94,8 +93,8 @@ export function picturesNote(message, pathOf) {
   return /** @type {any[]} */ (pics?.taken ?? [])
     .flatMap((t) => {
       const given = /** @type {Picture[]} */ (pics.given ?? []).filter((p) => p.itemId === t.itemId && isPast(p) === Boolean(t.past));
-      const came = given.filter((p) => !gone.has(`${p.itemId}\n${p.name}`));
-      const lost = given.filter((p) => gone.has(`${p.itemId}\n${p.name}`)).map((p) => p.name);
+      const came = given.filter((p) => !wentMissing(pics, p));
+      const lost = given.filter((p) => wentMissing(pics, p)).map((p) => p.name);
       const left = /** @type {any[]} */ (pics.left ?? []).filter((l) => l.itemId === t.itemId && Boolean(l.past) === Boolean(t.past));
       const earlier = [...earlierLines(t), ...unkeptLines(t)];
       if (!given.length && !left.length) return [...earlier, ...beforeLines(t, t.earlier ?? [])];
@@ -133,10 +132,15 @@ const unkeptLines = (t) =>
 
 /**
  * How to look at a picture as an earlier revision showed it, said once for a review past its first revision whose
- * turn gives or names a picture, changed or unchanged (#2731). @param {{ itemId: string, revision: number, past?: boolean }} t @param {{ name: string }[]} told
+ * turn gives or names a picture, changed or unchanged (#2731): the read that lists what the revision before showed,
+ * as this turn can’t tell which of its pictures that one had. @param {{ itemId: string, revision: number, past?: boolean }} t @param {unknown[]} told
  */
 const beforeLines = (t, told) =>
-  !t.past && t.revision > 1 && told.length ? [`To see one as an earlier revision showed it: ${picturesAt(t.itemId, t.revision - 1, [told[0].name])}.`] : [];
+  !t.past && t.revision > 1 && told.length
+    ? [
+        `To see a picture as an earlier revision showed it: read_message { id: "${t.itemId}", version: ${t.revision - 1} } lists that revision’s, and with pictures gives one.`,
+      ]
+    : [];
 
 /** The read that gives these pictures of a review again (read_message’s pictures). @param {string} id @param {string[]} names */
 export const picturesAgain = (id, names) => `read_message { id: "${id}", pictures: ${JSON.stringify(names.slice(0, 1))} }`;
@@ -258,10 +262,21 @@ export function pathsAtHandoff(message, pathOf) {
   return (a) => at.get(a) ?? pathOf(a);
 }
 
-/** Notes on a message’s pictures one its turn couldn’t send (review-pictures.mjs reads them). @param {any} pictures @param {{ itemId: string, name: string }} p */
-export function missed(pictures, { itemId, name }) {
-  pictures.missing = [...(pictures.missing ?? []).filter((m) => !(m.itemId === itemId && m.name === name)), { itemId, name }];
+/** Notes on a message’s pictures one its turn couldn’t send (review-pictures.mjs reads them). @param {any} pictures @param {{ itemId: string, name: string, revision?: number }} p */
+export function missed(pictures, { itemId, name, revision }) {
+  const same = (/** @type {any} */ m) => m.itemId === itemId && m.name === name && m.revision === revision;
+  pictures.missing = [...(pictures.missing ?? []).filter((m) => !same(m)), { itemId, name, revision }];
 }
+
+/**
+ * Whether a batch noted this picture missing (missed): by its review, its name and its revision, as a turn may carry a
+ * picture of the current revision beside one of the same name as an earlier revision showed it. A note with no
+ * revision is of any. @param {any} pictures @param {{ itemId: string, name: string, revision?: number }} p
+ */
+export const wentMissing = (pictures, p) =>
+  (pictures?.missing ?? []).some(
+    (/** @type {any} */ m) => m.itemId === p.itemId && m.name === p.name && (m.revision === undefined || m.revision === p.revision),
+  );
 
 /**
  * The message’s pictures as Codex’s localImage inputs, at the paths it reads them by: none for one its text says
@@ -269,9 +284,8 @@ export function missed(pictures, { itemId, name }) {
  */
 export const pictureInputs = (message, pathOf) => {
   const pics = message?.pictures;
-  const gone = new Set((pics?.missing ?? []).map((/** @type {any} */ m) => `${m.itemId}\n${m.name}`));
   return /** @type {Picture[]} */ (pics?.as === 'paths' ? (pics.given ?? []) : []).flatMap((p) => {
-    const path = gone.has(`${p.itemId}\n${p.name}`) ? null : pathOf(p);
+    const path = wentMissing(pics, p) ? null : pathOf(p);
     if (!path) missed(pics, p);
     return path ? [{ type: 'localImage', path }] : [];
   });

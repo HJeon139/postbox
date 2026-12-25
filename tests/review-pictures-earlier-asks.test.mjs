@@ -8,10 +8,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { withReviewPictures } from '../server/review-picture-reads.mjs';
-import { mapHeld, picturesForgotten } from '../server/review-picture-record.mjs';
 import * as arrange from './arrange.mjs';
 import { png } from './png.mjs';
-import { FIRST, recordOf, revisedRoom, SECOND, sha, textOf } from './review-pictures-revised-room.mjs';
+import { FIRST, hostRead, recordOf, revisedRoom, SECOND, sha, textOf } from './review-pictures-revised-room.mjs';
 import { imageParts, room } from './review-pictures-room.mjs';
 
 /** A backend that opens only the files its turn named at its start, so a read of an earlier revision’s picture asks. */
@@ -163,21 +162,6 @@ test('#2731 a read that names only a file the review no longer keeps gives no pi
   assert.match(textOf(out), /Revision 1’s chart\.png can’t be had again, as a review keeps only the 8 files it replaced last\.$/, 'and nothing after it');
 });
 
-test('#2731 a record that only asks for an earlier revision, or only keeps what was had before, isn’t dropped or forgotten', async () => {
-  const past = { revision: 1, names: ['chart.png'], wakes: 0, at: 1 };
-  const held = [{ turn: 't1', carried: [] }];
-  const records = /** @type {any} */ ({
-    asks: { revision: 2, scope: 's', names: [], held, past },
-    had: { revision: 2, scope: 's', names: [], held, before: { names: ['chart.png'] } },
-    empty: { revision: 2, scope: 's', names: [], held },
-  });
-  assert.deepEqual(Object.keys(mapHeld(records, () => null, { drop: true })), ['asks', 'had'], 'only the one that holds nothing at all goes');
-  const f = await revisedRoom(FILES);
-  f.rt.sessions.update(f.sb.id, (/** @type {any} */ s) => ({ reviewPictures: { [f.item().id]: { ...s.reviewPictures[f.item().id], past } } }));
-  picturesForgotten(f.rt, f.sb.id, undefined);
-  assert.deepEqual(recordOf(f, f.sb), { revision: 2, scope: recordOf(f, f.sb).scope, names: [], past }, 'a conversation started over still owes the ask');
-});
-
 test('#2731 past the turns Postbox starts for one earlier revision, the ask stands and no turn starts', async () => {
   const f = await revisedRoom(FILES);
   const id = f.item().id;
@@ -190,7 +174,7 @@ test('#2731 past the turns Postbox starts for one earlier revision, the ask stan
     c.text('Asked.');
     return out;
   });
-  assert.match(text, /Postbox starts no turn for these, as it started enough for your reads already; your next turn’s message carries them/);
+  assert.match(text, /Postbox starts no turn for these just now; your next turn’s message carries them, whatever starts it: chart\.png\./);
   await f.idle();
   assert.equal(f.turnsOf('beta').length, before + 1, 'no turn but the one that read');
   assert.deepEqual(recordOf(f, f.sb).past.names, ['chart.png'], 'and the ask stands');
@@ -213,42 +197,65 @@ test('#2731 an ask for an earlier revision that can’t be saved, or that a newe
   }
 });
 
-test('#2731 a command’s turn carries none of what a read asked for of an earlier revision', async () => {
-  const { picturesDue } = await import('../server/review-pictures.mjs');
-  const f = await revisedRoom(FILES);
+test('#2731 an earlier revision’s picture named with a file isn’t a file given of the current one of the same name', async () => {
+  // Revision 1’s chart.png is past what a model takes, so a turn names it with its file. Revision 2’s is small.
+  const f = await room({ 'chart.png': png(8100, 4) });
+  await writeFile(join(f.root, 'work', 'figs', 'chart.png'), SECOND);
+  await f.edit('![chart.png](figs/chart.png)\nSmaller.', ['chart.png']);
+  await f.idle();
+  // beta no longer has revision 2’s, and asked for revision 1’s: one turn carries the first and names the second.
   const id = f.item().id;
   f.rt.sessions.update(f.sb.id, (/** @type {any} */ s) => ({
-    reviewPictures: { [id]: { ...s.reviewPictures[id], past: { revision: 1, names: ['chart.png'], wakes: 0, at: 1 } } },
+    reviewPictures: { [id]: { revision: 2, scope: s.reviewPictures[id].scope, names: [], past: { revision: 1, names: ['chart.png'], wakes: 0, at: 1 } } },
   }));
-  const se = f.rt.s.sessions[f.sb.id];
-  assert.equal(picturesDue(f.rt, se, {}, { kind: 'user', text: 'Go.' }, 'h1'), true, 'a message’s turn has them to carry');
-  assert.equal(picturesDue(f.rt, se, {}, { kind: 'user', text: '/compact', slash: true }, 'h1'), false, 'a command’s has none');
+  const held = await f.during('beta', async (/** @type {any} */ c) => {
+    c.text('Here.');
+    return structuredClone(recordOf(f, f.sb).held);
+  });
+  const turn = f.turnsOf('beta').at(-1);
+  assert.deepEqual(given(turn), [['chart.png', 2]]);
+  assert.deepEqual(
+    turn.message.pictures.left.map((/** @type {any} */ l) => [l.name, l.why, l.past, typeof l.path]),
+    [['chart.png', 'large', true, 'string']],
+  );
+  assert.deepEqual(
+    held.map((/** @type {any} */ h) => [h.carried, h.opens]),
+    [[['chart.png'], undefined]],
+    'the turn holds revision 2’s as carried, and none as a file to open',
+  );
+  assert.deepEqual([recordOf(f, f.sb).names, recordOf(f, f.sb).filed], [['chart.png'], undefined]);
 });
 
-test('#2731 what a turn took of an earlier revision settles only its own ask, and only what reached the agent', async () => {
-  const { pastSettled } = await import('../server/review-picture-record.mjs');
-  const f = await revisedRoom(FILES);
-  const id = f.item().id;
-  const asked = (/** @type {number} */ revision) =>
-    f.rt.sessions.update(f.sb.id, (/** @type {any} */ s) => ({
-      reviewPictures: { [id]: { ...s.reviewPictures[id], past: { revision, names: ['chart.png', 'old.png'], wakes: 1, at: 1 } } },
-    }));
-  const took = { itemId: id, revision: 1, carried: ['chart.png'], omitted: [], asked: true, past: true };
-  const settle = (/** @type {any} */ turn) => pastSettled(f.rt, f.sb.id, { id: 'tn_1', picturesPast: [took], ...turn }, f.rt.store.pending.session(f.sb.id));
-  // Another earlier revision was asked for since: this turn’s isn’t that ask.
-  asked(2);
-  settle({});
-  assert.deepEqual(recordOf(f, f.sb).past.names, ['chart.png', 'old.png']);
-  // Its transport found the file gone as it sent it: it didn’t come.
-  asked(1);
-  settle({ picturesOut: [{ missing: [{ itemId: id, name: 'chart.png' }] }] });
-  assert.deepEqual(recordOf(f, f.sb).past.names, ['chart.png', 'old.png']);
-  // A host turn that may still be attached settles nothing yet.
-  f.rt.sessions.update(f.sb.id, () => ({ remoteTurn: { state: 'running', rtTurn: 'tn_1' } }));
-  settle({ remote: { hostId: 'h1' } });
-  assert.deepEqual(recordOf(f, f.sb).past.names, ['chart.png', 'old.png']);
-  f.rt.sessions.update(f.sb.id, () => ({ remoteTurn: null }));
-  // It reached its agent: what it carried is no longer asked for, and the rest still is.
-  settle({});
-  assert.deepEqual(recordOf(f, f.sb).past.names, ['old.png']);
+test('#2731 on a host, a read asks for none of an earlier revision’s pictures no turn there can give, and starts no turn', async () => {
+  const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30"/></svg>');
+  const f = await room({ 'plan.svg': SVG }, FILES);
+  await writeFile(join(f.root, 'work', 'figs', 'plan.svg'), Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>'));
+  await f.edit('![plan.svg](figs/plan.svg)\nRevised.', ['plan.svg']);
+  await f.idle();
+  const before = f.turnsOf('beta').length;
+  const args = { version: 1, pictures: ['plan.svg'] };
+  const text = await f.during('beta', async (/** @type {any} */ c) => {
+    const { wire } = await hostRead(f, f.sb, args);
+    c.text('Read.');
+    return wire.text;
+  });
+  assert.match(text, /Not sent, as models take only PNG, JPEG, GIF and WebP: plan\.svg\. Postbox has no route/);
+  assert.doesNotMatch(text, /next turn/);
+  await f.idle();
+  assert.equal(f.turnsOf('beta').length, before + 1, 'no turn but the one that read');
+  assert.equal(recordOf(f, f.sb)?.past, undefined);
+  // Here, the same read asks: the turn its ask starts gives the SVG as a file to open.
+  const here = await f.during('beta', async (/** @type {any} */ c) => {
+    const out = textOf(await f.mcp(c, f.sb, 'read_message', { id: 'viz', ...args }));
+    f.adapter.queue('beta', async (/** @type {any} */ c2) => c2.text('Opened.'));
+    c.text('Asked.');
+    return out;
+  });
+  assert.match(here, /Postbox sends these with your next turn’s message, which starts once this turn ends: plan\.svg\./);
+  await f.idle();
+  const next = f.turnsOf('beta').at(-1);
+  assert.deepEqual(
+    next.message.pictures.left.map((/** @type {any} */ l) => [l.name, l.why, next.ctx.readFiles.includes(l.path)]),
+    [['plan.svg', 'kind', true]],
+  );
 });

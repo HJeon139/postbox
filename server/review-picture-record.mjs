@@ -76,9 +76,19 @@ export function openAsk(se, itemId) {
   return a?.names?.length ? a : null;
 }
 
-/** The pictures a turn’s adapter found gone as it sent them (turn-pictures.mjs, missed), `${itemId}\n${name}`. @param {any} turn */
-export const missingOf = (turn) =>
-  new Set((turn?.picturesOut ?? []).flatMap((/** @type {any} */ p) => (p.missing ?? []).map((/** @type {any} */ m) => `${m.itemId}\n${m.name}`)));
+/** Whether a batch’s note of a missing picture is of an earlier revision it took (a Taken marked past), not of its review’s current one. @param {any} batch @param {any} m */
+const ofPast = (batch, m) => (batch.taken ?? []).some((/** @type {any} */ t) => t.past && t.itemId === m.itemId && t.revision === m.revision);
+
+/**
+ * The pictures a turn’s adapter found gone as it sent them (turn-pictures.mjs, missed), `${itemId}\n${name}`: those of
+ * each review’s current revision, or with past those of an earlier revision it took. @param {any} turn @param {{ past?: boolean }} [o]
+ */
+export const missingOf = (turn, { past = false } = {}) =>
+  new Set(
+    (turn?.picturesOut ?? []).flatMap((/** @type {any} */ p) =>
+      (p.missing ?? []).filter((/** @type {any} */ m) => ofPast(p, m) === past).map((/** @type {any} */ m) => `${m.itemId}\n${m.name}`),
+    ),
+  );
 
 /**
  * What a held entry delivered: what it carried, less what its transport found gone, as recorded (gone) or as its
@@ -278,7 +288,7 @@ export function pastSettled(rt, sessionId, turn, se) {
   /** @type {TakenPast[]} */
   const taken = turn?.picturesPast ?? [];
   if (!taken.length || (turn.remote && attachable(se, turn.id))) return;
-  const missing = missingOf(turn);
+  const missing = missingOf(turn, { past: true });
   rt.sessions.update(sessionId, (/** @type {any} */ now) => {
     const records = { .../** @type {Record<string, PictureRecord>} */ (now.reviewPictures ?? {}) };
     for (const t of taken) {

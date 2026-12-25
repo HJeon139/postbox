@@ -40,5 +40,5 @@ test('#2731 a read of an earlier revision past what a read carries names that re
     c.text('Read.');
     return out.result.content.map((/** @type {any} */ p) => p.text ?? '').join('\n');
   });
-  assert.match(text, /: b\.png\. read_message \{ id: "it_\w+", version: 1, pictures: \["a\.png","b\.png"\] \} returns them/);
+  assert.match(text, /: b\.png\. read_message \{ id: "it_\w+", version: 1, pictures: \["b\.png"\] \} returns them/);
 });

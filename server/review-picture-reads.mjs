@@ -156,7 +156,8 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
   // What returns the ones left for room or unread after a read that named them: a read that names those, as a plain
   // one gives none its reader has.
   const due = left.filter((l) => comesAgain(l.why)).map((l) => l.name);
-  const more = at.named && !at.live && due.length ? `read_message { id: "${it.id}", pictures: ${JSON.stringify(due)} }` : again;
+  const naming = at.live ? picturesAt(it.id, it.revision, due) : `read_message { id: "${it.id}", pictures: ${JSON.stringify(due)} }`;
+  const more = at.named && due.length ? naming : again;
   lines.push(...leftLines(left, { per: 'a read', of: '', again: more }));
   return note(lines, parts.length ? { images: parts } : {});
 }
@@ -286,8 +287,7 @@ async function askedLines(rt, se, turn, { th, it, list, asked, live }, only) {
   const names = only ?? list.map((p) => p.name);
   // Its author gave the review these files, so no turn of its own is started for them.
   if (it.sessionId === se.id) return [`This is your own review, so Postbox asks for none of its pictures: ${names.join(', ')}.`];
-  // An earlier revision’s are asked for apart from the record’s own ask, and the turn that carries them says which can’t come.
-  if (live) return [askPast(rt, se, turn, { live, revision }, names, asked)];
+  if (live) return earlierAsked(rt, se, turn, { th, it, list, asked, live }, names);
   const r = recordOf(sessionOf(rt, se), it.id);
   const mine = r && r.revision === revision ? (r.held ?? []).filter((h) => turn?.id && h.turn === turn.id) : [];
   const delivered = mine.flatMap((h) => deliveredOf(h, it.id, missingOf(turn)));
@@ -304,6 +304,23 @@ async function askedLines(rt, se, turn, { th, it, list, asked, live }, only) {
   if (coming.length) lines.push(askPictures(rt, se, turn, it, coming, asked, { scope: scopeOf(rt, se), moved }));
   lines.push(...leftLines(never, { per: 'a read', of: '', again: '' }));
   return lines;
+}
+
+/**
+ * askedLines for an earlier revision’s pictures, asked for apart from the record’s own ask (askPast). One no turn can
+ * give is named, not asked for, so no turn starts for nothing: on a host, one no message carries, which has no file
+ * there; anywhere, one with no size recorded. Here the turn that carries the rest gives such a picture’s file.
+ * @param {any} rt @param {any} se @param {any} turn @param {{ th: string, it: any, list: any[], asked: { saves: boolean }, live: any }} at @param {string[]} names
+ */
+async function earlierAsked(rt, se, turn, { th, it, list, asked, live }, names) {
+  const rest = list.filter((p) => names.includes(p.name));
+  const { left } = await fitWithin(rt.store, th, it, rest, { count: Number.MAX_SAFE_INTEGER, bytes: Number.MAX_SAFE_INTEGER });
+  const never = left.filter((l) => (turn?.remote ? !comesAgain(l.why) : l.why === 'undecodable'));
+  const coming = names.filter((n) => !never.some((l) => l.name === n));
+  return [
+    ...(coming.length ? [askPast(rt, se, turn, { live, revision: it.revision }, coming, asked)] : []),
+    ...leftLines(never, { per: 'a read', of: '', again: '' }),
+  ];
 }
 
 /** What it says of the pictures it gave: those that follow, or the files to open. @param {number} revision @param {Picture[]} given @param {boolean} images */

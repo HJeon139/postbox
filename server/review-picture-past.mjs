@@ -95,7 +95,7 @@ export function askPast(rt, se, turn, { live, revision }, names, asked) {
   asked.saves = true;
   return followPast(rt, se.id, live.id)
     ? `Postbox sends these with your next turn’s message, which starts once this turn ends: ${list}.`
-    : `Postbox starts no turn for these, as it started enough for your reads already; your next turn’s message carries them, whatever starts it: ${list}.`;
+    : `Postbox starts no turn for these just now; your next turn’s message carries them, whatever starts it: ${list}.`;
 }
 
 /**

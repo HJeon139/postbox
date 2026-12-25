@@ -315,7 +315,7 @@ function notePictures(rt, se, turn, pics) {
   askedAgain(rt, se, pics);
   // A batch for a backend that opens files (as: files) gives them as files, which Postbox can’t see it open. So is one
   // the batch only names, with the path of a copy this turn lets its agent open (opens).
-  const opened = (pics.left ?? []).filter((l) => mayOpen(turn, l));
+  const opened = (pics.left ?? []).filter((l) => !(/** @type {any} */ (l).past) && mayOpen(turn, l));
   noteHeld(
     rt,
     se.id,

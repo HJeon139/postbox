@@ -227,7 +227,7 @@ test('#2731 a turn for a revised review says how to see a picture as an earlier 
   const turn = f.turnsOf('beta').find((g) => g.message.pictures?.taken?.some((/** @type {any} */ t) => t.revision === 2));
   assert.match(
     formatMessage(turn.message, turn.ctx.pathOf),
-    /To see one as an earlier revision showed it: read_message \{ id: "it_\w+", version: 1, pictures: \["chart\.png"\] \}\./,
+    /To see a picture as an earlier revision showed it: read_message \{ id: "it_\w+", version: 1 \} lists that revision’s, and with pictures gives one\./,
   );
   const first = f.turnsOf('beta')[0];
   assert.doesNotMatch(formatMessage(first.message, first.ctx.pathOf), /as an earlier revision showed it/, 'a first revision has none earlier');
