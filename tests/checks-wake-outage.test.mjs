@@ -121,7 +121,7 @@ test('one good read, then an outage, a review and checks that end: the next wait
   assert.match(next.note, /“integrator” reviewed it \(approved\)/);
 });
 
-test('checks that ended during the outage are told again at the next wait’s first read, and not at the one after', async (t) => {
+test('checks that ended during a news outage, and woke that wait, don’t wake the next wait again (#2714)', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: T0 });
   const f = setup();
   t.after(() => clear(f));
@@ -129,10 +129,9 @@ test('checks that ended during the outage are told again at the next wait’s fi
   assert.equal(await read(t, f, call(f), { checks: ended, news: null, unread: noNews }), true);
   clear(f);
   const next = call(f);
-  assert.equal(await read(t, f, next, { checks: ended, news: [] }), true, 'its news starts where the first wake’s did');
-  assert.equal(only(f).note, 'acme/web#12’s checks ended: all 1 passed or were skipped.');
-  clear(f);
-  assert.equal(await read(t, f, call(f), { checks: ended, news: [] }), false);
+  assert.equal(next.checks.since, T0, 'its news starts where the first wake’s did');
+  assert.equal(next.checks.checksSince, T0 + MIN, 'its checks start at the 17:01 read, which told them');
+  assert.equal(await read(t, f, next, { checks: ended, news: [] }), false);
 });
 
 /** A commit status: gh gives it no end time, so the last read of it is what tells a change. */
