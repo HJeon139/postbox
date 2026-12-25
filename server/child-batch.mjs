@@ -80,9 +80,15 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
   const names = started.map((m) => m.name).join(', ');
   return {
     ok: true,
-    message: `Started ${names}, one for each task in order${started[0].on}.${goesText(started[0].goes ?? null, 'They work', 'their')} ${whereOf(started)}${waitOf(started)} ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
+    message: `Started ${names}, one for each task in order${onOf(started)}.${goesText(started[0].goes ?? null, 'They work', 'their')} ${whereOf(started)}${waitOf(started)} ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
   };
 }
+
+/**
+ * What each of a batch’s agents runs on: once, when they all run alike; else each by name, as the picker may pick each
+ * one differently (child-pick.mjs). @param {Member[]} started
+ */
+const onOf = (started) => (started.every((m) => m.on === started[0].on) ? started[0].on : `: ${started.map((m) => `${m.name}${m.on}`).join('; ')}`);
 
 /** A batch’s lines, in the order of their tasks. @param {any} rt @param {{ topicId: string, id: string }} at */
 const linesOf = (rt, { topicId, id }) =>

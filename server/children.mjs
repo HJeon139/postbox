@@ -66,7 +66,7 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
   if (!text) return refused('Say what the agent should do, in `task`. It sees only that, not this conversation.');
   const long = tooLongToSend('A task', text);
   if (long) return long;
-  const runs = /** @type {any} */ (await runsWith(rt, se, parent, { ...args, task: text }, turn));
+  const runs = /** @type {any} */ (await runsWith(rt, se, parent, { ...args, task: text }, turn, byPostbox));
   if (runs.no) return refused(runs.no);
   const { backend, where, at } = runs;
   const conv = rt.store.pending.thread(rt.threads.conversationToWrite(se.threadId));

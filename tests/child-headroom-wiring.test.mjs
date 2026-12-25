@@ -88,3 +88,18 @@ test('#2634 #2650 a turn admitted into a running Claude Code process carries the
   assert.match(turn.prompt, /- @calm-swan: `npm run check` for 12 min/);
   assert.match(turn.prompt, /Places free for temporary agents now: 2;/);
 });
+
+test('#2697 a turn admitted into a running Claude Code process says Postbox picks only where it can', () => {
+  for (const picks of [true, false]) {
+    const ctx = {
+      persona: { handle: 'agent', backend: 'claude-code', tools: ['shell'] },
+      state: { claudeSessionId: 'session' },
+      saveState: () => {},
+      handles: ['agent'],
+      room: [],
+      picks,
+    };
+    const turn = argsNow({ workRoot: '/work', cwd: '/work', session: {}, message: { kind: 'user', text: 'Go' }, ctx });
+    assert.equal(turn.prompt.includes('Leave out model, and Postbox picks'), picks);
+  }
+});

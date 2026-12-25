@@ -84,57 +84,93 @@ function choices(rt, at, named, now) {
 
 /**
  * The harnesses whose one call is lean: no tools, no MCP server and no instructions of their own but one line. Claude
- * Code’s only on this computer, through claude-once.mjs: about 1,300 to 1,600 input tokens in its recording
- * (tests/fixtures/claude-code/once.json). On a host it goes through its model-try path, which loads the host’s user
- * settings. Codex’s and Kiro’s asks start apart from the person’s setup, here or on a host (codex-try.mjs, kiro-try.mjs).
- * Antigravity’s runs agy’s own setup.
+ * Code’s only on this computer, through claude-once.mjs, which loads none of the person’s settings; on a host it goes
+ * through its model-try path, which loads the host’s user settings. Codex’s ask starts apart from the person’s setup
+ * (codex-try.mjs). Not Kiro’s, which runs in the person’s Kiro home and isn’t known to load nothing, nor Antigravity’s,
+ * which runs agy’s own setup: an agent on either is picked for on one of these, and its task goes to that harness.
  */
-const LEAN = ['claude-code', 'codex', 'kiro-cli'];
+const LEAN = ['claude-code', 'codex'];
 
 /** Whether a harness’s one call is lean where the agent runs. @param {string} backend @param {any} parent */
 const leanAt = (backend, parent) => LEAN.includes(backend) && !(backend === 'claude-code' && parent.remote);
 
 /**
  * The harness that answers the pick: the parent’s own when its call is lean where it runs, else the first lean one there,
- * else none, and no pick. @param {any} rt @param {any} parent
+ * else none. @param {any} rt @param {any} parent @returns {string | null}
  */
-const askerOf = (rt, parent) => (leanAt(parent.backend, parent) ? parent.backend : (LEAN.find((b) => leanAt(b, parent) && runsWhere(rt, b, parent)) ?? null));
+function askerOf(rt, parent) {
+  if (leanAt(parent.backend, parent)) return parent.backend;
+  return LEAN.find((b) => leanAt(b, parent) && runsWhere(rt, b, parent)) ?? null;
+}
+
+/**
+ * Whether Postbox can pick a helper’s model for this agent: what its turn says about leaving the model out
+ * (adapters/guide-hand-off.mjs). Not on a harness that can’t answer one call alone, as the demo’s.
+ * @param {any} rt @param {any} parent
+ */
+export function picksFor(rt, parent) {
+  const asker = askerOf(rt, parent);
+  return Boolean(asker && rt.adapters.models?.tries && typeof rt.adapters.get?.(asker)?.tryModel === 'function');
+}
 
 /**
  * One answer from a harness’s low-cost model: Claude Code on this computer through claude-once.mjs, which loads none of
- * the person’s settings, skills or memory; any other through its ask (model-try.mjs).
+ * the person’s settings, skills or memory; any other through its ask (model-try.mjs). A Stop of the turn ends either.
  * @param {any} rt @param {string} backend @param {any} parent @param {string} model @param {string} prompt @param {AbortSignal} stop
  * @returns {Promise<{ text?: string, why?: string }>}
  */
 async function askOnce(rt, backend, parent, model, prompt, stop) {
   const bin = backend === 'claude-code' && !parent.remote ? claudeHere(rt.adapters) : null;
   const spawnImpl = rt.adapters.get(backend)?.spawn; // the adapter’s own, as its turns use
-  if (bin) return (await claudeOnce(bin, prompt, { model, timeoutMs: PICK_MS, spawnImpl })) ?? { why: 'Claude Code didn’t answer in time' };
+  if (bin) return (await claudeOnce(bin, prompt, { model, timeoutMs: PICK_MS, spawnImpl, signal: stop })) ?? { why: 'Claude Code gave no answer' };
   return rt.adapters.models.tries.ask(backend, parent.remote?.hostId ?? null, model, { prompt, effort: 'low' }, stop);
+}
+
+/** What the start’s answer says of a pick: the model’s reason quoted as its own words, not Postbox’s. @param {any} pick */
+function pickedText({ harness, size, effort, why }) {
+  const said = why ? ` The picker said: ${JSON.stringify(why)}.` : '';
+  return ` (Postbox picked ${harnessName(harness)}, ${size === 'small' ? 'its small model' : 'a strong model'}, ${effort} effort.${said})`;
 }
 
 /**
  * The helper’s harness, size and effort, when its parent left out the model and doesn’t copy an agent; or why the pick
- * failed, so it runs as its parent does; or null where no pick is made, as where no lean harness can answer one call alone.
+ * failed or wasn’t made, so it runs as it would with no pick; or null on a harness that can’t answer one call alone.
  * @param {any} rt @param {{ parent: any, at: any, harness?: string, task: string, turn: any }} o  at: where the helper runs
  * @param {number} [now] @returns {Promise<Picked | FellBack | null>}
  */
 export async function pickFor(rt, { parent, at, harness, task, turn }, now = Date.now()) {
   const asker = askerOf(rt, parent);
-  if (!asker || !rt.adapters.models?.tries || typeof rt.adapters.get?.(asker)?.tryModel !== 'function') return null;
+  const otherwise = harness ? `it runs on ${harnessName(harness)} with that harness’s own model` : 'it runs as you do';
+  const failed = (/** @type {string} */ reason) => ({
+    fellBack: reason,
+    said: ` (Postbox couldn’t pick for it: ${reason.replace(/[.\s]+$/, '')}. So ${otherwise}.)`,
+  });
+  if (!rt.adapters.models?.tries) return null;
+  if (!asker) return failed('no harness where you run can make a lean pick');
+  if (typeof rt.adapters.get?.(asker)?.tryModel !== 'function') return null;
   const { harnesses, headroom } = choices(rt, at, harness, now);
   if (!harnesses.length) return null;
-  const failed = (/** @type {string} */ reason) => ({ fellBack: reason, said: ` (Postbox couldn’t pick for it: ${reason}. So it runs as you do.)` });
   // Never the harness’s own default, which may be its strongest: the pick would cost what it’s meant to save.
   const model = await smallModel(rt, asker, { ...parent, backend: asker }).catch(() => null);
   if (!model) return failed(`${harnessName(asker)} lists no low-cost model now`);
   const prompt = promptOf(cutText(task, TASK_CHARS), harnesses, headroom, parent.backend);
   const stop = AbortSignal.any([turn.abort.signal, AbortSignal.timeout(PICK_MS)]);
-  const { text, why } = await askOnce(rt, asker, parent, model, prompt, stop);
-  if (!text?.trim()) return failed(why ? cutText(why, WHY_CHARS) : 'the model said nothing');
-  const pick = readPick(text, harnesses);
+  /** @type {{ text?: string, why?: string }} */
+  let got;
+  try {
+    got = await askOnce(rt, asker, parent, model, prompt, stop);
+  } catch (/** @type {any} */ e) {
+    got = { why: String(e?.message ?? e) };
+  }
+  if (!got.text?.trim()) return failed(got.why ? cutText(got.why, WHY_CHARS) : 'the model said nothing');
+  const pick = readPick(got.text, harnesses);
   if ('unreadable' in pick) return failed(pick.unreadable);
-  const size = pick.size === 'small' ? 'its small model' : 'a strong model';
-  const said = ` (Postbox picked ${harnessName(pick.harness)}, ${size}, ${pick.effort} effort${pick.why ? `: ${pick.why}` : ''}.)`;
-  return { ...pick, said };
+  return { ...pick, said: pickedText(pick) };
 }
+
+/**
+ * The start’s line when the pick named a harness the helper can’t start on, for a reason the pick couldn’t see, such as
+ * a host’s copy of a folder (hosts-copy.mjs): it starts as it would with no pick. @param {string} harness @param {string} why
+ */
+export const pickRefused = (harness, why) =>
+  ` (Postbox picked ${harnessName(harness)}, which can’t start it here: ${why.replace(/[.\s]+$/, '')}. So it runs as it would with no pick.)`;

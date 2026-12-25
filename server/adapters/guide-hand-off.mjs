@@ -10,10 +10,12 @@ const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
  * to a child, not a subagent”), in each turn’s message, since Antigravity’s rules file has no room for it.
  * command: whether to hand a long command to one, where nothing wakes the agent when one it left running ends
  * (LONG_COMMANDS). A review counts only when it’s in the conversation (#2585).
- * headroom: each harness’s quota (../child-headroom.mjs, #2634). places: each computer’s free places (placesText, #2650); the picker reads it too (../child-pick.mjs, #2697).
- * @param {{ command: boolean, headroom?: string, places?: string }} o
+ * headroom: each harness’s quota (../child-headroom.mjs, #2634). picks: whether Postbox picks a helper’s model when it’s left
+ * out (../child-pick.mjs, picksFor, #2697); where it can’t, the turn gives the size rule alone.
+ * places: each computer’s free places (placesText, #2650).
+ * @param {{ command: boolean, headroom?: string, picks?: boolean, places?: string }} o
  */
-const handOff = ({ command, headroom = '', places = '' }) => `## Work over a minute
+const handOff = ({ command, headroom = '', picks = false, places = '' }) => `## Work over a minute
 
 Messages to you wait while you work. So give any work that may take over a minute to a temporary agent with start_agent, one for each part: a search through many files, a review, a check with fresh eyes, a change that stands on its own. Use it wherever you’d use a subagent of your own: nobody can talk to a subagent, and one can hold your turn open, or be stopped as it ends. Then end your turn, saying what’s under way. Its result wakes you. Do short reads and edits yourself.${
   command
@@ -21,7 +23,7 @@ Messages to you wait while you work. So give any work that may take over a minut
     : ''
 } Never report a result you haven’t read. Say work was reviewed only when the review is in this conversation: a review block’s verdict, or a temporary agent’s result. A subagent’s isn’t one.
 
-Leave out model, and Postbox picks each one’s harness, size and effort from its task. Name model only to decide yourself: "small" just to read, find, list or check; a strong one to write, edit docs, move comments, or judge what to keep or whether a claim is true.${
+${picks ? 'Leave out model, and Postbox picks each one’s harness, size and effort from its task. Name model only to decide yourself: ' : 'Size each one by its task, with model: '}"small" just to read, find, list or check; a strong one to write, edit docs, move comments, or judge what to keep or whether a claim is true.${
   headroom ? ` Each harness’s headroom, the share of its quota used on your computer, as it last reported it:\n${headroom}` : ''
 }${places ? `\n\n${places}` : ''}`;
 
@@ -31,5 +33,5 @@ Leave out model, and Postbox picks each one’s harness, size and effort from it
  */
 export const startsAgents = (persona) => !persona.child && STARTS.has(persona.backend);
 
-/** The section for an agent that can start a temporary one. @param {any} persona @param {{ command: boolean, headroom?: string, places?: string }} o */
+/** The section for an agent that can start a temporary one. @param {any} persona @param {{ command: boolean, headroom?: string, picks?: boolean, places?: string }} o */
 export const handOffFor = (persona, o) => (startsAgents(persona) ? handOff(o) : '');

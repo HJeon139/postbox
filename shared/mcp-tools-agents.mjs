@@ -22,11 +22,11 @@ export const AGENT_TOOL_DEFS = [
         harness: {
           type: 'string',
           enum: ['claude-code', 'codex', 'kiro-cli', 'antigravity-cli'],
-          description: 'Default: Postbox picks, by headroom.',
+          description: 'Default: picked by headroom, else yours.',
         },
         model: {
           type: 'string',
-          description: 'Default: Postbox picks, from the task.',
+          description: 'Default: picked from the task, else yours.',
         },
       },
     },

@@ -47,7 +47,7 @@ test('#2697 with no model named, the picker’s harness, size and effort start t
   assert.equal(child.model, 'gemini-4-hydrogen-low', 'Antigravity’s own small model');
   assert.equal(child.effort, 'low');
   await until(() => said.ok, 'the answer');
-  assert.match(said.message, /\(Postbox picked Antigravity CLI, its small model, low effort: it only lists the files\.\)/);
+  assert.match(said.message, /\(Postbox picked Antigravity CLI, its small model, low effort\. The picker said: "it only lists the files"\.\)/);
 });
 
 test('#2697 a strong pick on the parent’s harness runs the parent’s model at the picked effort', async () => {
@@ -100,4 +100,24 @@ test('#2697 a pick of a harness the helper can’t run on isn’t taken', async 
   assert.equal(r.child().backend, 'codex');
   await until(() => said.ok, 'the answer');
   assert.match(said.message, /couldn’t pick for it: it named no harness the helper can run on \(codex, antigravity-cli\)/);
+});
+
+test('#2697 a batch’s answer names each agent’s pick when they differ', async () => {
+  const r = room((prompt) =>
+    /List every/.test(prompt)
+      ? { text: JSON.stringify({ harness: 'codex', size: 'small', effort: 'low', why: 'it only lists' }) }
+      : { text: JSON.stringify({ harness: 'antigravity-cli', size: 'strong', effort: 'high', why: 'it designs' }) },
+  );
+  /** @type {any} */
+  const said = {};
+  r.play.planner.unshift(async (/** @type {any} */ c) => {
+    Object.assign(said, await c.tools.start_agent({ tasks: ['List every file under docs/', 'Design the importer'] }));
+    c.text('On it.');
+  });
+  r.rt.sendMessage(r.t.id, { text: '@planner go' });
+  await until(() => said.ok, 'the answer');
+  assert.match(
+    said.message,
+    /one for each task in order: [\w-]+, on Codex with [^;]+Postbox picked Codex, its small model, low effort[^;]+; [\w-]+, on Antigravity CLI with [^;]+Postbox picked Antigravity CLI, a strong model, high effort/,
+  );
 });
