@@ -1,5 +1,7 @@
 // A running reply’s words, in windows of LIVE_TEXT.windowMs, each stored as one item.text, and the words held stored
-// early, before anything reads them (designs/architecture/live-progress.md, “Text in windows”).
+// early: before a step goes to the page, before a part settles, when the words move to another part, before a child’s
+// topic is named after the message, and at the turn’s end or stop (designs/architecture/live-progress.md, “Text in
+// windows”).
 
 import { LIVE_TEXT } from '../shared/limits.mjs';
 import { onItemSettle } from './store-live.mjs';
