@@ -21,7 +21,7 @@ export async function sessionRoute(rt, path, method, body) {
   if ((m = path.match(/^\/api\/threads\/([^/]+)\/agents$/)) && method === 'POST') return done(201, addAgent(rt, m[1], body.personaId));
   if ((m = path.match(/^\/api\/sessions\/([^/]+)\/stop$/)) && method === 'POST') {
     rt.session(m[1]);
-    const result = rt.requestStop(m[1], { jobs: body.jobs ?? null, turnId: body.turnId ?? null, subagent: body.subagent ?? null });
+    const result = rt.requestStop(m[1], { jobs: body.jobs ?? null, turnId: body.turnId ?? null, subagent: body.subagent ?? null, end: body.end === true });
     return done(200, { ok: true, result: result ?? null });
   }
   if ((m = path.match(/^\/api\/sessions\/([^/]+)$/)) && method === 'DELETE') return done(200, removeChild(rt, m[1]) ?? rt.deleteSession(m[1]));

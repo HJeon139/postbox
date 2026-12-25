@@ -250,14 +250,15 @@ export function turnExited(rt, turn) {
  * shows in the conversation (se.stopAsk) until you answer, dismiss it, or the turn ends.
  * turnId: the turn the ask was about. An answer to an ask about a turn that has ended since stops nothing.
  * subagent: End on that subagent’s row instead (#229), which tells the agent to stop it.
+ * end: End on an idle staying temporary agent’s row, which ends it (child-stay.mjs); no other Stop does.
  * @param {any} rt  the runtime
- * @param {string} sessionId @param {{ jobs?: 'stop' | 'keep' | null, turnId?: string | null, subagent?: string | null }} [choice]
+ * @param {string} sessionId @param {{ jobs?: 'stop' | 'keep' | null, turnId?: string | null, subagent?: string | null, end?: boolean }} [choice]
  */
-export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagent = null } = {}) {
+export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagent = null, end = false } = {}) {
   if (subagent) return endSubagent(rt, sessionId, String(subagent));
   const se = rt.session(sessionId);
   const turn = rt.turns.get(sessionId);
-  if (!turn) return nestedToo(rt, sessionId, idleStop(rt, se, jobs), jobs);
+  if (!turn) return nestedToo(rt, sessionId, idleStop(rt, se, jobs, end), jobs);
   if (turnId && turnId !== turn.id) return { stopped: false, ended: true };
   // A remote turn’s jobs stop with it (#120), so there’s nothing to ask.
   const running = turn.remote ? [] : jobsOf(rt, sessionId, turn);
@@ -279,10 +280,10 @@ function nestedToo(rt, sessionId, answer, jobs) {
 /**
  * Your Stop with no turn running, for a process that ran on past its turn: it asks about the process’s running jobs, as
  * for a turn, then stops it (live-stop.mjs). Its temporary agents stop too, and it, if it’s one (child-close.mjs).
- * @param {any} rt @param {any} se @param {'stop' | 'keep' | null} jobs
+ * @param {any} rt @param {any} se @param {'stop' | 'keep' | null} jobs @param {boolean} end
  */
-function idleStop(rt, se, jobs) {
-  if (!rt.running.executionOf(se.id)?.outlived || rt.store.pending.persona(se.personaId)?.child) return { stopped: stopWaiting(rt, se) };
+function idleStop(rt, se, jobs, end) {
+  if (!rt.running.executionOf(se.id)?.outlived || rt.store.pending.persona(se.personaId)?.child) return { stopped: stopWaiting(rt, se, end) };
   const running = processJobs(rt, se.id);
   if (running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, null);
   stopWaiting(rt, se);

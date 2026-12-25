@@ -473,7 +473,7 @@ stateDiagram-v2
   [*] --> working: start_agent with stay
   working --> idle: its result, which wakes its starter once
   idle --> working: an @-mention
-  idle --> closed: stop_agent, Stop or Remove, or a day with no turn
+  idle --> closed: stop_agent, End or Remove, or a day with no turn
   working --> idle: its turn ends, or the person stops it
   working --> closed: stop_agent or Remove
   closed --> [*]: what it leaves is kept, as for any child

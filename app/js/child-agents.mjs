@@ -35,14 +35,14 @@ export const stayWords = (se, state) =>
 
 /**
  * A child’s own Stop, on its row: it ends its task, and its parent hears. One that stays and is idle has no turn to stop,
- * so the button says End, which is what it does (paintChild). @param {string} sessionId
+ * so the button says End, which is what it does (paintChild), and no other Stop ends it. @param {string} sessionId
  */
 export function childStop(sessionId) {
   const stop = (/** @type {MouseEvent} */ e) => {
     const se = S().sessions[sessionId];
     if (!se) return;
     const ends = /** @type {HTMLElement} */ (e.currentTarget).textContent === 'End';
-    stopSession(se).then(
+    stopSession(se, null, null, ends).then(
       (/** @type {any} */ r) => (r?.ask ? navigate(hrefOf(se.threadId)) : say(`${ends ? 'Ending' : 'Stopping'} ${se.handle}.`)),
       (/** @type {any} */ e) => toast({ title: `Couldn’t ${ends ? 'end' : 'stop'} ${se.handle}`, text: e.message, level: 'blocking' }),
     );

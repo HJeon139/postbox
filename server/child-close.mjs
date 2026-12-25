@@ -240,13 +240,17 @@ const stoppedWith = (rt, id, by) => Boolean(rt.delivery.stopping.get(by)?.has(id
 
 /**
  * The person’s Stop on an agent with no turn running: a child that waits closes, and an agent whose children are at work
- * has them stopped, since its own turn ended as it started them. @param {any} rt @param {any} se @returns {boolean}  whether there was one
+ * has them stopped, since its own turn ended as it started them. One that stays after its result has no task left to
+ * stop, so it’s an agent like any other here: only End on its row ends it, and not while a stopped turn of its own is
+ * still exiting (#2594).
+ * @param {any} rt @param {any} se @param {boolean} [end] @returns {boolean}  whether there was one
  */
-export function stopWaiting(rt, se) {
+export function stopWaiting(rt, se, end = false) {
   const persona = rt.store.pending.persona(se.personaId);
-  if (persona?.child) {
-    // One that stays, whose stopped turn is still exiting: that Stop was for its turn, so a second one ends nothing (#2594).
-    if (!persona.child.resulted || !rt.exiting.has(se.id)) void closeChild(rt, se, persona, 'stopped');
+  const stays = Boolean(persona?.child?.resulted);
+  if (persona?.child && (!stays || end)) {
+    if (stays && rt.exiting.has(se.id)) return false;
+    void closeChild(rt, se, persona, 'stopped');
     return true;
   }
   if (!children(rt).some((c) => c.persona.child.by === se.id)) return false;

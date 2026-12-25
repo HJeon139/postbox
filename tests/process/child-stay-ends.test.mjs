@@ -26,13 +26,18 @@ const plannerReads = (r) => {
   return [...r.rt.delivery.inbox(planner.id), ...(planner.context ?? []).map((/** @type {string} */ text) => ({ text, source: 'context' }))];
 };
 
-test('its result names its folder, and the person’s End while it’s idle wakes its starter with the branch', async () => {
+test('while it’s idle, a Stop ends nothing, and the person’s End wakes its starter with the branch', async () => {
   const r = setup();
   const { name, se } = await stayedWithWork(r);
   assert.match(r.results()[0], /It works on in its own folder, .*on the branch postbox\//);
   assert.match(r.results()[0], /Until then you can read it there\./);
   await until(() => !r.rt.turns.has(sessionOf(r, 'planner').id), 'its starter’s turn to end');
-  r.rt.requestStop(se.id, {});
+  // Select’s Stop, /stop, and the row’s Stop aimed at a turn that has ended since have no turn of its to stop.
+  assert.equal(r.rt.requestStop(se.id, {}).stopped, false);
+  assert.equal(r.rt.requestStop(se.id, { turnId: r.store.state.sessions[se.id].lastTurnId }).stopped, false);
+  await sleep(60);
+  assert.ok(r.child() && !r.rt.delivery.leaving.has(se.id), 'it is still here');
+  r.rt.requestStop(se.id, { end: true });
   await r.gone();
   assert.equal(r.line().state, 'stopped');
   const ended = await until(() => plannerReads(r).find((e) => /The person ended/.test(e.text ?? '')), 'its starter to hear');
@@ -41,7 +46,7 @@ test('its result names its folder, and the person’s End while it’s idle wake
   assert.equal(git(r.folder, 'show', `postbox/${name}:a.txt`), 'reviewed\n');
 });
 
-test('a Stop on a turn of its own that heeds the abort ends the turn, and a second Stop as it exits ends nothing', async () => {
+test('a Stop on a turn of its own that heeds the abort ends the turn, and an End as it exits ends nothing', async () => {
   const r = setup();
   const { name, se } = await stayedWithWork(r);
   let exit = () => {};
@@ -57,7 +62,7 @@ test('a Stop on a turn of its own that heeds the abort ends the turn, and a seco
   await until(() => r.rt.turns.has(se.id), 'its turn');
   r.rt.requestStop(se.id, {});
   await until(() => r.rt.exiting.has(se.id), 'its stopped turn to be exiting');
-  r.rt.requestStop(se.id, {});
+  r.rt.requestStop(se.id, { end: true }); // End, as the row may say once the stopped turn reads as over
   exit();
   await until(() => !r.rt.exiting.has(se.id), 'its turn to exit');
   await sleep(100);
