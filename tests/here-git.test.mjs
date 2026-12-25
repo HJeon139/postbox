@@ -47,7 +47,9 @@ test('#2689 each host’s status carries this computer’s git once it’s read 
   const { hosts, state, asks } = hostsWith({ version: '2.39.5' });
   hosts.watch();
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(asks(), 1, 'read once at start');
+  assert.equal(asks(), 0, 'not read before Postbox listens: a start that fails at the port leaves no git running (#367)');
+  await hosts.checkHereGit();
+  assert.equal(asks(), 1, 'read once, as index.mjs asks when it listens');
   assert.match(state.hostStatus.h1?.hereGit?.message ?? '', /This computer’s git is 2\.39\.5/);
   hosts.gitVersion = async () => ({ version: '2.50.1' });
   await hosts.checkHereGit();

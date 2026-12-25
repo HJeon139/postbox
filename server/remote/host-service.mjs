@@ -79,11 +79,10 @@ export class Hosts {
     return hostStatus(this, id);
   }
 
-  /** Keeps each host’s status in the state for the page, from when Postbox listens, and sends each its removals. */
+  /** Keeps each host’s status in the state for the page, from when Postbox starts, and sends each its removals. */
   watch() {
     watchHosts(this);
     watchForgets(this);
-    void this.checkHereGit(); // it logs its own failure
   }
 
   /** Reads this computer’s git again, for each host’s status; its own failure is logged, never thrown. */
