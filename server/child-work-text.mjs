@@ -31,9 +31,10 @@ export const keptText = (kept, back = null) =>
 /**
  * Where its work is, for its parent. A child on another computer (`back`) brought its branch back to its parent’s
  * repository, which the commands name, and its result names what it changed that sets up agents and tools.
- * @param {Left | null} left @param {any} place @param {any} [back]
+ * Its branch starts from its starter’s uncommitted work: “your”, or that starter’s name (`of`) when another reads it.
+ * @param {Left | null} left @param {any} place @param {any} [back] @param {string} [of]
  */
-export function workText(left, place, back = null) {
+export function workText(left, place, back = null, of = '') {
   if (!left) return '';
   if (left.why) return `\n\nPostbox couldn’t put its work away (${left.why}), so look in ${place.dir}${back ? ', on the computer it worked on' : ''}.`;
   // What a child here of an agent on a host changed of what sets up a harness, which isn’t on its branch (child-setups.mjs).
@@ -49,7 +50,7 @@ export function workText(left, place, back = null) {
     dropped,
     ' To apply them, and only them:',
     `\n\n    ${applyCommand(at)}`,
-    `\n\nDon’t merge the branch: it starts from a commit of your uncommitted work. If a change doesn’t fit your files as they are now, git changes none of them and says which, so make that one by hand. Once you have what you want, delete the branch:`,
+    `\n\nDon’t merge the branch: it starts from a commit of ${of ? `${of}’s` : 'your'} uncommitted work. If a change doesn’t fit your files as they are now, git changes none of them and says which, so make that one by hand. Once you have what you want, delete the branch:`,
     `\n\n    ${dropCommand(at)}`,
   ].join('');
 }

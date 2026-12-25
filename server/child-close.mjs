@@ -125,13 +125,14 @@ function endOf(how, stopped, child, left, withStarter) {
 /**
  * The place its work text names, for whoever reads it. One that stayed, leaving with its temporary starter, is read by
  * the agent above that starter, whose folder is the one its starter was copied from: the starter’s own is gone with it.
- * @param {any} rt @param {any} child @returns {[any, any]}  its place and `back`, for workText
+ * @param {any} rt @param {any} child @returns {[any, any, string?]}  its place, `back` and starter’s name, for workText
  */
 function readFrom(rt, child) {
-  const starter = rt.store.pending.persona(rt.store.pending.session(child.by)?.personaId)?.child;
+  const by = rt.store.pending.session(child.by);
+  const starter = rt.store.pending.persona(by?.personaId)?.child;
   if (!child.resulted || !starter?.place || !child.place || !rt.delivery.leaving.has(child.by)) return [child.place, child.back];
   const repo = starter.back?.repo ?? starter.place.repo;
-  return [{ ...child.place, repo }, child.back ? { ...child.back, repo } : null];
+  return [{ ...child.place, repo }, child.back ? { ...child.back, repo } : null, by.handle];
 }
 
 /** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */

@@ -71,6 +71,9 @@ test('a temporary agent finishes once its staying agent has given its result, an
   const commands = [...branch.matchAll(/git -C '([^']+)'/g)].map((m) => m[1]);
   assert.ok(commands.length >= 2, branch);
   assert.deepEqual([...new Set(commands)], [realpathSync(r.folder)]);
+  // Its branch starts from its starter’s uncommitted work, not the lead’s, who reads this.
+  const starter = /^(\S+), which you started/.exec(branch)?.[1];
+  assert.match(branch, new RegExp(`a commit of ${starter}’s uncommitted work`));
 });
 
 test('a staying agent still on its first task holds its temporary starter, as any child does', async () => {
