@@ -2,6 +2,7 @@
 // review mode, full screen, and unloading far-off-screen frames (they reload from saved state as you approach).
 // Diagrams and math in messages are md-enhance.mjs's; the bundled libraries both use are sandbox-libs.mjs's.
 
+import { afterPress } from './after-press.mjs';
 import { afterAppChecks, appChecksRunning, installAppChecks, recordAppCheck } from './app-check.mjs';
 import { crashCard, errorStrip } from './app-crash.mjs';
 import { growth } from './app-height.mjs';
@@ -94,7 +95,7 @@ addEventListener('message', async (e) => {
       if (rec.growth && !isFull(rec)) rec.growth.reported(m);
       else {
         if (!isFull(rec)) rec.height = m.height;
-        sizeFrame(rec);
+        afterPress(rec, () => sizeFrame(rec));
       }
       break;
     case 'escape':
@@ -358,7 +359,7 @@ function resumeAppFrames(bodies) {
 }
 
 function mountAfterChecks(body, mount, placeholder) {
-  const deferred = () => body.isConnected && mount();
+  const deferred = () => afterPress(body, () => body.isConnected && mount());
   if (appChecksRunning()) {
     body.append(placeholder([h('span', 'Waiting for another app’s check to finish…')]));
     afterAppChecks(deferred);
