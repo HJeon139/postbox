@@ -113,8 +113,9 @@ function endedBefore(check, since) {
 
 /**
  * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending (checks
- * that had all ended before it are the state it was asked from, not news), and the news newsOf found. A pull request
- * with no checks has ended, as summarizeChecks says.
+ * that had all ended before it are the state it was asked from, not news), and the news newsOf found. No checks at all
+ * is news only to a wake from before #2643, with no since: else a wait for a review on a repository with no CI would
+ * fire at its first read; a run that starts later and ends still fires.
  * @param {string} name @param {{ since?: number }} pr
  * @param {{ checks: { name: string, bucket: string, completedAt?: string }[], news: ReturnType<typeof newsOf> }} read
  */
@@ -122,7 +123,7 @@ export function whatsNew(name, pr, { checks, news }) {
   const since = pr.since ?? 0;
   const fresh = news.filter((n) => Date.parse(n.at) >= since);
   const summary = summarizeChecks(checks);
-  const ended = summary !== null && (!checks.length || checks.some((c) => !endedBefore(c, since)));
+  const ended = summary !== null && (!since || checks.some((c) => !endedBefore(c, since)));
   if (!ended && !fresh.length) return null;
   const said = fresh.length ? [`${name}: ${describeNews(fresh)}.`] : [];
   said.push(summary === null ? 'Its checks haven’t ended.' : `${name}’s checks ended: ${summary}.`);

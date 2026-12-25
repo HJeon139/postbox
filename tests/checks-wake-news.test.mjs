@@ -64,7 +64,7 @@ test('checks that end during the wait still wake it, though one of them had ende
     { name: 'build', bucket: 'fail', completedAt: iso(since + 60_000) },
   ];
   assert.equal(whatsNew('acme/web#12', { since }, { checks, news: [] }), 'acme/web#12’s checks ended: 1 of 2 failed or were canceled: build.');
-  assert.equal(whatsNew('acme/web#12', { since }, { checks: [], news: [] }), 'acme/web#12’s checks ended: it has no checks.');
+  assert.equal(whatsNew('acme/web#12', {}, { checks: [], news: [] }), 'acme/web#12’s checks ended: it has no checks.');
   assert.equal(
     whatsNew('acme/web#12', {}, { checks: [checks[0]], news: [] }),
     'acme/web#12’s checks ended: all 1 passed or were skipped.',
@@ -131,6 +131,22 @@ test('a wake on another pull request starts its news from its own call', async (
   const before = Math.floor(Date.now() / 1000) * 1000;
   scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#13' }, gh);
   assert.ok(only(f).checks.since >= before);
+});
+
+test('a pull request with no checks wakes no one by that alone, though a run that starts later and ends does', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  const fired = [];
+  const fire = (_rt, id) => fired.push(id);
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [], news: [] }));
+  assert.deepEqual(fired, [], 'a wait for a review on a repository with no CI waits');
+  assert.equal(f.rt.timers.has(`${sc.id}:checks`), true, 'it looks again later');
+  const run = [{ name: 'build', bucket: 'pass', completedAt: iso(Date.now() + 1000) }];
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: run, news: [] }));
+  assert.deepEqual(fired, [sc.id]);
+  assert.match(only(f).note, /acme\/web#12’s checks ended: all 1 passed or were skipped\./);
 });
 
 test('gh is asked for the news with the pull request and the time as GraphQL variables, never in the query', () => {
