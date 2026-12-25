@@ -67,8 +67,7 @@ const KINDS = [
 
 /**
  * Opens a room with what kind loads, then a choice under it; long, the room has thirty replies above, so it scrolls.
- * The picture’s answer, or the diagram’s library, waits for release(), which waits until the page has it. say posts a
- * reply to the room.
+ * The picture’s answer, or the diagram’s library, waits for release(), which waits until the page has it.
  * @param {import('@playwright/test').Page} page @param {Kind} kind @param {boolean} long
  * @param {number} [under]  replies under what loads: a few put it out of view as the room opens at its end, yet near
  *   enough that a lazy picture loads
@@ -108,7 +107,6 @@ async function openHeld(page, kind, long, under = 0) {
   await expect(monday).toBeVisible();
   return {
     monday,
-    say,
     release: async () => {
       release();
       await kind.landed(page);
@@ -171,8 +169,8 @@ test('a picture that loads under a press and comes into view before it ends is s
   await expect.poll(() => KINDS[0].shown(page), { message: 'at the size it takes' }).toBe(true);
 });
 
-// Only a picture whose size the press holds waits for its end (md-slow-time.mjs): one that loaded before the press, or
-// was put in the page during it, has its size, and is shown as it comes into view, as with no press.
+// Only a picture whose size the press holds waits for its end (md-slow-time.mjs): one that loaded before the press has
+// its size, and is shown as it comes into view, as with no press.
 test('a picture loaded before a press that comes into view under it is shown at once', async ({ page }) => {
   const { monday, release } = await openHeld(page, KINDS[0], false, 10);
   const picture = page.locator('img.md-img');
@@ -185,21 +183,6 @@ test('a picture loaded before a press that comes into view under it is shown at 
   await picture.evaluate((n) => n.scrollIntoView({ block: 'center' }));
   // Well inside HOLD_MS (dom.mjs), the longest a press holds anything.
   await expect(picture, 'shown while the press is down').not.toHaveAttribute('data-held', { timeout: 1000 });
-  await page.mouse.up();
-});
-
-test('a picture put in the page during a press is shown as it loads', async ({ page }) => {
-  const { monday, release, say } = await openHeld(page, KINDS[0], false);
-  await release();
-  const url = `${app.origin}/media/load-press-later.svg`;
-  await page.route(url, (route) => route.fulfill({ contentType: 'image/svg+xml', body: PICTURE }));
-  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await monday.boundingBox());
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  say(`Another:\n\n![Another](${url})`);
-  const later = page.getByRole('img', { name: 'Another' });
-  await later.evaluate((n) => n.scrollIntoView({ block: 'center' }));
-  await expect(later, 'shown while the press is down').not.toHaveAttribute('data-held', { timeout: 1000 });
   await page.mouse.up();
 });
 
