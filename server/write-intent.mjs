@@ -1,7 +1,9 @@
 // A write outside Postbox the person asked for runs without a card (#296; designs/architecture/agent-setup.md, “Writes
 // outside Postbox”): for a persona in Auto, when the turn began with the person confirming this exact command, or their
 // typed message asks for it, as one Haiku call quotes and Postbox checks. The call must still pass request-floor.mjs’s
-// allow-list, five calls a turn at most, none for a subagent, and anything that fails is a card.
+// allow-list, except a lone git push, which is judged by what it would do and made by Postbox (push-on-request.mjs).
+// Postbox lets at most five through a turn, none after the person stops them on the line each one leaves, and none for
+// a subagent; anything that fails is a card.
 
 import { randomBytes } from 'node:crypto';
 import { escapeRegExp } from '../shared/regex.mjs';

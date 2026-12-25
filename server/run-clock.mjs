@@ -204,7 +204,7 @@ function expireClock(rt, sessionId, now) {
 
 /**
  * A turn the clock’s pause, end or expiry stopped is over: clock.stopped records when, and a paused clock whose last
- * such turn it was stops counting.
+ * such turn it was stops counting. While the store can’t be written, it’s recorded once it can, with the time it stopped.
  * forced: why Postbox stopped waiting for a turn here that may still work ('watchdog', 'unkilled', 'restart'): the
  * clock then ends its timed run as void, since its time can’t be known, and no turn of the agent starts again.
  * @param {any} rt @param {string} sessionId @param {string} turn @param {number} [at] @param {string} [forced]

@@ -1,4 +1,5 @@
-// The pages’ live updates over server-sent events (server/index.mjs, /api/stream), each with its seq as the event id.
+// The pages’ live updates over server-sent events (server/index.mjs, /api/stream): each stored event goes out with its
+// seq as the event id, and the live, header and control frames carry none.
 //
 // A stream that names another history epoch, or a seq past the store’s, is told to resync, whatever its seq
 // (designs/508/storage-design.md, “The history epoch”).

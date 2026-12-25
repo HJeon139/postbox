@@ -1,7 +1,8 @@
-// Which turns run now (designs/architecture/services.md, “Running”). Only Turns writes it, and a write that would break
-// one of its invariants throws. It also keeps each live process that can outlive its turn, its execution
-// (designs/508/1975-live-process.md, “The execution”), which retires the moment Postbox decides to end the process, so
-// its MCP token is refused from then (mcp-caller.mjs).
+// Which turns run now (designs/architecture/services.md, “Running”). Turns writes it, and so do the live process, a
+// store outage’s stop and a host turn’s wait to be attached; begin throws for a write that would break an invariant.
+// It also keeps each live process that can outlive its turn, its execution (designs/508/1975-live-process.md, “The
+// execution”), which retires the moment Postbox decides to end the process, so its MCP token is refused from then
+// (mcp-caller.mjs).
 
 import { randomUUID } from 'node:crypto';
 

@@ -8,7 +8,8 @@ import { keptMessage, readRef } from './remote/turns-origin.mjs';
 
 /**
  * What a turn was asked, kept on its failed reply so Retry sends it again as it was, with its own kind (#151;
- * designs/architecture/services.md, “What Retry sends again”). Null when there’s nothing to send again.
+ * designs/architecture/services.md, “What Retry sends again”). Null when it kept nothing, which Retry reads as a reply
+ * from before #151; `{ cli: true }` for a turn the CLI started itself, which Retry refuses.
  * @param {any} turn
  */
 export const askedOf = ({ kind, backTo, asked }) => {

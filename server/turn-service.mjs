@@ -1,5 +1,6 @@
-// Turns (designs/architecture/services.md, “Delivery and Turns, built as the inbox”): the one way an agent’s turn
-// starts. Each start goes through run, which builds the turn and hands it to its adapter (server/turn-run.mjs). Built by
+// Turns (designs/architecture/services.md, “Delivery and Turns, built as the inbox”): the one way Postbox starts an
+// agent’s turn. A turn Claude Code starts itself in a live process begins in live-process.mjs (cliTurn) instead. Each
+// start here goes through run, which builds the turn and hands it to its adapter (server/turn-run.mjs). Built by
 // the composition root as `rt.turnService`, since `rt.turns` is Running’s map of live turns.
 
 import { sendEntryAlone } from './entry-queue.mjs';

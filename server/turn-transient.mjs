@@ -1,6 +1,6 @@
 // A turn its provider failed for a while (#1713; designs/architecture/adapters.md, “A provider’s passing failure: the
 // turn goes again on its own”): it goes again through the person’s own Retry after each wait of TRANSIENT_RETRY, and
-// raises nothing that waits on the person until the tries run out.
+// raises nothing that waits on the person until the tries run out or a retry is refused (retryRefused).
 //
 // A wait is a timer in rt.watchdogs, which close() clears; a restart arms it again from the session (armAutoRetries).
 

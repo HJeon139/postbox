@@ -1,6 +1,6 @@
 // Starting an agent's turn: deliver waits behind a turn, an exit or a held commit, builds the turn's message and its
 // record, marks the session at work, and runs the adapter; retry delivers a failed reply's message again. Moved from
-// server/runtime.mjs (#1236); Runtime keeps a method of each name, and each function here takes the runtime first.
+// server/runtime.mjs (#1236); Runtime keeps a method of each name, and each exported function here takes the runtime first.
 
 import { attachedFiles } from './adapters/attached-files.mjs';
 import { workFolder } from './adapters/folder.mjs';
