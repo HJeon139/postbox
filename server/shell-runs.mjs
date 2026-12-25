@@ -131,9 +131,9 @@ export function commandOutput(work, threadId, itemId, note) {
 }
 
 /**
- * Writes how a command ended, once writes are open: the output chunks are memory-only while closed (I1 in
- * designs/architecture/store.md), but a
- * status left “running” in the recovered state would never end.
+ * Writes how a command ended, once writes are open: the output chunks are memory-only while closed
+ * (designs/architecture/store.md, “The 1b invariants”, I1), but a status left “running” in the recovered state would
+ * never end.
  * @param {import('./work-service.mjs').Work} work @param {string} threadId @param {string} itemId
  * @param {{ run: any, cut: boolean, startedAt: number, exit: { code?: number|null, signal?: string|null, error?: any } }} end
  */

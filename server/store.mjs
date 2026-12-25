@@ -81,7 +81,7 @@ export class Store {
     this.closing = false; // close() has begun: no Retry starts, no commit or emit is taken, no destructive step runs
     this.warning = null; // a snapshot that failed, while the log goes on
     this.retrying = null; // reload()’s promise while one runs
-    this.reconciling = false; // Retry runs the reload listeners: reconcile() writes while `writable` stays false (designs/architecture/store.md, I3 and I8)
+    this.reconciling = false; // Retry runs the reload listeners: reconcile() writes while `writable` stays false (designs/architecture/store.md, “The 1b invariants”, I3 and I8)
     /** @type {Promise<void> | null} a reconciliation Retry gave up waiting for, still running */
     this.lateReconcile = null;
     this.reconcilePhase = 0; // counts the reconciliations; a reconcile() bound to an earlier one is refused
