@@ -147,20 +147,23 @@ const key = (/** @type {string} */ id) => `${id}:checks`;
 /** Each wake’s reads in a row that gh couldn’t answer, by its id. */
 const misses = new Map();
 /**
- * What each agent’s checks wake on a pull request last read, by its session and the pull request: when its latest read
- * of the news was (at), the news in that read’s second (told), and what the latest read of the checks, by it or an
- * earlier wait, showed of those with no end time (seen), and, while no read of it could read anything, whether it was
- * a first wait (first). Kept in memory, so after a restart a call starts from itself.
+ * What each agent’s checks wake on a pull request handed on, by its session and the pull request: when its latest read
+ * of the news was (at) and the news in that read’s second (told), or, while none of its reads could read the news, its
+ * own since and told; what the latest read of the checks, by it or an earlier wait, showed of those with no end time
+ * (seen); and, while none of its reads could read anything, whether it was a first wait (first). Kept in memory, so
+ * after a restart a call starts from itself.
  * @type {Map<string, { at?: number, told?: string[], seen?: Record<string, string>, first?: boolean }>}
  */
 const heard = new Map();
 const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) => `${sessionId}:${name}`;
 
 /**
- * Where a new checks wake’s news starts (#2643): from the latest read of this agent’s last checks wake on the pull
- * request, if it had one, at that second’s start, with what that wake last read (seen, told), so what changed since is
- * news; else from now. first says it’s the agent’s first wait on it that Postbox knows of, or the first after one
- * none of whose reads could read anything.
+ * Where a new checks wake’s news starts (#2643): at the start of the second of what the agent’s last checks wake on the
+ * pull request handed on (at): its latest read of the news, or, if none of its reads could read the news, where its own
+ * news started; with the seen and told it handed on, so what changed since is news. With no such wake, from now, and
+ * first says it’s the agent’s first wait on it that Postbox knows of; after a wake from before #2643, which reads no
+ * news and has no since, from now too. A last wake that was a first wait, none of whose reads could read anything,
+ * hands on first.
  * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now]
  * @returns {{ since: number, first?: true, seen?: Record<string, string>, told?: string[] }}
  */
