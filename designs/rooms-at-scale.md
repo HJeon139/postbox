@@ -83,7 +83,7 @@ Changes in `intent.md`: the Work rows on the per-turn list, the Layout row on th
 
 ### Which state an agent shows
 
-Each agent shows one state at a time, the first that holds ([`shared/agent-state.mjs`](../shared/agent-state.mjs)). It’s read from the room’s records, never stored, and never from what an agent said in chat. The page reads it from public state alone: the session, with its bounded list of background jobs, and never the conversation’s work list, which grows with the room, since a row paints on every session event (#1155). A post of the agent’s still waiting in another agent’s inbox is no state of its own (#1975).
+Each agent shows one state at a time, the first that holds ([`shared/agent-state.mjs`](../shared/agent-state.mjs)). It’s read from the room’s records, never stored, and never from what an agent said in chat. The page reads it from public state alone: the session, with its bounded list of background jobs, and never the conversation’s work list, which grows with the room, since a row paints on every session event (#1155).
 - **you:** it waits on the person. Today that’s the session’s needs-you state; Asks makes it its open asks.
 - **stopping:** the person pressed Stop and its turn hasn’t ended yet, so they see the Stop took.
 - **running:** a live turn, or one on its host, awaiting attach among them, with its current step.
