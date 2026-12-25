@@ -1,14 +1,5 @@
-// The checks that close the loop: what the browser finds reaches the agent.
-// - #46: a diagram Mermaid can’t draw comes back to the agent as a lint turn, and the person still sees the frame’s
-//   “couldn’t be drawn” text and Show source.
-// - #53: the app check measures marks, labels and dashes at 375 and 1280 px. A chart too small to read, and an app that
-//   shows only an error, are shown with notes and reach the agent; a readable chart passes.
-// - #58: a progress step shows “2 of 4 papers” with a bar, the block says when it last moved, a running step’s time
-//   goes up and its glyph turns (still with reduced motion), and a step left running looks stalled.
-// - #63: a reply that ends with options in prose comes back to the agent as a lint turn, and the person sees the
-//   choice it shows then, with no second reply.
-// SHOTS=<folder> also saves a screenshot of the progress block, running and stalled. Each test has a conversation of
-// its own, with a scripted agent. Moved from tools/check-feedback.mjs (#303).
+// Browser-to-agent feedback loops: broken Mermaid diagrams (#46), unreadable or error-only apps (#53), running and
+// stalled progress blocks (#58), and prose option lists nudged into choice blocks (#63).
 
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';

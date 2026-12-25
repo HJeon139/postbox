@@ -1,9 +1,5 @@
-// A burst of item events into a room you follow costs the page by frames, not by events (#2114). Each new item and
-// each reply drawn again read the gap to the end (follow(), the redraw’s note) or asked whether a node was drawn
-// (keepDrawn’s checkVisibility), and each read laid out or restyled the whole page: one event cost 6 to 7 ms, and ten
-// busy agents left the page no frame. Streamed words and an agent’s steps already cost by frames: #2083’s audit timed
-// each at 25 events a second, about one a frame, where every event costs a frame’s layout. Chromium counts the page’s layouts and style recalculations (the DevTools
-// protocol’s Performance.getMetrics); with one task an event, as the stream delivers them, each event read once.
+// Bursts of added items, redraws, streamed words, and agent steps in a followed room bound Chromium layouts and style
+// recalculations to animation frames, not event count (#2114).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

@@ -1,9 +1,6 @@
-// #684: Mermaid reads a node label as Markdown, and one that starts like a list item (“1. Build”, “- Lint”) became a
-// list, which its labels can’t show: the node read “Unsupported markdown: list” in place of the step. Agents number
-// their steps often. The diagram’s frame now escapes such a start before Mermaid draws it, so the label shows as written,
-// in node shapes, quoted labels, Markdown strings and edge labels alike, and in state and class diagrams. The first two
-// labels are the ones the UAT run drew (the issue’s source). A sequence diagram’s arrow into “+ B” or “- A” activates B or
-// ends A’s activation, and is left as it is.
+// Label starts that read as Markdown blocks (a list item, a heading, a quote, a rule) are escaped before Mermaid draws
+// flowcharts, slanted shapes included, and state and class diagrams. A class member’s visibility mark and a sequence
+// diagram’s activations stay as written (#684).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

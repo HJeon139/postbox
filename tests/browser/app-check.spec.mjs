@@ -1,14 +1,6 @@
-// The pre-display check, on apps made to fail it and apps that must pass it:
-// - #194: text that spills out of its box (text-overflow) and text drawn over text (text-overlap), on the gallery whose
-//   descriptions ran into its demo heading, and its fix. Labels a transition moves into place, labels hidden with
-//   opacity 0, and text under an opaque sticky footer aren’t reported.
-// - #89: controls you can’t see or click (control-hidden): a row of buttons clipped by Postbox’s own .bar class, and a
-//   button under an overlay. Controls in a scroll box, and a checkbox hidden for screen readers, aren’t reported.
-// - #328: syntax and runtime errors name where they happened.
-// - #971: a choice shown by dropping .ghost from the chosen button (ghost-choice); a .seg, chips, and a button beside a
-//   ghost Cancel aren’t reported.
-// Every app goes up in one conversation, which a page opened before the tests checks; each test reads what the check
-// found for its apps. Moved from tools/checks/app-check.mjs (#303).
+// The pre-display check reports text overflow and overlap (#194), hidden or clipped controls (#89), an app class
+// Postbox’s shell also defines (#327), script errors with where they happened (#328), and a choice shown by dropping
+// .ghost (#971). For #194, #89 and #971, the tests also name what it must not report.
 // lint-allow-file page-errors: its apps’ pages log errors on purpose, and it reads what they logged itself (`errors`).
 
 import { readFile } from 'node:fs/promises';
