@@ -16,7 +16,9 @@ const mine = (item) => standing(item, PERSON, meId());
 /** “You approved revision 3”: the person’s verdict that stands, or empty. @param {any} item  the review’s item */
 export function stands(item) {
   const verdict = mine(item);
-  return verdict ? `You ${verdictDid(verdict)} revision ${item.revision ?? 1}` : '';
+  // The stand-in’s verdict, while no answer of the person’s has come since, is never in their voice (#2590).
+  const who = item.standIn?.decision === 'review' && (item.answer?.at ?? 0) <= item.standIn.at ? 'The stand-in' : 'You';
+  return verdict ? `${who} ${verdictDid(verdict)} revision ${item.revision ?? 1}` : '';
 }
 
 /**

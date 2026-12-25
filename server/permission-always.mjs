@@ -1,6 +1,7 @@
 // What Always allow offers on a permission card (server/permission-cards.mjs): the harness’s own suggestions, or the
 // rule Postbox makes and saves itself, for this folder or for a host.
 
+import { fromHostsCopy } from './adapters/hosts-copy.mjs';
 import { hostWhere } from './host-rules.mjs';
 import { cleanRule, rulesFor } from './permission-rules.mjs';
 
@@ -18,6 +19,9 @@ import { cleanRule, rulesFor } from './permission-rules.mjs';
  */
 export function alwaysFor(rt, se, { tool, input, suggestions, suppressAlways, hostId = null }) {
   if (suppressAlways) return null;
+  // A child here in a host’s copy reads no project’s rules, and its folder’s are a copy’s: no rule saved anywhere would
+  // hold for it, so it’s offered none (#2592; hosts-copy.mjs).
+  if (fromHostsCopy(rt.persona?.(se.personaId))) return null;
   if (isHarnessOffer(suggestions)) return hostId ? null : suggestions;
   if (suggestions !== null && suggestions !== undefined) return null;
   const persona = rt.persona(se.personaId);

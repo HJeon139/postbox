@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { agentEnv } from '../../shared/agent-env.mjs';
 import { isSubagentTurn } from '../../shared/codex-turns.mjs';
 import { cleanSaid, cleanTail } from '../../shared/text-parts.mjs';
+import { refuseCodexTurn } from '../child-codex-trust.mjs';
 import { LOCK as DATA_FOLDER_LOCK } from '../home.mjs';
 import { codexApproval } from './codex-approval.mjs';
 import { codexStartMessage, codexTurnMapper } from './codex-browser-guide.mjs';
@@ -282,6 +283,7 @@ export class CodexAdapter {
     const remote = ctx.remote ?? null;
     const attach = remote?.attach ?? null;
     const cwd = remote ? remote.folder : await realFolder(await this.folderFor(ctx.persona, ctx.project));
+    await refuseCodexTurn(ctx.persona, remote, this.workRoot); // a child here in a host’s copy (child-codex-trust.mjs)
     // Its own process group, so stopping the turn reaches everything the app-server started (#126); on a host, the daemon’s.
     /** @type {any} */
     const child = remote
