@@ -1,10 +1,6 @@
-// The person’s long review send in parts (#2217, designs/review-cases.md, 9.6 and 9.7): each part is stored as it
-// arrives, and its entry waits in its agents’ inboxes, as one whose file still uploads does (arriving-uploads.mjs), so
-// no turn acts on half a review. The send’s last part, which carries the verdict, lets them go, and one turn takes them
-// together (sameBlockAnswer). A send whose last part never comes is let go by the person’s next send or dismissal there,
-// whichever comes: their entry is later, and isn’t a part waiting itself. A correction is neither: it waits with them.
-// Nor does a send wait for good: once no part has come for STALL_MS, its parts go as they stand (review-stall.mjs
-// wakes their agent then), and a part that comes after is a send of its own.
+// The person’s long review send in parts (#2217): each part’s entry waits in its agents’ inboxes until the send’s last
+// part, the person’s next send or dismissal there, or STALL_MS without a part, so no turn acts on half a review
+// (designs/architecture/review-threads.md, “Pages”).
 
 import { isEarlyPart } from '../shared/review-parts.mjs';
 

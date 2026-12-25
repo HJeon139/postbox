@@ -1,12 +1,7 @@
-// A save that narrows what a running Claude Code process may do asks the person first (#2156, the owner’s decision of
-// 10 December 2026, UTC; designs/architecture/background-processes.md, “A narrowed grant asks the person first”).
-// Before a save the next turn’s arguments are built from (the persona, the conversation’s rules, its folders), each
-// session it reaches whose process runs work is checked: one that ran on past its turn, or one in its first turn with
-// work listed, which would run on past it. The save asks if it narrows the grant, before it against after it, and what
-// it leaves narrows the process’s own (claude-grant.mjs); a save that changes no grant asks nothing, even while the
-// process runs on a grant an earlier save narrowed. If any narrows, the save is refused with `code: 'narrows'`
-// and a message that names the work it would stop, and the page asks. Confirmed, the save goes through and each such
-// process ends as Stop ends it, with Stop’s record of its jobs. With no process running work, nothing is asked.
+// A save that narrows what a running Claude Code process may do asks the person first (#2156;
+// designs/architecture/background-processes.md, “A narrowed grant asks the person first”). The save is refused with
+// `code: 'narrows'` and a message that names the work it would stop, and the page asks; confirmed, it goes through and
+// each such process ends as Stop ends it.
 
 import { narrows } from './adapters/claude-grant.mjs';
 import { addDirsOf, childrenOf, rulesOf, savedFor, under } from './child-grants.mjs';

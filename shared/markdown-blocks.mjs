@@ -1,5 +1,5 @@
 // The block rules the renderer reads a line by (markdown.mjs), which the review renderer's line grouping
-// (review-lines.mjs) and the code-span reader (code-spans.mjs) share. Moved out of markdown.mjs, which imports the
+// (review-lines.mjs) and the code-span reader (code-spans.mjs) share. Kept apart from markdown.mjs, which imports the
 // code-span reader, so that reader can use them without a circular import (#1659).
 
 export const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([A-Za-z0-9_+#.-]*)\s*$/;

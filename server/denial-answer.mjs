@@ -1,6 +1,4 @@
-// The person’s answer on a refusal card (#227): allow the refused call once, always, or leave it refused. Moved out of
-// server/permission-cards.mjs, which had reached its length limit; it re-exports resolveDenial, so its callers don’t
-// change.
+// The person’s answer on a refusal card (#227): allow the refused call once, always, or leave it refused.
 
 import { releaseNeed } from './card-needs.mjs';
 import { ruleFolders } from './child-grants.mjs';

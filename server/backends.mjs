@@ -53,7 +53,7 @@ const withAccount = (adapter, find) =>
   });
 
 /**
- * Registers the real backends with the adapters, moved from server/index.mjs’s start, which passes what it read.
+ * Registers the real backends with the adapters, for server/index.mjs’s start, which passes what it read.
  * Returns whether Postbox looked for them (real), the version of each CLI it found here, and agy’s usage probe.
  * @param {import('./adapters/adapter.mjs').AdapterRegistry} adapters
  * @param {{ dataDir: string, demo: boolean, probes?: Partial<typeof PROBES> }} opts
@@ -84,13 +84,10 @@ export async function registerBackends(adapters, { dataDir, demo, probes }) {
 }
 
 /**
- * Antigravity’s quota as Postbox starts (#1494): the turn probe asks agy’s /usage only as a turn starts, so after a
- * restart its bar waited for the agent’s next turn. /usage runs no model, so this asks once too, for a room with an
- * Antigravity agent on this computer, through the same probe and its once-a-minute limit.
- *
- * Asks agy for its usage and records the answer, as a turn’s report is, without holding up the start. done resolves
- * once it’s recorded, and never rejects; stop, which Postbox’s close calls before the store closes, stops agy and
- * records nothing after.
+ * Antigravity’s quota as Postbox starts, for a room with an Antigravity agent on this computer (#1494;
+ * designs/architecture/adapters.md, “Quota: each backend’s usage, in the composer”). Asks agy for its usage and records
+ * the answer, as a turn’s report is, without holding up the start. done resolves once it’s recorded, and never rejects;
+ * stop, which Postbox’s close calls before the store closes, stops agy and records nothing after.
  * @param {any} rt @param {ReturnType<typeof import('./adapters/agy-usage.mjs').usageProbe>} usage
  * @param {string | null | undefined} version  agy’s version here, null when it isn’t here
  * @returns {{ done: Promise<void>, stop: () => void }}
@@ -109,7 +106,7 @@ export function askAgyQuota(rt, usage, version) {
 
 /**
  * What Postbox prints as it starts: where it runs, its data, the backends here with the version of each CLI it found,
- * those only on hosts, and demo controls. Moved from server/index.mjs’s start.
+ * those only on hosts, and demo controls.
  * @param {{ origin: string, dataDir: string, adapters: import('./adapters/adapter.mjs').AdapterRegistry, local: string[],
  *   found: { claude: any, kiro: any, agy: any, codex: any }, demo: boolean }} o
  */

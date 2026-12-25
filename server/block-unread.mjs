@@ -1,5 +1,5 @@
 // update_block’s refusal over an answer the agent hasn’t read (unreadAnswer, #123), and how much of it the refusal
-// gives whole (CATCH_UP_CHARS, which a catch-up keeps to as well). Moved out of server/block-update.mjs.
+// gives whole (CATCH_UP_CHARS, which a catch-up keeps to as well).
 
 import { heldBack } from './entry-held.mjs';
 import { clipText } from './helpers.mjs';
@@ -8,9 +8,9 @@ export const CATCH_UP_CHARS = 16000;
 
 /**
  * update_block’s refusal over an answer the agent hasn’t read: the answer stays on screen, and the reply carries the
- * whole answer and counts as reading it, so the agent can update once it has. If the answer still waits for the agent
- * (behind its turn, or in its inbox), it’s settled there, so it reaches the agent once, in this reply (#1810). If it no
- * longer waits (a stopped or failed turn, or a restart, dropped it), the reply is all that’s left of it.
+ * whole answer and counts as reading it, so the agent can update once it has (designs/agent-apps.md, “The block
+ * catalog”, #1810). If it no longer waits (a stopped or failed turn, or a restart, dropped it), the reply is all that’s
+ * left of it.
  * @param {string} sessionId @param {string} threadId @param {any} it  the answered block item
  * @param {boolean} [outcome]  the update set outcome: it reports on an answer the agent can’t know yet
  */

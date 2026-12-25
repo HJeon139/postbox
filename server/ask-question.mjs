@@ -1,21 +1,7 @@
-// Claude Code’s AskUserQuestion (#521). The CLI sends it to its permission prompt tool, in Auto and Ask me alike (Bypass
-// passes no prompt tool, and the CLI then doesn’t offer it), which reaches rt.requestPermission. So the question is
-// asked there as Postbox’s own choice blocks, one per question and one at a time, and the person’s answers are the tool’s result:
-// { behavior: 'allow', updatedInput: { questions, answers } }, keyed by each question’s text, several labels joined
-// with “, ” (tests/fixtures/claude-code/ask-user-question-prompts.json). A question the catalog can’t show keeps the
-// permission card it had before.
-//
-// On a host (#1059), each block also carries the host prompt it answers as `remote`, with its part, the question’s
-// index in the call. The host’s permissionWaitMax ends the wait there, not CARD_WAIT_MS, and after a restart the
-// daemon’s resend of the prompt carries on from the blocks already shown (server/remote/turns-prompts.mjs).
-//
-// Each block waits as a permission card does, in rt.permissionWaits under its item’s id, marked `question`. The
-// person’s answer (blocks.mjs, act) settles the wait and isn’t sent as an event, since the tool’s result carries it. A
-// wait that ends first (the turn ends or stops, CARD_WAIT_MS, the CLI’s prompt closing, found by the block’s
-// toolUseId) leaves the block asking: its answer then reaches the agent as an event, as any block’s does, and the call
-// is refused with STILL_OPEN, so the agent doesn’t ask it again. A restart drops the wait the same way, since the call
-// died with the process. The block holds its call’s toolUseId, so the CLI’s refusal of a dismissed or ended question
-// (permission_denials) raises no refusal card either.
+// Claude Code’s AskUserQuestion (#521), which reaches its permission prompt tool, asked as Postbox’s own choice blocks,
+// one at a time, whose answers are the tool’s result. A wait that ends first leaves the block asking, and the call is
+// refused with STILL_OPEN, so the agent doesn’t ask again (designs/architecture/permissions.md, “A question the harness
+// asks: AskUserQuestion”).
 
 import { validateBlock } from '../shared/catalog.mjs';
 import { HOST_LIMIT, nobodyAnsweredWithin, STILL_OPEN } from '../shared/question-words.mjs';
