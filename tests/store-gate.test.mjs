@@ -1,7 +1,7 @@
-// What the server does while the store is closed (#508’s storage design, “When a write fails (ST-3)”; the 1b invariants
-// I1, I2, I3b): /api/state carries the store’s status; a write route is refused with 503 and the cause at the router,
-// reads go on, Retry and Stop are allowed; POST /api/store/retry runs Retry and reopens; the live streams get a `status`
-// frame when writes close or reopen, and `epoch` then `resync` when Retry installs a new epoch.
+// What the server does while the store is closed (designs/architecture/store.md, “The 1b invariants”, I1, I2 and I3b):
+// /api/state carries the store’s status; a write route is refused with 503 and the cause at the router, reads go on,
+// Retry and Stop are allowed; POST /api/store/retry runs Retry and reopens; the live streams get a `status` frame when
+// writes close or reopen, and `epoch` then `resync` when Retry installs a new epoch.
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { after, before, test } from 'node:test';

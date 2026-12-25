@@ -1,7 +1,7 @@
 // 1b’s failure policy at the store (#508’s storage design, “When a write fails (ST-3)”; designs/architecture/store.md,
-// “When a write fails”, I5; the 1b invariants, I7 and I8; critic’s findings): a failed snapshot warns and backs off
-// instead of closing; ENOSPC and EROFS close the store with their cause; a reload listener’s commit lands after the
-// install; Retry on a store that never failed is a no-op; a second Retry succeeds after a failed barrier.
+// “The 1b invariants”, I5, I7 and I8; critic’s findings): a failed snapshot warns and backs off instead of closing;
+// ENOSPC and EROFS close the store with their cause; a reload listener’s commit lands after the install; Retry on a
+// store that never failed is a no-op; a second Retry succeeds after a failed barrier.
 import assert from 'node:assert/strict';
 import * as realFs from 'node:fs/promises';
 import { readdir } from 'node:fs/promises';

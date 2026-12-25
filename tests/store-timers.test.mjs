@@ -1,7 +1,7 @@
-// Every timer and deferred callback in server/ is placed (the 1b invariants, I1; the integrator’s reviews of #598, rule
-// 14): a callback that writes to the store or kills a process does nothing while writes are closed, and a timer in
-// rt.timers is re-armed from the recovered state at Retry (server/store-outage.mjs). What this checks, and what it
-// doesn’t:
+// Every timer and deferred callback in server/ is placed (designs/architecture/store.md, “The 1b invariants”, I1; the
+// integrator’s reviews of #598, rule 14): a callback that writes to the store or kills a process does nothing while
+// writes are closed, and a timer in rt.timers is re-armed from the recovered state at Retry (server/store-outage.mjs).
+// What this checks, and what it doesn’t:
 // - it counts, per file, every mention of setTimeout, setInterval, setImmediate, queueMicrotask, process.nextTick,
 //   AbortSignal.timeout and an injected setTimer, with comments removed, against PLACED, whose rows give each file’s
 //   behavior while closed; a new call, or an alias bound to one of them, fails it;

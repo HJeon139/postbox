@@ -52,8 +52,8 @@ const PS_TIMEOUT_MS = 1500;
 /**
  * Off Linux, a process’s start time from `ps -o lstart=`, run with an argument array (developing.md, “Security”) and
  * `LC_ALL=C`, so the writer of a lock and every later reader see the same text, to the second. A failure, a timeout or
- * text that isn’t a date gives null: unknown, which counts the holder as live (fail safe), never as gone (the 1b
- * invariants, I9; critic’s finding on #580).
+ * text that isn’t a date gives null: unknown, which counts the holder as live (fail safe), never as gone (I9 in
+ * designs/architecture/store.md; critic’s finding on #580).
  * @param {number} pid @returns {Promise<number | null>}
  */
 export function psStart(pid) {
@@ -122,7 +122,7 @@ export async function lockStore(io, dir, probe = {}) {
   for (let tries = 0; tries < 3 + AMBIGUOUS_TRIES; tries++) {
     try {
       await publish(io, path, mine);
-      await sweepDrafts(io, dir); // drafts a crashed start left beside the lock (the 1b invariants, I9)
+      await sweepDrafts(io, dir); // drafts a crashed start left beside the lock (designs/architecture/store.md, I9)
       return { path, token: mine.token };
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;

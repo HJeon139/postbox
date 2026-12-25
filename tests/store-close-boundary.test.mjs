@@ -1,4 +1,4 @@
-// close()’s boundary and its bound (designs/architecture/store.md, “When a write fails”, I3c; gpt’s and critic’s
+// close()’s boundary and its bound (designs/architecture/store.md, “The 1b invariants”, I3c; gpt’s and critic’s
 // findings on 1b). The boundary is drawn before close()’s first await, so a Retry asked for in that gap is refused
 // before it reads the folder, even when the failed store holds no descriptor and no writer runs (gpt’s second repro: a
 // failed log open). The bound decides only what the caller is told: a Retry that never settles makes close() reject

@@ -1,6 +1,6 @@
-// close() meeting an operation already under way (#508’s storage design, “When a write fails (ST-3)”; the 1b invariants;
-// gpt’s and critic’s findings on 1b): a Retry held at its candidate load, at its barrier or in its reconciliation, and a
-// snapshot in flight. close() waits for each, so the lock is released only once nothing can install, reopen or prune.
+// close() meeting an operation already under way (designs/architecture/store.md, “The 1b invariants”; gpt’s and
+// critic’s findings on 1b): a Retry held at its candidate load, at its barrier or in its reconciliation, and a snapshot
+// in flight. close() waits for each, so the lock is released only once nothing can install, reopen or prune.
 import assert from 'node:assert/strict';
 import * as realFs from 'node:fs/promises';
 import { test } from 'node:test';
