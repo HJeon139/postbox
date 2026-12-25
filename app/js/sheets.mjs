@@ -790,7 +790,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
           }),
         people: () => peopleTab(go, at),
         hosts: () => [hostsPanel(setFoot)],
-        connect: () => connect(paint),
+        connect,
       }[cur](),
     );
   };

@@ -4,9 +4,25 @@
 
 import { HELPERS_AT_ONCE, RANGES } from '/shared/remote-settings.mjs';
 import { checkField } from './check-field.mjs';
-import { api, pageConfig, S } from './client.mjs';
+import { api, client, pageConfig, S } from './client.mjs';
 import { h } from './dom.mjs';
+import { onChangeWhileAlive } from './held-weakly.mjs';
 import { quotaDetails } from './quota-details.mjs';
+
+/**
+ * Saves a settings patch and folds the server’s answer into S().settings unless the stream has already moved past the
+ * response’s seq, so a repaint before a late settings event shows what was saved and a slow response never overwrites a
+ * newer event (#2725).
+ * @param {Record<string, unknown>} patch
+ */
+const saveSetting = (patch) =>
+  api('/api/settings', patch, 'PUT').then((saved) => {
+    const stale = typeof saved?.seq === 'number' && client.seq > saved.seq;
+    if (!stale && saved && typeof saved === 'object') {
+      for (const k of Object.keys(patch)) if (Object.hasOwn(saved, k)) S().settings[k] = saved[k];
+    }
+    return { saved, stale };
+  });
 
 /** @param {() => void} paint  repaints the tabs, once the choice is saved */
 export const appearance = (paint) => {
@@ -23,11 +39,7 @@ export const appearance = (paint) => {
           ['light', 'Light'],
           ['dark', 'Dark'],
         ].map(([v, l]) =>
-          h(
-            'button',
-            { type: 'button', role: 'radio', 'aria-checked': String(pref === v), onclick: () => api('/api/settings', { theme: v }, 'PUT').then(paint) },
-            l,
-          ),
+          h('button', { type: 'button', role: 'radio', 'aria-checked': String(pref === v), onclick: () => saveSetting({ theme: v }).then(paint) }, l),
         ),
       ),
     ),
@@ -45,27 +57,55 @@ const suggestionsField = (paint) =>
     label: 'Suggest my next reply',
     help: 'Now and then, when an agent or the stand-in has said something you’d likely answer, your empty message box shows a short reply in your words. Click it, or press →, to use it; it sends only when you press Enter.',
     on: S().settings.suggestions !== false,
-    onToggle: (on) => void api('/api/settings', { suggestions: on }, 'PUT').then(paint),
+    onToggle: (on) => void saveSetting({ suggestions: on }).then(paint),
   });
 
-/** Why the number wasn’t saved, for each open Settings (by its repaint), so a repaint keeps it and a new one starts clear. */
-const refusedIn = new WeakMap();
+const shownAtOnce = () => String(S().settings.helpersAtOnce ?? HELPERS_AT_ONCE);
 
 /**
- * How many temporary agents may start at once on this computer, saved as you leave the field. A host sets its own in its
- * settings (Hosts). @param {() => void} paint  repaints the tab, once it’s saved
+ * Shows or clears the refusal under the field in place, without replacing the input (#2725).
+ * @param {HTMLInputElement} input @param {HTMLElement} err @param {string} text
  */
-const atOnce = (paint) => {
+function showRefusal(input, err, text) {
+  err.textContent = text;
+  err.hidden = !text;
+  if (text) input.setAttribute('aria-invalid', 'true');
+  else input.removeAttribute('aria-invalid');
+}
+
+/**
+ * Keeps an open “Temporary agents at work at once” field current when a settings or load event arrives, without
+ * replacing the input or clobbering what the person is typing or a refusal for their latest edit (#2725).
+ * @param {{ lastSaved: string, refused: string }} state
+ */
+function followAtOnce(state) {
+  return (/** @type {HTMLInputElement} */ live, /** @type {any} */ change, /** @type {() => void} */ off) => {
+    if (!live.isConnected) return off();
+    if (change.type !== 'settings' && change.type !== 'load') return;
+    const next = shownAtOnce();
+    const changed = next !== state.lastSaved;
+    state.lastSaved = next;
+    if (document.activeElement === live) return;
+    if (state.refused && !changed) return;
+    if (changed) {
+      state.refused = '';
+      const err = live.parentElement?.querySelector('#set-at-once-err');
+      if (err instanceof HTMLElement) showRefusal(live, err, '');
+    }
+    if (live.value !== next) live.value = next;
+  };
+}
+
+/**
+ * How many temporary agents may start at once on this computer, saved as you leave the field. Updates in place from
+ * the server’s response rather than repainting the tab, so a late settings event never replaces the input while the
+ * person types another value (#2725). A host sets its own in its settings (Hosts).
+ */
+const atOnce = () => {
   const { min, max, range } = RANGES.helpersAtOnce;
-  const refused = refusedIn.get(paint) ?? '';
-  const save = (/** @type {any} */ e) =>
-    api('/api/settings', { helpersAtOnce: Number(e.target.value) }, 'PUT')
-      .then(() => refusedIn.delete(paint))
-      .catch((/** @type {any} */ no) => void refusedIn.set(paint, no?.message ?? 'Postbox couldn’t save it. Try again.'))
-      .then(paint);
-  return h(
-    'div.field',
-    h('label.label', { for: 'set-at-once' }, 'Temporary agents at work at once'),
+  const state = { seq: 0, lastSaved: shownAtOnce(), refused: '' };
+  const err = h('span.err', { id: 'set-at-once-err', hidden: true });
+  const input = /** @type {HTMLInputElement} */ (
     h('input.input', {
       id: 'set-at-once',
       type: 'number',
@@ -73,14 +113,39 @@ const atOnce = (paint) => {
       max: String(max),
       step: '1',
       inputmode: 'numeric',
-      value: String(S().settings.helpersAtOnce ?? HELPERS_AT_ONCE),
+      value: state.lastSaved,
       style: { maxWidth: '120px' },
       'aria-describedby': 'set-at-once-help set-at-once-err',
       'aria-errormessage': 'set-at-once-err',
-      'aria-invalid': refused ? 'true' : null,
-      onchange: save,
-    }),
-    h('span.err', { id: 'set-at-once-err', hidden: !refused }, refused),
+      onchange: () => {
+        const turn = ++state.seq;
+        const raw = input.value.trim();
+        const value = raw === '' ? null : Number(raw);
+        void saveSetting({ helpersAtOnce: value })
+          .then(({ saved, stale }) => {
+            if (!stale) {
+              const next = String(saved?.helpersAtOnce ?? S().settings.helpersAtOnce ?? HELPERS_AT_ONCE);
+              state.lastSaved = next;
+              if (turn === state.seq && document.activeElement !== input) input.value = next;
+            }
+            if (turn !== state.seq) return;
+            state.refused = '';
+            showRefusal(input, err, '');
+          })
+          .catch((/** @type {any} */ no) => {
+            if (turn !== state.seq) return;
+            state.refused = no?.message ?? 'Postbox couldn’t save it. Try again.';
+            showRefusal(input, err, state.refused);
+          });
+      },
+    })
+  );
+  onChangeWhileAlive(input, followAtOnce(state));
+  return h(
+    'div.field',
+    h('label.label', { for: 'set-at-once' }, 'Temporary agents at work at once'),
+    input,
+    err,
     h(
       'span.help',
       { id: 'set-at-once-help' },
@@ -89,10 +154,10 @@ const atOnce = (paint) => {
   );
 };
 
-/** @param {() => void} paint  repaints the tab, once a setting is saved */
-export const connect = (paint) => [
+/** The Backends tab of Settings: each backend’s quota, the local concurrency limit and adapter info. */
+export const connect = () => [
   quotaDetails(),
-  atOnce(paint),
+  atOnce(),
   h(
     'p',
     'Real agents reach Postbox’s UI tools over MCP. Postbox connects each backend it runs, with a token for each turn, so only an agent turn Postbox started can call them.',

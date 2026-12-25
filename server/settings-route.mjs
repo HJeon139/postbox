@@ -6,7 +6,8 @@ import { checkHelpersAtOnce, RANGES } from '../shared/remote-settings.mjs';
 import { httpError } from './helpers.mjs';
 
 /**
- * Saves the settings a request names, and answers with all of them.
+ * Saves the settings a request names, and answers with all of them and the store’s seq after the emit, so a page can
+ * tell whether its stream has already moved past the response (#2725).
  * @param {any} store @param {any} body
  */
 export function saveSettings(store, body) {
@@ -22,5 +23,5 @@ export function saveSettings(store, body) {
     patch.suggestions = body.suggestions;
   }
   store.emit('settings', patch);
-  return store.state.settings;
+  return { ...store.state.settings, seq: store.state.seq };
 }
