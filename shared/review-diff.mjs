@@ -9,11 +9,10 @@ export const splitLines = (src) => String(src ?? '').split(/\r\n?|\n/);
 export const NEAR = 20;
 
 /**
- * Finds quotes in a text, by the rule a comment follows its text by (#2213, designs/review-experience.md, “Threads:
- * states, collapse and older revisions”): the one match, wherever it is; more than one, the nearest to line, and on it
- * to col, if it’s within NEAR lines. The place found is an
- * anchor (1-based lines and columns, endCol its last character’s), or null. Matches may overlap (“aa” in “aaa” is there
- * twice), which only makes it stricter. Past the first two matches, only the lines within NEAR are searched.
+ * Finds quotes in a text, by the rule a comment follows its quote by, and why (#2213; designs/review-experience.md,
+ * “Threads: states, collapse and older revisions”). The place found is an anchor (1-based lines and columns, endCol
+ * its last character’s), or null. Matches may overlap (“aa” in “aaa” is there twice), which only makes it stricter.
+ * Past the first two matches, only the lines within NEAR are searched.
  * @param {string} text
  * @returns {(quote: string, line: number, col?: number) => { line: number, col: number, endLine: number, endCol: number } | null}
  */
