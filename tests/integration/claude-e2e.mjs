@@ -1,7 +1,7 @@
-// Real-turn harness for the Claude Code hook end-to-end tests (#817, #871): it runs under a mode-0700 temp HOME with
-// mode-0600 allowlisted model settings, so the person’s own hooks never load, and denies every permission card. The
-// real turns cost money, so they run only with POSTBOX_E2E_CLAUDE=1 and a `claude` on PATH. The temp folders are
-// removed on exit, on SIGINT and on SIGTERM.
+// Real-turn harness for the Claude Code hook end-to-end tests (#817, #871): it runs under a temp HOME inside a
+// mode-0700 temp folder, with mode-0600 allowlisted model settings, so the person’s own hooks never load, and denies
+// every permission card. The real turns cost money, so they run only with POSTBOX_E2E_CLAUDE=1 and a `claude` on PATH.
+// The temp folders are removed on exit, on SIGINT and on SIGTERM.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

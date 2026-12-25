@@ -144,8 +144,9 @@ test('#1553: a reaction from a failed attempt doesn’t stop the Retry’s answe
 
 test('#1712: a recorded status exchange that closes on a reaction alone ends there: no line, no failed reply, no wake', async () => {
   // Built from tests/fixtures/uat/ack-loops-2026-11-23.json, with only turn 46 changed: it reacts and writes nothing.
-  // A wake past the reaction would play the next recorded turn and show, and the test passes without the change too.
-  // It pins Postbox’s side only. Claude Code’s side is in tests/terminal-tools.test.mjs.
+  // A wake past the reaction would play the next recorded turn and show. The recorded player runs no Claude Code, so
+  // the test passes without #1712’s fix too: it pins Postbox’s side only. Claude Code’s side is in
+  // tests/terminal-tools.test.mjs.
   const researcher = playsFrom('assets-room', 'researcher', 44);
   assert.equal(researcher[1].text, "I reacted ✅ to @critic's message. The plan stays at v2.", 'turn 46 is the one changed');
   researcher[1] = { text: '', react: true };
