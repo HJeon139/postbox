@@ -15,6 +15,7 @@ import { givenOf, moreOf, partsLine, spent, turnBudget, valuesOf } from '../revi
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
 import { handOffFor } from './guide-hand-off.mjs';
+import { readyReviewFor } from './guide-ready-review.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
@@ -89,6 +90,7 @@ export function turnFacts({
     room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
     handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom }),
     offText(off),
+    readyReviewFor(persona),
     askedText(asked),
   ]
     .filter(Boolean)
