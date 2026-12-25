@@ -134,3 +134,41 @@ test('checks that ended during the outage are told again at the next wait’s fi
   clear(f);
   assert.equal(await read(t, f, call(f), { checks: ended, news: [] }), false);
 });
+
+/** A commit status: gh gives it no end time, so the last read of it is what tells a change. */
+const jenkins = (bucket) => [{ name: 'ci/jenkins', bucket }];
+/**
+ * Wait 1, a first wait, fires at its first read, of ci/jenkins passing; wait 2’s reads, each answering as got, fire after three misses; wait 3’s first read
+ * sees ci/jenkins as bucket. Whether wait 3 fired, and its note.
+ */
+const statusAfterOutage = async (t, got, bucket) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T0 });
+  const f = setup();
+  t.after(() => clear(f));
+  assert.equal(await read(t, f, call(f), { checks: jenkins('pass'), news: [] }), true);
+  clear(f);
+  const second = call(f);
+  assert.deepEqual(second.checks.seen, { 'ci/jenkins': 'pass' });
+  const fired = [];
+  for (let i = 0; i < 3; i++) fired.push(await read(t, f, second, got));
+  assert.deepEqual(fired, [false, false, true]);
+  clear(f);
+  t.mock.timers.tick(MIN);
+  const third = call(f);
+  return { fired: await read(t, f, third, { checks: jenkins(bucket), news: [] }), note: only(f).note ?? '' };
+};
+
+for (const [what, got] of [
+  ['a total outage', { checks: null, news: null, unread: outage }],
+  ['an outage of the checks alone', { checks: null, news: [], unread: [outage[0]] }],
+]) {
+  test(`a status that failed during ${what} on a later wait wakes the wait after at its first read`, async (t) => {
+    const third = await statusAfterOutage(t, got, 'fail');
+    assert.equal(third.fired, true, 'the outage hands on the last read’s ci/jenkins: pass, so fail is news');
+    assert.match(third.note, /checks ended: 1 of 1 failed or were canceled, named on GitHub “ci\/jenkins”/);
+  });
+
+  test(`a status that stayed passing through ${what} on a later wait doesn’t wake the wait after`, async (t) => {
+    assert.equal((await statusAfterOutage(t, got, 'pass')).fired, false);
+  });
+}
