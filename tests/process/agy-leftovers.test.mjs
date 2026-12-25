@@ -118,7 +118,10 @@ test('what a command left wakes its agent once when it ends, and its Stop wakes 
   await s.store.close();
 });
 
-/** The stopped-work wake waiting in a session's inbox, if any. @param {any} r */
+/** The notes a job’s end left for the agent's next turn. @param {any} r @param {string} id */
+const endNotes = (r, id) => (r.se().context ?? []).filter((/** @type {string} */ x) => x.includes(`job ${id} (`) && !x.includes('is still running')).length;
+
+/** The stopped-work wake waiting in a session’s inbox, if any. @param {any} r */
 const stoppedWake = (r) => r.rt.delivery.inbox(r.se().id).find((/** @type {any} */ e) => e.state === 'waiting' && e.message?.stoppedJobs);
 
 test('one stopped as its agent leaves wakes no one, and a shutdown or a restart wakes its agent once after the start (#1614)', async () => {
@@ -135,9 +138,11 @@ test('one stopped as its agent leaves wakes no one, and a shutdown or a restart 
   const job = shut.se().jobs[0].id;
   shut.rt.running.close(); // Postbox is shutting down (turn-stop.mjs, stopTurns)
   await shut.rt.stopKeptJobs(Object.keys(shut.store.state.sessions), 'Postbox stopped it as it shut down.');
-  await until(() => !alive(b), 'it to end');
+  // Gone before the shutdown goes on: started with `&`, it ignores SIGINT, and Postbox would exit before the SIGKILL.
+  assert.equal(alive(b), false, 'it ended before Postbox went on shutting down');
   assert.deepEqual(stoppedWake(shut)?.message.stoppedJobs, [job], 'the agent promised a wake hears it was stopped');
   assert.match(stoppedWake(shut).message.text, /Postbox shut down while your background work ran/);
+  assert.equal(endNotes(shut, job), 0, 'the wake is its one word of it, with no note beside it');
 
   const crashed = room();
   const c = /** @type {number} */ (await crashed.say(crashed.left));
@@ -145,6 +150,7 @@ test('one stopped as its agent leaves wakes no one, and a shutdown or a restart 
   crashed.rt.expireStaleJobs(); // a start after a crash: the job may still run, and Postbox no longer follows it
   assert.deepEqual(stoppedWake(crashed)?.message.stoppedJobs, [crashedJob]);
   assert.match(stoppedWake(crashed).message.text, /may still be running/);
+  assert.equal(endNotes(crashed, crashedJob), 0, 'the wake is its one word of it, with no note beside it');
   assert.ok(alive(c));
   process.kill(c, 'SIGKILL');
   await Promise.all([leaving.store.close(), shut.store.close(), crashed.store.close()]);

@@ -39,6 +39,8 @@ export async function pollKept(rt) {
  * Stops a session’s kept jobs, when it’s deleted for good or Postbox shuts down (rt.closing): nothing else would know of
  * them. At a shutdown, a job its agent’s own command left was promised a wake at its end, so its agent is woken once
  * after the start instead (live-wakes.mjs; designs/architecture/background-processes.md, “Ending the turn at the reply”).
+ * A shutdown waits for them to end: a process started with `&` ignores the first signal, and Postbox would exit before
+ * the SIGKILL that follows it, leaving the job, a dev server say, running beside the one started again after the start.
  * @param {any} rt @param {string[]} sessionIds @param {string} why
  */
 export async function stopKeptJobs(rt, sessionIds, why) {
@@ -54,6 +56,7 @@ export async function stopKeptJobs(rt, sessionIds, why) {
     // holds, and the next poll after Retry or a restart ends it as done, its groups gone (critic’s and gpt’s reads).
     if (rt.store.writable && rt.store.epoch === epoch) rt.endJob(j.sessionId, j.id, 'stopped', why, { tell: !(shutdown && j.left) });
   }
+  if (shutdown) await untilGone(rt, jobs, 'What Postbox kept running');
   if (!shutdown || !rt.store.writable || rt.store.epoch !== epoch) return;
   for (const sessionId of new Set(jobs.filter((j) => j.left).map((j) => j.sessionId)))
     wakeForStoppedJobs(
@@ -73,12 +76,17 @@ export async function endLeft(rt, sessionId) {
   const jobs = keptJobs(rt).filter((j) => j.sessionId === sessionId);
   if (!jobs.length) return;
   await stopKeptJobs(rt, [sessionId], 'Its agent left the room.');
+  await untilGone(rt, jobs, 'What a temporary agent left running');
+}
+
+/** Waits, up to LEFT_MS, for stopped jobs’ groups to go. @param {any} rt @param {any[]} jobs @param {string} what  for the log */
+async function untilGone(rt, jobs, what) {
   for (const until = Date.now() + LEFT_MS; Date.now() < until; ) {
     const procs = await rt.listProcesses().catch(() => []);
     if (!jobs.some((j) => liveGroups(j, procs).length)) return;
     await new Promise((done) => setTimeout(done, 100));
   }
-  console.error(`What a temporary agent left running hadn’t ended ${LEFT_MS / 1000} s after it was told to.`);
+  console.error(`${what} hadn’t ended ${LEFT_MS / 1000} s after it was told to.`);
 }
 
 /**
