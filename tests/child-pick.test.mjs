@@ -2,6 +2,8 @@
 // tests/process/child-pick.test.mjs.
 
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { pickFor, promptOf, readPick } from '../server/child-pick.mjs';
 
@@ -42,7 +44,7 @@ test('#2697 a helper sent to another computer is picked by that computer’s quo
     adapters: {
       get: () => ({ tryModel: async () => {} }),
       models: {
-        list: async () => ({ models: [] }),
+        list: async () => ({ models: ['gpt-6-terra', 'gpt-6-luna'] }),
         tries: {
           ask: async (/** @type {any} */ _b, /** @type {any} */ _h, /** @type {any} */ _m, /** @type {any} */ a) => {
             prompts.push(a.prompt);
@@ -58,4 +60,72 @@ test('#2697 a helper sent to another computer is picked by that computer’s quo
   assert.match(prompts[0], /- Codex: 5 h 90% used/, 'the host’s');
   await pickFor(rt, { parent, at: parent, harness: 'codex', task: 'Build it', turn }, now);
   assert.match(prompts[1], /- Codex: 5 h 10% used/, 'this computer’s');
+});
+
+/**
+ * A runtime with the given harnesses here, each listing `models`, whose asks are recorded and answer `answer`.
+ * @param {Record<string, string[]>} models @param {any} [extra]  more adapter fields, by harness
+ */
+function rtWith(models, extra = {}) {
+  /** @type {{ backend: string, model: string | null }[]} */
+  const asked = [];
+  const rt = {
+    s: { quota: {} },
+    adapters: {
+      names: () => Object.keys(models),
+      runsHere: (/** @type {string} */ b) => Object.hasOwn(models, b),
+      get: (/** @type {string} */ b) => ({ tryModel: async () => {}, ...(extra[b] ?? {}) }),
+      models: {
+        list: async (/** @type {string} */ b) => ({ models: models[b] ?? [] }),
+        tries: {
+          ask: async (/** @type {string} */ backend, /** @type {any} */ _h, /** @type {string | null} */ model) => {
+            asked.push({ backend, model });
+            return { text: `{"harness":"${backend}","size":"small","effort":"low","why":"x"}` };
+          },
+        },
+      },
+    },
+  };
+  return { rt, asked };
+}
+const turn = { abort: new AbortController() };
+
+test('#2697 an Antigravity agent’s pick is asked on a harness whose one call is lean, not on agy’s own setup', async () => {
+  const { rt, asked } = rtWith({ 'antigravity-cli': ['gemini-4-hydrogen-low'], codex: ['gpt-6-luna'] });
+  const parent = { backend: 'antigravity-cli', remote: null, tools: ['shell'] };
+  await pickFor(rt, { parent, at: parent, harness: 'antigravity-cli', task: 'List the files', turn });
+  assert.deepEqual(asked, [{ backend: 'codex', model: 'gpt-6-luna' }]);
+});
+
+test('#2697 a harness that lists no low-cost model makes no call, and the helper runs as its parent does', async () => {
+  const { rt, asked } = rtWith({ codex: ['gpt-6-terra'] });
+  const parent = { backend: 'codex', remote: null };
+  const got = await pickFor(rt, { parent, at: parent, harness: 'codex', task: 'List the files', turn });
+  assert.equal(asked.length, 0, 'never the harness’s own default, which may be its strongest');
+  assert.match(/** @type {any} */ (got).said, /couldn’t pick for it: Codex lists no low-cost model now\. So it runs as you do/);
+});
+
+test('#2697 on this computer, Claude Code’s pick is one claude -p call with no tools, MCP servers, settings or memory', async () => {
+  /** @type {{ args: string[], env: any }[]} */
+  const ran = [];
+  // A stand-in for the CLI: it keeps its arguments and environment, and answers as claude -p --output-format json does.
+  const spawn = (/** @type {string} */ _bin, /** @type {string[]} */ args, /** @type {any} */ opts) => {
+    ran.push({ args, env: opts.env });
+    const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stdin: new PassThrough() });
+    child.stdin.on('finish', () => {
+      const result = '{"harness":"claude-code","size":"small","effort":"low","why":"lists files"}';
+      child.stdout.on('end', () => child.emit('close', 0)); // as a process closes once its output is read
+      child.stdout.end(JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result }]));
+    });
+    return child;
+  };
+  const { rt, asked } = rtWith({ 'claude-code': ['claude-opus-5-5', 'claude-haiku-5-5'] }, { 'claude-code': { bin: 'claude', spawn } });
+  const parent = { backend: 'claude-code', remote: null };
+  const got = await pickFor(rt, { parent, at: parent, harness: 'claude-code', task: 'List the files', turn });
+  assert.equal(asked.length, 0, 'not through the model-try path, which loads the person’s settings');
+  assert.equal(/** @type {any} */ (got).size, 'small');
+  const [{ args, env }] = ran;
+  for (const flag of ['--tools=', '--setting-sources=', '--strict-mcp-config', '--no-session-persistence']) assert.ok(args.includes(flag), flag);
+  assert.equal(args[args.indexOf('--model') + 1], 'claude-haiku-5-5', 'its low-cost model, as it lists it now');
+  assert.equal(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, '1', 'auto memory off');
 });

@@ -6,9 +6,10 @@
 
 import { quotaKeyOf } from '../shared/quota-key.mjs';
 import { cutText } from '../shared/text-parts.mjs';
-import { cantRunOn, HARNESSES, harnessName } from './child-harness.mjs';
+import { cantRunOn, HARNESSES, harnessName, runsWhere } from './child-harness.mjs';
 import { headroomText } from './child-headroom.mjs';
 import { smallModel } from './child-small.mjs';
+import { claudeHere, claudeOnce } from './claude-once.mjs';
 
 /** How long the pick may take before the helper starts as its parent runs: about 4 times the slowest measured pick (#2697). */
 export const PICK_MS = 15_000;
@@ -82,21 +83,47 @@ function choices(rt, at, named, now) {
  */
 
 /**
+ * The harnesses whose one call is lean: no tools, no MCP server and no instructions of their own but one line. Claude
+ * Code’s on this computer through claude-once.mjs, about 1,300 to 1,600 input tokens in its recording
+ * (tests/fixtures/claude-code/once.json); Codex’s and Kiro’s asks start apart from the person’s setup (codex-try.mjs,
+ * kiro-try.mjs). Antigravity’s runs agy’s own setup, so an agent on it is picked for on one of these.
+ */
+const LEAN = ['claude-code', 'codex', 'kiro-cli'];
+
+/** The harness that answers the pick: the parent’s own when its call is lean, else the first lean one where it runs. @param {any} rt @param {any} parent */
+const askerOf = (rt, parent) => (LEAN.includes(parent.backend) ? parent.backend : (LEAN.find((b) => runsWhere(rt, b, parent)) ?? null));
+
+/**
+ * One answer from a harness’s low-cost model: Claude Code on this computer through claude-once.mjs, which loads none of
+ * the person’s settings, skills or memory; any other through its ask (model-try.mjs).
+ * @param {any} rt @param {string} backend @param {any} parent @param {string} model @param {string} prompt @param {AbortSignal} stop
+ * @returns {Promise<{ text?: string, why?: string }>}
+ */
+async function askOnce(rt, backend, parent, model, prompt, stop) {
+  const bin = backend === 'claude-code' && !parent.remote ? claudeHere(rt.adapters) : null;
+  const spawnImpl = rt.adapters.get(backend)?.spawn; // the adapter’s own, as its turns use
+  if (bin) return (await claudeOnce(bin, prompt, { model, timeoutMs: PICK_MS, spawnImpl })) ?? { why: 'Claude Code didn’t answer in time' };
+  return rt.adapters.models.tries.ask(backend, parent.remote?.hostId ?? null, model, { prompt, effort: 'low' }, stop);
+}
+
+/**
  * The helper’s harness, size and effort, when its parent left out the model and doesn’t copy an agent; or why the pick
- * failed, so it runs as its parent does; or null where no pick is made, as on a harness that can’t answer one call alone.
+ * failed, so it runs as its parent does; or null where no pick is made, as where no lean harness can answer one call alone.
  * @param {any} rt @param {{ parent: any, at: any, harness?: string, task: string, turn: any }} o  at: where the helper runs
  * @param {number} [now] @returns {Promise<Picked | FellBack | null>}
  */
 export async function pickFor(rt, { parent, at, harness, task, turn }, now = Date.now()) {
-  const tries = rt.adapters.models?.tries;
-  if (!tries || typeof rt.adapters.get?.(parent.backend)?.tryModel !== 'function') return null;
+  const asker = askerOf(rt, parent);
+  if (!asker || !rt.adapters.models?.tries || typeof rt.adapters.get?.(asker)?.tryModel !== 'function') return null;
   const { harnesses, headroom } = choices(rt, at, harness, now);
   if (!harnesses.length) return null;
-  const model = await smallModel(rt, parent.backend, parent).catch(() => null);
+  const failed = (/** @type {string} */ reason) => ({ fellBack: reason, said: ` (Postbox couldn’t pick for it: ${reason}. So it runs as you do.)` });
+  // Never the harness’s own default, which may be its strongest: the pick would cost what it’s meant to save.
+  const model = await smallModel(rt, asker, { ...parent, backend: asker }).catch(() => null);
+  if (!model) return failed(`${harnessName(asker)} lists no low-cost model now`);
   const prompt = promptOf(cutText(task, TASK_CHARS), harnesses, headroom, parent.backend);
   const stop = AbortSignal.any([turn.abort.signal, AbortSignal.timeout(PICK_MS)]);
-  const { text, why } = await tries.ask(parent.backend, parent.remote?.hostId ?? null, model, { prompt, effort: 'low' }, stop);
-  const failed = (/** @type {string} */ reason) => ({ fellBack: reason, said: ` (Postbox couldn’t pick for it: ${reason}. So it runs as you do.)` });
+  const { text, why } = await askOnce(rt, asker, parent, model, prompt, stop);
   if (!text?.trim()) return failed(why ? cutText(why, WHY_CHARS) : 'the model said nothing');
   const pick = readPick(text, harnesses);
   if ('unreadable' in pick) return failed(pick.unreadable);
