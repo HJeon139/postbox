@@ -1,9 +1,7 @@
-// The wakes for a process that outlived its turn (#1975, slice 2, part 3; designs/architecture/background-processes.md,
-// “Shutdown and restart”, and “When it runs out”). Between turns the agent is idle, and its guide says it’s woken when
-// its job ends. So when Postbox itself ends such a process with work still running (a clean shutdown, a crash, the
-// limit), the agent is woken once and told what stopped: its jobs, a background subagent, a pending /loop wakeup: on `main` the restart giving the waiting turn again, or its
-// own end, told it. The wake is a stored entry in the agent’s inbox (Delivery), so it outlives a restart, and
-// Delivery’s start wakes the agent from it once Postbox is up.
+// The wakes for a process that outlived its turn (#1975; designs/architecture/background-processes.md, “Shutdown and
+// restart”, and “When it runs out”): when Postbox itself ends one with work still running, or its Claude Code process
+// ends by itself, the agent is woken once and told what stopped. The wake is a stored entry in its inbox (Delivery), so
+// it outlives a restart.
 
 import { QUIET } from '../shared/limits.mjs';
 import { waitCeiling } from './adapters/claude-stdin.mjs';

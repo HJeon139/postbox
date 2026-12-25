@@ -1,14 +1,6 @@
-// #466: a Claude Code turn that couldn’t reach Anthropic’s API fails as a network failure, from the result’s
-// structured `api_error: "connection_failed"`, never from its words, so a scheduled wake it ran is retried
-// (server/scheduled-wakes.mjs, settleScheduledWake).
-//
-// The stream is recorded: claude 2.1.318, `claude -p --output-format stream-json --verbose` with
-// ANTHROPIC_BASE_URL set to a host under .invalid, which never resolves, so nothing left this computer (27 November
-// 2026, peer-checked under the sprint’s §8). Claude Code retried ten times (`api_retry`, error "unknown"), then wrote an
-// assistant line and a result, each with `api_error: "connection_failed"`, after about three minutes. Its init line
-// (this computer’s paths and tools) is left out, and its ids and times are replaced. The recording covers a name that
-// doesn’t resolve (ENOTFOUND); the mark is Claude Code’s own for a connection it couldn’t make, which its retries name
-// alike, so a refused or reset connection is read the same way without a recording of its own.
+// #466: a Claude Code turn with structured `api_error: "connection_failed"` fails as a network failure so scheduled
+// wakes retry (server/scheduled-wakes.mjs). Uses the claude 2.1.318 recording in
+// tests/fixtures/claude-code/connection-failed.jsonl, with the init line left out and its ids and times replaced.
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

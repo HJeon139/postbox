@@ -1,14 +1,6 @@
-// Closing blocks that ask (#106):
-// - the person dismisses an open choice from the keyboard, with the button after its own answer buttons: it reads
-//   “Dismissed by you”, its Dismiss button goes, the agent hears “dismiss”, and its agent stops needing them;
-// - the agent withdraws a choice it asked: it reads “Withdrawn by @drafter” with the reason, and can’t be answered;
-// - the agent records an outcome on an approved review: it shows under the answer, and the review stays answered.
-// The image block (#180): the demo’s title page, from Postbox’s own media, loads with the page opened at 127.0.0.1 and
-// at localhost, and an image that fails says so, in place of a broken image; the same holds for a review’s Markdown
-// images (#218), and one that failed is commented on whole (#179). The code block (#41): its header shows the
-// filename, and its code is highlighted, line numbers intact.
-// Each test has a conversation of its own, where a scripted @drafter shows the blocks. Moved from
-// tools/check-blocks.mjs (#303).
+// Catalog blocks in the transcript: dismissing, withdrawing, and recording outcomes on asking blocks (#106), loading
+// and fallback states for image blocks and review images (#180, #218, #179), and highlighted code blocks with
+// filenames (#41).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

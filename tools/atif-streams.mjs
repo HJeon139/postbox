@@ -1,15 +1,5 @@
-// A turn’s calls as its recorded stream has them (#1758, #1752), for an ATIF trajectory (tools/atif.mjs). A run made
-// with POSTBOX_CLAUDE_RECORD keeps each Claude Code turn’s raw stream in streams/ (tools/uat/run-files.mjs,
-// readStreams): every tool_use with its input, and every tool_result. Postbox shows a call as a step only when it has
-// something to show, so a reaction or a deferred tool’s lookup made no step, and a trajectory built from steps alone
-// left it out. A stream goes to a turn, which names the session and the replies its calls go with: the turn of its
-// first call that made a step, by that step’s reply; else, for a stream whose calls made none, its agent’s latest
-// work-ledger turn that started at or before it did, since a stream is named by when its turn’s process started, just
-// after the ledger’s entry for that turn. A run whose events have no ledger turns places such a stream by time instead.
-// A call with a step goes with its step’s reply, and one with no step with the last call before it that has one, else
-// with its turn’s first reply. A turn that called a tool and has no stream, one made on another backend, say, is
-// counted, as its calls that made no step aren’t in the trajectory. Only Claude Code’s streams are read: the other
-// backends record theirs in their own shapes (streams/kiro, agy and codex).
+// A turn’s calls as its recorded Claude Code stream has them, so the calls that made no step reach its trajectory
+// (#1758, #1752; designs/tests-and-tools.md, “The ATIF export”).
 
 /**
  * @typedef {{ id: string, name: string, input: any, result: string | null, isError: boolean, parent: string | null, seq: number }} StreamCall
@@ -63,11 +53,10 @@ function turnOf(turns, started) {
 }
 
 /**
- * Where a stream’s calls go: the turn of its first call that made a step, by that step’s reply, since a step names its
- * turn exactly; else, for a stream whose calls made none, its agent’s turn by time (turnOf). A recording with no work
- * ledger turns, from before the ledger kept them, places a stream with a step this way too, and one with none by the
- * first reply after it started and before its agent’s next stream did (placeByTime). Null when it has no turn; its
- * replies can be none, as for a turn stopped before it replied. @param {StreamCall[]} calls @param {Map<string, { session: string, reply: string }>} owner
+ * Where a stream’s calls go: the turn of its first call that made a step, since a step names its turn exactly, else a
+ * turn by time (turnOf, placeByTime; designs/tests-and-tools.md, “The ATIF export”). Null when it has no turn; its
+ * replies can be none, as for a turn stopped before it replied.
+ * @param {StreamCall[]} calls @param {Map<string, { session: string, reply: string }>} owner
  * @param {Map<string, Reply[]>} sessions @param {AgentTurn[]} turns @param {number | undefined} started
  * @param {number | undefined} next  when the agent’s next stream started
  * @returns {{ sessionId: string, turnId: string | null, replies: Reply[] } | null}
@@ -107,14 +96,10 @@ function placeCalls(calls, replies, owner, sessionId, { byId, unstepped }) {
 }
 
 /**
- * What a session’s recorded streams add to its replies: each call’s recorded name, input and result by its id, the
- * calls that made no step by the reply they go with, how many of the session’s turns have no stream, and, on the first
- * of the agent’s sessions only, how many of its recorded calls have no turn with a reply to go with. A call two
- * streams hold is read once.
+ * What a session’s recorded streams add to its replies, and what they couldn’t place (designs/tests-and-tools.md, “The
+ * ATIF export”): each call by its id, the calls that made no step by their reply, and the two counts its notes give.
  * @param {{ handle: string, started?: number, events: any[] }[]} streams @param {string | null} handle
- * @param {{ sessions: Map<string, Reply[]>, turns: AgentTurn[] }} agent  each of the agent’s sessions’ replies, in
- *   order, by session, each with a trajectory, the first counting what has no turn (agentSessions); and its turns
- *   (agentTurns)
+ * @param {{ sessions: Map<string, Reply[]>, turns: AgentTurn[] }} agent  from agentSessions and agentTurns
  * @param {string} sessionId  the session whose trajectory this is
  */
 export function recordedCalls(streams, handle, { sessions, turns }, sessionId) {

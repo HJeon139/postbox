@@ -1,4 +1,4 @@
-// A scene’s prepare steps (tools/demo.mjs, UI) on a page from tools/browser.mjs. Moved out of tools/shoot-app.mjs.
+// A scene’s prepare steps (tools/demo.mjs, UI) on a page from tools/browser.mjs.
 
 import { js } from './browser.mjs';
 

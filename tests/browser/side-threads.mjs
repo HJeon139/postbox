@@ -107,7 +107,7 @@ export const words = async (locator) => (await locator.allInnerTexts()).map((t) 
 /** A side thread’s line in its conversation. @param {import('@playwright/test').Page} page */
 export const sideLine = (page) => page.locator('#main .pill', { hasText: 'asked' });
 
-/** Opens Postbox at `hash` and waits for it to sync and draw its top bar. Moved from side-threads.spec.mjs. */
+/** Opens Postbox at `hash` and waits for it to sync and draw its top bar. */
 export async function openAt(page, app, hash) {
   await page.goto(`${app.origin}/${hash}`);
   await synced(page, app);

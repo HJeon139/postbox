@@ -1,5 +1,5 @@
-// What the tests of a temporary agent’s folder moved to another computer share (#2592): git, and a project with history
-// and a change not yet committed. Moved out of child-move.test.mjs.
+// Shared setup for moving a temporary agent’s folder between computers (#2592): git, and a project with history and an
+// uncommitted change.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';

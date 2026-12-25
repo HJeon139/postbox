@@ -60,13 +60,10 @@ test('following the newest message, new content scrolls in, but not under a butt
   });
 });
 
-// #1653: a quick click moves onto a button and presses it with no frame between, and content can grow before the
-// next frame’s callbacks run, as a review’s diagram sized itself in WebKit: the view followed the end, the button moved
-// up from under the press, and the release landed on the text below it, so the click was lost. Here the press and the
-// growth come in one task, so the order holds in every browser. DRAWN (view-skip.mjs), the transcript’s synchronous
-// way of hearing an item draw, stands in for whatever followed first in WebKit, which the instrumented runs didn’t
-// name. Synthetic events make no click, so this checks the hold, not the click: the button stays under the press, and
-// the view goes on to the end once it’s let go.
+// #1653: a quick click presses with no frame between, and content can grow before the next frame’s callbacks, as a
+// review’s diagram did in WebKit. The press and growth come in one task here, so the order holds in every browser; the
+// hand-sent contentvisibilityautostatechange stands in for whatever followed first in WebKit. Synthetic events make no
+// click, so this checks the hold, not the click.
 test('#1653 following, a press that comes with its move holds the button through growth before the next frame', async ({ page }) => {
   const { t, tools, say } = room('Hold still: quick press');
   for (let i = 1; i <= 20; i++) say(LONG(i));

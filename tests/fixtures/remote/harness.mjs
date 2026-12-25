@@ -1,9 +1,7 @@
-// A stand-in harness for the runner’s and the daemon’s integration tests (tests/integration/): it does each argument in
-// order. `out:<text>` and `err:<text>` print a line to stdout or stderr, `env:<NAME>` prints NAME=<value>, `cwd`
-// prints the working folder, `stdin` prints `got:<line>` for each stdin line until end of file, `sleep:<ms>` waits, and
-// `exit:<code>` exits. SIGINT is left at Node’s default, so it ends the process by that signal, as it ends a Claude Code
-// turn, unless `ignore-sigint` comes first. `tool-shell` starts a process in a session of its own (setsid), as Claude
-// Code starts each Bash call, and prints `shell:<pid>`; it runs until it’s killed.
+// A stand-in harness for the runner’s and the daemon’s tests in tests/integration/: it does each argument in order.
+// SIGINT is left at Node’s default, so it ends the process by that signal, as it ends a Claude Code turn, unless
+// `ignore-sigint` comes first. `tool-shell` starts a process in a session of its own (setsid), as Claude Code starts
+// each Bash call.
 
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';

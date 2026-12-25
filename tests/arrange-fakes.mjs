@@ -1,6 +1,6 @@
 // The part of tests/arrange.mjs that stands in for what a Postbox is started with or hears: fake backends, processes
 // and stores, the seams the server looks for before its own, and listeners on what it writes. tests/arrange.mjs
-// re-exports each helper, so tests use them as `arrange.<name>`. Moved out of tests/arrange.mjs.
+// re-exports each helper, so tests use them as `arrange.<name>`.
 
 /** @typedef {import('../server/runtime.mjs').Runtime} Runtime */
 

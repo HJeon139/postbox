@@ -1,19 +1,10 @@
-// Checks that no change loosens a length limit (designs/architecture/code-size.md, “Module and function size: a ceiling that
-// only comes down”). It fails closed: biome.json is compared with its copy at the merge base with main, and every
-// difference fails unless it is one of the few known to be safe:
-// - a length rule's maxLines lowered, at the same level and with its other options unchanged;
-// - an override removed, unless that raises a limit it held under the default;
-// - a new override whose length rules, if any, are at a failing level with a maxLines at or under the default;
-// - an includes list that only gains positive entries or loses `!` ones;
-// - any change under a key that can't touch a length rule (FREE), or to a rule other than the two length rules.
-// It also fails a Biome config other than the root one, added or changed, and an added suppression that covers a length
-// rule. A suppression in a file git ignores isn't read, and Biome skips that file too. With no base, it fails in CI
-// and skips elsewhere. `npm run lint:project` runs it.
+// Checks that no change loosens a length limit. It fails closed: every difference in biome.json from its copy at the
+// merge base fails unless designs/architecture/code-size.md, “Module and function size: a ceiling that only comes
+// down”, lists it as safe.
 //
-//   node tools/lint-caps.mjs            against origin/main and upstream/main, whichever is newer (#786), or
-//                                       origin/$BASE_REF when that is set (CI's check job sets neither, and has no
-//                                       upstream, so a pull request into another branch is compared with main)
-//   node tools/lint-caps.mjs REF        against REF
+//   node tools/lint-caps.mjs        against origin/main and upstream/main, whichever is newer (#786), or
+//                                   origin/$BASE_REF when that is set
+//   node tools/lint-caps.mjs REF    against REF
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

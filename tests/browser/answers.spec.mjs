@@ -1,11 +1,5 @@
-// Answering a block the agent changed while you were answering it (#123). The block says so as the change arrives,
-// with no click, and your next click answers what’s on screen:
-// - a review: the agent replaces the draft while you comment. The notice “The agent changed this draft since you
-//   looked” and the diff from the text you saw show at once, your comment stays on its line, and focus stays where it
-//   was. Another revision moves the diff on. One Submit sends the review, for the revision on screen;
-// - a choice: the same plain notice, your pick kept, and one Send.
-// SHOTS=<folder> saves a screenshot of the review with its notice. Each story has a conversation of its own, with a
-// scripted agent. Moved from tools/check-answers.mjs (#303).
+// Answering a block the agent revised while you were answering it (#123): changes show immediately without shifting
+// buttons, your draft comment or pick stays intact, and one submit sends the current revision.
 
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';

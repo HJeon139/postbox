@@ -1,6 +1,6 @@
 // The routes for one session (an agent in a conversation): adding one (#1620), Stop, delete, its run clock, Stop’s
 // question about background jobs and a job’s own Stop (#129); and deleting a persona, which deletes its sessions
-// (#208). Moved out of server/index.mjs, whose route() keeps one line that calls this.
+// (#208).
 
 import { placeAgent } from './agent-nesting.mjs';
 import { removeChild } from './child-close.mjs';

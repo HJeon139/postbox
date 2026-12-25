@@ -1,5 +1,5 @@
 // What the #1810 specs share: a block the agent showed, answered by the person while a later turn of its waits, and
-// the messages its turns were given that carry the answer. Moved out of tests/block-answer-midturn.test.mjs.
+// the messages its turns were given that carry the answer.
 import { sessionsIn } from './arrange.mjs';
 import { review, settle, setup, turn } from './blocks-fixture.mjs';
 

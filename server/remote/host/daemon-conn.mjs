@@ -1,4 +1,5 @@
-// The daemon’s connections (daemon.mjs’s header, #120): a Postbox channel over a pair of streams or the daemon’s
+// The daemon’s connections (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon” and “Postbox’s tools on
+// the host: a stdio shim”): a Postbox channel over a pair of streams or the daemon’s
 // socket, its messages handled in order, and a shim’s connection, told apart by its first line.
 
 import { createLineReader, encode, parseLine, validateMessage } from '../../../shared/remote-protocol.mjs';

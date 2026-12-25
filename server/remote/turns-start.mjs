@@ -1,4 +1,5 @@
-// Starting a remote turn (#120, server/remote/turns.mjs, the header): deliver makes the turn remote at once (begin),
+// Starting a remote turn (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon” and “The adapters stay;
+// only the process moves”): deliver makes the turn remote at once (begin),
 // and before its adapter starts, the host has its welcome, the host turn has its ID, kept on the session as
 // se.remoteTurn so it survives a restart, the host has the conversation’s snapshot, and the message’s attachments
 // are read to go with the start (prepare).

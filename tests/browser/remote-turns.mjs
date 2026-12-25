@@ -1,8 +1,7 @@
-// The seeded room the remote-turns and remote-stop specs drive (#120): a Postbox with the fake host manager of
-// tests/browser/remote-hosts.mjs, three hosts (connected, disconnected, reconnecting), and a scripted Claude Code
-// agent whose turns run “on” a host through the runtime’s remote path. The other turn states are seeded on the
-// sessions as server/remote/turns.mjs keeps them, with the replies and cards they leave. Moved from
-// tools/remote-turns-kit.mjs (#303).
+// The seeded room the remote-turns, remote-stop and press-still-host specs drive (#120): fake hosts connected,
+// disconnected and reconnecting; a scripted Claude Code agent whose turns run on a host; turns left Sign-in needed,
+// Interrupted, hung, stopping, lost, and done with a replayed reply; permission cards a host ended as expired, canceled
+// and ended; and a `!` command run here while the agent works there.
 
 import * as arrange from '../arrange.mjs';
 import { startRemote } from './remote-hosts.mjs';

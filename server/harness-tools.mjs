@@ -1,7 +1,6 @@
 // A turn’s tool calls, background jobs and subagents, as the harness-event contract reports them
 // (server/harness-events.mjs): each call’s step and its label, the work ledger’s record of it, a job’s record, and each
 // subagent’s entry on the agent’s ring. One place for every backend: each adapter only says what its harness did.
-// Moved from server/adapters/claude-stream.mjs, which built these for Claude Code alone.
 
 import { glimpseOf } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';

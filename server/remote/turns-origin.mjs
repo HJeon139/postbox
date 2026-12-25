@@ -1,23 +1,6 @@
-// What a remote turn was asked, kept with it (#120, server/remote/turns.mjs, the header). A turn continued on its host
-// (attached again after a restart or a lost link, resumed after Interrupted or Sign-in needed) is delivered as a
-// notice, and ends as the turn it continues would have: with the same kind (a lint turn isn’t linted again, an app
-// check settles its app), the same thread (a woken agent answers where it was woken, #377), a summary posted back
-// that wakes no one, the same sender line, and the same request for Retry.
-//
-// The record is se.remoteTurn.origin, written when the turn starts (allocate) and kept through every update and
-// restart: { kind, movesOn, from, summarizeTo, woke }, as the runtime’s deliver sets them on its turn; backTo, whom
-// its reply goes back to when it @-mentions no one (#1518), read from what it took, which a turn that continues it
-// doesn’t have (#1538); took, that turn’s id, whose inbox entries the one that continues it settles as it ends
-// (settleTaken, #2221); and the request Retry sends again, exactly, in one of three ways:
-// - message: the request itself, when its JSON is within ORIGIN_MESSAGE_MAX, or null when there’s none to send again
-//   (a turn attached again with no record, whose message only names the host turn);
-// - messageRef: { sha256, size } of its JSON (UTF-8) in Postbox’s content-addressed store (rt.blobs), for a larger
-//   one. It’s written before the record that names it is saved (prepare, then allocate): Postbox stopping in between
-//   leaves an unnamed copy in the store and no turn on the host to continue. Retry reads it back (server/turn-marks.mjs);
-// - message null and lost: true, for one that couldn’t be kept (no store, a failed write, or over ORIGIN_REF_MAX).
-// Retry never sends another request in place of one kept that can’t be read back: it says so (askedAgain).
-// Everything in it is read back from disk, so each part is checked before it’s used, and a record that can’t be read
-// continues as an ordinary turn, as one from before it did.
+// What a remote turn was asked, kept with it (#120), so a turn continued on its host ends as the turn it continues
+// would have, and Retry sends its request again exactly or says it can’t (designs/architecture/remote-hosts.md, “Turn
+// states”). It’s read back from disk, so each part is checked before it’s used.
 
 import { HANDLE } from '../../shared/limits.mjs';
 import { hostOf } from './placement.mjs';

@@ -1,9 +1,8 @@
-// The runtime’s side of a process that outlives its turn (#1975, slice 2; designs/508/1975-live-process.md, part 2a).
-// A turn ends at its `result` while its Claude Code process runs on with the agent’s background work. While it does,
-// the session stays busy: a new message waits for the exit (Running.busy, and waitsBehind’s held queue), so nothing
-// new enters an old process. The CLI may start turns of its own in it, for a job’s end, a Monitor event or a /loop
-// wakeup: each becomes a Postbox turn from its `init`, holding the process’s token, and ends at its own result. When the
-// process exits, its record goes, every turn in it settles its jobs (turnExited), and what waited is released.
+// The runtime’s side of a Claude Code process that outlives its turn (#1975; designs/508/1975-live-process.md, “The
+// execution”): a turn the CLI starts in it is a Postbox turn from its `init` to its own `result`, unless cliTurn turns it
+// down (Postbox closing, the process retiring, a turn already running, a run clock holding the agent, a store that
+// can’t be written, or its session deleted). The process’s exit settles their jobs (turnExited) and releases what
+// waited.
 
 import { workFolder } from './adapters/folder.mjs';
 import { effortOf, modelOf } from './adapters/setup.mjs';

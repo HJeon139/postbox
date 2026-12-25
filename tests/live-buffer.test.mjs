@@ -1,7 +1,8 @@
-// A running turn’s live buffer (server/live-buffer.mjs; designs/architecture/live-progress.md, “Commit points” and
-// “The buffer”): each update to a step goes to the pages as a live frame with its rev, and is stored only at a commit
-// point, a new step of the agent’s own or the turn’s end, without the live view’s detail; the session’s live fields go
-// as frames only; the buffer is bounded where it’s built, whatever a harness reports.
+// A running turn’s live buffer (server/live-buffer.mjs; designs/architecture/live-progress.md, “Commit points” and “The
+// buffer”): each update to a step goes to the pages as a live frame with its rev, and is stored at a commit point (a
+// new step of the agent’s own, a full buffer or the turn’s end) without the live view’s detail; the session’s live
+// fields go as frames, unless another write of the session stores one (“Stopping”); the buffer is bounded where it’s
+// built, whatever a harness reports.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

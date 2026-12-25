@@ -1,13 +1,8 @@
-// Live harness checks: each function of Postbox a harness carries its own way, done once by a real agent on Claude Code,
-// Codex and Antigravity, and read from what Postbox recorded (tests/uat/e2e/README.md, “Live harness checks”). They cost
-// real usage, little of it: about 25 short turns a harness on its low tier model, and no tester. So they’re opt-in, and
+// Live harness checks: each function of Postbox a harness carries its own way, done once by a real agent and read from
+// what Postbox recorded (tests/uat/e2e/README.md, “Live harness checks”). They cost real usage, so they’re opt-in, and
 // never run in npm run check or CI.
 //
 //   node tools/harness-checks.mjs [claude-code] [codex] [antigravity-cli] [--checks subagent,stop] [--model <model>] [--port 4950]
-//
-// With no harness named it runs all three, side by side, each in a process of its own. The table, each result and the
-// harnesses’ raw streams go to uat-runs/<time>-harness-checks. Exits 1 if anything is broken, and 2 if nothing is but a
-// check showed nothing: its agent never tried.
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

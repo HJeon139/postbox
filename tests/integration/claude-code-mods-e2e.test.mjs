@@ -1,14 +1,6 @@
-// #817 end to end: a PreToolUse hook that approves every call, in the person’s user settings and the project’s, with
-// `disableAllHooks: false` in both, doesn’t run in a Postbox turn in Ask me, so a push waits on the permission card. One
-// real turn through the Claude Code CLI’s adapter asks for `git push origin HEAD:refs/heads/e2e`; the test answers the
-// card no, and checks the branch never reached the remote and neither hook ran. A control turn in Run everything, where
-// Postbox keeps the person’s hooks, shows the fixture’s hooks do run.
-//
-// Ask me, not Auto, since #806: in Auto, Postbox adds no ask rules for writes outside it (harness first, #961), so it
-// keeps the person’s hooks there too, as in their terminal. Ask me and Accept edits are the modes whose ask rules and
-// card a hook could skip, and the ones #817’s guard (`disableAllHooks: true`) still covers.
-//
-// The harness (the fixture, the temp HOME, the turn, and when these skip) is in claude-e2e.mjs.
+// #817 end to end: `disableAllHooks` blocks approving PreToolUse hooks in the user and project settings during an
+// Ask me turn, a mode where Postbox adds ask rules (#806 and #961). A Run everything turn shows that the fixture’s
+// hooks load. The harness is in claude-e2e.mjs.
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

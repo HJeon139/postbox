@@ -1,15 +1,6 @@
-// Going to an agent's ask far up a long room opened at its end (#285, #1155), with ⌃J or the agent's “1 open choice”
-// link: the ask is placed with the work main does for it, no load and no more layouts, though the page holds only the
-// newest range when the room opens. The time from the key or click to the frame that paints the ask is recorded.
-//
-// The layouts counted are each press's own: those between the key or click and the end of the frame that paints the ask,
-// from a trace marked at both. The page's layout count read before and after a press took in more: the browser's layout
-// for Playwright's check of the last press, and the outline's animation frames until the count was read, more of them
-// the busier the machine (one press counted 6 to 12 with the whole suite running). The page runs with reduced motion:
-// an agent's pulsing needs-you ring lays the page out on some frames of its own, which fell inside a press now and then,
-// on main as on this branch, whatever the press did. And only the page's own layouts count: an icon drawn as a CSS
-// mask is an SVG document of its own, laid out again, three objects, when it's drawn at a size other than the last,
-// as when the sidebar repaints between the transcript's icons.
+// Going to an agent’s ask far up a long room (#285, #1155) with ⌃J or the open-asks link does no extra loads or
+// layouts. Reduced motion prevents pulsing-ring layouts, and trace marks on the page frame isolate each press’s
+// layouts from Playwright checks, outline animations, and CSS-mask SVG icons.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

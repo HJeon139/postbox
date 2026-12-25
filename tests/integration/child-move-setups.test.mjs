@@ -1,6 +1,6 @@
 // A temporary agent here of an agent on a host gets no setup from the host’s copy and gives none back (#2592;
 // designs/architecture/child-sessions.md, “On another computer”, the sixth security rule), with real git and a real
-// daemon in this process. Moved out of child-move.test.mjs.
+// daemon in this process.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';

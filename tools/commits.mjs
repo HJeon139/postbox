@@ -1,13 +1,6 @@
 // Conventional Commits and semantic versions: what a commit message must look like, and what version a set of commits
-// moves the project to. Pure functions; tools/lint-commits.mjs and tools/release.mjs read git, and tests feed these
-// messages directly. https://www.conventionalcommits.org/en/v1.0.0/ and https://semver.org/
-//
-//   feat(rail): show the build’s version under Personas      a feature: the minor version goes up
-//   fix: a stopped turn leaves no step running                a bug fix: the patch version goes up
-//   feat!: personas move to the home folder                    a breaking change: the major version goes up
-//
-// A breaking change is marked with `!` before the colon, or a `BREAKING CHANGE:` footer. Even before 1.0.0, a
-// breaking change moves the major version, as decided for Postbox.
+// moves the project to (designs/engineering-practices.md, “Commits and versions”). Pure functions; tools/lint-commits.mjs
+// and tools/release.mjs read git, and tests feed these messages directly.
 
 /** The types a header may use. Only feat, fix and perf change the version on their own. */
 export const TYPES = ['feat', 'fix', 'perf', 'refactor', 'docs', 'test', 'build', 'ci', 'chore', 'style', 'revert'];

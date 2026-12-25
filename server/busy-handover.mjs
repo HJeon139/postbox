@@ -1,11 +1,6 @@
-// What Postbox does when an agent goes on working a minute after it was told someone waits (busy-nudge.mjs): it starts
-// a temporary agent to answer for it. In a long room on 17 December 2026, a Codex agent at low effort was told with 13
-// files left, said “I’m continuing with files 11 through 20”, and the person waited 5 min 17 s; it was told four times
-// and never handed anything off. The busy agent’s turn goes on: nothing of its own is cut.
-//
-// A teammate’s message is handed over, as an agent hands one (#2417, child-handed.mjs). The person’s is answered, and
-// still reaches the agent at its turn’s end with the answer, so a “stop” or a change of plan does (the owner, 17
-// December 2026).
+// Postbox answers for an agent still at work a minute after it was told someone waits (busy-nudge.mjs;
+// designs/architecture/child-sessions.md, “Steering an agent to a child, not a subagent” and “A message handed over”).
+// The busy agent’s turn goes on: nothing of its own is cut.
 
 import { startAgent } from './children.mjs';
 

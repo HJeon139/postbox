@@ -1,5 +1,5 @@
 // What the tests of a temporary agent’s folder on another computer share (#2592): a project with history and work not
-// yet committed, a folder standing for the other computer, and a child sent there. Moved out of child-bundle.test.mjs.
+// yet committed, a folder standing for the other computer, and a child sent there.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';

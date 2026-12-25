@@ -1,14 +1,6 @@
-// An agent app sends a line in your voice, and starts its agent’s turn, only right after you click or press a key in it
-// (#38): one click, one turn, with no limit a minute and no card. Any other send is a note the agent reads with
-// read_app at its next turn (#1488). With real (trusted) input, each test on a conversation and apps of its own:
-// - Spam sends on load, and once per click on its button, and once per key press;
-// - Grabber moves focus into itself every 200 ms and tries to send, without anyone touching it;
-// - Thief moves focus into itself every 50 ms and sends on every key press it gets, while you type in the composer:
-//   it must get neither your keys nor a line in your voice, and Postbox stops it;
-// - Bad sends 5 malformed events and then a good one in one click: the refused ones don’t make the good one a note;
-// - Still counts clicks: a click with the pointer resting reaches an app that moved under it, and not one that moved
-//   away.
-// Moved from tools/checks/app-send.mjs (#303).
+// An app’s send goes to its agent as a line in your voice only right after a real click or key press in it (#38).
+// Any other send is a note for the agent’s next turn (#1488). A frame that grabs focus is stopped, and refused sends
+// don’t turn a good one into a note.
 
 import { expect, test } from '@playwright/test';
 import { closeOldSendCards } from '../../server/old-app-sends.mjs';

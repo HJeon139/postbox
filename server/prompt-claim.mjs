@@ -1,11 +1,8 @@
-// Which permission prompts count (#353, #665, #907). permission_prompt is how the Claude Code CLI asks before a call
-// (--permission-prompt-tool), and how Postbox’s hook asks for Antigravity’s, but the turn’s token is in the CLI’s
-// arguments or the hook’s environment, so a command the agent runs can post to /mcp too, with any tool_name and input.
-// A prompt counts only when it’s for a call the turn’s stream showed (or its process’s, between turns: prompt-asker.mjs), the agent’s own or a subagent’s, still waiting
-// for its result, with that call’s name and input (for the hook’s, agreeing with the card made from it), and only once.
-// Anything else is refused here, before a rule, the write judge or its budget (server/write-intent.mjs) sees it, and
-// before any card. Every prompt lands here: the laptop’s (server/permission-prompt.mjs) and a host’s
-// (server/remote/turns-prompts.mjs), whose stream the laptop reads too.
+// Which permission prompts count (#353, #665, #907; designs/architecture/permissions.md, “A prompt counts only for a call
+// its stream showed”). A security boundary: a prompt counts only for a call the turn’s stream (or its process’s, between
+// turns: prompt-asker.mjs) showed, still waiting for its result, with that call’s name and input (for the hook’s,
+// agreeing with the card made from it), and only once. Anything else is refused here, before a rule, the write judge or
+// its budget (server/write-intent.mjs) sees it, and before any card.
 
 import { isDeepStrictEqual } from 'node:util';
 import { PROMPT_CALL_WAIT_MS, PROMPT_HOLDS_MAX, PROMPT_REFUSAL_LINES } from '../shared/limits.mjs';
@@ -30,11 +27,12 @@ export const REFUSED = Object.freeze({
 /** @typedef {keyof typeof REFUSED} Refusal */
 
 /**
- * Claims the call a prompt is for. `by` names the prompt: a host sends its prompt again after a reconnect, and that
- * repeat is the same claim, not a second one; on the laptop each prompt is its own. Resolves to the call’s name and
- * input as the stream showed them, which the card draws, never the prompt’s (a hook’s: the card made from that call),
- * with the subagent’s call it was made under (agentId: the stream’s, never the prompt’s agent_id, null for the agent’s
- * own); to a refusal with what to answer; or to a repeat, which the first of its kind answers.
+ * Claims the call a prompt is for (designs/architecture/permissions.md, “The binding rule” and “The hold”). `by` names
+ * the prompt: a host sends its prompt again after a reconnect, and that repeat is the same claim, not a second one; on
+ * the laptop each prompt is its own. Resolves to the call’s name and input as the stream showed them, never the
+ * prompt’s (a hook’s: the card made from that call), with the subagent’s call it was made under (agentId: the stream’s,
+ * null for the agent’s own); to a refusal with what to answer; or to a repeat, which the first of its kind answers.
+ * lint-allow comment-length: claimPrompt’s interface, its four options and its three results
  * @param {any} rt @param {string} sessionId @param {any} args  permission_prompt’s arguments
  * `ready`: what the wait for the call’s line waits on before its bound starts, a host stream’s replay
  * (server/remote/turns-replay.mjs), and `readyEnd` the most it waits on it: if that settles first, the prompt is

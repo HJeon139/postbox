@@ -1,9 +1,7 @@
-// #479: Codex keeps its memories in the Codex home, beside the person’s sign-in, so every persona on Codex would read
-// and write the person’s memories, and each other’s. Each turn’s app-server, on this computer and on a host, turns them
-// off. Checked with codex-cli 0.167.0: config/read on `codex app-server -c memories.use_memories=false -c
-// memories.generate_memories=false` reports both false, from the sessionFlags layer; with neither, memories is unset.
-// #2557: with only those two, a turn in a home with memories on still started Codex’s memory pipeline, which can
-// summarize the person’s other threads; `-c features.memories=false` turns the feature off, so every launch carries it.
+// #479, #2557: a Codex app-server that runs a turn, here or on a host, and one a model try or an advisor’s ask starts,
+// each start with `memories.use_memories=false`, `memories.generate_memories=false` and `features.memories=false`, so
+// personas neither share the person’s Codex memories nor start the memory pipeline. server/adapters/codex-memory.mjs
+// says what the switches were checked on.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

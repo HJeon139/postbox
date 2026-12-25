@@ -1,5 +1,5 @@
 // The page’s notices on blocks whose answers Postbox refused because they changed meanwhile (#123), as the run records
-// them, and the answer while the agent works that causes them. Moved from tools/uat-run.mjs.
+// them, and the answer while the agent works that causes them.
 
 import { sleep } from '../browser.mjs';
 

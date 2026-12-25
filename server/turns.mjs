@@ -112,7 +112,7 @@ export function inputOf(rt, se, { entries, as }, where) {
   const thread = rt.store.pending.thread(threadId) ?? { id: threadId };
   const tail = [...room.tail, ...inThread.lines];
   const root = inThread.root ?? room.root;
-  // A newer message from one of its senders waiting in another thread is named, so it can read that one first (#734).
+  // A newer message from one of its senders waiting in another thread is named with its thread (#734).
   const notes = [...newerElsewhere(rt, se.id, threadId, entries), ...stillArriving(rt.store, waiting), ...room.notes];
   // The profiles people have saved, as they are now (#558), so an edit reaches a session that’s already running.
   const about = aboutPeople(Object.values(rt.s.people));

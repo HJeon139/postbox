@@ -1,14 +1,7 @@
-// A standup round in a run’s records, and what each agent’s last turn did before the room went quiet after it (#1746:
-// the owner saw the stall when the coordinator ran a standup). Read from the event history alone, on any backend:
-//   work.add      each turn, with its agent and when it started, and each call it made (a command, a read, an edit)
-//   entry.add     what reached an agent’s inbox: a mention by name, a reply that came back (bounce), the person’s
-//                 message, a scheduled wake; entry.patch says which turn took it
-//   item.add      each reply, with its turn; item.text its words; item.patch a reaction on it, and whom it went back to
-// A standup is all words, and the reply rules treat a turn that only writes specially (server/reply-back.mjs): a
-// reply that names no one goes back to whoever woke the turn, an exchange ends at an agent’s second write-only reply
-// in a row to the same agent (#1591), and a reaction to what woke a turn ends the exchange with its sender. So what
-// tells “the rules ended the exchange” from “nobody assigned the next step” is, per agent, what woke its last turn,
-// whether it did any work, whether it reacted, and whom its reply reached.
+// A standup round in a run’s records, and what each agent’s last turn did before the room went quiet after it (#1746),
+// from the event history alone, on any backend. The reply rules end an exchange at a reaction to the reply that came
+// back, or at an agent’s second write-only reply in a row to the same agent (server/reply-back.mjs), so what tells “the
+// rules ended the exchange” from “nobody assigned the next step” is, per agent, what woke its last turn, whether it did work or reacted, and whom its reply reached.
 
 /** The words that make a coordinator’s message a standup. */
 export const STANDUP = /\bstand[- ]?up\b/i;
@@ -88,12 +81,10 @@ const wrote = (t) => t.replies.some((r) => r.text.trim());
 const answered = (t, handle) => t.replies.some((r) => r.wentBack.includes(handle) || r.named.includes(handle));
 
 /**
- * Each round, by its shape: one agent’s turn, and the turn every other agent in the run took on what it wrote, whether
- * named in it or reached by it going back, with whether that turn wrote an answer. The word is only a hint, since an
- * agent may hold a standup without it: `says` keeps the rounds whose asking turn used it, and null keeps them all,
- * each marked with whether it said “standup”.
- * With `toAsker`, each of those turns must have written an answer that reached the asking agent, by going back to it
- * or by naming it: a status round converges on whoever asked, where a kickoff’s answers go on to the next agent.
+ * Each round, by its shape: one agent’s turn, and the turn every other agent took on what it wrote, whether named in it
+ * or reached by it going back, with whether that turn wrote an answer. The word is only a hint, since an agent may hold
+ * a standup without it: `says` keeps the rounds whose asking turn used it, null keeps them all, and `said` marks each
+ * round that said “standup”. With `toAsker`, each answer must reach the asking agent, as a status round’s do.
  * @param {{ events?: any[] }} f  @param {{ says?: RegExp|null, toAsker?: boolean }} [opts]
  * @returns {{ by: string, at: number, endedAt: number, said: boolean, answers: { handle: string, wrote: boolean, at: number }[] }[]}
  */

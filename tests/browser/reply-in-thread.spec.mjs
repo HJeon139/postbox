@@ -1,9 +1,6 @@
-// Reply in thread on a message with no thread yet (#887): the button starts the topic thread and goes to its address,
-// and the panel opens there, with focus in its composer, whether the thread’s event reaches the page before the
-// address changes or after. When it arrives late, the panel opens as it lands: unless the person has gone to another
-// conversation or closed the address, and focus moves to the composer only if it was still on the page or on the
-// message. To make the late case happen on every run, the page holds topic threads’ events back until the test lets
-// them go (holdTopics, below); POSTBOX_STREAM_LAG makes it happen by itself, some of the time.
+// Reply in thread on a message with no thread yet (#887) opens the topic panel with focus in its composer, whether the
+// thread’s event lands before the address changes or after; holdTopics holds it back, so the late case runs every
+// time. It takes no focus the person moved, and opens nothing once they’ve left the room or closed the address.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

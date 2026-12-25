@@ -1,15 +1,8 @@
-// The triggers of tests/uat/e2e/scenarios/hostwakes.md: a hand-off between agents while a wake card waits for the person.
-// Until #1623 a wake past the chain limit (HOP_LIMIT, shared/limits.mjs) raised a card, and until #492 so did two agents
-// waking each other in turn after a hand-off and its answer, which the scenario’s phases were built on; now only the add
-// card does (server/wake-cards.mjs), and these read a run’s history either way. While
-// that card is open a wake that needs a second card is held on it (#439, server/wake-cards.mjs, holdOnCard), and goes
-// when the person allows the card. Runs from before #439 refused it instead, and these checks read those runs too: an
-// agent on a host got the shim’s answer at once and the refusal only at its next turn, so nothing told it.
-//
-// Postbox keeps no record of a refused wake (the told notice is in a session’s context, which the history drops), but it
-// records every message it sends an agent from another (recordAgentMessage, server/side-threads.mjs), which the runner
-// reads from its store as facts.received (tools/uat/run-files.mjs). So a wake_agent call its target never received
-// was refused, whatever else woke the target meanwhile. Whether its sender was told reads which turns follow.
+// The triggers of tests/uat/e2e/scenarios/hostwakes.md. A wake that needs a second card while one is open is held on it
+// (#439, server/wake-cards.mjs, holdOnCard); runs from before #439 refused it, and these read those runs too. Postbox
+// keeps no record of a refused wake, but records every message it passes from one agent to another (recordAgentMessage,
+// server/side-threads.mjs; facts.received, tools/uat/run-files.mjs), so a wake_agent call its target never received
+// was refused.
 
 import { clip } from '../../server/helpers.mjs';
 import { heldMentions } from './hostwakes-held.mjs';

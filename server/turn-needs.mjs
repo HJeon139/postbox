@@ -1,6 +1,5 @@
 // What the person needs after a turn that went well (designs/architecture/services.md, “The end of a turn”, step N):
-// the turn’s open asks or the block it found waiting, the session’s state and unread count, and a notification. Moved
-// from server/turn-finish.mjs.
+// the turn’s open asks or the block it found waiting, the session’s state and unread count, and a notification.
 
 import { positionOf } from '../shared/item-index.mjs';
 import { waitsOnPerson } from '../shared/review-states.mjs';

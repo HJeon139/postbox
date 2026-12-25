@@ -1,7 +1,6 @@
 // The design’s security rules for a file that moves between Postbox and a host (#2592;
 // designs/architecture/child-sessions.md, “On another computer”), and what a transfer that fails leaves: how each end
-// hashes, the bound on what comes in and the room it needs, and a host that’s away. Moved out of
-// remote-transfer.test.mjs, which has the rest.
+// hashes, the bound on what comes in and the room it needs, and a host that’s away.
 
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';

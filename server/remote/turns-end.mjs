@@ -1,6 +1,6 @@
-// How a remote turn ends on the laptop (#120, server/remote/turns.mjs, the header): endTurn and Stop hand it here, and
-// how it ended on the host decides its state (done, signin, interrupted, lost, hung or stopping) and what the person
-// sees.
+// How a remote turn ends on the laptop (#120; designs/architecture/remote-hosts.md, “Turn states”): endTurn and Stop
+// hand it here, and how it ended on the host decides its state (done, signin, interrupted, lost, hung or stopping) and
+// what the person sees.
 
 import { exitHow } from '../adapters/exit-how.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';

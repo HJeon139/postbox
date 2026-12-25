@@ -1,7 +1,5 @@
-// A host just added to the Hosts tab of Settings (#120), with the real host manager (server/remote/hosts.mjs) rather
-// than a fake: with no token on this computer it says Not installed at once, and its card offers Install…, which has
-// focus, so the next step is the next key press. At 1280 and 375 px, with axe. Postbox’s data folder is new, so no
-// host has a token and nothing dials ssh: the spec never installs. Moved from tools/check-hosts-add.mjs (#303).
+// Adding a host with the real host manager shows Not installed immediately, focuses Install…, and confirms before
+// installing, with axe checks at 1280 and 375 px (#120).
 
 import { expect, test } from '@playwright/test';
 import { audit, card, freshHost, openHosts, SIZES } from './hosts.mjs';

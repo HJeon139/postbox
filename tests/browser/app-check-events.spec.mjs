@@ -1,8 +1,5 @@
-// The pre-display check sends each hidden frame what a live frame gets in its first second: a resize, and a theme change
-// (#819). An app whose resize or theme handler draws before its own async setup has finished, such as
-// `await postbox.load('d3')`, throws there, and the check reports a script-error with its message and line. The same app
-// guarded until its library has loaded passes, and so do ordinary apps. Every app goes up in one conversation, which a
-// page opened before the tests checks; each test reads what the check found.
+// The pre-display check sends resize and theme events so apps that draw before async setup finishes fail with a
+// script-error, while guarded and ordinary apps pass (#819).
 // lint-allow-file page-errors: its apps’ pages log errors on purpose, and it reads what they logged itself (`errors`).
 
 import { expect, test } from '@playwright/test';

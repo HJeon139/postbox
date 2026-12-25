@@ -1,7 +1,6 @@
-// What the Hosts tab specs share (#120): a Postbox with a fake host manager in place of server/remote/hosts.mjs, so
-// nothing connects to a host (a spec sets each status the manager would report, and reads what the page asked of it),
-// the tab opened in Settings, and what each step checks: axe, and nothing in a dialog running off the window. Moved
-// from tools/hosts-check.mjs (#303).
+// What the Hosts tab specs share (#120): a fake host manager, so nothing connects to a host, and a helper that opens
+// the tab in Settings. SIZES holds the two widths each test runs at, and audit checks a step: axe on the whole page,
+// and nothing in a dialog running off the window.
 
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';

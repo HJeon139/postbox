@@ -1,26 +1,8 @@
-// Finding the programs a host runs (#120, the design’s “The daemon”, “Finding programs”): node for the runners, and
-// each harness’s CLI. A configured path (hello.settings’ nodePath, claudePath, kiroPath, codexPath) is used as given,
-// and only it; otherwise the daemon looks on its login shell’s PATH (login-path.mjs, #672), then its own PATH, then in
-// the folders each CLI’s documented installers use, since `ssh host command` runs a non-interactive shell that often
-// doesn’t read the profile that puts them on PATH. A harness’s fromLogin says how many of the first folders it looked
-// in came from the login shell.
-//
-// Where each installer puts its program, as documented:
-// - Claude Code’s native installer “manages the launcher at `~/.local/bin/claude`” (code.claude.com/docs/en/setup,
-//   “Auto-updates”). Its npm package (`npm install -g @anthropic-ai/claude-code`, same page) lands in npm’s global
-//   prefix: ~/.npm-global/bin is the per-user prefix npm’s own docs suggest (docs.npmjs.com, “Resolving EACCES
-//   permissions errors when installing packages globally”), and nvm’s and mise’s prefixes are each Node version’s bin
-//   folder. Older releases’ local install was ~/.claude/local/claude. apt, dnf and apk put it in /usr/bin (same page),
-//   and Homebrew on Linux in /home/linuxbrew/.linuxbrew/bin.
-// - Kiro CLI’s installer (`curl -fsSL https://cli.kiro.dev/install | bash`) sets LINUX_INSTALL_DIR="$HOME/.local/bin".
-// - Codex’s installer (`curl -fsSL https://chatgpt.com/codex/install.sh | sh`, github.com/openai/codex) uses
-//   BIN_DIR="${CODEX_INSTALL_DIR:-$HOME/.local/bin}"; `npm install -g @openai/codex` uses npm’s prefix as above, and
-//   a build from source with cargo, ~/.cargo/bin.
-// - Antigravity CLI’s installer (`curl -fsSL https://antigravity.google/cli/install.sh | bash`) uses ~/.local/bin (seen on
-//   a Linux host, agy 1.5.31).
-//
-// Each program found is asked `--version` (an argument array, never a shell, with a time limit), and the version is
-// reported, so the laptop can refuse a `claude` older than its MCP timeout behavior needs (the plan’s C3).
+// Finding the programs a host runs (#120): node for the runners, the configured nodePath if it runs, else the daemon’s
+// own; and each harness’s CLI, at its configured path and only there, else on the login shell’s PATH (login-path.mjs),
+// the daemon’s own, then the folders each CLI’s documented installer uses (designs/architecture/remote-hosts.md, “The
+// daemon”). A configured node and each CLI found are asked `--version`, from an argument array with a time limit, so
+// the laptop can refuse a `claude` too old for its MCP timeout behavior.
 
 import { execFile as nodeExecFile } from 'node:child_process';
 import { constants, promises as fsp } from 'node:fs';

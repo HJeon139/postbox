@@ -1,14 +1,7 @@
-// An agent whose session resumes after Postbox’s tools changed is told so, so it loads them again (the owner’s rule:
-// upgrades heal themselves). A resumed Claude Code agent keeps the tool schemas it loaded in its conversation: after an
-// upgrade one still saw start_agent with no `tasks`, said the tool “takes one task per call”, and made three calls, while
-// a new agent on the same build saw the new schema (the long room, 18 December 2026).
-//
-// A session keeps one short hash of the tools it was given (backendState.toolsHash). Every session reaches the page, so
-// it keeps no more than that: no list of each tool’s, which would ride on every patch of the session. Naming which tools
-// changed would need such a list kept privately, a new kind of record in the store, and so a new data format; the
-// agent is told its tools changed, and loads again the ones it uses. How it loads one again is its backend’s (each
-// adapter’s toolsReload): one given the whole list at each process start, as Codex is, has nothing to load and is told
-// nothing.
+// An agent whose session resumes after Postbox’s tools changed is told so, so it loads them again
+// (designs/architecture/agent-setup.md, “When Postbox’s tools change”). A session keeps one short hash of the tools it
+// was given (backendState.toolsHash), not a list of them: every session reaches the page in /api/state, and a list
+// would ride on each session.patch that changes backendState (session-patch.mjs sends only changed fields).
 
 import { createHash } from 'node:crypto';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';

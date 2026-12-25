@@ -1,6 +1,6 @@
-// The start lock and daemon.pid (daemon.mjs’s header, steps 2 and 3, #120): the folder an attach or install holds
-// while it starts a daemon or replaces a version’s folder, the file a daemon holds for its life, and the break locks
-// that let one stale lock be removed at a time.
+// The start lock and daemon.pid (#120; designs/architecture/remote-hosts.md, “Locks on the host”): the folder an attach
+// or install holds while it starts a daemon or replaces a version’s folder, the file a daemon holds for its life, and
+// the break locks that let one stale lock be removed at a time.
 
 import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -15,7 +15,7 @@ import { LOCK_OWNER, lockOwnerLive, parseLockOwner } from './proc.mjs';
  */
 
 /**
- * This process’s start lock owner record (proc.mjs, “The start lock’s owner”): its PID, boot ID and start time, or its
+ * This process’s start lock owner record (“Locks on the host”): its PID, boot ID and start time, or its
  * PID alone where those can’t be read, as the install script writes it without /proc.
  * @param {LockProc} proc
  */
@@ -102,14 +102,10 @@ function breakLock(lock, me, now, proc) {
 }
 
 /**
- * Takes a break lock (`<start lock>.break`, daemon.pid.break), held for one stale lock’s removal: a folder holding
- * its owner record, `me`, as the start lock does. It’s made whole beside its name, with the record in it, and renamed
- * in, which fails while one is there, so it’s never seen without a record. One that’s held is broken only if it’s
- * stale (lockStale, with `grace` for one with no record): its breaker died, or its record is garbled. Its age alone
- * never breaks it, so a breaker suspended between its check and its removal keeps it, and nobody else removes a lock
- * meanwhile. Broken one way only: renamed aside, judged once more there, and put back if it’s live after all (one
- * just taken by another that found the same stale one), so two that both found it stale can’t remove a live one.
- * True if it’s taken; throws if it can’t be made at all.
+ * Takes a break lock (`<start lock>.break`, daemon.pid.break), held for one stale lock’s removal. A held one is broken
+ * once its breaker is gone or its record is garbled, or once it has had no record that can be read for `grace`, never
+ * while its breaker lives (designs/architecture/remote-hosts.md, “Locks on the host”). True if it’s taken; throws if it
+ * can’t be made at all.
  * @param {string} brk @param {string} me @param {() => number} now @param {LockProc} proc @param {number} grace
  */
 function holdBreak(brk, me, now, proc, grace) {
@@ -163,7 +159,7 @@ export function dropLock(lock, me) {
 }
 
 /**
- * Takes daemon.pid for this process’s life (the header, step 3): `held` with a release that removes it only while
+ * Takes daemon.pid for this process’s life (“Locks on the host”): `held` with a release that removes it only while
  * it’s still ours, or why not and the exit code.
  * @param {string} dir @param {LockProc} proc
  * @returns {{ held: true, release: () => void } | { held: false, why: string, code: number }}

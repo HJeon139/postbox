@@ -1,9 +1,6 @@
-// #319: an Antigravity agent in Postbox’s data folder inside a clone doesn’t load the clone’s own AGENTS.md. agy has
-// no setting that bounds its walk for rules, so a turn puts a `.git` folder holding only HEAD in the data folder, which
-// stops agy there (server/adapters/agy-boundary.mjs). git doesn’t take that folder for a repository, so neither does
-// any check of Postbox’s that stands in for git (shared/git-repository.mjs): Auto’s routine git, the stash note,
-// the plugin’s exclude file and the steering for Claude Code and Codex all read the clone, as git does. What git
-// itself does with the marker is in tests/process/agy-boundary-git.test.mjs.
+// #319: a `.git` folder holding only HEAD in a clone’s data folder bounds Antigravity’s rules walk without fooling
+// Postbox’s repository checks (server/adapters/agy-boundary.mjs, shared/git-repository.mjs). What real git does with
+// the marker is in tests/process/agy-boundary-git.test.mjs.
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

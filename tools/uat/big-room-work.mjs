@@ -1,24 +1,13 @@
-// The big room’s work, opt in (`work: true` on seedBigRoom, #305, designs/305-archive-turns.md, “Context: what the
-// state holds today”): each agent reply becomes the last reply of a turn of its agent, and the seed writes that turn’s
-// work entries (`work.add`, in the shapes server/ledger.mjs writes them once a turn has ended) and the reply’s steps
-// (`item.activity.steps`, as the runtime’s activity() leaves them), so the archive pass is measured on a room shaped
-// like a real one before it changes any state. It draws on a random stream of its own, so the items are the room’s
-// without it, plus each reply’s turn id and steps.
-//
-// The proportions are the 1 November 2026 run’s, on a copy of one real store (that design’s “Context” and I4), not
-// this room’s, which nobody measured: 6,480 work entries over 930 turns, about 7 a turn with the turn’s own entry;
-// 4,573 of them commands (71%), each about 430 bytes without its line and 700 more with it; the largest turn’s work
-// 243 KB and the median’s 0.6 KB; 12,924 steps on 916 replies, about 14 a reply and 300 bytes a step; and the turns
-// with an entry left open holding 0.24 MB of the 6.02 MB of work (4%).
+// The big room’s work, opt in (`work: true` on seedBigRoom, #305): each agent reply becomes its turn’s last reply, with
+// that turn’s work entries and the reply’s steps in the shapes server/ledger.mjs and the runtime’s activity() leave, so
+// the archive pass is measured on a room shaped like a real one. It draws on a random stream of its own, so the items
+// are the same as without it, plus each reply’s turn id and steps. Its proportions: designs/305-archive-turns.md, “Context: what the state holds today”.
 
 /**
  * One cycle of TURN_SHAPES.length turns, turn k taking shape k mod the length. commands: how many it runs; reads and
  * edits: files it reads and changes; ship: its last four commands make a branch, a commit, a push and a pull request
  * (`gh pr create`); open: its first command is left in that state, I4’s open states; huge: its command lines are
- * heredocs every HUGE_EVERY cycles. Per cycle: 11 turns of 20 run no command, so the median turn is a turn entry and a
- * read (about 0.6 KB); 98 commands, 4.9 a turn; 8 reads and 8 changes; one ship; 138 entries, 6.9 a turn, 71%
- * commands, before the conversation’s file entries. One turn in 10 is open, on its smallest turns, for about 4% of the
- * work.
+ * heredocs every HUGE_EVERY cycles.
  */
 const TURN_SHAPES = [
   { commands: 0, reads: 1 },
