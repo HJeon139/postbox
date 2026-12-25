@@ -1,8 +1,8 @@
 // The pictures of the reviews a turn’s agent is asked to review, as each backend gets them with the message (#2581,
-// server/review-pictures.mjs gives message.pictures). Every backend’s message names each one and where its file is;
-// Claude Code also gets each as an image part of its stream-json message, and Codex as a localImage input (#2305), so
-// the model sees the pixels without a tool call. Kiro and Antigravity take no picture with the message: they read the
-// files, which the turn lets them read (ctx.readFiles). On a host each file is its copy there (remote-turn.mjs).
+// server/review-pictures.mjs gives message.pictures). Every backend’s message names each one. Claude Code gets each as
+// an image part of its stream-json message, with no file; the others get where its file is, and Codex a localImage
+// input too (#2305). Kiro and Antigravity read the files, which the turn lets them read (ctx.readFiles). On a host
+// each file is its copy there (remote-turn.mjs).
 
 import { sizeText } from '../../shared/events.mjs';
 import { REVIEW_PICTURES } from '../../shared/limits.mjs';
@@ -86,7 +86,8 @@ export function picturesNote(message, pathOf) {
       return [
         headOf(t, came, pics.as),
         ...came.map((p) => {
-          const where = pathOf(p);
+          // One sent as a part gets no file, so its line names no path (designs/architecture/review-pictures.md, “Turns”).
+          const where = pics.as === 'parts' ? null : pathOf(p);
           return `- ${ofWhat(p)}${where ? `: ${where}` : ''}`;
         }),
         ...(lost.length

@@ -13,7 +13,7 @@ import { REMOTE_LIMITS } from '../shared/remote-protocol.mjs';
 import * as arrange from './arrange.mjs';
 import { room } from './review-pictures-room.mjs';
 
-test('the turn that asks a required reviewer carries the review’s picture, and its prompt names it with its file', async () => {
+test('the turn that asks a required reviewer carries the review’s picture, and its prompt names it, with no file for a part', async () => {
   const f = await room();
   const { message, ctx } = f.asked();
   assert.deepEqual(
@@ -24,7 +24,7 @@ test('the turn that asks a required reviewer carries the review’s picture, and
   const prompt = formatMessage(message, ctx.pathOf);
   assert.match(prompt, /come with this message/);
   assert.ok(prompt.includes(`chart.png, of @alpha’s review “viz”`));
-  assert.ok(prompt.includes(message.pictures.given[0].path), 'with the path it can be read at');
+  assert.ok(!prompt.includes(message.pictures.given[0].path), 'a part gets no file, so no path');
 });
 
 test('Claude Code gets the picture as an image part of its stream-json message, on a host too', async () => {
