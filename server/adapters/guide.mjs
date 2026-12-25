@@ -57,9 +57,9 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * room: the other agents in this conversation, with their roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string }} who  setup: false leaves out
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string, running?: string }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
- *           each harness’s quota (../child-headroom.mjs)
+ *           each harness’s quota (../child-headroom.mjs); running: the long commands of the agents it works with (../agents-running.mjs)
  */
 export function turnFacts({
   persona,
@@ -73,6 +73,7 @@ export function turnFacts({
   setup = true,
   jobsWake = false,
   headroom = '',
+  running = '',
 }) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
@@ -90,6 +91,7 @@ export function turnFacts({
     setup ? sessionText(session, persona) : '',
     room.length && commits ? SHARED_STASH : '',
     handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom }),
+    running,
     offText(off),
     readyReviewFor(persona, { headroom, changes: commits }),
     askedText(asked),

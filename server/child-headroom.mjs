@@ -11,7 +11,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 /** A span as a reader would say it, rounded down: 30 min, 3 h, 2 d. @param {number} ms */
-function span(ms) {
+export function span(ms) {
   if (ms < HOUR) return `${Math.max(1, Math.floor(ms / MIN))} min`;
   if (ms < 48 * HOUR) return `${Math.floor(ms / HOUR)} h`;
   return `${Math.floor(ms / (24 * HOUR))} d`;

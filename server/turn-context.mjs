@@ -3,6 +3,7 @@
 // server/runtime.mjs (#1236), where it was turnContext; turn-run.mjs's runTurn calls it.
 
 import { cutText } from '../shared/text-parts.mjs';
+import { runningNear, runningText } from './agents-running.mjs';
 import { busyHook } from './busy-nudge.mjs';
 import { lateCommandHook } from './child-command.mjs';
 import { addDirsOf, rulesOf } from './child-grants.mjs';
@@ -72,6 +73,8 @@ function whatTheTurnIs(rt, se0, turn) {
     standIn: standInOn(rt, turn.threadId),
     /** Each harness’s quota, for choosing a temporary agent’s (#2634); none for one, which starts none. */
     headroom: persona.child ? '' : headroomFor(rt, persona),
+    /** The long commands its parent, siblings and children run now on its computer (#2648). */
+    running: runningText(runningNear(rt, se0)),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
     saveState: (patch) => saveBackendState(rt, turn.sessionId, patch),

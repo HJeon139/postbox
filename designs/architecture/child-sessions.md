@@ -321,6 +321,14 @@ On 17 December 2026 the owner chose four features of Claude Managed Agents’ mu
 - **A waiting child is ended as any,** by Stop, Remove, `stop_agent` or its parent’s Stop, and its parent hears that it never started.
 - **A restart keeps the order:** those still waiting wait again.
 
+### What the others are running
+
+**Why.** In the UAT rerun of #2630 (24 December 2026), helpers within the cap on one Mac ran `npm run check` at once. One test hit its 120 s timeout, and another waited for a sibling’s test slot. Nothing in their turns said a sibling’s run had already started ([#2648](https://github.com/HJeon139/postbox/issues/2648)).
+
+- **Each turn lists the long commands of the agents it works with**, under “Running now on this computer”: its parent, the others its parent started, and the ones it started, on the same computer. Each line has the agent’s handle, the command without its leading `cd <folder> &&`, and how long it has run. The section is left out when none of them runs one.
+- **A long command is a background job** (`server/job-records.mjs`): the session already keeps each job’s command and start, so the list needs no new state. It reads each of those sessions once, whatever the room’s history (`server/agents-running.mjs`). A command that holds its turn, as Codex, Kiro and Antigravity run one, keeps no start, so it isn’t listed.
+- **There’s no lock, queue or setting** (the owner, 24–25 December 2026). Postbox shows what runs, and the agent chooses whether to wait for one to end before starting its own.
+
 ### Temporary copies of room agents
 
 **Why.** A child has no instructions but its task, so an agent that wants `@critic`’s review of its work in a child has to retell what `@critic` is for, or wake `@critic`, which then holds the review in its own turns and session. Managed Agents can start a predefined agent, or a copy of itself (`{"type":"self"}`).
