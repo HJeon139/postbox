@@ -18,7 +18,8 @@ const PAIRS = 4;
 /**
  * One sample per transcript: its mode, its anchor, the offset it published (expected), where that item is (actual),
  * and its distance from the end (gap). prev: where the last sample’s anchor is now, in the same page load, else null.
- * Settled when two reads a frame apart agree within half a pixel with no smooth jump running (#1238).
+ * Settled when two reads a frame apart agree within half a pixel and no smooth jump is running, which a slow machine
+ * can start frames after it’s asked for (#1238).
  * @param {(expr: string) => Promise<any>} ev  the driver’s page.evaluate
  * @param {Record<string, { origin: number, thread: string, anchorId: string }>} last  by where, the last sample’s anchor
  */
