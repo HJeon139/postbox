@@ -1,4 +1,4 @@
-// Where quota code reads store.pending, as tests/store-held-pending-sites.mjs places the rest: that file had reached its length limit.
+// Where quota code reads store.pending, by file and function, as tests/store-held-pending-sites.mjs places the rest.
 
 export const QUOTA_PENDING = {
   // The quota marks that decide a mark or its clearing, and the persona that says whose quota it is, each maybe held

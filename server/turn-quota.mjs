@@ -166,6 +166,7 @@ function keepHolding(rt, persona, was) {
   if (place === placeKeyOf(was)) return;
   for (const se of Object.values(rt.store.pending.sessions()))
     if (se.personaId === persona.id && !se.retiredFork && se.quota && !holdsFor(se.quota.from ?? placeKeyOf(was), place)) {
+      tellBack(rt, se);
       rt.sessions.update(se.id, { quota: null });
       void goAgain(rt, se.id);
     }
@@ -186,6 +187,7 @@ export function quotaMoved(rt, persona, was) {
   const there = sessionsOn(rt, key).find((se) => !mine(se) && se.quota && holds(se))?.quota ?? null;
   for (const se of Object.values(rt.store.pending.sessions()))
     if (mine(se) && !se.retiredFork && (se.quota || there)) {
+      if (!there) tellBack(rt, se);
       rt.sessions.update(se.id, { quota: there });
       if (!there) void goAgain(rt, se.id);
     }

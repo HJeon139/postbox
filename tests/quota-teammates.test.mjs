@@ -3,63 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AdapterRegistry } from '../server/adapters/adapter.mjs';
-import { withQuota } from '../server/harness-failure.mjs';
-import { Runtime } from '../server/runtime.mjs';
-import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
-import { ScriptedAdapter, settle } from './side-threads-fixture.mjs';
-import { tempDir } from './temp-dirs.mjs';
-
-const HOUR = 3_600_000;
-
-/** A refusal its adapter marked as quota (server/harness-failure.mjs). @param {number | null} until */
-const refused = (until) => async () => {
-  throw withQuota(new Error('You’ve hit your usage limit.'), { until });
-};
-
-/**
- * @alpha on one harness and @beta on another, so @beta’s quota running out leaves @alpha able to work, as when Codex ran
- * out in #2630’s room and the others didn’t.
- */
-function room() {
-  const store = new Store(null);
-  const mine = new ScriptedAdapter();
-  const other = new ScriptedAdapter();
-  other.name = 'other';
-  const rt = new Runtime({
-    store,
-    adapters: new AdapterRegistry().register(mine).register(other),
-    config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
-  });
-  mine.rt = rt;
-  other.rt = rt;
-  store.emit('project', { id: 'p1', name: 'P', folder: tempDir('pb-project-') });
-  const a = rt.createPersona({ handle: 'alpha', backend: 'other' });
-  const b = rt.createPersona({ handle: 'beta' });
-  const g = rt.createPersona({ handle: 'gamma', backend: 'other' });
-  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [a.id, b.id, g.id] });
-  const [alpha, beta, gamma] = arrange.sessionsIn(rt, t.id);
-  return { store, rt, mine, other, t, alpha, beta, gamma };
-}
-
-/** @param {ReturnType<typeof room>} f @param {string} variant */
-const linesOf = (f, variant) => f.store.items(f.t.id).filter((i) => i.kind === 'system' && i.variant === variant);
-
-/** @alpha hands @beta a part, and @beta’s turn on it is refused for quota until `until`. @param {number | null} until */
-async function outWithPart(until) {
-  const f = room();
-  f.mine.next.push(refused(until));
-  f.rt.delivery.send({
-    sessionId: f.beta.id,
-    threadId: f.t.id,
-    source: 'mention',
-    text: '@beta take part 3: move the parser’s comments into designs/',
-    from: 'alpha',
-  });
-  await settle(f.rt);
-  return f;
-}
+import { HOUR, linesOf, outWithPart, reached, refused, room } from './quota-teammates-fixture.mjs';
+import { settle } from './side-threads-fixture.mjs';
 
 test('#2653 an agent runs out of quota: the teammate that handed it work hears who, until when, and what it had under way', async () => {
   const until = Date.UTC(2030, 0, 2, 19, 25);
@@ -88,9 +34,6 @@ test('#2653 an agent runs out of quota: the teammate that handed it work hears w
     'nor gamma, who sent it nothing',
   );
 });
-
-/** Whom the line reached. @param {ReturnType<typeof room>} f @param {any} line */
-const reached = (f, line) => ['alpha', 'beta', 'gamma'].filter((h) => (f.store.state.inbox[f[h].id] ?? []).some((e) => e.itemId === line.id));
 
 test('#2653 a refused turn that took only the person’s message still wakes the agent that asked it for work', async () => {
   const f = room();
