@@ -77,6 +77,8 @@ export function turnFacts({
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
+  /** Whether it can commit a change here: it has a shell, and the project is in a git repository. */
+  const commits = !off.includes('shell') && inGitRepository(project?.folder);
   return [
     roomText(room, { all: allIsFree(handles), jobsWake }),
     room.length ? '' : ALONE,
@@ -86,10 +88,10 @@ export function turnFacts({
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
-    room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
+    room.length && commits ? SHARED_STASH : '',
     handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom }),
     offText(off),
-    readyReviewFor(persona, headroom),
+    readyReviewFor(persona, { headroom, changes: commits }),
     askedText(asked),
   ]
     .filter(Boolean)
