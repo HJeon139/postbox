@@ -207,3 +207,20 @@ test('after a first wait in a total outage, the answer says checks wake the next
   );
   assert.equal(await read(t, f, only(f), { checks: passed, news: [] }), true, 'checks that passed at 17:02:10, during the outage, wake it');
 });
+
+test('a review told in the second a wait starts from isn’t told again after the next wait’s news outage', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T0 });
+  const f = setup();
+  t.after(() => clear(f));
+  const inSecond = [{ kind: 'review', at: '2026-12-24T17:01:00Z', by: 'integrator', state: 'APPROVED' }];
+  assert.equal(await read(t, f, call(f), { checks: running, news: inSecond }), true, 'told at the 17:01:00 read');
+  clear(f);
+  const second = call(f);
+  assert.equal(second.checks.since, T0 + MIN);
+  for (let i = 0; i < 3; i++) await read(t, f, second, { checks: running, news: null, unread: noNews });
+  clear(f);
+  const third = call(f);
+  assert.equal(third.checks.since, T0 + MIN, 'from the second wait’s own since');
+  assert.deepEqual(third.checks.told, second.checks.told, 'with what it was told there');
+  assert.equal(await read(t, f, third, { checks: running, news: inSecond }), false);
+});
