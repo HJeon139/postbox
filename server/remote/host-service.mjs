@@ -83,7 +83,6 @@ export class Hosts {
   watch() {
     watchHosts(this);
     watchForgets(this);
-    void this.checkHereGit(); // it logs its own failure
   }
 
   /** Reads this computer’s git again, for each host’s status; its own failure is logged, never thrown. */
