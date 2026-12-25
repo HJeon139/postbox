@@ -1,9 +1,11 @@
 // Sessions (designs/architecture/services.md, “Sessions”): one per agent per conversation (#228). A service: Runtime’s
 // constructor builds it, and its code never takes the runtime.
 //
-// Each write of a session that exists is a session.patch of the changed fields (server/session-patch.mjs), from the
-// session as memory will hold it once what is held behind a commit is released (store.pending.session;
-// designs/508/storage-design.md, “Reading what is held”). tests/session-write-guard.test.mjs places the fields still built from a published session.
+// Each write Sessions makes of a session that exists is a session.patch of the changed fields
+// (server/session-patch.mjs), from the session as memory will hold it once what is held behind a commit is released
+// (store.pending.session; designs/508/storage-design.md, “Reading what is held”). A field built from the session’s own
+// is built in a function of the pending session, and tests/session-write-guard.test.mjs places the writes still built
+// from a published one.
 
 import { reportedStale } from '../shared/agent-facts.mjs';
 import { itemOf } from '../shared/item-index.mjs';
