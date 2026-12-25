@@ -64,10 +64,10 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]';
 export const spaceStartsPress = (e) => e.key === ' ' && !e.repeat && !(e.target instanceof Element && e.target.closest(TEXT_FIELD));
 
 /**
- * When a press ends: just after the click it ends in, which the browser dispatches after pointerup and Space’s keyup, or
- * HOLD_MS after it began, whichever comes first. start() begins watching, once while a press is down; ended() runs then.
- * One press watch serves the panels’ repaints (heldPaint), a running reply’s live refill (live-press.mjs, #1616), and
- * an app’s frame swap and resize and an item drawn again (after-press.mjs, #2705, #2726).
+ * When a press ends: just after the click it ends in, which the browser dispatches after a mouse’s pointerup, a tap’s
+ * mouseup and Space’s keyup, or HOLD_MS after it began, whichever comes first. start() begins watching, once while a
+ * press is down; ended() runs then. One press watch serves the panels’ repaints (heldPaint), a running reply’s live
+ * refill (live-press.mjs, #1616), and what after-press.mjs holds (#2705, #2726, #2727).
  * @param {() => void} ended
  */
 export function pressEnds(ended) {
