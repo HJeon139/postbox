@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { describeNews, pollChecks, whatsNew } from '../server/checks-wake.mjs';
-import { ghNewsArgs, newsOf } from '../server/checks-wake-gh.mjs';
+import { ghNewsArgs, newsOf, readPr } from '../server/checks-wake-gh.mjs';
 import { scheduleWakeTool } from '../server/schedule-tools.mjs';
 import { setup } from './side-threads-fixture.mjs';
 
@@ -184,4 +184,49 @@ test('GitHub’s answer becomes the news, oldest first, without a review not yet
   ]);
   assert.equal(describeNews(news), 'HJeon139 reviewed it (commented); “ready for integrator” was removed; “changes requested” was added');
   assert.deepEqual(newsOf({ data: { repository: { pullRequest: null } } }), []);
+});
+
+/** A stand-in for gh: the checks answer with checks, and GitHub’s GraphQL with graphql, each a gh result. */
+const fakeGh = (checks, graphql) => async (args) => (args[0] === 'pr' ? checks : graphql);
+const answered = (value) => ({ err: null, stdout: JSON.stringify(value), stderr: '' });
+const down = { err: new Error('exit 1'), stdout: '', stderr: 'HTTP 502: Bad Gateway' };
+
+test('a review read that fails keeps the checks read, and says it was the reviews it couldn’t read', async () => {
+  const pending = [{ name: 'build', bucket: 'pending', completedAt: '0001-01-01T00:00:00Z' }];
+  const got = await readPr({ repo: 'acme/web', number: 12, since: Date.now() }, fakeGh(answered(pending), down));
+  assert.deepEqual(got, { checks: pending, news: null, unread: [{ what: 'reviews and labels', why: 'HTTP 502: Bad Gateway' }] });
+});
+
+test('checks read while the reviews can’t be: three such reads wake the agent naming the reviews, with the checks', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  const fired = [];
+  const fire = (_rt, id) => fired.push(id);
+  const unread = [{ what: 'reviews and labels', why: 'HTTP 502: Bad Gateway' }];
+  const half = async () => ({ checks: [{ name: 'build', bucket: 'pending' }], news: null, unread });
+  for (let i = 0; i < 3; i++) await pollChecks(f.rt, sc.id, fire, half);
+  assert.deepEqual(fired, [sc.id]);
+  assert.equal(only(f).note, 'acme/web#12’s checks haven’t ended. Postbox couldn’t read acme/web#12’s reviews and labels: HTTP 502: Bad Gateway');
+});
+
+test('checks that end wake the agent at once, though the reviews couldn’t be read, saying so', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  const fired = [];
+  const unread = [{ what: 'reviews and labels', why: 'HTTP 502: Bad Gateway' }];
+  await pollChecks(
+    f.rt,
+    sc.id,
+    (_rt, id) => fired.push(id),
+    async () => ({ checks: [{ name: 'build', bucket: 'fail' }], news: null, unread }),
+  );
+  assert.deepEqual(fired, [sc.id]);
+  assert.match(
+    only(f).note,
+    /^acme\/web#12’s checks ended: 1 of 1 failed or were canceled: build\. Postbox couldn’t read acme\/web#12’s reviews and labels: HTTP 502/,
+  );
 });

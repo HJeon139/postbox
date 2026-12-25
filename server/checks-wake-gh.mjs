@@ -72,10 +72,11 @@ const failed = (/** @type {{ err: Error | null, stderr: string }} */ r) => new E
 /**
  * Reads the checks. gh exits 8 while checks are pending and 1 when one failed, with the JSON still written, so its
  * output is read whatever the exit code.
- * @param {{ repo: string, number: number }} pr @returns {Promise<{ name: string, bucket: string, completedAt?: string }[]>}
+ * @param {{ repo: string, number: number }} pr @param {typeof runGh} [run]  gh, or a test’s stand-in
+ * @returns {Promise<{ name: string, bucket: string, completedAt?: string }[]>}
  */
-export async function readChecks(pr) {
-  const r = await runGh(ghChecksArgs(pr));
+export async function readChecks(pr, run = runGh) {
+  const r = await run(ghChecksArgs(pr));
   try {
     return JSON.parse(r.stdout);
   } catch {
@@ -85,9 +86,12 @@ export async function readChecks(pr) {
   }
 }
 
-/** Reads the news since the wake was scheduled. GitHub answers a pull request that doesn’t exist with errors. @param {{ repo: string, number: number, since: number }} pr */
-export async function readNews(pr) {
-  const r = await runGh(ghNewsArgs(pr));
+/**
+ * Reads the news since the wake was scheduled. GitHub answers a pull request that doesn’t exist with errors.
+ * @param {{ repo: string, number: number, since: number }} pr @param {typeof runGh} [run]  gh, or a test’s stand-in
+ */
+export async function readNews(pr, run = runGh) {
+  const r = await run(ghNewsArgs(pr));
   let answer;
   try {
     answer = JSON.parse(r.stdout);
@@ -99,13 +103,22 @@ export async function readNews(pr) {
 }
 
 /**
- * One read of a pull request: its checks, and its news since the wake was scheduled. A wake scheduled before #2643
- * has no since, so only its checks are read.
- * @param {{ repo: string, number: number, since?: number }} pr
+ * One read of a pull request: its checks, and its news since the wake was scheduled, each on its own, so one that gh
+ * can’t answer doesn’t lose the other. What wasn’t read is null, and unread says what it was and why. A wake scheduled
+ * before #2643 has no since, so only its checks are read.
+ * @param {{ repo: string, number: number, since?: number }} pr @param {typeof runGh} [run]  gh, or a test’s stand-in
  */
-export async function readPr(pr) {
-  const [checks, news] = await Promise.all([readChecks(pr), pr.since ? readNews({ ...pr, since: pr.since }) : []]);
-  return { checks, news };
+export async function readPr(pr, run = runGh) {
+  const [checks, news] = await Promise.allSettled([readChecks(pr, run), pr.since ? readNews({ ...pr, since: pr.since }, run) : []]);
+  /** @type {{ what: string, why: string }[]} */
+  const unread = [];
+  if (checks.status === 'rejected') unread.push({ what: 'checks', why: String(checks.reason?.message ?? checks.reason) });
+  if (news.status === 'rejected') unread.push({ what: 'reviews and labels', why: String(news.reason?.message ?? news.reason) });
+  return {
+    checks: checks.status === 'fulfilled' ? checks.value : null,
+    news: news.status === 'fulfilled' ? news.value : null,
+    unread,
+  };
 }
 
 /** Whether gh is on this computer’s PATH, so a checks wake can be read at all. @param {string} [path] */

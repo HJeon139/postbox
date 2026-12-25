@@ -73,19 +73,24 @@ function endedBefore(check, since) {
  * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending (checks
  * that had all ended before it are the state it was asked from, not news), and the news newsOf found. No checks at all
  * is news only to a wake from before #2643, with no since: else a wait for a review on a repository with no CI would
- * fire at its first read; a run that starts later and ends still fires.
+ * fire at its first read; a run that starts later and ends still fires. What gh couldn’t read is null, and says nothing.
  * @param {string} name @param {{ since?: number }} pr
- * @param {{ checks: { name: string, bucket: string, completedAt?: string }[], news: News }} read
+ * @param {{ checks: { name: string, bucket: string, completedAt?: string }[] | null, news: News | null }} read
  */
 export function whatsNew(name, pr, { checks, news }) {
   const since = pr.since ?? 0;
-  const fresh = news.filter((n) => Date.parse(n.at) >= since);
-  const summary = summarizeChecks(checks);
-  const ended = summary !== null && (!since || checks.some((c) => !endedBefore(c, since)));
+  const fresh = (news ?? []).filter((n) => Date.parse(n.at) >= since);
+  const summary = checks && summarizeChecks(checks);
+  const ended = checks !== null && summary !== null && (!since || checks.some((c) => !endedBefore(c, since)));
   if (!ended && !fresh.length) return null;
-  const said = fresh.length ? [`${name}: ${describeNews(fresh)}.`] : [];
-  said.push(summary === null ? 'Its checks haven’t ended.' : `${name}’s checks ended: ${summary}.`);
-  return said.join(' ');
+  const told = fresh.length ? `${name}: ${describeNews(fresh)}.` : '';
+  return [told, checks && checksSaid(name, checks, told ? 'Its' : undefined)].filter(Boolean).join(' ');
+}
+
+/** What the checks show, in a sentence, with who they’re of. @param {string} name @param {{ name: string, bucket: string }[]} checks */
+function checksSaid(name, checks, whose = `${name}’s`) {
+  const summary = summarizeChecks(checks);
+  return summary === null ? `${whose} checks haven’t ended.` : `${name}’s checks ended: ${summary}.`;
 }
 
 const key = (/** @type {string} */ id) => `${id}:checks`;
@@ -109,6 +114,16 @@ export function sinceFor(sessionId, pr, now = Date.now()) {
   const last = heard.get(k);
   heard.delete(k);
   return Math.floor(Math.min(last ?? now, now) / 1000) * 1000;
+}
+
+/**
+ * Whether a read that found nothing, and couldn’t read all it asked, waits for the next: up to READ_TRIES in a row,
+ * and never for a pull request that doesn’t exist. @param {string} id @param {{ why: string }[]} unread
+ */
+function tryAgain(id, unread) {
+  const tries = (misses.get(id) ?? 0) + 1;
+  misses.set(id, tries);
+  return tries < READ_TRIES && !unread.some((u) => NO_SUCH_PR.test(u.why));
 }
 
 /** Clears the timer of one wake’s next read. @param {any} rt @param {string} id */
@@ -137,7 +152,8 @@ export function armChecks(rt, sc, fire) {
 /**
  * One read of a wake’s pull request: with nothing new, it reads again later; with its checks ended, a review or a label
  * change, the wake fires now, its note saying what. A read gh can’t answer is tried again, up to READ_TRIES in a row,
- * and then the wake fires saying why, so the agent can look itself; a pull request that doesn’t exist fires at once.
+ * and then the wake fires saying which it couldn’t read and why, with what the rest showed, so the agent can look
+ * itself; a pull request that doesn’t exist fires at once. Checks that ended fire it though its news couldn’t be read.
  * @param {any} rt @param {string} id @param {(rt: any, id: string) => void} fire @param {typeof readPr} [read]
  */
 export async function pollChecks(rt, id, fire, read = readPr) {
@@ -148,20 +164,22 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   if (!rt.store.writable) return armChecks(rt, sc, fire);
   const name = checksName(sc.checks);
   const readAt = Date.now();
-  let found;
+  /** @type {{ checks: any[] | null, news: News | null, unread?: { what: string, why: string }[] }} */
+  let got;
   try {
-    const got = await read(sc.checks);
-    heard.set(heardKey(sc.sessionId, name), readAt);
-    found = whatsNew(name, sc.checks, got);
-    misses.delete(id);
-    if (found === null) return armChecks(rt, rt.store.pending.schedule(id) ?? sc, fire);
+    got = await read(sc.checks);
   } catch (err) {
-    const why = String(err?.message ?? err);
-    const tries = (misses.get(id) ?? 0) + 1;
-    misses.set(id, tries);
-    if (tries < READ_TRIES && !NO_SUCH_PR.test(why)) return armChecks(rt, rt.store.pending.schedule(id) ?? sc, fire);
-    found = `Postbox couldn’t read ${name}’s checks: ${cutText(why, 300)}`;
+    got = { checks: null, news: null, unread: [{ what: 'checks', why: String(err?.message ?? err) }] };
   }
+  const unread = got.unread ?? [];
+  if (!unread.length) misses.delete(id);
+  if (got.news) heard.set(heardKey(sc.sessionId, name), readAt);
+  let found = whatsNew(name, sc.checks, got);
+  if (found === null) {
+    if (!unread.length || tryAgain(id, unread)) return armChecks(rt, rt.store.pending.schedule(id) ?? sc, fire);
+    found = got.checks && checksSaid(name, got.checks);
+  }
+  found = [found, ...unread.map((u) => `Postbox couldn’t read ${name}’s ${u.what}: ${cutText(u.why, 300)}`)].filter(Boolean).join(' ');
   misses.delete(id);
   // Read again after the wait: a cancel, or the time limit firing, while gh ran settles it.
   const now = rt.store.pending.schedule(id);
