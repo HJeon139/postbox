@@ -59,7 +59,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
  *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string, running?: string }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
- *           each harness’s quota (../child-headroom.mjs); running: the long commands of the agents it works with (../agents-running.mjs)
+ *           each harness’s quota (../child-headroom.mjs)
  */
 export function turnFacts({
   persona,
