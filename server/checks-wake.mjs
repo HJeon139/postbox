@@ -61,15 +61,32 @@ export function summarizeChecks(checks) {
   return `${bad.length} of ${checks.length} failed or were canceled: ${cutText(bad.map((c) => c.name).join(', '), 300)}`;
 }
 
+/** A check’s end time, or 0 for one gh gives none: a commit status (Prow, Jenkins) it gives 0001-01-01T00:00:00Z. */
+const endOf = (/** @type {{ completedAt?: string }} */ check) => Math.max(0, Date.parse(check.completedAt ?? '') || 0);
+
 /**
- * Whether a check had ended before the wake was scheduled, so isn’t news. gh gives a commit status (Prow, Jenkins) no
- * end time, as 0001-01-01T00:00:00Z, and such a check, or one with none at all, counts as new: a wake scheduled while
- * it ran must fire when it ends, as it did before #2643.
- * @param {{ completedAt?: string }} check @param {number} since
+ * Whether a check is as it was when the wake was called, so isn’t news: it ended before since, or, with no end time,
+ * it shows what the wake’s first read saw (seen). At that first read such a check counts as new only on the agent’s
+ * first wait on the pull request, when it may have just ended.
+ * @param {{ name: string, bucket: string, completedAt?: string }} check
+ * @param {{ since: number, first?: boolean, seen?: Record<string, string> }} pr
  */
-function endedBefore(check, since) {
-  const t = Date.parse(check.completedAt ?? '');
-  return t > 0 && t < since;
+function asCalled(check, pr) {
+  const end = endOf(check);
+  if (end) return end < pr.since;
+  if (pr.seen) return Object.hasOwn(pr.seen, check.name) && pr.seen[check.name] === check.bucket;
+  return !pr.first;
+}
+
+/**
+ * The schedule with what its first read saw of the checks with no end time, by name, to be stored; or null once it has
+ * that, or if it isn’t pending, or is from before #2643. @param {any} sc
+ * @param {{ name: string, bucket: string, completedAt?: string }[] | null} checks
+ */
+function withSeen(sc, checks) {
+  if (!sc || sc.running || !sc.checks?.since || sc.checks.seen || !checks) return null;
+  const seen = Object.fromEntries(checks.filter((c) => !endOf(c)).map((c) => [c.name, c.bucket]));
+  return { ...sc, checks: { ...sc.checks, seen } };
 }
 
 /**
@@ -77,14 +94,14 @@ function endedBefore(check, since) {
  * the news newsOf found. Checks that had all ended before it aren’t news, unless one failed and this is the agent’s
  * first wait on the pull request (first). No checks at all is news only to a wake with no since, from before #2643.
  * What gh couldn’t read is null, and says nothing. Why, in designs/architecture/background-processes.md.
- * @param {string} name @param {{ since?: number, first?: boolean }} pr
+ * @param {string} name @param {{ since?: number, first?: boolean, seen?: Record<string, string> }} pr
  * @param {{ checks: { name: string, bucket: string, completedAt?: string }[] | null, news: News | null }} read
  */
 export function whatsNew(name, pr, { checks, news }) {
   const since = pr.since ?? 0;
   const fresh = (news ?? []).filter((n) => Date.parse(n.at) >= since);
   const summary = checks && summarizeChecks(checks);
-  const changed = !since || checks?.some((c) => !endedBefore(c, since)) || (pr.first && checks?.some(failed));
+  const changed = !since || checks?.some((c) => !asCalled(c, { ...pr, since })) || (pr.first && checks?.some(failed));
   const ended = checks !== null && summary !== null && Boolean(changed);
   if (!ended && !fresh.length) return null;
   const told = fresh.length ? `${name}: ${describeNews(fresh)}.` : '';
@@ -183,7 +200,12 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   if (got.news) heard.set(heardKey(sc.sessionId, name), readAt);
   let found = whatsNew(name, sc.checks, got);
   if (found === null) {
-    if (!unread.length || tryAgain(id, unread)) return armChecks(rt, rt.store.pending.schedule(id) ?? sc, fire);
+    if (!unread.length || tryAgain(id, unread)) {
+      const latest = rt.store.pending.schedule(id);
+      const seen = withSeen(latest, got.checks);
+      if (seen) rt.store.emit('schedule', seen);
+      return armChecks(rt, seen ?? latest ?? sc, fire);
+    }
     found = got.checks && checksSaid(name, got.checks);
   }
   found = [found, ...unread.map((u) => `Postbox couldn’t read ${name}’s ${u.what}: ${cutText(u.why, 300)}`)].filter(Boolean).join(' ');

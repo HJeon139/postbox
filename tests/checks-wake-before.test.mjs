@@ -18,7 +18,7 @@ test('checks that had failed before an agent’s first wait on the pull request 
   const f = setup();
   t.after(() => clear(f));
   const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
-  assert.match(r.message, /if one had failed or been canceled, the first read, within a minute, wakes you with it\./);
+  assert.match(r.message, /If one had failed or been canceled, the first read, within a minute, wakes you with it\./);
   assert.doesNotMatch(r.message, /don’t look yourself/);
   const sc = only(f);
   const fired = [];
@@ -65,7 +65,7 @@ test('a later wait isn’t woken by checks that had failed before its last wait 
   );
   assert.equal(only(f), undefined, 'the first wait fired with the failure');
   const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
-  assert.match(r.message, /Checks that had ended before your last wait on it last looked don’t wake you\./);
+  assert.match(r.message, /Checks that had ended before your last wait on it last looked don’t wake you, nor does a commit status that hasn’t changed/);
   const next = only(f);
   assert.equal(next.checks.first, undefined);
   const fired = [];
@@ -76,4 +76,51 @@ test('a later wait isn’t woken by checks that had failed before its last wait 
     async () => ({ checks: red, news: [] }),
   );
   assert.deepEqual(fired, [], 'the agent heard of that failure already');
+});
+
+/** Has the agent wait on acme/web#12 once, and that wait read these checks, so its next call is a later wait. */
+async function waitedOnce(f, checks) {
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  await pollChecks(
+    f.rt,
+    only(f).id,
+    (_rt, id) => f.rt.cancelSchedule(id),
+    async () => ({ checks, news: [] }),
+  );
+  clear(f);
+}
+
+test('a commit status that hasn’t changed since the wait’s first read isn’t news, read after read (#2643)', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  // gh gives a commit status no end time; the other checks ended an hour before.
+  const status = (bucket) => ({ name: 'ci/jenkins', bucket, completedAt: '0001-01-01T00:00:00Z' });
+  const old = { name: 'build', bucket: 'pass', completedAt: iso(Date.now() - 3600_000) };
+  await waitedOnce(f, [old, status('pass')]);
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  const fired = [];
+  const fire = (_rt, id) => fired.push(id);
+  for (let i = 0; i < 3; i++) await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [old, status('pass')], news: [] }));
+  assert.deepEqual(fired, [], 'a wait for a review waits on');
+  assert.deepEqual(only(f).checks.seen, { 'ci/jenkins': 'pass' }, 'what the first read saw is kept on the schedule, so a restart keeps it');
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [old, status('pending')], news: [] }));
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [old, status('fail')], news: [] }));
+  assert.deepEqual(fired, [sc.id], 'once the status runs again and ends, it fires');
+  assert.match(only(f).note, /1 of 2 failed or were canceled/);
+});
+
+test('a commit status that ends after the wait’s first read wakes it, and one that appears and ends does too', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  const status = (name, bucket) => ({ name, bucket, completedAt: '0001-01-01T00:00:00Z' });
+  await waitedOnce(f, []);
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  const fired = [];
+  const fire = (_rt, id) => fired.push(id);
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [status('ci/a', 'pass')], news: [] }));
+  assert.deepEqual(fired, []);
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [status('ci/a', 'pass'), status('ci/b', 'pass')], news: [] }));
+  assert.deepEqual(fired, [sc.id], 'ci/b wasn’t there at the first read');
 });

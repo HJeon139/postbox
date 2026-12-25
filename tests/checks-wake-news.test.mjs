@@ -89,7 +89,8 @@ test('commit-status checks, which gh gives no end time, wake the agent when they
   assert.match(only(f).note, /acme\/web#12’s checks ended: all 1 passed or were skipped\./);
   const since = Date.now();
   const unknown = [{ name: 'jenkins', bucket: 'fail' }];
-  assert.match(String(whatsNew('acme/web#12', { since }, { checks: unknown, news: [] })), /1 of 1 failed/, 'nor with no end time at all');
+  const seen = {};
+  assert.match(String(whatsNew('acme/web#12', { since, seen }, { checks: unknown, news: [] })), /1 of 1 failed/, 'nor with no end time at all');
 });
 
 test('a review between one checks wake firing and the next call still wakes the agent (#2643)', async (t) => {
