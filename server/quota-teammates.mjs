@@ -5,6 +5,7 @@
 import { quotaOut } from '../shared/agent-state.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { children } from './child-grants.mjs';
+import { stoppedBy } from './entry-starts.mjs';
 import { mentionedIn } from './room-mentions.mjs';
 
 /** The most messages the line quotes, and how much of each. */
@@ -108,7 +109,8 @@ export function tellOut(rt, se, turn, quota, now = Date.now()) {
 function tellOne(rt, se, turn, quota, now) {
   const where = turn?.threadId ?? se.threadId;
   const conv = rt.threads.conversationToWrite(where);
-  const can = rt.sessions.pendingIn(conv).filter((/** @type {any} */ x) => x.id !== se.id && !x.retiredFork && !quotaOut(x, now));
+  // Able to start a turn: not out of quota, nor failed and waiting for the person (entry-starts.mjs), whose inbox only holds.
+  const can = rt.sessions.pendingIn(conv).filter((/** @type {any} */ x) => x.id !== se.id && !x.retiredFork && !stoppedBy(x));
   if (!can.length) return;
   const took = turn ? rt.delivery.takenBy(se.id, turn.id).filter((/** @type {any} */ e) => e.from && e.from !== se.handle) : [];
   const fromAgents = took.filter((/** @type {any} */ e) => e.from !== 'you');

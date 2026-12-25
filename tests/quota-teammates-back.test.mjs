@@ -164,3 +164,47 @@ test('#2653 what closes an ask is the agent’s own reaction or reply, after it,
     assert.equal(linesIn(f, r.u.id).length, c.want, c.why);
   }
 });
+
+/** gamma says something here that asks beta for nothing. @param {any} f */
+const gammaSpeaks = (f) =>
+  f.rt.threads.addItem(f.t.id, {
+    kind: 'agent',
+    sessionId: f.gamma.id,
+    personaId: f.gamma.personaId,
+    handle: 'gamma',
+    text: 'Tests pass on my side.',
+    status: 'done',
+  });
+
+test('#2653 the teammate woken can start a turn: a last speaker that failed and waits for the person is passed over', async () => {
+  const f = room();
+  gammaSpeaks(f);
+  f.rt.sessions.update(f.gamma.id, { state: 'failed', needs: { kind: 'failed', itemId: 'it_x', text: 'It failed.' } });
+  await refusedOnCheck(f);
+  const [line] = linesOf(f, 'quota-out');
+  assert.deepEqual(reached(f, line), ['alpha'], 'gamma’s inbox would only hold it');
+});
+
+test('#2653 an agent that asked beta for work is woken before the one that spoke last', async () => {
+  const f = room();
+  f.rt.threads.addItem(f.t.id, {
+    kind: 'agent',
+    sessionId: f.alpha.id,
+    personaId: f.alpha.personaId,
+    handle: 'alpha',
+    text: '@beta take part 2',
+    status: 'done',
+    at: Date.now() - 1000,
+  });
+  gammaSpeaks(f);
+  await refusedOnCheck(f);
+  assert.deepEqual(reached(f, linesOf(f, 'quota-out')[0]), ['alpha']);
+});
+
+test('#2653 who spoke last is read in the last 200 items only', async () => {
+  const f = room();
+  gammaSpeaks(f);
+  for (let i = 0; i < 201; i++) f.rt.threads.addItem(f.t.id, { kind: 'system', variant: 'note', text: `n${i}` });
+  await refusedOnCheck(f);
+  assert.deepEqual(reached(f, linesOf(f, 'quota-out')[0]), ['alpha'], 'past the bound, the first in the room');
+});

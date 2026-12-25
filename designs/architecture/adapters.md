@@ -126,7 +126,7 @@ flowchart LR
 - **Whom it wakes**, of the other agents here who can work:
   - those whose messages the refused turn took, as when a provider’s tries run out (below);
   - if it took none, because the person, a check, a scheduled wake or a job started it, the agents whose messages @-mention the out agent and are still open: newer than its latest finished reply or block and its latest reaction, within 6 hours and 200 items. Their messages count as what it had under way;
-  - if there are none of those either, one of them: the one that spoke here last, else the first in the room. That’s one turn in a room of any size, whoever started the turn, and it keeps two agents off the same part. The person who started it may have left, and a teammate’s catch-up doesn’t carry system lines.
+  - if there are none of those either, one of them: the one that spoke here last, else the first in the room. Each must be able to start a turn: not out of quota, and not failed and waiting for the person. That’s one turn in a room of any size, whoever started the turn, and it keeps two agents off the same part. The person who started it may have left, and a teammate’s catch-up doesn’t carry system lines.
 - **Not said** where no other agent here can work, as in a room on one quota: nobody could act on it. Nor for an agent alone in its conversation.
 - **Once:** a refusal before it’s back adds no second line.
 - **When it’s back,** at the reset, when a turn on its quota ends well, or when it moves to another harness or computer: one line says it can work again. The turn that redoes what was cut off reads first that its teammates may have taken it, so it does only what is still its own.
