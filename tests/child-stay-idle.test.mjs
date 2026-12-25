@@ -1,6 +1,6 @@
 // A staying temporary agent’s day with no turn (#2594, server/child-stay.mjs), on a fake clock: it ends a day after the
-// agent went idle, any turn’s end starts the day again, and nothing ends it while it works or has a message waiting. What
-// holds its temporary starter: a turn running, or a message that starts one, and not a notice.
+// agent went idle, any turn’s end starts the day again, and nothing ends it while it works or has a message waiting that
+// starts a turn. What holds its temporary starter is the same: a notice holds nothing.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
@@ -109,6 +109,14 @@ test('a turn’s end doesn’t start the day for one that is leaving, or hasn’
   r.persona.child.resulted = 0;
   idleFrom(r.rt, r.se.id);
   assert.equal(r.persona.child.idleSince, T0, 'no result yet');
+});
+
+test('a notice waiting doesn’t keep it past its day, since it starts no turn', () => {
+  const r = room();
+  r.waiting.push({ id: 'en_1', source: 'notice' });
+  armIdle(r.rt, r.se.id);
+  mock.timers.tick(IDLE_MS);
+  assert.deepEqual(r.ended, ['se_1']);
 });
 
 test('it holds its temporary starter before its result, and after it only while it works or a message would start a turn', () => {

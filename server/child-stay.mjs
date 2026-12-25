@@ -144,7 +144,8 @@ function endIdle(rt, sessionId) {
   const se = rt.store.pending.session(sessionId);
   const persona = se && rt.store.pending.persona(se.personaId);
   const since = persona?.child?.idleSince;
-  if (!since || rt.closing || rt.running.busy(sessionId) || rt.delivery.waiting(sessionId).length) return;
+  // At work, or with a message that starts a turn, its turn’s end sets the day again (idleFrom); a notice starts none.
+  if (!since || rt.closing || rt.running.busy(sessionId) || rt.delivery.wantsTurn(sessionId)) return;
   if (since + IDLE_MS > Date.now()) return void armIdle(rt, sessionId);
   rt.bus.emit(IDLE_OVER, { se, persona });
 }
