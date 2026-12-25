@@ -234,11 +234,12 @@ async function fitOne(rt, se, out, { where, it: live }, room, { remote, checks }
   const it = { ...live, revision: live.revision ?? 1 };
   const got = gotOf(rt, se, it) ?? new Set();
   // What a read asked for goes first, then the rest the agent hasn’t had: what the session’s ask owes, and what this
-  // batch asks for again of the revision it fits (AGAIN), which no record holds yet.
+  // batch asks for again of the revision it fits (AGAIN), which no record holds yet. What’s owed goes whatever the agent
+  // had: a reader that names a picture no longer has it, even one unchanged since an earlier revision.
   const again = AGAIN.get(out)?.get(it.id);
   const mine = again && (again.it.revision ?? 1) === it.revision ? again.names : [];
   const owed = [...new Set([...(openAsk(sessionOf(rt, se), it.id)?.names ?? []), ...mine])];
-  const all = picturesOf(rt.assets, where, it).filter((p) => !got.has(p.name) || mine.includes(p.name));
+  const all = picturesOf(rt.assets, where, it).filter((p) => !got.has(p.name) || owed.includes(p.name));
   const list = [...all.filter((p) => owed.includes(p.name)), ...all.filter((p) => !owed.includes(p.name))];
   // Here, a picture no turn carries gets a file the agent may open; on a host there’s none.
   const { given, left } = list.length ? await fitWithin(rt.store, where, it, list, room, { files: !remote, checks }) : { given: [], left: [] };
@@ -247,8 +248,8 @@ async function fitOne(rt, se, out, { where, it: live }, room, { remote, checks }
   // What it has of the review after this turn: the pictures given, and those named with all there is of them; one left
   // out for room comes with its next turn. One with none is noted too, so it isn’t looked at again until its next revision.
   const later = left.filter((l) => comesAgain(l.why)).map((l) => l.name);
-  // Those unchanged since an earlier revision aren’t sent again: the turn names them as given then.
-  const earlier = earlierOf(recordOf(sessionOf(rt, se), it.id), it, scopeOf(rt, se)).filter((e) => !mine.includes(e.name));
+  // Those unchanged since an earlier revision aren’t sent again: the turn names them as given then, but for those owed.
+  const earlier = earlierOf(recordOf(sessionOf(rt, se), it.id), it, scopeOf(rt, se)).filter((e) => !owed.includes(e.name));
   out.taken.push({
     itemId: it.id,
     revision: it.revision,

@@ -18,7 +18,7 @@ What a session’s agent has of a review is one record on its session (`se.revie
 
 ## Unchanged pictures
 
-The owner decided on 24 December 2026: send only changed pictures and name the rest. A record of a newer revision keeps what reached its reader before, by hash (`prior`, `server/review-picture-earlier.mjs`). A picture of the new revision with one of those hashes isn’t sent: the turn names it once, as given at the earlier revision, with the read that gives it again, and it counts as had, as it reached the reader then. A picture only named is named again; another backend’s conversation keeps none.
+The owner decided on 24 December 2026: send only changed pictures and name the rest. A record of a newer revision keeps what reached its reader before, by hash (`prior`, `server/review-picture-earlier.mjs`). A picture of the new revision with one of those hashes isn’t sent: the turn names it once, as given at the earlier revision, with the read that gives it again, and it counts as had, as it reached the reader then. One a read asks for by name is owed, so the turn that ask starts carries it, unchanged or not. A picture only named is named again; another backend’s conversation keeps none.
 
 ## The verdict’s flag
 
