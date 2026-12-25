@@ -125,7 +125,7 @@ test('#2648 a command that mostly waits, such as a loop polling GitHub, isn’t 
   assert.equal(runningNear(rt, rt.s.sessions.b, NOW), '- @calm-swan: `npm run check` for 2 min');
   // A sleep outside a loop doesn’t make a wait, nor a loop that doesn’t sleep.
   const work = room({ a: [job('npm run check && sleep 1', 2), job('for f in a b; do npm test -- $f; done', 3)] });
-  assert.equal(runningNear(work, work.s.sessions.b, NOW), '- @calm-swan: `npm run check …` for 2 min\n- @calm-swan: `for f in …` for 3 min');
+  assert.equal(runningNear(work, work.s.sessions.b, NOW), '- @calm-swan: `npm run check …` for 2 min\n- @calm-swan: `for …` for 3 min');
   // A word that only contains one isn’t a wait.
   const words = room({ a: [job('npm run nosleep -- --nowatch x', 2)] });
   assert.equal(runningNear(words, words.s.sessions.b, NOW), '- @calm-swan: `npm run nosleep …` for 2 min');

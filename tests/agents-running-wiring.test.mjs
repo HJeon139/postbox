@@ -97,12 +97,13 @@ test('#2648 a turn stopped mid-command lists it no more, before its process has 
 
 /**
  * A lead and two helpers it started, @calm-swan and @ruby-raven, whose adapter offers a way into the running turn, as
- * Codex and Claude Code on this computer do. Only @ruby-raven’s turn runs, until finish().
+ * Codex and Claude Code on this computer do. Only @ruby-raven’s turn runs, or the lead’s, until finish().
  */
-async function twoHelpers() {
+async function twoHelpers(runs = 'helper') {
   const store = new Store(null);
   const h = {
     store,
+    runs: '',
     rt: /** @type {any} */ (null),
     said: /** @type {string[]} */ ([]),
     mapper: /** @type {any} */ (null),
@@ -117,7 +118,7 @@ async function twoHelpers() {
         return null;
       },
       async deliver(/** @type {any} */ session, /** @type {any} */ _message, /** @type {any} */ ctx) {
-        if (session.id !== 'se_b') return;
+        if (session.id !== h.runs) return;
         ctx.busy?.((/** @type {string} */ text) => h.said.push(text));
         h.ctx = ctx;
         h.mapper = createCodexMapper(ctx);
@@ -140,7 +141,8 @@ async function twoHelpers() {
     store.emit('session', { id: `se_${id}`, personaId: `pe_${id}`, handle, threadId: t.id });
   }
   await until(() => h.rt.s.sessions.se_b, 'the helper to be published');
-  h.rt.turnService.run('se_b', { kind: 'user', text: 'Run the gate.' });
+  h.runs = runs === 'lead' ? lead.id : 'se_b';
+  h.rt.turnService.run(h.runs, { kind: 'user', text: 'Run the gate.' });
   await until(() => h.mapper !== null, 'the helper’s turn to start');
   return h;
 }
@@ -159,6 +161,20 @@ test('#2648 a helper is told mid-turn of the job a sibling started after its tur
   ctx.toolUse({ id: 'bg_1', name: 'Bash', input: { command: 'npm run lint', run_in_background: true } });
   assert.deepEqual(said, [], 'not on a call sent to the background');
   mapper.push({ method: 'item/started', params: { item: command('cmd_2') } });
+  assert.equal(said.length, 1);
+  assert.match(said[0], /- @calm-swan: `npm run check` for 3 min$/);
+  finish();
+  await until(() => !rt.turns.size, 'the turn to end');
+});
+
+test('#2648 a parent is told mid-turn of the job its child started, though the busy word has its own way in', async () => {
+  const { store, rt, said, mapper, finish } = await twoHelpers('lead');
+  store.emit('session', {
+    ...store.pending.session('se_a'),
+    jobs: [{ id: 'b1', command: 'npm run check', state: 'running', startedAt: Date.now() - 3 * 60_000 }],
+  });
+  await until(() => rt.s.sessions.se_a.jobs?.length, 'the job to be published');
+  mapper.push({ method: 'item/started', params: { item: { id: 'cmd_1', type: 'commandExecution', command: 'git status' } } });
   assert.equal(said.length, 1);
   assert.match(said[0], /- @calm-swan: `npm run check` for 3 min$/);
   finish();

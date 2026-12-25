@@ -54,8 +54,8 @@ export function adapterContext(rt, se0, turn) {
 }
 
 /**
- * The way into a running turn its adapter offers (ctx.busy), kept as turn.say: for what kin run (agents-running.mjs),
- * the busy word (busy-nudge.mjs), and a temporary agent’s parent’s word (parent-word.mjs). @param {any} rt @param {any} turn
+ * The way into a running turn its adapter offers (ctx.busy), kept as turn.say for what kin run (agents-running.mjs) and a
+ * temporary agent’s parent’s word (parent-word.mjs); the busy word keeps its own (busy-nudge.mjs). @param {any} rt @param {any} turn
  */
 function sayHook(rt, turn) {
   const busy = busyHook(rt, turn).busy;

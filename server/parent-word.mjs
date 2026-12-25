@@ -42,8 +42,8 @@ export function listenParentWord(rt) {
  * @param {any} rt @param {any} turn @returns {{ busy: (say: (text: string) => unknown) => void }}
  */
 export const parentWordHook = (rt, turn) => ({
-  busy: (say) => {
-    turn.say = say;
+  // turn-context.mjs keeps say as turn.say before this runs.
+  busy: () => {
     tell(rt, turn);
   },
 });
