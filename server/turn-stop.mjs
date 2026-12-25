@@ -233,8 +233,9 @@ export function turnExited(rt, turn) {
   } else if (se.sideTurn) rt.sessions.update(se.id, { sideTurn: null });
   const held = se.retiredFork ? [] : ex.held;
   // Shutting down, nothing starts a CLI: your messages wait in the agent’s inbox, which a restart keeps. One a turn took
-  // from it (Send now’s) stays taken, and the restart reopens it once (Delivery’s start), so it isn’t posted again
-  // (#1108); one held without an entry gets one, for its item, or with its own text when it has none.
+  // from it (Send now’s) stays taken, so it isn’t posted again (#1108). That turn never ran, so the shutdown didn’t mark
+  // it, and the restart reopens it as after a loss (Delivery’s start). One held without an entry gets one, for its item,
+  // or with its own text when it has none.
   if (rt.closing || turn.shutdown) {
     for (const h of held.filter((x) => x.message.kind === 'user' && !x.message.fromEntries)) {
       const said = h.message.itemId ? { itemId: h.message.itemId } : { text: String(h.message.text ?? '') };

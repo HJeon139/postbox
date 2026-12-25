@@ -356,10 +356,10 @@ export class Delivery {
   }
 
   /**
-   * Postbox started. An entry taken by a turn that has no record of ending reopens once, as a resend, and one a resend
-   * took fails; one a host turn took stays with it while the turn waits to be attached, and one a clean shutdown stopped
-   * reopens as it was (#2644). Then every agent that can start a turn from its entries is woken. Runs after the host
-   * turns are restored, so Running knows which wait.
+   * Postbox started. An entry a clean shutdown stopped reopens as it was (#2644). Any other taken by a turn that has no
+   * record of ending was lost, as by a crash: it reopens once, as a resend, and one a resend took fails. One a host turn
+   * took stays with it while the turn waits to be attached. Then every agent that can start a turn from its entries is
+   * woken. Runs after the host turns are restored, so Running knows which wait.
    */
   start() {
     for (const sessionId of this.sessionIds()) {

@@ -135,7 +135,7 @@ test('#1664 after a restart, an app left fixing with no app-check turn to come s
   // What a stop before this fix left: the app fixing, its entry delivered.
   assert.equal(leftFixing({ patch: { state: 'delivered' } }), 'note');
   assert.equal(leftFixing(null), 'note', 'with no entry at all');
-  // A resend the restart cut off fails instead of going again (Delivery’s start).
+  // A resend a crash cut off fails instead of going again (Delivery’s start).
   assert.equal(leftFixing({ patch: { state: 'taken', takenBy: 'turn_x', resend: true } }), 'note');
   assert.equal(leftFixing({ appId: 'other', patch: { state: 'waiting' } }), 'note', 'another app’s check doesn’t hold this one');
 });
