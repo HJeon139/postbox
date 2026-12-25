@@ -101,7 +101,7 @@ export async function acquire({
       }
       if (said !== ahead)
         log(
-          `Waiting for a heavy-suite slot (${held.length} of ${slots} in use: ${held.map((h) => `pid ${h.pid}, ${h.label}`).join('; ')}; ${ahead} waiting ahead of you).`,
+          `Waiting for a heavy-suite slot (${held.length} of ${slots} in use${held.map((h) => `${h === held[0] ? ': ' : '; '}pid ${h.pid}, ${h.label}`).join('')}; ${ahead} waiting ahead of you).`,
         );
       said = ahead;
       await sleep();
