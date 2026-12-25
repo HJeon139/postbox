@@ -21,6 +21,7 @@ const ALLOWED_SLUG_USERNAMES = new Set(['me', 'you']);
 /** Home folders that belong to a system account, not a person: Homebrew on Linux installs under its own home. */
 const SYSTEM_HOMES = new Set(['linuxbrew']);
 
+// lint-allow comment-length: each clause says why one part of the regular expression is there, which it can’t say.
 // A home folder, Unix or Windows (“Users” or “home” in any case, as macOS paths are case-insensitive, then a “/” or
 // “\”), and the user name after it. It starts where no name character comes before: after a “/” or “\” (a Windows
 // drive’s too, so the drive needs no pattern of its own), or at the start of the text. The slashes before it aren’t
