@@ -84,3 +84,40 @@ test('a wait whose reads all read both starts its checks where its news starts, 
   const next = call(f);
   assert.deepEqual(next.checks, { repo: 'acme/web', number: 12, since: T0 + MIN, seen: {} }, 'one start, as before #2714');
 });
+
+test('an outage longer than one wait: a second wait that reads only the news hands the same checks start on', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T0 });
+  const f = setup();
+  t.after(() => clear(f));
+  const third = await afterChecksOutage(t, f);
+  for (let i = 0; i < 3; i++) await read(t, f, third, { checks: null, news: [], unread: noChecks });
+  clear(f);
+  const fourth = call(f);
+  assert.equal(fourth.checks.checksSince, T0 + MIN, 'still wait 1’s read, the last that read the checks');
+  assert.equal(await read(t, f, fourth, { checks: failedAt, news: [] }), true);
+});
+
+test('a wait that read the checks once, then only the news, starts the next wait’s checks at that one read', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T0 });
+  const f = setup();
+  t.after(() => clear(f));
+  assert.equal(await read(t, f, call(f), { checks: passed, news: [] }), true);
+  clear(f);
+  const second = call(f);
+  assert.equal(await read(t, f, second, { checks: [{ name: 'build', bucket: 'pending' }], news: [] }), false);
+  for (let i = 0; i < 3; i++) await read(t, f, second, { checks: null, news: [], unread: noChecks });
+  clear(f);
+  assert.equal(call(f).checks.checksSince, T0 + 2 * MIN, 'the 17:02 read, the last that read the checks');
+});
+
+test('after a first wait that read only the news, the answer gives where that wait’s checks started', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T0 });
+  const f = setup();
+  t.after(() => clear(f));
+  const first = call(f);
+  for (let i = 0; i < 3; i++) await read(t, f, first, { checks: null, news: [], unread: noChecks });
+  clear(f);
+  const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  assert.match(r.message, /Checks that had all passed before 2026-12-24T17:00:00\.000Z, where your last wait on it, which couldn’t read them, left off,/);
+  assert.deepEqual(only(f).checks, { repo: 'acme/web', number: 12, since: T0 + 3 * MIN, checksSince: T0, first: true });
+});

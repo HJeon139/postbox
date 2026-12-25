@@ -169,9 +169,9 @@ const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) =
 /**
  * Where a new checks wake’s news and checks start (#2643, #2714): at the second of the at and checksAt that the
  * agent’s last checks wake on the pull request handed on (heard), with its seen and told, so what changed since is
- * news; checksSince only where it differs from since. With no such wake, or one from before #2643, from now; with none,
- * first says it’s the agent’s first wait on it that Postbox knows of. A last wake that was a first wait, none of whose
- * reads could read the checks, hands on first.
+ * news; checksSince only where it differs from since. With no such wake, from now, and first says it’s the agent’s
+ * first wait on it that Postbox knows of. A last wake that was a first wait, none of whose reads could read the
+ * checks, hands on first.
  * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now]
  * @returns {{ since: number, checksSince?: number, first?: true, seen?: Record<string, string>, told?: string[] }}
  */
