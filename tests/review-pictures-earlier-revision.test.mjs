@@ -77,7 +77,10 @@ test('#2731 a revision too old to have its file says so, and still gives the one
     await f.idle();
   }
   const out = await readIn(f, 'beta', { version: 1, pictures: ['chart.png', 'keep.png'] });
-  assert.match(textOf(out), /Revision 1’s chart\.png can’t be had again, as a review keeps only the 8 files it replaced last\./);
+  assert.match(
+    textOf(out),
+    /Revision 1’s chart\.png can’t be had again, as a review keeps only the 8 files it replaced last; ask its author to show it again if you need it\./,
+  );
   assert.deepEqual(
     imageParts(out).map((/** @type {any} */ p) => sha(Buffer.from(p.data, 'base64'))),
     [sha(OLD)],

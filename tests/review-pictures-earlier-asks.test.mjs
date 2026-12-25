@@ -159,7 +159,11 @@ test('#2731 a read that names only a file the review no longer keeps gives no pi
     return read;
   });
   assert.equal(imageParts(out).length, 0);
-  assert.match(textOf(out), /Revision 1’s chart\.png can’t be had again, as a review keeps only the 8 files it replaced last\.$/, 'and nothing after it');
+  assert.match(
+    textOf(out),
+    /Revision 1’s chart\.png can’t be had again, as a review keeps only the 8 files it replaced last; ask its author to show it again if you need it\.$/,
+    'and nothing after it',
+  );
 });
 
 test('#2731 past the turns Postbox starts for one earlier revision, the ask stands and no turn starts', async () => {

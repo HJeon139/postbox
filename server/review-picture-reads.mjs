@@ -59,7 +59,8 @@ function earlierRead(rt, se, turn, at, { version, pictures }, answer, o) {
   const { it, lost } = atRevision(at.item, version);
   const all = picturesOf(rt.assets, at.threadId, it);
   const head = `This text is revision ${now}’s: version gives an earlier revision’s pictures, not its text.`;
-  const unkept = (/** @type {string[]} */ names) => (names.length ? ` Revision ${version}’s ${names.join(', ')} can’t be had again, as ${UNKEPT}.` : '');
+  const unkept = (/** @type {string[]} */ names) =>
+    names.length ? ` Revision ${version}’s ${names.join(', ')} can’t be had again, as ${UNKEPT}; ask its author to show it again if you need it.` : '';
   if (!pictures) {
     const names = all.map((p) => p.name);
     const shown = names.length
@@ -151,7 +152,7 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
   }
   if (gone.length)
     lines.push(
-      `Couldn’t be read just now, as its file changed or went while this read ran: ${gone.join(', ')}. ${again} returns it if the review still shows it.`,
+      `Couldn’t be read just now, as its file changed or went while this read ran: ${gone.join(', ')}. ${again} returns it if the review still ${at.live ? 'keeps' : 'shows'} it.`,
     );
   // What returns the ones left for room or unread after a read that named them: a read that names those, as a plain
   // one gives none its reader has.
