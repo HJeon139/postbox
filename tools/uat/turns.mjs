@@ -183,6 +183,18 @@ export function namedWait(text) {
   return Math.min(WAIT_MAX_S, Math.max(0, ...asked.map((m) => units(m[1], m[2]))));
 }
 
+/** Whether a job’s end wakes its agent. One the person kept, or stopped after Postbox kept it, wakes nobody (server/job-records.mjs). */
+const wakesAtEnd = (/** @type {any} */ j) => j.state === 'running' && (!j.kept || (Boolean(j.left || j.host) && !j.stopping));
+
+/**
+ * The background jobs whose end wakes their agent (#2760): one under its CLI, one its own command left running, and one
+ * its turn left on a host. @param {any} st @param {string[]} ids @returns {string[]}
+ */
+export function runningJobs(st, ids) {
+  const sessions = [...new Set(ids.flatMap((t) => st.threads[t]?.members ?? []))].map((id) => st.sessions[id]).filter(Boolean);
+  return sessions.flatMap((se) => (se.jobs ?? []).filter(wakesAtEnd).map((j) => `@${se.handle}’s “${j.label}”`));
+}
+
 /** Whether no agent under test is at a turn and no app of theirs is being checked: what settle waits for. */
 export function settledNow(st, ids) {
   const busy = ids.flatMap((t) => st.threads[t]?.members ?? []).some((id) => ['think', 'tool', 'gen'].includes(st.sessions[id]?.state));
@@ -192,14 +204,19 @@ export function settledNow(st, ids) {
 /**
  * The tester’s wait action. In a phase that asks for a wait in so many words (namedWait), it runs the seconds asked, up
  * to the longest the phase names: those waits hold the room on purpose, such as a card left open. Otherwise it runs at
- * most TESTER_WAIT_S, and ends once the agents under test have settled for two reads 1.5 s apart, as settle does.
+ * most TESTER_WAIT_S, and ends once the agents under test have settled for two reads 1.5 s apart, as settle does. With
+ * only such a job running (runningJobs), it runs the seconds asked, up to WAIT_MAX_S, ending once the job has.
  * @param {{ seconds?: number }} a  @param {{ named: number, api: (path: string) => Promise<any>, threadsUnderTest: (st: any) => string[] }} o
  * @returns {Promise<string>}  what happened, for the tester, when it wasn’t the wait asked for
  */
 export async function testerWait(a, { named, api, threadsUnderTest }) {
   const n = Math.round(Number(a.seconds ?? 30));
   const asked = Number.isFinite(n) && n > 0 ? n : 30;
-  const most = Math.min(WAIT_MAX_S, Math.max(TESTER_WAIT_S, named));
+  const read = async () => (await api('/api/state')).state;
+  const settled = (/** @type {any} */ st) => settledNow(st, threadsUnderTest(st));
+  const jobsIn = (/** @type {any} */ st) => runningJobs(st, threadsUnderTest(st)).length > 0;
+  const first = await read();
+  const most = settled(first) && jobsIn(first) ? WAIT_MAX_S : Math.min(WAIT_MAX_S, Math.max(TESTER_WAIT_S, named));
   const seconds = Math.min(asked, most);
   const capped = seconds < asked ? ` You asked for ${asked} s; the run waits at most ${most} s unless the phase asks for longer.` : '';
   const start = Date.now();
@@ -207,8 +224,8 @@ export async function testerWait(a, { named, api, threadsUnderTest }) {
   for (let calm = 0; Date.now() < end; ) {
     await sleep(Math.min(1500, end - Date.now()));
     if (named || Date.now() >= end) continue;
-    const st = (await api('/api/state')).state;
-    calm = settledNow(st, threadsUnderTest(st)) ? calm + 1 : 0;
+    const st = await read();
+    calm = settled(st) && !jobsIn(st) ? calm + 1 : 0;
     if (calm >= 2) return `Waited ${Math.round((Date.now() - start) / 1000)} s of ${seconds}: no agent was working, so the wait ended early.${capped}`;
   }
   return capped ? `Waited ${seconds} s.${capped}` : '';
