@@ -1,7 +1,7 @@
 // Temporary copies of room agents (designs/architecture/child-sessions.md, “Temporary copies of room agents”):
 // start_agent can name a persona in the room, or the agent itself, and the child runs with that persona’s instructions,
-// harness, model and effort. What it may do is that persona’s, narrowed to its parent’s (child-grants.mjs), so it can
-// do no more than the agent that started it, and needs no card.
+// harness, model and effort, unless `harness` or `model` says otherwise. What it may do is that persona’s, narrowed to
+// its parent’s (child-grants.mjs), so it can do no more than the agent that started it, and needs no card.
 
 /** Words an agent uses for itself in `agent`. */
 const SELF = new Set(['you', 'me', 'self', 'myself', 'yourself']);
