@@ -56,11 +56,11 @@ export async function stopTurns(rt, { graceMs = 4000 } = {}) {
 }
 
 /**
- * What a turn the shutdown stopped took stays taken, for the start to reopen as a resend (Delivery’s start), even an
- * entry that was one already: a shutdown isn’t a loss, and only a loss uses up an entry’s one resend (#466). Before, a
- * temporary agent whose task a crash had sent again lost it at the next clean restart, and closed as finished (#2644).
+ * What a turn the shutdown stopped took stays taken, marked with that turn, for the start to reopen as it was (Delivery’s
+ * start): a shutdown isn’t a loss, so it neither uses up an entry’s one resend nor fails one a loss sent again (#466). Before,
+ * a temporary agent whose task a crash had sent again lost it at the next clean restart, and closed as finished (#2644).
  * @param {any} rt @param {string} sessionId
  */
 function keepResend(rt, sessionId) {
-  for (const e of rt.delivery.inbox(sessionId)) if (e.state === 'taken' && e.resend) rt.delivery.patch(e, { resend: false });
+  for (const e of rt.delivery.inbox(sessionId)) if (e.state === 'taken') rt.delivery.patch(e, { shutdownTurn: e.takenBy });
 }

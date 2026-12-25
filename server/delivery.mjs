@@ -19,7 +19,7 @@
 
 import { alone, onReview, takenWithAlone } from './entry-groups.mjs';
 import { heldBack } from './entry-held.mjs';
-import { afterLoss, REOPENED } from './entry-resend.mjs';
+import { afterLoss, atStart, REOPENED } from './entry-resend.mjs';
 import { SOURCES } from './entry-sources.mjs';
 import { StartsAfter, startsTurn } from './entry-starts.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
@@ -44,7 +44,7 @@ export { SOURCES };
  * @typedef {{ id: string, sessionId: string, threadId: string, source: string, itemId?: string, text?: string,
  *   message?: any, from?: string, at: number, seq: number, state: EntryState, takenBy: string|null, resend: boolean,
  *   postCursor?: import('./posted-since.mjs').Position, postedSince?: string[], retryId?: string, woken?: string[], bounce?: boolean,
- *   acceptedAt?: number | null }} Entry
+ *   acceptedAt?: number | null, shutdownTurn?: string | null }} Entry
  */
 /**
  * An entry as a take gives it to its turn: with the ids of its sender’s posts in its thread since its message, as they
@@ -357,13 +357,14 @@ export class Delivery {
 
   /**
    * Postbox started. An entry taken by a turn that has no record of ending reopens once, as a resend, and one a resend
-   * took fails; one a host turn took stays with it while the turn waits to be attached. Then every agent that can
-   * start a turn from its entries is woken. Runs after the host turns are restored, so Running knows which wait.
+   * took fails; one a host turn took stays with it while the turn waits to be attached, and one a clean shutdown stopped
+   * reopens as it was (#2644). Then every agent that can start a turn from its entries is woken. Runs after the host
+   * turns are restored, so Running knows which wait.
    */
   start() {
     for (const sessionId of this.sessionIds()) {
       if (this.running.awaitsAttach(sessionId)) continue;
-      for (const e of this.inbox(sessionId)) if (e.state === 'taken') this.patch(e, afterLoss(e));
+      for (const e of this.inbox(sessionId)) if (e.state === 'taken') this.patch(e, atStart(e));
     }
     for (const sessionId of this.sessionIds()) this.wake(sessionId);
   }
