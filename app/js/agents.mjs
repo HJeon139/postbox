@@ -1,16 +1,7 @@
-// The agents in a conversation (#105): one row each in the sidebar with its ring, name, model and open asks, and its
-// state in words on hover. Its name opens its persona sheet, the one place its settings change; what an agent does
-// (Stop, Compact, Delete session) is a command addressed to it in the composer, `@handle /stop`, so settings have one
-// place and one scope.
-//
-// An agent whose turns run on a host (#120) says so in its row: the host, the connection in words, when
-// Postbox last heard from it, and a turn there that’s stopping, lost or waiting to be resumed (app/js/remote.mjs).
-//
-// A temporary agent one of them started is right under it, indented (child-agents.mjs, #1614).
-//
-// Under each row, the room’s agent tree (#121), in agent-tree.mjs: where the agent’s turn is when it’s in a side or
-// topic thread, then the subagents at work in its turn (#73), its only children (#228), each under the one that
-// started it, with what it was asked and what it’s doing now, a line each, without hover.
+// The sidebar’s list of agents (#105, #120, #121, #1614): each agent’s row, with its host’s status (remote.mjs), its
+// temporary agents (child-agents.mjs) and its subagents (agent-tree.mjs). A click on a name opens the persona sheet,
+// the one place settings change. Commands to an agent go through the composer, such as `@handle /stop`; a temporary
+// agent’s row has a Stop of its own (child-agents.mjs).
 
 import { BACKEND_NAMES, chipEffort, chipModel, modelName } from '/shared/agent-facts.mjs';
 import { agentState } from '/shared/agent-state.mjs';
@@ -18,7 +9,6 @@ import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf } from './agent-facts.mjs';
 import { everyMinute, hostBadge } from './agent-host.mjs';
 import { goFromRing, ringGoes } from './agent-latest.mjs';
-import { dropNesting, nestingControls, paintNesting } from './agent-nesting.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
@@ -47,9 +37,7 @@ export function agentsSection(threadId) {
   const headId = `agents-head-${threadId}`;
   const list = h('ul.agent-rows', { 'aria-labelledby': headId });
   const head = agentsHeaderButtons(threadId, { openSettings });
-  const nest = nestingControls(threadId, () => paint()); // Select, its bar, and the drop zone (#2594)
-  head.prepend(nest.button);
-  const el = h('section.agents-sec', h('div.rail-sec', h('h2.label', { id: headId }, 'Agents'), head), nest.bar, list, nest.zone, nest.hint); // below the rows, so nothing moves under a drag
+  const el = h('section.agents-sec', h('div.rail-sec', h('h2.label', { id: headId }, 'Agents'), head), list);
   const paint = () => {
     const ses = sessionsOf(threadId).filter((x) => !x.retiredFork);
     el.hidden = !ses.length;
@@ -67,13 +55,7 @@ export function agentsSection(threadId) {
     if (['session', 'thread', 'persona', 'load', 'remove', 'host', 'host.status', 'schedule'].includes(ch.type) || ch.type.startsWith('clock.')) paint();
   });
   const stop = everyMinute(el, paint, off);
-  return {
-    el,
-    destroy: () => {
-      stop();
-      dropNesting(threadId); // its controls, or the section would outlive the room (#856)
-    },
-  };
+  return { el, destroy: stop };
 }
 
 /** An agent’s state in words, after its name: what it’s doing, or what it waits on. */
@@ -143,7 +125,6 @@ function agentRow(se, depth) {
 
 function paintRow(n, se, depth, fresh = false) {
   paintChild(n, se, depth);
-  paintNesting(n, se);
   const f = factsOf(se);
   const rest = f.mock ? [] : [chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean);
   const runs = f.mock ? '' : [chipModel(f), ...rest].filter(Boolean).join(' · ');

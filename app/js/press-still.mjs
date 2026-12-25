@@ -1,21 +1,8 @@
-// The layout stays still under a press, for as long as a double press takes (#2102’s review; designs/developing.md,
-// “Design habits”, 12: nothing moves a button under the pointer). A press redraws the page, and two redraws put
-// another button where the pressed one was: a failed reply’s or a host card’s Dismiss goes and Retry or Resume slides
-// into its place, and the composer’s Send becomes Stop. The second press of a quick double then fired a button the
-// person hadn’t seen: a turn resumed or run again, the reply just started stopped.
-//
-// So the pressed control keeps its place for a while, each for a bound of its own: Dismiss’s place stays empty for
-// about a second (SLOT_MS), and Send stays Send for 100 ms (SEND_MS), the owner’s ceiling on how long Stop may be out
-// of reach. The hold ends sooner at: the pointer moving a few pixels from where it pressed, a press elsewhere, the
-// mouse leaving the page, or a key pressed. Then the page draws what it would have. A press of the mouse, a pen or a
-// finger holds; the keyboard’s doesn’t, since focus is put where a design says, and a key acts on what is there now.
-//
-// What the short bound for Send costs: a second press on it later than 100 ms after the first (most double clicks
-// are 150 to 300 ms apart) lands on Stop once the reply has started, and stops it. The owner chose that over a
-// longer wait for Stop.
-//
-// A list whose next row comes up with the same action (the queue’s Remove and Send now, the next agent’s Stop) isn’t
-// held: pressing again there is what clearing the list means.
+// Holds a pressed control’s place for SLOT_MS, or SEND_MS for the composer’s Send, so the second press of a quick
+// double press lands where the first did (#2102; designs/architecture/front-end.md, “A press shows at once”;
+// designs/developing.md, “Design habits”). Only a pointer press holds, and the events below end it sooner. A second
+// press on Send later than SEND_MS lands on Stop once the reply has started, by the owner’s choice. Lists whose next
+// row has the same action don’t use it.
 
 import { h } from './dom.mjs';
 

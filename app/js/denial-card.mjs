@@ -1,5 +1,5 @@
 // A refusal card (server/permission-cards.mjs, recordDenial): a call Claude Code refused without asking, which the
-// person can allow once, always, or leave. Moved out of app/js/permission-cards.mjs, which re-exports it.
+// person can allow once, always, or leave. Re-exported by app/js/permission-cards.mjs.
 
 import { subagentOf } from '/shared/subagent-words.mjs';
 import { api } from './client.mjs';

@@ -1,17 +1,6 @@
-// Inlined after the kit in every app page:
-//   postbox.send(action, values, summary)  sends one event to the agent. Postbox writes the line in your voice from
-//                                 what was sent; summary shows beside it as the app’s own words (#51). The
-//                                 person’s click or key press in the app starts one turn with its first send,
-//                                 so put a click’s data in that one: one turn per click per about 5 s. Any
-//                                 other send (on load, on a timer, a click’s later sends, a second click within
-//                                 those 5 s, and every send in Safari and Firefox, which can’t tell Postbox of
-//                                 a click) resolves { ok, noted: true }: a note the agent reads with read_app.
-//                                 An app’s notes go at most one per 400 ms, the latest, and each holds up to
-//                                 16 KB of JSON (#1488). Values larger
-//                                 than one event carries (eventBytes in shared/limits.mjs, which the server
-//                                 passes in data-init) reject here, with the limit named, and nothing is sent
-// Its own script beside the kit, which is at its length limit, as app/kit/publish.js is; it answers on the kit’s reply
-// messages by its own ids.
+// Inlined after kit.js (#51, #1488; designs/architecture/sandbox.md, “One turn per click, from the browser’s snapshot
+// alone”): implements postbox.send, rejecting payloads past eventBytes (shared/limits.mjs) before posting and matching
+// replies by its own seq ids.
 (function () {
   const init = JSON.parse(document.querySelector('script[data-init]')?.dataset.init || '{}');
   const pending = new Map();

@@ -13,6 +13,7 @@ import { startLagLog } from './lag-log.mjs';
 import { goHome, lastIn, latestIn, remember } from './last-place.mjs';
 import { focusAddressed } from './needs-nav.mjs';
 import { notify } from './notify-toast.mjs';
+import { openAtTop } from './open-at-top.mjs';
 import { closeThread, loaded, whenLoaded } from './open-threads.mjs';
 import { loadsInstead } from './page-version.mjs';
 import './narrow-confirm.mjs';
@@ -109,6 +110,7 @@ function render({ rebuild = false, waited = undefined } = {}) {
         h('div.main', rail.strip, page.el),
       ),
     );
+    openAtTop();
     setAttention(needsYou().length, `${r.view === 'threads' ? 'Threads · ' : ''}${project.name}`);
     return;
   }

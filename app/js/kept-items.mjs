@@ -1,6 +1,6 @@
-// The items a conversation's range keeps apart from its list (#1155): its first items, for Home; its newest, for End,
-// once Home has put the first in their place; and those around the asks ⌃J and an agent's open-asks link go to. Each is
-// kept current from the stream's item events as item-ranges.mjs's gate() hears them. Moved from item-ranges.mjs.
+// Off-range item caches for a conversation (#1155): head (for Home), tail (for End), and ranges
+// around open asks (for ⌃J and open-asks links). Kept current from stream item events as
+// item-ranges.mjs’s gate() receives them.
 
 import { itemOf, noteReplaced, positionOf } from '/shared/item-index.mjs';
 import { apply } from '/shared/state.mjs';

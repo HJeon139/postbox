@@ -1,10 +1,6 @@
-// The writer at the scale a seeded room reaches (designs/architecture/store.md, “The store”): open-scale’s #1271 spec
-// emits 101,000 items at once, and the writer took its queue one Array.shift() at a time. Once V8 can’t trim the
-// array’s start in place, each shift moves every job behind it, so the pass grew with the square of the queue and held
-// the event loop for seconds; a close() during the snapshot ahead of those lines outlasted its bound and failed with
-// “The store can’t close” on CI. A healthy store this size closes within the bound, and the 1M-item rooms the scale
-// targets need a pass that grows with the queue, not its square. The store’s other long lists, the held emits and the
-// backlog kept for since(), are held to the same: each costs the same per event at 100,000 as at 10,000.
+// Store writer and held-queue scaling (designs/architecture/store.md, “The store”): verifies close() drains
+// 100,000 queued emits during a snapshot without stalling the event loop for a second, and that releasing held
+// emits and pruning the since() backlog stay O(1) per event.
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { test } from 'node:test';

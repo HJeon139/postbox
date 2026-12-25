@@ -60,14 +60,10 @@ function wantedAt(thread) {
 }
 
 /**
- * Scrolls an item into view, focuses what can be answered in it, and outlines it for a moment. It waits for the item
- * to be drawn, and for its transcript to settle at its end first, so the transcript doesn’t pull it back off screen.
- * An item the page hasn’t loaded is loaded first, with the range around it, in its conversation or the one on screen
- * (#1155). It waits for as long as the address still shows its thread, not for a fixed time: a slow load of a long room
- * then lands late rather than not at all (#2100). Landing late, after the person pressed a key or the pointer, it
- * shows and outlines the item and leaves the keyboard where it is: taken to the item’s first control, the next key
- * answered a card they hadn’t looked at (developing.md, “Design habits”, 12). Resolves true once it lands; 'gone' when
- * the server has no such item there, 'failed' when its load failed; false when the jump was given up.
+ * Loads (if needed, #1155), scrolls to, outlines, and focuses an item, waiting with no fixed timeout
+ * while the route still shows its thread (#2100) and after the transcript settles. Skips focus if the
+ * person acted meanwhile (`acts`) so a late jump never steals keys (developing.md, “Design habits”, 12).
+ * Resolves true on landing, `'gone'`/`'failed'`/`'passed'` from reach(), or false if abandoned.
  * @param {string} itemId @param {string | null} [threadId]
  * @returns {Promise<boolean | 'gone' | 'failed' | 'passed'>}
  */

@@ -1,19 +1,7 @@
-// Where server code builds a session's field from a session it read (#796's class in sessions,
-// designs/508/601-held-view.md, “A read whose result decides a write”). A session.patch replaces each field
-// whole, so a field built from the published session (its context, its backend state, its jobs) overwrites the same
-// field a write still held behind a commit left: a Postbox notice, or a backend's resume id, was lost. Sessions.update
-// (server/sessions.mjs) takes a function of the pending session for these. This guard finds every Sessions.update
-// change that spreads, or filters, maps or slices, a field of a session it didn't get as that function's parameter,
-// directly or through a local, and places each by file and function. The ones still placed below are follow-ups, each
-// a write built from the published session: a new one fails until it's built from the pending session instead.
-// A count built from a session's own (`unread: se.unread + 1`) is found too: behind a held commit it lost an increment.
-// Every other write of a session, a put or a removal, and Sessions.update's own patch, is placed by file and function, as
-// the thread writes are (tests/thread-write-guard.test.mjs), so a raw emit or a put built from the published session fails.
-// A write a published read decides is found by tests/session-decided-guard.test.mjs.
-// The guard reads source text, so a field reached through a call it doesn't see (`settledNeed(rt, se)`) passes, and
-// review reads for those. A published read is matched through any `s`, a parameter's too, and a copy
-// made by a spread, `.slice()`, `structuredClone(` or `Object.assign(` is followed; destructuring `sessions` out of the
-// state and reaching it by a string key fail outright (tests/session-read-guard.test.mjs).
+// A guard on session writes built from a published read of a session (#796 and #623; designs/508/601-held-view.md,
+// “A read whose result decides a write”). It reads source text, and fails a session put or emit it hasn’t placed, and a
+// Sessions.update call that builds a field, a copy or a count from a published session rather than from the pending
+// session its function is given. Review still checks a field read through a call to a helper.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DECL, placed, sites, withProbes } from './server-sources-fixture.mjs';
@@ -166,6 +154,8 @@ function builtFromSession(extra = []) {
   return out;
 }
 
+// This guard can’t see a published read destructured or reached by a string key: those fail in
+// tests/session-read-guard.test.mjs. A write a published read decides fails in tests/session-decided-guard.test.mjs.
 test('every session write in server/ built from a session it read, not from the pending one, is placed', () => {
   assert.deepEqual(builtFromSession(), FROM_PUBLISHED, 'build the field from the session Sessions.update passes a function of it');
 });
