@@ -50,3 +50,20 @@ test('#2594 a child here, of a parent on a host, keeps here what it left that gi
   const place = await leavesReport(e, 'h1', null, withRules(h.home));
   assert.ok(place.dir.startsWith(realpathSync(e.root)), 'it worked, and kept, here');
 });
+
+test('#2594 a moved child whose folder git ignores keeps nothing of the empty folder Postbox made for it', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmvk-') };
+  const repo = withRules(tempDir('pbmvk-'));
+  mkdirSync(join(repo, 'out', 'work'), { recursive: true }); // its parent works in a folder git ignores
+  const { place, back } = await openElsewhere(e, {
+    from: null,
+    to: 'h1',
+    folder: join(repo, 'out', 'work'),
+    name: 'th_1-calm-heron',
+    branch: 'postbox/calm-heron',
+  });
+  const left = await closeElsewhere(e, { at: 'h1', place, back, message: 'What @calm-heron left' });
+  assert.equal(left.why, undefined, left.why);
+  assert.equal(left.kept, undefined, 'nothing it made, so nothing kept');
+});

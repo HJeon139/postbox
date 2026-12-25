@@ -75,6 +75,12 @@ async function holdsLeftOut(c, path) {
   return false;
 }
 
+/** Whether a folder holds anything but folders, at any depth: read until the first, never through a link. @param {string} at */
+async function holdsFile(at) {
+  for (const e of await readdir(at, { withFileTypes: true })) if (!e.isDirectory() || (await holdsFile(join(at, e.name)))) return true;
+  return false;
+}
+
 /**
  * What at or under `path` the parent’s folder doesn’t have the same of: a folder it lacks whole, as one entry and one
  * move, unless it holds installed packages; else each file. A folder is read through, one entry at a time, a link isn’t,
@@ -89,6 +95,7 @@ async function newTo(c, path, out) {
     if (!(await same(at, theirs))) out.push(path);
     return;
   }
+  if (!(await holdsFile(at))) return; // an empty folder, such as one Postbox made for its folder, holds nothing of it
   if (!(theirs && (await stat(theirs).catch(() => null))) && !(await holdsLeftOut(c, path))) return void out.push(path);
   const names = await readdir(at);
   // A few at a time: one at a time is slow over many files both have, and all at once holds a list of each in memory.
