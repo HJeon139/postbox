@@ -1,5 +1,6 @@
-// Postbox’s own MCP server failing to start for a turn (#1161, #1162; #489 for Kiro). Each backend reports it its own
-// way (claude-init.mjs, codex-thread.mjs, kiro-display-error.mjs), and the person sees a failed step that says so. The
+// Postbox’s own MCP server failing to start for a turn (#1161, #1162; #489 for Kiro). Claude Code, Codex and Kiro
+// each report it their own way (claude-init.mjs, codex-thread.mjs, kiro-display-error.mjs), and the person sees a
+// failed step that says so. The
 // agent hears of it at its next turn that runs, at least once, since it had no way to tell anyone.
 
 const STEP = { id: 'postbox-tools-down', label: 'Postbox’s tools didn’t load', state: 'failed', ms: 0 };

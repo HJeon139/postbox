@@ -1,6 +1,6 @@
 // The folder an Antigravity agent starts in when there’s nothing to make it a worktree from (#1856): its project’s
-// folder isn’t in a git repository, the repository has no commit yet, or git refused the worktree. It works in the
-// project’s folder, given beside it, and nothing is committed for it (designs/backends.md, “Where there’s no worktree”).
+// folder isn’t in a git repository, the repository has no commit yet, or git refused the worktree. The agent works in
+// the project’s folder, given beside it, and nothing is committed for it (designs/backends.md, “Where there’s no worktree”).
 
 import { dirname, join, resolve, sep } from 'node:path';
 import { cutText } from '../../shared/text-parts.mjs';

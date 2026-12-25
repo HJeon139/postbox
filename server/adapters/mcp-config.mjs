@@ -1,6 +1,6 @@
 // The person’s own MCP servers, read as Claude Code reads them (#59), for the persona sheet’s list
-// (designs/architecture/agent-setup.md, “Your MCP servers”). Only names and scopes leave this module: a server’s
-// config (its command, environment or headers) can hold secrets. A missing or malformed file counts as empty, so a
+// (designs/architecture/agent-setup.md, “Your MCP servers”). Only each server’s name, scope and status leave this
+// module, never its config: its command, environment or headers can hold secrets. A missing or malformed file counts as empty, so a
 // broken config never breaks the sheet.
 
 import { readFile } from 'node:fs/promises';

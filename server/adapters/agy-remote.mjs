@@ -1,5 +1,6 @@
 // The Antigravity CLI backend on a remote host (#2315, ctx.remote): the turn runs through the host’s daemon, which
-// writes the plugin and runs the host’s own hook (designs/architecture/remote-hosts.md, “Antigravity on a host”).
+// writes the plugin and, when the turn needs the host’s own hook, checks that it answers and names it there
+// (designs/architecture/remote-hosts.md, “Antigravity on a host”).
 // server/adapters/antigravity-cli.mjs runs the turn; this module holds what only a host needs.
 
 import { memoryFolderName } from '../../shared/memory-folders.mjs';

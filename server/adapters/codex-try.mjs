@@ -13,7 +13,7 @@ import { exitHow } from './exit-how.mjs';
 import { runTry, tryOf } from './try-run.mjs';
 
 /**
- * What an advisor’s run turns off (child-advisor.mjs, #2505; designs/architecture/child-sessions.md, “An advisor”): its
+ * What an advisor’s run turns off (server/child-advisor.mjs, #2505; designs/architecture/child-sessions.md, “An advisor”): its
  * shell, browser, apps and pictures, since its prompt may carry injected text, and agents and goals. `-c`, not
  * `--disable`: Codex refuses a feature it doesn’t know by that flag, and a later Codex may drop one of these names; an
  * override it doesn’t know is ignored, and a feature it dropped exposes no tool.

@@ -1,6 +1,6 @@
-// Where Antigravity’s walk for AGENTS.md stops, for an agent in Postbox’s data folder inside a clone (#319): a `.git`
-// folder holding only HEAD in the data folder, since agy has no setting that bounds the walk and ignores
-// GIT_CEILING_DIRECTORIES (agy 1.5.32; designs/backends.md, “Folders”).
+// Where Antigravity’s walk for AGENTS.md stops, for an agent in Postbox’s data folder inside a clone (#319): at a `.git`
+// folder holding only HEAD in the data folder (measured on agy 1.5.32; designs/backends.md, “Folders”), since agy has
+// no setting that bounds the walk and ignores GIT_CEILING_DIRECTORIES.
 
 import { lstat, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

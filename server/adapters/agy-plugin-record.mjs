@@ -1,5 +1,5 @@
 // Where Postbox wrote each Antigravity turn’s plugin, so a start after a crash removes a plugin a killed turn left,
-// while it’s still the one that turn wrote (#314; designs/backends.md, “After a crash”).
+// while it’s still the one that turn wrote (#314; designs/backends.md, “The Antigravity CLI”, its “After a crash”).
 
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';

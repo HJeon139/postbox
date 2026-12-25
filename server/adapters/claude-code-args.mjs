@@ -73,7 +73,7 @@ function sessionArgs(sessionId, resume, fork) {
  *   claudeMdExcludes: the Postbox checkout’s steering the agent mustn’t load (server/adapters/steering.mjs)
  *   hostAllow: on a host, the rules the person always allowed for it there (#120, server/host-rules.mjs), sent as allow
  *   rules in --settings, as JSON data.
- *   lint-allow comment-length: the interface of one function with fourteen parameters, a note on each the type can’t say.
+ *   lint-allow comment-length: the type of one function’s fifteen fields, and notes on the seven it can’t explain.
  */
 export function claudeArgs({
   persona,

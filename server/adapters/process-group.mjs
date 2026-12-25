@@ -1,5 +1,6 @@
-// How a CLI turn’s processes are stopped (#126): each turn’s CLI starts in its own process group (detached: true), and
-// Stop sends SIGINT to the group, then after the grace period SIGKILL to it and to every tool shell’s group.
+// How a CLI turn’s processes are stopped (#126): each turn’s CLI starts in its own process group (detached: true).
+// Stop sends SIGINT to the group, then after the grace period SIGKILL to what’s left of it and to every tool shell’s
+// group but a kept job’s; to keep a job, the CLI gets SIGKILL at once (stopTurn).
 
 import { execFile } from 'node:child_process';
 import { signalGroupId } from '../../shared/signal-group.mjs';
@@ -54,7 +55,7 @@ export function listProcesses() {
 let psFailed = false;
 
 // Claude Code runs each Bash call in a session of its own (setsid), so its tool shells aren’t in the CLI’s group.
-// Recorded with ps on claude 2.1.296: SIGINT to the CLI stops its tool shells itself, then it exits; SIGKILL to the
+// Recorded with ps on claude 2.1.296: on SIGINT the CLI stops its tool shells itself, then exits; SIGKILL to the
 // CLI leaves them running with ppid 1, and a background job keeps writing to its output file.
 /** The tool shells under a CLI’s process group: processes started by one in the group, each leading a group of its own. */
 export function shellGroups(procs, pgid) {
@@ -98,7 +99,7 @@ export function signalPgid(pgid, signal, kill = process.kill) {
 /**
  * Stops one turn’s CLI and everything it started, keeping the background jobs in `keep`
  * (designs/architecture/background-processes.md, “Keeping a job”). Resolves once the signals are sent, with the jobs
- * it kept and `gone`, which resolves once the CLI’s whole group has exited.
+ * it kept and `gone`, which resolves once the CLI’s whole group has exited, or 5 s after the grace period (unkilled).
  * @param {any} child  the CLI, as spawned (detached)
  * @param {{ keep?: { id: string, command: string }[], exited: Promise<any>, graceMs?: number, pollMs?: number, kill?: KillFn,
  *           list?: () => Promise<Proc[]>, unkilled?: () => void, remoteMs?: number, unreached?: () => void }} opts
@@ -171,8 +172,8 @@ export async function stopTurn(child, { keep = [], exited, graceMs = GRACE_MS, p
 /**
  * A CLI turn’s Stop (#126). When the turn is aborted, `start` stops it (stopTurn), and `settle` ends the turn once the
  * CLI’s whole group has exited, so the session’s next turn never runs beside it. A turn that wasn’t stopped ends at once.
- * `now` stops it without an abort, and `off` stops listening, once the turn has ended on its own. A stop that fails
- * ends the turn too, and says why: the session is never left stopping.
+ * `now` stops it without an abort; `off` stops listening once the turn has ended on its own. A stop that fails ends
+ * the turn too, and says why: the session is never left stopping.
  * @param {AbortSignal} signal
  * @param {() => Promise<{ gone: Promise<void> }>} start
  * @returns {{ now: () => void, settle: (end: () => void) => void, off: () => void }}
@@ -215,8 +216,9 @@ export async function stopJobUnder(child, job, { kill = process.kill, list = lis
 
 /**
  * Stop for a turn on a remote host (#120): the child’s kill sends the daemon’s `stop`, and `gone` resolves when the
- * daemon reports the turn ended, or after remoteMs, when `unreached` hears it. It never uses the local kill or ps, and
- * keeps no job (designs/architecture/remote-hosts.md, “Stop sends SIGINT”).
+ * daemon reports the turn ended, or after remoteMs, when `unreached` hears it. It never uses the local kill or ps, since
+ * a host’s process ID means nothing here (designs/architecture/remote-hosts.md, “The adapters stay; only the process
+ * moves”), and keeps no job (the same doc, “Stop sends SIGINT”).
  * @param {any} child @param {{ remoteMs?: number, unreached?: () => void }} [o]
  * @returns {Promise<{ kept: { id: string, pgid: number, groups: KeptGroup[] }[], gone: Promise<void> }>}
  */

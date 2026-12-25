@@ -141,8 +141,8 @@ export const fromContext = (ctx, memoryRoot) => ({
  * Ask rules for calls that write outside Postbox (#112), passed in the settings overlay’s `permissions.ask` in Ask me
  * and Accept edits only (writeRules, #961): tools matched by the verb in their name, on every server, gh commands that
  * file or change issues, pull requests and releases, and git push (designs/architecture/agent-setup.md,
- * “Writes outside Postbox”). tests/claude-code.test.mjs checks that none matches a Postbox tool, and which real tool
- * names they catch.
+ * “Writes outside Postbox”). tests/write-guard.test.mjs checks which real tool names they catch, and that the only
+ * Postbox tools they match are the asset writes, which pass with no card.
  */
 const WRITE_VERBS = ['write', 'create', 'edit', 'upload', 'append', 'insert', 'delete', 'remove', 'patch', 'move', 'rename', 'copy', 'add', 'put', 'set'];
 // update only on its own, after a prefix, at - or with one of these targets, since Postbox’s own update_block and

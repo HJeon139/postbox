@@ -45,8 +45,8 @@ const pin =
 /**
  * Commits what a turn left in an agent’s own worktree, on its branch, and first what it left in each submodule Postbox
  * put there (#1709, #1856; designs/backends.md, “The Antigravity CLI”). git is pinned to that worktree’s record, found
- * from the project’s repository, never through anything in the agent’s folders. Nothing for a worktree whose record
- * sets core.worktree. Returns whether it committed in the project’s repository.
+ * from the project’s repository, never through anything in the agent’s folders. A worktree whose record sets
+ * core.worktree is refused, and onRefuse hears why. Returns whether it committed in the project’s repository.
  * @param {string} cwd @param {{ id?: string, handle: string }} persona
  * @param {{ id?: string, folder?: string|null } | null | undefined} project @param {string} workRoot
  * @param {{ git?: Git, log?: (line: string) => void, onRefuse?: (r: { where: string, why: string }) => void }} [o]

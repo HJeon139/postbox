@@ -1,5 +1,5 @@
 // The custom agent a local Kiro turn writes (#1864), noted before it’s written so a start after a crash removes one a
-// killed turn left, while it still holds the text that turn wrote (designs/backends.md, “After a crash”).
+// killed turn left, while it still holds the text that turn wrote (designs/backends.md, “The Kiro CLI”, its “After a crash”).
 
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
