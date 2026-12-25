@@ -1,7 +1,7 @@
-// The sidebar’s Agents section (#105): each agent has a row, and a topic thread’s panel names the session that answers
-// it (#228). A change in an agent’s persona sheet applies from its next turn, and `@indexer /compact` is a command to
-// it (#320). Subagents show in the tree, each with End by keyboard (#73, #229, #476). At 375 px the top bar has no
-// agent rings (#320).
+// This spec checks the sidebar’s Agents section (#105): each agent has a row, and a topic thread’s panel names the
+// session that answers it (#228). A change in an agent’s persona sheet applies from its next turn, and `@indexer
+// /compact` is a command to it (#320). Subagents show in the tree, each with End by keyboard (#73, #229, #476). At 375
+// px the top bar has no agent rings (#320).
 
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';

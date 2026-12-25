@@ -1,6 +1,7 @@
-// How Postbox’s controls look in the dark theme, at 1280 and 375 px. A line in your voice or a system line that wraps
-// has a card’s corners, not pill ends (#199). A topic thread’s composer is as tall as the conversation’s and sits as
-// high, and a side thread from before #372 has none (#116). Every text button has a border or an underline (#182).
+// This spec checks how Postbox’s controls look in the dark theme, at 1280 and 375 px. A line in your voice or a system
+// line that wraps has a card’s corners, not pill ends (#199). A topic thread’s composer is as tall as the
+// conversation’s and sits as high, and a side thread from before #372 has none (#116). Every text button has a border
+// or an underline (#182).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

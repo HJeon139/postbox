@@ -1,13 +1,6 @@
-// The messages that make and close a temporary agent’s copy of its parent’s folder on a host (#1614;
-// designs/architecture/child-sessions.md, “On a host”): `place` asks, and `placed` answers the one with its id.
-// - `open { folder, name, branch }` makes a git worktree under ~/postbox-work/children: `placed { id, place }`, or null.
-// - `close { place, message }` commits what’s left, keeps what git ignores, removes the worktree: `placed { id, left }`.
-// - `drop { place }` removes one whose agent never started. `forget { harness, session }` deletes what a harness keeps of
-//   one that left (#2426), with `kept` where its own files stay. `forget-kept { conversation }` removes a deleted
-//   conversation’s kept folders (#2594). Each answers `placed { id }`.
-// - `placed { id, why }` says why it couldn’t. The same id asked again gets the same answer, done once.
-// The asks that move it to another computer are remote-protocol-move.mjs’s (#2592).
-// New without a version number: an older daemon’s refusal reads as an older Postbox (server/remote/hosts-places.mjs).
+// The messages that make and close a temporary agent’s copy of its parent’s folder on a host: `place` asks, with `do`
+// naming the ask, and `placed` answers the one with its id (#1614; designs/architecture/remote-protocol.md, “Temporary
+// agents’ folders”). The asks that move it to another computer are remote-protocol-move.mjs’s.
 
 import { fields, hostPath, id, int, isObj, list, oneOf, opt, str } from './remote-protocol-checks.mjs';
 import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';

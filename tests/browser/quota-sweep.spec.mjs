@@ -1,7 +1,7 @@
-// The quota line at every width (#442, designs/architecture/adapters.md, “Quota: each backend’s usage, in the
-// composer”): 320 to 1280 px in 40 px steps, and the pixel either side of each width where the page’s layout changes
-// (#2356). With one to four bars, nothing overflows, no two read the same, a stale one shows “~”, each bar’s words sit
-// below its track (#1463), and the bars give way in order: short names, then the percent alone.
+// This spec checks the quota line at every width (#442, designs/architecture/adapters.md, “Quota: each backend’s usage,
+// in the composer”): 320 to 1280 px in 40 px steps, and the pixel either side of each width where the page’s layout
+// changes (#2356). With one to four bars, nothing overflows, no two read the same, a stale one shows “~”, each bar’s
+// words sit below its track (#1463), and the bars give way in order: short names, then the percent alone.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

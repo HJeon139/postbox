@@ -1,6 +1,6 @@
-// Room-opening scale (#1155, #532, #1271): bytes loaded, items held, and DOM elements stay flat from 1,000 to 100,000
-// items, and returning to a warm room does zero loads and at most two layouts. Switch timing compares a short and long
-// room on one server so machine load affects both equally.
+// This spec checks room-opening scale (#1155, #532, #1271): bytes loaded, items held, and DOM elements stay flat from
+// 1,000 to 100,000 items, and returning to a warm room does zero loads and at most two layouts. Switch timing compares
+// a short and long room on one server so machine load affects both equally.
 
 import { expect, test } from '@playwright/test';
 import { seedBigRoom } from '../../tools/uat/big-room.mjs';

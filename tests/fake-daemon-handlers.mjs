@@ -1,6 +1,6 @@
-// The fake daemon’s side of the protocol (tests/fake-daemon.mjs, whose header is its API): hello, then what it does
-// with each of Postbox’s messages, and the turns’ logs it reads them from. Every function takes the fake’s state
-// first, `d` (FakeState).
+// The fake daemon’s side of the protocol (tests/fake-daemon.mjs, whose createFakeDaemon says what a test can do):
+// hello, then what it does with each of Postbox’s messages, and the turns’ logs it reads them from. Every function
+// takes the fake’s state first, `d` (FakeState).
 
 import { readFileSync } from 'node:fs';
 import { encode, HARNESSES, message, PROTOCOL_VERSION, utf8Bytes } from '../shared/remote-protocol.mjs';

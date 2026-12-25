@@ -1,6 +1,6 @@
-// Persists each review’s draft comments and verdict in localStorage under pb-review-draft-<itemId> (#1144, #2215,
-// #2217), capped at KEPT_DRAFTS (oldest evicted first) with quiet failure when storage is full. Closed reviews keep
-// their draft because an agent can reopen them.
+// This module persists each review’s draft comments and verdict in localStorage under pb-review-draft-<itemId> (#1144,
+// #2215, #2217), capped at KEPT_DRAFTS (oldest evicted first) with quiet failure when storage is full. Closed reviews
+// keep their draft because an agent can reopen them.
 
 import { LIMITS } from '/shared/limits.mjs';
 import { commentErrors, VERDICTS } from '/shared/review-comments.mjs';

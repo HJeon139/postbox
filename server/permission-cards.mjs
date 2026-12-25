@@ -26,13 +26,11 @@ export { resolveDenial } from './denial-answer.mjs';
 export { expireStalePermissions } from './permission-expiry.mjs';
 
 // ── Permission prompts ─────────────────────────────────────────────────────────────
-// A real agent in “ask” mode stops before anything risky, such as running a command. Postbox shows a card
-// in the thread, the agent needs you, and the tool call waits for your answer. Ending the turn, or Stop,
-// turns any open card into “expired” and answers no, but a background subagent’s, which waits as long as its process
-// runs (prompt-asker.mjs). So does a card left for CARD_WAIT_MS (#220): Claude Code gives up
-// on the call at POSTBOX_TIMEOUT_MS (shared/postbox-server.mjs), timed from when it sent the call, and an answer after
-// that would go nowhere. The card’s wait starts later, when the call arrives, so it ends a margin early, while Claude
-// Code still waits, and the no reaches the call. A minute is far more than a call takes to reach Postbox.
+
+// A card here waits CARD_WAIT_MS from when its call arrives, a minute less than Claude Code waits from when it sent the
+// call, so a card nobody answered still gets its no to the call (designs/architecture/permissions.md, “What it rests
+// on”). A host prompt’s waits for its host instead (designs/architecture/remote-hosts.md, “Permission prompts while
+// nobody is connected”).
 export { CARD_WAIT_MS };
 
 /**

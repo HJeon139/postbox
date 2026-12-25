@@ -1,5 +1,5 @@
-// Framing (shared/remote-protocol.mjs): bytes split into lines on \n, then into a channel’s messages. Nothing here
-// throws on bad input: a line it can’t read goes to onError, and reading goes on with the next.
+// Framing (designs/architecture/remote-protocol.md, “Framing”): bytes split into lines on \n, then into a channel’s
+// messages. Nothing here throws on bad input: a line it can’t read goes to onError, and reading goes on with the next.
 
 import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';
 import { parseLine } from './remote-protocol-messages.mjs';

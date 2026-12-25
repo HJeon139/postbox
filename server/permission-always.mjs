@@ -6,13 +6,9 @@ import { hostWhere } from './host-rules.mjs';
 import { cleanRule, rulesFor } from './permission-rules.mjs';
 
 /**
- * What Always allow offers on a card, or null for none:
- * - none when the harness says a saved rule would grant more than this call (suppressAlways);
- * - a harness’s own offer, `{ lines, updates, harness: true }`, as it is: the harness saves that rule itself (Codex’s,
- *   server/adapters/codex-always.mjs, #324). None on a host’s card: the rule would be saved on the host, and the card
- *   says this computer;
- * - otherwise, for the CLI’s prompt tool, which sends no list at all (recorded), the rule Postbox makes for a refusal,
- *   which it saves where the CLI saves “don’t ask again”; but only for a backend that reads rules from a folder.
+ * What Always allow offers on a card, or null for none (designs/architecture/permissions.md, “Answers on a permission
+ * card”): a harness’s own offer, `{ lines, updates, harness: true }`, as it is, since the harness saves that rule
+ * itself (#324); otherwise the rule Postbox makes for a refusal, for the CLI’s prompt tool, which sends no suggestions.
  * hostId: the host of the turn that asked, for a host prompt; where the rule is kept then, and what the card says.
  * @param {any} rt @param {any} se
  * @param {{ tool: unknown, input: any, suggestions: unknown, suppressAlways: boolean, hostId?: string | null }} req
@@ -22,6 +18,7 @@ export function alwaysFor(rt, se, { tool, input, suggestions, suppressAlways, ho
   // A child here in a host’s copy reads no project’s rules, and its folder’s are a copy’s: no rule saved anywhere would
   // hold for it, so it’s offered none (#2592; hosts-copy.mjs).
   if (fromHostsCopy(rt.persona?.(se.personaId))) return null;
+  // None on a host’s card: the harness would save its rule on the host, where the card says this computer.
   if (isHarnessOffer(suggestions)) return hostId ? null : suggestions;
   if (suggestions !== null && suggestions !== undefined) return null;
   const persona = rt.persona(se.personaId);

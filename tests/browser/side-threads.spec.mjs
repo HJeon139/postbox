@@ -1,8 +1,8 @@
-// Side threads from before #372, as the person sees them (#121, #110, #124, #128, #151, #228). An agent at work in one
-// shows in the Agents section, the side-thread line and the conversation’s row, and a wake of an agent busy in the
-// conversation waits in the queue with no fork. The other tests cover its permission prompt in the tab title and ⌃J,
-// /stop, # and Copy link, an agent woken from outside, the Threads page, Send to conversation, a failed turn’s Retry,
-// and its line at 375 px.
+// This spec checks side threads from before #372, as the person sees them (#121, #110, #124, #128, #151, #228). An
+// agent at work in one shows in the Agents section, the side-thread line and the conversation’s row, and a wake of an
+// agent busy in the conversation waits in the queue with no fork. The other tests cover its permission prompt in the
+// tab title and ⌃J, /stop, # and Copy link, an agent woken from outside, the Threads page, Send to conversation, a
+// failed turn’s Retry, and its line at 375 px.
 
 import { expect, test } from '@playwright/test';
 import { escapeRegExp } from '../../shared/regex.mjs';

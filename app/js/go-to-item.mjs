@@ -1,5 +1,5 @@
-// Jumps to an item in the same transcript from a moved-item stub (#49) or retired-app link (#193).
-// Mounts the item if the window holds it off-page (#866), then uses `jumpTo` so late layout between
+// This module jumps to an item in the same transcript from a moved-item stub (#49) or retired-app link (#193).
+// It mounts the item if the window holds it off-page (#866), then uses `jumpTo` so late layout between
 // here and the target doesn’t pull it away (#712).
 
 import { answerControl } from './answer-control.mjs';

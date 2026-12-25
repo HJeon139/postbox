@@ -65,7 +65,7 @@ export function whyLine(why, host) {
 
 /**
  * The session as written, what is held behind a commit included, for a read that decides a write (#623;
- * designs/508/601-held-view.md, “A read whose result decides a write”). A read whose result leaves the process,
+ * designs/508/601-held-view.md, “The data, and who reads it”). A read whose result leaves the process,
  * a snapshot sent to the host, a prompt, the page, reads the published session instead.
  * @param {RemoteTurns} rts @param {string} sessionId
  */

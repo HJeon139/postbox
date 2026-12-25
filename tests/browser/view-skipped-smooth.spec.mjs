@@ -1,8 +1,8 @@
-// Jump to latest over skipped items (#712a): the pill scrolls smoothly to the end of the main pane. The items it passes
-// draw for the first time on the way down (`content-visibility: auto`, app/workbench.css), and each draw re-applies the
-// view (app/js/view-state.mjs). While the jump runs, that mustn’t snap the view to the end, and when it ends short of a
-// page that grew as it drew, it goes the rest of the way. A wheel up during it is you reading. Each test has a
-// conversation of its own.
+// This spec checks Jump to latest over skipped items (#712a): the pill scrolls smoothly to the end of the main pane.
+// The items it passes draw for the first time on the way down (`content-visibility: auto`, app/workbench.css), and each
+// draw re-applies the view (app/js/view-state.mjs). While the jump runs, that mustn’t snap the view to the end, and
+// when it ends short of a page that grew as it drew, it goes the rest of the way. A wheel up during it is you reading.
+// Each test has a conversation of its own.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, wholeRoom } from './postbox.mjs';

@@ -1,5 +1,5 @@
-// Appends or prepends newly loaded item ranges onto the transcript window without rebuilding mounted items (#2101;
-// designs/architecture/front-end.md, “The transcript window”), and prefetches the next range before the view
+// This module appends or prepends newly loaded item ranges onto the transcript window without rebuilding mounted items
+// (#2101; designs/architecture/front-end.md, “The transcript window”), and prefetches the next range before the view
 // reaches the edge. Nothing here reads the page but through the window a function is given, so Node can test it.
 
 import { kindOf } from './window-entry.mjs';

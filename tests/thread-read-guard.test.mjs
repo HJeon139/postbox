@@ -1,7 +1,8 @@
-// Where server code reads a thread from the published state (#623; designs/508/601-held-view.md, “A read whose result
-// decides a write”). Every published read is placed here by file and enclosing function, so a new one fails until its
-// reason is written down; pending reads are placed in tests/store-held-pending-sites.mjs. The guard reads source text,
-// so a published read through a local bound from the state (`const st = rt.s`) passes, and review reads for it.
+// This guard finds where server code reads a thread from the published state (#623; designs/508/601-held-view.md,
+// “The data, and who reads it”). Every published read is placed here by file and enclosing function, so a new one fails
+// until its reason is written down; pending reads are placed in tests/store-held-pending-sites.mjs. The guard reads
+// source text, so a published read through a local bound from the state (`const st = rt.s`) passes, and review reads
+// for it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { enclosing, placed, sites, withProbes } from './server-sources-fixture.mjs';

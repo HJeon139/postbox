@@ -1,6 +1,6 @@
-// Right pane width and resize handle (#197, #7, #86; designs/architecture/front-end.md, “Room for the conversation”).
-// Keeps the conversation column at least COL_MIN by hiding the rail, shrinking the pane, then going full screen
-// (pane.mjs), persisting the chosen width in localStorage.
+// This module owns the right pane’s width and resize handle (#197, #7, #86; designs/architecture/front-end.md, “Room
+// for the conversation”). It keeps the conversation column at least COL_MIN by hiding the rail, shrinking the pane,
+// then going full screen (pane.mjs), persisting the chosen width in localStorage.
 
 import { h } from './dom.mjs';
 import { railHidden, setRailAuto } from './rail-collapse.mjs';

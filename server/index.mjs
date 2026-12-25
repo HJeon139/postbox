@@ -494,8 +494,8 @@ export async function start({
 
 /**
  * Once the server listens: what waited across a restart is drained (#228), then every conversation’s older turns are
- * archived (#305), and reviews from before their comments had a file of their own are moved (#2217). Neither is awaited,
- * and neither rejects: each logs its own failure.
+ * archived (#305), reviews from before their comments had a file of their own are moved (#2217), and this computer’s git
+ * is read for the hosts’ cards (#2689). None is awaited, and none rejects: each logs its own failure.
  * @param {any} rt
  */
 function listening(rt) {
@@ -503,6 +503,8 @@ function listening(rt) {
   startupPass('closing the temporary agents whose task is over', () => sweepChildren(rt));
   rt.work.archiveAll();
   void moveReviews(rt);
+  // Not before the port is bound: a start that fails there leaves nothing running, a `git --version` included (#367).
+  void rt.hostService.checkHereGit(); // it logs its own failure
 }
 
 // ── HTTP helpers ─────────────────────────────────────────────────────────────────────────

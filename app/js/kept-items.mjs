@@ -1,5 +1,5 @@
-// Off-range item caches for a conversation (#1155): head (for Home), tail (for End), and ranges
-// around open asks (for ⌃J and open-asks links). Kept current from stream item events as
+// This module keeps off-range item caches for a conversation (#1155): head (for Home), tail (for End), and ranges
+// around open asks (for ⌃J and open-asks links). They’re kept current from stream item events as
 // item-ranges.mjs’s gate() receives them.
 
 import { itemOf, noteReplaced, positionOf } from '/shared/item-index.mjs';

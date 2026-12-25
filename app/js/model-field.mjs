@@ -1,7 +1,8 @@
 // Model and context-window fields for agent and persona sheets (#1304, #1977; designs/backends.md, “Run real agents”).
-// Fetches model suggestions from the backend’s harness (local or remote, server/model-lists.mjs), orders them
-// by last-turn outcome (shared/model-ran.mjs), and pairs with Try it (model-try.mjs). What the person types, trimmed,
-// is the model the harness is asked to run.
+// This module fetches model suggestions from the backend’s harness (local or remote, server/model-lists.mjs), orders
+// them by last-turn outcome (shared/model-ran.mjs), and pairs with Try it (model-try.mjs). What the person types,
+// trimmed, is the model the harness is asked to run, in the adapter’s spelling (Kiro’s adapter writes claude-opus-5-5
+// as claude-opus-5.5, shared/model-ids.mjs).
 
 import { BACKENDS, codexDefault, effortNamedBy, modelDefault, modelName } from '/shared/agent-facts.mjs';
 import { CODEX_CONTEXT_OPTIONS } from '/shared/codex-context.mjs';

@@ -1,6 +1,7 @@
-// Preserves unchanged app item nodes in place across transcript rebuilds (#987): moving an iframe reloads it and
-// loses its state, so kept nodes stay mounted while new items are inserted around them. Non-app items always redraw
-// so cross-item state (terms, threads, speakers) can’t go stale; comparison stays bounded to mounted items (#866).
+// This module preserves unchanged app item nodes in place across transcript rebuilds (#987): moving an iframe reloads
+// it and loses its state, so kept nodes stay mounted while new items are inserted around them. Non-app items always
+// redraw so cross-item state (terms, threads, speakers) can’t go stale; comparison stays bounded to mounted items
+// (#866).
 
 import { S } from './client.mjs';
 import { appSig, drawnApp } from './drawn-app.mjs';

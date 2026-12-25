@@ -1,7 +1,7 @@
-// Transcript scrolling and live updates (#88, #91, #83, #93, #356): the view follows new and growing content at the
-// end, holds your place when you’ve scrolled up, shows “Jump to latest” only while something is unread below, lines
-// working rows up with the message column, and posts once when “Summarize back” or “Send to conversation” is clicked
-// twice.
+// This spec checks transcript scrolling and live updates (#88, #91, #83, #93, #356): the view follows new and growing
+// content at the end, holds your place when you’ve scrolled up, shows “Jump to latest” only while something is unread
+// below, lines working rows up with the message column, and posts once when “Summarize back” or “Send to conversation”
+// is clicked twice.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

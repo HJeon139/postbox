@@ -1,6 +1,6 @@
-// V1 at 2× pixels (#531, designs/508/b1-view-state.md): data-view-offset gives the anchor’s place to 0.1 px, so
-// rounding never adds to the 1 px V1 allows. It stays true after a hold that can’t land on its fraction of a pixel,
-// growth under a pixel, and repeated holds of a jump’s target (#1245, #1252).
+// This spec checks V1 at 2× pixels (#531, designs/508/b1-view-state.md): data-view-offset gives the anchor’s place to
+// 0.1 px, so rounding never adds to the 1 px V1 allows. It stays true after a hold that can’t land on its fraction of a
+// pixel, growth under a pixel, and repeated holds of a jump’s target (#1245, #1252).
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, startPostbox } from './postbox.mjs';

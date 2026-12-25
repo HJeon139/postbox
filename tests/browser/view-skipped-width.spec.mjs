@@ -1,6 +1,6 @@
-// The main pane’s size changing while you read near the end of a room of skipped items (#712a): Work opening beside
-// it, the window narrowing, widening or growing taller, and what’s below shrinking after. The view keeps reading at
-// the item it read at, and doesn’t follow, even for a frame.
+// This spec checks the main pane’s size changing while you read near the end of a room of skipped items (#712a): Work
+// opening beside it, the window narrowing, widening or growing taller, and what’s below shrinking after. The view keeps
+// reading at the item it read at, and doesn’t follow, even for a frame.
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, synced, wholeRoom } from './postbox.mjs';
 import { bigRoom, still } from './view-skipped-fixture.mjs';

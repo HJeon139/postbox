@@ -1,6 +1,6 @@
-// Transcript item rendering (#99, #111, #135, #466): shared replies render math, diagrams, and topic glossaries while
-// keeping questions separate; scheduled wake retry lines update with status; and separate turns get their own sender
-// lines while items within a turn share one.
+// This spec checks transcript item rendering (#99, #111, #135, #466): shared replies render math, diagrams, and topic
+// glossaries while keeping questions separate; scheduled wake retry lines update with status; and separate turns get
+// their own sender lines while items within a turn share one.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

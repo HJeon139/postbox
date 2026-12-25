@@ -1,6 +1,6 @@
-// Run-clock stops on host turns reattached after restart (#1526): an expired or paused clock lists unattached host
-// turns as stopping until the host confirms stop (or reports them gone), recording clock.stopped. Uses mock timers
-// and tests/remote-turns-helpers.mjs.
+// This test checks run-clock stops on host turns reattached after restart (#1526): an expired or paused clock lists
+// unattached host turns as stopping until the host confirms stop (or reports them gone), recording clock.stopped. The
+// test uses mock timers and tests/remote-turns-helpers.mjs.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
