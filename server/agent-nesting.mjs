@@ -52,15 +52,21 @@ export function placeAgent(rt, sessionId, underId) {
   return { ok: true, handle: se.handle };
 }
 
+/**
+ * A promoted agent’s description says who started it, not whom it works for; what it was started for stays, for whoever
+ * reads its settings. A copy of its own starter says so plainly. @param {unknown} description
+ */
+export function promotedDescription(description) {
+  return String(description ?? '')
+    .replace(/^Working for /, 'Started by ')
+    .replace(/^A copy of (@[^,]+), working for (@[^:]+): /, (_, copy, by) => `Started by ${by}, as a copy of ${copy === by ? 'itself' : copy}: `);
+}
+
 /** A temporary agent becomes a room agent: it no longer leaves when its task ends, and its starter is told. @param {any} rt @param {any} se @param {any} child */
 function promote(rt, se, child) {
   const by = rt.store.pending.session(child.by);
   const persona = rt.store.pending.persona(se.personaId);
-  // Its record no longer says it works for its starter; what it was started for stays, for whoever reads its settings.
-  const description = String(persona?.description ?? '')
-    .replace(/^Working for /, 'Started by ')
-    .replace(/^(A copy of @[^,]+), working for /, '$1, started by ');
-  rt.personas.unmarkChild(se.personaId, { description }); // its stay, result and idle time go with its child record
+  rt.personas.unmarkChild(se.personaId, { description: promotedDescription(persona?.description) }); // its stay, result and idle time go with its child record
   disarmIdle(se.id);
   // Its brief was a temporary agent’s: one task, whose last words reach its starter. Its rules stay: its folder is still
   // its own copy, and its starter’s folder still its starter’s.
