@@ -1,5 +1,6 @@
 // Where a new checks wake’s news starts (#2643): from the last read of the same agent’s last checks wake on the pull
-// request that could read the news, or else from the call. These pin the guards and the edges of that rule.
+// request that could read the news, else from where that wake’s own news started, or else from the call. These pin
+// the guards and the edges of that rule.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

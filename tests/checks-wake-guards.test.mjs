@@ -69,7 +69,7 @@ test('the baseline is the first read’s: a status that runs again and ends as i
   assert.deepEqual(await read(f, sc, { checks: [status('pass')], news: [] }), [], 'it waits on, for a review');
 });
 
-test('a read that could read nothing leaves the next wait a first wait', async (t) => {
+test('a first wait’s read that could read nothing leaves the next wait a first wait', async (t) => {
   const f = setup();
   t.after(() => clear(f));
   const unread = [

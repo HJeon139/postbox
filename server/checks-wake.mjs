@@ -149,8 +149,9 @@ const misses = new Map();
 /**
  * What each agent’s checks wake on a pull request last read, by its session and the pull request: when its latest read
  * of the news was (at), the news in that read’s second (told), and what its latest read of the checks showed of those
- * with no end time (seen). Kept in memory, so after a restart a call starts from itself.
- * @type {Map<string, { at?: number, told?: string[], seen?: Record<string, string> }>}
+ * with no end time (seen), and, while no read of it could read anything, whether it was a first wait (first). Kept in
+ * memory, so after a restart a call starts from itself.
+ * @type {Map<string, { at?: number, told?: string[], seen?: Record<string, string>, first?: boolean }>}
  */
 const heard = new Map();
 const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) => `${sessionId}:${name}`;
@@ -158,7 +159,8 @@ const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) =
 /**
  * Where a new checks wake’s news starts (#2643): from the latest read of this agent’s last checks wake on the pull
  * request, if it had one, at that second’s start, with what that wake last read (seen, told), so what changed since is
- * news; else from now, and first says it’s the agent’s first wait on it that Postbox knows of.
+ * news; else from now. first says it’s the agent’s first wait on it that Postbox knows of, or the first after one
+ * none of whose reads could read anything.
  * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now]
  * @returns {{ since: number, first?: true, seen?: Record<string, string>, told?: string[] }}
  */
@@ -168,22 +170,30 @@ export function sinceFor(sessionId, pr, now = Date.now()) {
   heard.delete(k);
   const since = Math.floor(Math.min(last?.at ?? now, now) / 1000) * 1000;
   if (last === undefined) return { since, first: true };
-  return { since, ...(last.seen && { seen: last.seen }), ...(last.told?.length && { told: last.told }) };
+  return {
+    since,
+    ...(last.first && { first: true }),
+    ...(last.seen && { seen: last.seen }),
+    ...(last.told?.length && { told: last.told }),
+  };
 }
 
 /**
  * Keeps what a read of a wake read, for the agent’s next wait on the pull request (sinceFor). News in the read’s own
  * second comes again to that wait, whose news starts at that second: this read told it, or it was no news to this wake.
+ * While no read of this wake could read the news, it hands on where the wake’s own news started and what it was told
+ * there (pr), so news it never told isn’t lost; while none could read anything, whether it was a first wait too.
  * @param {string} hk @param {{ checks: any[] | null, news: News | null }} got @param {number} readAt
+ * @param {{ since?: number, first?: boolean, seen?: Record<string, string>, told?: string[] }} pr  the wake’s checks record
  */
-function hear(hk, got, readAt) {
-  if (!got.news && !got.checks) return;
+function hear(hk, got, readAt, pr) {
   const was = heard.get(hk);
   const second = Math.floor(readAt / 1000) * 1000;
   heard.set(hk, {
-    at: got.news ? readAt : was?.at,
-    told: got.news ? got.news.filter((n) => Date.parse(n.at) >= second).map(newsKey) : was?.told,
+    at: got.news ? readAt : (was?.at ?? pr.since),
+    told: got.news ? got.news.filter((n) => Date.parse(n.at) >= second).map(newsKey) : (was?.told ?? pr.told),
     seen: statusesOf(got.checks) ?? was?.seen,
+    first: got.checks || got.news ? undefined : (was ?? pr).first,
   });
 }
 
@@ -245,7 +255,7 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   const unread = got.unread ?? [];
   if (!unread.length) misses.delete(id);
   // Kept only while the wake still waits: one canceled, or fired by its time limit, while gh ran heard none of it.
-  const heardNow = () => hear(heardKey(sc.sessionId, name), got, readAt);
+  const heardNow = () => hear(heardKey(sc.sessionId, name), got, readAt, sc.checks);
   let found = whatsNew(name, sc.checks, got);
   if (found === null) {
     if (!unread.length || tryAgain(id, unread)) {
