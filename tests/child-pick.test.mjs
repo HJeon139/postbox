@@ -228,16 +228,42 @@ test('#2697 the picker’s reason and a failed call’s words are quoted as thei
 });
 
 test('#2697 a pick that ran out of time says so in Postbox’s words, and a failed call quotes the harness', () => {
-  assert.equal(noAnswer('Codex', 'Postbox stopped the try.', true), 'Codex didn’t answer within 15 seconds');
-  assert.equal(noAnswer('Codex', 'spawn ENOENT', false), 'Codex’s call failed: "spawn ENOENT"');
-  assert.equal(noAnswer('Claude Code', undefined, false), 'Claude Code gave no answer');
+  assert.equal(noAnswer('Codex', 'Postbox stopped the try.', 15_000), 'Codex didn’t answer within 15 seconds');
+  assert.equal(noAnswer('Codex', 'spawn ENOENT', 0), 'Codex’s call failed: "spawn ENOENT"');
+  assert.equal(noAnswer('Claude Code', undefined, 0), 'Claude Code gave no answer');
 });
 
-test('#2697 quoted words lose every quotation mark, parenthesis, format and control character that could seem to leave the quote', async () => {
+test('#2697 quoted words lose double quotation marks, parentheses, and format and control characters that could seem to leave the quote', async () => {
   const { rt } = rtWith({ codex: ['gpt-6-luna'] });
   const parent = { backend: 'codex', remote: null };
   const trick = 'a＂）„‟″b\u061Cc\u200Bd\u{E0041}e\u0085f';
   rt.adapters.models.tries.ask = async () => ({ text: JSON.stringify({ harness: 'codex', size: 'small', effort: 'low', why: trick }) });
   const picked = /** @type {any} */ (await pickFor(rt, { parent, at: parent, harness: 'codex', task: 'List', turn }));
   assert.match(picked.said, /The picker said: "ab c d e f"\.\)$/);
+});
+
+test('#2742 a pick that runs out of time says so in Postbox’s words, through pickFor', async () => {
+  const { rt } = rtWith({ codex: ['gpt-6-luna'] });
+  Object.assign(rt, { config: { pickMs: 20 } });
+  // As model-try.mjs’s ask answers once the time it was given runs out: in Postbox’s own words.
+  rt.adapters.models.tries.ask = (
+    /** @type {any} */ _b,
+    /** @type {any} */ _h,
+    /** @type {any} */ _m,
+    /** @type {any} */ _a,
+    /** @type {AbortSignal} */ stop,
+  ) => new Promise((resolve) => stop.addEventListener('abort', () => resolve({ why: 'Postbox stopped the try.' }), { once: true }));
+  const parent = { backend: 'codex', remote: null };
+  const got = /** @type {any} */ (await pickFor(rt, { parent, at: parent, harness: 'codex', task: 'List the files', turn: { abort: new AbortController() } }));
+  assert.match(got.said, /couldn’t pick for it: Codex didn’t answer within 0\.02 seconds\. So it runs as you do\./);
+  assert.doesNotMatch(got.said, /Postbox stopped the try/, 'Postbox’s words aren’t quoted as Codex’s');
+});
+
+test('#2742 quoted words lose single quotes, guillemets and look-alike quotation marks and parentheses too', async () => {
+  const { rt } = rtWith({ codex: ['gpt-6-luna'] });
+  const parent = { backend: 'codex', remote: null };
+  const trick = "a'b‘c’d‚e‛f«g»h‹i›j＇k﹙l﹚m❨n❩o⁽p⁾q₍r₎s";
+  rt.adapters.models.tries.ask = async () => ({ text: JSON.stringify({ harness: 'codex', size: 'small', effort: 'low', why: trick }) });
+  const picked = /** @type {any} */ (await pickFor(rt, { parent, at: parent, harness: 'codex', task: 'List', turn }));
+  assert.match(picked.said, /The picker said: "abcdefghijklmnopqrs"\.\)$/);
 });
