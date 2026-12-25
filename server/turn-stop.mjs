@@ -279,7 +279,7 @@ function nestedToo(rt, sessionId, answer, jobs) {
 
 /**
  * Your Stop with no turn running, for a process that ran on past its turn: it asks about the process’s running jobs, as
- * for a turn, then stops it (live-stop.mjs). Its temporary agents stop too, and it, if it’s one (child-close.mjs).
+ * for a turn, then stops it (live-stop.mjs). Its temporary agents stop too, but for those that stay after their result, and it, if it’s one (child-close.mjs).
  * @param {any} rt @param {any} se @param {'stop' | 'keep' | null} jobs @param {boolean} end
  */
 function idleStop(rt, se, jobs, end) {

@@ -15,7 +15,7 @@ export const AGENT_TOOL_DEFS = [
         here: { type: 'boolean', description: 'In your folder: only to run something and report.' },
         stay: {
           type: 'boolean',
-          description: 'It stays after its result, for @-mentions, until stop_agent, or a day with no turn: only with a planned further use.',
+          description: 'It stays after its result, for @-mentions, until stop_agent, or a day with no turn. Set it only with a planned further use.',
         },
         thread: { type: 'string', description: 'Where its work lives: main, or a topic thread’s th_ id. Default: here.' },
         computer: { type: 'string', description: 'Where it runs: a host’s name, or Postbox’s computer’s. Default: yours.' },
