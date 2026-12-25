@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { preflightRun } from '../../tools/uat/github-guard.mjs';
+import { guardHere, preflightRun } from '../../tools/uat/github-guard.mjs';
 import { runEnv } from '../../tools/uat/run-env.mjs';
 import { makeWorkspace } from '../../tools/uat/workspace.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -77,4 +77,32 @@ test('#2748 a profile’s ssh agent doesn’t stop a run with a host, whose agen
   const { env, workspace, dir, home } = run({ onHosts: true });
   writeFileSync(join(home, '.profile'), `export SSH_AUTH_SOCK=${SOCKET} ANTHROPIC_API_KEY=made-up\n`);
   assert.doesNotThrow(() => preflightRun({ seed: null, onHosts: true }, workspace, dir, env));
+});
+
+test('#2748 a profile’s names that only look like a credential’s stop no run, and a key passphrase does', () => {
+  const { env, workspace, dir, home } = run();
+  writeFileSync(join(home, '.profile'), 'export TOKENIZERS_PARALLELISM=false MAX_THINKING_TOKENS=1000 CLAUDE_CODE_MAX_OUTPUT_TOKENS=1000\n');
+  assert.doesNotThrow(() => preflightRun({ seed: null }, workspace, dir, env));
+  writeFileSync(join(home, '.profile'), 'export GPG_PASSPHRASE=made-up GITHUB_PAT=made-up POSTBOX_MADE_UP_TOKEN=made-up\n');
+  assert.throws(() => preflightRun({ seed: null }, workspace, dir, env), /has GITHUB_PAT, GPG_PASSPHRASE, POSTBOX_MADE_UP_TOKEN, which/);
+});
+
+test('#2748 a credential in the person’s Claude Code settings stops the run, and Claude Code’s own sign-in there doesn’t', () => {
+  const { env, workspace, dir, home } = run();
+  mkdirSync(join(home, '.claude'));
+  const settings = (more) => writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ env: more }));
+  settings({ AWS_SECRET_ACCESS_KEY: 'made-up-value' });
+  assert.throws(
+    () => preflightRun({ seed: null }, workspace, dir, env),
+    (e) => /settings give every agent AWS_SECRET_ACCESS_KEY, which/.test(e.message) && !e.message.includes('made-up-value'),
+  );
+  settings({ CLAUDE_CODE_USE_BEDROCK: '1', AWS_SECRET_ACCESS_KEY: 'made-up', ANTHROPIC_API_KEY: 'made-up' });
+  assert.doesNotThrow(() => preflightRun({ seed: null }, workspace, dir, env));
+});
+
+test('#2748 the live harness checks’ own process drops what a run withholds, and keeps what it needs', () => {
+  const env = { PATH: '/bin', CODEX_HOME: '/c', SOME_SERVICE_TOKEN: 'made-up', SSH_AUTH_SOCK: SOCKET, GITHUB_TOKEN: 'made-up' };
+  guardHere(env, '/r');
+  assert.ok(!('SOME_SERVICE_TOKEN' in env));
+  assert.deepEqual([env.SSH_AUTH_SOCK, env.GITHUB_TOKEN, env.PATH, env.CODEX_HOME], ['', '', '/bin', '/c']);
 });

@@ -2,6 +2,8 @@
 // nobody thought to name stays out (designs/architecture/security-boundaries.md, “What a UAT run’s agents inherit”).
 
 import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { NO_TOKEN } from './git-remote.mjs';
 
 const PASSED = new Set([
@@ -19,8 +21,8 @@ const PASSED = new Set([
 const PASSED_KINDS = /^(?:LC_|POSTBOX_)/;
 /** What `- github: real` hands over as well: gh’s, git’s and ssh’s variables. */
 const GITHUB = /^(?:GH|GITHUB|GIT|SSH)_/;
-/** A name that says it holds a credential, or the way to one. */
-const CREDENTIAL = /TOKEN|SECRET|PASSW(?:OR)?D|CREDENTIAL|API_?KEY|ACCESS_KEY|PRIVATE_KEY|AUTH_SOCK/i;
+/** A name that says it holds a credential, or the way to one: not one that counts tokens or names a tokenizer. */
+const CREDENTIAL = /TOKEN(?!S|I)|SECRET|PASSW(?:OR)?D|PASSPHRASE|CREDENTIAL|API_?KEY|ACCESS_KEY|PRIVATE_KEY|AUTH_SOCK|_PAT$/i;
 
 /** Prints the name of each variable that holds something but the run’s own token, then that it’s done. */
 const LIST = `for (const [k, v] of Object.entries(process.env)) if (v && v !== "${NO_TOKEN}") console.log("holds " + k); console.log("holds-listed")`;
@@ -28,7 +30,7 @@ const LIST = `for (const [k, v] of Object.entries(process.env)) if (v && v !== "
 /** @typedef {{ github?: string, onHosts?: boolean }} Guarded  what of a scenario decides its guard */
 
 /** Whether a run gets this variable of the runner’s. @param {Guarded} scenario @param {string} name */
-const passes = (scenario, name) => PASSED.has(name) || PASSED_KINDS.test(name) || (scenario.github === 'real' && GITHUB.test(name));
+const passes = (scenario, name) => PASSED.has(name) || (PASSED_KINDS.test(name) && !CREDENTIAL.test(name)) || (scenario.github === 'real' && GITHUB.test(name));
 
 /**
  * Every variable in `from` the run doesn’t get, each undefined, which leaves it out of a child process’s environment
@@ -46,8 +48,27 @@ export function withheldEnv(scenario, from) {
 }
 
 /**
+ * The credentials the person’s Claude Code settings give every Claude Code agent (their `env`), by name, but Claude Code’s
+ * own sign-in through a cloud provider.
+ * @param {Guarded} scenario @param {Record<string, string|undefined>} env @returns {string[]}
+ */
+function inSettings(scenario, env) {
+  const file = join(env.CLAUDE_CONFIG_DIR || join(env.HOME ?? '', '.claude'), 'settings.json');
+  if (!existsSync(file)) return [];
+  let set;
+  try {
+    set = JSON.parse(readFileSync(file, 'utf8')).env ?? {};
+  } catch {
+    return []; // Claude Code can’t read it either
+  }
+  const signIn = (/** @type {string} */ name) =>
+    /^ANTHROPIC_/.test(name) || (set.CLAUDE_CODE_USE_BEDROCK && /^AWS_/.test(name)) || (set.CLAUDE_CODE_USE_VERTEX && /^GOOGLE_/.test(name));
+  return Object.keys(set).filter((name) => set[name] && CREDENTIAL.test(name) && !passes(scenario, name) && !signIn(name));
+}
+
+/**
  * Throws when an agent’s shell here holds a credential the run withholds, as one the person’s login profile exports
- * would: the shell prints only the names of the variables that hold something, never a value.
+ * would, or when Claude Code’s settings give its agents one: only names are kept or said, never a value.
  * @param {Guarded} scenario @param {Record<string, string|undefined>} env  the run’s environment @param {string} workspace
  */
 export function preflightCredentials(scenario, env, workspace) {
@@ -60,5 +81,10 @@ export function preflightCredentials(scenario, env, workspace) {
   if (held.length)
     throw new Error(
       `The agent’s shell has ${held.sort().join(', ')}, which a run keeps from its agents, so the run stops before any agent turn. Your login profile sets ${held.length === 1 ? 'it' : 'them'}: skip that there when POSTBOX_UAT_RECORD is set.`,
+    );
+  const set = inSettings(scenario, env);
+  if (set.length)
+    throw new Error(
+      `Your Claude Code settings give every agent ${set.sort().join(', ')}, which a run keeps from its agents, so the run stops before any agent turn. Take ${set.length === 1 ? 'it' : 'them'} out of the settings’ env while the run goes on.`,
     );
 }

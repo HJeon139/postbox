@@ -6,8 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { noGithubEnv } from '../uat/github-guard.mjs';
-import { withheldEnv } from '../uat/passed-env.mjs';
+import { guardHere } from '../uat/github-guard.mjs';
 import { talk } from './talk.mjs';
 
 /** The harnesses the checks run on, each with its low tier model and where its raw stream is recorded. */
@@ -129,8 +128,8 @@ export async function openRoom({ harness, model, port, dir, info }) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'postbox-harness-')));
   const streams = join(dir, 'streams', harness);
   mkdirSync(streams, { recursive: true });
-  for (const name of Object.keys(withheldEnv({}, process.env))) delete process.env[name];
-  Object.assign(process.env, noGithubEnv({}, dir), { [backend.record]: streams });
+  guardHere(process.env, dir);
+  process.env[backend.record] = streams;
   // After the environment is set, which Postbox and its adapters read as they load.
   const { start } = await import('../../server/index.mjs');
   const { liveFields } = await import('../../server/live-buffer.mjs');

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { CREDENTIALS_GUARDED, guardEnv, LFS_GUARDED, NO_TOKEN, preflightRemote, remotePaths, tearDownRemote, UNREACHABLE } from './git-remote.mjs';
 import { preflightOutside } from './offline-run.mjs';
-import { preflightCredentials } from './passed-env.mjs';
+import { preflightCredentials, withheldEnv } from './passed-env.mjs';
 
 /**
  * The environment that takes the person’s GitHub away from a run’s Postbox and its agents, or nothing when the scenario
@@ -31,6 +31,15 @@ export function noGithubEnv(scenario, dir) {
     // keeps it, and its agents’ shells here lose it through the run’s env file (hostGuard). Those agents are on Claude Code.
     ...(scenario.onHosts ? { CLAUDE_ENV_FILE: remotePaths(dir).envFile } : { SSH_AUTH_SOCK: '' }),
   };
+}
+
+/**
+ * Puts the guard on this process’s own environment, for a Postbox that starts in it (tools/harness/room.mjs).
+ * @param {Record<string, string|undefined>} env @param {string} dir  the run’s folder
+ */
+export function guardHere(env, dir) {
+  for (const name of Object.keys(withheldEnv({}, env))) delete env[name];
+  Object.assign(env, noGithubEnv({}, dir));
 }
 
 /** Writes the env file of a run with a host, which Claude Code reads in an agent’s shell here after its profile. @param {string} dir */
