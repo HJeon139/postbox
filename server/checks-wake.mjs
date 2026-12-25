@@ -1,17 +1,14 @@
-// A wake that waits for a pull request’s checks (#1614): schedule_wake { checks }. An agent that looked at its checks
-// with timed wakes spent a turn on each look, and most found nothing new (the steering experiment’s waste-ci-poll, 5 of
-// 5 rooms). Postbox reads the checks itself between turns, with the person’s gh, and wakes the agent once, when they’ve
-// all ended, with what they found. The schedule’s own time is the limit: past it, the wake fires as any other does.
+// A wake that waits for a pull request’s checks (#1614): schedule_wake { checks }. Postbox reads them between turns,
+// with the person’s gh, and wakes the agent once, when they’ve all ended, or at a review or label change since it was
+// scheduled (#2643), saying what it was. The schedule’s own time is the limit. Why, in
+// designs/architecture/background-processes.md, “The guide and intent.md”.
 
-import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
-import { cutText } from '../shared/text-parts.mjs';
+import { INVISIBLE } from '../shared/invisible.mjs';
+import { cleanSaid, cutText } from '../shared/text-parts.mjs';
+import { readPr } from './checks-wake-gh.mjs';
 
 /** How often a wake’s checks are read. GitHub’s own `gh pr checks --watch` reads every 10 s; one agent’s wait needs less. */
 const POLL_MS = 60_000;
-const GH_TIMEOUT_MS = 30_000;
 /** Reads in a row that gh can’t answer (a timeout, GitHub’s 5xx, a rate limit) before the wake gives up and fires. */
 const READ_TRIES = 3;
 /** What gh says of a pull request that doesn’t exist: reading again won’t change it. */
@@ -34,8 +31,47 @@ export function checksOf(text) {
 
 export const checksName = (/** @type {{ repo: string, number: number }} */ pr) => `${pr.repo}#${pr.number}`;
 
-/** gh’s arguments, as an array: a read of the checks and nothing else. @param {{ repo: string, number: number }} pr */
-export const ghChecksArgs = (pr) => ['pr', 'checks', String(pr.number), '--repo', pr.repo, '--json', 'name,bucket'];
+/** @typedef {ReturnType<typeof import('./checks-wake-gh.mjs').newsOf>} News */
+
+/** A review’s state as GitHub names it, in words, and letters only: CHANGES_REQUESTED is “changes requested”. @param {unknown} state */
+const stateWords = (state) =>
+  String(state ?? '')
+    .toLowerCase()
+    .replace(/[^a-z]+/g, ' ')
+    .trim();
+
+/** A double quote of any kind, or a control character, line breaks included. */
+const UNQUOTABLE = /[\p{Cc}"“”„‟″〝〞〟＂«»❝❞⹂ʺ״˝〃]/gu;
+
+/**
+ * GitHub’s own text, quoted safely: each double quote, control character, line break and character that displays as
+ * nothing in it becomes a space. @param {unknown} text
+ */
+export const quoted = (text) =>
+  `“${String(text ?? '')
+    .replace(UNQUOTABLE, ' ')
+    .replace(INVISIBLE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()}”`;
+
+/** One piece of news, as a key: GitHub gives it no id, and its time is to the second. @param {News[number]} n */
+const newsKey = (n) => JSON.stringify([n.kind, n.at, n.by ?? n.label]);
+
+/**
+ * Each piece of news in words, in the order it happened, with GitHub’s own text (a login, a label) in quotes:
+ * “gem” reviewed it (changes requested). @param {News} news
+ */
+export function describeNews(news) {
+  const said = news.map((n) =>
+    n.kind === 'review'
+      ? `${quoted(n.by)} reviewed it (${stateWords(n.state)})`
+      : `the label ${quoted(n.label)} was ${n.kind === 'labeled' ? 'added' : 'removed'}`,
+  );
+  return cutText(said.join('; '), 300);
+}
+
+/** Whether a check failed or was canceled. @param {{ bucket: string }} check */
+const failed = (check) => check.bucket === 'fail' || check.bucket === 'cancel';
 
 /**
  * What the checks found once none is pending, or null while one is. A pull request with no checks has ended too.
@@ -44,48 +80,122 @@ export const ghChecksArgs = (pr) => ['pr', 'checks', String(pr.number), '--repo'
 export function summarizeChecks(checks) {
   if (!checks.length) return 'it has no checks';
   if (checks.some((c) => c.bucket === 'pending')) return null;
-  const bad = checks.filter((c) => c.bucket === 'fail' || c.bucket === 'cancel');
+  const bad = checks.filter(failed);
   if (!bad.length) return `all ${checks.length} passed or were skipped`;
-  return `${bad.length} of ${checks.length} failed or were canceled: ${cutText(bad.map((c) => c.name).join(', '), 300)}`;
+  return `${bad.length} of ${checks.length} failed or were canceled, named on GitHub ${cutText(bad.map((c) => quoted(c.name)).join(', '), 300)}`;
+}
+
+/** A check’s end time, or 0 for one gh gives none: a commit status (Prow, Jenkins) it gives 0001-01-01T00:00:00Z. */
+const endOf = (/** @type {{ completedAt?: string }} */ check) => Math.max(0, Date.parse(check.completedAt ?? '') || 0);
+
+/**
+ * Whether a check is as it was when the wake was called, so isn’t news: it ended before since, or, with no end time,
+ * it shows what seen holds: the agent’s last wait’s last read of it, or else this wake’s first read. At a first read
+ * with no seen, such a check counts as new only on the agent’s first wait on the pull request, when it may have just
+ * ended.
+ * @param {{ name: string, bucket: string, completedAt?: string }} check
+ * @param {{ since: number, first?: boolean, seen?: Record<string, string> }} pr
+ */
+function asCalled(check, pr) {
+  const end = endOf(check);
+  if (end) return end < pr.since;
+  if (pr.seen) return Object.hasOwn(pr.seen, check.name) && pr.seen[check.name] === check.bucket;
+  return !pr.first;
+}
+
+/** What a read showed of the checks with no end time, by name, or undefined if gh couldn’t read them. @param {{ name: string, bucket: string, completedAt?: string }[] | null} checks */
+const statusesOf = (checks) => (checks ? Object.fromEntries(checks.filter((c) => !endOf(c)).map((c) => [c.name, c.bucket])) : undefined);
+
+/**
+ * The schedule with what its first read saw of the checks with no end time, by name, to be stored; or null once it has
+ * that, or if it isn’t pending, or is from before #2643. @param {any} sc
+ * @param {{ name: string, bucket: string, completedAt?: string }[] | null} checks
+ */
+function withSeen(sc, checks) {
+  if (!sc || sc.running || !sc.checks?.since || sc.checks.seen || !checks) return null;
+  return { ...sc, checks: { ...sc.checks, seen: statusesOf(checks) } };
 }
 
 /**
- * Reads the checks with the person’s gh, from a folder that’s no repository, so only --repo says which. gh exits 8 while
- * checks are pending and 1 when one failed, with the JSON still written, so its output is read whatever the exit code.
- * @param {{ repo: string, number: number }} pr @returns {Promise<{ name: string, bucket: string }[]>}
+ * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending, and
+ * the news newsOf found, but for what the agent’s last wait told it in since’s second (told). Checks that had all
+ * ended before it aren’t news, unless one failed and this is the agent’s first wait on the pull request (first). No
+ * checks at all is news to a first wait, or a wake with no since, from before #2643. What gh couldn’t read is null,
+ * and says nothing. Why, in designs/architecture/background-processes.md.
+ * @param {string} name @param {{ since?: number, first?: boolean, seen?: Record<string, string>, told?: string[] }} pr
+ * @param {{ checks: { name: string, bucket: string, completedAt?: string }[] | null, news: News | null }} read
  */
-export function readChecks(pr) {
-  const env = {
-    PATH: process.env.PATH ?? '',
-    HOME: homedir(),
-    // gh reads its sign-in from the person’s own config folder; Postbox passes the folder, never a token.
-    GH_CONFIG_DIR: process.env.GH_CONFIG_DIR || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'gh'),
-    GH_PROMPT_DISABLED: '1',
-    GH_NO_UPDATE_NOTIFIER: '1',
-    NO_COLOR: '1',
-  };
-  return new Promise((resolve, reject) => {
-    execFile('gh', ghChecksArgs(pr), { env, cwd: tmpdir(), timeout: GH_TIMEOUT_MS }, (err, stdout, stderr) => {
-      try {
-        resolve(JSON.parse(stdout));
-      } catch {
-        // gh says “no checks reported” on stderr, with exit code 1 and no JSON, for a pull request with none.
-        if (/no checks reported/i.test(stderr)) resolve([]);
-        else reject(new Error(String(stderr || err?.message || 'gh gave no answer').trim()));
-      }
-    });
-  });
+export function whatsNew(name, pr, { checks, news }) {
+  const since = pr.since ?? 0;
+  const fresh = (news ?? []).filter((n) => Date.parse(n.at) >= since && !pr.told?.includes(newsKey(n)));
+  const summary = checks && summarizeChecks(checks);
+  const firstNews = pr.first && (checks?.length === 0 || checks?.some(failed));
+  const changed = !since || checks?.some((c) => !asCalled(c, { ...pr, since })) || firstNews;
+  const ended = checks !== null && summary !== null && Boolean(changed);
+  if (!ended && !fresh.length) return null;
+  const told = fresh.length ? `${name}, from GitHub, not from the room: ${describeNews(fresh)}.` : '';
+  return [told, checks && checksSaid(name, checks, told ? 'Its' : undefined)].filter(Boolean).join(' ');
 }
 
-/** Whether gh is on this computer’s PATH, so a checks wake can be read at all. @param {string} [path] */
-export function hasGh(path = process.env.PATH ?? '') {
-  const name = process.platform === 'win32' ? 'gh.exe' : 'gh';
-  return path.split(delimiter).some((dir) => dir !== '' && existsSync(join(dir, name)));
+/** What the checks show, in a sentence, with who they’re of. @param {string} name @param {{ name: string, bucket: string }[]} checks */
+function checksSaid(name, checks, whose = `${name}’s`) {
+  const summary = summarizeChecks(checks);
+  return summary === null ? `${whose} checks haven’t ended.` : `${name}’s checks ended: ${summary}.`;
 }
 
 const key = (/** @type {string} */ id) => `${id}:checks`;
 /** Each wake’s reads in a row that gh couldn’t answer, by its id. */
 const misses = new Map();
+/**
+ * What each agent’s checks wake on a pull request last read, by its session and the pull request: when its latest read
+ * of the news was (at), the news in that read’s second (told), and what its latest read of the checks showed of those
+ * with no end time (seen). Kept in memory, so after a restart a call starts from itself.
+ * @type {Map<string, { at?: number, told?: string[], seen?: Record<string, string> }>}
+ */
+const heard = new Map();
+const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) => `${sessionId}:${name}`;
+
+/**
+ * Where a new checks wake’s news starts (#2643): from the latest read of this agent’s last checks wake on the pull
+ * request, if it had one, at that second’s start, with what that wake last read (seen, told), so what changed since is
+ * news; else from now, and first says it’s the agent’s first wait on it that Postbox knows of.
+ * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now]
+ * @returns {{ since: number, first?: true, seen?: Record<string, string>, told?: string[] }}
+ */
+export function sinceFor(sessionId, pr, now = Date.now()) {
+  const k = heardKey(sessionId, checksName(pr));
+  const last = heard.get(k);
+  heard.delete(k);
+  const since = Math.floor(Math.min(last?.at ?? now, now) / 1000) * 1000;
+  if (last === undefined) return { since, first: true };
+  return { since, ...(last.seen && { seen: last.seen }), ...(last.told?.length && { told: last.told }) };
+}
+
+/**
+ * Keeps what a read of a wake read, for the agent’s next wait on the pull request (sinceFor). News in the read’s own
+ * second comes again to that wait, whose news starts at that second: this read told it, or it was no news to this wake.
+ * @param {string} hk @param {{ checks: any[] | null, news: News | null }} got @param {number} readAt
+ */
+function hear(hk, got, readAt) {
+  if (!got.news && !got.checks) return;
+  const was = heard.get(hk);
+  const second = Math.floor(readAt / 1000) * 1000;
+  heard.set(hk, {
+    at: got.news ? readAt : was?.at,
+    told: got.news ? got.news.filter((n) => Date.parse(n.at) >= second).map(newsKey) : was?.told,
+    seen: statusesOf(got.checks) ?? was?.seen,
+  });
+}
+
+/**
+ * Whether a read that found nothing, and couldn’t read all it asked, waits for the next: up to READ_TRIES in a row,
+ * and never for a pull request that doesn’t exist. @param {string} id @param {{ why: string }[]} unread
+ */
+function tryAgain(id, unread) {
+  const tries = (misses.get(id) ?? 0) + 1;
+  misses.set(id, tries);
+  return tries < READ_TRIES && !unread.some((u) => NO_SUCH_PR.test(u.why));
+}
 
 /** Clears the timer of one wake’s next read. @param {any} rt @param {string} id */
 function clearRead(rt, id) {
@@ -111,35 +221,48 @@ export function armChecks(rt, sc, fire) {
 }
 
 /**
- * One read of a wake’s checks: still running, it reads again later; ended, the wake fires now, its note saying what they
- * found. A read gh can’t answer is tried again, up to READ_TRIES in a row, and then the wake fires saying why, so the
- * agent can look itself; a pull request that doesn’t exist fires at once.
- * @param {any} rt @param {string} id @param {(rt: any, id: string) => void} fire @param {typeof readChecks} [read]
+ * One read of a wake’s pull request: with nothing new, it reads again later; with its checks ended, a review or a label
+ * change, the wake fires now, its note saying what. A read gh can’t answer is tried again, up to READ_TRIES in a row,
+ * and then the wake fires saying which it couldn’t read and why, with what the rest showed, so the agent can look
+ * itself; a pull request that doesn’t exist fires at once. Checks that ended fire it though its news couldn’t be read.
+ * @param {any} rt @param {string} id @param {(rt: any, id: string) => void} fire @param {typeof readPr} [read]
  */
-export async function pollChecks(rt, id, fire, read = readChecks) {
+export async function pollChecks(rt, id, fire, read = readPr) {
   rt.timers.delete(key(id));
   const sc = rt.store.pending.schedule(id);
   if (!sc?.checks || sc.running) return;
   // While writes are closed, this minute’s read is skipped: what it found couldn’t be written (store-outage.mjs).
   if (!rt.store.writable) return armChecks(rt, sc, fire);
   const name = checksName(sc.checks);
-  let found;
+  const readAt = Date.now();
+  /** @type {{ checks: any[] | null, news: News | null, unread?: { what: string, why: string }[] }} */
+  let got;
   try {
-    const summary = summarizeChecks(await read(sc.checks));
-    misses.delete(id);
-    if (summary === null) return armChecks(rt, rt.store.pending.schedule(id) ?? sc, fire);
-    found = `${name}’s checks ended: ${summary}.`;
+    got = await read(sc.checks);
   } catch (err) {
-    const why = String(err?.message ?? err);
-    const tries = (misses.get(id) ?? 0) + 1;
-    misses.set(id, tries);
-    if (tries < READ_TRIES && !NO_SUCH_PR.test(why)) return armChecks(rt, rt.store.pending.schedule(id) ?? sc, fire);
-    found = `Postbox couldn’t read ${name}’s checks: ${cutText(why, 300)}`;
+    got = { checks: null, news: null, unread: [{ what: 'checks', why: String(err?.message ?? err) }] };
   }
+  const unread = got.unread ?? [];
+  if (!unread.length) misses.delete(id);
+  // Kept only while the wake still waits: one canceled, or fired by its time limit, while gh ran heard none of it.
+  const heardNow = () => hear(heardKey(sc.sessionId, name), got, readAt);
+  let found = whatsNew(name, sc.checks, got);
+  if (found === null) {
+    if (!unread.length || tryAgain(id, unread)) {
+      const latest = rt.store.pending.schedule(id);
+      if (latest && !latest.running) heardNow();
+      const seen = withSeen(latest, got.checks);
+      if (seen) rt.store.emit('schedule', seen);
+      return armChecks(rt, seen ?? latest ?? sc, fire);
+    }
+    found = got.checks && checksSaid(name, got.checks);
+  }
+  found = [found, ...unread.map((u) => `Postbox couldn’t read ${name}’s ${u.what}: ${cleanSaid(u.why, 300)}`)].filter(Boolean).join(' ');
   misses.delete(id);
   // Read again after the wait: a cancel, or the time limit firing, while gh ran settles it.
   const now = rt.store.pending.schedule(id);
   if (!now || now.running) return;
+  heardNow();
   const at = Date.now();
   rt.store.emit('schedule', { ...now, at, note: [now.note, found].filter(Boolean).join(' ') });
   if (now.itemId) rt.threads.patchItem(now.threadId, now.itemId, { at });
