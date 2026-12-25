@@ -3,13 +3,16 @@
 // the agent’s own shell inherits.
 
 import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { agentEnv } from '../../shared/agent-env.mjs';
 import { CREDENTIALS_GUARDED, guardEnv, LFS_GUARDED, NO_TOKEN, preflightRemote, remotePaths, tearDownRemote, UNREACHABLE } from './git-remote.mjs';
 import { preflightOutside } from './offline-run.mjs';
+import { passedEnv, preflightCredentials } from './passed-env.mjs';
 
 /**
  * The environment that takes the person’s GitHub away from a run’s Postbox and its agents, or nothing when the scenario
  * says `- github: real`. gh treats a config folder that isn’t there yet as one with no login.
- * @param {{ github?: string }} scenario @param {string} dir  the run’s folder
+ * @param {{ github?: string, onHosts?: boolean }} scenario @param {string} dir  the run’s folder
  * @returns {Record<string, string>}
  */
 export function noGithubEnv(scenario, dir) {
@@ -25,8 +28,24 @@ export function noGithubEnv(scenario, dir) {
     // nothing: an empty GIT_ASKPASS also stops git looking at core.askPass and SSH_ASKPASS.
     GIT_ASKPASS: '',
     SSH_ASKPASS: '',
+    // No ssh agent, so ssh and scp have none of its keys. Postbox’s own ssh to a host needs it, so a run with a host
+    // keeps it, and its agents’ shells here lose it through the run’s env file (hostGuard). Those agents are on Claude Code.
+    ...(scenario.onHosts ? { CLAUDE_ENV_FILE: remotePaths(dir).envFile } : { SSH_AUTH_SOCK: '' }),
   };
 }
+
+/**
+ * Puts the guard on this process’s own environment, for a Postbox that starts in it (tools/harness/room.mjs).
+ * @param {Record<string, string|undefined>} env @param {string} dir  the run’s folder
+ */
+export function guardHere(env, dir) {
+  const passed = passedEnv({}, env);
+  for (const name of Object.keys(env)) if (!(name in passed)) delete env[name];
+  Object.assign(env, noGithubEnv({}, dir));
+}
+
+/** Writes the env file of a run with a host, which Claude Code reads in an agent’s shell here after its profile. @param {string} dir */
+export const hostGuard = (dir) => writeFileSync(remotePaths(dir).envFile, "export SSH_AUTH_SOCK=''\n");
 
 /**
  * Whether the guard holds in the person’s login shell, whose profile could undo it: throws when gh there hands out any
@@ -48,25 +67,27 @@ function preflightNoGithub(env, workspace) {
 }
 
 /**
- * Checks a run’s guards before Postbox starts, on env, the environment the runner gives Postbox, which the agents
- * inherit: a `- seed: git-remote` run’s (its gh is a fake, which answers every call), or every other run’s.
- * @param {{ seed: string|null, github?: string }} scenario @param {string} workspace @param {string} dir
- * @param {Record<string, string|undefined>} env
+ * Checks a run’s guards before Postbox starts, on what its agents get of the environment the runner gives Postbox
+ * (agentEnv, shared/agent-env.mjs): what credentials it holds, then a `- seed: git-remote` run’s guard (its gh is a fake, which answers every
+ * call), or every other run’s.
+ * @param {{ seed: string|null, github?: string, outside?: string, onHosts?: boolean }} scenario @param {string} workspace
+ * @param {string} dir @param {Record<string, string|undefined>} given  Postbox’s environment
  */
-export function preflightRun(scenario, workspace, dir, env) {
+export function preflightRun(scenario, workspace, dir, given) {
+  const env = agentEnv(given);
   if (scenario.outside === 'none') preflightOutside(env, workspace);
-  if (scenario.seed === 'git-remote') {
+  try {
+    preflightCredentials(scenario, env, workspace);
+    if (scenario.seed === 'git-remote') preflightRemote(workspace, dir, env);
+    else if (scenario.github !== 'real') preflightNoGithub(env, workspace);
+  } catch (e) {
+    // The run’s stop doesn’t exist yet, so nothing else would remove the remote a git-remote run seeded. The preflight’s
+    // reason is what stops the run: a teardown that fails too only adds that the remote is still there.
     try {
-      preflightRemote(workspace, dir, env);
-    } catch (e) {
-      // The run’s stop doesn’t exist yet, so nothing else would remove the remote this run seeded. The preflight’s reason
-      // is what stops the run: a teardown that fails too only adds that the remote is still there.
-      try {
-        tearDownRemote(dir, () => {});
-      } catch (left) {
-        throw new Error(`${e.message} The run’s remote couldn’t be removed either: ${left.message}`, { cause: e });
-      }
-      throw e;
+      tearDownRemote(dir, () => {});
+    } catch (left) {
+      throw new Error(`${e.message} The run’s remote couldn’t be removed either: ${left.message}`, { cause: e });
     }
-  } else if (scenario.github !== 'real') preflightNoGithub(env, workspace);
+    throw e;
+  }
 }
