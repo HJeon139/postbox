@@ -56,7 +56,7 @@ remote-hosts.md, “Postbox and the daemon”, lists what `start` carries. These
 
 - **One Postbox drives a daemon at a time.** A second gets `busy` unless its `hello` says `takeover`, the one it replaces gets `taken-over`, and a `hello` with the driver’s own `instance` replaces that connection without either (remote-hosts.md, “Postbox and the daemon”).
 - **A turn left running under an older Postbox version on the host** is relayed by this version’s daemon to that version’s daemon, as a Postbox of its own (`server/remote/host/relay.mjs`, [#759](https://github.com/HJeon139/postbox/issues/759)). The relay’s `hello` has an `instance` that starts `relay_` (`RELAY_PREFIX`). A daemon never relays from such a connection, and a relay’s takeover doesn’t settle the asked calls of the turns it carries.
-- **`relay { turn, version, state }`** tells Postbox of a turn it couldn’t relay, `off`, or whose relay ended once Postbox might be waiting on it, `lost`: after the older daemon welcomed the relay, or once the relay had carried anything.
+- **`relay { turn, version, state }`** tells Postbox of a turn it couldn’t relay, `off`, or one that lost something on the way, `lost`: its relay ended after the older daemon welcomed it, or once the relay had carried a frame up or held an answer or reply, or the older daemon sent a frame for the turn that this daemon couldn’t read.
 
 ## Stop, and jobs kept past it
 
@@ -83,9 +83,9 @@ remote-hosts.md, “Postbox and the daemon”, lists what `start` carries. These
 - **`open { folder, name, branch }`** makes a git worktree under `~/postbox-work/children`, answered by `placed { id, place }`, with `place` null where the folder isn’t in a git repository with a commit.
 - **`close { place, message }`** commits what’s left, keeps what git ignores and removes the worktree, answered by `placed { id, left }`.
 - **`drop { place }`** removes one whose agent never started.
-- **`forget { harness, session }`** deletes what a harness keeps of a session that left ([#2426](https://github.com/HJeon139/postbox/issues/2426)), with `kept` naming where its own files stay. Only Claude Code’s, Codex’s and Antigravity CLI’s can be told apart and deleted; Kiro’s can’t yet.
+- **`forget { harness, session }`** deletes what a harness keeps of a session that left ([#2426](https://github.com/HJeon139/postbox/issues/2426)), answered by `placed { id, kept? }`, with `kept` naming the folder of the agent’s own files that stays, when one does. Only Claude Code’s, Codex’s and Antigravity CLI’s can be told apart and deleted; Kiro’s can’t yet.
 - **`forget-kept { conversation }`** removes a deleted conversation’s kept folders ([#2594](https://github.com/HJeon139/postbox/issues/2594)).
-- `drop`, `forget` and `forget-kept` are answered by `placed { id }`, and **`placed { id, why }`** says why the daemon couldn’t do any of them.
+- `drop` and `forget-kept` are answered by `placed { id }`. **`placed { id, why }`** says why the daemon couldn’t do a `place` ask, whichever it was.
 
 ## Moving a temporary agent’s folder
 
@@ -104,4 +104,4 @@ Some asks are new without a new version number. A daemon from before one refuses
 | `signins` ([#1608](https://github.com/HJeon139/postbox/issues/1608)) | Reads each harness’s sign-in as unknown |
 | `accounts` ([#2484](https://github.com/HJeon139/postbox/issues/2484)) | Knows no account there, so that host keeps quota bars of its own ([adapters.md](adapters.md), “Quota: each backend’s usage, in the composer”) |
 | `place` ([#1614](https://github.com/HJeon139/postbox/issues/1614)) | Fails the ask, saying to update Postbox on the host. A daemon that has `place` but not the `do` asked refuses it with the place check’s own words, and Postbox reads that the same way |
-| `file-put`, `file-read`, `file-end` ([#2592](https://github.com/HJeon139/postbox/issues/2592)) | Fails the transfer, saying to update Postbox on the host |
+| `file-put`, `file-read`, `file-end` ([#2592](https://github.com/HJeon139/postbox/issues/2592)) | For `file-put` and `file-read`, fails the transfer, saying to update Postbox on the host. `file-end` waits for no answer, so nothing reads its refusal |
