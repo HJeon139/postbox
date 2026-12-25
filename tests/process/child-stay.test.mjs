@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
-import { armIdle, IDLE_MS } from '../../server/child-stay.mjs';
+import { placeAgent } from '../../server/agent-nesting.mjs';
+import { armIdle, IDLE_MS, idleArmed } from '../../server/child-stay.mjs';
 import { childSession, setup, sleep, start, until } from './child-room.mjs';
 
 /** A staying child that has given its result, and its parent’s turn for it. @param {any} r */
@@ -102,4 +103,16 @@ test('stay takes one task of the agent’s own, not a batch or a handed message'
   await until(() => other.ok === false, 'the second refusal');
   assert.match(other.message, /`stay` takes a task of your own/);
   assert.equal(r.child(), undefined, 'and nothing started');
+});
+
+test('made a room agent while it stays idle, it has no idle end and no stay left', async () => {
+  const r = setup();
+  r.play.child.push(async (c) => c.text('Reviewed.'));
+  const { se } = await stayed(r);
+  r.rt.personas.markChild(r.child().id, { idleSince: Date.now() });
+  armIdle(r.rt, se.id);
+  const personaId = se.personaId;
+  placeAgent(r.rt, se.id, null);
+  assert.equal(idleArmed(se.id), false, 'its idle end is cleared');
+  assert.equal(r.store.state.personas[personaId].child, undefined, 'its stay, result and idle time are gone');
 });

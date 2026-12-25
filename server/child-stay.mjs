@@ -74,6 +74,15 @@ export function armIdle(rt, sessionId) {
   timers.set(sessionId, timer);
 }
 
+/** It’s no longer a temporary agent, made a room agent (agent-nesting.mjs): no idle end. @param {string} sessionId */
+export function disarmIdle(sessionId) {
+  clearTimeout(timers.get(sessionId));
+  timers.delete(sessionId);
+}
+
+/** Whether an idle end is set for a session. @param {string} sessionId */
+export const idleArmed = (sessionId) => timers.has(sessionId);
+
 /** A day with no turn is over, if nothing woke it meanwhile. @param {any} rt @param {string} sessionId */
 function endIdle(rt, sessionId) {
   timers.delete(sessionId);

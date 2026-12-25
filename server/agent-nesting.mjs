@@ -4,6 +4,8 @@
 // its replies go where they went. A temporary agent moved to the top becomes a room agent, keeping its session, its
 // worktree as its folder, and its branch.
 
+import { disarmIdle } from './child-stay.mjs';
+
 /** Why a room agent can’t go under this one, or null. @param {any} rt @param {any} se @param {string} underId @returns {string | null} */
 function cantNest(rt, se, underId) {
   const under = rt.store.pending.session(underId);
@@ -58,7 +60,8 @@ function promote(rt, se, child) {
   const description = String(persona?.description ?? '')
     .replace(/^Working for /, 'Started by ')
     .replace(/^(A copy of @[^,]+), working for /, '$1, started by ');
-  rt.personas.unmarkChild(se.personaId, { description });
+  rt.personas.unmarkChild(se.personaId, { description }); // its stay, result and idle time go with its child record
+  disarmIdle(se.id);
   // Its brief was a temporary agent’s: one task, whose last words reach its starter. Its rules stay: its folder is still
   // its own copy, and its starter’s folder still its starter’s.
   rt.sessions.update(se.id, { brief: roomBrief(se.handle, by?.handle ?? 'the agent that started you', child.place) });
