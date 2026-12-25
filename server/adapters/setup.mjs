@@ -1,7 +1,7 @@
 // What a real agent loads from the person’s own Claude Code setup (#57), here and on a host, and what Postbox overrides
-// in it (designs/architecture/agent-setup.md, “Setting sources”); and where each adapter’s raw stream goes
-// (recorderFor). An Isolated persona (usesHostSetup: false) loads the project’s settings only, and only Postbox’s MCP
-// server (--strict-mcp-config).
+// in it (designs/architecture/agent-setup.md, “Setting sources” for what loads, “Output style” through “Model and
+// effort” for each override); and where each adapter’s raw stream goes (recorderFor). An Isolated persona
+// (usesHostSetup: false) loads the project’s settings only, and only Postbox’s MCP server (--strict-mcp-config).
 
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
