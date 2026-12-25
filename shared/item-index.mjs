@@ -1,15 +1,8 @@
-// One index from an item's id to its place in its conversation's list (#712b, designs/508/712b-item-index.md), so the
-// reducer and every reader find an item in O(1), however long the conversation. A conversation's work list is indexed
-// the same way, by its entries' ids (#2111): the reducer's work.patch and the ledger's lookup of an entry. It's kept outside the state, in a
-// WeakMap keyed by the list itself: it's never in a snapshot, never sent to the page, and goes when its list goes.
-//
-// The contract: only the reducer writes a list (shared/state.mjs), by appending (item.add, and the item item.move puts
-// last) or by replacing one entry in place, which it reports with noteReplaced (the stub item.move leaves behind).
-// Nothing removes one item, so a place never shifts. A list that's replaced (a load, a Retry, a held view's copy) is a
-// new key, indexed on its first lookup. Within that contract every answer is exact. Outside it, a hit is still checked
-// against the list, so a stale hit costs a rebuild rather than a wrong item; a miss is trusted, so an id put in place
-// behind the index's back isn't found until the list is indexed again. Ids are unique (newId); among appended
-// duplicates the first wins, as find() did.
+// One index from an item's id to its place in its conversation's list, and from a work entry's id to its place in the
+// work list (#2111), kept outside the state in a WeakMap keyed by the list itself (designs/508/712b-item-index.md,
+// “The design”). The contract: only the reducer writes a list (shared/state.mjs), by appending or by replacing one
+// entry in place, which it reports with noteReplaced, so a place never shifts. Outside it, a hit is still checked and a
+// miss is trusted (“Invariants” there).
 
 import { noteMarked, noteReplacedMarked } from './marked-items.mjs';
 import { placeSorted } from './sorted-positions.mjs';

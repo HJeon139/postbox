@@ -1,10 +1,6 @@
 // What a review keeps on disk beside the event log (designs/review-experience.md, “Older revisions”): a folder a thread,
-// reviews/<thread id>/, 0700, its files 0600. An older revision’s text is the first thing there (review-revisions.mjs).
-//
-// A folder goes with its thread, and only on evidence of it: a delete renames it <thread id>.erased before it stops or
-// removes anything, and is refused when it can’t; then it removes the thread, and the folder once that is on disk. A load
-// or a Retry finishes one cut off between: the folder goes if its thread is gone, and gets its name back if the delete
-// never reached the disk. Any other folder nothing names is kept, as a room’s asset is (server/asset-orphans.mjs).
+// reviews/<thread id>/, 0700, its files 0600: each review’s older texts, file copies and journal (review-on-disk.mjs).
+// A folder goes with its thread, and only on evidence of it.
 
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, renameSync } from 'node:fs';
 import { open, readdir, rename, rm } from 'node:fs/promises';

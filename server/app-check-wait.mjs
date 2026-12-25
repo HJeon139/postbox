@@ -1,10 +1,6 @@
-// show_app and update_app wait for the version’s pre-display check while a Postbox page is open to run it, up to
-// CHECK_WAIT_MS, and their reply carries its result (#337). Agents told the person a version was fixed in the turn
-// that published it, before the check answered, and the check then failed it. The check runs only in a page, so with
-// none open the reply returns at once, as before (app-check-status.mjs). A result the reply carries isn’t sent again
-// as a message: appCheck (apps.mjs) asks awaited(apps, appId, version, turn) first, for the turn running now, so a
-// wait left by a turn that ended doesn’t count as heard by the next one. One the wait gave up on still comes as
-// a message. Each runtime owns its waits on apps.waiting, and checks whether a page is in view through apps.threads.
+// show_app and update_app wait up to CHECK_WAIT_MS for a version’s pre-display check while a page is in view (#337;
+// designs/agent-apps.md, “Agent-written apps”). A result the reply carries isn’t sent again as a message: appCheck
+// (apps.mjs) asks awaited() for the running turn, so a wait left by an ended turn never counts as heard.
 
 /** The check’s own time in the page, about 10 s, and its delivery. */
 export const CHECK_WAIT_MS = 12_000;

@@ -1,9 +1,7 @@
-// A review’s content is the whole current text of what’s reviewed, never a diff of it (#2225). Postbox draws the
-// changes itself, from previous to content (app/js/review.mjs), so a unified diff sent as content shows the person
-// raw +/- lines and lines they can’t comment on as the draft’s. A block an agent sends is checked here, by Postbox
-// (server/block-show.mjs, server/block-update.mjs) and by a remote host in the call (block-updates.mjs), so the
-// two can’t disagree. Not in the catalog: a review stored before this still takes comments and answers, which
-// validate the stored block again. Pure and node-free, as a host’s shim needs.
+// A review’s content is the whole current text of what’s reviewed, never a diff of it (#2225; designs/agent-apps.md,
+// “The block catalog”). Postbox and a remote host both check a block an agent sends here, so the two can’t disagree.
+// Not in the catalog: a review stored before this still takes comments and answers, which validate the stored block
+// again. Pure and node-free, as a host’s shim needs.
 
 import { validateBlock } from './catalog.mjs';
 import { withoutFences } from './markdown-plain.mjs';

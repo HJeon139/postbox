@@ -1,5 +1,4 @@
 // What a host says of each harness’s sign-in (#1608): `signed`, the answer to `signins` (shared/remote-protocol.mjs).
-// Moved from remote-protocol-channels-postbox.mjs.
 
 import { fields, id, int, list, oneOf, opt, unique } from './remote-protocol-checks.mjs';
 import { HARNESSES, SIGN_IN_STATES } from './remote-protocol-constants.mjs';

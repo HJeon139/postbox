@@ -1,9 +1,6 @@
-// Where a revision puts a review's comments, sent or draft, by one rule on the server and the page (#2213,
-// designs/review-experience.md, decision 9 as the owner ruled it on 11 December 2026): a sent line comment follows its line only when the diff keeps that line, unchanged in place or
-// moved inside a block with a line found once in each text, and never by a match of its text alone. Where the line diff
-// itself pairs two alike lines, as when one function's body changes and the next is deleted, the comment follows that
-// diff, as the page draws it, so a deleted function's closing brace can carry its comment onto the brace the diff kept
-// in its place. Pure, so the server and the tests share it.
+// Where a revision puts a review's comments, sent or draft, by one rule on the server and the page (#2213;
+// designs/review-experience.md, “Threads: states, collapse and older revisions” and “Decisions”). Pure, so the server
+// and the tests share it.
 
 import { changedLines } from './changed-lines.mjs';
 import { diffLines } from './line-diff.mjs';
@@ -29,11 +26,9 @@ export function keptLines(was, now, rows = diffLines(was, now), once = onceInEac
 }
 
 /**
- * Where a revision puts comments (#2213). at(c): the comment’s place on its own text in the new one, or null when that
- * text is gone. On lines the revision keeps, it goes with them; a quote elsewhere by quoteFinder’s rule (found once,
- * anywhere; more than once, the nearest within NEAR lines), from where it would be on the line its own became; a line
- * comment nowhere else, never by its text alone (the owner’s ruling of 11 December 2026). near(line): the kept line, or
- * else the line it became, the next one after it, or the last. kept: those lines (keptLines).
+ * Where a revision puts comments (#2213), by the rule in designs/review-experience.md, “Threads: states, collapse and
+ * older revisions”. at(c): the comment’s place in the new text, or null when its text is gone. near(line): the line an
+ * old line is kept as, else the one it became, the next one after it, or the last. kept: keptLines’ map.
  * @param {string | undefined} from @param {string | undefined} to
  */
 export function places(from, to = '') {

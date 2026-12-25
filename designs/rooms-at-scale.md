@@ -78,9 +78,21 @@ flowchart LR
 
 **Still to do,** after the inbox, as [`architecture/services.md`](architecture/services.md) orders it:
 - **Postbox’s own tool calls are still quiet,** and a running step doesn’t show how long it has run.
-- **An agent’s state shows only as running and its step.** Waiting on a job or on you, failed and done come from Running, Turns, Work’s jobs and asks.
 
 Changes in `intent.md`: the Work rows on the per-turn list, the Layout row on the agent tree, and “The loop”.
+
+### Which state an agent shows
+
+Each agent shows one state at a time, the first that holds ([`shared/agent-state.mjs`](../shared/agent-state.mjs)). It’s read from the room’s records, never stored, and never from what an agent said in chat. The page reads it from public state alone: the session, with its bounded list of background jobs, and never the conversation’s work list, which grows with the room, since a row paints on every session event (#1155).
+- **you:** it waits on the person. Today that’s the session’s needs-you state; Asks makes it its open asks.
+- **stopping:** the person pressed Stop and its turn hasn’t ended yet, so they see the Stop took.
+- **running:** a live turn, or one on its host, awaiting attach among them, with its current step.
+- **stopping,** too: Postbox asked a turn’s host to stop it (a move off the host, a restart, an errored end) and the host hasn’t confirmed it, since it may still run there (#1442). A turn running here meanwhile shows as running, since it’s at work.
+- **quota:** its harness ran out of quota, until the reset time it gave (the owner’s decision on #442). It’s the one place quota shows in the agents area, and never as needs-you. Which agents a run-out marks is `server/turn-quota.mjs`’s.
+- **retrying:** its last turn failed for its provider, such as 529 Overloaded, and Postbox tries it again on its own at `until` (#1713, `server/turn-transient.mjs`); or a scheduled wake’s turn the network took, whose schedule fires again at `until` (#466, `server/wake-retry.mjs`). Never needs-you: the person could do no more than Retry.
+- **failed:** its last turn failed.
+- **job:** a background job of its own still runs (the session’s `jobs`, at most 50, where a kept one stays until it ends).
+- **idle.**
 
 ## Threads: one per piece of work, automatically
 
