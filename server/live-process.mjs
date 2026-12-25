@@ -1,7 +1,8 @@
 // The runtime’s side of a Claude Code process that outlives its turn (#1975; designs/508/1975-live-process.md, “The
 // execution”): a turn the CLI starts in it is a Postbox turn from its `init` to its own `result`, unless cliTurn turns it
-// down (Postbox closing, the process retiring, a turn already running, a run clock holding the agent, or a store that
-// can’t be written). The process’s exit settles their jobs (turnExited) and releases what waited.
+// down (Postbox closing, the process retiring, a turn already running, a run clock holding the agent, a store that
+// can’t be written, or its session deleted). The process’s exit settles their jobs (turnExited) and releases what
+// waited.
 
 import { workFolder } from './adapters/folder.mjs';
 import { effortOf, modelOf } from './adapters/setup.mjs';
