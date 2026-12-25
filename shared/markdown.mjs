@@ -1,17 +1,7 @@
 // A small, safe Markdown renderer. All text is escaped; raw HTML is shown as text, never rendered.
 // The output contains only tags and attributes this file writes. Agent text only ever becomes element
 // content or an escaped attribute value, never an attribute name, a tag name or a style.
-//
-// Supported: paragraphs (a single newline is a line break), # headings, - and 1. lists (nested by
-// indentation), > quotes, ``` fences, ```mermaid diagrams, $$ math blocks (or $$…$$ on one line), $inline math$,
-// LaTeX’s \[display\] and \(inline\) math, pipe tables,
-// ---, `code`, **bold**, *italic*, ~~strikethrough~~, [links](https://…), ![images](https://…), bare https:// links,
-// citation markers [1], term links [label](term:key), glossary auto-links and @mentions.
-// While a reply is streaming, an unclosed fence is drawn as if it were closed.
-//
-// The one exception to "raw HTML is text": <details> starting a line, with an optional <summary>…</summary>
-// right after it, closed by its </details>, folds its Markdown away (agents use it to hide an exercise's
-// answer). The tags must be exactly these, with no attributes; anything else, or an unclosed tag, is text.
+// The one exception, a <details> fold with no attributes, is in designs/agent-apps.md, “The block catalog”.
 
 import { glossaryRegex } from './glossary-match.mjs';
 import { closesFence, FENCE, HEADING, LIST_ITEM, QUOTE, RULE, TABLE_SEP } from './markdown-blocks.mjs';

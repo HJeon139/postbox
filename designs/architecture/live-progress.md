@@ -112,7 +112,7 @@ Stored events wait behind a commit in flight (`server/store-held.mjs`), and `POS
 
 **And each frame says where it goes,** for a page that joins midway:
 - a `step` frame carries the step’s `rev`, which Turns bumps on each change. The page keeps the highest;
-- a frame for an item the page doesn’t have yet waits, until the item arrives or the turn ends. At most 200 frames wait per turn; past that the page drops what waits for that turn and asks for its snapshot (`/api/live/:turnId`, through `publicLive`), which replaces it whole.
+- a frame for an item the page doesn’t have yet waits, until the item arrives or the turn ends. At most 200 frames wait (`HELD_MOST`, [`shared/live-apply.mjs`](../../shared/live-apply.mjs)); past that the oldest is dropped and the page loads the state again, with the running turns’ snapshots, since the server doesn’t send a page a commit point of a step it sent live (`server/live-sent.mjs`).
 
 ## What reaches the browser
 
@@ -137,7 +137,7 @@ A step frame names no `turnId`: the page places a step by its item, and the snap
 2. `step` and `snapshot` frames go only to a stream that has their thread open, as item events do (#1155, `publicFrame`’s `open`).
 3. `session` frames go to every stream, as `session.patch` does.
 4. `/api/state` adds `live`, the running turns’ snapshots, from `publicLive(buffers, open)` by the same rules. `tests/public-state.test.mjs`, which builds `/api/state` from `emptyState()`, covers the new key.
-5. `/api/live/:turnId`, which a page asks when its frames for a turn overflow (“Order”), answers that turn’s snapshot through `publicLive`, by the same rules: nothing for a turn in a conversation it doesn’t have open, or for one that has ended. It goes through the request gate like every route.
+5. A stream that connects gets the running turns’ snapshots through `publicLive`, by the same rules: a turn’s whole snapshot only with its conversation open, else only its session’s fields (`snapshotFrames`, `server/live-streams.mjs`). There’s no route for one turn’s snapshot: a page whose waiting frames overflow loads `/api/state` again and reconnects (“Order”; `resync`, `app/js/client.mjs`).
 
 **Tests:** beside `tests/public-state.test.mjs` and `tests/live-streams-public.test.mjs`, one holds that a kind whose event is private goes out as nothing, at both, as they hold a private event type sent only as a cursor.
 
