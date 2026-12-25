@@ -72,6 +72,25 @@ test('checks that end during the wait still wake it, though one of them had ende
   );
 });
 
+test('commit-status checks, which gh gives no end time, wake the agent when they end (#2643)', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  const fired = [];
+  const fire = (_rt, id) => fired.push(id);
+  // gh reports Prow’s and Jenkins’ commit statuses with completedAt at year 1, before any since.
+  const prow = (bucket) => [{ name: 'pull-postbox-e2e', bucket, completedAt: '0001-01-01T00:00:00Z' }];
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: prow('pending'), news: [] }));
+  assert.deepEqual(fired, []);
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: prow('pass'), news: [] }));
+  assert.deepEqual(fired, [sc.id], 'it fires when they end, not at the 6-hour limit');
+  assert.match(only(f).note, /acme\/web#12’s checks ended: all 1 passed or were skipped\./);
+  const since = Date.now();
+  const unknown = [{ name: 'jenkins', bucket: 'fail' }];
+  assert.match(String(whatsNew('acme/web#12', { since }, { checks: unknown, news: [] })), /1 of 1 failed/, 'nor with no end time at all');
+});
+
 test('gh is asked for the news with the pull request and the time as GraphQL variables, never in the query', () => {
   const since = Date.parse('2026-12-24T17:00:00Z');
   const args = ghNewsArgs({ repo: 'acme/web.js', number: 12, since });

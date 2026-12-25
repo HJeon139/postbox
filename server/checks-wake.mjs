@@ -101,6 +101,17 @@ export function summarizeChecks(checks) {
 }
 
 /**
+ * Whether a check had ended before the wake was scheduled, so isn’t news. gh gives a commit status (Prow, Jenkins) no
+ * end time, as 0001-01-01T00:00:00Z, and such a check, or one with none at all, counts as new: a wake scheduled while
+ * it ran must fire when it ends, as it did before #2643.
+ * @param {{ completedAt?: string }} check @param {number} since
+ */
+function endedBefore(check, since) {
+  const t = Date.parse(check.completedAt ?? '');
+  return t > 0 && t < since;
+}
+
+/**
  * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending (checks
  * that had all ended before it are the state it was asked from, not news), and the news newsOf found. A pull request
  * with no checks has ended, as summarizeChecks says.
@@ -111,7 +122,7 @@ export function whatsNew(name, pr, { checks, news }) {
   const since = pr.since ?? 0;
   const fresh = news.filter((n) => Date.parse(n.at) >= since);
   const summary = summarizeChecks(checks);
-  const ended = summary !== null && (!checks.length || checks.some((c) => !(Date.parse(c.completedAt ?? '') < since)));
+  const ended = summary !== null && (!checks.length || checks.some((c) => !endedBefore(c, since)));
   if (!ended && !fresh.length) return null;
   const said = fresh.length ? [`${name}: ${describeNews(fresh)}.`] : [];
   said.push(summary === null ? 'Its checks haven’t ended.' : `${name}’s checks ended: ${summary}.`);
