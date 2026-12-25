@@ -28,8 +28,9 @@ export { expireStalePermissions } from './permission-expiry.mjs';
 // ── Permission prompts ─────────────────────────────────────────────────────────────
 
 // A card here waits CARD_WAIT_MS from when its call arrives, a minute less than Claude Code waits from when it sent the
-// call, so a card nobody answered still gets its no to the call; a host prompt’s waits for its host instead
-// (designs/architecture/permissions.md, “What it rests on”).
+// call, so a card nobody answered still gets its no to the call (designs/architecture/permissions.md, “What it rests
+// on”). A host prompt’s waits for its host instead (designs/architecture/remote-hosts.md, “Permission prompts while
+// nobody is connected”).
 export { CARD_WAIT_MS };
 
 /**

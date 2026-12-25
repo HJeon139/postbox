@@ -1,4 +1,4 @@
-// Composer quota line (#442, #1437, #2484; designs/architecture/adapters.md, “Quota: each backend’s usage, in the
+// The composer quota line (#442, #1437, #2484; designs/architecture/adapters.md, “Quota: each backend’s usage, in the
 // composer”) renders one bar per backend account (shared/quota-key.mjs). It takes the line’s width from its own
 // ResizeObserver and fits the bars with quota-fit.mjs, so painting reads no layout.
 

@@ -96,8 +96,8 @@ export const TURN_TIED = new Set(['failed', 'block', 'toolask', 'viewask']);
 const OFFERED_MID_TURN = new Set(['block', 'toolask', 'viewask']);
 
 /**
- * The turns whose turn-tied cards count toward the need (needOf), besides the turns kept by a turn that doesn’t move
- * on, such as another agent’s wake (`se.keptTurnIds`, keptTurns): while a turn runs, its own until it closes, not the
+ * The turns whose turn-tied cards count toward the need (needOf): the turns kept by a turn that doesn’t move on, such
+ * as another agent’s wake (`se.keptTurnIds`, keptTurns), and also, while a turn runs, its own until it closes, not the
  * turn before’s (#69, #1748); otherwise the last turn (lastCounted), whose `lastTurnId` the session keeps in the store
  * so a restart keeps it, or, for a session from before it did, the released card’s.
  * @param {any} rt @param {any} se @param {any} [released]

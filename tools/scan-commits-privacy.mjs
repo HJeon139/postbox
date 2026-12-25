@@ -4,9 +4,9 @@
 //   node tools/scan-commits-privacy.mjs origin/main..HEAD
 //
 // What it prints reaches CI’s public log, so a finding names its kind, commit, file and line, never what it found, and
-// an error never what git printed (#905), but for `git --version`’s output when no version can be read from it
-// (gitVersionProblem). It exits 0, 3 when something private was added, or 2; never 1, so the pre-push hook can tell a
-// finding from a broken scan.
+// an error never what git printed (#905), but for `git --version`’s: its output when no version can be read from it
+// (gitVersionProblem), and what it printed to stderr when it fails, since main runs it outside runGit. It exits 0, 3
+// when something private was added, or 2; never 1, so the pre-push hook can tell a finding from a broken scan.
 
 import { execFileSync } from 'node:child_process';
 import { DIFF_OPTIONS, parseAddedLines } from './diff-added-lines.mjs';
