@@ -7,11 +7,8 @@
 import { api } from './client.mjs';
 import { inOrder } from './send-chain.mjs';
 
-// A click’s activation lasts about 5 s in Chromium, and a send doesn’t use it up: a click handler that awaits each
-// send, or sleeps between them, finds it still active for every one. So one event spends the frame’s activation for
-// those 5 s, as one link does in a pane (app-links.mjs, #1481), and the frame’s later sends in them are notes. Only the
-// browser’s snapshot of the activation is trusted: anything the app puts in its message, it could forge. The cost: a
-// person’s second click in the same app within the 5 s is a note too, not a turn.
+// One turn-starting send per 5 s click activation (designs/architecture/sandbox.md, “One turn per click, from the
+// browser’s snapshot alone”); later sends within ACTIVATION_MS become notes, trusting only MessageEvent.userActivation.
 const ACTIVATION_MS = 5000;
 /** @type {WeakMap<HTMLIFrameElement, number>} when each app frame’s last turn-starting event spent its activation */
 const spent = new WeakMap();

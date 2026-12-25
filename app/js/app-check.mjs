@@ -62,12 +62,8 @@ function launchFrames(appId, version, check) {
 }
 
 /**
- * A live frame is resized and can hear a theme change in its first second, often before an app’s own setup, such as
- * `await postbox.load('d3')`, has finished, so a handler that draws then throws (#819). Once the app has loaded, each
- * check frame is told to fire a resize event (app/kit/kit.js), and hears the other theme and then its own again, all
- * before the check measures (app/kit/check.js waits 600 ms after the app is ready, then for the layout to hold still).
- * An error in those handlers is a script-error, as any other is. The frame keeps its width, so what the check measures
- * and names is that width, and what an app sized at load still fits.
+ * Sends a synthetic resize and theme round-trip after load (#819) before `app/kit/check.js` measures, catching early
+ * handler errors without changing frame width.
  * @param {HTMLIFrameElement} frame
  */
 function exercise(frame) {

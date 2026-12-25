@@ -1,9 +1,6 @@
-// Keeps what has focus clear of the conversation’s composer (#232, WCAG 2.4.11 Focus Not Obscured). The composer
-// sticks to the bottom of the window, over the end of the conversation, and the browser scrolls a control you Tab to
-// only as far as the window’s edge: under the composer. The thread panel’s composer sticks to the bottom of the panel’s
-// scroll box the same way (#1500), so a control there is kept clear of it, scrolling the panel. scroll-padding-bottom would do the same, but it kept the view
-// from staying at the end when the thread panel opened or an app grew (#88), so this scrolls only when the composer
-// covers what has focus, and only down, toward the end the view sticks to.
+// Keeps focused controls clear of sticky bars (WCAG 2.4.11, #232, #1500; designs/architecture/front-end.md, “The composer floats”).
+// Avoids `scroll-padding-bottom`, which pulled the view off the end when a thread panel opened or an app grew (#88):
+// scrolls down only when a composer covers what has focus, and between header and controls in a full-screen review.
 
 import { isGivenBack } from './focus-back.mjs';
 import { isField } from './reading-rule.mjs';

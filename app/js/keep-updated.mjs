@@ -6,15 +6,9 @@
 const REINSTALLED_SHOWN_MS = 24 * 60 * 60 * 1000;
 
 /**
- * What the host’s card says of its newest automatic install, or null for nothing:
- * - 'failed': it failed, or Postbox couldn’t read or write its note of installs (update.error), while the host isn’t
- *   connected. Once it’s connected, that’s no longer what needs doing.
- * - 'installed': it installed this version there, connected or not.
- * - 'reinstalled': Postbox wasn’t there any more, so it installed it again with a new token (#464-b3, D4), while the
- *   host is connected, and for a day after (REINSTALLED_SHOWN_MS): it’s a warning that turns there are gone, and
- *   days later it would only alarm. One that isn’t connected has the link’s own failure to show.
- * - 'installing': it’s under way, while the host isn’t connected.
- * busy and present say nothing: the host connects again by itself, and its status says how that went.
+ * Automatic-install state for the host’s card, or null when nothing needs showing (designs/architecture/remote-hosts.md,
+ * “Keeping a host up to date”). Suppresses `failed`/`installing` once connected, limits `reinstalled` to connected hosts
+ * within `REINSTALLED_SHOWN_MS` so it doesn’t linger as a stale alarm, and returns null for `busy`/`present`.
  * @param {any} st  the host’s status, or null before Postbox knows of it
  * @param {number} [now]
  * @returns {'failed' | 'installed' | 'reinstalled' | 'installing' | null}

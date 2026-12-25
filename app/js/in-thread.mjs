@@ -1,10 +1,6 @@
-// Who is in a topic thread now (#228, #2584): the conversation’s own agents that started it or answered there, while
-// they’re still in the conversation, and the temporary agents at work there (#1614). Each answers from its one session
-// in the conversation, so the thread keeps no list of its agents: its speakers are everyone who ever posted, and one
-// that left, or a temporary agent that finished its task, is among them still, though it isn’t in the thread.
-//
-// Pure, so it runs under node:test: it reads the page’s state it’s given. Linear in the conversation’s agents and the
-// thread’s speakers, never in its history.
+// Who is in a topic thread now (#228, #1614, #2584): the conversation’s agents that started it or spoke there, and the
+// temporary agents at work there. A thread keeps no list of its agents, and its speakers include agents that have left,
+// so this filters them. It’s pure, for node:test, and linear in the agents and speakers, never in the thread’s history.
 
 /**
  * The sessions in a topic thread now, in the order the thread met them: the agent it started with, those that spoke

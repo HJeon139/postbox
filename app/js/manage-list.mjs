@@ -1,10 +1,6 @@
-// The one pattern for managing things (#1735, decided 23 November 2026): a list you pick a row in, each row with its
-// name and its facts, with one bar of controls, + to add and − to remove what’s picked, and one thing made or edited at
-// a time in a form in the same sheet, whose actions are pinned under it. Every list has a heading, and its bar is at
-// the right end of that heading’s row (listHead), so what the controls act on reads beside them. A list that fills its
-// tab keeps that row in view as its rows scroll. Personas,
-// projects, rooms and their members, people and hosts are all managed this way, from the main menu (openSettings in
-// app/js/sheets.mjs), and nowhere else: a top-bar or rail button only opens it.
+// Shared pick-list, heading bar, and pinned-footer primitives for the main menu’s management tabs
+// (#1735; designs/intent.md, “Layout”). Personas, projects, rooms, people, and hosts are all managed
+// through openSettings (app/js/sheets.mjs) using this pattern, never via separate menus.
 
 import { h, icon } from './dom.mjs';
 

@@ -1,17 +1,5 @@
-// How tall an app with no cap on its height is drawn (apps.mjs): one in a review, answered or not. Its frame
-// takes the height the app reports (app/kit/size.js). An app that’s always a little taller than its window, such as
-// `min-height: 100vh` with a margin, then grows with every height it’s given, without end, and no height shows all of it.
-// In the transcript the cap stops it. Here, past that cap, Postbox tells the growth its own resize made from the app’s:
-//
-// - The first height past the cap isn’t given. The frame gets the cap, and the app is measured there. Taller by just
-//   what its window gained, it follows, and stays at the cap, so nobody sees the frame climb. Otherwise it gets the
-//   height it has, and what’s below tells the rest: an app that follows late, or by another measure.
-// - Growth while the frame stood still is the app’s own. It’s given, and what’s below starts over.
-// - Growth right after Postbox’s resize may be either, as a list can gain a row just then. After three in a row the
-//   frame stands still for a moment. Nothing more then, and growth again at the next height, means the app may follow
-//   its frame, so it’s asked: the frame goes back to the cap. Shorter there, it follows, and stays at the cap, the
-//   height it has in the transcript, whatever grows in it, since a taller frame would show no more of it: until it’s
-//   shorter than the cap, or drawn anew. No shorter, it gets its height back, and grows no more from a resize alone.
+// How tall an app in a review is drawn, past the transcript’s cap (designs/agent-apps.md, “Lifecycle”). It tells the
+// app’s own growth from growth that Postbox’s resize caused, and keeps an app that follows its frame at the cap.
 
 /** How soon after Postbox’s resize growth may be its doing, and how long the frame stands still to see. */
 export const SOON_MS = 500;
