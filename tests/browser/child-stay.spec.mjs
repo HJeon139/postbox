@@ -123,6 +123,10 @@ test('with focus its Stop stays Stop as its turn ends, and Enter ends nothing; t
   });
   await page.keyboard.press('Enter');
   await expect(row).toHaveCount(0);
-  await expect(page.locator(`#agent-row-${child.child.by}`)).toBeFocused();
+  const starter = page.locator('.agents-sec li.agent-row').filter({ has: page.locator(`#agent-row-${child.child.by}`) });
+  await expect(starter).toBeFocused();
+  // Its row, not its name: a second Enter opens no persona sheet.
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(() => Boolean(app.store.state.personas[child.id])).toBe(false);
 });
