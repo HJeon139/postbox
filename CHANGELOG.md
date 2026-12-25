@@ -2,6 +2,56 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.81.0 (2026-12-25)
+
+### Features
+
+- **agents:** tell a running turn of a long command its kin started since
+- **agents:** list a command that holds its turn, on every harness
+- **agents:** show each agent the long commands its kin run on its computer
+
+### Fixes
+
+- **wakes:** treat every double quote mark in GitHub text as one
+- **quota:** wake only a teammate that can start a turn
+- **wakes:** clean why a read failed before it reaches the wake's note
+- **wakes:** count a news read gh exits from with an error as a miss, not as no news
+- **codex:** count a steer with no answer in ten seconds as not taken
+- **children:** say a parent's later messages in short after a turn's first note
+- **agents:** show two words only after known programs, past known wrapper flags
+- **quota:** wake one able teammate when no agent asked, and close asks by time
+- **agents:** show the program and two words, past wrappers like sudo
+- **agents:** show what a command runs, never its arguments
+- **agents:** read watch only as a command, bound the cut, mask more shapes
+- **agents:** tell only as a call that holds the turn starts
+- **agents:** leave out only a whole waiting command, and mask secrets anywhere
+- **agents:** a shell call sent to the background sets off the tell too
+- **agents:** leave out only a loop that sleeps, not any command with a sleep
+- **agents:** say "under a minute" for a command just started
+- **agents:** leave a waiting loop out of what kin run
+- **agents:** keep turnFacts' comment within the comment lint
+- **quota:** read only open asks, wake within reason, and say it's back before the work goes again
+- **wakes:** say a checks wake's answer spares a look only at what wakes it
+- **wakes:** quote GitHub text in the wake note safely
+- **wakes:** wake a first wait on a pull request with no checks at its first read
+- **quota:** tell the room of every agent a refusal marks out, a helper's parent too
+- **quota:** wake a teammate even when the refused turn took no agent's message
+- **quota:** tell the room who is out of quota and what it had under way
+- **wakes:** keep where a checks wake's news ends only while the wake still waits
+- **guide:** tell Codex and Antigravity agents to call schedule_wake again after their checks pass
+- **wakes:** ask GitHub for a checks wake's news from the second before it starts
+- **wakes:** a later checks wait starts from the commit statuses its last wait last read
+- **wakes:** only reviews from people with write access wake it
+- **wakes:** mark GitHub text in the wake note as GitHub's
+- **wakes:** a commit status unchanged since a wake's first read isn't news
+- **wakes:** report checks that failed before an agent's first wait on a pull request
+- **wakes:** say schedule_wake wakes at a review or a label change, not "at a review or label"
+- **checks-wake:** read the checks and the reviews on their own, and name the one that failed
+- **checks-wake:** don't count no checks as news once a wake has a since
+- **checks-wake:** start a checks wake's news from the agent's last wait on the pull request
+- **checks-wake:** count a check with no end time as new, so commit statuses still wake
+- **checks-wake:** wake an agent at a review or label change on its pull request
+
 ## 5.80.2 (2026-12-25)
 
 ### Fixes
