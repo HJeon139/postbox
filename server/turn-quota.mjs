@@ -12,6 +12,7 @@
 import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 import { placeKeyOf, placeOfKey, quotaKeyOf } from '../shared/quota-key.mjs';
 import { goAgain } from './quota-again.mjs';
+import { tellBack } from './quota-teammates.mjs';
 
 /** Whose quota a persona’s turns use (shared/quota-key.mjs), as the quotas say now. @param {any} rt @param {any} persona */
 const keyOf = (rt, persona) => quotaKeyOf(persona, rt.s.quota);
@@ -147,6 +148,7 @@ export function quotaBack(rt, se) {
   for (const place of rt.turnService.quotaNoticed) if ((rt.s.quota?.[place]?.as ?? place) === key) rt.turnService.quotaNoticed.delete(place);
   for (const other of sessionsOn(rt, key))
     if (other.quota) {
+      tellBack(rt, other);
       rt.sessions.update(other.id, { quota: null });
       // Once the turn that showed it has settled: it may be this agent’s own.
       queueMicrotask(() => void goAgain(rt, other.id));

@@ -1,0 +1,119 @@
+// An agent out of quota with work under way (#2653): its teammates in the room hear who is out, until when, and what it
+// had under way, once when it runs out and once when it’s back, so one of them takes the work over or says why not.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { AdapterRegistry } from '../server/adapters/adapter.mjs';
+import { withQuota } from '../server/harness-failure.mjs';
+import { Runtime } from '../server/runtime.mjs';
+import { Store } from '../server/store.mjs';
+import * as arrange from './arrange.mjs';
+import { ScriptedAdapter, settle } from './side-threads-fixture.mjs';
+import { tempDir } from './temp-dirs.mjs';
+
+const HOUR = 3_600_000;
+
+/** A refusal its adapter marked as quota (server/harness-failure.mjs). @param {number | null} until */
+const refused = (until) => async () => {
+  throw withQuota(new Error('You’ve hit your usage limit.'), { until });
+};
+
+/**
+ * @alpha on one harness and @beta on another, so @beta’s quota running out leaves @alpha able to work, as when Codex ran
+ * out in #2630’s room and the others didn’t.
+ */
+function room() {
+  const store = new Store(null);
+  const mine = new ScriptedAdapter();
+  const other = new ScriptedAdapter();
+  other.name = 'other';
+  const rt = new Runtime({
+    store,
+    adapters: new AdapterRegistry().register(mine).register(other),
+    config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
+  });
+  mine.rt = rt;
+  other.rt = rt;
+  store.emit('project', { id: 'p1', name: 'P', folder: tempDir('pb-project-') });
+  const a = rt.createPersona({ handle: 'alpha', backend: 'other' });
+  const b = rt.createPersona({ handle: 'beta' });
+  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [a.id, b.id] });
+  const [alpha, beta] = arrange.sessionsIn(rt, t.id);
+  return { store, rt, mine, other, t, alpha, beta };
+}
+
+/** @param {ReturnType<typeof room>} f @param {string} variant */
+const linesOf = (f, variant) => f.store.items(f.t.id).filter((i) => i.kind === 'system' && i.variant === variant);
+
+/** @alpha hands @beta a part, and @beta’s turn on it is refused for quota until `until`. @param {number | null} until */
+async function outWithPart(until) {
+  const f = room();
+  f.mine.next.push(refused(until));
+  f.rt.delivery.send({
+    sessionId: f.beta.id,
+    threadId: f.t.id,
+    source: 'mention',
+    text: '@beta take part 3: move the parser’s comments into designs/',
+    from: 'alpha',
+  });
+  await settle(f.rt);
+  return f;
+}
+
+test('#2653 an agent runs out of quota: the teammate that handed it work hears who, until when, and what it had under way', async () => {
+  const until = Date.UTC(2030, 0, 2, 19, 25);
+  const f = await outWithPart(until);
+  assert.ok(f.store.state.sessions[f.beta.id].quota, '@beta is out of quota');
+  const [line] = linesOf(f, 'quota-out');
+  assert.ok(line, 'one line in the room says so');
+  assert.match(line.text, /@beta is out of quota until 2030-01-02 19:25 UTC/);
+  assert.match(line.text, /from @alpha: .*take part 3: move the parser’s comments into designs\//, 'what it had under way, in its sender’s words');
+  assert.match(line.text, /take it over/, 'asks for someone to take it over');
+  assert.match(line.text, /or say why it waits/, 'or say why not');
+  assert.ok(
+    f.store.state.inbox[f.alpha.id].some((e) => e.itemId === line.id),
+    '@alpha, whose message the turn took, is sent it',
+  );
+  assert.equal(f.other.calls.at(-1)?.handle, 'alpha', 'and woken by it, on its own harness');
+  assert.match(JSON.stringify(f.other.calls.at(-1).message), /beta is out of quota until 2030-01-02 19:25 UTC/, 'its turn reads the line');
+  assert.equal(
+    f.store.state.inbox[f.beta.id].some((e) => e.itemId === line.id),
+    false,
+    'not the agent that is out',
+  );
+});
+
+test('#2653 a reset nobody dated says so, and names no time', async () => {
+  const f = await outWithPart(null);
+  const [line] = linesOf(f, 'quota-out');
+  assert.match(line.text, /@beta is out of quota, and its harness didn’t say until when/);
+});
+
+test('#2653 said once: another refusal before it’s back adds no second line', async () => {
+  const f = await outWithPart(Date.now() + HOUR);
+  f.mine.next.push(refused(Date.now() + HOUR));
+  f.rt.sendMessage(f.t.id, { text: '@beta are you there?' });
+  await settle(f.rt);
+  assert.equal(f.mine.calls.filter((c) => c.handle === 'beta').length, 2, 'the person’s message tried it again');
+  assert.equal(linesOf(f, 'quota-out').length, 1);
+});
+
+test('#2653 once it’s back: one line says so, and it is told to leave what a teammate took over', async () => {
+  const f = await outWithPart(Date.now() + HOUR);
+  // The person’s own message tries before the reset (#442), and its turn ends well: the quota is back.
+  f.rt.sendMessage(f.t.id, { text: '@beta try now' });
+  await settle(f.rt);
+  const back = linesOf(f, 'quota-back');
+  assert.equal(back.length, 1, 'one line says it’s back');
+  assert.match(back[0].text, /@beta can work again/);
+  assert.equal(f.store.state.sessions[f.beta.id].quotaTold ?? null, null, 'its next run-out is said again');
+  const told = JSON.stringify(
+    f.mine.calls
+      .filter((c) => c.handle === 'beta')
+      .slice(1)
+      .map((c) => c.message),
+  );
+  assert.match(told, /Postbox told your teammates/, 'what it had goes again with word that others may have taken it');
+  await settle(f.rt);
+  assert.equal(linesOf(f, 'quota-back').length, 1, 'said once');
+});

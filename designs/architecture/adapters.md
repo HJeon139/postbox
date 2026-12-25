@@ -117,6 +117,17 @@ flowchart LR
 
 **Revisit when** a room shows agents repeating work they had finished.
 
+## Quota out: the teammates hear it
+
+**Decision** (24 December 2026, for [#2653](https://github.com/HJeon139/postbox/issues/2653)). In #2630’s room, Codex ran out of quota holding three parts. Its row and every turn’s headroom said it was out, but nobody took the parts over for 90 minutes, until the person reassigned them. A state isn’t a hand-off, so the room gets one ([`server/quota-teammates.mjs`](../../server/quota-teammates.mjs)):
+
+- **When it runs out:** one line in the room says who is out, until when (or that its harness didn’t say), and what it had under way. That means the messages its refused turn took, in their senders’ words, the calls that turn had started, and its open helpers. The line asks whoever can to take the work over and say which part, or to say why it waits. The agents whose messages the turn took are woken with it, as when a provider’s tries run out (below).
+- **Once:** a refusal before it’s back adds no second line. Not for a temporary agent, whose parent hears of its failure, nor for an agent alone in its conversation.
+- **When it’s back:** one line says it can work again. Its next turn is told that its teammates may have taken its work, so it does only what is still its own, while what was cut off goes again as above.
+- Nothing asks the person, who can’t add quota. An idle room whose agents sent the out agent nothing isn’t woken. The stand-in’s hour is the backstop there.
+
+**Revisit when** a room shows the line read and the work still left, or two agents taking the same part.
+
 ## A provider’s passing failure: the turn goes again on its own
 
 **Decision** (23 November 2026, for [#1713](https://github.com/HJeon139/postbox/issues/1713)). When a harness reports that its provider failed in a way that passes, such as 529 Overloaded or 429, the turn goes again on its own after 30 s, 2 min and 8 min ([`shared/limits.mjs`](../../shared/limits.mjs), `TRANSIENT_RETRY`). The adapter marks the error from the harness’s own status field (Claude Code’s `api_error_status`), never from its words ([`server/harness-failure.mjs`](../../server/harness-failure.mjs), `withTransient`). While it waits, the agent’s row says when it retries, its reply says so without an alert, and nothing asks the person, who could do no more than Retry (#1218’s rule). A turn that had started a tool goes again too, told first to check what those calls changed or sent. A scheduled wake’s turn isn’t retried this way. Once three tries in a row fail, Postbox stops: the agent needs the person, with the usual alert and notice, as nothing else would start it again (the owner’s decision), and the agents whose messages it took hear so in the room.
