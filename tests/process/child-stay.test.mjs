@@ -116,3 +116,28 @@ test('made a room agent while it stays idle, it has no idle end and no stay left
   assert.equal(idleArmed(se.id), false, 'its idle end is cleared');
   assert.equal(r.store.state.personas[personaId].child, undefined, 'its stay, result and idle time are gone');
 });
+
+test('the end of any of its turns starts its day again: one that ends, fails, or is stopped', async () => {
+  const r = setup();
+  r.play.child.push(async (c) => c.text('Reviewed.'));
+  const { name, se } = await stayed(r);
+  const since = () => r.store.state.personas[se.personaId].child.idleSince;
+  /** One more turn of its, after its idle time is set back a while, and that the turn’s end set it again. @param {(c: any) => Promise<void>} turn @param {() => void} [during] */
+  const again = async (turn, during) => {
+    r.rt.personas.markChild(se.personaId, { idleSince: 1 });
+    r.play.child.push(turn);
+    r.rt.sendMessage(r.t.id, { text: `@${name} one more` });
+    await until(() => r.rt.turns.has(se.id), 'its turn');
+    during?.();
+    await until(() => !r.rt.turns.has(se.id) && !r.rt.exiting.has(se.id) && since() > 1, 'its day to start again');
+  };
+  await again(async (c) => c.text('Done.'));
+  await again(async () => {
+    throw new Error('the model went away');
+  });
+  await again(
+    (c) => new Promise((_, stop) => c.signal.addEventListener('abort', () => stop(c.signal.reason))),
+    () => r.rt.requestStop(se.id, {}),
+  );
+  assert.ok(r.child(), 'it stays after each');
+});
