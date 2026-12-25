@@ -296,18 +296,19 @@ function userEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @typ
       text,
       result,
       vcsCwd: st.vcsCwd,
-      background: backgroundOf(text, e.tool_use_result),
+      background: backgroundOf(text, e.tool_use_result, result?.backgroundTaskId),
       parent,
     });
   }
 }
 
 /**
- * Whether a result says its call went on in the background: a job, named by its text (the fallback is the structured
- * record, one per message), or a subagent. @param {string} text @param {any} structured
+ * Whether a call went on in the background: a job, named by its result’s text or its `own` record, since output comes
+ * before the text (#2759; the fallback is a record that may be another result’s), or a subagent.
+ * @param {string} text @param {any} structured @param {string|undefined} own
  */
-function backgroundOf(text, structured) {
-  const named = BACKGROUND_ID.exec(String(text).trimStart())?.[1];
+function backgroundOf(text, structured, own) {
+  const named = BACKGROUND_ID.exec(String(text).trimStart())?.[1] ?? own;
   const job = String(named ?? structured?.backgroundTaskId ?? structured?.taskId ?? '');
   return { ...(job ? { job, named: Boolean(named), outputFile: BACKGROUND_FILE.exec(text)?.[1] ?? null } : {}), agent: ASYNC_AGENT.test(text) };
 }
