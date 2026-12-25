@@ -40,6 +40,9 @@ test.beforeEach(async ({ page }) => {
       };
     }
     w.pbGoneBodies = () => [...targets.values()].reduce((n, set) => n + [...set].filter((t) => t.matches('.app-body') && !t.isConnected).length, 0);
+    // A resize sizes each frame the page keeps mounted, reading isConnected first, so a read on an iframe that left the
+    // page means the set still holds it. A heap count of live iframes isn’t checked: the collector’s timing isn’t the
+    // page’s.
     const connected = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(Node.prototype, 'isConnected'));
     w.pbGoneFrameReads = 0;
     Object.defineProperty(Node.prototype, 'isConnected', {

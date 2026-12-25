@@ -1,5 +1,5 @@
-// Host status cards and removal flows in Settings › Hosts at 1280 and 375 px with axe (#120, #464): sign-in/host-key
-// failures, takeover confirm, daemon findings and linger warnings, and remove confirmations and 409 refusals.
+// Host status cards and removal in Settings › Hosts at 1280 and 375 px, checked with axe (#120, #464): sign-in and host
+// key failures, the takeover confirm, daemon findings and linger warnings, and the remove confirm and its 409 refusals.
 
 import { expect, test } from '@playwright/test';
 import { classifyExit, failure } from '../../server/remote/ssh.mjs';

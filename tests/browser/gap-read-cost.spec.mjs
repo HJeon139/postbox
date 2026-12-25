@@ -100,8 +100,10 @@ for (const mode of ROOM_MODES)
   });
 
 /**
- * Waits for a posted reply to mount in the DOM; on timeout, logs store vs. client seq, stream state, loaded range, and
- * node presence to diagnose dropped replies (#1814).
+ * Waits for a posted reply to become a node, and on a miss records where it was lost (#1814). A page seq short of the
+ * store’s means the event never arrived. A page that caught up without the item means app/js/item-ranges.mjs kept it
+ * out: as already loaded, past the range’s end with `beyond`, or held while `loads` is above 0. An item in the state
+ * with no node wasn’t drawn.
  * @param {import('@playwright/test').Page} page @param {string} threadId @param {string} id
  */
 async function reachesPage(page, threadId, id) {

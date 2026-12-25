@@ -1,5 +1,5 @@
-// Agent model/effort reporting (#60), mock markers and demo/install banners (#12), and top-bar fit and responsive drops
-// at 1280 and 375 px in light and dark themes (#72, #105).
+// The top bar: an agent’s model and effort (#60), the mock markers and the demo and install banners (#12), and how the
+// bar fits and what it drops at 1280 and 375 px, in light and in dark (#72, #105).
 
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';

@@ -1,5 +1,5 @@
-// Unsent composer attachments persist per conversation across room and project switches, side-panel close/reopen,
-// reloads, and in-flight uploads, and clear when removed or sent (#849).
+// Unsent composer attachments stay with their conversation across room and project switches, closing and reopening
+// the side panel, reloads and uploads still in flight, and clear when removed or sent (#849).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

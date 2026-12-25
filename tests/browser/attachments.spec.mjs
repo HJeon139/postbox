@@ -24,7 +24,12 @@ function conversation(title) {
   const root = arrange.post(rt, t.id, { kind: 'user', text: 'Start a thread from here.' });
   return { t, topic: () => rt.startTopic(t.id, root.id).threadId };
 }
-/** Builds a file in the page and drops it on the element at the middle of what the selector finds. */
+/**
+ * Builds a file in the page and drops it on the element at the middle of what the selector finds. Drops are synthetic
+ * DragEvents with a real DataTransfer, sent to the element under the point a person would drop on, so they reach the
+ * app’s own listeners and upload through POST /api/files: a real drag needs files on disk and a drag the browser
+ * started.
+ */
 const drop = (page, selector, kind, name) =>
   page.evaluate(
     async ({ sel, k, n }) => {

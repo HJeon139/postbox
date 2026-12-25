@@ -1,5 +1,6 @@
-// An app above an open app review still loads and receives messages after reload, without releaseApps() dropping its
-// record off-DOM; the app is scrolled into view because Chromium throttles off-screen cross-origin frames (#930).
+// An app above an app review still hears its messages after a reload: releaseApps() no longer drops its frame’s record
+// while the transcript is still being built off the page (#930). The app is scrolled into view before its size is
+// checked, since Chromium throttles a cross-origin frame’s rendering while it’s off screen.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

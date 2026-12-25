@@ -1,6 +1,6 @@
 // One script error keeps a drawn app running with an error strip below it, while an app that drew nothing real still
 // shows the stopped card (#964).
-// lint-allow-file page-errors: its apps throw on purpose, as the line above says.
+// lint-allow-file page-errors: its apps throw on purpose, to test the error strip and the stopped card.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

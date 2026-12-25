@@ -1,5 +1,6 @@
 // The page measures under a resting pointer only when an app could be under it, never while no app is near the view,
-// while apps and app reviews scrolling under the pointer still become live (#930, #38).
+// while apps and app reviews scrolling under the pointer still become live (#930, #38). An app in the transcript that
+// moves under a resting pointer is #38’s case, in app-send.spec.mjs.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

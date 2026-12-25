@@ -29,7 +29,9 @@ test('#1150 following, setting and clearing the room held below the newest messa
   await still(page);
   await expect(page.locator('#main.transcript')).toHaveAttribute('data-view-mode', 'following');
   const total = await page.evaluate(() => document.querySelectorAll('#main.transcript *').length);
-  // The held room, as follow() leaves it once something below the newest message shrank.
+  // Counted around these two writes alone: with the stream late, the frames around a new message restyle for other
+  // reasons too (21,000 elements once on the fix), which would hide what the hold costs. That a message clears it is
+  // checked below. The held room is set as follow() leaves it once something below the newest message shrank.
   const setting = await restyledOver(page, () => page.evaluate(holdRoom, true));
   const clearing = await restyledOver(page, () => page.evaluate(holdRoom, false));
   test.info().annotations.push({ type: 'measured', description: JSON.stringify({ total, setting, clearing }) });

@@ -1,5 +1,5 @@
-// Every demo scene passes WCAG 2.1 A/AA axe-core and text-layout checks at 1280 and 375 px in dark and light themes,
-// split into parallel groups (#303).
+// Every scene of the demo passes axe-core’s WCAG 2.1 level A and level AA rules and the text layout checks, at 1280
+// and 375 px, in dark and in light. The scenes are split into groups that run in parallel (#303).
 // lint-allow-file page-errors: it watches its pages’ errors itself, since its errors scene crashes an app and takes the server offline on purpose.
 
 import { readFileSync } from 'node:fs';
@@ -176,6 +176,8 @@ async function checkScene(browser, app, name, hash, prepare) {
           try {
             const shown = await context.newPage();
             const shownErrors = errorsOf(shown, () => name === '09-errors');
+            // ?nocheck, as the screenshot tool’s second browser does: the test’s own page, at desktop size, already ran
+            // each app’s check before it was shown.
             await shown.goto(`${app.origin}/?nocheck${hash}`);
             await synced(shown, app);
             await drawn(shown);

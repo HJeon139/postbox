@@ -19,6 +19,7 @@ test.beforeAll(async () => {
   const resume = new Promise((done) => {
     go = () => done(undefined);
   });
+  // The replayed script holds after its first result, on line 12, until the test calls go().
   const stream = lineSpawn(fixture('delivery-routes/scenarioa-prime-framing1-plain-postresult'), { pauseAfter: 12, resume });
   played = stream.run;
   /** @type {any} */
@@ -63,7 +64,7 @@ test('#1975 a message enters the running process: its reply arrives while the jo
   await expect.soft(page.locator('.rail .agent-row').filter({ hasText: 'runner' }), 'and its row names the job (shared/agent-state.mjs)').toContainText(/job/i);
   rt.sendMessage(t.id, { text: '@runner please acknowledge' });
   await expect.poll(() => played.stdin.split('\n').filter(Boolean).length, { message: 'written into the running process' }).toBe(2);
-  go(); // the CLI takes it (13 to 19), then reports the job (23 to 25) and exits
+  go(); // the CLI takes it (script lines 13 to 19), then reports the job (script lines 23 to 25) and exits
   const replies = () => app.store.items(t.id).filter((/** @type {any} */ i) => i.kind === 'agent');
   await expect.poll(() => replies().some((i) => /STEER-OK:PINEAPPLE-7/.test(i.text ?? '')), { message: 'the written message’s turn has its reply' }).toBe(true);
   // In the transcript: the page’s live region for screen readers can hold the same words for a moment.

@@ -1,5 +1,5 @@
-// Shared fixture for Settings › Hosts specs (#120): a fake host manager, tab helper, and axe/overflow dialog audit at
-// 1280 and 375 px.
+// The shared fixture for the Settings › Hosts specs (#120): a fake host manager, a helper that opens the tab, and a
+// dialog audit with axe and an overflow check at 1280 and 375 px.
 
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';

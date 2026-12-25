@@ -60,8 +60,10 @@ test('following the newest message, new content scrolls in, but not under a butt
   });
 });
 
-// #1653: a quick move-and-press with synchronous growth before the next frame must hold the button under the press
-// rather than following the end, then follow once released.
+// #1653: a quick click presses with no frame between, and content can grow before the next frame’s callbacks, as a
+// review’s diagram did in WebKit. The press and growth come in one task here, so the order holds in every browser; the
+// hand-sent contentvisibilityautostatechange stands in for whatever followed first in WebKit. Synthetic events make no
+// click, so this checks the hold, not the click.
 test('#1653 following, a press that comes with its move holds the button through growth before the next frame', async ({ page }) => {
   const { t, tools, say } = room('Hold still: quick press');
   for (let i = 1; i <= 20; i++) say(LONG(i));
