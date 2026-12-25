@@ -647,6 +647,12 @@ test('#129: a kept job whose group is gone has ended; shutting down stops the on
     ['bgB'],
   );
   assert.match(store.state.sessions[se.id].context.join('\n'), /bgA .* has ended/);
+  // bgB ends at its SIGINT: a shutdown waits for that (kept-jobs.mjs); one that ignores it is in tests/process/agy-leftovers.test.mjs.
+  const signal = rt.signalProcess;
+  rt.signalProcess = (/** @type {number} */ pid, /** @type {any} */ sig) => {
+    if (pid === -4242 && sig === 'SIGINT') procs.length = 0;
+    return signal(pid, sig);
+  };
   await rt.stopTurns({ graceMs: 10 });
   assert.deepEqual(k.sent.at(-1), [-4242, 'SIGINT']);
   assert.deepEqual(store.state.sessions[se.id].jobs, []);
