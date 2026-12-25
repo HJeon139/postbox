@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.77.1 (2026-12-25)
+
+### Fixes
+
+- **children:** keep a folder git lists with what's in it once, not twice
+
 ## 5.77.0 (2026-12-25)
 
 ### Features
