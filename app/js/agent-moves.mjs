@@ -4,6 +4,7 @@
 
 import { aboveOf, childOf } from './child-agents.mjs';
 import { api, S, sessionsOf } from './client.mjs';
+import { heard } from './go-when-there.mjs';
 import { confirmRemove } from './remove-from-room.mjs';
 import { openMenu, say, toast } from './ui.mjs';
 
@@ -20,11 +21,16 @@ export function cantNest(moving, target) {
   return null;
 }
 
-/** Asks the server to move an agent, and says what came of it. @param {any} se @param {string | null} under */
+/**
+ * Asks the server to move an agent, and says what came of it once the page has heard where it went, so what paints
+ * next shows it there. @param {any} se @param {string | null} under
+ */
 export async function move(se, under) {
+  const words = movedWords(se, under); // as it stands before the move: a temporary agent isn’t one after it
   try {
     await api(`/api/sessions/${se.id}/under`, { under });
-    say(movedWords(se, under));
+    await heard(() => aboveOf(S().sessions[se.id] ?? {}) === under);
+    say(words);
   } catch (e) {
     toast({ title: `Couldn’t move ${se.handle}`, text: /** @type {Error} */ (e).message, level: 'blocking' });
   }
@@ -37,21 +43,32 @@ function movedWords(se, under) {
 }
 
 /** Moves each agent, one after another, so their lines read in order. @param {any[]} list @param {string | null} under */
-export async function moveAll(list, under) {
+async function moveEach(list, under) {
   for (const se of list) await move(se, under);
 }
 
-/** Removes each picked agent through the room’s own confirm, one after another; a Cancel ends the run. @param {any[]} list */
-export function removeEach(list) {
+/**
+ * Removes each picked agent through the room’s own confirm, one after another; a Cancel ends the run. each runs after
+ * each one’s remove. @param {any[]} list @param {(se: any) => void} [each]
+ */
+export function removeEach(list, each) {
   const [first, ...rest] = list;
-  if (first) confirmRemove(first, { removed: () => removeEach(rest) });
+  if (!first) return;
+  confirmRemove(first, {
+    removed: () => {
+      each?.(first);
+      removeEach(rest, each);
+    },
+  });
 }
 
 /**
  * The More menu for the picked agents: Nest under… lists the agents all of them may go under, and the top; Make room
- * agent is there when one of them is temporary. @param {string} threadId @param {any[]} picked
+ * agent is there when one of them is temporary. moved runs after an entry’s moves.
+ * @param {string} threadId @param {any[]} picked @param {() => void} [moved]
  */
-export function moreItems(threadId, picked) {
+export function moreItems(threadId, picked, moved) {
+  const moveAll = (/** @type {any[]} */ list, /** @type {string | null} */ under) => moveEach(list, under).then(moved);
   const targets = sessionsOf(threadId).filter((t) => picked.every((se) => !cantNest(se, t)));
   const nest = () =>
     openMenu(

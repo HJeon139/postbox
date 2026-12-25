@@ -7,65 +7,87 @@
 // app/js/sheets.mjs), and nowhere else: a top-bar or rail button only opens it.
 
 import { h, icon } from './dom.mjs';
+import { check, checkBox } from './pick-many.mjs';
 
 /**
- * @typedef {{ key: string, name: string, marks?: any[], facts?: (string | Node | null | undefined | false)[], className?: string }} Row
+ * @typedef {{ key: string, name: string, marks?: any[], facts?: (string | Node | null | undefined | false)[], className?: string, fixed?: boolean }} Row
+ *   fixed: a row that can’t be checked while its list selects (a person, in a room’s members)
+ * @typedef {import('./pick-many.mjs').Many} Many
+ * @typedef {{ label: string, rows: Row[], empty: string, at: Record<string, any>, name: string, many?: Many | null,
+ *             controls: (picked: Row | null, checked: Row[]) => any[], open?: (picked: Row) => void, onPick?: (picked: Row) => void }} PickList
+ *   onPick: when the pick moves to another row, for a list that shows its pick’s details under it
+ *   many: set while the list selects (pick-many.mjs): a click or Space checks a row too, and the controls get those checked
  */
 
 /**
  * A list you pick a row in, and the bar of controls that act on the pick. A click or the arrow keys pick; a double
  * click or Enter opens the pick, as `open` says. The pick is kept in `at[name]`, so a repaint keeps it, and with none
  * kept the first row is picked, so the bar’s controls always have something to act on.
- * @param {{ label: string, rows: Row[], empty: string, at: Record<string, any>, name: string,
- *           controls: (picked: Row | null) => any[], open?: (picked: Row) => void, onPick?: (picked: Row) => void }} list
- *   onPick: when the pick moves to another row, for a list that shows its pick’s details under it
+ * @param {PickList} list
  * @returns {{ list: HTMLElement, bar: HTMLElement }}  the bar goes in the row of the list’s heading (listHead)
  */
-export function pickList({ label, rows, empty, at, name, controls, open, onPick }) {
+export function pickList({ label, rows, empty, at, name, controls, open, onPick, many = null }) {
   const bar = h('div.list-bar', { role: 'toolbar', 'aria-label': `${label}: actions` });
   const picked = () => rows.find((r) => r.key === at[name]) ?? rows[0] ?? null;
-  const list = h('ul.list-rows.pick-list', { role: 'listbox', 'aria-label': label });
+  const list = h('ul.list-rows.pick-list', { role: 'listbox', 'aria-label': label, 'aria-multiselectable': many ? 'true' : null });
   const draw = () => {
     const cur = picked();
     for (const li of /** @type {HTMLElement[]} */ ([...list.children])) {
       const on = li.dataset.key === cur?.key;
-      li.setAttribute('aria-selected', String(on));
+      // While it selects, selected is checked; where the keyboard is shows by its focus alone.
+      li.setAttribute('aria-selected', String(many ? many.keys.has(li.dataset.key ?? '') : on));
       li.tabIndex = on ? 0 : -1;
     }
-    bar.replaceChildren(...controls(cur).filter(Boolean));
+    bar.replaceChildren(...controls(cur, many ? rows.filter((r) => many.keys.has(r.key)) : []).filter(Boolean));
   };
   const pick = (/** @type {Row} */ r, focus = false) => {
     const moved = at[name] !== r.key;
     at[name] = r.key;
     draw();
     if (moved) onPick?.(r);
-    if (focus) /** @type {HTMLElement | null} */ (list.querySelector('[aria-selected="true"]'))?.focus();
+    if (focus) /** @type {HTMLElement | null} */ (list.querySelector(`[data-key="${CSS.escape(r.key)}"]`))?.focus();
   };
   const onKey = (/** @type {KeyboardEvent} */ e, /** @type {number} */ i) => {
     const to = { ArrowDown: rows[i + 1], ArrowUp: rows[i - 1], Home: rows[0], End: rows.at(-1) }[e.key];
     if (to) {
       e.preventDefault();
       pick(to, true);
+    } else if (e.key === ' ' && many) {
+      e.preventDefault(); // Space checks the row, and scrolls nothing
+      check(many, rows, rows[i], e.shiftKey);
+      draw();
     } else if (e.key === 'Enter' && open) open(rows[i]);
   };
-  for (const [i, r] of rows.entries())
-    list.append(
-      h(
-        `li.manage-row${r.className ? `.${r.className}` : ''}`,
-        {
-          role: 'option',
-          dataset: { key: r.key },
-          onclick: () => pick(r),
-          ondblclick: () => open?.(r),
-          onkeydown: (/** @type {KeyboardEvent} */ e) => onKey(e, i),
-        },
-        h('b', r.name),
-        ...(r.marks ?? []),
-        ...(r.facts ?? []).filter(Boolean).map((f) => h('span.small.dim.fact', f)), // a fact is its words, or a node that keeps itself current
-      ),
-    );
+  const onClick = (/** @type {MouseEvent} */ e, /** @type {Row} */ r) => {
+    if (many) check(many, rows, r, e.shiftKey);
+    pick(r);
+  };
+  for (const [i, r] of rows.entries()) list.append(rowOf(r, Boolean(many), { click: (e) => onClick(e, r), open: () => open?.(r), key: (e) => onKey(e, i) }));
   draw();
   return { list: rows.length ? list : h('p.empty-note', empty), bar };
+}
+
+/**
+ * One row of a list: its name, its marks, and each fact on a line of its own, with its box first while the list selects.
+ * @param {Row} r @param {boolean} selecting
+ * @param {{ click: (e: MouseEvent) => void, open: () => void, key: (e: KeyboardEvent) => void }} on
+ */
+function rowOf(r, selecting, on) {
+  return h(
+    `li.manage-row${r.className ? `.${r.className}` : ''}`,
+    {
+      role: 'option',
+      dataset: { key: r.key },
+      'aria-disabled': selecting && r.fixed ? 'true' : null,
+      onclick: on.click,
+      ondblclick: on.open,
+      onkeydown: on.key,
+    },
+    selecting ? checkBox(r) : null,
+    h('b', r.name),
+    ...(r.marks ?? []),
+    ...(r.facts ?? []).filter(Boolean).map((f) => h('span.small.dim.fact', f)), // a fact is its words, or a node that keeps itself current
+  );
 }
 
 /**

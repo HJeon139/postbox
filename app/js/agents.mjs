@@ -18,7 +18,6 @@ import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf } from './agent-facts.mjs';
 import { everyMinute, hostBadge } from './agent-host.mjs';
 import { goFromRing, ringGoes } from './agent-latest.mjs';
-import { dropNesting, nestingControls, paintNesting } from './agent-nesting.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
@@ -47,9 +46,7 @@ export function agentsSection(threadId) {
   const headId = `agents-head-${threadId}`;
   const list = h('ul.agent-rows', { 'aria-labelledby': headId });
   const head = agentsHeaderButtons(threadId, { openSettings });
-  const nest = nestingControls(threadId, () => paint()); // Select, its bar, and the drop zone (#2594)
-  head.prepend(nest.button);
-  const el = h('section.agents-sec', h('div.rail-sec', h('h2.label', { id: headId }, 'Agents'), head), nest.bar, list, nest.zone, nest.hint); // below the rows, so nothing moves under a drag
+  const el = h('section.agents-sec', h('div.rail-sec', h('h2.label', { id: headId }, 'Agents'), head), list);
   const paint = () => {
     const ses = sessionsOf(threadId).filter((x) => !x.retiredFork);
     el.hidden = !ses.length;
@@ -67,13 +64,7 @@ export function agentsSection(threadId) {
     if (['session', 'thread', 'persona', 'load', 'remove', 'host', 'host.status', 'schedule'].includes(ch.type) || ch.type.startsWith('clock.')) paint();
   });
   const stop = everyMinute(el, paint, off);
-  return {
-    el,
-    destroy: () => {
-      stop();
-      dropNesting(threadId); // its controls, or the section would outlive the room (#856)
-    },
-  };
+  return { el, destroy: stop };
 }
 
 /** An agent’s state in words, after its name: what it’s doing, or what it waits on. */
@@ -142,7 +133,6 @@ function agentRow(se, depth) {
 
 function paintRow(n, se, depth, fresh = false) {
   paintChild(n, se, depth);
-  paintNesting(n, se);
   const f = factsOf(se);
   const rest = f.mock ? [] : [chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean);
   const runs = f.mock ? '' : [chipModel(f), ...rest].filter(Boolean).join(' · ');

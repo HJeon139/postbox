@@ -119,6 +119,8 @@ function roomForm(
     h('div.field', h('label.label', { for: 'rm-title' }, 'Title'), title),
     listHead('Members', members.bar),
     members.list,
+    members.zone, // under the rows, so nothing moves under a drag
+    members.hint,
     // Why − can be off, in words on the page: a title shows only under a pointer.
     h(
       'span.help',

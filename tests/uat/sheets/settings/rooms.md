@@ -16,6 +16,8 @@ A room’s title, its members and its permissions were each changed somewhere el
 - **Title:** Enter or Save saves it. Opened from the list, Save goes back to the list; opened from the room itself, Save closes the menu and focus returns to where you opened it. There is no rename sheet of its own.
 - **Members** lists the room’s agents and the people of this Postbox in one list. Its + and − are at the right end of the “Members” heading’s row, at every width. An agent’s row says what it does, then what it runs with and its state. The row follows the room while the form is open, and says how many messages wait for the agent. With an agent picked, the bar also has Edit, which shows its persona’s form, and a button that says how many messages wait and opens its queue; while nothing waits it stays, dimmed, and says why. + opens a menu of the agents you have that aren’t in the room, then New agent…; one pick adds an agent, and a toast says who joined. − removes the picked agent from the room, after a confirm that says so: “Remove critic from Planning?”, with what ends (its part here, and its session here: added back, it starts a new one and reads the room again) and what stays (its messages here, any apps it wrote here, the agent itself, its settings and other rooms). Its earlier messages keep its name with no mark, and the room gets a “critic left” line (#1743).
 - − is off, dimmed and still in the tab order, when the pick is the room’s only agent or a person. The line under the list says why in words: the people of this Postbox are in every room, and a room keeps at least one agent.
+- **Select** (#2687), in the Members bar, turns on a box on each agent’s row. A click or Space checks a row, and Shift-click a run; a person’s row has no box. The bar becomes “2 selected”, Stop, Remove, More and Done. Stop stops each checked agent’s turn. Remove asks for each through the room’s own confirm, and is off while it would leave the room no agent. More has Nest under…, with each agent all of them may go under and “The top of the list”, and Make room agent for a temporary agent. Done ends it with nothing checked. This is the one place agents are selected: the sidebar’s Agents section only shows them.
+- **Dragging** an agent’s row onto another’s nests it there: the list is drawn again with it after that agent, a step in, and its row says “agent, under @indexer”. A drag shows a zone under the list that moves a nested agent out, or makes a temporary agent a room agent. A drop that would strand an agent (onto a temporary agent, onto itself, or under one nested in it) is refused, and says why under the list.
 - **More** has Permissions…, opening over the form.
 - Delete… and Save are pinned under the form.
 
@@ -25,15 +27,16 @@ A room’s title, its members and its permissions were each changed somewhere el
 2. Open Settings › Rooms. Move the pick with the arrow keys, and press Enter on “Index planning”.
 3. Change Title to “Planning” and press Enter.
 4. Open “Planning”, then press the gear after its title. Pick a person in Members, then an agent. Press +, add an agent, then remove it with −.
-5. Back in Settings › Rooms, press − on a room, Cancel, then − again and delete it.
+5. In Members, press Select by keyboard, check two agents with Space, and use More › Nest under…, then More › Nest under… › The top of the list. Check one at work and press Stop. Press Done, then drag an agent’s row onto another’s, and to the zone under the list.
+6. Back in Settings › Rooms, press − on a room, Cancel, then − again and delete it.
 
-**Pass if:** In step 2 the bar’s buttons name each pick and focus follows it. In step 3 you are back on the list with “Planning” in it, and the top bar and sidebar say “Planning”. In step 4 − is off for the person and on for the agent, the added agent appears in the list and the sidebar, and it goes after its confirm. In step 5 Cancel leaves you on the list, and the delete closes the menu.
+**Pass if:** In step 2 the bar’s buttons name each pick and focus follows it. In step 3 you are back on the list with “Planning” in it, and the top bar and sidebar say “Planning”. In step 4 − is off for the person and on for the agent, the added agent appears in the list and the sidebar, and it goes after its confirm. In step 5 focus stays on Select as it becomes Done, each checked agent’s row says where it is after each move, only the checked agent stops, and the dragged row lands as the checked ones did. In step 6 Cancel leaves you on the list, and the delete closes the menu.
 
 ## Accessibility
 
-- The list is a listbox of options, and its bar a toolbar. A control that’s off says so (`aria-disabled`) with its reason as its description, and the reason is on the page too.
+- The list is a listbox of options, and its bar a toolbar. While Members selects, it is a listbox that takes several, each checked row a selected option, and a person’s row is disabled; the arrow keys move through the rows, and Space checks one. A control that’s off says so (`aria-disabled`) with its reason as its description, and the reason is on the page too.
 - Escape closes the menu and returns focus to what opened it: the gear after the title, the Agents heading’s button, or the composer after `/rename`.
 
 ## How to check
 
-`npx playwright test tests/browser/main-menu-lists.spec.mjs tests/browser/agents-add-remove.spec.mjs`. With real agents: `node tools/uat-run.mjs --scenario members --max-turns 30 --budget 2 --max-cost 8 --file no`.
+`npx playwright test tests/browser/main-menu-lists.spec.mjs tests/browser/agents-add-remove.spec.mjs tests/browser/member-select.spec.mjs tests/browser/agent-nesting.spec.mjs`. With real agents: `node tools/uat-run.mjs --scenario members --max-turns 30 --budget 2 --max-cost 8 --file no`.

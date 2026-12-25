@@ -1,73 +1,29 @@
-// Moving agents in a room’s Agents list (#2594; designs/architecture/child-sessions.md, “Nesting in the Agents list”):
-// drag a row onto another agent to nest it there, or onto the zone under the list to move it out, which makes a temporary
-// agent a room agent. Select turns on checkboxes and a bar of one row, Stop, Remove and More, whose menu has Nest
-// under… and Make room agent: the same moves by keyboard, for one agent or several. The server decides each move
-// (server/agent-nesting.mjs); what the page refuses here, it refuses with the same words, before the drop.
+// Dragging agents in a room’s Members list (#2594, #2687; designs/architecture/child-sessions.md, “Nesting in the
+// Agents list”): drag a row onto another agent to nest it there, or onto the zone under the list to move it out, which
+// makes a temporary agent a room agent. The same by keyboard is Select’s More (member-select.mjs). The server decides
+// each move (server/agent-nesting.mjs); what the page refuses here, it refuses with the same words, before the drop.
 
-import { cantNest, moreItems, move, removeEach } from './agent-moves.mjs';
+import { cantNest, move } from './agent-moves.mjs';
 import { childOf } from './child-agents.mjs';
-import { S, stopSession } from './client.mjs';
+import { S } from './client.mjs';
 import { h } from './dom.mjs';
-import { openMenu, toast } from './ui.mjs';
 
 /** The drag’s data type: a session’s id, which only this list reads. */
 const TYPE = 'application/x-postbox-session';
 
-/** Each room’s selection: whether it’s on, the agents picked, and the last one clicked, for shift-click. @type {Map<string, { on: boolean, picked: Set<string>, last: string | null }>} */
-const rooms = new Map();
-const selectionOf = (/** @type {string} */ threadId) => {
-  if (!rooms.has(threadId)) rooms.set(threadId, { on: false, picked: new Set(), last: null });
-  return /** @type {{ on: boolean, picked: Set<string>, last: string | null }} */ (rooms.get(threadId));
-};
-
-/** Each room’s controls, for its rows. @type {Map<string, { bar: HTMLElement, zone: HTMLElement, hint: HTMLElement }>} */
-const controlsOf = new Map();
-
 /** The session being dragged, while a drag is on. @type {string | null} */
 let dragging = null;
 
-/** A room’s Agents section is gone: its controls go, and nothing keeps it. @param {string} threadId */
-export function dropNesting(threadId) {
-  controlsOf.delete(threadId);
-}
-
 /**
- * The Agents heading’s Select button, the bar it shows, and the zone under the rows that a drag shows, with its hint: both
- * are below the rows, so none moves under the pointer. repaint paints the list again, for its checkboxes.
- * @param {string} threadId @param {() => void} repaint
- * @returns {{ button: HTMLElement, bar: HTMLElement, zone: HTMLElement, hint: HTMLElement }}
+ * Makes a Members list’s agents drag, and answers the zone under the rows that a drag shows, with its hint: both are
+ * below the rows, so none moves under the pointer. moved runs after each move, so the list can show it.
+ * @param {HTMLElement} list  its rows carry their session’s id as data-key @param {() => void} moved
+ * @returns {{ zone: HTMLElement, hint: HTMLElement }}
  */
-export function nestingControls(threadId, repaint) {
-  const sel = selectionOf(threadId);
-  const button = h('button.btn.sm', { type: 'button', 'aria-pressed': 'false' }, 'Select');
-  const count = h('span.nest-count', { 'aria-live': 'polite' });
-  const more = h('button.btn.sm', { type: 'button', 'aria-haspopup': 'menu' }, 'More');
-  const stop = h('button.btn.sm', { type: 'button' }, 'Stop');
-  const remove = h('button.btn.sm', { type: 'button' }, 'Remove');
-  const bar = h('div.nest-bar', { role: 'toolbar', 'aria-label': 'Selected agents', hidden: true }, count, stop, remove, more);
+export function nestByDrag(list, moved) {
   const zone = h('div.nest-zone', { hidden: true });
   const hint = h('p.nest-hint.small', { 'aria-live': 'polite', hidden: true });
-  const picked = () => [...sel.picked].map((id) => S().sessions[id]).filter(Boolean);
-  const paintBar = () => {
-    bar.hidden = !sel.on;
-    button.textContent = sel.on ? 'Done' : 'Select';
-    button.setAttribute('aria-pressed', String(sel.on));
-    const n = picked().length;
-    // The number alone fits the bar’s one row at the sidebar’s width; a screen reader hears “2 selected”.
-    count.replaceChildren(String(n), h('span.sr-only', ' selected'));
-    for (const b of [stop, remove, more]) /** @type {HTMLButtonElement} */ (b).disabled = !n;
-  };
-  button.onclick = () => {
-    sel.on = !sel.on;
-    if (!sel.on) sel.picked.clear();
-    paintBar();
-    repaint();
-  };
-  stop.onclick = () => {
-    for (const se of picked()) void stopSession(se).catch((e) => toast({ title: `Couldn’t stop ${se.handle}`, text: e.message, level: 'blocking' }));
-  };
-  remove.onclick = () => removeEach(picked());
-  more.onclick = () => openMenu(more, moreItems(threadId, picked()), { label: 'More for the selected agents' });
+  const go = (/** @type {any} */ se, /** @type {string | null} */ under) => void move(se, under).then(moved);
   zone.ondragover = (e) => {
     if (!dragging || !zoneTakes(S().sessions[dragging])) return;
     e.preventDefault();
@@ -78,67 +34,32 @@ export function nestingControls(threadId, repaint) {
     e.preventDefault();
     zone.classList.remove('drop-ok');
     const se = S().sessions[e.dataTransfer?.getData(TYPE) ?? ''];
-    if (se) void move(se, null);
+    if (se) go(se, null);
   };
-  /** @type {any} */ (bar).paint = paintBar;
-  paintBar();
-  controlsOf.set(threadId, { bar, zone, hint });
-  return { button, bar, zone, hint };
+  for (const row of /** @type {HTMLElement[]} */ ([...list.children])) if (S().sessions[row.dataset.key ?? '']) dragRow(row, { zone, hint, go });
+  return { zone, hint };
 }
 
 /** Whether the top takes a dragged agent: a temporary one, which becomes a room agent there, or one nested now. @param {any} se */
 const zoneTakes = (se) => Boolean(se && (childOf(se) || se.under));
 
 /**
- * Paints a row’s part in moving agents: its checkbox while selecting, and the drag that nests it. Made once per row,
- * then kept up to date. @param {HTMLElement} row @param {any} se
- */
-export function paintNesting(row, se) {
-  const controls = controlsOf.get(se.threadId);
-  if (!controls) return;
-  const sel = selectionOf(se.threadId);
-  for (const id of sel.picked) if (!S().sessions[id]) sel.picked.delete(id); // one that left the room
-  let box = /** @type {HTMLInputElement | null} */ (row.querySelector('.nest-pick'));
-  if (!box) {
-    box = /** @type {HTMLInputElement} */ (h('input.nest-pick', { type: 'checkbox' }));
-    box.addEventListener('click', (e) => pick(se.threadId, se.id, /** @type {MouseEvent} */ (e), controls.bar));
-    row.querySelector('.agent-line')?.prepend(box); // the checkbox comes first while selecting
-    dragRow(row, se.id, controls);
-  }
-  box.hidden = !sel.on;
-  box.checked = sel.picked.has(se.id);
-  box.setAttribute('aria-label', `Select ${se.handle}`);
-}
-
-/** A checkbox clicked: shift picks the run from the last one clicked, as lists do. @param {string} threadId @param {string} id @param {MouseEvent} e @param {HTMLElement} bar */
-function pick(threadId, id, e, bar) {
-  const sel = selectionOf(threadId);
-  const on = /** @type {HTMLInputElement} */ (e.currentTarget).checked;
-  const rows = [...(bar.parentElement?.querySelectorAll('.nest-pick') ?? [])];
-  const ids = rows.map((b) => /** @type {HTMLElement} */ (b).closest('li.agent-row')?.querySelector('[data-session]')?.getAttribute('data-session'));
-  const from = sel.last ? ids.indexOf(sel.last) : -1;
-  const to = ids.indexOf(id);
-  const run = e.shiftKey && from >= 0 && to >= 0 ? ids.slice(Math.min(from, to), Math.max(from, to) + 1) : [id];
-  for (const x of run) if (x) on ? sel.picked.add(x) : sel.picked.delete(x);
-  sel.last = id;
-  for (const b of rows) /** @type {HTMLInputElement} */ (b).checked = sel.picked.has(ids[rows.indexOf(b)] ?? '');
-  /** @type {any} */ (bar).paint?.();
-}
-
-/**
  * Why the drag that just ended landed on a row that refused it, or null: only a drop that lands says why, after it,
  * and the dragged row over itself says nothing. @param {DragEvent} e @param {any} moving
  */
 function landedRefused(e, moving) {
-  const row = /** @type {HTMLElement | null} */ (document.elementFromPoint(e.clientX, e.clientY)?.closest('li.agent-row') ?? null);
-  const target = row?.dataset.nestId ? S().sessions[row.dataset.nestId] : null;
+  const row = /** @type {HTMLElement | null} */ (document.elementFromPoint(e.clientX, e.clientY)?.closest('li[draggable="true"]') ?? null);
+  const target = S().sessions[row?.dataset.key ?? ''];
   return target && moving && target.id !== moving.id ? cantNest(moving, target) : null;
 }
 
-/** A row that drags, and takes a drop: on it, the dragged agent goes under it, unless that’s refused, which the hint says. @param {HTMLElement} row @param {string} id @param {{ zone: HTMLElement, hint: HTMLElement }} c */
-function dragRow(row, id, { zone, hint }) {
+/**
+ * A row that drags, and takes a drop: on it, the dragged agent goes under it, unless that’s refused, which the hint says.
+ * @param {HTMLElement} row @param {{ zone: HTMLElement, hint: HTMLElement, go: (se: any, under: string | null) => void }} c
+ */
+function dragRow(row, { zone, hint, go }) {
+  const id = row.dataset.key ?? '';
   row.draggable = true;
-  row.dataset.nestId = id;
   const clear = () => row.classList.remove('drop-ok', 'drop-no');
   row.addEventListener('dragstart', (e) => {
     dragging = id;
@@ -175,6 +96,6 @@ function dragRow(row, id, { zone, hint }) {
     e.preventDefault();
     clear();
     const se = S().sessions[e.dataTransfer?.getData(TYPE) ?? ''];
-    if (se && !cantNest(se, S().sessions[id])) void move(se, id);
+    if (se && !cantNest(se, S().sessions[id])) go(se, id);
   });
 }
