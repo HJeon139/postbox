@@ -23,8 +23,9 @@ export function cancelWake(rt, sessionId, { id } = {}) {
 const CHECKS_LIMIT_MIN = 360;
 /** What checks that ended before the call do, on the agent’s first wait on the pull request and on a later one (#2643). */
 const FIRST_WAIT =
-  'Checks that had all passed before now don’t wake you, except one with no end time, such as a commit status, which the first read can’t tell from one that just ended. If one had failed or been canceled, the first read that finds none still running wakes you with it, within a minute if none is.';
-const LATER_WAIT = 'Checks that had ended before your last wait on it last looked don’t wake you, nor does a commit status that hasn’t changed since then.';
+  'Checks that had all passed before now don’t wake you, except one with no end time, such as a commit status, which the first read can’t tell from one that just ended. If one had failed or been canceled, the first read that finds none still running wakes you with it, within a minute if none is. If it has no checks, the first read wakes you to say so.';
+const LATER_WAIT =
+  'Checks that had ended before your last wait on it last looked don’t wake you, nor does a commit status that hasn’t changed since then, nor a pull request with no checks.';
 
 /**
  * schedule_wake { in_minutes, note, checks }, the tool, for the session rt.toolsFor made it for. With checks, the wake

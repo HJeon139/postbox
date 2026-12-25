@@ -102,8 +102,8 @@ function withSeen(sc, checks) {
  * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending, and
  * the news newsOf found, but for what the agent’s last wait told it in since’s second (told). Checks that had all
  * ended before it aren’t news, unless one failed and this is the agent’s first wait on the pull request (first). No
- * checks at all is news only to a wake with no since, from before #2643. What gh couldn’t read is null, and says
- * nothing. Why, in designs/architecture/background-processes.md.
+ * checks at all is news to a first wait, or a wake with no since, from before #2643. What gh couldn’t read is null,
+ * and says nothing. Why, in designs/architecture/background-processes.md.
  * @param {string} name @param {{ since?: number, first?: boolean, seen?: Record<string, string>, told?: string[] }} pr
  * @param {{ checks: { name: string, bucket: string, completedAt?: string }[] | null, news: News | null }} read
  */
@@ -111,7 +111,8 @@ export function whatsNew(name, pr, { checks, news }) {
   const since = pr.since ?? 0;
   const fresh = (news ?? []).filter((n) => Date.parse(n.at) >= since && !pr.told?.includes(newsKey(n)));
   const summary = checks && summarizeChecks(checks);
-  const changed = !since || checks?.some((c) => !asCalled(c, { ...pr, since })) || (pr.first && checks?.some(failed));
+  const firstNews = pr.first && (checks?.length === 0 || checks?.some(failed));
+  const changed = !since || checks?.some((c) => !asCalled(c, { ...pr, since })) || firstNews;
   const ended = checks !== null && summary !== null && Boolean(changed);
   if (!ended && !fresh.length) return null;
   const told = fresh.length ? `${name}, from GitHub, not from the room: ${describeNews(fresh)}.` : '';

@@ -78,6 +78,23 @@ test('a later wait isn’t woken by checks that had failed before its last wait 
   assert.deepEqual(fired, [], 'the agent heard of that failure already');
 });
 
+test('a pull request with no checks wakes an agent’s first wait on it at the first read, as before #2643', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  assert.match(r.message, /If it has no checks, the first read wakes you to say so\./);
+  const sc = only(f);
+  const fired = [];
+  await pollChecks(
+    f.rt,
+    sc.id,
+    (_rt, id) => fired.push(id),
+    async () => ({ checks: [], news: [] }),
+  );
+  assert.deepEqual(fired, [sc.id], 'it fires in a minute, not at the 6-hour limit');
+  assert.match(only(f).note, /acme\/web#12’s checks ended: it has no checks\./);
+});
+
 /** Has the agent wait on acme/web#12 once, and that wait read these checks, so its next call is a later wait. */
 async function waitedOnce(f, checks) {
   scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);

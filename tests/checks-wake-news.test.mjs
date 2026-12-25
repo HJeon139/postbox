@@ -141,9 +141,12 @@ test('a wake on another pull request starts its news from its own call', async (
   assert.ok(only(f).checks.since >= before);
 });
 
-test('a pull request with no checks wakes no one by that alone, though a run that starts later and ends does', async (t) => {
+test('a pull request with no checks wakes a later wait by that alone, though a run that starts later and ends does', async (t) => {
   const f = setup();
   t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  await pollChecks(f.rt, only(f).id, (_rt, id) => f.rt.cancelSchedule(id), async () => ({ checks: [], news: [] }));
+  assert.equal(only(f), undefined, 'the first wait fired, saying it has no checks');
   scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
   const sc = only(f);
   const fired = [];
