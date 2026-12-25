@@ -32,7 +32,7 @@ Each is O(the thread’s items). The profile on #2113 (its comment of 8 December
   - An asking block updated by its agent becomes the updating turn’s (`server/block-update.mjs:93`, #69). One that doesn’t follow the conversation is patched in place (`:96`); one that does comes forward with the patch.
   - An app’s update brings its item forward with the updating turn’s `turnId` (`server/apps.mjs:264`, `bringForward`). When the item isn’t last, `item.move` appends it with the new `turnId`, a new tail the index reads as it is. When it’s already last, `bringForward` patches it in place (`server/threads.mjs:174–175`).
 
-  Nothing else sets `turnId`: the emits of `item.patch` outside `threads.mjs` carry an activity step, reactions or a fetch line (`job-records.mjs:138`, `live-buffer.mjs:112`, `reactions.mjs:40`, `net-fetch-line.mjs:82`, `reply-segment.mjs:95`). The hook below covers any patch that does, so a new one needs no change here.
+  Nothing else sets `turnId`: the emits of `item.patch` outside `threads.mjs` carry an activity step, reactions or a fetch line (`job-records.mjs:138`, `live-buffer.mjs:112`, `reactions.mjs:40`, `net-fetch-line.mjs:81`, `reply-segment.mjs:95`). The hook below covers any patch that does, so a new one needs no change here.
 - **Every patch goes through `withItem`** in `shared/state.mjs` (`item.patch`), which already finds the item’s position through the index. Held views apply held events through the same table (`server/store-held.mjs`).
 
 ## The design

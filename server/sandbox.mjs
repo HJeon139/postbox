@@ -18,6 +18,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
  * The policy for every sandbox page (designs/architecture/sandbox.md, “Sandboxed pages that load nothing” and “Framed
  * by Postbox alone”).
  * - It opens with `sandbox`: an opaque origin that may run scripts, the only kind of frame the host’s bridge answers.
+ * - The sandbox goes in this header, never the iframe’s `sandbox` attribute: the Claude desktop app’s browser pane
+ *   won’t load a frame that has one.
  * - It ends with `frame-ancestors` naming one origin, the one the request came to (`ancestor`, from the Host header the
  *   server checked): never both spellings, and never 'self' (#992).
  * - `origin` is the listener’s, which agents name images by.
