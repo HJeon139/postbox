@@ -1,8 +1,8 @@
-// What changes an app’s height waits while a press is down on the page (#2705): its item drawn again for its check’s
-// result, which puts the frame in its placeholder’s place, and, outside a review, the frame taking the height the app
-// reports. Either moves what’s below, and a press that began on a control there and ends after the move isn’t a click to
-// the browser. The panels hold their own repaint the same way (heldPaint, dom.mjs). A press inside an app’s frame isn’t
-// heard here, so an app still grows as its own controls are used.
+// Holds what would replace or move a control until a press on the page ends, 3 seconds at most (HOLD_MS, dom.mjs): a
+// press that ends on a new node isn’t a click. Its callers: apps.mjs, a frame’s reported height outside a review and its
+// mount after another app’s check (#2705); thread.mjs, an app’s item drawn for its check’s result (#2705), any item drawn
+// again whole, and a reply’s words drawn for a term (#2726); reactions.mjs, an item’s reaction buttons (#2726). Streaming
+// words and a running reply’s steps don’t wait (live-press.mjs). A press inside an app’s frame isn’t heard here.
 
 import { pressEnds, spaceStartsPress } from './dom.mjs';
 
