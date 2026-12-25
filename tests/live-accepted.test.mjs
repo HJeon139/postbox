@@ -1,7 +1,8 @@
-// #1975 (designs/architecture/background-processes.md, “When a message counts as delivered”): the CLI’s replay of a
-// message written into its live process marks it accepted (`acceptedAt`). A process that ends before the replay sends
-// the message back to waiting, not as a resend, and one that ends after it fails the turn. It uses a recording of
-// delivery-routes/scenarioa-prime-framing1-plain-postresult (2.1.296), cut short.
+// This file holds when a message written into a live Claude Code process counts as delivered (#1975;
+// designs/architecture/background-processes.md, “When a message counts as delivered”). A written message goes back to
+// waiting when its process ends before the replay; a first turn’s process that ends before any replay fails that turn,
+// and its message doesn’t go back. The tests cut short a recording of
+// delivery-routes/scenarioa-prime-framing1-plain-postresult (claude 2.1.296).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
