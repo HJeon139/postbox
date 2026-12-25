@@ -69,8 +69,9 @@ const endOf = (/** @type {{ completedAt?: string }} */ check) => Math.max(0, Dat
 
 /**
  * Whether a check is as it was when the wake was called, so isn’t news: it ended before since, or, with no end time,
- * it shows what the wake’s first read saw (seen). At that first read such a check counts as new only on the agent’s
- * first wait on the pull request, when it may have just ended.
+ * it shows what seen holds: the agent’s last wait’s last read of it, or else this wake’s first read. At a first read
+ * with no seen, such a check counts as new only on the agent’s first wait on the pull request, when it may have just
+ * ended.
  * @param {{ name: string, bucket: string, completedAt?: string }} check
  * @param {{ since: number, first?: boolean, seen?: Record<string, string> }} pr
  */
@@ -81,6 +82,9 @@ function asCalled(check, pr) {
   return !pr.first;
 }
 
+/** What a read showed of the checks with no end time, by name, or undefined if gh couldn’t read them. @param {{ name: string, bucket: string, completedAt?: string }[] | null} checks */
+const statusesOf = (checks) => (checks ? Object.fromEntries(checks.filter((c) => !endOf(c)).map((c) => [c.name, c.bucket])) : undefined);
+
 /**
  * The schedule with what its first read saw of the checks with no end time, by name, to be stored; or null once it has
  * that, or if it isn’t pending, or is from before #2643. @param {any} sc
@@ -88,8 +92,7 @@ function asCalled(check, pr) {
  */
 function withSeen(sc, checks) {
   if (!sc || sc.running || !sc.checks?.since || sc.checks.seen || !checks) return null;
-  const seen = Object.fromEntries(checks.filter((c) => !endOf(c)).map((c) => [c.name, c.bucket]));
-  return { ...sc, checks: { ...sc.checks, seen } };
+  return { ...sc, checks: { ...sc.checks, seen: statusesOf(checks) } };
 }
 
 /**
@@ -121,26 +124,29 @@ const key = (/** @type {string} */ id) => `${id}:checks`;
 /** Each wake’s reads in a row that gh couldn’t answer, by its id. */
 const misses = new Map();
 /**
- * When each agent last read a pull request’s news, by its session and the pull request: the time of its checks wake’s
- * latest read. Kept in memory, so after a restart a call starts from itself.
+ * What each agent’s checks wake on a pull request last read, by its session and the pull request: when its latest read
+ * of the news was (at), and what its latest read of the checks showed of those with no end time (seen). Kept in
+ * memory, so after a restart a call starts from itself.
+ * @type {Map<string, { at?: number, seen?: Record<string, string> }>}
  */
 const heard = new Map();
 const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) => `${sessionId}:${name}`;
 
 /**
  * Where a new checks wake’s news starts (#2643): from the latest read of this agent’s last checks wake on the pull
- * request, if it had one, so a review between that wake firing and this call isn’t lost; else from now, and first
- * says it’s the agent’s first wait on it that Postbox knows of. GitHub’s times are whole seconds, so it starts at
- * that second’s start: news in the same second isn’t missed.
+ * request, if it had one, so a review between that wake firing and this call isn’t lost, with the commit statuses that
+ * wake last read as seen, so one that changed since is news; else from now, and first says it’s the agent’s first
+ * wait on it that Postbox knows of. GitHub’s times are whole seconds, so it starts at that second’s start.
  * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now]
- * @returns {{ since: number, first?: true }}
+ * @returns {{ since: number, first?: true, seen?: Record<string, string> }}
  */
 export function sinceFor(sessionId, pr, now = Date.now()) {
   const k = heardKey(sessionId, checksName(pr));
   const last = heard.get(k);
   heard.delete(k);
-  const since = Math.floor(Math.min(last ?? now, now) / 1000) * 1000;
-  return last === undefined ? { since, first: true } : { since };
+  const since = Math.floor(Math.min(last?.at ?? now, now) / 1000) * 1000;
+  if (last === undefined) return { since, first: true };
+  return last.seen ? { since, seen: last.seen } : { since };
 }
 
 /**
@@ -200,7 +206,9 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   }
   const unread = got.unread ?? [];
   if (!unread.length) misses.delete(id);
-  if (got.news) heard.set(heardKey(sc.sessionId, name), readAt);
+  const hk = heardKey(sc.sessionId, name);
+  const was = heard.get(hk);
+  if (got.news || got.checks) heard.set(hk, { at: got.news ? readAt : was?.at, seen: statusesOf(got.checks) ?? was?.seen });
   let found = whatsNew(name, sc.checks, got);
   if (found === null) {
     if (!unread.length || tryAgain(id, unread)) {

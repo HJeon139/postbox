@@ -38,7 +38,9 @@ test('a read that couldn’t read the news doesn’t move where the next wake’
   await read(f, sc, { checks: running, news: null, unread: [{ what: 'reviews and labels', why: 'HTTP 502' }] });
   clear(f);
   t.mock.timers.tick(3 * MIN);
-  assert.equal(call(f).checks.since, T0 + MIN, 'from 17:01, the last read that read the news, so a review at 17:01:30 is heard');
+  const next = call(f);
+  assert.equal(next.checks.since, T0 + MIN, 'from 17:01, the last read that read the news, so a review at 17:01:30 is heard');
+  assert.deepEqual(next.checks.seen, { build: 'pending' }, 'what the checks showed at 17:02, the last read of them');
 });
 
 test('a wake’s news starts from its last wait’s read once only: a wait canceled before it read starts the next from its call', async (t) => {

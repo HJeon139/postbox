@@ -110,17 +110,42 @@ test('a commit status that hasn’t changed since the wait’s first read isn’
   assert.match(only(f).note, /1 of 2 failed or were canceled/);
 });
 
-test('a commit status that ends after the wait’s first read wakes it, and one that appears and ends does too', async (t) => {
+test('a commit status that appears after a later wait’s last look wakes it, at its first read or after', async (t) => {
   const f = setup();
   t.after(() => clear(f));
   const status = (name, bucket) => ({ name, bucket, completedAt: '0001-01-01T00:00:00Z' });
   await waitedOnce(f, []);
   scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
-  const sc = only(f);
   const fired = [];
   const fire = (_rt, id) => fired.push(id);
+  const sc = only(f);
   await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [status('ci/a', 'pass')], news: [] }));
-  assert.deepEqual(fired, []);
-  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [status('ci/a', 'pass'), status('ci/b', 'pass')], news: [] }));
-  assert.deepEqual(fired, [sc.id], 'ci/b wasn’t there at the first read');
+  assert.deepEqual(fired, [sc.id], 'ci/a wasn’t there when the last wait last read');
+  clear(f);
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const next = only(f);
+  await pollChecks(f.rt, next.id, fire, async () => ({ checks: [status('ci/a', 'pass')], news: [] }));
+  assert.deepEqual(fired, [sc.id], 'ci/a is as the wait before last read it');
+  await pollChecks(f.rt, next.id, fire, async () => ({ checks: [status('ci/a', 'pass'), status('ci/b', 'pass')], news: [] }));
+  assert.deepEqual(fired, [sc.id, next.id], 'ci/b wasn’t there at the first read');
+});
+
+test('a later wait is woken by a commit status that failed between its last wait’s last read and its first read', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  const status = (bucket) => ({ name: 'ci/jenkins', bucket, completedAt: '0001-01-01T00:00:00Z' });
+  await waitedOnce(f, [status('pass')]);
+  // The agent pushes a fix, and the status fails during that turn, before it calls again.
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  assert.deepEqual(sc.checks.seen, { 'ci/jenkins': 'pass' }, 'it starts from what the last wait last read');
+  const fired = [];
+  await pollChecks(
+    f.rt,
+    sc.id,
+    (_rt, id) => fired.push(id),
+    async () => ({ checks: [status('fail')], news: [] }),
+  );
+  assert.deepEqual(fired, [sc.id], 'it fires at the first read, not at the 6-hour limit');
+  assert.match(only(f).note, /1 of 1 failed or were canceled, named on GitHub “ci\/jenkins”/);
 });
