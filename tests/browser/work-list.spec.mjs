@@ -58,6 +58,9 @@ async function open(page) {
   await page.goto(`${app.origin}/#/t/${conv.id}`);
   await synced(page, app);
   await expect(list(page).locator('ul'), 'the list under the turn’s last reply').toBeVisible();
+  // The turn’s app, checked and at its height, so its frame doesn’t come in above the rows as they’re pressed (#2705).
+  const appId = entries().find((e) => e.kind === 'publish').blockId;
+  await expect(page.locator(`.app-body[data-app-id="${appId}"] .app-iframe`), 'the app’s frame').toHaveAttribute('data-sized', '1');
   await settled(page);
 }
 /** That axe finds nothing in what a selector finds, against WCAG 2.1 A and AA. */
