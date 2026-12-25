@@ -18,8 +18,8 @@ export { commandsOf }; // moved to claude-init.mjs; its importers keep this path
 
 // A call that goes on in the background returns at once with the job's id, and the job runs on (#129): Bash with
 // run_in_background or past its timeout, and Monitor, as recorded on claude 2.1.296 (tests/fixtures/claude-code/:
-// background-done, -failed and -stopped.jsonl for run_in_background, background-moved.jsonl past the timeout,
-// monitor.jsonl). A task_notification with the same task_id ends it. The id’s pattern is anchored at the
+// background-done, -failed and -stopped.jsonl for run_in_background, and background-moved.jsonl and
+// -moved-output.jsonl past the timeout; monitor.jsonl). A task_notification with the same task_id ends it. The id’s pattern is anchored at the
 // result’s start: a file the agent reads, or a search, can hold the same words.
 const BACKGROUND_ID =
   /^(?:Command running in background with ID: |Command did not complete within its \d+s timeout and was moved to the background \(ID: |Monitor started \(task )([\w-]+)/;
