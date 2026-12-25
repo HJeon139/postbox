@@ -17,11 +17,12 @@ export function sideLine(it, ctx) {
   // The agent at work in it, with the ring and state word the sidebar rows use (#121), so the conversation shows
   // what’s running there without opening it.
   const at = sideActive(sideId);
-  // What it waits on there, such as a failed turn’s card (#151): Open goes to it, and a failed turn has Retry here.
+  // What it waits on there, such as a failed turn’s card (#151): Open goes to it, and a failed turn has Retry here,
+  // the agent failed or, once it worked again, waiting on the person for that turn’s message (#2646).
   // Only a card that is in this thread (whereNeeds): an agent at work here may have left one open in its own room,
   // and Open looked for that one here, where the server has no such item (#2100’s review).
   const card = at && whereNeeds(client.state, at) === sideId ? (at.needs?.itemId ?? null) : null;
-  const failed = at?.state === 'failed' && at.needs?.kind === 'failed' ? card : null;
+  const failed = at?.needs?.kind === 'failed' ? card : null;
   return h(
     'div.col.sys',
     { dataset: { sideSig: sideSig(at) } },
