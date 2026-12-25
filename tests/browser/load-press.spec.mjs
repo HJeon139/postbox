@@ -202,3 +202,22 @@ test('a picture put in the page during a press is shown as it loads', async ({ p
   await expect(later, 'shown while the press is down').not.toHaveAttribute('data-held', { timeout: 1000 });
   await page.mouse.up();
 });
+
+// A press that outlasts TOO_LONG_MS (md-slow-notes.mjs) over an SVG that loads under it isn’t the picture’s drawing:
+// the next page to draw it doesn’t say it takes too long.
+test('an SVG that loads under a press of over 2 seconds isn’t noted as too slow', async ({ page }) => {
+  const { monday, release } = await openHeld(page, KINDS[0], false);
+  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await monday.boundingBox());
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const downAt = Date.now();
+  await release();
+  await expect.poll(() => Date.now() - downAt, { message: 'the press outlasts TOO_LONG_MS' }).toBeGreaterThan(2200);
+  await page.mouse.up();
+  await expect.poll(() => KINDS[0].shown(page), { message: 'shown once the press ends' }).toBe(true);
+  await frames(page);
+  await page.reload();
+  await synced(page, app);
+  await expect(page.locator('img.md-img'), 'drawn again, with no notice in its place').toBeVisible();
+  await expect(page.getByText('takes too long to draw'), 'not said to take too long').toHaveCount(0);
+});
