@@ -18,6 +18,7 @@ import { commandBlock } from './command-block.mjs';
 import { describeStop, notOnHost, stopNoteEl } from './composer-host.mjs';
 import { placeholderRoom } from './composer-placeholder.mjs';
 import { quotaLine, releaseQuotaLine } from './composer-quota.mjs';
+import { recallSent } from './composer-recall.mjs';
 import { runsIn } from './composer-runs-in.mjs';
 import { fitDraft } from './composer-size.mjs';
 import { suggested } from './composer-suggestion.mjs';
@@ -1268,6 +1269,11 @@ export function mountComposer(threadId, { side = false } = {}) {
       e.preventDefault();
       void submit();
     }
+  });
+  // After the menus’ keys above, which take Up and Down first.
+  recallSent(ta, threadId, () => {
+    autosize();
+    paint();
   });
   ta.addEventListener('paste', async (e) => {
     const files = [...(e.clipboardData?.files ?? [])];
