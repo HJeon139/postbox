@@ -43,6 +43,15 @@ async function open(page, t) {
   return { input, loads };
 }
 
+/**
+ * Presses Up n times on a composer whose caret is at its start, in one step: the same keydown the composer handles, sent
+ * by the page, so a long walk doesn’t cost a traced action a press. The real key’s path is pressed in every other step.
+ */
+const upTimes = (input, n) =>
+  input.evaluate((/** @type {HTMLTextAreaElement} */ ta, n) => {
+    for (let i = 0; i < n; i++) ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+  }, n);
+
 /** Where the caret is in a composer. */
 const caret = (input) => input.evaluate((/** @type {HTMLTextAreaElement} */ ta) => ta.selectionStart);
 
@@ -103,10 +112,12 @@ test('#2641 past a page of messages, the next loads as Up reaches it, and Down d
     await route.continue();
   });
   const { input, loads } = await open(page, t);
-  for (let i = 60; i >= 11; i--) {
-    await input.press('ArrowUp');
-    await expect(input).toHaveValue(`Ask ${i}`);
-  }
+  await input.press('ArrowUp');
+  await expect(input).toHaveValue('Ask 60');
+  await upTimes(input, 48);
+  await expect(input).toHaveValue('Ask 12');
+  await input.press('ArrowUp');
+  await expect(input, 'the page’s last').toHaveValue('Ask 11');
   expect(loads.n, 'the first page').toBe(1);
   hold = true;
   await input.press('ArrowUp');
@@ -125,10 +136,10 @@ test('#2641 past a page of messages, the next loads as Up reaches it, and Down d
   await expect(input).toHaveValue('Ask 11');
   await input.press('ArrowUp');
   await expect(input, 'the loaded message is still there to reach').toHaveValue('Ask 10');
-  for (let i = 9; i >= 1; i--) {
-    await input.press('ArrowUp');
-    await expect(input).toHaveValue(`Ask ${i}`);
-  }
+  await upTimes(input, 8);
+  await expect(input).toHaveValue('Ask 2');
+  await input.press('ArrowUp');
+  await expect(input).toHaveValue('Ask 1');
   await input.press('ArrowUp');
   await expect(input, 'past the oldest, nothing changes').toHaveValue('Ask 1');
   expect(loads.n, 'no load past the oldest').toBe(2);
