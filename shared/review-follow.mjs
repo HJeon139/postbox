@@ -30,8 +30,9 @@ export function keptLines(was, now, rows = diffLines(was, now), once = onceInEac
 /**
  * Where a revision puts comments (#2213). at(c): the comment’s place on its own text in the new one, or null when that
  * text is gone. On lines the revision keeps, it goes with them; a quote elsewhere by quoteFinder’s rule, from where it
- * would be on the line its own became; a line comment nowhere else, never by its text alone (the owner’s ruling of 11 December 2026). near(line): the kept line, or
- * else the line it became, the next one after it, or the last. kept: those lines (keptLines).
+ * would be on the line its own became; a line comment nowhere else, never by its text alone (the owner’s ruling of
+ * 11 December 2026). near(line): the kept line, or else the line it became, the next one after it, or the last. kept:
+ * those lines (keptLines).
  * @param {string | undefined} from @param {string | undefined} to
  */
 export function places(from, to = '') {
