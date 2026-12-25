@@ -1,7 +1,7 @@
-// Comments on an app in a review (#855): the review always offers a comment on the whole app, and its hint follows the
-// parts the app names with postbox.anchors, at once or after an await. A click on a part’s tag or inside it opens a
-// comment on that part, the app’s own controls still work, a part’s comment not yet added goes with Submit review, and
-// a part named “the whole app” gets no tag.
+// This spec checks comments on an app in a review (#855): the review always offers a comment on the whole app, and its
+// hint follows the parts the app names with postbox.anchors, at once or after an await. A click on a part’s tag or
+// inside it opens a comment on that part, the app’s own controls still work, a part’s comment not yet added goes with
+// Submit review, and a part named “the whole app” gets no tag.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

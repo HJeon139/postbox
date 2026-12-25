@@ -1,5 +1,5 @@
-// #846: verifies `tools/cited-commits.mjs` against a real bare remote and local clone in temp folders (with isolated
-// git config), checking commits cited in Markdown notes or PR bodies against `origin/main` and the PR head.
+// This test (#846) verifies `tools/cited-commits.mjs` against a real bare remote and local clone in temp folders (with
+// isolated git config), checking commits cited in Markdown notes or PR bodies against `origin/main` and the PR head.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

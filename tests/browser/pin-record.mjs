@@ -1,6 +1,7 @@
-// Records both sides of one click on a part of a review’s app (#1726), which in CI sometimes opens no comment box. In
-// the frame, it keeps each click (in the capture phase, before the kit’s listener) and each `pin` or `anchors` the kit
-// posts; on the page, each such message it hears. It attaches `pin-record.json` only to a test that failed.
+// This module records both sides of one click on a part of a review’s app (#1726), which in CI sometimes opens no
+// comment box. In the frame, it keeps each click (in the capture phase, before the kit’s listener) and each `pin` or
+// `anchors` the kit posts; on the page, each such message it hears. It attaches `pin-record.json` only to a test that
+// failed.
 
 import { writeFile } from 'node:fs/promises';
 import { test } from '@playwright/test';

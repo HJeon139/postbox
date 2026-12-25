@@ -1,4 +1,4 @@
-// Shared setup for view-skipped-smooth.spec.mjs.
+// This module is the shared setup for view-skipped-smooth.spec.mjs.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

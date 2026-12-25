@@ -1,6 +1,6 @@
-// Catalog blocks in the transcript: dismissing, withdrawing, and recording outcomes on asking blocks (#106), loading
-// and fallback states for image blocks and review images (#180, #218, #179), and highlighted code blocks with
-// filenames (#41).
+// This spec checks catalog blocks in the transcript: dismissing, withdrawing, and recording outcomes on asking blocks
+// (#106), loading and fallback states for image blocks and review images (#180, #218, #179), and highlighted code
+// blocks with filenames (#41).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

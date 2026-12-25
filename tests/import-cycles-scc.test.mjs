@@ -1,7 +1,7 @@
-// #312: locks the remaining static import cycles (tools/import-cycles.mjs) to the recorded list so cycles only shrink
-// (designs/developing.md, “Modules”). Dynamic `import()` is left out: it can’t cause the load-order bug a cycle can.
-// The list holds each cycle’s files only, so the one thing it can’t see is an extra import between two files already
-// in the same cycle.
+// This test locks the remaining static import cycles (tools/import-cycles.mjs) to the recorded list so cycles only
+// shrink (#312; designs/developing.md, “Modules”). Dynamic `import()` is left out: it can’t cause the load-order bug a
+// cycle can. The list holds each cycle’s files only, so the one thing it can’t see is an extra import between two files
+// already in the same cycle.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';

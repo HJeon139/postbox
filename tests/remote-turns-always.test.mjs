@@ -1,6 +1,6 @@
-// Always allow on host turn cards (#120; server/permission-cards.mjs, server/host-rules.mjs): saves Postbox’s own
-// rule for that host in the store without writing local settings, ignores Claude Code’s suggestions, and offers no
-// Always allow on host refusal cards.
+// Always allow on host turn cards (#120; server/permission-cards.mjs, server/host-rules.mjs) saves Postbox’s own
+// rule for that host in the store without writing local settings and ignores Claude Code’s suggestions. Host refusal
+// cards offer no Always allow.
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

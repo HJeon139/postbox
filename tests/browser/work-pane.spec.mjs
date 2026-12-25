@@ -1,7 +1,7 @@
-// The right pane (#132), at 1280 and 375 px: the top bar’s Work button (#183); Work and a thread alone or split by a
-// divider that moves by keyboard and mouse; and Work full screen by the app frames’ icon and back by Escape or the
-// icon, with focus on it. A file opens in its viewer and its Diff full screen (#1446), a reply’s work record and #138’s
-// links open Work, and a reload restores what was open.
+// This spec checks the right pane (#132), at 1280 and 375 px: the top bar’s Work button (#183); Work and a thread alone
+// or split by a divider that moves by keyboard and mouse; and Work full screen by the app frames’ icon and back by
+// Escape or the icon, with focus on it. A file opens in its viewer and its Diff full screen (#1446), a reply’s work
+// record and #138’s links open Work, and a reload restores what was open.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, PHONE, settled } from './postbox.mjs';

@@ -1,6 +1,6 @@
-// Agent-addressed and argument-checked slash commands (#405, #546): @handle /cmd targets that agent even when another
-// spoke last, Postbox commands with unexpected arguments warn and refuse to send, and unknown skills or handles fall
-// back to messages.
+// This spec checks agent-addressed and argument-checked slash commands (#405, #546): @handle /cmd targets that agent
+// even when another spoke last, Postbox commands with unexpected arguments warn and refuse to send, and unknown skills
+// or handles fall back to messages.
 
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';

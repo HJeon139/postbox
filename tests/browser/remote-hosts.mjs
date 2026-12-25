@@ -1,6 +1,6 @@
-// What the specs of agents on remote hosts share (#120): a Postbox with a fake host manager, so no ssh, host or
-// daemon; Claude Code on this computer by a fake probe, and every other harness only on a host; axe; and what runs off
-// the window.
+// This module holds what the specs of agents on remote hosts share (#120): a Postbox with a fake host manager, so no
+// ssh, host or daemon; Claude Code on this computer by a fake probe, and every other harness only on a host; axe; and
+// what runs off the window.
 
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';

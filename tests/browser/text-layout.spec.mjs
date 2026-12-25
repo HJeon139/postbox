@@ -1,7 +1,7 @@
-// The text-layout check (#681, #1944, tools/text-layout.mjs) at 375 and 1280 px: the specs’ `expectTidyText` and the
-// UAT layout probe both fail a page built with bad layouts and pass a clean one, and `expectTidyText` passes Postbox’s
-// own screens: its first screen, a long room, folded steps, a topic thread’s clamped first message, Jump to latest
-// and a running step’s output.
+// This spec checks the text-layout check (#681, #1944, tools/text-layout.mjs) at 375 and 1280 px: the specs’
+// `expectTidyText` and the UAT layout probe both fail a page built with bad layouts and pass a clean one, and
+// `expectTidyText` passes Postbox’s own screens: its first screen, a long room, folded steps, a topic thread’s clamped
+// first message, Jump to latest and a running step’s output.
 
 import { expect, test } from '@playwright/test';
 import { TEXT_LAYOUT } from '../../tools/text-layout.mjs';

@@ -1,6 +1,6 @@
-// Permissions (#66, #10, #74, #104, #112, #150): card answers (Always allow, Edit, Don’t allow, subagents, Codex MCP,
-// external writes, off tools) reach waiting calls; the permissions panel shows and edits rules, folders, and effective
-// verdicts; and writes without the page token return 403.
+// This spec checks Permissions (#66, #10, #74, #104, #112, #150): card answers (Always allow, Edit, Don’t allow,
+// subagents, Codex MCP, external writes, off tools) reach waiting calls; the permissions panel shows and edits rules,
+// folders, and effective verdicts; and writes without the page token return 403.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

@@ -1,6 +1,6 @@
-// Stopped reply step states (#288, #1837): stopping a turn with a running background job settles foreground calls as
-// stopped, updates activity headers accurately for “Stop it too” and for “Keep running” (including split replies), and
-// preserves focus on a kept job’s Stop button across repaints.
+// This spec checks stopped reply step states (#288, #1837): stopping a turn with a running background job settles
+// foreground calls as stopped, updates activity headers accurately for “Stop it too” and for “Keep running” (including
+// split replies), and preserves focus on a kept job’s Stop button across repaints.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

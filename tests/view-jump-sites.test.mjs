@@ -1,6 +1,6 @@
-// Source-text guard for transcript scrolling (#712): because transcript items use `content-visibility`, jumps must
-// go through `jumpTo` (app/js/view-jump.mjs). Flags unallowed `scrollIntoView` calls across `app/js/` and unallowed
-// `focus()` calls without `preventScroll` in transcript modules.
+// This test is a source-text guard for transcript scrolling (#712): because transcript items use `content-visibility`,
+// jumps must go through `jumpTo` (app/js/view-jump.mjs). It flags unallowed `scrollIntoView` calls across `app/js/` and
+// unallowed `focus()` calls without `preventScroll` in transcript modules.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';

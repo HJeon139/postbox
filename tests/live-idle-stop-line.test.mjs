@@ -1,6 +1,6 @@
-// Idle-process stop marker (#2182): stopping an outlived Claude Code process between turns annotates the process’s
-// newest reply once it exits (leaving the reply done), while shutdown leaves no mark. Driven by background-done and
-// monitor recordings (2.1.296).
+// This test checks the idle-process stop marker (#2182): stopping an outlived Claude Code process between turns
+// annotates the process’s newest reply once it exits (leaving the reply done), while shutdown leaves no mark. The test
+// is driven by background-done and monitor recordings (2.1.296).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

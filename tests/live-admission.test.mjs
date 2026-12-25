@@ -1,6 +1,7 @@
-// Live-process admission (#1975; designs/508/1975-live-process.md, “Which message enters a live process”): a message
-// enters an outlived Claude Code process only when a fresh spawn would match its flags, session, folder and guide;
-// otherwise it waits for exit. Driven by delivery-routes/scenarioa-prime-framing1-plain-postresult (2.1.296).
+// This test checks live-process admission (#1975; designs/508/1975-live-process.md, “Which message enters a live
+// process”): a message enters an outlived Claude Code process only when a fresh spawn would match its flags, session,
+// folder and guide; otherwise it waits for exit. The test is driven by
+// delivery-routes/scenarioa-prime-framing1-plain-postresult (2.1.296).
 
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
