@@ -92,8 +92,9 @@ export function makeHome() {
     return write;
   };
   /**
-   * Closes this home’s brokers, waits up to HELD_MS for in-flight claims and untracked appends (such as writeStdin)
-   * to finish so folder removal doesn’t hit ENOTEMPTY, then removes the home.
+   * Closes this home’s brokers, then waits for the appends `track` records, among them those no broker waits for
+   * (writeStdin, an expiry sent, a reply after an offline answer): removing a folder while one lands in it fails with
+   * ENOTEMPTY. The close and that wait share one HELD_MS deadline. Then it removes the home.
    */
   const done = async () => {
     const end = Date.now() + HELD_MS;

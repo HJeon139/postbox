@@ -1,6 +1,7 @@
 // Private app state isolation (#1478, #1488; designs/architecture/security-boundaries.md, “What reaches the browser”):
 // verifies at run time that unique secrets written to `published` and `appNotes` never leak into /api/state, live
-// or backlog event streams, any GET route, or a remote host’s snapshot.
+// or backlog event streams, any GET route, or a remote host’s snapshot. tests/app-publish.test.mjs checks the source
+// text, which can’t see a key built at run time or a spread of the whole state; this checks what each answer holds.
 
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';

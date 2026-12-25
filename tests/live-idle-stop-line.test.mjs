@@ -10,7 +10,10 @@ import { fixture } from './claude-stdin-fixture.mjs';
 import { room, until } from './live-process-room.mjs';
 import { eio } from './outage-log.mjs';
 
-/** The room between turns, held after `line` of `recording`. */
+/**
+ * The room between turns, held after `line` of `recording`: background-done’s 33 is past its first result (32) and
+ * before the job’s end (34).
+ */
 async function between(recording = 'background-done', line = 33) {
   const r = room([recording, 'block'], { pauseAfter: line, resume: new Promise(() => {}) });
   r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });

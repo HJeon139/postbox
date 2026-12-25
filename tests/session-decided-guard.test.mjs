@@ -1,6 +1,7 @@
 // A guard on session writes that a published read of a session decides (#796; designs/508/601-held-view.md, “A read
-// whose result decides a write”). It reads source text, and fails a write whose condition, or whose loop, reads a
-// published session rather than the pending state. Review still checks an early return and a value passed in.
+// whose result decides a write”). It reads source text, and fails a write whose condition, on its own line or the `if`
+// line just above, or whose loop, reads a published session rather than the pending state. Review still checks an
+// early return, a condition further up and a value passed in.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DECL, withProbes } from './server-sources-fixture.mjs';

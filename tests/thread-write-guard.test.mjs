@@ -1,6 +1,7 @@
-// Source-text guard for thread writes (#796; designs/508/601-held-view.md): places every thread put/emit by file and
-// function and forbids Threads.patch calls whose change reads a published thread directly or through a local instead
-// of the pending callback parameter.
+// Thread writes in server code (#796; designs/508/601-held-view.md). A write built from the published thread
+// overwrites one held behind a commit, so a thread that exists is written only through Threads.patch, which starts
+// from store.pending.thread, and a patch’s change may not read a published thread, directly or through a local bound
+// from one. The guard reads source text, so a local bound from such a local passes; review reads for it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DECL, placed, sites, withProbes } from './server-sources-fixture.mjs';

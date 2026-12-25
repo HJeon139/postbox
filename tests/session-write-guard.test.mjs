@@ -154,6 +154,8 @@ function builtFromSession(extra = []) {
   return out;
 }
 
+// This guard can’t see a published read destructured or reached by a string key: those fail in
+// tests/session-read-guard.test.mjs. A write a published read decides fails in tests/session-decided-guard.test.mjs.
 test('every session write in server/ built from a session it read, not from the pending one, is placed', () => {
   assert.deepEqual(builtFromSession(), FROM_PUBLISHED, 'build the field from the session Sessions.update passes a function of it');
 });

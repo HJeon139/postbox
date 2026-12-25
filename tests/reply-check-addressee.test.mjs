@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { blockProblems, formatLint, lintMessage } from '../server/checks.mjs';
 import { settle, setup } from './blocks-fixture.mjs';
 
-// The reported reply's shape: a review request, then four questions for the reviewer. The words are ours.
+// The shape of the reply reported in #1721: a review request, then four questions for the reviewer. The words are ours.
 const review = (/** @type {string} */ to) =>
   [
     `${to}, please review the retry rework at \`b9f92bbf\`. The points most worth a hostile read:`,

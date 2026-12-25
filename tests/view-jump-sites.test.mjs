@@ -7,6 +7,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const DIR = new URL('../app/js/', import.meta.url);
+/**
+ * The modules that render or jump to transcript items, the only ones where a focus() without preventScroll is checked:
+ * most focus calls elsewhere are on fields and buttons in panels and dialogs, and which element a call reaches can’t be
+ * told from the source.
+ */
 const TRANSCRIPT_MODULES = [
   'thread.mjs',
   'message-actions.mjs',

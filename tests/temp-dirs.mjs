@@ -1,6 +1,7 @@
 // Per-process temp-dir helper (#797, #921): creates temp folders and removes them synchronously on `process.on('exit')`
 // (after all `after` hooks and even after top-level throws), making read-only subdirectories writable first without
-// following symlinks; signal kills remain covered by tools/gate-tmp.mjs (#922).
+// following symlinks. A process killed by a signal skips `exit`, so its folders are left to the gate’s sweep
+// (tools/gate-tmp.mjs, #797) and its leftovers check (tools/check.mjs, #922).
 
 import * as fs from 'node:fs';
 import { mkdtempSync } from 'node:fs';

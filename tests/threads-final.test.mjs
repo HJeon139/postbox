@@ -1,6 +1,8 @@
 // Threads emits `item.final` once, when an item is first final (designs/architecture/services.md, “Delivery and Turns,
-// built as the inbox”; designs/rooms-at-scale.md, “What an entry is”). An item is final when it’s added, and a reply
-// still streaming is final when it settles (#834). A revision or an answer never emits it again.
+// built as the inbox”; designs/rooms-at-scale.md, “What an entry is”). An item is final when it’s added, unless it’s a
+// reply still streaming, which is final when it settles. Mentions become entries on item.final
+// (server/inbox-listeners.mjs), so one is handed over only once its message is whole (#834). A revision or an answer
+// never emits it again.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

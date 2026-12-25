@@ -66,7 +66,11 @@ function blocks(say, se) {
   return card;
 }
 
-/** A room with one item of each kind alpha reads, and a topic thread beta answered in. */
+/**
+ * A room with one item of each kind alpha reads, and a topic thread beta answered in. Built through the facade and the
+ * fixtures only (side-threads-fixture.mjs, arrange.mjs), so a change to how Memory is put together can’t change what
+ * alpha reads.
+ */
 function room() {
   const f = setup();
   const { rt, t, alpha, beta } = f;

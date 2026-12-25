@@ -1,6 +1,7 @@
-// Exclusive per-folder store lock (server/store-lock.mjs; #508): claims a lock file carrying pid, start time and
-// token, refuses live holders, races stale takeovers via atomic rename so exactly one wins, and releases only a
-// lock matching this store’s token.
+// One store per data folder (server/store-lock.mjs; #508): a lock file naming its process (pid and start time) and a
+// token. A live holder refuses the store. A stale lock (its process gone, or its pid reused) is taken over under a
+// takeover mutex, so of two starters that find it stale, exactly one wins. close() releases only a lock that still
+// carries this store’s token.
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

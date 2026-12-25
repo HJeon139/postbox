@@ -1,6 +1,6 @@
 // Persona folder validation (#990): a persona’s folder must pass the same absolute-path rules as a project folder
-// (#547, server/folder-path.mjs), isn’t created until the first turn, falls back to the project folder when empty,
-// and rejects invalid stored folders at turn start.
+// (#547, server/folder-path.mjs), isn’t created until the first turn, falls back to the project folder when empty, or
+// to a work folder of its own with no project, and rejects invalid stored folders at turn start.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';

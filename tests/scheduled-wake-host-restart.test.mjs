@@ -1,6 +1,6 @@
-// Scheduled wakes whose turn runs on a host across restarts (#466): an attached host turn keeps and settles its
-// wake, retries with bounded backoff if the agent moved off a removed host, and stops (never marked done) if the
-// agent remains on an unreachable host.
+// Scheduled wakes whose turn runs on a host across restarts (#466): an attached host turn keeps and settles its wake.
+// A wake whose host turn is given up on retries with bounded backoff if its agent moved off that host, and stops
+// (never marked done) while its agent is still placed there, as when the host was removed.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

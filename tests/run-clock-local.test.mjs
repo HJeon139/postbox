@@ -67,7 +67,8 @@ test('an expiry lists the CLI still exiting, and clock.stopped records when it e
 test('a CLI that hasn’t exited when Stop’s watchdog gives up is recorded as stopped by force, not as exited', async () => {
   const { rt, store, se, stopId } = await working();
   clockAction(rt, se.id, { action: 'pause' }, at(10_000));
-  // The watchdog lets the next turn start after 15 s without an exit (server/turn-stop.mjs, STOP_WATCHDOG_MS).
+  // The watchdog lets the next turn start after 15 s without an exit (server/turn-stop.mjs, with STOP_WATCHDOG_MS from
+  // server/live-stop.mjs).
   mock.timers.tick(15_000);
   await settle();
   const stopped = clockEvents(store).find((e) => e.type === 'clock.stopped');

@@ -1,8 +1,6 @@
-// #991 and #1067: an uploaded file’s name (POST /api/files) is only shown, so a path separator, a lone surrogate and
-// each control, bidirectional or invisible character becomes `_`, and the upload isn’t refused. The zero-width
-// non-joiner stays, the zero-width joiner only after an emoji, a letter or a mark, variation selector 16 only after an
-// emoji, and tag characters only in England’s, Scotland’s and Wales’s flags. The name is cut at 200 characters, never
-// inside a surrogate pair.
+// #991 and #1067: an uploaded file’s name (POST /api/files) is only shown, so a character that would hide or reorder
+// it becomes “_”, as \ and / do, rather than the upload being refused. server/upload-name.mjs states each rule: what
+// stays among ZWNJ, ZWJ, VS16 and the tag characters, and the cut at 200 characters.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';

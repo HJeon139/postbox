@@ -1,6 +1,7 @@
-// Host daemon handshake, token check, single-writer lock and lingering warning (server/remote/host/daemon.mjs, #120),
-// driven in-process over PassThrough streams with fake runner and process checks (shared rig in
-// tests/remote-daemon-setup.mjs).
+// Host daemon handshake, token, one writer (a second Postbox is busy unless it takes over) and lingering warning
+// (server/remote/host/daemon.mjs, #120), driven in-process over PassThrough streams with a fake runner and process
+// checks (shared rig in tests/remote-daemon-setup.mjs). The start lock and daemon.pid are in
+// tests/remote-daemon-locks.test.mjs.
 
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';

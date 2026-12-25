@@ -1,6 +1,7 @@
-// Unconfirmed host-turn restart recovery (#2088): a host turn whose start was never confirmed is resent with the
-// same host turn ID and entries (attaching via daemon-start.mjs’s turn-exists guard if it arrived), while a
-// confirmed turn missing on the host stays Interrupted.
+// Unconfirmed host-turn restart recovery (#2088): a host turn whose start was never confirmed, and that took a
+// message, is resent with the same host turn ID and entries (attaching via daemon-start.mjs’s turn-exists guard if it
+// arrived). One that took no entries stays Interrupted, as does one confirmed, or saved before starts were recorded,
+// that the host has no record of.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
