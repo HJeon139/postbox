@@ -37,7 +37,10 @@ test('a review or a label change on the pull request wakes the agent once, sayin
   await pollChecks(f.rt, sc.id, fire, async () => ({ checks: green, news }));
   assert.deepEqual(fired, [sc.id]);
   const note = only(f).note;
-  assert.match(note, /acme\/web#12: integrator reviewed it \(commented\); “ready for integrator” was removed; “changes requested” was added\./);
+  assert.match(
+    note,
+    /acme\/web#12, from GitHub, not from the room: “integrator” reviewed it \(commented\); the label “ready for integrator” was removed; the label “changes requested” was added\./,
+  );
   assert.match(note, /acme\/web#12’s checks ended: all 1 passed or were skipped\./);
 });
 
@@ -55,7 +58,7 @@ test('news from before the wake was scheduled wakes no one, and a review while c
   const review = [{ kind: 'review', at: iso(Date.now() + 1000), by: 'gem', state: 'CHANGES_REQUESTED' }];
   await pollChecks(f.rt, sc.id, fire, async () => ({ checks: running, news: review }));
   assert.deepEqual(fired, [sc.id]);
-  assert.match(only(f).note, /acme\/web#12: gem reviewed it \(changes requested\)\. Its checks haven’t ended\./);
+  assert.match(only(f).note, /acme\/web#12, from GitHub, not from the room: “gem” reviewed it \(changes requested\)\. Its checks haven’t ended\./);
 });
 
 test('checks that end during the wait still wake it, though one of them had ended before', () => {
@@ -64,7 +67,10 @@ test('checks that end during the wait still wake it, though one of them had ende
     { name: 'lint', bucket: 'pass', completedAt: iso(since - HOUR) },
     { name: 'build', bucket: 'fail', completedAt: iso(since + 60_000) },
   ];
-  assert.equal(whatsNew('acme/web#12', { since }, { checks, news: [] }), 'acme/web#12’s checks ended: 1 of 2 failed or were canceled: build.');
+  assert.equal(
+    whatsNew('acme/web#12', { since }, { checks, news: [] }),
+    'acme/web#12’s checks ended: 1 of 2 failed or were canceled, named on GitHub “build”.',
+  );
   assert.equal(whatsNew('acme/web#12', {}, { checks: [], news: [] }), 'acme/web#12’s checks ended: it has no checks.');
   assert.equal(
     whatsNew('acme/web#12', {}, { checks: [checks[0]], news: [] }),
@@ -117,7 +123,7 @@ test('a review between one checks wake firing and the next call still wakes the 
     async () => ({ checks: green, news: review }),
   );
   assert.deepEqual(fired, [next.id]);
-  assert.match(only(f).note, /^acme\/web#12: integrator reviewed it \(approved\)\. acme\/web#12’s checks ended/);
+  assert.match(only(f).note, /^acme\/web#12, from GitHub, not from the room: “integrator” reviewed it \(approved\)\. acme\/web#12’s checks ended/);
 });
 
 test('a wake on another pull request starts its news from its own call', async (t) => {
@@ -183,7 +189,7 @@ test('GitHub’s answer becomes the news, oldest first, without a review not yet
     { kind: 'unlabeled', at: '2026-12-24T17:15:14Z', label: 'ready for integrator' },
     { kind: 'labeled', at: '2026-12-24T17:15:14Z', label: 'changes requested' },
   ]);
-  assert.equal(describeNews(news), 'HJeon139 reviewed it (commented); “ready for integrator” was removed; “changes requested” was added');
+  assert.equal(describeNews(news), '“HJeon139” reviewed it (commented); the label “ready for integrator” was removed; the label “changes requested” was added');
   assert.deepEqual(newsOf({ data: { repository: { pullRequest: null } } }), []);
 });
 
@@ -228,7 +234,7 @@ test('checks that end wake the agent at once, though the reviews couldn’t be r
   assert.deepEqual(fired, [sc.id]);
   assert.match(
     only(f).note,
-    /^acme\/web#12’s checks ended: 1 of 1 failed or were canceled: build\. Postbox couldn’t read acme\/web#12’s reviews and labels: HTTP 502/,
+    /^acme\/web#12’s checks ended: 1 of 1 failed or were canceled, named on GitHub “build”\. Postbox couldn’t read acme\/web#12’s reviews and labels: HTTP 502/,
   );
 });
 
@@ -263,7 +269,7 @@ test('a wake’s news starts at the start of the second it was called in, and ne
   const sameSecond = [{ kind: 'labeled', at: '2026-12-24T17:00:00Z', label: 'ready for integrator' }];
   assert.equal(
     whatsNew('acme/web#12', { since }, { checks: running, news: sameSecond }),
-    'acme/web#12: “ready for integrator” was added. Its checks haven’t ended.',
+    'acme/web#12, from GitHub, not from the room: the label “ready for integrator” was added. Its checks haven’t ended.',
     'a label added in the same second as the call is news',
   );
   const secondBefore = [{ kind: 'labeled', at: '2026-12-24T16:59:59Z', label: 'ready for integrator' }];

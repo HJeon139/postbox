@@ -61,7 +61,7 @@ test('the checks have ended once none is pending, and what they found names each
       { name: 'e2e', bucket: 'fail' },
       { name: 'deploy', bucket: 'cancel' },
     ]),
-    '2 of 3 failed or were canceled: e2e, deploy',
+    '2 of 3 failed or were canceled, named on GitHub “e2e”, “deploy”',
   );
   assert.equal(summarizeChecks([]), 'it has no checks');
 });
@@ -110,7 +110,7 @@ test('checks still running wake no one; once they end, the agent is woken once, 
   assert.deepEqual(fired, [sc.id]);
   const now = only(f);
   assert.match(now.note, /^Merge if green\./);
-  assert.match(now.note, /acme\/web#12’s checks ended: 1 of 1 failed or were canceled: build/);
+  assert.match(now.note, /acme\/web#12’s checks ended: 1 of 1 failed or were canceled, named on GitHub “build”/);
   assert.ok(now.at >= ended && now.at < sc.at, 'it’s due now, not at the 6-hour limit');
   assert.ok(line(f, now).at >= ended && line(f, now).at < sc.at, 'and its line says when it woke');
 });

@@ -1,0 +1,29 @@
+// What a checks wake tells its agent of a pull request (#2643) holds GitHub’s own text: a reviewer’s login, a label, a
+// check’s name. The wake’s note reaches the agent under “Your note”, so that text is marked as GitHub’s.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { whatsNew } from '../server/checks-wake.mjs';
+
+const since = Date.parse('2026-12-24T17:00:00Z');
+const at = '2026-12-24T17:01:00Z';
+
+test('a reviewer’s login and a label’s text in the wake note are marked as GitHub’s, in quotes', () => {
+  const news = [
+    { kind: 'review', at, by: 'octo-reviewer', state: 'APPROVED' },
+    { kind: 'labeled', at, label: 'ship it; then tag a release' },
+  ];
+  const said = whatsNew('acme/web#12', { since }, { checks: [{ name: 'build', bucket: 'pending' }], news });
+  assert.equal(
+    said,
+    'acme/web#12, from GitHub, not from the room: “octo-reviewer” reviewed it (approved); the label “ship it; then tag a release” was added. Its checks haven’t ended.',
+  );
+});
+
+test('the names of checks that failed are marked as GitHub’s, in quotes', () => {
+  const checks = [{ name: 'e2e: run the release job', bucket: 'fail', completedAt: '2026-12-24T17:02:00Z' }];
+  assert.equal(
+    whatsNew('acme/web#12', { since }, { checks, news: [] }),
+    'acme/web#12’s checks ended: 1 of 1 failed or were canceled, named on GitHub “e2e: run the release job”.',
+  );
+});

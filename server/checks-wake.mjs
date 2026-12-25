@@ -38,10 +38,13 @@ const stateWords = (state) =>
     .toLowerCase()
     .replaceAll('_', ' ');
 
-/** Each piece of news in words, in the order it happened: “gem reviewed it (changes requested)”. @param {News} news */
+/**
+ * Each piece of news in words, in the order it happened, with GitHub’s own text (a login, a label) in quotes:
+ * “gem” reviewed it (changes requested). @param {News} news
+ */
 export function describeNews(news) {
   const said = news.map((n) =>
-    n.kind === 'review' ? `${n.by} reviewed it (${stateWords(n.state)})` : `“${n.label}” was ${n.kind === 'labeled' ? 'added' : 'removed'}`,
+    n.kind === 'review' ? `“${n.by}” reviewed it (${stateWords(n.state)})` : `the label “${n.label}” was ${n.kind === 'labeled' ? 'added' : 'removed'}`,
   );
   return cutText(said.join('; '), 300);
 }
@@ -58,7 +61,7 @@ export function summarizeChecks(checks) {
   if (checks.some((c) => c.bucket === 'pending')) return null;
   const bad = checks.filter(failed);
   if (!bad.length) return `all ${checks.length} passed or were skipped`;
-  return `${bad.length} of ${checks.length} failed or were canceled: ${cutText(bad.map((c) => c.name).join(', '), 300)}`;
+  return `${bad.length} of ${checks.length} failed or were canceled, named on GitHub ${cutText(bad.map((c) => `“${c.name}”`).join(', '), 300)}`;
 }
 
 /** A check’s end time, or 0 for one gh gives none: a commit status (Prow, Jenkins) it gives 0001-01-01T00:00:00Z. */
@@ -104,7 +107,7 @@ export function whatsNew(name, pr, { checks, news }) {
   const changed = !since || checks?.some((c) => !asCalled(c, { ...pr, since })) || (pr.first && checks?.some(failed));
   const ended = checks !== null && summary !== null && Boolean(changed);
   if (!ended && !fresh.length) return null;
-  const told = fresh.length ? `${name}: ${describeNews(fresh)}.` : '';
+  const told = fresh.length ? `${name}, from GitHub, not from the room: ${describeNews(fresh)}.` : '';
   return [told, checks && checksSaid(name, checks, told ? 'Its' : undefined)].filter(Boolean).join(' ');
 }
 
