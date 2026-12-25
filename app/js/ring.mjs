@@ -175,7 +175,7 @@ export const subsAttr = (subagents) =>
 
 class PbRing extends HTMLElement {
   holding = false;
-  static observedAttributes = ['state', 'ctx', 'tokens', 'subs', 'size', 'name', 'where', 'needs', 'theirs'];
+  static observedAttributes = ['state', 'ctx', 'tokens', 'subs', 'size', 'name', 'where', 'needs', 'theirs', 'period'];
   connectedCallback() {
     this.render();
   }
@@ -212,9 +212,11 @@ class PbRing extends HTMLElement {
       state === 'rest'
         ? name
         : `${name}: ${state === 'needs' && this.getAttribute('theirs') ? THEIRS : stateWord(state)}, ${ctxText}${where ? `; ${where}` : ''}${subText}`;
-    svg.setAttribute('aria-label', label);
+    // period="": its control says more after it; a period the control put after an image’s name would stand apart.
+    const said = this.hasAttribute('period') ? `${label}.` : label;
+    svg.setAttribute('aria-label', said);
     const title = document.createElementNS(NS, 'title');
-    title.textContent = label;
+    title.textContent = said;
     svg.prepend(title);
     const parts = [svg, ...movers];
     if (subs.length > cap) {

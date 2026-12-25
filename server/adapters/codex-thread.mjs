@@ -6,13 +6,10 @@ import { POSTBOX_SKILLS, postboxSkillsOn } from './skill-config.mjs';
 import { toolsDown } from './tools-down.mjs';
 
 /**
- * Gives this turn’s app-server Postbox’s skills (agent-plugin.mjs) as an extra skills root, which that process holds
- * only in memory: nothing is written to ~/.codex or the project. Checked with codex-cli 0.167.0: after
- * skills/extraRoots/set, skills/list named postbox:visual-explainer from agent-plugin/skills, before any thread, and no
- * file in ~/.codex changed. A Codex without the method answers with an error, and the turn goes on without them, the
- * error logged once (#2017). A
- * turn on a host gets the copy its install ships there (#207). A root is a whole folder, so a persona that turned any
- * of Postbox’s skills off gets none of them (#207). Says whether Codex took them.
+ * Gives this turn’s app-server Postbox’s skills (agent-plugin.mjs) as an extra skills root, held only in memory, and
+ * none to a persona that turned any of them off (designs/architecture/agent-setup.md, “Postbox’s own skills” and
+ * “Each persona’s skills”). A Codex without the method answers with an error, and the turn goes on without them, the
+ * error logged once (#2017). Says whether Codex took them.
  * @param {(method: string, params?: any) => Promise<any>} request
  * @param {{ remote?: import('./adapter.mjs').RemoteContext | null, env?: NodeJS.ProcessEnv, persona?: any,
  *   log?: (line: string) => void }} [turn]  remote: ctx.remote, for a turn on a host; log: where a failure is said

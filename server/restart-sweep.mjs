@@ -5,6 +5,7 @@ import { waitsOnPerson } from '../shared/review-states.mjs';
 import { liveDetail } from '../shared/step-fold.mjs';
 import { fixEnded } from './apps.mjs';
 import { challengerWins, nextNeed, RANK, releaseNeed, stateFor } from './card-needs.mjs';
+import { shutdownStopped } from './entry-resend.mjs';
 import { endLiveProcess } from './live-stop.mjs';
 import { wakeAfterCrash } from './live-wakes.mjs';
 import { forgetAsk } from './person-mentions.mjs';
@@ -58,14 +59,19 @@ export function settleInterrupted(rt) {
  * An app left fixing with no app-check turn still to come shows with its note, or crashed, as the end of its turn
  * would have (#1664): the turn was stopped before Postbox let go of it then, or its entry is gone. One whose entry
  * waits, or was taken by a turn the restart cut off, stays fixing: the inbox gives it again (Delivery’s start), unless
- * it was a resend, which fails instead. @param {any} rt
+ * it was a resend a loss cut off, which fails instead. One a clean shutdown stopped isn’t lost (#2644). @param {any} rt
  */
 function settleFixing(rt) {
   for (const app of Object.values(rt.store.pending.apps())) {
     if (app.check?.status !== 'fixing') continue;
     const comes = rt.delivery
       .inbox(app.sessionId)
-      .some((e) => e.message?.kind === 'app-check' && e.message.appId === app.id && (e.state === 'waiting' || (e.state === 'taken' && !e.resend)));
+      .some(
+        (e) =>
+          e.message?.kind === 'app-check' &&
+          e.message.appId === app.id &&
+          (e.state === 'waiting' || (e.state === 'taken' && (!e.resend || shutdownStopped(e)))),
+      );
     if (!comes) rt.store.emit('app', { ...app, check: { ...app.check, status: fixEnded(app) } });
   }
 }

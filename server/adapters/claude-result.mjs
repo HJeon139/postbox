@@ -1,6 +1,6 @@
 // How a finished Claude Code stream ended, read from its result line: why it failed, in words for the person,
 // whether a fork failed for want of the message it was asked to start at, and whether the session is too large to go
-// on. Moved from claude-stream.mjs.
+// on.
 
 import { cleanTail } from '../../shared/text-parts.mjs';
 import { withNetwork, withQuota, withTransient } from '../harness-failure.mjs';

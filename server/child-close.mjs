@@ -12,7 +12,7 @@ import { atOnceFor, firstTurnOver, listenCapRaised, listenWokenWaiting, startWai
 import { HOLD_ENDED, recheckChild } from './child-recheck.mjs';
 import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
-import { holdsChild, lastTurnDismissed, noteWrote, tellWaits, whyFailed } from './child-waits.mjs';
+import { holdsChild, lastTurnDismissed, lostTask, noteWrote, tellWaits, whyFailed } from './child-waits.mjs';
 import { keptText, workText } from './child-work-text.mjs';
 import { closeOnce } from './close-once.mjs';
 import { clip } from './helpers.mjs';
@@ -53,7 +53,8 @@ export function settleChild(rt, sessionId) {
   if (rt.running.busy(se.id) || rt.exiting.has(se.id)) return;
   const waits = holdsChild(rt, se, persona);
   if (waits) return tellWaits(rt, se, persona, waits);
-  const failed = se.state === 'failed' || Boolean(lastTurnDismissed(rt, se)); // or the person dismissed it (#2555)
+  // Or the person dismissed it (#2555), or a restart failed its task, lost twice (#2644).
+  const failed = se.state === 'failed' || Boolean(lastTurnDismissed(rt, se) || lostTask(rt, se));
   void closeChild(rt, se, persona, failed ? 'failed' : 'done', failed ? whyFailed(rt, se, persona.child) : '');
 }
 

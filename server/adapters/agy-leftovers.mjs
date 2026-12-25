@@ -1,9 +1,6 @@
-// What an Antigravity turn’s commands leave running (#1606). agy runs each command in a process group of its own, led by
-// that command’s shell, and reports nothing of a process the command puts in the background: it goes on after the turn,
-// with process 1 as its parent. But it keeps its group’s number for as long as it runs. So Postbox’s hook has each
-// command’s shell write its number down first (recordGroup, ../remote/host/agy-group.mjs), and as the command ends, what’s
-// in that group is a background job Postbox keeps (kept-jobs.mjs): in view, with a Stop, and ended when its agent is
-// deleted. A process that leaves its group, as setsid does, isn’t found.
+// What an Antigravity turn’s commands leave running (#1606): what’s still in the process group each command’s shell
+// wrote down is a job Postbox keeps (designs/architecture/background-processes.md,
+// “What an Antigravity command leaves running”).
 
 import { mkdtempSync } from 'node:fs';
 import { readdir, readFile, rm } from 'node:fs/promises';
