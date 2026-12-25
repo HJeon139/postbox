@@ -10,17 +10,19 @@ const PICTURES = 'img.md-img, .img-block img';
 
 /** Holds each picture still loading at the size it has now, until the press that’s beginning ends. */
 function hold() {
-  for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll(PICTURES))) {
-    // A pointer’s press comes as pointerdown and mousedown both: the first holds it.
-    if (img.complete || img.style.height) continue;
-    const { width, height } = img.getBoundingClientRect();
-    img.style.width = `${width}px`;
-    img.style.height = `${height}px`;
+  const all = /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll(PICTURES));
+  // A pointer’s press comes as pointerdown and mousedown both: the first holds it.
+  const loading = [...all].filter((img) => !img.complete && !img.style.height);
+  // Every size is read before any is set, so the page is laid out once, however many are loading.
+  const sizes = loading.map((img) => img.getBoundingClientRect());
+  loading.forEach((img, i) => {
+    img.style.width = `${sizes[i].width}px`;
+    img.style.height = `${sizes[i].height}px`;
     afterPress(img, () => {
       img.style.width = '';
       img.style.height = '';
     });
-  }
+  });
 }
 
 // This module imports after-press.mjs, whose listeners are added first, so its press is down by the time hold() runs.
