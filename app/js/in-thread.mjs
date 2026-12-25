@@ -7,6 +7,17 @@
 // thread’s speakers, never in its history.
 
 /**
+ * Whether an agent of the room is in the thread. A temporary agent is in only the thread its task runs in, and only while
+ * it’s in the room; once one that stays has given its result, it’s also where it spoke, and where it answers now.
+ * @param {any} child @param {any} se @param {Set<string>} named @param {string} threadId
+ */
+function isIn(child, se, named, threadId) {
+  if (!child) return named.has(se.handle);
+  if (child.topicId === threadId) return true;
+  return Boolean(child.resulted) && (named.has(se.handle) || se.sideTurn?.threadId === threadId);
+}
+
+/**
  * The sessions in a topic thread now, in the order the thread met them: the agent it started with, those that spoke
  * there, then temporary agents at work there that haven’t spoken yet.
  * @param {{ threads: Record<string, any>, sessions: Record<string, any>, personas: Record<string, any> }} state
@@ -23,9 +34,7 @@ export function agentsInThread(state, speakers, threadId) {
   for (const id of members) {
     const se = state.sessions[id];
     if (!se || se.retiredFork) continue;
-    // A temporary agent is in only the thread its task runs in, and only while it’s in the room.
-    const child = state.personas[se.personaId]?.child;
-    if (child ? child.topicId === threadId : named.has(se.handle)) here.set(se.handle, se);
+    if (isIn(state.personas[se.personaId]?.child, se, named, threadId)) here.set(se.handle, se);
   }
   const order = new Set([t?.woke, ...speakers, ...here.keys()]);
   return [...order].flatMap((handle) => (here.has(handle) ? [here.get(handle)] : []));
