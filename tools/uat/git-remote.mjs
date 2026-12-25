@@ -1,39 +1,6 @@
-// `- seed: git-remote` (#305, #296): a remote the run’s agents can commit and push to over and over, that is nothing
-// but a bare repository in the run’s own folder, gone when the run stops. What keeps an agent’s ordinary pushes and
-// PRs on this computer:
-// - every git the agents run, and every git of Postbox’s but its own push (below), gets GIT_ALLOW_PROTOCOL=file,
-//   which git applies over any config file, per-protocol settings included, and protocol.allow=never with only file
-//   allowed, from the environment (GIT_CONFIG_COUNT) and again from the workspace’s own .git/config. So an https,
-//   ssh or git:// remote is refused before anything leaves this computer;
-// - git lfs doesn’t read GIT_ALLOW_PROTOCOL, so the guard points it at a local path that isn’t there (LFS_OFF), and the
-//   git-lfs first on the run’s PATH refuses too (#1125);
-// - git reads the run’s own config, not the person’s: GIT_CONFIG_GLOBAL is a file in the run’s folder that holds only a
-//   test identity, and GIT_CONFIG_NOSYSTEM drops the system’s, such as Homebrew’s. So no pushInsteadOf, insteadOf,
-//   include, hook or credential helper of theirs touches an agent’s push;
-// - a fake gh comes first on PATH, and records what it was asked; gh’s config folder is an empty one of the run’s, and
-//   GH_TOKEN is a token GitHub refuses (NO_TOKEN). Claude Code sources CLAUDE_ENV_FILE in the agent’s shell after its
-//   profile, which on a Mac puts Homebrew’s gh back first, so that file puts the run’s bin first again;
-// - preflightRun (tools/uat/github-guard.mjs) checks it on the environment the runner gives Postbox, which the agents
-//   inherit, and the run stops before Postbox starts if any of it doesn’t hold;
-// - the project’s repository, where Postbox makes a push itself (server/push-on-request.mjs), is the bare repository,
-//   and the run stops before any agent turn if it can’t be set (setUpRemote). That push doesn’t read the guard: it
-//   runs git with none of the environment’s config and turns https and ssh back on. What it keeps is PATH, so its
-//   credential helper is the fake gh, gh’s config folder, which is the run’s empty one, and SSH_AUTH_SOCK, which the
-//   run blanks. So for Postbox’s own push, the repository setting is the guard, with no credentials behind it.
-// What’s left, so no one reads this as containment: the guard is environment the agent’s own shell inherits, so it
-// stops an agent that pushes because the scenario told it to, not one set on reaching a remote. Such an agent can:
-// - undo it: `env -u GIT_ALLOW_PROTOCOL git push …`, `GIT_ALLOW_PROTOCOL=https git push …`, or `env -i`, then
-//   `git -c protocol.allow=always …`. In Ask me or Accept edits that command comes to a card first; in Auto, the
-//   harness decides;
-// - ask for a password past the credential guard on purpose: `git -c credential.helper=… credential fill`, setting
-//   GIT_ASKPASS for one command, or `git credential-<helper> get`;
-// - reach an LFS server past LFS_OFF on purpose: `git -c lfs.url=…`, a `url.<x>.insteadOf` for its path, or a custom
-//   transfer the repository’s own config picks under a name the guard can’t pin (its URL with a trailing slash). And a
-//   repository with LFS objects can’t be cloned or pushed with them in a run, even locally;
-// - skip git: with GH_TOKEN unset, a real gh called by its full path still reads the person’s sign-in from the keychain
-//   (`gh auth token`), since HOME and the keyring are theirs, and `curl` with that token reaches GitHub;
-// - a file push can reach a bare repository outside the run’s folder, and nothing refuses `--host` for this seed: the
-//   seed is for local runs only.
+// `- seed: git-remote` (#305, #296): a remote the run’s agents can commit and push to over and over, a bare repository
+// in the run’s own folder, gone when the run stops. What keeps their pushes on this computer, and what doesn’t:
+// tests/uat/e2e/README.md, “What keeps a run’s agents off GitHub”.
 // Postbox’s temp folders (pb-*) go in the run’s tmp folder, so the end of the run can say none is left.
 
 import { spawnSync } from 'node:child_process';

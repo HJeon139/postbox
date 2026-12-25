@@ -33,7 +33,13 @@ Part of #508's lane: a long room should perform like a small one. #712a is the p
 
 ## The checks
 
-- **`rows-skipped`** (`tools/uat/checks-view.mjs`) fires when fewer than half of a room's items are skipped, in a room of more than 1,000. The probe (`tools/uat/skip-probe.mjs`) samples each step, before any screenshot draws an item.
+- **`rows-skipped`** (`tools/uat/checks-view.mjs`) fires when fewer than half of a room’s items are skipped, in a room of more than 1,000. The probe (`tools/uat/skip-probe.mjs`, `sampleSkipped`) samples each step, before any screenshot draws an item. Each sample of `#main`’s transcript gives:
+  - **`items` and `skipped`:** an item is the box `content-visibility` applies to, so its own `checkVisibility()` is true even while it’s skipped; the probe asks its first child instead.
+  - **`supported`:** whether the browser reads `checkVisibility`’s `contentVisibilityAuto` option (Chromium 121 on). One that ignores it calls every item visible, so `skipped` is then null, not 0, and the check lists the run as not verified.
+  - **`gated`:** the transcript has the `cv-skip` class that lets the browser skip its items.
+  - **`settled`:** two frames came first, so the browser has decided which items are near the view. A page that draws no frame within a second, as in the background, isn’t settled, and the check skips its sample.
+  - **`origin` and `thread`:** when this page load began, and the thread the transcript shows.
+  - **Its cost** grows with the items: about 1 ms at 1,000 and 11 ms at 10,000, in Chromium.
 - **The specs:**
   - `view-skipped*.spec.mjs`: the estimates, V3, find-in-page, Tab out of an app, and the smooth jump;
   - `view-jump*.spec.mjs`: jumps at 10,000 items, a diagram item, and a target deep in a tall item;

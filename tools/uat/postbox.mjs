@@ -1,9 +1,7 @@
 // The run’s own Postbox (tools/uat-run.mjs): a fresh server on the run’s port and data folder, recording every agent
-// turn’s stream, with its output in the run’s log and, line by line, in its output record (tools/uat/postbox-output.mjs),
-// which also notes an exit nothing asked for. It runs in a process group of its own, so a terminal’s Ctrl-C
-// reaches the runner, not it: the runner cleans its hosts up through it first, then stops it (tools/uat/stop.mjs).
-// The runner’s exit stops it in any case. A host-mode run’s restart fault (#120) stops it and starts it again on
-// the same data, as Ctrl-C and a start without --fresh would.
+// turn’s stream, with its output in the run’s log and its output record (tools/uat/postbox-output.mjs). It runs in a
+// process group of its own, so a terminal’s Ctrl-C reaches the runner, not it: the runner cleans its hosts up through
+// it, then stops it (tools/uat/stop.mjs).
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';

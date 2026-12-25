@@ -1,10 +1,6 @@
-// A UAT run’s host mode (#120): the runner (tools/uat-run.mjs) with agents on other machines over ssh. This module
-// holds the run’s record of its hosts (facts.hosts, tools/uat/remote-facts.mjs) and sets them up the way a person
-// would, through the UI (tools/uat/driver-hosts.mjs): add each host, set its settings and the project’s folder there,
-// Install with its confirm (or stage an older Postbox there instead, tools/uat/hosts-stage.mjs), connect, and put each
-// agent on its host in its persona’s Runs on. Before that, it reads
-// what listens and what runs on each machine, so the end-of-run checks (tools/uat/hosts-end.mjs) have a baseline.
-// While the run goes on, tools/uat/hosts-watch.mjs samples it and does the faults the tester asks for.
+// A UAT run’s host mode (#120; tests/uat/e2e/README.md, “Host mode”): the run’s record of its hosts (facts.hosts), the
+// baseline of what listens and runs on each machine, and the setup through the UI (tools/uat/driver-hosts.mjs).
+// tools/uat/hosts-watch.mjs samples the run while it goes on, and tools/uat/hosts-end.mjs checks its end.
 
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';

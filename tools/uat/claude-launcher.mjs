@@ -1,14 +1,7 @@
 #!/usr/bin/env node
-// A launcher in front of Claude Code, like the toolbox shim #126 was found under: it starts the real CLI as its own
-// child and doesn’t pass SIGINT on. Stopping only this process leaves the CLI running, as it did in #126; stopping its
-// process group, as the fix does, reaches the CLI too. On a machine where `claude` is the CLI itself, a P0 run needs
-// this to put Stop in #126’s conditions:
-//
-//   POSTBOX_CLAUDE_BIN="$PWD/tools/uat/claude-launcher.mjs" node tools/uat-run.mjs --scenario p0
-//
-// The path must be absolute: the tester and the agents start in other folders.
-//
-// It runs POSTBOX_UAT_REAL_CLAUDE, or `claude` on the PATH, with the same arguments, input and output.
+// A launcher in front of Claude Code, like the one #126 was found under: it starts the real CLI as its own child and
+// doesn’t pass SIGINT on, so a P0 run can put Stop in #126’s conditions (tests/uat/e2e/README.md, “Running it”). It runs
+// POSTBOX_UAT_REAL_CLAUDE, or `claude` on the PATH, with the same arguments, input and output.
 
 import { spawn } from 'node:child_process';
 
