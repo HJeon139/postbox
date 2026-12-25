@@ -53,8 +53,9 @@ test('on another computer, its result says its folder is there, and not that its
   assert.doesNotMatch(text, /you can read it there/);
 });
 
-test('its result says to keep it only with a planned use', () => {
+test('its result says to keep it only with a planned use, and, to a temporary starter, that it leaves with it', () => {
   const room = resultOf(null).text;
   assert.match(room, /Keep it only while you have a planned further use for it: with none, end it with stop_agent\./);
   assert.match(room, /It leaves by itself after a day with no turn\./);
+  assert.match(resultOf(null, true).text, /It leaves by itself when you leave, or after a day with no turn\./);
 });

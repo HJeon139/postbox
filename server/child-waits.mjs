@@ -130,7 +130,8 @@ export function waitsFor(rt, se, persona) {
 
 /** What keeps a child at work past its turn: a child of its own, or what a turn left running. @param {any} rt @param {any} se */
 function workLeft(rt, se) {
-  if (children(rt).some((c) => c.persona.child.by === se.id)) return true;
+  // One that stays after its result doesn’t hold its temporary starter: it leaves with it (the owner, 25 December 2026).
+  if (children(rt).some((c) => c.persona.child.by === se.id && !c.persona.child.resulted)) return true;
   // What its turn on a host left running, whose end wakes it (remote/turns-jobs.mjs).
   if (se.jobs?.some((/** @type {any} */ j) => j.host && !j.stopping)) return true;
   const held = rt.running.executionOf(se.id)?.control.holding?.();

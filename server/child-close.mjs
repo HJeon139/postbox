@@ -24,8 +24,9 @@ import { settledWithin } from './store-retry.mjs';
 import { whenWritable } from './store-wait.mjs';
 
 /**
- * @typedef {'done' | 'failed' | 'stopped' | 'ended' | 'quiet' | 'idle' | 'left'} How  ended: its parent ended it; quiet: its parent
- *   was stopped or is gone, so nobody is told; idle: one that stayed had no turn for a day; left: the person ended one that stayed (child-stay.mjs)
+ * @typedef {'done' | 'failed' | 'stopped' | 'ended' | 'quiet' | 'idle' | 'left' | 'withStarter'} How  ended: its parent ended it; quiet: its parent
+ *   was stopped or is gone, so nobody is told; idle: one that stayed had no turn for a day; left: the person ended one that stayed;
+ *   withStarter: one that stayed left with its temporary starter (child-stay.mjs)
  */
 
 /** How long a close waits for a child’s process to exit: past the Stop’s own bound, so it only ever ends a wait that nothing else would (#2407). */
@@ -87,6 +88,7 @@ const HOW = Object.freeze({
   ended: (/** @type {string} */ name) => `You ended ${name}, and it has left the room.`,
   idle: (/** @type {string} */ name) => `${name} had no turn for a day after its result, so it has left the room.`,
   left: (/** @type {string} */ name) => `The person ended ${name}, after its result, and it has left the room.`,
+  withStarter: (/** @type {string} */ name) => `${name} stayed after its result, and has left the room with the agent that started it.`,
 });
 
 /**
@@ -104,13 +106,18 @@ const leftInPlace = async (place) =>
 
 /**
  * How a close reads, and whether it wakes its parent. One stopped with its parent is read at the parent’s next turn. One
- * that stayed after its result wakes it only for work on its branch, since its result already did (child-stay.mjs).
- * @param {How} how @param {boolean} stopped @param {any} child @param {import('./child-work-text.mjs').Left | null} left @returns {{ how: How, source: 'notice' | 'result' }}
+ * that stayed after its result wakes it only for work on its branch, since its result already did (child-stay.mjs). One
+ * that stayed, leaving with its temporary starter, sends that work to it, and it goes up with what its starter leaves
+ * unread (unread-left.mjs). @param {How} how @param {boolean} stopped @param {any} child
+ * @param {import('./child-work-text.mjs').Left | null} left @param {boolean} withStarter  its starter is a temporary agent
+ * @returns {{ how: How, source: 'notice' | 'result' }}
  */
-function endOf(how, stopped, child, left) {
+function endOf(how, stopped, child, left, withStarter) {
   if (stopped) return { how: how === 'done' ? how : 'quiet', source: 'notice' };
   if (!child.resulted) return { how, source: 'result' };
-  return { how: how === 'stopped' ? 'left' : how, source: left?.branch ? 'result' : 'notice' };
+  const source = left?.branch || left?.kept?.files.length ? 'result' : 'notice';
+  if (how === 'quiet' && withStarter) return { how: 'withStarter', source };
+  return { how: how === 'stopped' ? 'left' : how, source };
 }
 
 /** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */
@@ -153,11 +160,11 @@ async function close(rt, se, persona, how, why) {
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
     const stopped = stoppedWith(rt, se.id, child.by);
-    const { how: ending, source } = endOf(how, stopped, child, left); // one that finished is read at its next turn, as a batch’s is (settleBatch)
+    const { how: ending, source } = endOf(how, stopped, child, left, isChild(rt, child.by)); // one that finished is read at its next turn, as a batch’s is (settleBatch)
     how = ending;
     const { said, saidId } = lastWords(rt, se, child);
     turnAway(rt, se, child);
-    const state = ['quiet', 'ended', 'left'].includes(how) ? 'stopped' : how;
+    const state = ['quiet', 'ended', 'left', 'withStarter'].includes(how) ? 'stopped' : how;
     const words = said ? `\n\nWhat it said last:\n\n${said}` : '\n\nIt said nothing.';
     // One that waited for a place and never started says so (child-queue.mjs).
     const head = `${HOW[/** @type {Exclude<How, 'quiet'>} */ (how)]?.(se.handle, why) ?? ''}${child.queued ? never(atOnceFor(rt, persona)) : ''}`;

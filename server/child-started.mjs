@@ -2,6 +2,7 @@
 // it runs and works, where its result goes, whether it waits for a place, and the parent’s other children at work.
 
 import { modelName } from '../shared/agent-facts.mjs';
+import { isChild } from './child-asks.mjs';
 import { goesText } from './child-batch.mjs';
 import { children } from './child-grants.mjs';
 import { fromPerson } from './child-handed.mjs';
@@ -41,6 +42,6 @@ export function startedAnswer(rt, { name, backend, model, place, here, entry, se
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
-    message: `Started ${name} on it${on}.${goesText(goes, 'It works', 'its')} ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. ${leavesText(stay)} An @ before its name interrupts it, so name it without one.${waitsText(ahead, atOnce)}${alsoAtWork(rt, se.id, child.id)}`,
+    message: `Started ${name} on it${on}.${goesText(goes, 'It works', 'its')} ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. ${leavesText(stay, isChild(rt, se.id))} An @ before its name interrupts it, so name it without one.${waitsText(ahead, atOnce)}${alsoAtWork(rt, se.id, child.id)}`,
   };
 }
