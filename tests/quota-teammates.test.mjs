@@ -37,9 +37,10 @@ function room() {
   store.emit('project', { id: 'p1', name: 'P', folder: tempDir('pb-project-') });
   const a = rt.createPersona({ handle: 'alpha', backend: 'other' });
   const b = rt.createPersona({ handle: 'beta' });
-  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [a.id, b.id] });
-  const [alpha, beta] = arrange.sessionsIn(rt, t.id);
-  return { store, rt, mine, other, t, alpha, beta };
+  const g = rt.createPersona({ handle: 'gamma', backend: 'other' });
+  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [a.id, b.id, g.id] });
+  const [alpha, beta, gamma] = arrange.sessionsIn(rt, t.id);
+  return { store, rt, mine, other, t, alpha, beta, gamma };
 }
 
 /** @param {ReturnType<typeof room>} f @param {string} variant */
@@ -81,6 +82,46 @@ test('#2653 an agent runs out of quota: the teammate that handed it work hears w
     false,
     'not the agent that is out',
   );
+  assert.equal(
+    (f.store.state.inbox[f.gamma.id] ?? []).some((e) => e.itemId === line.id),
+    false,
+    'nor gamma, who sent it nothing',
+  );
+});
+
+/** Whom the line reached. @param {ReturnType<typeof room>} f @param {any} line */
+const reached = (f, line) => ['alpha', 'beta', 'gamma'].filter((h) => (f.store.state.inbox[f[h].id] ?? []).some((e) => e.itemId === line.id));
+
+test('#2653 a refused turn that took only the person’s message still wakes the agent that asked it for work', async () => {
+  const f = room();
+  // alpha’s hand-off from earlier, which beta hasn’t finished: no reply of beta’s has finished since.
+  f.rt.threads.addItem(f.t.id, {
+    kind: 'agent',
+    sessionId: f.alpha.id,
+    personaId: f.alpha.personaId,
+    handle: 'alpha',
+    text: '@beta take part 5: the review copies',
+    status: 'done',
+  });
+  f.mine.next.push(refused(Date.now() + HOUR));
+  f.rt.sendMessage(f.t.id, { text: '@beta how is it going?' });
+  await settle(f.rt);
+  const [line] = linesOf(f, 'quota-out');
+  assert.ok(line, 'the room is told');
+  assert.match(line.text, /from the person: "@beta how is it going\?"/);
+  assert.match(line.text, /from @alpha: "@beta take part 5: the review copies"/, 'the hand-off it had, from the conversation');
+  assert.deepEqual(reached(f, line), ['alpha'], 'alpha, who asked it for work, and not gamma');
+});
+
+test('#2653 a refused turn no agent asked for, as a check’s, wakes the other agents here, once', async () => {
+  const f = room();
+  f.mine.next.push(refused(Date.now() + HOUR));
+  f.rt.delivery.send({ sessionId: f.beta.id, threadId: f.t.id, source: 'check', text: 'CI finished: 1 failing.' });
+  await settle(f.rt);
+  const [line] = linesOf(f, 'quota-out');
+  assert.ok(line, 'the room is told');
+  assert.deepEqual(reached(f, line), ['alpha', 'gamma'], 'every other agent here who can work');
+  assert.equal(linesOf(f, 'quota-out').length, 1);
 });
 
 test('#2653 a reset nobody dated says so, and names no time', async () => {

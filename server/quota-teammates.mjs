@@ -6,11 +6,14 @@
 import { quotaOut } from '../shared/agent-state.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { children } from './child-grants.mjs';
+import { mentionedIn } from './room-mentions.mjs';
 import { startedLabels } from './turn-transient.mjs';
 
 /** The most messages the line quotes, and how much of each. */
 const QUOTED_MAX = 3;
 const QUOTED_CHARS = 200;
+/** How far back the conversation is read for the messages that asked the agent for work, so a run-out reads a bounded tail. */
+const LOOKBACK = 200;
 
 /** When a quota resets, as the agents area writes it (entry-starts.mjs): 2030-01-02 19:25 UTC. @param {number} until */
 const utc = (until) => `${new Date(until).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
@@ -19,12 +22,12 @@ const utc = (until) => `${new Date(until).toISOString().slice(0, 16).replace('T'
 const sender = (from) => (from === 'you' ? 'the person' : `@${from}`);
 
 /**
- * What the agent had under way: the messages its refused turn took, in their senders’ words; what that turn had
+ * What the agent had under way: the messages its refused turn took, or else those that asked it for work, in their senders’ words; what that turn had
  * started; and the helpers it started that are still open. @param {any} rt @param {any} se @param {any} turn @param {any[]} took
  */
 function underWay(rt, se, turn, took) {
   const asked = took.slice(0, QUOTED_MAX).map((/** @type {any} */ e) => {
-    const text = String(rt.store.pending.item(e.threadId, e.itemId)?.text ?? e.text ?? '');
+    const text = String((e.itemId && rt.store.pending.item(e.threadId, e.itemId)?.text) ?? e.text ?? '');
     return `- from ${sender(e.from)}: ${JSON.stringify(cutText(text, QUOTED_CHARS))}`;
   });
   const started = startedLabels(turn);
@@ -39,9 +42,44 @@ function underWay(rt, se, turn, took) {
 }
 
 /**
+ * What asked the agent for work since its last reply that finished: the agents’ messages in the conversation that
+ * @-mention it, newest first, at most LOOKBACK items back. They’re its work when its refused turn took none of theirs,
+ * as when a check, a scheduled wake or the person started that turn. @param {any} rt @param {any} se @param {string} conv
+ * @returns {{ from: string, text: string }[]}
+ */
+function askedSince(rt, se, conv) {
+  const items = rt.store.pending.items(conv);
+  const asked = [];
+  for (let i = items.length - 1, n = 0; i >= 0 && n < LOOKBACK; i--, n++) {
+    const it = items[i];
+    if (it.kind !== 'agent') continue;
+    if (it.sessionId === se.id) {
+      if (it.status === 'done') break;
+      continue;
+    }
+    const named = mentionedIn(rt, conv, String(it.text ?? '')).handles;
+    if (named.some((h) => h.toLowerCase() === se.handle.toLowerCase())) asked.push({ from: it.handle, text: String(it.text ?? '') });
+  }
+  return asked;
+}
+
+/**
+ * Whom the line wakes, of the other agents here who can work: those whose messages the refused turn took; else those
+ * who asked it for work since its last finished reply (askedSince); else all of them, once, so the line never waits on
+ * which entry the refused turn happened to take. @param {any[]} others @param {Set<string>} senders @param {Set<string>} askers
+ */
+function toWake(others, senders, askers) {
+  const can = others.filter((x) => !quotaOut(x));
+  const by = (/** @type {Set<string>} */ who) => can.filter((x) => who.has(x.handle));
+  if (by(senders).length) return by(senders);
+  if (by(askers).length) return by(askers);
+  return can;
+}
+
+/**
  * The agent’s turn was refused for quota: once until it’s back, the room hears who is out, until when, and what it had
- * under way, and the agents whose messages the turn took are woken with it. Not for a temporary agent, whose parent
- * hears of its failure (child-waits.mjs), nor in a conversation with no other agent.
+ * under way, and teammates are woken with it (toWake). Not for a temporary agent, whose parent hears of its failure
+ * (child-waits.mjs), nor in a conversation with no other agent.
  * @param {any} rt @param {any} se @param {any} turn @param {{ until: number | null }} quota
  */
 export function tellOut(rt, se, turn, quota) {
@@ -50,15 +88,17 @@ export function tellOut(rt, se, turn, quota) {
   const others = rt.sessions.pendingIn(conv).filter((/** @type {any} */ x) => x.id !== se.id && !x.retiredFork);
   if (!others.length) return;
   const took = rt.delivery.takenBy(se.id, turn.id).filter((/** @type {any} */ e) => e.from && e.from !== se.handle);
+  const fromAgents = took.filter((/** @type {any} */ e) => e.from !== 'you');
+  const asked = fromAgents.length ? [] : askedSince(rt, se, conv);
   const when = quota.until ? ` until ${utc(quota.until)}` : ', and its harness didn’t say until when';
-  const had = underWay(rt, se, turn, took);
+  const had = underWay(rt, se, turn, [...took, ...asked]);
   const what = had.length ? ` What it had under way:\n${had.join('\n')}` : '';
   const text = `@${se.handle} is out of quota${when}.${what}\n\nWhoever can, take it over and say here which part you took, or say why it waits for @${se.handle}.`;
   const line = rt.threads.addItem(turn.threadId, { kind: 'system', variant: 'quota-out', handle: se.handle, text });
   rt.sessions.update(se.id, { quotaTold: { threadId: turn.threadId } });
-  const senders = new Set(took.map((/** @type {any} */ e) => e.from));
-  for (const x of others)
-    if (senders.has(x.handle) && !quotaOut(x)) rt.delivery.send({ sessionId: x.id, threadId: turn.threadId, source: 'mention', itemId: line.id });
+  const senders = new Set(fromAgents.map((/** @type {any} */ e) => e.from));
+  for (const x of toWake(others, senders, new Set(asked.map((a) => a.from))))
+    rt.delivery.send({ sessionId: x.id, threadId: turn.threadId, source: 'mention', itemId: line.id });
 }
 
 /**

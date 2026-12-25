@@ -121,10 +121,11 @@ flowchart LR
 
 **Decision** (24 December 2026, for [#2653](https://github.com/HJeon139/postbox/issues/2653)). In #2630’s room, Codex ran out of quota holding three parts. Its row and every turn’s headroom said it was out, but nobody took the parts over for 90 minutes, until the person reassigned them. A state isn’t a hand-off, so the room gets one ([`server/quota-teammates.mjs`](../../server/quota-teammates.mjs)):
 
-- **When it runs out:** one line in the room says who is out, until when (or that its harness didn’t say), and what it had under way. That means the messages its refused turn took, in their senders’ words, the calls that turn had started, and its open helpers. The line asks whoever can to take the work over and say which part, or to say why it waits. The agents whose messages the turn took are woken with it, as when a provider’s tries run out (below).
+- **When it runs out:** one line in the room says who is out, until when (or that its harness didn’t say), and what it had under way. That means the messages its refused turn took, in their senders’ words, the calls that turn had started, and its open helpers. The line asks whoever can to take the work over and say which part, or to say why it waits.
+- **Whom it wakes:** of the other agents here who can work, those whose messages the refused turn took, as when a provider’s tries run out (below). If it took none, because the person, a check, a scheduled wake or a job started it, then the agents who @-mentioned the out agent since its last finished reply, read at most 200 items back, and their messages count as what it had under way. If there are none of those either, every other agent here, once. So the line never waits on which entry the refused turn happened to take.
 - **Once:** a refusal before it’s back adds no second line. Not for a temporary agent, whose parent hears of its failure, nor for an agent alone in its conversation.
 - **When it’s back:** one line says it can work again. Its next turn is told that its teammates may have taken its work, so it does only what is still its own, while what was cut off goes again as above.
-- Nothing asks the person, who can’t add quota. An idle room whose agents sent the out agent nothing isn’t woken. The stand-in’s hour is the backstop there.
+- Nothing asks the person, who can’t add quota.
 
 **Revisit when** a room shows the line read and the work still left, or two agents taking the same part.
 
