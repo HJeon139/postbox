@@ -3,8 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createCodexMapper } from '../server/adapters/codex.mjs';
 import { turnFacts } from '../server/adapters/guide.mjs';
-import { runningNear, runningText } from '../server/agents-running.mjs';
+import { commandEnded, commandStarted, runningNear, runningText } from '../server/agents-running.mjs';
 
 const MIN = 60_000;
 const NOW = 1_800_000_000_000;
@@ -18,7 +19,7 @@ function fakeRt(agents) {
   const personas = Object.fromEntries(
     agents.map((a) => [`p-${a.id}`, { id: `p-${a.id}`, handle: a.handle, remote: a.remote ?? null, ...(a.child ? { child: a.child } : {}) }]),
   );
-  return { s: { sessions, personas } };
+  return { s: { sessions, personas }, turns: new Map() };
 }
 
 const job = (/** @type {string} */ command, /** @type {number} */ minutes, state = 'running') => ({
@@ -63,4 +64,33 @@ test('#2648 nothing shows when none of them runs a long command', () => {
     turnFacts({ persona: { handle: 'ruby-raven', backend: 'claude-code', child: {} }, handles: [], session: null, running: runningText(lines) });
   assert.doesNotMatch(facts(''), /Running now/);
   assert.match(facts('- @calm-swan: `npm run check` for 2 min'), /## Running now on this computer\n\n[^\n]+\n- @calm-swan: `npm run check` for 2 min/);
+});
+
+test('#2648 a Codex helper’s command that holds its turn shows once it has run a minute, and goes when it ends', () => {
+  const rt = room({});
+  const turn = {};
+  rt.turns.set('a', turn);
+  // The same calls turn-context.mjs makes, fed by Codex’s own events as its mapper reads them.
+  const mapper = createCodexMapper({
+    activity: (/** @type {any} */ e) => commandEnded(turn, e.id, e.state),
+    toolUse: (/** @type {any} */ u) => commandStarted(turn, u),
+    status: () => {},
+    text: () => {},
+    state: {},
+  });
+  const item = { id: 'cmd_1', type: 'commandExecution', command: 'npm run check' };
+  mapper.push({ method: 'item/started', params: { item } });
+  const b = rt.s.sessions.b;
+  assert.equal(runningNear(rt, b), '', 'not yet a minute');
+  assert.equal(runningNear(rt, b, Date.now() + 3 * MIN), '- @calm-swan: `npm run check` for 3 min');
+  mapper.push({ method: 'item/completed', params: { item: { ...item, status: 'completed', exitCode: 0, aggregatedOutput: '' } } });
+  assert.equal(runningNear(rt, b, Date.now() + 3 * MIN), '');
+});
+
+test('#2648 a shell call sent to the background is its job’s to show, and a subagent’s isn’t the agent’s', () => {
+  const turn = {};
+  commandStarted(turn, { id: 't1', name: 'Bash', input: { command: 'npm run check', run_in_background: true } });
+  commandStarted(turn, { id: 't2', name: 'Bash', input: { command: 'npm test' }, who: 'Explore' });
+  commandStarted(turn, { id: 't3', name: 'Read', input: { file_path: 'a.mjs' } });
+  assert.equal(turn.commands, undefined);
 });

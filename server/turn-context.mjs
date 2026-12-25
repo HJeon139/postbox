@@ -3,7 +3,7 @@
 // server/runtime.mjs (#1236), where it was turnContext; turn-run.mjs's runTurn calls it.
 
 import { cutText } from '../shared/text-parts.mjs';
-import { runningNear, runningText } from './agents-running.mjs';
+import { commandEnded, commandStarted, runningNear, runningText } from './agents-running.mjs';
 import { busyHook } from './busy-nudge.mjs';
 import { lateCommandHook } from './child-command.mjs';
 import { addDirsOf, rulesOf } from './child-grants.mjs';
@@ -109,6 +109,7 @@ function workCallbacks(rt, turn, live) {
     toolUse(u) {
       work.toolUse(u);
       noteSubagentEnd(turn, u);
+      commandStarted(turn, u);
       if (live()) recordScheduledTool(rt, turn, u, false);
     },
   };
@@ -252,6 +253,7 @@ function stepCallback(rt, se0, turn, live) {
       postbox = false,
     }) {
       if (!live()) return;
+      commandEnded(turn, id, state);
       stepGoesOn(turn, { who, kind, postbox });
       if (startsReply(turn, kind)) ensureSegment();
       if (!who) stepTaken(turn);
