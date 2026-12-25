@@ -197,8 +197,8 @@ export const lastingNeed = (rt, se) => nextNeed(rt, se, { turnIds: [], keep: nul
 
 /**
  * A new card offers itself as the agent’s need, and takes it by the comparison nextNeed makes (designs/508/a1b-asks.md,
- * “The design”), so which card shows doesn’t depend on whether it was offered or released. A failed turn sets its need
- * directly.
+ * “The design”), so which card shows doesn’t depend on whether it was offered or released. A current need of a kind
+ * RANK doesn’t list is kept. A failed turn sets its need directly.
  * @param {any} rt @param {any} se @param {any} need @param {string} state  the session's state if it takes the need
  * @returns {boolean} whether it took the need
  */

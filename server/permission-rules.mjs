@@ -102,8 +102,7 @@ export function rulesFor(tool, input = {}) {
 /**
  * The rules for a call on one file: a Read or Edit rule for that path alone, with gitignore’s pattern characters
  * escaped and an absolute path’s leading slash doubled, since Claude Code reads one as the settings file’s folder, or
- * none for a path whose ) would end the rule early
- * (designs/architecture/permissions.md, “Refusals”).
+ * none for a path whose ) would end the rule early (designs/architecture/permissions.md, “Refusals”).
  * @param {string} tool @param {unknown} path
  * @returns {ReturnType<typeof rulesFor>}
  */
