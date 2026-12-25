@@ -45,12 +45,8 @@ export function seedProject(scenario, workspace, repo = seedRepo) {
 }
 
 /**
- * The run’s folders, made: Postbox’s data, the workspace, each backend’s recorded streams, and screenshots. The
- * workspace is outside the Postbox checkout, in a temp folder of its own, so an agent that reads above it reaches none
- * of the checkout’s files, such as the visual skill’s briefs and their answers (#885); retainWorkspace keeps it in the
- * run’s folder, as workspace/, once the run has stopped. A temp folder inside the checkout, by TMPDIR, is refused: the
- * workspace would be under the checkout again. The run’s own folders come first, so a run that can’t make them leaves no
- * temp folder; one that fails after it removes it.
+ * The run’s folders, made. The workspace is in a temp folder outside the checkout, so an agent that reads above it
+ * reaches none of the checkout’s files (#885), and a TMPDIR inside the checkout is refused.
  * @param {string} dir
  * @param {{ root: string, main?: string, tmp?: string }} o  the checkout, its main clone when it’s a worktree, and where the
  *   workspace’s folder goes (the system temp folder)

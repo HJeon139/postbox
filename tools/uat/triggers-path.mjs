@@ -1,10 +1,6 @@
-// #672’s trigger of a host-mode run, host-node-found (tools/uat/triggers-host.mjs has the rest): an agent on a host
-// ran `node --version` with the Bash tool, exactly that and with no PATH of its own, and it printed a version. Before
-// #672 a host turn ran with the daemon’s PATH, a non-interactive ssh shell’s, which on a host whose Node comes from a
-// version manager has no node: the command failed with exit 127, and the agent had to find Node and add it by hand.
-//
-// The evidence is the agent’s own recorded stream: the Bash call, its result’s is_error, and its text. A command that
-// sets PATH, names a version manager or a full path to node isn’t this one, so it never fires.
+// #672’s trigger of a host-mode run, host-node-found (tools/uat/triggers-host.mjs has the rest): an agent on a host ran
+// `node --version` with the Bash tool, exactly that and with no PATH of its own, and it printed a version. Before #672
+// a host turn ran with a non-interactive ssh shell’s PATH, which has no node where a version manager installed it.
 
 import { onHost, placeOf } from './remote-facts.mjs';
 import { resultText } from './trigger-facts.mjs';

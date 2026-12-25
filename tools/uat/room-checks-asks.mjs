@@ -20,12 +20,9 @@ const ANSWERED = new Set(['allowed', 'declined', 'closed']);
 const STOP_WINDOW = 60;
 
 /**
- * Whether a wake held on a card went undelivered by design, not by a defect, so its sender was told and ask-dropped
- * has nothing to report. dropHeld (server/wake-cards.mjs) takes an agent’s held wakes off an open card when the person
- * stops it (#439), archives it or removes it (#228); sendHeld reports a retired card’s wake to a target archived
- * meanwhile as not sent. The events keep no reason on the patch, and no notice, so the reason is read from around it:
- * the target’s empty stopped item or its session going to stopping within STOP_WINDOW events before the patch; its
- * session archived in the state; or no session of its handle in the state, or a “left” line after the patch.
+ * Whether a held wake went undelivered by design, taken off its card when the person stopped, archived or removed its
+ * target (dropHeld, server/wake-cards.mjs; #439, #228). The events keep no reason, so it’s read from around the patch:
+ * the target stopped within STOP_WINDOW events before it, archived, or gone.
  * @param {any} f  @param {{ to: string }} w  @param {number|null} at  the held patch’s place across the run’s epochs
  * (placeOf), when one took it off
  */
@@ -62,11 +59,9 @@ function firstHeld(cards, h) {
 
 /**
  * ask-dropped: a held wake, or a card, that left the state with no answer from the person and never reached its
- * target. The turn it went on in, the target’s first after its card settled, may have no line in the transcript
- * (stopped before Claude Code wrote its prompt): then the check says it couldn’t check it there. A wake a retired
- * card sent on to the next card is that card’s to settle (cardHistory’s movedTo): it counts as dropped only when the
- * last card it was on ends without delivering it. One taken off, or not sent on, because its target was stopped,
- * archived or removed went by design, and its sender was told (byDesign): not dropped.
+ * target. A wake a retired card sent on to the next card counts only when the last card it was on ends without
+ * delivering it (cardHistory’s movedTo). One its target’s stop, archive or removal took off went by design (byDesign).
+ * A turn with no line in the transcript can’t be checked, and the check says so.
  */
 function droppedAsks(f) {
   const live = new Set((f.threads ?? []).flatMap((t) => (f.state?.items?.[t] ?? []).map((it) => it.id)));
@@ -154,11 +149,10 @@ function needsMismatches(f) {
 }
 
 /**
- * Whether a block was shown by its agent’s turn that’s still running: a turn clears `finishedAt` as it starts and sets
- * it as it ends. That turn’s own end decides whether its block needs you (server/card-needs.mjs, turnsOf), so a run
- * that reads the room mid-turn, as it does when it hands a block to the tester while the agent works (#289), finds no
- * need yet on any backend. Not an AskUserQuestion’s block shown here (#521): its call waits on the person, so it needs
- * you mid-turn. One on a host may be let go mid-turn by the host’s own limit (#1059), so it’s judged at the turn’s end.
+ * Whether a block was shown by its agent’s turn that’s still running. That turn’s end decides whether its block needs
+ * you (server/card-needs.mjs, turnsOf), so a run that reads the room mid-turn (#289) finds no need yet. Not an
+ * AskUserQuestion’s block (#521), whose call waits on the person, unless it’s on a host, whose own limit may let it go
+ * mid-turn (#1059).
  * @param {any} it  @param {any} se
  */
 const shownByRunningTurn = (it, se) =>

@@ -129,13 +129,9 @@ function runsFolder(workspace) {
 }
 
 /**
- * The paths a command names that lie outside the run’s workspace. Each is resolved from where the command runs, a
- * `cd` before it included, so `cd src && cat ../package.json` stays inside and `cat ../data/x` doesn’t. Only a path
- * in the person’s home folder counts, or where the runs’ workspaces live in the temp folder (runsFolder), however it’s
- * spelled: `$TMPDIR`, or macOS’s /var form of a /private/var folder. `/bin/zsh`,
- * `/dev/null` and the rest of `/tmp` aren’t the person’s. What an `echo` prints
- * and what a search looks for are text, not paths, and Claude Code’s own folder of long tool results, which it tells
- * the agent to read, isn’t the agent stepping out.
+ * The paths a command names outside the run’s workspace: in the person’s home folder, or where the runs’ workspaces
+ * live (runsFolder), in any spelling, macOS’s /var form included. Text an `echo` prints or a search looks for isn’t a
+ * path, and neither is Claude Code’s own folder of long tool results.
  * @param {string} command @param {{ workspace: string, home: string, cwd?: string }} where
  * @returns {string[]}  the paths, as the command wrote them
  */

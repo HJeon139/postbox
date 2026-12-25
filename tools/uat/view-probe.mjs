@@ -16,14 +16,9 @@ const FRAME_WAIT_MS = 200;
 const PAIRS = 4;
 
 /**
- * One sample per transcript (main’s, and the side panel’s when it’s open): its mode, its anchor, the offset it
- * published (expected) and where that item is (actual), from the view’s top as view-state.mjs measures it, and how far
- * the view is from the end (gap). prev: where the last sample’s anchor of this transcript is now, by its key, when that
- * sample was of the same thread and page load (origin) and the item is still mounted; else null. Read twice, a frame
- * apart: settled when both agree within half a pixel, and the view’s smooth jump to the end isn’t still running
- * (data-view-moving): a slow machine can start that scroll frames after it’s asked for, and a sample taken then reads
- * following above the end (#1238). A pair that disagrees is read again a frame on, up to PAIRS pairs, and the sample
- * is the last read, settled only if its own pair agreed.
+ * One sample per transcript: its mode, its anchor, the offset it published (expected), where that item is (actual),
+ * and its distance from the end (gap). prev: where the last sample’s anchor is now, in the same page load, else null.
+ * Settled when two reads a frame apart agree within half a pixel with no smooth jump running (#1238).
  * @param {(expr: string) => Promise<any>} ev  the driver’s page.evaluate
  * @param {Record<string, { origin: number, thread: string, anchorId: string }>} last  by where, the last sample’s anchor
  */

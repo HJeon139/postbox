@@ -1,20 +1,7 @@
 // #872’s trigger of a host-mode run, host-hung-killed (tools/uat/triggers-host.mjs has the rest): after the tester
-// stopped a turn’s runner on a host (fault stop-runner, tools/uat/hosts-watch.mjs), its daemon killed the runner past
-// the silence ceiling and ended the turn interrupted, and Postbox resumed it on its own, as one new turn that finished.
-//
-// The evidence, all from what the run recorded:
-// - the fault’s own record (facts.hosts.faults): the host and the host turn whose runner it stopped. With no
-//   stop-runner fault there, or one that named no turn, it never fires;
-// - the history’s session events (tools/uat/history.mjs; tools/uat/room-events.mjs keeps each one’s remoteTurn as
-//   { hostId, turn, rtTurn, state }), in their order (seq): that host turn reads interrupted, the end Postbox gives a
-//   turn whose `ended` had exit null, and never reads running again after (a second `started` for the old turn);
-//   and no other host turn of that session started between the old turn’s first event and that end (a second agent
-//   beside it). An `ended` with unkilled reads interrupted too, but Postbox never resumes that one on its own (#872),
-//   so no resumed turn follows it;
-// - the first other host turn of that session on that host after the end, which is the resume: its agent item in the
-//   threads under test finished (done), and no message of the person’s in that thread came between the fault and it,
-//   so it’s Postbox’s own resume, not a new message’s turn (the tester has no Resume action).
-// Host status events aren’t read: the host stays connected throughout.
+// stopped a turn’s runner on a host (fault stop-runner), its daemon ended the turn interrupted, and Postbox resumed it
+// on its own as one new turn that finished. Read from the fault’s record and the history’s session events in order. An
+// `ended` with unkilled reads interrupted too, but Postbox never resumes that one on its own (#872).
 
 import { agentTurns, hostIdOf, itemsUnderTest } from './remote-facts.mjs';
 import { placeOf } from './room-events.mjs';

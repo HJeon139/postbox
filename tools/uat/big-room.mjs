@@ -1,10 +1,7 @@
 // `- seed: big-room` (#508, designs/508/testing-strategy.md, “Seeds and runner changes”): a generated room of about
-// 1,000 items (PF-1’s key-to-frame tool asks for 4,000 and 10,000 too), so catch-up has to leave things out and the page holds only a window of it. It’s generated, not copied
-// from a real room, so no project’s content reaches the tester model, and the same seed gives the same room. It holds
-// three landmarks the scenarios name: a mention of @researcher as its oldest addressed item (delivery.md, phase 2), a
-// review block from @researcher near its start (bigroom.md, phase 3), and a decision whose id the run links to
-// (bigroom.md, phase 2). Its first day uses a word no later day does, for the search phase (bigroom.md, phase 4), and
-// its last item is a landmark too, for paging back to the start (bigroom.md, phase 1).
+// 1,000 items, the same for the same seed. The scenarios name its landmarks: the oldest mention of @researcher
+// (delivery.md, phase 2), a review block near its start and a decision the run links to (bigroom.md, phases 3 and 2),
+// a word only its first day uses (phase 4), and its last item (phase 1).
 
 import { Store } from '../../server/store.mjs';
 import { buildEvent } from '../../shared/events.mjs';

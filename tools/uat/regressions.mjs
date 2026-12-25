@@ -1,9 +1,6 @@
-// A closed issue that a check matches again (#213). A check written before its issue’s fix can keep firing after it,
-// so a match to a closed issue isn’t a duplicate on sight: it’s a possible regression, and a stale check looks the
-// same. Whether the run had the fix needs no model: the fix is the commit that closed the issue (or its closing pull
-// request), and git says whether the run’s commit has it. Only then does a verifier judge whether the evidence shows
-// the defect. A confirmed one is commented on the issue, for the triage session or the person to reopen; the runner
-// never reopens an issue.
+// A closed issue that a check matches again (#213): a possible regression, or a stale check, so not a duplicate on
+// sight (tests/uat/e2e/README.md, “Verdicts, and filing what a run finds”). The runner never reopens an issue: a
+// confirmed one is commented on it.
 
 import { spawnSync } from 'node:child_process';
 import { basename } from 'node:path';
@@ -71,10 +68,9 @@ export function hasFix(fix, commit, git) {
 
 /**
  * Marks every check finding that matches a closed issue with what the run’s commit says about it (closedIssue), so
- * the preset passes it by. Before the fix, it’s the defect as it was: a duplicate, by the runner, from git. With the
- * fix, it waits for verifyRegressions. With no commit or no fix to compare, or an issue gh couldn’t read, it isn’t
- * verified, and its note says why. A verdict it already has stays; one that isn’t a duplicate (the verifier found the
- * check wrong) takes the issue off the finding, so the report doesn’t list it as caught again.
+ * the preset passes it by. Before the fix, it’s a duplicate, by the runner. With the fix, it waits for
+ * verifyRegressions. With nothing to compare, it isn’t verified, and its note says why. A verdict it already has
+ * stays; one that isn’t a duplicate takes the issue off the finding.
  * @param {any[]} findings  @param {{ closed: Map<number, { fix: string[], by: string|null, unread?: true }>, commit: string|null, git: Cli }} o
  */
 export function markClosed(findings, { closed, commit, git }) {

@@ -6,14 +6,9 @@
 import { onBigRoomFirstDay } from './big-room.mjs';
 
 /**
- * The page had asked for fewer diagram pages than it had diagram frames, with one out of view and not drawn, and a later
- * sample of the same page load shows more pages asked for and that frame drawn: the page deferred the frame until it
- * neared the view, then loaded it (#695, #701). An eager frame is requested as it’s mounted, so without #701 the page
- * has asked for every frame by the first sample, and this stays silent. A sample whose timing buffer was full can’t
- * count, so it’s skipped. The runner’s screenshots scroll to each diagram after the first sample, which loads it.
- * It can miss, never fire falsely, once a page has asked for as many pages as it has frames: requested counts every
- * diagram page since the load, in any conversation, so after a switch back, or once every frame has loaded, it stays
- * silent. O(samples² × frames²), with samples at most the run’s steps.
+ * A diagram frame out of view and not drawn, which a later sample of the same page load shows drawn with more diagram
+ * pages asked for: the page deferred it until it neared the view (#695, #701). It can miss, never fire falsely: once
+ * the page has asked for as many pages as it has frames, it stays silent.
  * @param {{ probes?: { diagrams?: any[] } }} f
  */
 function diagramDeferred(f) {

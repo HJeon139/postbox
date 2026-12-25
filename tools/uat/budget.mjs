@@ -1,19 +1,5 @@
-// A run’s budget (#290): --max-cost caps what the whole run spends, in dollars: its agents’ turns, the tester and the
-// verifier. Without it, only --budget caps the tester, as before.
-//
-// The cap is split before the run starts. The verifier gets AFTER_RUN_USD, held for after the last step. The tester gets its own --budget. The agents get the rest. Before each tester step, the runner checks
-// that the step and the agent turn it may start both fit what’s left of their shares. Through the whole run, its watch
-// (tools/uat/turns.mjs, watchBudget) reads the turns’ reported costs every 1.5 s, whatever the run is doing. Once the
-// next step or turn could pass the cap, the run stops: it stops the newest turns at work until the rest fit, and any
-// that starts after, takes no more steps, and writes its report, findings.json and run.json as any run does, saying
-// that it stopped at its budget and what each spent.
-//
-// Where the cap can still be passed: each reservation is the largest cost seen so far, or the estimate below before
-// there is one, so a step or turn costlier than every one before it can pass its reservation by the difference. A
-// stopped turn reports nothing, so it’s charged a turn’s reservation, an estimate. A topic thread’s fork starts from
-// its parent’s running total (tools/uat/cost.mjs), which counts again: that overstates, never understates. Only
-// dollars count: Kiro credits, Antigravity tokens and Codex turns aren’t, nor Postbox’s own short summaries, which no
-// stream records.
+// A run’s budget (#290): --max-cost caps what the whole run spends, in dollars, and how it’s split, held to and can
+// still be passed is in tests/uat/e2e/README.md, “A run’s budget”. Without it, only --budget caps the tester.
 
 import { turnCosts } from './cost.mjs';
 import { askOnce } from './tester.mjs';

@@ -1,19 +1,8 @@
 #!/usr/bin/env node
-// A launcher in front of an agent’s CLI that can fail one chosen turn before any output (#508, DL-3;
-// designs/508/testing-strategy.md, “Seeds and runner changes”). Like tools/uat/claude-launcher.mjs, it starts the real
-// CLI with the same arguments and passes its stream through. Every backend lets the runner put it in front of its CLI:
-//
-//   POSTBOX_CLAUDE_BIN, POSTBOX_CODEX_BIN, POSTBOX_KIRO_BIN or POSTBOX_AGY_BIN = "$PWD/tools/uat/fault-launcher.mjs"
-//   POSTBOX_UAT_REAL_BIN = the real CLI it stands in for (default `claude`)
-//   POSTBOX_UAT_FAULT = "fail-before-output researcher 1", or POSTBOX_UAT_FAULT_FILE = a file holding that line, read
-//     at each start, so a scenario’s phase can arm it mid-run (`- fault: fail-before-output researcher 1`)
-//   POSTBOX_UAT_FAULT_STATE = a folder of its own, where it counts each agent’s turns since the fault was armed
-//
-// On that agent’s nth turn it passes the CLI’s lines through up to its first session event, then kills the CLI and
-// exits 1: a turn that started a session and failed before the model wrote anything, the case that saves the prompt
-// first. The agent is the one whose guide its arguments carry (“You are @researcher”); a CLI given no guide in its
-// arguments counts every turn as the faulted agent’s, so put only that agent on it. Runs that only ask the CLI its
-// version or models, and Postbox’s own Haiku calls, aren’t turns.
+// A launcher in front of an agent’s CLI that fails one chosen turn before any output (#508), set up by
+// tools/uat/fault-run.mjs. On the armed agent’s nth turn it passes the CLI’s lines through up to its first session
+// event, then kills the CLI and exits 1. That agent is the one whose guide its arguments carry (“You are
+// @researcher”): a CLI given no guide counts every turn as that agent’s, so put only that agent on it.
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

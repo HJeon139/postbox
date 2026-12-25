@@ -1,8 +1,7 @@
-// What the P0 hotfixes’ checks (#108, #123, #125, #126; tools/uat/room-checks-p0.mjs) read of a run’s history. Read
-// from what main already records: the items in Postbox’s state, the event history (facts.events), each turn’s raw
-// stream with its file’s times, and what the runner saw when it answered a block (facts.probes.answers). Where a fix
-// adds a field that says it outright (a hop’s full text, the revision an answer was for, a background job’s record),
-// the check reads it when it’s there. Moved out of tools/uat/room-checks.mjs, for size.
+// What the P0 hotfixes’ checks (#108, #123, #125, #126; tools/uat/room-checks-p0.mjs) read of a run’s history, from
+// what main already records: the state’s items, the event history, each turn’s raw stream with its file’s times, and
+// the revision the runner answered (facts.probes.answers). Where a fix adds a field that says it outright, the check
+// reads it when it’s there.
 
 import { POSTBOX_SERVER } from '../../server/adapters/setup.mjs';
 import { toPlainText } from '../../shared/markdown-plain.mjs';
@@ -79,12 +78,9 @@ const turnBetween = (starts, answeredAt, e) => (starts ?? []).some((s) => s > an
 
 /**
  * Each block’s history from the event log (#123): every answer, with the revision it landed on, and every update that
- * reopened an answered block before the agent had read the answer. An answer reaches an agent at the start of a turn:
- * one given while its turn runs waits for that turn to end. So an update with no new turn of that session since the
- * answer was written without it. A turn starts when the session starts thinking with finishedAt cleared, and ends when
- * finishedAt is set: a permission card mid-turn sets the state to needs, not finishedAt. A fix that marks the answer
- * read (answer.read, #123) is read too. A block that follows the conversation gets its new revision by item.move, with
- * the same patch (#92, #173). A block shown before the history begins (a log that lost its first segment) is skipped.
+ * reopened an answered block before the agent had read the answer. An answer reaches an agent at the start of a turn,
+ * so an update with no new turn of that session since the answer was written without it; a permission card mid-turn
+ * doesn’t end a turn. A block shown before the history begins is skipped.
  * @param {any[]} events
  */
 export function blockHistory(events) {
