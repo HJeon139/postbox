@@ -129,7 +129,8 @@ async function reachesPage(page, threadId, id) {
             held: m.itemsOf(tid).length,
             // item-ranges.mjs kept the item out as already loaded when range.seq is at or past posted, or as past the
             // range’s end when beyond is true. While range.loads is above 0, gate() judges each event as usual and
-            // also keeps it, so the load applies again those past its seq when it lands.
+            // also keeps it, so a load that lands applies again those past its seq: every one for a replace, and only
+            // those not yet applied for a load past an edge.
             range: range ? { start: range.start, total: range.total, seq: range.seq, loads: range.loads } : null,
             beyond: Boolean(beyondItem(range, tid, iid)),
             node: Boolean(document.querySelector(`.transcript[data-thread="${tid}"] > [data-key="${iid}"]`)),

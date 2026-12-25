@@ -1,8 +1,6 @@
-// Whose turn a review is, and asking them (#2221, designs/review-state.md, “Whose turn it is, and asking”). nextTurn is the
-// one function that asks, whatever moved the turn: a review shown or updated, a verdict, the person’s send, an agent
-// removed. It asks each reviewer once for a turn, agents by an entry in their inbox and the person by a signal Asks
-// listens to. checkAsks is the one that finds an ask that came to nothing, from the state, so it doesn’t matter how it
-// ended. Functions take the Runtime, or the Apps service, first; both read the review as written, held writes included.
+// This module decides whose turn a review is, and asks them (#2221, designs/review-state.md, “Whose turn it is, and
+// asking”): nextTurn is the one function that asks, and checkAsks the one that finds an ask that came to nothing.
+// Functions take the Runtime, or the Apps service, first; both read the review as written, held writes included.
 
 import { PERSON } from '../shared/review-comments.mjs';
 import { dueNow, isRequired, needOutlastsTurn, owes, reviewState } from '../shared/review-states.mjs';
@@ -17,9 +15,8 @@ const authorOf = (apps, it) => apps.store.pending.session(it.sessionId) ?? null;
 
 /**
  * Whose turn a review is as it will be written, and who is asked for it: each reviewer due that wasn’t asked yet. patch
- * goes into the write that moved the turn, so the page draws the review once, and a reviewer that answers at once isn’t
- * asked twice; ask then sends, and returns the agents’ handles. One the chain’s cap stops isn’t in `asked`, so the next
- * change asks again. A review stored before `asked` was counts those due as asked: nobody is rung for an old one.
+ * goes into the write that moved the turn, and ask then sends (designs/review-state.md, “Whose turn it is, and
+ * asking”).
  * @param {any} apps @param {string} where  the thread it’s in @param {any} it  the review’s item, as the write leaves it
  * @param {any} [turn]  the author’s turn whose call moves it, whose block a review that names no one is (#69)
  * @param {{ after?: any }} [o]  after: a turn still changing what’s reviewed, whose end the agents’ asks wait for
@@ -28,12 +25,14 @@ const authorOf = (apps, it) => apps.store.pending.session(it.sessionId) ?? null;
 export function nextTurn(apps, where, it, turn = null, { after } = {}) {
   const author = authorOf(apps, it);
   const due = dueNow(it);
+  // A review stored before `asked` was counts those due as asked: nobody is rung for an old one.
   const had = it.asked ?? Object.fromEntries(due.map((who) => [who, WAITS]));
   const kept = Object.fromEntries(Object.entries(had).filter(([who]) => due.includes(who)));
   const agents = due.filter((who) => who !== PERSON && !Object.hasOwn(kept, who)).flatMap((who) => reviewerToAsk(apps, where, it, { who, author }));
   const person = due.includes(PERSON) && !Object.hasOwn(kept, PERSON);
   const asked = { ...kept, ...Object.fromEntries(agents.map((se) => [se.personaId, WAITS])), ...(person ? { [PERSON]: WAITS } : {}) };
   const own = person && !it.required && turn?.id ? { turnId: turn.id } : {};
+  // Callers write patch before they call ask, so a reviewer that answers at once isn’t asked twice.
   return {
     patch: { ...(JSON.stringify(asked) === JSON.stringify(it.asked) ? {} : { asked }), ...own },
     ask(itemId = it.id) {

@@ -1,7 +1,7 @@
-// The folder picker around symbolic links and direction characters in names (#28, #1046, #1052). A link out of the
-// project’s folder is marked and offers no Open or Attach, a link inside it opens, and a folder that fails to open
-// keeps the list and its Up button. A file whose name holds a right-to-left override is marked and can’t be sent, and
-// a folder whose name holds an isolate is marked once opened.
+// This spec checks the folder picker around symbolic links and direction characters in names (#28, #1046, #1052). A
+// link out of the project’s folder is marked and offers no Open or Attach, a link inside it opens, and a folder that
+// fails to open keeps the list and its Up button. A file whose name holds a right-to-left override is marked and can’t
+// be sent, and a folder whose name holds an isolate is marked once opened.
 
 import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

@@ -1,5 +1,6 @@
 // The protocol’s version, its limits and its fixed names: harnesses, tool routes, error codes and the host’s files
-// (shared/remote-protocol.mjs, whose header is the contract). Only values live here, so every other part imports them.
+// (designs/architecture/remote-protocol.md, “The remote protocol”). Only values live here, so every other part imports
+// them.
 
 import { LIMITS, READING } from './limits.mjs';
 import { defaultHostSettings, PATH_BYTES } from './remote-settings.mjs';
@@ -39,7 +40,10 @@ export const REMOTE_LIMITS = Object.freeze({
   commandChars: 8000,
   waitingCallBytes: 64 * MiB,
   callRecordBytes: 256 * MiB,
-  /** One out.jsonl or in.jsonl line as text; a longer one is sent cut (see the header). A `write` line too. */
+  /**
+   * One out.jsonl or in.jsonl line as text; a longer one is sent cut (designs/architecture/remote-protocol.md, “Reading a
+   * turn’s log”). A `write` line too.
+   */
   streamLineBytes: 8 * MiB,
   /** Linux’s limit on one argument (MAX_ARG_STRLEN, 128 KiB with its NUL). */
   argBytes: 128 * KiB - 1,

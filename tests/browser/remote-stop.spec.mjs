@@ -1,6 +1,6 @@
-// What Stop, the `!` hint and the persona sheet’s Runs on say of a host (#120, #1614, #2081, #436), with axe at 1280
-// and 375 px: Stop’s notes on the host’s jobs and on a stop the host never confirmed, a job’s own Stop, the `!` hint,
-// what Runs on says the host’s daemon found, and Kiro’s host prompts kept out of the conversation.
+// This spec checks what Stop, the `!` hint and the persona sheet’s Runs on say of a host (#120, #1614, #2081, #436),
+// with axe at 1280 and 375 px: Stop’s notes on the host’s jobs and on a stop the host never confirmed, a job’s own
+// Stop, the `!` hint, what Runs on says the host’s daemon found, and Kiro’s host prompts kept out of the conversation.
 
 import { expect, test } from '@playwright/test';
 import { stopUnreachedError } from '../../server/adapters/codex-remote.mjs';

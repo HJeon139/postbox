@@ -1,8 +1,7 @@
-// Installing Postbox’s host code on a remote host (#120), from the laptop, over Postbox’s own ssh: what ships is
-// install-bundle.mjs’s header, and the two ssh runs and why the script is one line are
-// designs/architecture/remote-hosts.md, “Installing the host code”. The
-// laptop’s copy of the token is kept on disk only in `<data>/remote-tokens/<host id>` (0600), and never in the state
-// the page reads.
+// This module installs Postbox’s host code on a remote host (#120), from the laptop, over Postbox’s own ssh: what
+// ships is install-bundle.mjs’s header, and the two ssh runs and why the script is one line are
+// designs/architecture/remote-hosts.md, “Installing the host code”. The laptop’s copy of the token is kept on disk
+// only in `<data>/remote-tokens/<host id>` (0600), and never in the state the page reads.
 //
 // This module runs the install and words it; its parts are beside it: install-bundle.mjs (what ships),
 // install-script.mjs (the remote commands) and install-token.mjs (the laptop’s copy of the token).

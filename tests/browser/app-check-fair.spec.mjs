@@ -1,7 +1,7 @@
-// Readable apps the checks of #997 must not hold back, from the review of #1008. A label whose background can’t be
-// measured is left unjudged, and one on a solid shape or a thick line is measured against it. Chart marks that carry
-// values, backings the page’s color and legend frames aren’t text in boxes. Faint text on a fill is told to change its
-// ink for that fill, not to use the page’s text color.
+// This spec checks readable apps the checks of #997 must not hold back, from the review of #1008. A label whose
+// background can’t be measured is left unjudged, and one on a solid shape or a thick line is measured against it. Chart
+// marks that carry values, backings the page’s color and legend frames aren’t text in boxes. Faint text on a fill is
+// told to change its ink for that fill, not to use the page’s text color.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

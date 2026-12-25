@@ -1,15 +1,6 @@
-// The hooks in the settings files an agent reads that can approve a tool call, for the permissions panel (#817, #871).
-// Postbox’s own settings turn hooks off in Ask me and Accept edits (settingsFor in server/adapters/setup.mjs, and
-// shared/hook-modes.mjs), since there a hook that approves a call skips the ask rules for writes outside Postbox and the
-// permission card; in Auto and Run everything they run (#806). The panel names each such hook it finds there, with its
-// event, so the person knows which of theirs run in Postbox turns, and in which modes.
-// Org-managed hooks aren’t read here: they still run. Plugins’ hooks aren’t either: Claude Code documents where a
-// plugin is turned on (enabledPlugins) but not where its hooks are kept, so the panel says it can’t list them.
-//
-// A hook’s matcher and command are the person’s data. They reach the page as text through h(), cut to a length, with
-// control characters and characters that show as nothing marked, and with the credentials found in either hidden, as
-// best it can (a matcher is a pattern the person writes, so it can hold one too, #871). A file that isn’t JSON, or
-// holds hooks in a shape this doesn’t know, says so.
+// This module reads the hooks that can approve a tool call from the settings files an agent loads, for the permissions
+// panel (designs/architecture/agent-setup.md, “Hooks off where Postbox’s write asks apply”). Their text is the person’s
+// data, cut, marked and with credentials hidden here (designs/architecture/permissions.md, “The permissions panel”).
 
 import { readFile } from 'node:fs/promises';
 import { INVISIBLE } from '../shared/invisible.mjs';
@@ -46,22 +37,8 @@ const cut = (v, max) => (v.length > max ? `${cutText(v, max - 1)}…` : v);
 /** A string as one line of text at most `max` long, marked as `marked` does. @param {unknown} v @param {number} max */
 const shown = (v, max) => (typeof v === 'string' ? cut(marked(v), max) : '');
 
-// Credentials in a hook’s text, hidden before it leaves the server (#817, #927): GET /api/permissions carries it to the
-// page. They’re looked for once the text is marked, so a character that shows as nothing, now the replacement mark, can
-// sit in a name. Best effort only: it reads a command as a shell would split words, and a credential under another
-// name, or passed some other way, still shows. The values it finds become an ellipsis:
-// - a URL’s userinfo, a user and password or a token alone (https://…@host),
-// - a name with key, token, secret or password in it, then = (NAME=v, --api-key=v, ?token=v in an address),
-// - a flag named so, then its value after a space (--token v), unless the next word is a flag,
-// - a header named so, or Authorization (keeping its scheme), then a colon (X-Api-Key: v, Authorization: Basic v),
-// - a Cookie header’s cookies, to the quote that ends the header, or the end of the text,
-// - a JSON field named so, when its value is a string ("token": "v", or \"token\": \"v\" inside a shell’s quotes),
-// - a query parameter for a signature or a credential under another name (?sig=v, &X-Amz-Credential=v),
-// - Bearer and the token after it,
-// - a token with a known prefix and no name before it (KEY_SHAPES, server/key-shapes.mjs: ghp_, sk-, AKIA…),
-//   and a GitLab token (glpat-).
-// A value is a quoted string (to the end of the text when its quote never closes) or a word ending at a space, a quote
-// or one of & ; | < > ( ) `.
+// The credential patterns run before GET /api/permissions carries a hook’s text to the page, on text already marked,
+// so a name may hold the replacement mark (designs/architecture/permissions.md, “The permissions panel”).
 const VALUE = String.raw`(?:"(?:[^"\\]|\\.)*"?|'[^']*'?|[^\s'"&;|<>()\x60]+)`;
 const WORD = String.raw`[^\s'"&;|<>()\x60]+`;
 const NAMED = String.raw`[\w\uFFFD-]*(?:key|token|secret|password)[\w\uFFFD-]*`;

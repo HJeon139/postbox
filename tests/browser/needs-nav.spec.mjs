@@ -1,6 +1,6 @@
-// Needs-you navigation (#285, #320): ⌃J cycles through the open room’s asks then oldest first, scrolling, focusing,
-// and outlining each (including side threads and tool requests); rings jump to their agent’s ask while rows and agent
-// names keep their normal actions.
+// This spec checks needs-you navigation (#285, #320): ⌃J cycles through the open room’s asks then oldest first,
+// scrolling, focusing, and outlining each (including side threads and tool requests); rings jump to their agent’s ask
+// while rows and agent names keep their normal actions.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

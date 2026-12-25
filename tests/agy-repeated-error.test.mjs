@@ -1,6 +1,6 @@
 // #335: an Antigravity turn that repeats an earlier turn’s result error without its own failed call adds no failed
-// step. Built on recorded agy 1.4.5 streams in tests/fixtures/antigravity-cli/ with `result.error` swapped for the
-// #335 quota error, since no recording captures a repeat.
+// step. The test is built on recorded agy 1.4.5 streams in tests/fixtures/antigravity-cli/ with `result.error` swapped
+// for the #335 quota error, since no recording captures a repeat.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

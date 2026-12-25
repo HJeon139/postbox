@@ -1,6 +1,6 @@
-// What every browser spec shares (#303): a Postbox of its own, and a way to wait for the page to hear the server.
-// Each spec file starts one in its beforeAll, on a fresh data folder in the temp directory and a free port, with
-// scripted agents only (no real turns). It runs in the Playwright worker’s process, so a spec reaches its runtime
+// This module holds what every browser spec shares (#303): a Postbox of its own, and a way to wait for the page to hear
+// the server. Each spec file starts one in its beforeAll, on a fresh data folder in the temp directory and a free port,
+// with scripted agents only (no real turns). It runs in the Playwright worker’s process, so a spec reaches its runtime
 // and store directly, as the checks in tools/ did.
 
 import { randomInt } from 'node:crypto';

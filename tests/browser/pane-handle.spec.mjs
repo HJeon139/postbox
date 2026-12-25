@@ -1,6 +1,6 @@
-// The right pane’s handle (#86): it resizes the pane by keyboard, drag and double-click, within the conversation
-// column’s minimum, with axe clean on it, and its width survives a reload; a classic scroll bar doesn’t take the
-// column’s room (#197); and a thread left open in a conversation opens again when you come back (#122).
+// This spec checks the right pane’s handle (#86): it resizes the pane by keyboard, drag and double-click, within the
+// conversation column’s minimum, with axe clean on it, and its width survives a reload; a classic scroll bar doesn’t
+// take the column’s room (#197); and a thread left open in a conversation opens again when you come back (#122).
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

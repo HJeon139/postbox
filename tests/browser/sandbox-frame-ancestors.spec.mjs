@@ -1,7 +1,7 @@
-// The sandbox pages’ frame-ancestors policy (#992): apps and Mermaid diagrams draw on Postbox at `127.0.0.1` and at
-// `localhost`, while a page on another origin or port that frames one gets a frame whose content never runs. Chromium’s
-// Local Network Access checks are turned off (test.use, below), so the test checks the header alone: the sandbox page
-// answers 200, and the frame holds an error page or an empty document.
+// This spec checks the sandbox pages’ frame-ancestors policy (#992): apps and Mermaid diagrams draw on Postbox at
+// `127.0.0.1` and at `localhost`, while a page on another origin or port that frames one gets a frame whose content
+// never runs. Chromium’s Local Network Access checks are turned off (test.use, below), so the test checks the header
+// alone: the sandbox page answers 200, and the frame holds an error page or an empty document.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

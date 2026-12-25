@@ -1,16 +1,6 @@
-// The `place` asks that move a temporary agent’s folder between computers (#2592; designs/architecture/child-sessions.md,
-// “On another computer”), beside the ones in remote-protocol-place.mjs. The bundles themselves move as transfers
-// (remote-protocol-transfer.mjs); these name them by their ids.
-// - Where its parent works, on a host: `snapshot { folder, name, branch }` takes the snapshot, keeps it and
-//   reserves the child’s branch at it, answered by `placed { snap }`; `bundle { repo, name, base, have }` records a bundle of it without what the other end has, answered
-//   by `placed { bundle }`, null when it has all of it; `take { repo, name, base, branch, transfer?, keep? }` fetches the child’s
-//   branch from a bundle Postbox sent and lets the snapshot go, or only lets it go with no transfer; `keep` keeps it, for
-//   another child of it still at work.
-// - Where it works, on a host: `have { key }` names the snapshots the project’s cache holds, answered by `placed { have }`;
-//   `arrive { name, branch, key, base, prefix, settings, repos, without?, transfer? }` makes its worktree from the cache,
-//   with the bundle Postbox sent fetched first, answered by `placed { place }`; `close` with `back: true` also records a
-//   bundle of its branch, answered by `placed { left, bundle }`; `taken { place }` drops the branch from the cache once
-//   its parent has it.
+// The `place` asks that move a temporary agent’s folder between computers, beside the ones in
+// remote-protocol-place.mjs (#2592; designs/architecture/remote-protocol.md, “Moving a temporary agent’s folder”). The
+// bundles move as transfers (remote-protocol-transfer.mjs), and these name them only by their ids.
 
 import { fields, hostPath, id, isObj, list, opt, str } from './remote-protocol-checks.mjs';
 import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';

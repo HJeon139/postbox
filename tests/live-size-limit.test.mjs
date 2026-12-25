@@ -1,6 +1,7 @@
-// Live-process session size-limit recovery (#1975, #674): when a written message hits Claude Code’s size error, the
-// session is cleared and the message restarts in a fresh session after exit with the size-limit note once. Uses
-// delivery-routes/scenarioa-prime-framing1-plain-postresult (2.1.296) with Claude Code 2.1.318’s size-limit error.
+// This test checks live-process session size-limit recovery (#1975, #674): when a written message hits Claude Code’s
+// size error, the session is cleared and the message restarts in a fresh session after exit with the size-limit note
+// once. The test uses delivery-routes/scenarioa-prime-framing1-plain-postresult (2.1.296) with Claude Code 2.1.318’s
+// size-limit error.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

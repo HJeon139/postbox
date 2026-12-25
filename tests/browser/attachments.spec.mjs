@@ -1,5 +1,5 @@
-// File attachments and drag-and-drop uploads (#48, #991): inline PNG thumbnails open by keyboard, SVGs keep file
-// chips, drops target the panel or main composer, and right-to-left overrides are sanitized.
+// This spec checks file attachments and drag-and-drop uploads (#48, #991): inline PNG thumbnails open by keyboard, SVGs
+// keep file chips, drops target the panel or main composer, and right-to-left overrides are sanitized.
 
 import { expect, test } from '@playwright/test';
 import { escapeRegExp } from '../../shared/regex.mjs';

@@ -1,6 +1,7 @@
-// Turn envelope (#515; designs/508/requirements.md, CX-3 and DL-4): the system prompt holds only what is fixed for a
-// persona version (Claude Code keeps it on `--resume`), while dynamic room facts, lint and background follow the
-// request in each turn’s message. Replays tests/fixtures/claude-code/block.jsonl (claude 2.1.296).
+// This file checks the turn envelope (#515; designs/508/requirements.md, CX-3 and DL-4): the system prompt holds only
+// what is fixed for a persona version (Claude Code keeps it on `--resume` until a compaction), while dynamic room
+// facts, lint and background follow the request in each turn’s message. The CX-3 test replays
+// tests/fixtures/claude-code/block.jsonl (claude 2.1.296).
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

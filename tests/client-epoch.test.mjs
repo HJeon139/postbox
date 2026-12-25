@@ -1,6 +1,6 @@
-// The page’s history epoch (app/js/client.mjs; #508): client.epoch tracks only the last loaded /api/state snapshot, so
-// a failed resync keeps reconnecting under the old epoch until reload succeeds. Runs client.mjs in a vm context with
-// fake fetch and EventSource.
+// This test checks the page’s history epoch (app/js/client.mjs; #508): client.epoch tracks only the last loaded
+// /api/state snapshot, so a failed resync keeps reconnecting under the old epoch until reload succeeds. It runs
+// client.mjs in a vm context with fake fetch and EventSource.
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

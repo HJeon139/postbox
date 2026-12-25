@@ -74,7 +74,10 @@ export function launchRunner({ node, turn, paths: p = paths(), scope = 'auto', s
 
 // ── Talking to a runner, for the daemon ──────────────────────────────────────────────
 
-/** The host’s token, from its file. @param {string} path */
+/**
+ * The host’s token, from its file, never from arguments, which other users on the host can read through /proc.
+ * @param {string} path
+ */
 const readToken = (path) => readFileSync(path, 'utf8').trim();
 
 /**

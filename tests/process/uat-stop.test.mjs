@@ -1,7 +1,7 @@
-// Verifies Ctrl-C cleanup in a host-mode UAT run (#120; tools/uat/stop.mjs) using `tests/fixtures/uat/stop-run.mjs`
-// and a local `sh` stand-in for ssh: SIGINT to the process group removes the host via the UI, its ~/.postbox-remote
-// included, deletes this run’s folder under ~/postbox-uat but no other run’s, stops Postbox and Chromium, and exits
-// with 130.
+// This test verifies Ctrl-C cleanup in a host-mode UAT run (#120; tools/uat/stop.mjs) using
+// `tests/fixtures/uat/stop-run.mjs` and a local `sh` stand-in for ssh: SIGINT to the process group removes the host via
+// the UI, its ~/.postbox-remote included, deletes this run’s folder under ~/postbox-uat but no other run’s, stops
+// Postbox and Chromium, and exits with 130.
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';

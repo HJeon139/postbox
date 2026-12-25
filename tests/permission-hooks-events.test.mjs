@@ -1,5 +1,5 @@
-// Permissions panel hook listing (#871): reads both PreToolUse and PermissionRequest hooks (which can approve or edit
-// tool input), orders PreToolUse first, sanitizes and redacts entries, caps at 50 per file, and fails closed on
+// The permissions panel’s hook listing (#871) reads both PreToolUse and PermissionRequest hooks (which can approve or
+// edit tool input), orders PreToolUse first, sanitizes and redacts entries, caps at 50 per file, and fails closed on
 // unknown shapes.
 
 import assert from 'node:assert/strict';

@@ -7,6 +7,8 @@ import { cutText } from './text-parts.mjs';
 
 /** @template T @typedef {{ ok: true, msg: T } | { ok: false, error: string }} Result */
 
+// At most 36 characters (a UUID fits), so a turn’s socket path fits Linux’s sun_path for a home folder of up to 43
+// bytes (designs/architecture/remote-protocol.md, “Versions, tokens and turn folders”).
 export const TURN_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,35}$/;
 export const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 export const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;

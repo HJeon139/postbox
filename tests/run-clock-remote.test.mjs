@@ -1,8 +1,8 @@
-// Run-clock stops on host turns (#120, #1526; server/run-clock.mjs, server/remote/turns-stops.mjs): a stop the host
-// hasn’t confirmed stays in the clock’s `stopping`, and a paused clock counts on, and doesn’t resume, until the host
-// confirms the turn stopped, when Postbox records clock.stopped. No clock starts while a restart attach or a host stop
-// is pending. A host turn whose runner outlived its kill or that ended unkilled, or a stop a restart can’t ask again,
-// voids the run.
+// This test checks run-clock stops on host turns (#120, #1526; server/run-clock.mjs, server/remote/turns-stops.mjs): a
+// stop the host hasn’t confirmed stays in the clock’s `stopping`, and a paused clock counts on, and doesn’t resume,
+// until the host confirms the turn stopped, when Postbox records clock.stopped. No clock starts while a restart attach
+// or a host stop is pending. A host turn whose runner outlived its kill or that ended unkilled, or a stop a restart
+// can’t ask again, voids the run.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';

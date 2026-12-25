@@ -1,6 +1,6 @@
-// Inlined after kit.js (#51, #1488; designs/architecture/sandbox.md, “One turn per click, from the browser’s snapshot
-// alone”): implements postbox.send, rejecting payloads past eventBytes (shared/limits.mjs) before posting and matching
-// replies by its own seq ids.
+// This script, inlined after kit.js (#51, #1488; designs/architecture/sandbox.md, “One turn per click, from the
+// browser’s snapshot alone”), implements postbox.send, rejecting payloads past eventBytes (shared/limits.mjs) before
+// posting and matching replies by its own seq ids.
 (function () {
   const init = JSON.parse(document.querySelector('script[data-init]')?.dataset.init || '{}');
   const pending = new Map();

@@ -1,5 +1,5 @@
-// Answering a block the agent revised while you were answering it (#123): changes show immediately without shifting
-// buttons, your draft comment or pick stays intact, and one submit sends the current revision.
+// This spec checks answering a block the agent revised while you were answering it (#123): changes show immediately
+// without shifting buttons, your draft comment or pick stays intact, and one submit sends the current revision.
 
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
