@@ -170,11 +170,8 @@ export function closeElsewhere(e, { at, place, back, message }) {
     let bundle = null;
     if (at) {
       const answer = await askPlace(e.hosts, at, { do: 'close', place, message, back: true }, BRING_BACK);
-      left = answer.left;
-      // Its kept folder is the one beside its own worktree there, or Postbox would name the parent another path (#2594).
-      if (left?.kept && left.kept.dir !== keptDir(place.dir))
-        left = { branch: place.branch, files: [], more: 0, why: 'the host answered with another kept folder than its own' };
       bundle = answer.bundle ? { hostId: at, sent: answer.bundle } : null;
+      left = hostsLeft(answer.left, place);
     } else {
       left = await closePlace(place, { message, git });
       const path = join(dir, 'branch.bundle');
@@ -182,6 +179,7 @@ export function closeElsewhere(e, { at, place, back, message }) {
     }
     // Its work stays where it is, and the result says where; nothing here waits on its snapshot any more.
     if (left.why) {
+      if (bundle && 'sent' in bundle) endFile(e.hosts, bundle.hostId, bundle.sent.transfer); // nothing comes of it
       await takeBack(e, git, back, null, place.branch).catch(() => {});
       return left;
     }
@@ -200,6 +198,18 @@ export function closeElsewhere(e, { at, place, back, message }) {
     else await dropBranch({ cache: place.repo, branch: place.branch, git });
     return left;
   });
+}
+
+/**
+ * What a host answered a close with, checked as closeAt checks a host’s: an answer, on its own branch, with its kept
+ * folder the one beside its own worktree there, or Postbox would name the parent another path (#2594).
+ * @param {any} left @param {Place} place
+ */
+function hostsLeft(left, place) {
+  const refused = (/** @type {string} */ why) => ({ branch: place.branch, files: [], more: 0, why });
+  if (!left || (left.branch !== null && left.branch !== place.branch)) return refused('the host answered with another branch than its own');
+  if (left.kept && left.kept.dir !== keptDir(place.dir)) return refused('the host answered with another kept folder than its own');
+  return left;
 }
 
 /**

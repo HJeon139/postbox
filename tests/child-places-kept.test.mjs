@@ -13,17 +13,23 @@ import { tempDir } from './temp-dirs.mjs';
 const dir = '/home/user/postbox-work/children/th_1-brisk-otter';
 const place = { folder: dir, dir, repo: '/srv/app', branch: 'postbox/brisk-otter', base: 'a'.repeat(40), repos: ['/srv/app'] };
 
-/** A host whose daemon answers a close with `left`, or with `error` in place of an answer. @param {any} left @param {any} [error] */
-function hostAnswering(left, error) {
+/**
+ * A host whose daemon answers a close with `left`, and `more` beside it, or with `error` in place of an answer; `sent`
+ * holds what Postbox sent it. @param {any} left @param {any} [error] @param {any} [more]
+ */
+function hostAnswering(left, error, more = {}) {
+  /** @type {any[]} */
+  const sent = [];
   const link = Object.assign(new EventEmitter(), {
     connected: true,
     send: (/** @type {any} */ m) => {
-      const { id } = typeof m === 'string' ? JSON.parse(m) : m;
-      queueMicrotask(() => link.emit('message', error ?? { type: 'placed', id, left }));
+      const msg = typeof m === 'string' ? JSON.parse(m) : m;
+      sent.push(msg);
+      if (msg.type === 'place') queueMicrotask(() => link.emit('message', error ?? { type: 'placed', id: msg.id, left, ...more }));
       return true;
     },
   });
-  return { remote: { hosts: { need() {}, release() {}, ensureWelcome: async () => ({}), link: () => link } } };
+  return { sent, remote: { hosts: { need() {}, release() {}, ensureWelcome: async () => ({}), link: () => link } } };
 }
 
 test('a host that names another kept folder than the one beside the child’s worktree there is refused', async () => {
@@ -87,4 +93,19 @@ test('its parent is told the kept folder is on the computer it worked on, for on
     /kept them in \/home\/user\/postbox-work\/children\/kept\/th_1-brisk-otter, on the computer it worked on: out\//,
   );
   assert.doesNotMatch(keptText(kept), /computer it worked on/);
+});
+
+test('a host a child moved to that answers with another branch, or no answer of what it left, is refused, and its bundle ended', async () => {
+  const back = { hostId: null, repo: '/srv/app', name: 'th_1-brisk-otter', base: 'a'.repeat(40) };
+  const persona = { remote: { hostId: 'h2' }, child: { place, back } };
+  const workRoot = join(tempDir('pb-kept-moved-'), 'workspaces');
+  const bundle = { transfer: '0b1c2d3e-4f50-4617-8899-aabbccddeeff', size: 3, sha256: 'a'.repeat(64) };
+  const other = { ...hostAnswering({ branch: 'main', files: ['a.txt'], more: 0 }, undefined, { bundle }), config: { workRoot } };
+  assert.match((await closeAt(other, persona, 'x')).why ?? '', /another branch than its own/);
+  assert.ok(
+    other.sent.some((m) => m.type === 'file-end' && m.transfer === bundle.transfer),
+    'the bundle it sent is ended, not left open',
+  );
+  const none = { ...hostAnswering(undefined), config: { workRoot } };
+  assert.match((await closeAt(none, persona, 'x')).why ?? '', /another branch than its own/, 'an answer with nothing left in it');
 });
