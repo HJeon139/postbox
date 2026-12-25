@@ -24,6 +24,7 @@ const waitsForClose = (line) => line.trimStart().startsWith('<details>') || LATE
  */
 export function renderMarkdownCut(src, opts = {}) {
   const text = String(src ?? '');
+  // With positions, or a carriage return or NUL, which renderMarkdown rewrites, there’s no cut.
   if (opts.positions || /[\r\0]/.test(text)) return { head: '', tail: renderMarkdown(text, opts), cut: 0 };
   const lines = text.split('\n');
   let line = 0;
