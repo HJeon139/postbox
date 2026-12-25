@@ -1,6 +1,6 @@
 // The lines Postbox adds to a conversation about it, not said by anyone (kind 'system'): a session attached from a
 // terminal, a wake, a compaction with what was kept, a scheduled wake with Cancel, an agent that joined or
-// left, a chain of wakes the loop guard stopped. Moved out of app/js/thread.mjs.
+// left, a chain of wakes the loop guard stopped.
 
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { amendedLine } from './amended.mjs';
