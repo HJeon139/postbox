@@ -61,7 +61,7 @@ export const CHILD_PENDING = {
     'goOnNarrowed',
     'goOnNarrowed',
   ],
-  'child-grants.mjs': ['children', 'latest', 'rulesOf', 'rulesOf', 'addDirsOf', 'addDirsOf', 'readDirsOf', 'ruleFolders'],
+  'child-grants.mjs': ['children', 'latest', 'rulesOf', 'rulesOf', 'addDirsOf', 'sameComputerAbove', 'sameComputerAbove', 'ruleFolders'],
   // its parent’s thread and message, which its turn may have made behind a held commit, and the room’s newest item;
   // homeOf: the topic thread its parent names (#2575), which may have opened behind a held commit
   'children.mjs': ['startAgent', 'startAgent', 'startAgent', 'startAgent', 'homeOf', 'threadFor', 'threadFor', 'begin'],

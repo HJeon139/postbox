@@ -6,6 +6,7 @@ import { lstat, open, realpath } from 'node:fs/promises';
 import { basename, resolve, sep } from 'node:path';
 import { LIMITS, limitText } from '../shared/limits.mjs';
 import { workFolder } from './adapters/folder.mjs';
+import { fromHostsCopy } from './adapters/hosts-copy.mjs';
 import { readCappedFrom } from './read-capped.mjs';
 
 /** A data file of an app’s version, stored by its hash (#54). @typedef {{ name: string, sha256: string, size: number }} AppFile */
@@ -28,6 +29,9 @@ export async function agentFolders(assets, sessionId) {
   const project = assets.store.state.projects[assets.store.state.threads[se.threadId]?.projectId] ?? null;
   const adapter = assets.placement.requestAdapter(se.handle, persona);
   const own = await workFolder(adapter, persona, project);
+  // A child here in a host’s copy has that copy alone: the project’s folder here, and what was added here, were never
+  // its host parent’s (#2592; adapters/hosts-copy.mjs).
+  if (fromHostsCopy(persona)) return [own].filter(Boolean);
   return [...new Set([own, project?.folder, ...(se.addDirs ?? [])].filter(Boolean))];
 }
 

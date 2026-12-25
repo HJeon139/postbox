@@ -5,6 +5,7 @@ import { CHILD_PENDING } from './store-held-pending-children.mjs';
 import { DELETE_PENDING } from './store-held-pending-deletes.mjs';
 import { REMOTE_PENDING } from './store-held-pending-remote.mjs';
 import { REVIEW_PENDING } from './store-held-pending-review.mjs';
+import { STAND_IN_PENDING } from './store-held-pending-stand-in.mjs';
 import { STOP_PENDING } from './store-held-pending-stops.mjs';
 
 /** store.pending reads. */
@@ -182,6 +183,7 @@ export const PENDING = {
   'run-clock-notes.mjs': ['clockNote', 'repairClockNote', 'repairClockNote'],
   // An agent changed or deleted, and a deleted agent’s sessions, any of them maybe made behind a held commit.
   ...DELETE_PENDING,
+  ...STAND_IN_PENDING,
   ...STOP_PENDING,
   // The project a push repository is set on, maybe deleted behind a held commit, so the write doesn’t bring it back (#119).
   'projects.mjs': ['setPushUrl'],
