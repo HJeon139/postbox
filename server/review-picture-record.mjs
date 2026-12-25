@@ -1,6 +1,8 @@
 // The one record of a review’s pictures for a session’s agent (#2581): designs/architecture/review-pictures.md, “The
-// record”. Every write goes through recordPatch, monotonic by revision: one of an older revision changes nothing, and
-// one of a newer starts it over. A record that holds and owes nothing is the only kind eviction takes.
+// record”. A write for one revision of a review (what a read gave, what a turn holds, an ask) goes through recordPatch,
+// monotonic by revision: one of an older revision changes nothing, and one of a newer starts it over. A write that
+// changes the records as they stand (settling or giving back what a turn held, forgetting, an ask that lapses) keeps
+// each at its own revision. A record that holds and owes nothing is the only kind eviction takes.
 
 import { ON_HOST } from './remote/turns-shared.mjs';
 import { priorOf, withShas } from './review-picture-earlier.mjs';
@@ -11,20 +13,24 @@ const KEPT = 50;
 /**
  * What one turn holds of a review until it reached its agent: what it carried (their hashes in shas), named with why
  * (omitted), left for room (later), found gone as it sent them (gone), and named as had at an earlier revision
- * (earlier); whether a read asked for them (asked), and whether it gave them as files to open (filed). Kept on the
- * session, so a host turn’s batch outlives a restart and its reattach (picturesReattached).
- * @typedef {{ turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], gone?: string[], asked?: boolean, filed?: boolean, shas?: Record<string, string>, earlier?: import('./review-picture-earlier.mjs').Earlier[] }} Held
+ * (earlier); whether a read asked for them (asked), whether it gave them as files to open (filed), and which it named
+ * with the path of a copy the turn lets its agent open (opens), files to open too. Kept on the session, so a host
+ * turn’s batch outlives a restart and its reattach (picturesReattached).
+ * @typedef {{ turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], gone?: string[], asked?: boolean, filed?: boolean, opens?: string[], shas?: Record<string, string>, earlier?: import('./review-picture-earlier.mjs').Earlier[] }} Held
  */
 /**
  * What a read asked for: the names still owed, the turns started for this revision (wakes; with the inbox’s keys, each
  * turn’s key is its own, review-picture-asks.mjs), and when a read last asked (at). @typedef {{ names: string[], wakes: number, at: number }} Ask
  */
+/** What a turn takes of an earlier revision of a review: as review-pictures.mjs’s Taken, marked past, with those the review no longer keeps (lost). @typedef {{ itemId: string, revision: number, carried: string[], omitted: { name: string, why: string }[], asked: true, past: true, lost?: string[] }} TakenPast */
+/** What a read asked for of an earlier revision, for the next turn (review-picture-past.mjs). @typedef {{ revision: number, names: string[], wakes: number, at: number }} PastAsk */
+/** What a reader had, as images or as files to open, when a read asked for it again (hadBefore). @typedef {{ names?: string[], filed?: string[] }} Before */
 /**
  * names: the pictures that reached the agent as images; filed: those it was given as files to open, which Postbox
  * can’t see it open; named: those it was only told of, with why none can come. Each is kept apart so none is sent or
  * asked for again at this revision, and the verdict tells them apart (review-picture-verdict.mjs). shas: the hash of
  * each in names and filed; prior: what reached the reader at earlier revisions, by hash (review-picture-earlier.mjs).
- * @typedef {{ revision: number, scope: string, names: string[], filed?: string[], named?: { name: string, why: string }[], shas?: Record<string, string>, prior?: Record<string, import('./review-picture-earlier.mjs').Prior>, held?: Held[], ask?: Ask }} PictureRecord
+ * @typedef {{ revision: number, scope: string, names: string[], filed?: string[], named?: { name: string, why: string }[], shas?: Record<string, string>, prior?: Record<string, import('./review-picture-earlier.mjs').Prior>, before?: Before, held?: Held[], ask?: Ask, past?: PastAsk }} PictureRecord
  */
 
 /** @param {any} se @param {string} itemId @returns {PictureRecord | null} */
@@ -70,9 +76,19 @@ export function openAsk(se, itemId) {
   return a?.names?.length ? a : null;
 }
 
-/** The pictures a turn’s adapter found gone as it sent them (turn-pictures.mjs, missed), `${itemId}\n${name}`. @param {any} turn */
-export const missingOf = (turn) =>
-  new Set((turn?.picturesOut ?? []).flatMap((/** @type {any} */ p) => (p.missing ?? []).map((/** @type {any} */ m) => `${m.itemId}\n${m.name}`)));
+/** Whether a batch’s note of a missing picture is of an earlier revision it took (a Taken marked past), not of its review’s current one. @param {any} batch @param {any} m */
+const ofPast = (batch, m) => (batch.taken ?? []).some((/** @type {any} */ t) => t.past && t.itemId === m.itemId && t.revision === m.revision);
+
+/**
+ * The pictures a turn’s adapter found gone as it sent them (turn-pictures.mjs, missed), `${itemId}\n${name}`: those of
+ * each review’s current revision, or with past those of an earlier revision it took. @param {any} turn @param {{ past?: boolean }} [o]
+ */
+export const missingOf = (turn, { past = false } = {}) =>
+  new Set(
+    (turn?.picturesOut ?? []).flatMap((/** @type {any} */ p) =>
+      (p.missing ?? []).filter((/** @type {any} */ m) => ofPast(p, m) === past).map((/** @type {any} */ m) => `${m.itemId}\n${m.name}`),
+    ),
+  );
 
 /**
  * What a held entry delivered: what it carried, less what its transport found gone, as recorded (gone) or as its
@@ -86,7 +102,7 @@ export const heldNames = (h, itemId, missing) => [...deliveredOf(h, itemId, miss
 /**
  * A read gave its reader these pictures (review-picture-reads.mjs): as images (names), by path (filed), or named with
  * why they can’t come (named). They’re its from now on at this revision, so a reread in a later turn gives none of
- * them, as one in the same turn doesn’t (#2581 round 13): an agent that lost one names it in read_message’s pictures.
+ * them, as one in the same turn doesn’t (designs/architecture/review-pictures.md, “Reads”): an agent that lost one names it in read_message’s pictures.
  * @param {any} rt @param {string} sessionId @param {any} it @param {string} scope
  * @param {{ names?: string[], filed?: string[], named?: { name: string, why: string }[], shas?: { name: string, sha256?: string }[] }} got
  *   shas: the pictures it gave, for their hashes
@@ -107,8 +123,42 @@ export function readNoted(rt, sessionId, it, scope, { names = [], filed = [], na
   );
 }
 
-/** Whether a record holds anything of a turn, or owes anything. @param {PictureRecord | null | undefined} r */
-const busy = (r) => Boolean(r?.held?.length || r?.ask?.names?.length);
+/**
+ * What a record keeps of these pictures as a read asks for them again (review-picture-asks.mjs, askedRecord): those its
+ * reader had, as images (names) or as files to open (filed), from what reached it and what the turn that asks carried,
+ * with what it kept so before. They’re due again, and still had: a verdict given meanwhile says so
+ * (review-picture-verdict.mjs). Only a picture a turn can carry is asked for, so none is one a turn named with a file. @param {PictureRecord} r @param {string[]} asked
+ * @param {{ itemId?: string, turn?: any }} [o]  the review, and the turn the read runs in
+ * @returns {{ before?: Before }}
+ */
+export function hadBefore(r, asked, { itemId = '', turn } = {}) {
+  const mine = (r.held ?? []).filter((h) => turn?.id && h.turn === turn.id);
+  const missing = missingOf(turn);
+  const carried = (/** @type {boolean} */ filed) => mine.filter((h) => Boolean(h.filed) === filed).flatMap((h) => deliveredOf(h, itemId, missing));
+  const again = (/** @type {string[]} */ list) => list.filter((n) => asked.includes(n));
+  const names = [...new Set([...(r.before?.names ?? []), ...again([...r.names, ...carried(false)])])];
+  const filed = [...new Set([...(r.before?.filed ?? []), ...again([...(r.filed ?? []), ...carried(true)])])].filter((n) => !names.includes(n));
+  if (!names.length && !filed.length) return {};
+  return { before: { ...(names.length ? { names } : {}), ...(filed.length ? { filed } : {}) } };
+}
+
+/** Whether a record holds anything of a turn, or owes anything, an earlier revision’s pictures included. @param {PictureRecord | null | undefined} r */
+const busy = (r) => Boolean(r?.held?.length || r?.ask?.names?.length || r?.past?.names?.length);
+
+/**
+ * The records without the asks for an earlier revision of reviews that are gone (review-picture-past.mjs, askPast):
+ * no turn can settle those, and a record that owes one is never evicted. @param {Record<string, PictureRecord>} records
+ * @param {(itemId: string) => boolean} gone
+ */
+export function withoutGonePast(records, gone) {
+  return Object.fromEntries(
+    Object.entries(records).map(([id, r]) => {
+      if (!r?.past || !gone(id)) return [id, r];
+      const { past: _, ...rest } = r;
+      return [id, rest];
+    }),
+  );
+}
 
 /**
  * The session’s records with this review’s changed by fn, monotonic by revision: null (no change) for an older revision
@@ -127,10 +177,13 @@ export function recordPatch(now, itemId, revision, scope, fn) {
   const base =
     same && was.scope === scope
       ? was
-      : { revision, scope, names: [], ...(same && was.ask ? { ask: was.ask } : {}), ...(Object.keys(prior).length ? { prior } : {}) };
+      : { revision, scope, names: [], ...(same && was.ask ? { ask: was.ask } : {}), ...(Object.keys(prior).length ? { prior } : {}), ...pastOf(was) };
   const { [itemId]: _, ...rest } = now.reviewPictures ?? {};
   return { reviewPictures: kept({ ...rest, [itemId]: fn(base) }) };
 }
+
+/** A record’s ask for an earlier revision’s pictures, which a record started over keeps: that revision is as it was. @param {PictureRecord | null} r */
+const pastOf = (r) => (r?.past ? { past: r.past } : {});
 
 /** Records past the newest KEPT that hold and owe nothing go, the oldest first. @param {Record<string, PictureRecord>} records */
 export function kept(records) {
@@ -180,7 +233,7 @@ export function mapHeld(records = {}, fn, { drop = false } = {}) {
     }
     const { held: _, ...rest } = r;
     const held = /** @type {Held[]} */ (r.held.map((h) => fn(h, id)).filter(Boolean));
-    if (drop && !held.length && !rest.names.length && !rest.filed?.length && !rest.named?.length && !rest.ask) continue;
+    if (drop && !held.length && !rest.names.length && !rest.filed?.length && !rest.named?.length && !rest.before && !rest.ask && !rest.past) continue;
     out[id] = { ...rest, ...(held.length ? { held } : {}) };
   }
   return kept(out);
@@ -233,9 +286,33 @@ export function picturesForgotten(rt, sessionId, turn) {
     const out = {};
     for (const [id, r] of Object.entries(/** @type {Record<string, PictureRecord>} */ (now.reviewPictures ?? {}))) {
       const held = (r?.held ?? []).filter((h) => turn && h.turn === turn.id);
-      if (held.length || r?.ask)
-        out[id] = { revision: r.revision, scope: r.scope, names: [], ...(held.length ? { held } : {}), ...(r.ask ? { ask: r.ask } : {}) };
+      if (held.length || r?.ask || r?.past)
+        out[id] = { revision: r.revision, scope: r.scope, names: [], ...(held.length ? { held } : {}), ...(r.ask ? { ask: r.ask } : {}), ...pastOf(r) };
     }
     return { reviewPictures: out };
+  });
+}
+
+/**
+ * The turn reached its agent: what it carried of an earlier revision, named with why, or said lost is no longer asked
+ * for; what it left for room still is, for the next turn. One that never reached its agent keeps its asks whole, and
+ * so does a host turn that may still be attached (review-picture-past.mjs fits them, picturesSettled calls this).
+ * @param {any} rt @param {string} sessionId @param {any} turn @param {any} se  the session as held writes leave it
+ */
+export function pastSettled(rt, sessionId, turn, se) {
+  /** @type {TakenPast[]} */
+  const taken = turn?.picturesPast ?? [];
+  if (!taken.length || (turn.remote && attachable(se, turn.id))) return;
+  const missing = missingOf(turn, { past: true });
+  rt.sessions.update(sessionId, (/** @type {any} */ now) => {
+    const records = { .../** @type {Record<string, PictureRecord>} */ (now.reviewPictures ?? {}) };
+    for (const t of taken) {
+      const { past, ...rest } = records[t.itemId] ?? {};
+      if (!past || past.revision !== t.revision) continue;
+      const done = new Set([...t.carried.filter((n) => !missing.has(`${t.itemId}\n${n}`)), ...t.omitted.map((o) => o.name), ...(t.lost ?? [])]);
+      const names = past.names.filter((n) => !done.has(n));
+      records[t.itemId] = /** @type {PictureRecord} */ (names.length ? { ...rest, past: { ...past, names } } : rest);
+    }
+    return { reviewPictures: records };
   });
 }

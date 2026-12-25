@@ -1,4 +1,4 @@
-// #2581, round 13: a review ask enters a Claude Code process that outlived its turn with a job running, as on main,
+// #2581: a review ask enters a Claude Code process that outlived its turn with a job running, as on main,
 // rather than waiting for the process to exit. Its pictures go as image parts, with no file granted for them; a picture
 // that goes only as a file (an SVG, or one larger than a turn carries) is held by the turn without a Read rule in the
 // process’s arguments, which would differ from the process’s own, and its permission_prompt allows that one Read.

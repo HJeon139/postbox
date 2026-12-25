@@ -73,7 +73,7 @@ test('read_message that can give no picture says so, and why each was left out',
   const text = out.result.content[0].text;
   assert.equal(imageParts(out).length, 0);
   assert.match(text, /None of the pictures of revision 1 came with this read\./);
-  // A file gone is tried again (#2581 round 13): the next read or turn may find it.
+  // A file gone is tried again (#2581): the next read or turn may find it.
   assert.match(text, /Couldn’t be read just now: chart\.png\. read_message \{ id: "it_\w+" \} again returns it/);
   assert.match(text, /Not sent, as models take only PNG, JPEG, GIF and WebP: open each with your file tool before you judge it:\n- plan\.svg: \/.+\.svg/);
   assert.doesNotMatch(text, /follow, each after its name|past 8 pictures/);

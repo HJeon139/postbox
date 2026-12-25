@@ -34,7 +34,7 @@ export async function permission(rt, sessionId, args, closeOrSignal = null) {
   const { tool_use_id } = args ?? {};
   // The call as the stream showed it, which the prompt matched, and the subagent’s call it’s under.
   const { tool: tool_name, input, agentId } = claim;
-  // A Read of a review picture’s copy the running turn holds, which a turn in a live process has no rule for (#2581).
+  // A Read of a review picture’s copy the running turn holds with no rule for it: in a live process, or from a read (#2581, #2731).
   if (grantedRead(rt.turns.get(sessionId), tool_name, input))
     return { content: [{ type: 'text', text: JSON.stringify({ behavior: 'allow', updatedInput: input }) }] };
   const { summary, detail } = describePermission(String(tool_name ?? 'a tool'), input);

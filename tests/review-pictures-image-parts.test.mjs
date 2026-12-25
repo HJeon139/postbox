@@ -1,4 +1,4 @@
-// #2581, round 13, the code-quality review’s P2 7: the laptop’s server and a host’s shim give an agent a review’s
+// #2581: the laptop’s server and a host’s shim give an agent a review’s
 // pictures as the same MCP parts, from one mapper, and the kinds of picture that go are one list.
 
 import assert from 'node:assert/strict';
