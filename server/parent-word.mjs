@@ -5,9 +5,14 @@
 import { fromParent } from './child-parent.mjs';
 import { takeable } from './entry-held.mjs';
 
-/** @param {string} parent  its handle, without the @, so a copy of the note wakes no one @param {any[]} fresh */
-function words(parent, fresh) {
+/**
+ * The first note of a turn says why to read it now. A later one is short: on Claude Code, notes given before a call are
+ * written together (adapters/claude-nudge.mjs). @param {string} parent  its handle, without the @, so a copy of the note
+ * wakes no one @param {any[]} fresh @param {boolean} again
+ */
+function words(parent, fresh, again) {
   const reads = fresh.map((/** @type {any} */ e) => `read_message { id: "${e.itemId}" }`).join(' and ');
+  if (again) return `[Postbox] ${parent} wrote to you again. Read that now too: ${reads}.`;
   return `[Postbox] ${parent}, the agent that started you, wrote to you while you work. It may change what you were asked, so read it now, before you go on: ${reads}.`;
 }
 
@@ -22,11 +27,15 @@ function tell(rt, turn) {
   const fresh = takeable(rt.delivery, turn.sessionId).filter((/** @type {any} */ e) => e.itemId && !named.has(e.id) && fromParent(rt, e).parent);
   if (!fresh.length) return;
   for (const e of fresh) named.add(e.id);
+  const again = Boolean(turn.parentTold);
+  turn.parentTold = true;
+  // A refused first note leaves the next one to say it all.
   const forget = () => {
     for (const e of fresh) named.delete(e.id);
+    if (!again) turn.parentTold = false;
   };
   // Codex answers whether its turn took the note (adapters/codex-steer.mjs).
-  Promise.resolve(turn.parentWord(words(String(fresh[0].from).replace(/^@/, ''), fresh))).then((took) => {
+  Promise.resolve(turn.parentWord(words(String(fresh[0].from).replace(/^@/, ''), fresh, again))).then((took) => {
     if (took === false) forget();
   }, forget);
 }
