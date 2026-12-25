@@ -1,5 +1,6 @@
-// Four agents running concurrently under 6× CPU throttle must stay at or below main’s per-step Chromium layout
-// baseline (#573; designs/rooms-at-scale.md, “Live state”).
+// Four agents’ running turns, on a CPU slowed six times, cost the page no more layouts a step than main did (#573;
+// designs/rooms-at-scale.md, “Live state”). The stream uses only a turn’s activity and text, which main has too, so
+// the same stream runs on both.
 
 import { setTimeout as pace } from 'node:timers/promises';
 import { expect, test } from '@playwright/test';

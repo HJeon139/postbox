@@ -1,5 +1,6 @@
-// Sandboxed app sends require trusted click or key activation, turning unactivated sends into notes, stopping
-// focus-stealing frames, and letting valid sends through after refused ones (#38, #1488).
+// An app’s send goes to its agent as a line in your voice only right after a real click or key press in it (#38).
+// Any other send is a note for the agent’s next turn (#1488). A frame that grabs focus is stopped, and refused sends
+// don’t turn a good one into a note.
 
 import { expect, test } from '@playwright/test';
 import { closeOldSendCards } from '../../server/old-app-sends.mjs';

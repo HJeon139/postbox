@@ -1,5 +1,6 @@
-// Core agent contract in the browser: 64 KB postbox.send event limits (#50), Markdown outcomes on answered confirms
-// (#94), and reading truncated peer replies and review drafts (#109, #153).
+// The agent contract in a real browser. postbox.send over the 64 KB event limit rejects inside the app (#50). An
+// outcome on an answered confirm shows under the answer (#94). An agent reads another’s long reply, and a review
+// draft, past the cut (#109, #153).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

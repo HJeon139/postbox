@@ -1,5 +1,7 @@
-// Readability checks must not hold back readable apps (#997, #1008): unmeasurable SVG backgrounds, value-carrying chart
-// marks, page-colored label backings, legend frames, and kit controls pass, while faint ink on a solid fill names that fill.
+// Readable apps the checks of #997 must not hold back, from the review of #1008. A label whose background can’t be
+// measured is left unjudged, and one on a solid shape or a thick line is measured against it. Chart marks that carry
+// values, backings the page’s color and legend frames aren’t text in boxes. Faint text on a fill is told to change its
+// ink for that fill, not to use the page’s text color.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -86,6 +88,7 @@ const APPS = {
   // A line chart with its legend of line keys in a frame.
   legend: `<svg width="340" height="220" role="img" aria-label="Income"><polyline points="10,150 90,120 170,110 250,80 330,60" fill="none" stroke="var(--s1)" stroke-width="2"/><polyline points="10,170 90,150 170,145 250,120 330,105" fill="none" stroke="var(--s2)" stroke-width="2"/>
 <rect class="key" x="10" y="4" width="320" height="50" fill="none" stroke="var(--line-strong)"/><line x1="20" y1="20" x2="40" y2="20" stroke="var(--s1)" stroke-width="2"/><text x="48" y="25" ${TEXT}>Median household income in dollars</text><line x1="20" y1="42" x2="40" y2="42" stroke="var(--s2)" stroke-width="2"/><text x="48" y="47" ${TEXT}>Mean household income</text></svg>`,
+  // kbd and the kit’s classes, which must meet the 12 px floor in an app.
   kit: `<div style="padding:12px;color:var(--text)"><h2 style="margin:0 0 8px">Kit sampler</h2>
 <p>Press <kbd>→</kbd> to step. <span class="dim">Dim</span>, <span class="small">small</span>, <span class="mono">mono</span> and <span class="pill">pill</span>.</p>
 <div class="label">Section label</div>

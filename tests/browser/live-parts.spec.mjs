@@ -1,5 +1,7 @@
-// Running and finished multi-part replies (designs/rooms-at-scale.md, “Live state”): interleaved posts keep live steps
-// with their words, finished turns keep records and diagrams intact, and running replies fit and resize with the window.
+// A reply in parts, running and finished (designs/rooms-at-scale.md, “Live state”). A post landing below a running
+// reply doesn’t break it: the steps after the post go with the words after it. A finished turn keeps its record with
+// its words, and isn’t drawn again when its agent starts its next turn. Running replies fit the screen, and repaint
+// when the window resizes.
 
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

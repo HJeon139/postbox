@@ -1,5 +1,7 @@
-// The sidebar’s Agents section (#105), topic-thread attribution (#228), persona edits from the next turn, agent slash
-// commands (#320), subagent tree and keyboard End (#73, #229, #476), and the narrow top bar.
+// The sidebar’s Agents section (#105): each agent has a row, and a topic thread’s panel names the session that answers
+// it (#228). A change in an agent’s persona sheet applies from its next turn, and `@indexer /compact` is a command to
+// it (#320). Subagents show in the tree, each with End by keyboard (#73, #229, #476). At 375 px the top bar has no
+// agent rings (#320).
 
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
@@ -8,7 +10,8 @@ import * as arrange from '../arrange.mjs';
 import { plainOf } from '../turn-parts.mjs';
 import { failOnPageErrors, PHONE, startPostbox, synced } from './postbox.mjs';
 
-// Light, as the old check ran it; the narrow tests below run in both.
+// Light, as tools/check-agents.mjs ran it before this spec replaced it (#303). The tests at 375 px below run in both
+// themes.
 test.use({ colorScheme: 'light' });
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */

@@ -28,7 +28,11 @@ const drawing = () => {
   };
 };
 
-/** Runs in the page before Postbox does: Mermaid’s source, once loaded, is held until __mermaid.give(). */
+/**
+ * Runs in the page before Postbox does: Mermaid’s source, once loaded, is held until __mermaid.give(). drawAgain gives
+ * it in the task that draws its message again, as a reply in the message’s thread can while the page loads: the kept
+ * frame (keepDiagrams) is in a new node, which off screen has no layout until the next frame.
+ */
 function holdMermaid() {
   const given = Promise.withResolvers();
   const held = { here: false, give: () => given.resolve(undefined) };

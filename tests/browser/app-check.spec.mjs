@@ -1,5 +1,6 @@
 // The pre-display check catches real defects without false positives: text overflow and overlap (#194), hidden or
-// clipped controls (#89), shell class collisions (#327), located script errors (#328), and ghost-toggled choices (#971).
+// clipped controls (#89), shell class collisions (#327), located script errors (#328), and ghost-toggled choices
+// (#971).
 // lint-allow-file page-errors: its apps’ pages log errors on purpose, and it reads what they logged itself (`errors`).
 
 import { readFile } from 'node:fs/promises';

@@ -1,5 +1,6 @@
-// Composer `/` commands and `!` shell runs (#67, #104, #1401): slash menu grouping, Postbox and agent skills, shell
-// execution and Stop in the room folder, topic-thread message fallback, and 403 without the page token.
+// The composer’s commands (#67, #104, #1401). / opens a menu of Postbox’s commands and each agent’s skills, and ! runs
+// a shell command in the conversation’s folder, which Stop can stop. In a topic thread, both go as a message, and !
+// says so before sending. A ! request without the page’s token gets 403.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

@@ -1,6 +1,7 @@
-// A message to an agent whose Claude Code process outlived its turn with a background job enters that live process,
-// showing the agent free between turns and replying before the job’s report (#1975; designs/508/1975-live-process.md,
-// “Which message enters a live process”).
+// A message to an agent whose Claude Code process outlived its turn with a background job enters that process when a
+// process started for it now would be the same one. Between turns the agent reads as free, and its reply comes while
+// the job runs, before the job’s report (#1975; designs/508/1975-live-process.md, “Which message enters a live
+// process”).
 
 import { expect, test } from '@playwright/test';
 import { ClaudeCodeAdapter } from '../../server/adapters/claude-code.mjs';

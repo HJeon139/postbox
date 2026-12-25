@@ -1,6 +1,7 @@
-// Large apps and data go through files and room assets, never a side channel (#47, #54, #516): sandboxed
-// postbox.file() reads carry CORP same-origin (#820), session-only /mcp calls are refused, and imported assets are
-// searchable without restart.
+// A large app and its data go by file, never by a side channel (#47, #54, #516). An app shown from codePath reads its
+// data file in the sandbox with postbox.file(), served with Cross-Origin-Resource-Policy: same-origin (#820). A tool
+// call to /mcp with only the session id is refused, and data the agent brings in is a room asset an app can search
+// with no restart.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

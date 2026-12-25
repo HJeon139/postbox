@@ -1,6 +1,8 @@
-// Every scene of the demo passes axe-core’s WCAG 2.1 level A and level AA rules and the text layout checks, at 1280
-// and 375 px, in dark and in light. The scenes are split into groups that run in parallel (#303).
-// lint-allow-file page-errors: it watches its pages’ errors itself, since its errors scene crashes an app and takes the server offline on purpose.
+// Every scene of the demo passes axe-core’s WCAG 2.1 level A and level AA rules at 1280 and 375 px, in dark and in
+// light, and the text layout checks at both widths in dark. The scenes are split into groups that run in parallel, each
+// on a Postbox of its own.
+// lint-allow-file page-errors: it watches its pages’ errors itself, since its errors scene crashes an app and takes the
+// server offline on purpose.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

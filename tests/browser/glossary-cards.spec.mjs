@@ -1,5 +1,6 @@
-// Nested glossary hovercards open up to three levels deep by pointer or keyboard, prevent cycles, close child-first
-// with focus restoration, and stay on screen at 375 px (#103).
+// Glossary cards nest (#103): a term in a card opens a card of its own, by pointer or keyboard, up to three deep and
+// never in a cycle. Closing one closes it alone, and a card that had focus gives it back to its term. At 375 px the
+// cards stay on screen.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

@@ -1,5 +1,6 @@
-// Settings › Personas lists every boilerplate except Blank with unavailable-backend reasons, opens New agent with the
-// chosen boilerplate, and on a fresh install starts Blank with a placeholder description and no-project subtitle.
+// Settings › Personas has a chip for each boilerplate but Blank, with the reason its backend is missing where it is,
+// and a chip opens New agent with it chosen. On a fresh install, New agent starts on Blank, whose description is only
+// a placeholder, and says no project holds its session yet.
 
 import { expect, test } from '@playwright/test';
 import { AGY_CAPABILITIES } from '../../server/adapters/antigravity-cli.mjs';
@@ -11,6 +12,7 @@ let app;
 
 test.beforeAll(async () => {
   app = await startPostbox('boilerplate-row', { demo: false });
+  // Only the mock runs here, so GPT’s Codex is missing, and this stand-in makes Gemini’s Antigravity CLI available.
   arrange.withAdapter(app.rt, { name: 'antigravity-cli', capabilities: { ...AGY_CAPABILITIES, models: ['gemini-2.5-pro'] }, deliver: async () => {} });
 });
 

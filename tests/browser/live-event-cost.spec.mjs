@@ -1,5 +1,6 @@
-// Session and host events in a 1,000-item room rebuild only live rings and status words (never per-reply rings or
-// activity lists) so live event cost stays flat with room length (#622).
+// #622: a live event in a long conversation redraws what shows it, not a ring for each reply. In a room of 1,000
+// items, the page counts the ring SVGs it builds, the activity lists it takes out and the status words it looks up
+// while session and host events arrive, and each ring and status word says only what it should.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

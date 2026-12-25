@@ -1,5 +1,7 @@
-// The top bar: an agent’s model and effort (#60), the mock markers and the demo and install banners (#12), and how the
-// bar fits and what it drops at 1280 and 375 px, in light and in dark (#72, #105).
+// Each agent’s row in the sidebar, and the room’s Members list, say the model that answered and the effort (#60). Mock
+// agents and demo mode are marked, and a fresh install with no Claude Code says how to install it (#12). The top bar
+// holds no agent rings, and how it fits and what it drops are measured at 1280 and 375 px, in light and in dark (#72,
+// #105).
 
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';

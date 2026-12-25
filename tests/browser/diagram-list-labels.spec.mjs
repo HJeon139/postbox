@@ -1,5 +1,6 @@
-// Escapes Markdown-like label starts (lists, headings, quotes, rules) before Mermaid renders flowcharts, state, class,
-// and slanted diagrams, while preserving class visibility marks and sequence activations (#684).
+// Label starts that read as Markdown blocks (a list item, a heading, a quote, a rule) are escaped before Mermaid draws
+// flowcharts, slanted shapes included, and state and class diagrams. A class member’s visibility mark and a sequence
+// diagram’s activations stay as written (#684).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

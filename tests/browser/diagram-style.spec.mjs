@@ -1,5 +1,5 @@
-// Mermaid diagrams in replies and apps use Postbox’s design tokens, typography, and strict securityLevel in both
-// themes, while apps that set their own Mermaid theme keep it (#2237).
+// Mermaid diagrams in replies and in agent apps draw with Postbox’s tokens and type in both themes, and an app that
+// names its own Mermaid theme and style keeps both (#2237).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

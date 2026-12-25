@@ -1,5 +1,7 @@
-// Network-lost and quota-cut turns retry automatically as “Retried below” without raising alerts or needs-you (#466,
-// #1218, #2344), and out-of-quota agents mark their rows and non-button rings until reset (#442).
+// A reply lost to the network, or cut off by the quota, goes again by itself and shows as “Retried below”, with no
+// callout or alert (#466, #1218, #2344). A turn out of quota marks every agent on its backend, in its row and in its
+// ring, which isn’t a button, until the reset, and needs nobody. A ring resting beside an earlier reply is never a
+// button (#442).
 
 import { expect, test } from '@playwright/test';
 import { withQuota } from '../../server/harness-failure.mjs';

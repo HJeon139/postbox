@@ -1,6 +1,6 @@
-// Dark-theme control styling at 375 and 1280 px: wrapped bordered elements lose pill radii (#199), topic composers
-// align with the main composer while side threads are read-only (#116, #372), and text buttons carry a border or
-// underline (#182).
+// How Postbox’s controls look in the dark theme, at 1280 and 375 px. A line in your voice or a system line that wraps
+// has a card’s corners, not pill ends (#199). A topic thread’s composer is as tall as the conversation’s and sits as
+// high, and a side thread from before #372 has none (#116). Every text button has a border or an underline (#182).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

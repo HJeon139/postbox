@@ -1,6 +1,7 @@
-// Remote-host auto-update settings and status lines (#464-b2b; designs/architecture/remote-hosts.md, “Keeping a host up
-// to date”): toggle saves and reverts on server error, cards show update outcomes without leaking tokens or paths, and
-// axe passes at 1280 and 375 px.
+// Keeping a host’s Postbox up to date, in the Hosts tab of Settings (#464-b2b; designs/architecture/remote-hosts.md,
+// “Keeping a host up to date”). The editor’s toggle saves at once, and goes back when the server refuses. The card
+// says when Postbox is installing, has installed or reinstalled itself, or failed to, and never shows a token or a
+// path. Each case runs at 1280 and 375 px, with axe.
 
 import { expect, test } from '@playwright/test';
 import { failure } from '../../server/remote/ssh.mjs';
