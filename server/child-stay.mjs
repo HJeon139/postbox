@@ -45,14 +45,19 @@ function firstResult(rt, se, persona, said) {
   const now = Date.now();
   rt.personas.markChild(persona.id, { resulted: now, idleSince: now });
   const words = said ? `\n\nWhat it said:\n\n${said}` : '\n\nIt said nothing.';
-  const folder = child.place
-    ? `\n\nIt works on in its own folder, ${child.place.folder}. What it changes there comes to you on the branch ${child.place.branch} when it leaves, with the command that applies it. Until then you can read it there.`
-    : '';
+  const folder = child.place ? folderText(child.place, child.back) : '';
   const text = `${se.handle} finished the task you gave it, and stays in the room: @-mention it for more, or end it with stop_agent. It leaves by itself after a day with no turn.${words}${folder}`;
   rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source: 'result', text, from: se.handle, retryId: `child:${se.id}:result` });
   const conv = rt.threads.conversationToWrite(se.threadId);
   if (child.lineId) rt.threads.patchItem(rt.store.pending.item(conv, child.lineId) ? conv : child.topicId, child.lineId, { state: 'stays' });
 }
+
+/**
+ * Where its work goes on, and how it comes to its starter. On another computer (child-move.mjs), its folder is there, and
+ * its starter can’t read it. @param {any} place @param {unknown} back
+ */
+const folderText = (place, back) =>
+  `\n\nIt works on in its own folder, ${place.folder}${back ? ', on the computer it works on' : ''}. What it changes there comes to you on the branch ${place.branch} when it leaves, with the command that applies it.${back ? '' : ' Until then you can read it there.'}`;
 
 /**
  * A staying child’s own turn ended, however it ended: it’s idle from now. A turn that failed or was stopped restarts the
