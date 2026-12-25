@@ -30,6 +30,16 @@ Options:
   -h, --help       Print this help.`;
 
 /**
+ * A function that runs `fn` the first time it’s called, and gives every later call that first run’s promise.
+ * @template T @param {() => Promise<T>} fn @returns {() => Promise<T>}
+ */
+export function once(fn) {
+  /** @type {Promise<T> | null} */
+  let running = null;
+  return () => (running ??= fn());
+}
+
+/**
  * Reads the flags and runs: prints help or the version, moves a clone’s data when asked, or starts Postbox and stops
  * it on Ctrl-C.
  * @param {string[]} argv  the flags, without node and the script
@@ -107,7 +117,9 @@ export async function main(argv, start) {
     console.log(
       `This clone’s data/ folder has your conversations, so Postbox keeps using it. Postbox now keeps its data in ${postboxHome()}: to move it there, stop Postbox and run \`npm start -- --move-data\`.`,
     );
-  const bye = async () => {
+  // One close, however many signals: a second Ctrl-C during the first close’s wait for the jobs it stopped
+  // (kept-jobs.mjs) would close again, find nothing kept, and exit before the first one finished (#1614).
+  const bye = once(async () => {
     // A close that can’t finish (a disk that isn’t answering) says so and keeps its lock: the exit releases it.
     const code = await app.close().then(
       () => 0,
@@ -117,7 +129,7 @@ export async function main(argv, start) {
       },
     );
     process.exit(code);
-  };
+  });
   process.on('SIGINT', bye);
   process.on('SIGTERM', bye);
 }
