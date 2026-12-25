@@ -29,7 +29,7 @@ test('the names of checks that failed are marked as GitHub’s, in quotes', () =
   );
 });
 
-test('only reviews by people with write access to the repository are news; every label change is', () => {
+test('only reviews by the repository’s owner, members and collaborators are news; every label change is', () => {
   const review = (authorAssociation, login) => ({
     __typename: 'PullRequestReview',
     state: 'COMMENTED',
