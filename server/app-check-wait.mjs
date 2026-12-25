@@ -1,8 +1,6 @@
-// show_app and update_app wait up to CHECK_WAIT_MS for the version’s pre-display check while a Postbox page can run it,
-// and their reply carries its result (#337; designs/agent-apps.md, “Agent-written apps”). A result the reply carries
-// isn’t sent again as a message: appCheck (apps.mjs) asks awaited(apps, appId, version, turn) for the turn running now,
-// so a wait left by a turn that ended doesn’t count as heard by the next one. Each runtime owns its waits on
-// apps.waiting, and checks whether a page is in view through apps.threads.
+// show_app and update_app wait up to CHECK_WAIT_MS for a version’s pre-display check while a page is in view (#337;
+// designs/agent-apps.md, “Agent-written apps”). A result the reply carries isn’t sent again as a message: appCheck
+// (apps.mjs) asks awaited() for the running turn, so a wait left by an ended turn never counts as heard.
 
 /** The check’s own time in the page, about 10 s, and its delivery. */
 export const CHECK_WAIT_MS = 12_000;
