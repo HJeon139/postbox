@@ -118,11 +118,9 @@ function appServerArgs(ctx, cwd, workRoot) {
 
 /**
  * Where an agent in Postbox’s data folder inside a clone stops Codex’s walk for AGENTS.md (#319): at the data folder,
- * by `postbox.lock`, which Postbox keeps there, as well as at a `.git`. Codex loads AGENTS.md from the nearest folder
- * holding a root marker down to its working folder (`project_root_markers`, `.git` by default), so it loaded the
- * checkout’s own, the rules for developing Postbox; now it loads the data folder’s and the agent’s own only, as
- * Claude Code’s claudeMdExcludes does (steering.mjs). A project whose folder is the checkout, or a data folder in no
- * repository, is left as it is. Measured with Codex 0.167.0’s thread/start instructionSources, with no model turn.
+ * by `postbox.lock`, which Postbox keeps there, as well as at a `.git`, so it doesn’t load the checkout’s rules for
+ * developing Postbox (designs/backends.md, “Folders”). A project whose folder is the checkout, or a data folder in no
+ * repository, is left as it is.
  * @param {string} folder  the agent’s working folder @param {string} dataDir  Postbox’s data folder
  * @returns {string[]}
  */

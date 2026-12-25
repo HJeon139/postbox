@@ -1,5 +1,5 @@
 // Reads a Codex app-server turn’s notifications into the harness-event contract (server/harness-events.mjs), for the
-// Codex adapter (codex.mjs). Moved out of codex.mjs.
+// Codex adapter (codex.mjs).
 
 import { HarnessEvents } from '../harness-events.mjs';
 import { withNetwork, withQuota } from '../harness-failure.mjs';

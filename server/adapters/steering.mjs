@@ -1,12 +1,7 @@
-// The Postbox checkout’s own steering, kept from an agent whose folder is in Postbox’s data folder (#319). A clone
-// whose data/ holds a store uses it as the data folder (server/home.mjs, dataFolder), so an agent with no folder of its
-// own works in <clone>/data/workspaces/<handle>, and a project made there sits in <clone>/data too. Claude Code loads
-// every AGENTS.md from its folder up to the filesystem root, so such an agent started with Postbox’s developer rules.
-// Only the files from the checkout, the Postbox repository the data folder is in, down to the data folder’s parent are kept
-// from it: one in the data folder or in the agent’s own folder is the person’s, and a project whose folder is the
-// checkout itself, someone developing Postbox, isn’t under the data folder and keeps them. Claude Code’s claudeMdExcludes applies to AGENTS.md too, and the
-// checkout’s CLAUDE.md files, which none ship today, go with it
-// (tools/uat/steering.mjs does the same for a UAT run’s workspaces, #316).
+// The Postbox checkout’s own steering, kept from a Claude Code agent whose folder is in Postbox’s data folder inside a
+// clone, by claudeMdExcludes (#319; designs/backends.md, “Folders”). Only the files from the checkout down to the data
+// folder’s parent are kept from it: one in the data folder or the agent’s own folder is the person’s.
+// tools/uat/steering.mjs does the same for a UAT run’s workspaces (#316).
 
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
