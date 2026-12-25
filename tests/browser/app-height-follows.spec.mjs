@@ -74,6 +74,54 @@ for (const [what, code] of /** @type {const} */ ([
     expect(await tallest(), 'after the reload').toBe(await capOf(page));
   });
 
+// A long app whose hero starts to follow its window, a step on each resize, four times on its own: Postbox gives it
+// height after height, then waits and gives one more. The fifth step comes under a press, which holds the frame’s
+// height until it ends; the app is measured at the cap only once the frame is there (#2728).
+const STEPS = `<header id="hero" style="height:600px">Hero</header><div style="height:2880px">Below it</div>
+<script>
+let steps = 0;
+const follow = () => {
+  if (steps > 0 && hero.offsetHeight !== innerHeight) {
+    steps--;
+    hero.style.height = innerHeight + 'px';
+  }
+};
+addEventListener('resize', follow);
+window.go = (n) => { steps += n; follow(); };
+</script>`;
+
+test('an app that follows its window under a press longer than Postbox’s wait to measure it gets the cap once the press ends', async ({ page }) => {
+  const { block } = await room.review(page, {}, STEPS);
+  const frame = block.locator('iframe.app-iframe');
+  const app = block.frameLocator('iframe.app-iframe').locator('html');
+  const whole = await settledHeight(block);
+  expect(whole, 'a long app, drawn whole').toBeGreaterThan(await capOf(page));
+  // Each new height the frame is given from here on.
+  const given = await frame.evaluateHandle((f) => {
+    const height = () => parseFloat(/** @type {HTMLElement} */ (f).style.height);
+    const seen = /** @type {number[]} */ ([]);
+    const start = height();
+    new MutationObserver(() => {
+      const h = height();
+      if (h !== (seen.at(-1) ?? start)) seen.push(h);
+    }).observe(f, { attributes: true, attributeFilter: ['style'] });
+    return seen;
+  });
+  await page.locator('#composer-input').hover();
+  await app.evaluate(() => /** @type {any} */ (window).go(4));
+  // Three reports that grew by what the window gained, a wait, and the height after it.
+  await page.waitForFunction((seen) => seen.length === 4, given, { polling: 'raf' });
+  await page.mouse.down();
+  await app.evaluate(() => {
+    /** @type {HTMLElement} */ (document.getElementById('hero')).style.height = '100vh';
+  });
+  // The press ends on its own, after HOLD_MS (dom.mjs): much longer than ASK_MS (app-height.mjs).
+  await expect.poll(async () => (await given.jsonValue()).length, { timeout: 10_000, message: 'a height once the press ends' }).toBeGreaterThan(4);
+  expect(await settledHeight(block)).toBe(await capOf(page));
+  expect((await given.jsonValue()).slice(4), 'every height given after the press').toEqual([await capOf(page)]);
+  await page.mouse.up();
+});
+
 test('a long app is drawn whole, and stays whole as rows come in and a section opens', async ({ page }) => {
   const LONG = `<main style="padding:12px"><div style="height:1200px">Long</div><div id="rows"></div>
 <details><summary>More</summary><div style="height:500px">Opened</div></details></main>

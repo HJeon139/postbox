@@ -332,8 +332,11 @@ function frame(
   const rec = { appId, version, iframe: /** @type {HTMLIFrameElement} */ (iframe), check, review, fullHeight, onPin, onAnchors, onCrash, onError };
   // A new height waits for a press to end, as a capped frame’s does (#2728).
   const size = () => afterPress(rec, () => sizeFrame(rec));
+  // Measured once the frame has that height: the press’s end runs what waited in the order it began waiting, and a
+  // measure follows the size it’s for.
+  const measure = () => afterPress(rec.iframe, () => measureAgain(rec));
   // No cap on its height: what else stops an app that’s always taller than its window (app-height.mjs).
-  if (!check && (review || fullHeight)) Object.assign(rec, { growth: growth({ cap, size, measure: () => measureAgain(rec) }) });
+  if (!check && (review || fullHeight)) Object.assign(rec, { growth: growth({ cap, size, measure }) });
   frames.add(rec);
   madeFrames.add(iframe);
   return iframe;
