@@ -39,7 +39,7 @@ const SETUP = readFileSync(new URL('../host/setup.sh', import.meta.url), 'utf8')
  * @property {import('aws-cdk-lib/aws-ec2').IVpc} vpc
  * @property {import('aws-cdk-lib/aws-ec2').ISecurityGroup} hostGroup  admits SSH from the server alone (PostboxNetwork)
  * @property {string} parameters  the prefix of the parameters that hold the host’s address and public key for the
- *   server, such as /postbox/test
+ *   server, such as /postbox/PostboxTest
  * @property {string} [instanceType]  t4g.large by default
  * @property {number} [workGiB]  a new work disk’s size in GiB, 100 by default
  * @property {import('aws-cdk-lib/aws-ec2').IVolume} [workDisk]  a kept work disk, in the zone of the first private subnet
