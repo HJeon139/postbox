@@ -1,11 +1,7 @@
-// The runner’s own ssh to a host (#120), to check what Postbox can’t say about itself: what runs there, what listens,
-// which turns are there, and whether ~/.postbox-remote is gone; and to break things on purpose (kill the daemon) and
-// put P0’s launcher there. The ssh is an argument list, in BatchMode, with a fixed remote command, `sh -s`: each
-// script is a constant fed on stdin, so the login shell parses nothing but that, whatever it is. The only value a
-// script takes is a turn ID, checked as a UUID first, the run’s stamp, and the launcher’s two paths, checked as plain
-// absolute paths. A script that measures ends with END only when every program it measured with ran: a missing
-// pgrep or ss reads as “couldn’t say”, never as “nothing there” (upToEnd). The parsers are pure, so tests feed them
-// recorded output.
+// The runner’s own ssh to a host (#120): its scripts, the values they take and how a measurement that couldn’t be made
+// reads are in tests/uat/e2e/README.md, “Host mode”. Every script is fed to `sh -s` on stdin, built only from constants
+// and the checked values the README names, so the login shell parses nothing else. The parsers are pure, so tests feed
+// them recorded output.
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import { HARDENING } from '../../server/remote/ssh-args.mjs';

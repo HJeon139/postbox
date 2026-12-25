@@ -1,5 +1,6 @@
 // What cleanup.mjs’s steps share (#120): the cleanup’s state, its queue, the turn files it keeps, and the file
-// operations it does them with. Nothing here follows a link (cleanup.mjs’s header).
+// operations it does them with. Nothing here deletes or writes through a link (designs/architecture/remote-hosts.md,
+// “What the daemon deletes, and when”).
 
 import { createHash } from 'node:crypto';
 import { promises as fsp } from 'node:fs';

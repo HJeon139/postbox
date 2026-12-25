@@ -1,17 +1,13 @@
-// #335: after one Antigravity quota error, every later turn of that agent ended with the same old error as a failed
-// step. The streams are recorded (tests/fixtures/antigravity-cli, agy 1.4.5, gemini-3.8-flash):
-// - error-after-refusal: a turn that went on and ended with ERROR, with no failed call in its stream: the path that
-//   adds the failed step “Antigravity reported an error as the turn ended”;
-// - error-after-reply: the same, after model calls that failed and that agy retried.
-// No recording has agy repeating an old error, so each turn’s result.error is swapped for the quota error the #335 UAT
-// recorded word for word (“v0.32.x UAT”, 25 October 2026, as the issue quotes it, its “…” included). Which status agy
-// gives the repeat isn’t recorded: the stream decides, as it does for every ERROR.
+// #335: an Antigravity turn that repeats an earlier turn’s result error without its own failed call adds no failed
+// step. Built on recorded agy 1.4.5 streams in tests/fixtures/antigravity-cli/ with `result.error` swapped for the
+// #335 quota error, since no recording captures a repeat.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createAgyMapper } from '../server/adapters/antigravity-cli.mjs';
 
+// The #335 UAT’s quota error word for word, as the issue quotes it, its “…” included.
 const QUOTA = 'Individual quota reached. … Resets in 119h36m54s.';
 
 /** A recorded stream, with its result’s error replaced by `error` when it didn’t succeed. */

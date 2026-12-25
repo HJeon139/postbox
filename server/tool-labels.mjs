@@ -1,5 +1,5 @@
 // The words a tool call goes by in the activity list and on the ring, and which of Postbox’s own tools show as what they
-// make rather than as a step. Moved from server/adapters/claude-stream.mjs.
+// make rather than as a step.
 
 // Postbox’s own UI tools show up in the thread as what they make, so they aren’t listed as activity;
 // nor is Claude Code loading tool definitions. They still name the step on the agent’s ring.

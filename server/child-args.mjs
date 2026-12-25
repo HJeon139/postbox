@@ -15,6 +15,7 @@ const HARNESS_TOO = ['backend', 'provider', 'cli'];
 export function wrongArgs(args) {
   const other = HARNESS_TOO.find((name) => args[name] != null);
   if (other) return `start_agent has no \`${other}\`. Name the harness in \`harness\`.`;
+  if (args.stay === true && args.message != null) return '`stay` takes a task of your own: one started for a `message` leaves once it has answered.';
   const wrong = Object.keys(OPTIONS).find((name) => args[name] != null && typeOf(args[name]) !== OPTIONS[name].type);
   return wrong ? `\`${wrong}\` must be ${TYPES[OPTIONS[wrong].type]}.` : null;
 }

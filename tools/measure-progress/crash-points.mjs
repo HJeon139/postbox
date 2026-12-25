@@ -1,10 +1,5 @@
-// A crash at several points across one snapshot interval (tools/measure-progress/restart.mjs). The restart section
-// crashed once, at whatever point the build reached, so where the last snapshot fell before it decided the load by
-// luck: on #1502, main’s snapshot fell right at that point and the branch’s 4,998 events before it, and the median
-// load came out x1.50 though the log was the same size (#1512). Here the crash’s whole log is replayed through the
-// branch’s own store, which snapshots by its own rule, and the folder is kept at POINTS points at fixed phases of the
-// interval of INTERVAL_EVENTS events, each the last point at its phase up to the crash, so they replay the same whatever
-// the log’s length. Each point’s load is timed, and the row judges their mean and their worst.
+// A crash at several points across one snapshot interval, so where the last snapshot fell doesn’t decide the load
+// (#1512; designs/architecture/live-progress.md, “Proving it costs nothing new”).
 
 import { copyFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,9 +13,7 @@ export const INTERVAL_EVENTS = 5000;
 /**
  * The crash points of a log of `total` events: POINTS of them at fixed phases of the snapshot interval, 0, 1/8, … 7/8
  * of it past a snapshot, each the last event at its phase up to the crash; or the crash alone, for a log shorter than
- * an interval, which holds no snapshot to land before. At fixed phases the points replay the same whatever the log’s
- * length, so two sides whose logs differ in length are compared at the same distances from their snapshots; points
- * counted back from the crash rotated with the length, and a log 400 events shorter came out 9.5% worse (#1513’s review).
+ * an interval, which holds no snapshot to land before.
  * @param {number} total @param {number} [interval]  a snapshot interval, in events, which a test shortens
  */
 export function crashPoints(total, interval = INTERVAL_EVENTS) {

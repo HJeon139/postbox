@@ -1,10 +1,7 @@
-// A Claude Code turn waiting on a background task (#847): once the model has sent its result, Claude Code keeps its
-// process alive until the task ends, and prints nothing meanwhile (tool_progress comes only for a foreground call).
-// Its stream lists the open tasks in each `system` event of the adapter’s capabilities.remote.backgroundTasks
-// subtype (background_tasks_changed). After the model’s reply, while one is listed, the turn isn’t quiet, up to
-// QUIET.backgroundMax from when each task was first listed, or from a subagent’s last word if that’s later; past that
-// it’s stopped as hung, naming the task, and its agent is woken and told (turns-resume.mjs). While a subagent works the
-// CLI holds the reply’s `result` back until it ends (2.1.339), so the end of the model’s last message counts too.
+// A Claude Code turn waiting on a background task after its reply (#847): the CLI prints nothing of its own meanwhile
+// (a subagent’s lines aren’t the agent at work), so the
+// turn isn’t quiet while a task is listed, up to QUIET.backgroundMax (designs/architecture/background-processes.md,
+// “When a turn still waits”).
 
 import { INVISIBLE } from '../../shared/invisible.mjs';
 import { QUIET } from '../../shared/limits.mjs';

@@ -1,11 +1,5 @@
-// The gate’s own temp folder for a run (#797). npm run check runs its test stages with TMPDIR set to a fresh
-// pb-gate-<pid>-XXXXXX under the system temp folder and removes it at the end, so whatever the tests leave goes with
-// it. A run that’s killed can’t remove its own, so each run first sweeps the folders of earlier ones: a real folder,
-// not a link, owned by this user, whose gate process has exited, and, only as a backstop, last changed over an hour ago.
-// The pid in a name is the gate’s in its own pid namespace. A pid reused by another process keeps a dead run’s folder
-// until that process ends. A run in another namespace (a container sharing this temp folder) names a pid this one
-// can’t see, so it looks dead here, and only the hour’s age keeps its folder while it runs. Without a user id
-// (Windows) there’s no owner to check, so the sweep doesn’t run.
+// The gate’s own temp folder for a run, and the sweep of those that killed runs left (#797;
+// designs/engineering-practices.md, “How `npm run check` runs”).
 
 import * as nodeFs from 'node:fs';
 import { homedir, tmpdir } from 'node:os';

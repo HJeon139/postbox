@@ -1,11 +1,7 @@
-// Whether a turn without exit.json is still running (#738), for the follower (daemon-follow.mjs) and the scan
-// (daemon-scan.mjs) alike. Its runner answering `who` is the first look. A runner can miss that answer while it’s still
-// at work (stopped for a moment, its event loop held up), so a miss alone doesn’t end the turn: while runner.json still
-// names a live process of this boot (proc.mjs’s sameProcess, as cleanup and Stop judge it), the turn runs on, until it
-// has been silent for RUNNER_SILENT_MAX_MS. The silence is kept per turn, shared by every look, and timed on the daemon’s
-// monotonic clock (d.mono), so setting the wall clock neither stretches the ceiling nor cuts it short. At the ceiling
-// its process is killed (daemon-kill.mjs’s endHung, #872), and the turn ends once it’s gone, or KILL_WAIT_MS later,
-// said to be unkilled, if it won’t go: a turn never ends here with its process still known to run unless it says so.
+// Whether a turn without exit.json is still running (#738), for the follower and the scan alike: a runner that misses
+// `who` while its process lives runs on until it has been silent for RUNNER_SILENT_MAX_MS, on the daemon’s monotonic
+// clock and the wall clock for a silence kept across a restart. Then it’s killed, and the turn ends once it’s gone, or
+// KILL_WAIT_MS later, unkilled (designs/architecture/remote-hosts.md, “The daemon”).
 
 import { TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
 import { KILL_WAIT_MS, PROCESS_CHECK_MS, RUNNER_SILENT_MAX_MS } from './daemon-constants.mjs';

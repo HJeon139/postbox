@@ -1,17 +1,12 @@
 // A cap on temporary agents at work at once on one computer (designs/architecture/child-sessions.md, “A cap on children
-// at once”): at most 4 have a first turn running there, across every room (the owner, 17 December 2026), and the rest
-// wait in order. On 17 December 2026 too many browser runs at once crashed macOS’s window server on this computer, and
-// children that run `npm run check` or browser specs can do the same. Each host has its own cap, and each computer may
-// set its own number (#2576): this one in Settings, a host in its host settings. A lowered cap stops no child at work.
-//
-// Only a first turn waits: a child already started keeps going, or one could wait on one that waits for it. A waiting
-// child is in the room, with its worktree, its line and its row, and its task waits in its record until a place frees.
-// Two never wait: Postbox’s own helper, which answers the person for a busy agent (busy-handover.mjs) and changes no
-// files, and a waiting child that an @-mention wakes, since a mention always wakes its agent (the owner, 26 November
-// 2026): its task goes first in that turn.
+// at once”). Only a first turn waits: a child already started keeps going, or one could wait on one that waits for it.
+// Two never wait: Postbox’s own helper, which changes no files (busy-handover.mjs), and a waiting child that an
+// @-mention wakes, since a mention always wakes its agent.
 
 import { HELPERS_AT_ONCE } from '../shared/remote-settings.mjs';
+import { computers } from './child-computer.mjs';
 import { children } from './child-grants.mjs';
+import { cantRunOn, HARNESSES, harnessName } from './child-harness.mjs';
 import { hostOf } from './remote/placement.mjs';
 import { whenWritable } from './store-wait.mjs';
 
@@ -46,6 +41,64 @@ const waiting = (rt) =>
 /** How many children hold a place on a computer. @param {any} rt @param {string} computer */
 const heldOn = (rt, computer) => children(rt).filter((c) => computerOf(c.persona) === computer && holding(rt, c)).length;
 
+/** How many children wait for a place on a computer. @param {any} rt @param {string} computer */
+const waitingOn = (rt, computer) => waiting(rt).filter((c) => computerOf(c.persona) === computer).length;
+
+/** Host states only the person can repair, where a start would only be refused. */
+const NEEDS_THE_PERSON = new Set(['failed', 'not-installed']);
+
+/**
+ * Each computer a child of `persona` can run on, with its places free now and the harnesses there, its own named “this
+ * computer”, for each turn’s facts (#2650): an agent started 8 helpers where 4 run at once, since nothing it read said so.
+ * One that waits takes a place too. A computer where no harness of the agent’s runs is left out, and so is a host whose
+ * link failed or whose program isn’t installed. A host that’s reconnecting stays: a start there waits for it.
+ * @param {any} rt @param {any} persona @param {() => string} [machine]
+ * @returns {{ computer: string, name: string, free: number, harnesses: string[] }[]}
+ */
+export function freePlaces(rt, persona, machine) {
+  const own = computerOf(persona);
+  return computers(rt, machine)
+    .filter(({ remote }) => !remote || !NEEDS_THE_PERSON.has(rt.placement.hosts?.status(remote.hostId)?.state))
+    .map(({ name, remote }) => {
+      const computer = remote?.hostId ?? '';
+      const free = Math.max(0, atOnceOn(rt, computer) - heldOn(rt, computer) - waitingOn(rt, computer));
+      const elsewhere = computer === own ? null : name;
+      const harnesses = HARNESSES.filter((b) => !cantRunOn(rt, b, { ...persona, remote }, elsewhere)).map(harnessName);
+      return { computer, name: computer === own ? 'this computer' : name, free, harnesses };
+    })
+    .filter((c) => c.harnesses.length);
+}
+
+/** Another computer’s free places and the harnesses it runs. @param {ReturnType<typeof freePlaces>[number]} p */
+const placeText = (p) => `${p.name} ${p.free} (${p.harnesses.join(', ')})`;
+
+/**
+ * freePlaces as a line of a turn’s facts, or '' for none. With one computer it’s the count alone, which sizes how many
+ * to start (#2650). This computer’s harnesses go unnamed: the headroom lines name them (child-headroom.mjs).
+ * @param {ReturnType<typeof freePlaces>} places
+ */
+export function placesText(places) {
+  if (!places.length) return '';
+  if (places.length === 1) return `Places free for temporary agents now: ${places[0].free}; one started past them waits.`;
+  const each = places.map((p) => (p.name === 'this computer' ? `this computer ${p.free}` : placeText(p)));
+  return `Places free for temporary agents now, by computer (one started past them waits): ${each.join('; ')}.`;
+}
+
+/**
+ * The computers other than a waiting child’s with a place free now, for the answer to its start, or ''. Its starter’s own
+ * computer is reached by leaving `computer` out, since “this computer” isn’t a name `computer` takes.
+ * @param {any} rt @param {any} parent @param {any} persona  the child’s
+ */
+export function freeElsewhere(rt, parent, persona) {
+  const others = freePlaces(rt, parent).filter((p) => p.computer !== computerOf(persona) && p.free > 0);
+  if (!others.length) return '';
+  const own = others.find((p) => p.name === 'this computer');
+  const hosts = others.filter((p) => p !== own);
+  const ways = [hosts.length ? 'with `computer` naming one' : '', own ? 'on this computer with `computer` left out' : ''].filter(Boolean);
+  const each = others.map((p) => (p === own ? `this computer ${p.free}` : placeText(p)));
+  return ` Free now elsewhere: ${each.join('; ')}. One started ${ways.join(', or ')} starts at once, and stop_agent ends one that waits.`;
+}
+
 /**
  * A new child’s task: sent now, or kept in its record until a place frees. Returns how many wait before it, or null when
  * it’s sent. @param {any} rt @param {any} se  the child’s session @param {any} persona  the child’s
@@ -54,7 +107,7 @@ const heldOn = (rt, computer) => children(rt).filter((c) => computerOf(c.persona
  */
 export function sendTask(rt, se, persona, task, now = false) {
   const computer = computerOf(persona);
-  const ahead = waiting(rt).filter((c) => computerOf(c.persona) === computer).length;
+  const ahead = waitingOn(rt, computer);
   if (now || (!ahead && heldOn(rt, computer) < atOnceOn(rt, computer))) {
     rt.delivery.send({ sessionId: se.id, source: 'task', ...task });
     return null;

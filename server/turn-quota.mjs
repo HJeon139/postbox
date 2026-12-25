@@ -1,13 +1,7 @@
-// A turn its backend refused for quota (the owner’s decision on #442): the session stays failed and records `quota`,
-// with the reset time when the harness gave one, which the agents area shows (shared/agent-state.mjs). It doesn’t need
-// the person, who can’t act on it before the reset, so no needs-you; one info notice says the quota ran out, never one
-// per agent. A quota is a backend’s account: the one on the computer that runs it, or the one it shares with another
-// place signed in to the same account (shared/quota-key.mjs, #2484). A refusal here marks every agent on that account,
-// here or on a host, so none is woken into a turn that would fail the same way; one on a host marks only that host’s
-// agents, since a host’s word about its account isn’t this computer’s to trust (holdsFor). Only the person’s own
-// message tries again before the reset (Delivery’s canStart). A turn on that quota that ends well
-// clears the mark on all of them, and lets the next run-out notify again; a turn that only starts clears nothing. Once
-// it’s back, what it cut off goes again by itself (quota-again.mjs, #2344).
+// A turn its backend refused for quota (#442; designs/architecture/adapters.md, “Quota: each backend’s usage, in the
+// composer”): the session stays failed and records `quota`, with no needs-you, since the person can’t act on it before
+// the reset. One on a host marks only that host’s agents, since a host’s word about its account isn’t this computer’s
+// to trust (holdsFor).
 
 import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 import { placeKeyOf, placeOfKey, quotaKeyOf } from '../shared/quota-key.mjs';

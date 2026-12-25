@@ -1,6 +1,5 @@
 // A session’s lifecycle (#320, #604): deleting a session or a whole conversation at once. A conversation owns its
 // agents’ sessions, so deleting one alone takes its conversation with it when it was alone there.
-// Moved out of server/runtime.mjs; Runtime keeps a method of the same name that delegates here.
 
 import { httpError } from './helpers.mjs';
 import { withReviewsAside } from './review-folders.mjs';

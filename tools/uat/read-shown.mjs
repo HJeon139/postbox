@@ -1,9 +1,6 @@
-// An item’s text as a person sees it, as page source for ev(): the whole item’s, or with `inside`, a selector, the
-// text of that part of it. An item off screen is skipped by the browser (content-visibility: auto, #712), and Chromium
-// gives the innerText of a skipped item, and of anything in it, as "", so a reply below the view read as blank. Such
-// an item is read from a copy laid out out of view, which reads as the item would on screen and leaves the page’s own
-// layout, and the view, alone. items(), the tester’s look (look-step.mjs) and the run’s reading of cards and reviews
-// (run-files.mjs) all read with it.
+// An item’s text as a person sees it, as page source for ev(): the whole item’s, or with `inside`, a selector, that
+// part’s. Chromium gives the innerText of an item the browser skipped (content-visibility: auto, #712) as "", so such
+// an item is read from a copy laid out out of view, which leaves the page’s layout and the view alone.
 export const SHOWN = String.raw`(n, inside) => {
   const part = (item) => (inside ? item.querySelector(inside) : item);
   const text = part(n)?.innerText ?? '';

@@ -1,7 +1,4 @@
-// #995’s side-by-side judge, over runs: picture against picture, a scenario with Postbox’s skill against its `-base`
-// twin, on the first picture of each and the sentence it was meant to say. It builds the blind page the maintainer
-// calibrates the judge on, asks the judge about the same pairs, and reports their agreement. Reading the runs costs
-// nothing; each judged pair is one model call, about $0.05.
+// #995’s side-by-side judge over runs (tools/uat/side-by-side.mjs). Each judged pair is one model call, about $0.05.
 //
 //   node tools/uat-pairs.mjs build --out <folder> [--pairs 20]   the page, and <folder>-key.json with the judge’s picks
 //   node tools/uat-pairs.mjs judge --out <folder> [--pairs 40]   the judge’s picks only, with no page, repeats allowed

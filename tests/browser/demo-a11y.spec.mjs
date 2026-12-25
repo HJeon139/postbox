@@ -1,20 +1,8 @@
-// Every scene of the demo passes axe-core (WCAG 2.1 A and AA) at 1280 and 375 px, in dark and in light: CI’s gate on
-// the demo, moved here from tools/shoot-app.mjs so every browser check runs on Playwright Test (#303). It plays the
-// scenes of tools/demo.mjs, the ones the screenshot tool shoots, with the same speed and the same prepare steps.
-//
-// The scenes are in GROUPS, each a test that can run on a worker of its own. play() builds every
-// scene on the ones before it, against one Postbox, so each group’s test starts a Postbox of its own and plays the
-// demo from the start: the scenes before its group play without being checked, and it stops after its group’s last.
-// As one test, all 23 scenes took 220 s on CI’s runner, and held up the shard it ran in by three minutes.
-//
-// The test’s own page stays on each scene’s conversation at desktop size, as a person’s would, so agent apps get
-// checked there before they’re shown. Each variant loads the scene fresh, in a context of its own, with ?nocheck, as
-// the screenshot tool’s second browser does. axe can’t enter an agent app: it’s a sandboxed frame with an opaque
-// origin, and the app’s own check covers labels, contrast and overflow inside it.
-//
-// It watches its pages’ errors itself rather than with failOnPageErrors, which can’t allow an exception: the demo’s
-// errors scene crashes an app and takes the server offline on purpose.
-// lint-allow-file page-errors: it watches its pages’ errors itself, as said above, since its errors scene throws on purpose.
+// Every scene of the demo passes axe-core’s WCAG 2.1 level A and level AA rules at 1280 and 375 px, in dark and in
+// light, and the text layout checks at both widths in dark. The scenes are split into groups that run in parallel, each
+// on a Postbox of its own.
+// lint-allow-file page-errors: it watches its pages’ errors itself, since its errors scene crashes an app and takes the
+// server offline on purpose.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -190,6 +178,8 @@ async function checkScene(browser, app, name, hash, prepare) {
           try {
             const shown = await context.newPage();
             const shownErrors = errorsOf(shown, () => name === '09-errors');
+            // ?nocheck, as the screenshot tool’s second browser does: the test’s own page, at desktop size, already ran
+            // each app’s check before it was shown.
             await shown.goto(`${app.origin}/?nocheck${hash}`);
             await synced(shown, app);
             await drawn(shown);

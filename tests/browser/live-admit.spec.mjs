@@ -1,9 +1,7 @@
-// #1975, slice 2, part 2b-i (designs/508/1975-live-process.md, “Which message enters a live process”): a message to an
-// agent whose Claude Code process runs on past its turn, with its background job, enters that process when a process
-// started for it now would be the same one. Between turns the agent reads as free, with its job running, since a message
-// can enter; its reply arrives in the room while the job still runs, and the job’s own report comes after it. The CLI is a stand-in that plays delivery-routes’ scenarioa-prime-framing1-plain-postresult
-// (2.1.296), held after the first result (line 12) until the test lets it go on: the written message’s turn (13 to
-// 19, its reply “STEER-OK:PINEAPPLE-7 acknowledged.”), then the job’s report (23 to 25). Its kill is a fake.
+// A message to an agent whose Claude Code process outlived its turn with a background job enters that process when a
+// process started for it now would be the same one. Between turns the agent reads as free, and its reply comes while
+// the job runs, before the job’s report (#1975; designs/508/1975-live-process.md, “Which message enters a live
+// process”).
 
 import { expect, test } from '@playwright/test';
 import { ClaudeCodeAdapter } from '../../server/adapters/claude-code.mjs';
@@ -22,6 +20,7 @@ test.beforeAll(async () => {
   const resume = new Promise((done) => {
     go = () => done(undefined);
   });
+  // The replayed script holds after its first result, on line 12, until the test calls go().
   const stream = lineSpawn(fixture('delivery-routes/scenarioa-prime-framing1-plain-postresult'), { pauseAfter: 12, resume });
   played = stream.run;
   /** @type {any} */
@@ -66,7 +65,7 @@ test('#1975 a message enters the running process: its reply arrives while the jo
   await expect.soft(page.locator('.rail .agent-row').filter({ hasText: 'runner' }), 'and its row names the job (shared/agent-state.mjs)').toContainText(/job/i);
   rt.sendMessage(t.id, { text: '@runner please acknowledge' });
   await expect.poll(() => played.stdin.split('\n').filter(Boolean).length, { message: 'written into the running process' }).toBe(2);
-  go(); // the CLI takes it (13 to 19), then reports the job (23 to 25) and exits
+  go(); // the CLI takes it (script lines 13 to 19), then reports the job (script lines 23 to 25) and exits
   const replies = () => app.store.items(t.id).filter((/** @type {any} */ i) => i.kind === 'agent');
   await expect.poll(() => replies().some((i) => /STEER-OK:PINEAPPLE-7/.test(i.text ?? '')), { message: 'the written message’s turn has its reply' }).toBe(true);
   // In the transcript: the page’s live region for screen readers can hold the same words for a moment.

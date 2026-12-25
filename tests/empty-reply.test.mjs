@@ -1,15 +1,6 @@
-// #485: an agent’s reply was posted with no text. A Claude Code turn of about 45 minutes ended with its report as the
-// text after its last command, and Postbox posted the reply as an item with no text, so the report reached no one.
-// Whatever the backend did, a turn that ends with no reply is never posted as an empty message: it ends as a failed
-// reply that says so, with Retry; the item keeps the turn’s last raw lines for diagnosis; and the agent hears of it at
-// its next turn.
-//
-// The stream is tests/fixtures/claude-code/background-moved.jsonl, a Bash call moved to the background at its timeout,
-// cut from the HotpotQA UAT of 22 October 2026 (tests/agent-activity.test.mjs). As recorded, both its results carry the
-// agent’s reply in `result.result` with no text event before them: the mapper now posts that text (the tests at the
-// end). Whether Claude Code itself streamed text there isn’t known: the recording was cut. For the guard, the same
-// stream with its results’ text blanked (SILENT) ends with steps and no text anywhere, which is what Postbox read in
-// #485, whatever the cause.
+// #485: a turn that owes a reply and ends with no text fails with Retry, keeps its bounded raw ending shapes, and
+// notifies the agent next turn; a reply present only in `result.result` is posted once. Uses
+// tests/fixtures/claude-code/background-moved.jsonl (with result text blanked in SILENT to trigger the guard).
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

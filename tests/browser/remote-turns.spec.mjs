@@ -1,14 +1,6 @@
-// Agents whose turns run on a host (#120), with axe at 1280 px:
-// - the agents list and each ring say where an agent runs, when Postbox last heard from the host, and the
-//   connection in words: Connected, Reconnecting, Disconnected (working) and Disconnected (idle); in the list, an
-//   agent whose host turn is stopping reads as stopping (#1442);
-// - the transcript shows each turn state in words: “Sign-in needed on <host>” and “Interrupted on <host>”, each with
-//   Resume, which goes through the runtime’s resumeRemote and starts with why the last turn stopped; a hung turn’s
-//   note; Lost, with no Retry; a stop the host hasn’t confirmed; and a replayed reply once, not twice;
-// - permission cards a host ended say how: expired with nobody answering, canceled by the agent, or ended unrecorded;
-// - Kiro CLI’s host privacy warning belongs in persona setup, not under every reply;
-// Stop, the agent’s panel, the `!` hint, the persona sheet’s Runs on, and 375 px are tests/browser/remote-stop.spec.mjs.
-// On the seeded room of tests/browser/remote-turns.mjs. Moved from tools/check-remote-turns.mjs (#303).
+// Agents whose turns run on a host (#120, #872, #909, #965, #1442, #2087), with axe at 1280 px: the host’s connection
+// and the rings in words; the turn states Sign-in needed, Interrupted, Lost, hung and stopping; Resume and Dismiss; a
+// replayed reply shown once; how a host ended a permission card; and the output of a `!` command run here.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

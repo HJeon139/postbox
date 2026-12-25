@@ -1,10 +1,7 @@
-// A review driven through many revisions, as real ones run (designs/review-experience.md, “Tests that hold it”): a
-// scripted @author and three reviewers, @critic, @perf and @style, on a Markdown draft of about 150 lines with an image
-// wider than any review and a Mermaid diagram. Each round, every reviewer comments on a line and on a quote, @style at
-// length; then the author replies to the open threads, resolves them, and revises the text. Revision 3 deletes a
-// paragraph, revision 5 moves one, and revision 7 inserts three near the top. The review can be in the conversation or
-// in a topic thread, whose turns speak there. Agents act only through rt.toolsFor(sessionId, turn): show_block,
-// update_block and review_block.
+// A review driven through many revisions (designs/review-experience.md, “Tests that hold it”), in a conversation or a
+// topic thread: a scripted @author and three reviewers, @critic, @perf and @style, act only through rt.toolsFor on a
+// draft with an image wider than any review and a Mermaid diagram. Revision 3 deletes a paragraph, 5 moves one, and 7
+// inserts three.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

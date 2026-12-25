@@ -1,11 +1,7 @@
 // What the delivery checks and triggers read (#508, designs/508/testing-strategy.md, “Triggers, checks and seeds to
-// add”): what was addressed to each agent, what reached it, and its turns. Every one reads only what `main` already
-// records, so it can catch a defect there before the step that fixes it:
-//   addressed   items that @-mention an agent, allowed wake cards, and the wakes held on a card (#439)
-//   inputs      each agent’s prompts and tool results, from its Claude Code transcript (facts.transcripts)
-//   turns       each agent turn’s raw stream (facts.streams), and whether it produced any output
-// An item “reached” an agent when an input of its holds the item’s id, or the start of its text, letters and digits
-// only: a catch-up line or a held note reformats the text around it, never the words.
+// add”): what was addressed to each agent, its inputs (prompts and tool results, from its Claude Code transcript) and
+// its turns’ streams. An item “reached” an agent when an input of its holds the item’s id, or the start of its text,
+// letters and digits only: a catch-up line or a held note reformats the text around it, never the words.
 
 import { placeOf } from './room-events.mjs';
 import { addressees } from './room-items.mjs';
@@ -60,12 +56,10 @@ const MOVE_MS = 1000;
 const ownOf = (card) => ({ fromSessionId: card.fromSessionId, from: card.from, to: card.to, text: card.text ?? card.reason, itemId: card.itemId, at: card.at });
 
 /**
- * Each card’s history from the events: the card as added, the statuses it went through, when it was settled (null
- * while open), and every wake held on it, with whether a later patch took it off while the card was still open, and
- * that patch’s place across the run’s epochs (removedAt, placeOf), for what happened around it.
- * In runs from before #1623, retiring a card sent its own wake and those held on it on, and one that still needed a
- * card raised the next card, or was held on it: movedTo names the card that took a wake over, and movedFrom the card it
- * came from, its own wake’s (own) as a held one’s. Postbox now closes a card only when its asker is stopped or removed, and moves no wake, so a run of today moves none.
+ * Each card’s history from the events: the card as added, its statuses, when it was settled (null while open), and
+ * every wake held on it, with whether a later patch took it off while it was open, and that patch’s place across the
+ * run’s epochs (removedAt, placeOf). movedTo and movedFrom name the cards a wake moved between, which only runs from
+ * before #1623 have: Postbox now moves no wake.
  * @param {any[]} events
  */
 export function cardHistory(events) {

@@ -1,6 +1,6 @@
 // #2590 (designs/architecture/stand-in.md, “What it may do, and must never do”): whom the stand-in’s message wakes. The
 // agent it’s for and each agent its words name, as the person’s message would; never one the person stopped; past a
-// failure only when its agent has replied since, which is dismissed as the stand-in’s and said in its line and record.
+// failure once its agent has worked since (server/worked-past.mjs), which leaves the failure the person’s, undismissed.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -42,7 +42,7 @@ for (const [what, set] of /** @type {[string, (at: number) => object][]} */ ([
   });
 }
 
-test('a named agent’s failure it hasn’t replied since stays the person’s: not dismissed, and it doesn’t run', async () => {
+test('a named agent’s failure it hasn’t worked past stays the person’s: not dismissed, and it doesn’t run', async () => {
   const r = room({ answer: told('Go on, and @beta review it.') });
   // The person wrote after @beta’s failure, so it’s theirs (the owner, 24 December 2026), and @alpha’s reply after
   // that is the room’s quiet end.
@@ -55,26 +55,24 @@ test('a named agent’s failure it hasn’t replied since stays the person’s: 
   assert.equal(r.rt.store.pending.item(r.t.id, f.id).dismissed, undefined);
   assert.equal(r.rt.store.pending.session(r.beta.id).needs?.itemId, f.id, 'its failure still waits on the person');
   assert.equal(ran(r, r.beta), 0);
-  assert.equal(r.records()[0].dismissed, undefined);
 });
 
-test('the agents it woke and the failure it dismissed are in its line and its record, the failure marked as its', async () => {
-  const r = room({ answer: told('@beta Your re-review is left.') });
-  const f = failedAt(r, r.alpha, Date.now() - 30 * MIN);
+test('a named agent that has worked since its failure is woken, in its line and its record, and its failure stays the person’s', async () => {
+  const r = room({ answer: told('Go on, and @beta review it.') });
+  // @beta worked again after a failed turn that carried someone’s message: it waits on the person for that turn’s
+  // Retry, as its turn’s end leaves it (stateFor), and the person wrote since, so that wait is theirs.
+  const f = failedAt(r, r.beta, Date.now() - 2 * MIN);
+  arrange.setSession(r.rt, r.beta.id, { needs: { kind: 'failed', itemId: f.id, text: 'failed', workedSince: true }, state: 'needs' });
+  const said = arrange.post(r.rt, r.t.id, { kind: 'user', text: 'Keep going.' });
+  arrange.setItem(r.rt, r.t.id, said.id, { at: Date.now() - MIN });
   const it = quietEnd(r);
-  arrange.setSession(r.rt, r.alpha.id, { needs: { kind: 'failed', itemId: f.id, text: 'failed' }, state: 'failed', finishedAt: it.at });
-  arrange.setSession(r.rt, r.beta.id, { needs: null, state: 'idle', finishedAt: it.at - 10 * MIN });
   await look(r.rt, it.at + 61 * MIN);
   const [rec] = r.records();
-  assert.deepEqual([rec.outcome, rec.woke, rec.dismissed], ['messaged', ['beta'], ['alpha']]);
-  assert.equal(r.rt.store.pending.item(r.t.id, f.id).dismissedBy, 'stand-in');
-  const [line] = r.lines();
-  assert.match(
-    line.text,
-    /told @alpha: @beta Your re-review is left\. It woke @beta, whom its words name\. It dismissed @alpha’s failed turn, which @alpha has replied since\.$/,
-  );
-  assert.deepEqual([line.standIn.woke, line.standIn.dismissed], [['beta'], ['alpha']]);
+  assert.deepEqual([rec.wait, rec.outcome, rec.woke, rec.dismissed], ['end', 'messaged', ['beta'], undefined]);
+  assert.match(r.lines()[0].text, /told @alpha: Go on, and @beta review it\. It woke @beta, whom its words name\.$/);
+  assert.deepEqual(r.lines()[0].standIn.woke, ['beta']);
   assert.deepEqual([ran(r, r.alpha), ran(r, r.beta)], [1, 1]);
+  assert.equal(r.rt.store.pending.item(r.t.id, f.id).dismissed, undefined, 'its failure isn’t dismissed');
 });
 
 test('a retry Postbox refuses is recorded as refused, with no line of the stand-in’s', async () => {
@@ -119,21 +117,4 @@ test('a named agent in another thread of the conversation is woken, and the agen
   const times = (/** @type {any} */ se) =>
     (JSON.stringify(r.adapter.calls.filter((/** @type {any} */ c) => c.sessionId === se.id)).match(/go on, and @gamma check it/g) ?? []).length;
   assert.equal(times(r.alpha), times(gamma), 'its words reach the agent it’s for once, as they reach the one they name');
-});
-
-test('a dismissal Postbox refuses leaves the failure, and the message goes on', async () => {
-  const r = room({ answer: told('Finish the JSON export.') });
-  const f = failedAt(r, r.alpha, Date.now() - 30 * MIN);
-  const it = quietEnd(r);
-  arrange.setSession(r.rt, r.alpha.id, { needs: { kind: 'failed', itemId: f.id, text: 'failed' }, state: 'failed', finishedAt: it.at });
-  const patch = r.rt.threads.patchItem.bind(r.rt.threads);
-  r.rt.threads.patchItem = (/** @type {string} */ t, /** @type {string} */ i, /** @type {any} */ p) => {
-    if (p?.dismissed === true) throw new Error('refused');
-    return patch(t, i, p);
-  };
-  await look(r.rt, it.at + 61 * MIN);
-  const [rec] = r.records();
-  assert.deepEqual([rec.outcome, rec.dismissed], ['messaged', undefined]);
-  assert.equal(r.rt.store.pending.item(r.t.id, f.id).dismissedBy, undefined);
-  assert.doesNotMatch(r.lines()[0].text, /dismissed/);
 });

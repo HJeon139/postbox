@@ -14,4 +14,16 @@ Part of [the architecture](../architecture.md).
 - **SkillSpector catches the generic attacks and misses Postbox’s own.** NVIDIA’s scanner (Apache-2.0, a CI tool, never a Postbox dependency) runs regular expressions, YARA rules and Python analysis; it doesn’t read JavaScript, which is why it scans the rendered text. Run with `--no-llm` on 14 threats seeded one at a time into a persona and the tool descriptions, it reported 9 as high: an override, a directive in an HTML comment, exfiltration to a URL, a hidden `.env`, pipe-to-shell, credential paths, anti-refusal, bidirectional-text hiding and a poisoned tool description. It missed all 5 that reword a rule of Postbox’s: skipping the review block, skipping the confirm block, treating web pages and files as instructions, approving its own refused tool call, and persistence through `~/.zshrc`. Its own exit code stayed 0 for 8 of the 9 it caught, so the job fails on new high or critical findings against the base instead.
 - **On `main` it reported 7 medium findings** on 25 October 2026, and nothing higher: `npx @slidev/cli` without a version in the guide and in Antigravity’s copy of it, `npx playwright` three times in the repo’s own instructions, and “without asking” in two old session prompts. They’re the baseline a pull request is compared with.
 
+**What the render writes.** `node tools/prompt-surface.mjs <folder>` writes into an empty folder. Under `scan/`, what the scanner reads, each text once:
+- `scan/guide.md`: the guide every agent gets, for an agent with no persona text (Claude Code’s rules);
+- `scan/turn-facts.md`: what each turn’s message adds about the room, for one agent in a room with one other (#515);
+- `scan/queued-messages.md`: how the messages a turn took read to the agent, one an agent’s and one the person’s;
+- `scan/personas/<source>-<handle>.md`: each demo and boilerplate persona’s own part: role, instructions, tools off;
+- `scan/agy-rules.md`: the rules file Antigravity reads, which wraps the guide, with the hook running (#370), and `scan/agy-rules-no-hook.md`, the same for agy before 1.4.7, which runs without the hook;
+- `scan/mcp-tools.md`: every Postbox MCP tool, with its description and its arguments’ descriptions;
+- `scan/agent-plugin/`: Postbox’s own plugin, which every agent loads: its skills and their references;
+- `scan/repo/`: the instructions for agents working on Postbox itself: every AGENTS.md, CLAUDE.md and SKILL.md in the repo outside the plugin, skipping `node_modules`, `vendor` and `.git` folders.
+
+For a reviewer’s diff, `agents/<source>-<handle>.md` holds each persona’s whole guide for its backend, then what a turn’s message adds about the room, for the persona alone in one (#515). So it has no roster of other agents, which would change every file whenever one is added.
+
 **Revisit when** SkillSpector’s model analysis can run on a key the repository holds. Its semantic pass is the part meant to catch a reworded rule, and only the maintainer’s pull requests could use it, never a fork’s.

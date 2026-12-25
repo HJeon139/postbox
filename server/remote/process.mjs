@@ -1,69 +1,8 @@
-// A turn on a remote host, in spawn’s shape (#120, designs/architecture/remote-hosts.md “The adapters stay; only the process moves”). The
-// adapters take a spawn function as spawnImpl; remoteSpawn returns one whose child is backed by the host’s daemon
-// over a connection, so the stream mappers and the adapters’ stdin, stdout, stderr and exit handling don’t change.
-//
-// What differs from a local child, on purpose:
-// - `bin` is ignored: the daemon runs the program it found for `harness` (or the configured path), and `start.argv` is
-//   the arguments without the program (shared/remote-protocol.mjs’s header). opts.env and opts.cwd are ignored too:
-//   the laptop’s environment never crosses, only the `env` given to remoteSpawn, which the caller takes from the
-//   adapter’s capabilities.remote.env, and the working folder is `folder`, a path on the host.
-// - No `pid`, and `remote: true`. A host’s process ID would mean an unrelated process here, so process-group.mjs’s
-//   stopTurn, signalGroup and stopJobUnder branch on `remote` and never call the local kill or ps. kill(signal) sends
-//   the daemon’s `stop` once, whatever the signal; the daemon sends SIGINT, then SIGKILL (C5). After kill() no `start`
-//   goes, not even again at a welcome. One that may have reached the host unconfirmed gets `stop` instead, at each
-//   welcome and at its `started` (or turn-exists), since the stop before it may have found no turn there; a no-turn
-//   answer to that stop means it never arrived, and the child exits as a kill before start does. One that never
-//   reached a channel sends nothing: the child exits at once.
-// - `exit` and `close` come from the daemon’s `ended`. An interrupted turn (no live runner and no exit.json) exits
-//   with code null and signal null, and sets `interrupted`.
-// - A line the daemon had to cut (over REMOTE_LIMITS.streamLineBytes) puts nothing on stdout: the child emits `cut`
-//   with its offsets and writes a short note to stderr, so the adapter’s mapper sees the stream go on.
-//
-// stdin, by the turn’s kind (capabilities.remote.stdin):
-// - 'file': what the adapter writes is kept until stdin.end(), then sent in `start` as MESSAGE_FILE (Claude Code writes
-//   its one stream-json message, then ends).
-// - 'none': `start` goes at once; anything written is dropped, with a note on stderr.
-// - 'held': `start` goes at once, and each complete line written is sent as `write`, in order, one at a time: the next
-//   goes once the daemon says `written`. stdin.end() sends a last line with no \n, if any; the runner holds the
-//   harness’s stdin open until the turn ends, so there’s nothing else to close. The child also reads in.jsonl (`read`
-//   with `log: 'in'`) beside out.jsonl, from 0, and emits each of its lines once as 'stdin-line' ({ offset, next,
-//   text }): what reached the harness, from Postbox or from the daemon (Codex approval expiry, H4). The Codex adapter
-//   rebuilds a turn from it after a Postbox restart, once the child has emitted 'caught-up' ({ log, size }) for both
-//   logs: the daemon’s word that a read’s first pass has sent every line the log had.
-//
-// Reading and acking: after `started`, the child sends `read { turn, from }` and keeps `next`, the offset just past the
-// last line it applied (pushed to stdout, or cut). A line’s offset is its identity, so one whose offset is below `next`
-// is a repeat and is dropped: a line is applied once however often it’s read. It acks `next` after ACK_LINES lines, or
-// ACK_MS after the first line not yet acked, whichever comes first, and once more at `ended`, so the daemon can delete
-// what Postbox has (H5) without an ack per line.
-//
-// Replay after a Postbox restart: attachRemote (or remoteSpawn with `attach`) skips `start` and reads an existing turn,
-// from offset 0 by default, so the adapter’s fresh mapper gets the whole stream.
-//
-// The connection (L1, server/remote/ssh.mjs, built against this):
-// - send(msg): msg is a postbox-to-daemon message, already built with shared/remote-protocol.mjs’s message(). Returns
-//   true once it’s written to a channel that has had its welcome, false while there’s none (before the first welcome,
-//   or between a drop and the next). It doesn’t throw for a dropped connection.
-// - 'message' (msg): each daemon-to-postbox message after the welcome, validated. Every turn’s child listens and keeps
-//   only its own, so the connection should lift EventEmitter’s listener limit (setMaxListeners(0)).
-// - 'connected' (): a channel has said hello and got its welcome: the first, and each one after a drop. The child then
-//   sends what didn’t reach the daemon, and `read` from `next` once its turn has started. So a child made before the
-//   first welcome starts at it, and one that was reading picks up where it left off.
-// - 'error' (err): the connection has given up, and no more messages will come. The child emits it as its own
-//   'error', then exits with code null and signal null (not `interrupted`: the turn may still run on the host, for a
-//   later attach to replay).
-// A `write` sent just before a drop, whose `written` never came, may or may not have reached the runner. Sending it again
-// blindly could apply a JSON-RPC line twice (a second thread/start), and dropping it could leave the harness waiting
-// for it, so after the reconnect the child looks for it in in.jsonl and sends it again only if it isn’t there. Two
-// reads decide, handled in order on the channel: `base` is in.jsonl’s size when the line was sent (the larger of the
-// last `written` and the end of the in.jsonl lines seen), and `end` is base plus the line and its \n.
-// - `read { log: 'in', from: end }` fails with bad-offset unless end is the file’s size or a line’s start. A failure
-//   means the line isn’t there: it’s sent again.
-// - `read { log: 'in', from: base }` then reads in.jsonl again from base. The line itself means it arrived; a line
-//   ending at `end` that isn’t it means it didn’t (the first read passed only because another writer’s line, an
-//   expiry, ended there), and it’s sent again.
-// One of the two always decides, so the next line never waits for good. A write still under way from the dropped
-// channel when the reads arrive could still land twice; the window is the runner’s one append, against a reconnect.
+// A turn on a remote host, in spawn’s shape (#120): remoteSpawn returns a spawn function whose child is backed by the
+// host’s daemon over a link, so the stream mappers and the adapters don’t change. How it differs from a local child,
+// and what it needs of the link: designs/architecture/remote-hosts.md, “The link and the remote process on the laptop”.
+// A line’s offset is its identity: one below `next` is a repeat and is dropped, so a line is applied once however
+// often it’s read.
 
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
@@ -86,17 +25,13 @@ export { ACK_LINES, ACK_MS } from './process-receive.mjs';
  */
 
 /**
- * A spawn function for one remote turn, to pass as an adapter’s spawnImpl. Each call starts a turn on the host; `turn`
- * names the first one (the caller keeps it, to attach after a restart), and a later call gets a fresh ID, read from
- * the child’s `turn`. With `attach`, each call reads an existing turn instead and sends no `start`. agentFile goes in
- * `start` as it is (a Kiro CLI custom agent, which the daemon writes into the agents folder of the Kiro home the
- * runner will use, from env’s KIRO_HOME, the host’s own, or ~/.kiro, rather than the turn folder). attachments go in
- * every start as they are (the message’s files, which the daemon writes under the turn folder’s attachments/), so a
- * later call carries them again.
+ * A spawn function for one remote turn, to pass as an adapter’s spawnImpl. Each call starts a turn on the host: `turn`
+ * names the first, and a later call gets a fresh ID, read from the child’s `turn`. With `attach`, each call reads an
+ * existing turn instead and sends no `start`. agentFile, agentPlugin and attachments go in every `start` as they are
+ * (designs/architecture/remote-hosts.md, “Postbox and the daemon”).
  * @param {{ connection: RemoteConnection, harness: import('../../shared/remote-protocol.mjs').Harness, folder: string,
  *           stdin: StdinKind, env?: Record<string, string>, files?: TurnFile[], agentFile?: AgentFile, agentPlugin?: AgentPlugin, turn?: string,
  *           attach?: { from?: number }, attachments?: Attachment[], claudeCheck?: { denyPrompts: boolean }, resent?: boolean }} o
- *   agentPlugin: an Antigravity turn’s plugin, which the daemon writes where agy starts (#2315)
  *   resent: the first start goes again after a restart (#2088), so the host’s turn-exists means it has the turn
  * @returns {(bin: string, args?: readonly string[], opts?: object) => RemoteProcess}
  */
@@ -174,7 +109,10 @@ export class RemoteProcess extends EventEmitter {
     /** For a held stdin: in.jsonl’s size at the last `written`, and the offset past the last in.jsonl line emitted. */
     this.inUpTo = 0;
     this.inNext = 0;
-    /** A line lost in a drop, being looked for in in.jsonl (the header), with where it would end. */
+    /**
+     * A line lost in a drop, being looked for in in.jsonl (designs/architecture/remote-hosts.md, “A held line lost in a
+     * drop”), with where it would end.
+     */
     /** @type {{ line: string, base: number, end: number } | null} */
     this.checking = null;
     this.stdin = this.makeStdin();
@@ -187,7 +125,7 @@ export class RemoteProcess extends EventEmitter {
   /**
    * Sends the daemon’s `stop`, once, and never a `start` from here on. False if the turn has already ended. A start
    * that may have reached the host but isn’t confirmed is stopped again at each welcome and at its `started` (the
-   * header). @param {string} [_signal]  any: the daemon decides
+   * design, “The link and the remote process on the laptop”). @param {string} [_signal]  any: the daemon decides
    */
   kill(_signal) {
     if (this.ended) return false;

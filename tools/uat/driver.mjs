@@ -411,12 +411,10 @@ export function driver(page, hooks = {}) {
     inPanel: (key) => ev(`!!${ITEM(key)}?.closest('.sidepanel')`),
 
     /**
-     * Acts while an agent’s turn runs, as a person does mid-turn: waits until the composer shows Stop (an agent is
-     * working there), lets it work `after` seconds, then presses Stop, or writes `text` and presses Send now on it
-     * once it’s queued, or answers a block with `answer` (the runner’s, which answers as act or review do: a draft
-     * answered while its agent revises it, #123). After Stop, it answers Postbox’s question about background jobs with
-     * `jobs`, if it asks. `panel` picks the thread panel’s composer over the conversation’s; `onWait` runs every few
-     * seconds meanwhile.
+     * Acts while an agent’s turn runs, as a person does mid-turn: once the composer shows Stop, lets it work `after`
+     * seconds, then presses Stop, writes `text` and presses Send now once it’s queued, or answers a block with
+     * `answer` (#123). After Stop, it answers the question about background jobs with `jobs`. `panel` picks the thread
+     * panel’s composer; `onWait` runs every few seconds meanwhile.
      * @param {{ after?: number, do: 'stop'|'send_now'|'answer', jobs?: 'stop'|'keep'|null, text?: string }} what
      * @param {{ panel?: boolean, onWait?: () => Promise<void>, answer?: () => Promise<string> }} [opts]
      * @returns {Promise<string>}  what happened, for the tester

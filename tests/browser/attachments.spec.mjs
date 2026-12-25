@@ -1,14 +1,5 @@
-// Image attachments and dropping files (#48):
-// - an image the server shows inline (PNG) gets a thumbnail served by /api/files, which opens the full image by
-//   keyboard;
-// - an image the server doesn’t show inline (SVG) keeps the file chip;
-// - a file dropped on a topic thread’s panel attaches to the panel’s composer, not the conversation’s;
-// - a file dropped on the conversation, with the panel open, still attaches to the conversation’s composer;
-// - a file whose name holds a right-to-left override shows the name the upload kept, with it replaced (#991).
-// Drops are synthetic DragEvents carrying a real DataTransfer with a File, dispatched on the element under the point a
-// person would drop on. They bubble through the real DOM to the app’s own listeners, which then upload through the
-// app’s own path (POST /api/files); a real drag needs files on disk and a drag the browser started. Each test has a
-// conversation of its own. Moved from tools/checks/attachments.mjs (#303).
+// File attachments and drag-and-drop uploads (#48, #991): inline PNG thumbnails open by keyboard, SVGs keep file
+// chips, drops target the panel or main composer, and right-to-left overrides are sanitized.
 
 import { expect, test } from '@playwright/test';
 import { escapeRegExp } from '../../shared/regex.mjs';
@@ -33,7 +24,12 @@ function conversation(title) {
   const root = arrange.post(rt, t.id, { kind: 'user', text: 'Start a thread from here.' });
   return { t, topic: () => rt.startTopic(t.id, root.id).threadId };
 }
-/** Builds a file in the page and drops it on the element at the middle of what the selector finds. */
+/**
+ * Builds a file in the page and drops it on the element at the middle of what the selector finds. Drops are synthetic
+ * DragEvents with a real DataTransfer, sent to the element under the point a person would drop on, so they reach the
+ * app’s own listeners and upload through POST /api/files: a real drag needs files on disk and a drag the browser
+ * started.
+ */
 const drop = (page, selector, kind, name) =>
   page.evaluate(
     async ({ sel, k, n }) => {

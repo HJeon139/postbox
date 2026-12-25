@@ -2,6 +2,112 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.83.1 (2026-12-25)
+
+### Fixes
+
+- **agents:** move focus after End only by keyboard, and to the starter's row itself
+- **agents:** read End's starter at the press, before its row can leave
+- **agents:** move focus to the starter's row after End by keyboard
+- **agents:** name the starter whose uncommitted work a passed-up branch starts from
+
+## 5.83.0 (2026-12-25)
+
+### Features
+
+- **children:** tell each turn how many places are free on each computer
+
+## 5.82.0 (2026-12-25)
+
+### Features
+
+- **children:** let a temporary agent stay after its result, until ended or idle a day
+
+### Fixes
+
+- **side-line:** offer Retry only while the agent waits, not while it works again
+- **children:** hold a temporary agent with an owed failure as one still failed
+- **children:** end a staying agent's idle day past a notice waiting for it
+- **children:** let a notice waiting for a staying agent hold no temporary starter
+- **agents:** hold a staying agent's Stop under the keyboard's focus too, and pin End
+- **children:** name the reader's folder in a leaving staying agent's commands
+- **children:** hold a temporary starter through its staying agent's answer
+- **children:** close a temporary agent that still owes a failed turn as failed
+- **children:** don't hold a temporary starter on a staying agent that has given its result
+- **children:** leave staying agents in the room on their starter's stop, and steer cleanup
+- **agents:** keep a staying agent's Stop under the pointer as its turn ends
+- **children:** end an idle staying agent only with its row's End
+- **children:** word a staying agent's leaving, refusals and tool text for one that stays
+- **children:** say a staying agent's folder is on the computer it works on
+- **agents:** say End on an idle staying agent's row, and wrap its idle time
+- **children:** end nothing with a second Stop while a staying agent's turn exits
+- **children:** start a staying agent's idle day again at any turn's end
+- **children:** tell a stopped starter its staying agent left, with the branch
+- **children:** check a host's close of a moved agent as closeAt checks one, and end a refused bundle
+- **children:** leave out only the rules copies Postbox wrote for a moved agent
+- **children:** keep no empty folder of a temporary agent's, such as the one Postbox made
+- **stop:** count the nested agents' background jobs in Stop's question
+- **children:** say a promoted copy of its starter is a copy of itself
+- **children:** clear a staying agent's idle end when it's made a room agent
+- **threads:** name a staying temporary agent where it spoke or answers after its result
+- **children:** say a staying agent's idle time in words that fit its row
+- **side-line:** offer Retry on the line while a failure is still the person's
+- **needs:** a failure of a turn Claude Code started itself is never the person's Retry
+- **needs:** a turn whose message its process never took isn't working again
+- **stand-in:** read the session's own rule for a failure its agent worked past
+- **needs:** keep a failure the person's need while its turn carried someone's message
+- **needs:** a later turn that ends well ends an agent's failed state
+
+## 5.81.0 (2026-12-25)
+
+### Features
+
+- **agents:** tell a running turn of a long command its kin started since
+- **agents:** list a command that holds its turn, on every harness
+- **agents:** show each agent the long commands its kin run on its computer
+
+### Fixes
+
+- **wakes:** treat every double quote mark in GitHub text as one
+- **quota:** wake only a teammate that can start a turn
+- **wakes:** clean why a read failed before it reaches the wake's note
+- **wakes:** count a news read gh exits from with an error as a miss, not as no news
+- **codex:** count a steer with no answer in ten seconds as not taken
+- **children:** say a parent's later messages in short after a turn's first note
+- **agents:** show two words only after known programs, past known wrapper flags
+- **quota:** wake one able teammate when no agent asked, and close asks by time
+- **agents:** show the program and two words, past wrappers like sudo
+- **agents:** show what a command runs, never its arguments
+- **agents:** read watch only as a command, bound the cut, mask more shapes
+- **agents:** tell only as a call that holds the turn starts
+- **agents:** leave out only a whole waiting command, and mask secrets anywhere
+- **agents:** a shell call sent to the background sets off the tell too
+- **agents:** leave out only a loop that sleeps, not any command with a sleep
+- **agents:** say "under a minute" for a command just started
+- **agents:** leave a waiting loop out of what kin run
+- **agents:** keep turnFacts' comment within the comment lint
+- **quota:** read only open asks, wake within reason, and say it's back before the work goes again
+- **wakes:** say a checks wake's answer spares a look only at what wakes it
+- **wakes:** quote GitHub text in the wake note safely
+- **wakes:** wake a first wait on a pull request with no checks at its first read
+- **quota:** tell the room of every agent a refusal marks out, a helper's parent too
+- **quota:** wake a teammate even when the refused turn took no agent's message
+- **quota:** tell the room who is out of quota and what it had under way
+- **wakes:** keep where a checks wake's news ends only while the wake still waits
+- **guide:** tell Codex and Antigravity agents to call schedule_wake again after their checks pass
+- **wakes:** ask GitHub for a checks wake's news from the second before it starts
+- **wakes:** a later checks wait starts from the commit statuses its last wait last read
+- **wakes:** only reviews from people with write access wake it
+- **wakes:** mark GitHub text in the wake note as GitHub's
+- **wakes:** a commit status unchanged since a wake's first read isn't news
+- **wakes:** report checks that failed before an agent's first wait on a pull request
+- **wakes:** say schedule_wake wakes at a review or a label change, not "at a review or label"
+- **checks-wake:** read the checks and the reviews on their own, and name the one that failed
+- **checks-wake:** don't count no checks as news once a wake has a since
+- **checks-wake:** start a checks wake's news from the agent's last wait on the pull request
+- **checks-wake:** count a check with no end time as new, so commit statuses still wake
+- **checks-wake:** wake an agent at a review or label change on its pull request
+
 ## 5.80.2 (2026-12-25)
 
 ### Fixes

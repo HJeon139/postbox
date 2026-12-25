@@ -1,4 +1,4 @@
-// How a turn’s activity steps settle when it ends. Moved from server/runtime.mjs; each function takes the runtime first.
+// How a turn’s activity steps settle when it ends. Each function takes the runtime first.
 
 /**
  * A subagent that worked in the background, and its own calls, still running when its turn ends: nothing will say

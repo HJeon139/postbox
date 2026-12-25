@@ -1,11 +1,6 @@
-// #1726: in CI a click on a part of an app in a review sometimes opens no comment box, and the trace can’t say why. Its
-// frame was in review mode (it had drawn its name tags), and it hadn’t reloaded, but the trace records neither the
-// frame’s own events nor the messages the page heard. This records both sides of one click, from the moment it’s
-// armed, and writes them beside the test’s trace only when the test fails, so passing runs stay quiet and the next failure in CI
-// says which side dropped the click:
-// - in the review’s frame: each click its document saw (capture phase, so before the kit’s own listener), and each
-//   `pin` or `anchors` the kit posted to the page, with how many name tags the frame had at that moment;
-// - on the page: each `pin` or `anchors` message it heard from an app frame.
+// Records both sides of one click on a part of a review’s app (#1726), which in CI sometimes opens no comment box. In
+// the frame, it keeps each click (in the capture phase, before the kit’s listener) and each `pin` or `anchors` the kit
+// posts; on the page, each such message it hears. It attaches `pin-record.json` only to a test that failed.
 
 import { writeFile } from 'node:fs/promises';
 import { test } from '@playwright/test';

@@ -12,7 +12,7 @@ import { partEnd } from '../shared/text-parts.mjs';
 /** @param {string} message */
 const refused = (message) => ({ ok: false, message });
 
-/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean, atOnce: number, replyTo?: string, goes?: { threadId: string, main: boolean } | null }} Member */
+/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean, atOnce: number, elsewhere?: string, replyTo?: string, goes?: { threadId: string, main: boolean } | null }} Member */
 
 /**
  * Where work its parent named a thread for goes (#2575), or ''. @param {{ threadId: string, main: boolean } | null} goes
@@ -38,7 +38,7 @@ function waitOf(all) {
   if (!n) return '';
   const ALL = { 1: 'It waits', 2: 'Both of them wait' };
   const who = n < all.length ? `${n} of them wait${n === 1 ? 's' : ''}` : (ALL[/** @type {1 | 2} */ (n)] ?? 'All of them wait');
-  return ` ${who} for a place: ${all[0].atOnce} temporary agents are at work on that computer, the most at once, and each starts once one frees.`;
+  return ` ${who} for a place: ${all[0].atOnce} temporary agents are at work on that computer, the most at once, and each starts once one frees.${all.find((m) => m.waits)?.elsewhere ?? ''}`;
 }
 
 /** The batches still being started: an end before the last of them is started isn’t the last. @type {Set<string>} */
@@ -52,6 +52,7 @@ const starting = new Set();
 export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startOne) {
   if (rest.message != null) return refused('A message that waits for you goes to one agent, in `task`, since its answer goes to who wrote it.');
   if (rest.task != null) return refused('Give `task` or `tasks`, not both.');
+  if (rest.stay === true) return refused('`stay` takes one `task`: agents started with `tasks` leave once they’re done.'); // #2594
   const list = tasks.map((/** @type {unknown} */ t) => String(t ?? '').trim());
   if (!list.length || list.some((/** @type {string} */ t) => !t)) return refused('Give each agent its task in `tasks`, none empty.');
   const id = randomUUID();

@@ -1,5 +1,5 @@
-// One turn’s cleanup (cleanup.mjs’s header, #120): its files at the end, its logs once acked, the cap, and its folder
-// past logRetention, with the agent file a turn’s start wrote.
+// One turn’s cleanup (#120; designs/architecture/remote-hosts.md, “What the daemon deletes, and when”): its files at
+// the end, its logs once acked, the cap, and its folder past logRetention, with the agent file a turn’s start wrote.
 
 import { promises as fsp } from 'node:fs';
 import { ATTACHMENTS_DIR, FILE_MODE, TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
@@ -107,7 +107,7 @@ async function emptyErr(cl, turn, dir, logMaxBytes, done) {
   }
 }
 
-/** A running turn’s logs over the cap stop it, once (cleanup.mjs’s header). @param {Cleanup} cl @param {string} turn @param {string} dir @param {number} logMaxBytes @param {Swept} done */
+/** A running turn’s logs over the cap stop it, once (designs/architecture/remote-hosts.md, “What the daemon deletes, and when”). @param {Cleanup} cl @param {string} turn @param {string} dir @param {number} logMaxBytes @param {Swept} done */
 async function capRunning(cl, turn, dir, logMaxBytes, done) {
   const err = `${dir}/${TURN_FILES.err}`;
   const over = [];

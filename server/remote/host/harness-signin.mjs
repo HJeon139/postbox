@@ -1,16 +1,8 @@
-// Whether a harness’s CLI is signed in, as its own status command says (#1608): the command each harness has, and how
-// its exit code and output read. Only a state, a method’s short name and when the sign-in runs out are read: the
-// outputs also hold the account’s email, organization and folders, which never leave this module. Anything not plainly
-// signed in or out is unknown, so a CLI too old for its status command never reads as signed out.
-//
-// Kiro keeps its sign-in outside KIRO_HOME (only an empty HOME signed it out when the fixtures were recorded), so an
-// Isolated persona’s KIRO_HOME doesn’t change what `whoami`, run in the host’s own environment, answers.
-//
-// The commands aren’t only reads (measured 27 November 2026 on macOS, tests/fixtures/remote/signin/README.md): three
-// runs each of `claude auth status` and `codex login status` changed none of their stored credentials, but kiro-cli’s
-// `whoami` wrote its data.sqlite3, which holds its sign-in token, and the binary refreshes an expired token when it
-// loads one, under a lock of its own. A refresh racing a Kiro turn’s appears to be Kiro’s to settle, going by its lock
-// and a stale-token check named for Builder ID; two at once weren’t tested. Postbox reads none of it.
+// Whether a harness’s CLI is signed in, as its own status command says (#1608; designs/architecture/remote-hosts.md,
+// “Turn states”): only a state, a method’s short name and when the sign-in runs out are read, and anything not plainly
+// signed in or out is unknown. The commands aren’t only reads: tests/fixtures/remote/signin/README.md, “Do the status
+// commands write?”, has what Claude Code’s, Codex’s and Kiro’s wrote; agy’s wasn’t measured. Kiro keeps its sign-in
+// outside KIRO_HOME, so an Isolated persona’s KIRO_HOME doesn’t change what `whoami` answers.
 
 /**
  * The method names each harness is known to give, so nothing else reaches the host’s status and the event log (#1608).

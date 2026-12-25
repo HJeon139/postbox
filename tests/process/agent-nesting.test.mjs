@@ -91,6 +91,8 @@ test('a Stop that asks about background jobs stops nothing nested yet, and the p
   await until(() => r.rt.turns.has(planner.id) && r.rt.turns.has(critic.id), 'their turns');
   const first = r.rt.requestStop(planner.id, {});
   assert.ok(first.ask, 'Stop asks about the job first');
+  assert.equal(first.ask.jobs, 2, 'counting the nested agent’s, which its answer reaches too');
+  assert.equal(first.ask.text, '@planner has 1 background job running, and the agents nested under it have 1 background job. Stop them too?');
   await sleep(60);
   assert.ok(r.rt.turns.has(critic.id) && !seen.critic.stopped, 'and the agent nested under it is still at work');
   r.rt.requestStop(planner.id, { jobs: 'keep', turnId: first.ask.turnId });

@@ -1,6 +1,5 @@
-// An agent app’s full-screen button fills the window with the app, without reloading it, and Escape (pressed on the
-// page or inside the app) brings it back, with focus on the button (#45). With real input, each test on a conversation
-// and apps of its own. Moved from tools/checks/app-fullscreen.mjs (#303).
+// An agent app’s full-screen button fills the window without reloading the app, and Escape from the page or app
+// restores it with focus on the button (#45).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

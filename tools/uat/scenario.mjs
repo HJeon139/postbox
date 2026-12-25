@@ -1,30 +1,6 @@
-// A UAT scenario: a Markdown file with a title, a few “- key: value” settings, a summary, and one
-// “## Phase” section per phase (see tests/uat/e2e/scenarios/).
-//
-// `- backends: critic=kiro-cli:qwen3-coder-next, researcher=claude-code` puts agents on a backend other than the one a
-// fresh install picks, with a model if one follows the colon (#117). Agents it doesn’t name keep the default.
-//
-// Regular runs put agents on Claude Code, Codex and Antigravity, which the owner pays for (15 December 2026). A scenario
-// that puts one on another backend (the Kiro CLI) is a compatibility run: it costs that harness’s credits, so it runs
-// only when asked (--compat), never as part of a regular pass.
-//
-// A backend can also be kept to version releases (RELEASE_ONLY): `--release`. Outside a release run, a scenario that
-// puts an agent on one is refused, and Postbox starts without it, so the tester can’t pick it in a sheet either. None is
-// today. The Antigravity CLI (#143) was, while it ran on a free tier; since 25 October 2026 the maintainer pays for it.
-//
-// How long a run is (see tests/uat/e2e/README.md, “How long a run is”): `- steps: N` in the header caps a scenario’s
-// steps, and --steps overrides it. `- chain-limit: 3` in the header starts the run’s Postbox with that cap of agent wakes
-// in a chain (POSTBOX_CHAIN_LIMIT, shared/limits.mjs), so a phase that needs the chain to stop reaches it in a few wakes (#508, #1623). A phase can open with its own settings, before its text:
-//   - triggers: wake-full-text, stop-keep-jobs   what Postbox must show for the phase to be done (tools/uat/triggers.mjs)
-//   - steps: 10                                  the most steps the phase gets before the run records a coverage gap
-// A phase with triggers ends when they’ve all happened, or at its cap. One without works as it always has: the tester
-// says when it’s done.
-//
-// Host mode (#120, tools/uat/hosts-options.mjs): `- place: researcher=host1, critic=local` puts agents on the hosts a
-// run names with --host, and `- launcher: tools/uat/claude-launcher.mjs` puts P0’s launcher in front of Claude Code on
-// each host an agent is placed on. A run without --host ignores both. A phase can say what changes when one agent runs
-// on a host: `- host: researcher` names it, `- host-triggers: …` replace its triggers then, and the text under a
-// `### On a host` heading replaces the phase’s text then (tools/uat/hosts-scenario.mjs).
+// A UAT scenario: a Markdown file with a title, a few “- key: value” settings, a summary, and one “## Phase” section
+// per phase (tests/uat/e2e/scenarios/). Its settings, a phase’s own, and what makes it a compatibility or release run:
+// tests/uat/e2e/README.md, “Scenarios”, “How long a run is”, “Running it” and “Host mode”.
 
 import { PERMISSION_MODES } from '../../server/permission-modes.mjs';
 import { MAX_HOP_LIMIT } from '../../shared/limits.mjs';

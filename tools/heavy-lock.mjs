@@ -1,14 +1,8 @@
-// One heavy suite at a time on this machine: Playwright, the integration or the process tests. Several agents run the
-// gate from worktrees of their own on one computer. With every suite at once the load average reached 90 to 150 on 18
-// cores, enough to fail tests that touch nothing a change did; and on 17 and 18 December 2026 the person’s Mac lost its
-// screen twice with test browsers running (designs/developing.md, “Running the gate”). Each run takes one of
-// POSTBOX_HEAVY_SLOTS slots (1 unless it says otherwise) and waits for it to come free, rather than adding to the load.
+// One heavy suite at a time on this machine: Playwright, the integration or the process tests (designs/developing.md,
+// “Running the gate”; designs/engineering-practices.md, “How `npm run check` runs”). A slot is a file naming the pid
+// that holds it, so a run that’s killed holds nothing.
 //
 //   node tools/heavy-lock.mjs <label> -- <command> [args…]   runs the command holding a slot, and exits with its code
-//
-// A slot is a file in the temp folder naming the pid that holds it; one whose pid has exited is free, so a run that’s
-// killed holds nothing. Playwright takes its slot in tests/browser/heavy-slot.mjs. POSTBOX_HEAVY_HELD tells a run
-// started inside one that holds a slot not to wait for a second.
 
 import { spawn } from 'node:child_process';
 import { linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';

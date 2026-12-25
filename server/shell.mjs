@@ -1,10 +1,6 @@
-// `!command` in the composer (#67): runs a command line the person typed, in the conversation’s folder, as them.
-//
-// It runs through the person’s shell ($SHELL -c, else /bin/sh), with the command line as one argument. The practices
-// doc says never to spawn through a shell, and that rule is about strings from agents or data, which must never be
-// parsed as shell. This one is the person’s own command line, typed as in their terminal, where pipes, globs and `&&`
-// are the point. The route that calls this needs the page’s token (#74), and refuses unless Postbox listens on this
-// computer alone.
+// `!command` in the composer (#67): runs a command line the person typed, in the conversation’s folder, as them, through
+// their shell ($SHELL -c, else /bin/sh). Only the person’s own command line may reach it, never an agent’s or data’s
+// (designs/architecture/security-boundaries.md, “Writes need the page’s token”, on `!` commands).
 
 import { spawn } from 'node:child_process';
 import { signalGroupId } from '../shared/signal-group.mjs';

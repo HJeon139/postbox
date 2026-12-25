@@ -19,6 +19,8 @@ export const CHILD_PENDING = {
     'settleChild',
     'settleChild',
     'lastWords',
+    'readFrom', // the temporary starter a staying agent leaves with, whose folder its commands don’t name
+    'readFrom', // and that starter’s session, whose name says whose uncommitted work its branch starts from
     'close',
     'close',
     'close',
@@ -34,6 +36,8 @@ export const CHILD_PENDING = {
     'sweepChildren',
     'sweepChildren',
   ],
+  // A staying child’s record says whether it gave its result and since when it’s idle, and its parent and line where the result goes (child-stay.mjs, #2594), and a stopped starter’s context whether it was asked to clean up, each maybe written behind a held commit.
+  'child-stay.mjs': ['askToClean', 'firstResult', 'firstResult', 'idleFrom', 'armIdle', 'endIdle', 'endIdle'], // and whether its starter is a temporary agent
   'child-stopped.mjs': ['leaveStopped', 'leaveStopped'], // the stopped agent, and whether it’s temporary, each maybe written behind a held commit
   // the agent a minute after its note, maybe removed behind a held commit, whose name the helper’s task gives
   'busy-handover.mjs': ['answerFor'],

@@ -1,30 +1,10 @@
-// UAT, end to end. Starts a fresh Postbox with real agents, opens it in headless Chromium, and lets a tester
-// model play the person through a scenario (tests/uat/e2e/scenarios/*.md): it writes messages, answers
-// blocks, uses apps and topic threads, and judges every step. Deterministic checks (tools/uat/checks.mjs)
-// run alongside it. The report lists every finding, and which open GitHub issues the run caught again.
+// UAT, end to end: a fresh Postbox with real agents in headless Chromium, and a tester model playing the person
+// through a scenario (tests/uat/e2e/scenarios/*.md), with deterministic checks alongside (tools/uat/checks.mjs). It
+// costs real usage. Its options, what a run writes, and host mode: tests/uat/e2e/README.md, “Running it” and “Host mode”.
 //
 //   node tools/uat-run.mjs --scenario scifact
-//   node tools/uat-run.mjs --scenario hotpotqa --steps 30 --budget 6 --tester-model claude-opus-5-5
-//   node tools/uat-run.mjs --scenario delivery --phases 1,2   (only those phases: tools/uat/phases.mjs)
-//
-// Real agents and the tester both run on the claude CLI you’re signed in to, so a run costs real usage. --budget caps
-// the tester; --max-cost caps the whole run (agents, tester and verifier), stopping it, report and all, before
-// a step or an agent turn could pass the cap (tools/uat/budget.mjs). Without --max-cost the agents are uncapped. A scenario
-// can put agents on another backend (`- backends: critic=kiro-cli:qwen3-coder-next`); those use that CLI’s sign-in, and
-// the scenario is a compatibility run, which needs --compat (the Kiro CLI’s today). A backend kept to version
-// releases (none today) needs --release (releaseGate), which also counts as --compat:
-//
+//   node tools/uat-run.mjs --scenario delivery --phases 1,2
 //   node tools/uat-run.mjs --scenario mixedroom --compat
-//
-// Host mode (#120) puts agents on other machines over ssh, Claude Code only: --host for each (host1, host2…),
-// --host-setting hostN.key=value, and --place over a scenario’s `- place:` (tests/uat/e2e/README.md, “Host mode”):
-//
-//   node tools/uat-run.mjs --scenario remotehosts --host host-a.example.com --host host-b.example.com
-//
-// Everything a run makes goes in uat-runs/<time>-<scenario>/ in the main checkout, or POSTBOX_UAT_RUNS (tools/uat/runs.mjs),
-// ignored by git: report.md, findings.json, run.json, screenshots, each agent turn’s raw stream, and Postbox’s data.
-// A run is 15 steps unless its scenario or --steps says otherwise; a targeted scenario’s phases end on their triggers
-// (tools/uat/triggers.mjs). Every finding gets a verdict: the verifier’s after the run, or yours (tools/uat-verdict.mjs).
 
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,12 +1,7 @@
 #!/usr/bin/env node
 // The server’s numbers by room size (#508, designs/508/storage-design.md): for each size, a big room seeded into a
-// temp data folder of its own, and four numbers measured on it, each over --runs runs:
-// - the snapshot stall: the longest of the stringify and the event loop’s delay while the server’s writeSnapshot()
-//   runs (tools/bench-snapshot-stall.mjs);
-// - `/api/state`: each of --requests requests a run to a Postbox started on the room, on a free port, and its bytes;
-// - a streamed reply: each `item.text` chunk through the shared reducer, for a reply at the end of the thread;
-// - startup: the Store’s load() of the room’s snapshot and a log at the store’s snapshot limit (SNAPSHOT_EVERY).
-// Run by hand, not a CI gate. The report (tools/bench-server-report.mjs) gives p50, p95 and max over every run pooled.
+// temp data folder of its own, and the four numbers tools/bench-server-report.mjs defines, each over --runs runs. Run
+// by hand, not a CI gate.
 //
 //   node tools/bench-server.mjs --sizes 1000,4000,10000 --runs 3 --out designs/508/server-report.md
 

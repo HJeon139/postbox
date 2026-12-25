@@ -1,5 +1,6 @@
-// Postbox’s `read` and `ack` (daemon.mjs’s header, #120): a log from any offset at the start of a line, followed
-// (daemon-follow.mjs), and how far Postbox has applied out.jsonl, which cleanup.mjs keeps on disk.
+// Postbox’s `read` and `ack` (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon”): a log from any
+// offset at the start of a line, followed (daemon-follow.mjs), and how far Postbox has applied out.jsonl, which
+// cleanup.mjs keeps on disk.
 
 import { promises as fsp } from 'node:fs';
 import { TURN_FILES } from '../../../shared/remote-protocol.mjs';

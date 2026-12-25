@@ -1,5 +1,5 @@
-// A remote turn’s stdin, by its kind (process.mjs’s header): kept for start’s message file, sent line by line to a
-// held stdin, or dropped with a note.
+// A remote turn’s stdin, by its kind (designs/architecture/remote-hosts.md, “The link and the remote process on the
+// laptop”): kept for start’s message file, sent line by line to a held stdin, or dropped with a note.
 
 import { Writable } from 'node:stream';
 

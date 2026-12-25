@@ -1,4 +1,5 @@
-// A Postbox’s hello (daemon.mjs’s header, #120): the protocol version and the host’s token, one driver at a time
+// A Postbox’s hello (#120; designs/architecture/remote-hosts.md, “The daemon” and “Postbox and the daemon”): the
+// protocol version and the host’s token, one driver at a time
 // unless a hello takes over, and the welcome, with the programs found, the problems and every turn folder.
 
 import { HOST_DEFAULTS, PROTOCOL_VERSION, RELAY_PREFIX, REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';

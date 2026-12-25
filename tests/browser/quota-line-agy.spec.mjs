@@ -1,6 +1,5 @@
 // Antigravity’s bar on the composer’s quota line (#1466, designs/architecture/adapters.md, “Quota: each backend’s usage,
-// in the composer”): from agy’s /usage, its most-used pool named after the window. Moved from quota-line.spec.mjs,
-// which was at its size. Figures are made up.
+// in the composer”): shows the most-used pool from agy’s /usage alongside another backend. Figures are made up.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

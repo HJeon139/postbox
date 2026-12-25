@@ -1,5 +1,5 @@
-// Fixtures for tests/claude-code-remote.test.mjs, moved out of it: the Claude Code adapter on a remote host (#120), run
-// against tests/fake-daemon.mjs through a minimal stand-in for the host link (server/remote/link.mjs).
+// Fixtures for tests/claude-code-remote.test.mjs: the Claude Code adapter on a remote host (#120), run against
+// tests/fake-daemon.mjs through a minimal stand-in for the host link (server/remote/link.mjs).
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

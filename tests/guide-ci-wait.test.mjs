@@ -1,9 +1,7 @@
-// Waiting for a pull request’s checks: one watched command whose end wakes the agent, not timed wakes to look (#2474). A
-// lead set four wakes in 17 minutes to read a pull request’s CI, the last finding nothing new (the long room, 18 December
-// 2026). The command waits a minute first, since a watch started before CI registers its checks exits at once with “no
-// checks reported”, and prints only at the end, since without a terminal a watch reprints the whole table every 10 s.
-// An agent that isn’t woken by its background work waits with schedule_wake { checks } instead (#1614): Postbox reads
-// the checks between turns, so the wait costs no helper’s turn.
+// #2474 and #1614: an agent waits for a pull request’s checks with one background watch command when its background
+// work wakes it, or with `schedule_wake { checks }` otherwise, and never by polling with timed wakes. The command waits
+// a minute first, since a watch started before CI registers its checks exits at once with “no checks reported”, and
+// prints only at the end, since without a terminal a watch reprints the whole table every 10 s.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

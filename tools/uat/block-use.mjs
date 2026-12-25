@@ -3,19 +3,8 @@
 // blockUseTally.
 
 // ── M1’s exit check: did a reply that called for a block use the right one? (#64) ──────────────────────
-// What a turn calls for, from what the person asked and what the agent did, as the agent guide maps them:
-// - a long job → progress: the turn showed a progress block, or did a job of several steps (10 or more tool calls,
-//   or 2 minutes or more with 3 or more). Writing alone isn’t a job: a 2-minute turn that only writes a doc isn’t one.
-// - a draft → review: the turn showed a review block, or the prose itself holds a draft (8 or more lines that don’t
-//   just point at a block) when the person asked for something to approve, or the agent asks them to approve it. A
-//   report, an explanation or a result isn’t a draft, however long.
-// - options → choice: two or more list items with a question asking the person to pick (which, choose, prefer…)
-//   that isn’t itself a list item.
-// - questions → form or choice: three or more questions to the person.
-// Practice questions (inside <details>, or under a Practice or Exercise heading) ask nothing of the person, and a
-// reply to Postbox’s own lint message isn’t a reply to the person. A turn is right only if everything it called for
-// has one of its expected blocks. Tuned on the first wave 2 runs (uat-runs/2026-10-22T19-07-51-*): a long job with a
-// progress block and a table had read as a missed draft.
+// What a turn calls for, and when it’s right: tests/uat/e2e/README.md, “M1’s exit check: agents pick blocks without
+// being asked”. Tuned on the first wave 2 runs (uat-runs/2026-10-22T19-07-51-*).
 const BLOCK_USE = {
   options: { blocks: ['choice'], words: 'options' },
   questions: { blocks: ['form', 'choice'], words: 'questions' },
@@ -56,18 +45,7 @@ function askingLines(text) {
 }
 
 // ── #63: what a reply leaves for the person in prose (#213) ────────────────────────────────────────────
-// Stricter than callsFor, which M1’s counts keep as they were. Over the 15 runs of 21–23 October 2026, most of this
-// check’s hits were reports: “All 8 pass … Should I add the check?” reports what was done and offers one next step,
-// and asks the person to pick nothing. So:
-// - questions: three or more questions, each the end of a sentence, or two in lines that speak to the person (you,
-//   your): “Why lower? I haven’t tested this…” answers itself. Code, tables, quotes, a dataset’s own questions
-//   (“Question: …”), exercises and answers inside <details> ask the person nothing, and neither does a URL’s “?”.
-// - options: two or more list items, and a question that asks the person to pick or to weigh in (which, choose,
-//   prefer, or, what do you think…).
-// - a draft: eight or more lines whose last three ask the person to approve them or to change them before they go
-//   out (“If you approve the design…”, “Shall I post it?”, “Does this look right to you?”), with no block to point
-//   at. A report isn’t one, however long, nor one that mentions an approval in passing (“I wrote CHECKLIST.md from
-//   the approved revision”).
+// Stricter than callsFor, which M1’s counts keep as they were: tests/uat/e2e/README.md, “What a #63 finding counts”.
 const PICKS = /\b(which|pick|choose|prefer|rather|or|what do you think|your (?:thoughts|call|view))\b/i;
 const QUESTION = /[^.!?]*\?(?=[*_"”’)\]]*(?:\s|$))/g;
 const FENCE = /^ {0,3}(`{3,}|~{3,})[\s\S]*?(^ {0,3}\1|$(?![\s\S]))/gm;
@@ -90,7 +68,7 @@ const APPROVE_IT = new RegExp(
 );
 
 /**
- * What a reply asks of the person in prose, by the rules above: 'questions', 'options', 'draft', or null.
+ * What a reply asks of the person in prose, by #63’s rules: 'questions', 'options', 'draft', or null.
  * @param {string} text
  * @returns {'questions'|'options'|'draft'|null}
  */
@@ -105,7 +83,7 @@ export function asksInProse(text) {
   return null;
 }
 
-/** What a turn’s reply calls for, by the rules above. */
+/** What a turn’s reply calls for, by M1’s rules. */
 /** @param {{ text?: string, types?: string[], person?: string, ms?: number, tools?: number, lint?: boolean }} turn */
 export function callsFor({ text = '', types = [], person = '', ms = 0, tools = 0, lint = false }) {
   /** @type {Set<keyof typeof BLOCK_USE>} */

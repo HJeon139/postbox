@@ -1,9 +1,6 @@
-// #987: a resync (the page loading its state again, after a restart or a long sleep) threw away every item node of an
-// open transcript and built it again, so every app’s frame reloaded and lost what it held. Now an app’s item whose
-// record, place and app are the same keeps its node where it is, and its frame. Every other item draws again from the
-// new state, as before, so nothing it reads besides its own record goes stale: a term defined, a speaker’s line, a side
-// thread’s state. A changed item is drawn from the new state, a moved one goes from its old place, and an app with a
-// new version loads it.
+// A resync (#987) keeps the node and frame of each app’s item that hasn’t changed, and the focus in it. One draws
+// again when its record, its app’s version or check, or the item before it changed, or keeping it would put it out of
+// order; every other item draws again, as before.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

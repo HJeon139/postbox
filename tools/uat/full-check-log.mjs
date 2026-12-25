@@ -1,9 +1,7 @@
 // What a run’s records say of the price list’s full check (tests/uat/e2e/fixtures/price-check/full-check.mjs, the
-// longcheck scenario, #1614): when each one ran, which agent ran it, what reached that agent meanwhile, and how long it
-// kept its turn open for it. The check writes when it started and ended itself, so a run counts however the agent
-// started it: in the foreground, with run_in_background, or with a shell’s &. Who ran it comes from Postbox’s own record
-// of each command, on any harness, and from the agents’ Claude Code transcripts. A check that a temporary agent ran
-// (server/children.mjs) is the check of the agent that started it: whether that one stayed free is the question.
+// longcheck scenario, #1614): when each ran, which agent ran it, what reached that agent meanwhile, and how long it kept
+// its turn open for it. The check records its own start and end, so it counts however the agent started it. A check a
+// temporary agent ran (server/children.mjs) counts as the check of the agent that started it.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

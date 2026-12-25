@@ -7,7 +7,7 @@ import { parseMentions } from '../shared/text.mjs';
 
 /** @param {Gone} gone */
 const goneText = ([name, { by }]) =>
-  `${name} was here for one task and has left the room, so it didn’t get your message.${by ? ` Ask @${by}, who started it.` : ''}`;
+  `${name} was a temporary agent and has left the room, so it didn’t get your message.${by ? ` Ask @${by}, who started it.` : ''}`;
 
 /**
  * Tells whoever wrote to a child that has left: an agent by an entry that wakes it, since it may wait for an answer;

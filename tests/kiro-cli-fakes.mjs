@@ -1,4 +1,4 @@
-// The fake Kiro CLI and turn context the Kiro adapter’s tests share, moved out of tests/kiro-cli.test.mjs.
+// The fake Kiro CLI and turn context the Kiro adapter’s tests share.
 
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';

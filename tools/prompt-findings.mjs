@@ -1,16 +1,10 @@
 // SkillSpector’s findings on the prompt surface, as prompt-surface-scan.yml judges them: what a pull request adds,
-// which of it fails the scan, and the report for the job summary.
+// which of it fails the scan, and the report for the job summary (SECURITY.md, “Prompt changes”).
 //
 //   node tools/prompt-findings.mjs findings <base.json> <head.json> [accepted.json]  the findings the head adds, as
 //                                                    Markdown; exit 1 if one is high or critical and not accepted, or
 //                                                    an accepted one no longer matches
 //   node tools/prompt-findings.mjs annotations <base.json> <head.json> [accepted.json]  the same, as run-page annotations
-//
-// A high or critical finding the pull request adds fails the scan, unless .github/prompt-surface-accepted.json accepts it:
-// an entry names one match by SkillSpector’s fingerprint, which stays the same when the line moves and changes when
-// the matched text does, and says why it isn’t a threat. Adding to the list is a change a reviewer reads like any
-// other. Whole rules are never turned off: the rule that flags a mention of ~/.npmrc in a test note is the one that
-// catches an instruction to read it.
 
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

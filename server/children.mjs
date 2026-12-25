@@ -20,11 +20,12 @@ import { cantRunOn, runsOn } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
 import { childrenHere, dropAt, folderAt, moveTo, openAt } from './child-places.mjs';
-import { atOnceFor, sendTask } from './child-queue.mjs';
+import { atOnceFor, freeElsewhere, sendTask } from './child-queue.mjs';
 import { quotaFirst } from './child-quota.mjs';
 import { smallModel } from './child-small.mjs';
 import { startFolder } from './child-start-folder.mjs';
 import { startedAnswer } from './child-started.mjs';
+import { endText } from './child-stay.mjs';
 import { inPlace, keepOut } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
 import { storeText } from './live-text.mjs';
@@ -49,7 +50,7 @@ function whyNot(persona, turn) {
 /**
  * start_agent: a temporary agent for one task, which starts on it at once. It answers as soon as the child has its
  * worktree; its result comes later, as an entry in the caller’s inbox (child-close.mjs).
- * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, tasks?: string[], model?: string, harness?: string, here?: boolean, message?: string, agent?: string, thread?: string, computer?: string }} args  here: in its parent’s folder
+ * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, tasks?: string[], model?: string, harness?: string, here?: boolean, message?: string, agent?: string, thread?: string, computer?: string, stay?: boolean }} args  here: in its parent’s folder
  *   itself, where what git ignores is too, such as installed packages; message: one that waits for its parent, to answer in its place;
  *   agent: a room agent, or itself, whose instructions, harness and model it starts with (child-copy.mjs)
  * @param {{ byPostbox?: boolean, batch?: { id: string, index: number, tasks: number } | null }} [by]  byPostbox: Postbox starts it for an agent that
@@ -95,7 +96,7 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
       return refused(gone);
     }
     const o = { ...runs, entry, se, parent, conv, turn, home, name, text, model, folder, place, back, here: here === true, byPostbox, batch };
-    return begin(rt, o);
+    return begin(rt, { ...o, stay: args.stay === true });
   } catch (e) {
     return refused(`Postbox couldn’t make a folder for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
   } finally {
@@ -222,7 +223,7 @@ function taskOf(rt, { se, parent, turn, threadId, task, byPostbox }) {
  * A child’s persona record: what it may do, what it runs with, where it works, and whose it is. @param {any} o
  * @returns {any}
  */
-function recordOf({ entry, se, parent, copy, home, name, text, model, small, backend, folder, place, back, at, startIn, batch }) {
+function recordOf({ entry, se, parent, copy, home, name, text, model, small, backend, folder, place, back, at, startIn, batch, stay }) {
   return {
     ...(copy ? narrowed(parent, copy) : grantsOf(parent)),
     handle: name,
@@ -245,6 +246,7 @@ function recordOf({ entry, se, parent, copy, home, name, text, model, small, bac
       copyOf: copy?.id ?? null,
       ...(entry ? { handed: handedOf(entry) } : {}),
       batch, // one of several started together, or null (child-batch.mjs)
+      ...(stay ? { stay } : {}), // it stays after its result (child-stay.mjs)
     },
   };
 }
@@ -252,11 +254,33 @@ function recordOf({ entry, se, parent, copy, home, name, text, model, small, bac
 /** The child’s record, session, line and first entry, all in one step. @param {any} rt @param {any} o */
 function begin(
   rt,
-  { entry, se, parent, copy, conv, turn, home: { id: home, named }, name, text, model, small, backend, folder, place, back, at, where, here, byPostbox, batch },
+  {
+    entry,
+    se,
+    parent,
+    copy,
+    conv,
+    turn,
+    home: { id: home, named },
+    name,
+    text,
+    model,
+    small,
+    backend,
+    folder,
+    place,
+    back,
+    at,
+    where,
+    here,
+    byPostbox,
+    batch,
+    stay,
+  },
 ) {
   const task = entry ? taskWith(rt, text, entry) : text;
   const startIn = !place && folder && !parent.remote && backend === 'antigravity-cli' ? startFolder(rt.config.workRoot, conv.id, name) : null;
-  const record = recordOf({ entry, se, parent, copy, home, name, text, model, small, backend, folder, place, back, at, startIn, batch });
+  const record = recordOf({ entry, se, parent, copy, home, name, text, model, small, backend, folder, place, back, at, startIn, batch, stay });
   const persona = rt.personas.create(record, record.child);
   const threadId = entry && fromPerson(entry) ? entry.threadId : threadFor(rt, turn, se, conv.id, text, home, batch); // the person’s, where they wrote
   const line = rt.threads.addItem(threadId, { ...lineOf({ se, name, text, entry, byPostbox, copy }), batch });
@@ -264,7 +288,7 @@ function begin(
     ? ` You work in ${se.handle}’s own folder, ${folder}, beside it: change nothing there the task doesn’t name. Wait for what you run, and report what it said.${startIn ? ' Your commands start in another folder, so change to that one first.' : ''}`
     : '';
   const child = rt.sessions.ensure(conv.id, persona.id, {
-    brief: `${se.handle} started you for one task, in the thread of the message it started you from. You can update its review blocks, unless you review them: settle their threads, and post revisions, though not who must approve them.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}. Leave it uncommitted: it’s committed for you as you leave. What git ignores isn’t committed: as you leave, Postbox moves the files of it that ${se.handle}’s folder lacks to a folder it names to ${se.handle}. Publish a file the room should have, such as a report or a figure, with write_asset.` : inTheirs} Your task is done, and you leave, when your turn ends with no answer still to come, so a question to ${se.handle} goes in your result: do what you can without it first. What you say last is your result, and reaches ${se.handle} by itself. Don’t address ${se.handle} or begin with its name: an @ before it wakes ${se.handle} at once, and again for your result.`,
+    brief: `${se.handle} started you for one task, in the thread of the message it started you from. You can update its review blocks, unless you review them: settle their threads, and post revisions, though not who must approve them.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}. Leave it uncommitted: it’s committed for you as you leave. What git ignores isn’t committed: as you leave, Postbox moves the files of it that ${se.handle}’s folder lacks to a folder it names to ${se.handle}. Publish a file the room should have, such as a report or a figure, with write_asset.` : inTheirs}${endText(se.handle, stay, Boolean(parent.child))}`,
   });
   rt.threads.patch(conv.id, (/** @type {any} */ t) => ({ hops: (t.hops ?? 0) + 1 }));
   // It sees its task, not what the room or the thread said before it came.
@@ -293,6 +317,8 @@ function begin(
     goes,
     ahead,
     atOnce: atOnceFor(rt, persona),
+    elsewhere: ahead === null ? '' : freeElsewhere(rt, parent, persona),
     computer: where.moved ? where.name : null,
+    stay,
   });
 }

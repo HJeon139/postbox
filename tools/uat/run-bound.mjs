@@ -1,24 +1,7 @@
-// A run’s bound: every UAT run stops at a cap on its agents’ turns and on its wall time, whatever harness its agents
-// run on. The dollar cap (--max-cost, tools/uat/budget.mjs) sees only what reports dollars: Claude Code’s turns, the
-// tester and the verifier. Codex reports tokens (on a ChatGPT plan, no dollars at all), Kiro credits and Antigravity
-// nothing it can add up (tools/uat/cost.mjs, uncosted), so a room of them was bounded only by --steps, and a reply-back
-// loop between agents takes no steps: the real-q1 run of 8 November had 408 turn streams in 4 steps.
-//
-// Turns are counted where every harness’s turn starts, in Postbox: a session’s lastTurnId (server/turn-run.mjs,
-// atWork), from the run’s events, which keep each start in order, and from the state read every 1.5 s. Once
-// --max-turns turns have started, the run takes no more steps, and any turn that starts after is stopped. Past
-// --max-minutes from the run’s start, it takes no more steps and stops the turns at work. Either way, with Postbox
-// answering, it writes its report, findings.json and run.json as any run does, saying where it stopped.
-//
-// The wall time is checked on a timer of its own, and the bound’s state read gives up after STATE_READ_MS, so a
-// Postbox that refuses or hangs can’t hold the bound back: the run takes no step after the one out. The runner’s own
-// reads give up after READ_MS (tools/uat/postbox.mjs, readJson), so a read Postbox takes and never answers unwinds the
-// run into its stop as an error, even while the watch’s reads are answered. And once the wall time is up and Postbox
-// has answered none of the watch’s reads for GRACE_MS, the run runs its own stop, as a signal would, and exits (1, or
-// a signal’s 130) with no report. A run in a long wait it chose, with Postbox answering, finishes and reports. Where the cap can still be passed: a turn that starts within a
-// poll of it runs until that poll, and starts lost while the event stream was down longer than the store keeps its
-// events count only as the state shows them. The run’s report and verifier come after the wall time; the verifier is
-// bounded by --max-cost and --budget, not by this.
+// A run’s bound: every UAT run stops at a cap on its agents’ turns and on its wall time, whatever harness they run on,
+// since the dollar cap sees only what reports dollars (tests/uat/e2e/README.md, “A run’s bound”). Turns are counted
+// where every harness’s turn starts, in Postbox: a session’s lastTurnId, which atWork (server/turn-new.mjs) sets as
+// server/turn-run.mjs starts a turn.
 
 import { watchBudget } from './turns.mjs';
 

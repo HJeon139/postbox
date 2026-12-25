@@ -7,6 +7,7 @@ import { clip } from '../shared/text.mjs';
 import { httpError } from './helpers.mjs';
 import { checkAsks } from './review-turns.mjs';
 import { forgetWait } from './turn-transient.mjs';
+import { failedNow } from './worked-past.mjs';
 
 /** The threads whose cards are the agent's: its own, and the side and topic threads off it, a held one too (#623). */
 const threadsOf = (rt, se) => [
@@ -59,13 +60,15 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
       ? { kind: 'mention', itemId: it.id, text: clip(it.text, 120), ...(it.asks.length ? { for: it.asks.filter(waits) } : {}), ...where }
       : null;
   if (it.sessionId !== se.id || (!turnIds.includes(it.turnId) && it.id !== keep)) return ask;
-  // A failed reply waits for its Retry while you haven't moved past its turn, so a wake's release finds it again;
-  // one the person dismissed (#883) doesn't, nor a host turn's card that can't be resumed any more (#2087), nor a
-  // scheduled wake's reply the network took, which its schedule retries on its own (server/wake-retry.mjs), nor one its
-  // quota refused, which needed no one (#442), and doesn't ring once the quota is back and a wake's turn ends (#2221).
-  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !it.outOfQuota && !pastResume(se, it)) {
+  // A failed reply waits for its Retry until you move past its turn, so a running wake's release finds it again, and
+  // once the agent works again only as failedNow says (`workedSince`, worked-past.mjs). Not one the person dismissed
+  // (#883), a host turn's card that can't be resumed (#2087), a wake's reply the network took, which its schedule
+  // retries (wake-retry.mjs), one its quota refused (#442, #2221), or one Claude Code started itself (#2188).
+  const retries = it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !it.outOfQuota && !it.asked?.cli && !pastResume(se, it);
+  const now = retries ? failedNow(se, it) : null;
+  if (now) {
     const text = it.error ?? `@${se.handle}’s turn failed.`;
-    return { kind: 'failed', itemId: it.id, text, ...where };
+    return { kind: 'failed', itemId: it.id, text, ...(now === 'owed' ? { workedSince: true } : {}), ...where };
   }
   if (waitsOnPerson(it) && !needOutlastsTurn(it))
     return { kind: 'block', itemId: it.id, text: it.block.title ?? clip(it.block.prompt ?? it.block.fallback, 120), ...where };
@@ -80,10 +83,10 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
 
 /**
  * Which need comes first when several wait, as the turn's end has always chosen: a permission the running turn is
- * blocked on, then a failed turn (its Retry: only its own release clears it, and no card but a permission, which a
- * running turn is blocked on, replaces it; on main a wake request's card did too), then the last turn's asking block,
- * its tool request, and last the cards that wait until answered (wake requests, reviews). Within a kind,
- * the newest. It ranks exactly the kinds a need can have, shared/needs.mjs's NEEDS_KINDS (tests/card-needs-kinds.test.mjs).
+ * blocked on, then a failed turn (its Retry: only its own release clears it, or a later turn that ends well when it
+ * was the agent's own wake, failedNow; no card but a permission, which a running turn is blocked on, replaces it),
+ * then the last turn's asking block, its tool request, and last the cards that wait until answered (wake requests,
+ * reviews). Within a kind, the newest. It ranks exactly the kinds a need can have, shared/needs.mjs's NEEDS_KINDS (tests/card-needs-kinds.test.mjs).
  */
 export const RANK = Object.freeze({ permission: 0, failed: 1, block: 2, toolask: 4, viewask: 4, hop: 5, review: 5, mention: 6 });
 
@@ -341,10 +344,13 @@ export function releaseNeed(rt, caller, itemId, busy, { turnIds } = {}) {
 /** Whether a failed agent goes again on its own: its provider’s or its wake’s retry, or its quota’s reset. @param {any} se */
 const recovering = (se) => se.state === 'failed' && Boolean(se.autoRetry || se.quota || se.wakeRetry);
 
-/** The session's state for a need it settles on, with no turn running: a failed turn shows Retry. @param {any} need */
+/**
+ * The session's state for a need it settles on, with no turn running: a failed turn shows Retry, and one the agent has
+ * worked since (`workedSince`, needOf) waits on the person without holding its teammates' messages (#2646). @param {any} need
+ */
 export function stateFor(need) {
   if (!need) return 'idle';
-  if (need.kind === 'failed') return 'failed';
+  if (need.kind === 'failed' && !need.workedSince) return 'failed';
   return 'needs';
 }
 

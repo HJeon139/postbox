@@ -2,8 +2,8 @@
 // is done”). Its task isn’t done while something for it is still to come: a teammate’s answer, the person’s, a wake it
 // set or its quota’s reset. It’s read from what is stored each time, so a restart changes nothing.
 
-import { failedForYou } from '../shared/needs.mjs';
 import { children } from './child-grants.mjs';
+import { holdsStarter } from './child-stay.mjs';
 import { stoppedBy } from './entry-starts.mjs';
 import { clip } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
@@ -108,8 +108,9 @@ export function waitsFor(rt, se, persona) {
   // Its quota is back, and what it cut off goes again now (quota-again.mjs, goAgain), at the reset or as a turn on that
   // quota ends well, which clears the mark first (turn-quota.mjs, quotaBack). With no reset known, nothing says when: it failed.
   if ((!se.quota || se.quota.until) && cutOffOf(rt, se).length) return { what: 'its next turn', tell: false };
-  // Failed, with no try of its own to come, or out of a quota that named no reset (below).
-  const failed = failedForYou(se) || (se.state === 'failed' && se.quota && !se.quota.until);
+  // Failed, with no try of its own to come, or out of a quota that named no reset (below). A failure it worked past but
+  // still owes is its need too, in state `needs` (worked-past.mjs, #2646): read as failed, as settleChild reads it.
+  const failed = se.needs?.kind === 'failed' || (se.state === 'failed' && se.quota && !se.quota.until);
   // A reply that named the person holds no failed child, as below, though a quota keeps it as its need (turn-finish.mjs, markFailed).
   const asks = se.needs && se.needs.kind !== 'failed' && !(failed && se.needs.kind === 'mention');
   if (asks) return { what: `the person: ${clip(String(se.needs.text ?? 'an answer'), 160)}`, tell: true };
@@ -131,7 +132,7 @@ export function waitsFor(rt, se, persona) {
 
 /** What keeps a child at work past its turn: a child of its own, or what a turn left running. @param {any} rt @param {any} se */
 function workLeft(rt, se) {
-  if (children(rt).some((c) => c.persona.child.by === se.id)) return true;
+  if (children(rt).some((c) => c.persona.child.by === se.id && holdsStarter(rt, c))) return true;
   // What its turn on a host left running, whose end wakes it (remote/turns-jobs.mjs).
   if (se.jobs?.some((/** @type {any} */ j) => j.host && !j.stopping)) return true;
   const held = rt.running.executionOf(se.id)?.control.holding?.();
@@ -164,11 +165,8 @@ export function failsToParent(rt, sessionId) {
 }
 
 /**
- * The failed reply of its last turn that the person dismissed, or undefined, in any thread of its conversation: a review
- * in a topic thread that requires it runs its turn there. The dismiss ends a retry’s wait and leaves the child idle, not
- * failed, yet its task wasn’t done, so its parent hears that it failed, not that it finished (#2555). One nobody dismissed
- * isn’t that: a turn its CLI started itself, as for a job’s end, holds no agent as failed when it fails (#2188). Nor is a
- * failed line of a turn that ended well, such as a view_app download card or a confirmed push.
+ * The failed reply of its last turn that the person dismissed, or undefined, in any thread of its conversation, which
+ * its parent hears of as a failure (#2555; designs/architecture/child-sessions.md, “Who hears of a failed child”).
  * @param {any} rt @param {any} se @returns {any}
  */
 export function lastTurnDismissed(rt, se) {

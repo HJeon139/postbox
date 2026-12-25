@@ -1,6 +1,6 @@
-// What a remote turn’s child does with the daemon’s messages for its turn (process.mjs, whose header is the design):
-// out.jsonl’s lines applied once each and acked, in.jsonl’s lines, the look for a line lost in a drop, and errors.
-// Each takes the child first.
+// What a remote turn’s child does with the daemon’s messages for its turn (designs/architecture/remote-hosts.md, “The
+// link and the remote process on the laptop”): out.jsonl’s lines applied once each and acked, in.jsonl’s lines, the
+// look for a line lost in a drop, and errors. Each takes the child first.
 
 /** @typedef {import('./process.mjs').RemoteProcess} RemoteProcess */
 

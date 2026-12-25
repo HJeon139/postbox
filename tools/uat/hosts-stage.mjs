@@ -1,11 +1,6 @@
-// An older Postbox staged on a test host before a host-mode run (#464): --stage-host-version <tag> installs that
-// tag’s host code on host1 the way that version’s own Postbox installed it, from a temporary worktree of the tag,
-// in place of the run’s Install through the UI (tools/uat/hosts-run.mjs, setUpHost). The token it gets goes in the
-// run’s Postbox data folder, where the run’s Postbox finds it once it’s there (server/remote/hosts-status.mjs,
-// tokenOf), so that Postbox sees an installed host without its own version on it: what someone who updated Postbox
-// on their laptop has. The run’s Remove at its end goes through this version’s daemon, which a host with only the
-// older version can’t start, so when Remove leaves ~/.postbox-remote there, the end of the run stops that Postbox and
-// deletes it itself (tools/uat/hosts-end.mjs, removeStaged); baseline() refused the host if Postbox was there before.
+// An older Postbox staged on host1 before a host-mode run (#464), in place of the run’s Install through the UI
+// (tests/uat/e2e/README.md, “Host mode”). Its token goes in the run’s Postbox data folder, where that Postbox finds it
+// (server/remote/hosts-status.mjs, tokenOf), so it sees an installed host without its own version on it.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';

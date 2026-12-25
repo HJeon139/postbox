@@ -1,11 +1,6 @@
-// A reply’s tool calls and thoughts as ATIF tool_calls, observation and reasoning_content (tools/atif.mjs). The tool’s
-// name is the one its harness gave, which each step records (`tool`, server/harness-tools.mjs). Structured arguments
-// come from the work ledger, which keeps them for a command (its command line), a call to another MCP server (its
-// input) and a read (its target), by the call’s id; an AskUserQuestion’s from the question blocks it showed, which
-// Postbox made from its input (server/ask-question.mjs); any other call’s arguments are left empty, and its step’s
-// display text goes in extra, marked as such, never in place of them. A recording from before steps kept their tool
-// names says function_name “unknown”, and extra says it wasn’t recorded. A subagent’s own words (a `said` step,
-// server/harness-text.mjs) are no call: they’re the reply’s narration, in its extra.
+// A reply’s tool calls and thoughts as ATIF tool_calls, observation and reasoning_content, with arguments and output
+// from the sources designs/tests-and-tools.md, “The ATIF export”, lists. A step’s display text is never a call’s
+// arguments.
 
 import { READ_TOOLS } from '../shared/work.mjs';
 import { iso } from './atif-time.mjs';
@@ -85,13 +80,10 @@ const streamExtra = (heard) => ({ ...(heard?.isError ? { result_is_error: true }
 const shown = (s) => s.output ?? s.detail;
 
 /**
- * A call's output as its result, from the store's blob its ledger entry names (`output.sha256`), or a note of its size
- * when it's too large to read; null when the entry names none or the blob doesn't read back. It wins over what a step
- * showed, which is cut to its last 400 characters (#1757). The blob is the command's stdout and stderr joined, its
- * exit code apart (`exit`); one the ledger kept only the end of says so. A background command's is the output its
- * call ended with (`callOutput`, tools/atif.mjs): when its job ends the ledger may replace its output with the job's,
- * which the agent saw later, not at this call.
- * @param {any} w  the call's ledger entry @param {(sha256: string) => string | null} blob
+ * A call’s output as its result, from the store’s blob its ledger entry names (`output.sha256`), or a note of its size
+ * when it’s too large to read; empty for an empty output; null when the entry names none or the blob doesn’t read back.
+ * A background command’s is the output its call ended with (`callOutput`), not its job’s.
+ * @param {any} w  the call’s ledger entry @param {(sha256: string) => string | null} blob
  */
 function storedResult(w, blob) {
   return outputResult(w?.endedInBackground ? w.callOutput : w?.output, blob, '');
@@ -186,14 +178,12 @@ function withUnstepped(tool_calls, results, unstepped, recorded) {
 }
 
 /**
- * The tool calls, their results, the thoughts and the narration of one reply. A call's start time and exit code are its
- * ledger entry’s; its output is its tool_result in the turn’s recorded stream, else the store’s blob the ledger names
- * (storedResult), else the step’s text (its output, which only a live frame carries, or its note), else a background
- * job’s output as the ledger kept it (jobResult). The stream’s comes first because it’s what the model got: where Claude
- * Code cut a long output, the result is the cut text, though the store may hold the whole output.
+ * The tool calls, their results, the thoughts and the narration of one reply. A call’s start time and exit code are its
+ * ledger entry’s; its output comes from the first of the sources designs/tests-and-tools.md, “The ATIF export”, lists
+ * under “A call’s output”.
  * @param {any} it  the reply, with its steps @param {Map<string, any>} ledger  the work ledger’s calls, by tool call id
  * @param {Map<string, any[]>} [questions]  each AskUserQuestion call’s blocks, by its id
- * @param {(sha256: string) => string | null} [blob]  a stored blob's text, or null when it isn't there
+ * @param {(sha256: string) => string | null} [blob]  a stored blob’s text, or null when it isn’t there
  * @param {ReturnType<typeof import('./atif-streams.mjs').recordedCalls> | null} [recorded]  what the turns’ recorded
  *   streams add: a call’s input where the ledger kept none, and the calls that made no step (#1758, #1752)
  */

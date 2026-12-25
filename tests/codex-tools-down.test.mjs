@@ -1,9 +1,6 @@
-// #1162: Postbox marks its MCP server required for Codex, so when the server can’t start, Codex refuses the thread.
-// Checked with codex-cli 0.167.0 on 10 Nov, with Postbox’s server pointed at a closed port: no startupStatus came for
-// it, and thread/start answered with JSON-RPC error -32603, “error creating thread: Fatal error: Failed to initialize
-// session: required MCP servers failed to initialize: postbox: handshaking with MCP server failed: …”. The turn failed
-// with that text, several hundred characters of transport detail, and nothing said it was Postbox’s tools. Now the
-// person sees a failed step and a reply that says so, and the agent hears of it at its next turn, once.
+// #1162, #1904, #1905: when Codex refuses `thread/start` because Postbox’s required MCP server failed to initialize
+// (codex-cli 0.167.0 JSON-RPC -32603), Postbox reports a plain-English failure, marks `notReached`, and records a
+// bounded, cleaned detail step.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

@@ -1,11 +1,5 @@
-// A composer keeps its unsent attachments with its draft (#849). The text of a draft was kept per conversation, but the
-// files attached to it were lost, without a word, whenever the composer mounted again: on going to another
-// conversation, in this project or another, and back, and on closing a topic thread’s panel and opening it again.
-// - each of those three switches keeps the attachments, as it keeps the text, and so does a reload;
-// - an upload still going at the switch finishes into the draft it was added to, and one that fails says so;
-// - removing an attachment, or sending the message, takes it out of the kept draft.
-// Files are attached through the composer’s own file input (Upload from computer), and the switch is a change of the
-// page’s address, as following a link in the rail is. Each test has conversations of its own.
+// Unsent composer attachments stay with their conversation across room and project switches, closing and reopening
+// the side panel, reloads and uploads still in flight, and clear when removed or sent (#849).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
