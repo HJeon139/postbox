@@ -69,7 +69,7 @@ export function listenInbox(rt) {
     takePending(rt, se, turn, 'wakes');
     wakeMentioned(rt, turn);
   });
-  // A turn the person stopped was given what it took; a shutdown’s stop raises nothing, so the restart reopens it once.
+  // A turn the person stopped was given what it took; a shutdown’s stop raises nothing, so the restart reopens it as it was (#2644).
   bus.on('turn.stopping', ({ turn }) => delivery.turnEnded(settle(turn)));
   // The stopped turn is gone: entries that arrived during its exit start the next turn, if nothing else did.
   // A review it was asked for and won’t give is found only now, once a newer ask has had its turn (#2221).

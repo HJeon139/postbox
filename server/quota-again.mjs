@@ -14,6 +14,7 @@ import { TURN_INPUT } from '../shared/limits.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
 import { recheckChild } from './child-recheck.mjs';
 import { alone } from './entry-groups.mjs';
+import { givenBefore } from './entry-resend.mjs';
 import { cutOffOf } from './quota-cut.mjs';
 import { whenWritable } from './store-wait.mjs';
 import { retryNeedsPerson, startedLabels } from './turn-transient.mjs';
@@ -51,7 +52,7 @@ function newerLeft(rt, sessionId) {
     return !more;
   });
   return left
-    .filter((/** @type {any} */ e) => e.resend && (e.from === 'you' || (e.from && e.from === lead.from)))
+    .filter((/** @type {any} */ e) => givenBefore(e) && (e.from === 'you' || (e.from && e.from === lead.from)))
     .map((/** @type {any} */ e) => {
       const text = String(rt.store.pending.item(e.threadId, e.itemId)?.text ?? e.text ?? '');
       const thread = e.threadId === lead.threadId ? '' : ` in “${rt.store.pending.thread(e.threadId)?.title ?? 'another thread'}”`;

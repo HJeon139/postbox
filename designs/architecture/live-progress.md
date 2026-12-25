@@ -173,7 +173,7 @@ A turn holds at most a window of words beside the buffer (“Text in windows”)
 
 After either:
 - the reply keeps its text to the last window and its steps to the last commit point, which is the shutdown’s own after a planned restart;
-- it reads as cut off by a restart, as today, and the entries the turn took reopen once as a resend (Delivery’s start, [services.md](services.md), “Delivery and Turns, built as the inbox”), so the agent picks the work up again.
+- it reads as cut off by a restart, as today, and the entries the turn took reopen (Delivery’s start, [services.md](services.md), “Delivery and Turns, built as the inbox”): once as a resend after a crash, and as they were after a planned restart (#2644). So the agent picks the work up again.
 
 **#1451’s record of a reply cut off with no words** (`heldOfCutOff`, `server/turn-held.mjs`) is built from what was stored: the reply’s steps and the entries its turn took. With this design, those steps are the ones to the last commit point.
 
