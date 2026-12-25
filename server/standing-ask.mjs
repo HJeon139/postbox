@@ -1,15 +1,5 @@
-// What the person has said, kept in front of every agent in every turn (designs/architecture/walk-away-uat.md). An
-// agent’s own memory of it goes at a compaction, and one that was never addressed, or joined late, never had it.
-//
-// It’s a list, with nothing worked out: which message is the request, whom it’s for and whether a newer one replaces it
-// are the agent’s to judge. Postbox used to judge them, by length, recency and whom each was to. A later message then
-// took the goal’s place in every turn after it, and a turn the person started carried nothing from before (#2310).
-//
-// Each says whether the agents it’s to have answered it: they were given it, in a turn that ended. Without that, an agent
-// asked its teammates about requests they had answered long ago (tried live, 15 December 2026).
-//
-// The newest are whole, as many as fit. Each before them is a line, cut and never reworded, with the id that reads the
-// rest. What the turn gives anyway, the person’s messages that started it, isn’t given twice.
+// What the person has said, kept in front of every agent in every turn (designs/architecture/walk-away-uat.md, “What
+// agents are told”). The person’s messages that started the turn aren’t given twice.
 
 import { markedItemsOf } from '../shared/marked-items.mjs';
 import { partEnd } from '../shared/text-parts.mjs';

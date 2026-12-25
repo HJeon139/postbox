@@ -1,9 +1,8 @@
-// Summaries (designs/architecture/services.md, “Memory”, split off in step 10): after a topic or side thread’s last
-// reply settles, one cheap model call writes a short summary on the thread’s line, which the conversation’s other
-// agents read with it (#228). It’s never written while a turn speaks in the thread or Postbox closes, and its cost goes
-// on the work ledger. Summaries is a service: Runtime’s constructor builds it with the store, Threads, Sessions,
-// Personas and Running, the ledger, the adapter registry and the server’s settings, and thread-summary.mjs takes it,
-// never the runtime. It reads nothing of Memory’s, and Memory only reads the summary it wrote, from the store.
+// Summaries (designs/architecture/services.md, “Summaries”): after a topic or side thread’s last reply settles, one
+// cheap model call writes a short summary on the thread’s line, which the conversation’s other agents read with it
+// (#228). It’s never written while a turn speaks in the thread or Postbox closes, and its cost goes on the work ledger.
+// thread-summary.mjs takes the service, never the runtime. It reads nothing of Memory’s, and Memory only reads the
+// summary it wrote, from the store.
 
 import { settleThread, stopSummaryTimers, summarizerOf, summarizeThread } from './thread-summary.mjs';
 
