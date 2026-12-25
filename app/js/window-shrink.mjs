@@ -197,6 +197,20 @@ export function scheduleGrow(w) {
 }
 
 /**
+ * Paints the spacers below in the next frame, for what measured() learned. Painted in its delivery, they resized the
+ * transcript, which the view observes higher up the page, and WebKit raised “ResizeObserver loop completed with
+ * undelivered notifications”; the view took that size a frame later all the same. Once a frame.
+ * @param {any} w the window
+ */
+export function paintBelowNext(w) {
+  if (w.painting) return;
+  w.painting = requestAnimationFrame(() => {
+    w.painting = 0;
+    if (w.el.isConnected) w.paintBelow();
+  });
+}
+
+/**
  * An island moved to the end (item.move): the page’s copy at its old place is now the stub (thread.mjs swaps it in),
  * which no island is held for. Left in `islands`, it stayed on the page outside the range once focus left it, and a
  * second stub was drawn when the range reached its place. So it leaves now, gap and all; the stub draws from the
