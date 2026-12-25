@@ -3,11 +3,13 @@
 // server/runtime.mjs (#1236), where it was turnContext; turn-run.mjs's runTurn calls it.
 
 import { cutText } from '../shared/text-parts.mjs';
+import { startsAgents } from './adapters/guide-hand-off.mjs';
 import { commandEnded, commandStarted, runningSection, tellRunning } from './agents-running.mjs';
 import { busyHook } from './busy-nudge.mjs';
 import { lateCommandHook } from './child-command.mjs';
 import { addDirsOf, rulesOf } from './child-grants.mjs';
 import { headroomFor } from './child-headroom.mjs';
+import { freePlaces, placesText } from './child-queue.mjs';
 import { noteSubagentEnd, stepGoesOn, toldOfWork } from './ending-reaction.mjs';
 import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
@@ -89,6 +91,8 @@ function whatTheTurnIs(rt, se0, turn) {
     headroom: persona.child ? '' : headroomFor(rt, persona),
     /** The long commands its parent, siblings and children run now on its computer (#2648). */
     running: runningSection(rt, se0, turn),
+    /** The places free for temporary agents on each computer (#2650), counted as the turn starts, for one that can start them. */
+    places: startsAgents(persona) ? placesText(freePlaces(rt, persona)) : '',
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
     saveState: (patch) => saveBackendState(rt, turn.sessionId, patch),

@@ -20,7 +20,7 @@ import { cantRunOn, runsOn } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
 import { childName } from './child-names.mjs';
 import { childrenHere, dropAt, folderAt, moveTo, openAt } from './child-places.mjs';
-import { atOnceFor, sendTask } from './child-queue.mjs';
+import { atOnceFor, freeElsewhere, sendTask } from './child-queue.mjs';
 import { quotaFirst } from './child-quota.mjs';
 import { smallModel } from './child-small.mjs';
 import { startFolder } from './child-start-folder.mjs';
@@ -317,6 +317,7 @@ function begin(
     goes,
     ahead,
     atOnce: atOnceFor(rt, persona),
+    elsewhere: ahead === null ? '' : freeElsewhere(rt, parent, persona),
     computer: where.moved ? where.name : null,
     stay,
   });
