@@ -29,9 +29,10 @@ const NOT_OURS = new Set(['CLAUDE.md', 'CLAUDE.local.md', 'Next.js', 'Node.js'])
 const SECTION_REF = /((?:[\w.-]+\/)*[\w-]+\.md)`?\)?,?\s+(“[^”]+”(?:(?:,|,?\s+and)\s+“[^”]+”)*)/g;
 const FILE_REF = /(?<![\w./*<>$}{-])((?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:mjs|cjs|js|css|html|md))\b/g;
 
-// A sentence that says which file code came from. Only one that starts so: “the button moved from under it” is behavior.
+// Words that say which file code came from, anywhere in a sentence: “the button moved from under it” names no file, and
+// “a link moved from a.md to b.md” says where to as well, so those are behavior.
 const HISTORY_NOTE =
-  /(?:^|[.!?:]\s+)((?:Moved|Split|Extracted|Lifted|Ported) (?:here |verbatim )*(?:out of|from) [`(]?[\w./-]+\.(?:mjs|cjs|js|css|html|md)\b)/g;
+  /\b((?:Moved|Split|Extracted|Lifted|Ported) (?:here |verbatim )*(?:out of|from) (?:[\w.()]+ in )?[`(]?[\w./-]+\.(?:mjs|cjs|js|css|html|md)\b)(?!`? to\b)/gi;
 
 /** @typedef {{ line: number, text: string }} Comment */
 /** @typedef {{ file: string, line: number, message: string }} Finding */
