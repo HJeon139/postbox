@@ -2,7 +2,7 @@
 // designs/508/a1b-asks.md): when one card is answered, the agent needs you for the newest card that still waits, and a
 // resolver clears only a need that is its own. `nextNeed` is the one place that decides it.
 
-import { waitsOnPerson } from '../shared/review-states.mjs';
+import { needOutlastsTurn, waitsOnPerson } from '../shared/review-states.mjs';
 import { clip } from '../shared/text.mjs';
 import { httpError } from './helpers.mjs';
 import { checkAsks } from './review-turns.mjs';
@@ -45,9 +45,9 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
   // An AskUserQuestion’s block (#521) needs the person while its call waits, mid-turn too, as a permission card does.
   if (it.kind === 'block' && it.sessionId === se.id && !it.answered && rt.permissionWaits.get(it.id)?.question)
     return { kind: 'block', itemId: it.id, text: it.block.title ?? clip(it.block.prompt ?? it.block.fallback, 120), ...where };
-  // A review that names its reviewers needs the person on their turn, whatever turn it’s from (designs/review-state.md,
-  // “The person’s need”). It’s anyone’s: one whose request for changes stands isn’t asked again until the text changes (#2573).
-  if (it.sessionId === se.id && it.required && waitsOnPerson(it))
+  // A review that names its reviewers, or that a temporary agent updated as its author (#2417), needs the person on their
+  // turn, whatever turn it’s from (designs/review-state.md, “The person’s need”). It’s anyone’s: one whose request for changes stands isn’t asked again until the text changes (#2573).
+  if (it.sessionId === se.id && needOutlastsTurn(it) && waitsOnPerson(it))
     return { kind: 'review', itemId: it.id, text: it.block.title ?? clip(it.block.fallback, 120), ...where };
   // A reply that names a person asks them (#1742, server/person-mentions.mjs) until they read it, whatever turn it is
   // from: only their reading, or their writing there, ends it, so neither the agent’s later turns nor another person
@@ -67,7 +67,7 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
     const text = it.error ?? `@${se.handle}’s turn failed.`;
     return { kind: 'failed', itemId: it.id, text, ...where };
   }
-  if (waitsOnPerson(it) && !it.required)
+  if (waitsOnPerson(it) && !needOutlastsTurn(it))
     return { kind: 'block', itemId: it.id, text: it.block.title ?? clip(it.block.prompt ?? it.block.fallback, 120), ...where };
   // A refused call (a denial card) is never a need: the agent has the refusal and works around it, and the card shows
   // what happened (intent.md, principle 8).
