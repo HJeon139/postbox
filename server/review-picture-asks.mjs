@@ -212,7 +212,7 @@ export function turnLives(rt, se, turn) {
 
 /**
  * Asks for these pictures for the agent’s next turn, and says where that stands: its record no longer counts them as
- * had, and an entry starts that turn (followUp), unless one waits or FOLLOW_UPS is reached. Checked after the read’s
+ * given, and an entry starts that turn (followUp), unless one waits or FOLLOW_UPS is reached. Checked after the read’s
  * waits: a stopped turn, a store that can’t be written, or a review that moved on asks for nothing.
  * @param {any} rt @param {any} se @param {any} turn @param {any} it
  * @param {string[]} names @param {{ saves: boolean }} asked  set once the ask is written @param {{ scope: string, moved: () => string }} o
@@ -246,8 +246,8 @@ export function askPictures(rt, se, turn, it, names, asked, { scope, moved }) {
 }
 
 /**
- * The record once these pictures are asked for: it no longer counts them as due, nor does what a turn holds, so each
- * comes again, and its ask owes them, with what it owed still, and keeps its count. What its reader had of them, it
+ * The record once these pictures are asked for: it no longer counts them as given, nor does what a turn holds, so each
+ * is due again, and its ask owes them, with what it owed still, and keeps its count. What its reader had of them, it
  * still had (hadBefore), kept apart. @param {import('./review-picture-record.mjs').PictureRecord} r @param {string[]} names
  * @param {{ itemId?: string, turn?: any }} [o]  the review, and the turn the read that asks runs in
  */

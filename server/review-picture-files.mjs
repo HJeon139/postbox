@@ -368,11 +368,11 @@ function granted(paths, until) {
 }
 
 /**
- * Removes the typed copies a review’s current files don’t have (#2581): those of the files an update replaced, so the
- * folder holds at most one copy a picture it shows, as its folder of files does (review-copies.mjs, tidy), and what a
- * crash left of the others. A temporary file is named by its copy too, so one being written for a picture the review
- * shows stays. A copy a running turn lets its agent open stays until that turn ends (granted). The item is read, then
- * written to disk, before anything goes.
+ * Removes the typed copies a review’s current files don’t have (#2581): those an update replaced, one a read of an
+ * earlier revision made since (#2731), and what a crash left, so after it the folder holds at most one copy a picture
+ * the review shows (review-copies.mjs, tidy). A temporary file is named by its copy too, so one being written for a
+ * picture the review shows stays. A copy a running turn lets its agent open stays until that turn ends (granted). The
+ * item is read, then written to disk, before anything goes.
  * @param {any} store @param {string} threadId @param {string} itemId
  */
 export async function tidyTyped(store, threadId, itemId) {
