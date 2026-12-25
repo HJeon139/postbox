@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.83.0 (2026-12-25)
+
+### Features
+
+- **children:** tell each turn how many places are free on each computer
+
 ## 5.82.0 (2026-12-25)
 
 ### Features
