@@ -1,6 +1,7 @@
 // The Threads page opens on its newest thread. The person opens it to see what’s newest, and it lists newest first, so
 // it opens at its top: from a conversation read to its end, again after scrolling it, and with more threads than fit.
-// A thread that starts while it’s open joins at the top, and the list stays where the person scrolled it.
+// Back to it from a thread returns to where the list was. A thread that starts while it’s open joins at the top, and
+// the list stays where the person scrolled it.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -74,7 +75,7 @@ for (const [name, use] of /** @type {const} */ ([
   test.describe(name, () => {
     test.use(use);
 
-    test('the Threads page opens on its newest thread, and again after it was scrolled', async ({ page }) => {
+    test('the Threads page opens on its newest thread, again after it was scrolled, and Back keeps its place', async ({ page }) => {
       await openThreads(page);
       const cards = page.locator('.thread-card b');
       await expect(cards).toHaveCount(MANY);
@@ -91,6 +92,20 @@ for (const [name, use] of /** @type {const} */ ([
         await expect(page.locator('.transcript')).toBeVisible();
         await toThreads(page);
         await expectAtNewest(page);
+      });
+
+      await test.step('Back from a thread returns to where the list was', async () => {
+        const middle = card(page, 'Topic 20');
+        await middle.scrollIntoViewIfNeeded();
+        await settled(page);
+        await middle.click();
+        await expect(page).toHaveURL(/\/side\/th_opens_20$/);
+        await expect(page.locator('.sidepanel')).toBeVisible();
+        await page.goBack();
+        await expect(page.locator('main.threads-view')).toBeVisible();
+        await settled(page);
+        await expect.soft(middle, 'the thread that was opened is in view').toBeInViewport();
+        await expect.soft(card(page, `Topic ${MANY}`), 'and the list isn’t back at its top').not.toBeInViewport();
       });
     });
   });
