@@ -25,9 +25,11 @@ function cantPromote(rt, se, child) {
   if (child.batch) return `${se.handle} is one of several started together, whose starter waits for all of them.`;
   if (child.handed) return `${se.handle} is answering a message for its starter. Make it a room agent once it has answered.`;
   // Its copy was moved between computers, which only a temporary agent’s end undoes (#2592).
+  // One that stays has finished its task, and is ended rather than waited for (child-stay.mjs).
+  const wait = child.resulted ? 'End it when you’re done with it' : 'Let it finish';
   if (child.back)
-    return `${se.handle} works in a copy on another computer than its starter’s, and its branch comes back when its task ends. Let it finish, then start a room agent there.`;
-  if (child.hostsCopy) return `${se.handle} works in a copy of a host’s project here, whose setup its harness is kept from loading. Let it finish.`;
+    return `${se.handle} works in a copy on another computer than its starter’s, and its branch comes back when it leaves. ${wait}, then start a room agent there.`;
+  if (child.hostsCopy) return `${se.handle} works in a copy of a host’s project here, whose setup its harness is kept from loading. ${wait}.`;
   return null;
 }
 
