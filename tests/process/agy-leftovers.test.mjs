@@ -118,57 +118,79 @@ test('what a command left wakes its agent once when it ends, and its Stop wakes 
   await s.store.close();
 });
 
-/** The notes a job’s end left for the agent's next turn. @param {any} r @param {string} id */
+/** The notes a job’s end left for the agent’s next turn. @param {any} r @param {string} id */
 const endNotes = (r, id) => (r.se().context ?? []).filter((/** @type {string} */ x) => x.includes(`job ${id} (`) && !x.includes('is still running')).length;
 
 /** The stopped-work wake waiting in a session’s inbox, if any. @param {any} r */
 const stoppedWake = (r) => r.rt.delivery.inbox(r.se().id).find((/** @type {any} */ e) => e.state === 'waiting' && e.message?.stoppedJobs);
 
-test('one stopped as its agent leaves wakes no one, and a shutdown or a restart wakes its agent once after the start (#1614)', async () => {
-  const leaving = room();
-  const a = /** @type {number} */ (await leaving.say(leaving.left));
-  await endLeft(leaving.rt, leaving.se().id);
-  await until(() => !alive(a), 'it to end');
-  await leaving.rt.pollKept();
-  assert.equal(stoppedWake(leaving), undefined);
-  assert.equal(JSON.stringify(leaving.store.state).includes('Background job ended'), false, 'a job stopped as its agent leaves wakes no one');
+/** Has an agent’s command leave a process that ends by itself, and waits for that. @param {any} r */
+async function leftAndEnded(r) {
+  const note = join(tempDir('pb-agy-left-ended-'), 'pid');
+  await r.say(`nohup sleep 1 > /dev/null 2>&1 & echo $! > '${note}'`);
+  const pid = Number(readFileSync(note, 'utf8'));
+  started.add(pid);
+  await until(() => !alive(pid), 'it to end by itself');
+}
 
-  const shut = room();
-  const b = /** @type {number} */ (await shut.say(shut.left));
-  const job = shut.se().jobs[0].id;
-  shut.rt.running.close(); // Postbox is shutting down (turn-stop.mjs, stopTurns)
-  await shut.rt.stopKeptJobs(Object.keys(shut.store.state.sessions), 'Postbox stopped it as it shut down.');
-  // Gone before the shutdown goes on: started with `&`, it ignores SIGINT, and Postbox would exit before the SIGKILL.
-  assert.equal(alive(b), false, 'it ended before Postbox went on shutting down');
-  assert.deepEqual(stoppedWake(shut)?.message.stoppedJobs, [job], 'the agent promised a wake hears it was stopped');
-  assert.match(stoppedWake(shut).message.text, /Postbox shut down while your background work ran/);
-  assert.equal(endNotes(shut, job), 0, 'the wake is its one word of it, with no note beside it');
+/** Whether the store holds a wake for a job’s end. @param {any} r */
+const saysEnded = (r) => JSON.stringify(r.store.state).includes('Background job ended');
 
-  // One that ended by itself since the last poll, just before the shutdown: its end, with its wake, not a stop.
-  const done = room();
-  const dnote = join(tempDir('pb-agy-left-done-'), 'pid');
-  await done.say(`nohup sleep 1 > /dev/null 2>&1 & echo $! > '${dnote}'`);
-  const d = Number(readFileSync(dnote, 'utf8'));
-  started.add(d);
-  await until(() => !alive(d), 'it to end by itself');
-  done.rt.running.close();
-  await done.rt.stopKeptJobs(Object.keys(done.store.state.sessions), 'Postbox stopped it as it shut down.');
-  assert.equal(stoppedWake(done), undefined, 'not told it was stopped');
-  assert.ok(
-    done.rt.delivery.inbox(done.se().id).some((/** @type {any} */ e) => e.state === 'waiting' && e.message?.text?.includes('has ended')),
-    'woken to hear it ended',
-  );
+/** What a shutdown does with the kept jobs (server/shutdown-turns.mjs). @param {any} r */
+const shutDown = (r) => {
+  r.rt.running.close();
+  return r.rt.stopKeptJobs(Object.keys(r.store.state.sessions), 'Postbox stopped it as it shut down.');
+};
 
-  const crashed = room();
-  const c = /** @type {number} */ (await crashed.say(crashed.left));
-  const crashedJob = crashed.se().jobs[0].id;
-  crashed.rt.expireStaleJobs(); // a start after a crash: the job may still run, and Postbox no longer follows it
-  assert.deepEqual(stoppedWake(crashed)?.message.stoppedJobs, [crashedJob]);
-  assert.match(stoppedWake(crashed).message.text, /may still be running/);
-  assert.equal(endNotes(crashed, crashedJob), 0, 'the wake is its one word of it, with no note beside it');
-  assert.ok(alive(c));
-  process.kill(c, 'SIGKILL');
-  await Promise.all([leaving.store.close(), shut.store.close(), done.store.close(), crashed.store.close()]);
+test('one stopped as its agent leaves wakes no one, nor does one that had ended by then (#1614)', async () => {
+  const r = room();
+  const pid = /** @type {number} */ (await r.say(r.left));
+  await endLeft(r.rt, r.se().id);
+  await until(() => !alive(pid), 'it to end');
+  await r.rt.pollKept();
+  assert.equal(stoppedWake(r), undefined);
+  assert.equal(saysEnded(r), false);
+
+  const gone = room();
+  await leftAndEnded(gone);
+  await endLeft(gone.rt, gone.se().id);
+  assert.equal(saysEnded(gone), false);
+  await Promise.all([r.store.close(), gone.store.close()]);
+});
+
+test('a shutdown waits for the one it stopped to go, and its agent is woken once after the start (#1614)', async () => {
+  const r = room();
+  const pid = /** @type {number} */ (await r.say(r.left));
+  const job = r.se().jobs[0].id;
+  await shutDown(r);
+  // Started with `&`, it ignores SIGINT, and Postbox would exit before the SIGKILL.
+  assert.equal(alive(pid), false, 'it ended before Postbox went on shutting down');
+  assert.deepEqual(stoppedWake(r)?.message.stoppedJobs, [job], 'the agent promised a wake hears it was stopped');
+  assert.match(stoppedWake(r).message.text, /Postbox shut down while your background work ran/);
+  assert.equal(endNotes(r, job), 0, 'the wake is its one word of it, with no note beside it');
+  await r.store.close();
+});
+
+test('one that ended by itself just before a shutdown wakes its agent as ended, not as stopped (#1614)', async () => {
+  const r = room();
+  await leftAndEnded(r);
+  await shutDown(r);
+  assert.equal(stoppedWake(r), undefined, 'not told it was stopped');
+  const waiting = r.rt.delivery.inbox(r.se().id).filter((/** @type {any} */ e) => e.state === 'waiting');
+  assert.ok(waiting.some((/** @type {any} */ e) => e.message?.text?.includes('has ended')));
+  await r.store.close();
+});
+
+test('a start after a crash wakes the agent once, and says the job may still run (#1614)', async () => {
+  const r = room();
+  const pid = /** @type {number} */ (await r.say(r.left));
+  const job = r.se().jobs[0].id;
+  r.rt.expireStaleJobs();
+  assert.deepEqual(stoppedWake(r)?.message.stoppedJobs, [job]);
+  assert.match(stoppedWake(r).message.text, /may still be running/);
+  assert.equal(endNotes(r, job), 0, 'the wake is its one word of it, with no note beside it');
+  assert.ok(alive(pid));
+  await r.store.close();
 });
 
 test('its Stop ends it, and it leaves the list', async () => {
