@@ -27,6 +27,33 @@ test('#2648 the test and build commands agents run read clearly', () => {
   for (const [command, shown] of cases) assert.equal(shortCommand(command), shown, command);
 });
 
+test('#2729 a script name keeps its `:` only after a script runner’s `run`, and shows past `-s`', () => {
+  const cases = [
+    ['pnpm run test:unit', 'pnpm run test:unit'],
+    ['yarn run lint:fix', 'yarn run lint:fix'],
+    ['bun run check:types', 'bun run check:types'],
+    ['npm run -s check', 'npm run check'],
+    ['npm run --silent test:process', 'npm run test:process'],
+    ['pnpm run -s check', 'pnpm run check'],
+    // `run` of another program takes an image, a file or a name, which may be a value.
+    ['docker run name:tag', 'docker run …'],
+    ['go run x:pass', 'go run …'],
+    ['kubectl run x:pod', 'kubectl run …'],
+    ['cargo run x:y', 'cargo run …'],
+    // Only after `run`.
+    ['npm test:unit', 'npm …'],
+  ];
+  for (const [command, shown] of cases) assert.equal(shortCommand(command), shown, command);
+});
+
+test('#2729 a program and a word each have a length bound, and a program a lowercase name', () => {
+  assert.equal(shortCommand(`${'a'.repeat(40)} x`), `${'a'.repeat(40)} …`);
+  assert.equal(shortCommand(`${'a'.repeat(41)} x`), '…');
+  assert.equal(shortCommand('myScript --go'), '…');
+  assert.equal(shortCommand(`git ${'a'.repeat(30)}`), `git ${'a'.repeat(30)}`);
+  assert.equal(shortCommand(`git ${'a'.repeat(31)}`), 'git …');
+});
+
 test('#2648 a wrapper shows the command it runs, and npx the package', () => {
   const cases = [
     ['sudo -E npm run check', 'npm run check'],
@@ -144,6 +171,9 @@ test('#2648 only a command that is one sleeping loop, or a watch on its own, wai
     'npx vitest run --watch false',
     'npx vitest run --watch FALSE',
     'npx vitest run --watch 0',
+    'npx vitest run --watch no',
+    'cat watch notes.txt',
+    'npm run build watch',
     'npx playwright test -g "runner --watch works"',
     'npm test -- gh run watch',
     'bash -c "gh run watch 5" && npm run check',

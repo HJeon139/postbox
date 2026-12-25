@@ -54,8 +54,10 @@ const SHELL_C = /^\s*(?:ba|z)?sh(?:\s+-[a-z]+)*?\s+-[a-z]*c\s+(["'])(.*?)\1(?![^
 const PROGRAM = /^[a-z_.][a-z0-9_.+-]{0,39}$/;
 /** The programs known to take subcommands, after which two words show, as in `npm run check` or `docker compose up`. */
 const SUBCOMMAND_PROGRAMS = new Set(['npm', 'npx', 'pnpm', 'yarn', 'bun', 'git', 'gh', 'docker', 'cargo', 'go', 'make', 'kubectl']);
-/** A subcommand word: lowercase letters and `-`; after `run`, a script name may hold `:`, as `test:process` does. */
+/** A subcommand word: lowercase letters and `-`. */
 const SUBCOMMAND = /^[a-z][a-z-]{0,29}$/;
+/** The programs that run a named script, whose name after `run` may hold `:`, as `test:process` does. */
+const SCRIPT_RUNNERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
 const SCRIPT = /^[a-z][a-z:-]{0,29}$/;
 
 /**
@@ -70,13 +72,15 @@ export function shortCommand(command) {
     .slice(0, 400);
   const [first = '', ...rest] = withoutLead(line.replace(SHELL_C, '$2')).trim().split(/\s+/);
   const program = first.split('/').pop() ?? '';
-  // npx’s own `-y` and `--yes`, before the package it runs.
+  // npx’s own `-y` and `--yes`, before the package it runs, and a script runner’s `-s` or `--silent` after `run`.
   while (program === 'npx' && /^(?:-y|--yes)$/.test(rest[0] ?? '')) rest.shift();
+  const runs = SCRIPT_RUNNERS.has(program) && rest[0] === 'run';
+  while (runs && /^(?:-s|--silent)$/.test(rest[1] ?? '')) rest.splice(1, 1);
   if (!PROGRAM.test(program)) return '…';
   const words = [program];
   if (!first.includes('/') && SUBCOMMAND_PROGRAMS.has(program))
     for (const word of rest.slice(0, 2)) {
-      if (!(words.at(-1) === 'run' ? SCRIPT : SUBCOMMAND).test(word)) break;
+      if (!(runs ? SCRIPT : SUBCOMMAND).test(word)) break;
       words.push(word);
     }
   return words.length - 1 < rest.length ? `${words.join(' ')} …` : words.join(' ');
