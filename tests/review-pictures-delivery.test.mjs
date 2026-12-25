@@ -145,7 +145,10 @@ test('a picture larger than any turn or read carries is given as a file to open,
   const [left] = message.pictures.left;
   assert.equal(left.why, 'whole');
   assert.ok(left.path && ctx.readFiles.includes(left.path), 'its turn may read it');
-  assert.match(formatMessage(message, ctx.pathOf), /larger than 2\.5 MB, more than any turn or read carries: open each with your file tool/);
+  assert.match(
+    formatMessage(message, ctx.pathOf),
+    /larger than 2\.5 MB, more than any turn or read carries: open each of these, of it_\w+, with your file tool/,
+  );
   const out = await f.during('beta', (c) => f.mcp(c, f.sb, 'read_message', { id: 'viz' }));
   const text = out.result.content[0].text;
   assert.equal(imageParts(out).length, 0);

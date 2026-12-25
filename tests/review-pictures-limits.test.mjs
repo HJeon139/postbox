@@ -79,12 +79,25 @@ test('a picture past what a model takes is named, not sent, and its turn goes on
   );
   assert.match(
     formatMessage(message, ctx.pathOf),
-    /Not sent, past what a model takes of one picture \(8,000 px on a side, or 5 MB as base64\): open each with your file tool before you judge it of it_[^:]+:\n- wide\.png: \/.+\.png\n- huge\.png: \/.+\.png/,
+    /\nNot sent, past what a model takes of one picture \(8,000 px on a side, or 5 MB as base64\): open each of these, of it_\w+, with your file tool before you judge it:\n- wide\.png: \/.+\.png\n- huge\.png: \/.+\.png/,
   );
   assert.equal(f.rt.store.items(f.t.id).filter((i) => i.status === 'failed').length, 0, 'no turn failed');
   // alpha reads it, which no turn of its carried: a read gives no picture its reader has.
   const out = await f.during('alpha', (c) => f.mcp(c, f.sa, 'read_message', { id: 'viz' }));
   assert.equal(imageParts(out).length, 1, 'a read gives the one a model takes');
+});
+
+test('#2581 a turn names a picture of another kind with the sentence that says to open it, the review’s id in it', async () => {
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10"/></svg>');
+  const f = await room({ 'plan.svg': svg, 'chart.png': png(40, 30) }, undefined, { author: 'gamma' });
+  const { message, ctx } = f.asked();
+  const lines = formatMessage(message, ctx.pathOf).split('\n');
+  const at = lines.findIndex((l) => l.startsWith('Not sent, as models take only'));
+  assert.equal(
+    lines[at],
+    `Not sent, as models take only PNG, JPEG, GIF and WebP: open each of these, of ${f.item().id}, with your file tool before you judge it:`,
+  );
+  assert.match(lines[at + 1], /^- plan\.svg: \/.+\.svg$/);
 });
 
 /** The files in a review’s folder of typed copies, or its files. @param {any} f @param {'typed' | 'files'} kind */

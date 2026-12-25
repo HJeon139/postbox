@@ -36,7 +36,9 @@ export function leftLines(left, { per, of, again }) {
     const opened = of_(why).filter((l) => l.path);
     const none = of_(why).filter((l) => !l.path);
     return [
-      ...(opened.length ? [`${past}: open each with your file tool before you judge it${of}:`, ...opened.map((l) => `- ${l.name}: ${l.path}`)] : []),
+      ...(opened.length
+        ? [`${past}: open each${of ? ` of these,${of},` : ''} with your file tool before you judge it:`, ...opened.map((l) => `- ${l.name}: ${l.path}`)]
+        : []),
       ...(none.length
         ? [
             `${past}: ${none.map((l) => l.name).join(', ')}${of}. Postbox has no route that gives an agent here a file of it, so ask its author for a smaller one, in PNG, JPEG, GIF or WebP.`,
