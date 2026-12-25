@@ -56,9 +56,9 @@ export async function stopTurns(rt, { graceMs = 4000 } = {}) {
 }
 
 /**
- * What a turn the shutdown stopped took stays taken, marked with that turn, for the start to reopen as it was (Delivery’s
- * start): a shutdown isn’t a loss, so it neither uses up an entry’s one resend nor fails one a loss sent again (#466). Before,
- * a temporary agent whose task a crash had sent again lost it at the next clean restart, and closed as finished (#2644).
+ * Marks each entry the shutdown’s stopped turn took with that turn (`shutdownTurn`), and leaves it taken: a shutdown isn’t
+ * a loss, so Delivery’s start reopens it as it was, neither using up its one resend nor failing one a loss sent again
+ * (server/entry-resend.mjs, #2644). The mark counts only while that turn’s take holds.
  * @param {any} rt @param {string} sessionId
  */
 function keepResend(rt, sessionId) {
