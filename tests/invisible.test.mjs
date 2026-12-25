@@ -1,6 +1,7 @@
 // #1049: shared/invisible.mjs’s INVISIBLE covers every default-ignorable code point and the line and paragraph
-// separators, in every check of a name, a path, an upload, a hook and an error message. Each caller keeps the
-// exceptions it had among the zero-width non-joiner, the zero-width joiner and variation selector 16.
+// separators. Each place tested here refuses, replaces or marks them: an asset’s name, a folder, a host path, an
+// upload’s name, a project file, a hook’s text and a refused folder’s message. Each keeps the exceptions it had among
+// the zero-width non-joiner, the zero-width joiner and variation selector 16.
 
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';

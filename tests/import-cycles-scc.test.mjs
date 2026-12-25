@@ -1,7 +1,7 @@
 // #312: locks the remaining static import cycles (tools/import-cycles.mjs) to the recorded list so cycles only shrink
-// (designs/developing.md, “Modules”). Dynamic `import()` is excluded since it cannot trigger load-order cycles. The
-// list holds each cycle’s files only, so the one thing it can’t see is an extra import between two files already in
-// the same cycle.
+// (designs/developing.md, “Modules”). Dynamic `import()` is left out: it can’t cause the load-order bug a cycle can.
+// The list holds each cycle’s files only, so the one thing it can’t see is an extra import between two files already
+// in the same cycle.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,8 @@ import { tempDir } from './temp-dirs.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
-// Each one a follow-up to break, as #312 says. Remove a cycle here once it’s gone, and its files from the override.
+// Each one a follow-up to break, as #312 says. Remove a cycle here once it’s gone, and its files from biome.json’s
+// noImportCycles override.
 const CYCLES = [
   ['app/js/permissions.mjs', 'app/js/sheets.mjs'],
   ['server/store-commit.mjs', 'server/store-recover.mjs', 'server/store-retry.mjs', 'server/store-snapshot.mjs'],

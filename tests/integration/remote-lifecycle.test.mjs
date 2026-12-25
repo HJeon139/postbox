@@ -1,6 +1,6 @@
-// Host program install and idle-exit lifecycle (#120, G2) with real bundle unpacking, daemon, relay and runner,
-// replacing only ssh with `/bin/sh -c` in a temp HOME. Communicates over pipes and Unix sockets with no TCP ports;
-// remove-while-running lives in remote-lifecycle-remove.test.mjs.
+// Host program install and idle-exit lifecycle (#120, the researcher’s G2: the issue’s last “Done when” items) with
+// real bundle unpacking, daemon, relay and runner, replacing only ssh with `/bin/sh -c` in a temp HOME. Communicates
+// over pipes and Unix sockets with no TCP ports; remove-while-running lives in remote-lifecycle-remove.test.mjs.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

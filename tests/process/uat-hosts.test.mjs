@@ -33,7 +33,7 @@ class FakeHosts extends EventEmitter {
     this.calls = [];
     /** @type {Map<string, any>} */
     this.statuses = new Map();
-    /** No status for a host until one is set. */
+    /** No status for a host until one is set, as an older Postbox did for a host just added; the driver still copes. */
     this.quiet = false;
   }
   set(id, status) {

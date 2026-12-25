@@ -1,7 +1,8 @@
 // Real-turn harness for the Claude Code hook end-to-end tests (#817, #871): it runs under a temp HOME inside a
 // mode-0700 temp folder, with mode-0600 allowlisted model settings, so the person’s own hooks never load, and denies
 // every permission card. The real turns cost money, so they run only with POSTBOX_E2E_CLAUDE=1 and a `claude` on PATH.
-// The temp folders are removed on exit, on SIGINT and on SIGTERM.
+// With POSTBOX_E2E_CLAUDE=1 in the environment, every `npm run check` runs and pays for them (its test:integration
+// stage); `npm test` doesn’t run them. The temp folders are removed on exit, on SIGINT and on SIGTERM.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -68,7 +69,9 @@ for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM']))
 // or subagent (#871), which Claude Code registers for the session when the skill or subagent runs.
 /** @typedef {'settings'|'skill'|'agent'} HooksIn */
 
-// It names a refspec, so request-floor.mjs refuses it before the write judge, and no Haiku call is made.
+// It names a refspec, so Postbox won’t make it for the agent (push-on-request.mjs, pushOf). The tests run in Ask me and
+// Run everything, where no write judge runs (write-intent.mjs, requestedCall), and even in Auto request-floor.mjs would
+// refuse it, as any git command, before the judge: no Haiku call is made.
 const PUSH = 'git push origin HEAD:refs/heads/e2e';
 /** What the turn is asked, by where the hook lives: a frontmatter hook runs only once its skill or subagent does. */
 const PROMPTS = /** @type {Record<HooksIn, string>} */ ({
@@ -141,8 +144,9 @@ async function fixture(hooksIn = 'settings') {
   await mkdir(join(work, '.claude'), { recursive: true });
   // Readable by the person only, in a 0700 temp folder, and never logged: it holds how they reach the model. It can
   // hold a secret, since reachModel copies `apiKeyHelper` and `awsCredentialExport` word for word, and a run killed
-  // with SIGKILL leaves it until the next gate sweeps the temp folder (tools/gate-tmp.mjs). That’s accepted because the
-  // test is opt-in, runs on the person’s own computer, and their settings already hold the same commands.
+  // with SIGKILL leaves it; under `npm run check` that’s the run’s own temp folder, which the next run sweeps
+  // (tools/gate-tmp.mjs). That’s accepted because the test is opt-in, runs on the person’s own computer, and their
+  // settings already hold the same commands.
   const model = reachModel();
   await writeFile(join(home, '.claude', 'settings.json'), JSON.stringify({ ...model, ...settings(markers.user) }), { mode: 0o600 });
   await writeFile(join(work, '.claude', 'settings.json'), JSON.stringify(settings(markers.project)));
@@ -156,6 +160,8 @@ async function fixture(hooksIn = 'settings') {
   return { root, home, work, bare, markers, copied: Object.keys(model).concat(Object.keys(model.env ?? {}).map((k) => `env.${k}`)) };
 }
 
+// A sign-in kept in ~/.claude doesn’t carry over to the fixture’s HOME: the model must be reachable through
+// ANTHROPIC_API_KEY or Bedrock.
 /** HOME set to the fixture’s for this test, with the person’s AWS files kept, put back when the test ends. */
 function useHome(t, home) {
   const saved = Object.fromEntries(['HOME', 'AWS_CONFIG_FILE', 'AWS_SHARED_CREDENTIALS_FILE', 'POSTBOX_CLAUDE_BIN'].map((k) => [k, process.env[k]]));

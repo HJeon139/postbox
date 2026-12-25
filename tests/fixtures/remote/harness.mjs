@@ -1,6 +1,7 @@
 // A stand-in harness for the runner’s and the daemon’s tests in tests/integration/: it does each argument in order.
-// SIGINT is left at Node’s default unless `ignore-sigint` comes first. `tool-shell` starts a process in a session of
-// its own (setsid), as Claude Code starts each Bash call.
+// SIGINT is left at Node’s default, so it ends the process by that signal, as it ends a Claude Code turn, unless
+// `ignore-sigint` comes first. `tool-shell` starts a process in a session of its own (setsid), as Claude Code starts
+// each Bash call.
 
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';

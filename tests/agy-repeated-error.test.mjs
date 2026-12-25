@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createAgyMapper } from '../server/adapters/antigravity-cli.mjs';
 
+// The #335 UAT’s quota error word for word, as the issue quotes it, its “…” included.
 const QUOTA = 'Individual quota reached. … Resets in 119h36m54s.';
 
 /** A recorded stream, with its result’s error replaced by `error` when it didn’t succeed. */

@@ -1,6 +1,7 @@
-// #479, #2557: every Codex app-server launch (local, remote, model tries and advisor asks) disables memories with
-// `memories.use_memories=false`, `memories.generate_memories=false` and `features.memories=false` so personas neither
-// share the person’s Codex memories nor start the memory pipeline (verified on codex-cli 0.167.0).
+// #479, #2557: a Codex app-server that runs a turn, here or on a host, and one a model try or an advisor’s ask starts,
+// each start with `memories.use_memories=false`, `memories.generate_memories=false` and `features.memories=false`, so
+// personas neither share the person’s Codex memories nor start the memory pipeline. server/adapters/codex-memory.mjs
+// says what each was checked on.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

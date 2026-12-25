@@ -1,5 +1,6 @@
 // #1293: concurrent Codex `agentMessage` streams emit complete sentences rather than interleaving deltas word by word.
-// Synthesized from ledger-edits.jsonl’s event shapes, since no recorded Codex turn interleaves.
+// Synthesized from tests/fixtures/codex-app-server/ledger-edits.jsonl’s event shapes, since no recorded Codex turn
+// interleaves.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

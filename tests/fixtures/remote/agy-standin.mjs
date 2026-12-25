@@ -123,8 +123,8 @@ await call('initialize', {});
 trace({ ev: 'mcp', tools: /** @type {any} */ (await call('tools/list', {})).result.tools.map((/** @type {any} */ t) => t.name) });
 // The message says what to do, one word each: `remember:<word>`, `recall`, `block` (show_block through the server),
 // `touch:<file>` (a routine command), `run:<file>` (the same through `sh -c`, which isn’t routine), `gate` (writes
-// until `go` is in the trace folder) and `quota` (ends as the turn out of quota in
-// tests/agy-quota-stderr.test.mjs did).
+// until `go` is in the trace folder) and `quota` (ends as the turn out of quota that tests/agy-quota-stderr.test.mjs
+// records did: a result whose status is ERROR, and the quota on stderr).
 for (const word of said.match(/\b(?:remember:\w+|recall|block|(?:touch|run):[\w.-]+|quota|gate)(?=\s|$)/g) ?? []) {
   const [what, arg] = word.split(':');
   if (what === 'remember') {

@@ -1,6 +1,7 @@
-// #136: in Auto, Kiro allows what the persona’s Tools permit while keeping every deny (unticked Tools, publishing,
-// turned-off servers, Isolated). With edits allowed, `.kiro` and `.git` stay denied because they can trigger arbitrary
-// commands on later turns.
+// #136: in Auto, Kiro allows what the persona’s Tools permit and keeps the denies for unticked Tools, publishing,
+// turned-off servers and Isolated. With edits allowed, each folder’s `.kiro` stays denied, since an mcp.json there
+// starts the servers it names on the next turn, and so does its `.git`, whose config can name a program git runs,
+// unless Shell is on in Auto (#1723, below).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

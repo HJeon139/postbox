@@ -1,6 +1,6 @@
-// #120, #207: `hostFiles` (server/remote/install.mjs) ships remote host code and `agent-plugin/` without the server,
-// so host modules may transitively import only `node:` and `shared/`, and no symlinks, package imports or oversized
-// plugin files are allowed.
+// #120, #207: `hostFiles` (server/remote/install-bundle.mjs) ships remote host code and `agent-plugin/` without the
+// server, so host modules may transitively import only `node:` and `shared/`, and no symlinks, package imports or
+// oversized plugin files are allowed.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

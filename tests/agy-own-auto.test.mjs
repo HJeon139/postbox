@@ -1,5 +1,6 @@
-// #2502: in Auto, Antigravity runs under agy’s own `--mode auto`. Postbox’s PreToolUse hook guards only Postbox’s own
-// plugin, hook code, agy’s settings and `permission_prompt`, and never raises a permission card.
+// #2502: in Auto, Antigravity runs under agy’s own `--mode auto`, and Postbox’s PreToolUse hook refuses an edit of
+// Postbox’s plugin, its hook’s code or agy’s own files (its settings, another conversation’s notes), an edit whose
+// file it can’t tell, and a call to Postbox’s `permission_prompt`. In Auto it never raises a permission card.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';

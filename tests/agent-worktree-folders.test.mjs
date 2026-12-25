@@ -1,5 +1,5 @@
-// #1709: an agent in its own worktree reads the project’s folder without a card, while writes there still ask, and its
-// rules note names its worktree, branch and project folder after the persona’s limits.
+// #1709: an Antigravity agent in its own worktree reads the project’s folder without a card, while a write there still
+// isn’t allowed, and its rules note names its worktree, branch and project folder after the persona’s limits.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -41,7 +41,7 @@ test('#1709 an agent in its own worktree reads a project file with no card, and 
   const file = join(project.folder, 'notes.md');
   assert.equal(decide('read_file', { Path: file }), 'allow');
   assert.notEqual(decide('write_to_file', { TargetFile: file, CodeContent: 'x' }), 'allow');
-  // Without the project’s folder among its reads, the read asks, as it did at b1891af6.
+  // Without the project’s folder among its reads, the read asks, as it did before #1709.
   const before = decideAgyTool(
     { toolCall: { name: 'read_file', args: { Path: file } } },
     { mode: 'acceptEdits', folders: [wt], reads: [], cwd: wt, home: join(root, 'home') },

@@ -1,6 +1,7 @@
 // #674: a resumed Claude Code session too large to continue starts over once in a fresh session (like Kiro in #544).
 // Reconstructed from the recorded API error shape in tests/fixtures/claude-code/connection-failed.jsonl with claude
-// 2.1.318’s unrecoverable size-limit text and `api_error: null`.
+// 2.1.318’s unrecoverable size-limit text. Its `api_error` is null, since what Claude Code puts there for this error
+// isn’t known, and the recording’s `connection_failed` would make it a network failure (claude-result.mjs).
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

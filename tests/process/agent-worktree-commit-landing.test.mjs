@@ -1,4 +1,4 @@
-// #1932: landing the end-of-turn commit against real git puts the new index in place before it moves the branch, so a
+// #1932, against real git: landing the end-of-turn commit puts the new index in place before it moves the branch, so a
 // failure to write or rename the index leaves the branch and the index aligned, keeps the turn’s work on disk, and
 // resolves rather than rejecting.
 

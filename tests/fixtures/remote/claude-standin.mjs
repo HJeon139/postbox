@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 
 // The version permission-timeout.json recorded.
 const VERSION = '2.1.308';
-// Heartbeats copy the shape a P3 probe on a Linux host recorded, but come far more often than the CLI’s 30 s.
+// Heartbeats copy the shape a probe on a Linux host recorded, but come far more often than the CLI’s 30 s.
 const HEARTBEAT_MS = 250;
 const FIXTURES = new URL('../claude-code/', import.meta.url);
 const BLOCK = { id: 'pick', type: 'choice', version: 1, title: 'Pick', fallback: 'Pick one', prompt: 'Which?', options: [{ id: 'a', label: 'A' }] };
@@ -20,6 +20,8 @@ if (argv[0] === '--version') {
   process.stdout.write(`${VERSION} (Claude Code)\n`);
   process.exit(0);
 }
+// `auth status`, which the daemon runs for a host’s sign-ins (server/remote/host/harness-account.mjs), answers as the
+// recorded signed-in run and isn’t traced: it’s no turn.
 if (argv[0] === 'auth' && argv[1] === 'status') {
   const run = JSON.parse(readFileSync(new URL('signin/claude-signed-in.json', import.meta.url), 'utf8'));
   process.stdout.write(run.stdout);
@@ -42,6 +44,11 @@ const out = (line) => {
   if (TRACE) appendFileSync(join(TRACE, `${process.pid}.out.jsonl`), `${line}\n`);
 };
 
+// The scenario is a word in the message, `standin:<name>`. allow plays permission-allow.jsonl, calling show_block and
+// then permission_prompt for its Bash call; gate does the same, and once allowed the call “runs” until `go` appears in
+// the trace folder; deny plays permission-deny.jsonl, asking permission_prompt for its call. child calls start_agent
+// with a task that says “standin:edit”, and here does the same with here: true; edit, a temporary agent’s, changes
+// a.txt and adds b.txt. Those three, and any other turn, play model-effort.jsonl whole.
 const message = readFileSync(0, 'utf8');
 // A temporary agent’s message holds what the person said too, so its own scenario is looked for first; and its parent starts
 // it once, not again at its result.
