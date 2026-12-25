@@ -48,6 +48,9 @@ import { agentFolder } from './folder.mjs';
 /** Where agents’ worktrees go: `worktrees` in Postbox’s data folder, beside the workspaces at workRoot. @param {string} workRoot */
 export const worktreesRootFor = (workRoot) => join(dirname(workRoot), 'worktrees');
 
+/** Where temporary agents’ worktrees go on this computer, below the other worktrees (#1614). @param {string} workRoot */
+export const childrenRootFor = (workRoot) => join(worktreesRootFor(workRoot), 'children');
+
 /**
  * The branch an agent’s worktree is on: its project’s and its own, so two projects in one repository don’t share one,
  * and by its id as well as its handle, so a new agent given a deleted one’s handle doesn’t collide with the branch

@@ -339,6 +339,7 @@ test.describe('1280 px', () => {
     try {
       for (const handle of all) arrange.setSession(rt, sessionOf(handle).id, { state: 'tool', currentStep: 'Reading every book on the shelf' });
       await expect(row(page, 'indexer'), 'the row says its step').toContainText(/^indexer · Opus 5\.5 · Reading every book on the shelf/);
+      await synced(page, app); // the other three rows’ steps too, not only the one waited for
       const busy = await fitted(page, 'busy');
       expect([busy.overflow, busy.drop, busy.title]).toEqual([0, '', wide.title]);
     } finally {

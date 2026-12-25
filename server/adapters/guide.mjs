@@ -14,6 +14,7 @@ import { rereviewText } from '../review-rereview.mjs';
 import { givenOf, moreOf, partsLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
+import { withStandIn } from './guide-stand-in.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
 
@@ -118,9 +119,10 @@ const SHARED_STASH = 'Git worktrees share one `git stash`, so a pop can take ano
 /**
  * A turn’s system prompt (agentGuide), and its message with what changes during a room (turnFacts) for the adapter to
  * format (formatMessage).
- * @param {any} message @param {Parameters<typeof turnFacts>[0]} who
+ * @param {any} message @param {Parameters<typeof turnFacts>[0] & { standIn?: boolean }} who  standIn: the person turned the stand-in
+ *   on for this conversation (guide-stand-in.mjs)
  */
-export const turnGuide = (message, who) => ({ guide: agentGuide(who), message: { ...message, facts: turnFacts(who) } });
+export const turnGuide = (message, who) => ({ guide: agentGuide(who), message: { ...message, facts: withStandIn(turnFacts(who), who.standIn) } });
 
 /** How an agent wakes the whole room, and how it talks about it without waking anyone. */
 const EVERYONE = ' @all wakes every agent here: write it only when each of them must act next, and “everyone” otherwise.';
@@ -252,7 +254,7 @@ Use the forms below whether or not the person asked for a block:
 - A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked for it or decides; else agents. Never status.
 - Data the person would sort or filter → a table block with sortable columns, not a Markdown table.
 - A job of several steps that takes minutes → a progress block, with steps such as { id: "read", label: "Read the papers", state: "running", progress: { done: 3, total: 40, unit: "papers" } }. Update it as items finish, and mark a step done or failed only when it is; one that waits on someone stays stalled, so send it as stalled. Give each parallel subagent its own step.
-- A write outside this conversation (a document, an issue, a message, through any tool) → first its draft in a review block requiring "you", even when asked to create it; make the call once they approve, unless they said to publish directly.
+- A write outside this conversation (a document, an issue, a message, through any tool) → if the person asked for it, make it directly; otherwise first its draft in a review block requiring "you", and make the call once they approve.
 - Something destructive or costly → first, a confirm that says exactly what will happen.
 - Anything else → Markdown.
 

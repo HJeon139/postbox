@@ -14,7 +14,7 @@ const TAIL_BYTES = 64 * 1024;
  * @param {import('./daemon-constants.mjs').Daemon} d @param {string} turn @returns {Promise<string | null>}
  */
 export async function agyErrorLine(d, turn) {
-  if ((await readJson(d.p.turn(turn, TURN_FILES.start)))?.harness !== 'antigravity-cli') return null;
+  if ((await readJson(d, d.p.turn(turn, TURN_FILES.start)))?.harness !== 'antigravity-cli') return null;
   const file = await fsp.open(d.p.turn(turn, TURN_FILES.err)).catch(() => null);
   if (!file) return null;
   try {

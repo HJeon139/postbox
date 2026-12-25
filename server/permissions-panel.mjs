@@ -12,6 +12,7 @@ import { stat } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { asksForWrites } from '../shared/hook-modes.mjs';
 import { workFolder } from './adapters/folder.mjs';
+import { fromHostsCopy, settingSourcesOf } from './adapters/hosts-copy.mjs';
 import { PUBLISHING_TOOLS, setupOf, TOOL_RULES, writeRules } from './adapters/setup.mjs';
 import { placesOf } from './child-grants.mjs';
 import { copiesOf } from './child-worktree.mjs';
@@ -66,7 +67,7 @@ export async function permissionsView(rt, who) {
   // The mock shows its rules too (the Tools ones); a real backend that doesn’t read Claude Code’s shows none.
   const readsRules = !real || rt.readsRules(persona.backend);
   const { usesHostSetup, canPublish, allowRequested } = setupOf(persona);
-  const read = { folder, home: rt.home, configDir: rt.configDir, usesHostSetup };
+  const read = { folder, home: rt.home, configDir: rt.configDir, usesHostSetup, sources: settingSourcesOf(persona, usesHostSetup) };
   // This computer’s files, which an agent on a host never reads: listed, but not changed for it (#404).
   const onHost = Boolean(hostOf(persona));
   const files = (real && readsRules && folder ? await readRules(read) : []).map((f) => (onHost ? { ...f, writable: false } : f));
@@ -103,16 +104,25 @@ export async function permissionsView(rt, who) {
     publishing: canPublish ? [] : [...PUBLISHING_TOOLS],
     // Writes outside Postbox ask first (#112), except what the persona may publish, for a backend that reads rules.
     writes: { rules: real && readsRules ? writeRules(persona) : [], unless: canPublish ? [...PUBLISHING_TOOLS] : [] },
-    folders: [
-      ...(folder ? [{ path: folder, source: 'folder' }] : []),
-      ...(project?.folder && project.folder !== folder ? [{ path: project.folder, source: 'project' }] : []),
-      ...(se?.addDirs ?? []).map((path) => ({ path, source: 'conversation' })),
-      // Folders it may only read, from Always allow on a read card (#338, read-folders.mjs).
-      ...(se?.readDirs ?? []).map((path) => ({ path, source: 'read' })),
-      ...files.flatMap((f) => f.dirs.map((path) => ({ path, source: f.source }))),
-    ],
+    folders: foldersOf({ se, persona, project, folder, files }),
     ...runningOf(rt, persona),
   };
+}
+
+/**
+ * The folders the panel lists for an agent: its own, the project’s, those the person added, those it may only read,
+ * and each settings file’s. @param {{ se: any, persona: any, project: any, folder: string | null, files: any[] }} o
+ */
+function foldersOf({ se, persona, project, folder, files }) {
+  return [
+    ...(folder ? [{ path: folder, source: 'folder' }] : []),
+    // A host’s copy here isn’t given this computer’s project folder (folderGrantsOf).
+    ...(project?.folder && project.folder !== folder && !fromHostsCopy(persona) ? [{ path: project.folder, source: 'project' }] : []),
+    ...(se?.addDirs ?? []).map((path) => ({ path, source: 'conversation' })),
+    // Folders it may only read, from Always allow on a read card (#338, read-folders.mjs).
+    ...(se?.readDirs ?? []).map((path) => ({ path, source: 'read' })),
+    ...files.flatMap((f) => f.dirs.map((path) => ({ path, source: f.source }))),
+  ];
 }
 
 /**
@@ -185,19 +195,8 @@ export async function changePermissionRule(
     return { ok: true, where, changed, applies: 'next turn' };
   }
   if (where === 'conversation') return conversationRule(rt, se, { behavior: b, rule: clean, remove, confirmStop });
-  // An agent on a host reads the settings files there, never this computer’s, which local agents in the same folder
-  // do read (#404): a rule saved here would change them and not it, as Always allow on a host card would (#120).
-  const host = hostOf(persona);
-  if (host)
-    throw httpError(
-      409,
-      `@${persona.handle} runs on ${rt.s.hosts[host]?.name ?? 'a host'}, where Claude Code reads its folder’s settings there, not this computer’s, so Postbox doesn’t change this computer’s for it. Save the rule for this conversation, or use Always allow on its card. To change this computer’s settings files, open the panel on an agent that runs here.`,
-    );
-  if (where === 'user' && !setupOf(persona).usesHostSetup)
-    throw httpError(
-      409,
-      `@${persona.handle} is isolated, so it doesn’t read your user settings. Save the rule in this folder’s local settings, or this conversation.`,
-    );
+  const unread = unreadFile(rt, persona, where);
+  if (unread) throw unread;
   if (!folder) throw httpError(409, `@${persona.handle} has no folder yet, so there’s no local settings file to save in.`);
   const files = settingsFiles(folder, rt.home, rt.configDir);
   const change = { behavior: b, rule: clean, remove };
@@ -205,6 +204,33 @@ export async function changePermissionRule(
   // A child at work has a copy of the folder’s local settings (child-worktree.mjs): the rule reaches it too.
   if (where === 'local') for (const copy of copiesOf(placesOf(rt), folder)) await changeRule(settingsFiles(copy, rt.home, rt.configDir).local, change);
   return { ok: true, where, file, changed, applies: 'next turn' };
+}
+
+/**
+ * Why `persona` wouldn’t read a rule saved in this computer’s `where` settings file, as an error to throw, or null.
+ * @param {any} rt @param {any} persona @param {string} where  'local' or 'user'
+ */
+function unreadFile(rt, persona, where) {
+  // An agent on a host reads the settings files there, never this computer’s, which local agents in the same folder
+  // do read (#404): a rule saved here would change them and not it, as Always allow on a host card would (#120).
+  const host = hostOf(persona);
+  if (host)
+    return httpError(
+      409,
+      `@${persona.handle} runs on ${rt.s.hosts[host]?.name ?? 'a host'}, where Claude Code reads its folder’s settings there, not this computer’s, so Postbox doesn’t change this computer’s for it. Save the rule for this conversation, or use Always allow on its card. To change this computer’s settings files, open the panel on an agent that runs here.`,
+    );
+  if (where === 'user' && !setupOf(persona).usesHostSetup)
+    return httpError(
+      409,
+      `@${persona.handle} is isolated, so it doesn’t read your user settings. Save the rule in this folder’s local settings, or this conversation.`,
+    );
+  // A host’s copy here loads no settings from its folder (settingSourcesOf, #2592).
+  if (where === 'local' && fromHostsCopy(persona))
+    return httpError(
+      409,
+      `@${persona.handle} works in a copy from a host, and reads no rules saved in its folder. Save the rule for this conversation, or use Allow once on its card.`,
+    );
+  return null;
 }
 
 /**

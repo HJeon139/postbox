@@ -23,7 +23,7 @@ export function compareVersions(a, b) {
 
 /** Whether a version’s daemon.pid names a live daemon. @param {Cleanup} cl @param {string} code */
 export async function daemonHolds(cl, code) {
-  const r = await readJson(`${code}/daemon.pid`);
+  const r = await readJson(cl, `${code}/daemon.pid`);
   if (!r || !Number.isSafeInteger(r.pid) || typeof r.bootId !== 'string' || !Number.isSafeInteger(r.startTime)) return false;
   return Boolean(await cl.sameProcess(r));
 }

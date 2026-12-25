@@ -9,6 +9,7 @@ import { runArgs } from './claude-code-args.mjs';
 import { attachmentPaths } from './claude-code-remote.mjs';
 import { STREAM_INPUT_ARGS } from './claude-stdin.mjs';
 import { formatMessage, turnGuide } from './guide.mjs';
+import { folderGrantsOf } from './hosts-copy.mjs';
 import { personaGuideUpdate } from './persona-guide.mjs';
 
 /** The flags that name the Claude Code session, each with the value after it, or alone. */
@@ -32,11 +33,9 @@ export function sessionless(args) {
 
 /**
  * The project’s folder and the folders the person added for this conversation (#66), apart from the agent’s own: what
- * deliver() passes as --add-dir on this computer. @param {any} ctx @param {string} cwd @returns {string[]}
+ * deliver() passes as --add-dir on this computer (folderGrantsOf, hosts-copy.mjs).
  */
-export function addDirsFor(ctx, cwd) {
-  return [...new Set([ctx.project?.folder, ...(ctx.addDirs ?? [])])].filter((d) => d && d !== cwd);
-}
+export const addDirsFor = folderGrantsOf;
 
 /**
  * What a turn for `message` would start the CLI with now, in the process’s folder and its Claude Code session, and its
@@ -51,6 +50,7 @@ export function argsNow({ workRoot, cwd, session, message, ctx }) {
     handles: ctx.handles,
     room: ctx.room,
     asked: ctx.asked,
+    standIn: ctx.standIn,
     project: ctx.project,
     brief: session?.brief,
     jobsWake: true,

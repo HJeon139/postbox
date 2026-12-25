@@ -8,6 +8,7 @@ import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { MOVE_ASKS } from '../../../shared/remote-protocol-move.mjs';
 import { CHILD_PLACES } from '../../../shared/remote-protocol-place.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
+import { dropKeptIn } from './child-keep.mjs';
 import { closePlace, dropPlace, openPlace } from './child-place.mjs';
 import { turnEnv } from './daemon-login.mjs';
 import { move } from './daemon-move.mjs';
@@ -40,6 +41,10 @@ async function run(d, m) {
   /** @type {import('./child-place.mjs').Git} */
   const git = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o, env: { ...env, ...o?.env } });
   if (m.do === 'open') return { place: await openPlace({ folder: m.folder, dir: `${root}/${m.name}`, branch: m.branch, git }) };
+  if (m.do === 'forget-kept') {
+    await dropKeptIn(`${root}/kept`, m.conversation);
+    return {};
+  }
   if (m.do === 'forget') {
     const codex = d.programs?.harnesses.find((h) => h.name === 'codex')?.path;
     const kept = await dropRecord({ harness: m.harness, session: m.session, home: d.home, env, codex });

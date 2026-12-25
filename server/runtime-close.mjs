@@ -6,6 +6,7 @@
 // of their own, which close() calls.
 
 import { stopStalls } from './stall-wakes.mjs';
+import { stopStandIn } from './stand-in.mjs';
 
 /** How long close() waits for the ledger’s records, so a file read that never answers can’t hold the shutdown. */
 const LEDGER_GRACE_MS = 4000;
@@ -25,6 +26,7 @@ export function stopTimers(rt) {
   if (rt.keptPoll) clearInterval(rt.keptPoll);
   rt.keptPoll = null;
   stopStalls(rt); // #1746
+  stopStandIn(rt); // #2590
   rt.summaries.stopTimers();
 }
 

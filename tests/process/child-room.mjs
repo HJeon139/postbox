@@ -30,9 +30,10 @@ export async function until(ok, what) {
 /**
  * A room with @planner and @critic in a repository with uncommitted work. Each turn runs `play[handle]`, in order.
  * harnesses: stand-ins for real ones, each scripted the same, with its real capabilities; the first is @planner’s and @critic’s.
- * @param {{ harnesses?: Record<string, any> }} [o]
+ * hosts: a host manager, for a room whose agents reach hosts (tests/remote-stand-in-host.mjs).
+ * @param {{ harnesses?: Record<string, any>, hosts?: any }} [o]
  */
-export function setup({ harnesses = {} } = {}) {
+export function setup({ harnesses = {}, hosts } = {}) {
   const folder = tempDir('pb-children-');
   git(folder, 'init', '-q', '-b', 'main');
   writeFileSync(join(folder, 'a.txt'), 'one\n');
@@ -51,7 +52,7 @@ export function setup({ harnesses = {} } = {}) {
   const standIns = Object.entries(harnesses).map(([name, capabilities]) => ({ ...adapter, name, capabilities }));
   for (const a of standIns) registry.register(a);
   const home = tempDir('pb-children-home-');
-  const rt = new Runtime({ store, adapters: registry, config: /** @type {any} */ ({ ...config, home }) });
+  const rt = new Runtime({ store, adapters: registry, config: /** @type {any} */ ({ ...config, home }), hosts });
   store.emit('project', { id: 'p1', name: 'P', folder });
   const [planner, critic] = ['planner', 'critic'].map((handle) =>
     rt.createPersona({ handle, backend: standIns[0]?.name ?? 'mock', tools: ['shell', 'web.fetch'] }),
