@@ -89,11 +89,12 @@ test('#2648 a Codex helper’s command that holds its turn shows once it has run
 
 test('#2648 a shell call sent to the background is its job’s to show, and a subagent’s isn’t the agent’s', () => {
   const turn = {};
-  commandStarted(turn, { id: 't1', name: 'Bash', input: { command: 'npm run check', run_in_background: true } });
-  commandStarted(turn, { id: 't2', name: 'Bash', input: { command: 'npm test' }, who: 'Explore' });
-  commandStarted(turn, { id: 't3', name: 'Read', input: { file_path: 'a.mjs' } });
+  // A call sent to the background is still the agent’s shell call: how Claude Code starts a gate, and the tell’s moment.
+  assert.equal(commandStarted(turn, { id: 't1', name: 'Bash', input: { command: 'npm run check', run_in_background: true } }), true);
+  assert.equal(commandStarted(turn, { id: 't2', name: 'Bash', input: { command: 'npm test' }, who: 'Explore' }), false);
+  assert.equal(commandStarted(turn, { id: 't3', name: 'Read', input: { file_path: 'a.mjs' } }), false);
   // A tool of another kind can take a command too; it isn’t the shell.
-  commandStarted(turn, { id: 't4', name: 'Task', input: { command: 'npm run check' } });
+  assert.equal(commandStarted(turn, { id: 't4', name: 'Task', input: { command: 'npm run check' } }), false);
   assert.equal(turn.commands, undefined);
 });
 
