@@ -1,14 +1,8 @@
-// Writes outside Postbox wait for the person (#112). An agent asked to define a use case document created it straight
-// in a shared folder of an external doc tool, with a number already taken and links that went nowhere, and everyone
-// with access saw it before the person did. Now, in Ask me and Accept edits, each call that writes outside (WRITE_TOOLS
-// in server/adapters/setup.mjs, passed to Claude Code as ask rules) comes to Postbox’s permission card, which shows the
-// draft as the person will publish it; in Auto it comes only when the harness itself asks (harness first). Calls the
-// person has already settled pass without a card:
-// - one the persona may publish (“Can publish outside Postbox”, the publishing tools);
-// - one an allow rule names exactly, as Always allow on the card saves it: the tool itself (mcp__docs__create_document),
-//   not its whole server, which a person may have allowed for its reads; for gh, a rule with a command pattern. On a
-//   host, that includes the rules Postbox keeps for the persona there (host-rules.mjs): the host’s Claude Code still
-//   asks, since Postbox’s write ask rules beat the allow rule it sends, so this check is what lets the call run.
+// The write guard decides which calls that write outside Postbox (WRITE_TOOLS, server/adapters/setup.mjs) the person
+// has already settled, and what a write’s card shows: where it lands and its draft (#112;
+// designs/architecture/agent-setup.md, “Writes outside Postbox”). Its rule: a write passes this check only when it’s
+// Postbox’s own tool, a publishing tool its persona may use, or every write in it has an allow rule that names it: the
+// MCP tool itself, never its whole server, or a Bash command pattern that covers it.
 
 import { passesWriteCheck, ruleMatches, splitCommand } from '../shared/permission-match.mjs';
 import { cutText } from '../shared/text-parts.mjs';
@@ -41,7 +35,7 @@ export function writeCalls(tool, input) {
 export const isWriteCall = (tool, input) => writeCalls(tool, input).length > 0;
 
 /**
- * Whether the person has already settled this write, so it runs without a card (see the top of this file).
+ * Whether the person has already settled this write, so it runs without a card, by the rule at the top of this file.
  * hostPrompt: on a host, the prompt it answers, whose host’s kept rules count too.
  * @param {any} rt  the Runtime @param {string} sessionId
  * @param {{ tool: string, input?: any, hostPrompt?: { hostId: string } | null }} req
@@ -62,7 +56,8 @@ export async function writePasses(rt, sessionId, { tool, input, hostPrompt = nul
   const allow = [
     ...files.flatMap((f) => f.allow.map((rule) => ({ rule, root: f.source === 'user' ? rt.home : folder }))),
     ...[...rulesOf(rt, se).allow, ...(se?.allowOnce ?? [])].map((rule) => ({ rule, root: folder })),
-    // The host that asked, as the card’s Always allow saves under it (permission-cards.mjs, allowAlways).
+    // The host that asked, as the card’s Always allow saves under it (permission-cards.mjs, allowAlways). The host’s
+    // Claude Code still asks about such a write, since the write ask rules beat the allow rule it’s sent.
     ...(hostPrompt?.hostId && persona ? hostRulesOf(rt, persona.id, hostPrompt.hostId) : []).map((rule) => ({ rule, root: folder })),
   ];
   return calls.every((c) => allow.some((a) => passesWriteCheck(a.rule, c, { cwd: folder ?? '/', home: rt.home, root: a.root ?? folder ?? '/' })));

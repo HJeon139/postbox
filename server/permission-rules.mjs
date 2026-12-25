@@ -100,11 +100,10 @@ export function rulesFor(tool, input = {}) {
 }
 
 /**
- * The rules for a call on one file. Claude Code reads a path rule’s one leading slash as starting in the settings
- * file’s folder, and two as starting at the root, so an absolute path needs two: `Edit(/a/b)` allowed nothing, and
- * every Always allow on a file asked again. It matches paths only in Read and Edit rules, and an Edit rule covers every
- * tool that edits files. It reads a path as gitignore does, so a character it would read as a pattern ([ ] { } * ?, as in
- * a Next.js route, app/[id]/page.tsx) is escaped. A ) would end the rule early, so a path with an unmatched one gets none.
+ * The rules for a call on one file: a Read or Edit rule for that path alone, with gitignore’s pattern characters
+ * escaped and an absolute path’s leading slash doubled, since Claude Code reads one as the settings file’s folder, or
+ * none for a path whose ) would end the rule early
+ * (designs/architecture/permissions.md, “Refusals”).
  * @param {string} tool @param {unknown} path
  * @returns {ReturnType<typeof rulesFor>}
  */
