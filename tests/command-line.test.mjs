@@ -42,6 +42,21 @@ test('#2729 a script name keeps its `:` only after a script runner’s `run`, an
     ['cargo run x:y', 'cargo run …'],
     // Only after `run`.
     ['npm test:unit', 'npm …'],
+    ['npx run a:b', 'npx run …'],
+    // Only `-s` and `--silent`, whole, between a script runner’s `run` and the script.
+    ['npm run -s --silent check', 'npm run check'],
+    ['npm run -w pkg check', 'npm run …'],
+    ['npm run -sx check', 'npm run …'],
+    ['npm run --silent=x check', 'npm run …'],
+    ['npm -s run check', 'npm …'],
+    ['npm run check -s', 'npm run check …'],
+    ['docker run -s name', 'docker run …'],
+    // A script name is lowercase letters, `:` and `-`, 30 at most.
+    ['npm run test:Unit', 'npm run …'],
+    ['npm run test:v2', 'npm run …'],
+    ['npm run user@host/x', 'npm run …'],
+    [`npm run ${'a:'.repeat(15)}`, `npm run ${'a:'.repeat(15)}`],
+    [`npm run ${'a:'.repeat(15)}b`, 'npm run …'],
   ];
   for (const [command, shown] of cases) assert.equal(shortCommand(command), shown, command);
 });
