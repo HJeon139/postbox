@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.83.4 (2026-12-25)
+
+### Fixes
+
+- **hosts:** read this computer's git once Postbox listens, not before the port is bound
+- **hosts:** give Copy only to the git problems, whose words are all Postbox's
+- **hosts:** give a host problem's commands with Copy, and check this computer's git in UAT
+- **remote:** name only git's version, and the macOS steps that still work
+- **remote:** say in each host's card when this computer's git is too old to move work
+- **remote:** say in a host's status when its git is too old for a temporary agent
+
 ## 5.83.3 (2026-12-25)
 
 ### Fixes
