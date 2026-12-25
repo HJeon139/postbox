@@ -1,6 +1,7 @@
 // A temporary agent that stays after its result (server/child-stay.mjs; designs/architecture/child-sessions.md, “A child
 // that stays”), as the page shows it: still under the agent that started it, its row saying since when it’s idle, with
-// End in place of Stop, but not under the pointer as a turn ends, and its line that it finished and stays for questions.
+// End in place of Stop, but not under the pointer or focus as a turn ends, which End then removes, and its line that it
+// finished and stays for questions.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -83,4 +84,31 @@ test('its row’s Stop stays Stop under the pointer as its turn ends, in its pla
   await page.mouse.move(0, 0);
   await expect(button).toHaveAccessibleName(`End ${child.handle}`);
   expect(app.store.state.personas[child.id]?.child, 'it stays').toBeTruthy();
+});
+
+test('with focus its Stop stays Stop as its turn ends, and Enter ends nothing; then End removes its row', async ({ page }) => {
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  const child = /** @type {any} */ (Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child?.resulted));
+  const row = page.locator('.agents-sec li.agent-row.child').filter({ has: page.locator('.agent-btn b', { hasText: new RegExp(`^${child.handle}$`) }) });
+  let release = () => {};
+  held = new Promise((done) => {
+    release = () => done();
+  });
+  app.rt.sendMessage(room.id, { text: `@${child.handle} and one more` });
+  const button = row.locator('.child-stop');
+  await expect(button).toHaveAccessibleName(`Stop ${child.handle}`);
+  await page.keyboard.press('Shift'); // the keyboard’s focus, as Tab gives it
+  await button.focus();
+  expect(await button.evaluate((e) => e.matches(':focus-visible'))).toBe(true);
+  release();
+  await expect(row).toContainText(/Idle since \d/);
+  await expect(button).toHaveText('Stop');
+  await page.keyboard.press('Enter');
+  await button.evaluate((e) => /** @type {HTMLElement} */ (e).blur());
+  await expect(button).toHaveAccessibleName(`End ${child.handle}`);
+  expect(app.store.state.personas[child.id]?.child, 'Enter on the Stop it showed ended nothing').toBeTruthy();
+  await button.click();
+  await expect(row).toHaveCount(0);
+  await expect.poll(() => Boolean(app.store.state.personas[child.id])).toBe(false);
 });
