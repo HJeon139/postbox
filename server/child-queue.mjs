@@ -1,6 +1,7 @@
 // A cap on temporary agents at work at once on one computer (designs/architecture/child-sessions.md, “A cap on children
-// at once”). Only a first turn waits, or a child could wait on one that waits for it; Postbox’s own helper
-// (busy-handover.mjs) and a waiting child that an @-mention wakes never wait.
+// at once”). Only a first turn waits: a child already started keeps going, or one could wait on one that waits for it.
+// Two never wait: Postbox’s own helper, which changes no files (busy-handover.mjs), and a waiting child that an
+// @-mention wakes, since a mention always wakes its agent.
 
 import { HELPERS_AT_ONCE } from '../shared/remote-settings.mjs';
 import { children } from './child-grants.mjs';

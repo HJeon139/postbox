@@ -108,9 +108,12 @@ export function emptyReply(rt, se, turn) {
 }
 
 /**
- * A turn that ended quietly (endedQuietly) tells each agent whose @-mention woke it, as a notice at that agent’s next
- * turn, which wakes no one; not for a reply that came back on its own, nor for an @all (#2531; designs/rooms-at-scale.md,
- * “A reply that names no one”). @param {any} rt @param {any} se @param {any} turn
+ * A turn that ended quietly (endedQuietly) tells each agent whose @-mention woke it, or a temporary agent’s parent in
+ * its place, as a notice at that agent’s next turn (#2531; designs/rooms-at-scale.md, “A reply that names no one”), so
+ * a task handed by @-mention and dropped still reaches an agent that can act on it. The notice wakes no one. A reply
+ * that came back on its own (`bounce`) isn’t a mention its sender made, so its sender isn’t told (#1591). Nor is an
+ * @all’s: a room’s quiet answers to a broadcast would fill its sender’s notices.
+ * @param {any} rt @param {any} se @param {any} turn
  */
 export function tellSenders(rt, se, turn) {
   const conv = rt.threads.conversationToWrite(turn.threadId);

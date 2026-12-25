@@ -1,6 +1,7 @@
 // An agent whose session resumes after Postbox’s tools changed is told so, so it loads them again
 // (designs/architecture/agent-setup.md, “When Postbox’s tools change”). A session keeps one short hash of the tools it
-// was given (backendState.toolsHash), since every session reaches the page.
+// was given (backendState.toolsHash), not a list of them: every session reaches the page, and a list would ride on
+// every patch of the session.
 
 import { createHash } from 'node:crypto';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
