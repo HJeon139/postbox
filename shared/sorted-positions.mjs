@@ -1,8 +1,8 @@
 // A list's positions kept sorted and without repeats, for the indexes beside item lists (shared/item-index.mjs's turn
 // index, shared/marked-items.mjs).
 
-/** Where p is, or would go, in sorted positions: the first index whose position isn't below p. @param {number[]} at @param {number} p */
-function seek(at, p) {
+/** Where p is, or would go, in sorted positions: the first index whose position isn't below p. @param {readonly number[]} at @param {number} p */
+export function seek(at, p) {
   let lo = 0;
   let hi = at.length;
   while (lo < hi) {
