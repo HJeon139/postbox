@@ -2,6 +2,7 @@
 // rendered Markdown: agents' replies, a review's draft, the side panel. apps.mjs re-exports enhanceMarkdown.
 
 import { MIN_TEXT_PX } from '/shared/diagram-lint.mjs';
+import { afterPress } from './after-press.mjs';
 import { api } from './client.mjs';
 import { h } from './dom.mjs';
 import { sayUndrawn } from './md-images.mjs';
@@ -149,12 +150,17 @@ function onError({ iframe, box, src }, data) {
   console.error(`Diagram: ${data.message}`);
 }
 
-/** The frame measured its drawing: it takes that height, and a diagram too small to read is reported, once. */
+/**
+ * The frame measured its drawing: it takes that height, once no press is down on the page, since it moves what’s below
+ * (after-press.mjs, #2727). A diagram too small to read is reported, once.
+ */
 function onSize({ iframe, box, src }, data) {
   const height = Math.min(data.height, 900);
-  iframe.style.height = `${height}px`;
-  drawnHeight.set(src, height);
-  iframe.dataset.sized = '1';
+  afterPress(iframe, () => {
+    iframe.style.height = `${height}px`;
+    drawnHeight.set(src, height);
+    iframe.dataset.sized = '1';
+  });
   if (typeof data.textPx === 'number') iframe.dataset.textPx = String(data.textPx);
   if (data.textPx < MIN_TEXT_PX && !iframe.dataset.reported && report(box, { src, textPx: data.textPx, width: data.width })) iframe.dataset.reported = '1';
 }
