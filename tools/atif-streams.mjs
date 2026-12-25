@@ -96,10 +96,8 @@ function placeCalls(calls, replies, owner, sessionId, { byId, unstepped }) {
 }
 
 /**
- * What a session’s recorded streams add to its replies: each call’s recorded name, input and result by its id, the
- * calls that made no step by the reply they go with, how many of the session’s turns have no stream, and, on the first
- * of the agent’s sessions only, how many of its recorded calls have no turn with a reply to go with. A call two
- * streams hold is read once.
+ * What a session’s recorded streams add to its replies, and what they couldn’t place (designs/tests-and-tools.md, “The
+ * ATIF export”): each call by its id, the calls that made no step by their reply, and the two counts its notes give.
  * @param {{ handle: string, started?: number, events: any[] }[]} streams @param {string | null} handle
  * @param {{ sessions: Map<string, Reply[]>, turns: AgentTurn[] }} agent  from agentSessions and agentTurns
  * @param {string} sessionId  the session whose trajectory this is
