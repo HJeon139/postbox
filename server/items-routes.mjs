@@ -4,6 +4,7 @@
 // events after them.
 
 import { positionOf } from '../shared/item-index.mjs';
+import { markedBelow } from '../shared/marked-items.mjs';
 import { needsYouNow, whereNeeds } from '../shared/needs.mjs';
 import { searchText } from '../shared/search-text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
@@ -48,6 +49,22 @@ export function rangeOf(list, q) {
   if (q.has('after')) return { start: at + 1, end: Math.min(total, at + 1 + limit) };
   const end = Math.min(total, Math.max(0, at - Math.floor(limit / 2)) + limit);
   return { start: Math.max(0, end - limit), end };
+}
+
+/**
+ * The person's messages at places in [from, below) of a conversation, newest first, at most `said` of them, with their
+ * places and whether more are left: what the composer's Up recalls (app/js/composer-recall.mjs, #2641). Read from the
+ * index of the messages the person wrote (shared/marked-items.mjs, `said`), so an answer costs the same in any room.
+ * @param {any[]} list @param {URLSearchParams} q
+ */
+export function saidIn(list, q) {
+  const place = (/** @type {string} */ k, /** @type {number} */ d) => {
+    const n = Math.floor(Number(q.get(k) ?? d));
+    return Number.isFinite(n) ? Math.min(list.length, Math.max(0, n)) : d;
+  };
+  const n = Math.min(MOST, Math.max(1, Math.floor(Number(q.get('said'))) || PAGE));
+  const { at, more } = markedBelow(list, 'said', place('below', list.length), place('from', 0), n);
+  return { at, items: at.map((p) => list[p]), more };
 }
 
 /** A path's conversation id, decoded; one that isn't valid percent-encoding names no conversation. @param {string} raw */
@@ -111,6 +128,7 @@ export function itemsRoute(store, search, path, method, url, headers, getGit = a
   const list = publicItems(store.state, threadId);
   if (!list) throw httpError(404, 'That conversation doesn’t exist. It may have been deleted.');
   const as = { seq: store.state.seq, epoch: store.epoch, threadId, total: list.length };
+  if (m[2] === 'items' && url.searchParams.has('said')) return { ...as, ...saidIn(list, url.searchParams) };
   if (m[2] === 'items') {
     const { start, end } = rangeOf(list, url.searchParams);
     // head=N: a range that doesn't start at the first item comes with the first N, at most MOST, for Home (#1155).

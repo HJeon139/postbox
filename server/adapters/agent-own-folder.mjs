@@ -1,17 +1,6 @@
 // The folder an Antigravity agent starts in when there’s nothing to make it a worktree from (#1856): its project’s
-// folder isn’t in a git repository, the repository has no commit yet, or git refused the worktree. Each turn writes
-// Postbox’s plugin into the folder agy starts in, so two turns can’t start in one folder (folder-queue.mjs). Such an
-// agent used to start in the project’s own folder, behind every other Antigravity turn there. The person’s words of
-// 26 November 2026: Antigravity agents “must not share resources with other agents and wait for no reason.” So it
-// starts in a folder Postbox makes for it alone, in the data folder:
-//
-//   <data>/agent-folders/<project id>/<persona id>/     kept across turns and restarts
-//
-// and works in the project’s folder, which the turn is given beside it (agy’s --add-dir, agent-worktree.mjs’s
-// turnFolders), as an agent whose persona names a folder of its own does. Its work lands in the project’s folder
-// itself, where every other backend’s agents work and where the person already looks: with no commit to branch from
-// there’s nothing for git to merge, so a copy would only keep its work from the person and the other agents. Its
-// rules say where the project is. Nothing is committed for it.
+// folder isn’t in a git repository, the repository has no commit yet, or git refused the worktree. The agent works in
+// the project’s folder, given beside it, and nothing is committed for it (designs/backends.md, “Where there’s no worktree”).
 
 import { dirname, join, resolve, sep } from 'node:path';
 import { cutText } from '../../shared/text-parts.mjs';

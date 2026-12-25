@@ -1,21 +1,7 @@
 // Which permission rule decides a tool call, in Claude Code’s order: deny, then ask, then allow, then the mode
-// (#66). The permissions panel’s effective view runs this as you type, so it’s shared with the browser and pure.
-//
-// The rule forms are the ones Claude Code documents (code.claude.com/docs/en/iam, “Permission rule syntax”):
-// - a tool on its own (`Bash`, `WebFetch`), or with `(*)`, matches every use of it;
-// - Bash: `Bash(npm run build)` exactly; `Bash(npm test:*)` the command and anything after it; `Bash(git * main)`
-//   a glob, where `*` is any text and `ls *` (a space before the star) needs a word break, so it doesn’t match lsof.
-//   A command that chains (&&, ||, ;, |, &, a command substitution) is split as the shell reads it
-//   (command-chains.mjs): a deny or ask rule that matches any part decides, and an allow rule has to cover every part;
-// - WebFetch: `WebFetch(domain:example.com)` the host, `domain:*.example.com` its subdomains too;
-// - Read and Edit: gitignore-style paths. `//abs` is absolute, `~/x` is under the home folder, `/x` is under the
-//   settings file’s folder (the agent’s folder; the home folder for user settings), and `x` or `./x` under the
-//   folder it works in. `*` stays in one folder, `**` crosses folders, and a pattern without a slash matches a
-//   name at any depth. Edit rules cover every tool that changes files, Read rules every tool that reads them;
-// - MCP: `mcp__server` (or `mcp__server__*`) every tool of the server, `mcp__server__tool` one tool;
-// - anything else, such as `Agent(Explore)`: the tool, and its specifier exactly.
-// Claude Code has the final say: hooks, managed settings and its own checks (paths outside the working folders,
-// auto mode’s safety check) aren’t in here, and the panel says so.
+// (#66), with the rule forms Claude Code documents (designs/architecture/permissions.md, “The permissions panel”).
+// The permissions panel’s effective view runs this as you type, so it’s shared with the browser and pure. Claude Code
+// has the final say: its hooks, managed settings and own checks aren’t in here, and the panel says so.
 
 import { splitCommand } from './command-chains.mjs';
 

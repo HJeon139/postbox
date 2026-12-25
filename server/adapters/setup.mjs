@@ -1,19 +1,7 @@
-// What a real agent loads from the person’s own Claude Code setup (#57), here and on a host; and where each
-// adapter’s raw stream goes (recorderFor).
-//
-// By default a persona loads the person’s setup, as in their terminal: user, project and local settings, so the
-// same skills, slash commands, plugins, permission rules and MCP servers, claude.ai connectors included (#59).
-// Postbox’s own server is added to them under the name `postbox`. Postbox overrides these:
-// - The output style is forced to the default, because a style such as Concise is repeated on every turn and
-//   fights the agent guide (#63).
-// - Tools that publish outside Postbox are denied, unless the persona allows them. In a UAT run, an agent
-//   published its result as a claude.ai artifact instead of a Postbox app, so the work left the conversation.
-// - MCP servers the persona turned off (mcpOff) don’t load: see settingsFor.
-// - The model and the effort are always passed (modelOf, effortOf), so neither comes from the person’s settings.
-// - The persona’s Tools checklist reaches the backend as deny rules (#5), and tools that act outside Postbox’s
-//   record are denied unless the persona allows them: see TOOL_RULES and deniedTools.
-// A persona set to Isolated (usesHostSetup: false) loads the project’s settings only, not the person’s own, and
-// only Postbox’s MCP server: --strict-mcp-config is passed for it.
+// What a real agent loads from the person’s own Claude Code setup (#57), here and on a host, and what Postbox overrides
+// in it (designs/architecture/agent-setup.md, “Setting sources” for what loads, “Output style” through “Model and
+// effort” for each override); and where each adapter’s raw stream goes (recorderFor). An Isolated persona
+// (usesHostSetup: false) loads the project’s settings only, and only Postbox’s MCP server (--strict-mcp-config).
 
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -97,12 +85,10 @@ export const shimServer = ({ command, args, timeout }) => ({
 });
 
 /**
- * The overlay for one persona. A lean one leaves out what claude.ai adds to the person’s setup (shared/claude-setup.mjs). MCP servers it turned off go in `deniedMcpServers` ([{ serverName }]), the one
- * denylist Claude Code merges from every settings source (sdk.d.ts: “users can deny servers for themselves”).
- * How it was checked: a real turn (claude 2.1.296, the person’s setup, outside the repo) with a project server,
- * a claude.ai connector and a plugin server denied by name. Its init no longer listed any of the three in
- * `mcp_servers`, and none of their tools (tests/fixtures/claude-code/host-mcp-init.jsonl). Isolated personas
- * load no other server, so they need no denylist. memoryDir: the persona’s memory folder (memoryFolder), on every turn.
+ * The overlay for one persona. A lean one leaves out what claude.ai adds to the person’s setup (shared/claude-setup.mjs).
+ * MCP servers it turned off go in `deniedMcpServers` ([{ serverName }]), the one denylist Claude Code merges from every
+ * settings source; an Isolated persona loads no other server, so it needs none (designs/architecture/agent-setup.md,
+ * “Your MCP servers”). memoryDir: the persona’s memory folder (memoryFolder), on every turn.
  * @param {any} persona @param {string|null} [memoryDir]
  */
 export function settingsFor(persona, memoryDir = null) {
@@ -124,12 +110,8 @@ export function settingsFor(persona, memoryDir = null) {
 
 /**
  * The folder a persona keeps its auto memory in for a project (#208): `<root>/<persona id>/<project id>`, passed as
- * `autoMemoryDirectory` in the overlay. Claude Code keys auto memory by working folder (~/.claude/projects/<project>/
- * memory/, code.claude.com/docs/en/memory), and every persona in a project runs in the project’s folder, so without it
- * two personas, and the person’s own sessions there, shared one memory (reproduced with two real agents, 26 October
- * 2026). “Uses your setup” doesn’t include the person’s memory: that setting is for tooling (decided 27 October), so
- * every persona gets one. Keyed by id, so a new persona with an old one’s name starts clean. The project’s shared
- * folder stays as it was, for the person’s own sessions: nothing is copied or deleted.
+ * `autoMemoryDirectory` in the overlay, since Claude Code keys auto memory by working folder
+ * (designs/architecture/agent-setup.md, “Each persona’s memory”).
  * @param {string} root  where memory folders go: Postbox’s data folder’s, or its folder on a host
  * @param {{ id?: string, handle: string }} persona @param {{ id?: string } | null | undefined} project
  */
@@ -156,30 +138,15 @@ export const fromContext = (ctx, memoryRoot) => ({
 });
 
 /**
- * Ask rules for calls that write outside Postbox (#112), passed in the settings overlay’s `permissions.ask` with the
- * conversation’s own, in Ask me and Accept edits only (writeRules, #961). Claude Code then asks before each one in
- * those modes, through Postbox’s permission prompt, and the card shows the draft before anything exists outside; in
- * Auto a write asks only when the harness itself asks. An agent created a document in a shared folder
- * of an external doc tool with a number already taken, and with broken links, and everyone with access saw it first.
- *
- * Unlike PUBLISHING_TOOLS these ask rather than deny, on every server, local ones too: a local server can write to a
- * remote service (a doc tool’s server runs on this computer), and Postbox can’t tell which. Calls the person has
- * settled pass without a card (server/write-guard.mjs): an Always allow for the tool itself, and the publishing tools
- * when the persona may publish. Matched by the verb in the tool’s name, as PUBLISHING_TOOLS is:
- * - write, create, edit, upload, append, insert, delete, remove, patch, move, rename, copy, add, put and set, verb
- *   first or after a service prefix, at _ or - (create_document, notion_create_page, notion-create-pages), and in
- *   camelCase (createIssue, createConfluencePage, jiraCreateIssue). Not add or set in camelCase: addressOf, settings
- *   and getAddress would ask;
- * - update only on its own, after a prefix (issue_update, notion-update-page, notionUpdatePage), at - (update-page),
- *   or with a named target (update_file, updateIssue), since Postbox’s own update_block and update_app must never
- *   match: ask beats the allow rule for mcp__postbox.
- * - gh commands that file or change issues, pull requests and releases;
- * - git push, which sends commits outside. Without it, auto mode’s classifier judged each push, and refused one the
- *   person had just approved (#296); with it, each comes to Postbox, where their request can let it through. A push
- *   behind git’s options before the subcommand, or after config set on the command line, comes too (#830).
- * tests/claude-code.test.mjs checks that none matches a Postbox tool, and which real tool names they catch.
+ * Ask rules for calls that write outside Postbox (#112), passed in the settings overlay’s `permissions.ask` in Ask me
+ * and Accept edits only (writeRules, #961): tools matched by the verb in their name, on every server, gh commands that
+ * file or change issues, pull requests and releases, and git push (designs/architecture/agent-setup.md,
+ * “Writes outside Postbox”). tests/write-guard.test.mjs checks which real tool names they catch, and that the only
+ * Postbox tools they match are the asset writes, which pass with no card.
  */
 const WRITE_VERBS = ['write', 'create', 'edit', 'upload', 'append', 'insert', 'delete', 'remove', 'patch', 'move', 'rename', 'copy', 'add', 'put', 'set'];
+// update only on its own, after a prefix, at - or with one of these targets, since Postbox’s own update_block and
+// update_app must never match: ask beats the allow rule for mcp__postbox.
 const UPDATE_TARGETS = [
   'file',
   'document',
@@ -203,6 +170,7 @@ const UPDATE_TARGETS = [
   'note',
   'block_children',
 ];
+// Not add or set in camelCase: addressOf, settings and getAddress would ask.
 const CAMEL = WRITE_VERBS.filter((v) => v !== 'add' && v !== 'set');
 const word = (v) => `${v[0].toUpperCase()}${v.slice(1)}`;
 /** The verb after a prefix, at _ or -: notion_create_page, issue_update, notion-create-pages, notion-update. */
@@ -238,42 +206,17 @@ export const WRITE_TOOLS = [
 export const writeRules = (persona) => (asksForWrites(persona?.permissionMode) ? [...WRITE_TOOLS] : []);
 
 /**
- * Tools that act outside Postbox’s record, denied for real backends unless the persona has `agents.outside`. They
- * bypass the wake cap and the record of who woke whom (intent.md, principle 6); Postbox’s own schedule_wake and an
- * @-mention are the way to do that here.
- *
- * How the list was derived: from the `tools` of real `init` events (claude 2.1.296, the person’s setup;
- * tests/fixtures/claude-code/host-mcp-init.jsonl), and wave 1’s UAT, which saw them on a critic’s turn (#5):
- * - SendMessage and ListAgents message and list the person’s other Claude sessions on this computer.
- * - RemoteTrigger starts cloud agents.
- * - CronCreate, CronDelete and ScheduleWakeup schedule work Postbox doesn’t show. CronList only lists those
- *   schedules, which then belong to the person’s other sessions, so it goes with them, as ListAgents does.
- * - Workflow runs a script of agents (agent(), parallel(), pipeline()) that Postbox doesn’t see as teammates.
- * Left out, with the reason:
- * - Monitor runs a shell command, or opens a WebSocket, and streams what comes back: `shell` and `web.fetch`
- *   decide it (TOOL_RULES).
- * - EnterWorktree and ExitWorktree move the agent into a git worktree of its own folder. That stays on this
- *   computer, in the conversation’s record, and the permission mode governs it; worktrees per conversation are #9.
- * - TaskStop only stops the agent’s own background tasks.
+ * Tools that act outside Postbox’s record, denied for real backends unless the persona has `agents.outside`, since
+ * they bypass the wake cap and the record of who woke whom (designs/architecture/agent-setup.md,
+ * “Agents outside Postbox”).
  */
 export const OUTSIDE_TOOLS = ['SendMessage', 'ListAgents', 'RemoteTrigger', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'Workflow'];
 
 /**
  * The persona’s Tools checklist, as deny rules for real backends (#5): each id maps to the Claude Code tools it
- * stands for, and an id that isn’t ticked denies them (`--disallowedTools`).
- *
- * A ticked tool is not an allow rule. `--allowedTools Bash` would skip the permission mode’s ask for every
- * command, which “Run commands in the project folder” doesn’t promise: ticked means “not denied”, and the
- * permission mode still decides. The allow side is Postbox’s own tools and the rules allowed once, as before.
- *
- * How the map was derived: from the same real `init` events’ `tools`.
- * - shell → Bash, and Monitor, which runs a command too. With Bash denied, Claude Code offers Glob and Grep
- *   instead (recorded), which only read.
- * - web.fetch (“Fetch web pages”) → WebFetch, and WebSearch: both send the agent’s requests to the web, so a
- *   persona kept off the web is kept off both. Also Monitor, which can open a WebSocket.
- * - agents.outside → OUTSIDE_TOOLS.
- * arxiv.search and narrate.speak are Postbox’s own (narrate.speak an app’s host tool), with nothing in Claude Code
- * to deny. No rule here may match Postbox’s own MCP tools (mcp__postbox__*): deny beats allow.
+ * stands for, and an id that isn’t ticked denies them (`--disallowedTools`). A ticked tool is not an allow rule: the
+ * permission mode still decides (designs/architecture/agent-setup.md, “The Tools checklist”). No rule here may match
+ * Postbox’s own MCP tools (mcp__postbox__*): deny beats allow.
  */
 export const TOOL_RULES = /** @type {Record<string, string[]>} */ ({
   shell: ['Bash', 'Monitor'],

@@ -23,14 +23,11 @@ export { HOP_LIMIT };
 export const SUMMARY_WAKES_NO_ONE = 'A summary for the conversation wakes no one: finish it, and the person decides the rest.';
 
 /**
- * An agent wakes another (#110, #228, #372): by an @-mention in what it said (itemId, that message). It
- * reaches the persona’s one session in the conversation, as an entry in its inbox there, which answers there; a busy
- * one takes it when its turn ends. `bounce`: the wake is a reply going back on its own to the agent that woke its writer,
- * not a mention its writer wrote (reply-back.mjs, #1518). An add card keeps it, so the note on a wake held there says
- * it’s a reply, and so does the entry, so a turn only such replies woke may end quietly (#1543); otherwise a reply that
- * came back is a mention like any other (#1523). `wake: false` stores it for the end of the waker’s turn to wake
- * (mention-entries.mjs). A persona the conversation doesn’t have needs the person: a card asks to add it. Past
- * HOP_LIMIT wakes in a row without you, the chain stops: the wake doesn’t go, and the room says so once (#1623).
+ * An agent wakes another by an @-mention in what it said (itemId, that message), as an entry in its inbox (#110, #228,
+ * #372). `bounce`: a reply going back on its own (reply-back.mjs). An add card and the entry keep its mark, so a turn
+ * only such replies woke may end quietly (designs/rooms-at-scale.md, “A reply that names no one”, #1543). `wake: false`
+ * stores it for the end of the waker’s turn to wake (mention-entries.mjs). Past HOP_LIMIT wakes in a row without the
+ * person, the chain stops: the wake doesn’t go, and the room says so once (#1623).
  */
 
 export function agentWake(

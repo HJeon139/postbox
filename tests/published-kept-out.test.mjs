@@ -146,6 +146,7 @@ const GET_ROUTES = {
   '^\\/api\\/threads\\/([^/]+)\\/(items|search|work)$': {
     paths: (i) => [
       `/api/threads/${i.thread}/items?asks=20&head=20`,
+      `/api/threads/${i.thread}/items?said=5`,
       `/api/threads/${i.thread}/search?q=secret`,
       `/api/threads/${i.thread}/work`,
       `/api/threads/${i.thread}/work?overview`,

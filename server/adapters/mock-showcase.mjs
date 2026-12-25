@@ -1,9 +1,6 @@
-// The showcase replays (tools/demo/showcase/README.md): real sessions, recorded once with real agents, played back by
-// the mock so the demo and the README’s GIF can show them for free. Each recording is one room where a person asked
-// @builder (Claude Code) one hard question, @builder answered with an app and asked @critic (Codex) to review it,
-// @critic pinned comments to the app’s parts, and @builder shipped v2. The replay says the agents’ recorded words,
-// shows their recorded apps and comments, and reports each turn’s recorded cost, in three turns: the build, the review
-// and the revision. The recordings live in the repository, not the package, so an installed Postbox has none.
+// The showcase replays: real sessions, recorded once with real agents and played back by the mock, so the demo and the
+// README’s GIF can show them for free (tools/demo/showcase/README.md). The recordings live in the repository, not the
+// package, so an installed Postbox has none.
 
 import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';

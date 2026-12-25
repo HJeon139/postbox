@@ -1,10 +1,6 @@
-// A turn’s reply in parts (segments): the part its words and steps go to now, made when the turn first needs one.
-// A UI tool call or a block ends a part, so the turn’s next words start another below it. Words after a boundary (the
-// part’s steps before its first words, or a step after its words) also start one when anything was posted below the
-// part, so a reply sits where it was written, not where its agent began; words that follow words stay together.
-// The turn’s steps are kept on its first part, its record, and each says the part it shows in (placeStep), so the steps
-// after a post below the reply show below it too, with the words they led to. replySegment moved from
-// server/runtime.mjs; its caller is adapterContext (server/turn-context.mjs).
+// A turn’s reply in parts (segments): the part its words and steps go to now, made when the turn first needs one. A
+// reply sits where it was written, and words that follow words stay together (designs/architecture/live-progress.md,
+// “A reply in parts”).
 
 import { personAsked } from './empty-reply.mjs';
 import { liveStored, storedStep } from './live-buffer.mjs';
@@ -47,12 +43,8 @@ export function replySegment(rt, turn, se0) {
 export const startsReply = (turn, kind) => !turn.first && turn.kind !== 'lint' && (kind !== 'thought' || personAsked(turn));
 
 /**
- * The part the turn’s next words go to. They start a new part at the end, where they were written, when anything was
- * posted below the open part meanwhile (a person’s message, another agent’s reply) and they’d follow a boundary: the
- * part has only steps so far, or a step came after its last words, such as a Read or a Bash call. The steps stay on
- * the first part, where the agent began. Words that follow words go to the same part, whatever is posted meanwhile: a
- * split between two chunks would cut the reply’s words, a mention, or a code fence apart, and two agents writing at
- * once would break each other’s replies into a part per chunk.
+ * The part the turn’s next words go to: a new one at the end when anything was posted below the open part and they’d
+ * follow a boundary, else the open one (designs/architecture/live-progress.md, “A reply in parts”).
  * @param {any} rt @param {any} turn @param {any} se0
  */
 export function wordsSegment(rt, turn, se0) {

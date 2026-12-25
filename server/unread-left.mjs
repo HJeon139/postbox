@@ -14,13 +14,9 @@ const QUOTE_FOR_PERSON = 120;
 const QUOTES_FOR_STARTER = 12_000;
 
 /**
- * Whether one waiting entry is passed on. A notice asks nothing, so it goes quietly, and a temporary agent’s task is its
- * starter’s own words, answered by the result that says it closed. The person’s own message is posted in the room
- * already, waking no one (message-queue.mjs), so a line quoting it would show it twice. A mention, a review or an ask to
- * review from an agent still here is settled as the agent goes: its sender is told (dropWakes, side-threads.mjs;
- * removedTells). The person’s answers, and a review whose sender has gone, are passed on. A closing temporary agent’s
- * mentions and the person’s messages were turned away before it was removed (turnAway, child-close.mjs), so they no
- * longer wait.
+ * Whether one waiting entry is passed on: what’s settled already isn’t (designs/rooms-at-scale.md, “Delete”). A closing
+ * temporary agent’s mentions and the person’s messages were turned away before it was removed (turnAway, child-close.mjs),
+ * so they no longer wait.
  * @param {any} rt @param {any} se @param {any} e
  */
 function passesOn(rt, se, e) {

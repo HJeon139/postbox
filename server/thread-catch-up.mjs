@@ -1,7 +1,6 @@
 // Topic and side threads in what agents read (#228). With no forks, a conversation’s agents answer in its threads from
 // their one session, so a turn there catches up on the thread; and the conversation’s other agents see each thread with
-// something new, as a line they choose whether to read, with its summary (thread-summary.mjs). Moved out of
-// thread-summary.mjs.
+// something new, as a line they choose whether to read, with its summary (thread-summary.mjs).
 
 import { positionOf } from '../shared/item-index.mjs';
 import { READING } from '../shared/limits.mjs';

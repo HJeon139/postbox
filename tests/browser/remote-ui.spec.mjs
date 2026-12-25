@@ -81,11 +81,11 @@ for (const width of [1280, 375]) {
 
     test(`#120 the agent’s ring says it runs on the host, connected${width > 767 ? ', and so does its row' : ''}`, async ({ page }) => {
       await open(page);
-      // Every ring of @builder’s that shows, wherever the page puts it at this width.
+      // Every ring of @builder’s that shows, wherever the page puts it at this width; the Agents section’s ends with a period.
       const rings = page.getByRole('img', { name: /^builder: / }).filter({ visible: true });
       await expect(rings, 'a ring for builder shows').not.toHaveCount(0);
       for (const label of await rings.evaluateAll((rs) => rs.map((r) => r.getAttribute('aria-label'))))
-        expect.soft(label).toMatch(/; on host\.example\.com, connected, last heard from 2 min ago$/);
+        expect.soft(label).toMatch(/; on host\.example\.com, connected, last heard from 2 min ago\.?$/);
       if (width > 767)
         await expect
           .soft(page.locator('.rail .agent-row').filter({ hasText: 'builder' }))

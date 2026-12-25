@@ -1,5 +1,5 @@
 // The notice an app’s agent hears at its next turn when the app has something new for it to read with read_app (#1478).
-// Moved out of server/app-publish.mjs, so what an app publishes and the notes it sends both reach their agent this way.
+// What an app publishes and the notes it sends both reach their agent this way.
 
 /**
  * Tells the app’s agent, at its next turn, that the app has something new for it, unless a notice from this app is

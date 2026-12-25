@@ -1,6 +1,6 @@
 // How a Claude Code run ends, once its process has closed: what it saves for the session’s next turn, its checkpoint,
 // and whether the turn succeeded, failed, or must start over (a branch point, a session or a size Claude Code can’t go
-// on from). Moved from claude-code.mjs’s run() at its size limit.
+// on from).
 
 import { remoteSaid } from './claude-code-remote.mjs';
 import { exitFailure, sessionTooLarge } from './claude-result.mjs';

@@ -19,6 +19,7 @@
 
 import { alone, onReview, takenWithAlone } from './entry-groups.mjs';
 import { heldBack } from './entry-held.mjs';
+import { afterLoss, atStart, REOPENED } from './entry-resend.mjs';
 import { SOURCES } from './entry-sources.mjs';
 import { StartsAfter, startsTurn } from './entry-starts.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
@@ -43,7 +44,7 @@ export { SOURCES };
  * @typedef {{ id: string, sessionId: string, threadId: string, source: string, itemId?: string, text?: string,
  *   message?: any, from?: string, at: number, seq: number, state: EntryState, takenBy: string|null, resend: boolean,
  *   postCursor?: import('./posted-since.mjs').Position, postedSince?: string[], retryId?: string, woken?: string[], bounce?: boolean,
- *   acceptedAt?: number | null }} Entry
+ *   acceptedAt?: number | null, shutdownTurn?: string | null }} Entry
  */
 /**
  * An entry as a take gives it to its turn: with the ids of its sender’s posts in its thread since its message, as they
@@ -58,9 +59,6 @@ export { SOURCES };
  * @param {string} turnId
  * @returns {Taken}
  */
-/** Back to waiting, untaken: the take’s acceptance mark goes with it, so a resend never shows as accepted before its own. */
-const REOPENED = /** @type {const} */ ({ state: 'waiting', takenBy: null, acceptedAt: null });
-
 const asTaken = (store, e, turnId) => ({ ...e, state: 'taken', takenBy: turnId, postedSince: postedSince(store, e) });
 
 export class Delivery {
@@ -283,9 +281,7 @@ export class Delivery {
    */
   turnFailed({ sessionId, turnId, lost }) {
     for (const e of this.takenBy(sessionId, turnId)) {
-      if (!lost) this.patch(e, { state: 'delivered' }, { keepCarry: true });
-      else if (e.resend) this.patch(e, { state: 'failed' }, { keepCarry: true });
-      else this.patch(e, { ...REOPENED, resend: true });
+      this.patch(e, lost ? afterLoss(e) : { state: 'delivered' }, { keepCarry: true });
     }
     this.wake(sessionId);
   }
@@ -360,14 +356,15 @@ export class Delivery {
   }
 
   /**
-   * Postbox started. An entry taken by a turn that has no record of ending reopens once, as a resend, and one a resend
-   * took fails; one a host turn took stays with it while the turn waits to be attached. Then every agent that can
-   * start a turn from its entries is woken. Runs after the host turns are restored, so Running knows which wait.
+   * Postbox started. An entry a clean shutdown stopped reopens as it was (#2644). Any other taken by a turn that has no
+   * record of ending was lost, as by a crash: it reopens once, as a resend, and one a resend took fails. One a host turn
+   * took stays with it while the turn waits to be attached. Then every agent that can start a turn from its entries is
+   * woken. Runs after the host turns are restored, so Running knows which wait.
    */
   start() {
     for (const sessionId of this.sessionIds()) {
       if (this.running.awaitsAttach(sessionId)) continue;
-      for (const e of this.inbox(sessionId)) if (e.state === 'taken') this.patch(e, e.resend ? { state: 'failed' } : { ...REOPENED, resend: true });
+      for (const e of this.inbox(sessionId)) if (e.state === 'taken') this.patch(e, atStart(e));
     }
     for (const sessionId of this.sessionIds()) this.wake(sessionId);
   }

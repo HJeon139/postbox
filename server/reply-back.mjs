@@ -1,9 +1,6 @@
-// A reply that goes back (#1518; designs/intent.md, the row on agents waking agents): a turn only other agents’
-// @-mentions started, whose replies @-mention no one, goes back to the agents whose mentions woke it, as if it had
-// mentioned them. Every time (#1523): chaining is how agents talk, and the chain’s loop guard counts each bounce as
-// any wake (#1623). A reply stops going back after a reaction to the reply that came back (#1553), or at an agent’s second
-// reply in a row to the same agent from a turn that reply woke and that did nothing but write (#1591). Neither holds a
-// wake an @-mention asks for. Functions take the Runtime first, as waiting code does until Turns is a service.
+// A reply that goes back (#1518; designs/rooms-at-scale.md, “A reply that names no one”): a turn only other agents’
+// @-mentions started, whose replies @-mention no one, goes back to the agents whose mentions woke it, until a reaction
+// (#1553) or a second words-only reply in a row (#1591) ends the exchange. Neither holds a wake an @-mention asks for.
 
 /**
  * Whom a turn that took these entries goes back to when its replies @-mention no one: the agents whose mentions it
@@ -19,16 +16,8 @@ export function backTo(entries) {
 }
 
 /**
- * Whom the reply of a turn that went well goes back to, decided as the turn ends and before anything it took settles:
- * if it named no agent, its last reply goes back to whom backTo says. An agent no longer in the conversation is
- * skipped, since only the person adds one. An agent’s second reply in a row to the same agent that only writes ends
- * their exchange, whatever line it closes with (#1591), so it goes back to the others only.
- *
- * The reply keeps whom a turn that only wrote meant it for (`wordsOnly`), on its item, where the agent’s next turn in
- * the thread reads it, after a restart too. It is written here, not when the reply goes: the agent’s next turn may
- * start, and be told where its own reply goes, before this one has gone (round 3 of the review of PR #1724: told
- * “goes back to @beta and @gamma”, a reply went back to gamma alone). So the mark names the agents the exchange had
- * already ended with, which keeps it ended, and one an add card then holds the reply on.
+ * Whom the reply of a turn that went well goes back to, decided as the turn ends and before anything it took settles,
+ * less those its exchange has ended with. An agent no longer in the conversation is skipped: only the person adds one.
  * @param {any} rt @param {any} turn @param {any} se @param {any[]} took  the entries the turn took
  * @returns {{ reply: any, to: string[] } | null}  the reply and whom it goes back to, or null when it goes back to no one
  */
@@ -48,6 +37,7 @@ export function planBack(rt, turn, se, took) {
   // Text with words: a harness may stream only whitespace around a tool call, such as a reaction, which is no reply.
   const reply = rt.store.pending.turnItems(turn.threadId, turn.id).findLast((/** @type {any} */ x) => x.kind === 'agent' && x.text?.trim());
   if (!reply) return null;
+  // Marked here, not when the reply goes: the agent’s next turn may start, and be told where its reply goes, before this one has gone.
   if (wordsOnly) rt.threads.patchItem(turn.threadId, reply.id, { wordsOnly: open });
   return { reply, to: open.filter((h) => !had.includes(h)) };
 }
@@ -74,13 +64,9 @@ export function replyBack(rt, turn, se, plan) {
 
 /**
  * The agents whose exchange with this one its next reply that only writes ends (#1591): those its last replies in the
- * thread were for, as far back as each came from a turn that only wrote. The count belongs to an
- * exchange, not to the agent: a lead that answered beta in words still answers gamma in words (round 2 of the review
- * of PR #1724). One such reply is delivered, since it may be a follow-up question, its answer, a reviewer’s “ship it”
- * or a hand-off in words, which Postbox can’t tell from a thanks without reading it. A second in a row to the same
- * agent is what the recorded loops were made of, so the owner chose to end the exchange there. A reply of the agent’s
- * that did work, or that a request or the person woke, carries no mark, so it starts every count again. Read by the
- * turn’s input too (turns.mjs), so what the agent is told is what happens.
+ * thread were for, as far back as each came from a turn that only wrote. The count belongs to an exchange, not to the
+ * agent (designs/rooms-at-scale.md, “A reply that names no one”). Read by the turn’s input too (turns.mjs), so what
+ * the agent is told is what happens.
  * @param {any} rt @param {any} se @param {string} threadId @param {string | null} [turnId]  the turn whose replies don’t count
  * @returns {string[]}  handles, without @
  */
@@ -98,15 +84,9 @@ export function wroteOnlyTo(rt, se, threadId, turnId = null) {
 }
 
 /**
- * Whether the agent ended its exchange with this one by a reaction (#1553): everything from it that woke this turn is a
- * reply that came back on its own, and the agent reacted to it. Its words, if it wrote any, then post and don’t go
- * back to it. They still wake whom they @-mention, that agent too: no rule holds a wake an @-mention asks for (#1591,
- * the owner’s ruling of 26 November 2026: “A @mention always wakes. no matter what rule”). In two UAT runs of
- * 21 November 2026, agents reacted ✅ and also wrote “Acknowledged.”, and each
- * acknowledgment went back, up to hop 262. Only a reply that came back counts: a direct @-mention is a request, and a
- * 👍 on it may come before the report, so a batch with one from that agent still goes back. Only a reaction made since
- * this turn began counts: one from a failed attempt the person retried doesn’t stop the Retry’s answer (critic’s review
- * of PR #1557).
+ * Whether the agent ended its exchange with this one by a reaction (#1553): everything from it that woke this turn came
+ * back on its own, and the agent reacted to it since this turn began, so a reaction from a failed attempt the person
+ * retried doesn’t stop the Retry’s answer.
  * @param {any} rt @param {any} se  the agent @param {any[]} took  the entries the turn took @param {string} handle
  * @param {number} since  when this turn began
  */
@@ -129,13 +109,10 @@ function reactedTo(rt, se, took, handle, since) {
 }
 
 /**
- * A turn that reacted to an agent’s reply, did no work, and still @-mentioned that agent (#1974): the mention wakes it,
- * since an @-mention always wakes (#1591, the owner’s ruling on PR #1823), and its turn is told the waker only reacted
- * (turn-input.mjs, reactedLine), so it can react and end with no words. Two agents that each reacted ✅ and then named
- * the other in a closing line woke each other up to the chain’s cap in four UAT runs. The turn’s replies keep whom it
- * reacted to (`reactedOnly`), marked as it ends, before the replies that settled at its end wake anyone. A reply that
- * settled mid-turn, because a tool call followed its text, woke its agents at once (mention-entries.mjs, `wake: live`),
- * so their turns don’t get the line: marking it earlier would mean holding that wake, and an @-mention always wakes.
+ * A turn that reacted to an agent’s reply, did no work, and still @-mentioned that agent (#1974): its replies keep whom
+ * it reacted to (`reactedOnly`), marked as it ends, before the replies that settled at its end wake anyone, so the
+ * turn that mention wakes is told the waker only reacted (turn-input.mjs, reactedLine; designs/rooms-at-scale.md,
+ * “A reply that names no one”).
  * @param {any} rt @param {any} turn @param {any} se @param {any[]} took  the entries the turn took
  */
 export function markReacted(rt, turn, se, took) {
@@ -163,15 +140,9 @@ export function reactedOnlyFrom(entries, marks, handle) {
 
 /**
  * Only replies that went back on their own woke it, and it had nothing to add (#1543): it took no step and acted
- * through none of Postbox’s tools, a reaction aside. An exchange between agents may end there quietly, since a
- * failure is an alarm the person can’t act on (empty-reply.mjs), and the second reply in a row that such turns of
- * one agent write to the same agent doesn’t go back to it (#1591, wroteOnlyTo): a model closes its turn with a line, the harness posts
- * it as the reply, and two agents sent each other “I’m ending without a reply.” about 50 times each in a UAT run of
- * 23 November 2026. It still wakes whom it @-mentions. A turn that took a step had work to report (#485), and its
- * reply goes back, however many came back before (#1523). A direct @-mention that does no work ends quietly too, when
- * only agents’ mentions woke it (empty-reply.mjs, askedByAgentOnly, #2531), but the person’s message, Retry and a host
- * turn continued after Interrupted or Sign-in needed still owe their reply: the first was the person asking, and the
- * second may have done its work before it was cut off.
+ * through none of Postbox’s tools, a reaction aside. Such a turn may end quietly (empty-reply.mjs), and its second
+ * reply in a row to the same agent doesn’t go back to it (wroteOnlyTo). Retry and a host turn continued after it was
+ * cut off still owe their reply (designs/rooms-at-scale.md, “A reply that names no one”).
  * @param {any} turn
  */
 export const endedExchange = (turn) => !turn.asked?.message?.retry && !turn.origin && !turn.backTo && onlyBounces(turn) && didNoWork(turn);

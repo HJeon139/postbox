@@ -95,20 +95,11 @@ const OUTPUT_HEADERS = { 'content-type': 'text/plain; charset=utf-8', 'x-content
  *           host?: string, spawnShell?: typeof import('node:child_process').spawn, openUrl?: (cmd: [string, string[]]) => Promise<unknown>, hosts?: import('./remote/hosts.mjs').HostManager|null,
  *           wake?: Parameters<typeof import('./remote/wake.mjs').watchWake>[1], probes?: Partial<typeof PROBES>, archiveTurns?: boolean,
  *           account?: import('./identity/index.mjs').Principal, signIn?: import('./identity/index.mjs').SignIn, publicOrigin?: string }} [opts]
- *   claudeHome: where the person’s Claude Code config is read for the persona sheet’s MCP list (the home folder;
- *   checks pass a temp folder, so they never read the real one)
- *   account: who the computer’s account is (server/identity/index.mjs, #558); tests and screenshot runs pass a fixture person’s
- *   signIn: a hosted Postbox’s sign-in (designs/architecture/hosted.md); given, every request is whoever signed in, or refused
- *   publicOrigin: a hosted Postbox’s one public address, which it answers in place of 127.0.0.1 (server/request-gate.mjs)
- *   listen: false builds everything but doesn’t listen, so tests can call the returned handle(req, res) directly
- *   host: the address it listens on, 127.0.0.1; `!` commands refuse to run on any other (tests check that)
- *   spawnShell: how `!` commands start (tests pass a fake)
- *   openUrl: how an app’s link opens in the default browser (server/app-links.mjs; tests pass a fake)
- *   hosts: the remote hosts’ manager (#120). Left out, Postbox makes its own (server/remote/hosts.mjs), keeping the
- *   hosts’ tokens in dataDir; tests pass a fake, or null for none, and then agents run only on this computer
- *   wake: the clock and timers that notice this computer waking, so the hosts reconnect (tests pass fakes)
- *   probes: how the real backends are looked for (PROBES); tests pass fakes, which turn them on even with
- *   POSTBOX_BACKENDS=mock
+ *   host: the address it listens on, 127.0.0.1 (loopback) by default. On any address that isn’t loopback, `!` commands
+ *   and app links refuse to run (`hereAlone` in server/request-gate.mjs).
+ *   hosts: null runs agents on this computer only.
+ *   account, spawnShell, openUrl, wake, probes: tests pass fakes; fake probes turn the backends on even with
+ *   POSTBOX_BACKENDS=mock.
  */
 export async function start({
   port = 4173,
@@ -184,12 +175,8 @@ export async function start({
   // reconnect when this computer wakes (#120).
   const stopWake = startHosts(rt, hosts, wake);
 
-  // The page’s token (#74): a secret made at each launch, which a browser gets in a cookie when it loads `/`. Every
-  // write needs it, so an agent that uses Postbox’s API with curl, casually or because something told it to, can’t
-  // post as the person. The cookie is HttpOnly (neither the page’s script nor an app can read it) and SameSite=Strict
-  // (another site can’t make the browser send it). A page on another port of this computer is the same site, so the
-  // browser does send it there: the Origin check refuses those. Cookies don’t keep ports apart, so its name has the
-  // port, and two Postboxes on one computer don’t overwrite each other’s.
+  // Every write needs the page’s token (designs/architecture/security-boundaries.md, “Writes need the page’s token”).
+  // Cookies don’t keep ports apart, so its name has the port, and two Postboxes on one computer don’t overwrite each other’s.
   const token = Buffer.from(randomBytes(32).toString('base64url'));
   const cookieName = `pb_token_${port}`;
   // Hosted, it is sent only over TLS, as the public origin is reached (designs/architecture/hosted.md, “The address it answers”).
