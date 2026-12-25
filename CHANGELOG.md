@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.77.0 (2026-12-25)
+
+### Features
+
+- **children:** keep what a temporary agent leaves that git ignores
+
+### Fixes
+
+- **children:** keep a moved temporary agent's own files only, where it worked
+- **children:** note a host before its close, and read an older daemon's refusal at once
+- **children:** keep fast over many files, and clear a host's kept files with the room
+- **children:** keep no installed packages or links, and clear kept files with the room
+
 ## 5.76.0 (2026-12-25)
 
 ### Features
