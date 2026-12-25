@@ -2,6 +2,37 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.78.0 (2026-12-25)
+
+### Features
+
+- **agents:** a click on an agent's ring goes to its latest message
+- **agents:** show each harness's headroom and a sizing line when an agent picks a helper
+
+### Fixes
+
+- **agents:** the ring's button takes its name from the ring it shows
+- **composer:** repaint the composer when settings change, so the suggestion setting applies at once
+- **agents:** say the size rule in each turn, not in start_agent's model
+- **agents:** give headroom only with a choice, age each window, and say the size rule once
+- **agents:** mark a harness out only when its own limit is used up
+- **agents:** list only each harness's own pool in a helper's headroom
+- **agents:** route worktree-sweep through queueOf and share race test helper
+- **agents:** serialize worktree removal and sibling callers in repo queue
+- **children:** refuse a review update made through any of its reviewers
+- **children:** leave who approves a review to its author after a child's update
+- **children:** treat a temporary agent that updated a review as its author as its author
+- **children:** refuse an update as a review's author from one of its reviewers
+- **children:** check a child still works for its parent as its update is written
+- **children:** let only Postbox record whose temporary agent an agent is
+- **children:** leave an answer its parent hasn't read to the parent
+- **children:** let a child's reply that gives the person their turn back need them
+- **children:** act only for a starter in the child’s own conversation
+- **children:** refuse a child’s update once its parent has left
+- **children:** let a child’s revision of its parent’s review need the person
+- **children:** refuse a child’s change to who must approve its parent’s review
+- **children:** let a temporary agent update its parent’s review blocks
+
 ## 5.77.1 (2026-12-25)
 
 ### Fixes
