@@ -171,7 +171,8 @@ export function actionWords(tool, input) {
 }
 
 /**
- * Why a request can’t cover this call, whatever the person said, or null when it may (see the top of this file).
+ * Why a request can’t cover this call, whatever the person said, or null when it may (designs/architecture/agent-setup.md,
+ * “Writes outside Postbox”).
  * @param {string} tool @param {any} input @param {Scope} scope @returns {string|null}
  */
 export function offRequest(tool, input, scope) {

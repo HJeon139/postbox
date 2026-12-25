@@ -209,9 +209,9 @@ async function putChunk(store, blobs, convId, busy, canWrite, chunk) {
 
 /**
  * Archives a conversation’s turns older than each agent’s last two, oldest first, one commit each, until none that can
- * go is left (designs/305-archive-turns.md, “Invariants”). Stops quietly when the state changed under a commit, or it
- * was a duplicate (the next turn’s end tries again); a failed put or commit, a closed store’s included, rejects with no
- * retry.
+ * go is left (designs/305-archive-turns.md, “One pass”, “Invariants” and “Existing data”). Stops quietly when the state
+ * changed under a commit, or it was a duplicate (the next turn’s end tries again); a failed put or commit, a closed
+ * store’s included, rejects with no retry.
  * @param {{ store: any, blobs: { put(buf: Buffer): Promise<{ sha256: string }> }, convId: string,
  *   running: Set<string> | (() => Set<string>), canWrite?: () => boolean, chunk?: number }} o
  *   running: the turns still running or with a kept job (the runtime’s to say), read again at each check
