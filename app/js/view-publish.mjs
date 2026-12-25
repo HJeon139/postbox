@@ -3,9 +3,10 @@
 /** @typedef {import('./view-state.mjs').View} View */
 
 /**
- * Publishes view state on the transcript for probes (`data-view-mode`, `-anchor`, `-offset` to 0.1 px, `-moving`,
- * #531), updating only changed attributes. `data-view-moving="to-end"` stays set until smooth scrolling ends so
- * quiescence waiters don’t read early while mode is already `following` (tools/page-still.mjs, #1238).
+ * Writes the view’s state on the transcript for the UAT’s probe to read (#531): `data-view-mode`, `data-view-anchor`,
+ * `data-view-offset` to 0.1 px and `data-view-moving`, changing only what changed. `data-view-moving` stays `to-end`
+ * until the smooth jump to the end stops, so a reader that waits for the page to hold still doesn’t read while the
+ * mode already says following (tools/page-still.mjs, #1238).
  * @param {View} v
  */
 export function publish(v) {

@@ -1,6 +1,7 @@
-// Pure height estimator for unmounted transcript spacers (#866; designs/architecture/front-end.md, “The transcript
-// window”). Measured heights sit in a Fenwick tree; each kind keeps a 0/1 unmeasured Fenwick tree and a running
-// median so span queries are O(kinds × log n) and estimate updates touch no item entries.
+// The height of the spacers that stand in for unmounted items (#866; designs/architecture/front-end.md, “The
+// transcript window”). Measured heights sit in a Fenwick tree. Each kind of item keeps a Fenwick tree of which items
+// aren’t measured, and a running median, so a span’s height takes O(kinds × log n) and an estimate’s update touches no
+// item.
 
 /** Prefix sums over a growing array, each update and query O(log n). */
 export class Fenwick {

@@ -1,6 +1,7 @@
-// Five reaction buttons per item (#251, #320), repainting only their own row on `item.patch` so app frames aren’t
-// rebuilt. Icons and counts render via CSS data-icon/data-count (workbench.css), keeping each row to six elements
-// (before this, reaction rows were 42% of a 300-item page’s DOM).
+// The five reaction buttons on each item (#251, #320), repainted alone, so an app’s frame isn’t drawn again. Each
+// button draws its icon and count with CSS, from data-icon and data-count (workbench.css), so a row is six elements: in
+// a 300-item room the rows were 42% of the page. The button’s name says the reaction, who made it and how many, so a
+// screen reader hears nothing from the icon or the count.
 
 import { REACTIONS } from '/shared/reactions.mjs';
 import { api, client, itemIn } from './client.mjs';

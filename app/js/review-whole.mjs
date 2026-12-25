@@ -7,9 +7,10 @@ import { MISSING, over } from '/shared/review-wire.mjs';
 import { client } from './client.mjs';
 
 /**
- * Client state for one review’s paged journal (designs/architecture/review-move.md, “The page”). `size` tracks the
- * journal offset; `stale` holds threads being edited that finished on an older revision; `heard`/`arrived` buffer
- * out-of-order events and pages; `since` records the last gap offset so older page responses are re-requested.
+ * What the page has of one review’s journal (designs/architecture/review-move.md, “The page”). `size` is how much of
+ * the journal it holds. `stale` holds threads the person writes in that finished on an older revision. `heard` and
+ * `arrived` keep events and pages until the page can use them. An answer from before `since`, where it last lost
+ * track, is asked for again.
  * @typedef {{ next: string | null | undefined, asking: boolean, failed: string, first: Record<string, string | number>, once: boolean }} List  first: what asks for its first page; once: it’s all that’s asked for
  * @typedef {{ size: number, epoch: string, revision: number, whole: boolean, stale: Set<string>, threads: Map<string, any>, heard: any[],
  *   lost: number, said: Set<string>, writing: Set<string>, lists: Map<string, List>, arrived: any[], since: number, page: any, inline: any, drawn: any }} Hand

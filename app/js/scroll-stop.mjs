@@ -25,9 +25,10 @@ export function fitStop(box) {
 }
 
 /**
- * Keeps `tabindex="0"` (and optional scrolling/fitting `aria-label`) on `box` only while it scrolls, via ResizeObserver.
- * Starts with `tabindex="0"` before first layout for skipped (`content-visibility`), repainted (`keepFocus`), or
- * detached boxes (#1964); content isn’t watched since callers rebuild the box on change.
+ * Keeps a box’s tab stop only while it scrolls, watching its size. With labels, the box also says whether it scrolls.
+ * It starts with the stop, so a box not laid out yet keeps it (#1964): one the transcript skips drawing, one a repaint
+ * put back where focus was (`keepFocus`), or one not yet on the page. Its content isn’t watched, since a box whose
+ * content changes is drawn again as a new box.
  * @template {HTMLElement} T @param {T} box @param {{ scrolls: string, fits: string }} [labels] @returns {T}
  */
 export function scrollStop(box, labels) {

@@ -221,10 +221,10 @@ export function unmarkSent(d, key) {
 }
 
 /**
- * Drops draft comments taken by a landed `priorAnswer` (another page or resync, #518). Requiring
- * `mark.revision <= landed.revision && landed.at >= mark.at` prevents a late-drawn earlier answer from dropping a
- * newer click’s drafts (`landed.at` is the server’s clock vs. the page’s). Calls saveEdit first since open edits
- * track array index.
+ * Drops the draft comments taken by an answer that landed, its `priorAnswer`, from another page or a resync (#518).
+ * One that landed before this page’s click leaves them. `landed.at` is the server’s clock and the mark’s is the page’s,
+ * so a page clock ahead of the server’s keeps a sent comment as a draft. An open edit is saved first, since it’s kept
+ * by its place in the comments.
  * @param {any} d @param {{ action: string, revision: number, at: number } | undefined} landed
  */
 function dropSent(d, landed) {

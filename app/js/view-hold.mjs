@@ -1,6 +1,6 @@
-// Holds one element steady inside the transcript while agents write or resize content (#1326;
-// designs/architecture/reading-place.md, “The rule”). Reading holds by priority (pending click, focus, jump pin,
-// pointer, view middle); following holds only an aimed click until it finishes.
+// What you read or point at holds still while agents work (#1326; designs/architecture/reading-place.md, “The rule”).
+// Reading, the view holds one element, chosen by that rule. Following, it holds only what a click is on its way to,
+// until the click is done.
 
 import { pointer } from './pointer-rest.mjs';
 import { holdsFocus, isField, onItsWay, readFrom, shows } from './reading-rule.mjs';
@@ -10,9 +10,9 @@ import { heard } from './view-heard.mjs';
 
 /** @typedef {import('./view-state.mjs').View} View */
 /**
- * Held element snapshot, with `at`/`itemAt` relative to the view top (full screen shifts a panel’s top, #2211).
- * `note`/`found` track re-matching inside a redrawn review (review-mark.mjs); `near` allows clamping when the
- * page lacks room below to restore exact offset.
+ * The element held, and the view it was taken in. `at` and `itemAt` are measured from the view’s top, since full screen
+ * moves the panel’s top (#2211). `note` and `found` find it again in a review drawn anew (review-mark.mjs). `near` holds
+ * it as near as there is room for, when there isn’t room below to put it back exactly.
  * @typedef {{ node: Element, key: string, after: string | undefined, at: number, itemAt: number, height: number, stuck: boolean, note: any, found?: boolean, near?: boolean }} Hold
  */
 
@@ -120,9 +120,10 @@ function stoppedShort(v, s) {
   return !!n && Math.abs(topOf(n) - viewTop(v, s) - /** @type {NonNullable<View['anchor']>} */ (v.anchor).at) >= 1;
 }
 /**
- * Captures the element to hold at its current screen offset (designs/architecture/reading-place.md, “The rule”).
- * Keeps a visible jump pin until scroll/click/typing; when reading, skips while `stoppedShort` or beside a
- * skipped reply (#1257); when following, holds only a pending click even beside skipped replies (#1632, #1653).
+ * Takes the element to hold, where it is now (designs/architecture/reading-place.md, “The rule”). A jump’s target stays
+ * held while it’s in sight, until the person scrolls, aims a click or types. Reading, it takes none while the end stops
+ * the view short (`stoppedShort`), or while a reply in sight is laid out at an estimate (#1257). Following, it takes
+ * only what a click is on its way to, even beside a reply at its estimate (#1632, #1653).
  * @param {View} v
  */
 export function takeHold(v) {

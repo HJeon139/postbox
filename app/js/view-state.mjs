@@ -153,9 +153,9 @@ function onScroll(v) {
   // after what’s above has moved again: hold it in place again before taking the anchor there, or you lose your place
   // (#297).
   const moved = s.scrollTop !== v.lastTop;
-  // Only a user scroll downward (`yours && s.scrollTop > v.seenTop`) re-sticks to the end: box growth or content
-  // shrinking below clamps upward (#837, #712a), and our own hold isn’t a user scroll (`seenTop` beats `lastTop`,
-  // which holdAnchor may have shifted).
+  // Reaching the end follows it only when the person scrolled down to it: a clamp to the end when the box grows or what’s
+  // below shrinks moves the view up (#837, #712a). The transcript’s hold of the place isn’t the person’s scroll, so this
+  // compares with `seenTop`, where the last scroll event saw the view, not `lastTop`, which holdAnchor may have moved.
   const yours = moved || v.heardYou;
   v.heardYou = false;
   const youReachedEnd = yours && s.scrollTop > v.seenTop;

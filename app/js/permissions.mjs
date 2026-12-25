@@ -1,6 +1,6 @@
-// The permissions panel (#66; designs/architecture/permissions.md, “The permissions panel”): one agent’s mode, rules
-// (deny, ask, allow), folders, MCP servers, hooks, and effective-rule check, synced with settings files via
-// /api/permissions.
+// The permissions panel (#66; designs/architecture/permissions.md, “The permissions panel”): one agent’s mode, its rules
+// in the order deny, ask and allow, its folders, MCP servers and hooks, and which rule decides a call. The server reads
+// and writes the settings files (/api/permissions), so a rule made here shows in the CLI, and the reverse.
 
 import { BACKEND_NAMES } from '/shared/agent-facts.mjs';
 import { decide } from '/shared/permission-match.mjs';
@@ -529,7 +529,7 @@ export function openPermissions({ threadId = null, sessionId = null, personaId =
 
 /**
  * The ask rules for writes outside Postbox (#112) as one row: many rules with one cause, and what lets a call through
- * without asking. Moved out of openPermissions.
+ * without asking.
  * @param {{ rules: string[], unless: string[] }} writes
  */
 function writesRow(writes) {

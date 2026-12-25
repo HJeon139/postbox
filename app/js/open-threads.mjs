@@ -238,7 +238,7 @@ function opened(threadId, wanted) {
 /**
  * Ensures an item is loaded before jumping to it: waits for its conversation to open while `wanted` holds (no fixed
  * timeout of its own; slow cross-room loads outran 3 s, #2100), then places or loads the range around it. Resolves
- * true when held, false when no longer wanted, or 'gone' / 'failed' / 'passed'.
+ * true when held, false when no longer wanted, or 'gone', 'failed' or 'passed'.
  * @param {string | null | undefined} threadId @param {string} itemId @param {Wanted} [wanted]
  * @returns {Promise<boolean | 'gone' | 'failed' | 'passed'>}
  */

@@ -1,8 +1,8 @@
-// <pb-ring>: an agent’s status ring and thinner subagent rings, with motion isolated to a compositor-only overlay
-// SVG so frames don’t repaint the page (#463; reduced motion holds still in workbench.css).
+// <pb-ring>: an agent’s status ring, with a thinner ring outside it for each subagent. What moves is one overlay that
+// turns and fades, so the page isn’t painted again each frame (#463). With reduced motion it holds still.
 //   <pb-ring name="indexer" state="tool" ctx="62" subs="gen:22:chunker:220000" size="sm">
-// Non-alarm states (rest, quota, retrying, background-wait) hold still in the idle color; the ring is a button only
-// when needs="you" (shared/needs.mjs).
+// A state that isn’t an alarm holds still in the idle color: rest, quota, retrying and background-wait. The ring is a
+// button only when its agent needs the person now (needs="you", shared/needs.mjs).
 
 import { quotaOut, retryingNow } from '/shared/agent-state.mjs';
 import { formatTokens } from '/shared/codex-context.mjs';
@@ -85,9 +85,10 @@ function ringSvg(c, r, sw, state, ctx) {
 }
 
 /**
- * Draws the thinking bulge as overlapping discs along `len` on a raised-cosine radius (sw/2 to sw) so ends stay
- * round at any length. Rendered once and rotated/faded in the overlay (#463): zero paints, matching main-thread
- * and CPU cost in Chromium and WebKit (#1565).
+ * Draws the thinking bulge as discs along `len` of the arc, whose radius rises on a raised cosine from half the arc’s
+ * width at the ends to its full width in the middle, so both ends stay round at any length. It’s drawn once, and the
+ * overlay only turns and fades it (#463). It took no paints, and the same main-thread time and CPU as the block it
+ * replaced, in Chromium and WebKit (#1565).
  */
 function swell(c, r, sw, len, color) {
   // A quarter of the arc’s width apart, the discs’ outline dips by under 2% of that width between them.

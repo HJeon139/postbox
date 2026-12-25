@@ -1,8 +1,9 @@
 // How a table block shows one cell’s value.
 
-// Whole numbers in year/ID columns skip thousand separators so 2023 isn’t “2,023” (#836, #844): matches trailing
-// year/id (“Fiscal year”, “Paper IDs”) or leading singular without an amount word (“Year founded”, not “ID count”),
-// never amounts like “Revenue/year” or “IDs found”; falls back to `col.id`.
+// A column named for a year or an id shows its whole numbers without separators, so 2023 never reads “2,023” (#836,
+// #844). A label that ends with the name is one (“Fiscal year”, “Paper IDs”), and so is one that starts with it in the
+// singular with no amount after (“Year founded”, but not “ID count”). An amount such as “Revenue per year” or “IDs
+// found” keeps its separators. Otherwise the column’s id decides.
 const SINGULAR = /^(?:year|yr|id)$/i;
 const NAME = /^(?:years?|yr|ids?)$/i;
 const BEFORE_AMOUNT = /^(?:per|by|of|a|an|each|every|in|for)$/i;
