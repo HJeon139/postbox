@@ -1,4 +1,4 @@
-// The window’s unmounting and its islands (#866, W2), split from window.mjs for size: each function takes the window.
+// The window’s unmounting and its islands (#866, W2): each function takes the window.
 // Past its ceiling, the range unmounts what’s furthest from the view; an item with focus stays mounted where it is,
 // an island between spacers of its own, until focus leaves it.
 

@@ -1,4 +1,4 @@
-// The jump pill’s count, “Jump to latest · n new” (#91), moved from view-state.mjs at its size limit.
+// The jump pill’s count, “Jump to latest · n new” (#91).
 
 import { gapOf } from './view-geometry.mjs';
 
