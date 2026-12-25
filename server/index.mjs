@@ -95,11 +95,9 @@ const OUTPUT_HEADERS = { 'content-type': 'text/plain; charset=utf-8', 'x-content
  *           host?: string, spawnShell?: typeof import('node:child_process').spawn, openUrl?: (cmd: [string, string[]]) => Promise<unknown>, hosts?: import('./remote/hosts.mjs').HostManager|null,
  *           wake?: Parameters<typeof import('./remote/wake.mjs').watchWake>[1], probes?: Partial<typeof PROBES>, archiveTurns?: boolean,
  *           account?: import('./identity/index.mjs').Principal, signIn?: import('./identity/index.mjs').SignIn, publicOrigin?: string }} [opts]
- *   host: the address it listens on; `!` commands refuse to run on any other.
- *   claudeHome: where the persona sheet reads Claude Code’s MCP list; checks pass a temp folder, never the real one.
- *   signIn, publicOrigin: a hosted Postbox’s sign-in and its one public address (designs/architecture/hosted.md).
- *   hosts: the remote hosts’ manager (#120), made here when left out; null runs agents on this computer only.
- *   listen: false builds everything without listening, so tests call the returned handle(req, res).
+ *   host: the address it listens on, 127.0.0.1 (loopback) by default. On any address that isn’t loopback, `!` commands
+ *   and app links refuse to run (`hereAlone` in server/request-gate.mjs).
+ *   hosts: null runs agents on this computer only.
  *   account, spawnShell, openUrl, wake, probes: tests pass fakes; fake probes turn the backends on even with
  *   POSTBOX_BACKENDS=mock.
  */

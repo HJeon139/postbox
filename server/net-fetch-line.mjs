@@ -1,7 +1,5 @@
 // What an app fetched with net.fetch, shown in its agent’s activity (#1482; designs/architecture/security-boundaries.md,
-// “What leaves through net.fetch”): one step per app per turn, such as “Visits fetched data.example.org ×3; tried
-// 10.0.0.1 (refused)”. While the agent’s turn runs it’s a step of that turn; otherwise it goes on the agent’s last reply
-// in the app’s thread.
+// “What leaves through net.fetch”): one step per app per turn.
 // Every attempt counts, refused, failed and timed out too, since a lookup or a refused request can still carry data out.
 // The line is never a message, a needs-you, a notification or a focus move.
 
