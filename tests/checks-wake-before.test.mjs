@@ -20,6 +20,8 @@ test('checks that had failed before an agent’s first wait on the pull request 
   const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
   assert.match(r.message, /If one had failed or been canceled, the first read that finds none still running wakes you with it, within a minute if none is\./);
   assert.doesNotMatch(r.message, /don’t look yourself/);
+  assert.match(r.message, /tells you of each of these, so you needn’t look for them yourself\./);
+  assert.doesNotMatch(r.message, /so you needn’t look yourself/, 'checks that passed before the call don’t wake it');
   const sc = only(f);
   const fired = [];
   const red = [
