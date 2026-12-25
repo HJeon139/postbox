@@ -78,6 +78,10 @@ export function findReads(src) {
 // Each file’s read sites and their kind, as the note’s table names them: what each does between turns.
 const KINDS = {
   'agent-commands.mjs': [['<top>:rt.turns.has'], 'admission: a slash command waits for the process to close'],
+  'agents-running.mjs': [
+    ['runningNear:rt.turns.get'],
+    'identity: a shell call that holds its turn goes with it; what runs on between turns is a job, read from its record',
+  ],
   'app-hints.mjs': [['tell:running.turnOf'], 'identity'],
   'apps.mjs': [['<top>:running.turnOf'], 'identity'],
   'archive-runtime.mjs': [['running:live.all'], 'identity: hot turns kept out of the archive'],
