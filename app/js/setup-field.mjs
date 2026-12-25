@@ -1,6 +1,5 @@
 // What an agent takes from your own Claude Code, Kiro or Codex setup (#57), in the new-agent sheet and the persona
-// editor. Claude Code’s has three choices (#2346, shared/claude-setup.mjs); the others’ are on or off. Moved out of
-// sheets.mjs.
+// editor. Claude Code’s has three choices (#2346, shared/claude-setup.mjs); the others’ are on or off.
 
 import { LEAN, setupChoice } from '/shared/claude-setup.mjs';
 

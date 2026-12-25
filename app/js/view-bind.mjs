@@ -1,5 +1,5 @@
 // Where a transcript’s view listens: the scroll of its box, the window’s size, and the sizes of the transcript and
-// what’s around it, and the pointer (view-hold.mjs). Moved from view-state.mjs at its size limit.
+// what’s around it, and the pointer (view-hold.mjs).
 
 import { isGivenBack } from './focus-back.mjs';
 import { onPointerMoved, onPointerPressed } from './pointer-rest.mjs';

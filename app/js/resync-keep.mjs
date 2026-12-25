@@ -1,14 +1,6 @@
-// What a transcript keeps when it’s built again from a new state, as on a resync or a range landing (#987). Built
-// from nothing, every item node was new, so every app’s frame loaded again and lost what it held: a half-filled form,
-// a scroll position, a running simulation. Now an app’s item that hasn’t changed keeps its node, where it is on the
-// page: taken out of the page and put back, a frame loads again, so a kept node never moves, and what’s new is put
-// around it.
-//
-// Only an app’s item is kept, since its frame is what the person would lose. Every other item draws again from the new
-// state, as it always did, so nothing it reads beyond its own record (a term defined meanwhile, a side thread’s
-// state, a speaker’s marker) can go stale. Unchanged means its record is the same, the item before it is the same one
-// (its speaker line reads that), and its app is as it drew it. Only mounted items are compared, which the window bounds
-// (#866), so a resync’s cost follows what’s on the page, not the length of the room.
+// Preserves unchanged app item nodes in place across transcript rebuilds (#987): moving an iframe reloads it and
+// loses its state, so kept nodes stay mounted while new items are inserted around them. Non-app items always redraw
+// so cross-item state (terms, threads, speakers) can’t go stale; comparison stays bounded to mounted items (#866).
 
 import { S } from './client.mjs';
 import { appSig, drawnApp } from './drawn-app.mjs';

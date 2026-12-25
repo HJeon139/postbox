@@ -34,12 +34,9 @@ export function replyLine(it, se, threadId) {
   return { ring, word };
 }
 
-// The lines that follow each session, as drawn: at most one in each transcript showing it. A session event paints these
-// and nothing else, with no query over the page or a transcript (#564-b1). The latest reply changes when an item does,
-// and when the session starts or stops working or starts a new turn, which can hide a finished part (#1654). Then a line that no longer is the latest rests and leaves the list, and the transcript’s new latest line joins:
-// drawn later, as replyLine draws it, or already there, when the latest went back to an earlier reply (one replaced).
-// Its ring and words are held weakly (held-weakly.mjs): a line whose transcript has left the page, and isn’t kept to
-// show again, is let go of, not kept with its whole old page (#866).
+// Drawn speaker lines that follow each session (at most one per transcript), painted directly on session events
+// without a query over the page (#564-b1, #1654); only a line that stops being the latest looks for the next, from its
+// transcript’s end (promote). WeakRefs let detached transcripts be collected instead of pinned (#866).
 /** @typedef {{ ring: WeakRef<Element>, word: WeakRef<Element>, threadId: string, itemId: string }} Follower */
 /** @param {Element} ring @param {Element} word @param {string} threadId @param {string} itemId @returns {Follower} */
 const follower = (ring, word, threadId, itemId) => ({ ring: new WeakRef(ring), word: new WeakRef(word), threadId, itemId });

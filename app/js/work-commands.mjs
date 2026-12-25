@@ -1,5 +1,5 @@
 // The Work view’s commands (#132): every command the agents ran, how it ended, and its output when you open it, with
-// the words and glyphs the pane’s rows share. Moved from app/js/work.mjs.
+// the words and glyphs the pane’s rows share.
 
 import { commandLabel } from '/shared/work-list.mjs';
 import { S } from './client.mjs';

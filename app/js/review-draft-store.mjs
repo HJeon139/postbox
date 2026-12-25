@@ -1,9 +1,6 @@
-// A review’s draft comments, kept over a reload (#1144), as the composer keeps its text under pb-draft-<threadId> and
-// its files under pb-draft-files-<threadId> (#849). Each review block’s comments and verdict are kept in localStorage
-// with the revision and the text they were written on, under pb-review-draft-<itemId>. A submit forgets them. Only
-// comments the review could send are kept, as many as there are (#2217), with that text up to LIMITS.longText, and at most
-// KEPT_DRAFTS reviews, the oldest dropped first; one answered since loses what that answer sent (#2215), and a
-// closed one keeps its entry, since its agent can open it again (#2217). A full storage fails quietly.
+// Persists each review’s draft comments and verdict in localStorage under pb-review-draft-<itemId> (#1144, #2215,
+// #2217), capped at KEPT_DRAFTS (oldest evicted first) with quiet failure when storage is full. Closed reviews keep
+// their draft because an agent can reopen them.
 
 import { LIMITS } from '/shared/limits.mjs';
 import { commentErrors, VERDICTS } from '/shared/review-comments.mjs';
