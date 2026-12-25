@@ -1,10 +1,7 @@
 // The commits and branches a command made that its tool call doesn’t say (#156), from its git folder as it starts
 // and as it ends: a commit inside a compound command (`… && git add … && git commit -q …`), which Claude Code
-// reports no gitOperation for. Read-only, through the ledger’s git (server/ledger-git.mjs).
-//
-// Files a command changes (a `sed`, a formatter) aren’t seen from here: git answers for the start only after a quick
-// command may be done, so a change can’t be pinned on it. #240 takes that snapshot before the command runs, through
-// Claude Code’s PreToolUse hook. HEAD and the branches are quick to read, and a commit is slow to make, so they hold.
+// reports no gitOperation for. Read-only, through the ledger’s git (server/ledger-git.mjs). Why files a command changes
+// aren’t seen from here is designs/architecture/work-ledger.md, “What it doesn’t see yet”.
 
 import { clip } from './ledger-git.mjs';
 import { newId } from './store.mjs';

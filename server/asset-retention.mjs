@@ -24,9 +24,8 @@ export function isTextBytes(bytes) {
 /**
  * The version a new head makes prunable, as a list of none or one: the one that now has ASSETS.binaryVersionsKept
  * newer versions, and at least one, since the head is never pruned. It goes when it’s a binary over
- * ASSETS.largeBinaryBytes, not pruned yet. Never a text version, a small binary or a delete. Each commit prunes the one
- * it makes prunable, so no older version is left to find. Nothing pins a version yet; the slices that add pins (#516 S6
- * and S8) add the check with them.
+ * ASSETS.largeBinaryBytes, not pruned yet. Never a text version, a small binary or a delete. Nothing pins a version yet;
+ * the slices that add pins (#516 S6 and S8) add the check with them.
  * @param {any[]} versions  the asset’s versions, the new head last
  * @param {{ largeBinaryBytes?: number, binaryVersionsKept?: number }} [limits]
  * @returns {number[]} its version number, or none

@@ -1,7 +1,6 @@
 // The work ledger’s git reading (#132): commits with their files, and where each file and commit stands now. Its git
 // commands run read-only, without git’s optional locks, so an agent’s own git never waits on Postbox (runGit,
-// remote/host/git-run.mjs). Moved from server/ledger.mjs, whose
-// Ledger keeps a method that delegates to each function here.
+// remote/host/git-run.mjs). server/ledger.mjs’s Ledger keeps a method that delegates to each function here.
 
 import { dirname, relative, resolve, sep } from 'node:path';
 import { cutText } from '../shared/text-parts.mjs';
