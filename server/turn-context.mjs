@@ -9,6 +9,7 @@ import { busyHook } from './busy-nudge.mjs';
 import { lateCommandHook } from './child-command.mjs';
 import { addDirsOf, rulesOf } from './child-grants.mjs';
 import { headroomFor } from './child-headroom.mjs';
+import { picksFor } from './child-pick.mjs';
 import { freePlaces, placesText } from './child-queue.mjs';
 import { noteSubagentEnd, stepGoesOn, toldOfWork } from './ending-reaction.mjs';
 import { runningJobs } from './job-records.mjs';
@@ -93,6 +94,7 @@ function whatTheTurnIs(rt, se0, turn) {
     running: runningSection(rt, se0, turn),
     /** The places free for temporary agents on each computer (#2650), counted as the turn starts, for one that can start them. */
     places: startsAgents(persona) ? placesText(freePlaces(rt, persona)) : '',
+    picks: !persona.child && picksFor(rt, persona),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
     saveState: (patch) => saveBackendState(rt, turn.sessionId, patch, turn),
