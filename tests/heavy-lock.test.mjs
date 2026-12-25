@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -131,6 +131,31 @@ test('a waiter that was killed doesn’t hold up the ones behind it', async () =
     label: 'b',
     sleep: () => assert.fail('it waited on a dead waiter'),
   });
+  release();
+});
+
+test('two runs can’t both hold the slot when the run ahead takes it while this one looks', async () => {
+  const m = machine([2, 3]);
+  const slot = join(m.dir, 'slot-0.json');
+  const ahead = join(m.dir, '.2.json');
+  writeFileSync(slot, JSON.stringify({ pid: 1, label: 'crashed' }));
+  writeFileSync(ahead, JSON.stringify({ pid: 2, label: 'ahead', since: '2026-12-25T19:59:59.000Z', seen: new Date().toISOString() }));
+  // Pid 2 takes the slot just as pid 3 finds its crashed holder gone: it puts its file in place and removes its own.
+  const alive = (/** @type {number} */ pid) => {
+    if (pid === 1 && existsSync(ahead)) {
+      rmSync(slot);
+      linkSync(ahead, slot);
+      rmSync(ahead);
+    }
+    return m.alive(pid);
+  };
+  let polls = 0;
+  const sleep = async () => {
+    assert.equal(JSON.parse(readFileSync(slot, 'utf8')).pid, 2, 'pid 2 still holds the slot');
+    if (++polls === 2) rmSync(slot); // pid 2 lets go
+  };
+  const release = await acquire({ dir: m.dir, slots: 1, alive, log: m.log1, pid: 3, label: 'b', sleep });
+  assert.equal(polls, 2, 'it waited until pid 2 let go');
   release();
 });
 

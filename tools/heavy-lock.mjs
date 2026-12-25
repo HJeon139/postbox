@@ -5,7 +5,7 @@
 //   node tools/heavy-lock.mjs <label> -- <command> [args…]   runs the command holding a slot, and exits with its code
 
 import { spawn } from 'node:child_process';
-import { linkSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +31,52 @@ function holder(/** @type {string} */ path, /** @type {(pid: number) => boolean}
   } catch {
     return null;
   }
+}
+
+/** A slot’s file: its live holder or null, and whether a file is there to clear, one damaged or naming an exited pid. */
+function slotAt(/** @type {string} */ path, /** @type {(pid: number) => boolean} */ alive) {
+  let h;
+  try {
+    h = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (e) {
+    return { holder: null, there: /** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT' };
+  }
+  return { holder: Number.isInteger(h?.pid) && alive(h.pid) ? h : null, there: true };
+}
+
+/** The slots’ live holders, and the free slots, each with whether its file is there to clear first. */
+function look(/** @type {string} */ dir, /** @type {number} */ slots, /** @type {(pid: number) => boolean} */ alive) {
+  /** @type {{ pid: number, label: string }[]} */
+  const held = [];
+  /** @type {{ path: string, there: boolean }[]} */
+  const free = [];
+  for (let i = 0; i < slots; i++) {
+    const path = join(dir, `slot-${i}.json`);
+    const { holder, there } = slotAt(path, alive);
+    if (holder) held.push(holder);
+    else free.push({ path, there });
+  }
+  return { held, free };
+}
+
+/**
+ * Links this run’s file into the first free slot it can, and returns that slot, or null where others took them all
+ * first. A slot is cleared only when the look found a file there: an empty one is only linked, which fails if another
+ * run took it since. Two runs that both think they’re next, as a copy of this tool from before the order does, can
+ * still both clear a crashed holder’s slot and both take it: then one more suite runs than the slots allow, the cost of
+ * a lock with no daemon.
+ */
+function take(/** @type {{ path: string, there: boolean }[]} */ free, /** @type {string} */ mine) {
+  for (const { path, there } of free) {
+    if (there) rmSync(path, { force: true });
+    try {
+      linkSync(mine, path);
+      return path;
+    } catch {
+      // another run took it between the look and the link
+    }
+  }
+  return null;
 }
 
 /**
@@ -72,33 +118,15 @@ export async function acquire({
   let said = -1; // the number ahead when it last said so
   try {
     for (;;) {
-      /** @type {{ pid: number, label: string }[]} */
-      const held = [];
-      /** @type {string[]} */
-      const free = [];
-      for (let i = 0; i < slots; i++) {
-        const path = join(dir, `slot-${i}.json`);
-        const h = holder(path, alive);
-        if (h) held.push(h);
-        else free.push(path);
-      }
-      // Only the longest waiters take the free slots, so a run that came later can’t go ahead of one that waited.
+      // Who is ahead is counted before the slots are looked at: a run ahead that takes a slot in between still has its
+      // own file at the count, or holds the slot at the look, so this run can’t take it too.
       const ahead = waitingAhead(dir, pid, since, alive);
-      for (const path of ahead < free.length ? free : []) {
-        // Two runs that both find a slot’s holder gone can both take it, one removing the other’s: then one more suite
-        // runs for a while than the slots allow, which is the cost of a lock with no daemon.
-        try {
-          unlinkSync(path);
-        } catch {}
-        try {
-          linkSync(mine, path);
-        } catch {
-          continue; // another run took it between the look and the link
-        }
+      const { held, free } = look(dir, slots, alive);
+      const path = ahead < free.length ? take(free, mine) : null;
+      if (path)
         return () => {
           if (holder(path, () => true)?.pid === pid) unlinkSync(path);
         };
-      }
       if (said !== ahead)
         log(
           `Waiting for a heavy-suite slot (${held.length} of ${slots} in use${held.map((h) => `${h === held[0] ? ': ' : '; '}pid ${h.pid}, ${h.label}`).join('')}; ${ahead} waiting ahead of you).`,
