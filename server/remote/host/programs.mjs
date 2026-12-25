@@ -9,6 +9,7 @@ import { constants, promises as fsp } from 'node:fs';
 import { versionIn } from '../../../shared/cli-version.mjs';
 import { checkHostPath } from '../../../shared/remote-settings.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
+import { GIT_FLOOR } from './bundle-checks.mjs';
 import { mergePath } from './login-path.mjs';
 
 /** The oldest Node a runner runs on (the design’s “Finding programs”). */
@@ -135,6 +136,8 @@ export async function findPrograms({
       message: `Node ${node.version} at ${node.path} is older than ${NODE_MAJOR}, which Postbox’s runners need. Install Node ${NODE_MAJOR} or later, or set nodePath.`,
     });
 
+  const gitProblem = gitTooOld(await version('git'));
+  if (gitProblem) problems.push(gitProblem);
   const login = hostFolders(loginPath);
   const folders = hostFolders([...login, ...(await searchFolders(home, env.PATH, listDir))]);
   const harnesses = await Promise.all(
@@ -157,6 +160,23 @@ export async function findPrograms({
     }),
   );
   return { node, harnesses, problems: problems.slice(0, 32) };
+}
+
+/**
+ * Why a temporary agent can’t move between this host and another computer, or null (#2689): its git is under the floor
+ * a bundle’s checks need (GIT_FLOOR), which a start would refuse only once an agent tried it. Ubuntu 24.04 LTS ships 2.43.
+ * @param {{ version?: string | null, error?: string }} git  what `git --version` said
+ * @returns {Problem | null}
+ */
+export function gitTooOld(git) {
+  const floor = GIT_FLOOR.join('.');
+  const cant = 'so a temporary agent can’t come here from another computer or go from here to one';
+  const what = `Install git ${floor} or newer on the host (on Ubuntu, the git-core PPA has it: “sudo add-apt-repository ppa:git-core/ppa”, then “sudo apt install git”).`;
+  if (!git.version)
+    return { code: 'old-git', message: `git didn’t run on this host (${cutText(git.error ?? 'it printed no version', 200)}), ${cant}. ${what}` };
+  const [major = 0, minor = 0] = git.version.split('.').map(Number);
+  if (major > GIT_FLOOR[0] || (major === GIT_FLOOR[0] && minor >= GIT_FLOOR[1])) return null;
+  return { code: 'old-git', message: `git ${git.version} on this host is older than ${floor}, ${cant}. ${what}` };
 }
 
 /** A regular file this user may run. @param {string} path */
