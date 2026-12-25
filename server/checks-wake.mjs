@@ -90,9 +90,9 @@ const endOf = (/** @type {{ completedAt?: string }} */ check) => Math.max(0, Dat
 
 /**
  * Whether a check is as it was when the wake was called, so isn’t news: it ended before since, or, with no end time,
- * it shows what seen holds: the agent’s last wait’s last read of it, or else this wake’s first read. At a first read
- * with no seen, such a check counts as new only on the agent’s first wait on the pull request, when it may have just
- * ended.
+ * it shows what seen holds: the last read of it by the agent’s earlier waits, or else this wake’s first read. At a
+ * first read with no seen, such a check counts as new only on a first wait (first): the agent’s first on the pull
+ * request, or one after first waits that couldn’t read the checks, when it may have just ended.
  * @param {{ name: string, bucket: string, completedAt?: string }} check
  * @param {{ since: number, first?: boolean, seen?: Record<string, string> }} pr
  */
@@ -117,9 +117,15 @@ function withSeen(sc, checks) {
 }
 
 /**
+ * The news a read found that its wake’s agent wasn’t told: since the wake’s since, but for what an earlier wait
+ * already told it in since’s second (told). @param {{ since?: number, told?: string[] }} pr @param {News | null} news
+ */
+const freshNews = (pr, news) => (news ?? []).filter((n) => Date.parse(n.at) >= (pr.since ?? 0) && !pr.told?.includes(newsKey(n)));
+
+/**
  * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending, and
- * the news newsOf found, but for what the agent’s last wait told it in since’s second (told). Checks that had all
- * ended before it aren’t news, unless one failed and this is the agent’s first wait on the pull request (first). No
+ * the news newsOf found, but for what an earlier wait already told it in since’s second (told, as hear hands it on). Checks that had all
+ * ended before it aren’t news, unless one failed and this is a first wait (first, as sinceFor gives it). No
  * checks at all is news to a first wait, or a wake with no since, from before #2643. What gh couldn’t read is null,
  * and says nothing. Why, in designs/architecture/background-processes.md.
  * @param {string} name @param {{ since?: number, first?: boolean, seen?: Record<string, string>, told?: string[] }} pr
@@ -127,7 +133,7 @@ function withSeen(sc, checks) {
  */
 export function whatsNew(name, pr, { checks, news }) {
   const since = pr.since ?? 0;
-  const fresh = (news ?? []).filter((n) => Date.parse(n.at) >= since && !pr.told?.includes(newsKey(n)));
+  const fresh = freshNews(pr, news);
   const summary = checks && summarizeChecks(checks);
   const firstNews = pr.first && (checks?.length === 0 || checks?.some(failed));
   const changed = !since || checks?.some((c) => !asCalled(c, { ...pr, since })) || firstNews;
@@ -147,18 +153,21 @@ const key = (/** @type {string} */ id) => `${id}:checks`;
 /** Each wake’s reads in a row that gh couldn’t answer, by its id. */
 const misses = new Map();
 /**
- * What each agent’s checks wake on a pull request last read, by its session and the pull request: when its latest read
- * of the news was (at), the news in that read’s second (told), and what its latest read of the checks showed of those
- * with no end time (seen). Kept in memory, so after a restart a call starts from itself.
- * @type {Map<string, { at?: number, told?: string[], seen?: Record<string, string> }>}
+ * What each agent’s checks wake on a pull request handed on, by its session and the pull request: when its latest read
+ * of the news was (at) and the news in that read’s second (told), or, while none of its reads could read the news, its
+ * own since and told; what the latest read of the checks, by it or an earlier wait, showed of those with no end time
+ * (seen); and, while none of its reads could read the checks, whether it was a first wait (first). Kept in memory, so
+ * after a restart a call starts from itself.
+ * @type {Map<string, { at?: number, told?: string[], seen?: Record<string, string>, first?: boolean }>}
  */
 const heard = new Map();
 const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) => `${sessionId}:${name}`;
 
 /**
- * Where a new checks wake’s news starts (#2643): from the latest read of this agent’s last checks wake on the pull
- * request, if it had one, at that second’s start, with what that wake last read (seen, told), so what changed since is
- * news; else from now, and first says it’s the agent’s first wait on it that Postbox knows of.
+ * Where a new checks wake’s news starts (#2643): at the start of the second of the at that the agent’s last checks wake
+ * on the pull request handed on (heard), with its seen and told, so what changed since is news. With no such wake, or
+ * one from before #2643, from now; with none, first says it’s the agent’s first wait on it that Postbox knows of. A
+ * last wake that was a first wait, none of whose reads could read the checks, hands on first.
  * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now]
  * @returns {{ since: number, first?: true, seen?: Record<string, string>, told?: string[] }}
  */
@@ -168,22 +177,30 @@ export function sinceFor(sessionId, pr, now = Date.now()) {
   heard.delete(k);
   const since = Math.floor(Math.min(last?.at ?? now, now) / 1000) * 1000;
   if (last === undefined) return { since, first: true };
-  return { since, ...(last.seen && { seen: last.seen }), ...(last.told?.length && { told: last.told }) };
+  return {
+    since,
+    ...(last.first && { first: true }),
+    ...(last.seen && { seen: last.seen }),
+    ...(last.told?.length && { told: last.told }),
+  };
 }
 
 /**
  * Keeps what a read of a wake read, for the agent’s next wait on the pull request (sinceFor). News in the read’s own
  * second comes again to that wait, whose news starts at that second: this read told it, or it was no news to this wake.
+ * Until a read of this wake reads the news, it hands on the wake’s own since and told (pr), so news it never told isn’t
+ * lost; until one reads the checks, its seen and whether it was a first wait.
  * @param {string} hk @param {{ checks: any[] | null, news: News | null }} got @param {number} readAt
+ * @param {{ since?: number, first?: boolean, seen?: Record<string, string>, told?: string[] }} pr  the wake’s checks record
  */
-function hear(hk, got, readAt) {
-  if (!got.news && !got.checks) return;
+function hear(hk, got, readAt, pr) {
   const was = heard.get(hk);
   const second = Math.floor(readAt / 1000) * 1000;
   heard.set(hk, {
-    at: got.news ? readAt : was?.at,
-    told: got.news ? got.news.filter((n) => Date.parse(n.at) >= second).map(newsKey) : was?.told,
-    seen: statusesOf(got.checks) ?? was?.seen,
+    at: got.news ? readAt : (was?.at ?? pr.since),
+    told: got.news ? got.news.filter((n) => Date.parse(n.at) >= second).map(newsKey) : (was?.told ?? pr.told),
+    seen: statusesOf(got.checks) ?? was?.seen ?? pr.seen,
+    first: got.checks ? undefined : (was ?? pr).first,
   });
 }
 
@@ -245,7 +262,7 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   const unread = got.unread ?? [];
   if (!unread.length) misses.delete(id);
   // Kept only while the wake still waits: one canceled, or fired by its time limit, while gh ran heard none of it.
-  const heardNow = () => hear(heardKey(sc.sessionId, name), got, readAt);
+  const heardNow = () => hear(heardKey(sc.sessionId, name), got, readAt, sc.checks);
   let found = whatsNew(name, sc.checks, got);
   if (found === null) {
     if (!unread.length || tryAgain(id, unread)) {
@@ -257,14 +274,16 @@ export async function pollChecks(rt, id, fire, read = readPr) {
     }
     found = got.checks && checksSaid(name, got.checks);
   }
-  found = [found, ...unread.map((u) => `Postbox couldn’t read ${name}’s ${u.what}: ${cleanSaid(u.why, 300)}`)].filter(Boolean).join(' ');
+  found = [found, ...unread.map((u) => `Postbox couldn’t read ${name}’s ${u.what}: gh said ${quoted(cleanSaid(u.why, 300))}`)].filter(Boolean).join(' ');
   misses.delete(id);
   // Read again after the wait: a cancel, or the time limit firing, while gh ran settles it.
   const now = rt.store.pending.schedule(id);
   if (!now || now.running) return;
   heardNow();
   const at = Date.now();
-  rt.store.emit('schedule', { ...now, at, note: [now.note, found].filter(Boolean).join(' ') });
+  // A review or a label change is someone’s message, owed after a failed turn as a teammate’s is (worked-past.mjs).
+  const news = freshNews(sc.checks, got.news).length > 0;
+  rt.store.emit('schedule', { ...now, at, note: [now.note, found].filter(Boolean).join(' '), ...(news && { news: true }) });
   if (now.itemId) rt.threads.patchItem(now.threadId, now.itemId, { at });
   fire(rt, id);
 }

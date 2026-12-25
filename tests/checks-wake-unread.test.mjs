@@ -36,7 +36,7 @@ test('checks read while the reviews can’t be: three such reads wake the agent 
   const half = async () => ({ checks: [{ name: 'build', bucket: 'pending' }], news: null, unread });
   for (let i = 0; i < 3; i++) await pollChecks(f.rt, sc.id, fire, half);
   assert.deepEqual(fired, [sc.id]);
-  assert.equal(only(f).note, 'acme/web#12’s checks haven’t ended. Postbox couldn’t read acme/web#12’s reviews and labels: HTTP 502: Bad Gateway');
+  assert.equal(only(f).note, 'acme/web#12’s checks haven’t ended. Postbox couldn’t read acme/web#12’s reviews and labels: gh said “HTTP 502: Bad Gateway”');
 });
 
 test('checks that end wake the agent at once, though the reviews couldn’t be read, saying so', async (t) => {
@@ -55,7 +55,7 @@ test('checks that end wake the agent at once, though the reviews couldn’t be r
   assert.deepEqual(fired, [sc.id]);
   assert.match(
     only(f).note,
-    /^acme\/web#12’s checks ended: 1 of 1 failed or were canceled, named on GitHub “build”\. Postbox couldn’t read acme\/web#12’s reviews and labels: HTTP 502/,
+    /^acme\/web#12’s checks ended: 1 of 1 failed or were canceled, named on GitHub “build”\. Postbox couldn’t read acme\/web#12’s reviews and labels: gh said “HTTP 502/,
   );
 });
 
@@ -100,5 +100,20 @@ test('why a read failed reaches the note on one line, without characters that hi
     async () => ({ checks: [{ name: 'build', bucket: 'fail' }], news: null, unread }),
   );
   assert.doesNotMatch(only(f).note, /[\n‮]/);
-  assert.match(only(f).note, /reviews and labels: HTTP 502: Bad ?Gateway$/);
+  assert.match(only(f).note, /reviews and labels: gh said “HTTP 502: Bad ?Gateway”$/);
+});
+
+test('why a read failed reaches the note quoted after “gh said”, like other GitHub text', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  const unread = [{ what: 'reviews and labels', why: 'gh: "Bad credentials" (HTTP 401)' }];
+  await pollChecks(
+    f.rt,
+    sc.id,
+    () => {},
+    async () => ({ checks: [{ name: 'build', bucket: 'fail' }], news: null, unread }),
+  );
+  assert.match(only(f).note, /Postbox couldn’t read acme\/web#12’s reviews and labels: gh said “gh: Bad credentials \(HTTP 401\)”$/);
 });

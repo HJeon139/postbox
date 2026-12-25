@@ -28,7 +28,8 @@ function room() {
       },
     },
     running: { busy: (/** @type {string} */ id) => busy.has(id) },
-    // As Delivery’s: an entry that isn’t a notice would start a turn.
+    // Delivery’s rule cut to what these cases vary: any entry but a notice would start a turn. Delivery’s also refuses a
+    // failed, out-of-quota, clock-held or leaving agent, which none of these is.
     delivery: { waiting: () => waiting, wantsTurn: () => waiting.some((e) => e.source !== 'notice'), leaving: new Set() },
     personas: { markChild: (/** @type {string} */ _id, /** @type {any} */ patch) => Object.assign(persona.child, patch) },
     bus: { emit: (/** @type {string} */ name, /** @type {any} */ e) => name === IDLE_OVER && ended.push(e.se.id) },

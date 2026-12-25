@@ -51,6 +51,14 @@ test('a staying child stays under its starter after its result, idle, and its li
   await expect(row).toContainText(/Idle since \d/);
   // Whole at the sidebar’s width: a longer “Stays · idle since 9:14 AM” was cut to “Stays · idle sinc…”.
   expect(await row.locator('.wait-line').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  // Narrower, as agents nested deeper make it, the time wraps rather than being cut to “Idle since 7:10…”.
+  await page.locator('.agents-sec').evaluate((e) => {
+    /** @type {HTMLElement} */ (e).style.width = '170px';
+  });
+  expect(await row.locator('.wait-line').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.locator('.agents-sec').evaluate((e) => {
+    /** @type {HTMLElement} */ (e).style.width = '';
+  });
   // Idle, it has no turn to stop: its button ends it, and says so.
   await expect(row.getByRole('button', { name: `End ${name}` })).toHaveText('End');
   await page.locator('a.replies').last().click();
@@ -81,7 +89,7 @@ test('its row’s Stop stays Stop under the pointer as its turn ends, in its pla
   expect(app.store.state.personas[child.id]?.child, 'it stays').toBeTruthy();
 });
 
-test('with focus its Stop stays Stop as its turn ends, and Enter ends nothing; then End removes its row', async ({ page }) => {
+test('with focus its Stop stays Stop as its turn ends, and Enter ends nothing; then End removes its row, and focus goes to its starter’s', async ({ page }) => {
   await page.goto(`${app.origin}/#/t/${room.id}`);
   await synced(page, app);
   const child = /** @type {any} */ (Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child?.resulted));
@@ -100,10 +108,25 @@ test('with focus its Stop stays Stop as its turn ends, and Enter ends nothing; t
   await expect(row).toContainText(/Idle since \d/);
   await expect(button).toHaveText('Stop');
   await page.keyboard.press('Enter');
+  await expect(button).not.toHaveAttribute('aria-busy', 'true'); // answered
+  await expect(button, 'a Stop by keyboard leaves the focus on it').toBeFocused();
   await button.evaluate((e) => /** @type {HTMLElement} */ (e).blur());
   await expect(button).toHaveAccessibleName(`End ${child.handle}`);
   expect(app.store.state.personas[child.id]?.child, 'Enter on the Stop it showed ended nothing').toBeTruthy();
-  await button.click();
+  // End by keyboard: focus goes to its starter’s row, not to the page, as its own row leaves.
+  await button.focus();
+  // Its row can leave before End is answered, as it does here: its starter is read at the press.
+  await page.route('**/api/sessions/*/stop', async (route) => {
+    const response = await route.fetch();
+    await expect(row).toHaveCount(0);
+    await route.fulfill({ response });
+  });
+  await page.keyboard.press('Enter');
   await expect(row).toHaveCount(0);
+  const starter = page.locator('.agents-sec li.agent-row').filter({ has: page.locator(`#agent-row-${child.child.by}`) });
+  await expect(starter).toBeFocused();
+  // Its row, not its name: a second Enter opens no persona sheet.
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(() => Boolean(app.store.state.personas[child.id])).toBe(false);
 });
