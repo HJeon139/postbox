@@ -69,6 +69,7 @@ export async function runPaths(dir, { root, main = root, tmp = tmpdir() }) {
     codexStreams: join(dir, 'streams', 'codex'),
     shots: join(dir, 'shots'),
   };
+  // The run’s own folders first, so a run that can’t make them leaves no temp folder; one that fails after removes it.
   for (const p of Object.values(paths)) await mkdir(p, { recursive: true });
   const outside = await mkdtemp(join(base, 'postbox-uat-workspace-'));
   const workspace = join(outside, 'workspace');
