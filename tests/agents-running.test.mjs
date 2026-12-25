@@ -107,7 +107,7 @@ test('#2648 a call still running stays as it prints, and one that goes on as a j
   assert.equal(turn.commands.size, 0, 'its job shows it, so it isn’t listed twice');
 });
 
-test('#2648 a command is shown as its program and subcommand words, with none of its arguments', () => {
+test('#2648 a command is shown as its program and subcommand words, with no flag or value', () => {
   const rt = room({
     a: [
       job("cd /w && GH_TOKEN=s3cr3t API_KEY='a b' npm run check\nnpm run lint", 2),
