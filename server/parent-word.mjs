@@ -16,7 +16,7 @@ function words(parent, fresh) {
  * tool’s result (newer-waiting.mjs), unless the harness refused the note. @param {any} rt @param {any} turn
  */
 function tell(rt, turn) {
-  if (!turn?.parentWord || turn.closed) return;
+  if (!turn?.say || turn.closed) return;
   /** @type {Set<string>} */
   const named = (turn.namedWaiting ??= new Set());
   const fresh = takeable(rt.delivery, turn.sessionId).filter((/** @type {any} */ e) => e.itemId && !named.has(e.id) && fromParent(rt, e).parent);
@@ -26,7 +26,7 @@ function tell(rt, turn) {
     for (const e of fresh) named.delete(e.id);
   };
   // Codex answers whether its turn took the note (adapters/codex-steer.mjs).
-  Promise.resolve(turn.parentWord(words(String(fresh[0].from).replace(/^@/, ''), fresh))).then((took) => {
+  Promise.resolve(turn.say(words(String(fresh[0].from).replace(/^@/, ''), fresh))).then((took) => {
     if (took === false) forget();
   }, forget);
 }
@@ -43,7 +43,7 @@ export function listenParentWord(rt) {
  */
 export const parentWordHook = (rt, turn) => ({
   busy: (say) => {
-    turn.parentWord = say;
+    turn.say = say;
     tell(rt, turn);
   },
 });
