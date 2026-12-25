@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.79.0 (2026-12-25)
+
+### Features
+
+- **items:** answer the person’s messages before a place, from their index
+- **composer:** Up and Down recall the person’s earlier messages
+
+### Fixes
+
+- **composer:** recall at the box’s very start and end, from the server’s index
+
 ## 5.78.0 (2026-12-25)
 
 ### Features
