@@ -1,8 +1,8 @@
 // Stopping a turn: your Stop and its ask about background jobs (#129), the turn's exit that lets the session's next
 // turn start (#126). Stopping every turn as Postbox shuts down is server/shutdown-turns.mjs, and what every stop records
 // is server/stop-record.mjs.
-// Moved from server/runtime.mjs (#1236); Runtime keeps a method of each name its callers use, and each exported
-// function here but stopAskText takes the runtime first.
+// Runtime keeps `stop`, `requestStop`, `dismissStopAsk` and `stopTurns`; turn-run.mjs and live-process.mjs call
+// `turnExited` here; and each exported function here but stopAskText takes the runtime first.
 
 import { stopNested } from './agent-nesting.mjs';
 import { stopChildren, stopWaiting } from './child-close.mjs';
