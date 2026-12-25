@@ -109,9 +109,10 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
   // start (grantsOf, withTurnPictures): the pictures of the reviews that ask it, or that a read asked for. Another
   // review’s it can’t open in this turn, so they’re asked for, and its next turn lets it.
   const opens = !images && caps?.promptImages !== 'paths';
-  // Any other backend here is given a path at once, and its turn holds that copy as it holds those it named at its
-  // start, so opening it raises no permission card where its harness asks Postbox (permission-prompt.mjs, grantedRead).
-  if (!opens && !remote && turn?.id) grantTo(turn, {}, copiesIn([...(images ? [] : fitted.given), ...fitted.left]), { rules: false });
+  // Any other backend is given a path at once, and its turn holds that copy as it holds those it named at its start,
+  // so opening it raises no permission card where its harness asks Postbox (permission-prompt.mjs, grantedRead). A
+  // read on a host fitted no file, so it has none to hold.
+  if (!opens && turn?.id) grantTo(turn, {}, copiesIn([...(images ? [] : fitted.given), ...fitted.left]), { rules: false });
   return fittedRead(rt, se, turn, { at, fitted, images, opens, again, moved, with_, note });
 }
 
@@ -138,15 +139,16 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
   const late = moved() || (turnLives(rt, se, turn) ? '' : stoppedNote(again));
   if (late) return with_(late);
   // Given as images, or by path as files to open, which Postbox can’t see it open: so is one it names with the path of
-  // a copy its turn may open (left keeps no other path). The rest it names have no file here.
+  // a copy its turn may open (left keeps no other path). The record and the turn keep one given as a file out of
+  // what was only named (readNoted, picturesRead).
   const read = given.map((p) => p.name);
-  const all = left.filter((l) => !comesAgain(l.why));
-  const filed = [...(images ? [] : read), ...all.filter((l) => l.path).map((l) => l.name)];
-  const named = all.filter((l) => !l.path);
-  // The record is of the current revision: an earlier one’s pictures leave it as it is.
-  if (turn?.id && !at.live) picturesRead(turn, it, { names: images ? read : [], filed, named: named.map((l) => l.name) });
-  if (!at.live)
+  const named = left.filter((l) => !comesAgain(l.why));
+  const filed = [...(images ? [] : read), ...named.filter((l) => l.path).map((l) => l.name)];
+  // The record is of the current revision: an earlier one’s pictures leave it, and the turn’s own note of it, as they are.
+  if (!at.live) {
+    if (turn?.id) picturesRead(turn, it, { names: images ? read : [], filed, named: named.map((l) => l.name) });
     readNoted(rt, se.id, it, scopeOf(rt, se), { names: images ? read : [], filed, named: named.map((l) => ({ name: l.name, why: l.why })), shas: given });
+  }
   if (gone.length)
     lines.push(
       `Couldn’t be read just now, as its file changed or went while this read ran: ${gone.join(', ')}. ${again} returns it if the review still shows it.`,

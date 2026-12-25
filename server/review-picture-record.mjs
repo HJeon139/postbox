@@ -115,9 +115,9 @@ export function readNoted(rt, sessionId, it, scope, { names = [], filed = [], na
 
 /**
  * What a record keeps of these pictures as a read asks for them again (review-picture-asks.mjs, askedRecord): those its
- * reader had, as images (names) or as files to open (filed), from what reached it and what the turn that asks carried
- * or named with a file to open, with what it kept so before. They’re due again, and still had: a verdict given
- * meanwhile says so (review-picture-verdict.mjs). @param {PictureRecord} r @param {string[]} asked
+ * reader had, as images (names) or as files to open (filed), from what reached it and what the turn that asks carried,
+ * with what it kept so before. They’re due again, and still had: a verdict given meanwhile says so
+ * (review-picture-verdict.mjs). Only a picture a turn can carry is asked for, so none is one a turn named with a file. @param {PictureRecord} r @param {string[]} asked
  * @param {{ itemId?: string, turn?: any }} [o]  the review, and the turn the read runs in
  * @returns {{ before?: Before }}
  */
@@ -127,8 +127,7 @@ export function hadBefore(r, asked, { itemId = '', turn } = {}) {
   const carried = (/** @type {boolean} */ filed) => mine.filter((h) => Boolean(h.filed) === filed).flatMap((h) => deliveredOf(h, itemId, missing));
   const again = (/** @type {string[]} */ list) => list.filter((n) => asked.includes(n));
   const names = [...new Set([...(r.before?.names ?? []), ...again([...r.names, ...carried(false)])])];
-  const opened = mine.flatMap((h) => h.opens ?? []);
-  const filed = [...new Set([...(r.before?.filed ?? []), ...again([...(r.filed ?? []), ...carried(true), ...opened])])].filter((n) => !names.includes(n));
+  const filed = [...new Set([...(r.before?.filed ?? []), ...again([...(r.filed ?? []), ...carried(true)])])].filter((n) => !names.includes(n));
   if (!names.length && !filed.length) return {};
   return { before: { ...(names.length ? { names } : {}), ...(filed.length ? { filed } : {}) } };
 }

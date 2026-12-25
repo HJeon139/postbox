@@ -315,22 +315,20 @@ function notePictures(rt, se, turn, pics) {
   askedAgain(rt, se, pics);
   // A batch for a backend that opens files (as: files) gives them as files, which Postbox can’t see it open. So is one
   // the batch only names, with the path of a copy this turn lets its agent open (opens).
-  const opened = (pics.left ?? []).filter((l) => !comesAgain(l.why) && mayOpen(turn, l));
+  const opened = (pics.left ?? []).filter((l) => mayOpen(turn, l));
   noteHeld(
     rt,
     se.id,
-    current(pics.taken).map((t) => {
+    pics.taken.map((t) => {
       const opens = opened.filter((l) => l.itemId === t.itemId).map((l) => l.name);
       return { ...t, scope: pics.scope, turn: turn.id, ...(pics.as === 'files' ? { filed: true } : {}), ...(opens.length ? { opens } : {}) };
     }),
   );
-  // What it takes of an earlier revision isn’t the record’s: its ask is settled from the turn (pastSettled).
+  // What it takes of an earlier revision isn’t the record’s, which is of a newer one and leaves it (recordPatch): its
+  // ask is settled from the turn (pastSettled).
   turn.picturesPast = [...(turn.picturesPast ?? []), ...pics.taken.filter((t) => t.past)];
   turn.picturesOut = [...(turn.picturesOut ?? []), pics];
 }
-
-/** A batch’s reviews at their current revision, without what it takes of an earlier one. @param {any[]} taken @returns {Taken[]} */
-const current = (taken) => taken.filter((t) => !t.past);
 
 /**
  * The turn’s message with its pictures (turnPictures), for its adapter, or the message itself with none. Here the

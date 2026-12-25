@@ -262,18 +262,12 @@ function askedRecord(r, names, o) {
     ...(filed.length ? { filed } : {}),
     ...(named.length ? { named } : {}),
     ...hadBefore(r, names, o),
-    ...(r.held ? { held: r.held.map((h) => heldWithout(h, names)) } : {}),
+    ...(r.held
+      ? { held: r.held.map((h) => ({ ...h, carried: out(h.carried), ...(h.omitted ? { omitted: h.omitted.filter((o) => !names.includes(o.name)) } : {}) })) }
+      : {}),
     ask: { names: [...new Set([...(r.ask?.names ?? []), ...names])], wakes: r.ask?.wakes ?? 0, at: Date.now() },
   };
 }
-
-/** A held entry without these pictures: neither carried, named nor a file to open. @param {Held} h @param {string[]} names @returns {Held} */
-const heldWithout = (h, names) => ({
-  ...h,
-  carried: h.carried.filter((n) => !names.includes(n)),
-  ...(h.omitted ? { omitted: h.omitted.filter((o) => !names.includes(o.name)) } : {}),
-  ...(h.opens ? { opens: h.opens.filter((n) => !names.includes(n)) } : {}),
-});
 
 /**
  * What a turn’s held entries settle as files to open: what a batch of files delivered, what it named with the path of a
