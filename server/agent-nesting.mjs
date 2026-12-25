@@ -4,6 +4,8 @@
 // its replies go where they went. A temporary agent moved to the top becomes a room agent, keeping its session, its
 // worktree as its folder, and its branch.
 
+import { disarmIdle } from './child-stay.mjs';
+
 /** Why a room agent can’t go under this one, or null. @param {any} rt @param {any} se @param {string} underId @returns {string | null} */
 function cantNest(rt, se, underId) {
   const under = rt.store.pending.session(underId);
@@ -23,9 +25,11 @@ function cantPromote(rt, se, child) {
   if (child.batch) return `${se.handle} is one of several started together, whose starter waits for all of them.`;
   if (child.handed) return `${se.handle} is answering a message for its starter. Make it a room agent once it has answered.`;
   // Its copy was moved between computers, which only a temporary agent’s end undoes (#2592).
+  // One that stays has finished its task, and is ended rather than waited for (child-stay.mjs).
+  const wait = child.resulted ? 'End it when you’re done with it' : 'Let it finish';
   if (child.back)
-    return `${se.handle} works in a copy on another computer than its starter’s, and its branch comes back when its task ends. Let it finish, then start a room agent there.`;
-  if (child.hostsCopy) return `${se.handle} works in a copy of a host’s project here, whose setup its harness is kept from loading. Let it finish.`;
+    return `${se.handle} works in a copy on another computer than its starter’s, and its branch comes back when it leaves. ${wait}, then start a room agent there.`;
+  if (child.hostsCopy) return `${se.handle} works in a copy of a host’s project here, whose setup its harness is kept from loading. ${wait}.`;
   return null;
 }
 
@@ -50,15 +54,22 @@ export function placeAgent(rt, sessionId, underId) {
   return { ok: true, handle: se.handle };
 }
 
+/**
+ * A promoted agent’s description says who started it, not whom it works for; what it was started for stays, for whoever
+ * reads its settings. A copy of its own starter says so plainly. @param {unknown} description
+ */
+export function promotedDescription(description) {
+  return String(description ?? '')
+    .replace(/^Working for /, 'Started by ')
+    .replace(/^A copy of (@[^,]+), working for (@[^:]+): /, (_, copy, by) => `Started by ${by}, as a copy of ${copy === by ? 'itself' : copy}: `);
+}
+
 /** A temporary agent becomes a room agent: it no longer leaves when its task ends, and its starter is told. @param {any} rt @param {any} se @param {any} child */
 function promote(rt, se, child) {
   const by = rt.store.pending.session(child.by);
   const persona = rt.store.pending.persona(se.personaId);
-  // Its record no longer says it works for its starter; what it was started for stays, for whoever reads its settings.
-  const description = String(persona?.description ?? '')
-    .replace(/^Working for /, 'Started by ')
-    .replace(/^(A copy of @[^,]+), working for /, '$1, started by ');
-  rt.personas.unmarkChild(se.personaId, { description });
+  rt.personas.unmarkChild(se.personaId, { description: promotedDescription(persona?.description) }); // its stay, result and idle time go with its child record
+  disarmIdle(se.id);
   // Its brief was a temporary agent’s: one task, whose last words reach its starter. Its rules stay: its folder is still
   // its own copy, and its starter’s folder still its starter’s.
   rt.sessions.update(se.id, { brief: roomBrief(se.handle, by?.handle ?? 'the agent that started you', child.place) });
@@ -82,6 +93,17 @@ const roomBrief = (handle, by, place) =>
 
 /** The room agents nested right under an agent. @param {any} rt @param {string} sessionId @returns {string[]} */
 const nestedUnder = (rt, sessionId) => Object.values(rt.store.pending.sessions()).flatMap((/** @type {any} */ x) => (x.under === sessionId ? [x.id] : []));
+
+/**
+ * How many running jobs the room agents nested under it have, at any depth, as `jobsOf` counts one agent’s, since a
+ * Stop’s answer about jobs reaches them too. @param {any} rt @param {string} sessionId @param {(id: string) => number} jobsOf
+ * @returns {number}
+ */
+export function nestedJobs(rt, sessionId, jobsOf) {
+  let n = 0;
+  for (const id of nestedUnder(rt, sessionId)) n += jobsOf(id) + nestedJobs(rt, id, jobsOf);
+  return n;
+}
 
 /**
  * The person’s Stop on an agent is a Stop on each room agent nested under it too, with their answer about background

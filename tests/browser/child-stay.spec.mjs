@@ -1,0 +1,109 @@
+// A temporary agent that stays after its result (server/child-stay.mjs; designs/architecture/child-sessions.md, “A child
+// that stays”), as the page shows it: still under the agent that started it, its row saying since when it’s idle, with
+// End in place of Stop, but not under the pointer or focus as a turn ends, which End then removes, and its line that it
+// finished and stays for questions.
+
+import { expect, test } from '@playwright/test';
+import * as arrange from '../arrange.mjs';
+import { tempDir } from '../temp-dirs.mjs';
+import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+
+/** @type {Awaited<ReturnType<typeof startPostbox>>} */
+let app;
+let room;
+let started = false;
+/** What a staying child’s later turn waits for, when a test holds it. @type {Promise<void> | null} */
+let held = null;
+
+test.beforeAll(async () => {
+  app = await startPostbox('child-stay');
+  const folder = tempDir('pb-child-stay-'); // not a repository: worktrees are tests/process/child-stay.test.mjs’s
+  arrange.withAdapter(app.rt, {
+    name: 'mock',
+    async folderFor() {
+      return folder;
+    },
+    async deliver(_session, _message, ctx) {
+      if (ctx.persona.child) {
+        await held;
+        return ctx.text('The design holds.');
+      }
+      if (started) return ctx.text('Thanks.'); // its result wakes the indexer, which starts no other
+      started = true;
+      await ctx.tools.start_agent({ task: 'Review the design, then stay for questions.', stay: true });
+      return ctx.text('On it.');
+    },
+  });
+  room = Object.values(app.store.state.threads).find((/** @type {any} */ t) => t.title === 'Index planning');
+});
+test.afterAll(() => app?.stop());
+failOnPageErrors(test);
+
+test('a staying child stays under its starter after its result, idle, and its line says it stays', async ({ page }) => {
+  const indexer = arrange.agentIn(app.rt, room.id, 'indexer');
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  app.rt.turnService.run(indexer.id, { kind: 'user', text: 'Go' });
+  const child = () => Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child?.resulted);
+  await expect.poll(() => Boolean(child())).toBe(true);
+  const name = /** @type {any} */ (child()).handle;
+  const row = page.locator('.agents-sec li.agent-row.child').filter({ has: page.locator('.agent-btn b', { hasText: new RegExp(`^${name}$`) }) });
+  await expect(row).toContainText(/Idle since \d/);
+  // Whole at the sidebar’s width: a longer “Stays · idle since 9:14 AM” was cut to “Stays · idle sinc…”.
+  expect(await row.locator('.wait-line').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  // Idle, it has no turn to stop: its button ends it, and says so.
+  await expect(row.getByRole('button', { name: `End ${name}` })).toHaveText('End');
+  await page.locator('a.replies').last().click();
+  await expect(page.locator('aside.sidepanel .sys-line').filter({ hasText: name })).toHaveText(`indexer started ${name} · finished, and stays for questions`);
+});
+
+test('its row’s Stop stays Stop under the pointer as its turn ends, in its place, and that click ends nothing', async ({ page }) => {
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  const child = /** @type {any} */ (Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child?.resulted));
+  const row = page.locator('.agents-sec li.agent-row.child').filter({ has: page.locator('.agent-btn b', { hasText: new RegExp(`^${child.handle}$`) }) });
+  let release = () => {};
+  held = new Promise((done) => {
+    release = () => done();
+  });
+  app.rt.sendMessage(room.id, { text: `@${child.handle} one more` });
+  const button = row.locator('.child-stop');
+  await expect(button).toHaveAccessibleName(`Stop ${child.handle}`);
+  const before = await button.boundingBox();
+  await button.hover();
+  release();
+  await expect(row).toContainText(/Idle since \d/);
+  await expect(button).toHaveText('Stop');
+  expect(await button.boundingBox(), 'in its place, as wide').toEqual(before);
+  await button.click();
+  await page.mouse.move(0, 0);
+  await expect(button).toHaveAccessibleName(`End ${child.handle}`);
+  expect(app.store.state.personas[child.id]?.child, 'it stays').toBeTruthy();
+});
+
+test('with focus its Stop stays Stop as its turn ends, and Enter ends nothing; then End removes its row', async ({ page }) => {
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  const child = /** @type {any} */ (Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child?.resulted));
+  const row = page.locator('.agents-sec li.agent-row.child').filter({ has: page.locator('.agent-btn b', { hasText: new RegExp(`^${child.handle}$`) }) });
+  let release = () => {};
+  held = new Promise((done) => {
+    release = () => done();
+  });
+  app.rt.sendMessage(room.id, { text: `@${child.handle} and one more` });
+  const button = row.locator('.child-stop');
+  await expect(button).toHaveAccessibleName(`Stop ${child.handle}`);
+  await page.keyboard.press('Shift'); // the keyboard’s focus, as Tab gives it
+  await button.focus();
+  expect(await button.evaluate((e) => e.matches(':focus-visible'))).toBe(true);
+  release();
+  await expect(row).toContainText(/Idle since \d/);
+  await expect(button).toHaveText('Stop');
+  await page.keyboard.press('Enter');
+  await button.evaluate((e) => /** @type {HTMLElement} */ (e).blur());
+  await expect(button).toHaveAccessibleName(`End ${child.handle}`);
+  expect(app.store.state.personas[child.id]?.child, 'Enter on the Stop it showed ended nothing').toBeTruthy();
+  await button.click();
+  await expect(row).toHaveCount(0);
+  await expect.poll(() => Boolean(app.store.state.personas[child.id])).toBe(false);
+});

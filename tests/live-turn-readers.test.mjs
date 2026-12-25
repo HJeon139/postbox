@@ -98,6 +98,7 @@ const KINDS = {
     ['close:running.busy', 'close:running.executionOf', 'exitedWithin:running.processExit', 'settleChild:running.busy'],
     'process control: a temporary agent isn’t done while its turn or its process goes on, and closing it ends both',
   ],
+  'child-stay.mjs': [['endIdle:running.busy', 'holdsStarter:running.busy', 'keepOnStop:running.busy'], 'process control: a staying agent at work isn’t idle'],
   'child-queue.mjs': [['<top>:running.busy'], 'admission: a temporary agent whose first turn runs holds one of its computer’s places'],
   'child-waits.mjs': [['workLeft:running.executionOf'], 'process control: a temporary agent isn’t done while what its turn left running goes on'],
   'claude-mirror.mjs': [['pollMirror:rt.turns.has', 'pollMirror:running.executionOf'], 'identity: the live process’s own lines are skipped too'],
@@ -238,9 +239,13 @@ const KINDS = {
     ],
     'admission: a message enters the idle live process, or waits behind it',
   ],
+  'stop-ask.mjs': [
+    ['jobsNow:rt.turns.get', 'jobsNow:running.executionOf', 'jobsOf:running.executionOf'],
+    'process control: a Stop’s jobs in a live process, its own and those of the agents nested under it',
+  ],
   'turn-stop.mjs': [
-    ['<top>:rt.turns.get', 'idleStop:running.executionOf', 'jobsOf:running.executionOf', 'stop:rt.turns.get', 'watchExit:running.executionOf'],
-    'process control: Stop and the watchdog reach the process, and a Stop’s jobs in a live process',
+    ['<top>:rt.turns.get', 'idleStop:running.executionOf', 'stop:rt.turns.get', 'watchExit:running.executionOf'],
+    'process control: Stop and the watchdog reach the process',
   ],
   'view-app/consent.mjs': [['showCard:rt.turns.get'], 'identity'],
   'wake-cards.mjs': [['needsCard:rt.turns.has'], 'the ring'],

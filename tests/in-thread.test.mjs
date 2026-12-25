@@ -52,3 +52,11 @@ test('a session kept only for a retired fork isn’t in it', () => {
 test('a thread the page doesn’t have names no one', () => {
   assert.deepEqual(agentsInThread(stateWith([critic]), ['critic'], 'gone'), []);
 });
+
+test('a temporary agent that stays is named, once it has given its result, where it spoke and where it answers now', () => {
+  const stays = { ...kids, 'p-lotus': { id: 'p-lotus', child: { ...kids['p-lotus'].child, stay: true, resulted: true } } };
+  assert.deepEqual(handles(agentsInThread(stateWith([critic, lotus], stays), ['bright-lotus'], 'topic')), ['critic', 'bright-lotus'], 'it spoke here');
+  const answering = { ...lotus, sideTurn: { threadId: 'topic' } };
+  assert.deepEqual(handles(agentsInThread(stateWith([critic, answering], stays), [], 'topic')), ['critic', 'bright-lotus'], 'it answers here now');
+  assert.deepEqual(handles(agentsInThread(stateWith([critic, lotus], stays), [], 'topic')), ['critic'], 'neither');
+});
