@@ -1,10 +1,6 @@
-// Cleanup on a remote host (#120): what the daemon deletes, and when (designs/architecture/remote-hosts.md, “What the
-// daemon deletes, and when”). Everything it deletes is under ~/.postbox-remote, except a Kiro agent file a turn put
-// outside it, which goes only if it still holds the text the daemon wrote. Its steps run one at a time, so an ack and a
-// sweep never race over a turn, and nothing here follows a link.
-//
-// This file is the cleanup’s steps as the daemon calls them; one turn’s is cleanup-turn.mjs, ~/.postbox-remote’s and
-// its versions’ cleanup-root.mjs, and what they share cleanup-files.mjs.
+// Cleanup on a remote host (#120; designs/architecture/remote-hosts.md, “What the daemon deletes, and when”): serial
+// steps, never following links. One turn’s is cleanup-turn.mjs, ~/.postbox-remote’s and its versions’
+// cleanup-root.mjs, and what they share cleanup-files.mjs.
 
 import { promises as fsp } from 'node:fs';
 import { DIR_MODE, FILE_MODE, TURN_FILES } from '../../../shared/remote-protocol.mjs';

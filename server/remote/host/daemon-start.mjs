@@ -1,7 +1,7 @@
-// A turn’s start (daemon.mjs’s header, #120): the checks, the turn folder and its files and attachments, a Kiro agent
-// file where the runner’s Kiro reads agents (with memory off in an Isolated persona’s own Kiro home, #479), an
-// Antigravity plugin where agy will start (#2315), start.json,
-// and the runner’s launch, answered `started` once the runner is up.
+// A turn’s start (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon”): the checks, the turn folder
+// and its files and attachments, a Kiro agent file where the runner’s Kiro reads agents (with memory off in an Isolated
+// persona’s own Kiro home, #479), an Antigravity plugin where agy will start (#2315), start.json, and the runner’s
+// launch, answered `started` once the runner is up.
 
 import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';

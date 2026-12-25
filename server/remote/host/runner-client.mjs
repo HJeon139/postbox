@@ -1,5 +1,6 @@
-// How the daemon starts a turn’s runner and talks to it (runner.mjs’s header, #120): launchRunner, with logindFacts
-// for the systemd scope, and askRunner and sendStdin over the turn’s socket.
+// How the daemon starts a turn’s runner and talks to it (#120; designs/architecture/remote-hosts.md, “A turn doesn’t
+// depend on anything staying connected”): launchRunner, with logindFacts for the systemd scope, and askRunner and
+// sendStdin over the turn’s socket.
 
 import childProcess from 'node:child_process';
 import { readFileSync } from 'node:fs';

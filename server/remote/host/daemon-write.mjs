@@ -1,5 +1,5 @@
-// Postbox’s `write` (daemon.mjs’s header, #120): one line for a turn’s held stdin, through its runner, which logs it
-// to in.jsonl before the harness’s pipe.
+// Postbox’s `write` (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon”): one line for a turn’s held
+// stdin, through its runner, which logs it to in.jsonl before the harness’s pipe.
 
 import { TURN_FILES, validateStartRecord } from '../../../shared/remote-protocol.mjs';
 import { readExit, readJson, readToken } from './daemon-files.mjs';

@@ -105,7 +105,7 @@ export function deliver(sh, p, id) {
 }
 
 /**
- * The default waits, each shortened by POSTBOX_SHIM_TIMINGS if it says so. For tests only, and only ever shorter (shim.mjs’s header).
+ * The default waits, each shortened by POSTBOX_SHIM_TIMINGS if it says so. For tests only, and only ever shorter (shim.mjs).
  * @template {Record<string, number>} T @param {T} defaults @returns {T}
  */
 function timings(defaults) {

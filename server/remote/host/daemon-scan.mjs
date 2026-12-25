@@ -1,5 +1,6 @@
-// The daemon’s look at its turn folders, and its timers (daemon.mjs’s header, #120): scan classifies every turn, the
-// idle exit waits for nobody attached and no turn running, and the sweep runs cleanup.mjs every sweepMs.
+// The daemon’s look at its turn folders, and its timers (#120; designs/architecture/remote-hosts.md, “The daemon”):
+// scan classifies every turn, the idle exit waits for nobody attached and no turn running, and the sweep runs
+// cleanup.mjs every sweepMs.
 
 import { promises as fsp } from 'node:fs';
 import { Readable } from 'node:stream';

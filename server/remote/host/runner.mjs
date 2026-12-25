@@ -1,10 +1,7 @@
 // A turn’s runner on a remote host (#120; designs/architecture/remote-hosts.md, “A turn doesn’t depend on anything
-// staying connected”): `<node> runner.mjs <turn>`, which runs the harness and records how it ended, needing nothing
-// else to stay up. Stop signals the runner’s process group, so the runner ignores SIGINT, SIGTERM and SIGHUP to outlive
-// the harness; on SIGINT or SIGTERM it also closes a held stdin, the first step in stopping a stdio JSON-RPC server.
-//
-// The daemon starts runners and talks to them through runner-client.mjs; the runner itself is runner-turn.mjs, and its
-// side of the socket runner-serve.mjs.
+// staying connected”): `<node> runner.mjs <turn>`, ignoring SIGINT, SIGTERM and SIGHUP so it outlives the harness and
+// records how it ended. The daemon talks to runners via runner-client.mjs; the runner is runner-turn.mjs and
+// runner-serve.mjs.
 
 import { realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

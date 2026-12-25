@@ -1,5 +1,5 @@
-// How the daemon answers Postbox (daemon.mjs’s header, #120): a message or an error on one connection, or to the
-// driving Postbox, whichever connection that is now.
+// How the daemon answers Postbox (#120; designs/architecture/remote-hosts.md, “The daemon” and “Postbox and the
+// daemon”): a message or an error on one connection, or to the driving Postbox, whichever connection that is now.
 
 import { encode, message, REMOTE_LIMITS, TURN_FILES } from '../../../shared/remote-protocol.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';

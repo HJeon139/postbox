@@ -41,19 +41,17 @@ export const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: '2
  *   replay: { done: Promise<unknown>, end: () => void } | null,
  *   ceilings: Map<unknown, { at: Promise<unknown>, timer: any, holds: number }>, step?: (s: Record<string, unknown>) => void,
  *   snapshotThreads?: string }} Live
- *   exit: the current host turn’s, from `ended` (null: interrupted), undefined until then; unkilled: its process may
- *   still run there (#872); silent: it printed nothing to stdout (#1217); started: the daemon said `started` or
- *   turn-exists, or it’s attached; resent: its start wasn’t confirmed before a restart, and went again (#2088); replay:
- *   its stream is being read up to where the host has it, and ceilings, the most each prompt waits for that read;
- *   snapshotThreads: the threads its host was last sent in full
+ *   exit: current host turn’s from `ended` (null: interrupted), undefined until then; unkilled: process may still run
+ *   there (#872); silent: printed nothing to stdout (#1217); started: confirmed by `started`, turn-exists, or attach;
+ *   resent: unconfirmed start sent again after restart (#2088); replay: stream replay up to host offset; ceilings:
+ *   per-prompt wait bounds for replay; snapshotThreads: threads last sent to the host in full
  */
 
 /**
- * A stop Postbox is waiting on (designs/architecture/remote-hosts.md, “Turn states”). unconfirmed: its start was
- * written but never confirmed, so a welcome that doesn’t list it decides nothing. personaId: whose turn it is, kept
- * because deleting a persona deletes its sessions first (#1680). kept: its session is gone, so it’s in its host’s
- * record (hostStops) until confirmed, and sessionId may be null (#1796). at, byPerson, resent: when it was asked,
- * whether by the person’s Stop, and whether it went again once its host hadn’t confirmed it in time (#2081).
+ * A stop Postbox is waiting on (designs/architecture/remote-hosts.md, “Turn states”). unconfirmed: start not yet
+ * confirmed, so an omitting welcome decides nothing. personaId: kept because deleting a persona deletes sessions
+ * first (#1680). kept: session is gone, held in hostStops with sessionId possibly null (#1796). at, byPerson, resent:
+ * when asked, whether by the person’s Stop, and whether resent after timeout (#2081).
  * @typedef {{ sessionId: string | null, hostId: string, waiters: (() => void)[], unconfirmed: boolean, personaId?: string, kept?: boolean,
  *   at: number, byPerson: boolean, resent: boolean }} Stop
  */

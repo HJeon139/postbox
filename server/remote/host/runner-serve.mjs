@@ -1,5 +1,6 @@
-// The runner’s side of the turn’s socket (runner.mjs’s header, #120): `who` with the host’s token gets `iam`, and
-// after it, `stdin` lines for a held stdin go to in.jsonl and then the harness’s pipe.
+// The runner’s side of the turn’s socket (#120; designs/architecture/remote-hosts.md, “A turn doesn’t depend on
+// anything staying connected”): `who` with the host’s token gets `iam`, and `stdin` lines for a held stdin go to
+// in.jsonl and then the harness’s pipe.
 
 import { timingSafeEqual } from 'node:crypto';
 import { fstatSync, readFileSync, writeSync } from 'node:fs';

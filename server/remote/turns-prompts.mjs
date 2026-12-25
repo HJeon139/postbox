@@ -1,7 +1,7 @@
-// Permission prompts of a remote turn (#120, server/remote/turns.mjs, the header): the daemon’s `prompt` shows the
-// laptop’s card (requestPermission), and the answer goes back as `answer`. Each prompt is an identity, (turn, id),
-// which the daemon sends again after every hello until Postbox has answered it: its answer is kept on its card, so a
-// repeat gets the same answer. A prompt nobody can answer any more marks its card expired, canceled or ended.
+// Permission prompts of a remote turn (#120; designs/architecture/remote-hosts.md, “Permission prompts while nobody is
+// connected”): the daemon’s `prompt` shows the laptop’s card (requestPermission), and the answer goes back as `answer`.
+// Each prompt is an identity, (turn, id), kept on its card so repeats get the same answer; expired, canceled or ended
+// marks it closed.
 
 import { NOT_YOUR_PROMPT } from '../../shared/mcp-tools.mjs';
 import { HOST_LIMIT } from '../../shared/question-words.mjs';
