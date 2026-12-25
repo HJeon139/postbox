@@ -79,7 +79,7 @@ export function findReads(src) {
 const KINDS = {
   'agent-commands.mjs': [['<top>:rt.turns.has'], 'admission: a slash command waits for the process to close'],
   'agents-running.mjs': [
-    ['runningNear:rt.turns.get'],
+    ['runningNow:rt.turns.get'],
     'identity: a shell call that holds its turn goes with it; what runs on between turns is a job, read from its record',
   ],
   'app-hints.mjs': [['tell:running.turnOf'], 'identity'],

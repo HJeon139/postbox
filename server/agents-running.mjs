@@ -1,8 +1,8 @@
 // The long commands that the agents an agent works with run now on its computer (#2648): in the UAT rerun of #2630,
 // helpers on one Mac ran `npm run check` at once, with nothing in their turns to say a sibling’s had started. Postbox
-// shows what runs and adds no lock, limit or setting (designs/architecture/child-sessions.md, “What the others are
-// running”). A long command is a background job, whose record keeps its command and start, or a shell call that has
-// held its turn a minute or more, whose start the running turn keeps in memory.
+// lists them at a turn’s start and tells a running turn of one started since, and adds no lock, limit or setting
+// (designs/architecture/child-sessions.md, “What the others are running”). A long command is a background job, or a
+// shell call that has held its turn a minute or more, whose start the running turn keeps in memory.
 
 import { span } from './child-headroom.mjs';
 import { hostOf } from './remote/placement.mjs';
@@ -11,18 +11,22 @@ import { hostOf } from './remote/placement.mjs';
 const LONG_MS = 60_000;
 
 /**
- * A shell call of the agent’s own started in this turn, with its command, unless it runs in the background, which its
- * job record keeps. @param {any} turn @param {{ id: string, name: string, input?: any, who?: string|null }} call
+ * A shell call of the agent’s own started in this turn, with its command, unless it starts in the background, which its
+ * job record keeps. Whether it was recorded. @param {any} turn @param {{ id: string, name: string, input?: any, who?: string|null }} call
  */
 export function commandStarted(turn, call) {
   const command = call?.input?.command;
-  if (call?.name !== 'Bash' || call.who || typeof command !== 'string' || call.input.run_in_background === true) return;
+  if (call?.name !== 'Bash' || call.who || typeof command !== 'string' || call.input.run_in_background === true) return false;
   (turn.commands ??= new Map()).set(call.id, { command: command.slice(0, 1000), since: Date.now() });
+  return true;
 }
 
-/** A step that is no longer running ends its shell call. @param {any} turn @param {string} id @param {string} state */
-export function commandEnded(turn, id, state) {
-  if (state !== 'running') turn.commands?.delete(id);
+/**
+ * A step no longer running ends its shell call, and one that goes on as a job leaves it to the job’s record.
+ * @param {any} turn @param {string} id @param {string} state @param {string|null} [job]
+ */
+export function commandEnded(turn, id, state, job = null) {
+  if (state !== 'running' || job) turn.commands?.delete(id);
 }
 
 /**
@@ -31,11 +35,16 @@ export function commandEnded(turn, id, state) {
  */
 const heldCommands = (turn) => turn?.commands?.values() ?? [];
 
-/** What a command does, with no leading `cd <folder> &&` and no more than a line. @param {string} command */
-function shortCommand(command) {
+/**
+ * What a command does, in a line of at most 100 characters: no leading `cd <folder> &&` or `NAME=value`, which can
+ * hold a token, no password in a URL, and no backtick, which would end the code span it’s shown in. @param {string} command
+ */
+export function shortCommand(command) {
   const line = command
-    .replace(/^\s*cd\s+\S+\s*(?:&&|;)\s*/, '')
+    .replace(/^\s*(?:(?:cd\s+\S+\s*(?:&&|;)|[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|\S*))\s*)+/, '')
     .split('\n')[0]
+    .replace(/(\/\/)[^\s/@]+@/g, '$1…@')
+    .replaceAll('\x60', "'")
     .trim();
   return line.length > 100 ? `${line.slice(0, 99)}…` : line;
 }
@@ -58,23 +67,61 @@ function family(rt, se) {
 }
 
 /**
+ * The long commands those agents run now: who, the command and since when.
+ * @param {any} rt @param {any} se  the session whose turn this is @param {number} now
+ * @returns {{ handle: string, command: string, since: number }[]}
+ */
+function runningNow(rt, se, now) {
+  return family(rt, se).flatMap(({ se: other }) => {
+    const jobs = (other.jobs ?? []).filter((/** @type {any} */ j) => j.state === 'running' && Number.isFinite(j.startedAt));
+    const held = [...heldCommands(rt.turns?.get(other.id))].filter((c) => now - c.since >= LONG_MS);
+    return [
+      ...jobs.map((/** @type {any} */ j) => ({ handle: other.handle, command: String(j.command ?? ''), since: j.startedAt })),
+      ...held.map((c) => ({ handle: other.handle, command: c.command, since: c.since })),
+    ];
+  });
+}
+
+/** @param {{ handle: string, command: string, since: number }[]} entries @param {number} now */
+const linesOf = (entries, now) =>
+  entries.map(({ handle, command, since }) => `- @${handle}: \`${shortCommand(command)}\` for ${span(Math.max(0, now - since))}`).join('\n');
+
+/**
  * A line for each long command those agents run now: who, the command in short, and for how long. Empty when none runs.
  * @param {any} rt @param {any} se  the session whose turn this is @param {number} [now]
  */
-export function runningNear(rt, se, now = Date.now()) {
-  const line = (/** @type {string} */ handle, /** @type {unknown} */ command, /** @type {number} */ since) =>
-    `- @${handle}: \`${shortCommand(String(command ?? ''))}\` for ${span(Math.max(0, now - since))}`;
-  return family(rt, se)
-    .flatMap(({ se: other }) => {
-      const jobs = (other.jobs ?? []).filter((/** @type {any} */ j) => j.state === 'running' && Number.isFinite(j.startedAt));
-      const held = [...heldCommands(rt.turns?.get(other.id))].filter((c) => now - c.since >= LONG_MS);
-      return [...jobs.map((/** @type {any} */ j) => line(other.handle, j.command, j.startedAt)), ...held.map((c) => line(other.handle, c.command, c.since))];
-    })
-    .join('\n');
-}
+export const runningNear = (rt, se, now = Date.now()) => linesOf(runningNow(rt, se, now), now);
+
+const WHY = 'Two full test runs at once have slowed each other past their timeouts, so choose when to start one of your own';
 
 /** The turn’s section with those lines, or nothing. @param {string} running */
 export const runningText = (running) =>
-  running
-    ? `## Running now on this computer\n\nAgents you work with are running these long commands now. Two full test runs at once have slowed each other past their timeouts, so choose when to start one of your own:\n${running}`
-    : '';
+  running ? `## Running now on this computer\n\nAgents you work with are running these long commands now. ${WHY}:\n${running}` : '';
+
+/** @param {{ handle: string, since: number }} e */
+const keyOf = (e) => `${e.handle} ${e.since}`;
+
+/**
+ * The section for a turn’s start, whose commands the turn won’t be told of again (tellRunning).
+ * @param {any} rt @param {any} se @param {any} turn @param {number} [now]
+ */
+export function runningSection(rt, se, turn, now = Date.now()) {
+  const entries = runningNow(rt, se, now);
+  turn.toldRunning = new Set(entries.map(keyOf));
+  return runningText(linesOf(entries, now));
+}
+
+/**
+ * As its agent starts a shell call, tells a running turn of a long command started since its turn began or it was last
+ * told, where its harness takes a word mid-turn (turn.say): helpers started together each began with nothing listed.
+ * @param {any} rt @param {any} turn @param {number} [now]
+ */
+export function tellRunning(rt, turn, now = Date.now()) {
+  const se = rt.s.sessions[turn.sessionId];
+  if (!turn.say || !se) return;
+  const entries = runningNow(rt, se, now);
+  const told = (turn.toldRunning ??= new Set());
+  if (entries.every((e) => told.has(keyOf(e)))) return;
+  for (const e of entries) told.add(keyOf(e));
+  turn.say(`[Postbox] Agents you work with are running these long commands on this computer now. ${WHY}:\n${linesOf(entries, now)}`);
+}

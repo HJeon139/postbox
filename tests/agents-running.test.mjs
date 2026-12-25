@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCodexMapper } from '../server/adapters/codex.mjs';
 import { turnFacts } from '../server/adapters/guide.mjs';
-import { commandEnded, commandStarted, runningNear, runningText } from '../server/agents-running.mjs';
+import { commandEnded, commandStarted, runningNear, runningSection, runningText, tellRunning } from '../server/agents-running.mjs';
 
 const MIN = 60_000;
 const NOW = 1_800_000_000_000;
@@ -72,7 +72,7 @@ test('#2648 a Codex helper’s command that holds its turn shows once it has run
   rt.turns.set('a', turn);
   // The same calls turn-context.mjs makes, fed by Codex’s own events as its mapper reads them.
   const mapper = createCodexMapper({
-    activity: (/** @type {any} */ e) => commandEnded(turn, e.id, e.state),
+    activity: (/** @type {any} */ e) => commandEnded(turn, e.id, e.state, e.job),
     toolUse: (/** @type {any} */ u) => commandStarted(turn, u),
     status: () => {},
     text: () => {},
@@ -92,5 +92,51 @@ test('#2648 a shell call sent to the background is its job’s to show, and a su
   commandStarted(turn, { id: 't1', name: 'Bash', input: { command: 'npm run check', run_in_background: true } });
   commandStarted(turn, { id: 't2', name: 'Bash', input: { command: 'npm test' }, who: 'Explore' });
   commandStarted(turn, { id: 't3', name: 'Read', input: { file_path: 'a.mjs' } });
+  // A tool of another kind can take a command too; it isn’t the shell.
+  commandStarted(turn, { id: 't4', name: 'Task', input: { command: 'npm run check' } });
   assert.equal(turn.commands, undefined);
+});
+
+test('#2648 a call still running stays as it prints, and one that goes on as a job is left to the job’s record', () => {
+  const turn = /** @type {any} */ ({});
+  commandStarted(turn, { id: 't1', name: 'Bash', input: { command: 'npm run check' } });
+  commandEnded(turn, 't1', 'running');
+  assert.equal(turn.commands.size, 1, 'printing, it still runs');
+  commandEnded(turn, 't1', 'running', 'b1');
+  assert.equal(turn.commands.size, 0, 'its job shows it, so it isn’t listed twice');
+});
+
+test('#2648 a command is shown in a line of at most 100 characters, with no token or password and no backtick', () => {
+  const long = `npx playwright test ${'tests/browser/some-spec.spec.mjs '.repeat(5)}`;
+  const rt = room({
+    a: [
+      job("cd /w && GH_TOKEN=s3cr3t API_KEY='a b' npm run check\nnpm run lint", 2),
+      // Split, so the privacy scan doesn’t take it for an address.
+      job(`git push https://me:hunter2${'@'}github.com/o/r.git && echo \`date\``, 3),
+      job(long, 4),
+    ],
+  });
+  const lines = runningNear(rt, rt.s.sessions.b, NOW).split('\n');
+  assert.equal(lines[0], '- @calm-swan: `npm run check` for 2 min');
+  assert.equal(lines[1], "- @calm-swan: `git push https://…@github.com/o/r.git && echo 'date'` for 3 min");
+  assert.equal(lines[2], `- @calm-swan: \`${long.slice(0, 99)}…\` for 4 min`);
+  assert.doesNotMatch(lines.join('\n'), /s3cr3t|hunter2/);
+});
+
+test('#2648 a running turn is told, as its agent starts a shell call, of a long command started since, once', () => {
+  const rt = room({ lead: [job('npm run test:browser', 5)] });
+  /** @type {string[]} */
+  const said = [];
+  const turn = /** @type {any} */ ({ sessionId: 'b', say: (/** @type {string} */ t) => said.push(t) });
+  // Its turn’s start listed the lead’s, so it isn’t told again.
+  assert.match(runningSection(rt, rt.s.sessions.b, turn, NOW), /- @lead: `npm run test:browser` for 5 min/);
+  tellRunning(rt, turn, NOW);
+  assert.deepEqual(said, []);
+  rt.s.sessions.a.jobs.push(job('npm run check', 2));
+  tellRunning(rt, turn, NOW);
+  tellRunning(rt, turn, NOW + MIN);
+  assert.equal(said.length, 1, 'once for each command');
+  assert.match(said[0], /^\[Postbox\] Agents you work with[^\n]+:\n- @lead: `npm run test:browser` for 5 min\n- @calm-swan: `npm run check` for 2 min$/);
+  // Where its harness takes no word mid-turn, the turn’s start is all it reads.
+  assert.doesNotThrow(() => tellRunning(rt, { sessionId: 'b' }, NOW));
 });

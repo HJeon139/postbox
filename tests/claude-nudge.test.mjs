@@ -54,6 +54,15 @@ test('#2413 between calls it waits for the next one, and a subagent’s call isn
   assert.equal(p.wrote.length, 1, 'once');
 });
 
+test('#2648 two words said between calls go together, so what kin run doesn’t drop the busy word', () => {
+  const p = process();
+  p.say('Someone waits.');
+  p.say('A sibling runs npm run check.');
+  p.read(call('a'));
+  assert.equal(p.wrote.length, 1);
+  assert.equal(p.wrote[0].message.content[0].text, 'Someone waits.\n\nA sibling runs npm run check.');
+});
+
 test('#2413 it’s dropped once its turn has ended, or the process takes no more input', () => {
   const ended = process();
   ended.say('Someone waits.');

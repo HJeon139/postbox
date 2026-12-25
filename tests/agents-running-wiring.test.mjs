@@ -27,10 +27,15 @@ test('#2648 a helper reads the command its parent’s Codex turn is running, unt
       async deliver(/** @type {any} */ _session, /** @type {any} */ _message, /** @type {any} */ ctx) {
         mapper = createCodexMapper(ctx);
         mapper.push({ method: 'item/started', params: { item } });
+        mapper.push({ method: 'item/commandExecution/outputDelta', params: { itemId: item.id, delta: 'ok 1 - lint\n' } });
         await new Promise((resolve) => {
           finish = resolve;
         });
         mapper.push({ method: 'item/completed', params: { item: { ...item, status: 'completed', exitCode: 0, aggregatedOutput: '' } } });
+        // The turn goes on after its command.
+        await new Promise((resolve) => {
+          finish = resolve;
+        });
       },
     }),
     config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
@@ -45,10 +50,14 @@ test('#2648 a helper reads the command its parent’s Codex turn is running, unt
   await until(() => mapper !== null, 'the command to start');
   const helper = rt.s.sessions.se_helper;
   assert.equal(runningNear(rt, helper), '', 'under a minute, it isn’t long yet');
-  assert.equal(runningNear(rt, helper, Date.now() + 2 * 60_000), '- @lead: `npm run check` for 2 min');
+  assert.equal(runningNear(rt, helper, Date.now() + 2 * 60_000), '- @lead: `npm run check` for 2 min', 'printing, it still runs');
+  const leadTurn = rt.turns.get(lead.id);
+  finish();
+  await until(() => !leadTurn.commands.size, 'the command to end');
+  assert.ok(rt.turns.has(lead.id), 'its turn goes on');
+  assert.equal(runningNear(rt, helper, Date.now() + 2 * 60_000), '', 'ended, it’s gone while its turn goes on');
   finish();
   await until(() => !rt.turns.size, 'the turn to end');
-  assert.equal(runningNear(rt, helper, Date.now() + 2 * 60_000), '', 'ended, it’s gone');
 });
 
 test('#2648 a turn stopped mid-command lists it no more, before its process has exited', async () => {
@@ -83,5 +92,61 @@ test('#2648 a turn stopped mid-command lists it no more, before its process has 
   assert.equal(runningNear(rt, helper, later()), '- @lead: `npm run check` for 2 min');
   rt.stop(lead.id, { silent: true, by: 'you', jobs: 'stop' });
   assert.equal(runningNear(rt, helper, later()), '');
+  await until(() => !rt.turns.size, 'the turn to end');
+});
+
+test('#2648 a helper is told mid-turn of the job a sibling started after its turn began', async () => {
+  const store = new Store(null);
+  /** @type {string[]} */
+  const said = [];
+  /** @type {any} */
+  let mapper = null;
+  /** @type {(v?: unknown) => void} */
+  let finish = () => {};
+  const rt = new Runtime({
+    store,
+    adapters: new AdapterRegistry().register({
+      name: 'mock',
+      async folderFor() {
+        return null;
+      },
+      // As Codex and Claude Code on this computer do: they offer a way into the running turn.
+      async deliver(/** @type {any} */ session, /** @type {any} */ _message, /** @type {any} */ ctx) {
+        if (session.id !== 'se_b') return;
+        ctx.busy?.((/** @type {string} */ text) => said.push(text));
+        mapper = createCodexMapper(ctx);
+        await new Promise((resolve) => {
+          finish = resolve;
+        });
+      },
+    }),
+    config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
+  });
+  store.emit('project', { id: 'p1', name: 'P', folder: '/tmp' });
+  const p = rt.createPersona({ handle: 'lead' });
+  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [p.id] });
+  const lead = Object.values(store.pending.sessions()).find((/** @type {any} */ se) => se.personaId === p.id);
+  for (const [id, handle] of [
+    ['a', 'calm-swan'],
+    ['b', 'ruby-raven'],
+  ]) {
+    store.emit('persona', { id: `pe_${id}`, handle, backend: 'mock', child: { parent: p.id, by: lead.id } });
+    store.emit('session', { id: `se_${id}`, personaId: `pe_${id}`, handle, threadId: t.id });
+  }
+  await until(() => rt.s.sessions.se_b, 'the helper to be published');
+  rt.turnService.run('se_b', { kind: 'user', text: 'Run the gate.' });
+  await until(() => mapper !== null, 'the helper’s turn to start');
+  const command = (/** @type {string} */ id) => ({ id, type: 'commandExecution', command: 'git status' });
+  mapper.push({ method: 'item/started', params: { item: command('cmd_1') } });
+  assert.deepEqual(said, [], 'nothing runs yet');
+  store.emit('session', {
+    ...store.pending.session('se_a'),
+    jobs: [{ id: 'b1', command: 'npm run check', state: 'running', startedAt: Date.now() - 3 * 60_000 }],
+  });
+  await until(() => rt.s.sessions.se_a.jobs?.length, 'the job to be published');
+  mapper.push({ method: 'item/started', params: { item: command('cmd_2') } });
+  assert.equal(said.length, 1);
+  assert.match(said[0], /- @calm-swan: `npm run check` for 3 min$/);
+  finish();
   await until(() => !rt.turns.size, 'the turn to end');
 });
