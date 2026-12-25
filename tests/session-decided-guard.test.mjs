@@ -1,10 +1,7 @@
-// Where server code makes a session write that a published session read decides (#796's class in sessions,
-// designs/508/601-held-view.md, “A read whose result decides a write”): the condition on the write's own line, or
-// on the `if` line just above it, reads a session bound from a published read in that function, or the loop it's in
-// walks published sessions (`for (const se of rt.sessions.in(t))`). Behind a held commit, that read missed what is
-// held: Stop's “stopping”, so a stopped turn's exit didn't set its session idle, and an unread a turn counted, so
-// viewing didn't clear it. The guard reads source text, so a decision it doesn't see on the write passes: an early
-// return (`if (!se.x) return;`), a condition further up, or a result passed in; review reads for those.
+// A guard on session writes that a published read of a session decides (#796; designs/508/601-held-view.md, “A read
+// whose result decides a write”). It reads source text, and fails a write whose condition, on its own line or the `if`
+// line just above, or whose loop, reads a published session rather than the pending state. Review still checks an
+// early return, a condition further up and a value passed in.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DECL, withProbes } from './server-sources-fixture.mjs';

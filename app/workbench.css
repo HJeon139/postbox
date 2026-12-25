@@ -1408,6 +1408,14 @@ html.pb-sandbox .label, html.pb-sandbox .tbl th, html.pb-sandbox kbd { font-size
 .pick-list li[aria-selected="true"] { background: var(--sunk); border-left-color: var(--accent); }
 .pick-list li:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .list-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* A list that selects (#2687, app/js/pick-many.mjs): each row’s box, checked by its mark as well as its ground, and
+   empty room in its place on a row that can’t be selected. How many are checked reads first in the bar. */
+.pick-box { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--accent); }
+.pick-box.none { border-color: transparent; }
+.pick-box .i { visibility: hidden; }
+.pick-list li[aria-selected="true"] .pick-box .i { visibility: visible; }
+.pick-list li[aria-disabled="true"] { color: var(--dim); }
+.list-bar .pick-count { margin-right: 4px; }
 /* The room form’s queue button keeps one width as its count changes (“0 messages queued”, “1 message queued”): the bar
    is at the right end of its heading’s row, so a button that changed width would move the controls before it. */
 .list-bar .member-queue { min-width: 148px; }
@@ -1685,8 +1693,8 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
 .agent-btn .name .sub { font-size: 12px; color: var(--dim); }
 .agent-btn .name .need-line { color: var(--accent); }
 .agent-btn .agent-model { color: var(--dim); font-size: 12px; }
-/* Where an agent on a host runs, and how its turn there stands (#120), and what it waits on or since when it’s idle, beside
-   Select’s box (#2594): words that wrap, never cut off. */
+/* Where an agent on a host runs, and how its turn there stands (#120), and what it waits on or since when it’s idle
+   (#2594): words that wrap, never cut off. */
 .agent-btn .name > .host-line, .agent-btn .name > .host-turn, .agent-btn .name > .wait-line { white-space: normal; overflow-wrap: anywhere; }
 /* The host as a short badge, so a long SSH destination doesn’t fill the row; its tooltip has the whole line. */
 .host-badge { display: inline-block; max-width: 9ch; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--chip);
@@ -1699,14 +1707,13 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
 /* As wide as “Stop”, the wider word, and no wider: room taken from the name wraps a temporary agent’s model (#2423). */
 .agent-line > .child-stop::after { content: "Stop"; height: 0; overflow: hidden; visibility: hidden; }
 .agents-head-btns { align-items: center; }
-/* Moving agents in the list (#2594, app/js/agent-nesting.mjs): Select’s bar in one row, the drop zone a drag shows at the top, and the rows a drag is over. */
-.nest-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; padding: 2px 0 6px; }
-.nest-bar .nest-count { flex: none; min-width: 20px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line-strong); text-align: center; font-size: 12px; color: var(--dim); }
-.nest-bar .nest-count + * { margin-left: auto; }
-.nest-pick { flex: none; margin: 0 6px 0 0; accent-color: var(--accent); }
+/* Dragging agents in a room’s Members list (#2594, #2687, app/js/agent-nesting.mjs): the drop zone a drag shows under the rows, the rows a drag is over, and one step in for each agent an agent is under. */
 .nest-zone { font-size: 12px; color: var(--accent); border: 1px dashed var(--accent); border-radius: 6px; padding: 6px 8px; margin: 2px 0 6px; }
-.nest-zone.drop-ok, .agent-row.drop-ok { outline: 2px dashed var(--accent); outline-offset: 2px; border-radius: 6px; }
-.agent-row.drop-no { outline: 1px dashed var(--line-strong); outline-offset: 2px; border-radius: 6px; }
+.nest-zone.drop-ok, .manage-row.drop-ok { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 6px; }
+.manage-row.drop-no { outline: 1px dashed var(--line-strong); outline-offset: -2px; border-radius: 6px; }
+.pick-list li.under-1 { padding-left: 28px; }
+.pick-list li.under-2 { padding-left: 46px; }
+.pick-list li.under-3 { padding-left: 64px; }
 .nest-hint { color: var(--dim); margin: 0 0 6px; }
 /* Its name is one line, and its model, which the person most needs to see, is under it: whole, over two lines if it’s long. */
 .agent-row.child .agent-btn .name b { display: block; overflow: hidden; text-overflow: ellipsis; }

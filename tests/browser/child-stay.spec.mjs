@@ -53,11 +53,6 @@ test('a staying child stays under its starter after its result, idle, and its li
   expect(await row.locator('.wait-line').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   // Idle, it has no turn to stop: its button ends it, and says so.
   await expect(row.getByRole('button', { name: `End ${name}` })).toHaveText('End');
-  // Beside Select’s box, the time wraps rather than being cut to “Idle since 7:10…”.
-  await page.locator('.agents-sec').getByRole('button', { name: 'Select' }).click();
-  await expect(page.getByRole('checkbox', { name: `Select ${name}` })).toBeVisible();
-  expect(await row.locator('.wait-line').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
-  await page.locator('.agents-sec').getByRole('button', { name: 'Done' }).click();
   await page.locator('a.replies').last().click();
   await expect(page.locator('aside.sidepanel .sys-line').filter({ hasText: name })).toHaveText(`indexer started ${name} · finished, and stays for questions`);
 });

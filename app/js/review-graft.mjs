@@ -1,5 +1,5 @@
 // What keeps part of a review’s block on the page while the rest of it is drawn anew around it: an app’s frame
-// (review-app.mjs), or the box of a review full screen (review-full.mjs). Moved from review-app.mjs.
+// (review-app.mjs), or the box of a review full screen (review-full.mjs).
 
 /** An item’s block on the page, when a rerender kept the one that was there: a newer render’s handlers find it here.
  * Held weakly so leaving a room lets its detached block and layer go. @type {Map<string, WeakRef<HTMLElement>>} */

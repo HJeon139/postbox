@@ -1,12 +1,6 @@
-// The allow-once scenario’s triggers (#238, tests/uat/e2e/scenarios/allowonce.md). The refusal cards are built the
-// way server/permission-cards.mjs’s recordDenial builds them, with the real rulesFor. The streams have the shapes of
-// recorded ones: init, Bash calls, tool_result and tool_result_meta’s permission_decision as the allowonce UAT run of
-// 24 October 2026 recorded them in auto mode (Claude Code 2.1.308: { decision: 'accept', source: 'config',
-// reason_type: 'classifier' } for each Bash call the classifier let through), and permission_denied with its
-// decision_reason_type, a rejected permission_decision and the result’s permission_denials as
-// tests/fixtures/claude-code/denials.jsonl recorded them for a mode’s and a chain’s refusal. No recorded stream has a
-// refusal by the classifier yet, so that one is the same shapes with reason_type 'classifier'. The chained card’s text
-// is app/js/permission-cards.mjs’s.
+// Allow-once UAT triggers (#238, tests/uat/e2e/scenarios/allowonce.md): denial cards built with the real rulesFor, and
+// streams with the shapes of Claude Code 2.1.308’s tool_result_meta and tests/fixtures/claude-code/denials.jsonl. No
+// recorded stream has a refusal by the classifier yet, so that one is the same shapes with reason_type 'classifier'.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -162,6 +156,7 @@ test('the seed writes an obviously fake .env, and one in sub, inside the project
   assert.equal(existsSync(join(folder, '.env')), false);
 });
 
+/** The chained card’s text, as app/js/denial-card.mjs writes it for @researcher. */
 const CHAINED_TEXT =
   'Claude Code checks each part of a chained command (joined by &&, ||, ;, | or &) against its rules on its own, so no one rule can allow this whole line, and there’s nothing to allow once or always. To let it run, ask @researcher to run the parts as separate commands: a part that’s refused again gets a card of its own.';
 

@@ -85,7 +85,7 @@ async function readSnapshot(c) {
  */
 export function install(store, c) {
   // The state object keeps its identity: the runtime and the ledger hold it. Its collections are the candidate’s, so a
-  // sub-object held across the install is stale (designs/architecture/store.md, “When a write fails”, I3a).
+  // sub-object held across the install is stale (designs/architecture/store.md, “The 1b invariants”, I3a).
   for (const key of Object.keys(store.state)) delete store.state[key];
   Object.assign(store.state, c.state);
   store.ops = c.ops;
@@ -261,7 +261,7 @@ export async function close(store) {
   // A Retry or a writer pass under way finishes first, then the queue is flushed (flush() is the one path still open on
   // a closing store), each within a bound. The bound decides only what the caller is told: a flag can’t cancel a write
   // or a rename already handed to the disk, so past it the lock is KEPT and close() rejects (I3c in
-  // designs/architecture/store.md, “When a write fails”). The process’s exit releases the lock, and the next start
+  // designs/architecture/store.md, “The 1b invariants”). The process’s exit releases the lock, and the next start
   // takes over the stale record.
   let quiet = await drained(store);
   // The final flush runs whenever writes are open, queue or no queue: an emit is appended without a sync, so a drained

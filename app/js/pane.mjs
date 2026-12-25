@@ -1,9 +1,6 @@
-// The right pane beside a conversation: its side views, a thread and its Work (#132), alone or together. Together
-// they split it, Work above and the thread below, so the thread’s composer stays at the foot of the window beside the
-// conversation’s; the divider between them moves by mouse or keyboard, and its place is kept in this browser. What’s
-// open comes from the address (route() in ui.mjs), so a reload restores it, and either view goes full screen from
-// here: one contract for a pane view, a compact form in the pane and a full form over the window. Where the window
-// has no room for the pane beside the conversation, the view opened last opens full screen instead (#197).
+// Right pane hosting a conversation’s side thread and Work views, alone, split, or full screen (#132, #197;
+// designs/architecture/front-end.md, “The right pane”). State lives in the route (ui.mjs); when the pane doesn’t fit
+// beside the conversation, the view opened last goes full screen.
 
 import { client } from './client.mjs';
 import { h, icon } from './dom.mjs';

@@ -1,9 +1,5 @@
-// A running turn’s steps as they happen (designs/rooms-at-scale.md, “Live state”). Its own words, and its thoughts
-// whole, sit between its steps in the order it wrote and ran them. The newest step shows in full, an edit as its small
-// diff and a command with the end of its output; older ones are a line each, “✓ Edited notes.txt +1 −1”. Detail fades
-// with age within a height budget: the visible transcript shared by the agents working in it. Past what fits, older
-// steps are “N earlier steps”, and with eight or more agents working, a turn’s steps are one line: what it’s doing now
-// and how many steps it took.
+// A running turn’s live steps (designs/rooms-at-scale.md, “Live state”): fades older step detail within each agent’s
+// share of the visible transcript, collapsing to one line once CROWD or more agents work at once.
 
 /** @typedef {import('/shared/stored-types.mjs').Step} Step */
 /** @typedef {import('/shared/stored-types.mjs').Item} Item */
@@ -126,11 +122,9 @@ const wordsHeight = (text) =>
     .reduce((sum, p) => sum + Math.ceil(p.length / LINE_CHARS) * WORD_LINE + PARAGRAPH, 0);
 
 /**
- * How a running reply’s steps fit its share of the visible transcript, once its words and what each agent at work has
- * besides are counted: { lines, full, thought }. thought: how many lines its newest thought shows, up to THOUGHT_LINES
- * and 0 for none; full: whether its newest call shows in full; lines: how many of its older steps show as a line each.
- * With eight agents or more, its steps are one line and its words one line (crowded): only the number of agents
- * decides that, not its words, so a long answer never moves words between the live block and the reply’s box.
+ * Fits a running reply’s steps into its share of the visible transcript: `{ lines, full, thought }`.
+ * Only the number of agents running, CROWD or more, puts the steps on one line, never a reply’s length, so a long
+ * answer never jumps between the live block and the reply box.
  * @param {string} threadId @param {string} text  the reply’s words @param {boolean} thinks  whether it has a thought
  */
 function fit(threadId, text, thinks) {

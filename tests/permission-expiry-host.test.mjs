@@ -1,6 +1,6 @@
 // A host’s permission card that expired before the person answered it (#721, server/permission-expiry.mjs), through the
 // remote rig: the agent is told once for each card its host expired or ended, or that an Allow reached too late, and not
-// at all when the person stopped the turn. Split from permission-expiry.test.mjs, which holds this computer’s paths.
+// at all when the person stopped the turn.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

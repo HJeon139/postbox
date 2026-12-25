@@ -1,9 +1,9 @@
 // Turns while the store is closed (#508’s storage design, “When a write fails (ST-3)”; designs/architecture/store.md,
-// “When a write fails”, I3; the 1b invariants, I1; server/store-outage.mjs): a turn running when a write fails stops
-// with the store named, a save from a stream listener doesn’t throw out of it, no turn starts while writes are closed,
-// a message of yours is refused with the cause, the page still reads, and Retry brings the stopped turn’s records, the
-// saved session id and the waiting wake back, in order.
-// A real Postbox (start({ listen: false })) on a data folder, a scripted agent, and the store’s own fail().
+// “The 1b invariants”, I1 and I3; server/store-outage.mjs): a turn running when a write fails stops with the store
+// named, a save from a stream listener doesn’t throw out of it, no turn starts while writes are closed, a message of
+// yours is refused with the cause, the page still reads, and Retry brings the stopped turn’s records, the saved session
+// id and the waiting wake back, in order. A real Postbox (start({ listen: false })) on a data folder, a scripted agent,
+// and the store’s own fail().
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

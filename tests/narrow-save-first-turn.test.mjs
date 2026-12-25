@@ -1,9 +1,6 @@
-// #2156’s narrowing check, found in the integrator’s review of #2173. A save that narrows a Claude Code process’s grant
-// asks while its first turn runs with work listed, and not with none. It compares the grant before the save with the
-// grant after it, so a later save that changes no grant asks nothing, even while the process runs on a grant an earlier
-// save narrowed. It skips a process being ended, and names an owed report as work. Through the turn path, with
-// background-done (2.1.296): its first turn starts a job (its tool result at line 22) and ends at 32, the job ending at
-// 34.
+// Persona grant-narrowing check (#2156, #2173) in a Claude Code process’s first turn: a save asks only while the turn
+// has work listed, such as a background job or an owed report, and only when it narrows the grant it replaces and what
+// it leaves narrows the process’s own grant. A process being ended is skipped. Driven by background-done (2.1.296).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

@@ -1,9 +1,7 @@
-// The Model field of the agent and persona sheets: a text field, with the backend’s models as suggestions. The
-// suggestions are asked of the backend’s own harness when the field opens (POST /api/backends/:id/models, see
-// server/model-lists.mjs): this computer’s, or, for an agent that runs on a host, the host’s (#1304). Whatever the
-// person types goes to the harness as its --model. A harness lists the models it knows, not the ones this sign-in may
-// run, so the suggestions are ordered by how each one’s last turn there ended, and the field says so for the model in
-// it (#1977, shared/model-ran.mjs). Beside the field, Try it finds out with one short turn (model-try.mjs).
+// Model and context-window fields for agent and persona sheets (#1304, #1977; designs/backends.md, “Run real agents”).
+// Fetches model suggestions from the backend’s harness (local or remote, server/model-lists.mjs), orders them
+// by last-turn outcome (shared/model-ran.mjs), and pairs with Try it (model-try.mjs). What the person types, trimmed,
+// is the model the harness is asked to run.
 
 import { BACKENDS, codexDefault, effortNamedBy, modelDefault, modelName } from '/shared/agent-facts.mjs';
 import { CODEX_CONTEXT_OPTIONS } from '/shared/codex-context.mjs';

@@ -1,9 +1,7 @@
-// Which agents’ crowded running replies are off screen (designs/rooms-at-scale.md, “Live state”). With eight agents or
-// more, an agent’s reply in view says what its working row would, so the row hides (working-rows.mjs, markWorkRow),
-// and off screen the row shows. A row starts hidden and shows once its reply is seen off screen, not the other way
-// round: the view holds the page’s height when what’s at its end shrinks (view-state.mjs, follow), so a row hiding
-// while you follow the end would leave a gap. The browser’s own intersection pass says what’s in view, reading no
-// layout, so a step costs none.
+// Tracks which crowded running replies are off screen via IntersectionObserver, avoiding layout reads
+// (designs/rooms-at-scale.md, “Live state”; working-rows.mjs, markWorkRow). Rows start hidden and show
+// only once off screen, not vice versa: hiding a row while following the end would leave a gap
+// (view-state.mjs, follow).
 
 /** The agents whose crowded running reply was last seen off screen, by session id. */
 const away = new Set();
