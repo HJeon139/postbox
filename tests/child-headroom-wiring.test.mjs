@@ -1,4 +1,4 @@
-// Each harness’s headroom (#2634) reaches a real turn: from the store’s quota through the turn’s context, into what Claude
+// Each harness’s headroom (#2634) and the free places (#2650) reach a real turn: from the store’s quota through the turn’s context, into what Claude
 // Code is given, for a new process and for a turn admitted into one that’s running.
 
 import assert from 'node:assert/strict';
@@ -36,7 +36,7 @@ function fakeClaude(inputs) {
   };
 }
 
-test('#2634 a Claude Code turn carries the headroom from the store’s quota', async () => {
+test('#2634 #2650 a Claude Code turn carries the headroom from the store’s quota, and the free places', async () => {
   /** @type {string[]} */
   const inputs = [];
   const work = tempDir('pb-headroom-');
@@ -69,9 +69,10 @@ test('#2634 a Claude Code turn carries the headroom from the store’s quota', a
   assert.match(inputs[0], /Choose by headroom/);
   assert.match(inputs[0], /- Claude Code: 5 h 40% used, resets in \d h/);
   assert.match(inputs[0], /- Kiro CLI: no usage reading/);
+  assert.match(inputs[0], /Places free for temporary agents now[^\n]*: 4/);
 });
 
-test('#2634 a turn admitted into a running Claude Code process carries the headroom too', () => {
+test('#2634 #2650 a turn admitted into a running Claude Code process carries the headroom and free places too', () => {
   const ctx = {
     persona: { handle: 'agent', backend: 'claude-code', tools: ['shell'] },
     state: { claudeSessionId: 'session' },
@@ -80,8 +81,10 @@ test('#2634 a turn admitted into a running Claude Code process carries the headr
     room: [],
     headroom: '- Claude Code: 5 h 40% used\n- Codex: no usage reading',
     running: '## Running now on this computer\n\n- @calm-swan: `npm run check` for 12 min',
+    places: 'Places free for temporary agents now: 2; one started past them waits.',
   };
   const turn = argsNow({ workRoot: '/work', cwd: '/work', session: {}, message: { kind: 'user', text: 'Go' }, ctx });
   assert.match(turn.prompt, /Choose by headroom: [^\n]*\n- Claude Code: 5 h 40% used\n- Codex: no usage reading/);
   assert.match(turn.prompt, /- @calm-swan: `npm run check` for 12 min/);
+  assert.match(turn.prompt, /Places free for temporary agents now: 2;/);
 });

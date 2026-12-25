@@ -54,12 +54,12 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * toolRules: the backend’s map of Tools ids to the tools it turns off (TOOL_RULES for Claude Code,
  * the Kiro CLI’s own), or null for a backend that can’t turn a tool off for one agent.
  * asked: what the person has said here (standing-ask.mjs), last, beside the request;
- * room: the other agents in this conversation, with their roles (Runtime.roomOf); handles: every agent in Postbox.
+ * room: the other agents here, with roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string, running?: string }} who  setup: false leaves out
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string, running?: string, places?: string }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
- *           each harness’s quota (../child-headroom.mjs)
+ *           each harness’s quota (../child-headroom.mjs); places: free places
  */
 export function turnFacts({
   persona,
@@ -74,6 +74,7 @@ export function turnFacts({
   jobsWake = false,
   headroom = '',
   running = '',
+  places = '',
 }) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
@@ -90,7 +91,7 @@ export function turnFacts({
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
     room.length && commits ? SHARED_STASH : '',
-    handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom }),
+    handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom, places }),
     running,
     offText(off),
     readyReviewFor(persona, { headroom, changes: commits }),
