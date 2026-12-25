@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { toolCall } from '../server/remote/host/shim-calls.mjs';
 import { shimState } from '../server/remote/host/shim-state.mjs';
+import { misplacedBlockArgs } from '../shared/block-args.mjs';
 import { copiesIn, fromHost, png, reviewBlock, setup } from './review-files-fixture.mjs';
 
 const FIGS = [{ path: 'figs/today.png' }];
@@ -104,4 +105,13 @@ test('#2698 update_app with files alone, beside its id as its schema says, still
     app.versions.at(-1).files.map((/** @type {{ name: string }} */ x) => x.name),
     ['data.csv'],
   );
+});
+
+test('#2698 a call with no block at all, its fields sent flat, is refused naming them', () => {
+  const text = misplacedBlockArgs('show_block', { id: 'fig', type: 'review', files: [] });
+  assert.equal(
+    text,
+    'show_block has no top-level `id`, `type` and `files`: they go inside `block`, as block: { id, …, id, type, files }. The block wasn’t shown.',
+  );
+  assert.equal(misplacedBlockArgs('update_block', { block: 'not an object', outcome: 'Filed.' })?.startsWith('update_block has no top-level `outcome`'), true);
 });

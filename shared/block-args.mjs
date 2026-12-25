@@ -5,7 +5,7 @@
 
 import { shownBlock, updatedBlock } from './block-json-schema.mjs';
 
-/** Every field a block takes, in any of its types, or in an update. */
+/** Every field the block schemas name, in any type or in an update. */
 const FIELDS = new Set([shownBlock({}), updatedBlock()].flatMap((schema) => schema.anyOf.flatMap((t) => Object.keys(t.properties ?? {}))));
 
 /** What the tool says it didn’t do. */
