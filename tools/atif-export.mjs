@@ -4,7 +4,7 @@
 //   node tools/atif-export.mjs <recording> [--session <id> | --agent <handle>] [--out <folder>] [--partial]
 //
 // <recording> is a JSON Lines file of the events /api/stream sends, with a live.jsonl beside it if there is one, a UAT
-// run’s folder, or a Postbox data folder, which needs --partial. Each trajectory goes to
+// run’s folder, or a Postbox data folder, which needs --partial once it holds a snapshot. Each trajectory goes to
 // <out>/<handle>-<session>.atif.json; with no --out and one trajectory, to standard output.
 
 import { createHash } from 'node:crypto';

@@ -80,10 +80,10 @@ const streamExtra = (heard) => ({ ...(heard?.isError ? { result_is_error: true }
 const shown = (s) => s.output ?? s.detail;
 
 /**
- * A call's output as its result, from the store's blob its ledger entry names (`output.sha256`), or a note of its size
- * when it's too large to read; null when the entry names none or the blob doesn't read back. A background command's is
- * the output its call ended with (`callOutput`), not its job's.
- * @param {any} w  the call's ledger entry @param {(sha256: string) => string | null} blob
+ * A call’s output as its result, from the store’s blob its ledger entry names (`output.sha256`), or a note of its size
+ * when it’s too large to read; null when the entry names none or the blob doesn’t read back. A background command’s is
+ * the output its call ended with (`callOutput`), not its job’s.
+ * @param {any} w  the call’s ledger entry @param {(sha256: string) => string | null} blob
  */
 function storedResult(w, blob) {
   return outputResult(w?.endedInBackground ? w.callOutput : w?.output, blob, '');

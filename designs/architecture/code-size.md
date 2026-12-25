@@ -26,7 +26,7 @@ Decided by the person, 2 November 2026. The limits exist so a reader can follow 
 - **Checked, not only reviewed** (2 November 2026). `tools/lint-caps.mjs`, in `npm run lint:project`, compares `biome.json` with its copy at the merge base with `main` (`origin/main`, or `upstream/main` when that is newer, #786) and fails closed: every difference fails unless it is known to be safe:
   - a length rule’s `maxLines` lowered, at the same level and with its other options unchanged;
   - an override removed, unless that raises a limit it held under the default;
-  - a new override whose length rules, if any, are at a failing level with a `maxLines` at or under the default;
+  - a new override whose length rules, if any, each hold only a failing level and a `maxLines` at or under the default, with no other option, since one such as `skipBlankLines` counts fewer lines;
   - an `includes` list that only gains positive entries or loses `!` ones;
   - any change under a key that can’t touch a length rule (`FREE` in the tool), or to a rule other than the two length rules.
 

@@ -37,7 +37,7 @@ Biome’s `style/noNestedTernary` isn’t on in `biome.json` while `main` still 
 - **A hit is keyed by the trimmed text of its lines.** A key with more hits now, over every file the change touches, than at the base fails. So moving, reindenting or splitting code with an old hit passes, even into a new file or out of a deleted one (#752), while a copy, an edited line, or a new hit that replaces a removed one with other text fails.
 - **The excess goes on added lines first,** reported as “on a changed line”. One left on an unchanged line is reported as its file’s count, since Biome reports the inner ternary’s span: an outer `a ? 1 :` added above an unchanged `b ? 2 : 3` puts no hit on an added line.
 - **The change is the merge base to the working tree,** so edits not yet committed count too. Files git doesn’t track yet don’t, and CI sees only committed files. Only added, modified and renamed `.mjs`, `.js` and `.cjs` files that Biome lints are read.
-- **Biome runs twice:** once on those files, and once on their blobs at the base and those of the deleted ones (a renamed one’s under its old path, a new one counting 0), copied into a temp folder, since `biome lint --stdin-file-path` prints no diagnostics. Its cost grows with the changed files and their size, one `git show` each, never with the whole tree.
+- **Biome runs at most twice:** once on those files, if there are any, and once on their blobs at the base and those of the deleted ones (a renamed one’s under its old path, a new one counting 0), copied into a temp folder, since `biome lint --stdin-file-path` prints no diagnostics. Its cost grows with the changed files and their size, one `git show` each, never with the whole tree.
 - **With no base,** it fails in CI and skips elsewhere.
 
 ## The privacy checks
@@ -60,7 +60,7 @@ Three tools keep private data (tokens, home paths, emails and account data) out 
 **What the checker lets through:**
 - a token with a “_” and more name characters run on before or after it, where a word boundary never comes;
 - a token or an address split across two lines, except a stream’s deltas, which are joined and checked again;
-- a path whose slashes are JSON-escaped (a backslash before each “/”) or URL-encoded (“%2F”);
+- a temp folder whose slashes are JSON-escaped (a backslash before each “/”), and any path URL-encoded (“%2F”);
 - a home written as “~” and a user name, and root’s home under “/root”;
 - a leak after a zero byte early in a file, which is then counted as binary and not read;
 - a real account named “me” or “you” in a slug, which reads as the placeholder;
@@ -71,7 +71,7 @@ Three tools keep private data (tokens, home paths, emails and account data) out 
 - an account key before an “=” after anything but a line’s start, white space, “{” or “,”, such as “;”;
 - a connector a person named after one of claude.ai’s directory connectors, by its name or its tool ids.
 
-**What the page check can’t see.** It reads the page’s text in every frame, an app’s sandboxed one included, every quarter second while a page is filmed and once more as the watch stops, so something shown for less than that can be missed. It doesn’t read what a picture, a canvas or a shadow root shows, nor know a token that a style writes, shows in capitals or breaks over two lines. A frame that can’t be read, or doesn’t answer in time, fails the check; the watch’s fails as it stops, since a frame may be loading before that. With real agents on the page, the tool also passes the names no pattern knows: whoever runs it, their login and their computer, which an agent can read from git, a shell or its own memory.
+**What the page check can’t see.** It reads the page’s text in every frame, an app’s sandboxed one included, every quarter second while a page is filmed and once more as the watch stops, so something shown for less than that can be missed. It doesn’t read what a picture, a canvas or a shadow root shows, nor know a token that a style writes, shows in capitals or breaks over two lines. A frame that can’t be read, or doesn’t answer in time, fails the check; the watch’s fails as it stops, since a frame may be loading before that. A tool whose page shows real agents must also pass the names no pattern knows, `{ names: ownNames() }`, read at run time: the login of whoever runs it, their name in git and their computer’s name, which an agent can read from git, a shell or its own memory. `tools/readme-film.mjs` and `tools/readme-gif.mjs` pass them.
 
 ## Why the comment lint is ours
 

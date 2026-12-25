@@ -16,11 +16,13 @@ Part of [the architecture](../architecture.md).
 
 **What the render writes.** `node tools/prompt-surface.mjs <folder>` writes into an empty folder. Under `scan/`, what the scanner reads, each text once:
 - `scan/guide.md`: the guide every agent gets, for an agent with no persona text (Claude Code’s rules);
+- `scan/turn-facts.md`: what each turn’s message adds about the room, for one agent in a room with one other (#515);
+- `scan/queued-messages.md`: how the messages a turn took read to the agent, one an agent’s and one the person’s;
 - `scan/personas/<source>-<handle>.md`: each demo and boilerplate persona’s own part: role, instructions, tools off;
 - `scan/agy-rules.md`: the rules file Antigravity reads, which wraps the guide, with the hook running (#370), and `scan/agy-rules-no-hook.md`, the same for agy before 1.4.7, which runs without the hook;
 - `scan/mcp-tools.md`: every Postbox MCP tool, with its description and its arguments’ descriptions;
 - `scan/agent-plugin/`: Postbox’s own plugin, which every agent loads: its skills and their references;
-- `scan/repo/`: the instructions for agents working on Postbox itself, its AGENTS.md files and session prompts.
+- `scan/repo/`: the instructions for agents working on Postbox itself: its AGENTS.md files, and any CLAUDE.md or SKILL.md outside the plugin.
 
 For a reviewer’s diff, `agents/<source>-<handle>.md` holds each persona’s whole guide with its backend’s session facts, without the roster of other agents, which would change every file whenever one is added.
 
