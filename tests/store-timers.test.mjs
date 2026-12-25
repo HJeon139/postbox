@@ -27,6 +27,7 @@ const PLACED = {
   'adapters/agy-subagents.mjs': 1, // reads a subagent’s log while its turn runs, and stops at its end: no store
   'adapters/agy-usage.mjs': 1, // kills a CLI probe: no store
   'adapters/codex-late.mjs': 1, // lets go of a command that outlasts its turn (#2412): a store outage stops the turn, which clears it
+  'adapters/codex-steer.mjs': 1, // how long a turn has to answer what was said to it (#2693): it writes nothing to the store
   'adapters/claude-bin.mjs': 1, // kills a CLI probe: no store
   'adapters/claude-stdin.mjs': 2, // ends a held-open Claude Code CLI at its wait limit (#1975), as the CLI ends itself at its ceiling on main, outage or not; the turn then settles as after any exit
   'adapters/codex-models.mjs': 1, // kills a CLI probe: no store

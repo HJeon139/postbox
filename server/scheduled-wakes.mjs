@@ -20,9 +20,9 @@ const TOOL_NAME_CHARS = 100;
 const POSTBOX_MCP = /^mcp__postbox__/;
 
 /**
- * Creates and arms one scheduled wake. One with checks fires when that pull request’s checks end, and at, its time
- * limit, only if they haven’t (checks-wake.mjs). @param {any} rt @param {string} sessionId
- * @param {{ inMs: number, note?: string, checks?: { repo: string, number: number } }} options
+ * Creates and arms one scheduled wake. One with checks fires when that pull request’s checks end or a review or label
+ * change arrives, and at, its time limit, only if none has (checks-wake.mjs). @param {any} rt @param {string} sessionId
+ * @param {{ inMs: number, note?: string, checks?: { repo: string, number: number, since?: number } }} options
  */
 export function scheduleWake(rt, sessionId, { inMs, note, checks }) {
   const se = rt.session(sessionId);

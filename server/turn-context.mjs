@@ -3,6 +3,7 @@
 // server/runtime.mjs (#1236), where it was turnContext; turn-run.mjs's runTurn calls it.
 
 import { cutText } from '../shared/text-parts.mjs';
+import { commandEnded, commandStarted, runningSection, tellRunning } from './agents-running.mjs';
 import { busyHook } from './busy-nudge.mjs';
 import { lateCommandHook } from './child-command.mjs';
 import { addDirsOf, rulesOf } from './child-grants.mjs';
@@ -36,7 +37,7 @@ export function adapterContext(rt, se0, turn) {
     ...stepCallback(rt, se0, turn, live),
     ...reportCallbacks(rt, turn, live),
     ...lateCommandHook(rt, turn),
-    ...busyHook(rt, turn),
+    ...sayHook(rt, turn),
     // What the turn sends its agent, only in UAT recording mode (server/turn-prompt.mjs).
     ...promptHook(rt, turn),
     // A host that never confirmed the person’s Stop: the stopped reply says so (#2081).
@@ -49,6 +50,20 @@ export function adapterContext(rt, se0, turn) {
       },
     }),
     tools,
+  };
+}
+
+/**
+ * The way into a running turn its adapter offers (ctx.busy), kept as turn.say for what kin run (agents-running.mjs) and a
+ * temporary agent’s parent’s word (parent-word.mjs); the busy word keeps its own (busy-nudge.mjs). @param {any} rt @param {any} turn
+ */
+function sayHook(rt, turn) {
+  const busy = busyHook(rt, turn).busy;
+  return {
+    busy: (/** @type {(text: string) => void} */ say) => {
+      turn.say = say;
+      busy?.(say);
+    },
   };
 }
 
@@ -72,6 +87,8 @@ function whatTheTurnIs(rt, se0, turn) {
     standIn: standInOn(rt, turn.threadId),
     /** Each harness’s quota, for choosing a temporary agent’s (#2634); none for one, which starts none. */
     headroom: persona.child ? '' : headroomFor(rt, persona),
+    /** The long commands its parent, siblings and children run now on its computer (#2648). */
+    running: runningSection(rt, se0, turn),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
     saveState: (patch) => saveBackendState(rt, turn.sessionId, patch),
@@ -106,6 +123,7 @@ function workCallbacks(rt, turn, live) {
     toolUse(u) {
       work.toolUse(u);
       noteSubagentEnd(turn, u);
+      if (commandStarted(turn, u) && live()) tellRunning(rt, turn);
       if (live()) recordScheduledTool(rt, turn, u, false);
     },
   };
@@ -249,6 +267,7 @@ function stepCallback(rt, se0, turn, live) {
       postbox = false,
     }) {
       if (!live()) return;
+      commandEnded(turn, id, state, job);
       stepGoesOn(turn, { who, kind, postbox });
       if (startsReply(turn, kind)) ensureSegment();
       if (!who) stepTaken(turn);

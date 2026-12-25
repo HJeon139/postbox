@@ -1,10 +1,10 @@
 // An agent that has worked for two minutes hears, in its running turn, that someone waits for it (#2413,
-// server/busy-nudge.mjs): once a turn, and only when someone does. That a temporary agent never hears it is held in
-// tests/process/parent-word.test.mjs, with the one word it does hear.
+// server/busy-nudge.mjs): once a turn, and only when someone does. A temporary agent never hears it: from the person,
+// held here; from another agent, in tests/process/parent-word.test.mjs, with the one word it does hear.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sessionOf, setup, sleep, until } from './child-room.mjs';
+import { sessionOf, setup, sleep, start, until } from './child-room.mjs';
 
 /** @planner at work in a turn whose adapter takes a word mid-turn. @param {any} r */
 async function atWork(r) {
@@ -80,4 +80,28 @@ test('#2413 one that waits on the person’s answer to a card hears nothing mean
   assert.deepEqual(said, []);
   r.rt.permissionWaits.delete('it_card');
   go();
+});
+
+test('#2413 a temporary agent hears no busy word, though someone writes to it: the work was handed to it', async () => {
+  const r = room();
+  /** @type {string[]} */
+  const said = [];
+  let go = () => {};
+  let began = false;
+  r.play.child.push(async (/** @type {any} */ c) => {
+    // Its turn is offered the way in for what its kin run (#2648, server/agents-running.mjs), never for this.
+    c.busy?.((/** @type {string} */ text) => said.push(text));
+    began = true;
+    await new Promise((done) => {
+      go = () => done(undefined);
+    });
+    c.text('Done.');
+  });
+  start(r);
+  await until(() => began, 'its turn');
+  r.rt.sendMessage(r.t.id, { text: `@${r.child().handle} one more thing` });
+  await sleep(120);
+  go();
+  await r.gone();
+  assert.deepEqual(said, []);
 });

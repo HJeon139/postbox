@@ -57,7 +57,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * room: the other agents in this conversation, with their roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string }} who  setup: false leaves out
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string, running?: string }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
  *           each harness’s quota (../child-headroom.mjs)
  */
@@ -73,6 +73,7 @@ export function turnFacts({
   setup = true,
   jobsWake = false,
   headroom = '',
+  running = '',
 }) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
@@ -90,6 +91,7 @@ export function turnFacts({
     setup ? sessionText(session, persona) : '',
     room.length && commits ? SHARED_STASH : '',
     handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom }),
+    running,
     offText(off),
     readyReviewFor(persona, { headroom, changes: commits }),
     askedText(asked),
@@ -201,7 +203,7 @@ Your own model calls work, so don’t ask the person to change their setup or cr
  */
 const TURN_ENDS = `## When your turn ends
 
-Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. To wait for a pull request’s checks, call schedule_wake with checks: you’re woken once, when they end. If you must wait for anything else to end, give the wait to a temporary agent. Otherwise call schedule_wake only to come back at a time, with a note to yourself, not to look again and again whether something has ended.`;
+Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. To wait for a pull request’s checks, call schedule_wake with checks: you’re woken once, when they end. Once they’ve passed, call it again to wait for the pull request’s review: a review or a label change wakes you. If you must wait for anything else to end, give the wait to a temporary agent. Otherwise call schedule_wake only to come back at a time, with a note to yourself, not to look again and again whether something has ended.`;
 
 /**
  * Agents that weren’t told their background work wakes them kept their turns open for it, with `sleep` in a loop until
@@ -211,7 +213,7 @@ Your turn ends when you reply. Postbox wakes you again only for a message, a men
  */
 const LONG_COMMANDS = `## Long commands
 
-Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, run \`sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>\` that way, rather than scheduling wakes to look: you’re woken once, when they end.
+Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, run \`sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>\` that way, rather than scheduling wakes to look: you’re woken once, when they end. Once they’ve passed, call schedule_wake with checks to wait for its review: a review or a label change wakes you.
 
 Don’t wait for it in your turn, with sleep, a loop or a call that blocks until it’s done: messages to you wait until your turn ends. Do what else you can now, then reply with what’s running and what you’ll do when it ends, and stop. When it wakes you, read its output and finish that work, and @mention any agent waiting for the result: that reply goes back to no one by itself. Never report a result you haven’t read.`;
 
