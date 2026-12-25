@@ -69,6 +69,7 @@ export const KINDS = {
   'newer-waiting.mjs': [['newerFromSender:rt.turns.get'], 'identity: only the turn still running'],
   'parent-word.mjs': [['listenParentWord:rt.turns.get'], 'identity: only the turn at work is told'],
   'permission-cards.mjs': [['<top>:running.executionOf'], 'identity'],
+  'permission-prompt.mjs': [['permission:rt.turns.get'], 'identity: a Read of a review picture’s copy its running turn holds needs no card (#2581)'],
   'permissions-panel.mjs': [['runningOf:rt.turns.get', 'runningOf:rt.turns.has'], 'the ring'],
   'person-mentions.mjs': [['<top>:running.turnFor'], 'identity'],
   'prompt-asker.mjs': [['askerOf:rt.turns.get', 'askerOf:running.executionOf'], 'identity'],
@@ -91,6 +92,8 @@ export const KINDS = {
     'admission: never resumed beside a live process',
   ],
   'review-comments.mjs': [['<top>:running.turnOf', '<top>:running.turnOf', 'reviewBlock:running.turnOf'], 'identity'],
+  'review-picture-asks.mjs': [['turnLives:rt.turns.get'], 'identity: a read asks for pictures only while the turn it ran in still runs (#2581)'],
+  'review-picture-had.mjs': [['<top>:rt.turns.get'], 'identity: a pending record counts while the turn it names runs (hadOf, #2581)'],
   'review-turns.mjs': [['inHand:running.turnOf'], 'identity: the host turn this one goes on from'],
   'run-clock.mjs': [
     ['<top>:rt.turns.has', '<top>:running.executionOf', 'refuseStart:running.busy', 'stopHeldTurn:rt.turns.get', 'unconfirmedStops:rt.turns.has'],

@@ -13,6 +13,7 @@ import { AgentFileError } from './agent-files.mjs';
 import { roomCheck } from './disk-room.mjs';
 import { writeDraft } from './file-draft.mjs';
 import { madeFolder, madeFolders, REVIEWS, reviewFolder, syncFolder, syncFolderSoon } from './review-folders.mjs';
+import { tidyTyped } from './review-picture-files.mjs';
 
 /**
  * A file to copy: its length, its bytes from the start, as often as they’re asked for, and whether it’s still what it was.
@@ -190,9 +191,10 @@ export async function tidy(store, threadId, itemId) {
   for (const n of gone) await rm(join(folder, n), { force: true });
 }
 
-/** tidy, after an update, not waited for. Housekeeping: what it can’t do now, the review’s next update does. @param {any} store @param {string} threadId @param {string} itemId */
+/** tidy and tidyTyped, after an update, not waited for. Housekeeping: what it can’t do now, the review’s next update does. @param {any} store @param {string} threadId @param {string} itemId */
 export function tidySoon(store, threadId, itemId) {
-  tidy(store, threadId, itemId).catch((e) => {
+  // And the typed copies of its pictures that an update let go of (review-picture-files.mjs, #2581).
+  Promise.all([tidy(store, threadId, itemId), tidyTyped(store, threadId, itemId)]).catch((e) => {
     if (store.writable && !store.retiring)
       console.error(`Postbox couldn’t remove a review’s replaced files yet: ${e.message}. It tries again at the review’s next update.`);
   });

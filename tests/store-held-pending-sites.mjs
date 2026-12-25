@@ -263,7 +263,7 @@ export const PENDING = {
   // Whether a newer tools-down note was set, maybe behind a held commit, before a turn that never reached its agent
   // gives back the one it took (#1171), with the notices it took (#1904). neverReached: whether a host turn’s link gave
   // up, maybe behind a held commit, so it runs on there and gives nothing back (#1904).
-  'store-outage.mjs': ['neverReached', 'takenBack'],
+  'store-outage.mjs': ['saveBackendState', 'neverReached', 'takenBack'], // saveBackendState: the backend’s conversation id as written, maybe behind a held commit, to tell a save that starts it over (#2581)
   'tool-ask.mjs': ['askForTool', 'resolveToolAsk', 'settleToolAsks'], // a second ask for the same tool, a second answer to one held behind a commit (#2003), and the sweep that settles open asks
   // The live view cards, in a conversation or across Postbox, which decide whether to add another (#95), which card an
   // agent is noted on, and which the person’s answer settles; who is noted on a card as it settles, and each one’s

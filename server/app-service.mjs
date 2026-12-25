@@ -152,9 +152,12 @@ export class Apps {
 
   // ── Reviews ────────────────────────────────────────────────────────────────────────
 
-  /** review_block: another agent comments on a review. @param {string} sessionId @param {any} args */
-  reviewBlock(sessionId, args) {
-    return reviewBlock(this, sessionId, args);
+  /**
+   * review_block: another agent comments on a review. @param {string} sessionId @param {any} args
+   * @param {import('./review-comments.mjs').Pictures} [pictures]  whether it had the review’s pictures, kept with a verdict (#2581)
+   */
+  reviewBlock(sessionId, args, pictures) {
+    return reviewBlock(this, sessionId, args, pictures);
   }
 
   /**

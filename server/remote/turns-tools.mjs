@@ -35,7 +35,7 @@ const ON_HOST = { threadId: () => '', endSegment: () => {}, images: false };
 
 /**
  * A shim tool call: applied through the same tools the laptop’s MCP server uses, and answered with `reply`.
- * @param {RemoteTurns} rts @param {string} hostId @param {{ turn: string, id: string, name: string, args: Record<string, any> }} m
+ * @param {RemoteTurns} rts @param {string} hostId @param {{ turn: string, id: string, name: string, args: Record<string, any>, images?: boolean }} m
  */
 export async function onTool(rts, hostId, m) {
   const k = key(m.turn, m.id);
@@ -82,7 +82,11 @@ export async function onTool(rts, hostId, m) {
   // What an update left out, whose agent read “sent” (designs/architecture/review-updates.md, “What the author is told”).
   else if (queued && r.left)
     rts.rt.sessions.tell(live.sessionId, `Your ${m.name} call from the host went through, but not all of it: ${cutText(r.left, 2000)}`);
-  return answerSaved(rts, link, m, { ok: r.ok, text: text || (r.ok ? 'Done.' : 'It failed.') });
+  // A review’s pictures from read_message, for a backend that sees a tool’s images (#2581): sent with the reply, never
+  // kept with it, since a read isn’t kept (REPEATABLE) and a repeat reads them again; and only to a daemon that said its
+  // shim takes them (the tool’s `images`), which an older one never does.
+  const images = r.ok && !queued && m.images === true && r.images?.length ? r.images : undefined;
+  return answerSaved(rts, link, m, { ok: r.ok, text: text || (r.ok ? 'Done.' : 'It failed.'), images, ...(r.saves ? { saves: true } : {}) });
 }
 
 /**
@@ -103,11 +107,17 @@ const wakeRefused = (rts, live, m, text) =>
  * Answers a call once what it wrote, and the reply kept for its repeats, are on disk (tool-gate.mjs, unsaved). When they
  * can’t be, an asked call’s agent is told. A queued one gets no reply, as one the write gate refuses: the host drops a
  * call once it’s answered, so unanswered, it sends it again.
- * @param {RemoteTurns} rts @param {any} link @param {{ turn: string, id: string, name: string, args: Record<string, any> }} m @param {{ ok: boolean, text: string }} r
+ * @param {RemoteTurns} rts @param {any} link @param {{ turn: string, id: string, name: string, args: Record<string, any> }} m
+ * @param {{ ok: boolean, text: string, images?: { name: string, mimeType: string, data: string }[], saves?: boolean }} r  images: a review’s
+ *   pictures (#2581); saves: a read that wrote what its answer promises (tool-gate.mjs)
  */
-async function answerSaved(rts, link, m, { ok, text }) {
-  const lost = await unsaved(rts.rt, m.name);
-  if (!lost) send(link, 'reply', { turn: m.turn, id: m.id, ok, text });
+async function answerSaved(rts, link, m, { ok, text, images, saves }) {
+  const lost = await unsaved(rts.rt, m.name, { saves });
+  if (!lost) send(link, 'reply', { turn: m.turn, id: m.id, ok, text, ...(images ? { images } : {}) });
+  // A read still gives what it read, with why its promise may not hold.
+  // Its pictures go with it, as a read here keeps them (mcp.mjs, answerOf): only its ask may not hold.
+  else if (READ_TOOLS.has(m.name))
+    send(link, 'reply', { turn: m.turn, id: m.id, ok, text: cutText(`${text}\n\n${lost}`, REMOTE_LIMITS.replyChars), ...(images ? { images } : {}) });
   else if (toolRoute(m.name, m.args) !== 'queue') send(link, 'reply', { turn: m.turn, id: m.id, ok: false, text: lost });
 }
 
@@ -131,12 +141,15 @@ function refuseEnded(rts, link, se, m) {
   rts.rt.delivery.send({ sessionId: se.id, threadId: se.threadId, source: 'notice', text, retryId }, { wake: false });
 }
 
-/** @param {RemoteTurns} rts @param {Live} live @param {{ name: string, args: Record<string, any> }} m @returns {Promise<{ ok: boolean, text: string, closed?: boolean, asksNoOne?: boolean, wakes?: boolean, left?: string }>} */
+/** @param {RemoteTurns} rts @param {Live} live @param {{ name: string, args: Record<string, any>, images?: boolean }} m @returns
+ {Promise<{ ok: boolean, text: string, closed?: boolean, asksNoOne?: boolean, wakes?: boolean, left?: string, saves?: boolean, images?: { name: string, mimeType: string, data: string }[] }>} */
+
 async function applyTool(rts, live, m) {
   // The asset tools and view_app are their own modules’, beside the runtime’s tools and recorded as they are, as
   // server/mcp.mjs adds them (#417); the asset tools take text only here, since a path names a file on the host.
   const own = { ...rts.rt.assets.tools(live.sessionId, live.rt, { onHost: true }), view_app: (a) => viewApp(rts.rt, live.sessionId, a, ON_HOST) };
-  const tools = { ...rts.rt.toolsFor(live.sessionId, live.rt), ...recordedTools(rts.rt, live.rt, own) };
+  // A read returns a review’s pictures as images only where the daemon and the calling shim both carry them (#2581).
+  const tools = { ...rts.rt.toolsFor(live.sessionId, live.rt, { hostImages: m.images === true }), ...recordedTools(rts.rt, live.rt, own) };
   if (Object.hasOwn(GONE_TOOLS, m.name)) return { ok: false, text: GONE_TOOLS[m.name] };
   if (!Object.hasOwn(tools, m.name)) return { ok: false, text: `There’s no tool called “${m.name}”.` };
   // The one write gate, as for a local turn's call (server/tool-gate.mjs): while the store is closed, a write is refused.
@@ -157,6 +170,9 @@ async function applyTool(rts, live, m) {
       asksNoOne: r.asksNoOne === true,
       wakes: r.wakes === true,
       left: r.left,
+      saves: r.saves === true,
+      // read_message’s pictures of a review (server/review-pictures.mjs, #2581), which answerSaved sends with the reply.
+      ...(Array.isArray(r.images) && r.images.length ? { images: r.images } : {}),
       text: r.results ? JSON.stringify(r.results) : String(r.message ?? ''),
     };
   } catch (e) {

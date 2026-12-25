@@ -3,7 +3,7 @@
 
 import { bool, clip, fields, id, int, obj, opt, str, streamLine, TOKEN_RE, token, turnId } from './remote-protocol-checks.mjs';
 import { REMOTE_LIMITS, TOOL_ROUTES } from './remote-protocol-constants.mjs';
-import { checkDecision, checkError, checkRequest } from './remote-protocol-parts.mjs';
+import { checkDecision, checkError, checkImages, checkRequest } from './remote-protocol-parts.mjs';
 import { RANGES } from './remote-settings.mjs';
 
 export const HOST_CHANNELS = {
@@ -48,6 +48,12 @@ export const HOST_CHANNELS = {
     /** { id, at }: the shim denied it at permissionWaitMax. */
     'permission-expired': (m) =>
       fields(m, 'permission-expired', ['id', 'at']) || id(m.id, 'permission-expired.id') || int(m.at, 'permission-expired.at', 0, Number.MAX_SAFE_INTEGER),
+    /**
+     * { images? }: what this shim takes beyond what the protocol’s version says, sent right after its hello: images, a
+     * `result` with a review’s pictures (#2581). New without a version number: a daemon from before it refuses it as a
+     * message it doesn’t carry, which the shim ignores, and an older shim never sends it, so no result to it carries one.
+     */
+    features: (m) => fields(m, 'features', [], ['images']) || opt(m.images, (v) => bool(v, 'features.images')),
     /** { id, at }: the harness canceled the call (MCP’s cancel notification), so nobody waits on the answer. */
     'permission-canceled': (m) =>
       fields(m, 'permission-canceled', ['id', 'at']) || id(m.id, 'permission-canceled.id') || int(m.at, 'permission-canceled.at', 0, Number.MAX_SAFE_INTEGER),
@@ -60,9 +66,13 @@ export const HOST_CHANNELS = {
       fields(m, 'welcome', ['turn', 'permissionWaitMax']) ||
       turnId(m.turn, 'welcome.turn') ||
       int(m.permissionWaitMax, 'welcome.permissionWaitMax', RANGES.permissionWaitMax.min, RANGES.permissionWaitMax.max),
-    /** { id, ok, text }: a call’s result, as the tool’s text content. */
+    /** { id, ok, text, images? }: a call’s result, as the tool’s text content, and its pictures after it (#2581). */
     result: (m) =>
-      fields(m, 'result', ['id', 'ok', 'text']) || id(m.id, 'result.id') || bool(m.ok, 'result.ok') || str(m.text, 'result.text', REMOTE_LIMITS.replyChars),
+      fields(m, 'result', ['id', 'ok', 'text'], ['images']) ||
+      id(m.id, 'result.id') ||
+      bool(m.ok, 'result.ok') ||
+      str(m.text, 'result.text', REMOTE_LIMITS.replyChars) ||
+      opt(m.images, (v) => checkImages(v, 'result.images')),
     /** { id, result }: the person’s answer. */
     'permission-answer': (m) =>
       fields(m, 'permission-answer', ['id', 'result']) || id(m.id, 'permission-answer.id') || checkDecision(m.result, 'permission-answer.result'),

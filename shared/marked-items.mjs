@@ -61,6 +61,11 @@ const MARKS = /** @type {const} */ ({
     test: (/** @type {any} */ it) => it?.kind === 'block' && it.valid && it.block?.type === 'review' && it.block.format === 'app' && !it.closed,
     keys: ['block', 'closed'],
   },
+  // A review block that isn’t closed, whose pictures a turn start reads (openReviewsIn, #2581).
+  openReviews: {
+    test: (/** @type {any} */ it) => it?.kind === 'block' && it.block?.type === 'review' && !it.closed,
+    keys: ['block', 'closed'],
+  },
   progress: {
     test: (/** @type {any} */ it) => openSteps(it) > 0,
     keys: ['block', 'valid'],
