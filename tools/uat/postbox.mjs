@@ -1,7 +1,7 @@
 // The run’s own Postbox (tools/uat-run.mjs): a fresh server on the run’s port and data folder, recording every agent
 // turn’s stream, with its output in the run’s log and its output record (tools/uat/postbox-output.mjs). It runs in a
-// process group of its own, so a terminal’s Ctrl-C reaches the runner, which cleans its hosts up through it first
-// (tools/uat/stop.mjs).
+// process group of its own, so a terminal’s Ctrl-C reaches the runner, not it: the runner cleans its hosts up through
+// it, then stops it (tools/uat/stop.mjs).
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';

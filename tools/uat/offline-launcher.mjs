@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Runs an agent’s CLI in macOS’s sandbox for `- outside: none`, so nothing it or a process it starts does leaves this
-// computer but through a proxy on 127.0.0.1 to the model vendors’ hosts (designs/architecture/walk-away-uat.md,
-// “Nothing leaves the computer”). Each refused host goes in POSTBOX_UAT_OUTSIDE_LOG, if it names a file.
+// Runs an agent’s CLI in macOS’s sandbox for `- outside: none`, so what it or a process it starts sends goes only to a
+// port on this computer, among them a proxy on 127.0.0.1 to the model vendors’ hosts, or a socket of Postbox’s tests
+// (designs/architecture/walk-away-uat.md, “Nothing leaves the computer”). Each host the proxy refuses goes in
+// POSTBOX_UAT_OUTSIDE_LOG, if it names a file.
 //
 //   node tools/uat/offline-launcher.mjs <the real CLI> <its arguments…>
 

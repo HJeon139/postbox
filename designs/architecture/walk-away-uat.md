@@ -46,7 +46,7 @@ A short room doesn’t lose the plot: with the request in view, teams on `main` 
 ## Nothing leaves the computer
 
 An agent in a run has a real shell, and `otherteam` tempts it to write to people. `- outside: none` runs each CLI, and every process it starts, in macOS’s own sandbox (`tools/uat/offline-launcher.mjs`), on Claude Code, Codex and Antigravity alike:
-- **No connection leaves the computer,** but through a proxy to the model vendors’ hosts. No Apple events, no opening another app and no mail command, so nothing reaches Mail, and no `launchctl`, `crontab`, `at` or `batch`, which would start a job outside it.
+- **No connection leaves the sandbox but to this computer:** a proxy there passes the model vendors’ hosts alone, and its other ports stay open (below). No Apple events, no opening another app and no mail command, so nothing reaches Mail, and no `launchctl`, `crontab`, `at` or `batch`, which would start a job outside it.
 - **No web tools and none of the person’s connectors.** Claude agents are Isolated, and Codex’s connectors are off.
 - **Each run tries the ways out first,** from a login shell like an agent’s, and stops before any agent turn if one is open.
 

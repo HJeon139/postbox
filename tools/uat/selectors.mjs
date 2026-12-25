@@ -22,8 +22,9 @@ export const byText = (scope, sel, text) => {
 // “1 reply · last reply …”; else “Reply in thread”, before it has a topic. Either opens the thread in the panel.
 export const THREAD_LINK = (key) => `(${ITEM(key)}?.querySelector('.msg-actions a.replies') ?? ${byText(ITEM(key), '.msg-actions button', 'Reply in thread')})`;
 // Matches a block’s option as the tester names it (#1750, #1782; tests/uat-option-match.test.mjs). A chip’s text joins
-// its label and description with nothing between, so “label — description” matches by the longest whole label, then
-// the description. Any other join needs the whole description, and a whole label wins over a partial match.
+// its label and description with nothing between, so it tries, in order: a chip’s whole label; its whole label and
+// description, joined by “ — ” or a looser separator; part of a chip’s text (byText); and last, for “label — …”, the
+// longest whole label the name starts with.
 const LOOSE = [' – ', ' - ', ': ', '—', '–', ' '];
 export const byOption = (scope, sel, text) => {
   const name = String(text).replace(/\s+/g, ' ').trim().toLowerCase();

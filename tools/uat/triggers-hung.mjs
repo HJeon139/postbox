@@ -1,10 +1,8 @@
 // #872’s trigger of a host-mode run, host-hung-killed (tools/uat/triggers-host.mjs has the rest): after the tester
 // stopped a turn’s runner on a host (fault stop-runner), its daemon ended the turn interrupted, and Postbox resumed it
-// on its own as one new turn that finished. Read from the fault’s record (the host turn it stopped; with none, it
-// never fires) and the history’s session events in order: that turn reads interrupted and never running again, no
-// other host turn of its session started before that end, and the session’s next host turn there finished with no
-// message of the person’s before it. An `ended` with unkilled reads interrupted too, but Postbox never resumes that
-// one on its own (#872). Host status events aren’t read: the host stays connected throughout.
+// on its own as one new turn that finished. What it reads is in tests/uat/e2e/README.md, “Host mode”, under the
+// stop-runner fault. An `ended` with unkilled reads interrupted too, but Postbox never resumes that one on its own
+// (#872).
 
 import { agentTurns, hostIdOf, itemsUnderTest } from './remote-facts.mjs';
 import { placeOf } from './room-events.mjs';

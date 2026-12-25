@@ -82,9 +82,9 @@ const answered = (t, handle) => t.replies.some((r) => r.wentBack.includes(handle
 
 /**
  * Each round, by its shape: one agent’s turn, and the turn every other agent took on what it wrote, whether named in it
- * or reached by it going back, with whether that turn wrote an answer. `says` keeps the rounds whose asking turn used
- * the word, since an agent may hold a standup without it; null keeps them all. With `toAsker`, each answer must reach
- * the asking agent, as a status round’s do.
+ * or reached by it going back, with whether that turn wrote an answer. The word is only a hint, since an agent may hold
+ * a standup without it: `says` keeps the rounds whose asking turn used it, null keeps them all, and `said` marks each
+ * round that said “standup”. With `toAsker`, each answer must reach the asking agent, as a status round’s do.
  * @param {{ events?: any[] }} f  @param {{ says?: RegExp|null, toAsker?: boolean }} [opts]
  * @returns {{ by: string, at: number, endedAt: number, said: boolean, answers: { handle: string, wrote: boolean, at: number }[] }[]}
  */

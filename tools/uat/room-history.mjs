@@ -78,11 +78,9 @@ const turnBetween = (starts, answeredAt, e) => (starts ?? []).some((s) => s > an
 
 /**
  * Each block’s history from the event log (#123): every answer, with the revision it landed on, and every update that
- * reopened an answered block before the agent had read the answer. An answer reaches an agent at the start of a turn,
- * so an update with no new turn of that session since the answer was written without it; a permission card mid-turn
- * doesn’t end a turn. A fix that marks the answer read (answer.read, #123) is read too, and a block that follows the
- * conversation gets its new revision by item.move, with the same patch (#92, #173). A block shown before the history
- * begins is skipped.
+ * reopened an answered block before the agent had read the answer. When an answer counts as read, and which events
+ * carry a revision, is in tests/uat/e2e/README.md, “The checks, and what they reproduce”, under
+ * approval-for-other-revision. A block shown before the history begins is skipped.
  * @param {any[]} events
  */
 export function blockHistory(events) {

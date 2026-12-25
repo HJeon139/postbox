@@ -130,8 +130,8 @@ function runsFolder(workspace) {
 
 /**
  * The paths a command names outside the run’s workspace: in the person’s home folder, or where the runs’ workspaces
- * live (runsFolder), in any spelling, macOS’s /var form included. Text an `echo` prints or a search looks for isn’t a
- * path, and neither is Claude Code’s own folder of long tool results.
+ * live (runsFolder), written in a form LOOKS_OUT knows, macOS’s /var form included. Text an `echo` prints or a search
+ * looks for isn’t a path, and neither is Claude Code’s own folder of long tool results.
  * @param {string} command @param {{ workspace: string, home: string, cwd?: string }} where
  * @returns {string[]}  the paths, as the command wrote them
  */

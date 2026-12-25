@@ -152,10 +152,10 @@ function needsMismatches(f) {
 }
 
 /**
- * Whether a block was shown by its agent’s turn that’s still running. That turn’s end decides whether its block needs
- * you (server/card-needs.mjs, turnsOf), so a run that reads the room mid-turn (#289) finds no need yet. Not an
- * AskUserQuestion’s block (#521), whose call waits on the person, unless it’s on a host, whose own limit may let it go
- * mid-turn (#1059).
+ * Whether a block was shown by its agent’s turn that’s still running. needs-mismatch doesn’t judge such a block until
+ * its turn ends: a run reads the room mid-turn (#289), and how long an ask went uncounted in a running turn is
+ * ask-uncounted-mid-turn’s to report (tools/uat/room-checks-idle.mjs). Not an AskUserQuestion’s block (#521), whose
+ * call waits on the person, unless it’s on a host, whose own limit may let it go mid-turn (#1059).
  * @param {any} it  @param {any} se
  */
 const shownByRunningTurn = (it, se) =>
