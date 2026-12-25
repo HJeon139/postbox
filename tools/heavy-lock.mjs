@@ -5,7 +5,7 @@
 //   node tools/heavy-lock.mjs <label> -- <command> [args…]   runs the command holding a slot, and exits with its code
 
 import { spawn } from 'node:child_process';
-import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,12 +30,6 @@ function read(/** @type {string} */ path) {
   } catch {
     return null;
   }
-}
-
-/** A slot’s holder, or null where it’s free: no file, one damaged, or one whose pid has exited. */
-function holder(/** @type {string} */ path, /** @type {(pid: number) => boolean} */ alive) {
-  const h = read(path);
-  return Number.isInteger(h?.pid) && alive(h.pid) ? h : null;
 }
 
 /** A slot’s file: its live holder or null, and whether a file is there to clear, one damaged or naming an exited pid. */
@@ -136,8 +130,9 @@ function leaveOnSignal(/** @type {string} */ mine) {
 }
 
 /**
- * Takes a slot, waiting `every` ms at a time until one is free, and returns the function that lets it go. The slot’s
- * file is written whole beside it, then linked into place, which fails if another run got there first.
+ * Takes a slot once one is free and no run that has waited longer is still waiting for it, looking every `every` ms, and
+ * returns the function that lets it go. The run’s waiter file becomes its slot’s file: it’s linked into place, which
+ * fails if another run got there first.
  * @param {{ label: string, dir?: string, slots?: number, pid?: number, alive?: (pid: number) => boolean,
  *   log?: (m: string) => void, sleep?: () => Promise<void>, every?: number, stale?: number, now?: () => Date }} o
  * @returns {Promise<() => void>}
@@ -164,13 +159,15 @@ export async function acquire({
       const seen = now().toISOString();
       renew(mine, { pid, label, since, seen });
       // Who is ahead is counted before the slots are looked at: a run ahead that takes a slot in between still has its
-      // own file at the count, or holds the slot at the look, so this run can’t take it too.
+      // own file at the count, or holds the slot at the look, so this run can’t take it too (`take` says what a copy of
+      // this tool from before the order can still do).
       const ahead = waitingAhead(dir, { pid, since, seen }, alive, stale);
       const { held, free } = look(dir, slots, alive);
       const path = ahead < free.length ? take(free, mine) : null;
       if (path)
         return () => {
-          if (holder(path, () => true)?.pid === pid) unlinkSync(path);
+          // Another run may take over the slot between the read and the removal: a run that passed still exits 0.
+          if (read(path)?.pid === pid) rmSync(path, { force: true });
         };
       if (said !== ahead)
         log(
