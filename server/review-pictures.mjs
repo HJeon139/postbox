@@ -147,11 +147,12 @@ async function roomFor(message, pathOf, { remote, as }) {
 function dueOf(rt, se, turn, message) {
   if (message.slash || typeof message.attach === 'string' || turn.summarizeTo) return [];
   return askedOf(rt, se).filter(({ where, it }) => {
+    // A review with no pictures owes none: no work, and no record (the quality review’s P2 4).
+    const pictures = picturesOf(rt.assets, where, it);
+    if (!pictures.length) return false;
     const got = gotOf(rt, se, it);
     // One unchanged since an earlier revision is due once, to be named as given then (the owner’s changed-only rule).
-    return (
-      !got || picturesOf(rt.assets, where, it).some((p) => !got.has(p.name)) || earlierOf(recordOf(sessionOf(rt, se), it.id), it, scopeOf(rt, se)).length > 0
-    );
+    return !got || pictures.some((p) => !got.has(p.name)) || earlierOf(recordOf(sessionOf(rt, se), it.id), it, scopeOf(rt, se)).length > 0;
   });
 }
 
