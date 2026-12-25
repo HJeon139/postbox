@@ -45,10 +45,11 @@ export function childStop(sessionId) {
     if (!se) return;
     const ends = button.textContent === 'End';
     const focused = document.activeElement === button;
+    const above = aboveOf(se); // read at the press: its record can be gone before the answer comes
     stopSession(se, null, ends ? null : button.dataset.turn || null, ends).then(
       (/** @type {any} */ r) => {
         // End takes its row away: focus that was on it goes to its starter’s row, not to the page.
-        if (ends && focused) document.getElementById(`agent-row-${aboveOf(se)}`)?.focus();
+        if (ends && focused) document.getElementById(`agent-row-${above}`)?.focus();
         if (r?.ask) navigate(hrefOf(se.threadId));
         else say(r?.stopped === false ? `${se.handle} had no turn to stop.` : `${ends ? 'Ending' : 'Stopping'} ${se.handle}.`);
       },
