@@ -89,7 +89,7 @@ test('its row’s Stop stays Stop under the pointer as its turn ends, in its pla
   expect(app.store.state.personas[child.id]?.child, 'it stays').toBeTruthy();
 });
 
-test('with focus its Stop stays Stop as its turn ends, and Enter ends nothing; then End removes its row', async ({ page }) => {
+test('with focus its Stop stays Stop as its turn ends, and Enter ends nothing; then End removes its row, and focus goes to its starter’s', async ({ page }) => {
   await page.goto(`${app.origin}/#/t/${room.id}`);
   await synced(page, app);
   const child = /** @type {any} */ (Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child?.resulted));
@@ -111,7 +111,11 @@ test('with focus its Stop stays Stop as its turn ends, and Enter ends nothing; t
   await button.evaluate((e) => /** @type {HTMLElement} */ (e).blur());
   await expect(button).toHaveAccessibleName(`End ${child.handle}`);
   expect(app.store.state.personas[child.id]?.child, 'Enter on the Stop it showed ended nothing').toBeTruthy();
-  await button.click();
+  // End by keyboard: focus goes to its starter’s row, not to the page, as its own row leaves.
+  await button.focus();
+  await expect(button).not.toHaveAttribute('aria-busy', 'true'); // the Enter before is answered
+  await page.keyboard.press('Enter');
   await expect(row).toHaveCount(0);
+  await expect(page.locator(`#agent-row-${child.child.by}`)).toBeFocused();
   await expect.poll(() => Boolean(app.store.state.personas[child.id])).toBe(false);
 });

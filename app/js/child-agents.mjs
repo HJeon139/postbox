@@ -44,8 +44,11 @@ export function childStop(sessionId) {
     const button = /** @type {HTMLButtonElement} */ (e.currentTarget);
     if (!se) return;
     const ends = button.textContent === 'End';
+    const focused = document.activeElement === button;
     stopSession(se, null, ends ? null : button.dataset.turn || null, ends).then(
       (/** @type {any} */ r) => {
+        // End takes its row away: focus that was on it goes to its starter’s row, not to the page.
+        if (ends && focused) document.getElementById(`agent-row-${aboveOf(se)}`)?.focus();
         if (r?.ask) navigate(hrefOf(se.threadId));
         else say(r?.stopped === false ? `${se.handle} had no turn to stop.` : `${ends ? 'Ending' : 'Stopping'} ${se.handle}.`);
       },
