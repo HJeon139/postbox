@@ -1,5 +1,5 @@
 // Turns while the store can’t be written (#508’s storage design, “When a write fails (ST-3)”;
-// designs/architecture/store.md, “When a write fails”, I3; the 1b invariants, I1). When writes close (a write or fsync
+// designs/architecture/store.md, “The 1b invariants”, I1 and I3). When writes close (a write or fsync
 // of the log failed, server/store-retry.mjs), Postbox:
 // - stops every running turn at once, in memory: its agent is told to stop, saying why, and nothing more it says is
 //   taken. What the stop writes (its reply marked stopped by the store, its steps settled, the session idle) waits

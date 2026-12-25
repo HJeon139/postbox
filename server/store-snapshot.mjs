@@ -1,5 +1,5 @@
 // Snapshots, pruning and the folder’s syncs (#508’s storage design, “Snapshots and pruning”;
-// designs/architecture/store.md, “When a write fails”, I5): a snapshot is written in pieces to a temporary file,
+// designs/architecture/store.md, “The 1b invariants”, I5): a snapshot is written in pieces to a temporary file,
 // fsynced, renamed over snapshot.json, then the folder is synced, the log rotates to a new segment and the covered
 // segments are deleted. Nothing of it renames or prunes once the store is retiring (the integrator’s review of 1a: a
 // snapshot that outlived close() deleted the next store’s segment).
