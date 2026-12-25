@@ -117,8 +117,8 @@ function withSeen(sc, checks) {
 }
 
 /**
- * The news a read found that its wake’s agent wasn’t told: since the wake’s since, but for what the agent’s last wait
- * told it in since’s second (told). @param {{ since?: number, told?: string[] }} pr @param {News | null} news
+ * The news a read found that its wake’s agent wasn’t told: since the wake’s since, but for what an earlier wait
+ * already told it in since’s second (told). @param {{ since?: number, told?: string[] }} pr @param {News | null} news
  */
 const freshNews = (pr, news) => (news ?? []).filter((n) => Date.parse(n.at) >= (pr.since ?? 0) && !pr.told?.includes(newsKey(n)));
 
