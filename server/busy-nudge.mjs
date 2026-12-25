@@ -57,11 +57,11 @@ export function listenBusy(rt) {
 /**
  * What a turn’s adapter is given to offer a way into its running turn. A temporary agent’s is for its parent’s later
  * message alone (parent-word.mjs). @param {any} rt @param {any} turn
- * @returns {{ busy?: (say: (text: string) => void) => void }}
+ * @returns {{ busy?: (say: (text: string) => unknown) => void }}
  */
 export function busyHook(rt, turn) {
   const { sessionId } = turn;
-  if (rt.store.pending.persona(rt.store.pending.session(sessionId)?.personaId)?.child) return parentWordHook(turn);
+  if (rt.store.pending.persona(rt.store.pending.session(sessionId)?.personaId)?.child) return parentWordHook(rt, turn);
   return {
     busy: (say) => {
       const b = { turn, say, long: false };
