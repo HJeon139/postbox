@@ -119,6 +119,7 @@ A live sprint or CI board from the team’s own files is the second case.
 - **A file is copied only while it is the one that was checked:** it’s opened inside the agent’s folders, never through a link swapped in, and its type is read from that open file. Its size and times are compared as it’s opened and after the last byte, so the bytes copied are the ones checked.
 - **Files copy from an agent’s host in chunks of a transfer the host’s broker recorded** for that call, by a transfer id, never by a path Postbox names. Postbox takes a chunk only at the offset it asked for, in strict base64, and never past the recorded size.
 - **A file’s real path stays out of the state,** in a small record beside its copy, so it never reaches a page.
+- **An agent reads a review picture’s copy with no permission card,** and only that: a `Read` of exactly the path of a typed copy its running turn holds, while the file there is the one Postbox checked. The turn holds the copies of the reviews that ask its agent, and those a `read_message` of its own gave by path; a host turn holds none ([permissions.md](permissions.md), “A Read of a review picture’s copy needs no card”).
 - **Every copy is held to its progress,** 64 KB every 30 seconds, and never to a total time.
 
 ## Files that move to and from a host
