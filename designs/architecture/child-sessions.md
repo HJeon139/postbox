@@ -218,6 +218,21 @@ A child’s worktree starts from **a snapshot of its parent’s folder**: what�
 
 A child isn’t told any of this: the work was given to it.
 
+### An independent review before a change is called ready
+
+**Why.** An agent calls its work ready after one review from a teammate in the room, and that review can read only part of the change ([#2652](https://github.com/HJeon139/postbox/issues/2652)). In a burndown room on 24 December 2026, pull request #2633 was approved by the agent on another harness and labeled ready, and the integrator then found four defects in it. Asked what its review lacked, the reviewer said it had checked only a subset of the changed files. Every agent there could start a temporary agent on another harness, and none started one to review its own change. The owner, that day: “Agents should use the various harnesses with child sessions for independent review before raising changes as ‘good’.”
+
+**What an agent is told,** in each turn’s message (`READY_REVIEW`, `server/adapters/guide-ready-review.mjs`), where its harness can start a temporary agent:
+- before it says a change to files is ready (a label that says so, “done”, or asking the person to review it), it gets one review of the whole change from a temporary agent on a harness other than the one that wrote the change;
+- the reviewer starts from the change and the issue’s own rules, not from the author’s summary, reads every file the change touches, searches the tree for what still points at anything the change removed or renamed, and reports each file it read;
+- the agent’s report names the reviewer’s harness, what it read, and each finding with what the agent did about it, so the person sees what the review covered. A teammate’s approval that read part of the change isn’t this review, and where no other harness can start one the report says so.
+
+**It’s steering, not a gate.** Postbox checks none of it, and it adds no setting, card, limit or approval (intent.md, principle 8; [developing.md](../developing.md), “Design habits”). It names no harness and no model: the agent chooses by the headroom its turn lists ([#2634](https://github.com/HJeon139/postbox/issues/2634)).
+
+**It’s one review, not a round for each commit.** A review of work that didn’t need one is a cost the owner measures too, so the words say one review of the finished change, that a fix for what it found needs no second one, and that a review that found nothing is reported in a line. The review is work over a minute, so the agent ends its turn and the result wakes it.
+
+**Not measured yet.** No run with real agents has shown whether agents do it, or what it costs. What would show it: in a room on Claude, GPT and Gemini, the share of pull requests labeled ready with such a review on record, before and after, the defects the integrator finds in them, and the turns, tokens and minutes each review adds before “ready”.
+
 ### Not built: catching the harness’s own subagent tool
 
 The owner decided for steering on 16 December 2026. This is what was found for a redirect, should steering not be enough.
