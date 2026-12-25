@@ -1,11 +1,5 @@
-// Server-side secondary position indexes on a conversation’s work list (#2117): file by path, command by toolUseId,
-// branches by name, and commits by 7-character sha prefix. Kept per list in a WeakMap, by positions (not object
-// references), so a held view’s structuredClone replacement of a patched entry (server/store-held.mjs) stays current.
-//
-// Each kind’s map is built lazily on the first query of that kind, so a turn that only touches files after a load or
-// turn.archive never pays to index commands, branches, or commits. Contract (as in shared/item-index.mjs): only the
-// reducer appends to a list; a hit is checked against entries[p] on read and triggers a rebuild on mismatch, and a
-// miss is trusted.
+// Server-side secondary position indexes on a conversation’s work list (#2117; designs/architecture/work-ledger.md,
+// “Lookups in a work list”): file by path, command by toolUseId, branches by name, and commits by 7-character sha prefix.
 
 const SHA_PREFIX = 7;
 

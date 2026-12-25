@@ -1,14 +1,7 @@
 // A cap on temporary agents at work at once on one computer (designs/architecture/child-sessions.md, “A cap on children
-// at once”): at most 4 have a first turn running there, across every room (the owner, 17 December 2026), and the rest
-// wait in order. On 17 December 2026 too many browser runs at once crashed macOS’s window server on this computer, and
-// children that run `npm run check` or browser specs can do the same. Each host has its own cap, and each computer may
-// set its own number (#2576): this one in Settings, a host in its host settings. A lowered cap stops no child at work.
-//
-// Only a first turn waits: a child already started keeps going, or one could wait on one that waits for it. A waiting
-// child is in the room, with its worktree, its line and its row, and its task waits in its record until a place frees.
-// Two never wait: Postbox’s own helper, which answers the person for a busy agent (busy-handover.mjs) and changes no
-// files, and a waiting child that an @-mention wakes, since a mention always wakes its agent (the owner, 26 November
-// 2026): its task goes first in that turn.
+// at once”). Only a first turn waits: a child already started keeps going, or one could wait on one that waits for it.
+// Two never wait: Postbox’s own helper, which changes no files (busy-handover.mjs), and a waiting child that an
+// @-mention wakes, since a mention always wakes its agent.
 
 import { HELPERS_AT_ONCE } from '../shared/remote-settings.mjs';
 import { children } from './child-grants.mjs';
