@@ -1,6 +1,6 @@
 // The person’s suggested next reply (#2604; designs/architecture/stand-in.md, “Suggesting the person’s next reply”): an
 // empty composer shows it as its placeholder without growing, a click puts it in the box and Enter sends it, one that
-// doesn’t fit the line isn’t shown, and the setting turns it off.
+// doesn’t fit the line isn’t shown, and the setting turns it off and on, at once.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -83,9 +83,20 @@ test('typing first leaves the suggestion out; one too wide for the line isn’t 
   await expect(on).toHaveAttribute('aria-checked', 'true');
   await on.click();
   await expect.poll(() => app.store.state.settings.suggestions).toBe(false);
+  // The suggestion already showing goes at once, with nothing else changed in the room, the sheet still open (a UAT
+  // on 25 December 2026 saw it stay until a reload).
+  await synced(page, app);
+  await expect(page.locator('#composer-input')).toHaveAttribute('placeholder', new RegExp(`^Message ${r.handle}`));
+  await expect(page.locator('#composer-input')).not.toHaveAttribute('data-suggestion', /./);
   await page.keyboard.press('Escape');
   r.suggest();
   await synced(page, app);
   await expect(page.locator('#composer-input')).toHaveAttribute('placeholder', new RegExp(`^Message ${r.handle}`));
   await expect(page.locator('#composer-input')).not.toHaveAttribute('data-suggestion', /./);
+  // And turned on again, it comes back, still with nothing else changed.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await dialog.getByRole('tab', { name: 'Appearance' }).click();
+  await on.click();
+  await expect.poll(() => app.store.state.settings.suggestions).toBe(true);
+  await expect(page.locator('#composer-input')).toHaveAttribute('data-suggestion', 'Go with SQLite.');
 });

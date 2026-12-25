@@ -1474,7 +1474,8 @@ export function mountComposer(threadId, { side = false } = {}) {
   paintAtt();
   autosize();
   const off = client.on((ch) => {
-    if (['thread', 'session', 'connection', 'outbox', 'load', 'persona', 'host'].includes(ch.type)) paint();
+    // settings: the suggestion setting takes or gives back the placeholder at once (#2604).
+    if (['thread', 'session', 'connection', 'outbox', 'load', 'persona', 'host', 'settings'].includes(ch.type)) paint();
     // What didn’t go comes back ahead of what was typed since (draft-back.mjs).
     if (ch.type !== 'draft' || ch.data.threadId !== threadId) return;
     ch.data.taken = true;
