@@ -1,5 +1,5 @@
-// A host’s badge (shared/host-badge.mjs): its short name, or the first part of its machine’s name, never past
-// SHORT_MAX characters, the checks a short name passes before it’s saved, and the runtime keeping it on its host.
+// A host’s name and badge (shared/host-badge.mjs): its short name, at most SHORT_MAX characters, or the first part of its
+// machine’s name whole, the checks a short name passes before it’s saved, and the runtime keeping it on its host.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -19,12 +19,12 @@ test('a host’s short name is its badge', () => {
   assert.equal(badgeOf({ name: 'me@dev-box.corp.example.com', short: 'gpu' }), 'gpu');
 });
 
-test('without one, the badge is the first label of the machine’s name, cut to the limit', () => {
+test('#2716 without one, the name is the first label of the machine’s name, whole: the row shortens it, not the name', () => {
   assert.equal(badgeOf({ name: 'me@dev-box.corp.example.com' }), 'dev-box');
-  assert.equal(badgeOf({ name: 'buildfarm-west-2.example.com' }), 'buildfar');
+  assert.equal(badgeOf({ name: 'buildfarm-west-2.example.com' }), 'buildfarm-west-2');
   assert.equal(badgeOf({ name: 'devbox' }), 'devbox');
   assert.equal(badgeOf({ name: 'me@db' }), 'db', 'a short machine name is a short badge');
-  assert.equal(Array.from(badgeOf({ name: 'a-very-long-ssh-alias' })).length, SHORT_MAX);
+  assert.equal(badgeOf({ name: 'a-very-long-ssh-alias' }), 'a-very-long-ssh-alias');
 });
 
 test('#2716 a host reached by an IP address goes by the name it gave itself, kept from its welcome', () => {
@@ -38,14 +38,18 @@ test('#2716 until it has, it’s “host-” and the start of its id: no part of
   assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140' }), 'host-ab3');
   assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'fe80::1:2:3%en0' }), 'host-ab3');
   assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140', machine: 'Bad Name' }), 'host-ab3', 'a kept name that isn’t one');
+  assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140', machine: 'a'.repeat(63) }), 'a'.repeat(63), 'a kept 63-character name');
+  assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140', machine: 'a'.repeat(64) }), 'host-ab3', 'one past it, damaged');
   assert.equal(badgeOf({ name: '10.20.30.140' }), 'host', 'a host not yet added, in the short name’s placeholder');
 });
 
-test('#2716 a host’s own name is the first part of what it says, in lowercase, cut to SHORT_MAX, unless it’s no name', () => {
+test('#2716 a host’s own name is the first label of what it says, whole and in lowercase, unless it’s no name', () => {
   assert.equal(machineName('GPU-Box.corp.example.com'), 'gpu-box');
-  assert.equal(machineName('buildfarm-west-2'), 'buildfar');
-  assert.equal(machineName('ubuntu-s-1vcpu'), 'ubuntu-s');
-  assert.equal(machineName('abcdefg-xyz'), 'abcdefg', 'never ending in a hyphen');
+  assert.equal(machineName('buildfarm-west-2'), 'buildfarm-west-2');
+  assert.equal(machineName('gpu-node-01'), 'gpu-node-01');
+  assert.equal(machineName('a'.repeat(63)), 'a'.repeat(63), 'a DNS label’s 63 characters');
+  assert.equal(machineName('a'.repeat(64)), null, 'past them, no label');
+  assert.equal(machineName('gpu-'), null, 'a label never ends in a hyphen');
   for (const none of [
     '',
     '240',
@@ -66,6 +70,7 @@ test('#2716 a host’s own name is the first part of what it says, in lowercase,
 test('a short name is trimmed, at most SHORT_MAX characters, and an empty one clears it', () => {
   assert.deepEqual(checkShortName('  gpu  '), { ok: true, value: 'gpu' });
   assert.deepEqual(checkShortName(''), { ok: true, value: '' });
+  assert.equal(checkShortName('x'.repeat(SHORT_MAX)).ok, true, 'the alias keeps its own limit');
   assert.equal(checkShortName('ninechars').ok, false);
   assert.equal(checkShortName('a\nb').ok, false);
   assert.equal(checkShortName('gpu\u202E').ok, false, 'a right-to-left override');

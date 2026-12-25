@@ -146,7 +146,7 @@ A live sprint or CI board from the team’s own files is the second case.
 **Built** ([#2716](https://github.com/HJeon139/postbox/issues/2716)). A host also says its own `hostname` in its welcome, and a host reached by an IP address, with no short name, goes by it (remote-hosts.md, “A host in the agents list is a badge”):
 - **What it can change:** the name agents and the person see for that host, in the badge and in `start_agent`’s `computer`.
 - **What it can’t:**
-  - Send anything but its first label, in a–z, 0–9 and the hyphen, cut to 8 characters, into the state, the page or a turn.
+  - Send anything but its first label, in a–z, 0–9 and the hyphen, at most 63 characters, into the state, the page or a turn. The page draws it as text.
   - Take a name another computer goes by, or would: Postbox’s own computer’s, another host’s badge, the name another keeps under its short name, another’s `host-` name, or `removed`.
   - Name the host after a rename, from a link to the old destination.
   - Override the person’s short name, or a machine name they typed as the destination.

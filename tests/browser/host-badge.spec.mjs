@@ -1,7 +1,7 @@
-// A host as a short badge in the agents list (shared/host-badge.mjs, app/js/agent-host.mjs hostBadge): a long SSH
-// destination doesn’t fill the row. The badge is the start of the machine’s name until the person gives the host a
-// short name in its settings; the connection shows in words beside it only when it isn’t Connected; and the whole line
-// stays in the badge’s tooltip and in what a screen reader hears.
+// A host as a badge with its name in the agents list (shared/host-badge.mjs, app/js/agent-host.mjs hostBadge): a long
+// SSH destination doesn’t fill the row. The badge is the machine’s name, whole, until the person gives the host a short
+// name in its settings, and the row cuts a long one for the eye only; the connection shows in words beside it only when
+// it isn’t Connected; and the whole name and line stay in the badge’s tooltip and in what a screen reader hears.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, synced } from './postbox.mjs';
@@ -35,9 +35,9 @@ const badge = (page) => row(page).locator('.host-badge');
 test('the row shows a short badge for the host, with the whole line in its tooltip and for a screen reader', async ({ page }) => {
   await page.goto(`${started.app.origin}/#/t/${conv.id}`);
   await synced(page, started.app);
-  await expect(badge(page)).toHaveText('buildfar');
-  await expect(badge(page)).toHaveAttribute('title', `On ${DEST} · Connected · last heard from 2 min ago`);
-  await expect(row(page).locator('.host-line .sr-only')).toHaveText(`On ${DEST} · Connected · last heard from 2 min ago`);
+  await expect(badge(page)).toHaveText('buildfarm-west-2');
+  await expect(badge(page)).toHaveAttribute('title', `buildfarm-west-2: On ${DEST} · Connected · last heard from 2 min ago`);
+  await expect(row(page).locator('.host-line .sr-only')).toHaveText(`buildfarm-west-2: On ${DEST} · Connected · last heard from 2 min ago`);
   await expect(row(page).locator('.host-state'), 'Connected needs no words').toHaveCount(0);
   const box = await badge(page).boundingBox();
   expect(box?.width ?? 0, 'the badge stays compact').toBeLessThan(90);
@@ -49,13 +49,13 @@ test('the row shows a short badge for the host, with the whole line in its toolt
   started.hosts.set(host.id, { state: 'connected', failure: null, welcome: null, lastHeard: Date.now() - 2 * MIN, name: host.name });
 });
 
-test('a short name set in the host’s settings becomes its badge, and clearing it goes back to the start of its name', async ({ page }) => {
+test('a short name set in the host’s settings becomes its badge, and clearing it goes back to its machine’s name', async ({ page }) => {
   await page.goto(`${started.app.origin}/#/t/${conv.id}`);
   await synced(page, started.app);
   await page.evaluate(() => import('/app/js/sheets.mjs').then((m) => m.openSettings('hosts')));
   await page.locator(`#ho-${host.id}-edit`).click();
   const field = page.getByLabel('Short name');
-  await expect(field, 'empty, it shows the badge it would use').toHaveAttribute('placeholder', 'buildfar');
+  await expect(field, 'empty, it shows the badge it would use').toHaveAttribute('placeholder', 'buildfarm-west-2');
   await field.fill('gpu box');
   await page.locator(`#ho-${host.id}-save`).click();
   await expect.poll(() => started.app.store.state.hosts[host.id].short).toBe('gpu box');
@@ -73,7 +73,7 @@ test('a short name set in the host’s settings becomes its badge, and clearing 
   await expect.poll(() => 'short' in started.app.store.state.hosts[host.id]).toBe(false);
   await page.keyboard.press('Escape');
   await synced(page, started.app);
-  await expect(badge(page)).toHaveText('buildfar');
+  await expect(badge(page)).toHaveText('buildfarm-west-2');
 });
 
 test('#1052 Save with nothing changed keeps a short name stored before the check refused it, with no error', async ({ page }) => {
@@ -132,6 +132,39 @@ test('#2716 a host reached by an IP address goes by the name it gave itself, nev
   );
   expect(typed, 'a destination being typed is another machine: its id’s name, not this one’s own').toBe(before);
   await page.keyboard.press('Escape');
+});
+
+test('#2716 a host’s whole 63-character name doesn’t break the agents list’s row at 1280 px or 375 px', async ({ page }) => {
+  const { rt } = started.app;
+  const long = `gpu${'n'.repeat(57)}-01`;
+  expect(long.length).toBe(63);
+  const ip = rt.addHost({ name: 'ubuntu@198.51.100.7' });
+  const welcome = { version: 1, home: '/home/user', node: { path: '/usr/bin/node', version: 'v22.12.0' }, harnesses: [], problems: [], turns: [] };
+  started.hosts.set(ip.id, { state: 'connected', failure: null, welcome: null, lastHeard: Date.now(), name: ip.name });
+  const mover = rt.createPersona({ handle: 'mover', backend: 'claude-code', remote: { hostId: ip.id } });
+  rt.ensureSession(conv.id, mover.id);
+  started.hosts.set(ip.id, { state: 'connected', failure: null, welcome: { ...welcome, machine: long }, lastHeard: Date.now(), name: ip.name });
+  await expect.poll(() => started.app.store.state.hosts[ip.id].machine).toBe(long);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`${started.app.origin}/#/t/${conv.id}`);
+    await synced(page, started.app);
+    const moverRow = page.locator('.rail .agent-row').filter({ hasText: 'mover' });
+    const longBadge = moverRow.locator('.host-badge');
+    await expect(longBadge, 'drawn as text, whole').toHaveText(long);
+    await expect(longBadge, 'its tooltip starts with it whole').toHaveAttribute('title', new RegExp(`^${long}: On ubuntu@198\\.51\\.100\\.7`));
+    await expect(moverRow.locator('.host-line .sr-only'), 'and so does what a screen reader hears').toContainText(`${long}: On`);
+    if (await longBadge.isVisible()) {
+      const box = await longBadge.boundingBox();
+      expect(box?.width ?? 0, `the badge stays compact at ${width} px`).toBeLessThan(90);
+      const row = await moverRow.boundingBox();
+      expect((row?.x ?? 0) + (row?.width ?? 0), `the row stays inside the window at ${width} px`).toBeLessThanOrEqual(width);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `nothing runs past the window’s side at ${width} px`).toBe(
+      true,
+    );
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
 });
 
 // Last, since it takes the host away.

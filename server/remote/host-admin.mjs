@@ -61,7 +61,7 @@ export function updateHost(hosts, id, { name, short, settings } = {}) {
   // characters (🖥️, ❤️) would otherwise block every change to its host. The badge doesn’t show it (badgeOf).
   const kept = short === undefined ? h : { ...rest, ...shortOf(short) };
   // The name the old destination gave itself (host-machine.mjs) isn’t the new one’s: it goes until that one says its own.
-  const { machine: _gave, ...unnamed } = /** @type {{ machine?: string }} */ (kept);
+  const { machine: _gave, refused: _no, ...unnamed } = /** @type {{ machine?: string, refused?: string }} */ (kept);
   const next = { ...(dest === h.name ? kept : unnamed), name: dest, settings: checked(checkHostSettings(settings ?? {}, h.settings)) };
   hosts.store.emit('host', next);
   const enforced = HOST_ENFORCED.some((k) => JSON.stringify(h.settings?.[k]) !== JSON.stringify(next.settings?.[k]));

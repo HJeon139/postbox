@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import { hostname } from 'node:os';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
-import { computers } from '../server/child-computer.mjs';
+import { computerOf, computers } from '../server/child-computer.mjs';
 import { keepMachine } from '../server/remote/host-machine.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
@@ -153,4 +153,59 @@ test('#2716 a renamed host’s old link, still needed, doesn’t give the new de
   assert.equal(rt.s.hosts[h.id].machine, undefined);
   welcomes(h.id, 'new-box');
   assert.equal(rt.s.hosts[h.id].machine, 'new-box', 'the new destination’s own welcome does');
+});
+
+test('#2716 two hostnames that share a start are each themselves', () => {
+  const { rt, welcomes, names } = withHosts();
+  const a = rt.addHost({ name: 'ubuntu@203.0.113.240' });
+  const b = rt.addHost({ name: 'ubuntu@203.0.113.241' });
+  welcomes(a.id, 'gpu-node-01');
+  welcomes(b.id, 'GPU-Node-02.example.com');
+  assert.deepEqual(names().slice(1), ['gpu-node-01', 'gpu-node-02']);
+  const picked = /** @type {any} */ (computerOf(rt, 'gpu-node-02', { id: 'p', remote: null }, () => 'mini.local'));
+  assert.deepEqual(picked.at.remote, { hostId: b.id }, '`computer` takes the whole name');
+  assert.match(computerOf(rt, 'gpu-node', { id: 'p', remote: null }, () => 'mini.local').no ?? '', /no computer called/, 'never a cut of it');
+});
+
+test('#2716 the person’s alias holds the whole name it equals, never a name it only starts', () => {
+  const { rt, welcomes, names } = withHosts();
+  rt.addHost({ name: 'ubuntu@203.0.113.240', short: 'gpu-node' });
+  const b = rt.addHost({ name: 'ubuntu@203.0.113.241' });
+  const c = rt.addHost({ name: 'ubuntu@203.0.113.242' });
+  welcomes(b.id, 'GPU-NODE');
+  welcomes(c.id, `gpu-node-${'n'.repeat(54)}`);
+  const [, alias, nb, nc] = names();
+  assert.equal(alias, 'gpu-node');
+  assert.match(nb, /^host-/, 'a host can’t take the alias another has');
+  assert.equal(nc.length, 63, 'one that only starts with it is itself');
+});
+
+test('#2716 a host’s name never changes because another host was removed, readdressed or once said no name', () => {
+  for (const order of ['a first', 'b first']) {
+    const { rt, welcomes, names } = withHosts();
+    const a = rt.addHost({ name: 'ubuntu@203.0.113.240' });
+    const b = rt.addHost({ name: 'ubuntu@203.0.113.241' });
+    welcomes(a.id, 'ubuntu');
+    welcomes(b.id, 'ubuntu');
+    const before = names();
+    assert.equal(before[1], 'ubuntu');
+    assert.match(before[2], /^host-/);
+    // After a restart the two reconnect in either order.
+    const back = order === 'a first' ? [a.id, b.id] : [b.id, a.id];
+    for (const id of back) welcomes(id, 'ubuntu');
+    assert.deepEqual(names(), before, `${order}: as they were`);
+    welcomes(a.id, 'localhost');
+    welcomes(b.id, 'ubuntu');
+    assert.equal(names()[2], before[2], `${order}: not when the other once says no name`);
+    welcomes(a.id, 'ubuntu');
+    assert.equal(names()[1], 'ubuntu', `${order}: which takes its own back`);
+    rt.updateHost(a.id, { name: 'ubuntu@203.0.113.250' });
+    welcomes(b.id, 'ubuntu');
+    assert.equal(names()[2], before[2], `${order}: not when the other is readdressed`);
+    rt.store.emit('host', { id: a.id, removed: true });
+    welcomes(b.id, 'ubuntu');
+    assert.equal(names()[1], before[2], `${order}: not when the other is removed`);
+    welcomes(b.id, 'trainer');
+    assert.equal(names()[1], 'trainer', `${order}: only its own hostname changing changes it`);
+  }
 });

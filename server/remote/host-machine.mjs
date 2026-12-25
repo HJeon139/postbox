@@ -19,8 +19,20 @@ export function watchMachines(hosts) {
 }
 
 /**
- * Keeps the name a host’s welcome says, when it’s reached by an IP address. A welcome that says none, from a daemon
- * before #2716, leaves what’s kept; one that’s no name (machineName), or that another computer goes by or would, clears it.
+ * What a host keeps of the name it said: `machine` when it may go by it, or `refused` when another went by it then. A
+ * name once refused stays refused until the host says another, so no host’s name changes because another was
+ * removed, readdressed or once said no name. @param {any} h @param {string | null} name @param {Set<string>} taken
+ * @returns {{ machine?: string, refused?: string }}
+ */
+function whatsKept(h, name, taken) {
+  if (!name) return {};
+  if (name === h.refused || taken.has(name)) return { refused: name };
+  return { machine: name };
+}
+
+/**
+ * Keeps the name a host’s welcome says, when it’s reached by an IP address (whatsKept). A welcome that says none, from
+ * a daemon before #2716, leaves what’s kept.
  * @param {import('./host-service.mjs').Hosts} hosts @param {string} id @param {() => string} [here]  Postbox’s computer’s name, for a test
  */
 export function keepMachine(hosts, id, here) {
@@ -36,8 +48,8 @@ export function keepMachine(hosts, id, here) {
   const theirs = others.flatMap((/** @type {any} */ o) => [badgeOf(o), o.machine ?? '', badgeOf({ id: o.id, name: o.name })]);
   const taken = new Set([ownName(here), REMOVED_BADGE, ...theirs].map((n) => n.toLowerCase()));
   const name = machineName(said);
-  const next = name && !taken.has(name) ? name : undefined;
-  if (next === h.machine) return;
-  const { machine: _was, ...rest } = h;
-  hosts.store.emit('host', next ? { ...rest, machine: next } : rest);
+  const kept = whatsKept(h, name, taken);
+  if (kept.machine === h.machine && kept.refused === h.refused) return;
+  const { machine: _was, refused: _no, ...rest } = h;
+  hosts.store.emit('host', { ...rest, ...kept });
 }

@@ -1,12 +1,12 @@
-// A host’s badge: the short name the agents list shows for it in place of its SSH destination, which can fill the
-// row, and the name agents give it (server/child-computer.mjs). The person sets one in the host’s settings; until they
-// do, it’s the first part of the machine’s name, or for a host reached by an IP address, the name the host gave itself
-// (#2716). The full destination stays in the badge’s tooltip and the agent’s panel. The server checks a name with
+// A host’s badge: the name the agents list shows for it in place of its SSH destination, which can fill the row, and
+// the name agents give it (server/child-computer.mjs). The person sets one in the host’s settings; until they
+// do, it’s the first part of the machine’s name, whole, or for a host reached by an IP address, the name the host gave
+// itself (#2716). The row cuts a long name for the eye only; the whole name and destination stay in the badge’s tooltip. The server checks a name with
 // checkShortName, and the page draws the badge with badgeOf.
 
 import { hasControl, hasInvisible } from './invisible.mjs';
 
-/** The most characters a host’s short name has, so its badge stays compact. */
+/** The most characters a short name the person gives a host has. */
 export const SHORT_MAX = 8;
 
 /**
@@ -34,17 +34,24 @@ export function checkShortName(v) {
   return { ok: true, value: s };
 }
 
+/** The most characters a DNS label has (RFC 1035), and so a host’s own name. */
+const LABEL_MAX = 63;
+
 /**
- * The name a host gives itself (its `hostname`, in its welcome) as a badge: its first label in lowercase, cut to
- * SHORT_MAX characters, or null when that’s no name to go by: `localhost`, digits alone, one that holds an address, as
- * a cloud’s default `ip-10-0-0-5` does, or one with a character outside a-z, 0-9 and the hyphen. One past a DNS name’s
- * 253 characters is no name either. @param {unknown} reported
+ * The name a host gives itself (its `hostname`, in its welcome): its first label, whole and in lowercase, as a typed
+ * machine name goes by its first part. Null when that’s no name to go by: `localhost`, digits alone, one that holds an
+ * address, as a cloud’s default `ip-10-0-0-5` does, one past LABEL_MAX characters, or one with a character outside a-z,
+ * 0-9 and the hyphen, or that ends in one. @param {unknown} reported
  */
 export function machineName(reported) {
-  if (typeof reported !== 'string' || reported.length > 253) return null;
-  const label = reported.split('.')[0].toLowerCase();
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(label) || label === 'localhost' || /^\d+$|\d+-\d+-\d+-\d+/.test(label)) return null;
-  return label.slice(0, SHORT_MAX).replace(/-+$/, '');
+  if (typeof reported !== 'string') return null;
+  const label = reported
+    .slice(0, LABEL_MAX + 1)
+    .split('.')[0]
+    .toLowerCase();
+  if (label.length > LABEL_MAX || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label)) return null;
+  if (label === 'localhost' || /^\d+$|\d+-\d+-\d+-\d+/.test(label)) return null;
+  return label;
 }
 
 /**
@@ -61,10 +68,10 @@ const machineOf = (host) =>
 export const reachedByAddress = (host) => /^[\d.]+$|:/.test(machineOf(host));
 
 /**
- * The badge for a host: its short name, or the first part of its machine’s name cut to SHORT_MAX characters
- * (user@dev-box.corp.example.com is “dev-box”). A host reached by an IP address goes by the name it gave itself, kept
- * as `machine` (machineName), and until it has, by “host-” and the start of its id: none of the address, whose end
- * agents took for its name (#2716). A host that was removed is REMOVED_BADGE.
+ * A host’s name, which its badge shows and agents write: its short name, or the first part of its machine’s name,
+ * whole (user@dev-box.corp.example.com is “dev-box”); the agents list’s row shortens a long one for the eye only. A
+ * host reached by an IP address goes by the name it gave itself, kept as `machine`, and until then by “host-” and the
+ * start of its id, never part of the address (#2716). A removed host is REMOVED_BADGE.
  * A short name kept before checkShortName refused hidden characters, which it now refuses, counts as unset (#1052).
  * @param {{ id?: string, name?: string, short?: string, machine?: string, removed?: boolean } | null | undefined} host
  */
@@ -78,7 +85,5 @@ export function badgeOf(host) {
     const id = String(host?.id ?? '').replace(/^[^_]*_/, '');
     return id ? `host-${id.slice(0, 3).toLowerCase()}` : 'host';
   }
-  return Array.from(machine.split('.')[0] || machine)
-    .slice(0, SHORT_MAX)
-    .join('');
+  return machine.split('.')[0] || machine;
 }

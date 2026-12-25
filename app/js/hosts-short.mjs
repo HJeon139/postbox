@@ -45,7 +45,7 @@ export function shortField(ed) {
       },
     }),
     errEl(ed, 'short'),
-    h('span.help', { id: `${id}-help` }, `Up to ${SHORT_MAX} characters, shown for this host in the agents list. Leave it empty to use the start of its name.`),
+    h('span.help', { id: `${id}-help` }, `Up to ${SHORT_MAX} characters, shown for this host in the agents list. Leave it empty to use its machine’s name.`),
   );
 }
 
