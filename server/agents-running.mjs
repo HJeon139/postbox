@@ -66,11 +66,22 @@ function family(rt, se) {
   return all.filter((c) => hostOf(c.persona) === hostOf(persona));
 }
 
+/** `watch` or `sleep` run as a command (at the start, or after a space, `;`, `&`, `|` or `(`), or `--watch`. */
+const WATCH = /(?:^|[\s;&|(])watch\s|--watch\b/;
+const SLEEP = /(?:^|[\s;&|(])sleep\s/;
+/** What follows a loop’s `do`. */
+const LOOP_BODY = /(?:^|[\s;&|(])(?:for|while|until)\s[\s\S]*?[\s;]do\s([\s\S]*)/;
+
 /**
- * A command that waits more than it works, such as a loop polling GitHub between sleeps: the most common long command in
- * the UAT room (#2648), which takes no processor a test run would want.
+ * A command that waits more than it works: a loop whose body sleeps, such as one polling GitHub, the most common long
+ * command in the UAT room (#2648), or a watch. A sleep outside a loop, as in `npm run check && sleep 1`, doesn’t make one.
+ * @param {string} command
  */
-const WAITS = /(?:^|[\s;&|(])(?:sleep|watch)\s|--watch\b/;
+function waits(command) {
+  if (WATCH.test(command)) return true;
+  const body = command.match(LOOP_BODY)?.[1];
+  return body !== undefined && SLEEP.test(body);
+}
 
 /**
  * The long commands those agents run now, but for one that waits: who, the command and since when.
@@ -85,7 +96,7 @@ function runningNow(rt, se, now) {
       ...jobs.map((/** @type {any} */ j) => ({ handle: other.handle, command: String(j.command ?? ''), since: j.startedAt })),
       ...held.map((c) => ({ handle: other.handle, command: c.command, since: c.since })),
     ];
-    return all.filter((e) => !WAITS.test(e.command));
+    return all.filter((e) => !waits(e.command));
   });
 }
 
