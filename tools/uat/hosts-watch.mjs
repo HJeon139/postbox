@@ -1,17 +1,7 @@
-// A host-mode run while it goes on (#120; tools/uat/hosts-run.mjs has the record it adds to):
-// - sample(): while agents work, what Stop says beforehand for an agent on a host with background jobs; at most every
-//   5 s per host, every process under each turn’s runner there (hosts-ssh.mjs, turnTrees), and beforeStop() once
-//   more just before the runner presses Stop; and, at most once a minute per machine, what listens
-//   (tools/uat/hosts-probe.mjs);
-// - afterStep(): after each step, a Stop on an agent on a host, and which of the processes seen under its turn still
-//   run there, by PID and start time, or by the group or session they were in: Claude Code’s tool shells lead
-//   sessions of their own, and outlive a killed CLI as children of PID 1, so neither the runner’s session nor the
-//   turn’s ID in a command line finds them. A Stop with nothing seen under its turn beforehand can’t be judged, and
-//   says so;
-// - fault(): what the tester breaks on purpose, kill-ssh, lose-link, kill-daemon, remove-postbox or restart-postbox, and what
-//   Postbox showed after, until each host it touched reads Connected again or 3 minutes pass
-//   (tools/uat/hosts-recovery.mjs); for kill-ssh, also which processes it killed; and stop-runner, which leaves the
-//   host connected, with the process and turn it stopped (#872).
+// A host-mode run while it goes on (#120; tools/uat/hosts-run.mjs has the record it adds to): sample() while agents
+// work, afterStep() for a Stop on an agent on a host, and fault() for what the tester breaks on purpose
+// (tests/uat/e2e/README.md, “Host mode”). Claude Code’s tool shells lead sessions of their own and outlive a killed
+// CLI as children of PID 1, so only the processes recorded before Stop find them.
 
 import { spawnSync } from 'node:child_process';
 import { sleep } from '../browser.mjs';

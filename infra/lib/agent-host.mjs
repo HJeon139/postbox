@@ -1,16 +1,6 @@
-// An agent host of a hosted Postbox (designs/architecture/hosted.md, “What runs an agent host, weighed”): one
-// machine where agents work, which the server reaches over SSH as it reaches any host (designs/remote-hosts.md).
-// The server is a web server with one disk; this is the remote host machine. They are apart because an agent has a
-// shell, and a shell beside the server would hold every room’s data.
-//
-// What is the machine’s alone, and why:
-//   - its role may call Anthropic’s models on Amazon Bedrock, and have Bedrock turn one on for the account at its
-//     first call, and nothing else. An agent can use that role, since it runs on the machine, so the role holds
-//     nothing an agent shouldn’t have;
-//   - its work disk is a volume of its own, kept when the machine is replaced, with the agents’ folders, the
-//     daemon’s records and the host’s SSH identity on it;
-//   - SSH is admitted from the server’s security group alone (lib/network.mjs), for one key, made here, whose
-//     private half only the server’s task reads.
+// An agent host of a hosted Postbox (designs/architecture/hosted.md, “What runs an agent host, weighed”), which the
+// server reaches over SSH as it reaches any host (designs/remote-hosts.md). It’s a machine apart from the server, since
+// an agent has a shell, and a shell beside the server would hold every room’s data.
 
 import { readFileSync } from 'node:fs';
 import { CfnWaitCondition, CfnWaitConditionHandle, Fn, RemovalPolicy, Size, Stack } from 'aws-cdk-lib';
@@ -48,19 +38,16 @@ const SETUP = readFileSync(new URL('../host/setup.sh', import.meta.url), 'utf8')
  * @typedef {object} PostboxAgentHostProps
  * @property {import('aws-cdk-lib/aws-ec2').IVpc} vpc
  * @property {import('aws-cdk-lib/aws-ec2').ISecurityGroup} hostGroup  admits SSH from the server alone (PostboxNetwork)
- * @property {string} parameters  the prefix of this deployment’s parameters, such as /postbox/test: where the host
- *   says its public key and address, for the server to read as it starts
- * @property {string} [instanceType]  t4g.large: two ARM cores and 8 GB, for a few agents at once
- * @property {number} [workGiB]  the size of a new work disk; 100
- * @property {import('aws-cdk-lib/aws-ec2').IVolume} [workDisk]  a work disk kept from a machine before this one, in
- *   the availability zone of the VPC’s first private subnet; left out, a new one
- * @property {string} [claudeCode]  the version of Claude Code to install; CLAUDE_CODE above
- * @property {string} [codex]  a version of Codex to install; left out, Codex isn’t installed
- * @property {string[]} [models]  the ARNs of the models and inference profiles the role may call; left out,
- *   Anthropic’s models and the account’s inference profiles, in any region, since an inference profile calls across them
- * @property {boolean} [sessionManager]  lets an operator open a shell on the machine through Systems Manager; false.
- *   An agent on the machine holds the same permission, and with it could take the machine’s place in an operator’s
- *   session, so turn it on for a test and not where people’s rooms are
+ * @property {string} parameters  the prefix of the parameters that hold the host’s address and public key for the
+ *   server, such as /postbox/PostboxTest
+ * @property {string} [instanceType]  t4g.large by default
+ * @property {number} [workGiB]  a new work disk’s size in GiB, 100 by default
+ * @property {import('aws-cdk-lib/aws-ec2').IVolume} [workDisk]  a kept work disk, in the zone of the first private subnet
+ * @property {string} [claudeCode]  CLAUDE_CODE by default
+ * @property {string} [codex]  left out, Codex isn’t installed
+ * @property {string[]} [models]  the ARNs the role may call
+ * @property {boolean} [sessionManager]  whether an operator may open a shell on the machine through Systems Manager;
+ *   false by default
  */
 
 export class PostboxAgentHost extends Construct {
@@ -104,13 +91,11 @@ export class PostboxAgentHost extends Construct {
         removalPolicy: RemovalPolicy.RETAIN,
       });
     new CfnVolumeAttachment(this, 'WorkDiskAttached', { device: WORK_DEVICE, instanceId: this.machine.instanceId, volumeId: disk.volumeId });
-    // The deployment waits here until the machine has set itself up and said its public key, which the deployment
-    // then keeps where the server reads it as it starts. The machine’s role can’t write there. But the address it
-    // is said to is in the machine’s user data, which anything on the machine can read, and CloudFormation reads
-    // what was said again at each update of this stack: a signal sent later replaces the identity then (tried, 27
-    // November 2026). So the server reads it as untrusted (infra/image/hosted-start.sh). What a false identity
-    // gets an agent is a host the server refuses, which it can have by stopping the daemon: the address the
-    // server dials is the deployment’s, and only root on the machine answers there, with the true key.
+    // The deployment waits for the machine to say its public key, and keeps it where the server reads it, which the
+    // machine’s role can’t write. The address it’s said to is in the user data, which an agent can read, and
+    // CloudFormation reads what was said again at each update, so the server reads the key as untrusted
+    // (infra/image/hosted-start.sh). A false key only gets the host refused: the server dials this deployment’s own
+    // address, where only root answers.
     this.ready = new CfnWaitCondition(this, 'IsReady', { handle: done.ref, timeout: '900', count: 1 });
     this.ready.node.addDependency(this.machine);
     // The condition’s data is {"host":"<what was said>"}: the fourth piece between its quotes.
@@ -184,6 +169,7 @@ export class PostboxAgentHost extends Construct {
     );
     // A shell for an operator, through Systems Manager, with no port opened. Only what a session needs: the managed
     // policy for this also reads every parameter in the account, which an agent on the machine would then read too.
+    // Turn it on for a test only (designs/architecture/hosted.md, “What runs an agent host, weighed”).
     if (sessionManager)
       role.addToPrincipalPolicy(
         new PolicyStatement({

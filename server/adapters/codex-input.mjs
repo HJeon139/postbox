@@ -5,6 +5,7 @@
 
 import { extname } from 'node:path';
 import { attachedFiles } from './attached-files.mjs';
+import { pictureInputs } from './turn-pictures.mjs';
 
 /** The kinds of picture Codex’s models take, by the extension Postbox stores an upload under. */
 const PICTURES = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp']);
@@ -15,4 +16,6 @@ export const codexInput = (text, message, pathOf) => [
   ...attachedFiles(message, pathOf)
     .filter((path) => PICTURES.has(extname(path).toLowerCase()))
     .map((path) => ({ type: 'localImage', path })),
+  // A review’s pictures, the same way (turn-pictures.mjs, #2581).
+  ...pictureInputs(message, pathOf),
 ];

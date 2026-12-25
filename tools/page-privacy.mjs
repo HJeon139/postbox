@@ -1,19 +1,10 @@
-// Keeps private strings out of the pictures a tool publishes (#2569): a token, an email, a home path, or anything else
-// tools/privacy-check.mjs finds on a page. A picture can’t be searched once it’s committed, so the page’s text is read
-// while it’s on screen, in every frame, an app’s sandboxed one included. Both throw, naming the kind and the frame, and
-// never the string. Save a picture only after they pass.
+// Keeps private strings out of the pictures a tool publishes (#2569), by checking the page’s text while it’s on screen
+// (designs/architecture/code-quality.md, “The privacy checks”). Both throw, naming the kind and the frame and never the
+// string: save a picture only after they pass.
 //
 //   await nothingPrivate(page);        // the page as it is now: a still, or a shot’s start and end
 //   const watch = watchPage(page);     // all the time a page is filmed
 //   await watch.stop();
-//
-// With real agents on the page, also pass the names no pattern knows, `{ names: [...] }`: whoever runs the tool, their
-// login and their computer, which an agent can read from git, a shell or its own memory. Read them at run time.
-//
-// Both also throw when a frame can’t be read, or doesn’t answer in time: the watch as it stops, since a frame may be
-// loading before that. The watch reads the page every quarter second, and once more as it stops, so something shown for
-// less than that can be missed. Neither reads what a picture, a canvas or a shadow root on the page shows, nor knows a
-// token that a style writes, shows in capitals or breaks over two lines.
 
 import { spawnSync } from 'node:child_process';
 import { hostname, userInfo } from 'node:os';

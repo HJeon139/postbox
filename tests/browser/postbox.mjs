@@ -1,7 +1,7 @@
-// What every browser spec shares (#303): a Postbox of its own, and a way to wait for the page to hear the server.
-// Each spec file starts one in its beforeAll, on a fresh data folder in the temp directory and a free port, with
-// scripted agents only (no real turns). It runs in the Playwright worker’s process, so a spec reaches its runtime
-// and store directly, as the checks in tools/ did.
+// This module holds what the browser specs share (#303): a Postbox of their own, and a way to wait for the page to hear
+// the server. A spec starts one, most in a beforeAll, on a fresh data folder in the temp directory and a free port,
+// with scripted agents only unless it passes `mockOnly: false`. It runs in the Playwright worker’s process, so a spec
+// reaches its runtime and store directly, as the checks in tools/ did.
 
 import { randomInt } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -198,11 +198,8 @@ export function failOnPageErrors(test) {
 }
 
 /**
- * Until a conversation’s transcript shows its newest item, which with the transcript window on (#866) is the end of
- * the range it mounts, not the whole room. For a spec of a long room as it opens by default. It waits by reading the
- * DOM each frame, not with expect(): a poll of expect() that fails can take an accessibility snapshot of the page,
- * which lays out every item the browser skips, and a spec that counts the page's nodes or layouts after it counted
- * Playwright's work instead of Postbox's (#1155, where items arrive a fetch after the transcript opens).
+ * Waits until a transcript mounts its newest item (#866). Polls the DOM via rAF instead of `expect()` because a failed
+ * assertion can capture an accessibility snapshot that forces layout of skipped off-screen items (#1155).
  * @param {import('@playwright/test').Page} page @param {{ store: any }} app @param {string} threadId @param {number} [timeout]
  */
 export async function newestShown(page, app, threadId, timeout = 30_000) {

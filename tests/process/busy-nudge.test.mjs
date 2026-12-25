@@ -1,5 +1,6 @@
 // An agent that has worked for two minutes hears, in its running turn, that someone waits for it (#2413,
-// server/busy-nudge.mjs): once a turn, only when someone does, and never a temporary agent.
+// server/busy-nudge.mjs): once a turn, and only when someone does. A temporary agent never hears it: from the person,
+// held here; from another agent, in tests/process/parent-word.test.mjs, with the one word it does hear.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -81,14 +82,26 @@ test('#2413 one that waits on the person’s answer to a card hears nothing mean
   go();
 });
 
-test('#2413 a temporary agent isn’t offered it: the work was handed to it', async () => {
+test('#2413 a temporary agent hears no busy word, though someone writes to it: the work was handed to it', async () => {
   const r = room();
-  let offered = true;
+  /** @type {string[]} */
+  const said = [];
+  let go = () => {};
+  let began = false;
   r.play.child.push(async (/** @type {any} */ c) => {
-    offered = 'busy' in c;
+    // Its turn is offered the way in for what its kin run (#2648, server/agents-running.mjs), never for this.
+    c.busy?.((/** @type {string} */ text) => said.push(text));
+    began = true;
+    await new Promise((done) => {
+      go = () => done(undefined);
+    });
     c.text('Done.');
   });
   start(r);
+  await until(() => began, 'its turn');
+  r.rt.sendMessage(r.t.id, { text: `@${r.child().handle} one more thing` });
+  await sleep(120);
+  go();
   await r.gone();
-  assert.equal(offered, false);
+  assert.deepEqual(said, []);
 });

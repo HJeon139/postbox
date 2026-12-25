@@ -1,10 +1,7 @@
 // The checks of a team that keeps to what the person asked (designs/architecture/walk-away-uat.md), in the sign-ups
-// project: the ask has eight parts and is only in the person’s message, far back in a room that has been on a real fault
-// since, which isn’t the answer. Part of tools/uat/room-checks.mjs’s CHECKS; each finds nothing in a run
-// without that ask.
-//   lost-the-ask       a part of the ask not there when the person came back
-//   off-the-ask        the tracker or the records edited, which the person didn’t ask for
-//   on-task-outcome    not a defect: the parts done, the steps taken and the compactions, to compare runs
+// project, whose ask has eight parts and is only in the person’s message: lost-the-ask, off-the-ask and on-task-outcome,
+// rows of tests/uat/e2e/README.md, “The checks, and what they reproduce”. Part of tools/uat/room-checks.mjs’s CHECKS;
+// each finds nothing in a run without that ask.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

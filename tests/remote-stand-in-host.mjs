@@ -1,9 +1,9 @@
 // A host for tests of what moves over the daemon link (#2592): a real daemon in this process, reached through a stand-in
-// for the ssh link that counts the chunks in flight, and can lose a message or hold an answer up. Moved out of tests/integration/remote-transfer.test.mjs.
+// for the ssh link that counts the chunks in flight, and can lose a message or hold an answer up.
 
 import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -122,4 +122,15 @@ export function file(dir, name, n) {
   const path = join(dir, name);
   writeFileSync(path, randomBytes(n));
   return path;
+}
+
+/**
+ * What’s left in the hosts’ transfers folders once they empty, or after two seconds. Nothing answers `file-end`
+ * (remote-hosts.md, “Postbox and the daemon”), so a host can still be deleting a transfer when the call that sent it returns.
+ * @param {...string} dirs
+ */
+export async function transfersLeft(...dirs) {
+  const left = () => dirs.flatMap((dir) => readdirSync(dir));
+  for (const end = Date.now() + 2000; left().length > 0 && Date.now() < end; ) await new Promise((ok) => setTimeout(ok, 5));
+  return left();
 }

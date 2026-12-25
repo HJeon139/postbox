@@ -1,10 +1,6 @@
-// The page’s history epoch (app/js/client.mjs; #508’s PR 1a). The page’s epoch is only ever the one that came with a
-// state it loaded (/api/state), and it names it when its stream connects: a stream frame naming another epoch makes it
-// load the state again, and until that load succeeds the page keeps naming its old epoch, so the server resyncs it
-// (tests/store-epoch.test.mjs) rather than taking a page still showing old history as synchronized with the new one.
-//
-// client.mjs runs in a browser; here it runs in a vm context with its imports stripped and fakes for fetch, EventSource
-// and the page’s events, so the test sees the URL each stream connects with.
+// This test checks the page’s history epoch (app/js/client.mjs; #508): client.epoch tracks only the last loaded
+// /api/state snapshot, so a failed resync keeps reconnecting under the old epoch until reload succeeds. It runs
+// client.mjs in a vm context with fake fetch and EventSource.
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

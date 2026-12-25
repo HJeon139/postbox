@@ -1,5 +1,5 @@
-// A glossary term’s key: the one spelling its definition is stored and looked up under. Moved out of
-// server/ui-tools.mjs, which keys each term define_term adds. Also which spellings are the same term, which the
+// A glossary term’s key: the one spelling its definition is stored and looked up under, for each term
+// define_term adds (server/ui-tools.mjs). Also which spellings are the same term, which the
 // glossary matcher (glossary-match.mjs) reads: the key already folds them, since each dash and quote becomes a hyphen.
 
 /**

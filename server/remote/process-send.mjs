@@ -1,5 +1,6 @@
-// What a remote turn’s child sends the daemon (process.mjs, whose header is the design): start, read, ack, the held
-// stdin’s lines one at a time, and whatever didn’t reach the daemon, at each welcome. Each takes the child first.
+// What a remote turn’s child sends the daemon (designs/architecture/remote-hosts.md, “The link and the remote process
+// on the laptop”): start, read, ack, the held stdin’s lines one at a time, and whatever didn’t reach the daemon, at
+// each welcome. Each takes the child first.
 
 import { MESSAGE_FILE, message, utf8Bytes } from '../../shared/remote-protocol.mjs';
 
@@ -111,11 +112,9 @@ export function keepJobs(p, keep, at) {
 /** Whatever didn’t reach the daemon, at a welcome. @param {RemoteProcess} p */
 export function resume(p) {
   if (p.ended) return;
-  // Killed: the stop goes again at each welcome until the turn ends, since the daemon’s stop is safe to repeat. One
-  // written to a channel that then dropped may never have reached the daemon, and nothing else would send it again:
-  // the turn’s own stop as it ends (a Codex app-server after turn/completed) is one the runtime keeps asking only once
-  // its deadline has passed (turns-end.mjs, endedHow), so before that its runner lived on holding the thread (#2081). With its start unconfirmed, that start may be on the host, and a stop
-  // that went before it may have found no turn there; its start never goes again: a turn mustn’t start after a stop.
+  // Killed: the stop goes again at each welcome until the turn ends, since one written to a channel that then dropped
+  // may never have reached the daemon, and the daemon’s stop is safe to repeat (#2081). A turn mustn’t start after a
+  // stop, so a start the host never confirmed never goes again once killed.
   if (p.killed) p.stopPending = !p.send('stop', { turn: p.turn });
   if (p.keep && !p.killed) p.send('stop', { turn: p.turn, ...p.keep });
   if (!p.killed && p.startSent && !p.started && p.startBody) {
@@ -124,7 +123,8 @@ export function resume(p) {
     if (p.conn.send(p.build('start', p.startBody)) === true) p.startWritten = true;
   }
   if (p.inFlight?.sent) {
-    // Kept in flight, so nothing passes it, until in.jsonl says whether it arrived (the header). read() asks.
+    // Kept in flight, so nothing passes it, until in.jsonl says whether it arrived (designs/architecture/remote-hosts.md,
+    // “A held line lost in a drop”). read() asks.
     const { line, base } = p.inFlight;
     p.checking = { line, base, end: base + utf8Bytes(line) + 1 };
   } else if (p.inFlight) {

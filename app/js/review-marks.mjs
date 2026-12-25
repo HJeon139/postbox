@@ -1,11 +1,8 @@
-// Marking a part of an app in its review (#856): a click marks a point and a drag a box, anywhere on the app, whether
-// or not it names parts, and the arrow keys move a box for a person who can’t drag. Postbox draws on a layer of its
-// own over the app’s frame, beside it in the frame’s box, never inside it: the app’s code isn’t trusted to draw what
-// the person marked, and its sandbox is unchanged. A region is kept in px of the app’s page, which a review’s frame
-// shows whole, as tall as the app (apps.mjs, sizeFrame), with the size of the frame it was marked in. Each region on
-// the version shown, in a frame as wide as it was marked in, is drawn with its number; one on another version, or
-// marked at another width, where the app may be laid out another way, is listed only (designs/agent-apps.md, the
-// review block).
+// This module draws the point and box regions marked over an app review’s iframe (#856; designs/agent-apps.md,
+// “Agent-written apps”, its postbox.anchors row). They’re drawn on Postbox’s own overlay beside the iframe, never
+// inside it, so untrusted app code can’t spoof marks and the sandbox stays unchanged. A region is kept in CSS px of the
+// app’s page, with the size of the frame it was marked in (shared/review-regions.mjs); it’s drawn only on its version,
+// in a frame within SAME_WIDTH of that width, and otherwise listed only.
 
 import { regionText } from '/shared/review-regions.mjs';
 import { onReleaseApps, shownVersion } from './apps.mjs';

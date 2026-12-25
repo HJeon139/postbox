@@ -7,6 +7,7 @@ import { clip } from '../shared/text.mjs';
 import { httpError } from './helpers.mjs';
 import { checkAsks } from './review-turns.mjs';
 import { forgetWait } from './turn-transient.mjs';
+import { failedNow } from './worked-past.mjs';
 
 /** The threads whose cards are the agent's: its own, and the side and topic threads off it, a held one too (#623). */
 const threadsOf = (rt, se) => [
@@ -59,13 +60,15 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
       ? { kind: 'mention', itemId: it.id, text: clip(it.text, 120), ...(it.asks.length ? { for: it.asks.filter(waits) } : {}), ...where }
       : null;
   if (it.sessionId !== se.id || (!turnIds.includes(it.turnId) && it.id !== keep)) return ask;
-  // A failed reply waits for its Retry while you haven't moved past its turn, so a wake's release finds it again;
-  // one the person dismissed (#883) doesn't, nor a host turn's card that can't be resumed any more (#2087), nor a
-  // scheduled wake's reply the network took, which its schedule retries on its own (server/wake-retry.mjs), nor one its
-  // quota refused, which needed no one (#442), and doesn't ring once the quota is back and a wake's turn ends (#2221).
-  if (it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !it.outOfQuota && !pastResume(se, it)) {
+  // A failed reply waits for its Retry until you move past its turn, so a running wake's release finds it again, and
+  // once the agent works again only as failedNow says (`workedSince`, worked-past.mjs). Not one the person dismissed
+  // (#883), a host turn's card that can't be resumed (#2087), a wake's reply the network took, which its schedule
+  // retries (wake-retry.mjs), one its quota refused (#442, #2221), or one Claude Code started itself (#2188).
+  const retries = it.kind === 'agent' && it.status === 'failed' && !it.dismissed && !it.wakeRetry && !it.outOfQuota && !it.asked?.cli && !pastResume(se, it);
+  const now = retries ? failedNow(se, it) : null;
+  if (now) {
     const text = it.error ?? `@${se.handle}’s turn failed.`;
-    return { kind: 'failed', itemId: it.id, text, ...where };
+    return { kind: 'failed', itemId: it.id, text, ...(now === 'owed' ? { workedSince: true } : {}), ...where };
   }
   if (waitsOnPerson(it) && !needOutlastsTurn(it))
     return { kind: 'block', itemId: it.id, text: it.block.title ?? clip(it.block.prompt ?? it.block.fallback, 120), ...where };
@@ -80,10 +83,10 @@ function needOf(rt, se, it, threadId, turnIds, keep) {
 
 /**
  * Which need comes first when several wait, as the turn's end has always chosen: a permission the running turn is
- * blocked on, then a failed turn (its Retry: only its own release clears it, and no card but a permission, which a
- * running turn is blocked on, replaces it; on main a wake request's card did too), then the last turn's asking block,
- * its tool request, and last the cards that wait until answered (wake requests, reviews). Within a kind,
- * the newest. It ranks exactly the kinds a need can have, shared/needs.mjs's NEEDS_KINDS (tests/card-needs-kinds.test.mjs).
+ * blocked on, then a failed turn (its Retry: only its own release clears it, or a later turn that ends well when it
+ * was the agent's own wake, failedNow; no card but a permission, which a running turn is blocked on, replaces it),
+ * then the last turn's asking block, its tool request, and last the cards that wait until answered (wake requests,
+ * reviews). Within a kind, the newest. It ranks exactly the kinds a need can have, shared/needs.mjs's NEEDS_KINDS (tests/card-needs-kinds.test.mjs).
  */
 export const RANK = Object.freeze({ permission: 0, failed: 1, block: 2, toolask: 4, viewask: 4, hop: 5, review: 5, mention: 6 });
 
@@ -93,13 +96,10 @@ export const TURN_TIED = new Set(['failed', 'block', 'toolask', 'viewask']);
 const OFFERED_MID_TURN = new Set(['block', 'toolask', 'viewask']);
 
 /**
- * Which turns' asking blocks, refusals and tool requests count, answered here only. A turn that doesn't move on (another
- * agent's wake, a lint pass) keeps the turns whose cards counted when it started (`se.keptTurnIds`, keptTurns): they
- * count mid-turn, at its end and after a restart, until you move on. During a running turn those do, the block it kept
- * (`se.keptId`, nextNeed's `keep`) and the running turn's own cards until it closes (#1748), so a mid-turn release falls
- * back to a form the turn showed; the turn before's don't (#69).
- * Otherwise the last turn too, which the session keeps in the store so a restart keeps it, or, for a session from
- * before it did, the turn of the card being released, which was the need.
+ * The turns whose turn-tied cards count toward the need (needOf): the turns kept by a turn that doesn’t move on, such
+ * as another agent’s wake (`se.keptTurnIds`, keptTurns), and also, while a turn runs, its own until it closes, not the
+ * turn before’s (#69, #1748); otherwise the last turn (lastCounted), whose `lastTurnId` the session keeps in the store
+ * so a restart keeps it, or, for a session from before it did, the released card’s.
  * @param {any} rt @param {any} se @param {any} [released]
  * @returns {string[]}
  */
@@ -196,11 +196,10 @@ export function nextNeed(rt, se, o = {}) {
 export const lastingNeed = (rt, se) => nextNeed(rt, se, { turnIds: [], keep: null });
 
 /**
- * A new card offers itself as the agent’s need: it takes it when none is set, when it is the card that already is the
- * need, or when it ranks first by `challengerWins`, as nextNeed chooses (#711). Otherwise it
- * waits, and a release reaches it. Every setter goes through here, so which card shows doesn’t depend on whether it was
- * set or released. A failed turn still sets its need directly: it ends the turn, as the turn’s end does. A current need
- * of a kind RANK doesn’t list is kept, never replaced by default.
+ * A new card offers itself as the agent’s need, and takes it by the comparison nextNeed makes (designs/508/a1b-asks.md,
+ * “3. The design”). Every card that raises a need comes here, so which card shows doesn’t depend on whether it was
+ * offered or released. A current need of a kind RANK doesn’t list is kept. A failed turn sets its need directly: it
+ * ends the turn, and the turn’s end sets its need directly too (turn-needs.mjs).
  * @param {any} rt @param {any} se @param {any} need @param {string} state  the session's state if it takes the need
  * @returns {boolean} whether it took the need
  */
@@ -341,10 +340,13 @@ export function releaseNeed(rt, caller, itemId, busy, { turnIds } = {}) {
 /** Whether a failed agent goes again on its own: its provider’s or its wake’s retry, or its quota’s reset. @param {any} se */
 const recovering = (se) => se.state === 'failed' && Boolean(se.autoRetry || se.quota || se.wakeRetry);
 
-/** The session's state for a need it settles on, with no turn running: a failed turn shows Retry. @param {any} need */
+/**
+ * The session's state for a need it settles on, with no turn running: a failed turn shows Retry, and one the agent has
+ * worked since (`workedSince`, needOf) waits on the person without holding its teammates' messages (#2646). @param {any} need
+ */
 export function stateFor(need) {
   if (!need) return 'idle';
-  if (need.kind === 'failed') return 'failed';
+  if (need.kind === 'failed' && !need.workedSince) return 'failed';
   return 'needs';
 }
 

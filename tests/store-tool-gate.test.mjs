@@ -1,5 +1,6 @@
-// The tools’ gate while the store is closed (#508’s storage design, “When a write fails (ST-3)”; the 1b invariants, I1):
-// a tool that would write is refused with the cause at the MCP entry, the one gate for tools; a tool that reads answers.
+// The tools’ gate while the store is closed (#508’s storage design, “When a write fails (ST-3)”;
+// designs/architecture/store.md, “The 1b invariants”, I1): a tool that would write is refused with the cause at the MCP
+// entry, the one gate for tools; a tool that reads answers.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { handleMcp, READ_TOOLS } from '../server/mcp.mjs';

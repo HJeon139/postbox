@@ -1,17 +1,7 @@
-// The cards Postbox draws for permissions, driven with real clicks:
-// - #237: a card asking for a tool that’s off answers itself when the tool is turned on in the agent’s persona sheet,
-//   says it’s on, and the agent carries on.
-// - #238: a refusal card for a chained command offers no Allow once or Always allow, and says why and what to do; one
-//   for a single command still offers both. None offers Leave it: there’s nothing to acknowledge.
-// - A refused call, an agent’s or a subagent’s, is a card that shows what happened: no ring pulses, nothing counts as
-//   needing you, and no notification asks for you, since the agent works around it (intent.md, principle 8).
-// - #281: one for a command with a * offers neither, and says a * is a wildcard; so does one with a ) that would end
-//   its rule early, saying so; one for env or bash -c offers only its exact text, never Bash(env:*).
-// - #220: a permission card nobody answered for CARD_WAIT_MS says it expired and how long it waited.
-// - #721: an expired card the room still needs you for offers Dismiss, which clears the need; a closed card it doesn’t
-//   need you for offers nothing.
-// With a scripted Claude Code agent (no real turns), a persona and conversation of its own for each test. Moved from
-// tools/checks/permission-cards.mjs (#303).
+// This spec checks the permission cards, driven with real clicks (#237, #238, #281, #220, #721; intent.md, principle
+// 8). A card that asks for a tool that’s off answers itself once the tool is turned on in the persona sheet. Refused
+// calls and unsafe patterns (a chain, a `*` or a `)`) show what happened and offer no wider rule, and nothing counts as
+// needing you. An expired card says how long it waited, and offers Dismiss only while the room still needs you.
 
 import { expect, test } from '@playwright/test';
 import { ALLOW_ONCE_TRIGGERS } from '../../tools/uat/allowonce-triggers.mjs';

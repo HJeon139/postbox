@@ -1,6 +1,5 @@
 // The checks on a host’s SSH destination and on a project’s folder on a host (shared/remote-settings.mjs, #120): what
-// ssh could read as an option or a shell could split is refused, and a folder there is a plain absolute path. Moved from
-// remote-settings.test.mjs, which keeps the settings themselves.
+// ssh could read as an option or a shell could split is refused, and a folder there is a plain absolute path.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

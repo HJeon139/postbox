@@ -28,11 +28,8 @@ export function sendExpiry(b, x) {
   }
 }
 /**
- * Ends a prompt nobody can answer any more: it’s recorded, dropped, and Postbox hears now, or with the rest of a
- * hello’s resend (`later`). It’s written down before Postbox hears, so a restart right after doesn’t show the prompt
- * again. One that can’t be written down still ends (record logged why): the shim, or the turn, has given up on it.
- * But a restart would show it again, so Postbox isn’t told it’s over as if that were kept: it hears an error, and the
- * prompt is kept in memory as ended, so it can’t be answered or sent again (unrecordedEnds).
+ * Ends a prompt nobody can answer any more, writing it down before Postbox hears (designs/architecture/remote-hosts.md,
+ * “Permission prompts while nobody is connected”).
  * @param {Broker} b @param {string} turn @param {string} id @param {number} at @param {Expiry['reason']} reason
  */
 export async function endPrompt(b, turn, id, at, reason, later = false) {

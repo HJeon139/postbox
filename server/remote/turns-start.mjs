@@ -1,4 +1,5 @@
-// Starting a remote turn (#120, server/remote/turns.mjs, the header): deliver makes the turn remote at once (begin),
+// Starting a remote turn (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon” and “The adapters stay;
+// only the process moves”): deliver makes the turn remote at once (begin),
 // and before its adapter starts, the host has its welcome, the host turn has its ID, kept on the session as
 // se.remoteTurn so it survives a restart, the host has the conversation’s snapshot, and the message’s attachments
 // are read to go with the start (prepare).
@@ -9,6 +10,7 @@ import { offersBring } from '../bring.mjs';
 import { hostRulesOf } from '../host-rules.mjs';
 import { asksByPrompt } from '../permission-prompt.mjs';
 import { backTo } from '../reply-back.mjs';
+import { picturesReattached, picturesSent } from '../review-picture-record.mjs';
 import { noteScheduledTurn, retryHostWake } from '../scheduled-wakes.mjs';
 import { wokeOf } from '../turn-marks.mjs';
 import { carryAttachments } from './attachments.mjs';
@@ -83,8 +85,10 @@ export async function prepare(rts, turn, ctx, message) {
   const host = rt.s.hosts?.[live.hostId];
   const { version, hosts } = startable(rts, se, persona, host);
   const attach = typeof message.attach === 'string' ? message.attach : null;
-  // Read now, so a message over the limits is refused before anything is asked of the host (attachments.mjs).
-  const attachments = attach ? [] : await carryAttachments(message, ctx.pathOf);
+  // Read now, so a message over the limits is refused before anything is asked of the host (attachments.mjs). What a
+  // review’s pictures left out (Claude’s parts, made before, and the files just read) is on their record before
+  // allocate writes the host turn, so any log that has the host turn has what its batch left out (#2581).
+  const attachments = attach ? [] : await carryAttachments(message, ctx.pathOf).finally(() => picturesSent(rt, turn.sessionId, turn));
   const { welcome, link } = await welcomeOf(rts, hosts, live, ctx, se);
   live.link = trackAcks(rts, live, listen(rts, live.hostId) ?? link);
   if (!attach) await warnSignIn(rts, turn, ctx, se, host);
@@ -177,6 +181,8 @@ function attachTo(rts, live, se, turn, attach, remote) {
   remote.attach = { turn: attach };
   if (rts.restoring.delete(attach)) releaseHost(rts, live.hostId);
   rts.noteAttach(se.id);
+  // What the turn it continues carried of a review’s pictures is this one’s to settle (#2581).
+  picturesReattached(rts.rt, se.id, remoteOf(rts, se.id)?.remoteTurn?.rtTurn, turn.id);
   updateRemote(rts, se.id, { state: 'running', rtTurn: turn.id, started: true, at: rts.now() });
   // The wake it continues names it as its own now, so a second restart leaves the wake to it too (rearmWakes, #466).
   noteScheduledTurn(rts.rt, turn);

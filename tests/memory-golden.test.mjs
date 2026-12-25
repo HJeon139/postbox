@@ -1,9 +1,7 @@
-// What an agent reads, byte for byte (designs/architecture/services.md, “Memory”): the catch-up a turn starts with,
-// a topic thread’s catch-up and header, a mention given again whole (#484), read_conversation and
-// read_message. One room holds an item of every kind an agent reads, the person’s message to an agent (“The person,
-// to @alpha:”, #1334), a long mention (#499), a held wake (#693), a thread with a summary (#228) and a reaction
-// (#251). Built through the facade and the fixture only, so a change to how Memory is put together can’t change it;
-// ids, temp folders and clock times are replaced by names before comparing.
+// What an agent reads, byte for byte (designs/architecture/services.md, “Memory”): the catch-up a turn starts with, a
+// topic thread’s catch-up and header, a mention given again whole (#484), read_conversation and read_message. One room
+// holds an item of every kind an agent reads, among them the person’s message to an agent (#1334), a long mention
+// (#499), a held wake (#693), a thread with a summary (#228) and a reaction (#251).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -68,7 +66,11 @@ function blocks(say, se) {
   return card;
 }
 
-/** A room with one item of each kind alpha reads, and a topic thread beta answered in. */
+/**
+ * A room with one item of each kind alpha reads, and a topic thread beta answered in. Built through the facade and the
+ * fixtures only (side-threads-fixture.mjs, arrange.mjs), so a change to how Memory is put together can’t change what
+ * alpha reads.
+ */
 function room() {
   const f = setup();
   const { rt, t, alpha, beta } = f;

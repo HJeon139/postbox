@@ -1,15 +1,8 @@
-// Side threads as the person sees them (#121, #110). Since #372 a wake never makes one (wakes-in-conversation.spec.mjs):
-// the side threads here are from before it, built directly, with a turn still running in one where a test needs it.
-// - an agent at work in a side thread shows in its conversation (its agent tree, the side-thread line and the
-//   conversation’s row) with where it is and who woke it;
-// - a wake while it’s busy waits in the conversation’s queue, with no fork (#228, #372);
-// - one waiting on a permission prompt counts in the tab title, and ⌃J opens its card;
-// - /stop in the conversation reaches the side thread, not a topic thread;
-// - a wake for one outside the conversation brings a card, and Add joins it (#228);
-// - Copy link and the composer’s # link a thread, whose id the agent then gets; the Threads page lists side threads
-//   (#124); Send to conversation (#128, and bring-to-conversation.spec.mjs); a failed turn’s line, with Retry (#151);
-// - and at 375 px the side-thread line fits.
-// Each test has a room of its own (tests/browser/side-threads.mjs). Moved from tools/check-side-threads.mjs (#303).
+// This spec checks side threads from before #372, as the person sees them (#121, #110, #124, #128, #151, #228). An
+// agent at work in one shows in the Agents section, the side-thread line and the conversation’s row, and a wake of an
+// agent busy in the conversation waits in the queue with no fork. The other tests cover its permission prompt in the
+// tab title and ⌃J, /stop, # and Copy link, an agent woken from outside, the Threads page, Send to conversation, a
+// failed turn’s Retry, and its line at 375 px.
 
 import { expect, test } from '@playwright/test';
 import { escapeRegExp } from '../../shared/regex.mjs';

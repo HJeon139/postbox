@@ -2,6 +2,7 @@
 // review mode, full screen, and unloading far-off-screen frames (they reload from saved state as you approach).
 // Diagrams and math in messages are md-enhance.mjs's; the bundled libraries both use are sandbox-libs.mjs's.
 
+import { afterPress } from './after-press.mjs';
 import { afterAppChecks, appChecksRunning, installAppChecks, recordAppCheck } from './app-check.mjs';
 import { crashCard, errorStrip } from './app-crash.mjs';
 import { growth } from './app-height.mjs';
@@ -94,7 +95,7 @@ addEventListener('message', async (e) => {
       if (rec.growth && !isFull(rec)) rec.growth.reported(m);
       else {
         if (!isFull(rec)) rec.height = m.height;
-        sizeFrame(rec);
+        afterPress(rec, () => sizeFrame(rec));
       }
       break;
     case 'escape':
@@ -183,29 +184,10 @@ addEventListener('message', async (e) => {
   }
 });
 
-// ── Sends in your voice (#38) ────────────────────────────────────────────────────────────
-// An app’s postbox.send writes a line in your voice and starts an agent turn only right after you click or press a
-// key in that app; any other send is a note for the agent (app-send.mjs, #1488). Two things have to hold, and the
-// frame can vouch for neither:
-//
-// 1. The send carries a real gesture in that frame. The kit posts each send with includeUserActivation, and
-//    Chrome attaches the sending frame’s own transient activation (a click or key press in that frame in the
-//    last few seconds). It’s per frame: false for a frame that only focused itself, false after Tab into it,
-//    and false five seconds later. The page’s own navigator.userActivation is no use: activation propagates up
-//    to it (User Activation v2) from every frame and from the composer.
-//
-// 2. The frame got your keyboard rightfully. A frame can focus itself without a gesture (on load, while you type
-//    in the composer, right after you click another app), and then your key presses really happen in it, which
-//    passes 1. Measured in headless Chrome (tests/browser/app-send.spec.mjs), the page sees no pointer events, and no
-//    :hover, when the pointer moves over a frame, so it can’t tell a click into a frame from a steal. So frames
-//    take no pointer events until the pointer is over them (CSS: iframe.app-iframe:not(.live)): over a frame,
-//    the pointer is over this page, which sees it and makes that frame live. A frame may hold focus only if
-//    it’s live (you pointed at it) or you tabbed into it. Any other frame that takes focus gives it straight
-//    back, and its sends are notes until you click or tab into it. One that keeps doing it (an app that autofocuses
-//    a field does it once) is stopped, and shows a card to reload it: inert doesn’t stop a frame that runs in
-//    its own process from taking focus (measured), so only unloading it does.
-//
-// A browser without MessageEvent.userActivation can’t do 1, so it fails closed: every send is a note.
+// ── Sends in your voice (#38, #1488) ───────────────────────────────────────────────────────
+// A security boundary (designs/architecture/sandbox.md, “One turn per click, from the browser’s snapshot alone” and
+// “Focus stays with the person”). A send starts a turn only when its message carries the frame’s own click snapshot,
+// and the frame got focus rightfully, from the pointer or from Tab. A browser without snapshots makes every send a note.
 const SNAPSHOTS = typeof MessageEvent !== 'undefined' && 'userActivation' in MessageEvent.prototype;
 
 /** @type {{ frame: HTMLIFrameElement, at: number } | null} the app frame a Tab key press is moving focus into */
@@ -377,7 +359,7 @@ function resumeAppFrames(bodies) {
 }
 
 function mountAfterChecks(body, mount, placeholder) {
-  const deferred = () => body.isConnected && mount();
+  const deferred = () => afterPress(body, () => body.isConnected && mount());
   if (appChecksRunning()) {
     body.append(placeholder([h('span', 'Waiting for another app’s check to finish…')]));
     afterAppChecks(deferred);

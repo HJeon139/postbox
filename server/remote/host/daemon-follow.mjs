@@ -1,6 +1,6 @@
-// Following a turn’s log (daemon.mjs’s header, #120): a log’s lines from an offset, then each line as the runner
-// appends it while the turn runs, then (for out.jsonl) `ended`. A follower watches the turn folder and polls it too,
-// since fs.watch can miss events.
+// Following a turn’s log (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon”): a log’s lines from an
+// offset, then each line as the runner appends it while the turn runs, then (for out.jsonl) `ended`. A follower watches
+// the turn folder and polls it too, since fs.watch can miss events.
 
 import { promises as fsp, watch } from 'node:fs';
 import { encodedBytes, REMOTE_LIMITS, TURN_FILES } from '../../../shared/remote-protocol.mjs';

@@ -1,4 +1,4 @@
-// A thread’s main state for its rail row (app/js/shell.mjs). Moved from app/js/client.mjs.
+// A thread’s main state for its rail row (app/js/shell.mjs).
 
 import { sessionsOf, sideSessionsOf } from './client.mjs';
 

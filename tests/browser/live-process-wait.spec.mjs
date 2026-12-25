@@ -1,9 +1,6 @@
-// #1975, slice 2, part 2a (designs/508/1975-live-process.md): an agent whose turn ended at its result, while its
-// Claude Code process still runs its background work, is free of a turn. A message to it enters the process only if a
-// process started for it now would be the same one (2b, live-admit.mjs); this one can’t take it (it offers no admit), so
-// the message waits behind it until it exits. So the person can see why, its ring says “Waiting on background work”, as
-// #189’s ring does for a turn waiting on its work. When the process exits the ring lets go, and the message starts its
-// turn. The live process is the server’s own record (Running.executions), set as live-process.mjs sets it.
+// An agent whose process outlives its turn without admitting new messages shows “Waiting on background work” and holds
+// messages until exit (#1975; designs/508/1975-live-process.md), and stopping it tags its last reply without altering
+// the reply (#2182).
 
 import { expect, test } from '@playwright/test';
 import { processGone, waitingOnProcess } from '../../server/live-process.mjs';

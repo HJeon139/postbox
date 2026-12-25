@@ -3,11 +3,12 @@
 
 import { REMOTE_READ_TIMEOUT_MS } from '../../../shared/limits.mjs';
 import { armReadTimer, settled, settleOffline, settleTaken } from './broker-offline.mjs';
+import { sendTool } from './broker-pictures.mjs';
 import { endPrompt, onAnswer, orphaned, promptBody } from './broker-prompts.mjs';
 import { CLOSING, ended, exists, note } from './broker-records.mjs';
 import { saveSnapshot, snapshotItems } from './broker-snapshot.mjs';
 import { CANCELED, otherDriver } from './broker-state.mjs';
-import { onReply, toolBody } from './broker-tools.mjs';
+import { onReply } from './broker-tools.mjs';
 
 /** @typedef {import('./broker-state.mjs').Broker} Broker */
 
@@ -82,7 +83,7 @@ export async function onHello(b, send) {
           continue;
         }
       }
-      send('tool', toolBody(t));
+      sendTool(b, t, send);
       if (t.route === 'read') armReadTimer(b, t);
     }
   }

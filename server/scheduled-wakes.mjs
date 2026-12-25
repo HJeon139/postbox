@@ -20,9 +20,9 @@ const TOOL_NAME_CHARS = 100;
 const POSTBOX_MCP = /^mcp__postbox__/;
 
 /**
- * Creates and arms one scheduled wake. One with checks fires when that pull request’s checks end, and at, its time
- * limit, only if they haven’t (checks-wake.mjs). @param {any} rt @param {string} sessionId
- * @param {{ inMs: number, note?: string, checks?: { repo: string, number: number } }} options
+ * Creates and arms one scheduled wake. One with checks fires when that pull request’s checks end or a review or label
+ * change arrives, and at, its time limit, only if none has (checks-wake.mjs). @param {any} rt @param {string} sessionId
+ * @param {{ inMs: number, note?: string, checks?: { repo: string, number: number, since?: number } }} options
  */
 export function scheduleWake(rt, sessionId, { inMs, note, checks }) {
   const se = rt.session(sessionId);
@@ -70,8 +70,8 @@ export function fireScheduledWake(rt, schedule) {
   const se = rt.store.pending.session(sc.sessionId);
   if (!se || se.retiredFork) return finishSchedule(rt, running, 'canceled');
   if (!sc.attempt) rt.threads.addItem(sc.threadId, { kind: 'system', variant: 'wake', from: sc.handle, to: sc.handle, scheduled: true });
-  const message = { kind: 'wake', note: sc.recoveryNote ?? sc.note, scheduledWakeId: sc.id };
-  // A scheduled entry (designs/rooms-at-scale.md, “What an entry is”) that carries the wake its turn keeps (#466).
+  const message = { kind: 'wake', note: sc.recoveryNote ?? sc.note, scheduledWakeId: sc.id, ...(sc.news && { news: true }) };
+  // A scheduled entry (designs/rooms-at-scale.md, “What an entry is”) that carries the wake its turn keeps (#466), news too.
   rt.delivery.send({ sessionId: sc.sessionId, threadId: sc.threadId, source: 'scheduled', text: String(message.note ?? ''), message });
 }
 

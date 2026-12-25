@@ -1,6 +1,6 @@
 // Starting an agent's turn: deliver waits behind a turn, an exit or a held commit, builds the turn's message and its
-// record, marks the session at work, and runs the adapter; retry delivers a failed reply's message again. Moved from
-// server/runtime.mjs (#1236); Runtime keeps a method of each name, and each function here takes the runtime first.
+// record, marks the session at work, and runs the adapter; retry delivers a failed reply's message again. Turns
+// (server/turn-service.mjs) calls each, Runtime keeps `retry`, and each exported function here takes the runtime first.
 
 import { attachedFiles } from './adapters/attached-files.mjs';
 import { workFolder } from './adapters/folder.mjs';
@@ -11,6 +11,7 @@ import { enters, mayUse, putBack, refusedAtWrite, writeInto } from './live-admit
 import { liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
 import { joinProcess } from './prompt-asker.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
+import { picturesDue, withTurnPictures } from './review-pictures.mjs';
 import { isRereview, withItsThreads } from './review-rereview.mjs';
 import { clockTurn } from './run-clock.mjs';
 import { holdForClock, refuseWhileHeld } from './run-clock-held.mjs';
@@ -218,6 +219,13 @@ async function readAgain(rt, se, turn, message) {
 }
 
 /**
+ * The files a turn here lets its agent read: those attached to its message (#1307), where turn-context.mjs’s pathOf
+ * finds them. The pictures of the reviews that ask it join them once their copies are checked (withTurnPictures, #2581).
+ * @param {any} rt @param {any} turn @param {any} message
+ */
+const readsOf = (rt, turn, message) => attachedFiles(message, (/** @type {any} */ a) => rt.assets.attachmentPath(turn.threadId, a));
+
+/**
  * The adapter runs the turn; it ends through endTurn, and its exit lets the session’s next turn start.
  * @param {any} rt @param {any} se @param {any} turn @param {any} message
  * @param {{ adapter: any, persona: any, hostId: string|null }} how
@@ -236,15 +244,16 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     joinProcess(turn, execution);
   }
   // With the turn’s last raw lines, which each adapter’s recorder keeps (recorderFor), for an empty reply (#485).
-  // And the files attached to its message, which its agent may read (#1307): a host turn reads its own copies of them.
+  // And the files its agent may read (readsOf): a host turn reads its own copies of them.
   const base = adapterContext(rt, se, turn);
-  const ctx = Object.assign(base, { rawTail: turn.rawTail, readFiles: hostId ? [] : attachedFiles(message, base.pathOf), plain: plainOf(turn, message) });
+  const ctx = Object.assign(base, { rawTail: turn.rawTail, readFiles: hostId ? [] : readsOf(rt, turn, message), plain: plainOf(turn, message) });
   if (execution) ctx.live = liveHooks(rt, turn, execution, { adapter, persona });
   // A remote turn has its host’s welcome, its host turn and the conversation’s snapshot before the adapter starts.
   const run = Promise.resolve().then(async () => {
     if (!adapter) refuseUnregistered(se, persona);
     if (!hostId) rt.placement.refuseHere(se, persona);
     if (isRereview(message)) ctx.plain = plainOf(turn, (message = await readAgain(rt, se, turn, message)));
+    if (picturesDue(rt, se, turn, message, hostId)) message = await withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId, live: Boolean(into) });
     const sent = hostId ? await rt.remote.prepare(turn, ctx, message) : message;
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop
     // names its host turn and goes to the host, and the clock hears when the host confirms it (#1526).

@@ -1,5 +1,5 @@
-// Holding the page’s `thread` events back, for threads of the kinds a spec names (#887, #926): moved from
-// reply-in-thread.spec.mjs, so a spec can make a thread’s event arrive after its address does, on every run.
+// This helper holds the page’s `thread` events for named thread kinds so a spec can make a thread’s event arrive after
+// its address on every run (#887, #926).
 
 /**
  * Has the page hold back each `thread` event for a topic thread while holding, then hand them to the page in order on

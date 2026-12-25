@@ -1,4 +1,5 @@
-// A Postbox’s hello (daemon.mjs’s header, #120): the protocol version and the host’s token, one driver at a time
+// A Postbox’s hello (#120; designs/architecture/remote-hosts.md, “The daemon” and “Postbox and the daemon”): the
+// protocol version and the host’s token, one driver at a time
 // unless a hello takes over, and the welcome, with the programs found, the problems and every turn folder.
 
 import { HOST_DEFAULTS, PROTOCOL_VERSION, RELAY_PREFIX, REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
@@ -35,6 +36,19 @@ function checkLinger(d) {
 function closeReason(same, instance) {
   if (same) return 'replaced';
   return typeof instance === 'string' && instance.startsWith(RELAY_PREFIX) ? 'relayed' : 'taken-over';
+}
+
+/**
+ * Whether the driver’s `features` are known now: Postbox sends them as its first message after the welcome, so its
+ * first message is them, or says that Postbox is older and sends none (or, if it sends nothing, the broker’s wait,
+ * FEATURES_WAIT_MS). The calls the broker held for them go then (broker-pictures.mjs, sendTool).
+ * @param {Daemon} d @param {Conn} c @param {any} [m]  the message, if one came
+ */
+export function featuresKnown(d, c, m) {
+  if (c.featuresKnown || c.closed || d.driver !== c) return;
+  if (m?.type === 'features') c.images = m.images === true;
+  c.featuresKnown = true;
+  d.brk.features?.();
 }
 
 /** @param {Daemon} d @param {Conn} c @param {any} m */

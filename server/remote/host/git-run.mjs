@@ -109,19 +109,14 @@ function gitEach(program, cwd, args, env, timeoutMs, each) {
 }
 
 /**
- * Runs git with an argument array, never through a shell. GIT_OPTIONAL_LOCKS=0 keeps `git status` from taking the
- * index lock, so an agent committing at the same moment doesn’t fail on Postbox’s account. Every command a
- * repository’s config could have git run is set off (NO_COMMANDS), through git’s environment config, which wins over
- * the repository’s and takes any key as it is; that includes each content filter the repository names, so a read
- * that hashes a file doesn’t run one. index, when given, is the index file git reads and writes (GIT_INDEX_FILE), in
- * place of the repository’s own (#1844). env sets git’s environment over Postbox’s own, such as the identity of a commit
- * Postbox makes, which nothing in the repository’s config or Postbox’s environment then outranks (#1932); it can’t
- * override the keys set here. foreign runs it as in a repository that holds what came from another computer
- * (FOREIGN_CONFIG). program: git’s full path, as pinned (bundle-selftest.mjs). each: reads the output a NUL-separated
- * record at a time (gitEach), for a list as long as a tree.
+ * Runs git with an argument array, never through a shell, with NO_COMMANDS set through git’s environment config, which
+ * wins over the repository’s own.
  * @param {string} cwd @param {string[]} args
  * @param {{ timeoutMs?: number, exec?: typeof execFile, index?: string, env?: Record<string, string>, foreign?: boolean,
  *   program?: string, each?: (record: string) => void }} [opts]
+ *   index: GIT_INDEX_FILE (#1844). env: over Postbox’s own, such as a commit’s identity (#1932), never over the keys
+ *   set here. foreign: the repository holds what came from another computer (FOREIGN_CONFIG). each: reads the output a
+ *   NUL-separated record at a time (gitEach).
  * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
  */
 export async function runGit(cwd, args, { timeoutMs = 10000, exec = execFile, index, env = {}, foreign = false, program = 'git', each } = {}) {

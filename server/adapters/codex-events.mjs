@@ -1,8 +1,7 @@
 // Codex’s app-server items, read into the harness-event contract (server/harness-events.mjs): a command, an MCP call,
 // each file a change touches, a web search and a thought, each when it starts and with what it returned when it
 // completes (recorded: tests/fixtures/codex-app-server/ledger-edits.jsonl). A fileChange can change several files: each
-// is a call of its own, `<item id>:<index>`. An item that completes without having started is told then too. Moved
-// from work-calls.mjs’s codexWork, which told the work ledger alone while codex.mjs built the steps.
+// is a call of its own, `<item id>:<index>`. An item that completes without having started is told then too.
 
 import { readFileSync } from 'node:fs';
 import { beforePatch, unwrapShell } from './work-calls.mjs';

@@ -159,6 +159,7 @@ Each is one line: the decision, why, and where its detail is.
 | [sandbox.md](architecture/sandbox.md) | Sandboxed pages that load nothing |
 | [diagram-legibility.md](architecture/diagram-legibility.md) | The checks on a reply, and the pipeline that brings their findings to the agent |
 | [reading-place.md](architecture/reading-place.md) | What the person is reading stays where it is (#2217): one owner of the place for each box that scrolls, holding one element with a note of what it is, so it’s found again once its review is drawn anew |
+| [review-pictures.md](architecture/review-pictures.md) | A review’s pictures for the agents asked to review it (#2581): which a turn carries, what a read gives, the record of what each reviewer had, unchanged pictures, and the verdict’s flag |
 | [review-media.md](architecture/review-media.md) | A review’s GIF, AVIF, video, SVG and long text files (proposed): checked by their bytes, copied in the background into the review’s own folder, served at most 2 MiB a range, played while they copy, and commented on by time, frame, region and line |
 | [disk.md](architecture/disk.md) | What Postbox clears from the data folder: a deleted agent’s or project’s worktree when nothing in it would be lost, and a deleted conversation’s files in `blobs/` when nothing else names them |
 | [security-boundaries.md](architecture/security-boundaries.md) | This computer alone, the page’s token, `!` commands, and what reaches the browser |

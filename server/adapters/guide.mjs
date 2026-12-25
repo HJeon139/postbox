@@ -1,9 +1,8 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
-import { dirname } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
-import { holdsGit } from '../../shared/git-repository.mjs';
+import { inGitRepository } from '../../shared/git-repository.mjs';
 import { LIMITS, limitText, PALETTES } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { allIsFree } from '../../shared/text.mjs';
@@ -11,13 +10,14 @@ import { formatLint } from '../checks.mjs';
 import { uploadNote } from '../message-attachments.mjs';
 import { partsNote } from '../review-parts.mjs';
 import { rereviewText } from '../review-rereview.mjs';
-import { givenOf, moreOf, partsLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
+import { givenOf, moreOf, partsLine, picturesLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
 import { handOffFor } from './guide-hand-off.mjs';
+import { readyReviewFor } from './guide-ready-review.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
-import { formatQueuedMessages } from './queued-messages.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
+import { bodyWithPictures, withPictureLines } from './turn-pictures.mjs';
 
 /** CX-4: every backend uses the same notice when its earlier conversation cannot be resumed. */
 // lint-allow thread: preserve the existing backend-session recovery notice verbatim when sharing it.
@@ -54,12 +54,12 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * toolRules: the backend’s map of Tools ids to the tools it turns off (TOOL_RULES for Claude Code,
  * the Kiro CLI’s own), or null for a backend that can’t turn a tool off for one agent.
  * asked: what the person has said here (standing-ask.mjs), last, beside the request;
- * room: the other agents in this conversation, with their roles (Runtime.roomOf); handles: every agent in Postbox.
+ * room: the other agents here, with roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string }} who  setup: false leaves out
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string, running?: string, places?: string, picks?: boolean }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
- *           each harness’s quota (../child-headroom.mjs)
+ *           each harness’s quota (../child-headroom.mjs); places: free places
  */
 export function turnFacts({
   persona,
@@ -73,10 +73,15 @@ export function turnFacts({
   setup = true,
   jobsWake = false,
   headroom = '',
+  running = '',
+  places = '',
+  picks = false,
 }) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
+  /** Whether it can commit a change here: it has a shell, and the project is in a git repository. */
+  const commits = !off.includes('shell') && inGitRepository(project?.folder);
   return [
     roomText(room, { all: allIsFree(handles), jobsWake }),
     room.length ? '' : ALONE,
@@ -86,9 +91,11 @@ export function turnFacts({
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
-    room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
-    handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom }),
+    room.length && commits ? SHARED_STASH : '',
+    handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom, places, picks }),
+    running,
     offText(off),
+    readyReviewFor(persona, { headroom, changes: commits }),
     askedText(asked),
   ]
     .filter(Boolean)
@@ -198,7 +205,7 @@ Your own model calls work, so don’t ask the person to change their setup or cr
  */
 const TURN_ENDS = `## When your turn ends
 
-Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. To wait for a pull request’s checks, call schedule_wake with checks: you’re woken once, when they end. If you must wait for anything else to end, give the wait to a temporary agent. Otherwise call schedule_wake only to come back at a time, with a note to yourself, not to look again and again whether something has ended.`;
+Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. To wait for a pull request’s checks, call schedule_wake with checks: you’re woken once, when they end. Once they’ve passed, call it again to wait for the pull request’s review: a review or a label change wakes you. If you must wait for anything else to end, give the wait to a temporary agent. Otherwise call schedule_wake only to come back at a time, with a note to yourself, not to look again and again whether something has ended.`;
 
 /**
  * Agents that weren’t told their background work wakes them kept their turns open for it, with `sleep` in a loop until
@@ -208,7 +215,7 @@ Your turn ends when you reply. Postbox wakes you again only for a message, a men
  */
 const LONG_COMMANDS = `## Long commands
 
-Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, run \`sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>\` that way, rather than scheduling wakes to look: you’re woken once, when they end.
+Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, run \`sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>\` that way, rather than scheduling wakes to look: you’re woken once, when they end. Once they’ve passed, call schedule_wake with checks to wait for its review: a review or a label change wakes you.
 
 Don’t wait for it in your turn, with sleep, a loop or a call that blocks until it’s done: messages to you wait until your turn ends. Do what else you can now, then reply with what’s running and what you’ll do when it ends, and stop. When it wakes you, read its output and finish that work, and @mention any agent waiting for the result: that reply goes back to no one by itself. Never report a result you haven’t read.`;
 
@@ -369,9 +376,8 @@ function noVerdictText(event) {
  */
 export function formatMessage(message, pathOf = () => null) {
   if (message.kind === 'input') return formatInput(message, pathOf);
-  const said = message.messages?.length ? formatQueuedMessages(message.messages, pathOf, formatMessage) : formatBody(message, pathOf);
-  // Postbox’s notices that rode this turn (delivery.mjs), after what started it: the person’s resolve, say (#2215).
-  const body = [said, ...(message.notices ?? [])].join('\n\n');
+  // What started this turn, the notices that rode it (#2215) and its review pictures’ lines (#2581).
+  const body = bodyWithPictures(message, pathOf, (m) => formatBody(m, pathOf), formatMessage);
   // A command is the whole prompt: Claude Code runs it only when the prompt is /name and its arguments (#67).
   if (message.slash || typeof message.attach === 'string') return body;
   const facts = message.facts ? `[Postbox] What’s current in this room:\n\n${message.facts}` : '';
@@ -406,7 +412,7 @@ function formatInput(message, pathOf) {
     const where = pathOf(a);
     return `- ${a.kind === 'project-file' ? a.path : `${a.name}${a.type ? ` (${a.type})` : ''}`}${where ? `: ${where}` : ''}${uploadNote(a)}`;
   });
-  return [facts, message.text, files.length ? `Attached:\n${files.join('\n')}` : '', lint, ...(message.context ?? [])].filter(Boolean).join('\n\n');
+  return withPictureLines(message, pathOf, [facts, message.text, files.length ? `Attached:\n${files.join('\n')}` : ''], [lint, ...(message.context ?? [])]);
 }
 
 /** A late answer to an AskUserQuestion, in words. @param {{ text: string, answer: string | null }} q */
@@ -426,7 +432,7 @@ function eventBody(event, last = true, left = turnBudget()) {
   const said = isReview(event) ? givenOf(event, left) : null;
   const values = said ? valuesOf(event.values, said.given) : event.values;
   return [
-    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(values ?? {})}`,
+    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(values ?? {})}${picturesLine(event)}`,
     // A late answer to an AskUserQuestion (#521): Postbox made the block, so its ids mean nothing to the agent.
     event.question ? lateQuestion(event.question) : '',
     // A review’s comments, as the history gives them (#179): “line 12, col 5–23 “the quoted text”: the comment”.
@@ -500,13 +506,4 @@ function formatBody(message, pathOf) {
     default:
       return `[Postbox] ${JSON.stringify(message)}`;
   }
-}
-
-/**
- * Whether folder, or a folder above it, holds a `.git` git reads (a repository, or the file a linked worktree has),
- * passing over a marker as git does (shared/git-repository.mjs). @param {string} [folder]
- */
-function inGitRepository(folder) {
-  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (holdsGit(dir)) return true;
-  return false;
 }

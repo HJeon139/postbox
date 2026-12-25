@@ -1,11 +1,6 @@
-// Two Codex narrations streaming at once (#1293). An agent narrating several parallel calls sent two agent messages
-// whose deltas interleaved, and the reply spliced them word by word into an unreadable wall of text in a real room.
-//
-// The stream here is built, not recorded: no recorded Codex turn interleaves (tests/fixtures/codex-app-server). Its
-// lines are the app server’s own shapes from ledger-edits.jsonl (item/started of an agentMessage with its id, then
-// item/agentMessage/delta with its itemId, then item/completed with its whole text), and the interleaving is #1293’s
-// report: two items, each with its own itemId, sending alternating chunks of a few words, the second starting before the
-// first has ended. If a recording is made later, it replaces this stream.
+// #1293: concurrent Codex `agentMessage` streams emit complete sentences rather than interleaving deltas word by word.
+// The test’s events are synthesized from tests/fixtures/codex-app-server/ledger-edits.jsonl’s event shapes, since no
+// recorded Codex turn interleaves.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

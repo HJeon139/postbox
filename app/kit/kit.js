@@ -1,20 +1,7 @@
-// The app kit, preloaded in every agent-app sandbox. It gives agent code:
-//   postbox.ready                 → Promise<{ state, theme, appId }>, resolves once Postbox says hello
-//   postbox.query(tool, args)     → Promise<result>; only tools the app and its agent were granted
-//   postbox.file(name)            → Promise<string>; a data file the agent attached to this version (#54)
-//   postbox.send(action, values, summary)  one event to the agent: app/kit/send.js, inlined after this
-//   postbox.saveState(obj) / postbox.restoreState()   survives unload, reload and new versions
-//   postbox.anchors({ name: element })   parts you can pin review comments to
-//   postbox.on('theme', fn)       called when light/dark changes (tokens update by themselves)
-//   postbox.load('d3' | 'katex' | 'mermaid')   loads a bundled library (Mermaid in Postbox’s look, mermaid-style.js)
-//   postbox.charts.line / scatter / stacked / heatmap / table   charts that follow Workbench’s rules. Colors:
-//                                 the chart palettes and the status-only colors, with when to use each, are
-//                                 PALETTES in shared/limits.mjs, which the guide gives agents; these charts use
-//                                 --s1…--s8 for series and --seq-* for heatmaps
-//   postbox.narrate(text, { voice, speed })   → Promise<{ url, ms }>, a clip read aloud by Postbox’s local voice
-//   postbox.narration(el, passages, { voice, speed, onPassage })   a player with a transcript that follows along
-//                                 (both in app/kit/narration.js, inlined after this)
-// It also reports size changes and script errors to Postbox, and runs the pre-display check.
+// The app kit is preloaded in every sandboxed agent app (designs/architecture/sandbox.md, “Sandboxed pages that load
+// nothing”). It exposes window.postbox, whose calls are in designs/agent-apps.md, “Agent-written apps”, reports size
+// and script errors, and hands the pre-display check (app/kit/check.js) its helpers. Chart palettes are PALETTES in
+// shared/limits.mjs.
 (function () {
   const me = document.currentScript;
   const init = JSON.parse(me.dataset.init || '{}');

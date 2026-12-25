@@ -8,7 +8,7 @@
 
 import { REVIEW_KEYS, waitsOn, waitsOnPerson } from './review-states.mjs';
 import { openSteps } from './room-line.mjs';
-import { dropSorted, placeSorted } from './sorted-positions.mjs';
+import { dropSorted, placeSorted, seek } from './sorted-positions.mjs';
 
 /** @typedef {{ test: (it: any) => boolean, keys: readonly string[] }} Mark */
 
@@ -59,6 +59,11 @@ const MARKS = /** @type {const} */ ({
   },
   appReviews: {
     test: (/** @type {any} */ it) => it?.kind === 'block' && it.valid && it.block?.type === 'review' && it.block.format === 'app' && !it.closed,
+    keys: ['block', 'closed'],
+  },
+  // A review block that isn’t closed, whose pictures a turn start reads (openReviewsIn, #2581).
+  openReviews: {
+    test: (/** @type {any} */ it) => it?.kind === 'block' && it.block?.type === 'review' && !it.closed,
     keys: ['block', 'closed'],
   },
   progress: {
@@ -119,6 +124,19 @@ export function markedItemsOf(list, name) {
 export function firstMarked(list, name, pick) {
   for (const p of markedIndexOf(list, name).at) if (pick(list[p])) return list[p];
   return undefined;
+}
+
+/**
+ * The positions in [from, below) of the list's items that pass the named test, newest first, at most n, and whether
+ * more are left there: two binary searches and n reads, however long the list.
+ * @param {readonly any[]} list @param {MarkName} name @param {number} below @param {number} from @param {number} n
+ */
+export function markedBelow(list, name, below, from, n) {
+  const { at } = markedIndexOf(list, name);
+  const lo = seek(at, from);
+  const hi = Math.max(lo, seek(at, below));
+  const start = Math.max(lo, hi - n);
+  return { at: at.slice(start, hi).reverse(), more: start > lo };
 }
 
 /** Marks position p again in one index: in it if its entry passes the test now, out of it if not. */

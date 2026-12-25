@@ -1,8 +1,5 @@
-// Draws each reaction icon’s light-theme copy, with its 1 px rim in light `--dim` (app/media/reactions/README.md,
-// “Contrast”). The rim used to be four drop-shadow filters on every icon in the page, and a long conversation’s
-// thousands of filters made each scroll repaint slow (#572). So it is drawn into the file once, with the same filter,
-// at the scale the page draws the 64 px file: 20 px, so 1 px there is 3.2 px here. The filter drew outside the icon’s box, so
-// the copy is 72 px, the 64 px icon with 4 px of room on each side, and the page draws it 22.5 px across.
+// Draws each reaction icon’s light-theme copy, with its 1 px rim in light `--dim`, at the scale the page draws the
+// 64 px file, so 1 px there is 3.2 px here (app/media/reactions/README.md, “Contrast”).
 // Usage: node tools/rim-reactions.mjs, after changing an icon or light `--dim`. Writes reaction-<name>-rim-72.png.
 
 import { readFileSync, writeFileSync } from 'node:fs';

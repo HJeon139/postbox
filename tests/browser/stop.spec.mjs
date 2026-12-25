@@ -1,16 +1,7 @@
-// Stop with background jobs (#126, #129), driven with real key presses and clicks:
-// - a background job the agent started shows under its reply, running, with its own Stop;
-// - Stop asks “@developer has 1 background job running. Stop it too?”, focus on its first choice, and Escape leaves
-//   the agent running, with focus back on Stop;
-// - Keep running stops the agent (it reads “stopping” until its process exits) and the job stays listed; its own Stop
-//   then stops it;
-// - a kept job Postbox couldn’t tell apart from another process (#164) says so under its row, and its Stop stops both;
-// - Stop it too stops both; the ask’s colors are the tokens’, with amber only on its first choice; at 375 px it fits;
-// - each stopped reply says why (#215, #249): “Stopped by you”, with its background work kept running after Keep
-//   running, and “Interrupted by Send now” after a queued message’s Send now, whose job keeps running;
-// - two kept jobs Postbox couldn’t tell apart share their processes (#167): stopping one ends the other as stopped.
-// With a scripted Claude Code agent (no real turns or processes: the job’s process group is a fake), in a room of its
-// own for each test. Moved from tools/check-stop.mjs (#303).
+// This spec checks Stop with background jobs (#126, #129, #164, #167, #215, #249): a job shows under its reply with its
+// own Stop; Stop asks first, and Escape leaves the agent running; Keep running and Stop it too each do what they say; a
+// job Postbox couldn’t tell apart says so, and its Stop stops every process it kept; Send now’s reply says it was
+// interrupted; and at 375 px the ask, the jobs’ rows and the stopped tags fit.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

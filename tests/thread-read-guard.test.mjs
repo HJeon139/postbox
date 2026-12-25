@@ -1,22 +1,13 @@
-// Where server code reads a thread from the published state (#623). The rule is tests/store-held-guard.test.mjs’s: a
-// read whose result decides a write the turn or a sweep makes reads store.pending, which shows a thread held behind a
-// commit too (a topic open_topic just opened, say); a read whose result leaves the process (the page, a read tool, a
-// prompt, an HTTP answer), or a write the person aims at one item they can see, reads published. Threads’ pending reads
-// are placed with the others in tests/store-held-pending-sites.mjs; every published read is placed here, by file and
-// enclosing function, so a new one fails until its reason is written down. Each read counts, two on a line as two.
-// The published forms are thread-write-guard’s, less convOf(): Ledger.convOf reads store.pending since #623, so a call
-// of it is a pending read, and the pattern no longer names it. `s.threads` is matched through any `s`, a parameter’s
-// too (setupFor’s). A lineage() or glossaryFor() with no reader reads published by default, so each such call is placed
-// in a second table. Forms it can’t place fail outright: destructuring `threads` out of the state or the store, and
-// reaching it by a string key. A file’s sites are listed as the shared fixture finds them: a declaration it doesn’t read
-// as one (threads.mjs’s lineage, whose default reader has a parenthesis) is placed under the function above it. The
-// guard reads source text, so a published read through a local bound from the state (`const st = rt.s`) passes, and
-// review reads for it.
+// This guard finds where server code reads a thread from the published state (#623; designs/508/601-held-view.md,
+// “The data, and who reads it”). Every published read is placed here by file and enclosing function, so a new one fails
+// until its reason is written down; pending reads are placed in tests/store-held-pending-sites.mjs. The guard reads
+// source text, so a published read through a local bound from the state (`const st = rt.s`) passes, and review reads
+// for it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { enclosing, placed, sites, withProbes } from './server-sources-fixture.mjs';
 
-/** A published read of a thread. */
+/** A published read of a thread. Not convOf(): Ledger.convOf reads store.pending. */
 const PUBLISHED_THREAD = /\bs\.threads\b|\bstate\.threads\b|\b(?:rt|this)\.thread\(|\bthreads\.get\(/;
 
 const THREAD_READS = {

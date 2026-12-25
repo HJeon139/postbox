@@ -1,10 +1,7 @@
-// The turn’s envelope (designs/508, “Delivering a turn”, the envelope; the “Now” step of the rollout).
-// #515: Claude Code records the system prompt on a conversation’s first request and keeps it on --resume (CLI reference,
-// “System prompt flags in resumed conversations”, quoted in #515), so the system prompt holds only what is fixed for a
-// persona version, and what changes during a room (the room list, the brief, the session facts, the tools turned off)
-// goes in each turn’s message, after the request (CX-3). DL-4: the turn opens with the request; the rest is background.
-// The Claude Code stream the fake CLI plays is block.jsonl, recorded from a real turn (claude 2.1.296; see
-// tests/claude-code.test.mjs).
+// This file checks the turn envelope (#515; designs/508/requirements.md, CX-3 and DL-4): the system prompt holds only
+// what is fixed for a persona version (Claude Code keeps it on `--resume` until a compaction), while dynamic room
+// facts, lint and background follow the request in each turn’s message. The CX-3 test replays
+// tests/fixtures/claude-code/block.jsonl (claude 2.1.296).
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

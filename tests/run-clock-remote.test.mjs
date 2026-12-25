@@ -1,9 +1,8 @@
-// A run clock’s stop of a turn on a host (server/run-clock.mjs, server/remote/turns-stops.mjs): Postbox asks the host
-// to stop it, and the turn may run on there until the daemon confirms (#120), as when the link is down at the budget
-// (#1526). The clock records which host turns it asked to stop, a paused clock counts on
-// until they’ve stopped, and clock.stopped records each confirmation. The host is tests/remote-turns-helpers.mjs’s
-// fake daemon and link. No real timer runs: mock timers stand in for setTimeout, setInterval and Date, and each wait
-// is on the event loop’s turns, with real time as its bound (tests/until-turns.mjs).
+// This test checks run-clock stops on host turns (#120, #1526; server/run-clock.mjs, server/remote/turns-stops.mjs): a
+// stop the host hasn’t confirmed stays in the clock’s `stopping`, and a paused clock counts on, and doesn’t resume,
+// until the host confirms the turn stopped, when Postbox records clock.stopped. No clock starts while a restart attach
+// or a host stop is pending. A host turn whose runner outlived its kill or that ended unkilled, or a stop a restart
+// can’t ask again, voids the run.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';

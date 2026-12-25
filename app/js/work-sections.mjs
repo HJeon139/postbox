@@ -1,5 +1,5 @@
 // Sections of the Work view (#132) that need nothing of its state but what they’re given: version control, writes
-// outside Postbox and effort, with the helpers the view and its pane share. Moved from app/js/work.mjs.
+// outside Postbox and effort, with the helpers the view and its pane share.
 
 import { formatDuration } from '/shared/text.mjs';
 import { formatCost, formatTokens, signed } from '/shared/work.mjs';

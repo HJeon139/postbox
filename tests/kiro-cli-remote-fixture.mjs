@@ -1,6 +1,6 @@
-// Fixtures for tests/kiro-cli-remote.test.mjs, moved out of it: the Kiro CLI adapter on a remote host (#120), run
-// against tests/fake-daemon.mjs through a minimal stand-in for the host link (server/remote/link.mjs). No stream has
-// been recorded from a remote Kiro turn yet, so the fake replays the local recordings in tests/fixtures/kiro-cli/.
+// This module holds the fixtures for tests/kiro-cli-remote.test.mjs: the Kiro CLI adapter on a remote host (#120), run
+// against tests/fake-daemon.mjs through a minimal stand-in for the host link (server/remote/link.mjs). It replays the
+// local recordings in tests/fixtures/kiro-cli/ until a remote Kiro turn is recorded.
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

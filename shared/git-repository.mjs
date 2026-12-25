@@ -4,7 +4,7 @@
 // above, so every check that stands in for git passes over it too.
 
 import { lstatSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 /** HEAD as git accepts it (validate_headref): a symbolic ref under refs/, or an object id. */
 const HEAD = /^(ref:\s*refs\/\S+|[0-9a-f]{40}|[0-9a-f]{64})\s*$/;
@@ -48,4 +48,13 @@ export function holdsGit(dir) {
     return false;
   }
   return isRepository(dotGit);
+}
+
+/**
+ * Whether folder, or a folder above it, holds a `.git` git reads (a repository, or the file a linked worktree has),
+ * passing over a marker as git does. @param {string} [folder]
+ */
+export function inGitRepository(folder) {
+  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (holdsGit(dir)) return true;
+  return false;
 }

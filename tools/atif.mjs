@@ -1,18 +1,5 @@
-// Postbox’s recorded events as ATIF v1.8 trajectories (Harbor’s Agent Trajectory Interchange Format,
-// https://docs.harborframework.com/agents/atif; its models are harbor-framework/harbor, src/harbor/models/trajectories/).
-// One trajectory per agent session, from the events alone: every timestamp is a time Postbox’s server set (an item’s
-// `at`, a block answer’s `at`, a clock event’s `at`), never one an agent’s host reported.
-//
-// What becomes a step, in the order the events added it:
-// - user: each turn’s prompt as its backend got it, when the run recorded prompts.jsonl (#1528, tools/atif-prompts.mjs),
-//   carrying what the turn took from its inbox; else a message of the person’s that one of the agent’s turns took
-//   (designs/rooms-at-scale.md), and the person’s answer to one of the agent’s blocks, once it reached the agent;
-// - agent: each reply of the agent’s, with its tool calls and thoughts (tools/atif-calls.mjs); each block or app it
-//   showed, as a step with no model call (`llm_call_count: 0`); an AskUserQuestion’s blocks are its call’s, not steps;
-// - system: the guide Postbox gave the backend, and another agent’s reply that one of its turns took, without prompts.
-// A message in the room that never reached the agent’s inbox is no step of its, even where its catch-up showed it as
-// background. Tokens and cost come from the work ledger (tools/atif-metrics.mjs). The run clock’s events are no steps,
-// since the agent saw only its line in a prompt: they go in the trajectory’s extra (tools/atif-clock.mjs).
+// Postbox’s recorded events as ATIF v1.8 trajectories, one for each agent session, with every time one Postbox’s
+// server set (designs/tests-and-tools.md, “The ATIF export”).
 
 import { CALL_KINDS, callsOf, questionsOf, WORK_KINDS } from './atif-calls.mjs';
 import { CLOCK_WORDS, clockScope, withClock } from './atif-clock.mjs';

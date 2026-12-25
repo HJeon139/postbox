@@ -12,7 +12,7 @@ import { partEnd } from '../shared/text-parts.mjs';
 /** @param {string} message */
 const refused = (message) => ({ ok: false, message });
 
-/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean, atOnce: number, replyTo?: string, goes?: { threadId: string, main: boolean } | null }} Member */
+/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean, atOnce: number, elsewhere?: string, replyTo?: string, goes?: { threadId: string, main: boolean } | null }} Member */
 
 /**
  * Where work its parent named a thread for goes (#2575), or ''. @param {{ threadId: string, main: boolean } | null} goes
@@ -38,7 +38,7 @@ function waitOf(all) {
   if (!n) return '';
   const ALL = { 1: 'It waits', 2: 'Both of them wait' };
   const who = n < all.length ? `${n} of them wait${n === 1 ? 's' : ''}` : (ALL[/** @type {1 | 2} */ (n)] ?? 'All of them wait');
-  return ` ${who} for a place: ${all[0].atOnce} temporary agents are at work on that computer, the most at once, and each starts once one frees.`;
+  return ` ${who} for a place: ${all[0].atOnce} temporary agents are at work on that computer, the most at once, and each starts once one frees.${all.find((m) => m.waits)?.elsewhere ?? ''}`;
 }
 
 /** The batches still being started: an end before the last of them is started isn’t the last. @type {Set<string>} */
@@ -52,6 +52,7 @@ const starting = new Set();
 export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startOne) {
   if (rest.message != null) return refused('A message that waits for you goes to one agent, in `task`, since its answer goes to who wrote it.');
   if (rest.task != null) return refused('Give `task` or `tasks`, not both.');
+  if (rest.stay === true) return refused('`stay` takes one `task`: agents started with `tasks` leave once they’re done.'); // #2594
   const list = tasks.map((/** @type {unknown} */ t) => String(t ?? '').trim());
   if (!list.length || list.some((/** @type {string} */ t) => !t)) return refused('Give each agent its task in `tasks`, none empty.');
   const id = randomUUID();
@@ -79,9 +80,15 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
   const names = started.map((m) => m.name).join(', ');
   return {
     ok: true,
-    message: `Started ${names}, one for each task in order${started[0].on}.${goesText(started[0].goes ?? null, 'They work', 'their')} ${whereOf(started)}${waitOf(started)} ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
+    message: `Started ${names}, one for each task in order${onOf(started)}.${goesText(started[0].goes ?? null, 'They work', 'their')} ${whereOf(started)}${waitOf(started)} ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
   };
 }
+
+/**
+ * What each of a batch’s agents runs on: once, when they all run alike; else each by name, as the picker may pick each
+ * one differently (child-pick.mjs). @param {Member[]} started
+ */
+const onOf = (started) => (started.every((m) => m.on === started[0].on) ? started[0].on : `: ${started.map((m) => `${m.name}${m.on}`).join('; ')}`);
 
 /** A batch’s lines, in the order of their tasks. @param {any} rt @param {{ topicId: string, id: string }} at */
 const linesOf = (rt, { topicId, id }) =>

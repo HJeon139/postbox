@@ -1,9 +1,7 @@
-// How a piece of work grows with its input, for a test that guards against quadratic or backtracking work (#2607).
-// A limit in ms fails on a loaded machine, which can slow linear work as much as it likes, and passes a regression on a
-// fast one. A ratio holds: ten times the input takes about ten times as long when the work is linear, and about a
-// hundred times when it’s quadratic. The time is this process’s CPU time, which leaves out the time the machine gives
-// other processes: timed by the wall clock on a CI runner running many test files at once, quadratic work grew 32 times,
-// not 100. Each size is timed at its fastest of a few tries, after a warm-up.
+// This module measures how work scales at 10x input to guard against quadratic or backtracking regressions (#2607).
+// It’s a ratio, since a limit in ms fails on a loaded machine and passes a regression on a fast one, of this process’s
+// fastest CPU time after warm-up. CPU time leaves out the time the machine gives other processes: timed by the wall
+// clock on a CI runner running many test files at once, quadratic work grew 32 times, not 100, barely over LINEAR’s 30.
 
 import assert from 'node:assert/strict';
 

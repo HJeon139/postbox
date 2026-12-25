@@ -63,15 +63,10 @@ export function waitsIn(rt, { sessions, lists, word }, now, after) {
       free.push(se);
       continue;
     }
+    // A failure the agent has worked past is its need no longer, or, when its turn carried someone’s message, a failed
+    // turn the stand-in may Retry (server/worked-past.mjs): the session’s need says which, as it does for the person.
     const at = find(need.threadId ?? se.threadId, need.itemId);
     if (!at?.item) continue;
-    // An agent that replied since its turn failed went on working: the room no longer waits on that failure, and its
-    // reply may be the room’s quiet end. In burndown-2 on 24 December 2026 a scheduled wake’s turn ran well after one,
-    // and the session still read failed.
-    if (need.kind === 'failed' && repliedSince(lists, se.id, at.item.at ?? 0)) {
-      free.push({ ...se, state: 'idle', needs: null });
-      continue;
-    }
     const since = se.needsAt?.itemId === need.itemId ? se.needsAt.at : (at.item.at ?? 0);
     const kind = kindOf(need.kind, at.item);
     if (kind) out.push({ kind, threadId: at.threadId, item: at.item, se, since });
@@ -110,29 +105,6 @@ function idleWait(rt, { free, lists, word }, now, after) {
   if (se && now - quietSince >= after && word().at && word().at < (last.item.at ?? 0))
     return { kind: 'end', threadId: last.threadId, item: last.item, se, since: quietSince, ...wakesIn(se) };
   return null;
-}
-
-/**
- * Whether an agent is flagged failed for a turn it has since replied after: it went on working, and only that flag, which
- * takes nothing but the person’s own action, keeps it from waking (entry-starts.mjs). @param {any} rt @param {any} se
- */
-export function movedPast(rt, se) {
-  const need = se?.needs;
-  if (se?.state !== 'failed' || need?.kind !== 'failed') return false;
-  const threadId = need.threadId ?? se.threadId;
-  const it = rt.store.pending.item(threadId, need.itemId);
-  return Boolean(it) && repliedSince([{ items: rt.store.pending.items(threadId) }], se.id, it.at ?? 0);
-}
-
-/**
- * Whether an agent replied after a time, found at most STAND_IN_LOOKBACK items back in each thread.
- * @param {{ items: any[] }[]} lists @param {string} sessionId @param {number} at
- */
-function repliedSince(lists, sessionId, at) {
-  for (const { items } of lists)
-    for (let i = items.length - 1, n = 0; i >= 0 && n < STAND_IN_LOOKBACK && (items[i]?.at ?? 0) > at; i--, n++)
-      if (items[i]?.kind === 'agent' && items[i].sessionId === sessionId) return true;
-  return false;
 }
 
 /** The wait a need is, for the stand-in: only a card it may answer, a review, a question, or a failed turn. @param {string} need @param {any} it */

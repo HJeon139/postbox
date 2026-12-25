@@ -3,6 +3,7 @@
 
 import { CHILD_PENDING } from './store-held-pending-children.mjs';
 import { DELETE_PENDING } from './store-held-pending-deletes.mjs';
+import { QUOTA_PENDING } from './store-held-pending-quota.mjs';
 import { REMOTE_PENDING } from './store-held-pending-remote.mjs';
 import { REVIEW_PENDING } from './store-held-pending-review.mjs';
 import { STAND_IN_PENDING } from './store-held-pending-stand-in.mjs';
@@ -92,7 +93,7 @@ export const PENDING = {
   'schedule-tools.mjs': ['cancelWake', 'scheduleWakeTool'],
   // A checks wake's schedule (#2520), before gh is run and again after, since a cancel or its limit firing meanwhile
   // decides whether it's written and fired; and to read again after a read gh couldn't answer, with the latest schedule.
-  'checks-wake.mjs': ['pollChecks', 'pollChecks', 'pollChecks', 'pollChecks'],
+  'checks-wake.mjs': ['pollChecks', 'pollChecks', 'pollChecks'],
   // A stalled room's wake (#1746): its threads, agents, schedules and open blocks, read as a write held behind a commit
   // leaves them, since they decide whether an agent is woken.
   'stall-wakes.mjs': ['checkStalls', 'wakeFor', 'wakeFor', 'wakeFor'],
@@ -187,6 +188,7 @@ export const PENDING = {
   ...DELETE_PENDING,
   ...STAND_IN_PENDING,
   ...STOP_PENDING,
+  ...QUOTA_PENDING,
   // The project a push repository is set on, maybe deleted behind a held commit, so the write doesn’t bring it back (#119).
   'projects.mjs': ['setPushUrl'],
   // pendingIn: a thread's sessions, for a read that decides whether to make one; ensure: the agent it joins, which the
@@ -255,28 +257,13 @@ export const PENDING = {
   // the thread a turn’s reply count goes to, maybe held behind a commit (#796); the need’s card, whose turn says whether
   // it rang before (#1868); the turn’s own asking blocks, through the turn index (#2113), which decide the need it writes
   'turn-needs.mjs': ['needsAfter', 'needsAfter', 'needsAfter'],
-  // The quota marks that decide a mark or its clearing, and the persona that says whose quota it is, each maybe held
-  // behind a commit (#442).
-  // outOfQuota: the refused session’s own mark until now, which decides how long the next try waits (#2344).
-  // placeOf: a session’s place, which decides whether a refusal’s mark holds for it (#2484). keepHolding: the moved
-  // persona’s own marks, which it drops where they no longer hold (#2484).
-  'turn-quota.mjs': ['quotaKey', 'sessionsOn', 'placeOf', 'outOfQuota', 'keepHolding', 'quotaMoved'],
-  // The session as it is at each step of sending its refused replies again: gone, out of quota again, or with another
-  // refused meanwhile (#2344). And the words of what waits behind the first turn, as written, and whether one still waits.
-  'quota-again.mjs': ['newerLeft', 'newerLeft', 'sendAgain', 'goAgain', 'goAgain', 'goAgain'],
-  'quota-cut.mjs': ['cutOffOf'], // which refused replies still wait to go again: not one retried or dismissed behind a held commit
-  // The count of a provider’s failures in a row, which decides whether a turn tries again or stops; the wait and its
-  // reply forgetWait clears, only if there is one; and whether a wait’s end, or a refused retry, still belongs to the
-  // session’s wait, and whether the reply a refused retry names is still failed (retryRefused): each maybe held behind
-  // a commit (#1713).
-  'turn-transient.mjs': ['forgetWait', 'forgetWait', 'transientRetry', 'armRetry', 'retryRefused', 'retryRefused', 'retryNeedsPerson'],
   // Whether a wake the network took was re-armed, which decides whether its failure needs the person; and whether the
   // session still waits for that schedule, which its fire or end clears: each maybe held behind a commit (#466).
   'wake-retry.mjs': ['wakeRetry', 'endWakeRetry'],
   // Whether a newer tools-down note was set, maybe behind a held commit, before a turn that never reached its agent
   // gives back the one it took (#1171), with the notices it took (#1904). neverReached: whether a host turn’s link gave
   // up, maybe behind a held commit, so it runs on there and gives nothing back (#1904).
-  'store-outage.mjs': ['neverReached', 'takenBack'],
+  'store-outage.mjs': ['saveBackendState', 'neverReached', 'takenBack'], // saveBackendState: the backend’s conversation id as written, maybe behind a held commit, to tell a save that starts it over (#2581)
   'tool-ask.mjs': ['askForTool', 'resolveToolAsk', 'settleToolAsks'], // a second ask for the same tool, a second answer to one held behind a commit (#2003), and the sweep that settles open asks
   // The live view cards, in a conversation or across Postbox, which decide whether to add another (#95), which card an
   // agent is noted on, and which the person’s answer settles; who is noted on a card as it settles, and each one’s

@@ -1,12 +1,6 @@
-// The remote-hosts UI (#120) in one running Postbox, at 1280 and at 375 px, with axe and nothing running off the
-// window:
-// - an agent placed on a host: its ring says where it runs and the connection, and at 1280 its row in the agents list
-//   says it too;
-// - the Work view of its conversation has the host’s one line: its files there aren’t recorded;
-// - Settings has a Hosts tab with the host’s card, and the tabs row fits the window at 375 px (it wraps);
-// - the persona sheet’s Runs on names the host the agent runs on.
-// With a fake host manager (tests/browser/remote-hosts.mjs) and no turn run: the Work view is fed two recorded Claude
-// Code turns (tests/fixtures/claude-code/ledger-*.jsonl) as turns on the host. Moved from tools/check-remote-ui.mjs (#303).
+// This spec checks the remote-hosts UI (#120) at 1280 and 375 px, with axe and nothing running off the window: the
+// agent’s ring, and at 1280 its row, say it runs on the host; the Work view says its files there aren’t recorded;
+// Settings has a Hosts tab; and the persona sheet’s Runs on names the host.
 
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
@@ -81,11 +75,11 @@ for (const width of [1280, 375]) {
 
     test(`#120 the agent’s ring says it runs on the host, connected${width > 767 ? ', and so does its row' : ''}`, async ({ page }) => {
       await open(page);
-      // Every ring of @builder’s that shows, wherever the page puts it at this width.
+      // Every ring of @builder’s that shows, wherever the page puts it at this width; the Agents section’s ends with a period.
       const rings = page.getByRole('img', { name: /^builder: / }).filter({ visible: true });
       await expect(rings, 'a ring for builder shows').not.toHaveCount(0);
       for (const label of await rings.evaluateAll((rs) => rs.map((r) => r.getAttribute('aria-label'))))
-        expect.soft(label).toMatch(/; on host\.example\.com, connected, last heard from 2 min ago$/);
+        expect.soft(label).toMatch(/; on host\.example\.com, connected, last heard from 2 min ago\.?$/);
       if (width > 767)
         await expect
           .soft(page.locator('.rail .agent-row').filter({ hasText: 'builder' }))

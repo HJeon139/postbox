@@ -1,10 +1,6 @@
-// What you read or point at holds still while agents work (#1326). The view holds a place in the transcript
-// (view-state.mjs): reading, the reply across the middle; following, the end. Holding a reply’s top lets what’s inside
-// it move: a picture loading above the line you read, and anything between that reply and the pointer, as an app
-// above the button you’re about to press grows. So the view also holds the element at one point: the pointer, when
-// it’s over the transcript, else the middle of the view. Following, the end comes in unless a click is on its way:
-// the pointer moved onto something you could click, or pressed. Then the view holds that, and goes on to the end once
-// the click is done or the pointer leaves it. A pointer left resting where you clicked aims at nothing.
+// What you read or point at holds still while agents work (#1326; designs/architecture/reading-place.md, “The rule”).
+// Reading, the view holds one element, chosen by that rule. Following, it holds only what a click is on its way to,
+// until the click is done.
 
 import { pointer } from './pointer-rest.mjs';
 import { holdsFocus, isField, onItsWay, readFrom, shows } from './reading-rule.mjs';
@@ -14,11 +10,10 @@ import { heard } from './view-heard.mjs';
 
 /** @typedef {import('./view-state.mjs').View} View */
 /**
- * The element held, and the view it was taken in: how far below the view’s top it and its item were, the item before
- * that one, the view’s height, and whether it was following. From the view’s top, as full screen moves the
- * panel’s up (#2211). note: what it is, in a review, so it’s found again once its block is drawn anew (review-mark.mjs);
- * found: it was, and isn’t noted anew yet. near: its review has just moved to the end, or the person’s own
- * change is drawn, where there may not be the room below it to put it back, so it’s held as near as there is.
+ * The element held, and the view it was taken in. `at` and `itemAt` are measured from the view’s top, since full screen
+ * moves the panel’s top (#2211). `note` says what it is in a review, so it’s found again once the review is drawn anew
+ * (review-mark.mjs), and `found` says it was found again and isn’t noted anew yet. `near` holds
+ * it as near as there is room for, when there isn’t room below to put it back exactly.
  * @typedef {{ node: Element, key: string, after: string | undefined, at: number, itemAt: number, height: number, stuck: boolean, note: any, found?: boolean, near?: boolean }} Hold
  */
 
@@ -126,14 +121,10 @@ function stoppedShort(v, s) {
   return !!n && Math.abs(topOf(n) - viewTop(v, s) - /** @type {NonNullable<View['anchor']>} */ (v.anchor).at) >= 1;
 }
 /**
- * Takes the element to hold, where it is now: called once the view has held its place, so nothing has moved since
- * the last frame drew; or, following, as the pointer presses (view-bind.mjs), wherever what it pressed is by then
- * (#1653). Reading, by the rule (readAt); not while the end stops the view short of its place (stoppedShort), nor while
- * a reply in sight is laid out at an estimate, which moves what’s around it as it draws (#1257): once it draws, the view
- * holds its place again and takes the hold then (holdAnchor). A jump’s target (view-jump.mjs) stays held while it’s in
- * sight, until the person scrolls, aims a click or types.
- * Following, only where a click would land: a control the pointer moved onto, or anything under a click started; a
- * reply at its estimate stops neither (#1632).
+ * Takes the element to hold, where it is now (designs/architecture/reading-place.md, “The rule”). A jump’s target stays
+ * held while it’s in sight, until the person scrolls, aims a click or types. Reading, it takes none while the end stops
+ * the view short (`stoppedShort`). Call it once the view has held its place, so nothing has moved since the last frame
+ * drew; or, following, as the pointer presses (view-bind.mjs), wherever what it pressed is by then (#1653).
  * @param {View} v
  */
 export function takeHold(v) {

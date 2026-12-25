@@ -5,6 +5,7 @@ import { renderMarkdown } from '/shared/markdown.mjs';
 import { resolveCommand } from '/shared/slash-line.mjs';
 import { laterParts } from './activity-live.mjs';
 import { activityParts, drawnStale, hasRecord, paintActivity, paintPatch } from './activity-paint.mjs';
+import { afterPress } from './after-press.mjs';
 import { agentMarkdown, handles, markTerms, paintAgentMarkdown, usesTerm } from './agent-markdown.mjs';
 import { paintOfflineQueue } from './agent-queue.mjs';
 import { allowedCallLine } from './allowed-call.mjs';
@@ -18,6 +19,7 @@ import { commandBlock } from './command-block.mjs';
 import { describeStop, notOnHost, stopNoteEl } from './composer-host.mjs';
 import { placeholderRoom } from './composer-placeholder.mjs';
 import { quotaLine, releaseQuotaLine } from './composer-quota.mjs';
+import { recallSent } from './composer-recall.mjs';
 import { runsIn } from './composer-runs-in.mjs';
 import { fitDraft } from './composer-size.mjs';
 import { suggested } from './composer-suggestion.mjs';
@@ -342,18 +344,24 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       // the check’s result, or retiring (#193). A review shown while its app was being checked draws the result (#857),
       // and keeps its draft, which lives outside the node. Saved state never re-renders: the running app already has it,
       // and reloading would make it save again.
-      // Over the mounted items only (#866, W3): an item off the page draws from the state when it mounts.
-      for (const it of shown()) {
-        const sig = appSig(d, it);
-        if (drawnApp(it) !== d.id || nodes.get(it.id)?.dataset.appSig === sig) continue;
-        rerender(it.id);
-        const fresh = nodes.get(it.id);
-        if (fresh) fresh.dataset.appSig = sig;
-      }
+      // Under a press on the page, they wait for it to end, and draw from the state then (after-press.mjs, #2705).
+      afterPress(nodes, drawApps);
     }
     hostChanged(ch, threadId, nodes, rerender, hostTurns);
   };
   const off = client.on(heard);
+  let gone = false;
+  // Over the mounted items only (#866, W3): an item off the page draws from the state when it mounts.
+  const drawApps = () => {
+    for (const it of gone ? [] : shown()) {
+      const app = S().apps[String(drawnApp(it))];
+      const sig = app && appSig(app, it);
+      if (!sig || nodes.get(it.id)?.dataset.appSig === sig) continue;
+      rerender(it.id);
+      const fresh = nodes.get(it.id);
+      if (fresh) fresh.dataset.appSig = sig;
+    }
+  };
 
   const updateText = (id, force = false) => {
     // undefined when it's gone, as find() gave; one past what's loaded is kept apart (item-ranges.mjs, keepBeyond)
@@ -393,6 +401,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     setJump: view.setJump,
     destroy() {
       off();
+      gone = true;
       closeThread(threadId);
       win?.destroy();
       const where = view.keep();
@@ -1268,6 +1277,11 @@ export function mountComposer(threadId, { side = false } = {}) {
       e.preventDefault();
       void submit();
     }
+  });
+  // After the menus’ keys above, which take Up and Down first.
+  recallSent(ta, threadId, () => {
+    autosize();
+    paint();
   });
   ta.addEventListener('paste', async (e) => {
     const files = [...(e.clipboardData?.files ?? [])];

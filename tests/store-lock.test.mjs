@@ -1,9 +1,7 @@
-// One store per data folder (server/store-lock.mjs; #508’s storage design, “The data-folder lock”). Today only the
-// command line claims a folder (server/home.mjs, lockData, for bin/postbox.mjs); the store itself takes an exclusive
-// lock file in its data folder, naming its process (pid and start time) and a token of its own, so two stores on one
-// log can’t interleave their lines whatever started them. A lock whose process is gone, or whose pid is alive but
-// started at another time, is stale and taken over by renaming it aside first, so of two takeovers exactly one wins;
-// close() releases a lock only while it still carries this store’s token.
+// One store per data folder (server/store-lock.mjs; #508): a lock file naming its process (pid and start time) and a
+// token. A live holder refuses the store. A stale lock (its process gone, or its pid reused) is taken over under a
+// takeover mutex, so of two starters that find it stale, exactly one wins. close() releases only a lock that still
+// carries this store’s token.
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

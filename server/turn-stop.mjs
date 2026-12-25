@@ -1,24 +1,28 @@
 // Stopping a turn: your Stop and its ask about background jobs (#129), the turn's exit that lets the session's next
-// turn start (#126), and stopping every turn as Postbox shuts down. What every stop records is server/stop-record.mjs.
-// Moved from server/runtime.mjs (#1236); Runtime keeps a method of each name its callers use, and each function here
-// takes the runtime first.
+// turn start (#126). Stopping every turn as Postbox shuts down is server/shutdown-turns.mjs, and what every stop records
+// is server/stop-record.mjs.
+// Runtime keeps `stop`, `requestStop`, `dismissStopAsk` and `stopTurns`; turn-run.mjs and live-process.mjs call
+// `turnExited` here; and each exported function here takes the runtime first. The ask’s words are server/stop-ask.mjs.
 
 import { stopNested } from './agent-nesting.mjs';
 import { stopChildren, stopWaiting } from './child-close.mjs';
 import { leaveStopped } from './child-stopped.mjs';
-import { runningJobs, runningProgress, settleJobs } from './job-records.mjs';
+import { runningProgress, settleJobs } from './job-records.mjs';
 import { endLiveProcess, processJobs, releaseHeld, STOP_WATCHDOG_MS, stopIdleProcess } from './live-stop.mjs';
-import { wakeAfterShutdown } from './live-wakes.mjs';
 import * as queue from './message-queue.mjs';
 import { clockStopConfirmed } from './run-clock.mjs';
 import { dropScheduledWake } from './scheduled-wakes.mjs';
 import { dropWakes } from './side-threads.mjs';
+import { askAboutJobs, jobsOf } from './stop-ask.mjs';
 import { recordStopped } from './stop-record.mjs';
-import { neverReached, STORE_STOPPED, takenBack } from './store-outage.mjs';
+import { backOrSettled, STORE_STOPPED } from './store-outage.mjs';
 import { whenWritable } from './store-wait.mjs';
 import { endSubagent } from './subagent-end.mjs';
 import { forgetWait } from './turn-transient.mjs';
 import { entriesFirst } from './turns.mjs';
+
+// Runtime’s stopTurns, which runtime.mjs imports from here.
+export { stopTurns } from './shutdown-turns.mjs';
 
 /**
  * Who can stop a turn: the person, or Postbox as it shuts down, as a host turn hangs, or as a run clock pauses or ends.
@@ -86,7 +90,7 @@ const endsChildren = ({ sendNow, narrowed, by }) => !sendNow && !narrowed && by 
 export function stop(rt, sessionId, opts) {
   const { silent = false, jobs = 'stop', by, why, sendNow = false, narrowed = false } = opts ?? /** @type {any} */ ({});
   if (!STOPPED_BY.has(by)) throw new Error(`stop() needs who stopped the turn: one of ${[...STOPPED_BY].join(', ')}, not ${String(by)}.`);
-  if (endsChildren(opts)) void stopChildren(rt, sessionId);
+  if (endsChildren(opts)) void stopChildren(rt, sessionId, by);
   const turn = rt.turns.get(sessionId);
   // No turn runs, but its process ran on past its last turn (live-stop.mjs): Stop reaches the process.
   if (!turn) return stopIdleProcess(rt, sessionId, { jobs, by });
@@ -103,12 +107,12 @@ export function stop(rt, sessionId, opts) {
   turn.abort.abort(Object.assign(new Error('Stopped by you.'), { name: 'AbortError', keepJobs: keep.map((j) => ({ id: j.id, command: j.command })) }));
   turn.closed = true;
   // Stopped before it reached its agent (store-outage.mjs, neverReached), it gives back what it took, as a failed one
-  // does (#1171, #1904).
-  if (neverReached(rt, turn)) takenBack(rt, sessionId, turn);
+  // does (#1171, #1904); else what it carried is the agent’s.
+  backOrSettled(rt, sessionId, turn);
   rt.running.end(sessionId);
   recordStopped(rt, turn, ended, { by, why: by === 'clock' || by === 'pause' ? STOP_WHY[by] : STOP_WHY.you });
   // What the turn took was given to the agent, so it isn't handed over again (designs/architecture/services.md, “The
-  // end of a turn”). A shutdown's isn't settled: the restart reopens it once, as a resend.
+  // end of a turn”). A shutdown's isn't settled: the restart reopens it as it was (#2644).
   if (by !== 'shutdown') rt.bus.emit('turn.stopping', { turn, by });
   rt.sessions.update(sessionId, { state: 'stopping', subagents: [], currentStep: 'Stopping', finishedAt: Date.now(), stopAsk: null });
   // Progress steps running as you keep its jobs running may follow one of them: they run on with it (#129).
@@ -230,8 +234,9 @@ export function turnExited(rt, turn) {
   } else if (se.sideTurn) rt.sessions.update(se.id, { sideTurn: null });
   const held = se.retiredFork ? [] : ex.held;
   // Shutting down, nothing starts a CLI: your messages wait in the agent’s inbox, which a restart keeps. One a turn took
-  // from it (Send now’s) stays taken, and the restart reopens it once (Delivery’s start), so it isn’t posted again
-  // (#1108); one held without an entry gets one, for its item, or with its own text when it has none.
+  // from it (Send now’s) stays taken, so it isn’t posted again (#1108). That turn never ran, so the shutdown didn’t mark
+  // it, and the restart reopens it as after a loss (Delivery’s start). One held without an entry gets one, for its item,
+  // or with its own text when it has none.
   if (rt.closing || turn.shutdown) {
     for (const h of held.filter((x) => x.message.kind === 'user' && !x.message.fromEntries)) {
       const said = h.message.itemId ? { itemId: h.message.itemId } : { text: String(h.message.text ?? '') };
@@ -249,22 +254,19 @@ export function turnExited(rt, turn) {
  * shows in the conversation (se.stopAsk) until you answer, dismiss it, or the turn ends.
  * turnId: the turn the ask was about. An answer to an ask about a turn that has ended since stops nothing.
  * subagent: End on that subagent’s row instead (#229), which tells the agent to stop it.
+ * end: End on an idle staying temporary agent’s row, which ends it (child-stay.mjs); no other Stop does.
  * @param {any} rt  the runtime
- * @param {string} sessionId @param {{ jobs?: 'stop' | 'keep' | null, turnId?: string | null, subagent?: string | null }} [choice]
+ * @param {string} sessionId @param {{ jobs?: 'stop' | 'keep' | null, turnId?: string | null, subagent?: string | null, end?: boolean }} [choice]
  */
-export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagent = null } = {}) {
+export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagent = null, end = false } = {}) {
   if (subagent) return endSubagent(rt, sessionId, String(subagent));
   const se = rt.session(sessionId);
   const turn = rt.turns.get(sessionId);
-  if (!turn) return nestedToo(rt, sessionId, idleStop(rt, se, jobs), jobs);
+  if (!turn) return nestedToo(rt, sessionId, idleStop(rt, se, jobs, end), jobs);
   if (turnId && turnId !== turn.id) return { stopped: false, ended: true };
   // A remote turn’s jobs stop with it (#120), so there’s nothing to ask.
   const running = turn.remote ? [] : jobsOf(rt, sessionId, turn);
-  if (running.length && jobs !== 'stop' && jobs !== 'keep') {
-    const ask = { jobs: running.length, text: stopAskText(se.handle, running.length), turnId: turn.id };
-    rt.sessions.update(sessionId, { stopAsk: { ...ask, at: Date.now() } });
-    return { ask };
-  }
+  if (running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, turn.id);
   stopNested(rt, sessionId, jobs); // the room agents nested under it, with the person’s answer about jobs (#2594)
   const stopped = rt.stop(sessionId, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' });
   // The person pressed Stop on this turn, where a stop by 'you' also covers those made on their behalf (a parent closing
@@ -281,88 +283,19 @@ function nestedToo(rt, sessionId, answer, jobs) {
 
 /**
  * Your Stop with no turn running, for a process that ran on past its turn: it asks about the process’s running jobs, as
- * for a turn, then stops it (live-stop.mjs). Its temporary agents stop too, and it, if it’s one (child-close.mjs).
- * @param {any} rt @param {any} se @param {'stop' | 'keep' | null} jobs
+ * for a turn, then stops it (live-stop.mjs). Its temporary agents stop too, but for those that stay after their result, and it, if it’s one (child-close.mjs).
+ * @param {any} rt @param {any} se @param {'stop' | 'keep' | null} jobs @param {boolean} end
  */
-function idleStop(rt, se, jobs) {
-  if (!rt.running.executionOf(se.id)?.outlived || rt.store.pending.persona(se.personaId)?.child) return { stopped: stopWaiting(rt, se) };
+function idleStop(rt, se, jobs, end) {
+  if (!rt.running.executionOf(se.id)?.outlived || rt.store.pending.persona(se.personaId)?.child) return { stopped: stopWaiting(rt, se, end) };
   const running = processJobs(rt, se.id);
-  if (running.length && jobs !== 'stop' && jobs !== 'keep') {
-    const ask = { jobs: running.length, text: stopAskText(se.handle, running.length), turnId: null };
-    rt.sessions.update(se.id, { stopAsk: { ...ask, at: Date.now() } });
-    return { ask };
-  }
+  if (running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, null);
   stopWaiting(rt, se);
   return { stopped: stopIdleProcess(rt, se.id, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' }) };
-}
-
-/**
- * The running jobs a Stop of `turn` asks about and can keep: its own, or, in a process that outlived an earlier turn,
- * every job the process runs, since stopping the turn stops the process (a Monitor an earlier turn started included).
- * @param {any} rt @param {string} sessionId @param {any} turn
- */
-function jobsOf(rt, sessionId, turn) {
-  return rt.running.executionOf(sessionId)?.outlived ? processJobs(rt, sessionId) : runningJobs(rt, sessionId, turn.id);
 }
 
 /** You chose not to stop after all: the ask goes away, and the agent carries on. */
 export function dismissStopAsk(rt, sessionId) {
   rt.session(sessionId);
   rt.sessions.update(sessionId, { stopAsk: null });
-}
-
-/**
- * When Postbox shuts down: every turn’s CLI runs in its own process group, and so do the jobs Postbox kept running,
- * so they’d outlive it. Each is stopped, jobs too, and this waits for the turns’ processes to exit, up to graceMs, and for
- * the kept jobs to go, up to 5 s (kept-jobs.mjs).
- * @param {any} rt  the runtime
- * @param {{ graceMs?: number }} [opts]
- */
-export async function stopTurns(rt, { graceMs = 4000 } = {}) {
-  rt.running.close();
-  // A turn on a remote host doesn’t need Postbox: it goes on there, and is attached again after the restart (#120).
-  // A stop that fails is logged, and the others still happen: one turn’s failure mustn’t leave the other turns’ CLIs,
-  // the hosts’ link or the kept jobs running.
-  const failed = (what, e) => console.error(`Postbox couldn’t stop ${what} cleanly as it shut down: ${e.message}`);
-  for (const [id, turn] of [...rt.turns]) {
-    if (turn.remote) continue;
-    try {
-      rt.stop(id, { silent: true, by: 'shutdown' });
-    } catch (e) {
-      failed(`the turn of session ${id}`, e);
-    }
-  }
-  // A process that ran on past its last turn, with no turn now: it and its jobs stop too, or they’d outlive Postbox.
-  for (const id of [...rt.running.executions.keys()]) {
-    try {
-      // Its agent is idle, and nothing would start a turn after the restart: one wakes it there (live-wakes.mjs). Its
-      // jobs still read as running here, since the stop has only begun.
-      if (stopIdleProcess(rt, id, { by: 'shutdown' })) wakeAfterShutdown(rt, id);
-    } catch (e) {
-      failed(`the background process of session ${id}`, e);
-    }
-  }
-  try {
-    rt.remote.close();
-  } catch (e) {
-    failed('the hosts’ link', e);
-  }
-  await rt.stopKeptJobs(Object.keys(rt.s.sessions), 'Postbox stopped it as it shut down.').catch((e) => failed('the background jobs it kept running', e));
-  /** @type {NodeJS.Timeout|undefined} */
-  let timer;
-  const late = new Promise((r) => {
-    timer = setTimeout(r, graceMs);
-  });
-  await Promise.race([Promise.all([...rt.exiting.values()].map((x) => x.turn.exited)), late]);
-  clearTimeout(timer);
-  // A deleted agent’s memory waits for its stopped turn to exit (#1797). Postbox waits no longer, so its forget starts
-  // now, unawaited: a turn that never exits would otherwise keep that memory on disk for good.
-  rt.running.releaseWaits();
-  // Last: a stopped turn’s end may have queued an archive pass, whose file mustn’t land after the store closes (#305).
-  await rt.work.stopArchive();
-}
-
-/** What Postbox asks when you stop an agent whose background jobs are running (#129). */
-export function stopAskText(handle, n) {
-  return `@${handle} has ${n === 1 ? '1 background job' : `${n} background jobs`} running. Stop ${n === 1 ? 'it' : 'them'} too?`;
 }

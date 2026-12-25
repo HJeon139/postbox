@@ -1,5 +1,6 @@
-// The `host` program (daemon.mjs’s header, #120): `host attach`, the relay ssh runs, which starts the daemon first if
-// none answers; `host serve`, the daemon; and `host token`, install’s step that prints the token.
+// The `host` program (#120; designs/architecture/remote-hosts.md, “Locks on the host”): `host attach`, the relay ssh
+// runs, which starts the daemon first if none answers; `host serve`, the daemon; and `host token`, install’s step that
+// prints the token.
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import { closeSync, constants, promises as fsp, mkdirSync, openSync, renameSync, statSync } from 'node:fs';
@@ -113,8 +114,8 @@ export function tryConnect(connect, path) {
 }
 
 /**
- * The relay: finds or starts the daemon (the header), then pipes stdin to its socket and the socket to stdout until
- * either side ends.
+ * The relay: finds or starts the daemon (designs/architecture/remote-hosts.md, “Locks on the host”), then pipes stdin
+ * to its socket and the socket to stdout until either side ends.
  */
 async function attach({ p, stdin, stdout, say, tell, connect, spawn, now, sleep, proc }) {
   const lock = p.lock;

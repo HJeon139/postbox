@@ -1,9 +1,6 @@
-// The work ledger against real git (#156): the commits and branches a command made, seen by comparing its repository
-// as it starts and as it ends. Each case runs real git commands in a fresh temp folder, between the ledger’s toolUse
-// and toolResult, as Claude Code’s Bash tool would, and reads what the ledger recorded. The unit tests can’t start
-// processes (tests/guard.mjs), so it’s under tests/process/ (npm run test:process), and their repository in memory
-// (tests/fake-repo.mjs) can’t show what git itself does with `git init`, `--amend`, `reset`, `rebase` and `pull`. The
-// files a command changes are #240’s. It only needs git. Moved from tools/check-ledger-git.mjs (#303).
+// This test checks the work ledger’s commit tracking against real git (#156): it runs git commands in isolated temp
+// repositories between `toolUse` and `toolResult` to verify behavior (`init`, `--amend`, `reset`, `rebase`, `pull`,
+// configs) that `tests/fake-repo.mjs` can’t exercise.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

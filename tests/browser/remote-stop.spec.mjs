@@ -1,12 +1,6 @@
-// What Stop, the agent’s panel, the `!` hint and the persona sheet say of a host (#120), with axe at 1280 and 375 px:
-// - Stop says beforehand that the host’s background jobs stop with the turn, never offers to keep them, and a job’s
-//   own Stop isn’t offered; the agent’s panel says where it runs, and its Stop says what stops with it;
-// - the composer’s `!` hint says it runs on this computer, not on the host;
-// - the persona sheet’s Runs on offers this computer or a host, only a host for a backend not on this computer, says
-//   what the host’s daemon found, and shows the server’s refusal; Codex’s `auto` reads as Codex’s default;
-// - at 375 px the states, cards, notes and the sheet fit.
-// The agents list, the rings and the transcript’s turn states are tests/browser/remote-turns.spec.mjs. On the seeded
-// room of tests/browser/remote-turns.mjs. Moved from tools/check-remote-stop.mjs (#303).
+// This spec checks what Stop, the `!` hint and the persona sheet’s Runs on say of a host (#120, #1614, #2081, #436),
+// with axe at 1280 and 375 px: Stop’s notes on the host’s jobs and on a stop the host never confirmed, a job’s own
+// Stop, the `!` hint, what Runs on says the host’s daemon found, and Kiro’s host prompts kept out of the conversation.
 
 import { expect, test } from '@playwright/test';
 import { stopUnreachedError } from '../../server/adapters/codex-remote.mjs';

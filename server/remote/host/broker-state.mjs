@@ -19,10 +19,12 @@ export const count = (n) => n.toLocaleString('en-US');
 /** A call’s or prompt’s identity: (turn, id). @param {string} turn @param {string} id */
 export const key = (turn, id) => `${turn} ${id}`;
 
+// BrokerOptions’ driverImages (#2581): whether the driving Postbox takes a reply’s pictures, undefined until its
+// `features` are known, which a call that may carry pictures waits for (broker-pictures.mjs, sendTool).
 /**
  * @typedef {{ turn: string, id: string, name: string, route: 'queue' | 'ask' | 'read', args: Record<string, any> | null, replied: boolean,
  *   owner?: string | null, result?: { ok: boolean, text: string }, saved?: Promise<string>, replying?: Promise<string>, offline?: boolean,
- *   bytes?: number, arrived?: number, timer?: any }} Tool
+ *   bytes?: number, arrived?: number, timer?: any, images?: boolean }} Tool
  *   owner: the calling shim’s ShimConn owner, the only one its result goes to (#908), null as a prompt’s is, and
  *   undefined for a record an older daemon wrote, which the first shim to send it again takes; saved: settles once the call is written down, with ''
  *   or why it couldn’t be (a prompt’s likewise); replying: a reply being written down, likewise (a prompt’s
@@ -35,7 +37,7 @@ export const key = (turn, id) => `${turn} ${id}`;
  *   undefined for a record an older daemon wrote, which the first shim to send it again takes; asked: the connections that sent it, the only ones its answer goes to;
  *   replayed: read back from prompts.jsonl at start, and no shim has sent it again since
  * @typedef {{ turn: string, id: string, at: number, reason: 'expired' | typeof CANCELED }} Expiry
- * @typedef {{ turn: string | null, owner: string, closed: boolean, send: (type: string, body: Record<string, unknown>) => void }} ShimConn
+ * @typedef {{ turn: string | null, owner: string, closed: boolean, images?: boolean, send: (type: string, body: Record<string, unknown>) => void }} ShimConn
  *   owner: the SHA-256 of the key the shim sent in its hello, the same across its reconnects; a hello with none is
  *   refused (#908)
  * @typedef {{ pos: number, rest: Buffer, skipping: boolean }} LogPos
@@ -51,7 +53,7 @@ export const key = (turn, id) => `${turn} ${id}`;
  * @typedef {import('./broker-reading.mjs').Snapshot} Snapshot
  * @typedef {{ paths: ReturnType<typeof import('../../../shared/remote-protocol.mjs').hostPaths>, now?: () => number, io?: { appendFile: Function, readFile: Function, stat: Function }, timers?: Timers,
  *   log?: (line: string) => void, settings?: () => Record<string, any>,
- *   toPostbox: (type: string, body: Record<string, unknown>) => boolean, attached: () => boolean, driverInstance?: () => string | null,
+ *   toPostbox: (type: string, body: Record<string, unknown>) => boolean, attached: () => boolean, driverInstance?: () => string | null, driverImages?: () => boolean | undefined,
  *   interrupted?: (turn: string) => boolean, writeStdin?: (turn: string, line: string) => Promise<unknown>, codexPollMs?: number,
  *   codexCompleted?: (turn: string) => void,
  *   queueLimits?: { calls: number, bytes: number, recordBytes: number } }} BrokerOptions
@@ -78,6 +80,7 @@ export function brokerState({
   toPostbox,
   attached,
   driverInstance = () => null,
+  driverImages = () => false,
   interrupted = () => false,
   writeStdin = async () => {
     throw new Error('this daemon can’t write to a held stdin');
@@ -97,6 +100,7 @@ export function brokerState({
     toPostbox,
     attached,
     driverInstance,
+    driverImages,
     interrupted,
     writeStdin,
     codexCompleted,

@@ -1,8 +1,7 @@
-// The Hosts tab of Settings (#120): adding a host, a refused destination with the server’s own message, installing
-// with describeInstall’s exact text first, a failed install’s next step, and editing its settings and a project’s
-// folder there. Each step is checked at 1280 and 375 px, with axe. Its status as the host manager reports it, and
-// removing a host, are hosts-status.spec.mjs. With a fake host manager (tests/browser/hosts.mjs), so nothing connects
-// to a host. Moved from tools/check-hosts.mjs (#303).
+// This spec checks the Hosts tab of Settings (#120). Add host refuses a destination ssh would read as an option, then
+// adds one. Install… shows what it will do first, and a failed install says its next step. The editor has every
+// setting, refuses one out of range and a project folder that isn’t absolute, and saves in their units. Each test runs
+// at 1280 and 375 px, with axe.
 
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';

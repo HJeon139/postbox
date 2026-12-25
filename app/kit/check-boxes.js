@@ -45,12 +45,10 @@
   }
   const same = (a, b) => !!a && !!b && Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 12;
 
-  // An SVG’s boxes: rectangles, and four-cornered polygons (a flowchart’s diamonds), filled or outlined; a triangle or
-  // another polygon is a region of a map, and circles and shapes drawn by <use> aren’t measured: in past apps, labels in
-  // circles were counts on dots. A rect filled with the SVG’s background and no outline is a backing that keeps a label
-  // legible, not a box. One over a third of the SVG is a background or a plot area. One that holds another mark is a
-  // frame (a legend of swatches or line keys, a group of boxes); a strip under 8 px (an accent down a box’s edge)
-  // doesn’t make its box a frame.
+  // An SVG’s boxes are its rectangles and four-cornered polygons, filled or outlined. A box over a third of the SVG is a
+  // background, and a rectangle in the SVG’s background color with no outline is a backing. A box that holds another
+  // mark, or a smaller box at least 8 px each way, is a frame. Circles and shapes drawn by <use> aren’t measured, since
+  // a dot’s label is usually its count.
   function boxes(svg) {
     const whole = area(svg.getBoundingClientRect());
     const bg = backdrop(svg);

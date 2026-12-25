@@ -1,7 +1,7 @@
-// Every timer and deferred callback in server/ is placed (the 1b invariants, I1; the integrator’s reviews of #598, rule
-// 14): a callback that writes to the store or kills a process does nothing while writes are closed, and a timer in
-// rt.timers is re-armed from the recovered state at Retry (server/store-outage.mjs). What this checks, and what it
-// doesn’t:
+// Every timer and deferred callback in server/ is placed (designs/architecture/store.md, “The 1b invariants”, I1; the
+// integrator’s reviews of #598, rule 14): a callback that writes to the store or kills a process does nothing while
+// writes are closed, and a timer in rt.timers is re-armed from the recovered state at Retry (server/store-outage.mjs).
+// What this checks, and what it doesn’t:
 // - it counts, per file, every mention of setTimeout, setInterval, setImmediate, queueMicrotask, process.nextTick,
 //   AbortSignal.timeout and an injected setTimer, with comments removed, against PLACED, whose rows give each file’s
 //   behavior while closed; a new call, or an alias bound to one of them, fails it;
@@ -27,6 +27,7 @@ const PLACED = {
   'adapters/agy-subagents.mjs': 1, // reads a subagent’s log while its turn runs, and stops at its end: no store
   'adapters/agy-usage.mjs': 1, // kills a CLI probe: no store
   'adapters/codex-late.mjs': 1, // lets go of a command that outlasts its turn (#2412): a store outage stops the turn, which clears it
+  'adapters/codex-steer.mjs': 1, // how long a turn has to answer what was said to it (#2693): it writes nothing to the store
   'adapters/claude-bin.mjs': 1, // kills a CLI probe: no store
   'adapters/claude-stdin.mjs': 2, // ends a held-open Claude Code CLI at its wait limit (#1975), as the CLI ends itself at its ceiling on main, outage or not; the turn then settles as after any exit
   'adapters/codex-models.mjs': 1, // kills a CLI probe: no store
@@ -48,6 +49,7 @@ const PLACED = {
   'stall-wakes.mjs': 1, // watchStalls: a look once a minute for a stalled room (#1746), skipped while the store is closed
   'stand-in-ask.mjs': 1, // gives up a stand-in’s ask that took too long (#2590): no store
   'suggestions.mjs': 1, // gives up a suggestion’s ask that took too long (#2604): no store
+  'child-pick.mjs': 1, // gives up the picker’s ask that took too long, and the helper starts as with no pick (#2697): no store
   'stand-in.mjs': 1, // watchStandIn: a look once a minute for a room stuck on the person (#2590), skipped while the store is closed
   'live-admit.mjs': 1, // a message its live process never took, with the process gone, starts again once its turn has ended: through startTurn, whose turns wait while the store is closed (heldTurn)
   'live-stop.mjs': 1, // the idle Stop’s watchdog (#1975): lets go of a process that won’t exit; what waited goes through takePending, whose turns wait while the store is closed, as the Stop watchdog’s do
@@ -103,7 +105,8 @@ const PLACED = {
   'thread-summary.mjs': 4, // settleThread's quiet wait, through an injected setTimer as lint-delivery's, skips while closed
   'turn-quota.mjs': 2, // a wake at a quota’s reset (#442), and a microtask as a turn shows it’s back (#2344): what they start waits for the store (quota-again.mjs)
   'turn-transient.mjs': 1, // a retry after a provider’s failure (#1713): a Retry the closed store refuses is caught, and the reply stays failed with Retry
-  'turn-stop.mjs': 2, // the stop watchdog (turnExited defers); the shutdown’s Stop grace wait for turns
+  'turn-stop.mjs': 1, // the stop watchdog (turnExited defers)
+  'shutdown-turns.mjs': 1, // the shutdown’s grace wait for its stopped turns to exit: no store
   'turn-work.mjs': 1, // a permission prompt’s wait for its call’s line (#353): memory only, no store
   'backends.mjs': 1, // stops a harness’s account read (#2484): no store; quota-accounts.mjs learns nothing while writes are closed
   'archive-runtime.mjs': 2, // a yield between conversations, and the shutdown's ARCHIVE_STOP_MS bound on the passes (#305): no store
@@ -112,6 +115,7 @@ const PLACED = {
   'busy-nudge.mjs': 1, // two minutes into a turn (#2413): it writes nothing to the store
   'child-advisor.mjs': 1, // ends an advisor’s answer that took too long, and the agent goes on: no store
   'child-close.mjs': 2, // a temporary agent closes once its turn’s end has settled (#1614): while writes are closed it waits for them (whenWritable); and a child waiting for a place starts then (child-queue.mjs), which waits for them too
+  'child-stay.mjs': 1, // a staying temporary agent’s idle end, a day after its last turn (#2594): gated, its close waits for writes (whenWritable), and a restart sets it again from the stored time
   'child-queue.mjs': 1, // a computer’s number raised starts those waiting for a place (#2576), once the event that raised it has settled: startWaiting waits for writes while they are closed (whenWritable)
   'worktree-cleanup.mjs': 1, // the pass after a persona or project delete, unref’d: it writes nothing to the store, and removes nothing once the store is closed (#2230)
   'work-archive.mjs': 1, // a yield between archived turns, so held emits drain (#305): no store; the pass checks canWrite before each file
@@ -160,6 +164,7 @@ const GATED = [
   'ask-question.mjs',
   'checks-wake.mjs',
   'claude-mirror.mjs',
+  'child-stay.mjs',
   'kept-jobs.mjs',
   'net-fetch-line.mjs',
   'arriving-uploads.mjs',

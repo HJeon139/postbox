@@ -221,16 +221,11 @@ export function unmarkSent(d, key) {
 }
 
 /**
- * A newer revision drawn after an answer that landed (its `priorAnswer`, which the page may never have drawn answered:
- * a page elsewhere, a resync): the comments that answer sent are the block’s threads now, or, from a dismissal,
- * discarded with it, so they leave the draft here, where the block is drawn, and the person sees the draft they send
- * (#518). Only an answer that landed takes them: one the server refused as stale left them the person’s. The answer
- * that landed may be for the revision they were sent for or a later one, but not one that landed before they were sent:
- * another page’s answer that landed before this page’s click, drawn late, leaves what the click sent, which the server
- * refuses. `landed.at` is the server’s Date.now() as the answer landed (server/blocks.mjs, act), and the mark’s is the
- * page’s, on the same computer: a page clock running ahead of the server’s would keep a sent comment as a draft. What
- * they started on the newer revision stays, and so does the verdict on screen. An edit open is saved first, since it’s
- * kept by its place in the comments.
+ * Drops the draft comments taken by an answer that landed (`item.answer` for a submit, else `priorAnswer`), from
+ * another page or a resync (#518). The answer may be for the revision they were sent on or a later one.
+ * One that landed before this page’s click leaves them. `landed.at` is the server’s clock and the mark’s is the page’s,
+ * so a page clock ahead of the server’s keeps a sent comment as a draft. An open edit is saved first, since it’s kept
+ * by its place in the comments.
  * @param {any} d @param {{ action: string, revision: number, at: number } | undefined} landed
  */
 function dropSent(d, landed) {

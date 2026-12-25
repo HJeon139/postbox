@@ -1,5 +1,5 @@
-// A review’s header and the lines under it: its state and whom it waits on (review-standing.mjs), Preview, Lines or Changes, the revision menu, full screen, and what is
-// compared or which older revision is on screen. Moved out of app/js/review.mjs, whose renderer is long.
+// A review’s header and the lines under it: its state and whom it waits on (review-standing.mjs), Preview, Lines or
+// Changes, the revision menu, full screen, and what is compared or which older revision is on screen.
 
 import { h, icon } from './dom.mjs';
 import { canCompare, loadBefore, movedOn, redraw, revisionMenu, viewedNote } from './review-revisions.mjs';

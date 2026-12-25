@@ -1,10 +1,7 @@
-// What an app publishes for its agent (#1478) is Postbox’s first private data: the state key `published`, with its
-// private event `app.publish` (designs/architecture/security-boundaries.md, “What reaches the browser”). The notes an app
-// sends without a click (#1488) are the second: `appNotes`, with `app.note`. Only the agent’s read_app reads either. A
-// unique secret is published, and another sent as a note, through the page’s own routes, and then looked for, as text, in
-// everything that leaves the process for a page or a host: /api/state, the event stream’s backlog and live frames,
-// every GET route, and a remote host’s snapshot. The source-text check in tests/app-publish.test.mjs can’t see a key
-// built at run time or a spread of the whole state; this sees what each answer holds.
+// Private app state isolation (#1478, #1488; designs/architecture/security-boundaries.md, “What reaches the browser”):
+// verifies at run time that unique secrets written to `published` and `appNotes` never leak into /api/state, live
+// or backlog event streams, any GET route, or a remote host’s snapshot. tests/app-publish.test.mjs checks the source
+// text, which can’t see a key built at run time or a spread of the whole state; this checks what each answer holds.
 
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -146,6 +143,7 @@ const GET_ROUTES = {
   '^\\/api\\/threads\\/([^/]+)\\/(items|search|work)$': {
     paths: (i) => [
       `/api/threads/${i.thread}/items?asks=20&head=20`,
+      `/api/threads/${i.thread}/items?said=5`,
       `/api/threads/${i.thread}/search?q=secret`,
       `/api/threads/${i.thread}/work`,
       `/api/threads/${i.thread}/work?overview`,

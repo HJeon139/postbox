@@ -9,11 +9,10 @@ export const splitLines = (src) => String(src ?? '').split(/\r\n?|\n/);
 export const NEAR = 20;
 
 /**
- * Finds quotes in a text, by the rule a comment follows its text by (#2213, designs/review-experience.md, “Threads”):
- * the one match, wherever it is, so a moved paragraph keeps its comments; more than one, the nearest to line, and on it
- * to col, if it’s within NEAR lines, so a common quote doesn’t land on a match far from its line. The place found is an
- * anchor (1-based lines and columns, endCol its last character’s), or null. Matches may overlap (“aa” in “aaa” is there
- * twice), which only makes it stricter. Past the first two matches, only the lines within NEAR are searched.
+ * Finds quotes in a text, by the rule a comment follows its quote by, and why (#2213; designs/review-experience.md,
+ * “Threads: states, collapse and older revisions”). The place found is an anchor (1-based lines and columns, endCol
+ * its last character’s), or null. Matches may overlap (“aa” in “aaa” is there twice), which only makes it stricter.
+ * Past the first two matches, only the lines within NEAR are searched.
  * @param {string} text
  * @returns {(quote: string, line: number, col?: number) => { line: number, col: number, endLine: number, endCol: number } | null}
  */
@@ -70,7 +69,7 @@ const reversed = (text) => text.split('').reverse().join('');
 /** Where one quote is in a text (quoteFinder). @param {string} text @param {string} quote @param {number} line */
 export const findQuote = (text, quote, line) => quoteFinder(text)(quote, line);
 
-/** The most an outdated thread keeps of the text it was on (#2213, designs/review-experience.md, decision 9). */
+/** The most an outdated thread keeps of the text it was on (#2213, designs/review-experience.md, “Decisions”). */
 export const EXCERPT_MAX = 1000;
 /** The lines an excerpt keeps on each side of a thread’s own. */
 const AROUND = 2;

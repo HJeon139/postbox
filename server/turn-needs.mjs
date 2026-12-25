@@ -1,6 +1,5 @@
 // What the person needs after a turn that went well (designs/architecture/services.md, “The end of a turn”, step N):
-// the turn’s open asks or the block it found waiting, the session’s state and unread count, and a notification. Moved
-// from server/turn-finish.mjs.
+// the turn’s open asks or the block it found waiting, the session’s state and unread count, and a notification.
 
 import { positionOf } from '../shared/item-index.mjs';
 import { waitsOnPerson } from '../shared/review-states.mjs';
@@ -13,8 +12,9 @@ const NOTIFIED = new Set(['block', 'toolask', 'viewask']);
 const stillWaits = (it) => (it.block?.type === 'review' ? waitsOnPerson(it) : !it.answered);
 
 /**
- * What the person needs after a turn that went well: this turn's open asks or the block it found waiting, the
- * session's state and unread count, and a notification. Returns what the checks and wakes after it read.
+ * What the person needs after a turn that went well, or whose message its process never took: this turn's open asks
+ * or the block it found waiting, the session's state and unread count, and a notification. Returns what the checks
+ * and wakes after it read.
  * @param {any} rt @param {any} se @param {any} turn @param {any[]} items
  */
 export function needsAfter(rt, se, turn, items) {
@@ -29,9 +29,15 @@ export function needsAfter(rt, se, turn, items) {
   const viewing = rt.threads.isViewing(turn.threadId);
   const topic = turn.threadId !== se.threadId && rt.store.pending.thread(turn.threadId)?.kind === 'topic' ? turn.threadId : null;
   // The newest card that still waits (card-needs.mjs): this turn's asks, the kept turns' (a failed reply's Retry
-  // among them), and the cards that wait until answered.
+  // among them), and the cards that wait until answered. A turn that went well is the agent working again, whoever
+  // started it (#2646), read with this end's `workedAt`: a failed reply before it no longer holds the agent, and stays
+  // the person's need only while its turn carried someone's message (worked-past.mjs).
   const asks = rt.turnService.asks;
-  const needs = asks.nextNeed(se, { turnIds: [turn.id, ...(se.keptTurnIds ?? [])], keep: waiting?.id ?? null });
+  // A turn whose message its process never took (live-admit.mjs, notTaken) ends here with its AbortError, as a stop
+  // would: the agent didn’t work, so it sets no `workedAt`.
+  const worked = !turn.endErr;
+  const workedAt = worked ? Date.now() : (se.workedAt ?? 0);
+  const needs = asks.nextNeed({ ...se, workedAt }, { turnIds: [turn.id, ...(se.keptTurnIds ?? [])], keep: waiting?.id ?? null });
   // One rule for “it asked a person”: the need its reply made (server/person-mentions.mjs), not a second reading of the words.
   const mentionsYou = needs?.kind === 'mention';
   rt.sessions.update(se.id, (se) => ({
@@ -43,6 +49,7 @@ export function needsAfter(rt, se, turn, items) {
     currentStep: needs ? 'Waiting for you' : `Idle since ${new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false })}`,
     lastMessage: last ? clip(last.text) : se.lastMessage,
     finishedAt: Date.now(),
+    ...(worked ? { workedAt } : {}),
     // A reply in a topic thread counts on the thread, not the conversation it answers from (#228). The count is the
     // pending session's (se, here): behind a held commit, the published one lost the increment of a turn before.
     unread: topic ? se.unread : viewing ? 0 : se.unread + (turn.said || open.length ? 1 : 0),

@@ -1,10 +1,5 @@
-// A thread’s header frames on the page’s stream (app/js/client.mjs, #1264). A header frame is unnumbered and follows the
-// event that changed it. When a page loads its state while a burst of events is still on its way, as a busy computer’s
-// lagging stream sends them, the events arrive after the state that already has them: the page drops each as old by
-// its seq, and must drop the header frame that follows it too. Applied, each old header would put back the thread as
-// it was mid-burst: an ask gone and back, its agent’s “1 open choice” hidden and shown, thousands of times over.
-//
-// client.mjs runs in a vm context with its imports stripped and fakes, as tests/client-epoch.test.mjs runs it.
+// #1264: unnumbered header frames and resyncs following events at or below the loaded snapshot’s seq must be dropped,
+// while new headers and epoch changes still apply (app/js/client.mjs, run in a vm context with fakes).
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

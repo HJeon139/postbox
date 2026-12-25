@@ -1,10 +1,6 @@
-// One short turn of a harness with a model, for the Model field’s “Try it” (#1977, server/model-try.mjs): what every
-// backend’s try shares. Each adapter’s own (claude-try.mjs, kiro-try.mjs, codex-try.mjs, agy-try.mjs) gives its CLI’s
-// arguments, and reads the stream with the mapper its turns are read with, so “answered” and “failed” mean here what
-// they mean for a turn. The CLI gets no tool of Postbox’s, and the message asks for one word.
-//
-// A try resolves when the model answered, and rejects with why when it didn’t. An error that says nothing of the model
-// (the CLI didn’t start, its host went away, it was stopped, Claude Code isn’t signed in) is marked notItsModel.
+// One short turn of a harness with a model, for the Model field’s “Try it” (#1977; designs/backends.md, “Try it”): what
+// every backend’s try shares. Each reads the stream with the mapper its turns are read with, so “answered” and “failed”
+// mean here what they mean for a turn. A try resolves when the model answered, and rejects with why when it didn’t.
 
 import { createInterface } from 'node:readline';
 import { stopOnAbort, stopTurn } from './process-group.mjs';
@@ -37,7 +33,9 @@ export function tryOf(model, on) {
  * @typedef {{ cwd: string, signal: AbortSignal, spawnOnHost?: (also?: { agentFile?: { name: string, text: string } }) => any, ask?: { prompt: string, effort?: string } }} TryOn
  */
 
-/** Marks an error as one that says nothing of the model. @template {Error} E @param {E} error @returns {E} */
+/**
+ * Marks an error as one that says nothing of the model: the CLI didn’t start, its host went away, it was stopped, or
+ * Claude Code isn’t signed in. @template {Error} E @param {E} error @returns {E} */
 export const notItsModel = (error) => Object.assign(error, { notItsModel: true });
 
 /**

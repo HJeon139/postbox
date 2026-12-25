@@ -1,13 +1,7 @@
-// The sidebar’s Agents section (#105), driven with real key presses and clicks:
-// - the rows in the sidebar, and a topic thread’s line of who is in it (#228);
-// - an agent’s name opens its persona sheet, and a change there applies from its next turn, in every conversation;
-//   what an agent does is a command to it, `@indexer /compact`, `@indexer /delete`;
-// - the subagents at work in the tree, with their step and not their narration (#476), and the working row, from a
-//   recorded stream (#73), with End on each, by keyboard (#229);
-// - and at 375 px, a top bar with no agent rings whose menu names each agent (#320).
-// On the demo’s conversations, with @indexer and @researcher moved to Claude Code, and the Kiro CLI there to switch to. Those backends
-// are fakes that only record what they’re sent, so no real agent runs. Each test starts from @indexer as the demo
-// left it. Moved from tools/check-agents.mjs (#303).
+// This spec checks the sidebar’s Agents section (#105): each agent has a row, and a topic thread’s panel names the
+// session that answers it (#228). A change in an agent’s persona sheet applies from its next turn, and `@indexer
+// /compact` is a command to it (#320). Subagents show in the tree, each with End by keyboard (#73, #229, #476). At 375
+// px the top bar has no agent rings (#320).
 
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
@@ -16,7 +10,7 @@ import * as arrange from '../arrange.mjs';
 import { plainOf } from '../turn-parts.mjs';
 import { failOnPageErrors, PHONE, startPostbox, synced } from './postbox.mjs';
 
-// Light, as the old check ran it; the narrow tests below run in both.
+// The tests at 375 px below set their own theme, light and dark.
 test.use({ colorScheme: 'light' });
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */

@@ -1,10 +1,7 @@
-// The layout check of Postbox’s own screens (#681, tools/text-layout.mjs): on a page built to draw text over text and
-// over a button, cut text off and break words a few letters a line, both the browser specs’ helper
-// (tests/browser/text-layout.mjs) and the UAT runner’s check of each whole-window screenshot (tools/uat/layout-probe.mjs,
-// tools/uat/checks-view.mjs) fail, at 375 and 1280 px; on a clean page, and on Postbox’s own screens, both pass: its
-// first screen, a long room whose items off screen are skipped, a finished turn’s folded steps, a topic thread’s first
-// message faded out above Show all, Jump to latest over the transcript, and a running step’s long output, which
-// shows its last line (#1944).
+// This spec checks the text-layout check (#681, #1944, tools/text-layout.mjs) at 375 and 1280 px: the specs’
+// `expectTidyText` and the UAT layout probe both fail a page built with bad layouts and pass a clean one, and
+// `expectTidyText` passes Postbox’s own screens: its first screen, a long room, folded steps, a topic thread’s clamped
+// first message, Jump to latest and a running step’s output.
 
 import { expect, test } from '@playwright/test';
 import { TEXT_LAYOUT } from '../../tools/text-layout.mjs';
@@ -53,13 +50,10 @@ const BAD = `${STYLE}
 </section>
 <section class="mono" style="width: 3ch; overflow-wrap: anywhere">Configuration</section>`;
 
-// The same kinds of text, laid out well: cut short with an ellipsis, a word broken four letters a line with its last
-// part shorter, a word broken at soft hyphens, a word set to break anywhere that fills the line before it breaks, a
-// button beside its text, a checkbox in its label, a button under a dialog that text in the dialog crosses, a hidden
-// button under text, an opaque button floating with the window over a paragraph and over part of another button, as
-// Jump to latest does over the transcript, folded steps, and text sitting right in a closed details, over the paragraph
-// under each, a word set to hyphenate and break anywhere, and text hidden for screen readers in a 1 px box, which
-// breaks a letter a line.
+// The same kinds of text, laid out well: cut short with an ellipsis, broken four letters a line or at soft hyphens,
+// set to break anywhere and filling the line first, controls beside their text, a button under a dialog or hidden, an
+// opaque button floating over text as Jump to latest does, closed details, hyphenated words, and 1 px text for screen
+// readers.
 const CLEAN = `${STYLE}
 <section style="width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">This label is far too long for its box</section>
 <section class="mono" style="width: 4ch; overflow-wrap: anywhere">Configuration</section>

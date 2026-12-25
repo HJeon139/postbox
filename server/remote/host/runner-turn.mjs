@@ -1,5 +1,6 @@
-// The runner itself (runner.mjs’s header, #120): one turn, from start.json to exit.json. runner.mjs runs it as a
-// program; runner-serve.mjs answers the daemon on the turn’s socket while it runs.
+// The runner itself (#120; designs/architecture/remote-hosts.md, “A turn doesn’t depend on anything staying
+// connected”): one turn, from start.json to exit.json. runner.mjs runs it as a program; runner-serve.mjs answers the
+// daemon on the turn’s socket while it runs.
 
 import childProcess from 'node:child_process';
 import {
@@ -208,7 +209,8 @@ function openStdin(s, file) {
 }
 
 /**
- * Starts the harness from start.json, never through a shell. A held stdin closes on SIGINT or SIGTERM (the header).
+ * Starts the harness from start.json, never through a shell. A held stdin closes on SIGINT or SIGTERM
+ * (designs/architecture/remote-hosts.md, “A turn doesn’t depend on anything staying connected”).
  * Returns the child, the held pipe while it’s open, and how to let it go once the harness exits.
  * @param {{ program: string, argv: string[], env: Record<string, string>, folder: string, cwd?: string }} s
  * @param {number | 'ignore' | 'pipe'} stdin @param {number} outFd @param {number} errFd

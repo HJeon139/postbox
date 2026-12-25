@@ -1,8 +1,9 @@
-// The lock’s start-time reader off Linux (server/store-lock.mjs, psStart; the 1b invariants, I9): one source for the
-// writer and every reader. A live process gives a stable time to the second; a pid that is gone gives null, which the
-// lock counts as unknown and the holder as live (fail safe). A lock held by another live process refuses this one, and
-// is taken over once that process is gone (gpt’s finding on 1b: two sources differed by a second and a live holder read
-// as stale). Runs here, not in the unit suite, because tests/guard.mjs bans spawning.
+// The lock’s start-time reader off Linux (server/store-lock.mjs, psStart; designs/architecture/store.md, “The 1b
+// invariants”, I9): one source for the writer and every reader. A live process gives a stable time to the second; a pid
+// that is gone gives null, which the lock counts as unknown and the holder as live (fail safe). A lock held by another
+// live process refuses this one, and is taken over once that process is gone (gpt’s finding on 1b: two sources differed
+// by a second and a live holder read as stale). Runs here, not in the unit suite, because tests/guard.mjs bans
+// spawning.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs/promises';

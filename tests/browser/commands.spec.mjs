@@ -1,14 +1,6 @@
-// Commands in the composer (#67), driven with real key presses and clicks:
-// - `/` opens the command menu, by typing and with the Commands button; arrows and Enter pick, Escape closes;
-// - a Postbox command runs without a turn (/mode, /model and /effort open the persona sheet; /rename);
-// - an agent’s skill, picked in a room with two agents, fills `/name `, shows its argument hint, and runs as that
-//   agent’s turn;
-// - `!` runs a command in the conversation’s folder and shows its output, exit code and duration; a failing command
-//   shows its exit code; Stop stops one; the next turn of an agent reads it, and nothing woke it; in a topic thread,
-//   `!` says before sending that it won’t run there (#104);
-// - a `!` request without the page’s token gets 403.
-// With scripted Claude Code agents (no real turns), in a room of their own for each test, and real commands run
-// through your shell in a temp folder. Moved from tools/check-commands.mjs (#303).
+// This spec checks the composer’s commands (#67, #104, #1401). / opens a menu of Postbox’s commands and each agent’s
+// skills, and ! runs a shell command in the conversation’s folder, which Stop can stop. In a topic thread, both go as a
+// message, and ! says so before sending. A ! request without the page’s token gets 403.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

@@ -80,6 +80,11 @@ A finished turn’s `out.jsonl`, `in.jsonl` and `err.log` are deleted once Postb
 - **Then:** put the sign-in back (`mv ~/.codex/auth.json.uat ~/.codex/auth.json`) and send the Claude Code agent another message: once the host answers, the warnings go.
 - **If not:** a line that says nothing of sign-in means the host answered `unknown` (an older CLI or daemon), which warns of nothing by design.
 
+**1.2b A host whose git is older than 2.48 (#2689)**
+- **Steps:** on a host running Ubuntu 24.04 LTS with its own git (`git --version` there prints 2.43), install and connect as in 1.1, then open its card in Settings › Hosts.
+- **You should see:** before any agent starts, the card says “This host’s git is 2.43.0; a temporary agent can move between this host and another computer only with git 2.48 or newer.”, then names the git-core PPA with both commands, each with **Copy**. The host still connects and runs turns.
+- **If not:** what `git --version` prints on the host, and the welcome’s `problems` in the daemon’s log.
+
 **1.3 Sign-in fails**
 - **Steps:** make ssh unable to sign in without asking. With the temporary agent from Before you start, empty it, in a second terminal here:
 

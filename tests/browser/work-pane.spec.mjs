@@ -1,11 +1,7 @@
-// The right pane (#132, reworked from #138’s tabs):
-// - a conversation’s Work and a thread open beside it alone or together, split by a divider that moves by keyboard
-//   and mouse;
-// - either goes full screen with the app frames’ icon and comes back with Escape or the icon, with focus on it;
-// - a reply’s work line opens the pane at its turn, a reload restores what was open, and nothing scrolls sideways.
-// Every test runs at 1280 and at 375 px, on the demo’s “Citation fixes” (tests/browser/work-pane.mjs). Each test opens
-// the pane as it needs it; a thread full screen is in work-pane-thread.spec.mjs.
-// Moved from tools/check-work-pane.mjs (#303).
+// This spec checks the right pane (#132), at 1280 and 375 px: the top bar’s Work button (#183); Work and a thread alone
+// or split by a divider that moves by keyboard and mouse; and Work full screen by the app frames’ icon and back by
+// Escape or the icon, with focus on it. A file opens in its viewer and its Diff full screen (#1446), a reply’s work
+// record and #138’s links open Work, and a reload restores what was open.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, PHONE, settled } from './postbox.mjs';
@@ -28,7 +24,6 @@ test.afterAll(async () => {
   await ctx?.stop();
 });
 failOnPageErrors(test);
-// Light, as the old check ran it.
 test.use({ colorScheme: 'light' });
 
 const pane = (r) => ctx.pane(r);

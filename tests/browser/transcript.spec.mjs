@@ -1,12 +1,7 @@
-// How the transcript follows agents, driven with real wheel and mouse input:
-// - the view stays on the newest message until you scroll up, and stays on what you’re reading after that (#88);
-// - apps name their author (#88);
-// - “Jump to latest” shows only while something is unread below (#91);
-// - the working rows sit in the message column (#83);
-// - and Summarize back and Send to conversation post once (#93).
-// Each test has a conversation of its own. Every step waits for its change to reach the page and for the page to hold
-// still, and only then measures, once: a view that drifts fails rather than eventually passing.
-// Moved from tools/check-transcript.mjs (#303).
+// This spec checks transcript scrolling and live updates (#88, #91, #83, #93, #356): the view follows new and growing
+// content at the end, holds your place when you’ve scrolled up, shows “Jump to latest” only while something is unread
+// below, lines working rows up with the message column, and posts once when “Summarize back” or “Send to conversation”
+// is clicked twice.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

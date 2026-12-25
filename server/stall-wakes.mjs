@@ -1,9 +1,6 @@
-// One wake for stalled work (#1746; designs/508/1746-waiting-states.md, “One wake for stalled work”). When a room’s line
-// turns “Stalled”, open progress steps and nothing run for 10 minutes, Postbox wakes the agent that posted the oldest
-// block with open steps, with a `check` entry as #1975’s wakes use. A review that waits on its author, sent back by the
-// person or an agent reviewer, wakes that author the same way once nothing has run for 10 minutes (#2586). It goes to an
-// agent, never the person, and once per block until the block changes, every review stalled on one author in one wake: each wake is a paid turn while the person may be
-// away. Functions take the Runtime first.
+// One wake for stalled work (#1746, #2586; designs/508/1746-waiting-states.md, “One wake for stalled work”). It goes to
+// an agent, never the person, and once per block until the block changes, since each wake is a paid turn while the
+// person may be away. Functions take the Runtime first.
 
 import { markedItemsOf } from '../shared/marked-items.mjs';
 import { roomLine, STALL_MS } from '../shared/room-line.mjs';

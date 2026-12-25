@@ -1,14 +1,7 @@
-// The runner’s host mode (#120), as its options say it: which hosts, their settings, and where each agent runs.
-//
-//   --host <ssh destination>              repeatable; the hosts are host1, host2… in the order given
-//   --host-setting <hostN>.<key>=<value>  a host setting (shared/remote-settings.mjs), such as host1.claudePath=/…/claude
-//                                          or host2.idleTimeout=1min; keepAlive’s as keepAlive.interval and keepAlive.count
-//   --place <handle>=<hostN|local>        where an agent runs, over the scenario’s `- place:` line
-//   --stage-host-version <tag>            an older Postbox, a release tag here such as v1.16.1, staged on host1 before
-//                                          the run in place of its Install (#464, tools/uat/hosts-stage.mjs)
-//
-// Host names come only from these options, never from the repo. This pass is Claude Code only, so a run with a host
-// refuses a scenario with an agent on another backend. Pure, so tests can feed it options, and the checkout’s tags.
+// The runner’s host mode (#120), as its options say it: --host, --host-setting, --place, --stage-host-version and
+// --replace-host-install (tests/uat/e2e/README.md, “Host mode”). Host names come only from these options, never from the repo, and a run with a
+// host refuses a scenario with an agent on a backend other than Claude Code. Pure, so tests can feed it options, and
+// the checkout’s tags.
 
 import { compareVersions } from '../../server/remote/host/cleanup-root.mjs';
 import { checkDestination, checkHostSettings } from '../../shared/remote-settings.mjs';

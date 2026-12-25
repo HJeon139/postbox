@@ -1,8 +1,7 @@
-// A press shows on the page at once, and is one request (#2102). The composer cleared only after the server’s answer,
-// so with a slow answer nothing showed, the person pressed Enter again, and the message posted twice. Here the server’s
-// answer is held behind a latch, never a timer: the message must leave the composer and show as being sent in the
-// frame of the press, a second Enter must send nothing more, a refusal must put the message back, and another message
-// can go while the first waits. The same holds for a `!` command, which ran twice the same way.
+// A press shows at once and is one request (#2102): Enter empties the composer and shows a sending row in the frame of
+// the press, a second Enter sends nothing more, and another message can go while the first waits. A `!` command also
+// runs once. A refused send comes back to the composer, and a row goes at the answer when the page will never draw
+// its message.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

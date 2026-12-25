@@ -1,43 +1,7 @@
-// Installing Postbox’s host code on a remote host (#120, designs/architecture/remote-hosts.md “Remote hosts”, “The daemon” and “Security”),
-// from the laptop, over Postbox’s own ssh (ssh.mjs’s options: BatchMode, no shared connection, no agent forwarding).
-//
-// What ships: every file under server/remote/host/ and, transitively, every file they import (only node: modules and
-// shared/, which tests/host-imports.test.mjs checks through install-bundle.mjs’s hostFiles), the Markdown and JSON files of
-// Postbox’s agent plugin (agent-plugin/), as data, so a turn there loads its skills (#207), plus a package.json with
-// this Postbox’s version. They keep the repo’s layout under ~/.postbox-remote/<version>/, so relative imports work
-// unchanged, beside manifest.sha256, each file’s SHA-256 in sha256sum’s format.
-//
-// How, in two ssh runs, each with a fixed remote command built only from the validated version (as remoteCommand
-// builds attach’s), never a shell string on the laptop:
-// 1. installCommand: `/bin/sh -c '<script>' postbox-install <version>`. With umask 077, the script makes
-//    ~/.postbox-remote (0700), unpacks the tar stream on its stdin into a temporary folder beside the version’s, checks
-//    every file against the manifest (sha256sum, else shasum -a 256, else a few lines of node), and renames the folder
-//    into place, which is atomic. The same version that’s there is left alone (apart from node-path) only when its
-//    manifest is this one, byte for byte, and its files pass the same check; other code under that version is
-//    replaced, renamed aside and removed, holding the version’s start lock, unless a daemon or turn of that version is
-//    running or an attach is starting its daemon (so stale code doesn’t keep running under an unchanged version, as in
-//    a build where every change is still 0.10.0). It prints `installed <version>` or `present <version>`.
-// 2. tokenCommand: `<the version’s host> token`, the launcher (server/remote/host/host), which finds a Node 22 or later
-//    and has the daemon’s code make ~/.postbox-remote/token (0600) if it’s missing and print it. So a host without a
-//    usable node is found at install, with the launcher’s message saying where it looked.
-// The script is one line in single quotes because sshd hands the command to the person’s login shell, which may not
-// be a POSIX one: it has no single quote, no “\\” or “\'” (fish’s escapes inside single quotes), no “!” (csh’s history)
-// and no new line, which tests check.
-//
-// node-path: the host’s nodePath setting, if it has one, goes in the tar as node-path, beside the manifest rather than
-// in it, since it’s the host’s setting and not code: a reinstall of a present version replaces it (or removes it, once
-// the setting is cleared), and the launcher checks what it names before using it.
-//
-// The tar is written by install-bundle.mjs, a minimal ustar writer, rather than by the system’s tar: macOS’s bsdtar
-// adds extended attributes and AppleDouble entries that GNU tar on the host warns about, and records the laptop’s user
-// and group names. This one is the same bytes on any laptop, names no user, and sets each file’s mode (0700 for the
-// launcher, else 0600). The host unpacks it with its own tar, which as an ordinary user doesn’t restore ownership.
-//
-// The laptop’s copy of the token lives in its own file under Postbox’s data folder, `<data>/remote-tokens/<host id>`
-// (0600, in a 0700 folder), never in the store or the state the page reads; ssh.mjs sends it in hello, on stdin.
-//
-// The first install writes outside the repo on both machines, so the UI confirms it first (L6), worded from
-// describeInstall.
+// This module installs Postbox’s host code on a remote host (#120), from the laptop, over Postbox’s own ssh: what
+// ships is install-bundle.mjs’s header, and the two ssh runs and why the script is one line are
+// designs/architecture/remote-hosts.md, “Installing the host code”. The laptop’s copy of the token is kept on disk
+// only in `<data>/remote-tokens/<host id>` (0600), and never in the state the page reads.
 //
 // This module runs the install and words it; its parts are beside it: install-bundle.mjs (what ships),
 // install-script.mjs (the remote commands) and install-token.mjs (the laptop’s copy of the token).

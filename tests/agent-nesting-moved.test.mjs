@@ -22,7 +22,7 @@ function room(child) {
 
 test('#2592 a temporary agent on another computer than its starter’s, or in a host’s copy here, can’t be made a room agent', () => {
   for (const [child, why] of /** @type {[any, RegExp][]} */ ([
-    [{ back: { at: null } }, /another computer.*its branch comes back when its task ends/],
+    [{ back: { at: null } }, /another computer.*its branch comes back when it leaves\. Let it finish/],
     [{ hostsCopy: true }, /a host’s project.*its harness is kept from loading/],
   ])) {
     const { rt, changed } = room(child);

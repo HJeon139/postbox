@@ -1,7 +1,8 @@
-// What the side-thread specs share (#121, #110, #225, #372): @indexer and @researcher on a fake Claude Code backend that
-// holds each turn open until a test lets it go or Stop aborts it, so no real agent runs, and a room of their own for
-// each test, with the helpers to wake one, build a side thread from before #372 and run a turn in it, and wait for
-// its turns. Since #372 a wake never makes a side thread: the ones these specs open are history, built directly.
+// This module holds what the side-thread specs share (#121, #110, #225, #372): @indexer and @researcher on a fake
+// Claude Code backend that holds each turn open until a test lets it go or Stop aborts it, so no real agent runs, and a
+// room of their own for each test, with the helpers to wake one, build a side thread from before #372 and run a turn in
+// it, and wait for its turns. Since #372 a wake never makes a side thread: the ones these specs open are history, built
+// directly.
 
 import { expect } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -107,7 +108,7 @@ export const words = async (locator) => (await locator.allInnerTexts()).map((t) 
 /** A side thread’s line in its conversation. @param {import('@playwright/test').Page} page */
 export const sideLine = (page) => page.locator('#main .pill', { hasText: 'asked' });
 
-/** Opens Postbox at `hash` and waits for it to sync and draw its top bar. Moved from side-threads.spec.mjs. */
+/** Opens Postbox at `hash` and waits for it to sync and draw its top bar. */
 export async function openAt(page, app, hash) {
   await page.goto(`${app.origin}/${hash}`);
   await synced(page, app);

@@ -10,13 +10,16 @@ import { failureClass } from './harness-failure.mjs';
 import { liveEnd, storedStep } from './live-buffer.mjs';
 import { modelStopMessage } from './model-stop-message.mjs';
 import { keepCut } from './quota-again.mjs';
-import { neverReached, takenBack } from './store-outage.mjs';
+import { tellOut } from './quota-teammates.mjs';
+import { picturesSettled } from './review-picture-asks.mjs';
+import { gated, neverReached, takenBack } from './store-outage.mjs';
 import { heldBy } from './turn-held.mjs';
 import { askedOf, replyMarks } from './turn-marks.mjs';
 import { outOfQuota, quotaBack } from './turn-quota.mjs';
 import { foldSteps, settleSubagentSteps } from './turn-steps.mjs';
 import { afterTransient, autoRetryEnds, forgetWait, transientMarks, transientRetry, transientSession } from './turn-transient.mjs';
 import { wakeRetry } from './wake-retry.mjs';
+import { ownWake } from './worked-past.mjs';
 
 /**
  * A turn ended, with err when it failed or was stopped: it leaves the running turns, its replies and the session show
@@ -46,6 +49,9 @@ export function endTurn(rt, turn, err) {
   // The backend failed it before it reached the agent (store-outage.mjs, neverReached), decided from the backend’s own
   // error: one that ended with no reply ran, and its agent had what it took (#1171, #1904).
   const neverRan = Boolean(err) && neverReached(rt, turn, err);
+  // It reached its agent: the review pictures it carried are no longer pending, unless its host turn may still be
+  // attached, whose attached turn settles them (review-picture-asks.mjs, picturesSettled, #2581).
+  if (!neverRan) gated(rt, () => picturesSettled(rt, se.id, turn));
   // A turn that ends with no reply is never posted as an empty message (#485, empty-reply.mjs): it fails, saying so.
   if (!err && endedWithoutReply(turn, items)) err = emptyReply(rt, se, turn);
   // One only agents’ mentions woke that did nothing ends quietly, and its senders hear so at their next turn (#2531).
@@ -125,6 +131,7 @@ function markFailed(rt, se, turn, { target, message, failure, transient, wake })
   if (quota) {
     rt.threads.patchItem(turn.threadId, target, { outOfQuota: true });
     keepCut(rt, turn, target);
+    tellOut(rt, se, turn, quota);
   } else if (transient) afterTransient(rt, se, turn, transient, target);
   // A temporary agent that closes for it needs no one either: its parent hears why (child-waits.mjs; #2548).
   if (!quota && !waits && !wake && !cli && !failsToParent(rt, se.id)) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);
@@ -184,6 +191,8 @@ function endFailed(rt, se, turn, err) {
     ...(wake ? { wakeRetry: true } : {}),
     retry: turn.retry ?? null,
     asked: askedOf(turn),
+    // Its agent’s own wake, carrying no one’s message, ends once the agent works again (worked-past.mjs, #2646).
+    ...(ownWake(turn, took) ? { ownWake: true } : {}),
     ...(err.remote ? { remote: err.remote } : {}),
     ...(err.rawEnding ? { rawEnding: err.rawEnding } : {}),
     // A reply with no words of its own says what the turn held, before its error (turn-held.mjs).

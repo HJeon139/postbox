@@ -4,7 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checksOf, ghChecksArgs, hasGh, pollChecks, summarizeChecks } from '../server/checks-wake.mjs';
+import { checksOf, pollChecks, summarizeChecks } from '../server/checks-wake.mjs';
+import { ghChecksArgs, hasGh } from '../server/checks-wake-gh.mjs';
 import { scheduleWakeTool } from '../server/schedule-tools.mjs';
 import { armWake, fireScheduledWake } from '../server/scheduled-wakes.mjs';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
@@ -36,7 +37,7 @@ test('a pull request is named by its GitHub URL or as owner/name#number, and not
 });
 
 test('gh is given the pull request and its repository as arguments, and asked only to read', () => {
-  assert.deepEqual(ghChecksArgs({ repo: 'acme/web', number: 12 }), ['pr', 'checks', '12', '--repo', 'acme/web', '--json', 'name,bucket']);
+  assert.deepEqual(ghChecksArgs({ repo: 'acme/web', number: 12 }), ['pr', 'checks', '12', '--repo', 'acme/web', '--json', 'name,bucket,completedAt']);
 });
 
 test('the checks have ended once none is pending, and what they found names each one that failed', () => {
@@ -60,7 +61,7 @@ test('the checks have ended once none is pending, and what they found names each
       { name: 'e2e', bucket: 'fail' },
       { name: 'deploy', bucket: 'cancel' },
     ]),
-    '2 of 3 failed or were canceled: e2e, deploy',
+    '2 of 3 failed or were canceled, named on GitHub “e2e”, “deploy”',
   );
   assert.equal(summarizeChecks([]), 'it has no checks');
 });
@@ -71,9 +72,10 @@ test('schedule_wake with checks waits on them, not a time: its line says so, and
   const before = Date.now();
   const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'https://github.com/acme/web/pull/12', note: 'Merge if green.' }, gh);
   assert.equal(r.ok, true, r.message);
-  assert.match(r.message, /when acme\/web#12’s checks end/);
+  assert.match(r.message, /when acme\/web#12’s checks end or it gets a review or a label change/);
   const sc = only(f);
-  assert.deepEqual(sc.checks, { repo: 'acme/web', number: 12 });
+  assert.deepEqual(sc.checks, { repo: 'acme/web', number: 12, since: sc.checks.since, first: true }, 'the agent’s first wait on it');
+  assert.ok(sc.checks.since >= before - 1000 && sc.checks.since <= Date.now(), 'what happened before it, to the second, isn’t news to it');
   assert.ok(sc.at >= before + 6 * HOUR - 1000, 'with no in_minutes it gives up after 6 hours');
   assert.equal(line(f, sc).checks, 'acme/web#12');
   assert.equal(f.rt.timers.has(`${sc.id}:checks`), true, 'Postbox reads the checks from now on');
@@ -100,15 +102,15 @@ test('checks still running wake no one; once they end, the agent is woken once, 
   const sc = only(f);
   const fired = [];
   const fire = (_rt, id) => fired.push(id);
-  await pollChecks(f.rt, sc.id, fire, async () => [{ name: 'build', bucket: 'pending' }]);
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [{ name: 'build', bucket: 'pending' }], news: [] }));
   assert.deepEqual(fired, []);
   assert.equal(f.rt.timers.has(`${sc.id}:checks`), true, 'it looks again later');
   const ended = Date.now();
-  await pollChecks(f.rt, sc.id, fire, async () => [{ name: 'build', bucket: 'fail' }]);
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [{ name: 'build', bucket: 'fail' }], news: [] }));
   assert.deepEqual(fired, [sc.id]);
   const now = only(f);
   assert.match(now.note, /^Merge if green\./);
-  assert.match(now.note, /acme\/web#12’s checks ended: 1 of 1 failed or were canceled: build/);
+  assert.match(now.note, /acme\/web#12’s checks ended: 1 of 1 failed or were canceled, named on GitHub “build”/);
   assert.ok(now.at >= ended && now.at < sc.at, 'it’s due now, not at the 6-hour limit');
   assert.ok(line(f, now).at >= ended && line(f, now).at < sc.at, 'and its line says when it woke');
 });
@@ -128,7 +130,7 @@ test('a read that fails wakes the agent with the reason, so it can look itself',
     },
   );
   assert.deepEqual(fired, [sc.id]);
-  assert.match(only(f).note, /couldn’t read acme\/web#12’s checks: Could not resolve to a PullRequest/);
+  assert.match(only(f).note, /couldn’t read acme\/web#12’s checks: gh said “Could not resolve to a PullRequest/);
 });
 
 test('a read gh can’t answer is tried again, and only the third in a row wakes the agent', async (t) => {
@@ -142,14 +144,14 @@ test('a read gh can’t answer is tried again, and only the third in a row wakes
     throw new Error('HTTP 502: Bad Gateway');
   };
   await pollChecks(f.rt, sc.id, fire, down);
-  await pollChecks(f.rt, sc.id, fire, async () => [{ name: 'build', bucket: 'pending' }]);
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [{ name: 'build', bucket: 'pending' }], news: [] }));
   await pollChecks(f.rt, sc.id, fire, down);
   await pollChecks(f.rt, sc.id, fire, down);
   assert.deepEqual(fired, [], 'a good read in between starts the count again');
   assert.equal(f.rt.timers.has(`${sc.id}:checks`), true, 'it reads again later');
   await pollChecks(f.rt, sc.id, fire, down);
   assert.deepEqual(fired, [sc.id]);
-  assert.match(only(f).note, /couldn’t read acme\/web#12’s checks: HTTP 502/);
+  assert.match(only(f).note, /couldn’t read acme\/web#12’s checks: gh said “HTTP 502/);
 });
 
 test('a wake canceled while gh was reading isn’t fired by that read', async (t) => {
@@ -163,7 +165,7 @@ test('a wake canceled while gh was reading isn’t fired by that read', async (t
     () => assert.fail('no wake'),
     async () => {
       f.rt.cancelSchedule(sc.id);
-      return [{ name: 'build', bucket: 'pass' }];
+      return { checks: [{ name: 'build', bucket: 'pass' }], news: [] };
     },
   );
   assert.equal(f.store.state.schedules[sc.id], undefined);
@@ -180,7 +182,7 @@ test('a wake whose time limit fired while gh was reading isn’t fired again by 
     () => assert.fail('one wake, not two'),
     async () => {
       fireScheduledWake(f.rt, sc.id);
-      return [{ name: 'build', bucket: 'pass' }];
+      return { checks: [{ name: 'build', bucket: 'pass' }], news: [] };
     },
   );
   assert.equal(f.store.pending.schedule(sc.id)?.note, 'Merge if green.', 'its note isn’t added to');
@@ -204,7 +206,7 @@ test('a fired checks wake is read no more, so a retry of its turn adds nothing t
     () => assert.fail('no second wake from its checks'),
     async () => {
       reads++;
-      return [];
+      return { checks: [], news: [] };
     },
   );
   assert.equal(reads, 0, 'a read already armed finds nothing to read');
@@ -236,7 +238,7 @@ test('while writes are closed, no read is made and nothing fires: it’s read ag
     () => assert.fail('no wake while closed'),
     async () => {
       reads++;
-      return [{ name: 'build', bucket: 'pass' }];
+      return { checks: [{ name: 'build', bucket: 'pass' }], news: [] };
     },
   );
   f.store.writable = true;
@@ -257,7 +259,7 @@ test('a canceled wake isn’t read again', async (t) => {
     () => assert.fail('no wake'),
     async () => {
       reads++;
-      return [];
+      return { checks: [], news: [] };
     },
   );
   assert.equal(reads, 0);

@@ -1,13 +1,7 @@
-// An agent at work with three subagents, as the Agents section and the narrow window’s ring strip show it:
-// - #475: a ring’s “+N” sits clear of its drawn rings, and of the agent’s name beside it.
-// - #476: a subagent’s row says what it was asked and its step, never its narration or its thoughts.
-// - #477: in the Agents section, the subagents show once: collapsed, the agent’s combined ring; expanded, by a toggle on
-//   its row, their rows with End and a ring without subagent rings. At 375 px the sidebar doesn’t show, and the ring
-//   strip keeps the combined ring.
-// The subagents are set on the session directly, in the shape the runtime stores (server/runtime.mjs, status()), as a
-// turn with three Task calls would leave them. #476’s activity list is checked on a recorded turn instead,
-// tests/fixtures/claude-code/thinking-subagent.jsonl (a subagent that thinks, then answers), replayed through the real
-// stream mapper by a stand-in Claude Code backend, as tests/browser/agents.spec.mjs does.
+// This spec checks subagents in the Agents section and in the narrow window’s ring strip. A ring’s “+N” sits clear of
+// its rings and the name beside it (#475). A subagent’s row shows its task and step, never its narration or thoughts
+// (#476). In the Agents section the subagents show once: the agent’s combined ring while its row is collapsed, and
+// their own rows once it’s expanded (#477).
 
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';

@@ -1,9 +1,7 @@
-// #1975, slice 2, part 2b-i (designs/508/1975-live-process.md, “Which message enters a live process”): a message to an
-// agent whose Claude Code process outlived its turn enters that process when a process started for it now would be the
-// same one, and otherwise waits for its exit. Through the normal turn path, with a stand-in CLI that plays a recording
-// and holds stdin open: delivery-routes’ scenarioa-prime-framing1-plain-postresult (2.1.296), in which a message was
-// written after the first result while a background job ran, and the CLI took it as a turn of its own (init 13, its
-// replay 16, its result 19) before reporting the job (init 23, result 25).
+// This test checks live-process admission (#1975; designs/508/1975-live-process.md, “Which message enters a live
+// process”): a message enters an outlived Claude Code process only when a fresh spawn would match its flags, session,
+// folder and guide; otherwise it waits for exit. The test is driven by
+// delivery-routes/scenarioa-prime-framing1-plain-postresult (2.1.296).
 
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';

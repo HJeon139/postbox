@@ -1,6 +1,6 @@
-// What an install ships (install.mjs, whose header is the design): every file under server/remote/host/ and what it
-// imports, transitively, and the skill files of Postbox’s agent plugin (agent-plugin/, #207), with a package.json, each
-// file’s SHA-256 in the manifest, packed in a minimal ustar.
+// What an install ships (designs/architecture/remote-hosts.md, “Installing the host code”): every file under
+// server/remote/host/ and what it imports, transitively, and the skill files of Postbox’s agent plugin (agent-plugin/,
+// #207), with a package.json, each file’s SHA-256 in the manifest, packed in a minimal ustar.
 
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -38,13 +38,11 @@ const shippable = (path) => (SHIP_PATH_RE.test(path) || path === PLUGIN_MANIFEST
 const SPECIFIERS = /^\s*(?:import\s*(?:[\w$*{}\s,]+?\s*from\s*)?|export\s*(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*)['"]([^'"]+)['"]/gm;
 
 /**
- * The host code’s files: every regular file under server/remote/host/, whatever its name (the `host` launcher has no
- * extension), and everything they import, transitively, starting also from the tool list the shim serves
- * (shared/mcp-tools.mjs) and the protocol (shared/remote-protocol.mjs), and the agent plugin’s files (pluginFiles).
- * Each code file is read and scanned for imports; shared/catalog.mjs imports ./urls.mjs, so the first level isn’t
- * enough. `problems` lists anything that mustn’t ship:
- * a file outside shared/ or server/remote/host/, a bare package import, something under the folder that isn’t a
- * regular file or a folder (a symlink could lead anywhere), or a name a ustar header or a manifest line can’t carry.
+ * The host code’s files: every regular file under server/remote/host/ and everything they import, transitively, from
+ * there, the shim’s tool list (shared/mcp-tools.mjs) and the protocol (shared/remote-protocol.mjs), plus the agent
+ * plugin’s files (pluginFiles). `problems` lists what mustn’t ship: a file outside shared/ or server/remote/host/, a
+ * bare package import, anything there that isn’t a regular file or a folder (a symlink could lead anywhere), or a name
+ * a ustar header or a manifest line can’t carry.
  * @param {string} [root]  the repo’s top folder
  * @returns {{ files: string[], problems: string[] }} files: relative to root, with /, sorted
  */
@@ -90,12 +88,9 @@ export function hostFiles(root = ROOT) {
 }
 
 /**
- * The skill files under agent-plugin/, which a turn on a host loads from its copy there (#207,
- * server/adapters/agent-plugin.mjs). They’re data an agent reads, never run or imported, so they aren’t scanned for
- * imports. The folder is read as it is on disk, so only what a skill is made of ships: Markdown and JSON, never a
- * hidden file or one in a hidden folder but the plugin’s manifest. Anything else there, such as the .DS_Store Finder
- * leaves or a person’s notes, stays behind rather than stopping every install. A symlink, or a file past
- * PLUGIN_FILE_MAX, goes in `problems`, as under server/remote/host/.
+ * The skill files under agent-plugin/ that ship (designs/architecture/remote-hosts.md, “Postbox’s skills on the host”).
+ * Anything else there, such as a .DS_Store, stays behind rather than stopping every install; a symlink, or a file past
+ * PLUGIN_FILE_MAX, goes in `problems`.
  * @param {string} root @param {string[]} problems @returns {string[]} absolute paths
  */
 function pluginFiles(root, problems) {

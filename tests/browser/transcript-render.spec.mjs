@@ -1,11 +1,6 @@
-// How the transcript renders what agents write, beside transcript.spec.mjs (how it follows them), with real mouse and
-// keyboard input:
-// - a reply shared back from a topic thread draws its math and diagrams and links the thread’s glossary, as an
-//   agent’s reply does (#99), and keeps its question apart (#111);
-// - a later turn of the same agent gets its own sender line, with its time and what woke it (another agent, or a
-//   scheduled wake), while one turn’s items share one; so does each wake it sent from a turn of its own, in a side
-//   thread (#135).
-// glossary-cards.spec.mjs checks nested glossary cards (#103). Moved from tools/check-transcript-render.mjs (#303).
+// This spec checks transcript item rendering (#99, #111, #135, #466): shared replies render math, diagrams, and topic
+// glossaries while keeping questions separate; scheduled wake retry lines update with status; and separate turns get
+// their own sender lines while items within a turn share one.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

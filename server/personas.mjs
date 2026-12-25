@@ -1,10 +1,7 @@
-// Personas (designs/architecture/services.md, “Personas”): creating, changing, finding and removing them, the checks a
-// persona’s setup must pass (#57, #59, #60), where it runs (#120), its folder for that place, and the model it gets
-// when it names none. A persona is versioned: each change writes it whole, one version on. Personas is a service:
-// Runtime’s constructor builds it with the store, the bus, Placement and the adapter registry. Its invariants: a
-// handle is unique among personas not retired, ignoring case; a persona’s backend is registered and can run where it’s
-// placed; a stored retired permission mode runs as Auto. After a change it signals persona.updated, and the root’s
-// listeners do what that means for host turns, sessions, tool asks and the queue.
+// The Personas service (designs/architecture/services.md, “Personas”, which holds its invariants and its signal, and
+// “Bus”, which lists that signal’s listeners) creates, changes, finds and removes personas: the checks a persona’s
+// setup must pass (#57, #59, #60), where it runs (#120), its folder for that place, and the model it gets when it names
+// none. update() writes the persona whole, one version on.
 
 import { modelDefault } from '../shared/agent-facts.mjs';
 import { LEAN, setupChoice } from '../shared/claude-setup.mjs';

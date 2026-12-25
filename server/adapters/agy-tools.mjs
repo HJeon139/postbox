@@ -1,5 +1,4 @@
-// Antigravity’s tools in Claude Code’s names. Moved from server/adapters/antigravity-cli.mjs, which is at its size
-// ceiling (designs/architecture/code-size.md, “Module and function size”).
+// Antigravity’s tools in Claude Code’s names.
 
 import { stepId } from '../remote/host/agy-step.mjs';
 import { isQuietTool } from '../tool-labels.mjs';

@@ -41,23 +41,17 @@ export const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: '2
  *   replay: { done: Promise<unknown>, end: () => void } | null,
  *   ceilings: Map<unknown, { at: Promise<unknown>, timer: any, holds: number }>, step?: (s: Record<string, unknown>) => void,
  *   snapshotThreads?: string }} Live
- *   exit: the current host turn’s, from `ended` (null: interrupted), undefined until then; unkilled: that `ended` said
- *   its process may still run there (#872); silent: it printed nothing to stdout (#1217); started: the daemon said
- *   `started` (or turn-exists) for it, or it’s attached; startSent: its `start` was written to a connected link;
- *   resent: its host turn is one whose start wasn’t confirmed before a restart, started again (#2088);
- *   origin: what it was asked, as se.remoteTurn.origin keeps it (turns-origin.mjs), once prepare has it; replay: its
- *   stream is being read up to where the host has it (turns-replay.mjs); ceilings: the most each prompt waiting for
- *   that read waits, by its claim (turns-replay.mjs, replayCeiling); step: adds a step to the turn, from its context;
- *   snapshotThreads: the conversation’s threads its host was last sent in full (turns-snapshot.mjs, flushSnapshots)
+ *   exit: the current host turn’s, from `ended` (null: interrupted), undefined until then. unkilled: its process may
+ *   still run there (#872). silent: it printed nothing to stdout (#1217). started: the daemon said `started` or
+ *   turn-exists for it, or it’s attached. startSent: its `start` was written to a connected link. resent: its start
+ *   went again after a restart (#2088). ceilings: the most each prompt waits for `replay` to reach where the host is.
  */
 
 /**
- * A stop Postbox is waiting on. unconfirmed: its start was written but never confirmed, so a welcome that doesn’t list
- * it may have come before the start reached the daemon (server/remote/turns.mjs, the header). personaId: whose turn it
- * is, kept here because deleting a persona deletes its sessions first, while the turn may still run on the host (#1680).
- * kept: its session is gone, so it’s in its host’s record (hostStops) until confirmed, and sessionId may be null (#1796).
- * at, byPerson, resent: when it was asked, whether by the person’s Stop, and whether it went again once its host hadn’t
- * confirmed it in time (turns-stops.mjs, checkStops, #2081).
+ * A stop Postbox is waiting on (designs/architecture/remote-hosts.md, “Turn states”). unconfirmed: its start was never
+ * confirmed, so a welcome that doesn’t list it decides nothing. personaId: kept because deleting a persona deletes its
+ * sessions first (#1680). kept: its session is gone, so it waits in its host’s `hostStops` (#1796). resent: it
+ * went again once its host hadn’t confirmed it in time (#2081).
  * @typedef {{ sessionId: string | null, hostId: string, waiters: (() => void)[], unconfirmed: boolean, personaId?: string, kept?: boolean,
  *   at: number, byPerson: boolean, resent: boolean }} Stop
  */
@@ -71,7 +65,7 @@ export function whyLine(why, host) {
 
 /**
  * The session as written, what is held behind a commit included, for a read that decides a write (#623;
- * designs/508/601-held-view.md, “A read whose result decides a write”). A read whose result leaves the process,
+ * designs/508/601-held-view.md, “The data, and who reads it”). A read whose result leaves the process,
  * a snapshot sent to the host, a prompt, the page, reads the published session instead.
  * @param {RemoteTurns} rts @param {string} sessionId
  */

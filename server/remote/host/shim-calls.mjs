@@ -1,5 +1,6 @@
 // The host’s shim’s tool calls (#120): a tool call sent to the daemon, queued or waited on, and permission_prompt,
-// which waits for the person’s answer or denies at permissionWaitMax. shim.mjs’s header says how each waits.
+// which waits for the person’s answer or denies at permissionWaitMax. designs/architecture/remote-hosts.md, “How a
+// call waits”, says how each waits.
 
 import { hostBlockRefusal } from '../../../shared/block-updates.mjs';
 import { GONE_TOOLS, NOT_YOUR_PROMPT, TOOL_DEFS } from '../../../shared/mcp-tools.mjs';

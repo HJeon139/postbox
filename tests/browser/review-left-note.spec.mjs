@@ -46,7 +46,8 @@ async function criticLeft(page, title, required) {
 
 test('3a.27a an agent left with its request open, and you’re required too: the line still says you’re asked last (#2554)', async ({ page }) => {
   const r = await criticLeft(page, 'Left asking you', ['critic', 'you']);
-  await expect(r.block.locator('.rv-who')).toHaveText('criticasked for changesYou’reasked last');
+  // critic’s turn, on a backend that opens files, got the draft’s chart only as a file to open (#2581 round 13).
+  await expect(r.block.locator('.rv-who')).toHaveText('criticasked for changes given the pictures only as files to openYou’reasked last');
 });
 
 test('3a.27a an agent left with its request open, and another is still here: the note names the author and that agent (#2554)', async ({ page }) => {

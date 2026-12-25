@@ -1,13 +1,6 @@
-// The page measures under the pointer only when an app could be under it (#930). Apps take no pointer events until
-// the page sees the pointer over one (#38), so the page looks again for the frame under a resting pointer whenever
-// the page changes. That look is an elementFromPoint and a getBoundingClientRect, a layout of the whole page: it ran
-// once a frame with any change on the page, with no app anywhere near the view, or none in the room at all. In the
-// person’s Firefox profile, 488 forced layouts and 1.52 s in it.
-//
-// An init script counts Document.prototype.elementFromPoint calls while 50 changes stream into the transcript, one
-// a frame, under a resting pointer: none when no app is near the view, and none in a room with no apps. Then what
-// must still hold: an app scrolled in from far away, and an app review, each become live under a resting pointer.
-// An app in the transcript moving under a resting pointer is #38’s, in app-send.spec.mjs.
+// The page measures under a resting pointer only when an app could be under it, never while no app is near the view,
+// while apps and app reviews scrolling under the pointer still become live (#930, #38). An app in the transcript that
+// moves under a resting pointer is #38’s case, in app-send.spec.mjs.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

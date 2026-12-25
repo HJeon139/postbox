@@ -1,11 +1,6 @@
-// Going to what an agent needs (#285), with real clicks and keys:
-// - ⌃J goes to the open conversation's agent first, then the one that has waited longest, and pressing again visits
-//   every agent that needs you, a side thread's and a tool request's included.
-// - Each jump scrolls the ask into view, focuses it and outlines it, far up a long transcript or in the side panel.
-// - Clicking an agent's needs-you ring or row (the rail, the Agents section, the overview, a message, the top bar)
-//   goes to that agent's ask. In a room's rail row, a ring goes to its agent and the rest of the row to the oldest.
-// - While it needs you, an agent's name in the Agents section still opens its persona sheet; an idle agent's row works as before.
-// Moved from tools/checks/needs-nav.mjs (#303).
+// This spec checks needs-you navigation (#285, #320): ⌃J cycles through the open room’s asks then oldest first,
+// scrolling, focusing, and outlining each (including side threads and tool requests); rings jump to their agent’s ask
+// while rows and agent names keep their normal actions.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

@@ -1,5 +1,6 @@
-// Postbox’s `remove` (daemon.mjs’s header, #120): every running turn stopped and waited for, then ~/.postbox-remote
-// deleted (cleanup.mjs), `removed` said, and the daemon’s exit.
+// Postbox’s `remove` (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon” and “Files and cleanup”):
+// every running turn stopped and waited for, then ~/.postbox-remote deleted (cleanup.mjs), `removed` said, and the
+// daemon’s exit.
 
 import { TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
 import { readJson } from './daemon-files.mjs';

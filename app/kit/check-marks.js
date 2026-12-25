@@ -1,10 +1,6 @@
-// Text over marks, for the pre-display check (app/kit/check.js), #952: an SVG chart’s labels drawn over its dots, rings
-// and lines, which hides the marks under them and the values they carry. It tests the marks’ own geometry under each
-// label (isPointInFill, isPointInStroke), not their boxes, so a label beside a line whose box it shares passes, and
-// only the band of its letters, so a mark grazing the space above or below them passes too. An axis, its ticks, a grid
-// and a legend are left out, and so are a count inside its own dot, a name inside its own node, a label with a halo
-// that keeps it legible, and one on a backing drawn over the marks. Postbox inlines it into a check frame’s page after
-// check-boxes.js.
+// Text over marks, for the pre-display check (#952), inlined after check-boxes.js. It tests each mark’s own shape under
+// a label with isPointInFill and isPointInStroke, and only in the band of the label’s letters. It leaves out axes, ticks,
+// grids and legends, a label with a halo or on a backing drawn over the marks, and a label inside its own dot or node.
 // biome-ignore lint/suspicious/noRedundantUseStrict: the page runs this as a classic script, which isn’t strict without it.
 'use strict';
 {

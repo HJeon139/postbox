@@ -1,12 +1,6 @@
-// The UAT runner’s host-mode driver (#120; tools/uat/driver-hosts.mjs) against the real Hosts tab and persona sheet:
-// add a host, set its settings and the project’s folder there, Install through its confirm (from the card’s Install…
-// and, for a host just added with no status, from the confirm the runner opens), put an agent on it in Runs on, and
-// Remove it through its confirm. The live run can’t be tried here, so this is what shows the driver’s selectors still
-// match the page. The driver is the UAT runner’s own code on tools/browser.mjs, not a Playwright spec, so this
-// starts Chromium as the runner does, and is under tests/process/ (npm run test:process).
-// It starts its own fresh Postbox with a fake host manager (no ssh, no host): a host just added is not installed, as
-// the real manager says of one with no token here, unless `quiet` holds its status back (as a Postbox before that fix
-// did, which the driver still copes with); installing makes it Disconnected. Moved from tools/check-uat-hosts.mjs.
+// This test exercises the UAT runner’s host-mode driver (#120; tools/uat/driver-hosts.mjs) in Chromium via
+// `tools/browser.mjs` against a fresh Postbox with a fake host manager (no ssh), verifying its UI selectors across add,
+// edit, install (with and without initial status), persona placement, and remove.
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -39,7 +33,7 @@ class FakeHosts extends EventEmitter {
     this.calls = [];
     /** @type {Map<string, any>} */
     this.statuses = new Map();
-    /** No status for a host until one is set. */
+    /** No status for a host until one is set, as an older Postbox did for a host just added; the driver still copes. */
     this.quiet = false;
   }
   set(id, status) {

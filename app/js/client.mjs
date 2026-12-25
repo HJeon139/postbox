@@ -1,11 +1,6 @@
-// The client store and the live connection. It loads the whole state once, then applies numbered events
-// from the server-sent event stream with the same reducer the server uses. On a dropped connection the
-// browser reconnects with the last number it saw; events at or below it are ignored, so nothing is
-// applied twice. If the server no longer has the events, it says "resync" and the state is refetched.
-// The numbers count within a history epoch, which the state names and the stream request echoes: after
-// a restart the server runs on a new one, and says "resync" to a page from the old one, whose numbers may
-// name events the server never kept (server/live-streams.mjs). The page's epoch is the one its loaded
-// state came with, never one heard on the stream alone.
+// Client state and SSE stream (designs/architecture.md, “How data flows”): loads state once, applies numbered public
+// events with the shared reducer, and resyncs on epoch mismatch or missed backlog (server/live-streams.mjs). The page’s
+// epoch comes only from loaded state, never from a stream frame alone.
 
 import { applyOnPage } from '/shared/inbox-page.mjs';
 import { itemOf, positionOf } from '/shared/item-index.mjs';
@@ -297,10 +292,11 @@ export const busy = (se) => ['think', 'gen', 'tool'].includes(se?.state);
 /**
  * Stops an agent’s turn (#126). With background jobs running, the server asks first (#129): it resolves to { ask }, and
  * the ask shows in the agent’s conversation (se.stopAsk). jobs answers it, 'stop' or 'keep', for the turn it asked about.
- * @param {{ id: string }} se @param {'stop' | 'keep' | null} [jobs] @param {string | null} [turnId]
+ * turnId names the turn a Stop was for; end ends an idle staying temporary agent, which no other Stop does (server/child-stay.mjs).
+ * @param {{ id: string }} se @param {'stop' | 'keep' | null} [jobs] @param {string | null} [turnId] @param {boolean} [end]
  */
-export const stopSession = (se, jobs = null, turnId = null) =>
-  api(`/api/sessions/${se.id}/stop`, jobs ? { jobs, ...(turnId ? { turnId } : {}) } : {}).then((r) => r?.result ?? null);
+export const stopSession = (se, jobs = null, turnId = null, end = false) =>
+  api(`/api/sessions/${se.id}/stop`, { ...(jobs ? { jobs } : {}), ...(turnId ? { turnId } : {}), ...(end ? { end } : {}) }).then((r) => r?.result ?? null);
 /**
  * The sessions of a conversation’s side threads (#121): forks that answered while their session was busy, and from
  * before #110, the sessions each wake started there. Topic threads aren’t in it: the person forked those.

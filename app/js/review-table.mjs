@@ -1,8 +1,6 @@
-// A table’s delimiter row (|---|---|) in a Markdown review’s Lines (#835). It’s a line of the draft, and an agent’s
-// review_block can comment on it, so it isn’t left out: it shows as a row of its own between the header and the body,
-// where it is in the draft, with its source, its line number and its comment button: after the header, or after the
-// new header when a diff renamed it, so the numbers read in order (#1098). The numbers beside the table then run on
-// without a gap. A delimiter a diff changed shows as its source after the table instead (review.mjs).
+// This module inserts a Markdown table’s delimiter row (`|---|---|`) into Lines view after the header (#835, #1098):
+// it’s a commentable draft line, so rendering it keeps line numbers contiguous without gaps. A diff-changed delimiter
+// renders as source after the table instead (review.mjs).
 
 import { h } from './dom.mjs';
 

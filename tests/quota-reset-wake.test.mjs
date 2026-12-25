@@ -1,5 +1,5 @@
 // The reset of a quota an agent ran out of (#442): at the reset, the agent’s scheduled wake starts on its own, and a
-// restart arms the reset again from the sessions (server/turn-quota.mjs). Moved from turn-failure-classes.test.mjs.
+// restart arms the reset again from the sessions (server/turn-quota.mjs).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';

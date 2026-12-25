@@ -43,20 +43,10 @@ const pin =
     );
 
 /**
- * Commits what a turn left in an agent’s own worktree, on its branch, so its work reaches the person and the other
- * agents as a commit whether or not it could commit itself (#1709, the person’s decision of 26 November 2026: an agent
- * without Shell would otherwise need a card for every `git commit`). Through runGit, so the repository’s hooks don’t
- * run, and unsigned. The agent is its author, and Postbox its committer, for this commit only.
- *
- * Only in the worktree Postbox made, on the agent’s own branch: git runs in that worktree’s record in the project’s
- * repository, found from the repository itself, with that record and the worktree named outright, never found through
- * anything in the agent’s folders. Nothing for a turn that starts outside a worktree, one that changed nothing, one on
- * another branch or none, or a worktree whose record sets core.worktree.
- *
- * What the turn left in a submodule Postbox put there (agent-submodules.mjs, #1856) is committed first, the same way,
- * in the record the person’s submodule repository keeps, on the branch of the same name there; the project’s commit
- * then names that commit. A submodule left uncommitted (on another branch, half done) says why in the log, and the
- * project’s commit goes on without it. Returns whether it committed in the project’s repository.
+ * Commits what a turn left in an agent’s own worktree, on its branch, and first what it left in each submodule Postbox
+ * put there (#1709, #1856; designs/backends.md, “The Antigravity CLI”). git is pinned to that worktree’s record, found
+ * from the project’s repository, never through anything in the agent’s folders. A worktree whose record sets
+ * core.worktree is refused, and onRefuse hears why. Returns whether it committed in the project’s repository.
  * @param {string} cwd @param {{ id?: string, handle: string }} persona
  * @param {{ id?: string, folder?: string|null } | null | undefined} project @param {string} workRoot
  * @param {{ git?: Git, log?: (line: string) => void, onRefuse?: (r: { where: string, why: string }) => void }} [o]
@@ -143,11 +133,9 @@ async function movedOn(g, named) {
 
 /**
  * Commits what’s uncommitted in one worktree, on the agent’s branch, from a copy of its index in a folder of Postbox’s
- * own outside the agent’s folders, under git’s lock on the worktree’s own index (agent-index-copy.mjs, #1844). A
- * process the agent left running can’t stage in the worktree’s index while the lock is held, and a gitlink it staged
- * before the copy is checked there like any other; nothing reaches the copy but what was in the index when the lock
- * was taken. Once committed, the copy, which the commit left matching the new commit, becomes the worktree’s index.
- * Returns whether it committed, or why it didn’t when that’s worth the log.
+ * own, under git’s lock on the worktree’s own index (agent-index-copy.mjs, #1844; designs/backends.md,
+ * “The Antigravity CLI”). Once committed, the copy becomes the worktree’s index. Returns whether it committed, or why
+ * it didn’t when that’s worth the log.
  * @param {Git} git @param {Place} place @param {Turn} turn
  * @returns {Promise<{ committed: boolean } | { why: string }>}
  */

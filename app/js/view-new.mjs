@@ -1,5 +1,4 @@
-// A transcript view’s state as it starts (view-state.mjs’s mountView). Moved from view-state.mjs, unchanged, to keep
-// that file under its length limit.
+// A transcript view’s state as it starts (view-state.mjs’s mountView).
 
 /** @typedef {import('./view-state.mjs').View} View */
 

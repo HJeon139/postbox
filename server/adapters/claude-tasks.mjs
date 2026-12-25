@@ -1,5 +1,4 @@
-// What Claude Code’s stream says of its background tasks: the latest snapshot of them, and which are Monitors. Moved from
-// claude-stdin.mjs, for what else reads them (claude-host-jobs.mjs, claude-subagent-work.mjs).
+// What Claude Code’s stream says of its background tasks: the latest snapshot of them, and which are Monitors.
 
 /**
  * What the latest `background_tasks_changed` snapshot lists: whether any work runs, its shell tasks’ ids (which the CLI

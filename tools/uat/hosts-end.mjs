@@ -1,14 +1,6 @@
-// The end of a host-mode run (#120, “Done when”), checked over the runner’s own ssh (tools/uat/hosts-ssh.mjs):
-// 1. Each host’s ~/.postbox-remote/turns, against the turns Postbox recorded there (host-turns-listed).
-// 2. After the idle timeout, nothing of Postbox runs there: Postbox closes its connection IDLE_GRACE_MS after nothing
-//    needs the host, and the daemon exits idleTimeout after that. Set the shortest, 1 min, with
-//    --host-setting hostN.idleTimeout=1min; a host left at more than 10 min isn’t waited for, and says so.
-// 3. Remove through the UI, accepting its confirm (tools/uat/driver-hosts.mjs), then no ~/.postbox-remote there and
-//    nothing of Postbox running. What the run put there itself, its own ~/postbox-uat/<run> (the project’s folder,
-//    P0’s launcher), goes too, and ~/postbox-uat only if the run made it and nothing else is in it.
-// Each step records what it found, and a failure in one doesn’t skip the rest. What couldn’t be measured (ssh
-// failed, or pgrep did) is recorded as that, never as nothing running. A run stopped early (Ctrl-C, or an error)
-// does step 3 in cleanUp, once, after any end-of-run checks already going.
+// The end of a host-mode run (#120, “Done when”), over the runner’s own ssh: tests/uat/e2e/README.md, “Host mode”, “At
+// the end”. A failure in one step doesn’t skip the rest, and what couldn’t be measured (ssh failed, or pgrep did) is
+// recorded as that, never as nothing running. A run stopped early does the Remove in cleanUp, once.
 
 import { IDLE_GRACE_MS } from '../../server/remote/hosts-links.mjs';
 import { sleep } from '../browser.mjs';

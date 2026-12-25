@@ -1,5 +1,5 @@
 // What’s at a worktree’s folder, read from git’s own files: whether git finished making it, and how one Postbox made
-// is removed (#1709). Moved from agent-worktree.mjs, which makes each agent’s worktree with these.
+// is removed (#1709).
 
 import { access, readFile, realpath, rm } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';

@@ -5,13 +5,13 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { closeElsewhere, dropElsewhere, openElsewhere } from '../../server/child-move.mjs';
 import { runGit } from '../../server/remote/host/git-run.mjs';
 import { askPlace } from '../../server/remote/hosts-places.mjs';
-import { standInHost, standInHosts } from '../remote-stand-in-host.mjs';
+import { standInHost, standInHosts, transfersLeft } from '../remote-stand-in-host.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 import { project, run } from './child-move-setup.mjs';
 
@@ -43,7 +43,7 @@ test('#2592 a child on a host, of a parent on this computer: its branch comes ba
   const repo = project(tempDir('pbmv-'));
   const place = await roundTrip(e, null, 'h1', repo);
   assert.ok(place.dir.startsWith(join(realpathSync(h.home), 'postbox-work', 'children')), 'it worked on the host');
-  assert.deepEqual(readdirSync(h.p.transfers), [], 'and the host keeps no bundle');
+  assert.deepEqual(await transfersLeft(h.p.transfers), [], 'and the host keeps no bundle');
   assert.equal(h.l.mostBig, 1, 'one chunk in flight on the link');
   assert.equal(e.hosts.needs.size, 0);
 });
@@ -54,7 +54,7 @@ test('#2592 a child on this computer, of a parent on a host: its branch goes bac
   const repo = project(h.home);
   const place = await roundTrip(e, 'h1', null, repo);
   assert.ok(place.dir.startsWith(realpathSync(e.root)), 'it worked here');
-  assert.deepEqual(readdirSync(h.p.transfers), []);
+  assert.deepEqual(await transfersLeft(h.p.transfers), []);
 });
 
 test('#2592 a child on one host, of a parent on another: its folder and branch pass through this computer', async (t) => {
@@ -63,7 +63,7 @@ test('#2592 a child on one host, of a parent on another: its folder and branch p
   const repo = project(a.home);
   const place = await roundTrip(e, 'a', 'b', repo);
   assert.ok(place.dir.startsWith(realpathSync(b.home)));
-  assert.deepEqual([...readdirSync(a.p.transfers), ...readdirSync(b.p.transfers)], []);
+  assert.deepEqual(await transfersLeft(a.p.transfers, b.p.transfers), []);
 });
 
 test('#2592 a branch that can’t go back stays in the cache, and the result says where', async (t) => {

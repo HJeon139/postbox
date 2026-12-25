@@ -1,15 +1,8 @@
-// The performance budget (#1166, #1155): in a generated room of each size, with reviews, apps, tables, diagrams and
-// long tool runs (tools/uat/perf-room.mjs), every measure’s p95 and the page’s mounted elements, in Chromium and
-// Firefox, with the run’s conditions. The probes are tools/perf/probes.mjs, the verdict tools/perf/budget.mjs.
-//
-// How a CI run relates to the reference machine (decided 10 November 2026): CI gates only what doesn’t depend on the
-// machine, the mounted elements and the two counts of work per event below, and reports every timing without failing on
-// it. The 100 ms p95 is gated on the reference Mac, in both browsers, on the pull request’s exact head, and recorded
-// there with the Mac’s load and CPU idle (designs/engineering-practices.md, “The performance budget”).
-//
-//   npx playwright test perf-budget                     CI’s run: 1,000 and 10,000 items, the element count gated
-//   POSTBOX_PERF_SIZES=1000,10000,100000 POSTBOX_PERF_TIMINGS=gate POSTBOX_ENGINES=1 \
-//     npx playwright test perf-budget --workers=1       the reference Mac’s step
+// This spec checks the performance budget (#1166, #1155, designs/engineering-practices.md, “The performance budget”) in
+// generated rooms: p95 timings and mounted elements, the elements restyled setting and clearing the held room (#1150),
+// and how often opening a room with commented reviews builds and sets the comment highlight (#1151). CI gates only
+// machine-independent counts and reports timings; `POSTBOX_PERF_TIMINGS=gate` gates the 100 ms p95 on the reference
+// Mac.
 
 import { expect, test } from '@playwright/test';
 import { commitOf } from '../../tools/bench-room.mjs';

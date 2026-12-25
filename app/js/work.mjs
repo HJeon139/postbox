@@ -1,15 +1,7 @@
-// The Work view (#132): everything a conversation’s agents changed, ran and published, and what it took, from the
-// work ledger (server/ledger.mjs, shared/work.mjs). It covers every session in the conversation, its side and topic
-// threads included. Where each change stands (uncommitted, committed, pushed) is asked of git when it opens and
-// whenever a turn ends.
-//
-// It has two forms. In the conversation’s right pane, beside a thread or alone, a compact one (mountWorkPane): what
-// needs review, files by where they stand, commands, what was published, spend, and each turn’s line. Full screen, the
-// whole of it over the window (mountWork): every file with its diff and Restore, version control, every command with
-// its output, and effort by agent.
-//
-// An agent on a remote host (#120) works on the host’s files, which Postbox never reads: its edits show as the files
-// it named, on that host, with no lines, no diff and no Restore, under one line per host that says so.
+// The Work view (#132; designs/architecture/work-ledger.md, “Where it shows”) of a conversation’s ledger
+// (server/ledger.mjs, shared/work.mjs): a compact form in the right pane (mountWorkPane), and a full one (mountWork).
+// An agent on a remote host (#120) edits the host’s files, which Postbox never reads, so its edits list only the files’
+// names, with no diff and no Restore.
 
 import { fileState, flagged, formatBytes, formatCost, formatTokens, summarize } from '/shared/work.mjs';
 import { client, S } from './client.mjs';
@@ -413,12 +405,9 @@ export function mountWork(threadId, { turnId = null, at = null, scroll = null } 
 const failedCommand = (c) => c.state === 'failed' || c.state === 'denied';
 
 /**
- * Work in the conversation’s right pane, its compact form, in the order people open it for (#1446): what the chat is
- * about now (In this chat), files by where they stand with what needs review first, the room’s assets, then under
- * More the commands (in view while one in the latest turn failed), what was published outside Postbox, spend, and
- * each turn’s line, newest first. Each list is short; a file or an asset opens in the pane’s viewer, and anything
- * else in the full form. Nothing here moves or pulses: it’s a record, read when you look.
- * Full screen (pane.mjs), the body holds the full form instead (setFull): #138’s view, as it was.
+ * Work’s compact form in the right pane, in the order people open it for (#1446; designs/conversations.md, “Work”).
+ * Nothing here moves or pulses. A file or an asset opens in the pane’s viewer, and full screen (pane.mjs) puts the
+ * full form in the body instead (`setFull`).
  * @param {string} threadId  the conversation
  */
 export function mountWorkPane(threadId) {

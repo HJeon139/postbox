@@ -1,5 +1,5 @@
 // What the Stop tests share (#126, #129, #164): a fake kill, and a runtime with an adapter scripted per turn whose turn
-// runs until it’s stopped. Moved from tests/stop.test.mjs.
+// runs until it’s stopped.
 
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';

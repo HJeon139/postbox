@@ -1,12 +1,7 @@
-// The allow-once scenario’s triggers (#238, tests/uat/e2e/scenarios/allowonce.md): a single command auto mode’s
-// classifier refused, the retry Allow once made, and a chained command’s card. tools/uat/triggers.mjs adds them to
-// TRIGGERS, and reads them the same way: deterministic predicates over the run’s facts. Each reads the refusal cards in
-// the state, and the agents’ recorded streams for what Claude Code ran and how it decided each call: a user event’s
-// tool_result_meta[].permission_decision, such as { decision: 'accept', source: 'config', reason_type: 'rule' } for a
-// call an allow rule let through, or reason_type 'classifier' for one auto mode’s classifier did (as the UAT runs of
-// 23 and 24 October 2026 recorded for Postbox’s own tools and for Bash in auto mode), and a permission_denied event’s
-// decision_reason_type for a refused one. The retry’s also compares what it printed with the fake .env the scenario
-// seeds (`- seed: fake-env`), and the chained card’s reads the page (readUi).
+// The allow-once scenario’s triggers (#238, tests/uat/e2e/scenarios/allowonce.md), added to tools/uat/triggers.mjs’s
+// TRIGGERS. Claude Code records how it decided a call in a user event’s tool_result_meta[].permission_decision
+// (reason_type 'rule' for an allow rule, 'classifier' for auto mode’s classifier, in the runs of 23 and 24 October
+// 2026), and a refusal in a permission_denied event’s decision_reason_type.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

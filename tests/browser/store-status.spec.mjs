@@ -1,10 +1,6 @@
-// The store’s status line (#508’s storage design, “When a write fails (ST-3)”; the 1b invariants, I2; T-14), with a real
-// Postbox whose store the spec closes under it, as a failed write would:
-// - while the store can’t be written, one line at the window’s bottom names the cause in plain words, with Retry; the
-//   page stays readable (nothing covers the conversation), and a message you send is refused, saying why;
-// - Retry reloads the store and the line goes once writes reopen;
-// - a turn running when the write fails stops, and once the store is back its reply says the store stopped it;
-// - a store that never fails shows no line (the negative control).
+// This spec checks the store’s status line on a real Postbox whose store it fails with EIO, as a failed write would
+// (designs/architecture/store.md, “The 1b invariants”, I2; designs/508/storage-design.md, “When a write fails (ST-3)”
+// and T-14).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

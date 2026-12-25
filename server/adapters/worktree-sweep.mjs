@@ -1,13 +1,7 @@
-// Removing the worktrees nobody uses any more (#2230, designs/architecture/disk.md, “Agents’ worktrees”). An agent’s
-// worktree (agent-worktree.mjs) outlives its persona and its project. Once either is gone, no turn starts there again,
-// and the worktree goes if nothing in it would be lost. Its branch always stays, in the person’s repository, with its
-// commits, so what counts is what only the folder and its record hold: anything uncommitted, untracked or ignored keeps
-// it, but for installed packages and Postbox’s own plugin. So do a lock, a rebase or the like half done, a repository
-// inside it, and anything git can’t answer. Git removes it, never forced, and its refusal stands.
-//
-// Git deletes a folder file by file, so one it was stopped in (its timeout, Postbox closing, a crash) is left in part,
-// which reads as changes nobody committed. So the worktree’s record in its repository is written beside it first, in
-// <worktree>.removing: a pass that finds that file checks what’s left against the record, and finishes.
+// This module removes the worktrees of deleted agents and projects, only when nothing in them but installed packages
+// and Postbox’s own plugin would be lost (#2230): designs/architecture/disk.md, “Agents’ worktrees”. Git removes each,
+// never forced. Where git keeps the worktree’s record is written to <worktree>.removing before git starts, since a
+// removal cut off partway reads as changes nobody committed.
 
 import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';

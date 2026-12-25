@@ -1,13 +1,7 @@
-// The messages that ask a host which account each harness there is signed in to (#2484; designs/architecture/adapters.md,
-// “Quota: each backend’s usage, in the composer”), so a host signed in to the same account as this computer shares its
-// quota bar:
-// - `accounts { salt }` asks the daemon, which reads each harness it found by that harness’s own command
-//   (server/remote/host/harness-account.mjs), keeping an answer for ACCOUNT_KEEP_MS. salt is a random value Postbox
-//   makes for each run.
-// - `accounted { harnesses }` answers it, one entry per harness it can read: its name, and its account as an
-//   HMAC-SHA256 keyed by salt, or null when it named none. Never the email or organization the harness gave.
-// New without a version number, as `models` is: a daemon from before it refuses it as a message it doesn’t carry, and
-// Postbox reads that as no account known, so that host keeps bars of its own.
+// The messages that ask a host which account each harness there is signed in to, so a host signed in to the same
+// account as this computer shares its quota bar (#2484; designs/architecture/adapters.md, “Quota: each backend’s usage,
+// in the composer”). Only an HMAC of the account, keyed by the run’s salt, crosses: never what names it. An older
+// daemon refuses `accounts` (designs/architecture/remote-protocol.md, “Messages added without a new version”).
 
 import { fields, list, oneOf, unique } from './remote-protocol-checks.mjs';
 import { HARNESSES } from './remote-protocol-constants.mjs';

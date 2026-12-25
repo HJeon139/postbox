@@ -17,6 +17,7 @@
 // and agents posted large apps to /mcp from scripts, outside the tool calls you see. A large app goes by codePath.
 
 import { GONE_TOOLS, TOOL_DEFS } from '../shared/mcp-tools.mjs';
+import { namedImageParts } from '../shared/remote-protocol-parts.mjs';
 import { withCheck } from './app-check-wait.mjs';
 import { offersBring } from './bring.mjs';
 import { noteAnswer } from './empty-reply.mjs';
@@ -168,12 +169,21 @@ function ownTools(rt, sessionId, turn) {
  */
 async function answerOf(rt, sessionId, { name, r, turn }) {
   const refused = r.ok === false && !r.waiting;
-  const lost = refused ? null : await unsaved(rt, name);
-  if (lost) return { content: [{ type: 'text', text: lost }], isError: true };
+  const lost = refused ? null : await unsaved(rt, name, r);
+  // A read that couldn’t save what it asked for still gives what it read, with why its promise may not hold.
+  if (lost && !READ_TOOLS.has(name)) return { content: [{ type: 'text', text: lost }], isError: true };
   // An urgent note for the agent comes first (#229): this is how it hears one mid-turn.
-  const text = withUrgent(rt, sessionId, r.results ? JSON.stringify(r.results) : r.message, turn);
+  const said = r.results ? JSON.stringify(r.results) : r.message;
+  const text = withUrgent(rt, sessionId, lost ? `${said}\n\n${lost}` : said, turn);
   return { content: contentOf(text, r), isError: refused };
 }
 
-/** A tool’s reply as MCP content: its text, and the picture view_app took, for a backend that sees images (#95). */
-const contentOf = (text, r) => [{ type: 'text', text }, ...(r.image ? [{ type: 'image', data: r.image.data, mimeType: r.image.mimeType }] : [])];
+/**
+ * A tool’s reply as MCP content: its text, and for a backend that sees images, the picture view_app took (#95) and a
+ * review’s pictures from read_message, each after its name (#2581).
+ */
+const contentOf = (text, r) => [
+  { type: 'text', text },
+  ...(r.image ? [{ type: 'image', data: r.image.data, mimeType: r.image.mimeType }] : []),
+  ...namedImageParts(r.images ?? []),
+];

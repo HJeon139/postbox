@@ -1,16 +1,6 @@
-// Commands aimed at one agent with `@handle /name` (#405), typed as a person types them, in a room with two agents
-// where the other one spoke last:
-// - `@alpha /compact` runs /compact as @alpha’s turn, and nothing goes out as a message;
-// - `@beta /release-notes 2.1` runs @beta’s own command as its turn, with `/release-notes 2.1` as the whole prompt;
-// - `@alpha /mode` opens @alpha’s persona sheet, not the last speaker’s;
-// - `/effort low` says Postbox’s /effort takes no argument, opens the last speaker’s sheet, and sends nothing (#546);
-// - `/stop alpha` says Postbox’s /stop takes no argument, and Enter sends nothing (#546), as does `/effort low` with a file;
-//   typed after a space it says so too, and a screen reader hears it;
-// - `/compact keep the plan`, which @alpha offers, says it runs as @alpha’s turn, not Postbox’s /compact (#546);
-// - `@alpha /release-notes`, which @alpha doesn’t offer, says so before it’s sent, and goes to @alpha as a message;
-// - `@ghost /compact`, a handle no agent here has, says so too, and goes to the last speaker as a message;
-// - `@alpha /stop` with @alpha idle says “@alpha isn’t working.”
-// With scripted Claude Code agents (no real turns), as in commands.spec.mjs.
+// This spec checks agent-addressed and argument-checked slash commands (#405, #546): @handle /cmd targets that agent
+// even when another spoke last, Postbox commands with unexpected arguments warn and refuse to send, and unknown skills
+// or handles fall back to messages.
 
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';

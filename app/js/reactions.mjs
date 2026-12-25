@@ -1,12 +1,7 @@
-// Reactions (#251, #320): in a message’s, block’s or app’s actions, beside “Reply in thread”, all five as buttons,
-// always shown. Clicking one adds yours, or takes it back. Yours is highlighted (pressed); one made only by others
-// shows its count from 1, while yours alone has no count. Who reacted shows in a hover
-// card (hover-content.mjs), on hover and on keyboard focus, and the button’s name says it too. The agents answering
-// where it is hear yours at their next turn, and an agent’s is heard by the agent whose message it is. A reaction
-// repaints only its own buttons: the item, an app’s frame among them, isn’t drawn again.
-// Each button draws its reaction’s icon (app/media/reactions) and its count itself (workbench.css, data-icon and
-// data-count), so a row is six elements on every item: in a 300-item room the rows were 42% of the page. Its name says
-// the reaction, who made it and how many, so nothing a screen reader hears comes from the icon.
+// The five reaction buttons on each item (#251, #320), repainted alone, so an app’s frame isn’t drawn again. Each
+// button draws its icon and count with CSS, from data-icon and data-count (workbench.css), so a row is six elements: in
+// a 300-item room the rows were 42% of the page. The button’s name says the reaction, who made it and how many, so a
+// screen reader hears nothing from the icon or the count.
 
 import { REACTIONS } from '/shared/reactions.mjs';
 import { api, client, itemIn } from './client.mjs';

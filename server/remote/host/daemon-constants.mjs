@@ -67,6 +67,8 @@ export const READ_CHUNK = 64 * 1024;
  */
 export const SCAN_CONCURRENCY = 16;
 
+// Conn’s images (#2581): it takes a reply’s pictures (`features`); featuresKnown: whether its `features` came, or its
+// first other message said none will (daemon-hello.mjs, featuresKnown).
 /**
  * runner.mjs’s and proc.mjs’s functions, injectable so tests run without processes.
  * @typedef {(o: { node: string, turn: string, paths: ReturnType<typeof import('../../../shared/remote-protocol.mjs').hostPaths>, scope: 'auto' | 'setsid', spawn: any, logind?: any })
@@ -83,7 +85,7 @@ export const SCAN_CONCURRENCY = 16;
  * @typedef {{ setTimeout: (fn: () => void, ms: number) => any, clearTimeout: (t: any) => void }} Timers
  * @typedef {{ write: (s: string) => boolean, end: () => void, once?: (e: 'drain', fn: () => void) => any }} Output
  * @typedef {{ id: number, output: Output, ready: boolean, closed: boolean, follows: Map<string, Follower>,
- *   queue: Promise<void>, close: (reason?: 'replaced' | 'relayed' | 'taken-over') => void, instance?: string | null }} Conn
+ *   queue: Promise<void>, close: (reason?: 'replaced' | 'relayed' | 'taken-over') => void, instance?: string | null, images?: boolean, featuresKnown?: boolean }} Conn
  *   instance: the Postbox its hello named, once it’s the driver (daemon-hello.mjs)
  * @typedef {{ stop: () => void, poke: () => void }} Follower
  * @typedef {{ since: number, checked: number, look: number, pid: number, over: boolean, killedAt: number | null, unkilled: boolean }} Silence
@@ -96,7 +98,7 @@ export const SCAN_CONCURRENCY = 16;
  *   message?: (msg: any, reply: { send: (type: string, body: Record<string, unknown>) => void, fail: (code: string, text: string) => void }) => boolean | Promise<boolean>,
  *   load?: (turns: TurnFound[]) => Promise<void>, starting?: (turn: string, instance?: string | null) => Promise<void>, started?: (turn: string) => unknown,
  *   stopping?: (turn: string) => Promise<void>, checkWrite?: (turn: string, line: string) => { refused: string } | { done: (ok: boolean) => void },
- *   shim?: ShimSeam, driverLost?: (reason?: string) => void, close?: () => void | Promise<void> }} Broker
+ *   shim?: ShimSeam, driverLost?: (reason?: string) => void, features?: () => void, close?: () => void | Promise<void> }} Broker
  *   broker.mjs’s seam: hello is called after each welcome (to resend what waits for Postbox); message gets snapshot,
  *   snapshot-items, answer and reply (remove is the daemon’s own: cleanup.mjs), and returns false for one it doesn’t
  *   take; load replays the turn folders at start; starting and started bracket a turn’s runner launch; stopping comes

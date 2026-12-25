@@ -1,11 +1,14 @@
-// Moving agents in a room’s Agents list (app/js/agent-nesting.mjs, server/agent-nesting.mjs; designs/architecture/
-// child-sessions.md, “Nesting in the Agents list”): drag a row onto another to nest it, a refused drop says why, and
-// Select’s bar, one row at the sidebar’s width, does the same by keyboard, a temporary agent made a room agent included.
+// Dragging agents in a room’s Members list (app/js/agent-nesting.mjs, server/agent-nesting.mjs; designs/architecture/
+// child-sessions.md, “Nesting in the Agents list”): in the main menu’s form for the room, drag a row onto another to nest
+// it, a refused drop says why, and the zone under the list moves one out, a temporary agent made a room agent included.
+// The sidebar’s Agents section shows where each is and drags nothing (#2687). The same by keyboard is Select’s More
+// (tests/browser/member-select.spec.mjs).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { member, roomForm } from './room-form.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -43,114 +46,100 @@ test.afterAll(() => {
 });
 failOnPageErrors(test);
 
-const rowOf = (/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ name) =>
+/** An agent’s row in the sidebar’s Agents section, which shows where it is. */
+const shown = (/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ name) =>
   page.locator('.agents-sec li.agent-row').filter({ has: page.locator('.agent-btn b', { hasText: new RegExp(`^${name}$`) }) });
-
-/** Select on, by keyboard, and the temporary agent picked with Space: the bar is one row, with nothing in it cut. @param {import('@playwright/test').Page} page @param {string} name */
-async function selectByKeyboard(page, name) {
-  const sec = page.locator('.agents-sec');
-  const select = sec.getByRole('button', { name: 'Select' });
-  await select.focus();
-  await page.keyboard.press('Enter');
-  await expect(sec.getByRole('button', { name: 'Done' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('checkbox', { name: `Select ${name}` }).focus();
-  await page.keyboard.press('Space');
-  const bar = page.getByRole('toolbar', { name: 'Selected agents' });
-  await expect(bar.locator('.nest-count')).toHaveText('1 selected'); // “1”, and “selected” for a screen reader
-  // Nothing in it is cut: “1 selected” as text was cut to “1 select…” at this width.
-  for (const part of await bar.locator('> *').all()) expect(await part.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
-  // One row: every part’s middle within a pixel or two of the others’, text and buttons alike.
-  const middles = await bar.locator('> *').evaluateAll((els) => els.map((e) => (e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 2));
-  expect(Math.max(...middles) - Math.min(...middles), `one row: ${middles}`).toBeLessThan(3);
-  expect(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
-}
+const hint = (/** @type {import('@playwright/test').Page} */ page) => roomForm(page).locator('.nest-hint');
+const kind = (/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ name) => member(page, name).locator('.member-kind');
 
 /** A drag over its own row, then cancelled there: no hint at either point. @param {import('@playwright/test').Page} page */
 async function dragOverItself(page) {
-  const own = rowOf(page, 'indexer');
+  const own = member(page, 'indexer');
   const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await own.boundingBox());
   const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
   const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
   await own.dispatchEvent('dragstart', { dataTransfer, ...at });
   await own.dispatchEvent('dragover', { dataTransfer, ...at });
-  await expect(page.locator('.nest-hint'), 'while it’s over itself').toBeHidden();
+  await expect(hint(page), 'while it’s over itself').toBeHidden();
   await own.dispatchEvent('dragend', { dataTransfer, ...at }); // Escape, with the pointer still over its own row
-  await expect(page.locator('.nest-hint'), 'once it’s cancelled').toBeHidden();
+  await expect(hint(page), 'once it’s cancelled').toBeHidden();
 }
 
-/** No drag grip: the owner asked for it gone (#2594). The row drags as it is, and Select’s bar is the keyboard way. @param {import('@playwright/test').Page} page */
+/** No drag grip: the owner asked for none (#2594). The row drags as it is, and Select’s More is the keyboard way. @param {import('@playwright/test').Page} page */
 async function noGrip(page) {
-  const row = rowOf(page, 'indexer');
-  await expect(row).toHaveAttribute('draggable', 'true');
-  expect(await row.textContent(), 'no ⠿ in the row').not.toContain('⠿');
-  // Nothing of the row is drawn in the rail’s gutter, before its line, whatever it’s called.
-  const before = await row.locator('.agent-line').evaluate((line) => {
-    const left = line.getBoundingClientRect().left;
-    return [...line.querySelectorAll('*')].filter((e) => {
-      const b = e.getBoundingClientRect();
-      return b.width > 0 && b.right <= left;
-    }).length;
-  });
-  expect(before, 'nothing in the gutter').toBe(0);
+  await expect(member(page, 'indexer')).toHaveAttribute('draggable', 'true');
+  expect(await member(page, 'indexer').textContent(), 'no ⠿ in the row').not.toContain('⠿');
+  await expect(roomForm(page).getByRole('option').filter({ hasText: 'person' }), 'a person’s row doesn’t drag').not.toHaveAttribute('draggable');
+}
+
+/** The sidebar’s Agents section drags nothing, and has no zone or hint of its own. @param {import('@playwright/test').Page} page */
+async function paneDragsNothing(page) {
+  await expect(page.locator('.agents-sec li.agent-row').first()).toBeVisible();
+  await expect.soft(page.locator('.agents-sec [draggable="true"]')).toHaveCount(0);
+  await expect.soft(page.locator('.agents-sec').locator('.nest-zone, .nest-hint')).toHaveCount(0);
+}
+
+/** A row dragged to the zone its drag shows under the list. @param {import('@playwright/test').Page} page @param {string} name */
+async function dropInZone(page, name) {
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await member(page, name).dispatchEvent('dragstart', { dataTransfer });
+  const zone = roomForm(page).locator('.nest-zone');
+  await expect(zone).toBeVisible();
+  await zone.dispatchEvent('dragover', { dataTransfer });
+  await zone.dispatchEvent('drop', { dataTransfer });
 }
 
 /** indexer dragged onto researcher, which is nested under it: refused, and nothing moves. @param {import('@playwright/test').Page} page */
 async function refusedLoop(page) {
-  await rowOf(page, 'indexer').locator('.agent-line').dragTo(rowOf(page, 'researcher').locator('.agent-line'));
-  await expect(page.locator('.nest-hint')).toHaveText('Can’t nest indexer under researcher, which is nested under it.');
-  await expect(rowOf(page, 'indexer')).toHaveCSS('--depth', '0');
+  await member(page, 'indexer').dragTo(member(page, 'researcher'));
+  await expect(hint(page)).toHaveText('Can’t nest indexer under researcher, which is nested under it.');
+  await expect(kind(page, 'indexer')).toHaveText('agent');
 }
 
-test('a row dragged onto another nests there; a drop on a temporary agent is refused with why; Select’s bar does it by keyboard', async ({ page }) => {
+/** A drop on the temporary agent is refused, and says why until the next click. @param {import('@playwright/test').Page} page @param {string} name */
+async function refusedOnTemporary(page, name) {
+  await member(page, 'researcher').dragTo(member(page, name));
+  await expect(hint(page)).toBeVisible();
+  await expect(hint(page)).toHaveText(`Can’t nest researcher under ${name}: a temporary agent leaves the room, and researcher would go with it.`);
+  await expect(kind(page, 'researcher')).toHaveText('agent, under @indexer');
+  await roomForm(page).getByRole('heading', { name: 'Members' }).click();
+  await expect(hint(page), 'gone at the next click').toBeHidden();
+}
+
+test('in the room’s Members list a row dragged onto another nests there, a refused drop says why, and the zone under the list moves one out', async ({
+  page,
+}) => {
   const indexer = arrange.agentIn(app.rt, room.id, 'indexer');
   await page.setViewportSize({ width: 1440, height: 900 }); // wide enough that the sidebar is open beside the room
   await page.goto(`${app.origin}/#/t/${room.id}`);
   await synced(page, app);
-  const researcher = rowOf(page, 'researcher');
-  await test.step('drag researcher onto indexer', async () => {
-    await researcher.locator('.agent-line').dragTo(rowOf(page, 'indexer').locator('.agent-line'));
-    await expect(researcher).toHaveClass(/\bchild\b/); // indented under it
-    await expect(researcher).toHaveCSS('--depth', '1');
-    await noGrip(page);
-  });
-  await test.step('a drag over its own row says nothing, during it and once it’s cancelled there', () => dragOverItself(page));
-  await test.step('indexer dragged onto researcher, nested in it, is refused by the page: that would make a loop', () => refusedLoop(page));
   app.rt.turnService.run(indexer.id, { kind: 'user', text: 'Go' });
   const child = () => Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child);
   await expect.poll(() => Boolean(child())).toBe(true);
   const name = /** @type {any} */ (child()).handle;
-  await test.step('a drop on the temporary agent is refused, and says why', async () => {
-    await researcher.locator('.agent-line').dragTo(rowOf(page, name).locator('.agent-line'));
-    await expect(page.locator('.nest-hint')).toBeVisible();
-    await expect(page.locator('.nest-hint')).toHaveText(
-      `Can’t nest researcher under ${name}: a temporary agent leaves the room, and researcher would go with it.`,
-    );
-    await expect(researcher).toHaveCSS('--depth', '1');
-    await page.locator('.agents-sec h2').click();
-    await expect(page.locator('.nest-hint'), 'gone at the next click').toBeHidden();
+  await test.step('the sidebar’s Agents section drags nothing', () => paneDragsNothing(page));
+  await page.locator('header.topbar #conversation-actions').click();
+  await test.step('drag researcher onto indexer: it’s under it in the list, and in the sidebar', async () => {
+    await member(page, 'researcher').dragTo(member(page, 'indexer'));
+    await expect(kind(page, 'researcher')).toHaveText('agent, under @indexer');
+    await expect(member(page, 'researcher')).toHaveClass(/\bunder-1\b/); // indented under it
+    await expect(shown(page, 'researcher')).toHaveCSS('--depth', '1');
+    await noGrip(page);
   });
-  await test.step('Select, by keyboard: its bar is one row at the sidebar’s width, nothing in it cut', () => selectByKeyboard(page, name));
-  await test.step('More › Make room agent: it keeps its row, at the top, and no longer leaves', async () => {
-    await page.getByRole('toolbar', { name: 'Selected agents' }).getByRole('button', { name: 'More' }).click();
-    await page.getByRole('menuitem', { name: /Make room agent/ }).click();
+  await test.step('a drag over its own row says nothing, during it and once it’s cancelled there', () => dragOverItself(page));
+  await test.step('indexer dragged onto researcher, nested in it, is refused by the page: that would make a loop', () => refusedLoop(page));
+  await test.step('a drop on the temporary agent is refused, and says why', () => refusedOnTemporary(page, name));
+  await test.step('the temporary agent dropped in the zone under the list is a room agent, and no longer leaves', async () => {
+    await dropInZone(page, name);
     await expect.poll(() => Boolean(child())).toBe(false);
-    await expect(rowOf(page, name)).toHaveCSS('--depth', '0');
-    await expect(rowOf(page, name).locator('.agent-model'), 'its row repaints as a room agent’s').toHaveText(' · mock');
+    await expect(kind(page, name)).toHaveText('agent');
+    await expect(shown(page, name).locator('.agent-model'), 'its row in the sidebar repaints as a room agent’s').toHaveText(' · mock');
     finish();
-    await expect(rowOf(page, name)).toBeVisible();
+    await expect(member(page, name)).toBeVisible();
   });
-  await test.step('More › Nest under… › The top of the list moves researcher back', async () => {
-    const bar = page.getByRole('toolbar', { name: 'Selected agents' });
-    await page.getByRole('checkbox', { name: `Select ${name}` }).click(); // off
-    await page.getByRole('checkbox', { name: 'Select indexer' }).click();
-    await page.getByRole('checkbox', { name: `Select ${name}` }).click({ modifiers: ['Shift'] });
-    await expect(bar.locator('.nest-count'), 'Shift-click picks the run between').toHaveText('3 selected');
-    await page.getByRole('checkbox', { name: 'Select indexer' }).click();
-    await page.getByRole('checkbox', { name: `Select ${name}` }).click();
-    await expect(bar.locator('.nest-count')).toHaveText('1 selected');
-    await page.getByRole('toolbar', { name: 'Selected agents' }).getByRole('button', { name: 'More' }).click();
-    await page.getByRole('menuitem', { name: /Nest under/ }).click();
-    await page.getByRole('menuitem', { name: 'The top of the list' }).click();
-    await expect(researcher).toHaveCSS('--depth', '0');
+  await test.step('researcher dropped in the zone moves back out to the top', async () => {
+    await dropInZone(page, 'researcher');
+    await expect(kind(page, 'researcher')).toHaveText('agent');
+    await expect(shown(page, 'researcher')).toHaveCSS('--depth', '0');
   });
 });

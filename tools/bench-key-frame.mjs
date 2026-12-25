@@ -1,16 +1,11 @@
 #!/usr/bin/env node
-// PF-1’s key-to-frame report (#508, designs/508/requirements.md, PF-1; designs/508/design.md, “Observability and
-// calibration”): how long a key typed into the composer takes to reach the screen, in rooms the big-room seed
-// generates at each size, in Chromium. The smallest size is 1×; PF-1 holds when every size’s p95 is within 10% of it.
-// Run by hand, not a CI gate. Safari isn’t measured this sprint, and the report says so.
+// PF-1’s key-to-frame report (#508, designs/508/requirements.md, PF-1): how long a key typed into the composer takes to
+// reach the screen, in rooms the big-room seed generates at each size, in Chromium. Run by hand, not a CI gate.
 //
 //   node tools/bench-key-frame.mjs --sizes 1000,4000,10000 --keys 200 --runs 3 --out designs/508/key-frame.md
 //
-// Each size gets a fresh Postbox on a free port and a temp data folder of its own, on mock agents, removed after,
-// on Ctrl-C and SIGTERM too.
-// Each run opens the room in a new document, clicks the composer, waits for the page to hold still, and types --warmup keys and then
-// --keys keys, one every --interval ms (tools/key-frame-measure.mjs). The report (tools/key-frame-report.mjs) pools
-// every run’s keys for each size.
+// Each size gets a fresh Postbox on a free port and a temp data folder of its own, on mock agents, removed after, on
+// Ctrl-C and SIGTERM too.
 
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { loadavg, tmpdir } from 'node:os';

@@ -9,12 +9,10 @@ import { answeredAlready, clip, clipText, httpError } from './helpers.mjs';
 export const EXPIRED = new Set(['expired', 'ended']);
 
 /**
- * Queues a note for the agent’s next turn that its request expired, and what to do: ask again, naming the request by its
- * summary and its command, since a summary alone can be as plain as “run a command”. Once per card, even when two
- * paths expire it (the turn’s end, then its host’s word), since the card keeps that it was told. When the person’s Stop
- * or Send now ended the turn (`stoppedBy: 'you'`, removing it included), the note says so, and that they
- * didn’t refuse it: Claude Code’s own text for the cut-off call reads as a refusal (#853). A retired fork is told
- * too, as #776’s closeHop tells it.
+ * Queues a note for the agent’s next turn that its request closed unanswered (whyClosed), and what to do: ask again,
+ * naming the request by its summary and its command, since a summary alone can be as plain as “run a command”. Once per
+ * card, though two paths can expire it: the turn’s end, then its host’s word. A retired fork is told too, as #776’s
+ * closeHop tells it.
  * @param {any} rt @param {string} threadId @param {string} itemId @param {any} [card]  the card, when the caller has it
  */
 export function tellExpired(rt, threadId, itemId, card = undefined) {
@@ -29,7 +27,8 @@ export function tellExpired(rt, threadId, itemId, card = undefined) {
 /**
  * Why the request closed unanswered, as the note says it: the person’s own stop, which wasn’t a refusal (#853), or an
  * expiry (a card past its wait, its host’s word, or a shutdown, hung stop or store outage, which record who stopped it
- * too). @param {any} it
+ * too). Claude Code’s own text for a call it cut off reads as a refusal, so the note says the person didn’t refuse it.
+ * @param {any} it
  */
 function whyClosed(it) {
   if (it.stoppedBy === 'you') return 'was still waiting for the person when they stopped your turn, so it didn’t run. They didn’t refuse it.';

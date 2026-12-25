@@ -5,6 +5,7 @@
 
 import { READING, TURN_INPUT } from '../shared/limits.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
+import { givenBefore } from './entry-resend.mjs';
 import { backTo } from './reply-back.mjs';
 
 /**
@@ -18,6 +19,7 @@ import { backTo } from './reply-back.mjs';
  * @property {string} [from]  the sender’s handle, or “you” for the person; none for Postbox
  * @property {number} at
  * @property {boolean} [resend]
+ * @property {string | null} [shutdownTurn]
  * @property {string[]} [postedSince]  ids of the sender’s newer posts, as the take derived them (posted-since.mjs)
  * @property {boolean} [bounce]  a reply that came back on its own (reply-back.mjs)
  * @property {string} [toAll]  what follows a message to every agent in the room (room-mentions.mjs, toEveryAgent)
@@ -71,7 +73,7 @@ function entryText(e, read) {
  * @param {(e: Entry) => string} [person]  who a person’s entry is from, as shared/profile.mjs’s senderName says it
  */
 export function entryLine(e, read, person = () => 'The person') {
-  const again = e.resend ? ', sent again in case it didn’t reach you' : '';
+  const again = givenBefore(e) ? ', sent again in case it didn’t reach you' : '';
   // Without the sender’s handle: a second line that named it would wake it when an agent copies the entry.
   const since = e.postedSince?.length ? `\n(The same sender posted since: ${e.postedSince.map((id) => `[${id}]`).join(', ')})` : '';
   return `[${e.itemId ?? e.id}] ${sender(e, person)}${SOURCE_NOTE[e.source] ?? ''}, ${when(e.at)}${again}: ${entryText(e, read)}${e.toAll ?? ''}${since}`;
@@ -111,9 +113,8 @@ function handles(hs) {
 /**
  * Where the reply goes as well as posting (#1518): back to the agents whose mentions started the turn, unless it
  * @-mentions an agent. Nothing for any other turn. A turn only replies that came back woke is told how its exchange
- * ends, as reply-back.mjs ends it: a reaction to the reply ends it whatever the turn writes without an @-mention
- * (#1553), and so does its second reply in a row to the same agent that only writes (#1591), which this one would be
- * for the agents in `wroteOnly`. The person’s Retry still owes its reply (empty-reply.mjs), which goes back.
+ * ends (designs/rooms-at-scale.md, “A reply that names no one”). The person’s Retry still owes its reply
+ * (empty-reply.mjs), which goes back.
  * @param {Entry[]} entries @param {string[]} wroteOnly  whom the agent’s last replies here, which only wrote, were for
  */
 function replyGoes(entries, wroteOnly) {
@@ -174,6 +175,7 @@ function tailPart({ tail, notes, thread }) {
 
 /**
  * The text a turn starts with.
+ * lint-allow comment-length: turnInput’s eleven fields, one line of interface each
  * @param {object} input
  * @param {Entry[]} input.entries  what the turn took: one thread’s waiting entries, oldest first
  * @param {{ id: string, kind?: string, title?: string }} input.thread  that thread

@@ -1,5 +1,5 @@
 // The outbox (#427, #1126, #1138): the person’s messages on their way to the server. One the browser couldn’t send is
-// kept and tried again on its own, with the id the server stores one message by. Moved from thread.mjs.
+// kept and tried again on its own, with the id the server stores one message by.
 
 import { client, itemIn } from './client.mjs';
 import { putBack } from './draft-back.mjs';

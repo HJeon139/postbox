@@ -1,9 +1,6 @@
-// The right pane’s width beside the conversation (#197, #7, #86). The conversation column keeps a minimum, at which a
-// reply’s text and the composer stay usable (designs/architecture/front-end.md, “Room for the conversation”). To keep it, the rail hides first, while the pane
-// is open; then the pane gives up width; and where even the pane’s own minimum doesn’t fit, its view opens full
-// screen instead (pane.mjs). What’s open stays in the address, so a wider window puts the pane back beside the
-// conversation. A handle on the pane’s left edge changes its width within the same rule, and the width is kept in
-// this browser, like the divider’s place.
+// This module owns the right pane’s width and resize handle (#197, #7, #86; designs/architecture/front-end.md, “Room
+// for the conversation”). It keeps the conversation column at least COL_MIN by hiding the rail, shrinking the pane,
+// then going full screen (pane.mjs), persisting the chosen width in localStorage.
 
 import { h } from './dom.mjs';
 import { railHidden, setRailAuto } from './rail-collapse.mjs';

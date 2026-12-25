@@ -104,18 +104,26 @@ test('#2634 each window’s reading is aged by its own time, as a sparse update 
 test('#2634 an agent that can name only its own harness gets no headroom, having no choice to make', () => {
   assert.equal(headroomFor(rtWith(QUOTA, ['claude-code']), persona, NOW), '');
   const facts = turnFacts({ persona, handles: ['dev'], headroom: '', setup: false });
-  assert.doesNotMatch(facts, /Choose by headroom/);
+  assert.doesNotMatch(facts, /hoose by headroom/);
 });
 
 test('#2634 no reading at all still lists the harnesses, each saying it has none', () => {
   assert.equal(headroomText([{ backend: 'codex', report: null }], NOW), '- Codex: no usage reading');
 });
 
-test('#2634 each turn tells an agent to choose a helper’s harness by headroom, naming no model id', () => {
+test('#2634 each turn shows an agent each harness’s headroom, naming no model id', () => {
   const headroom = headroomFor(rtWith(QUOTA), persona, NOW);
   // Without the session’s own line, which names the agent’s own model.
   const facts = turnFacts({ persona, handles: ['dev'], headroom, setup: false });
-  assert.match(facts, /A temporary agent runs on your harness unless you name another in harness\. Choose by headroom:/);
+  // Where Postbox can’t pick, the agent chooses by it; where it can, the headroom is for naming a harness.
+  assert.match(
+    facts,
+    /A temporary agent runs on your harness unless you name another in harness\. Choose by headroom: the share of each one’s quota used, as it last reported it\.\n/,
+  );
+  assert.match(
+    turnFacts({ persona, handles: ['dev'], headroom, setup: false, picks: true }),
+    /To name a harness yourself, choose by headroom: the share of each one’s quota used on your computer, as it last reported it\.\n/,
+  );
   assert.ok(facts.includes(headroom), 'the headroom lines reach the turn');
   assert.doesNotMatch(facts, /\b(claude|gpt|gemini|haiku|sonnet|opus|luna|terra)-[\w.]+/i, 'no model id');
   assert.doesNotMatch(facts, /prefer (Claude|Codex|Kiro|Antigravity|Gemini)/i, 'no harness preference');
@@ -123,15 +131,28 @@ test('#2634 each turn tells an agent to choose a helper’s harness by headroom,
   assert.doesNotMatch(turnFacts({ persona: { ...persona, child: { by: 'se_1' } }, handles: ['dev'], headroom }), /headroom/);
 });
 
-test('#2634 the size rule is in each turn of an agent that can start one, with or without a choice of harness, and not in the tool', () => {
-  // In the #2630 rerun, with the rule only in model’s description, Claude started 8 helpers and none on small.
-  const SIZE = /Size each one by its task: model: "small" to read, find, list or check; a strong one to reason or design\./;
-  assert.match(turnFacts({ persona, handles: ['dev'], headroom: headroomFor(rtWith(QUOTA), persona, NOW), setup: false }), SIZE);
-  assert.match(turnFacts({ persona, handles: ['dev'], headroom: '', setup: false }), SIZE, 'with only its own harness too');
+test('#2697 a turn says Postbox picks only where it can pick for this agent; elsewhere it gives the size rule alone', () => {
+  // In the #2630 rerun Claude started 8 helpers and none on small, and Gemini’s small helpers edited docs, badly.
+  const RULE = /"small" just to read, find, list or check; a strong one to write, edit docs, move comments, or judge what to keep or whether a claim is true\./;
+  const PICKS = /Leave out model, and Postbox picks each one’s harness, size and effort from its task\. Name model only to decide yourself: "small"/;
+  const SIZES = /Size each one by its task, with model: "small"/;
+  const facts = (/** @type {any} */ o) => turnFacts({ persona, handles: ['dev'], setup: false, ...o });
+  const headroom = headroomFor(rtWith(QUOTA), persona, NOW);
+  for (const o of [
+    { headroom, picks: true },
+    { headroom: '', picks: true },
+  ]) {
+    assert.match(facts(o), PICKS);
+    assert.match(facts(o), RULE);
+  }
+  // As for an Antigravity agent with no lean harness beside it, or Claude Code on a host with no Codex there.
+  assert.doesNotMatch(facts({ picks: false }), /Postbox picks/);
+  assert.match(facts({ picks: false }), SIZES);
+  assert.match(facts({ picks: false }), RULE);
   // Left out where no helper can be started, as the headroom is: a temporary agent, and an agent Postbox scripts.
-  assert.doesNotMatch(turnFacts({ persona: { ...persona, child: { by: 'se_1' } }, handles: ['dev'], setup: false }), SIZE);
-  assert.doesNotMatch(turnFacts({ persona: { ...persona, backend: 'mock' }, handles: ['dev'], setup: false }), SIZE);
+  assert.doesNotMatch(facts({ persona: { ...persona, child: { by: 'se_1' } }, picks: true }), RULE);
+  assert.doesNotMatch(facts({ persona: { ...persona, backend: 'mock' }, picks: true }), RULE);
   const props = /** @type {any} */ (AGENT_TOOL_DEFS.find((t) => t.name === 'start_agent')?.inputSchema.properties);
-  assert.equal(props.harness.description, 'By headroom, else yours.');
-  assert.equal(props.model.description, 'Default: yours, or its harness’s.', 'said once, in the turn');
+  assert.equal(props.harness.description, 'Default: picked by headroom, else yours.');
+  assert.equal(props.model.description, 'Default: picked from the task, else yours.', 'the size rule is said once, in the turn');
 });

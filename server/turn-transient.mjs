@@ -1,16 +1,8 @@
-// A turn its provider failed for a while (#1713): 529 Overloaded, or another status its adapter marks as one that
-// passes (server/harness-failure.mjs, withTransient). It goes again on its own, through the person’s own Retry, after
-// each wait of TRANSIENT_RETRY (shared/limits.mjs), so work doesn’t wait on that agent for hours. While it waits, the
-// session stays failed, so what other agents sent waits for the retry, but it doesn’t need the person: its row says
-// when it retries (shared/agent-state.mjs), its reply says so without an alert, and nothing blocking is raised, as the
-// person could do no more than Retry (#1218’s rule). The count runs across the tries in a row (`autoRetry` on the
-// session) and ends with any turn of the session that doesn’t fail. Once the tries run out, the agents whose messages
-// the turn took hear in the room that it didn’t answer, so they can send the work elsewhere, and the agent needs the
-// person as after any failure (the owner’s decision on #1713): nothing else would start it again.
+// A turn its provider failed for a while (#1713; designs/architecture/adapters.md, “A provider’s passing failure: the
+// turn goes again on its own”): it goes again through the person’s own Retry after each wait of TRANSIENT_RETRY, and
+// raises nothing that waits on the person until the tries run out or a retry is refused (retryRefused).
 //
-// A wait is a timer in rt.watchdogs, which close() clears; a restart arms it again from the session (armAutoRetries),
-// for what’s left of the wait, so the reply’s note stays true. A scheduled wake’s turn isn’t retried here: its failure
-// is handled as on any other failure (server/scheduled-wakes.mjs), so it raises no alarm at each try.
+// A wait is a timer in rt.watchdogs, which close() clears; a restart arms it again from the session (armAutoRetries).
 
 import { TRANSIENT_RETRY } from '../shared/limits.mjs';
 import { cutText } from '../shared/text-parts.mjs';

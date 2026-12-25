@@ -1,13 +1,7 @@
-// One press, one request (#2102). A button that writes to the server showed nothing between its press and the answer,
-// so with a slow server it was pressed again: a second request, and for Send now an error about a send that had
-// worked. Every write the page makes goes through api() (client.mjs), which hands it here: the control whose click made
-// the write shows the press at once and takes no other until the write is answered.
-//
-// It says so with aria-busy, and aria-disabled, which dims it as a disabled button is dimmed (workbench.css): not with
-// `disabled`, which would drop the keyboard’s focus from the control you used.
-//
-// What a press’s redraw puts under the pointer is press-still.mjs’s: a pressed control keeps its place for as long as
-// a double press takes.
+// This module makes one press send one request (#2102; designs/architecture/front-end.md, “A press shows at once”). It
+// holds the clicked control until its api() write fails, or succeeds and the stream brings its change, HOLD_MS at most,
+// using aria-busy and aria-disabled (never `disabled`, which drops keyboard focus). Layout stability under a double
+// press is press-still.mjs’s.
 
 /** What a click that writes can land on. */
 const CONTROL = 'button, [role="button"], [role="menuitem"], [role="radio"], a.btn';

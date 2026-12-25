@@ -1,7 +1,7 @@
 // #796: the reads that decide a thread write read the thread as it will be once what is held behind a commit is
 // released (store.pending.thread), and the sweeps that find what to write go over every pending thread. A read of the
 // published thread missed what a held write left: a topic just opened, a message just queued, a delete just marked
-// (designs/508/601-held-view.md, “A read whose result decides a write”).
+// (designs/508/601-held-view.md, “The data, and who reads it”).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

@@ -78,9 +78,21 @@ flowchart LR
 
 **Still to do,** after the inbox, as [`architecture/services.md`](architecture/services.md) orders it:
 - **Postbox’s own tool calls are still quiet,** and a running step doesn’t show how long it has run.
-- **An agent’s state shows only as running and its step.** Waiting on a job or on you, failed and done come from Running, Turns, Work’s jobs and asks.
 
 Changes in `intent.md`: the Work rows on the per-turn list, the Layout row on the agent tree, and “The loop”.
+
+### Which state an agent shows
+
+Each agent shows one state at a time, the first that holds ([`shared/agent-state.mjs`](../shared/agent-state.mjs)). It’s read from the room’s records, never stored, and never from what an agent said in chat. The page reads it from public state alone: the session, with its bounded list of background jobs, and never the conversation’s work list, which grows with the room, since a row paints on every session event (#1155).
+- **you:** it waits on the person. Today that’s the session’s needs-you state; Asks makes it its open asks.
+- **stopping:** the person pressed Stop and its turn hasn’t ended yet, so they see the Stop took.
+- **running:** a live turn, or one on its host, awaiting attach among them, with its current step.
+- **stopping,** too: Postbox asked a turn’s host to stop it (a move off the host, a restart, an errored end) and the host hasn’t confirmed it, since it may still run there (#1442). A turn running here meanwhile shows as running, since it’s at work.
+- **quota:** its harness ran out of quota, until the reset time it gave (the owner’s decision on #442). It’s the one place quota shows in the agents area, and never as needs-you. Which agents a run-out marks is `server/turn-quota.mjs`’s.
+- **retrying:** its last turn failed for its provider, such as 529 Overloaded, and Postbox tries it again on its own at `until` (#1713, `server/turn-transient.mjs`); or a scheduled wake’s turn the network took, whose schedule fires again at `until` (#466, `server/wake-retry.mjs`). Never needs-you: the person could do no more than Retry.
+- **failed:** its last turn failed.
+- **job:** a background job of its own still runs (the session’s `jobs`, at most 50, where a kept one stays until it ends).
+- **idle.**
 
 ## Threads: one per piece of work, automatically
 
@@ -130,7 +142,7 @@ flowchart LR
 | The thread | The conversation, or the topic or side thread the item is in |
 | The source | One of the eleven below |
 | From and when | Who wrote the item, and when it became final |
-| The state | Waiting, taken by a turn, delivered, failed or stopped, and whether it is a resend. “Taken” is stored when the turn starts, so a restart knows what the turn held. An entry is failed when it can no longer reach a turn: the turn that took it was lost after the harness accepted it and its one resend was lost too. Deleting an agent’s session deletes its entries. The person’s Stop marks the agent’s waiting entries stopped: no turn starts from them, the sender sees it, and the agent’s next turn lists their ids in one line |
+| The state | Waiting, taken by a turn, delivered, failed or stopped, and whether it is a resend. “Taken” is stored when the turn starts, so a restart knows what the turn held. An entry is failed when it can no longer reach a turn: the turn that took it was lost after the harness accepted it and its one resend was lost too. A clean shutdown isn’t a loss: it marks what each turn it stopped took with that turn, and the restart reopens it as it was, so a fresh entry keeps its one resend for a later loss, and one a loss already sent again goes once more and fails at the next loss. Each clean restart gives it again, with no bound: five clean restarts give it six times. Its agent still hears it was sent again (#2644, `server/entry-resend.mjs`). Deleting an agent’s session deletes its entries. The person’s Stop marks the agent’s waiting entries stopped: no turn starts from them, the sender sees it, and the agent’s next turn lists their ids in one line |
 | Posted since | When a turn takes an entry it names the sender’s posts finalized in the same thread since the entry entered the inbox, in finalization order. The entry and each post persist their positions so the server can rebuild the sender’s index after a restart. A new post adds one index record and needs no update to the waiting entries (#1044) |
 
 The sources cover everything that starts a turn today (the callers of `deliver` in `server/`, read on `main` at 3b8af366). Nine start a turn today, Review asked among them, which came with #2216 after that reading, and Copy failed, planned, is a tenth; a notice never does.
@@ -215,8 +227,9 @@ sequenceDiagram
 An agent ends its turn with just a reaction by `react { id, emoji, end: true }` ([#2381](https://github.com/HJeon139/postbox/issues/2381)). What it writes after that isn’t posted, so it goes back to no one and wakes no one, whatever it names. Being told that it may react and write nothing wasn’t enough: in a room of 15 December 2026, Gemini made a reaction its last call in 18 turns and a Claude agent in 8, and each then posted a line, such as “✅” or “I reacted to @gem’s ✅ and am not replying.”, which woke the next agent. A model closes its turn with a line, and a harness may insist on one, so the agent says where its turn ends and Postbox keeps to it. Nothing is counted, held or limited, and an @-mention in anything posted still always wakes.
 
 - **An ordinary reaction changes nothing here:** an agent can react 👍 and then answer, and what it wrote before an ending reaction stays posted.
-- **The turn goes on if the agent does.** A step of its own, started or finished after the reaction, or another of Postbox’s tools, means it works on, and its words post again. A thought doesn’t count, nor does a subagent’s step.
+- **The turn goes on if the agent does.** A step of its own, started or finished after the reaction, or another of Postbox’s tools, means it works on, and its words post again. A thought doesn’t count, nor does a subagent’s step. Every doubt is settled that way, since a line too many costs a turn, and an answer not posted is lost.
 - **Work it hasn’t reported comes first.** A turn that has said nothing since its last step of its own, in words or through one of Postbox’s tools that act, isn’t ended yet (a line before the work, “Let me run the tests.”, tells nothing of it): what it writes next is its report, and is posted. The tool’s answer says so.
+- **A turn that began on a result owes its report,** a child’s or a handed task’s, as much as one that worked: the agent was woken to say what came of it ([#2517](https://github.com/HJeon139/postbox/issues/2517)), so its ending reaction doesn’t end the turn until it has told what came of it, in words or through one of Postbox’s tools that act (`ofResult` in `server/turn-run.mjs`, `owesReport` in `server/ending-reaction.mjs`).
 - **A subagent’s ending reaction isn’t its parent’s.** The call to Postbox doesn’t say who made it, so the harness’s report of the call does (`noteSubagentEnd`).
 - **A reaction that couldn’t be made ends nothing.** One the agent made before stays, rather than being taken back.
 - **The agent is told,** in the tool’s answer, that its turn ends there and what it writes now isn’t posted. That answer doesn’t point at a newer message from the same sender, as other answers do (#694), since an agent that read it went on and posted a closing line; the message starts its next turn. The person sees the reaction, and nothing else.
@@ -290,6 +303,10 @@ A turn takes the waiting entries of one thread, the thread of its oldest waiting
 - **The tool leaves the list,** and `open_topic` loses `mentions`.
 - **A call to it by name is refused with what to do:** “wake_agent is gone. Post a message that @-mentions the agent; that wakes it.” A running Claude Code session still has a guide that names the tool (#515), so it may try.
 - **Not verified:** whether a harness passes a call to a tool that is no longer listed through to Postbox, or answers with an error of its own. The resumed session in the measurement below shows which, and whether the agent then hands off by mention.
+
+### A newer message from the same sender
+
+While an agent answers a message, a newer one from the same sender may already wait for it (#694). The agent hears of it on its next Postbox tool result (`server/newer-waiting.mjs`). Another agent’s it can read at once with `read_message`, rather than answer the older one first. The person’s is named without an id to read, so they can still remove it, and it reaches the agent when the turn ends, or, if it waits in another thread, in a turn of its own after this one. A note names each such message once a turn, and only one sent once the turn had started: one sent in the same millisecond counts, since the turn had already taken what it answers. Anything sent earlier that still waits was there when the turn started: it waits in another thread, past the turn’s budget, for a turn of its own, behind the chain cap, or for a file or a part still on its way (`take` in `server/delivery.mjs`). One waiting in another thread is named with its thread, and a turn that starts while it waits names it in its prompt too (#734).
 
 ### What the build must show
 

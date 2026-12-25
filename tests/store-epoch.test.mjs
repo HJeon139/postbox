@@ -1,11 +1,6 @@
-// The store’s history epoch (server/store.mjs, Store.epoch; #508’s PR 1a): a random token new at every load(), the
-// history a seq counts within. /api/state gives the page both, and the page echoes the epoch when its stream connects
-// (?epoch=, or an X-Postbox-Epoch header for a tool) beside its seq. A seq alone can’t tell a tab merely behind from one
-// on a lost timeline: after a restart, startup emits before any tab is back, so the seq passes the id of a tab that
-// saw events the restarted store never kept, and it would get the backlog after its own id and keep what the store
-// lost. A stream that names another epoch, or a seq past the store’s, is told to resync, whatever its seq. Event ids
-// stay the plain seq, so tools reading the stream (tools/uat/history.mjs) are unchanged; the stream names its epoch in
-// its first frame, which they ignore.
+// Store history epoch (server/store.mjs, Store.epoch; #508): each load() generates a new epoch token served by
+// /api/state and the stream’s first frame so a tab on a lost timeline gets `resync` instead of a mismatched
+// backlog, while event ids remain plain seqs.
 
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';

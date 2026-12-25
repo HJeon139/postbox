@@ -1,5 +1,4 @@
 // A choice’s or a select’s options, and a card’s actions: the catalog’s rules for an option (shared/catalog.mjs).
-// Moved out of catalog.mjs.
 
 import { LIMITS } from './limits.mjs';
 import { described, id, jsonOf, list, obj, str } from './schema.mjs';

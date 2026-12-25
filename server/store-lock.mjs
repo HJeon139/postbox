@@ -27,8 +27,8 @@ export function alive(pid) {
 
 /**
  * When a process started, in a unit that only has to agree between the writer of a lock and its reader: on Linux the
- * start field of /proc/<pid>/stat (clock ticks since boot, fixed for the process’s life); elsewhere, known only for this
- * process (the clock, to the millisecond), and null for another, which then counts as live while its pid is.
+ * start field of /proc/<pid>/stat (clock ticks since boot, fixed for the process’s life); elsewhere, `ps`’s start time
+ * for any pid (psStart), and null when it can’t be read, which then counts as live while its pid is.
  * @param {typeof import('node:fs/promises')} io @param {number} pid @returns {Promise<number | null>}
  */
 export async function started(io, pid) {
@@ -52,8 +52,8 @@ const PS_TIMEOUT_MS = 1500;
 /**
  * Off Linux, a process’s start time from `ps -o lstart=`, run with an argument array (developing.md, “Security”) and
  * `LC_ALL=C`, so the writer of a lock and every later reader see the same text, to the second. A failure, a timeout or
- * text that isn’t a date gives null: unknown, which counts the holder as live (fail safe), never as gone (the 1b
- * invariants, I9; critic’s finding on #580).
+ * text that isn’t a date gives null: unknown, which counts the holder as live (fail safe), never as gone
+ * (designs/architecture/store.md, “The 1b invariants”, I9; critic’s finding on #580).
  * @param {number} pid @returns {Promise<number | null>}
  */
 export function psStart(pid) {
@@ -122,7 +122,8 @@ export async function lockStore(io, dir, probe = {}) {
   for (let tries = 0; tries < 3 + AMBIGUOUS_TRIES; tries++) {
     try {
       await publish(io, path, mine);
-      await sweepDrafts(io, dir); // drafts a crashed start left beside the lock (the 1b invariants, I9)
+      // Drafts a crashed start left beside the lock (designs/architecture/store.md, “The 1b invariants”, I9).
+      await sweepDrafts(io, dir);
       return { path, token: mine.token };
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;

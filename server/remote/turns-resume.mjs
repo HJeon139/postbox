@@ -1,10 +1,12 @@
-// Hung remote turns, and the waits for a host (#120, server/remote/turns.mjs, the header; D2): a turn quiet for its
+// Hung remote turns, and the waits for a host (#120; designs/architecture/remote-hosts.md, “Turn states”, and “Open
+// questions”, 2, for when one resumes on its own): a turn quiet for its
 // host’s stallTimeout is stopped, one Interrupted resumes on its own once the host is back, one stopped with Sign-in
 // needed only once the host’s signInCheck passes, and a turn Postbox restarted during is attached again once the
 // host’s welcome lists it.
 
 import { replacedReply } from '../../shared/marked-items.mjs';
 import { forgetAsk } from '../person-mentions.mjs';
+import { picturesAbandoned } from '../review-picture-asks.mjs';
 import { checkAsks } from '../review-turns.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { retryHostWake } from '../scheduled-wakes.mjs';
@@ -291,6 +293,8 @@ export function interrupted(rts, sessionId, why, { unkilled = false, noBackend =
   // Its backend isn’t registered here, so it can’t resume until it is: the hint says so (#965, resumeHint).
   if (noBackend) resume.noBackend = true;
   updateRemote(rts, sessionId, { state: 'interrupted', at: rts.now(), resume });
+  // What it carried of a review’s pictures can’t be settled by an attach now: it goes, and its asks wait again (#2581).
+  picturesAbandoned(rt, sessionId, se.remoteTurn.rtTurn);
   // An interrupted host turn needs the person, and ends any wait to retry a provider’s failure (#1713).
   forgetWait(rt, sessionId);
   rt.sessions.update(sessionId, {
