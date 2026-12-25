@@ -1,7 +1,7 @@
 // Temporary agents on the page (#1614, server/children.mjs): one an agent started for a task, kept as a persona marked
 // `child`. It’s in its conversation’s Agents section, under the agent that started it, and in no list of personas.
 
-import { hrefOf, S, stopSession } from './client.mjs';
+import { busy, hrefOf, S, stopSession } from './client.mjs';
 import { h, timeOf } from './dom.mjs';
 import { navigate, say, toast } from './ui.mjs';
 
@@ -35,19 +35,45 @@ export const stayWords = (se, state) =>
 
 /**
  * A child’s own Stop, on its row: it ends its task, and its parent hears. One that stays and is idle has no turn to stop,
- * so the button says End, which is what it does (paintChild), and no other Stop ends it. @param {string} sessionId
+ * so the button says End, which is what it does (paintChild). A click sends what the button said: Stop for the turn it
+ * showed, which stops nothing once that turn has ended, or End. @param {string} sessionId
  */
 export function childStop(sessionId) {
   const stop = (/** @type {MouseEvent} */ e) => {
     const se = S().sessions[sessionId];
+    const button = /** @type {HTMLButtonElement} */ (e.currentTarget);
     if (!se) return;
-    const ends = /** @type {HTMLElement} */ (e.currentTarget).textContent === 'End';
-    stopSession(se, null, null, ends).then(
-      (/** @type {any} */ r) => (r?.ask ? navigate(hrefOf(se.threadId)) : say(`${ends ? 'Ending' : 'Stopping'} ${se.handle}.`)),
+    const ends = button.textContent === 'End';
+    stopSession(se, null, ends ? null : button.dataset.turn || null, ends).then(
+      (/** @type {any} */ r) => {
+        if (r?.ask) navigate(hrefOf(se.threadId));
+        else say(r?.stopped === false ? `${se.handle} had no turn to stop.` : `${ends ? 'Ending' : 'Stopping'} ${se.handle}.`);
+      },
       (/** @type {any} */ e) => toast({ title: `Couldn’t ${ends ? 'end' : 'stop'} ${se.handle}`, text: e.message, level: 'blocking' }),
     );
   };
-  return h('button.btn.sm.ghost.child-stop', { type: 'button', hidden: true, onclick: stop }, 'Stop');
+  const button = h('button.btn.sm.ghost.child-stop', { type: 'button', hidden: true, onclick: stop }, 'Stop');
+  // What it would say now, held while the pointer is on it (paintChild), is drawn once the pointer leaves. The pointer is
+  // tracked by its own events: a page that repaints around it can drop :hover with the pointer still there.
+  button.addEventListener('pointerenter', () => {
+    button.dataset.over = '1';
+  });
+  button.addEventListener('pointerleave', () => {
+    delete button.dataset.over;
+    if (button.dataset.next) label(button, JSON.parse(button.dataset.next));
+  });
+  return button;
+}
+
+/**
+ * Sets what a child’s Stop says and does: its word, its name for a screen reader, and the turn a Stop is for.
+ * @param {HTMLButtonElement} button @param {[string, string, string]} said  its word, the agent’s handle, the turn’s id or ''
+ */
+function label(button, [word, handle, turn]) {
+  if (button.textContent !== word) button.textContent = word; // a new text node under the pointer would end its hover
+  button.setAttribute('aria-label', `${word} ${handle}`);
+  button.dataset.turn = turn;
+  delete button.dataset.next;
 }
 
 /**
@@ -68,6 +94,9 @@ export function paintChild(row, se, depth, idle) {
   row.classList.toggle('child', depth > 0);
   const stop = /** @type {HTMLButtonElement} */ (row.querySelector('.child-stop'));
   stop.hidden = !childOf(se);
-  stop.textContent = idle ? 'End' : 'Stop';
-  stop.setAttribute('aria-label', `${stop.textContent} ${se.handle}`);
+  /** @type {[string, string, string]} */
+  const said = [idle ? 'End' : 'Stop', se.handle, !idle && busy(se) ? (se.lastTurnId ?? '') : ''];
+  // Under the pointer, a Stop doesn’t turn into End as its turn ends: the click it was aimed at stops nothing then.
+  if (stop.dataset.over && stop.textContent !== said[0]) stop.dataset.next = JSON.stringify(said);
+  else label(stop, said);
 }

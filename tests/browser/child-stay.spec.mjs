@@ -1,6 +1,6 @@
 // A temporary agent that stays after its result (server/child-stay.mjs; designs/architecture/child-sessions.md, “A child
 // that stays”), as the page shows it: still under the agent that started it, its row saying since when it’s idle, with
-// End in place of Stop, and its line that it finished and stays for questions.
+// End in place of Stop, but not under the pointer as a turn ends, and its line that it finished and stays for questions.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -11,6 +11,8 @@ import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 let app;
 let room;
 let started = false;
+/** What a staying child’s later turn waits for, when a test holds it. @type {Promise<void> | null} */
+let held = null;
 
 test.beforeAll(async () => {
   app = await startPostbox('child-stay');
@@ -21,7 +23,10 @@ test.beforeAll(async () => {
       return folder;
     },
     async deliver(_session, _message, ctx) {
-      if (ctx.persona.child) return ctx.text('The design holds.');
+      if (ctx.persona.child) {
+        await held;
+        return ctx.text('The design holds.');
+      }
       if (started) return ctx.text('Thanks.'); // its result wakes the indexer, which starts no other
       started = true;
       await ctx.tools.start_agent({ task: 'Review the design, then stay for questions.', stay: true });
@@ -54,4 +59,28 @@ test('a staying child stays under its starter after its result, idle, and its li
   await page.locator('.agents-sec').getByRole('button', { name: 'Done' }).click();
   await page.locator('a.replies').last().click();
   await expect(page.locator('aside.sidepanel .sys-line').filter({ hasText: name })).toHaveText(`indexer started ${name} · finished, and stays for questions`);
+});
+
+test('its row’s Stop stays Stop under the pointer as its turn ends, in its place, and that click ends nothing', async ({ page }) => {
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  const child = /** @type {any} */ (Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child?.resulted));
+  const row = page.locator('.agents-sec li.agent-row.child').filter({ has: page.locator('.agent-btn b', { hasText: new RegExp(`^${child.handle}$`) }) });
+  let release = () => {};
+  held = new Promise((done) => {
+    release = () => done();
+  });
+  app.rt.sendMessage(room.id, { text: `@${child.handle} one more` });
+  const button = row.locator('.child-stop');
+  await expect(button).toHaveAccessibleName(`Stop ${child.handle}`);
+  const before = await button.boundingBox();
+  await button.hover();
+  release();
+  await expect(row).toContainText(/Idle since \d/);
+  await expect(button).toHaveText('Stop');
+  expect(await button.boundingBox(), 'in its place, as wide').toEqual(before);
+  await button.click();
+  await page.mouse.move(0, 0);
+  await expect(button).toHaveAccessibleName(`End ${child.handle}`);
+  expect(app.store.state.personas[child.id]?.child, 'it stays').toBeTruthy();
 });

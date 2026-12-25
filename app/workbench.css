@@ -1693,7 +1693,11 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
   color: var(--text); font-size: 11px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: 1px; }
 /* A temporary agent, under the one that started it (#1614): one step in for each level. */
 .agent-row.child { padding-left: calc(var(--depth) * 18px); }
-.agent-line > .child-stop { flex: none; }
+/* Its Stop, or End once it stays and is idle (#2594): as wide for either word, and at the row’s top, so a line that comes
+   under its name, such as since when it’s idle, doesn’t move it. */
+.agent-line > .child-stop { flex: none; align-self: flex-start; margin-top: 4px; display: inline-flex; flex-direction: column; align-items: center; }
+/* As wide as “Stop”, the wider word, and no wider: room taken from the name wraps a temporary agent’s model (#2423). */
+.agent-line > .child-stop::after { content: "Stop"; height: 0; overflow: hidden; visibility: hidden; }
 .agents-head-btns { align-items: center; }
 /* Moving agents in the list (#2594, app/js/agent-nesting.mjs): Select’s bar in one row, the drop zone a drag shows at the top, and the rows a drag is over. */
 .nest-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; padding: 2px 0 6px; }
