@@ -144,6 +144,21 @@ test('one stopped as its agent leaves wakes no one, and a shutdown or a restart 
   assert.match(stoppedWake(shut).message.text, /Postbox shut down while your background work ran/);
   assert.equal(endNotes(shut, job), 0, 'the wake is its one word of it, with no note beside it');
 
+  // One that ended by itself since the last poll, just before the shutdown: its end, with its wake, not a stop.
+  const done = room();
+  const dnote = join(tempDir('pb-agy-left-done-'), 'pid');
+  await done.say(`nohup sleep 1 > /dev/null 2>&1 & echo $! > '${dnote}'`);
+  const d = Number(readFileSync(dnote, 'utf8'));
+  started.add(d);
+  await until(() => !alive(d), 'it to end by itself');
+  done.rt.running.close();
+  await done.rt.stopKeptJobs(Object.keys(done.store.state.sessions), 'Postbox stopped it as it shut down.');
+  assert.equal(stoppedWake(done), undefined, 'not told it was stopped');
+  assert.ok(
+    done.rt.delivery.inbox(done.se().id).some((/** @type {any} */ e) => e.state === 'waiting' && e.message?.text?.includes('has ended')),
+    'woken to hear it ended',
+  );
+
   const crashed = room();
   const c = /** @type {number} */ (await crashed.say(crashed.left));
   const crashedJob = crashed.se().jobs[0].id;
@@ -153,7 +168,7 @@ test('one stopped as its agent leaves wakes no one, and a shutdown or a restart 
   assert.equal(endNotes(crashed, crashedJob), 0, 'the wake is its one word of it, with no note beside it');
   assert.ok(alive(c));
   process.kill(c, 'SIGKILL');
-  await Promise.all([leaving.store.close(), shut.store.close(), crashed.store.close()]);
+  await Promise.all([leaving.store.close(), shut.store.close(), done.store.close(), crashed.store.close()]);
 });
 
 test('its Stop ends it, and it leaves the list', async () => {
