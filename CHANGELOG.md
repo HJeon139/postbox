@@ -2,6 +2,67 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.76.0 (2026-12-25)
+
+### Features
+
+- **children:** start a temporary agent on another computer with start_agent's computer
+- **composer:** suggest the person's next reply in an empty composer, from the stand-in's reading
+- **stand-in:** answer a wait on the away person after an hour, from their past decisions
+
+### Fixes
+
+- **stand-in:** never say a message woke an agent its words only wait for
+- **stand-in:** never wake an agent the person stopped, and say whom a message woke
+- **stand-in:** hold a failed turn the person wrote after, as any wait they have seen
+- **stand-in:** wake the agent a message is for past an old failure, and each agent it names
+- **stand-in:** retry a failure the person wrote past; a reply after it is the quiet end
+- **stand-in:** give a retried turn the stand-in's words, and check the room again in its send
+- **stand-in:** retry a failed turn after the hour, and let no waiting agent keep the room from it
+- **stand-in:** tell agents the stand-in answers choices and forms, and a confirm waits for them
+- **children:** refuse a local rule for a host-copy child, which never reads it
+- **children:** give a host-copy child the folders the person added, and list no project folder
+- **children:** keep a temporary agent on a moved copy from being made a room agent
+- **children:** give a turn in a host's copy no folder of this computer's project
+- **children:** stop a host parent's ask rules, as its allows, at the computer's edge
+- **children:** read a Codex config's escapes in pairs, so an escaped backslash passes
+- **children:** count no copy moved from a host among this computer's copies
+- **children:** hold a child here to its host parent's asks and denies, not its allows
+- **children:** let a child here in a host's copy read review files in its copy only
+- **children:** offer a child here in a host's copy no Always allow, and save no rule for it
+- **children:** refuse each Antigravity turn of an agent in a host's copy, not only its start
+- **children:** refuse a Codex config string with an escape TOML 1.0 doesn't have
+- **children:** read a child's rules in a host's copy from the sources its turns load
+- **children:** let a child grant nothing from the computer its parent is on, when it runs on another
+- **children:** read a Codex config only in forms parsed in full, and refuse any other line
+- **children:** close a moved child's work only once its process has exited
+- **children:** check Codex's trust again at each turn of a child here in a host's copy
+- **children:** pass a host's copy on to a child's own children here
+- **children:** let a host's agent start a child on this computer
+- **children:** read the Codex folder a child's Codex finds, from the environment it runs with
+- **children:** refuse a Codex config that writes a trusted project in a form the check doesn't read
+- **children:** name the harnesses that can when a host's agent asks for an Antigravity child here
+- **children:** start a Codex child here of a host's agent only if Codex trusts none of its folder
+- **children:** name a moved child's setup changes by the one list the checkout and the close use
+- **children:** start a child here from a host's agent with the project's own settings off
+- **children:** name what a child's result left out of what sets up agents, in any case
+- **children:** say how out of a computer name two computers share
+- **children:** keep a parent's snapshot while another child of it is still at work
+- **children:** name the parent's repository in a moved child's result, and the setup it changed
+- **blocks:** advertise an id by its pattern alone, which already bounds its length
+- **composer:** log a throw after a suggestion's ask instead of leaving it unhandled
+- **stand-in:** answer what the agent asked, never correct how it asked the person
+- **composer:** suggest one at a time for recent leaves, select a taken suggestion, skip topic leaves
+- **composer:** never ask a harness that can't answer one turn on its own for a suggestion
+- **composer:** log a suggestion ask that fails or can't be read, and keep it apart from none
+- **stand-in:** find a turn's work among its own items, wherever it landed
+- **stand-in:** read a turn's work at its end, on a block or past another turn, and in the wait
+- **stand-in:** agents take its answer as the person's, and it judges work by the ledger
+- **stand-in:** pick and explain cheap choices, and pick a model the harness runs at the effort
+- **stand-in:** judge being asked by principle, and run the harness's own vendor's model
+- **stand-in:** check the room inside a review's write, and count the person away only when they are
+- **stand-in:** judge whether the person's words hold a wait by their intent, not a word list
+
 ## 5.75.2 (2026-12-24)
 
 ### Fixes
