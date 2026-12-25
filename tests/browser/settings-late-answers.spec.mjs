@@ -1,7 +1,7 @@
 // A save’s answer that arrives late changes nothing it shouldn’t (#2725). Every event that can reach the page between a
 // host’s Save and its answer has a test: a change to the host, a rename, a project folder change and a `load` here, and
-// a delete in helpers-at-once-live.spec.mjs.
-// An Appearance save answered after you’ve moved to Backends doesn’t replace the field you’re typing in there.
+// a delete in helpers-at-once-live.spec.mjs. An Appearance save answered after you’ve moved to Backends doesn’t replace
+// the field you’re typing in there, and a settings answer the stream has passed doesn’t put the older value back.
 
 import { expect, test } from '@playwright/test';
 import { holdEvent, holdStreamEvents } from './hold-threads.mjs';
@@ -159,4 +159,24 @@ test('#2725 an Appearance save answered after moving to Backends doesn’t repla
   await expect.poll(() => app.store.state.settings.helpersAtOnce, { message: '12 is saved, as typed' }).toBe(12);
   await expect(here).toHaveValue('12');
   app.store.emit('settings', { theme: 'system' });
+});
+
+test('#2725 a save’s answer that arrives after a later settings event doesn’t put the older value back', async ({ page }) => {
+  app.store.emit('settings', { helpersAtOnce: undefined });
+  await page.goto(`${app.origin}/`);
+  await synced(page, app);
+  await page.evaluate(() => import('/app/js/sheets.mjs').then((m) => m.openSettings('connect')));
+  const here = page.getByRole('dialog', { name: 'Settings' }).getByRole('spinbutton', { name: LABEL });
+  const answer = await holdAnswers(page, '**/api/settings', (r) => r.method() === 'PUT');
+  await here.fill('8');
+  await here.press('Tab');
+  await answer.fetched;
+  // Another page saves 16 after this page’s 8, and that event reaches this page before the answer for 8 does.
+  app.store.emit('settings', { helpersAtOnce: 16 });
+  await synced(page, app);
+  answer.release();
+  await frames(page);
+  await frames(page);
+  expect.soft(await page.evaluate(() => import('/app/js/client.mjs').then((m) => m.S().settings.helpersAtOnce)), 'the page keeps the later 16').toBe(16);
+  await expect(here, 'and the field shows it').toHaveValue('16');
 });

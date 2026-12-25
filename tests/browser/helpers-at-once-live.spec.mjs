@@ -69,6 +69,7 @@ test('#2725 typing a second value while the settings event is held back doesn’
   await page.keyboard.press('Backspace');
   releasePut();
   await frames(page);
+  await expect.soft(here, 'the answer for 8 doesn’t fill the field being typed in').toHaveValue('');
 
   allowPageError(page, /status of 422/);
   await page.keyboard.type('0');
