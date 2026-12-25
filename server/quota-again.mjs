@@ -16,6 +16,7 @@ import { recheckChild } from './child-recheck.mjs';
 import { alone } from './entry-groups.mjs';
 import { givenBefore } from './entry-resend.mjs';
 import { cutOffOf } from './quota-cut.mjs';
+import { tellBack } from './quota-teammates.mjs';
 import { whenWritable } from './store-wait.mjs';
 import { retryNeedsPerson, startedLabels } from './turn-transient.mjs';
 
@@ -96,6 +97,8 @@ export async function goAgain(rt, sessionId) {
   if (!se || se.retiredFork || rt.closing || quotaOut(se) || delivery.after.gathering.has(sessionId)) return;
   // Nothing can be sent while Postbox can’t save: it goes once it can.
   if (!rt.store.writable) return void whenWritable(rt, () => goAgain(rt, sessionId));
+  // Its teammates heard it was out: they hear it’s back, and the turn that redoes its work reads that they may have it.
+  tellBack(rt, se);
   const cuts = cutOffOf(rt, se);
   // A turn that took no entries starts as it’s sent again, so it goes after the others have said what they say.
   const took = new Set(delivery.inbox(sessionId).map((/** @type {any} */ e) => e.takenBy));

@@ -10,6 +10,7 @@ import { failureClass } from './harness-failure.mjs';
 import { liveEnd, storedStep } from './live-buffer.mjs';
 import { modelStopMessage } from './model-stop-message.mjs';
 import { keepCut } from './quota-again.mjs';
+import { tellOut } from './quota-teammates.mjs';
 import { neverReached, takenBack } from './store-outage.mjs';
 import { heldBy } from './turn-held.mjs';
 import { askedOf, replyMarks } from './turn-marks.mjs';
@@ -125,6 +126,7 @@ function markFailed(rt, se, turn, { target, message, failure, transient, wake })
   if (quota) {
     rt.threads.patchItem(turn.threadId, target, { outOfQuota: true });
     keepCut(rt, turn, target);
+    tellOut(rt, se, turn, quota);
   } else if (transient) afterTransient(rt, se, turn, transient, target);
   // A temporary agent that closes for it needs no one either: its parent hears why (child-waits.mjs; #2548).
   if (!quota && !waits && !wake && !cli && !failsToParent(rt, se.id)) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);

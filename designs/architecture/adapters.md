@@ -117,6 +117,23 @@ flowchart LR
 
 **Revisit when** a room shows agents repeating work they had finished.
 
+## Quota out: the teammates hear it
+
+**Decision** (24 December 2026, for [#2653](https://github.com/HJeon139/postbox/issues/2653)). In #2630’s room, Codex ran out of quota while its agent held three parts. The refused turn was the agent’s Codex helper’s, so the agent was marked out without a turn of its own failing. Its row and every turn’s headroom said it was out, but nobody took the parts over for 90 minutes, until the person reassigned them. A state isn’t a hand-off, so the room gets one ([`server/quota-teammates.mjs`](../../server/quota-teammates.mjs)):
+
+- **Who:** every agent the refusal marks out, not only the one whose turn was refused, since that may be a helper of the agent that holds the work. A temporary agent gets no line: its parent hears of its failure, and the parent’s line lists it among its helpers when the parent is out too. An agent the refusal marked without a refused turn of its own gets a line only with work under way, in its own conversation.
+- **When it runs out:** one line in the room says who is out, until when (or that its harness didn’t say), and what it had under way. That means the messages its refused turn took, or, as below, those that asked it for work, in their senders’ words, and its open helpers. It leaves out the calls that turn had started, whose labels may name paths or commands: those go only to the agent itself when its work goes again. The line asks whoever can to take the work over and say which part, or to say why it waits.
+- **Whom it wakes**, of the other agents here who can work:
+  - those whose messages the refused turn took, as when a provider’s tries run out (below);
+  - if it took none, because the person, a check, a scheduled wake or a job started it, the agents whose messages @-mention the out agent and are still open: newer than its latest finished reply or block and its latest reaction, within 6 hours and 200 items. Their messages count as what it had under way;
+  - if there are none of those either, one of them: the one that spoke here last, else the first in the room. Each must be able to start a turn: not out of quota, and not failed and waiting for the person. That’s one turn in a room of any size, whoever started the turn, and it keeps two agents off the same part. The person who started it may have left, and a teammate’s catch-up doesn’t carry system lines.
+- **Not said** where no other agent here can work, as in a room on one quota: nobody could act on it. Nor for an agent alone in its conversation.
+- **Once:** a refusal before it’s back adds no second line.
+- **When it’s back,** at the reset, when a turn on its quota ends well, or when it moves to another harness or computer: one line says it can work again. The turn that redoes what was cut off reads first that its teammates may have taken it, so it does only what is still its own.
+- Nothing asks the person, who can’t add quota.
+
+**Revisit when** a room shows the line read and the work still left, or two agents taking the same part.
+
 ## A provider’s passing failure: the turn goes again on its own
 
 **Decision** (23 November 2026, for [#1713](https://github.com/HJeon139/postbox/issues/1713)). When a harness reports that its provider failed in a way that passes, such as 529 Overloaded or 429, the turn goes again on its own after 30 s, 2 min and 8 min ([`shared/limits.mjs`](../../shared/limits.mjs), `TRANSIENT_RETRY`). The adapter marks the error from the harness’s own status field (Claude Code’s `api_error_status`), never from its words ([`server/harness-failure.mjs`](../../server/harness-failure.mjs), `withTransient`). While it waits, the agent’s row says when it retries, its reply says so without an alert, and nothing asks the person, who could do no more than Retry (#1218’s rule). A turn that had started a tool goes again too, told first to check what those calls changed or sent. A scheduled wake’s turn isn’t retried this way. Once three tries in a row fail, Postbox stops: the agent needs the person, with the usual alert and notice, as nothing else would start it again (the owner’s decision), and the agents whose messages it took hear so in the room.

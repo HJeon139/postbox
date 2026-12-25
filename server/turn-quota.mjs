@@ -12,6 +12,7 @@
 import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 import { placeKeyOf, placeOfKey, quotaKeyOf } from '../shared/quota-key.mjs';
 import { goAgain } from './quota-again.mjs';
+import { tellBack } from './quota-teammates.mjs';
 
 /** Whose quota a persona’s turns use (shared/quota-key.mjs), as the quotas say now. @param {any} rt @param {any} persona */
 const keyOf = (rt, persona) => quotaKeyOf(persona, rt.s.quota);
@@ -147,6 +148,7 @@ export function quotaBack(rt, se) {
   for (const place of rt.turnService.quotaNoticed) if ((rt.s.quota?.[place]?.as ?? place) === key) rt.turnService.quotaNoticed.delete(place);
   for (const other of sessionsOn(rt, key))
     if (other.quota) {
+      tellBack(rt, other);
       rt.sessions.update(other.id, { quota: null });
       // Once the turn that showed it has settled: it may be this agent’s own.
       queueMicrotask(() => void goAgain(rt, other.id));
@@ -164,6 +166,7 @@ function keepHolding(rt, persona, was) {
   if (place === placeKeyOf(was)) return;
   for (const se of Object.values(rt.store.pending.sessions()))
     if (se.personaId === persona.id && !se.retiredFork && se.quota && !holdsFor(se.quota.from ?? placeKeyOf(was), place)) {
+      tellBack(rt, se);
       rt.sessions.update(se.id, { quota: null });
       void goAgain(rt, se.id);
     }
@@ -184,6 +187,7 @@ export function quotaMoved(rt, persona, was) {
   const there = sessionsOn(rt, key).find((se) => !mine(se) && se.quota && holds(se))?.quota ?? null;
   for (const se of Object.values(rt.store.pending.sessions()))
     if (mine(se) && !se.retiredFork && (se.quota || there)) {
+      if (!there) tellBack(rt, se);
       rt.sessions.update(se.id, { quota: there });
       if (!there) void goAgain(rt, se.id);
     }
