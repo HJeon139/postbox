@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.83.2 (2026-12-25)
+
+### Fixes
+
+- **schedule-tools:** say where a first wait's checks start after a last wait that couldn't read them
+- **checks-wake:** keep a first wait first until a read of the checks
+- **schedule-tools:** say where a later wait's news starts in one way
+- **checks-wake:** hand on the last wait's status baseline through a checks outage
+- **checks-wake:** quote the couldn't-read reason
+- **checks-wake:** hand an all-failed wake’s since and told on to the next wait
+
 ## 5.83.1 (2026-12-25)
 
 ### Fixes
