@@ -32,7 +32,7 @@ const FILE_REF = /(?<![\w./*<>$}{-])((?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:mjs|cj
 // Words that say which file code came from, anywhere in a sentence: “the button moved from under it” names no file, and
 // “a link moved from a.md to b.md” says where to as well, so those are behavior.
 const HISTORY_NOTE =
-  /\b((?:Moved|Split|Extracted|Lifted|Ported) (?:here |verbatim )*(?:out of|from) (?:[\w.()]+ in )?[`(]?[\w./-]+\.(?:mjs|cjs|js|css|html|md)\b)(?!`? to\b)/gi;
+  /\b((?:Moved|Split|Extracted|Lifted|Ported) (?:here |verbatim )*(?:out of|from) (?:[\w.()]+ in )?[`(]?[\w./-]+\.(?:mjs|cjs|js|css|html|md)\b)(?!`? to [`(]?[\w./-]+\.(?:mjs|cjs|js|css|html|md)\b)/gi;
 
 /** @typedef {{ line: number, text: string }} Comment */
 /** @typedef {{ file: string, line: number, message: string }} Finding */

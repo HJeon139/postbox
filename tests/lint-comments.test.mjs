@@ -91,6 +91,7 @@ test('lint-comments: words saying where code came from are a history note, and o
   assert.deepEqual(notes('/** Split from x.mjs. */\n'), ['Split from x.mjs']);
   assert.deepEqual(notes('/** Extracted from the reply’s text. Lifted from a.mjs. Ported from b.js. */\n'), ['Lifted from a.mjs', 'Ported from b.js']);
   assert.deepEqual(notes('// The renderer, moved out of a.mjs. b.mjs calls it.\n'), ['moved out of a.mjs'], 'mid-sentence');
+  assert.deepEqual(notes('// The renderer, moved out of a.mjs to keep it small.\n'), ['moved out of a.mjs'], '“to” with no file after it');
   assert.deepEqual(notes('// The foot (split from a.mjs, at its ceiling): the bar.\n'), ['split from a.mjs'], 'in parentheses');
   assert.deepEqual(notes('// What it says. jobRows moved from\n// app/js/a.mjs.\n'), ['moved from app/js/a.mjs'], 'after its subject');
   assert.deepEqual(notes('// The section, moved out of open() in a.mjs.\n'), ['moved out of open() in a.mjs'], 'with the function it was in');
