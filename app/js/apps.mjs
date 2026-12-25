@@ -330,8 +330,10 @@ function frame(
   // Messages are matched to this record by the frame’s window, so the kit’s first hello is never missed.
   /** @type {FrameRec} */
   const rec = { appId, version, iframe: /** @type {HTMLIFrameElement} */ (iframe), check, review, fullHeight, onPin, onAnchors, onCrash, onError };
+  // A new height waits for a press to end, as a capped frame’s does (#2728).
+  const size = () => afterPress(rec, () => sizeFrame(rec));
   // No cap on its height: what else stops an app that’s always taller than its window (app-height.mjs).
-  if (!check && (review || fullHeight)) Object.assign(rec, { growth: growth({ cap, size: () => sizeFrame(rec), measure: () => measureAgain(rec) }) });
+  if (!check && (review || fullHeight)) Object.assign(rec, { growth: growth({ cap, size, measure: () => measureAgain(rec) }) });
   frames.add(rec);
   madeFrames.add(iframe);
   return iframe;
