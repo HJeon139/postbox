@@ -22,7 +22,7 @@ export function cancelWake(rt, sessionId, { id } = {}) {
 /** How long a checks wake waits, with no in_minutes, before it wakes its agent anyway: longer than any CI run here. */
 const CHECKS_LIMIT_MIN = 360;
 /**
- * What checks that ended before the call do on the agent’s first wait on the pull request (#2643), whose news starts at
+ * What checks that ended before the call do on a first wait (sinceFor’s first; #2643), whose news starts at
  * its call or, after a last wait that couldn’t read the checks, where that one left off.
  * @param {number} since  where this wait’s news starts @param {number} now  the call
  */

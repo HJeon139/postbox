@@ -118,7 +118,7 @@ function withSeen(sc, checks) {
 
 /**
  * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending, and
- * the news newsOf found, but for what the agent’s last wait told it in since’s second (told). Checks that had all
+ * the news newsOf found, but for what an earlier wait already told it in since’s second (told, as hear hands it on). Checks that had all
  * ended before it aren’t news, unless one failed and this is a first wait (first, as sinceFor gives it). No
  * checks at all is news to a first wait, or a wake with no since, from before #2643. What gh couldn’t read is null,
  * and says nothing. Why, in designs/architecture/background-processes.md.
