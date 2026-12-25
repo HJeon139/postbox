@@ -1,5 +1,6 @@
-// #1049: shared/invisible.mjs’s INVISIBLE covers all default-ignorable code points plus line/paragraph separators across
-// every name, path, upload, hook and error-message check, while preserving each caller’s ZWNJ/ZWJ/VS16 exceptions.
+// #1049: shared/invisible.mjs’s INVISIBLE covers every default-ignorable code point and the line and paragraph
+// separators, in every check of a name, a path, an upload, a hook and an error message. Each caller keeps the
+// exceptions it had among the zero-width non-joiner, the zero-width joiner and variation selector 16.
 
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';

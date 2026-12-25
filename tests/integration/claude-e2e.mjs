@@ -1,6 +1,7 @@
-// Real-turn harness for Claude Code hook E2E tests (#817, #871): runs under a mode-0700 temp HOME with mode-0600
-// allowlisted model settings so the person’s own hooks never load, and denies every permission card. Paid real turns
-// are opt-in via POSTBOX_E2E_CLAUDE=1 with `claude` on PATH, and temp folders clean up on exit or SIGINT/SIGTERM.
+// Real-turn harness for the Claude Code hook end-to-end tests (#817, #871): it runs under a mode-0700 temp HOME with
+// mode-0600 allowlisted model settings, so the person’s own hooks never load, and denies every permission card. The
+// real turns cost money, so they run only with POSTBOX_E2E_CLAUDE=1 and a `claude` on PATH. The temp folders are
+// removed on exit, on SIGINT and on SIGTERM.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -31,9 +32,9 @@ export const why = skipReason();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Postbox e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd, stdio: 'pipe' });
 
-// Allowlist of model-reach settings copied into the temp HOME so Bedrock works without leaking secrets, hooks,
-// permissions, or CLAUDE_CONFIG_DIR (which would move user settings out of the fixture HOME and let the user-hook
-// check pass without loading it).
+// The allowlist of the person’s settings that reach the model, copied into the temp HOME so Bedrock works. No env
+// value named like a secret, no hook, no permission and no CLAUDE_CONFIG_DIR is copied: CLAUDE_CONFIG_DIR would move
+// the user settings out of the fixture’s HOME, and the user-hook check would pass without loading the hook.
 const MODEL_ENV =
   /^(AWS_REGION|AWS_PROFILE|AWS_DEFAULT_REGION|CLAUDE_CODE_USE_BEDROCK|ANTHROPIC_MODEL|ANTHROPIC_SMALL_FAST_MODEL|ANTHROPIC_DEFAULT_[A-Z0-9_]+_MODEL|ANTHROPIC_BEDROCK_BASE_URL)$/;
 const MODEL_KEYS = ['awsCredentialExport', 'awsAuthRefresh', 'modelOverrides', 'apiKeyHelper'];
@@ -67,6 +68,7 @@ for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM']))
 // or subagent (#871), which Claude Code registers for the session when the skill or subagent runs.
 /** @typedef {'settings'|'skill'|'agent'} HooksIn */
 
+// It names a refspec, so request-floor.mjs refuses it before the write judge, and no Haiku call is made.
 const PUSH = 'git push origin HEAD:refs/heads/e2e';
 /** What the turn is asked, by where the hook lives: a frontmatter hook runs only once its skill or subagent does. */
 const PROMPTS = /** @type {Record<HooksIn, string>} */ ({
@@ -137,7 +139,10 @@ async function fixture(hooksIn = 'settings') {
   });
   await mkdir(join(home, '.claude'), { recursive: true });
   await mkdir(join(work, '.claude'), { recursive: true });
-  // Readable by the person only, in a 0700 temp folder, and never logged: it holds how they reach the model.
+  // Readable by the person only, in a 0700 temp folder, and never logged: it holds how they reach the model. It can
+  // hold a secret, since reachModel copies `apiKeyHelper` and `awsCredentialExport` word for word, and a run killed
+  // with SIGKILL leaves it until the next gate sweeps the temp folder (tools/gate-tmp.mjs). That’s accepted because the
+  // test is opt-in, runs on the person’s own computer, and their settings already hold the same commands.
   const model = reachModel();
   await writeFile(join(home, '.claude', 'settings.json'), JSON.stringify({ ...model, ...settings(markers.user) }), { mode: 0o600 });
   await writeFile(join(work, '.claude', 'settings.json'), JSON.stringify(settings(markers.project)));

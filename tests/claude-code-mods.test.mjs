@@ -1,6 +1,6 @@
-// #806, #817: in Ask me and Accept edits, Postbox’s `--settings` overlay sets `disableAllHooks: true` so user/plugin
-// hooks can’t skip Postbox’s ask rules (`WRITE_TOOLS`, #112). In Auto (#961), unset/unknown modes and bypass, Postbox
-// adds no write ask rules, so hooks stay enabled.
+// #806 and #817: in Ask me and Accept edits, Postbox’s `--settings` overlay sets `disableAllHooks: true`, so hooks in
+// the person’s settings or plugins can’t skip Postbox’s ask rules (`WRITE_TOOLS`, #112). In Auto (#961), in an unset or
+// unknown mode and in bypass, Postbox adds no ask rules for writes, so the hooks stay on.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

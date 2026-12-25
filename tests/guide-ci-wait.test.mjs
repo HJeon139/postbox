@@ -1,5 +1,7 @@
-// #2474, #1614: agents wait for PR checks with a single background watch command when background jobs wake them, or
-// with `schedule_wake { checks }` otherwise—never by polling with timed wakes.
+// #2474 and #1614: an agent waits for a pull request’s checks with one background watch command when its background
+// work wakes it, or with `schedule_wake { checks }` otherwise, and never by polling with timed wakes. The command waits
+// a minute first, since a watch started before CI registers its checks exits at once with “no checks reported”, and
+// prints only at the end, since without a terminal a watch reprints the whole table every 10 s.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

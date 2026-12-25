@@ -1,6 +1,6 @@
-// #1932: verifies end-of-turn commit landing against real git puts the new index in place before moving the branch, so
-// an index write/rename failure leaves the branch and index aligned, keeps the turn’s work on disk, and resolves rather
-// than rejecting.
+// #1932: landing the end-of-turn commit against real git puts the new index in place before it moves the branch, so a
+// failure to write or rename the index leaves the branch and the index aligned, keeps the turn’s work on disk, and
+// resolves rather than rejecting.
 
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs';

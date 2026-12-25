@@ -1,6 +1,6 @@
-// #817 end to end: verifies `disableAllHooks` blocks approving PreToolUse hooks in user and project settings during an
-// Ask me turn (the mode where Postbox adds ask rules, #806/#961), with a Run everything control proving the fixture’s
-// hooks load. Harness in claude-e2e.mjs.
+// #817 end to end: `disableAllHooks` blocks approving PreToolUse hooks in the user and project settings during an
+// Ask me turn, a mode where Postbox adds ask rules (#806 and #961). A Run everything turn shows that the fixture’s
+// hooks load. The harness is in claude-e2e.mjs.
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

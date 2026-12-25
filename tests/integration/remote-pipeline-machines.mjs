@@ -200,11 +200,13 @@ export function marked(mark) {
 }
 
 /**
- * Closes a test’s Postboxes and sends SIGTERM to its daemon, kills any remaining stray PIDs, and returns them.
- * `kill` has no default so PID-guard tests pass a fake and never signal live processes (#2028).
+ * Closes a test’s Postboxes and sends SIGTERM to its daemon, then kills any stray process that’s left, and returns the
+ * strays. `kill` has no default, so the tests of the PID guards pass a fake and never signal a live process (#2028).
  * @param {ReturnType<typeof machine>} m @param {any[]} postboxes
  * @param {{ kill: (pid: number, signal: string | number) => void, isGone?: (pid: number) => boolean,
  *   markedPids?: () => number[], waitMs?: number }} opts
+ *   isGone: whether a PID has ended, through `kill`; markedPids: the processes carrying the test’s marker (Linux);
+ *   waitMs: how long the test’s processes get to end before what’s left is killed
  */
 export async function teardown(
   m,

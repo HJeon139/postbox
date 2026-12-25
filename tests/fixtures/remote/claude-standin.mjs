@@ -1,6 +1,6 @@
-// Stand-in for `claude` on a remote host for tests/integration/remote-pipeline.test.mjs (#120, V1).
-// Plays recorded Claude Code streams over MCP/stdio, emits tool_progress heartbeats while gated, exits 1 on SIGINT
-// with the recorded stopped result, and traces events/stdout to POSTBOX_STANDIN_TRACE.
+// A stand-in for `claude` on a remote host, for tests/integration/remote-pipeline.test.mjs (#120, V1). It replays
+// recorded Claude Code streams, speaks MCP to Postbox’s server over stdio, and writes tool_progress heartbeats while a
+// call waits. It writes its events, and every line it wrote to stdout, under POSTBOX_STANDIN_TRACE.
 
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -8,7 +8,9 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeSync } from '
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
+// The version permission-timeout.json recorded.
 const VERSION = '2.1.308';
+// Heartbeats copy the shape a P3 probe on a Linux host recorded, but come far more often than the CLI’s 30 s.
 const HEARTBEAT_MS = 250;
 const FIXTURES = new URL('../claude-code/', import.meta.url);
 const BLOCK = { id: 'pick', type: 'choice', version: 1, title: 'Pick', fallback: 'Pick one', prompt: 'Which?', options: [{ id: 'a', label: 'A' }] };
@@ -50,7 +52,8 @@ const server = at === -1 ? null : JSON.parse(argv[at + 1]).mcpServers?.postbox;
 trace('start', { pid: process.pid, ppid: process.ppid, argv, scenario, resumeInterrupted: process.env.CLAUDE_CODE_RESUME_INTERRUPTED_TURN ?? null, server });
 
 let sessionId = '';
-// Stopped: the recorded result of a turn stopped with SIGINT, then the turn is over.
+// Stopped: the recorded result of a turn stopped with SIGINT, then the turn is over. Exit 1 is a guess, since that
+// recording didn’t keep the exit code. SIGTERM is left at Node’s default.
 const stopped = JSON.parse(recorded('background-stopped').at(-1) ?? '{}');
 process.on('SIGINT', () => {
   trace('sigint');

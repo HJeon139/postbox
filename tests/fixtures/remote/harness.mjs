@@ -1,5 +1,6 @@
-// Stand-in harness for runner and daemon tests under tests/integration/: executes argv ops in order.
-// Leaves SIGINT at Node’s default unless `ignore-sigint` comes first; `tool-shell` spawns a detached setsid process.
+// A stand-in harness for the runner’s and the daemon’s tests in tests/integration/: it does each argument in order.
+// SIGINT is left at Node’s default unless `ignore-sigint` comes first. `tool-shell` starts a process in a session of
+// its own (setsid), as Claude Code starts each Bash call.
 
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
