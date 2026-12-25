@@ -28,7 +28,7 @@ It takes the routes a current picture takes. Where the backend sees a tool’s i
 
 It says plainly what it can’t give: a file the review no longer keeps, a version the review hasn’t, a name that revision hadn’t. With `version` and no `pictures` it gives none, and lists the pictures that revision showed. Its text is always the current revision’s, and it says so. `pictures` with `from` or `cursor` gives none, and says so.
 
-The record keeps nothing of an earlier revision’s pictures as had, so they never count toward the verdict’s flag, which is about the revision judged. What a read asked for is kept beside the record (`past`, one earlier revision of a review at a time). It outlives a new revision, and goes once a turn that carried it reached its agent; a turn that didn’t leaves it whole, for the next. A turn that gives or names a picture of a review past its first revision says once how to ask: the read that lists what the revision before showed.
+The record keeps nothing of an earlier revision’s pictures as had, so they never count toward the verdict’s flag, which is about the revision judged. What a read asked for is kept beside the record (`past`, one earlier revision of a review at a time). It outlives a new revision, and goes once a turn that carried it reached its agent; a turn that didn’t leaves it whole, for the next. A record that owes one isn’t evicted. One whose review is gone since, which no turn can settle, goes when its session next asks for an earlier revision. A turn that gives or names a picture of a review past its first revision says once how to ask: the read that lists what the revision before showed.
 
 ## The verdict’s flag
 

@@ -142,8 +142,23 @@ export function hadBefore(r, asked, { itemId = '', turn } = {}) {
   return { before: { ...(names.length ? { names } : {}), ...(filed.length ? { filed } : {}) } };
 }
 
-/** Whether a record holds anything of a turn, or owes anything. @param {PictureRecord | null | undefined} r */
-const busy = (r) => Boolean(r?.held?.length || r?.ask?.names?.length);
+/** Whether a record holds anything of a turn, or owes anything, an earlier revision’s pictures included. @param {PictureRecord | null | undefined} r */
+const busy = (r) => Boolean(r?.held?.length || r?.ask?.names?.length || r?.past?.names?.length);
+
+/**
+ * The records without the asks for an earlier revision of reviews that are gone (review-picture-past.mjs, askPast):
+ * no turn can settle those, and a record that owes one is never evicted. @param {Record<string, PictureRecord>} records
+ * @param {(itemId: string) => boolean} gone
+ */
+export function withoutGonePast(records, gone) {
+  return Object.fromEntries(
+    Object.entries(records).map(([id, r]) => {
+      if (!r?.past || !gone(id)) return [id, r];
+      const { past: _, ...rest } = r;
+      return [id, rest];
+    }),
+  );
+}
 
 /**
  * The session’s records with this review’s changed by fn, monotonic by revision: null (no change) for an older revision

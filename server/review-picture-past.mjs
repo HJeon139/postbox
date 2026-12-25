@@ -6,7 +6,7 @@ import { picturesAt } from './adapters/turn-pictures.mjs';
 import { FOLLOW_UPS, keyAfter, turnLives } from './review-picture-asks.mjs';
 import { comesAgain, fitWithin, picturesOf } from './review-picture-files.mjs';
 import { scopeOf, sessionOf } from './review-picture-had.mjs';
-import { recordOf, recordPatch } from './review-picture-record.mjs';
+import { recordOf, recordPatch, withoutGonePast } from './review-picture-record.mjs';
 import { reviewAt } from './review-required.mjs';
 
 /** @typedef {import('./review-picture-record.mjs').PictureRecord} PictureRecord */
@@ -89,7 +89,8 @@ export function askPast(rt, se, turn, { live, revision }, names, asked) {
       return { ...r, past: { revision, names: [...new Set([...(same?.names ?? []), ...names])], wakes: same?.wakes ?? 0, at: Date.now() } };
     });
     wrote = patch !== null;
-    return patch ?? {};
+    // An ask this session left for a review that’s gone since goes now, as nothing else settles it.
+    return patch ? { reviewPictures: withoutGonePast(patch.reviewPictures, (id) => !reviewAt(rt, se.threadId, id)) } : {};
   });
   if (!wrote) return `The review changed while this read ran, so Postbox asked for none of these: ${list}. ${again} asks for them again.`;
   asked.saves = true;

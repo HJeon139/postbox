@@ -81,3 +81,29 @@ test('#2731 a picture the transport found gone is told by its revision: the same
   assert.deepEqual([...missingOf(turn)], [], 'revision 2’s was delivered');
   assert.deepEqual([...missingOf(turn, { past: true })], ['it_1\nchart.png']);
 });
+
+test('#2731 a record that owes an earlier revision’s pictures isn’t evicted, and one whose review is gone goes at the next ask', async () => {
+  const { kept, withoutGonePast } = await import('../server/review-picture-record.mjs');
+  const past = { revision: 1, names: ['chart.png'], wakes: 0, at: 1 };
+  const idle = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`it_idle${i}`, { revision: 1, scope: 's', names: [] }]));
+  const records = kept(/** @type {any} */ ({ it_asks: { revision: 2, scope: 's', names: [], past }, ...idle }));
+  assert.deepEqual([Object.keys(records).length, records.it_asks?.past], [51, past], 'the 50 newest idle ones, and the one that owes');
+  assert.deepEqual(
+    withoutGonePast(
+      /** @type {any} */ ({ a: { revision: 2, scope: 's', names: ['x'], past }, b: { revision: 2, scope: 's', names: [], past } }),
+      (id) => id === 'a',
+    ),
+    { a: { revision: 2, scope: 's', names: ['x'] }, b: { revision: 2, scope: 's', names: [], past } },
+  );
+  // Through a read: the ask a session left for a review that’s gone goes as it asks for another.
+  const f = await revisedRoom(FILES);
+  f.rt.sessions.update(f.sb.id, (/** @type {any} */ s) => ({ reviewPictures: { ...s.reviewPictures, it_gone: { revision: 2, scope: 's', names: [], past } } }));
+  await f.during('beta', async (/** @type {any} */ c) => {
+    await f.mcp(c, f.sb, 'read_message', { id: 'viz', version: 1, pictures: ['chart.png'] });
+    const now = f.rt.store.pending.session(f.sb.id).reviewPictures;
+    assert.deepEqual([now.it_gone.past, now[f.item().id].past.names], [undefined, ['chart.png']]);
+    f.adapter.queue('beta', async (/** @type {any} */ c2) => c2.text('Received.'));
+    c.text('Asked.');
+  });
+  await f.idle();
+});
