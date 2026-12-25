@@ -123,6 +123,15 @@ test('#2648 a command is shown in a line of at most 100 characters, with no toke
   assert.doesNotMatch(lines.join('\n'), /s3cr3t|hunter2/);
 });
 
+test('#2648 a command that mostly waits, such as a loop polling GitHub, isn’t listed: it takes no processor', () => {
+  const poll = 'for i in $(seq 1 40); do h=$(gh pr view 2649 --json headRefOid -q .headRefOid); [ "$h" = x ] && break; sleep 30; done';
+  const rt = room({ a: [job(poll, 3), job('gh pr checks 2658 --watch --interval 60', 4), job('watch -n 5 git status', 5), job('npm run check', 2)] });
+  assert.equal(runningNear(rt, rt.s.sessions.b, NOW), '- @calm-swan: `npm run check` for 2 min');
+  // A word that only contains one isn’t a wait.
+  const words = room({ a: [job('npm run nosleep -- --nowatch x', 2)] });
+  assert.equal(runningNear(words, words.s.sessions.b, NOW), '- @calm-swan: `npm run nosleep -- --nowatch x` for 2 min');
+});
+
 test('#2648 a running turn is told, as its agent starts a shell call, of a long command started since, once', () => {
   const rt = room({ lead: [job('npm run test:browser', 5)] });
   /** @type {string[]} */

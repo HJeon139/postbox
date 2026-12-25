@@ -67,7 +67,13 @@ function family(rt, se) {
 }
 
 /**
- * The long commands those agents run now: who, the command and since when.
+ * A command that waits more than it works, such as a loop polling GitHub between sleeps: the most common long command in
+ * the UAT room (#2648), which takes no processor a test run would want.
+ */
+const WAITS = /(?:^|[\s;&|(])(?:sleep|watch)\s|--watch\b/;
+
+/**
+ * The long commands those agents run now, but for one that waits: who, the command and since when.
  * @param {any} rt @param {any} se  the session whose turn this is @param {number} now
  * @returns {{ handle: string, command: string, since: number }[]}
  */
@@ -75,10 +81,11 @@ function runningNow(rt, se, now) {
   return family(rt, se).flatMap(({ se: other }) => {
     const jobs = (other.jobs ?? []).filter((/** @type {any} */ j) => j.state === 'running' && Number.isFinite(j.startedAt));
     const held = [...heldCommands(rt.turns?.get(other.id))].filter((c) => now - c.since >= LONG_MS);
-    return [
+    const all = [
       ...jobs.map((/** @type {any} */ j) => ({ handle: other.handle, command: String(j.command ?? ''), since: j.startedAt })),
       ...held.map((c) => ({ handle: other.handle, command: c.command, since: c.since })),
     ];
+    return all.filter((e) => !WAITS.test(e.command));
   });
 }
 
@@ -92,7 +99,7 @@ const linesOf = (entries, now) =>
  */
 export const runningNear = (rt, se, now = Date.now()) => linesOf(runningNow(rt, se, now), now);
 
-const WHY = 'Two full test runs at once have slowed each other past their timeouts, so choose when to start one of your own';
+const WHY = 'Two full test runs at once have slowed each other past their timeouts, so if one of these is a test run, choose when to start your own';
 
 /** The turn’s section with those lines, or nothing. @param {string} running */
 export const runningText = (running) =>
