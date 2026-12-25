@@ -27,8 +27,8 @@ export function alive(pid) {
 
 /**
  * When a process started, in a unit that only has to agree between the writer of a lock and its reader: on Linux the
- * start field of /proc/<pid>/stat (clock ticks since boot, fixed for the process’s life); elsewhere, known only for this
- * process (the clock, to the millisecond), and null for another, which then counts as live while its pid is.
+ * start field of /proc/<pid>/stat (clock ticks since boot, fixed for the process’s life); elsewhere, `ps`’s start time
+ * for any pid (psStart), and null when it can’t be read, which then counts as live while its pid is.
  * @param {typeof import('node:fs/promises')} io @param {number} pid @returns {Promise<number | null>}
  */
 export async function started(io, pid) {
