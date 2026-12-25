@@ -41,7 +41,7 @@ const pastKey = (itemId, revision) => `review-pictures-earlier ${itemId} ${revis
  * @returns {boolean}  whether a turn waits for them
  */
 function followPast(rt, sessionId, itemId) {
-  const se = rt.store.pending.session(sessionId);
+  const se = sessionOf(rt, { id: sessionId });
   const past = recordOf(se, itemId)?.past;
   if (!se?.threadId || !past?.names.length) return false;
   const prefix = pastKey(itemId, past.revision);
@@ -64,7 +64,7 @@ function followPast(rt, sessionId, itemId) {
     ...recordPatch(s, itemId, recordOf(s, itemId)?.revision ?? 1, recordOf(s, itemId)?.scope ?? '', (r) =>
       r.past ? { ...r, past: { ...r.past, wakes: started + 1 } } : r,
     ),
-    pictureWakes: [...lately, now].slice(-FOLLOW_UPS.perHour),
+    pictureWakes: [...(s.pictureWakes ?? []).filter((/** @type {number} */ t) => now - t < HOUR), now].slice(-FOLLOW_UPS.perHour),
   }));
   return true;
 }

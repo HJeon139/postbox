@@ -273,12 +273,12 @@ export function picturesForgotten(rt, sessionId, turn) {
  * The turn reached its agent: what it carried of an earlier revision, named with why, or said lost is no longer asked
  * for; what it left for room still is, for the next turn. One that never reached its agent keeps its asks whole, and
  * so does a host turn that may still be attached (review-picture-past.mjs fits them, picturesSettled calls this).
- * @param {any} rt @param {string} sessionId @param {any} turn
+ * @param {any} rt @param {string} sessionId @param {any} turn @param {any} se  the session as held writes leave it
  */
-export function pastSettled(rt, sessionId, turn) {
+export function pastSettled(rt, sessionId, turn, se) {
   /** @type {TakenPast[]} */
   const taken = turn?.picturesPast ?? [];
-  if (!taken.length || (turn.remote && attachable(rt.store.pending.session(sessionId), turn.id))) return;
+  if (!taken.length || (turn.remote && attachable(se, turn.id))) return;
   const missing = missingOf(turn);
   rt.sessions.update(sessionId, (/** @type {any} */ now) => {
     const records = { .../** @type {Record<string, PictureRecord>} */ (now.reviewPictures ?? {}) };

@@ -295,9 +295,9 @@ const filedBy = (mine, id, missing) => [
  * @param {any} turn @param {{ stopped?: boolean }} [o]
  */
 export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
-  // What it carried of an earlier revision settles apart from the records, whatever they hold.
-  pastSettled(rt, sessionId, turn);
   const se = sessionNow(rt, sessionId);
+  // What it carried of an earlier revision settles apart from the records, whatever they hold.
+  pastSettled(rt, sessionId, turn, se);
   if (!turn?.id || !holds(se, turn.id) || (turn.remote && attachable(se, turn.id))) return;
   const missing = missingOf(turn);
   /** @type {{ itemId: string, revision: number, next: boolean, gone: string[] }[]} */
