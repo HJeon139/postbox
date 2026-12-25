@@ -15,9 +15,8 @@ import { givenOf, moreOf, partsLine, picturesLine, spent, turnBudget, valuesOf }
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
-import { formatQueuedMessages } from './queued-messages.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
-import { unspokenBody, withPictureLines } from './turn-pictures.mjs';
+import { bodyWithPictures, withPictureLines } from './turn-pictures.mjs';
 
 /** CX-4: every backend uses the same notice when its earlier conversation cannot be resumed. */
 // lint-allow thread: preserve the existing backend-session recovery notice verbatim when sharing it.
@@ -378,14 +377,8 @@ function noVerdictText(event) {
  */
 export function formatMessage(message, pathOf = () => null) {
   if (message.kind === 'input') return formatInput(message, pathOf);
-  // A follow-up of a read’s ask says nothing of its own where the turn’s picture lines speak for its review (#2581).
-  const said = unspokenBody(
-    message,
-    (m) => formatBody(m, pathOf),
-    (list) => formatQueuedMessages(list, pathOf, formatMessage),
-  );
-  // Postbox’s notices that rode this turn (delivery.mjs), after what started it: the person’s resolve, say (#2215).
-  const body = withPictureLines(message, pathOf, [said, ...(message.notices ?? [])]);
+  // What started this turn, the notices that rode it (#2215) and its review pictures’ lines (#2581).
+  const body = bodyWithPictures(message, pathOf, (m) => formatBody(m, pathOf), formatMessage);
   // A command is the whole prompt: Claude Code runs it only when the prompt is /name and its arguments (#67).
   if (message.slash || typeof message.attach === 'string') return body;
   const facts = message.facts ? `[Postbox] What’s current in this room:\n\n${message.facts}` : '';

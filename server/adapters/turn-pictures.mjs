@@ -7,6 +7,7 @@
 import { sizeText } from '../../shared/events.mjs';
 import { REVIEW_PICTURES } from '../../shared/limits.mjs';
 import { verifiedSync } from '../review-picture-files.mjs';
+import { formatQueuedMessages } from './queued-messages.mjs';
 
 /** @typedef {import('../review-picture-files.mjs').Picture} Picture */
 
@@ -155,6 +156,14 @@ export function unspokenBody(message, one, many) {
   if (message?.messages?.length) return queued.length ? many(queued) : '';
   return shows(message) ? one(message) : '';
 }
+
+/**
+ * A message’s body: what it said (unspokenBody), then Postbox’s notices that rode it (delivery.mjs), with its picture
+ * lines. @param {any} message @param {(a: any) => string | null} pathOf @param {(m: any) => string} one  a message’s body
+ * @param {(m: any, pathOf: (a: any) => string | null) => string} formatMessage  what a batched message is formatted with
+ */
+export const bodyWithPictures = (message, pathOf, one, formatMessage) =>
+  withPictureLines(message, pathOf, [unspokenBody(message, one, (list) => formatQueuedMessages(list, pathOf, formatMessage)), ...(message.notices ?? [])]);
 
 /** Whether the message carries its pictures’ bytes as parts of it, Claude Code’s way. @param {any} message */
 export const showsPictures = (message) => Boolean(message?.pictures?.as === 'parts' && message.pictures.given?.length);
