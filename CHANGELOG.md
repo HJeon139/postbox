@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.80.1 (2026-12-25)
+
+### Fixes
+
+- **agents:** end the ring's label with a period in the agents section
+- **children:** order a lost task against later deliveries by arrival time
+- **children:** close a child whose task a restart failed as failed, not done
+- **turns:** leave a fresh entry its one resend after a clean shutdown
+- **turns:** keep an entry's one resend across a clean shutdown
+
 ## 5.80.0 (2026-12-25)
 
 ### Features
