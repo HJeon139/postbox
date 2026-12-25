@@ -120,7 +120,7 @@
  * @property {number} [unread]
  * @property {number} [startedAt]
  * @property {number | null} [finishedAt]
- * @property {number} [workedAt]  when a turn of the agent last ended well: a failed reply before it is no longer its need (#2646)
+ * @property {number} [workedAt]  when a turn of the agent last ended well: it isn’t failed for a reply before it (server/worked-past.mjs)
  */
 
 /**

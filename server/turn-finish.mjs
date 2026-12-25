@@ -17,6 +17,7 @@ import { outOfQuota, quotaBack } from './turn-quota.mjs';
 import { foldSteps, settleSubagentSteps } from './turn-steps.mjs';
 import { afterTransient, autoRetryEnds, forgetWait, transientMarks, transientRetry, transientSession } from './turn-transient.mjs';
 import { wakeRetry } from './wake-retry.mjs';
+import { ownWake } from './worked-past.mjs';
 
 /**
  * A turn ended, with err when it failed or was stopped: it leaves the running turns, its replies and the session show
@@ -184,6 +185,8 @@ function endFailed(rt, se, turn, err) {
     ...(wake ? { wakeRetry: true } : {}),
     retry: turn.retry ?? null,
     asked: askedOf(turn),
+    // Its agent’s own wake, carrying no one’s message, ends once the agent works again (worked-past.mjs, #2646).
+    ...(ownWake(turn, took) ? { ownWake: true } : {}),
     ...(err.remote ? { remote: err.remote } : {}),
     ...(err.rawEnding ? { rawEnding: err.rawEnding } : {}),
     // A reply with no words of its own says what the turn held, before its error (turn-held.mjs).

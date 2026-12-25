@@ -29,8 +29,9 @@ export function needsAfter(rt, se, turn, items) {
   const viewing = rt.threads.isViewing(turn.threadId);
   const topic = turn.threadId !== se.threadId && rt.store.pending.thread(turn.threadId)?.kind === 'topic' ? turn.threadId : null;
   // The newest card that still waits (card-needs.mjs): this turn's asks, the kept turns' (a failed reply's Retry
-  // among them), and the cards that wait until answered. A turn that went well is the agent working again, so a failed
-  // reply before it is no longer its need, whoever started this turn (#2646): read with this end's `workedAt`.
+  // among them), and the cards that wait until answered. A turn that went well is the agent working again, whoever
+  // started it (#2646), read with this end's `workedAt`: a failed reply before it no longer holds the agent, and stays
+  // the person's need only while its turn carried someone's message (worked-past.mjs).
   const asks = rt.turnService.asks;
   const workedAt = Date.now();
   const needs = asks.nextNeed({ ...se, workedAt }, { turnIds: [turn.id, ...(se.keptTurnIds ?? [])], keep: waiting?.id ?? null });
