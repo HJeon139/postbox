@@ -1,4 +1,5 @@
-// Smooth scroll-to-end completion and interruption handling for view-state.mjs (`scrollToEnd`, `smoothEnded`, `halt`).
+// What the view does when view-state.mjs’s smooth jump to the end (its `scrollToEnd`) stops (`smoothEnded`), or when a
+// jump to an item ends it (`halt`).
 // Stopping short doesn’t prove user interruption: passing items drawing shorter than their estimates shrink the page
 // mid-scroll (view-skipped-smooth.spec.mjs), so only scroll-capable input (scroll-input.mjs) counts as the user stopping it.
 

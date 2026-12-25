@@ -222,7 +222,7 @@ export function unmarkSent(d, key) {
 
 /**
  * Drops the draft comments taken by an answer that landed (`item.answer` for a submit, else `priorAnswer`), from
- * another page or a resync (#518).
+ * another page or a resync (#518). The answer may be for the revision they were sent on or a later one.
  * One that landed before this page’s click leaves them. `landed.at` is the server’s clock and the mark’s is the page’s,
  * so a page clock ahead of the server’s keeps a sent comment as a draft. An open edit is saved first, since it’s kept
  * by its place in the comments.

@@ -92,10 +92,11 @@ export function makeHome() {
     return write;
   };
   /**
-   * Closes this home’s brokers, then waits for the appends `track` records, among them those no broker waits for
-   * (writeStdin, an expiry sent, a reply after an offline answer): removing a folder while one lands in it fails with
-   * ENOTEMPTY. The close covers a claim that holds no append yet, such as a reply reading its snapshot. Both waits end
-   * by one HELD_MS deadline. Then it removes the home.
+   * Closes this home’s brokers, then waits for the appends `track` records: writeStdin’s, which no broker’s close waits
+   * for, and any that start during the wait. A broker writes some records without awaiting them (an expiry sent, a
+   * reply after an offline answer), and removing a folder while one lands in it fails with ENOTEMPTY. The close covers
+   * a claim that holds no append yet, such as a reply reading its snapshot. Both waits end by one HELD_MS deadline.
+   * Then it removes the home.
    */
   const done = async () => {
     const end = Date.now() + HELD_MS;

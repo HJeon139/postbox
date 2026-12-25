@@ -55,8 +55,8 @@ export function gate(state, ranges, type, d, seq) {
 /**
  * Whether a range-replacing load is in flight or queued, blocking kept-item placement (#2101;
  * designs/architecture/front-end.md, “The transcript window”). A load past an edge (`joins`) doesn’t block, so kept
- * items are placed at once. Its answer is let go as it lands only when kept items took the range’s place meanwhile
- * (`landed`); otherwise place() takes it. A queued replace (`replaceAsked`) blocks at once, so it can’t overwrite kept
+ * items are placed at once. `landed` lets its answer go only when kept items took the range’s place meanwhile;
+ * otherwise place() joins it where it still touches the range. A queued replace (`replaceAsked`) blocks at once, so it can’t overwrite kept
  * items later.
  * @param {Range} r
  */
