@@ -137,7 +137,7 @@ A step frame names no `turnId`: the page places a step by its item, and the snap
 2. `step` and `snapshot` frames go only to a stream that has their thread open, as item events do (#1155, `publicFrame`’s `open`).
 3. `session` frames go to every stream, as `session.patch` does.
 4. `/api/state` adds `live`, the running turns’ snapshots, from `publicLive(buffers, open)` by the same rules. `tests/public-state.test.mjs`, which builds `/api/state` from `emptyState()`, covers the new key.
-5. `/api/live/:turnId`, which a page asks when its frames for a turn overflow (“Order”), answers that turn’s snapshot through `publicLive`, by the same rules: nothing for a turn in a conversation it doesn’t have open, or for one that has ended. It goes through the request gate like every route.
+5. A stream that connects gets the running turns’ snapshots through `publicLive`, by the same rules: a turn’s whole snapshot only with its conversation open, else only its session’s fields (`snapshotFrames`, `server/live-streams.mjs`). There’s no route for one turn’s snapshot: a page whose waiting frames overflow loads `/api/state` again and reconnects (“Order”; `resync`, `app/js/client.mjs`).
 
 **Tests:** beside `tests/public-state.test.mjs` and `tests/live-streams-public.test.mjs`, one holds that a kind whose event is private goes out as nothing, at both, as they hold a private event type sent only as a cursor.
 
