@@ -76,7 +76,7 @@ export function headerFrom(f, list, root, link, kind) {
   if (kind === 'side') header.link = { count: link?.count ?? 0, at: link?.at ?? null, lastAt: link?.lastAt ?? null };
   // Only a thread with open progress steps carries the list, so every other header reads as it did (#1746).
   if (f.progress.size) header.progress = [...f.progress.values()].sort((a, b) => positionOf(list, a.id) - positionOf(list, b.id));
-  // Only a thread an agent has said something in carries its latest message, so every other header reads as it did.
+  // Only a thread an agent has said something in carries each agent’s latest message there, to keep other headers small.
   if (Object.keys(f.latest).length) header.latest = { ...f.latest };
   return header;
 }
