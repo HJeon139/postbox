@@ -4,35 +4,13 @@
 // picture takes, and says plainly what it can’t give.
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
-import { onTool } from '../server/remote/turns-tools.mjs';
 import { png } from './png.mjs';
+import { FIRST, hostRead, OLD, recordOf, revisedRoom, sha, textOf } from './review-pictures-revised-room.mjs';
 import { imageParts, room } from './review-pictures-room.mjs';
-
-const FIRST = png(40, 30);
-const SECOND = png(40, 30, 0, 0x20);
-const OLD = png(30, 20);
-const sha = (/** @type {Buffer} */ b) => createHash('sha256').update(b).digest('hex');
-const textOf = (/** @type {any} */ out) => out.result.content.map((/** @type {any} */ p) => p.text ?? '').join('\n');
-const recordOf = (/** @type {any} */ f, /** @type {any} */ se) => f.rt.store.pending.session(se.id).reviewPictures?.[f.item().id];
-
-/**
- * A room whose review showed chart.png and old.png at revision 1, and at revision 2 another chart.png and no old.png.
- * beta’s turns for either revision only reply. @param {any} [capabilities] @param {{ author?: string }} [o]  author: who shows it, alpha unless given
- */
-async function revisedRoom(capabilities, o) {
-  const f = await room({ 'chart.png': FIRST, 'old.png': OLD }, capabilities, o);
-  await writeFile(join(f.root, 'work', 'figs', 'chart.png'), SECOND);
-  const updated = await f.edit('![chart.png](figs/chart.png)\nRevised.', ['chart.png']);
-  assert.equal(updated.result.isError, false, textOf(updated));
-  await f.idle();
-  assert.equal(f.item().revision, 2);
-  return f;
-}
 
 /** A read_message in a turn of handle’s here, with these arguments. @param {any} f @param {string} handle @param {any} args */
 const readIn = (f, handle, args) =>
@@ -172,24 +150,6 @@ test('#2731 an earlier revision’s SVG comes by its copy’s path, which the tu
   await f.idle();
   assert.equal(grantedRead(f.rt.turns.get(f.sb.id), 'Read', { file_path: path }), false, 'nor is any turn once this one ended');
 });
-
-/** A read_message from a host turn of se’s, as onTool answers it; images: whether its daemon and shim carry pictures. */
-async function hostRead(/** @type {any} */ f, /** @type {any} */ se, /** @type {any} */ args, images = false) {
-  /** @type {any} */
-  let wire;
-  const rt = { ...f.rt.turns.get(se.id), remote: { hostId: 'h1' } };
-  const link = { send: (/** @type {any} */ m) => (wire = m) && true };
-  const rts = { rt: f.rt, needed: new Map([['h1', { link }]]), applying: new Set(), byTurn: new Map([['ht', { sessionId: se.id, rt }]]) };
-  await onTool(/** @type {any} */ (rts), 'h1', {
-    turn: 'ht',
-    id: 'c1',
-    name: 'read_message',
-    args: { id: 'viz', ...args },
-    ...(images ? { images: true } : {}),
-  });
-  assert.equal(wire.ok, true, wire.text);
-  return { wire, turn: rt };
-}
 
 test('#2731 on a host, an earlier revision’s SVG has no route: the read gives no path, and holds nothing', async () => {
   const { grantedRead } = await import('../server/review-picture-files.mjs');

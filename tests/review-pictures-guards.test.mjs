@@ -100,6 +100,7 @@ test('a later page’s read_message gets the answer as it was; the current revis
   // The review’s own revision, named, is the read of it (#2731); an earlier one is review-pictures-earlier-revision.test.mjs’s.
   arrange.setSession(f.rt, f.sb.id, { reviewPictures: {} });
   assert.match((await read(null, { version: 1 })).message, /The pictures of revision 1/);
+  assert.deepEqual(f.rt.store.pending.session(f.sb.id).reviewPictures[f.item().id].names, ['chart.png'], 'and they’re its reader’s, as any read’s');
   // A backend that sees a tool’s images gets them on a host too, through the host’s reply (remote/turns-tools.mjs),
   // where the host’s daemon and shim said they carry them. The first read gave them, so beta has none again first.
   arrange.setSession(f.rt, f.sb.id, { reviewPictures: {} });

@@ -141,3 +141,19 @@ test('#2731 in a later turn, a picture given as a file before is still files-giv
   assert.equal(entry.verdict, 'request_changes');
   assert.equal(entry.pictures, 'files-given');
 });
+
+test('#2731 a host turn’s batch names an SVG with no file, so none of it counts as a file to open', async () => {
+  const { withTurnPictures } = await import('../server/review-pictures.mjs');
+  const f = await room({ 'chart.png': png(40, 30), 'plan.svg': SVG });
+  arrange.setSession(f.rt, f.sb.id, { reviewPictures: {} });
+  const turn = { id: 'tn_host', threadId: f.t.id };
+  const ctx = { pathOf: () => null, readFiles: [] };
+  const adapter = { capabilities: { promptImages: 'parts', images: true } };
+  const out = await withTurnPictures(f.rt, f.rt.s.sessions[f.sb.id], turn, { kind: 'user', text: 'Go.' }, ctx, { adapter, hostId: 'h1' });
+  assert.deepEqual(
+    out.pictures.left.map((/** @type {any} */ l) => [l.name, l.why, l.path]),
+    [['plan.svg', 'kind', undefined]],
+  );
+  const held = recordOf(f, f.sb).held.find((/** @type {any} */ h) => h.turn === 'tn_host');
+  assert.deepEqual([held.carried, held.omitted, held.opens], [['chart.png'], [{ name: 'plan.svg', why: 'kind' }], undefined]);
+});
