@@ -1,7 +1,6 @@
 // What an agent’s teammates hear when its quota runs out with work under way, and when it’s back (#2653): a state on its
-// row isn’t a hand-off (designs/architecture/adapters.md, “Quota out: the teammates hear it”). The room gets one line,
-// and the agents whose messages its turn took are woken with it, as in turn-transient.mjs’s tellWaiting. Nothing waits on
-// the person, who can’t add quota.
+// row isn’t a hand-off (designs/architecture/adapters.md, “Quota out: the teammates hear it”). Each agent a refusal
+// marks out gets one line in its room, and teammates are woken with it. Nothing waits on the person, who can’t add quota.
 
 import { quotaOut } from '../shared/agent-state.mjs';
 import { cutText } from '../shared/text-parts.mjs';
@@ -23,14 +22,15 @@ const sender = (from) => (from === 'you' ? 'the person' : `@${from}`);
 
 /**
  * What the agent had under way: the messages its refused turn took, or else those that asked it for work, in their senders’ words; what that turn had
- * started; and the helpers it started that are still open. @param {any} rt @param {any} se @param {any} turn @param {any[]} took
+ * started; and the helpers it started that are still open. @param {any} rt @param {any} se @param {any} turn  its refused
+ * turn, or null for an agent the refusal of another marked @param {any[]} took
  */
 function underWay(rt, se, turn, took) {
   const asked = took.slice(0, QUOTED_MAX).map((/** @type {any} */ e) => {
     const text = String((e.itemId && rt.store.pending.item(e.threadId, e.itemId)?.text) ?? e.text ?? '');
     return `- from ${sender(e.from)}: ${JSON.stringify(cutText(text, QUOTED_CHARS))}`;
   });
-  const started = startedLabels(turn);
+  const started = turn ? startedLabels(turn) : [];
   const helpers = children(rt)
     .filter(({ persona }) => persona.child.by === se.id)
     .map(({ se: child }) => `@${child.handle}${quotaOut(child) ? ' (out too)' : ''}`);
@@ -77,28 +77,42 @@ function toWake(others, senders, askers) {
 }
 
 /**
- * The agent’s turn was refused for quota: once until it’s back, the room hears who is out, until when, and what it had
- * under way, and teammates are woken with it (toWake). Not for a temporary agent, whose parent hears of its failure
- * (child-waits.mjs), nor in a conversation with no other agent.
- * @param {any} rt @param {any} se @param {any} turn @param {{ until: number | null }} quota
+ * A turn was refused for quota: each agent the refusal marked out (turn-quota.mjs, outOfQuota) that isn’t a temporary
+ * agent, whose parent hears of its failure (child-waits.mjs), is said once in its own room (tellOne). In #2630’s room the
+ * refused turn was a Codex helper’s, and its parent, marked out with it, held the work.
+ * @param {any} rt @param {any} se  the refused agent @param {any} turn @param {{ until: number | null, from: string }} quota
  */
 export function tellOut(rt, se, turn, quota) {
-  if (rt.store.pending.session(se.id)?.quotaTold || rt.store.pending.persona(se.personaId)?.child) return;
-  const conv = rt.threads.conversationToWrite(turn.threadId);
+  const marked = Object.values(rt.store.pending.sessions()).filter(
+    (/** @type {any} */ x) => !x.retiredFork && !x.quotaTold && x.quota?.from === quota.from && x.quota?.until === quota.until,
+  );
+  for (const x of marked) if (!rt.store.pending.persona(x.personaId)?.child) tellOne(rt, x, x.id === se.id ? turn : null, quota);
+}
+
+/**
+ * One agent out of quota: its room hears who is out, until when, and what it had under way, and teammates are woken with
+ * it (toWake). One the refusal of another marked is said only with work under way, as an idle agent’s row says enough.
+ * Not in a conversation with no other agent. @param {any} rt @param {any} se @param {any} turn  its refused turn, or null
+ * @param {{ until: number | null }} quota
+ */
+function tellOne(rt, se, turn, quota) {
+  const where = turn?.threadId ?? se.threadId;
+  const conv = rt.threads.conversationToWrite(where);
   const others = rt.sessions.pendingIn(conv).filter((/** @type {any} */ x) => x.id !== se.id && !x.retiredFork);
   if (!others.length) return;
-  const took = rt.delivery.takenBy(se.id, turn.id).filter((/** @type {any} */ e) => e.from && e.from !== se.handle);
+  const took = turn ? rt.delivery.takenBy(se.id, turn.id).filter((/** @type {any} */ e) => e.from && e.from !== se.handle) : [];
   const fromAgents = took.filter((/** @type {any} */ e) => e.from !== 'you');
   const asked = fromAgents.length ? [] : askedSince(rt, se, conv);
-  const when = quota.until ? ` until ${utc(quota.until)}` : ', and its harness didn’t say until when';
   const had = underWay(rt, se, turn, [...took, ...asked]);
+  if (!turn && !had.length) return;
+  const when = quota.until ? ` until ${utc(quota.until)}` : ', and its harness didn’t say until when';
   const what = had.length ? ` What it had under way:\n${had.join('\n')}` : '';
   const text = `@${se.handle} is out of quota${when}.${what}\n\nWhoever can, take it over and say here which part you took, or say why it waits for @${se.handle}.`;
-  const line = rt.threads.addItem(turn.threadId, { kind: 'system', variant: 'quota-out', handle: se.handle, text });
-  rt.sessions.update(se.id, { quotaTold: { threadId: turn.threadId } });
+  const line = rt.threads.addItem(where, { kind: 'system', variant: 'quota-out', handle: se.handle, text });
+  rt.sessions.update(se.id, { quotaTold: { threadId: where } });
   const senders = new Set(fromAgents.map((/** @type {any} */ e) => e.from));
   for (const x of toWake(others, senders, new Set(asked.map((a) => a.from))))
-    rt.delivery.send({ sessionId: x.id, threadId: turn.threadId, source: 'mention', itemId: line.id });
+    rt.delivery.send({ sessionId: x.id, threadId: where, source: 'mention', itemId: line.id });
 }
 
 /**

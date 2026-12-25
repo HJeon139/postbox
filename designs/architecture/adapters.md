@@ -119,11 +119,12 @@ flowchart LR
 
 ## Quota out: the teammates hear it
 
-**Decision** (24 December 2026, for [#2653](https://github.com/HJeon139/postbox/issues/2653)). In #2630’s room, Codex ran out of quota holding three parts. Its row and every turn’s headroom said it was out, but nobody took the parts over for 90 minutes, until the person reassigned them. A state isn’t a hand-off, so the room gets one ([`server/quota-teammates.mjs`](../../server/quota-teammates.mjs)):
+**Decision** (24 December 2026, for [#2653](https://github.com/HJeon139/postbox/issues/2653)). In #2630’s room, Codex ran out of quota while its agent held three parts. The refused turn was the agent’s Codex helper’s, so the agent was marked out without a turn of its own failing. Its row and every turn’s headroom said it was out, but nobody took the parts over for 90 minutes, until the person reassigned them. A state isn’t a hand-off, so the room gets one ([`server/quota-teammates.mjs`](../../server/quota-teammates.mjs)):
 
-- **When it runs out:** one line in the room says who is out, until when (or that its harness didn’t say), and what it had under way. That means the messages its refused turn took, in their senders’ words, the calls that turn had started, and its open helpers. The line asks whoever can to take the work over and say which part, or to say why it waits.
+- **Who:** every agent the refusal marks out, not only the one whose turn was refused, since that may be a helper of the agent that holds the work. A temporary agent gets no line: its parent hears of its failure, and the parent’s line lists it. An agent the refusal marked without a refused turn of its own gets a line only with work under way, in its own conversation.
+- **When it runs out:** one line in the room says who is out, until when (or that its harness didn’t say), and what it had under way. That means the messages its refused turn took (or, as below, those that asked it for work), in their senders’ words, the calls that turn had started, and its open helpers. The line asks whoever can to take the work over and say which part, or to say why it waits.
 - **Whom it wakes:** of the other agents here who can work, those whose messages the refused turn took, as when a provider’s tries run out (below). If it took none, because the person, a check, a scheduled wake or a job started it, then the agents who @-mentioned the out agent since its last finished reply, read at most 200 items back, and their messages count as what it had under way. If there are none of those either, every other agent here, once. So the line never waits on which entry the refused turn happened to take.
-- **Once:** a refusal before it’s back adds no second line. Not for a temporary agent, whose parent hears of its failure, nor for an agent alone in its conversation.
+- **Once:** a refusal before it’s back adds no second line. None for an agent alone in its conversation.
 - **When it’s back:** one line says it can work again. Its next turn is told that its teammates may have taken its work, so it does only what is still its own, while what was cut off goes again as above.
 - Nothing asks the person, who can’t add quota.
 

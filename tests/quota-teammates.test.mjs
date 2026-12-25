@@ -124,6 +124,57 @@ test('#2653 a refused turn no agent asked for, as a check’s, wakes the other a
   assert.equal(linesOf(f, 'quota-out').length, 1);
 });
 
+test('#2653 a helper’s refused task marks its parent out: the parent’s room hears it, with its hand-off and its helper', async () => {
+  const f = room();
+  f.rt.threads.addItem(f.t.id, {
+    kind: 'agent',
+    sessionId: f.alpha.id,
+    personaId: f.alpha.personaId,
+    handle: 'alpha',
+    text: '@beta take parts 3, 5 and 7',
+    status: 'done',
+  });
+  // beta’s helper on beta’s harness, as early-lotus was gpt’s in #2630’s room.
+  const helper = f.rt.createPersona({ handle: 'early-lotus' });
+  f.store.emit('persona', { ...f.store.state.personas[helper.id], child: { by: f.beta.id, parent: f.beta.personaId } });
+  const own = f.rt.createThread({ projectId: 'p1', title: 'early-lotus', personaIds: [helper.id] });
+  const [lotus] = arrange.sessionsIn(f.rt, own.id);
+  f.mine.next.push(refused(Date.now() + HOUR));
+  f.rt.delivery.send({ sessionId: lotus.id, threadId: own.id, source: 'task', text: 'Move the comments of part 3.', from: 'beta' });
+  await settle(f.rt);
+  assert.ok(f.store.state.sessions[f.beta.id].quota, 'beta is marked out with its helper');
+  const [line] = linesOf(f, 'quota-out');
+  assert.ok(line, 'beta’s room is told, though beta’s own turn was never refused');
+  assert.match(line.text, /^@beta is out of quota until /);
+  assert.match(line.text, /from @alpha: "@beta take parts 3, 5 and 7"/);
+  assert.match(line.text, /its helpers: @early-lotus \(out too\)/);
+  assert.deepEqual(reached(f, line), ['alpha'], 'alpha, who handed beta the parts');
+  assert.equal(
+    f.store.items(own.id).some((i) => i.variant === 'quota-out'),
+    false,
+    'the helper’s own thread gets no line: its parent hears of it',
+  );
+});
+
+test('#2653 an agent the refusal marks out with nothing under way gets no line', async () => {
+  const f = room();
+  const lone = f.rt.createThread({
+    projectId: 'p1',
+    title: 'U',
+    personaIds: [f.store.state.sessions[f.beta.id].personaId, f.store.state.sessions[f.gamma.id].personaId],
+  });
+  arrange.sessionsIn(f.rt, lone.id); // beta’s and gamma’s sessions there
+  f.mine.next.push(refused(Date.now() + HOUR));
+  f.rt.delivery.send({ sessionId: f.beta.id, threadId: f.t.id, source: 'check', text: 'CI finished.' });
+  await settle(f.rt);
+  assert.equal(linesOf(f, 'quota-out').length, 1, 'the refused agent’s room is told');
+  assert.equal(
+    f.store.items(lone.id).some((i) => i.variant === 'quota-out'),
+    false,
+    'its other conversation, where nothing was asked of it, isn’t',
+  );
+});
+
 test('#2653 a reset nobody dated says so, and names no time', async () => {
   const f = await outWithPart(null);
   const [line] = linesOf(f, 'quota-out');
