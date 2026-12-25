@@ -289,3 +289,11 @@ test('a wake’s news starts at the start of the second it was called in, and wh
   const secondBefore = [{ kind: 'labeled', at: '2026-12-24T16:59:59Z', label: 'ready for integrator' }];
   assert.equal(whatsNew('acme/web#12', { since }, { checks: running, news: secondBefore }), null, 'the second before isn’t news');
 });
+
+test('gh exiting with an error and a JSON body, such as a rate limit, fails the news read rather than reading no news', async () => {
+  const limited = { err: new Error('exit 1'), stdout: '{"message":"API rate limit exceeded"}', stderr: 'gh: API rate limit exceeded (HTTP 403)' };
+  const pr = { repo: 'acme/web', number: 12, since: Date.now() };
+  await assert.rejects(readNews(pr, fakeGh(answered([]), limited)), /^Error: gh: API rate limit exceeded \(HTTP 403\)$/);
+  const got = await readPr(pr, fakeGh(answered([]), limited));
+  assert.deepEqual(got, { checks: [], news: null, unread: [{ what: 'reviews and labels', why: 'gh: API rate limit exceeded (HTTP 403)' }] });
+});

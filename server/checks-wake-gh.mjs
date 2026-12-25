@@ -97,7 +97,8 @@ export async function readChecks(pr, run = runGh) {
 }
 
 /**
- * Reads the news since the wake was scheduled. GitHub answers a pull request that doesn’t exist with errors.
+ * Reads the news since the wake was scheduled. GitHub answers a pull request that doesn’t exist with errors, and a
+ * read gh exits from with an error fails, whatever JSON it wrote.
  * @param {{ repo: string, number: number, since: number }} pr @param {typeof runGh} [run]  gh, or a test’s stand-in
  */
 export async function readNews(pr, run = runGh) {
@@ -109,6 +110,7 @@ export async function readNews(pr, run = runGh) {
     throw failed(r);
   }
   if (answer?.errors?.length) throw new Error(String(answer.errors[0]?.message ?? 'GitHub answered with an error'));
+  if (r.err) throw failed(r);
   return newsOf(answer);
 }
 
