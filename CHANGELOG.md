@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.83.3 (2026-12-25)
+
+### Fixes
+
+- **worked-past:** keep a failed checks wake that carried GitHub's news as the agent's need
+
 ## 5.83.2 (2026-12-25)
 
 ### Fixes
