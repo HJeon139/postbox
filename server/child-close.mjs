@@ -245,7 +245,8 @@ const stoppedWith = (rt, id, by) => Boolean(rt.delivery.stopping.get(by)?.has(id
 export function stopWaiting(rt, se) {
   const persona = rt.store.pending.persona(se.personaId);
   if (persona?.child) {
-    void closeChild(rt, se, persona, 'stopped');
+    // One that stays, whose stopped turn is still exiting: that Stop was for its turn, so a second one ends nothing (#2594).
+    if (!persona.child.resulted || !rt.exiting.has(se.id)) void closeChild(rt, se, persona, 'stopped');
     return true;
   }
   if (!children(rt).some((c) => c.persona.child.by === se.id)) return false;
