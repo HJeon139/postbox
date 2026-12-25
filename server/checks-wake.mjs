@@ -46,6 +46,9 @@ export function describeNews(news) {
   return cutText(said.join('; '), 300);
 }
 
+/** Whether a check failed or was canceled. @param {{ bucket: string }} check */
+const failed = (check) => check.bucket === 'fail' || check.bucket === 'cancel';
+
 /**
  * What the checks found once none is pending, or null while one is. A pull request with no checks has ended too.
  * @param {{ name: string, bucket: string }[]} checks
@@ -53,7 +56,7 @@ export function describeNews(news) {
 export function summarizeChecks(checks) {
   if (!checks.length) return 'it has no checks';
   if (checks.some((c) => c.bucket === 'pending')) return null;
-  const bad = checks.filter((c) => c.bucket === 'fail' || c.bucket === 'cancel');
+  const bad = checks.filter(failed);
   if (!bad.length) return `all ${checks.length} passed or were skipped`;
   return `${bad.length} of ${checks.length} failed or were canceled: ${cutText(bad.map((c) => c.name).join(', '), 300)}`;
 }
@@ -70,18 +73,19 @@ function endedBefore(check, since) {
 }
 
 /**
- * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending (checks
- * that had all ended before it are the state it was asked from, not news), and the news newsOf found. No checks at all
- * is news only to a wake from before #2643, with no since: else a wait for a review on a repository with no CI would
- * fire at its first read; a run that starts later and ends still fires. What gh couldn’t read is null, and says nothing.
- * @param {string} name @param {{ since?: number }} pr
+ * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending, and
+ * the news newsOf found. Checks that had all ended before it aren’t news, unless one failed and this is the agent’s
+ * first wait on the pull request (first). No checks at all is news only to a wake with no since, from before #2643.
+ * What gh couldn’t read is null, and says nothing. Why, in designs/architecture/background-processes.md.
+ * @param {string} name @param {{ since?: number, first?: boolean }} pr
  * @param {{ checks: { name: string, bucket: string, completedAt?: string }[] | null, news: News | null }} read
  */
 export function whatsNew(name, pr, { checks, news }) {
   const since = pr.since ?? 0;
   const fresh = (news ?? []).filter((n) => Date.parse(n.at) >= since);
   const summary = checks && summarizeChecks(checks);
-  const ended = checks !== null && summary !== null && (!since || checks.some((c) => !endedBefore(c, since)));
+  const changed = !since || checks?.some((c) => !endedBefore(c, since)) || (pr.first && checks?.some(failed));
+  const ended = checks !== null && summary !== null && Boolean(changed);
   if (!ended && !fresh.length) return null;
   const told = fresh.length ? `${name}: ${describeNews(fresh)}.` : '';
   return [told, checks && checksSaid(name, checks, told ? 'Its' : undefined)].filter(Boolean).join(' ');
@@ -105,15 +109,18 @@ const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) =
 
 /**
  * Where a new checks wake’s news starts (#2643): from the latest read of this agent’s last checks wake on the pull
- * request, if it had one, so a review between that wake firing and this call isn’t lost; else from now. GitHub’s
- * times are whole seconds, so it starts at that second’s start: news in the same second isn’t missed.
+ * request, if it had one, so a review between that wake firing and this call isn’t lost; else from now, and first
+ * says it’s the agent’s first wait on it that Postbox knows of. GitHub’s times are whole seconds, so it starts at
+ * that second’s start: news in the same second isn’t missed.
  * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now]
+ * @returns {{ since: number, first?: true }}
  */
 export function sinceFor(sessionId, pr, now = Date.now()) {
   const k = heardKey(sessionId, checksName(pr));
   const last = heard.get(k);
   heard.delete(k);
-  return Math.floor(Math.min(last ?? now, now) / 1000) * 1000;
+  const since = Math.floor(Math.min(last ?? now, now) / 1000) * 1000;
+  return last === undefined ? { since, first: true } : { since };
 }
 
 /**

@@ -74,7 +74,7 @@ test('schedule_wake with checks waits on them, not a time: its line says so, and
   assert.equal(r.ok, true, r.message);
   assert.match(r.message, /when acme\/web#12’s checks end or it gets a review or a label change/);
   const sc = only(f);
-  assert.deepEqual(sc.checks, { repo: 'acme/web', number: 12, since: sc.checks.since });
+  assert.deepEqual(sc.checks, { repo: 'acme/web', number: 12, since: sc.checks.since, first: true }, 'the agent’s first wait on it');
   assert.ok(sc.checks.since >= before - 1000 && sc.checks.since <= Date.now(), 'what happened before it, to the second, isn’t news to it');
   assert.ok(sc.at >= before + 6 * HOUR - 1000, 'with no in_minutes it gives up after 6 hours');
   assert.equal(line(f, sc).checks, 'acme/web#12');

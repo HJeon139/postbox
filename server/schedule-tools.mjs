@@ -21,6 +21,10 @@ export function cancelWake(rt, sessionId, { id } = {}) {
 
 /** How long a checks wake waits, with no in_minutes, before it wakes its agent anyway: longer than any CI run here. */
 const CHECKS_LIMIT_MIN = 360;
+/** What checks that ended before the call do, on the agent’s first wait on the pull request and on a later one (#2643). */
+const FIRST_WAIT =
+  'Checks that had all passed before now don’t wake you; if one had failed or been canceled, the first read, within a minute, wakes you with it.';
+const LATER_WAIT = 'Checks that had ended before your last wait on it last looked don’t wake you.';
 
 /**
  * schedule_wake { in_minutes, note, checks }, the tool, for the session rt.toolsFor made it for. With checks, the wake
@@ -51,13 +55,14 @@ export function scheduleWakeTool(rt, sessionId, { in_minutes, note, checks }, gh
     };
   const minutes = +in_minutes || (pr ? CHECKS_LIMIT_MIN : 1);
   // since: what happened on the pull request before it isn’t news to this wake (#2643).
-  const checksWait = pr ? { checks: { ...pr, since: sinceFor(sessionId, pr) } } : {};
+  const from = pr && sinceFor(sessionId, pr);
+  const checksWait = pr ? { checks: { ...pr, ...from } } : {};
   const sc = rt.schedule(sessionId, { inMs: Math.round(minutes * 60000), note, ...checksWait });
   const until = new Date(sc.at).toISOString();
   if (pr)
     return {
       ok: true,
-      message: `You’ll be woken once, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. Checks that had ended before now don’t wake you. A review or label change does, from when your last wait on it last looked or else from now, even one you make. Postbox reads them meanwhile, so don’t look yourself. Its id is ${sc.id}, for cancel_wake.`,
+      message: `You’ll be woken once, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. ${from?.first ? FIRST_WAIT : LATER_WAIT} A review or label change does, from when your last wait on it last looked or else from now, even one you make. Postbox reads them meanwhile, so you needn’t look yourself. Its id is ${sc.id}, for cancel_wake.`,
     };
   return { ok: true, message: `You’ll be woken at ${until}. Its id is ${sc.id}, for cancel_wake.` };
 }
