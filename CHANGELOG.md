@@ -2,6 +2,21 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.85.0 (2026-12-25)
+
+### Features
+
+- **agents:** pick a helper's harness, size and effort from its task when its parent names no model
+
+### Fixes
+
+- **agents:** say a pick ran out of time in Postbox's words, and record the owner's ruling
+- **agents:** keep main's headroom clause without a pick, and quote the picker's words as its own
+- **agents:** make the picker true where it can't pick, and fall back as a start would without it
+- **agents:** pick for a Claude Code agent on a host on a lean harness there, or not at all
+- **agents:** make each pick the leanest one call a harness has
+- **agents:** give the picker 15 s, not 45, before a helper starts as its parent runs
+
 ## 5.84.0 (2026-12-25)
 
 ### Features
