@@ -66,7 +66,7 @@ async function merged(d, ctx) {
   return mergedTree(d, ctx.root, ctx.base, ctx.baseSha);
 }
 
-/** Step 4: part A2, printing its own lines. @param {import('./signoff/deps.mjs').Deps} d @param {Ctx} ctx @returns {Promise<StepResult>} */
+/** Step 4: GitHub’s checks (tools/signoff-checks.mjs), printing its own lines. @param {import('./signoff/deps.mjs').Deps} d @param {Ctx} ctx @returns {Promise<StepResult>} */
 async function checks(d, ctx) {
   const code = signoffChecks(ctx.pr, { gh: d.gh, log: d.log });
   if (code === CHECKS_EXIT.pass) return { ok: true, note: 'every required check passed on GitHub, CodeQL included' };
