@@ -2,6 +2,57 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.85.0 (2026-12-25)
+
+### Features
+
+- **agents:** pick a helper's harness, size and effort from its task when its parent names no model
+
+### Fixes
+
+- **agents:** say a pick ran out of time in Postbox's words, and record the owner's ruling
+- **agents:** keep main's headroom clause without a pick, and quote the picker's words as its own
+- **agents:** make the picker true where it can't pick, and fall back as a start would without it
+- **agents:** pick for a Claude Code agent on a host on a lean harness there, or not at all
+- **agents:** make each pick the leanest one call a harness has
+- **agents:** give the picker 15 s, not 45, before a helper starts as its parent runs
+
+## 5.84.0 (2026-12-25)
+
+### Features
+
+- **review:** read_message’s pictures gives a review’s named pictures again
+- **review:** the reviewer’s line says a verdict given without the pictures
+- **review:** keep with an agent’s verdict whether it had received the review’s pictures
+
+### Fixes
+
+- **review:** a picture sent as a part is named with no path
+- **review:** a turn’s line for a picture to open names its review in place
+- **review:** a named read’s turn carries the picture, though it’s unchanged
+- **review:** a turn notes what it holds of all its reviews in one session write
+- **review:** a review with no pictures makes no picture work or record
+- **review:** a typed copy and its check read the picture a chunk at a time
+- **review:** a hosted reply’s lost pictures can be had again, and a failed ask keeps them
+- **review:** a typed copy’s failure with no file system code is logged
+- **review:** a picture unchanged since an earlier revision isn’t sent again
+- **review:** a read’s pictures are its reader’s, so no later reread gives them again
+- **review:** an author’s read gives none of its own review’s pictures
+- **review:** a comment verdict’s pictures line says “commented”
+- **review:** a turn start reads only the open reviews, and asks from its own record
+- **review:** a picture’s path is resolved once, at its turn’s handoff
+- **review:** a verdict given the pictures only as files says files-given
+- **review:** a picture that couldn’t be read just now is tried again
+- **review:** a picture only named isn’t counted as received
+- **review:** a review ask enters the reviewer’s live Claude process at once
+- **review:** keep a picture check only once its file’s last change has settled
+- **review:** a review picture’s path comes from its review’s folder, not the attachment
+- **review:** check a typed copy’s bytes once per file, not every turn start and read
+- **review:** index a conversation’s reviews so a turn start reads only them
+- **review:** a read gives no picture its reader has at that revision, and names it instead
+- **review:** a reread asks for no picture its reader has, and an author for none of its own
+- **review:** a review’s pictures reach the agents asked to review it
+
 ## 5.83.5 (2026-12-25)
 
 ### Fixes

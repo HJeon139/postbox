@@ -22,11 +22,11 @@ export const AGENT_TOOL_DEFS = [
         harness: {
           type: 'string',
           enum: ['claude-code', 'codex', 'kiro-cli', 'antigravity-cli'],
-          description: 'By headroom, else yours.',
+          description: 'Default: picked by headroom, else yours.',
         },
         model: {
           type: 'string',
-          description: 'Default: yours, or its harness’s.',
+          description: 'Default: picked from the task, else yours.',
         },
       },
     },

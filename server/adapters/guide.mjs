@@ -57,7 +57,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * room: the other agents here, with roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string, running?: string, places?: string }} who  setup: false leaves out
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string, running?: string, places?: string, picks?: boolean }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
  *           each harness’s quota (../child-headroom.mjs); places: free places
  */
@@ -75,6 +75,7 @@ export function turnFacts({
   headroom = '',
   running = '',
   places = '',
+  picks = false,
 }) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
@@ -91,7 +92,7 @@ export function turnFacts({
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
     room.length && commits ? SHARED_STASH : '',
-    handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom, places }),
+    handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom, places, picks }),
     running,
     offText(off),
     readyReviewFor(persona, { headroom, changes: commits }),
