@@ -6,6 +6,7 @@ import { CARD_WAIT_MS } from '../shared/postbox-server.mjs';
 import { subagentOf, UNNAMED } from '../shared/subagent-words.mjs';
 import { cleanSaid, cutText } from '../shared/text-parts.mjs';
 import { adapterOf } from './adapters/adapter.mjs';
+import { fromHostsCopy } from './adapters/hosts-copy.mjs';
 import { offerNeed, releaseNeed } from './card-needs.mjs';
 import { isChild, noCard } from './child-asks.mjs';
 import { ruleFolders } from './child-grants.mjs';
@@ -254,8 +255,10 @@ export function recordDenial(rt, turn, d) {
   // Once per call, and never for a call the person answered on a permission card or as a question (#521).
   if (key && rt.store.pending.items(turn.threadId).some((it) => (it.kind === 'denial' || it.kind === 'permission' || it.question) && it.toolUseId === key))
     return;
-  // On a host, a refusal’s Always would save its rule on this computer: only Allow once stays.
-  const rules = { ...rulesFor(String(d.tool ?? ''), d.input ?? {}), ...(turn.remote ? { always: null } : {}) };
+  // On a host, a refusal’s Always would save its rule on this computer, and in a host’s copy here no saved rule holds
+  // (permission-always.mjs): only Allow once stays.
+  const once = turn.remote || fromHostsCopy(rt.persona?.(se.personaId));
+  const rules = { ...rulesFor(String(d.tool ?? ''), d.input ?? {}), ...(once ? { always: null } : {}) };
   const detail = d.tool === 'Bash' ? String(d.input?.command ?? '') : JSON.stringify(d.input ?? {}, null, 2);
   rt.threads.addItem(turn.threadId, {
     kind: 'denial',

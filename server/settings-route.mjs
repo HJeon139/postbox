@@ -1,5 +1,6 @@
 // The page’s settings (PUT /api/settings): what the person chose that holds for all of Postbox, such as light or dark,
-// and how many temporary agents start at once on this computer (#2576).
+// how many temporary agents start at once on this computer (#2576), and whether the composer suggests the person’s
+// next reply (#2604).
 
 import { checkHelpersAtOnce, RANGES } from '../shared/remote-settings.mjs';
 import { httpError } from './helpers.mjs';
@@ -15,6 +16,10 @@ export function saveSettings(store, body) {
     const r = checkHelpersAtOnce(body.helpersAtOnce);
     if (!r.ok) throw httpError(422, `Temporary agents at work at once is a whole number, ${RANGES.helpersAtOnce.range}. Nothing was saved.`);
     patch.helpersAtOnce = r.value;
+  }
+  if ('suggestions' in body) {
+    if (typeof body.suggestions !== 'boolean') throw httpError(422, 'Suggestions are on or off: true or false. Nothing was saved.');
+    patch.suggestions = body.suggestions;
   }
   store.emit('settings', patch);
   return store.state.settings;

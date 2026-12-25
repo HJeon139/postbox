@@ -2,6 +2,143 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.76.0 (2026-12-25)
+
+### Features
+
+- **children:** start a temporary agent on another computer with start_agent's computer
+- **composer:** suggest the person's next reply in an empty composer, from the stand-in's reading
+- **stand-in:** answer a wait on the away person after an hour, from their past decisions
+
+### Fixes
+
+- **stand-in:** never say a message woke an agent its words only wait for
+- **stand-in:** never wake an agent the person stopped, and say whom a message woke
+- **stand-in:** hold a failed turn the person wrote after, as any wait they have seen
+- **stand-in:** wake the agent a message is for past an old failure, and each agent it names
+- **stand-in:** retry a failure the person wrote past; a reply after it is the quiet end
+- **stand-in:** give a retried turn the stand-in's words, and check the room again in its send
+- **stand-in:** retry a failed turn after the hour, and let no waiting agent keep the room from it
+- **stand-in:** tell agents the stand-in answers choices and forms, and a confirm waits for them
+- **children:** refuse a local rule for a host-copy child, which never reads it
+- **children:** give a host-copy child the folders the person added, and list no project folder
+- **children:** keep a temporary agent on a moved copy from being made a room agent
+- **children:** give a turn in a host's copy no folder of this computer's project
+- **children:** stop a host parent's ask rules, as its allows, at the computer's edge
+- **children:** read a Codex config's escapes in pairs, so an escaped backslash passes
+- **children:** count no copy moved from a host among this computer's copies
+- **children:** hold a child here to its host parent's asks and denies, not its allows
+- **children:** let a child here in a host's copy read review files in its copy only
+- **children:** offer a child here in a host's copy no Always allow, and save no rule for it
+- **children:** refuse each Antigravity turn of an agent in a host's copy, not only its start
+- **children:** refuse a Codex config string with an escape TOML 1.0 doesn't have
+- **children:** read a child's rules in a host's copy from the sources its turns load
+- **children:** let a child grant nothing from the computer its parent is on, when it runs on another
+- **children:** read a Codex config only in forms parsed in full, and refuse any other line
+- **children:** close a moved child's work only once its process has exited
+- **children:** check Codex's trust again at each turn of a child here in a host's copy
+- **children:** pass a host's copy on to a child's own children here
+- **children:** let a host's agent start a child on this computer
+- **children:** read the Codex folder a child's Codex finds, from the environment it runs with
+- **children:** refuse a Codex config that writes a trusted project in a form the check doesn't read
+- **children:** name the harnesses that can when a host's agent asks for an Antigravity child here
+- **children:** start a Codex child here of a host's agent only if Codex trusts none of its folder
+- **children:** name a moved child's setup changes by the one list the checkout and the close use
+- **children:** start a child here from a host's agent with the project's own settings off
+- **children:** name what a child's result left out of what sets up agents, in any case
+- **children:** say how out of a computer name two computers share
+- **children:** keep a parent's snapshot while another child of it is still at work
+- **children:** name the parent's repository in a moved child's result, and the setup it changed
+- **blocks:** advertise an id by its pattern alone, which already bounds its length
+- **composer:** log a throw after a suggestion's ask instead of leaving it unhandled
+- **stand-in:** answer what the agent asked, never correct how it asked the person
+- **composer:** suggest one at a time for recent leaves, select a taken suggestion, skip topic leaves
+- **composer:** never ask a harness that can't answer one turn on its own for a suggestion
+- **composer:** log a suggestion ask that fails or can't be read, and keep it apart from none
+- **stand-in:** find a turn's work among its own items, wherever it landed
+- **stand-in:** read a turn's work at its end, on a block or past another turn, and in the wait
+- **stand-in:** agents take its answer as the person's, and it judges work by the ledger
+- **stand-in:** pick and explain cheap choices, and pick a model the harness runs at the effort
+- **stand-in:** judge being asked by principle, and run the harness's own vendor's model
+- **stand-in:** check the room inside a review's write, and count the person away only when they are
+- **stand-in:** judge whether the person's words hold a wait by their intent, not a word list
+
+## 5.75.2 (2026-12-24)
+
+### Fixes
+
+- **uploads:** wait for the held sync before releasing it in #2064's commit test
+- **server:** report skipped cleanup for a linked claude config folder
+- **server:** report incomplete child cleanup without claiming the transcript remains
+- **guide:** make a write outside directly when the person asked for it
+- **hosts:** bound a scan's open turn folders by a constant of its own
+- **hosts:** log a host record the daemon can't read for any reason but absence
+- **hosts:** keep acknowledged turns in the welcome when many folders are retained
+- **server:** finish claude child cleanup after an inaccessible project
+
+## 5.75.1 (2026-12-24)
+
+### Fixes
+
+- **adapters:** a Claude compaction’s ring is what it kept, and a saved window holds on resume
+- **adapters:** an Antigravity step past its assumed window clears the ring
+- **adapters:** a Claude child’s ring follows the model it runs, and never fills past its window
+
+## 5.75.0 (2026-12-24)
+
+### Features
+
+- **children:** move a temporary agent's folder to another computer and its branch back
+
+### Fixes
+
+- **children:** sweep quarantines a crash left in a cache before the next fetch into it
+- **children:** set a fetched bundle's ref only if nothing moved it during the checks
+- **children:** delete a failed start's branch only if it wasn't there before the add
+- **remote:** fail a git call whose reader throws on its last record
+- **children:** take away only a branch a failed start made, never one already there
+- **children:** read a tree's every name as git lists it, so a large project still moves
+- **children:** take away what a moved child's failed start made
+- **children:** start no housekeeping of git's own in a repository from another computer
+- **children:** decide what a child gives back of a setup from Postbox's record, not its worktree
+- **children:** reach a child's folder in its worktree through no link
+- **children:** fetch a bundle from another computer into a quarantine, then move it in
+- **children:** make and name a moved child's worktree at the root as resolved
+- **children:** run no program a foreign repository's config names, nor any transport but a file
+- **children:** pass the check of this computer's git only when git refuses its bundle for its checks
+- **children:** match a setup's name with a letter a Mac folds to an ASCII one
+- **children:** match a setup's name as a Mac reads it, in what a child here gives back or gets
+- **children:** make a cache and a worktree below a root resolved once, through no link
+- **children:** check out and close a worktree from a cache with no config but its own
+- **children:** run one git by its full path for a bundle, and check it refuses a known-bad one
+- **children:** check out a snapshot only with room for it unpacked
+- **children:** pass what the other end names after the end of git's options
+- **children:** open the saved rules file without following a link
+- **children:** refuse a move when either end's git doesn't check what a bundle brings
+- **children:** give back none of a child here's setup changes, and keep its other work
+- **children:** leave out of a child here a setup's name as a file or a link too
+- **children:** reserve a moved child's branch in its parent's repository as it starts
+- **children:** leave out of a child here the folders its harness would load a setup from
+- **children:** wait as long as a host keeps a bundle for a child's branch to come back
+- **children:** refuse to move a shallow clone's folder to another computer
+- **children:** name a snapshot's ref by its commit, and keep what a running child uses
+- **children:** give a child here no saved rules from its parent's host
+- **children:** check an incoming bundle with its repository's config alone, and protect its checkout
+- **children:** hash a bundle as git writes it, never by reading it again
+- **children:** give a whole history an hour, and say why git refused
+- **children:** make a child's branch in its parent's repository only if none of that name is there
+- **children:** let a parent's snapshot go whenever a move fails or ends without its branch
+- **children:** read and write a folder's saved rules only through real folders
+- **children:** name each snapshot's ref by its commit too, so two children of one name don't collide
+- **children:** check every object of a bundle that comes back, whatever config says
+- **children:** name a host child's folder below its repository's top without a trailing slash
+
+## 5.74.2 (2026-12-24)
+
+### Fixes
+
+- **agents:** draw no drag grip on the Agents list's rows
+
 ## 5.74.1 (2026-12-24)
 
 ### Fixes

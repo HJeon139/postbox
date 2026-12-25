@@ -60,7 +60,7 @@ function standInLink(input, output) {
   l.send = (/** @type {any} */ m) => {
     if (l.lose && --l.lose === 0) return false;
     l.sent.push(m);
-    if (m.type !== 'file-end') {
+    if (m.type === 'file-put' || m.type === 'file-read') {
       l.most = Math.max(l.most, ++l.out);
       const big = m.type === 'file-put' ? m.base64.length > 0 : m.max !== 0;
       l.asked.push({ type: m.type, transfer: m.transfer, big });
@@ -75,10 +75,10 @@ function standInLink(input, output) {
 /**
  * A daemon in a temp home, and a host manager whose one link reaches it. `drop(n)` makes the link lose the nth message
  * Postbox sends from then on, as a link that drops before the line leaves. The link counts the chunks in flight.
- * @param {import('node:test').TestContext} t
+ * @param {import('node:test').TestContext} t @param {string} [prefix]  its home folder’s
  */
-export async function standInHost(t) {
-  const home = hostHome('pbtr-');
+export async function standInHost(t, prefix = 'pbtr-') {
+  const home = hostHome(prefix);
   const p = hostPaths(home, VERSION);
   mkdirSync(p.root, { recursive: true, mode: 0o700 });
   writeFileSync(p.token, TOKEN, { mode: 0o600 });
@@ -94,14 +94,21 @@ export async function standInHost(t) {
   const l = standInLink(input, output);
   input.write(encode(message('postbox-to-daemon', 'hello', { version: PROTOCOL_VERSION, token: TOKEN })));
   await new Promise((ok) => l.once('message', ok));
+  const hosts = standInHosts({ h1: { l } });
+  const { needs } = hosts;
+  return { home, p, l, hosts, needs, drop: (/** @type {number} */ n) => (l.lose = n + 1), mute: (/** @type {number} */ n) => (l.mute = n + 1) };
+}
+
+/** A host manager over stand-in hosts, by id, with what transfers.mjs and hosts-places.mjs use of the real one. @param {Record<string, { l: any }>} byId */
+export function standInHosts(byId) {
   const needs = new Set();
-  const hosts = {
+  return {
+    needs,
     ensureWelcome: async () => ({}),
-    link: () => l,
+    link: (/** @type {string} */ id) => byId[id].l,
     need: (/** @type {string} */ _h, /** @type {symbol} */ why) => needs.add(why),
     release: (/** @type {string} */ _h, /** @type {symbol} */ why) => needs.delete(why),
   };
-  return { home, p, l, hosts, needs, drop: (/** @type {number} */ n) => (l.lose = n + 1), mute: (/** @type {number} */ n) => (l.mute = n + 1) };
 }
 
 /** The SHA-256 of some bytes. @param {Buffer} b */

@@ -1,5 +1,5 @@
 // Where server code makes a session write that a published session read decides (#796's class in sessions,
-// designs/508/601-held-view.md, “a read that decides a write reads pending”): the condition on the write's own line, or
+// designs/508/601-held-view.md, “A read whose result decides a write”): the condition on the write's own line, or
 // on the `if` line just above it, reads a session bound from a published read in that function, or the loop it's in
 // walks published sessions (`for (const se of rt.sessions.in(t))`). Behind a held commit, that read missed what is
 // held: Stop's “stopping”, so a stopped turn's exit didn't set its session idle, and an unread a turn counted, so

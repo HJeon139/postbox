@@ -80,11 +80,12 @@ import { repeatsLastError } from './agy-repeated-error.mjs';
 import { AGY_SERVER, ALLOW_POSTBOX, agySettingsFile, allowPostbox } from './agy-settings.mjs';
 import { agySubagents } from './agy-subagents.mjs';
 import { nameOf, stepId, toolOf } from './agy-tools.mjs';
-import { agyContextPercent, agyWindowFor } from './context-usage.mjs';
+import { agyContextPercent, agyContextTokens, agyWindowFor } from './context-usage.mjs';
 import { withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { FolderQueue } from './folder-queue.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
+import { refuseAgyTurn } from './hosts-copy.mjs';
 import { noCompaction } from './no-compaction.mjs';
 import { listProcesses, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceSpawned } from './prompt-sent.mjs';
@@ -247,7 +248,8 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
   const context = (/** @type {any} */ usage) => {
     const pct = usage ? agyContextPercent(usage, st.contextWindow) : null;
     if (pct !== null) emit({ kind: 'context', percent: pct });
-    else if (!st.contextWindow) emit({ kind: 'context', percent: null });
+    // No window, or a step past the assumed one, which shows it’s wrong (#2582): unknown, not the last reading.
+    else if (!st.contextWindow || (agyContextTokens(usage) ?? 0) > st.contextWindow) emit({ kind: 'context', percent: null });
   };
   if (!st.contextWindow) emit({ kind: 'context', percent: null });
   const subagents = agySubagents(emit, { windowOf: agyWindowFor, ...io });
@@ -505,6 +507,7 @@ export class AntigravityCliAdapter {
 
   async deliver(session, message, ctx) {
     if (ctx.remote) return deliverOnHost(this, session, message, ctx, agyRules);
+    refuseAgyTurn(ctx.persona); // in a host’s copy here (hosts-copy.mjs)
     const persona = ctx.persona;
     const at = await agentPlace(persona, ctx.project, this.workRoot, { git: this.git });
     const cwd = at.folder;

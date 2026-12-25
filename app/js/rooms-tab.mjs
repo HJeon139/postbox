@@ -9,6 +9,7 @@ import { api, S, sessionsOf } from './client.mjs';
 import { h } from './dom.mjs';
 import { heard } from './go-when-there.mjs';
 import { onChangeWhileAlive } from './held-weakly.mjs';
+import { checkField } from './hosts-parts.mjs';
 import { barAction, barSign, formHead, listHead, pickList, sectionHead } from './manage-list.mjs';
 import { memberQueueButton } from './member-queue.mjs';
 import { called, me, people } from './profile-tab.mjs';
@@ -132,8 +133,26 @@ function roomForm(
       'The people of this Postbox are in every room, and a room keeps at least one agent. + adds an agent you have, and − removes the one picked.',
     ),
     sectionHead('More'),
+    standInField(t),
     h('div.row-flex.wrap', h('button.btn.sm', { type: 'button', onclick: () => sheets.openPermissions({ threadId: t.id }) }, 'Permissions…')),
   ];
+}
+
+/**
+ * The room’s stand-in (designs/architecture/stand-in.md, “On or off, per room”), saved as it’s turned: off unless the
+ * person turns it on. @param {any} t
+ */
+function standInField(t) {
+  return checkField({
+    id: 'rm-stand-in',
+    label: 'Stand in for me after an hour away',
+    help: 'When a card, a review or a question has waited on you for an hour and you haven’t said to hold it, a model answers in your place from your own past decisions. Its answers are marked as the stand-in’s, with its reasons. It never confirms, grants, merges or spends.',
+    on: t.standIn === true,
+    onToggle: (on) =>
+      void api(`/api/threads/${t.id}`, { standIn: on }, 'PATCH').catch((e) =>
+        toast({ title: 'Couldn’t change the stand-in', text: e.message, level: 'blocking' }),
+      ),
+  });
 }
 
 /**

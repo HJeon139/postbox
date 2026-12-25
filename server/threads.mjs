@@ -10,7 +10,7 @@
 // The one write of a thread that already exists (#796): it starts from the thread as memory will hold it once what is
 // held behind a commit is released (store.pending.thread), never from the published one. A write built from the
 // published thread overwrote a write of the same thread still held: a queued wake was lost, and the wake limit stopped
-// counting (designs/508/601-held-view.md, “a read that decides a write reads pending”). The thread is put whole, as
+// counting (designs/508/601-held-view.md, “A read whose result decides a write”). The thread is put whole, as
 // the `thread` event has always carried it, so the reducer, A2’s conversion and the page see no new shape.
 // tests/thread-write-guard.test.mjs places every thread write, so a new one goes through here.
 

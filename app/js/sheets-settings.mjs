@@ -3,6 +3,7 @@
 // computer (#2576), how real agents reach Postbox’s tools and what this computer has.
 
 import { HELPERS_AT_ONCE, RANGES } from '/shared/remote-settings.mjs';
+import { checkField } from './check-field.mjs';
 import { api, pageConfig, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { quotaDetails } from './quota-details.mjs';
@@ -31,8 +32,21 @@ export const appearance = (paint) => {
       ),
     ),
     h('p.small.dim', 'System follows your computer’s setting. The choice is saved in Postbox, so it follows you to other browsers.'),
+    suggestionsField(paint),
   ];
 };
+
+/**
+ * Whether the composer suggests your next reply (#2604): on unless turned off. @param {() => void} paint
+ */
+const suggestionsField = (paint) =>
+  checkField({
+    id: 'set-suggestions',
+    label: 'Suggest my next reply',
+    help: 'Now and then, when an agent or the stand-in has said something you’d likely answer, your empty message box shows a short reply in your words. Click it, or press →, to use it; it sends only when you press Enter.',
+    on: S().settings.suggestions !== false,
+    onToggle: (on) => void api('/api/settings', { suggestions: on }, 'PUT').then(paint),
+  });
 
 /** Why the number wasn’t saved, for each open Settings (by its repaint), so a repaint keeps it and a new one starts clear. */
 const refusedIn = new WeakMap();

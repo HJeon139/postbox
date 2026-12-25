@@ -61,10 +61,23 @@ export function serial(cl, fn) {
 
 export const lstat = (/** @type {string} */ path) => fsp.lstat(path).catch(() => null);
 export const sizeOf = async (/** @type {string} */ path) => (await lstat(path))?.size ?? 0;
-export const readJson = async (/** @type {string} */ path) => {
+/**
+ * Logs a failed read, unless it failed only because the file isn’t there or isn’t valid JSON, the answer its reader
+ * expects. Any other error, such as EMFILE or EACCES, means the file may be there and valid, so the log says which
+ * file and why the daemon took it as missing: a turn left out of a welcome, or an ended turn taken as running (#1217).
+ * @param {{ log: (line: string) => void }} owner  the daemon or the cleanup, whose log it is
+ * @param {string} path @param {any} e
+ */
+export function unreadable(owner, path, e) {
+  if (e instanceof SyntaxError || e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return;
+  owner.log(`Couldn’t read ${path} (${e?.code ?? e?.message}), so this look takes it as missing.`);
+}
+/** A JSON file, or undefined if it’s missing, isn’t JSON or can’t be read (logged). @param {{ log: (line: string) => void }} owner @param {string} path */
+export const readJson = async (owner, path) => {
   try {
     return JSON.parse(await fsp.readFile(path, 'utf8'));
-  } catch {
+  } catch (e) {
+    unreadable(owner, path, e);
     return undefined;
   }
 };
@@ -109,10 +122,12 @@ export async function newest(dir) {
 
 /** The offset Postbox has acked for a turn, or null if it never has. @param {Cleanup} cl @param {string} turn */
 export async function readAck(cl, turn) {
+  const path = cl.p.turn(turn, ACK_FILE);
   try {
-    const text = await fsp.readFile(cl.p.turn(turn, ACK_FILE), 'utf8');
+    const text = await fsp.readFile(path, 'utf8');
     return /^\d{1,16}\n?$/.test(text) ? Number(text.trim()) : null;
-  } catch {
+  } catch (e) {
+    unreadable(cl, path, e);
     return null;
   }
 }

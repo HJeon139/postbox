@@ -49,7 +49,7 @@ POSTBOX_STREAM_LAG=300 npx playwright test   # with the server’s events 300 ms
 
 - Plain American English, sentence case and curly quotes (‘ ’ “ ”), in the UI, the docs and code comments. Buttons say what they do. Errors say what happened and what to do next (designs/intent.md, “Writing”). `lint-copy` checks American spelling everywhere, and curly quotes in what people read in the app; quotes in the docs are on you.
 - Diagrams are Mermaid, never ASCII art (designs/engineering-practices.md, “Words, diagrams and commits”).
-- A comment points at what lasts, an issue number or a design section by its title, never a prompt or a step number. It’s readable without following the link (designs/developing.md, “Code comments”).
+- A comment states a constraint in a line, readable without its link: an issue or section by title, never a prompt or step. Reasoning goes in `designs/`. Delete what you make untrue (designs/developing.md, “Code comments”).
 
 ## Commits, branches and pull requests
 

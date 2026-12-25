@@ -43,7 +43,7 @@ export function parseRule(rule) {
 
 /**
  * A call as typed in the effective view, in the rule syntax: `Bash(npm test)`, `WebFetch(https://example.com/x)`,
- * `Read(src/a.js)`, `mcp__github__create_issue`. Returns { tool, arg }, arg null when none was given.
+ * `Read(package.json)`, `mcp__github__create_issue`. Returns { tool, arg }, arg null when none was given.
  * @param {string} text
  */
 export function parseCall(text) {
