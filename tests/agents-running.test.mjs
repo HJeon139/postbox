@@ -53,7 +53,7 @@ test('#2648 a helper sees the long command a sibling runs now, with its start an
 
 test('#2648 a parent sees its children’s, and a child its parent’s', () => {
   const rt = room({ lead: [job('npm run test:browser', 61)], a: [job('npm run check', 2)], b: [job('npm run lint', 0)] });
-  assert.equal(runningNear(rt, rt.s.sessions.lead, NOW), '- @calm-swan: `npm run check` for 2 min\n- @ruby-raven: `npm run lint` for 1 min');
+  assert.equal(runningNear(rt, rt.s.sessions.lead, NOW), '- @calm-swan: `npm run check` for 2 min\n- @ruby-raven: `npm run lint` for under a minute');
   assert.match(runningNear(rt, rt.s.sessions.a, NOW), /^- @lead: `npm run test:browser` for 1 h$/m);
 });
 

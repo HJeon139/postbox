@@ -90,8 +90,10 @@ function runningNow(rt, se, now) {
 }
 
 /** @param {{ handle: string, command: string, since: number }[]} entries @param {number} now */
-const linesOf = (entries, now) =>
-  entries.map(({ handle, command, since }) => `- @${handle}: \`${shortCommand(command)}\` for ${span(Math.max(0, now - since))}`).join('\n');
+const linesOf = (entries, now) => entries.map(({ handle, command, since }) => `- @${handle}: \`${shortCommand(command)}\` ${ranFor(now - since)}`).join('\n');
+
+/** How long it has run; a job is listed as it starts, and span() rounds up to a minute. @param {number} ms */
+const ranFor = (ms) => (ms < 60_000 ? 'for under a minute' : `for ${span(ms)}`);
 
 /**
  * A line for each long command those agents run now: who, the command in short, and for how long. Empty when none runs.
