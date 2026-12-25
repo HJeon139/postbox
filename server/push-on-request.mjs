@@ -1,7 +1,8 @@
 // A push the person asked for, done by Postbox itself (#296; designs/architecture/agent-setup.md, “Writes outside
 // Postbox”). An agent can change everything its own `git push` does with calls Postbox never sees, so Postbox decides by
 // the consequence (commit <sha> lands on branch <b> of the project’s repository, with no force), never runs git in the
-// agent’s repository, and pushes from an empty repository of its own with no config, hooks or token.
+// agent’s repository, and pushes from an empty repository of its own with none of the agent’s or the computer’s git
+// config, no hooks, and the person’s own gh as the credential helper, so Postbox never sees a token.
 
 import { execFile } from 'node:child_process';
 import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
