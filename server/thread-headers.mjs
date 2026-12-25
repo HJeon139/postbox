@@ -5,7 +5,7 @@
 // both. note() says which headers an event changed, so the stream sends a frame only for those.
 
 import { itemOf } from '../shared/item-index.mjs';
-import { addItem, checkAsk, headerFrom, noFacts } from '../shared/thread-header.mjs';
+import { addItem, checkAsk, headerFrom, noFacts, noteSaid } from '../shared/thread-header.mjs';
 
 /** @typedef {import('../shared/thread-header.mjs').ThreadHeader} ThreadHeader */
 
@@ -64,6 +64,7 @@ class ThreadHeaders {
     if (f && type !== 'item.add') checkAsk(f, itemOf(list, d.id));
     // A move leaves a stub in the item’s place and puts the item last: one more in the list (shared/state.mjs, moveItem).
     if (f && type === 'item.move') Object.assign(f, { count: f.count + 1, lastAt: list.at(-1)?.at ?? null });
+    if (f && type === 'item.move') noteSaid(f, list.at(-1));
     return [d.threadId, ...this.children.named(d.threadId, id)];
   }
   /** The threads an event may change the header of. @param {{ type: string, data?: any }} ev @returns {string[]} */
