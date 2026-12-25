@@ -15,9 +15,8 @@ export function parseSlashLine(text) {
 }
 
 /**
- * What a line does when sent, and for whom (designs/architecture/front-end.md, “A command in the composer”). own: one
- * of Postbox’s commands, else an agent’s, run for se. dropped: the argument one of Postbox’s leaves out. missing: why
- * the line goes as a message. Null for a plain message.
+ * What a line does when sent, and for whom (designs/architecture/front-end.md, “A command in the composer”): a
+ * command run for se, with any argument it drops; one refused; or why it goes as a message. Null for a plain message.
  * @param {string} text
  * @param {{ members: any[], reply: any, pick?: (name: string) => any, own: string[], views?: string[], has: (se: any, name: string) => boolean, files?: boolean }} at
  *   members: the conversation’s sessions; reply: the one the composer replies to; pick: the agent the / menu chose
