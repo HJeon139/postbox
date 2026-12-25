@@ -1,7 +1,7 @@
 // What a sprint room was doing each time it went quiet (#1746), after-ceremony, a measurement, not a defect:
 // idle-work-waiting says whether the room stalled (tools/uat/room-checks-idle.mjs), and this what the stall was made of,
-// so a standup’s write-only replies ending an exchange (server/reply-back.mjs) read apart from nobody taking the next
-// story. Part of tools/uat/room-checks.mjs’s CHECKS; a run with no sprint board gets nothing.
+// so a standup whose exchange the reply rules ended, at a reaction or at an agent’s second write-only reply in a row to
+// the same agent (server/reply-back.mjs), reads apart from nobody taking the next story. Part of tools/uat/room-checks.mjs’s CHECKS; a run with no sprint board gets nothing.
 
 import { boardLog, heldBy, openStories, sprintWork, workOf } from './board-log.mjs';
 import { quietStretches } from './quiet-stretches.mjs';

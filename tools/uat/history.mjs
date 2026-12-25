@@ -67,8 +67,9 @@ function framesIn(data) {
  * Follows a Postbox server’s event stream (/api/stream) from its first event, keeping the events the checks read and
  * each host’s status as it changed, with when it arrived (#120): a drop and its reconnect can both come between two
  * reads of the state. A status keeps its failure’s kind (#464) and its newest install try. It keeps every live frame
- * too, unnumbered, since a running turn’s progress isn’t stored (designs/architecture/live-progress.md); the #722 scan
- * doesn’t read them (#1655).
+ * too, unnumbered: a running turn’s progress isn’t stored between commit points, and a commit point drops a step’s
+ * input and output (designs/architecture/live-progress.md), so the ATIF trajectories read a call’s from them. They
+ * aren’t storage, so the #722 scan doesn’t read them (#1655).
  * @param {string} origin
  * @returns {{ events: () => any[], live: () => any[], hostStates: () => { at: number, id: string, state: string|null, failure: string|null, update: UpdateSeen|null }[], gaps: () => { after: number, at: number }[], close: () => void }}
  */

@@ -1,7 +1,7 @@
 // A standup round in a run’s records, and what each agent’s last turn did before the room went quiet after it (#1746),
-// from the event history alone, on any backend. The reply rules end an exchange on write-only replies
-// (server/reply-back.mjs), so what tells “the rules ended the exchange” from “nobody assigned the next step” is, per
-// agent, what woke its last turn, whether it did work or reacted, and whom its reply reached.
+// from the event history alone, on any backend. The reply rules end an exchange at a reaction to the reply that came
+// back, or at an agent’s second write-only reply in a row to the same agent (server/reply-back.mjs), so what tells “the
+// rules ended the exchange” from “nobody assigned the next step” is, per agent, what woke its last turn, whether it did work or reacted, and whom its reply reached.
 
 /** The words that make a coordinator’s message a standup. */
 export const STANDUP = /\bstand[- ]?up\b/i;
