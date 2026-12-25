@@ -18,7 +18,7 @@ test('checks that had failed before an agent’s first wait on the pull request 
   const f = setup();
   t.after(() => clear(f));
   const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
-  assert.match(r.message, /If one had failed or been canceled, the first read, within a minute, wakes you with it\./);
+  assert.match(r.message, /If one had failed or been canceled, the first read that finds none still running wakes you with it, within a minute if none is\./);
   assert.doesNotMatch(r.message, /don’t look yourself/);
   const sc = only(f);
   const fired = [];
@@ -148,4 +148,20 @@ test('a later wait is woken by a commit status that failed between its last wait
   );
   assert.deepEqual(fired, [sc.id], 'it fires at the first read, not at the 6-hour limit');
   assert.match(only(f).note, /1 of 1 failed or were canceled, named on GitHub “ci\/jenkins”/);
+});
+
+test('a check that had failed before an agent’s first wait wakes it once none is still running', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  const fired = [];
+  const fire = (_rt, id) => fired.push(id);
+  const build = { name: 'build', bucket: 'fail', completedAt: iso(Date.now() - 60_000) };
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [build, { name: 'lint', bucket: 'pending' }], news: [] }));
+  assert.deepEqual(fired, [], 'lint is still running');
+  const lint = { name: 'lint', bucket: 'pass', completedAt: iso(Date.now()) };
+  await pollChecks(f.rt, sc.id, fire, async () => ({ checks: [build, lint], news: [] }));
+  assert.deepEqual(fired, [sc.id]);
+  assert.match(only(f).note, /1 of 2 failed or were canceled, named on GitHub “build”/);
 });
