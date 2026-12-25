@@ -45,3 +45,27 @@ test('#2646 …so a teammate’s mention starts its turn, without the person dis
   const fromBeta = f.adapter.calls.filter((c) => c.sessionId === f.alpha.id && c.parts.some((p) => /check the numbers/.test(p.text ?? '')));
   assert.equal(fromBeta.length, 1, 'beta’s mention reached alpha');
 });
+
+test('#2646 …and it stays not failed when its need is read again, as an answered card’s release reads it', async () => {
+  const f = await failedThenWoke();
+  const se = f.store.state.sessions[f.alpha.id];
+  // The good wake didn’t move on, so it still keeps the failed turn: only the end it saved puts the failure behind it.
+  assert.equal(f.rt.turnService.asks.nextNeed(se), null, 'the failed reply is no longer its need');
+  // Its next wake asks the person something, and the person answers it: the release reads the need again.
+  const sc = f.rt.schedule(f.alpha.id, { inMs: 60_000, note: 'Ask which run.' });
+  clearTimeout(f.rt.timers.get(sc.id));
+  f.adapter.next.push(async (c) => {
+    c.tools.show_block({ block: { id: 'which', type: 'choice', version: 1, fallback: 'Which run?', options: [{ id: 'a', label: 'A' }] } });
+  });
+  fireScheduledWake(f.rt, sc);
+  await settle(f.rt);
+  const card = f.store.items(f.t.id).find((x) => x.kind === 'block' && x.block.id === 'which');
+  assert.equal(f.store.state.sessions[f.alpha.id].needs?.itemId, card?.id, 'its choice is the need');
+  const states = new Set();
+  const off = f.store.subscribe(() => states.add(f.store.state.sessions[f.alpha.id].state));
+  f.rt.act(f.t.id, card.id, 'choose', { selected: ['a'] });
+  await settle(f.rt);
+  off();
+  assert.ok(!states.has('failed'), `answering it never set it back to failed: ${[...states].join(', ')}`);
+  assert.equal(f.store.state.sessions[f.alpha.id].state, 'idle');
+});
