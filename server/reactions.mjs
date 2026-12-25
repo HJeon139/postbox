@@ -5,7 +5,7 @@
 
 import { REACTIONS } from '../shared/reactions.mjs';
 import { cutText } from '../shared/text-parts.mjs';
-import { owesReport } from './ending-reaction.mjs';
+import { owesAnswer, owesReport } from './ending-reaction.mjs';
 import { httpError } from './helpers.mjs';
 
 /** The act that reacts (POST …/items/<id>/act). An agent’s action ids can’t start with @, so none of theirs is this one. */
@@ -64,9 +64,9 @@ function asksToWake(turn, it, se) {
  * included, by the item’s id (read_conversation gives each one’s) or a block’s id. Calling it again takes it back, unless
  * it ends the turn (`end`, ending-reaction.mjs): then one the agent made before stays.
  * @param {import('./threads.mjs').Threads} threads @param {any} se  the agent @param {{ id?: unknown, emoji?: unknown, end?: unknown }} args
- * @param {any} [turn]  the turn that made the call, or null
+ * @param {any} [turn]  the turn that made the call, or null @param {readonly any[]} [took]  the entries that turn took
  */
-export function reactTool(threads, se, { id, emoji, end } = {}, turn = null) {
+export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, took = []) {
   const key = String(id ?? '').trim();
   if (!key) return { ok: false, message: 'Name the item: react { id, emoji }, with an id from read_conversation, or a block’s id.' };
   const found = threads.conversationThreads(se.threadId).flatMap((th) =>
@@ -85,6 +85,11 @@ export function reactTool(threads, se, { id, emoji, end } = {}, turn = null) {
     const what = reactedItem(it, se);
     if (ends && owesReport(turn))
       return { ok: true, message: `You reacted ${emoji} to ${what}. You haven’t said what you did this turn, so what you write next is posted.` };
+    if (ends && owesAnswer(turn, it, took))
+      return {
+        ok: true,
+        message: `You reacted ${emoji} to ${what}. You haven’t answered it yet, so what you write next is posted. If it asks nothing of you, write nothing.`,
+      };
     if (ends) return { ok: true, ends, message: `You reacted ${emoji} to ${what}. Your turn ends here: what you write now isn’t posted.` };
     if (r.on && asksToWake(turn, it, se))
       return {

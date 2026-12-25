@@ -11,6 +11,15 @@ import { postboxTool } from './tool-gate.mjs';
  */
 export const owesReport = (turn) => turn?.untold === true;
 
+/**
+ * Whether a turn owes the person its answer to `it` (#2752): their message to this agent, not to every agent, which the
+ * turn took, while the turn has answered nothing, in words or through a tool of Postbox’s that acts. Its ending reaction
+ * to that message doesn’t end it, since what it writes next is the answer.
+ * @param {any} turn @param {any} it  the item reacted to @param {readonly any[]} took  the entries the turn took
+ */
+export const owesAnswer = (turn, it, took) =>
+  Boolean(turn) && !it.toAll && !turn.said?.trim() && !turn.acted && took.some((e) => e.source === 'person' && e.itemId === it.id);
+
 /** The turn told of its work: in words, or through a tool of Postbox’s that acts (tool-gate.mjs, isOwnWork). @param {any} turn */
 export function toldOfWork(turn) {
   turn.untold = false;
