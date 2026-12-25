@@ -14,10 +14,10 @@ import { imageParts, room } from './review-pictures-room.mjs';
 
 /** Fails the next write of a typed copy’s temporary file with ENOSPC, once. */
 function failNextCopy() {
-  const real = fs.promises.writeFile;
+  const real = fs.promises.open;
   let failed = 0;
-  // @ts-expect-error a stand-in that fails one write of a temporary copy
-  fs.promises.writeFile = async (/** @type {any} */ path, /** @type {any[]} */ ...args) => {
+  // @ts-expect-error a stand-in that fails one open of a temporary copy to write
+  fs.promises.open = async (/** @type {any} */ path, /** @type {any[]} */ ...args) => {
     if (!failed && String(path).endsWith('.tmp') && String(path).includes('.typed')) {
       failed += 1;
       throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
@@ -28,7 +28,7 @@ function failNextCopy() {
   return {
     failed: () => failed,
     restore: () => {
-      fs.promises.writeFile = real;
+      fs.promises.open = real;
       syncBuiltinESMExports();
     },
   };
@@ -140,13 +140,13 @@ test('#2581 an SVG whose copy fails to write once is tried again too: the read g
 });
 
 test('#2581 a copy that fails with no file system error code is logged as a fault, and still tried again; one with a code isn’t logged', async () => {
-  const real = fs.promises.writeFile;
+  const real = fs.promises.open;
   const logged = /** @type {any[]} */ ([]);
   const error = console.error;
   console.error = (...a) => logged.push(a);
   let mode = /** @type {'bug' | 'disk' | null} */ ('bug');
-  // @ts-expect-error a stand-in that fails the next write of a temporary copy, once each way
-  fs.promises.writeFile = async (/** @type {any} */ path, /** @type {any[]} */ ...args) => {
+  // @ts-expect-error a stand-in that fails the next open of a temporary copy, once each way
+  fs.promises.open = async (/** @type {any} */ path, /** @type {any[]} */ ...args) => {
     if (mode && String(path).endsWith('.tmp') && String(path).includes('.typed')) {
       const was = mode;
       mode = null;
@@ -167,7 +167,7 @@ test('#2581 a copy that fails with no file system error code is logged as a faul
     assert.equal(logged.length, 1, 'a full disk isn’t');
   } finally {
     console.error = error;
-    fs.promises.writeFile = real;
+    fs.promises.open = real;
     syncBuiltinESMExports();
   }
 });

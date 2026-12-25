@@ -38,14 +38,14 @@ test('a copy replaced at its name after its check is neither read nor let open',
  * reach one picture at once can. @param {string} path @param {() => Promise<any>} start
  */
 function heldFirstRename(path, start) {
-  const real = { lstat: fs.promises.lstat, rename: fs.promises.rename, writeFile: fs.promises.writeFile };
+  const real = { lstat: fs.promises.lstat, rename: fs.promises.rename, open: fs.promises.open };
   const out = { writes: 0, /** @type {Promise<any> | null} */ second: null, restore: () => {} };
   /** @type {() => void} */
   let looked = () => {};
   // @ts-expect-error a stand-in that counts the copies written
-  fs.promises.writeFile = async (/** @type {any} */ p, /** @type {any[]} */ ...a) => {
+  fs.promises.open = async (/** @type {any} */ p, /** @type {any[]} */ ...a) => {
     if (String(p).startsWith(`${path}.`)) out.writes++;
-    return real.writeFile(p, ...a);
+    return real.open(p, ...a);
   };
   // @ts-expect-error a stand-in that says when the name was looked at
   fs.promises.lstat = (/** @type {any} */ p, /** @type {any[]} */ ...a) => {

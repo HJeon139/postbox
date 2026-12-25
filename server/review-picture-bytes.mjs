@@ -70,7 +70,34 @@ function noteChecked(s, sha256) {
  */
 export async function hasBytes(h, s, p) {
   if (!s.isFile() || s.size !== p.size || !sameFile(s, p) || !p.sha256) return false;
-  return checked.get(checkKey(s)) === p.sha256 || Boolean(await bytesOf(h, s, p));
+  if (checked.get(checkKey(s)) === p.sha256) return true;
+  const hash = createHash('sha256');
+  let size = 0;
+  for await (const chunk of chunksOf(h, p.size)) {
+    hash.update(chunk);
+    size += chunk.length;
+  }
+  if (size !== p.size || hash.digest('hex') !== p.sha256) return false;
+  noteChecked(s, p.sha256);
+  return true;
+}
+
+/** How much of a file a check or a copy reads at a time: its memory, whatever the file’s size (#2581 round 13). */
+export const CHUNK = 256 * 1024;
+
+/**
+ * An opened file’s bytes in chunks of at most CHUNK, from its start, never more than one byte past `size`, so a file
+ * that grew is never read whole. @param {import('node:fs/promises').FileHandle} h @param {number} size
+ * @returns {AsyncGenerator<Buffer>}
+ */
+export async function* chunksOf(h, size) {
+  for (let at = 0; at <= size; ) {
+    const buf = Buffer.allocUnsafe(Math.min(CHUNK, size + 1 - at));
+    const { bytesRead } = await h.read(buf, 0, buf.length, at);
+    if (!bytesRead) return;
+    at += bytesRead;
+    yield buf.subarray(0, bytesRead);
+  }
 }
 
 /** hasBytes at a path, opened as verifiedBytes opens one. @param {string} path @param {{ size: number, sha256?: string, copy?: Copy }} p */

@@ -5,13 +5,14 @@
 
 import { randomBytes } from 'node:crypto';
 import { lstatSync } from 'node:fs';
-import { lstat, open, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, lstat, open, readdir, realpath, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { extensionOf } from './attachment-extension.mjs';
+import { writeDraft } from './file-draft.mjs';
 import { madeFolder, reviewFolder } from './review-folders.mjs';
-import { hasBytes, OPEN_FLAGS, verifiedBytes } from './review-picture-bytes.mjs';
+import { chunksOf, hasBytes, OPEN_FLAGS } from './review-picture-bytes.mjs';
 
 export { verifiedBytes, verifiedFile, verifiedSync } from './review-picture-bytes.mjs';
 
@@ -204,13 +205,23 @@ async function writtenCopy(store, folder, p, made) {
   const { path } = made;
   const found = (await contained(store, folder)) && (await sameCopy(path, p));
   if (found) return { ...made, copy: found };
-  const bytes = await verifiedBytes(p.from, p);
-  if (!bytes) return null;
-  madeFolder(folder);
-  if (!(await contained(store, folder))) return null;
+  // Streamed from the file as it was opened, in chunks (chunksOf), and kept only with the picture’s size and hash.
+  const source = await open(p.from, OPEN_FLAGS).catch(() => null);
+  if (!source) return null;
   const temporary = `${path}.${randomBytes(6).toString('hex')}.tmp`;
-  await writeFile(temporary, bytes, { mode: 0o400, flag: 'wx' });
-  await rename(temporary, path);
+  try {
+    const s = await source.stat();
+    if (!s.isFile() || s.size !== p.size) return null;
+    madeFolder(folder);
+    if (!(await contained(store, folder))) return null;
+    const wrote = await writeDraft(temporary, chunksOf(source, p.size), { what: 'A review picture’s copy' });
+    if (wrote.size !== p.size || wrote.sha256 !== p.sha256) return null;
+    await chmod(temporary, 0o400);
+    await rename(temporary, path);
+  } finally {
+    await source.close();
+    await rm(temporary, { force: true }); // none once it’s renamed into place
+  }
   const copy = await sameCopy(path, p);
   return copy ? { ...made, copy } : null;
 }
