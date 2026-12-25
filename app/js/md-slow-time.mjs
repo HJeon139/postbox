@@ -45,9 +45,7 @@ export function watch(img, url, alone = false) {
   if (broke.has(img)) return img.dispatchEvent(new Event('error'));
   img.setAttribute('elementtiming', 'pb-picture');
   img.dataset.held = '';
-  // One that loads while a press holds its size (press-pictures.mjs) is shown and timed once the press ends, or the
-  // press would count as its drawing.
-  img.addEventListener('load', () => afterPress(w, () => check(img)), { once: true });
+  img.addEventListener('load', () => unheld(img, w), { once: true });
   img.addEventListener('error', () => failed(img), { once: true });
   inView.observe(img);
 }
@@ -72,10 +70,19 @@ const inView = new IntersectionObserver((entries) => {
       w.seenAt = performance.now();
       setTimeout(() => overdue(img), TOO_LONG_MS);
     }
-    // One loaded under a press and in view before it ends waits for the end too, as its load does.
-    afterPress(w, () => check(img));
+    unheld(img, w);
   }
 });
+
+/**
+ * Checks a picture now, or once the press ends when a press holds its size (press-pictures.mjs): shown under that
+ * hold, it isn’t drawn until the press ends, and the press would count as its drawing.
+ * @param {HTMLImageElement} img @param {Watch} w
+ */
+function unheld(img, w) {
+  if (img.style.height) afterPress(w, () => check(img));
+  else check(img);
+}
 
 /**
  * No picture stays out of sight, whatever kept it there: TOO_LONG_MS after it was first in view, one still held is
