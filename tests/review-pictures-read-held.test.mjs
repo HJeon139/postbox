@@ -59,3 +59,41 @@ test('#2731 a link put where a held copy was isn’t read without a card', async
     c.text('Read.');
   });
 });
+
+test('#2731 a tidy that waited on the store leaves a copy a turn was let open meanwhile', async () => {
+  const { writeFile } = await import('node:fs/promises');
+  const { existsSync } = await import('node:fs');
+  const { tidyTyped } = await import('../server/review-picture-files.mjs');
+  const f = await room({ 'plan.svg': SVG }, undefined, { author: 'gamma' });
+  await writeFile(join(f.root, 'work', 'figs', 'plan.svg'), Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>'));
+  await f.edit('![plan.svg](figs/plan.svg)\nRevised.', ['plan.svg']);
+  await f.idle();
+  const args = { id: 'viz', version: 1, pictures: ['plan.svg'] };
+  const pathIn = (/** @type {any} */ out) => /- plan\.svg: (\S+)/.exec(textOf(out))?.[1] ?? '';
+  // Revision 1’s copy is made by a first read, and no turn holds it once that turn ends.
+  const path = await f.during('alpha', async (/** @type {any} */ c) => {
+    const out = await f.mcp(c, f.sa, 'read_message', args);
+    c.text('Read.');
+    return pathIn(out);
+  });
+  assert.equal(existsSync(path), true);
+  // A tidy decides it may go, then waits on the store; a read gives it to a turn meanwhile.
+  const real = f.rt.store.flush.bind(f.rt.store);
+  /** @type {() => void} */
+  let release = () => {};
+  const gate = new Promise((ok) => (release = () => ok(undefined)));
+  f.rt.store.flush = async () => {
+    await gate;
+    return real();
+  };
+  await f.during('alpha', async (/** @type {any} */ c) => {
+    const tidied = tidyTyped(f.rt.store, f.t.id, f.item().id);
+    assert.equal(pathIn(await f.mcp(c, f.sa, 'read_message', args)), path);
+    release();
+    await tidied;
+    assert.equal(existsSync(path), true, 'the copy the turn holds is still there');
+    assert.equal(grantedRead(f.rt.turns.get(f.sa.id), 'Read', { file_path: path }), true);
+    c.text('Read.');
+  });
+  f.rt.store.flush = real;
+});

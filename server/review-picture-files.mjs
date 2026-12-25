@@ -301,8 +301,8 @@ const fileKey = (c) => `${c.dev}:${c.ino}`;
  * Lets the turn’s agent open these copies (ctx.readFiles), each as long as its name is still the file it was checked
  * as, and the turn keeps which file each path was (pictureReads), so a read gives no path it can’t open, nor one whose
  * file changed since its turn let it (mayOpen); each copy stays while the turn runs (granted), as the grant does.
- * Without rules, as for a turn written into a live Claude Code process, the turn holds them but its arguments don’t
- * (ctx.readFiles), and its permission_prompt allows each one’s Read (grantedRead).
+ * Without rules (a turn written into a live Claude Code process, or a copy a read gives), the turn holds them, its
+ * arguments don’t, and its permission_prompt allows each one’s Read (grantedRead).
  * @param {any} turn @param {any} ctx @param {Granted[]} files @param {{ rules?: boolean }} [o]
  */
 export function grantTo(turn, ctx, files, { rules = true } = {}) {
@@ -318,8 +318,9 @@ export function grantTo(turn, ctx, files, { rules = true } = {}) {
 
 /**
  * Whether a tool call is a Read of a copy the session’s running turn lets its agent open (grantTo), still the file it
- * was checked as: permission_prompt allows it with no card (#2581), as a Read rule would have, for a turn written into
- * a live Claude Code process, which holds its grants without one. @param {any} turn @param {unknown} tool @param {any} input
+ * was checked as: permission_prompt allows it with no card (#2581), as a Read rule would have, for a turn that holds
+ * a copy without one: one written into a live Claude Code process, or one whose read gave the copy’s path (#2731).
+ * @param {any} turn @param {unknown} tool @param {any} input
  */
 export function grantedRead(turn, tool, input) {
   const path = tool === 'Read' && typeof input?.file_path === 'string' ? input.file_path : null;
@@ -385,5 +386,9 @@ export async function tidyTyped(store, threadId, itemId) {
   if (gone.length < unshown.length) tidyLater.set(folder, () => tidyTyped(store, threadId, itemId));
   if (!gone.length) return;
   await store.flush();
-  for (const n of gone) await rm(join(folder, n), { force: true });
+  // Looked at again, one by one: a turn may have been let open one while the flush ran, as a read of an earlier revision does.
+  for (const n of gone) {
+    if (grants.has(join(folder, n))) tidyLater.set(folder, () => tidyTyped(store, threadId, itemId));
+    else await rm(join(folder, n), { force: true });
+  }
 }
