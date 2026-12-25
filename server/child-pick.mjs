@@ -137,12 +137,21 @@ async function askOnce(rt, backend, parent, model, prompt, stop) {
 const plain = (text) =>
   cutText(
     String(text)
-      .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
-      .replace(/["“”()]/g, '')
+      .replace(/[\p{Cf}\p{Cc}]/gu, ' ')
+      .replace(/["“”„‟″＂()（）]/g, '')
       .replace(/\s+/g, ' ')
       .trim(),
     WHY_CHARS,
   );
+
+/**
+ * Why a pick call gave no answer, in Postbox’s words or quoted as the harness’s: a timeout is Postbox’s own stop, so it’s
+ * said as one. @param {string} name  the harness’s @param {string | undefined} why @param {boolean} late  it ran out of time
+ */
+export function noAnswer(name, why, late) {
+  if (late) return `${name} didn’t answer within ${PICK_MS / 1000} seconds`;
+  return why ? `${name}’s call failed: ${JSON.stringify(plain(why))}` : `${name} gave no answer`;
+}
 
 /** What the start’s answer says of a pick: the model’s reason quoted as its own words, not Postbox’s. @param {any} pick */
 function pickedText({ harness, size, effort, why }) {
@@ -180,7 +189,7 @@ export async function pickFor(rt, { parent, at, harness, task, turn }, now = Dat
   } catch (/** @type {any} */ e) {
     got = { why: String(e?.message ?? e) };
   }
-  if (!got.text?.trim()) return failed(got.why ? `${harnessName(asker)} said ${JSON.stringify(plain(got.why))}` : `${harnessName(asker)} gave no answer`);
+  if (!got.text?.trim()) return failed(noAnswer(harnessName(asker), got.why, stop.aborted && !turn.abort.signal.aborted));
   const pick = readPick(got.text, harnesses);
   if ('unreadable' in pick) return failed(pick.unreadable);
   return { ...pick, said: pickedText(pick) };
