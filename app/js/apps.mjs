@@ -359,7 +359,8 @@ function resumeAppFrames(bodies) {
 }
 
 function mountAfterChecks(body, mount, placeholder) {
-  const deferred = () => afterPress(body, () => body.isConnected && mount());
+  // A check that starts while the press holds the mount is waited for too.
+  const deferred = () => afterPress(body, () => body.isConnected && (appChecksRunning() ? afterAppChecks(deferred) : mount()));
   if (appChecksRunning()) {
     body.append(placeholder([h('span', 'Waiting for another app’s check to finish…')]));
     afterAppChecks(deferred);

@@ -195,4 +195,18 @@ for (const { width, height, phone } of WIDTHS)
       await expect(monday, 'the click landed').toHaveAttribute('aria-pressed', 'true');
       await expect(frame, 'the frame, once the press ended').toHaveAttribute('data-sized', '1');
     });
+
+    test(`${width} px: an app held by a press waits again for a check that starts during the press`, async ({ page }) => {
+      const { report, another, frame, monday } = await openBehind(page, 'Behind again');
+      await pressOn(page, monday);
+      await report();
+      const third = await another('third');
+      await page.mouse.up();
+      await expect(monday, 'the click landed').toHaveAttribute('aria-pressed', 'true');
+      await third.asked;
+      await frames(page);
+      await expect(frame, 'no frame while the third app’s check runs').toHaveCount(0);
+      await third.report();
+      await expect(frame, 'the frame, once that check ended').toHaveAttribute('data-sized', '1');
+    });
   });
