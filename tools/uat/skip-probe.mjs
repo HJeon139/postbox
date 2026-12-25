@@ -3,10 +3,8 @@
 // app/js/view-skip.mjs). tools/uat/checks-view.mjs reads it.
 
 /**
- * One sample of #main’s transcript, or null when the page shows none. An item’s own checkVisibility() is true while
- * it’s skipped, so its first child is asked. supported: the browser reads `contentVisibilityAuto` (Chromium 121 on);
- * else skipped is null, not 0. gated: the transcript has the class that lets the browser skip its items. settled: two
- * frames came first. origin: when this page load began. About 1 ms at 1,000 items and 11 ms at 10,000, in Chromium.
+ * One sample of #main’s transcript, or null when the page shows none. What each field means, and why skipped can be
+ * null, is in designs/508/712a-skipped-items.md, “The checks”.
  * @param {(expr: string) => Promise<any>} ev  the driver’s page.evaluate
  * @returns {Promise<{ origin: number, thread: string|null, items: number, skipped: number|null, supported: boolean, gated: boolean, settled: boolean } | null>}
  */
