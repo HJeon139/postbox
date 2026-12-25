@@ -54,7 +54,7 @@ test('checks that had all passed before an agent’s first wait don’t wake it:
   assert.deepEqual(fired, []);
 });
 
-test('a later wait isn’t woken by checks that had failed before its last wait last read its reviews', async (t) => {
+test('a later wait isn’t woken by checks that had failed before its last wait last read them', async (t) => {
   const f = setup();
   t.after(() => clear(f));
   scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
@@ -69,7 +69,7 @@ test('a later wait isn’t woken by checks that had failed before its last wait 
   const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
   assert.match(
     r.message,
-    /Checks that had ended before where your last wait on it left off \(its last read of the reviews, or, if it never could read them, where that wait started from\) don’t wake you, nor does a commit status that hasn’t changed since Postbox last read it for you/,
+    /Checks that had ended before your last wait on it last read them \(or, if it never could, before where that wait’s checks started from\) don’t wake you, nor does a commit status that hasn’t changed since Postbox last read it for you/,
   );
   assert.match(r.message, /or a label change, does, from where your last wait on it left off, or else from now/);
   const next = only(f);

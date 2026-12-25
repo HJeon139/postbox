@@ -88,17 +88,20 @@ export function summarizeChecks(checks) {
 /** A check’s end time, or 0 for one gh gives none: a commit status (Prow, Jenkins) it gives 0001-01-01T00:00:00Z. */
 const endOf = (/** @type {{ completedAt?: string }} */ check) => Math.max(0, Date.parse(check.completedAt ?? '') || 0);
 
+/** Where a wake’s checks start (#2714): its checksSince, set only where it differs from since, or since. @param {{ since?: number, checksSince?: number }} pr */
+const checksStart = (pr) => pr.checksSince ?? pr.since ?? 0;
+
 /**
- * Whether a check is as it was when the wake was called, so isn’t news: it ended before since, or, with no end time,
- * it shows what seen holds: the last read of it by the agent’s earlier waits, or else this wake’s first read. At a
- * first read with no seen, such a check counts as new only on a first wait (first): the agent’s first on the pull
- * request, or one after first waits that couldn’t read the checks, when it may have just ended.
+ * Whether a check is as it was when the wake was called, so isn’t news: it ended before the wake’s checks start, or,
+ * with no end time, it shows what seen holds: the last read of it by the agent’s earlier waits, or else this wake’s
+ * first read. At a first read with no seen, such a check counts as new only on a first wait (first): the agent’s first
+ * on the pull request, or one after first waits that couldn’t read the checks, when it may have just ended.
  * @param {{ name: string, bucket: string, completedAt?: string }} check
- * @param {{ since: number, first?: boolean, seen?: Record<string, string> }} pr
+ * @param {{ since: number, checksSince?: number, first?: boolean, seen?: Record<string, string> }} pr
  */
 function asCalled(check, pr) {
   const end = endOf(check);
-  if (end) return end < pr.since;
+  if (end) return end < checksStart(pr);
   if (pr.seen) return Object.hasOwn(pr.seen, check.name) && pr.seen[check.name] === check.bucket;
   return !pr.first;
 }
@@ -124,11 +127,12 @@ const freshNews = (pr, news) => (news ?? []).filter((n) => Date.parse(n.at) >= (
 
 /**
  * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending, and
- * the news newsOf found, but for what an earlier wait already told it in since’s second (told, as hear hands it on). Checks that had all
- * ended before it aren’t news, unless one failed and this is a first wait (first, as sinceFor gives it). No
- * checks at all is news to a first wait, or a wake with no since, from before #2643. What gh couldn’t read is null,
+ * the news newsOf found, but for what an earlier wait already told it in since’s second (told, as hear hands it on).
+ * Checks that had all ended before its checks start aren’t news, unless one failed and this is a first wait (first).
+ * No checks at all is news to a first wait, or a wake with no since, from before #2643. What gh couldn’t read is null,
  * and says nothing. Why, in designs/architecture/background-processes.md.
- * @param {string} name @param {{ since?: number, first?: boolean, seen?: Record<string, string>, told?: string[] }} pr
+ * @param {string} name
+ * @param {{ since?: number, checksSince?: number, first?: boolean, seen?: Record<string, string>, told?: string[] }} pr
  * @param {{ checks: { name: string, bucket: string, completedAt?: string }[] | null, news: News | null }} read
  */
 export function whatsNew(name, pr, { checks, news }) {
@@ -154,31 +158,34 @@ const key = (/** @type {string} */ id) => `${id}:checks`;
 const misses = new Map();
 /**
  * What each agent’s checks wake on a pull request handed on, by its session and the pull request: when its latest read
- * of the news was (at) and the news in that read’s second (told), or, while none of its reads could read the news, its
- * own since and told; what the latest read of the checks, by it or an earlier wait, showed of those with no end time
- * (seen); and, while none of its reads could read the checks, whether it was a first wait (first). Kept in memory, so
- * after a restart a call starts from itself.
- * @type {Map<string, { at?: number, told?: string[], seen?: Record<string, string>, first?: boolean }>}
+ * of the news was (at), with the news in that read’s second (told), and of the checks (checksAt), with what those
+ * with no end time showed (seen). While none of its reads could read one, the wake’s own are handed on, and for the
+ * checks whether it was a first wait (first). Kept in memory, so after a restart a call starts from itself.
+ * @type {Map<string, { at?: number, checksAt?: number, told?: string[], seen?: Record<string, string>, first?: boolean }>}
  */
 const heard = new Map();
 const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) => `${sessionId}:${name}`;
 
 /**
- * Where a new checks wake’s news starts (#2643): at the start of the second of the at that the agent’s last checks wake
- * on the pull request handed on (heard), with its seen and told, so what changed since is news. With no such wake, or
- * one from before #2643, from now; with none, first says it’s the agent’s first wait on it that Postbox knows of. A
- * last wake that was a first wait, none of whose reads could read the checks, hands on first.
+ * Where a new checks wake’s news and checks start (#2643, #2714): at the second of the at and checksAt that the
+ * agent’s last checks wake on the pull request handed on (heard), with its seen and told, so what changed since is
+ * news; checksSince only where it differs from since. With no such wake, or one from before #2643, from now; with none,
+ * first says it’s the agent’s first wait on it that Postbox knows of. A last wake that was a first wait, none of whose
+ * reads could read the checks, hands on first.
  * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now]
- * @returns {{ since: number, first?: true, seen?: Record<string, string>, told?: string[] }}
+ * @returns {{ since: number, checksSince?: number, first?: true, seen?: Record<string, string>, told?: string[] }}
  */
 export function sinceFor(sessionId, pr, now = Date.now()) {
   const k = heardKey(sessionId, checksName(pr));
   const last = heard.get(k);
   heard.delete(k);
-  const since = Math.floor(Math.min(last?.at ?? now, now) / 1000) * 1000;
+  const second = (/** @type {number | undefined} */ at) => Math.floor(Math.min(at ?? now, now) / 1000) * 1000;
+  const since = second(last?.at);
   if (last === undefined) return { since, first: true };
+  const checksSince = second(last.checksAt ?? last.at);
   return {
     since,
+    ...(checksSince !== since && { checksSince }),
     ...(last.first && { first: true }),
     ...(last.seen && { seen: last.seen }),
     ...(last.told?.length && { told: last.told }),
@@ -189,15 +196,16 @@ export function sinceFor(sessionId, pr, now = Date.now()) {
  * Keeps what a read of a wake read, for the agent’s next wait on the pull request (sinceFor). News in the read’s own
  * second comes again to that wait, whose news starts at that second: this read told it, or it was no news to this wake.
  * Until a read of this wake reads the news, it hands on the wake’s own since and told (pr), so news it never told isn’t
- * lost; until one reads the checks, its seen and whether it was a first wait.
+ * lost; until one reads the checks, its own checks start, seen and first.
  * @param {string} hk @param {{ checks: any[] | null, news: News | null }} got @param {number} readAt
- * @param {{ since?: number, first?: boolean, seen?: Record<string, string>, told?: string[] }} pr  the wake’s checks record
+ * @param {{ since?: number, checksSince?: number, first?: boolean, seen?: Record<string, string>, told?: string[] }} pr  the wake’s checks record
  */
 function hear(hk, got, readAt, pr) {
   const was = heard.get(hk);
   const second = Math.floor(readAt / 1000) * 1000;
   heard.set(hk, {
     at: got.news ? readAt : (was?.at ?? pr.since),
+    checksAt: got.checks ? readAt : (was?.checksAt ?? pr.checksSince ?? pr.since),
     told: got.news ? got.news.filter((n) => Date.parse(n.at) >= second).map(newsKey) : (was?.told ?? pr.told),
     seen: statusesOf(got.checks) ?? was?.seen ?? pr.seen,
     first: got.checks ? undefined : (was ?? pr).first,
