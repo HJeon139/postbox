@@ -35,14 +35,22 @@ test('any other run’s Postbox gets no gh login and no network git, so its agen
   for (const k of ['GITHUB_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) assert.equal(e[k], '', k);
 });
 
-test('any other run keeps its real gh on PATH, its ssh agent for hosts, and its own git identity', () => {
+test('any other run keeps its real gh on PATH and its own git identity', () => {
   const e = env(null);
-  for (const k of ['PATH', 'CLAUDE_ENV_FILE', 'SSH_AUTH_SOCK', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM']) assert.equal(e[k], undefined, k);
+  for (const k of ['PATH', 'CLAUDE_ENV_FILE', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM']) assert.equal(e[k], undefined, k);
+});
+
+test('#2748 every run’s agents have no ssh agent, but in a run with a host, whose ssh is Postbox’s', () => {
+  assert.equal(env(null).SSH_AUTH_SOCK, '');
+  const onHosts = env(null, { onHosts: true });
+  assert.ok(!('SSH_AUTH_SOCK' in onHosts), 'Postbox’s own ssh to the host keeps it');
+  assert.equal(onHosts.CLAUDE_ENV_FILE, '/r/agent-env.sh', 'the agents here lose it in their shell');
 });
 
 test('a scenario that says `- github: real` gets none of the guard', () => {
   const e = env(null, { github: 'real' });
-  for (const k of ['GIT_ALLOW_PROTOCOL', 'GIT_CONFIG_COUNT', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN']) assert.equal(e[k], undefined, k);
+  for (const k of ['GIT_ALLOW_PROTOCOL', 'GIT_CONFIG_COUNT', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN']) assert.ok(!(k in e), k);
+  assert.ok(!('SSH_AUTH_SOCK' in e));
 });
 
 test('only `- github: real` hands a scenario the person’s GitHub, and a mistyped value doesn’t', () => {

@@ -3,13 +3,14 @@
 // the agent’s own shell inherits.
 
 import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { CREDENTIALS_GUARDED, guardEnv, LFS_GUARDED, NO_TOKEN, preflightRemote, remotePaths, tearDownRemote, UNREACHABLE } from './git-remote.mjs';
 import { preflightOutside } from './offline-run.mjs';
 
 /**
  * The environment that takes the person’s GitHub away from a run’s Postbox and its agents, or nothing when the scenario
  * says `- github: real`. gh treats a config folder that isn’t there yet as one with no login.
- * @param {{ github?: string }} scenario @param {string} dir  the run’s folder
+ * @param {{ github?: string, onHosts?: boolean }} scenario @param {string} dir  the run’s folder
  * @returns {Record<string, string>}
  */
 export function noGithubEnv(scenario, dir) {
@@ -25,8 +26,14 @@ export function noGithubEnv(scenario, dir) {
     // nothing: an empty GIT_ASKPASS also stops git looking at core.askPass and SSH_ASKPASS.
     GIT_ASKPASS: '',
     SSH_ASKPASS: '',
+    // No ssh agent, so ssh and scp have none of its keys. Postbox’s own ssh to a host needs it, so a run with a host
+    // keeps it, and its agents’ shells here lose it through the run’s env file (hostGuard). Those agents are on Claude Code.
+    ...(scenario.onHosts ? { CLAUDE_ENV_FILE: remotePaths(dir).envFile } : { SSH_AUTH_SOCK: '' }),
   };
 }
+
+/** Writes the env file of a run with a host, which Claude Code reads in an agent’s shell here after its profile. @param {string} dir */
+export const hostGuard = (dir) => writeFileSync(remotePaths(dir).envFile, "export SSH_AUTH_SOCK=''\n");
 
 /**
  * Whether the guard holds in the person’s login shell, whose profile could undo it: throws when gh there hands out any

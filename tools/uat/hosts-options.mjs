@@ -220,5 +220,5 @@ export function hostMode(opt, name, scenario, repo = NO_TAGS) {
   // A phase that removes Postbox from host1 by hand (#464-b3) needs host1’s consent to put it back by itself.
   if (playsTrigger(scenario, REINSTALL_TRIGGER)) Object.assign(hosts[0], { keepUpdated: true });
   const placement = placementOf(scenario, opt.place ?? [], hosts.length);
-  return { hosts, placement, scenario: forHosts(scenario, placement, hosts) };
+  return { hosts, placement, scenario: { ...forHosts(scenario, placement, hosts), onHosts: true } };
 }
