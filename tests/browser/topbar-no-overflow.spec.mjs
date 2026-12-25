@@ -1,5 +1,7 @@
-// Narrow phone top bar overflow (#866, #837, #940): at 375 px with a side thread and Work open, samples every frame
-// and DOM mutation to ensure the top bar never widens the page past 375 px even for one pre-paint frame.
+// The top bar never makes a phone’s page wider than its window (#866, #837, #940), at 375 px with a side thread and
+// Work open. A phone widens its viewport to fit an overflow, so a bar too wide for even one frame lays the page out
+// wider and the open thread stops following its end. The bar’s ResizeObserver (shell.mjs, fitTopbar) refits it before
+// paint, so the page is read after every change to it and on every frame.
 
 import { expect, test } from '@playwright/test';
 import { widestRight } from './page-width.mjs';

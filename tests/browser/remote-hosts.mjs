@@ -1,5 +1,6 @@
-// Shared remote-host browser fixture (#120): a Postbox with a fake host manager (no ssh, host, or daemon), a local
-// Claude Code probe with Kiro CLI and Codex remote-only, plus axe and viewport-overflow helpers.
+// What the specs of agents on remote hosts share (#120): a Postbox with a fake host manager, so no ssh, host or
+// daemon; Claude Code on this computer by a fake probe, and every other harness only on a host; axe; and what runs off
+// the window.
 
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';

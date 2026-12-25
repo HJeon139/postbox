@@ -1,6 +1,7 @@
-// Comments on the review block (#179, #133, #468): selecting text in Preview opens a keyboard-reachable Comment button
-// that sends line, columns, and quote; draft text survives concurrent updates; and another agent’s `review_block`
-// comments display while keeping the block waiting on the person.
+// Comments on the review block (#179, #133, #468): a selection in Preview gets a Comment button that Tab reaches, and
+// its comment reaches the agent with its line, columns and quote; text being typed in a comment box stays through
+// another agent’s comment or a revision; and another agent’s review_block comments show while the block still waits
+// on you.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, synced } from './postbox.mjs';

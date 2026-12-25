@@ -6,7 +6,6 @@ import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, focused, focusIs, startPostbox, synced } from './postbox.mjs';
 
-// Light, as the old check ran it.
 test.use({ colorScheme: 'light' });
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */

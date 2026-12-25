@@ -1,6 +1,6 @@
-// Initial scroll position when opening a topic thread (`review-rounds.mjs`): opens at the top of a trailing review
-// (even with late-sizing diagrams or closed reviews), at a linked message (#2211), and otherwise at the end following
-// new messages.
+// Where a topic thread’s panel opens, on the many-revision fixture (review-rounds.mjs): at the top of its newest item
+// when that’s a review, open or closed, even one its diagram makes taller later; at the message a link names (#2211);
+// and otherwise at its end, following it.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

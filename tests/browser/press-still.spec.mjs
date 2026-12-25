@@ -1,6 +1,7 @@
-// Double-press protection (#2102, app/js/press-still.mjs): Send stays Send briefly so a fast second press never hits
-// Stop, while consecutive presses of the same action on the next target (Stop, Send now) and queued composer sends go
-// through immediately.
+// Double-press protection (#2102, app/js/press-still.mjs): after a pointer press, Send stays Send for at most 100 ms
+// (SEND_MS), less if the pointer moves away, so a second press within that time doesn’t hit Stop; a later one does.
+// A press of the same action on the next target (Stop, Send now), and a second message sent while the first waits, go
+// through at once.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

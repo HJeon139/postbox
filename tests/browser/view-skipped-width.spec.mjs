@@ -1,6 +1,6 @@
-// Viewport and pane resizing while reading near the end of a skipped-item room (#712a): widening, narrowing, toggling
-// Work, growing taller, and subsequent bottom shrinks keep the view in `reading` mode at the same anchor instead of
-// flipping to `following`.
+// The main pane’s size changing while you read near the end of a room of skipped items (#712a): Work opening beside
+// it, the window narrowing, widening or growing taller, and what’s below shrinking after. The view keeps reading at
+// the item it read at, and doesn’t follow, even for a frame.
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, synced, wholeRoom } from './postbox.mjs';
 import { bigRoom, still } from './view-skipped-fixture.mjs';

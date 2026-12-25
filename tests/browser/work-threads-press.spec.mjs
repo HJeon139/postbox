@@ -1,6 +1,7 @@
-// Refill-safe pointer presses (#1010, #1101, #1121) at 375 and 1280 px: holds mouse down across live Work and Threads
-// repaints to verify opening and closing Work items, clicking the transcript’s work chip, and opening thread cards
-// still fire on mouseup.
+// A press on the Work pane, the transcript’s work chip (#1121) or the Threads page isn’t lost to a refill (#1010,
+// #1101), at 375 and 1280 px. Each view rebuilds its buttons when it repaints, and a new button under the mouseup gets
+// no click. So each test holds the mouse down, changes what the view shows on the server, waits for the page to draw
+// it, then lets go.
 
 import { expect, test } from '@playwright/test';
 import { turnLine } from '../../shared/work.mjs';

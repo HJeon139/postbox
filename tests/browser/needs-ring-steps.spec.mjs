@@ -1,5 +1,7 @@
 // When a turn begins with a steps-only part hidden on completion, the next item (choice or app) inherits the speaker
-// line and live needs-you ring without reloading an app frame (#1654).
+// line and live needs-you ring without reloading an app frame (#1654). The items copy UAT run
+// 2026-11-22T19-14-39-needsnav’s step 7 (thread th_j2bVFjqm, items 1 to 9): a long write-up, your message, then a turn
+// whose first part is one thought step with no words, its choice, and a short reply.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

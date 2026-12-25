@@ -1,6 +1,7 @@
-// Optimistic composer sends (#2102): Enter clears the box and shows a sending row on the same frame, ignores repeat
-// presses, queues subsequent messages and `!` commands, restores refused text to the draft, and drops rows for
-// unmounted targets.
+// A press shows at once and is one request (#2102): Enter empties the composer and shows a sending row in the frame of
+// the press, a second Enter sends nothing more, and another message can go while the first waits. A `!` command also
+// runs once. A refused send comes back to the composer, and a row goes at the answer when the page will never draw
+// its message.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

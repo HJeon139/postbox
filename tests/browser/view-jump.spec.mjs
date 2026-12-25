@@ -1,6 +1,6 @@
-// Whole-room jumps across skipped `content-visibility: auto` items (#712a, app/js/view-jump.mjs): verifies `jumpTo`
-// pins the target anchor across 10,000 items as estimates resolve, clamps last-item jumps to following even with
-// shorter items, and yields anchoring back on user wheel scroll.
+// Jumps in a whole room of skipped items (#712a, app/js/view-jump.mjs): on 10,000 items at 1280×800, jumpTo makes its
+// target the anchor and keeps it there as the items around it draw at their real sizes. A jump to the last item ends
+// at the end, following, even with items shorter than their estimates, and your own wheel turn takes the anchor back.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, wholeRoom } from './postbox.mjs';

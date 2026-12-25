@@ -1,6 +1,7 @@
-// Legacy side threads and wakes (#121, #110, #124, #128, #151, #228, #372): sidebar trees, status lines, busy-wake
-// queuing without forks, permission counts and ⌃J, `/stop` scoping, `#` links, Copy link, join cards, Threads listing,
-// Send to conversation, failed-turn Retry, and 375 px fit.
+// Side threads from before #372, as the person sees them (#121, #110, #124, #128, #151, #228). An agent at work in one
+// shows in the Agents section, the side-thread line and the conversation’s row, and a wake while it’s busy waits in the
+// queue with no fork. The other tests cover its permission prompt in the tab title and ⌃J, /stop, # and Copy link, an
+// agent woken from outside, the Threads page, Send to conversation, a failed turn’s Retry, and its line at 375 px.
 
 import { expect, test } from '@playwright/test';
 import { escapeRegExp } from '../../shared/regex.mjs';

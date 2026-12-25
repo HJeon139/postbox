@@ -1,6 +1,6 @@
-// Reply in thread on a message without a thread yet (#887): opens the topic panel and focuses its composer whether the
-// thread event lands before or after navigation (held deterministically via `holdTopics`), without stealing moved focus
-// or opening after leaving the room.
+// Reply in thread on a message with no thread yet (#887) opens the topic panel with focus in its composer, whether the
+// thread’s event lands before the address changes or after; holdTopics holds it back, so the late case runs every
+// time. It takes no focus the person moved, and opens nothing once they’ve left the room or closed the address.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

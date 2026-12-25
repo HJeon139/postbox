@@ -1,5 +1,6 @@
-// Narrow-viewport held room (#712a, #1150): at 375 and 700 px while following, the newest message holds still when the
-// working row below disappears instead of losing its bottom margin to narrow padding rules.
+// At 375 and 700 px, under the narrow window’s own padding rule, the newest message holds still while following as
+// the working row below it goes (#712a). The held room was bottom padding then, which that rule dropped, and the
+// message moved 47 px; since #1150 it’s the transcript’s bottom margin (app/js/view-state.mjs, keepRoom).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

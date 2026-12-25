@@ -1,7 +1,7 @@
 // The sandbox pages’ frame-ancestors policy (#992): apps and Mermaid diagrams draw on Postbox at `127.0.0.1` and at
-// `localhost`, while a page on another origin or port that frames one gets a frame whose content never runs.
-// Chromium’s Local Network Access checks are turned off, so the test checks the header alone: the sandbox page answers
-// 200, and the frame holds an error page or an empty document.
+// `localhost`, while a page on another origin or port that frames one gets a frame whose content never runs. Chromium’s
+// Local Network Access checks are turned off (test.use, below), so the test checks the header alone: the sandbox page
+// answers 200, and the frame holds an error page or an empty document.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -20,6 +20,9 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
+// A page on another origin is played by page.route, and Chromium treats a page the test answers as a public site’s:
+// its Local Network Access checks would refuse that page any frame of a loopback address before asking for it, header
+// or not.
 test.use({
   launchOptions: [
     async ({ browserName }, use) => use(browserName === 'chromium' ? { args: ['--disable-features=LocalNetworkAccessChecks'] } : {}),

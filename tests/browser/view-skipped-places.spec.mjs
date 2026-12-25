@@ -1,6 +1,7 @@
 // Skipped items and a screen reader (#1048). In a whole room, each shown item is an article that carries its place,
-// `aria-posinset` of `aria-setsize`, with replaced items and command groups left out. An item drops its
-// `aria-labelledby` on blur, a windowed room drops the places, and a redraw doesn’t take focus.
+// `aria-posinset` of `aria-setsize`. A replaced item leaves the count; a command the person ran is a group with no
+// place of its own, and still counts. An item drops its `aria-labelledby` on blur, a windowed room drops the places,
+// and a redraw doesn’t take focus.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, synced, wholeRoom } from './postbox.mjs';
@@ -19,8 +20,8 @@ failOnPageErrors(test);
 
 /**
  * The articles under the transcript in Chromium’s accessibility tree, and each shown item’s role and place from the DOM.
- * Chromium’s DevTools protocol doesn’t list aria-posinset, so each item’s place is read from the DOM; whether a reader
- * announces it isn’t run.
+ * Chromium’s DevTools protocol doesn’t list aria-posinset, so each item’s place is read from the DOM; no screen
+ * reader was run to hear it.
  * @param {import('@playwright/test').Page} page
  */
 async function places(page) {

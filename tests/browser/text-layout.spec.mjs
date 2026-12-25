@@ -1,6 +1,7 @@
-// Text-layout checks (#681, #1944, tools/text-layout.mjs) at 375 and 1280 px: verifies both `expectTidyText` and the
-// UAT layout probe fail on synthetic bad layouts and pass on clean pages and Postbox screens (first screen, long room,
-// folded steps, clamped root, Jump to latest, and running step output).
+// The text-layout check (#681, #1944, tools/text-layout.mjs) at 375 and 1280 px: the specs’ `expectTidyText` and the
+// UAT layout probe both fail a page built with bad layouts and pass a clean one, and `expectTidyText` passes Postbox’s
+// own screens: its first screen, a long room, folded steps, a topic thread’s clamped first message, Jump to latest
+// and a running step’s output.
 
 import { expect, test } from '@playwright/test';
 import { TEXT_LAYOUT } from '../../tools/text-layout.mjs';
@@ -49,9 +50,10 @@ const BAD = `${STYLE}
 </section>
 <section class="mono" style="width: 3ch; overflow-wrap: anywhere">Configuration</section>`;
 
-// Clean layout cases that must pass: ellipsis truncation, 4+ char wraps, soft hyphens, full-line `break-all`,
-// non-overlapping controls, dialogs over obscured buttons, hidden buttons, floating sticky buttons (like Jump to
-// latest), closed `<details>` summaries, hyphenated wraps, and 1 px screen-reader-only text.
+// The same kinds of text, laid out well: cut short with an ellipsis, broken four letters a line or at soft hyphens,
+// set to break anywhere and filling the line first, controls beside their text, a button under a dialog or hidden, an
+// opaque button floating over text as Jump to latest does, closed details, hyphenated words, and 1 px text for screen
+// readers.
 const CLEAN = `${STYLE}
 <section style="width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">This label is far too long for its box</section>
 <section class="mono" style="width: 4ch; overflow-wrap: anywhere">Configuration</section>

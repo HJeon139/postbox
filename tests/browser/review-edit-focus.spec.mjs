@@ -1,6 +1,6 @@
-// Review comment box focus across repaints and resyncs (#858): keeps text, caret, and focus only if focused, never
-// steals focus from the composer or another review, and restores shelved new-comment text (tracking line shifts on
-// revision).
+// A review’s comment boxes over a repaint or a resync (#858): each keeps its text and caret, and takes focus back only
+// if it had it, never from the message box or another review’s box. A new comment’s text that Edit set aside comes
+// back on its line, which follows a revision.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, synced } from './postbox.mjs';

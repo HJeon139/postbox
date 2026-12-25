@@ -1,6 +1,6 @@
-// Background-wait ring state (#189): agents waiting only on a background job or subagent show a still “Waiting on
-// background work” ring while staying busy (`state: 'tool'`), update side-thread and Agents entries, and return to
-// “Calling tools” when running their own calls.
+// An agent waiting only on a background job or subagent (#189) shows a still “Waiting on background work” ring while
+// its session stays busy (`state: 'tool'`). Its side-thread line and Agents entry say so too, and a call of its own
+// turns them back to “Calling tools”.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

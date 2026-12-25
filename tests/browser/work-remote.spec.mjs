@@ -56,7 +56,6 @@ test.afterAll(async () => {
   await app?.stop();
 });
 failOnPageErrors(test);
-// Light, as the old check ran it.
 test.use({ colorScheme: 'light' });
 
 /** Opens the conversation with Work in the pane, once the page has heard everything the server did. */

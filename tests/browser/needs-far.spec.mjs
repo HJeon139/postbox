@@ -1,6 +1,7 @@
 // Top bar “needs you” jumps to cards far back in a long room (#2100): reaches a card while its agent works in another
 // thread, waits out slow item loads without falsely reporting it missing, and still reports truly deleted or failed
-// loads accurately.
+// loads accurately. Before the fix, a jump gave up when a load took over 3 s, so the slow case moves the page’s clock
+// past that.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

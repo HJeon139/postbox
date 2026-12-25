@@ -1,6 +1,6 @@
-// A working agent’s ring doesn’t keep the page painting (#463, #1565). Each working ring (`think`, `gen` and `tool`)
-// moves with one animation of transform and opacity rather than repainting the page every frame, a thinking ring draws
-// a tapered swell, and every ring holds still with reduced motion.
+// A working agent’s ring doesn’t keep the page painting (#463, #1565; PF-2 in designs/508/requirements.md). Each
+// working ring (`think`, `gen` and `tool`) moves with one animation of transform and opacity rather than repainting the
+// page every frame, a thinking ring draws a tapered swell, and every ring holds still with reduced motion.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -79,8 +79,8 @@ const ranFor = (ring) => ring.evaluate((el) => el.getAnimations({ subtree: true 
 
 for (const state of ['think', 'gen', 'tool'])
   test(`PF-2: with one agent working (${state}), neither the transcript nor the page is repainted on each frame over 5 s`, async ({ page, browserName }) => {
-    // Safari repainted the ring every frame (#463); Chromium repaints it too, so its paint count stands in for
-    // Safari’s.
+    // Safari repainted the old ring, whose SVG segments each animated their own stroke-width, on every frame (#463);
+    // Chromium repainted that ring too, so its paint count stands in for Safari’s.
     test.skip(browserName !== 'chromium', 'the paint count comes from Chromium’s DevTools protocol');
     const se = await seeded(page, `paint-${state}`);
     const ring = await working(page, se, state);

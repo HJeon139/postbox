@@ -1,5 +1,6 @@
-// Transcript resync (#987): preserves unchanged app item nodes, iframes, and focus across state reloads while redrawing
-// changed, reordered, check-updated, or predecessor-shifted items so nothing goes stale or renders out of order.
+// A resync (#987) keeps the node and frame of each app’s item that hasn’t changed, and the focus in it. One draws
+// again when its record, its app’s version or check, or the item before it changed, or keeping it would put it out of
+// order; every other item draws again, as before.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

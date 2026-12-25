@@ -1,6 +1,7 @@
-// Same-frame scroll races (#341, #357, #712a, #2114): handles scrolls occurring before the next frame’s scroll event,
-// ensuring unseen replies trigger Jump to latest, reading scrolls survive same-frame resizes (using 40 px so margins
-// don’t absorb the height change), and browser layout adjustments don’t break following.
+// A scroll the transcript hasn’t heard about yet: the browser fires its scroll event in the next frame’s scroll steps
+// (#341, #357, #712a, #2114). In the frame between, a reply that lands counts as unseen, so Jump to latest shows; a
+// scroll while reading isn’t taken back by a resize (a 40 px padding, since a reply’s margins absorb 1 px and the
+// transcript keeps its height); and a move the browser makes keeps the view following.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

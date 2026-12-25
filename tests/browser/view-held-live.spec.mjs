@@ -1,6 +1,6 @@
 // The room held below the newest message while following (#959, #1150, #1469): the bottom margin takes up what shrank,
-// doesn’t pile up over repeated shrinks and regrowths, survives a clamp and a regrowth in one frame, and stays intact
-// when content grows above the newest message.
+// doesn’t pile up over repeated shrinks and regrowths, and stays when content grows above the newest message. A shrink
+// and regrowth in one frame leaves the view following at the end.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

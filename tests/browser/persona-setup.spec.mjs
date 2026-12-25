@@ -1,6 +1,7 @@
-// Persona and new-agent setup sheets (#57, #207, #358, #2502): Claude Code setup, external-publish toggle, Gemini
-// boilerplate model selection, Antigravity Auto help text, permission mode migration, and per-backend Skills filtering
-// render with help text and save via keyboard or click.
+// The persona and new-agent sheets’ setup controls. The Claude Code setup choice and “Can publish outside Postbox”
+// show with their help and defaults, and in the editor work from the keyboard and save (#57). The Gemini boilerplate
+// picks the Antigravity CLI’s preferred model (#358), and its Auto says agy decides (#2502). The sheet offers Auto and
+// Run everything, a mode it no longer offers shows as Auto, and the Skills list follows each backend (#207).
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

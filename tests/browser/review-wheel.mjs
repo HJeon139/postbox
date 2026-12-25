@@ -70,9 +70,9 @@ export async function underMouse(page, block) {
 }
 
 /**
- * Scrolls `by` px over the review and checks that the scroller moves within two frames and visible lines shift by `by`
- * once settled. Because a late-sizing diagram can absorb part of the scroller delta in the same frame, the line check
- * runs after `settled(page)` over visible lines only.
+ * A wheel turn of `by` px over the review: its scroll box moves by the second frame, at least a quarter of `by`, and
+ * once the page holds still a line in sight has moved by `by` (expectMovedBy). A diagram drawn anew as the turn brings
+ * it near can take back part of the scroll in the same frame, so the lines are read only once the page holds still.
  * @param {import('@playwright/test').Page} page @param {import('@playwright/test').Locator} block @param {number} by
  */
 export async function wheel(page, block, by) {

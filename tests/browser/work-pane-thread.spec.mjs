@@ -1,6 +1,7 @@
-// Thread full-screen and scroll stability in the right pane (#132, #837, #966) at 1280 and 375 px: preserves draft,
-// DOM nodes, scroll position, and streaming replies across full screen and reloads, and keeps following or reading
-// across viewport growth and transient layout widenings.
+// At 1280 and 375 px, a thread in the right pane goes full screen in place and back, keeping its draft, its nodes, its
+// scroll and a streaming reply, and a reload restores it full screen (#132). Read a little way up from the end, or
+// following it, it keeps its place, and after the window grows a wheel down to the end follows it (#837). A widening
+// only a forced layout sees, or a top bar measured while too wide, doesn’t stop it following (#966).
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, PHONE, settled } from './postbox.mjs';
@@ -20,7 +21,6 @@ test.afterAll(async () => {
   await ctx?.stop();
 });
 failOnPageErrors(test);
-// Light, as the old check ran it.
 test.use({ colorScheme: 'light' });
 
 const open = (page, r) => ctx.open(page, r);
