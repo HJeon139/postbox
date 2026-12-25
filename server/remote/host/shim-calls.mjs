@@ -2,6 +2,7 @@
 // which waits for the person’s answer or denies at permissionWaitMax. designs/architecture/remote-hosts.md, “How a
 // call waits”, says how each waits.
 
+import { misplacedBlockArgs } from '../../../shared/block-args.mjs';
 import { hostBlockRefusal } from '../../../shared/block-updates.mjs';
 import { GONE_TOOLS, NOT_YOUR_PROMPT, TOOL_DEFS } from '../../../shared/mcp-tools.mjs';
 import { nobodyAnswered, QUESTION_TOOL } from '../../../shared/question-words.mjs';
@@ -29,9 +30,9 @@ export function toolCall(sh, rpcId, params) {
   if (name === 'permission_prompt') return permission(sh, rpcId, args, params?._meta?.progressToken);
   // A review’s files may be refused on the host, so that call waits for its answer (toolRoute, #780).
   const route = toolRoute(name, args);
-  // A block the daemon would refuse is refused here, in the call, with its words (broker-tools.mjs’s prepare, #854,
-  // #1319), with no round trip. Postbox checks an outcome or a withdraw. A call that carries files is the daemon’s to check.
-  const refused = route === 'queue' ? hostBlockRefusal(name, args.block) : null;
+  // A block the daemon would refuse (broker-tools.mjs’s prepare, #854, #1319), or a block’s field sent beside it (#2698),
+  // is refused here, in the call, with no round trip. Postbox checks an outcome or a withdraw; the daemon, a call with files.
+  const refused = misplacedBlockArgs(name, args) ?? (route === 'queue' ? hostBlockRefusal(name, args.block) : null);
   if (refused) return respond(rpcId, textResult(refused, true));
   // show_app without an id gets one here, so the text can name it and the agent can update it; the laptop would
   // pick one the same way (newId('app')).
