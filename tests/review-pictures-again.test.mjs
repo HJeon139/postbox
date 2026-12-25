@@ -4,12 +4,16 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { recordPatch } from '../server/review-picture-record.mjs';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { png } from './png.mjs';
 import { imageParts, room } from './review-pictures-room.mjs';
 
 const textOf = (/** @type {any} */ out) => out.result.content.map((/** @type {any} */ p) => p.text ?? '').join('\n');
 const figures = { 'chart.png': png(40, 30), 'b.png': png(30, 20, 0, 0x40) };
+// Read so this spec runs on a tree from before ASKS was exported, and fails there by what it does.
+const ASKS = (await import('../server/review-picture-asks.mjs').catch(() => ({}))).ASKS ?? 20;
 
 test('#2581 a reread with pictures gives them again, though its reader had them; a plain reread gives none', async () => {
   const f = await room(figures);
@@ -25,6 +29,32 @@ test('#2581 a reread with pictures gives them again, though its reader had them;
   assert.equal(f.turnsOf('beta').length, turns + 1, 'no turn but the one that read');
   const rec = f.rt.store.pending.session(f.sb.id).reviewPictures?.[f.item().id];
   assert.equal(rec?.ask, undefined, 'and no ask');
+});
+
+test('#2581 with ASKS open asks already, a reread with pictures gives them, starts no turn and owes nothing', async () => {
+  const f = await room(figures);
+  const { rt, sb } = f;
+  for (let i = 1; i <= ASKS; i++)
+    rt.sessions.update(sb.id, (/** @type {any} */ s) =>
+      recordPatch(s, `it_open_${i}`, 1, 'mock@', (r) => ({ ...r, ask: { names: ['x.png'], wakes: 0, at: i } })),
+    );
+  const open = () =>
+    Object.entries(rt.store.pending.session(sb.id).reviewPictures ?? {})
+      .filter(([, r]) => /** @type {any} */ (r).ask?.names?.length)
+      .map(([id]) => id)
+      .sort();
+  const before = open();
+  assert.equal(before.length, ASKS);
+  const turns = f.turnsOf('beta').length;
+  const again = await f.during('beta', (/** @type {any} */ c) => f.mcp(c, sb, 'read_message', { id: 'viz', pictures: ['chart.png'] }));
+  await sleep(50);
+  await f.idle();
+  assert.equal(imageParts(again).length, 1, 'the named one');
+  assert.equal(f.turnsOf('beta').length, turns + 1, 'no turn but the one that read');
+  assert.equal(rt.store.pending.session(sb.id).reviewPictures?.[f.item().id]?.ask, undefined, 'it owes nothing');
+  assert.deepEqual(open(), before, 'and no ask lapsed for it');
+  const lapsed = rt.delivery.inbox(sb.id).filter((/** @type {any} */ e) => /let your oldest asks for review pictures lapse/.test(e.text ?? ''));
+  assert.deepEqual(lapsed, [], 'nor was beta told of one');
 });
 
 test('#2581 pictures naming one the review hasn’t is refused, and a bad value says what it takes', async () => {
