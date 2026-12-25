@@ -1,5 +1,6 @@
-// Scroll-ahead range loading (#2101): scrolling up or down prefetches the adjacent range while screens of loaded items
-// remain, preserves mounted nodes and scroll position when it lands, and avoids eager prefetch on initial open.
+// This spec checks scroll-ahead range loading (#2101): scrolling up or down prefetches the adjacent range while screens
+// of loaded items remain, preserves mounted nodes and scroll position when it lands, and avoids eager prefetch on
+// initial open.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

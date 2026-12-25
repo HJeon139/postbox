@@ -12,7 +12,7 @@ import { received } from '../../server/remote/host/daemon-transfer.mjs';
 import { receiveFile, sendFile } from '../../server/remote/transfers.mjs';
 import { parseLine } from '../../shared/remote-protocol.mjs';
 import { CHUNK_BYTES } from '../../shared/remote-protocol-transfer.mjs';
-import { file, standInHost as host, offered, sum } from '../remote-stand-in-host.mjs';
+import { file, standInHost as host, offered, sum, transfersLeft } from '../remote-stand-in-host.mjs';
 
 test('#2592 a file goes to a host in 256 KiB chunks, one in flight on the link though two go at once', async (t) => {
   const h = await host(t);
@@ -59,8 +59,7 @@ test('#2592 a file the host recorded comes back whole, in chunks, and the host d
   await receiveFile(h.hosts, 'h1', sent, to, { againMs: 1 });
   assert.deepEqual(readFileSync(to), want);
   assert.equal(h.l.most, 1);
-  await new Promise((ok) => setTimeout(ok, 50));
-  assert.deepEqual(readdirSync(h.p.transfers), [], 'file-end took the host’s copy away');
+  assert.deepEqual(await transfersLeft(h.p.transfers), [], 'file-end took the host’s copy away');
 });
 
 test('#2592 Postbox reads only what the host recorded for it, and a file that came wrong is refused', async (t) => {

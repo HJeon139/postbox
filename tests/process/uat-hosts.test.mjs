@@ -1,6 +1,6 @@
-// Exercises the UAT runner’s host-mode driver (#120; tools/uat/driver-hosts.mjs) in Chromium via `tools/browser.mjs`
-// against a fresh Postbox with a fake host manager (no ssh), verifying its UI selectors across add, edit, install
-// (with and without initial status), persona placement, and remove.
+// This test exercises the UAT runner’s host-mode driver (#120; tools/uat/driver-hosts.mjs) in Chromium via
+// `tools/browser.mjs` against a fresh Postbox with a fake host manager (no ssh), verifying its UI selectors across add,
+// edit, install (with and without initial status), persona placement, and remove.
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

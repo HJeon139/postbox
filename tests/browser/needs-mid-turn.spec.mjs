@@ -1,6 +1,6 @@
-// Mid-turn asks (#1748, #1868, #1928): forms and tool requests raised mid-turn count immediately in the top bar
-// without pulsing the working ring until the turn ends, clear when answered mid-turn, and a stopped turn’s form stays
-// quiet after later cards are answered.
+// This spec checks mid-turn asks (#1748, #1868, #1928): forms and tool requests raised mid-turn count immediately in
+// the top bar without pulsing the working ring until the turn ends, clear when answered mid-turn, and a stopped turn’s
+// form stays quiet after later cards are answered.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

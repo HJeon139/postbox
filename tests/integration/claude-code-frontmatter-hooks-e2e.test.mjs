@@ -1,6 +1,6 @@
-// #871 end to end: verifies `disableAllHooks` suppresses approving PreToolUse hooks in a project skill’s or subagent’s
-// frontmatter in Ask me, while a control turn in Run everything proves they load. Opt-in via POSTBOX_E2E_CLAUDE=1 with
-// `claude` on PATH; harness in claude-e2e.mjs.
+// This end-to-end test (#871) verifies `disableAllHooks` suppresses approving PreToolUse hooks in a project skill’s or
+// subagent’s frontmatter in Ask me, while a control turn in Run everything proves they load. It’s opt-in via
+// POSTBOX_E2E_CLAUDE=1 with `claude` on PATH; its harness is in claude-e2e.mjs.
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

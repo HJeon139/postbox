@@ -1,6 +1,6 @@
-// How the right pane shares the window with the conversation at 800, 1024 and 1280 px (#197, #7, #1472): the column
-// and composer keep their minimums or the view opens full screen, the sidebar hides first when the pane needs room,
-// and toasts sit left of the pane.
+// This spec checks how the right pane shares the window with the conversation at 800, 1024 and 1280 px (#197, #7,
+// #1472): the column and composer keep their minimums or the view opens full screen, the sidebar hides first when the
+// pane needs room, and toasts sit left of the pane.
 
 import { expect, test } from '@playwright/test';
 import { BOX_MIN, COL_MIN, fresh, go, measure, paneRoom, THREAD, WORK } from './pane.mjs';

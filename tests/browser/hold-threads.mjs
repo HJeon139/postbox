@@ -1,5 +1,5 @@
-// Holds the page’s `thread` events for named thread kinds so a spec can make a thread’s event arrive after its
-// address on every run (#887, #926).
+// This helper holds the page’s `thread` events for named thread kinds so a spec can make a thread’s event arrive after
+// its address on every run (#887, #926).
 
 /**
  * Has the page hold back each `thread` event for a topic thread while holding, then hand them to the page in order on

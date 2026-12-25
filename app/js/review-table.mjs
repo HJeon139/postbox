@@ -1,5 +1,5 @@
-// Inserts a Markdown table’s delimiter row (`|---|---|`) into Lines view after the header (#835, #1098): it’s a
-// commentable draft line, so rendering it keeps line numbers contiguous without gaps. A diff-changed delimiter
+// This module inserts a Markdown table’s delimiter row (`|---|---|`) into Lines view after the header (#835, #1098):
+// it’s a commentable draft line, so rendering it keeps line numbers contiguous without gaps. A diff-changed delimiter
 // renders as source after the table instead (review.mjs).
 
 import { h } from './dom.mjs';

@@ -1,6 +1,6 @@
-// Bottom status line when the store can’t write (designs/508/storage-design.md, “When a write fails (ST-3)”;
-// designs/architecture/store.md, “The 1b invariants”, I2). Keeps the page readable above it, reports unsaved changes
-// past `savedThrough` that Retry or a restart discards, and shows non-blocking snapshot warnings.
+// This module shows the bottom status line when the store can’t write (designs/508/storage-design.md, “When a write
+// fails (ST-3)”; designs/architecture/store.md, “The 1b invariants”, I2). It keeps the page readable above it, reports
+// unsaved changes past `savedThrough` that Retry or a restart discards, and shows non-blocking snapshot warnings.
 
 import { api, client } from './client.mjs';
 import { h } from './dom.mjs';

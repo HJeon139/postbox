@@ -116,8 +116,8 @@ export async function readNews(pr, run = runGh) {
 
 /**
  * One read of a pull request: its checks, and its news since the wake was scheduled, each on its own, so one that gh
- * can’t answer doesn’t lose the other. What wasn’t read is null, and unread says what it was and why. A wake scheduled
- * before #2643 has no since, so only its checks are read.
+ * can’t answer doesn’t lose the other. What wasn’t read is null, and unread says what it was and why. One with no since
+ * reads only its checks.
  * @param {{ repo: string, number: number, since?: number }} pr @param {typeof runGh} [run]  gh, or a test’s stand-in
  */
 export async function readPr(pr, run = runGh) {

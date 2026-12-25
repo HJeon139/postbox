@@ -1,5 +1,5 @@
-// Browser-to-agent feedback loops: broken Mermaid diagrams (#46), unreadable or error-only apps (#53), running and
-// stalled progress blocks (#58), and prose option lists nudged into choice blocks (#63).
+// This spec checks browser-to-agent feedback loops: broken Mermaid diagrams (#46), unreadable or error-only apps (#53),
+// running and stalled progress blocks (#58), and prose option lists nudged into choice blocks (#63).
 
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';

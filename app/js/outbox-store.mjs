@@ -1,6 +1,7 @@
 // Unanswered messages kept in localStorage until the server answers (designs/architecture/front-end.md, “A press shows
-// at once”, #1138). Per-message keys avoid cross-tab overwrites, and a per-page Web Lock ensures only one open page
-// retries a closed page’s entries under their original client id.
+// at once”, #1138). Per-message keys avoid cross-tab overwrites, and a per-page Web Lock lets only one open page retry
+// a closed page’s entries under their original client id. A browser without navigator.locks gives no such guard: each
+// page takes the others’ entries at once.
 
 /** @typedef {{ threadId: string, text: string, attachments?: any[], clientId: string }} Unsent */
 

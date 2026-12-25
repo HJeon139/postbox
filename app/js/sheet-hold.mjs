@@ -1,6 +1,7 @@
-// Keeps agent sheets that load late from moving buttons under the pointer (#1326; designs/architecture/reading-place.md,
-// “What moves or holds the place”). `fullHeight` fixes the sheet’s height, so lists of MCP servers and skills that load
-// late scroll inside `.d-body`, and `holdSheet` holds the element under the pointer across redraws.
+// This module keeps agent sheets that load late from moving buttons under the pointer (#1326;
+// designs/architecture/reading-place.md, “What moves or holds the place”). `fullHeight` fixes the sheet’s height, so
+// lists of MCP servers and skills that load late scroll inside `.d-body`, and `holdSheet` holds the element under the
+// pointer across redraws.
 
 import { onPointerMoved, onPointerPressed, pointer } from './pointer-rest.mjs';
 

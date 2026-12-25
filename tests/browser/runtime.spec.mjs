@@ -1,6 +1,6 @@
-// What the persona sheet says an agent runs with (#59, #60, #5): your MCP servers, each with its status and a checkbox
-// on by default, and no server config in the page; Effort right after Model; `agents.outside` off by default; and at
-// 375 px a sheet that fits. The Claude Code config is read from a home folder of the spec’s own.
+// This spec checks what the persona sheet says an agent runs with (#59, #60, #5): your MCP servers, each with its
+// status and a checkbox on by default, and no server config in the page; Effort right after Model; `agents.outside` off
+// by default; and at 375 px a sheet that fits. The Claude Code config is read from a home folder of the spec’s own.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

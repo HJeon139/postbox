@@ -1,6 +1,6 @@
-// What the composer says a draft reaches (#107, #134, #1370). A draft that starts with an agent’s name without the @,
-// other than the last speaker’s, asks “Did you mean @critic?”. An @-mention says it wakes that agent, and a quoted
-// line doesn’t. In a topic thread, it says whom an unaddressed message goes to.
+// This spec checks what the composer says a draft reaches (#107, #134, #1370). A draft that starts with an agent’s name
+// without the @, other than the last speaker’s, asks “Did you mean @critic?”. An @-mention says it wakes that agent,
+// and a quoted line doesn’t. In a topic thread, it says whom an unaddressed message goes to.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

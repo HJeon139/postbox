@@ -1,6 +1,6 @@
 // #796's lost increment, in sessions: a count or a list built from the published session behind a held commit kept only
 // the last write's step, so a second turn's unread, a second tool call or compaction, and an urgent note itself held
-// were lost or given twice (designs/508/601-held-view.md, “A read whose result decides a write”).
+// were lost or given twice (designs/508/601-held-view.md, “The data, and who reads it”).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

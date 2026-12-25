@@ -46,7 +46,8 @@ const SETUP = readFileSync(new URL('../host/setup.sh', import.meta.url), 'utf8')
  * @property {string} [claudeCode]  CLAUDE_CODE by default
  * @property {string} [codex]  left out, Codex isn’t installed
  * @property {string[]} [models]  the ARNs the role may call
- * @property {boolean} [sessionManager]  false by default
+ * @property {boolean} [sessionManager]  whether an operator may open a shell on the machine through Systems Manager;
+ *   false by default
  */
 
 export class PostboxAgentHost extends Construct {

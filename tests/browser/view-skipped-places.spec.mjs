@@ -1,7 +1,7 @@
-// Skipped items and a screen reader (#1048). In a whole room, each shown item is an article that carries its place,
-// `aria-posinset` of `aria-setsize`. A replaced item leaves the count; a command the person ran is a group with no
-// place of its own, and still counts. An item drops its `aria-labelledby` on blur, a windowed room drops the places,
-// and a redraw doesn’t take focus.
+// This spec checks what a screen reader is given for skipped items (#1048). In a whole room, each shown item is an
+// article that carries its place, `aria-posinset` of `aria-setsize`. A replaced item leaves the count; a command the
+// person ran is a group with no place of its own, and still counts. An item drops its `aria-labelledby` on blur, a
+// windowed room drops the places, and a redraw doesn’t take focus.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, synced, wholeRoom } from './postbox.mjs';

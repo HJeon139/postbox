@@ -1,4 +1,4 @@
-// Tracks which crowded running replies are off screen via IntersectionObserver, avoiding layout reads
+// This module tracks which crowded running replies are off screen via IntersectionObserver, avoiding layout reads
 // (designs/rooms-at-scale.md, “Live state”; working-rows.mjs, markWorkRow). Rows start hidden and show
 // only once off screen, not vice versa: hiding a row while following the end would leave a gap
 // (view-state.mjs, follow).

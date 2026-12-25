@@ -1,12 +1,6 @@
-// The permissions panel (#66), moved from server/runtime.mjs, whose Runtime keeps a one-line method for each of
-// these functions; each takes the runtime first (rt). The panel has no state of its own: it reads the persona, the
-// session and the project from the runtime, and rules from the settings files (server/permission-rules.mjs); it
-// writes a rule to those files, a conversation’s rules and folders to its session, and a persona’s mode to it.
-//
-// For one agent in one conversation (or, from the persona editor, an agent on its own): its mode, its rules with
-// where each comes from, the folders it may work in, and what Postbox may change. Rules live where Claude Code
-// reads them, so a rule made here shows in the CLI’s /permissions, and the reverse; rules for this conversation
-// only live on the session and are passed with every turn.
+// This module answers the permissions panel (#66; designs/architecture/permissions.md, “The permissions panel”): what
+// it shows for one agent, and the rules and folders it changes. It keeps no state: a rule goes to the settings file
+// named, a host’s rule to the persona, and a conversation’s rules and folders to its session.
 
 import { stat } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';

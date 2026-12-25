@@ -1,9 +1,5 @@
-// Drafts a blob store’s writes leave behind when Postbox is killed, crashes or quits mid-write (#870). A put writes
-// `<hash path>.<pid>.<hex>.draft` beside its blob, and a streamed upload `stream.<pid>.<hex>.draft` at the store’s
-// root, before renaming it into place. An upload has no fixed size (#870), so a draft left behind can be as large as a
-// screen recording, and it counts against the free space uploads keep (DISK_RESERVE). At start, under the data folder’s
-// lock, each draft whose process is no longer running is removed; one of another process still running is kept; one
-// with this process’s own pid is a dead Postbox’s, since this one has written none yet.
+// This module removes, at start, the drafts a blob store’s writes leave behind when Postbox is killed, crashes or quits
+// mid-write, each named with the pid that wrote it (#870; designs/architecture/assets.md, “Attachments”).
 
 import { readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';

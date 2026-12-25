@@ -1,6 +1,6 @@
-// Shell interactions and focus management (#69, #4, #26, #29, #320, #549): older open blocks show quietly, sheets and
-// dialogs preserve and restore focus, clicking an open menu’s button closes it even after repaint, and fresh installs
-// open the first created project.
+// This spec checks shell interactions and focus management (#69, #4, #26, #29, #320, #549): older open blocks show
+// quietly, sheets and dialogs preserve and restore focus, clicking an open menu’s button closes it even after repaint,
+// and fresh installs open the first created project.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

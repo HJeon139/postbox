@@ -1,7 +1,8 @@
-// Contiguous per-conversation item range held by the page (#1155; designs/architecture/front-end.md, “The transcript window”).
-// Pure but for fetchRange: app/js/client.mjs gates stream events through gate(), and app/js/open-threads.mjs drives loads.
-// Events at or before a range’s `seq` are already included; events heard while a load is in flight
-// buffer in `heard` and replay past the load’s `seq` so nothing is lost or applied twice.
+// This module keeps the contiguous per-conversation item range held by the page (#1155;
+// designs/architecture/front-end.md, “The transcript window”). It’s pure but for fetchRange: app/js/client.mjs gates
+// stream events through gate(), and app/js/open-threads.mjs drives loads. Events at or before a range’s `seq` are
+// already included; events heard while a load is in flight buffer in `heard` and replay past the load’s `seq` so
+// nothing is lost or applied twice.
 
 import { itemOf, noteReplaced, positionOf } from '/shared/item-index.mjs';
 import { apply } from '/shared/state.mjs';

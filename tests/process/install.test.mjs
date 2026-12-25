@@ -1,6 +1,6 @@
-// Postbox as an installed npm package (#157, #90): packs the tarball, installs offline into a temp prefix, and verifies
-// the shipped files, the CLI, the page and its build line over HTTP, and that it writes only to `HOME/.postbox`. It
-// uses a project install, because npm ignores `--omit=optional` on a global install.
+// This test checks Postbox as an installed npm package (#157, #90): it packs the tarball, installs offline into a temp
+// prefix, and verifies the shipped files, the CLI, the page and its build line over HTTP, and that it writes only to
+// `HOME/.postbox`. It uses a project install, because npm ignores `--omit=optional` on a global install.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';

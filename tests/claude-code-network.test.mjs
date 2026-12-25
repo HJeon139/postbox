@@ -1,5 +1,5 @@
 // #466: a Claude Code turn with structured `api_error: "connection_failed"` fails as a network failure so scheduled
-// wakes retry (server/scheduled-wakes.mjs). Uses the claude 2.1.318 recording in
+// wakes retry (server/scheduled-wakes.mjs). The test uses the claude 2.1.318 recording in
 // tests/fixtures/claude-code/connection-failed.jsonl, with the init line left out and its ids and times replaced.
 
 import assert from 'node:assert/strict';

@@ -1,6 +1,6 @@
-// Run-clock stops on local turns (#1526; server/run-clock.mjs, server/turn-stop.mjs): a pause or expiry keeps the
-// turn in `stopping` and counts elapsed time until the stopped CLI exits or the watchdog fires, then records
-// clock.stopped. Uses mock timers and slowToExit.
+// This test checks run-clock stops on local turns (#1526; server/run-clock.mjs, server/turn-stop.mjs): a pause or
+// expiry keeps the turn in `stopping` and counts elapsed time until the stopped CLI exits or the watchdog fires, then
+// records clock.stopped. The test uses mock timers and slowToExit.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';

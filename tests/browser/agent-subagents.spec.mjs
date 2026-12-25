@@ -1,7 +1,7 @@
-// Subagents in the Agents section and in the narrow window’s ring strip. A ring’s “+N” sits clear of its rings and
-// the name beside it (#475). A subagent’s row shows its task and step, never its narration or thoughts (#476). In the
-// Agents section the subagents show once: the agent’s combined ring while its row is collapsed, and their own rows once
-// it’s expanded (#477).
+// This spec checks subagents in the Agents section and in the narrow window’s ring strip. A ring’s “+N” sits clear of
+// its rings and the name beside it (#475). A subagent’s row shows its task and step, never its narration or thoughts
+// (#476). In the Agents section the subagents show once: the agent’s combined ring while its row is collapsed, and
+// their own rows once it’s expanded (#477).
 
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';

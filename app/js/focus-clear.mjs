@@ -1,6 +1,7 @@
-// Keeps focused controls clear of sticky bars (WCAG 2.4.11, #232, #1500; designs/architecture/front-end.md, “The composer floats”).
-// Avoids `scroll-padding-bottom`, which pulled the view off the end when a thread panel opened or an app grew (#88):
-// scrolls down only when a composer covers what has focus, and between header and controls in a full-screen review.
+// This module keeps focused controls clear of sticky bars (WCAG 2.4.11, #232, #1500; designs/architecture/front-end.md,
+// “The composer floats”). It avoids `scroll-padding-bottom`, which pulled the view off the end when a thread panel
+// opened or an app grew (#88): it scrolls down only when a composer covers what has focus, and between header and
+// controls in a full-screen review.
 
 import { isGivenBack } from './focus-back.mjs';
 import { isField } from './reading-rule.mjs';
