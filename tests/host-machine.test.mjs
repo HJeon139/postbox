@@ -43,11 +43,14 @@ function withHosts() {
   hosts.manager = Object.assign(new EventEmitter(), { status: (/** @type {string} */ id) => said[id] ?? null, refresh: async () => {} });
   /** The host’s daemon welcomes Postbox, saying `machine` (or nothing, as an older one does). @param {string} id @param {string} [machine] */
   const welcomes = (id, machine) => {
-    said[id] = { state: 'connected', welcome: { ...welcome, ...(machine === undefined ? {} : { machine }) } };
+    said[id] = { state: 'connected', welcome: { ...welcome, ...(machine === undefined ? {} : { machine }) }, name: rt.s.hosts[id].name };
     keepMachine(hosts, id, () => 'mini.local');
   };
   const names = () => computers(rt, () => 'mini.local').map((c) => c.name);
-  return { rt, welcomes, names };
+  /** How many times the hosts were written. */
+  let writes = 0;
+  rt.store.subscribe((/** @type {any} */ ev) => (writes += Number(ev.type === 'host')));
+  return { rt, welcomes, names, said, writes: () => writes };
 }
 
 test('#2716 a host reached by an IP address goes by its own hostname once it has said it, and keeps it while away', () => {
@@ -90,4 +93,64 @@ test('#2716 a new destination is another machine: the name it gave goes until it
   welcomes(h.id, 'gpu-box');
   rt.updateHost(h.id, { name: 'ubuntu@203.0.113.250' });
   assert.equal(rt.s.hosts[h.id].machine, undefined);
+});
+
+test('#2716 a host can’t take a name another host keeps under its short name, nor another’s “host-” name, and keeps its own at each welcome', () => {
+  const { rt, welcomes, names } = withHosts();
+  const a = rt.addHost({ name: 'ubuntu@203.0.113.240' });
+  const b = rt.addHost({ name: 'ubuntu@203.0.113.241' });
+  const [, first] = names();
+  welcomes(a.id, 'gpu');
+  welcomes(a.id, 'gpu');
+  assert.equal(names()[1], 'gpu', 'the same name again, as at each reconnection, keeps it');
+  welcomes(b.id, first);
+  assert.match(names()[2], /^host-/, 'the name the first went by before it answered');
+  assert.notEqual(names()[2], first);
+  welcomes(b.id, 'removed');
+  assert.match(names()[2], /^host-/, 'the word for a host that was removed');
+  rt.updateHost(a.id, { short: 'alpha' });
+  welcomes(b.id, 'gpu');
+  rt.updateHost(a.id, { short: '' });
+  assert.deepEqual(names().slice(1, 2), ['gpu']);
+  assert.match(names()[2], /^host-/, 'the name the first keeps under its short name');
+});
+
+test('#2716 names are compared in any case, a removed host holds none, and a host reached by name keeps none', () => {
+  const { rt, welcomes, names } = withHosts();
+  rt.addHost({ name: 'ubuntu@203.0.113.240', short: 'GPU' });
+  const b = rt.addHost({ name: 'ubuntu@203.0.113.241' });
+  welcomes(b.id, 'gpu');
+  assert.match(names()[2], /^host-/, 'a short name in capitals still holds its name');
+  const c = rt.addHost({ name: 'ubuntu@203.0.113.242' });
+  welcomes(c.id, 'trainer');
+  rt.store.emit('host', { id: c.id, removed: true });
+  welcomes(b.id, 'trainer');
+  assert.equal(rt.s.hosts[b.id].machine, 'trainer', 'a removed host’s name is free');
+  const d = rt.addHost({ name: 'me@dev-box.example.com' });
+  welcomes(d.id, 'other');
+  assert.equal(rt.s.hosts[d.id].machine, undefined, 'a typed machine name needs none');
+  assert.equal(names().at(-1), 'dev-box');
+});
+
+test('#2716 the same welcome again writes nothing, and a save that keeps the destination keeps the name', () => {
+  const { rt, welcomes, writes } = withHosts();
+  const h = rt.addHost({ name: 'ubuntu@203.0.113.240' });
+  welcomes(h.id, 'gpu-box');
+  const after = writes();
+  welcomes(h.id, 'gpu-box');
+  welcomes(h.id, 'GPU-Box.example.com');
+  assert.equal(writes(), after, 'no write at each reconnection');
+  rt.updateHost(h.id, { name: 'ubuntu@203.0.113.240', settings: { forwardAgent: true } });
+  assert.equal(rt.s.hosts[h.id].machine, 'gpu-box');
+});
+
+test('#2716 a renamed host’s old link, still needed, doesn’t give the new destination its name', () => {
+  const { rt, welcomes, said } = withHosts();
+  const h = rt.addHost({ name: 'ubuntu@203.0.113.240' });
+  rt.updateHost(h.id, { name: 'ubuntu@203.0.113.250' });
+  said[h.id] = { state: 'connected', welcome: { ...welcome, machine: 'old-box' }, name: 'ubuntu@203.0.113.240' };
+  keepMachine(rt.hostService, h.id, () => 'mini.local');
+  assert.equal(rt.s.hosts[h.id].machine, undefined);
+  welcomes(h.id, 'new-box');
+  assert.equal(rt.s.hosts[h.id].machine, 'new-box', 'the new destination’s own welcome does');
 });

@@ -102,6 +102,7 @@ test('#2716 a host reached by an IP address goes by the name it gave itself, nev
   await page.goto(`${started.app.origin}/#/t/${conv.id}`);
   await synced(page, started.app);
   await expect(ipBadge, 'before it says its name: “host-” and the start of its id').toHaveText(/^host-[a-z0-9]{3}$/);
+  const before = await ipBadge.textContent();
   started.hosts.set(ip.id, {
     state: 'connected',
     failure: null,
@@ -124,6 +125,12 @@ test('#2716 a host reached by an IP address goes by the name it gave itself, nev
   await page.getByText('ubuntu@203.0.113.240', { exact: true }).click();
   await page.locator(`#ho-${ip.id}-edit`).click();
   await expect(page.getByLabel('Short name'), 'the placeholder is that name').toHaveAttribute('placeholder', 'gpu-box');
+  const typed = await page.evaluate(
+    ([id, name, machine]) =>
+      import('/app/js/hosts-short.mjs').then((m) => m.placeholderOf(/** @type {any} */ ({ d: { name: 'ubuntu@203.0.113.99' }, host: { id, name, machine } }))),
+    [ip.id, ip.name, 'gpu-box'],
+  );
+  expect(typed, 'a destination being typed is another machine: its id’s name, not this one’s own').toBe(before);
   await page.keyboard.press('Escape');
 });
 

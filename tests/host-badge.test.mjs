@@ -46,7 +46,20 @@ test('#2716 a host’s own name is the first part of what it says, in lowercase,
   assert.equal(machineName('buildfarm-west-2'), 'buildfar');
   assert.equal(machineName('ubuntu-s-1vcpu'), 'ubuntu-s');
   assert.equal(machineName('abcdefg-xyz'), 'abcdefg', 'never ending in a hyphen');
-  for (const none of ['', 'localhost', 'localhost.localdomain', 'ip-172-31-5-9', 'ip-10-0-0-5.ec2.internal', '203-0-113-240', 'my_box', '-x', 7, null])
+  for (const none of [
+    '',
+    '240',
+    'x'.repeat(254),
+    'localhost',
+    'localhost.localdomain',
+    'ip-172-31-5-9',
+    'ip-10-0-0-5.ec2.internal',
+    '203-0-113-240',
+    'my_box',
+    '-x',
+    7,
+    null,
+  ])
     assert.equal(machineName(none), null, String(none));
 });
 

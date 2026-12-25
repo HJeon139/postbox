@@ -36,13 +36,14 @@ export function checkShortName(v) {
 
 /**
  * The name a host gives itself (its `hostname`, in its welcome) as a badge: its first label in lowercase, cut to
- * SHORT_MAX characters, or null when that’s no name to go by: `localhost`, one that holds an address, as a cloud’s
- * default `ip-10-0-0-5` does, or one with a character outside a-z, 0-9 and the hyphen. @param {unknown} reported
+ * SHORT_MAX characters, or null when that’s no name to go by: `localhost`, digits alone, one that holds an address, as
+ * a cloud’s default `ip-10-0-0-5` does, or one with a character outside a-z, 0-9 and the hyphen. One past a DNS name’s
+ * 253 characters is no name either. @param {unknown} reported
  */
 export function machineName(reported) {
-  if (typeof reported !== 'string') return null;
+  if (typeof reported !== 'string' || reported.length > 253) return null;
   const label = reported.split('.')[0].toLowerCase();
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(label) || label === 'localhost' || /\d+-\d+-\d+-\d+/.test(label)) return null;
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(label) || label === 'localhost' || /^\d+$|\d+-\d+-\d+-\d+/.test(label)) return null;
   return label.slice(0, SHORT_MAX).replace(/-+$/, '');
 }
 

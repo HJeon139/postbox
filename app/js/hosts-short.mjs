@@ -1,6 +1,7 @@
 // A host’s short name, in its settings editor (app/js/hosts-editor.mjs): the badge the agents list shows for it in
-// place of its SSH destination (shared/host-badge.mjs). Empty, the badge is made from the destination, or the name a
-// host reached by an IP address gave itself, and the field’s placeholder shows what that badge is.
+// place of its SSH destination (shared/host-badge.mjs). Empty, the badge is made from the destination, or for a host
+// reached by an IP address, from the name it gave itself or, until it has, from its id; the field’s placeholder shows
+// what that badge is.
 
 import { badgeOf, checkShortName, SHORT_MAX } from '/shared/host-badge.mjs';
 import { h } from './dom.mjs';
@@ -13,7 +14,7 @@ import { showError } from './hosts-parts.mjs';
  * The badge the host has with no short name: the name it gave itself goes with its destination, so not with one being
  * typed (#2716). @param {Ed} ed
  */
-function placeholderOf({ d, host }) {
+export function placeholderOf({ d, host }) {
   const name = d.name || host.name;
   return badgeOf({ id: host.id, name, machine: name === host.name ? host.machine : undefined });
 }

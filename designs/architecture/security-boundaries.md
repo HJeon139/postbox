@@ -143,6 +143,14 @@ A live sprint or CI board from the team’s own files is the second case.
 
 **Revisit when** a host reports figures that decide more than the bar and a fallback reset time.
 
+**Built** ([#2716](https://github.com/HJeon139/postbox/issues/2716)). A host also says its own `hostname` in its welcome, and a host reached by an IP address, with no short name, goes by it (remote-hosts.md, “A host in the agents list is a badge”):
+- **What it can change:** the name agents and the person see for that host, in the badge and in `start_agent`’s `computer`.
+- **What it can’t:**
+  - Send anything but its first label, in a–z, 0–9 and the hyphen, cut to 8 characters, into the state, the page or a turn.
+  - Take a name another computer goes by, or would: Postbox’s own computer’s, another host’s badge, the name another keeps under its short name, another’s `host-` name, or `removed`.
+  - Name the host after a rename, from a link to the old destination.
+  - Override the person’s short name, or a machine name they typed as the destination.
+
 ## What an Antigravity agent’s hook holds
 
 **Decision** (18 December 2026, #2502; the owner, the same day: “Harness decides all”, and Postbox “does not police permissions management”). In Auto, agy runs with `--mode auto`, and agy’s own auto mode decides every call: its terminal sandbox, its review of a command that would leave it, and the person’s own agy allow, ask and deny rules ([Google’s modes page](https://antigravity.google/docs/cli/modes)). The persona’s Tools checklist and its “Can publish” don’t bind an Antigravity agent in Auto: the agent is told what’s off, and agy decides. Postbox’s PreToolUse hook ([`server/remote/host/agy-auto.mjs`](../../server/remote/host/agy-auto.mjs)) never asks the person there ([Google’s hooks page](https://antigravity.google/docs/hooks)):
