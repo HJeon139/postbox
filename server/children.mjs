@@ -56,7 +56,7 @@ function whyNot(persona, turn) {
 export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = false, batch = null } = {}) {
   if (Array.isArray(args.tasks) && !batch)
     return startBatch(rt, sessionId, turn, args, (one, b) => startAgent(rt, sessionId, turn, one, { byPostbox, batch: b }));
-  const { task, model, here, message } = args;
+  const { task, here, message } = args;
   const se = rt.store.pending.session(sessionId);
   const parent = rt.personas.forSession(se, (/** @type {string} */ id) => rt.store.pending.persona(id));
   const no = whyNot(parent, turn) ?? wrongArgs(args) ?? toHand(rt, sessionId, message, byPostbox).no;
@@ -66,7 +66,7 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
   if (!text) return refused('Say what the agent should do, in `task`. It sees only that, not this conversation.');
   const long = tooLongToSend('A task', text);
   if (long) return long;
-  const runs = /** @type {any} */ (await runsWith(rt, se, parent, args));
+  const runs = /** @type {any} */ (await runsWith(rt, se, parent, { ...args, task: text }, turn));
   if (runs.no) return refused(runs.no);
   const { backend, where, at } = runs;
   const conv = rt.store.pending.thread(rt.threads.conversationToWrite(se.threadId));
@@ -91,7 +91,7 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
       if (place) await dropAt(rt, parent, place, back, at);
       return refused(gone);
     }
-    const o = { ...runs, entry, se, parent, conv, turn, home, name, text, model, folder, place, back, here: here === true, byPostbox, batch };
+    const o = { ...runs, entry, se, parent, conv, turn, home, name, text, folder, place, back, here: here === true, byPostbox, batch };
     return begin(rt, { ...o, stay: args.stay === true });
   } catch (e) {
     return refused(`Postbox couldn’t make a folder for the agent, so it didn’t start: ${/** @type {Error} */ (e).message}`);
@@ -195,7 +195,7 @@ function taskOf(rt, { se, parent, turn, threadId, task, byPostbox }) {
  * A child’s persona record: what it may do, what it runs with, where it works, and whose it is. @param {any} o
  * @returns {any}
  */
-function recordOf({ entry, se, parent, copy, home, name, text, model, small, backend, folder, place, back, at, startIn, batch, stay }) {
+function recordOf({ entry, se, parent, copy, home, name, text, model, small, effort, backend, folder, place, back, at, startIn, batch, stay }) {
   return {
     ...(copy ? narrowed(parent, copy) : grantsOf(parent)),
     handle: name,
@@ -203,6 +203,7 @@ function recordOf({ entry, se, parent, copy, home, name, text, model, small, bac
     instructions: copy?.instructions ?? '',
     backend,
     ...runsOn(backend, copy ?? parent, model, small, copy && copy.id !== parent.id ? null : se.lastModel), // what this session ran, unless it copies another agent (#2493)
+    ...(effort ? { effort } : {}), // the picker’s (child-pick.mjs)
     folder: place?.folder ?? startIn ?? folder ?? '',
     remote: at.remote ?? null, // its own computer’s, which is its parent’s unless it names another (child-computer.mjs)
     createdBy: se.handle,
@@ -238,6 +239,8 @@ function begin(
     text,
     model,
     small,
+    effort,
+    picked,
     backend,
     folder,
     place,
@@ -252,7 +255,7 @@ function begin(
 ) {
   const task = entry ? taskWith(rt, text, entry) : text;
   const startIn = !place && folder && !parent.remote && backend === 'antigravity-cli' ? startFolder(rt.config.workRoot, conv.id, name) : null;
-  const record = recordOf({ entry, se, parent, copy, home, name, text, model, small, backend, folder, place, back, at, startIn, batch, stay });
+  const record = recordOf({ entry, se, parent, copy, home, name, text, model, small, effort, backend, folder, place, back, at, startIn, batch, stay });
   const persona = rt.personas.create(record, record.child);
   const threadId = entry && fromPerson(entry) ? entry.threadId : threadFor(rt, turn, se, conv.id, text, home, batch); // the person’s, where they wrote
   const line = rt.threads.addItem(threadId, { ...lineOf({ se, name, text, entry, byPostbox, copy }), batch });
@@ -278,6 +281,7 @@ function begin(
     name,
     backend,
     model: persona.model,
+    picked,
     place,
     here,
     entry,
