@@ -3,7 +3,8 @@
 // runner.json names (designs/architecture/remote-hosts.md, “The daemon”, “Locks on the host” and “Postbox and the
 // daemon”). Its log is its stderr: stdout carries protocol messages only.
 //
-// Its modules each take its state (`d`, daemon-constants.mjs’s Daemon) first; this file re-exports what they offer
+// Its modules take its state (`d`, daemon-constants.mjs’s Daemon, which daemon-create.mjs’s createDaemon makes) first,
+// except the `host` program (daemon-main.mjs) and its locks (daemon-locks.mjs); this file re-exports what they offer
 // outside the daemon.
 
 export {

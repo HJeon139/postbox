@@ -1,5 +1,5 @@
-// The laptop’s link to one remote host (#120): one long-lived object over the ssh sessions that come and go, owning
-// ssh.mjs’s reconnector, which server/remote/process.mjs (remoteSpawn) is written against. What it promises:
+// The laptop’s link to one remote host (#120): one long-lived object over the ssh sessions that come and go, which owns
+// ssh.mjs’s reconnector and is the connection server/remote/process.mjs (remoteSpawn) is written against. What it promises:
 // designs/architecture/remote-hosts.md, “The link and the remote process on the laptop”.
 
 import { EventEmitter } from 'node:events';

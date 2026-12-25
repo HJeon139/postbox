@@ -30,8 +30,9 @@ export const pauseFunction = (limitS = TEST_PAUSE_LIMIT_S) =>
   `pause() { [ -n "$1" ] || return 0; : > "$1.$2"; pw=0; until [ -e "$1" ] || [ $pw -ge ${limitS} ]; do sleep 1; pw=$((pw+1)); done; };`;
 
 /**
- * The install script, joined into one line. $1 is the version, which installCommand checks. Exit codes are
- * SCRIPT_EXITS’; any other failure exits as set -e does, with the command’s own message on stderr. `same` appends an x
+ * The install script, joined into one line. $1 is the version, which installCommand checks. Exit codes are install.mjs’s
+ * SCRIPT_EXITS, and 75 when the version runs with other code or an attach is starting its daemon; any other failure
+ * exits as set -e does, with the command’s own message on stderr. `same` appends an x
  * to each file it compares, since $(…) drops trailing new lines. What it refuses, when it replaces a version and how it
  * holds the start lock: designs/architecture/remote-hosts.md, “Installing the host code” and “Locks on the host”.
  */

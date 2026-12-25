@@ -1,6 +1,7 @@
 // Cleanup on a remote host (#120; designs/architecture/remote-hosts.md, “What the daemon deletes, and when”). Its steps
-// run one at a time, so an ack and a sweep never race over a turn, and none follows a link. One turn’s cleanup is in
-// cleanup-turn.mjs, ~/.postbox-remote’s and its versions’ in cleanup-root.mjs, and what they share in cleanup-files.mjs.
+// run one at a time, so an ack and a sweep never race over a turn, and none deletes through a link. One turn’s cleanup is
+// in cleanup-turn.mjs, ~/.postbox-remote’s and its versions’ in cleanup-root.mjs, and what they share in
+// cleanup-files.mjs.
 
 import { promises as fsp } from 'node:fs';
 import { DIR_MODE, FILE_MODE, TURN_FILES } from '../../../shared/remote-protocol.mjs';

@@ -1,5 +1,6 @@
 // The daemon’s files (#120; designs/architecture/remote-hosts.md, “The daemon” and “Security”): reading a turn’s
-// records, writing atomically, and the host’s token, which each connection proves and each runner checks.
+// records, writing atomically, and the host’s token, which each Postbox connection proves in its hello and each runner
+// checks.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, promises as fsp, lstatSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';

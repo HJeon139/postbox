@@ -1,7 +1,8 @@
 // Whether a harness’s CLI is signed in, as its own status command says (#1608; designs/architecture/remote-hosts.md,
 // “Turn states”): only a state, a method’s short name and when the sign-in runs out are read, and anything not plainly
-// signed in or out is unknown. The commands aren’t only reads: tests/fixtures/remote/signin/README.md has what each
-// writes. Kiro keeps its sign-in outside KIRO_HOME, so an Isolated persona’s KIRO_HOME doesn’t change what `whoami` answers.
+// signed in or out is unknown. The commands aren’t only reads: tests/fixtures/remote/signin/README.md, “Do the status
+// commands write?”, has what Claude Code’s, Codex’s and Kiro’s wrote; agy’s wasn’t measured. Kiro keeps its sign-in
+// outside KIRO_HOME, so an Isolated persona’s KIRO_HOME doesn’t change what `whoami` answers.
 
 /**
  * The method names each harness is known to give, so nothing else reaches the host’s status and the event log (#1608).

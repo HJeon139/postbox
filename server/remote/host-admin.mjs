@@ -72,8 +72,9 @@ export function updateHost(hosts, id, { name, short, settings } = {}) {
 }
 
 /**
- * Removes a host, and every project’s folder on it, only once each turn Postbox stopped there is confirmed over and
- * Postbox has removed itself from the host (designs/architecture/remote-hosts.md, “Files and cleanup”).
+ * Removes a host, and each project’s folder setting for it, once each turn Postbox stopped there is confirmed over
+ * (refuseWhileRunning) and Postbox has removed itself from the host, or has no token here to reach it with (leaveHost).
+ * designs/architecture/remote-hosts.md, “Files and cleanup”, says why.
  * @param {import('./host-service.mjs').Hosts} hosts @param {string} id @param {{ waitMs?: number }} [opts]
  */
 export async function removeHost(hosts, id, { waitMs = REMOVE_HOST_WAIT_MS } = {}) {

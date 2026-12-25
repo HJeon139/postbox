@@ -1,4 +1,5 @@
-// A Claude Code turn waiting on a background task after its reply (#847): the CLI prints nothing meanwhile, so the
+// A Claude Code turn waiting on a background task after its reply (#847): the CLI prints nothing of its own meanwhile
+// (a subagent’s lines aren’t the agent at work), so the
 // turn isn’t quiet while a task is listed, up to QUIET.backgroundMax (designs/architecture/background-processes.md,
 // “When a turn still waits”).
 

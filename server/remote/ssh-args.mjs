@@ -18,9 +18,10 @@ export function remoteCommand(version) {
 }
 
 /**
- * The options every connection gets, whatever ~/.ssh/config says for the host, since the command line’s come first:
- * none of the config’s forwards, tunnels or commands opens a way back to this computer, and a host key must be known
- * and unchanged (designs/architecture/remote-hosts.md, “The SSH connection”).
+ * The options every connection gets, whatever ~/.ssh/config says for the host, since the command line’s come first. On
+ * its own connection (dedicatedConnection, the default), none of the config’s forwards, tunnels or commands opens a way
+ * back to this computer, and a host key must be known and unchanged; a shared connection keeps its leader’s forwards and
+ * host key check (designs/architecture/remote-hosts.md, “The SSH connection” and “Security”).
  */
 export const HARDENING = Object.freeze([
   'ClearAllForwardings=yes',

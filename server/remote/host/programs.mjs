@@ -1,8 +1,8 @@
-// Finding the programs a host runs (#120): node for the runners, and each harness’s CLI. A configured path is used as
-// given, and only it; otherwise the login shell’s PATH (login-path.mjs), the daemon’s own, then the folders each CLI’s
-// documented installer uses (designs/architecture/remote-hosts.md, “The daemon”). Each program found is asked
-// `--version`, from an argument array with a time limit, so the laptop can refuse a `claude` too old for its MCP timeout
-// behavior.
+// Finding the programs a host runs (#120): node for the runners, the configured nodePath if it runs, else the daemon’s
+// own; and each harness’s CLI, at its configured path and only there, else on the login shell’s PATH (login-path.mjs),
+// the daemon’s own, then the folders each CLI’s documented installer uses (designs/architecture/remote-hosts.md, “The
+// daemon”). A configured node and each CLI found are asked `--version`, from an argument array with a time limit, so
+// the laptop can refuse a `claude` too old for its MCP timeout behavior.
 
 import { execFile as nodeExecFile } from 'node:child_process';
 import { constants, promises as fsp } from 'node:fs';

@@ -9,9 +9,9 @@ const LOCAL_SEARCHES = new Set(['grep_search', 'search_in_file', 'trajectory_sea
 /** Whether a tool, by its lowercased name, reaches the web. @param {string} name */
 export const isWebTool = (name) => WEB_WORDS.test(name) && !LOCAL_SEARCHES.has(name);
 
-// Everything else goes by an allow-list from agy’s init-event tool list and its `agy_tool_safety` config, so a tool a
-// later agy adds is refused until it’s listed here (PR #1515’s second review: notebook_execution and run_workflow ran
-// code with Shell off).
+// With Web off, everything else goes by an allow-list from agy’s init-event tool list and its `agy_tool_safety` config,
+// so a tool a later agy adds is refused until it’s listed here (PR #1515’s second review: notebook_execution and
+// run_workflow ran code with Shell off).
 /** agy’s tools that run commands or code, or edit a file as a command would (sed_file), now or later: need Shell. */
 export const CODE_TOOLS = new Set(['run_command', 'send_command_input', 'notebook_execution', 'notebook_edit', 'run_workflow', 'sed_file', 'schedule']);
 /**

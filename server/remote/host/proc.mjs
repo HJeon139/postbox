@@ -121,8 +121,9 @@ export function zombie(pid, { readFile = readFileSync, run = runProgram, platfor
 
 // ── The start lock’s owner ──
 //
-// A start lock’s or a break lock’s owner record, held while its owner is the same process, whatever its age
-// (designs/architecture/remote-hosts.md, “Locks on the host”).
+// A start lock’s or a break lock’s owner record: held while its owner is the same process (sameProcess), or, for a
+// record of a process ID alone, while that process is alive, whatever its age (designs/architecture/remote-hosts.md,
+// “Locks on the host”).
 
 /** The owner record’s name in the start lock’s folder. */
 export const LOCK_OWNER = 'owner';

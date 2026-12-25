@@ -1,6 +1,6 @@
 // Stop (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon” and “Stop sends SIGINT”): SIGINT to a
-// turn’s process group, then SIGKILL to it and to its tool shells’ groups after the grace period, only while
-// runner.json still names a live runner.
+// turn’s process group while runner.json still names a live runner, then, after the grace period, SIGKILL to its
+// recorded tool shells’ groups still there and, while the runner still lives, to its group.
 
 import { promises as fsp } from 'node:fs';
 import { FILE_MODE, TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';

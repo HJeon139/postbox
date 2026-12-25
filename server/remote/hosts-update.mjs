@@ -236,8 +236,9 @@ async function noteEnd(m, id, tried, outcome) {
 const UNFIXED = new Set(['failed', 'busy', 'started']);
 
 /**
- * The person’s own Install… worked (hosts.mjs, install): the newest automatic try of this version, if it failed, was
- * busy or was cut off, is rewritten as present (designs/architecture/remote-hosts.md, “Keeping a host up to date”).
+ * The person’s own Install… worked (hosts.mjs, install): the newest try in the record, if it’s this version’s and it
+ * failed, was busy or was cut off, is rewritten as present (designs/architecture/remote-hosts.md, “Keeping a host up to
+ * date”).
  * Never throws.
  * @param {Manager} m @param {string} id
  */

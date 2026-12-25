@@ -83,7 +83,8 @@ export function keepsCard(rts, it) {
 
 /**
  * Gives up on a session’s turn on its host that nothing here runs, so Stop can’t reach it: one waiting to be attached
- * again, or a resume waiting for the host. Delete and removing the host call it after Stop. The host turn is asked to
+ * again, or a resume waiting for the host. Deleting a conversation calls it after Stop, and removing the host for a turn
+ * Stop can’t reach. The host turn is asked to
  * stop (askStop), its cards can’t be answered any more, and a wake that turn was retries or stops (retryHostWake,
  * #466). Returns whether there was a turn on the host to give up on.
  * @param {RemoteTurns} rts @param {string} sessionId

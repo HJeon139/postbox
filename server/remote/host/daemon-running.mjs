@@ -1,6 +1,7 @@
 // Whether a turn without exit.json is still running (#738), for the follower and the scan alike: a runner that misses
-// `who` while its process lives runs on until it has been silent for RUNNER_SILENT_MAX_MS, timed on the daemon’s
-// monotonic clock (designs/architecture/remote-hosts.md, “The daemon”).
+// `who` while its process lives runs on until it has been silent for RUNNER_SILENT_MAX_MS, on the daemon’s monotonic
+// clock and the wall clock for a silence kept across a restart. Then it’s killed, and the turn ends once it’s gone, or
+// KILL_WAIT_MS later, unkilled (designs/architecture/remote-hosts.md, “The daemon”).
 
 import { TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
 import { KILL_WAIT_MS, PROCESS_CHECK_MS, RUNNER_SILENT_MAX_MS } from './daemon-constants.mjs';

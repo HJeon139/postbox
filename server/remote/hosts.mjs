@@ -1,7 +1,7 @@
 // The laptop’s host manager (#120): one link (link.mjs) per remote host, made on first use with the token install.mjs
-// keeps for it, and what the runtime and the UI need to know about each host. It persists nothing: it keeps only what
-// lives as long as the process, the links, why each host is needed and when each was last heard from
-// (designs/architecture/remote-hosts.md, “The SSH connection”).
+// keeps for it, and what the runtime and the UI need to know about each host. In memory it keeps the links, why each
+// host is needed and when each was last heard from. What it keeps on disk, the tokens, the install records and this
+// Postbox’s instance name, is in install-token.mjs, install-record.mjs and hosts-status.mjs.
 
 //
 // This module makes the manager and holds its methods; its parts are beside it, each taking the manager’s state first:

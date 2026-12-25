@@ -102,9 +102,10 @@ function breakLock(lock, me, now, proc) {
 }
 
 /**
- * Takes a break lock (`<start lock>.break`, daemon.pid.break), held for one stale lock’s removal, and breaks a held one
- * only once its breaker is gone, never for its age (designs/architecture/remote-hosts.md, “Locks on the host”). True if
- * it’s taken; throws if it can’t be made at all.
+ * Takes a break lock (`<start lock>.break`, daemon.pid.break), held for one stale lock’s removal. A held one is broken
+ * once its breaker is gone or its record is garbled, or once it has had no record that can be read for `grace`, never
+ * while its breaker lives (designs/architecture/remote-hosts.md, “Locks on the host”). True if it’s taken; throws if it
+ * can’t be made at all.
  * @param {string} brk @param {string} me @param {() => number} now @param {LockProc} proc @param {number} grace
  */
 function holdBreak(brk, me, now, proc, grace) {
