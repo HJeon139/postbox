@@ -132,6 +132,50 @@ test('a waiter that was killed doesn’t hold up the ones behind it', async () =
     sleep: () => assert.fail('it waited on a dead waiter'),
   });
   release();
+  assert.equal(existsSync(join(m.dir, '.2.json')), false, 'the dead waiter’s file is gone');
+});
+
+test('a leftover waiter file whose pid is alive again doesn’t hold up a free slot once its owner stops looking', async () => {
+  // A waiter killed while it waited leaves its file, and its pid can come back as an unrelated process, or stay unreaped.
+  const m = machine([2, 3]);
+  const old = '2026-12-25T19:00:00.000Z';
+  writeFileSync(join(m.dir, '.2.json'), JSON.stringify({ pid: 2, label: 'killed', since: old }));
+  writeFileSync(join(m.dir, '.4.json'), JSON.stringify({ pid: 2, label: 'killed later', since: old, seen: old }));
+  const release = await acquire({
+    dir: m.dir,
+    slots: 1,
+    alive: m.alive,
+    log: m.log1,
+    pid: 3,
+    label: 'b',
+    now: () => new Date('2026-12-25T20:00:00Z'),
+    sleep: () => assert.fail('it waited on a waiter that stopped looking an hour ago'),
+  });
+  release();
+});
+
+test('a waiter that keeps looking keeps its place, however long it has waited', async () => {
+  const m = machine([2, 3]);
+  const at = '2026-12-25T20:00:00.000Z';
+  writeFileSync(join(m.dir, '.2.json'), JSON.stringify({ pid: 2, label: 'a', since: '2026-12-25T19:00:00.000Z', seen: at }));
+  const stop = new Error('it waited');
+  const o = { dir: m.dir, slots: 1, alive: m.alive, log: m.log1, pid: 3, label: 'b', now: () => new Date(at) };
+  await assert.rejects(acquire({ ...o, sleep: () => Promise.reject(stop) }), stop);
+  assert.deepEqual(m.log, ['Waiting for a heavy-suite slot (0 of 1 in use; 1 waiting ahead of you).']);
+});
+
+test('a waiter ahead that dies while it waits gives up its place at the next look', async () => {
+  const live = [2, 3];
+  const m = machine(live);
+  const at = new Date().toISOString();
+  writeFileSync(join(m.dir, '.2.json'), JSON.stringify({ pid: 2, label: 'a', since: '2026-12-25T19:00:00.000Z', seen: at }));
+  let polls = 0;
+  const sleep = async () => {
+    if (++polls === 1) live.splice(live.indexOf(2), 1); // pid 2 is killed
+  };
+  const release = await acquire({ dir: m.dir, slots: 1, alive: m.alive, log: m.log1, pid: 3, label: 'b', sleep });
+  assert.equal(polls, 1, 'it waited one look, then went');
+  release();
 });
 
 test('two runs can’t both hold the slot when the run ahead takes it while this one looks', async () => {
@@ -157,6 +201,31 @@ test('two runs can’t both hold the slot when the run ahead takes it while this
   const release = await acquire({ dir: m.dir, slots: 1, alive, log: m.log1, pid: 3, label: 'b', sleep });
   assert.equal(polls, 2, 'it waited until pid 2 let go');
   release();
+});
+
+/** Starts a copy of the tool that waits on a private slot folder, and resolves once its waiter file is there. */
+async function waitingTool(/** @type {string} */ dir) {
+  const env = { ...process.env, POSTBOX_HEAVY_DIR: dir, POSTBOX_HEAVY_SLOTS: '1' };
+  delete env.POSTBOX_HEAVY_HELD;
+  const child = spawn(process.execPath, [tool, 'test', '--', process.execPath, '-e', ''], { env, stdio: 'ignore' });
+  const mine = join(dir, `.${child.pid}.json`);
+  for (let i = 0; !existsSync(mine); i++) {
+    assert.ok(i < 500, 'the tool started waiting');
+    await new Promise((ok) => setTimeout(ok, 10));
+  }
+  return { child, mine };
+}
+
+test('a run stopped while it waits takes its waiter file with it, and still ends by that signal', async () => {
+  const m = machine([]);
+  writeFileSync(join(m.dir, 'slot-0.json'), JSON.stringify({ pid: process.pid, label: 'this test' }));
+  for (const signal of /** @type {const} */ (['SIGTERM', 'SIGINT'])) {
+    const { child, mine } = await waitingTool(m.dir);
+    const ended = once(child, 'exit');
+    child.kill(signal);
+    assert.deepEqual(await ended, [null, signal]);
+    assert.equal(existsSync(mine), false, `its file is gone after ${signal}`);
+  }
 });
 
 test('one run at a time holds the slot, with real processes racing for it', { timeout: 60_000 }, async (t) => {
