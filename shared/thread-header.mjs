@@ -18,16 +18,29 @@ import { openSteps } from './room-line.mjs';
  *   root?: { replies: number, lastReplyAt: number | null },
  *   link?: { count: number, at: number | null, lastAt: number | null },
  *   progress?: import('./room-line.mjs').OpenProgress[],
+ *   latest?: Record<string, LatestSaid>,
  * }} ThreadHeader
+ * @typedef {{ id: string, at: number | null }} LatestSaid
  * @typedef {{ count: number, lastAt: number | null, speakers: Set<string>, asks: Map<string, OpenAsk>, blocks: Record<string, number>,
- *   progress: Map<string, import('./room-line.mjs').OpenProgress> }} Facts
+ *   progress: Map<string, import('./room-line.mjs').OpenProgress>, latest: Record<string, LatestSaid> }} Facts
  */
 
 /** Whether an item is an asking block that waits on the person, as an agent’s “1 open review” counts them (#69). */
 export const openAsk = (/** @type {any} */ it) => waitsOnPerson(it);
 
 /** A thread’s own facts, with none of its items yet. @returns {Facts} */
-export const noFacts = () => ({ count: 0, lastAt: null, speakers: new Set(), asks: new Map(), blocks: {}, progress: new Map() });
+export const noFacts = () => ({ count: 0, lastAt: null, speakers: new Set(), asks: new Map(), blocks: {}, progress: new Map(), latest: {} });
+
+/** The kinds of item an agent says something with: its replies, its blocks and its proposals, as its speaker line counts them. */
+const SAID = new Set(['agent', 'block', 'proposal']);
+
+/**
+ * Notes an item that is now the thread’s last as its session’s latest message there (#2640): an agent’s ring goes to it.
+ * @param {Facts} f @param {any} it
+ */
+export function noteSaid(f, it) {
+  if (it?.sessionId && SAID.has(it.kind)) f.latest[it.sessionId] = { id: it.id, at: it.at ?? null };
+}
 
 /** Counts one item added at the end of a thread into its facts. @param {Facts} f @param {any} it */
 export function addItem(f, it) {
@@ -35,6 +48,7 @@ export function addItem(f, it) {
   f.lastAt = it.at ?? null;
   if (it.kind === 'agent' && it.handle) f.speakers.add(it.handle);
   if (it.kind === 'block' && it.sessionId) f.blocks[it.sessionId] = (f.blocks[it.sessionId] ?? 0) + 1;
+  noteSaid(f, it);
   checkAsk(f, it);
 }
 
@@ -62,6 +76,8 @@ export function headerFrom(f, list, root, link, kind) {
   if (kind === 'side') header.link = { count: link?.count ?? 0, at: link?.at ?? null, lastAt: link?.lastAt ?? null };
   // Only a thread with open progress steps carries the list, so every other header reads as it did (#1746).
   if (f.progress.size) header.progress = [...f.progress.values()].sort((a, b) => positionOf(list, a.id) - positionOf(list, b.id));
+  // Only a thread an agent has said something in carries its latest message, so every other header reads as it did.
+  if (Object.keys(f.latest).length) header.latest = { ...f.latest };
   return header;
 }
 

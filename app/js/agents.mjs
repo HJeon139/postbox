@@ -17,6 +17,7 @@ import { agentState } from '/shared/agent-state.mjs';
 import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf } from './agent-facts.mjs';
 import { everyMinute, hostBadge } from './agent-host.mjs';
+import { goFromRing, ringGoes } from './agent-latest.mjs';
 import { dropNesting, nestingControls, paintNesting } from './agent-nesting.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
@@ -107,8 +108,9 @@ export function inThreadLine(threadId) {
 }
 
 /**
- * One agent’s row: its ring, which goes to what it needs while it needs you (#320, needs-nav.mjs), then a button with its
- * name that opens its persona sheet, always, and its open asks under it.
+ * One agent’s row: its ring, a button to what it needs while it needs you (#320, needs-nav.mjs) and to its latest message
+ * otherwise (#2640, agent-latest.mjs), then a button with its name that opens its persona sheet, always, and its open
+ * asks under it.
  */
 function agentRow(se, depth) {
   const button = h('button.agent-btn', {
@@ -125,7 +127,7 @@ function agentRow(se, depth) {
     'li.agent-row',
     h(
       'div.agent-line',
-      h('span.ring-slot', ring),
+      h('button.ring-slot', { type: 'button', onclick: () => goFromRing(S().sessions[se.id] ?? se) }, ring),
       button,
       subagentToggle(se.id, () => paintRow(n, S().sessions[se.id] ?? se, depth)),
       childStop(se.id),
@@ -162,7 +164,9 @@ function paintRow(n, se, depth, fresh = false) {
   const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
   const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits, Boolean(childOf(se))]); // a temporary agent made a room agent repaints
   paintTree(n, se, fresh);
-  paintMark(n.querySelector('.ring-slot'), backend);
+  const slot = /** @type {HTMLElement} */ (n.querySelector('.ring-slot'));
+  paintMark(slot, backend);
+  if (slot.getAttribute('aria-label') !== ringGoes(se)) slot.setAttribute('aria-label', ringGoes(se));
   if (!fresh && n.dataset.sig === sig) return;
   n.dataset.sig = sig;
   fill(
