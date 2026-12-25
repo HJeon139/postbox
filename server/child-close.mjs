@@ -53,8 +53,9 @@ export function settleChild(rt, sessionId) {
   if (rt.running.busy(se.id) || rt.exiting.has(se.id)) return;
   const waits = holdsChild(rt, se, persona);
   if (waits) return tellWaits(rt, se, persona, waits);
-  // Or the person dismissed it (#2555), or a restart failed its task, lost twice (#2644).
-  const failed = se.state === 'failed' || Boolean(lastTurnDismissed(rt, se) || lostTask(rt, se));
+  // Failed; or worked past a failure whose message it still owes, kept as the need (worked-past.mjs, #2646); or the person
+  // dismissed it (#2555); or a restart failed its task, lost twice (#2644).
+  const failed = se.state === 'failed' || se.needs?.kind === 'failed' || Boolean(lastTurnDismissed(rt, se) || lostTask(rt, se));
   void closeChild(rt, se, persona, failed ? 'failed' : 'done', failed ? whyFailed(rt, se, persona.child) : '');
 }
 

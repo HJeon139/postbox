@@ -2,7 +2,6 @@
 // is done”). Its task isn’t done while something for it is still to come: a teammate’s answer, the person’s, a wake it
 // set or its quota’s reset. It’s read from what is stored each time, so a restart changes nothing.
 
-import { failedForYou } from '../shared/needs.mjs';
 import { children } from './child-grants.mjs';
 import { stoppedBy } from './entry-starts.mjs';
 import { clip } from './helpers.mjs';
@@ -108,8 +107,9 @@ export function waitsFor(rt, se, persona) {
   // Its quota is back, and what it cut off goes again now (quota-again.mjs, goAgain), at the reset or as a turn on that
   // quota ends well, which clears the mark first (turn-quota.mjs, quotaBack). With no reset known, nothing says when: it failed.
   if ((!se.quota || se.quota.until) && cutOffOf(rt, se).length) return { what: 'its next turn', tell: false };
-  // Failed, with no try of its own to come, or out of a quota that named no reset (below).
-  const failed = failedForYou(se) || (se.state === 'failed' && se.quota && !se.quota.until);
+  // Failed, with no try of its own to come, or out of a quota that named no reset (below). A failure it worked past but
+  // still owes is its need too, in state `needs` (worked-past.mjs, #2646): read as failed, as settleChild reads it.
+  const failed = se.needs?.kind === 'failed' || (se.state === 'failed' && se.quota && !se.quota.until);
   // A reply that named the person holds no failed child, as below, though a quota keeps it as its need (turn-finish.mjs, markFailed).
   const asks = se.needs && se.needs.kind !== 'failed' && !(failed && se.needs.kind === 'mention');
   if (asks) return { what: `the person: ${clip(String(se.needs.text ?? 'an answer'), 160)}`, tell: true };
