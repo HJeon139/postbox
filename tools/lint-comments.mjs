@@ -1,6 +1,6 @@
 // Checks what a comment points at and how long it runs (designs/developing.md, “Code comments”). A design section named in
-// a comment or a doc is there, and so is a file named in a comment the app ships. And a change adds no words past LIMIT in
-// one comment, and no note of the file code moved from: those already on main stay, and only come down.
+// a comment or a doc is there, and so is a file named in a comment the app ships. And a change adds no comment
+// past LIMIT words, and no note of the file code moved from: those already on main stay, and only come down.
 //
 //   node tools/lint-comments.mjs        what’s added since the base baseRefs gives (merge-base.mjs)
 //   node tools/lint-comments.mjs REF    what’s added since REF
@@ -29,9 +29,10 @@ const NOT_OURS = new Set(['CLAUDE.md', 'CLAUDE.local.md', 'Next.js', 'Node.js'])
 const SECTION_REF = /((?:[\w.-]+\/)*[\w-]+\.md)`?\)?,?\s+(“[^”]+”(?:(?:,|,?\s+and)\s+“[^”]+”)*)/g;
 const FILE_REF = /(?<![\w./*<>$}{-])((?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:mjs|cjs|js|css|html|md))\b/g;
 
-// A sentence that says which file code came from. Only one that starts so: “the button moved from under it” is behavior.
+// Words that say which file code came from, anywhere in a sentence: “the button moved from under it” names no file, and
+// “a link moved from a.md to b.md” says where to as well, so those are behavior.
 const HISTORY_NOTE =
-  /(?:^|[.!?:]\s+)((?:Moved|Split|Extracted|Lifted|Ported) (?:here |verbatim )*(?:out of|from) [`(]?[\w./-]+\.(?:mjs|cjs|js|css|html|md)\b)/g;
+  /\b((?:Moved|Split|Extracted|Lifted|Ported) (?:here |verbatim )*(?:out of|from) (?:[\w.()]+ in )?[`(]?[\w./-]+\.(?:mjs|cjs|js|css|html|md)\b)(?!`? to\b)/gi;
 
 /** @typedef {{ line: number, text: string }} Comment */
 /** @typedef {{ file: string, line: number, message: string }} Finding */
@@ -179,28 +180,50 @@ export function historyNotes(path, src) {
     );
 }
 
-/** How many words these comments hold past the limit, in all. @param {Long[]} found */
-const past = (found) => found.reduce((sum, { words }) => sum + words - LIMIT, 0);
-
 /**
- * The long comments a change has to answer for: none while the words past the limit, over every file it touches, are no
- * more than they were; else each one whose text the base doesn’t have, from the files that gained words where there are
- * any. So a long comment can move or be cut down.
- * @param {Long[]} before @param {Long[]} now @returns {Long[]}
+ * How much of a comment an old one must hold, in pairs of words side by side, for it to be that one edited. No two of the
+ * long comments here on 25 December 2026 shared a third.
  */
-export function grown(before, now) {
-  if (past(now) <= past(before)) return [];
-  const fresh = excessHits(before, now);
-  const inFile = (/** @type {Long[]} */ found, /** @type {string} */ path) => past(found.filter((long) => long.path === path));
-  const gained = fresh.filter(({ path }) => inFile(now, path) > inFile(before, path));
-  return gained.length ? gained : fresh;
+const SAME = 0.5;
+
+/** A text’s words, two by two. @param {string} key */
+const pairsOf = (key) => key.split(' ').map((word, i, words) => `${words[i - 1] ?? ''} ${word}`);
+
+/** The share of this text’s word pairs that the other holds. @param {string} key @param {string} other */
+export function shared(key, other) {
+  const held = new Set(pairsOf(other));
+  const pairs = pairsOf(key);
+  return pairs.filter((pair) => held.has(pair)).length / pairs.length;
 }
 
 /**
- * What the working tree’s comments add since the base: its long comments, how many words past the limit they add, and
- * its notes of where code came from.
+ * The long comments a change has to answer for: each whose text the base doesn’t have, but one that’s an old comment
+ * edited and no longer than it was. An old comment answers for one, in its own file first. So a long comment can move or
+ * be cut down, and cutting one makes no room for another.
+ * @param {Long[]} before @param {Long[]} now @returns {Long[]}
+ */
+export function grown(before, now) {
+  const gone = excessHits(
+    now,
+    before.map((long) => ({ ...long, added: true })),
+  );
+  const fresh = excessHits(before, now);
+  const pairs = fresh
+    .flatMap((long) => gone.map((old) => ({ long, old, here: long.path === old.path, share: shared(long.key, old.key) })))
+    .filter(({ long, old, share }) => long.words <= old.words && share >= SAME)
+    .sort((x, y) => Number(y.here) - Number(x.here) || y.share - x.share);
+  const answered = new Set();
+  for (const { long, old } of pairs) {
+    if (answered.has(long) || answered.has(old)) continue;
+    answered.add(long).add(old);
+  }
+  return fresh.filter((long) => !answered.has(long));
+}
+
+/**
+ * What the working tree’s comments add since the base: its long comments, and its notes of where code came from.
  * @param {string} top @param {(args: string[]) => string} git @param {string} at
- * @returns {{ long: Finding[], over: number, notes: Finding[] }}
+ * @returns {{ long: Finding[], notes: Finding[] }}
  */
 function added(top, git, at) {
   const listed = git(['diff', ...DIFF_OPTIONS, '--diff-filter=AMRD', '-z', '--name-status', at, '--', '*.mjs', '*.js', '*.cjs']);
@@ -216,7 +239,7 @@ function added(top, git, at) {
   }));
   const notesOf = (/** @type {{ path: string, src: string }[]} */ from) => from.flatMap(({ path, src }) => historyNotes(path, src));
   const notes = excessHits(notesOf(was), notesOf(is)).map(({ path, line, key }) => ({ file: path, line, message: `“${key}” is in git’s history` }));
-  return { long, over: past(now) - past(before), notes };
+  return { long, notes };
 }
 
 /** Whether a path git lists is a file here: it may be deleted, a submodule or a link to a folder. @param {string} path */
@@ -236,14 +259,14 @@ function main() {
   const base = mergeBase(git, candidates);
   const { at } = base;
   const skipped = at ? null : noBase('lint-comments', candidates.join(' or '), process.env);
-  const { long, over, notes } = at ? added(top, git, at) : { long: [], over: 0, notes: [] };
+  const { long, notes } = at ? added(top, git, at) : { long: [], notes: [] };
   const found = [...dead, ...long, ...notes];
   for (const { file, line, message } of found) console.log(`${file}:${line}: ${message}`);
   if (dead.length) console.log('\nPoint each reference at what’s there now, or delete it with the text it backed.');
   if (notes.length) console.log('\nDelete the note of where the code came from, and say what it does now.');
   if (long.length) {
-    console.log(`\nThis change’s long comments run ${over} more words past the limit than before. Cut at least that many, from any of them: keep the`);
-    console.log('constraint in a line, and move the reasoning to its design doc or delete it (designs/developing.md, “Code comments”).');
+    console.log(`\nA comment over ${LIMIT} words may move or get shorter, not grow or be added. Cut each one above: keep the constraint in a line, and`);
+    console.log('move the reasoning to its design doc or delete it (designs/developing.md, “Code comments”).');
   }
   if (long.length || notes.length) console.log(comparedWith(base, process.env));
   if (skipped) console.log(skipped.message);
