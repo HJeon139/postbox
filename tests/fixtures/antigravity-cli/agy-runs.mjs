@@ -28,5 +28,7 @@ const { overwrite } = recordGroup({ decision: 'allow' }, call, { ...process.env,
 const shell = spawn('/bin/sh', ['-c', overwrite?.CommandLine ?? command], { detached: true, stdio: 'ignore' });
 shell.on('exit', (code) => {
   step('DONE', { output: `Command exited with code ${code}.` });
+  // A reply, so the turn ends as done, and a check can wake the agent after it (#1614).
+  say({ event: 'step_update', step_update: { conversation_id: conversation, step_index: 3, state: 'DONE', step_type: 'agent_response', text_delta: 'Done.' } });
   say({ event: 'result', result: { conversation_id: conversation, status: 'SUCCESS', response: 'Done.' } });
 });

@@ -84,6 +84,32 @@ test('in Run everything too, what a command left is a job', async () => {
   await r.store.close();
 });
 
+test('what a command left wakes its agent once when it ends, and its Stop wakes no one (#1614)', async () => {
+  const r = room();
+  const note = join(tempDir('pb-agy-left-end-'), 'pid');
+  await r.say(`nohup sleep 2 > /dev/null 2>&1 & echo $! > '${note}'`);
+  const pid = Number(readFileSync(note, 'utf8'));
+  started.add(pid);
+  assert.match(r.se().context.join('\n'), /You’re woken once when it ends/);
+  await until(() => !alive(pid), 'it to end');
+  await r.rt.pollKept();
+  assert.deepEqual(r.se().jobs ?? [], []);
+  // Its end goes to the agent as a check, which starts a turn: no waiting for the person or a timed wake.
+  await until(() => r.rt.turns.size, 'the turn its end starts');
+  await until(() => !r.rt.turns.size && !r.rt.exiting.size, 'that turn to end');
+  const sent = JSON.stringify(r.store.state).split('Background job ended').length - 1;
+  assert.equal(sent, 1, 'its end was sent once, as a check');
+
+  const s = room();
+  const left = /** @type {number} */ (await s.say(s.left));
+  await s.rt.stopJob(s.se().id, s.se().jobs[0].id);
+  await until(() => !alive(left), 'it to end');
+  await s.rt.pollKept();
+  assert.equal(JSON.stringify(s.store.state).includes('Background job ended'), false, 'a job the person stopped wakes no one');
+  await r.store.close();
+  await s.store.close();
+});
+
 test('its Stop ends it, and it leaves the list', async () => {
   const r = room();
   const pid = /** @type {number} */ (await r.say(r.left));
