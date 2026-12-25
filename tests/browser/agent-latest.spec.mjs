@@ -98,7 +98,7 @@ test('an agent’s ring goes to its latest message, by mouse or by keyboard', as
   await page.evaluate(() => scrollTo(0, 0));
   const ring = ringOf(page, 'ada');
   // Its name holds the ring’s own label, which the button shows (app/AGENTS.md), then where it goes.
-  await expect(ring).toHaveAccessibleName('ada: Idle, context unknown . Go to ada’s latest message');
+  await expect(ring).toHaveAccessibleName('ada: Idle, context unknown. Go to ada’s latest message');
   expect(await axe(page)).toEqual([]);
   await ring.click();
   await lands(page, M.ada);
@@ -127,8 +127,8 @@ test('a latest message the page hasn’t loaded is loaded around and gone to', a
 test('while an agent needs you, its ring still goes to what it needs', async ({ page }) => {
   await open(page, T.room);
   const ring = ringOf(page, 'cy');
-  // The words it has where the ring is a button of its own (ring.mjs).
-  await expect(ring).toHaveAccessibleName('cy: Needs you, context unknown . Go to what cy needs');
+  // The name it has where the ring is a button of its own (ring.mjs).
+  await expect(ring).toHaveAccessibleName('cy: Needs you, context unknown. Go to what cy needs');
   expect(await axe(page)).toEqual([]);
   await ring.click();
   await lands(page, M.cyAsk);
