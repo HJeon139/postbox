@@ -117,6 +117,12 @@ function withSeen(sc, checks) {
 }
 
 /**
+ * The news a read found that its wake’s agent wasn’t told: since the wake’s since, but for what an earlier wait
+ * already told it in since’s second (told). @param {{ since?: number, told?: string[] }} pr @param {News | null} news
+ */
+const freshNews = (pr, news) => (news ?? []).filter((n) => Date.parse(n.at) >= (pr.since ?? 0) && !pr.told?.includes(newsKey(n)));
+
+/**
  * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending, and
  * the news newsOf found, but for what an earlier wait already told it in since’s second (told, as hear hands it on). Checks that had all
  * ended before it aren’t news, unless one failed and this is a first wait (first, as sinceFor gives it). No
@@ -127,7 +133,7 @@ function withSeen(sc, checks) {
  */
 export function whatsNew(name, pr, { checks, news }) {
   const since = pr.since ?? 0;
-  const fresh = (news ?? []).filter((n) => Date.parse(n.at) >= since && !pr.told?.includes(newsKey(n)));
+  const fresh = freshNews(pr, news);
   const summary = checks && summarizeChecks(checks);
   const firstNews = pr.first && (checks?.length === 0 || checks?.some(failed));
   const changed = !since || checks?.some((c) => !asCalled(c, { ...pr, since })) || firstNews;
@@ -275,7 +281,9 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   if (!now || now.running) return;
   heardNow();
   const at = Date.now();
-  rt.store.emit('schedule', { ...now, at, note: [now.note, found].filter(Boolean).join(' ') });
+  // A review or a label change is someone’s message, owed after a failed turn as a teammate’s is (worked-past.mjs).
+  const news = freshNews(sc.checks, got.news).length > 0;
+  rt.store.emit('schedule', { ...now, at, note: [now.note, found].filter(Boolean).join(' '), ...(news && { news: true }) });
   if (now.itemId) rt.threads.patchItem(now.threadId, now.itemId, { at });
   fire(rt, id);
 }

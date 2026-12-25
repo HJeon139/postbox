@@ -106,7 +106,9 @@ test('#2646 only a turn that took its own wake and notices alone was its own wak
   assert.equal(ownWake({}, took('notice')), false, 'a notice starts no turn of its own');
   for (const other of ['person', 'mention', 'answer', 'task', 'check', 'review'])
     assert.equal(ownWake({}, took('scheduled', other)), false, `with a ${other} entry`);
+  assert.equal(ownWake({}, [{ source: 'scheduled', message: { news: true } }]), false, 'a checks wake that carried GitHub’s news (#2711)');
   assert.equal(ownWake(asked('wake'), []), true, 'a wake run with no entries');
+  assert.equal(ownWake({ asked: { message: { kind: 'wake', news: true } } }, []), false, 'and one run with no entries');
   assert.equal(ownWake(asked('user'), []), false);
   assert.equal(ownWake({}, []), false);
 });

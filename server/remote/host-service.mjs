@@ -5,9 +5,10 @@
 // `hostTurns` port and the host manager, and its modules take it, never the runtime. The turns on a host, which wait
 // for rooms at scale with the rest of Turns, are reached only through `hostTurns`.
 
+import { hereGitVersion } from './here-git.mjs';
 import { addHost, host, removeHost, setProjectHostFolder, updateHost } from './host-admin.mjs';
 import { oweForget, watchForgets } from './host-forget.mjs';
-import { describeHostInstall, hostStatus, installHost, retryHost, setHostKeepUpdated, watchHosts } from './host-status.mjs';
+import { checkHereGit, describeHostInstall, hostStatus, installHost, retryHost, setHostKeepUpdated, watchHosts } from './host-status.mjs';
 
 /**
  * @typedef {{ busyOn: (hostId: string) => boolean, gone: (hostId: string) => void, sessionsOn: (hostId: string) => string[],
@@ -36,6 +37,10 @@ export class Hosts {
     this.running = running;
     this.hostTurns = hostTurns;
     this.manager = hosts ?? null;
+    /** What `git --version` says on this computer (here-git.mjs); a spec sets its own. */
+    this.gitVersion = () => hereGitVersion();
+    /** This computer’s git, when it’s too old to move work to a host, for each host’s status (#2689). @type {{ code: string, message: string } | null} */
+    this.hereGit = null;
   }
 
   // ── The person’s hosts ─────────────────────────────────────────────────────────────
@@ -47,7 +52,9 @@ export class Hosts {
 
   /** @param {{ name?: unknown, short?: unknown, settings?: unknown }} [opts] */
   add(opts) {
-    return addHost(this, opts);
+    const added = addHost(this, opts);
+    void this.checkHereGit(); // it logs its own failure
+    return added;
   }
 
   /** @param {string} id @param {{ name?: unknown, short?: unknown, settings?: unknown }} [patch] */
@@ -72,10 +79,15 @@ export class Hosts {
     return hostStatus(this, id);
   }
 
-  /** Keeps each host’s status in the state for the page, from when Postbox listens, and sends each its removals. */
+  /** Keeps each host’s status in the state for the page, from when Postbox starts, and sends each its removals. */
   watch() {
     watchHosts(this);
     watchForgets(this);
+  }
+
+  /** Reads this computer’s git again, for each host’s status; its own failure is logged, never thrown. */
+  checkHereGit() {
+    return checkHereGit(this).catch((e) => console.error(`Postbox couldn’t read this computer’s git version: ${e?.message ?? e}`));
   }
 
   /** A persona was deleted: each host removes its memory there, now or when it next connects (#491). @param {string} personaId */

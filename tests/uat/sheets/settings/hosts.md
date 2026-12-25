@@ -22,8 +22,9 @@ Agents can run on another computer you reach with `ssh`. Its hosts are managed a
 3. Focus the first row and press ArrowDown, then ArrowUp.
 4. Press Edit, change nothing, pick the other host, then pick this one again.
 5. Press − and Cancel, then − and remove the host.
+6. On a Mac whose `/usr/bin/git --version` is older than 2.48, or with a `git` older than 2.48 first on Postbox’s PATH, start Postbox again and open Settings › Hosts.
 
-**Pass if:** After step 2 both hosts are listed and the one added last is picked. In step 3 the pick, the card and focus move together, twice. In step 4 the editor is closed when you come back. In step 5 Cancel returns to the list, and the removed host is gone from it.
+**Pass if:** After step 2 both hosts are listed and the one added last is picked. In step 3 the pick, the card and focus move together, twice. In step 4 the editor is closed when you come back. In step 5 Cancel returns to the list, and the removed host is gone from it. In step 6 the host’s card says “This computer’s git is …; a temporary agent can move between this computer and another only with git 2.48 or newer”, names only the version, and has `brew install git` with Copy (#2689).
 
 ## How to check
 

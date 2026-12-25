@@ -200,7 +200,7 @@ test('findPrograms: configured paths, then the PATH and install folders; version
     const calls = [];
     const execFile = (file, args, _opts, cb) => {
       calls.push([file, args]);
-      cb(null, '2.1.296 (Claude Code)\n', '');
+      cb(null, file === 'git' ? 'git version 2.56.1\n' : '2.1.296 (Claude Code)\n', '');
     };
     const found = await findPrograms({
       home,
@@ -214,7 +214,14 @@ test('findPrograms: configured paths, then the PATH and install folders; version
     assert.equal(byName['claude-code'].path, claude);
     assert.equal(byName['claude-code'].version, '2.1.296');
     assert.deepEqual(byName['claude-code'].looked.slice(0, 2), ['/nonexistent/bin/claude', claude], 'PATH first, then ~/.local/bin');
-    assert.deepEqual(calls, [[claude, ['--version']]], 'argv only, and only for what was found');
+    assert.deepEqual(
+      calls,
+      [
+        ['git', ['--version']],
+        [claude, ['--version']],
+      ],
+      'argv only: git by name, found or not, and each harness only where it was found',
+    );
     assert.equal(byName['kiro-cli'].path, null);
     assert.ok(byName['kiro-cli'].looked.includes(`${home}/.local/bin/kiro-cli`));
     assert.ok(byName['kiro-cli'].looked.includes('/usr/local/bin/kiro-cli'));
@@ -229,4 +236,30 @@ test('findPrograms: configured paths, then the PATH and install folders; version
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+/** The problems findPrograms names on a host whose git answers `said`, or fails with `error`. @param {string} said @param {string} [error] */
+async function gitProblems(said, error) {
+  const home = hostHome('pbg-');
+  try {
+    const execFile = (/** @type {string} */ file, /** @type {string[]} */ _args, /** @type {any} */ _opts, /** @type {Function} */ cb) =>
+      file === 'git' && error ? cb(new Error(error), '', '') : cb(null, said, '');
+    const found = await findPrograms({ home, settings: {}, env: { PATH: '/nonexistent/bin' }, execFile, execPath: '/usr/bin/node', nodeVersion: 'v24.1.0' });
+    return found.problems;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+test('#2689 a host whose git is older than 2.48 says so in its welcome, before any start, and what to run', async () => {
+  const [old] = await gitProblems('git version 2.43.0\n');
+  assert.equal(old?.code, 'old-git');
+  assert.match(old.message, /^This host’s git is 2\.43\.0; a temporary agent can move between this host and another computer only with git 2\.48 or newer\./);
+  assert.match(old.message, /`sudo apt install git`/, 'a command to copy');
+  assert.deepEqual(await gitProblems('git version 2.48.0\n'), [], 'the floor itself is enough');
+  assert.deepEqual(await gitProblems('git version 2.56.1.windows.1\n'), []);
+  const [none] = await gitProblems('', 'spawn /opt/secret-tools/git ENOENT');
+  assert.equal(none?.code, 'old-git');
+  assert.match(none.message, /^git didn’t run on this host/);
+  assert.doesNotMatch(none.message, /secret-tools|ENOENT/, 'never the error’s text, which can name a path');
 });

@@ -2,19 +2,21 @@
 // share (designs/architecture/services.md, “Agent state”; #2646). Working again lets the agent take its teammates’
 // messages, but ends the failure only when its turn carried no one’s message, since no later turn was given that one.
 
-/** The sources of entries no one waits on an answer to: the agent’s own scheduled wake, and Postbox’s notices riding it. */
+/** The sources of entries no one waits on an answer to: the agent’s own scheduled wake but for GitHub’s news, and Postbox’s notices riding it. */
 const OWN = new Set(['scheduled', 'notice']);
 
 /**
  * Whether a failed turn was the agent’s own wake and carried no one’s message: it took its scheduled wake and notices
  * alone, or, run with no entries, a wake’s message. Kept on its failed reply as `ownWake` when it fails. One with the
- * person’s message, a teammate’s, a task or a check in it isn’t, and a reply from before this was kept isn’t either.
+ * person’s message, a teammate’s, a task, an app’s check or GitHub’s news (`news`, checks-wake.mjs) in it isn’t, and a reply
+ * from before this was kept isn’t either.
  * turn-marks.mjs reads who asked for a turn for other ends: wokeOf for its sender line, personAsked for the person.
- * @param {any} turn @param {{ source: string }[]} took  the entries the turn took
+ * @param {any} turn @param {{ source: string, message?: any }[]} took  the entries the turn took
  */
 export function ownWake(turn, took) {
-  if (took.length) return took.some((e) => e.source === 'scheduled') && took.every((e) => OWN.has(e.source));
-  return turn.asked?.message?.kind === 'wake';
+  if (took.length) return took.some((e) => e.source === 'scheduled') && took.every((e) => OWN.has(e.source) && !e.message?.news);
+  const m = turn.asked?.message;
+  return m?.kind === 'wake' && !m.news;
 }
 
 /**
