@@ -8,7 +8,8 @@ import { sessionOf, setup, sleep, start, until } from './child-room.mjs';
 
 /**
  * @planner’s temporary agent at work in a turn whose adapter takes a word mid-turn. offer: false leaves the way in for the
- * test to offer; took: what the harness answers to a note. @param {any} r @param {{ offer?: boolean, took?: boolean }} [o]
+ * test to offer; took: what the harness answers to a note, or 'fails'.
+ * @param {any} r @param {{ offer?: boolean, took?: boolean | 'fails' }} [o]
  */
 async function childAtWork(r, { offer = true, took } = {}) {
   /** @type {string[]} */
@@ -20,6 +21,7 @@ async function childAtWork(r, { offer = true, took } = {}) {
     offerNow = () =>
       c.busy?.((/** @type {string} */ text) => {
         said.push(text);
+        if (took === 'fails') return Promise.reject(new Error('the harness is gone'));
         return took === undefined ? undefined : Promise.resolve(took);
       });
     if (offer) offerNow();
@@ -101,6 +103,22 @@ test('#2654 one that came before the way in was offered is named as it’s offer
   await r.gone();
 });
 
+test('#2654 several that came before the way in was offered are named in one note', async () => {
+  const r = setup();
+  const { said, go, offer, handle } = await childAtWork(r, { offer: false });
+  const waiting = () => r.rt.delivery.waiting(sessionOf(r, handle).id).length;
+  says(r, 'planner', `@${handle} first`);
+  await until(() => waiting() === 1, 'the first to wait');
+  says(r, 'planner', `@${handle} second`);
+  await until(() => waiting() === 2, 'the second to wait');
+  const [first, second] = [await itemOf(r, `@${handle} first`), await itemOf(r, `@${handle} second`)];
+  offer();
+  assert.equal(said.length, 1);
+  assert.ok(said[0].endsWith(`: read_message { id: "${first.id}" } and read_message { id: "${second.id}" }.`), said[0]);
+  go();
+  await r.gone();
+});
+
 test('#2654 a note the harness refused leaves the message for a tool’s result to name', async () => {
   const r = setup();
   const { said, go, handle, onResult } = await childAtWork(r, { took: false });
@@ -111,6 +129,17 @@ test('#2654 a note the harness refused leaves the message for a tool’s result 
   const notes = onResult();
   assert.equal(notes.length, 1);
   assert.ok(notes[0].includes(item.id), notes[0]);
+  go();
+  await r.gone();
+});
+
+test('#2654 a note that failed on its way leaves the message for a tool’s result too', async () => {
+  const r = setup();
+  const { said, go, handle, onResult } = await childAtWork(r, { took: 'fails' });
+  says(r, 'planner', `@${handle} wait for the four`);
+  await until(() => said.length, 'the note');
+  await sleep(20);
+  assert.equal(onResult().length, 1);
   go();
   await r.gone();
 });

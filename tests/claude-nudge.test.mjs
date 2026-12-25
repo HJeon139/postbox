@@ -28,7 +28,7 @@ function process() {
   const state = { turn: /** @type {any} */ (turn), can: true };
   const n = nudges({ write: (line) => wrote.push(JSON.parse(line)), turn: () => state.turn, can: () => state.can });
   n.offer(ctx);
-  return { wrote, say: (/** @type {string} */ t) => say(t), read: n.read, turn, state };
+  return { wrote, say: (/** @type {string} */ t) => say(t), read: n.read, offer: n.offer, turn, state };
 }
 
 test('#2413 it’s written while a call runs, to be read next, and owed a replay that marks nothing accepted', () => {
@@ -117,4 +117,18 @@ test('#2654 two said between calls are written together, so the later doesn’t 
   p.read(call('a'));
   assert.equal(p.wrote.length, 1);
   assert.equal(p.wrote[0].message.content[0].text, 'Your parent wrote.\n\nYour parent wrote again.');
+});
+
+test('#2654 only within one turn: what was said to a turn that ended isn’t written with the next turn’s', () => {
+  const p = process();
+  p.say('Your parent wrote.');
+  /** @type {(text: string) => void} */
+  let sayNext = () => {};
+  const next = { busy: (/** @type {any} */ f) => (sayNext = f) };
+  p.state.turn = { ctx: next, owed: [] };
+  p.offer(next);
+  sayNext('Your parent wrote again.');
+  p.read(call('a'));
+  assert.equal(p.wrote.length, 1);
+  assert.equal(p.wrote[0].message.content[0].text, 'Your parent wrote again.');
 });
