@@ -4,7 +4,7 @@
 // ends as a failed reply that says so, with Retry, keeping the turn’s last raw lines for diagnosis, and the agent hears
 // of it at its next turn.
 
-import { noteEnding, toldOfWork } from './ending-reaction.mjs';
+import { noteEnding, readThroughPostbox, toldOfWork } from './ending-reaction.mjs';
 import { clip } from './helpers.mjs';
 import { didNoWork, endedExchange } from './reply-back.mjs';
 import { isOwnWork, NO_ANSWER, READ_TOOLS } from './tool-gate.mjs';
@@ -28,6 +28,8 @@ export function noteAnswer(turn, name, r) {
   // Each of its calls that may have written, by name, which a retry of the turn is told to check (#1713): open_topic
   // and react are quiet and make no step, and a call outside Postbox’s process makes none either.
   if (!READ_TOOLS.has(name) && !(turn.wrote ??= []).includes(name)) turn.wrote.push(name);
+  // Words before a read were written before the agent knew, so they don’t answer the person (owesAnswer).
+  if (READ_TOOLS.has(name)) readThroughPostbox(turn);
   if (NO_ANSWER.has(name)) return;
   turn.answered = true;
   if (!isOwnWork(name)) return;

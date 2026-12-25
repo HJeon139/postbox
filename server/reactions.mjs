@@ -5,7 +5,7 @@
 
 import { REACTIONS } from '../shared/reactions.mjs';
 import { cutText } from '../shared/text-parts.mjs';
-import { owesAnswer, owesReport } from './ending-reaction.mjs';
+import { answerHeld, owesAnswer, owesReport } from './ending-reaction.mjs';
 import { httpError } from './helpers.mjs';
 
 /** The act that reacts (POST …/items/<id>/act). An agent’s action ids can’t start with @, so none of theirs is this one. */
@@ -85,11 +85,13 @@ export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, too
     const what = reactedItem(it, se);
     if (ends && owesReport(turn))
       return { ok: true, message: `You reacted ${emoji} to ${what}. You haven’t said what you did this turn, so what you write next is posted.` };
-    if (ends && owesAnswer(turn, it, took))
+    if (ends && owesAnswer(turn, it, took)) {
+      answerHeld(turn, it.id);
       return {
         ok: true,
         message: `You reacted ${emoji} to ${what}. You haven’t answered it yet, so what you write next is posted. If it asks nothing of you, write nothing.`,
       };
+    }
     if (ends) return { ok: true, ends, message: `You reacted ${emoji} to ${what}. Your turn ends here: what you write now isn’t posted.` };
     if (r.on && asksToWake(turn, it, se))
       return {

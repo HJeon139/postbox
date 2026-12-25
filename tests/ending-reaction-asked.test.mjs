@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { handleMcp } from '../server/mcp.mjs';
-import { settle, setup } from './side-threads-fixture.mjs';
+import { held, settle, setup, sleep } from './side-threads-fixture.mjs';
 
 const ENDS = /Your turn ends here: what you write now isn’t posted\./;
 const POSTED = /what you write next is posted/;
@@ -173,4 +173,108 @@ test('#2752: untold work works as on main: its report is posted after the ending
   });
   assert.match(answers[0], /You haven’t said what you did this turn, so what you write next is posted\./);
   assert.deepEqual(said(f, 'alpha'), ['terms.md is done.']);
+});
+
+// Found in review of #2769: words written before the answer was known, or to another of the person’s messages, aren’t
+// the answer to the one reacted to.
+
+test('#2752: a line written before the read isn’t the answer, so the answer after the reaction is posted', async () => {
+  const { f, answers } = await personAsks(QUESTION, async (c, id) => {
+    c.text('Let me look at revision 1.');
+    c.tools.read_message({ id });
+    c.tools.react({ id, emoji: '✅', end: true });
+    c.text(ANSWER);
+  });
+  assert.match(answers[0], POSTED);
+  assert.match(said(f, 'alpha').join(''), /Revision 1: solid magenta-pink/);
+});
+
+test('#2752: a line between two reads isn’t the answer either', async () => {
+  const { f, answers } = await personAsks(QUESTION, async (c, id) => {
+    c.tools.read_message({ id });
+    c.text('Now revision 1.');
+    c.tools.read_conversation({});
+    c.tools.react({ id, emoji: '✅', end: true });
+    c.text(ANSWER);
+  });
+  assert.match(answers[0], POSTED);
+  assert.match(said(f, 'alpha').join(''), /Revision 1: solid magenta-pink/);
+});
+
+test('#2752: words after the last read are the answer, after a block too, so the reaction ends the turn', async () => {
+  for (const shown of [false, true]) {
+    const { f, answers } = await personAsks(QUESTION, async (c, id) => {
+      c.tools.read_message({ id });
+      if (shown) c.tools.show_block({ block: { version: 1, id: 'look', type: 'card', title: 'Looking', body: 'Reading.', fallback: 'Reading.' } });
+      c.text(ANSWER);
+      c.tools.react({ id, emoji: '✅', end: true });
+      c.text('I reacted and am not replying.');
+    });
+    assert.match(answers[0], ENDS, `block shown: ${shown}`);
+    assert.deepEqual(said(f, 'alpha'), [ANSWER], `block shown: ${shown}`);
+  }
+});
+
+/**
+ * The person sends two messages while alpha is busy, so its next turn takes both, and that turn runs `play` with the
+ * two messages’ item ids, oldest first. Returns the room and what each react call answered.
+ */
+async function personAsksTwice(first, second, play) {
+  const f = setup();
+  const busy = held();
+  f.adapter.next.push(busy.step);
+  f.rt.sendMessage(f.t.id, { text: '@alpha start the batch' });
+  await sleep(20);
+  f.rt.sendMessage(f.t.id, { text: first });
+  f.rt.sendMessage(f.t.id, { text: second });
+  const ids = f.store
+    .items(f.t.id)
+    .filter((i) => i.kind === 'user')
+    .slice(-2)
+    .map((i) => i.id);
+  const answers = [];
+  f.adapter.next.push(async (c) => {
+    const tools = { ...c.tools, react: (args) => answers.push(c.tools.react(args).message) };
+    await play({ ...c, tools }, ids);
+  });
+  busy.release();
+  await settle(f.rt);
+  assert.equal(f.adapter.calls.length, 2, 'one turn took both messages');
+  return { f, answers };
+}
+
+test('#2752: in a turn that took two of the person’s questions, an answer to one isn’t the answer to the other', async () => {
+  const { f, answers } = await personAsksTwice('@alpha what color was revision 1?', '@alpha and revision 2?', async (c, [, second]) => {
+    c.text('Revision 1 was magenta-pink.');
+    c.tools.react({ id: second, emoji: '✅', end: true });
+    c.text('Revision 2 was green.');
+    c.tools.react({ id: second, emoji: '✅', end: true });
+    c.text('I reacted and am not replying.');
+  });
+  assert.match(answers[0], POSTED);
+  assert.match(answers[1], ENDS, 'once it has answered after the reaction, the next one ends the turn');
+  const words = said(f, 'alpha').join('');
+  assert.match(words, /Revision 2 was green\./);
+  assert.doesNotMatch(words, /not replying/);
+});
+
+test('#2752: a reaction to the question the turn took first, after it answered the second, doesn’t drop the answer', async () => {
+  const { f, answers } = await personAsksTwice('@alpha what color was revision 1?', '@alpha and revision 2?', async (c, [first]) => {
+    c.text('Revision 2 was green.');
+    c.tools.react({ id: first, emoji: '✅', end: true });
+    c.text('Revision 1 was magenta-pink.');
+  });
+  assert.match(answers[0], POSTED);
+  assert.match(said(f, 'alpha').join(''), /Revision 1 was magenta-pink\./);
+});
+
+test('#2752: a block that answers one of two questions isn’t the answer to the other', async () => {
+  const { f, answers } = await personAsksTwice('@alpha what color was revision 1?', '@alpha and revision 2?', async (c, [, second]) => {
+    const body = 'Revision 1 was magenta-pink.';
+    c.tools.show_block({ block: { version: 1, id: 'r1', type: 'card', title: 'Revision 1', body, fallback: body } });
+    c.tools.react({ id: second, emoji: '✅', end: true });
+    c.text('Revision 2 was green.');
+  });
+  assert.match(answers[0], POSTED);
+  assert.match(said(f, 'alpha').join(''), /Revision 2 was green\./);
 });
