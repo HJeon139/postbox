@@ -1,6 +1,4 @@
-// Each block type’s JSON Schema, made from the catalog’s own rules (#1319): show_block and update_block advertise
-// them, so the model reads the exact shape the catalog checks, with no copy to fall out of step. The few checks
-// across fields that a JSON Schema can’t say (a select needs options, a cell’s column exists) stay validateBlock’s.
+// Each block type’s JSON Schema, made from the catalog’s own rules (#1319; designs/agent-apps.md, “The block catalog”).
 // Pure and node-free, as shared/mcp-tools.mjs, which a host serves, needs (#120).
 //
 // Keyed by type with anyOf, not oneOf: each type’s schema fixes type to one value, so the two take the same blocks,

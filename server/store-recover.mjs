@@ -2,8 +2,7 @@
 // recovery path: recover() reads the snapshot and replays the segments (server/store-replay.mjs) into a PRIVATE
 // candidate, a fresh state with the opIds of the commits in the log, touching nothing the store publishes, and load()
 // installs it. A commit whose line landed despite a failed fsync is in the candidate at the next start, so its caller’s
-// retry with the same opId gets `duplicate`. Retry as a reload (quiesce, candidate, fresh-descriptor barrier, install)
-// is 1b’s and will reuse recover() and install().
+// retry with the same opId gets `duplicate`. Retry (server/store-retry.mjs) reuses recover() and install().
 
 import { join } from 'node:path';
 import { STORE_WAITS } from '../shared/limits.mjs';
@@ -86,7 +85,7 @@ async function readSnapshot(c) {
  */
 export function install(store, c) {
   // The state object keeps its identity: the runtime and the ledger hold it. Its collections are the candidate’s, so a
-  // sub-object held across the install is stale (the 1b invariants, I3a).
+  // sub-object held across the install is stale (designs/architecture/store.md, “When a write fails”, I3a).
   for (const key of Object.keys(store.state)) delete store.state[key];
   Object.assign(store.state, c.state);
   store.ops = c.ops;
@@ -259,10 +258,11 @@ export async function close(store) {
   store.closing = true;
   store.cause ??= CLOSED();
   lateBy.delete(store);
-  // A Retry or a writer pass under way finishes first, then the queue is flushed (flush() is the one path still open
-  // on a closing store), each within a bound. The bound decides only what the caller is told: a flag can’t cancel a
-  // write or a rename already handed to the disk, so past it the lock is KEPT and close() rejects (gpt’s and critic’s
-  // I3c point). The process’s exit releases the lock, and the next start takes over the stale record.
+  // A Retry or a writer pass under way finishes first, then the queue is flushed (flush() is the one path still open on
+  // a closing store), each within a bound. The bound decides only what the caller is told: a flag can’t cancel a write
+  // or a rename already handed to the disk, so past it the lock is KEPT and close() rejects (I3c in
+  // designs/architecture/store.md, “When a write fails”). The process’s exit releases the lock, and the next start
+  // takes over the stale record.
   let quiet = await drained(store);
   // The final flush runs whenever writes are open, queue or no queue: an emit is appended without a sync, so a drained
   // queue still leaves an acknowledged line unsynced (gpt’s finding), and the flush is the sync. Its failure is the

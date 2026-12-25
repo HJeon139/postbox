@@ -39,7 +39,7 @@ const IGNORED = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
  * compatibility forms are folded too. It matches what a Mac folds and some more, and a name that matches
  * and isn’t a setup’s own is refused. @param {string} name
  */
-const asRead = (name) => name.normalize('NFKC').replace(IGNORED, '').toUpperCase().toLowerCase().normalize('NFKC');
+export const asRead = (name) => name.normalize('NFKC').replace(IGNORED, '').toUpperCase().toLowerCase().normalize('NFKC');
 
 /** The names, as read. */
 const READ = new Set(SETUPS.map(asRead));

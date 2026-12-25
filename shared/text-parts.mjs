@@ -39,8 +39,7 @@ export const cleanSaid = (text, n) => cutText(cleanLines(text, Number.POSITIVE_I
  * Words another program gave, for a card that shows them as preformatted lines (a permission card’s detail; #1937):
  * every character that hides or reorders text (INVISIBLE) goes, and so does half a character left alone (a buffer cut
  * from its end can start with one), but its line breaks stay, since a line break there can’t hide or reorder anything.
- * Every kind of line break and separator becomes one, runs of other space and control characters become one space, no
- * more than one blank line is kept in a row, and the cut to `n` never splits a character.
+ * The cut to `n` never splits a character.
  * @param {string} text @param {number} n
  */
 export const cleanLines = (text, n) =>

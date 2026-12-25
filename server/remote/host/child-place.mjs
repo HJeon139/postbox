@@ -10,10 +10,11 @@ import { dirname, join, resolve } from 'node:path';
 import { CACHES, NAMED_FILES } from '../../../shared/remote-protocol-place.mjs';
 import { copyIndex } from './agent-index-copy.mjs';
 import { ownConfigOnly } from './bundle-checks.mjs';
+import { keepIgnored } from './child-keep.mjs';
 import { withoutSetups } from './child-setups.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { readSettings, writeSettings } from './local-settings.mjs';
-import { inRepoQueue } from './repo-queue.mjs';
+import { inRepoQueue, queueOf } from './repo-queue.mjs';
 import { exists, gitsReason, mustEach, removeWorktree } from './worktree-state.mjs';
 
 /** @typedef {import('../../adapters/agent-worktree.mjs').Git} Git */
@@ -52,16 +53,6 @@ async function nestedIn(git, repo) {
   const nested = [];
   await mustEach(git, repo, ['ls-files', '--others', '--exclude-standard', '-z'], (path) => path.endsWith('/') && nested.push(path));
   return nested;
-}
-
-/**
- * The queue a repository’s branch changes wait in (repo-queue.mjs): its common git dir, where its branches and their
- * reflogs are. Each linked worktree of it has a top of its own, so keying by the top let children of agents in two
- * worktrees race (#2513). The top, where git can’t say. @param {Git} git @param {string} repo @returns {Promise<string>}
- */
-async function queueOf(git, repo) {
-  const common = await git(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
-  return (common.code === 0 && common.stdout.trim()) || repo;
 }
 
 /**
@@ -204,17 +195,19 @@ const leftOn = (branch, { files, count }) => ({ branch: count ? branch : null, f
 const NONE = Object.freeze({ files: [], count: 0 });
 
 /**
- * The child is done: what it left is committed to its branch, its worktree goes, and so does its branch if nothing on it
- * differs from the snapshot. If what it left can’t be committed, the worktree stays, and `why` says so: its work is there.
+ * The child is done: what it left is committed to its branch, what git ignores is kept beside the worktrees, its worktree
+ * goes, and so does its branch if nothing on it differs from the snapshot. If what it left can’t be committed or kept,
+ * the worktree stays, and `why` says so: its work is there.
  * @param {Place} place @param {{ message: string, git?: Git }} o
- * @returns {Promise<{ branch: string | null, files: string[], more: number, why?: string, dropped?: string[] }>}  files: what
- *   differs from the snapshot, the first NAMED_FILES of them, and how many more; dropped: what it changed that sets up a
- *   harness, which a child here of a parent on a host gives none of back (child-setups.mjs)
+ * @returns {Promise<{ branch: string | null, files: string[], more: number, kept?: import('./child-keep.mjs').Kept, why?: string, dropped?: string[] }>}
+ *   files: the first NAMED_FILES that differ from the snapshot, and how many more; kept: where its ignored files are;
+ *   dropped: setup files a child here of a host’s parent gives none of back (child-setups.mjs)
  */
 export async function closePlace(place, { message, git: asked = defaultGit }) {
   const { dir, repo, branch, base } = place;
   // A worktree from a cache holds what came from another computer: no config but its own (bundle-checks.mjs).
-  const git = repo.split('/').includes(CACHES) ? ownConfigOnly(asked) : asked;
+  const fromCache = repo.split('/').includes(CACHES);
+  const git = fromCache ? ownConfigOnly(asked) : asked;
   try {
     // Closed before, and the answer was lost, as when a daemon restarts: its branch, if it has one, still holds its work.
     if (!(await exists(dir))) {
@@ -234,11 +227,17 @@ export async function closePlace(place, { message, git: asked = defaultGit }) {
     const ended = await must(git, dir, ['rev-parse', 'HEAD']);
     const { head, dropped } = leftOut ? await withoutSetups(git, dir, base, ended) : { head: ended, dropped: [] };
     const changed = await changedSince(git, dir, base, head);
-    await removeWorktree(git, repo, dir);
-    const queue = await queueOf(git, repo);
-    await inRepoQueue(queue, () => must(git, repo, ['branch', '--force', branch, head]));
-    if (!changed.count) await inRepoQueue(queue, () => git(repo, ['branch', '-D', branch]));
-    return { ...leftOn(branch, changed), ...(dropped.length ? { dropped: dropped.slice(0, NAMED_FILES) } : {}) };
+    const kept = await keepIgnored(git, place, fromCache); // what git ignores, or it would go with the worktree (#2594)
+    await inRepoQueue(await queueOf(git, repo), async () => {
+      await removeWorktree(git, repo, dir);
+      await must(git, repo, ['branch', '--force', branch, head]);
+      if (!changed.count) await git(repo, ['branch', '-D', branch]);
+    });
+    return {
+      ...leftOn(branch, changed),
+      ...(dropped.length ? { dropped: dropped.slice(0, NAMED_FILES) } : {}),
+      ...(kept ? { kept } : {}),
+    };
   } catch (e) {
     return { branch, files: [], more: 0, why: /** @type {Error} */ (e).message };
   }
@@ -249,8 +248,10 @@ export async function closePlace(place, { message, git: asked = defaultGit }) {
  * @param {Place} place @param {{ git?: Git, keepBranch?: boolean }} [o]
  */
 export async function dropPlace({ dir, repo, branch }, { git = defaultGit, keepBranch = false } = {}) {
-  await removeWorktree(git, repo, dir);
-  if (!keepBranch) await inRepoQueue(await queueOf(git, repo), () => git(repo, ['branch', '-D', '--end-of-options', branch]));
+  await inRepoQueue(await queueOf(git, repo), async () => {
+    await removeWorktree(git, repo, dir);
+    if (!keepBranch) await git(repo, ['branch', '-D', '--end-of-options', branch]);
+  });
 }
 
 /** Whether `branch` is in `repo` now. @param {Git} git @param {string} repo @param {string} branch */

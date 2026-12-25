@@ -10,6 +10,7 @@ import { runsWhere } from './child-harness.mjs';
 import { quotaFirst } from './child-quota.mjs';
 import { familyModel } from './child-small.mjs';
 import { tooLongToSend } from './helpers.mjs';
+import { VENDOR, vendorOf } from './model-vendor.mjs';
 
 /** The harnesses the advisor runs on, in the order it picks one of another vendor’s. */
 const ADVISORS = ['claude-code', 'codex', 'antigravity-cli'];
@@ -19,21 +20,6 @@ const ADVISORS = ['claude-code', 'codex', 'antigravity-cli'];
  * Fable). Never a fixed id: models come and go (the owner, that day: “you must not hard code these model ids”).
  */
 const STRONG = [['fable'], ['opus'], ['astra']];
-
-/** Whose models each harness runs by default: the advisor is another vendor’s (the owner: “e.g. gpt for claude”). */
-const VENDOR = /** @type {Record<string, string>} */ ({ 'claude-code': 'Anthropic', 'kiro-cli': 'Anthropic', codex: 'OpenAI', 'antigravity-cli': 'Google' });
-
-/**
- * Whose model an id names, by the vendor’s own words for its models, or '' for one it can’t tell. A harness may list
- * another vendor’s models too, as Antigravity lists Claude’s, so its own vendor isn’t enough.
- * @param {string} id
- */
-const vendorOf = (id) => {
-  const low = id.toLowerCase();
-  if (['claude', 'fable', 'opus', 'sonnet', 'haiku'].some((w) => low.includes(w))) return 'Anthropic';
-  if (['gpt', 'astra', 'luna', 'terra', 'codex'].some((w) => low.includes(w))) return 'OpenAI';
-  return low.includes('gemini') ? 'Google' : '';
-};
 
 /**
  * Whose model the asking agent runs: its model’s vendor, as Antigravity runs Claude’s too, else its harness’s. @param {any} persona

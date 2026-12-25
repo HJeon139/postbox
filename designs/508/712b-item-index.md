@@ -40,7 +40,7 @@ Part of #712 (#508’s B1): the server’s and the page’s half, beside #712a�
 - **I2. Not state:** `JSON.stringify(state)` and `publicState(state)` are byte-identical with and without lookups having run. That’s the reviewer’s round-trip test, on the server and in the page.
 - **I3. Self-healing, never wrong:** the hit check makes a stale index cost a rebuild, never a wrong item. A test mutates a list behind the index’s back (an in-place replacement with a new id), and the lookup still returns the right answer, with the rebuild counted. Normal flows rebuild 0 times, and a test asserts that over the scripted mix.
 
-**The contract’s edge:** a write outside the reducer that puts a *new* id in place, at a position already seen, gives a miss until the list is indexed again. No such write exists (above). I3’s test pins the hit side, and the module’s header states the contract.
+**The contract’s edge:** a write outside the reducer that puts a *new* id in place, at a position already seen, gives a miss until the list is indexed again. No such write exists (above). I3’s test pins the hit side, and the module’s header names the contract and links here.
 
 **Two behavior changes, both at the edges:**
 - **A hole in a list** (a move with no stub, or an `item.add` with no item): on `main` a later patch or text to an item after the hole threw in `.find` and was rejected (#609); now it applies.

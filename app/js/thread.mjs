@@ -18,8 +18,10 @@ import { commandBlock } from './command-block.mjs';
 import { describeStop, notOnHost, stopNoteEl } from './composer-host.mjs';
 import { placeholderRoom } from './composer-placeholder.mjs';
 import { quotaLine, releaseQuotaLine } from './composer-quota.mjs';
+import { recallSent } from './composer-recall.mjs';
 import { runsIn } from './composer-runs-in.mjs';
 import { fitDraft } from './composer-size.mjs';
+import { suggested } from './composer-suggestion.mjs';
 import { addressLine, addressSig, commandHint, hintMode, placeholderFor, refusal } from './composer-to.mjs';
 import { chipNote, removeChip, sentAttachment, uploadFiles } from './composer-uploads.mjs';
 import { fill, h, icon, syncList, trusted } from './dom.mjs';
@@ -505,7 +507,7 @@ function renderItem(it, prev, ctx) {
       // An app’s summary is its own wording, so it shows beside your line as a quote from the app, never in your
       // voice (#51).
       return h(
-        'div.col.turn.me',
+        voice.standIn ? 'div.col.turn.stand-in' : 'div.col.turn.me', // the stand-in’s answer is never in your voice (#2590)
         h('span.voice', icon('thread', 'i-sm'), voice.text),
         voice.quote ? h('span.app-says', 'The app’s summary: ', h('q', voice.quote)) : null,
       );
@@ -1268,6 +1270,11 @@ export function mountComposer(threadId, { side = false } = {}) {
       void submit();
     }
   });
+  // After the menus’ keys above, which take Up and Down first.
+  recallSent(ta, threadId, () => {
+    autosize();
+    paint();
+  });
   ta.addEventListener('paste', async (e) => {
     const files = [...(e.clipboardData?.files ?? [])];
     const text = e.clipboardData?.getData('text/plain') ?? '';
@@ -1381,7 +1388,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   }
   /** The placeholder, set only when it changes, so a repaint or a resize that keeps it costs no layout (#1155). */
   function paintPlaceholder(members = sessionsOf(threadId).filter((x) => !x.retiredFork), last = S().sessions[thread()?.lastSpeaker]) {
-    const text = placeholderFor({ topic, side, members, last, fits: space.fits });
+    const text = suggested(ta, threadId, { side, topic, fits: space.fits }) ?? placeholderFor({ topic, side, members, last, fits: space.fits });
     if (ta.placeholder !== text) ta.placeholder = text;
   }
   /**
@@ -1473,7 +1480,8 @@ export function mountComposer(threadId, { side = false } = {}) {
   paintAtt();
   autosize();
   const off = client.on((ch) => {
-    if (['thread', 'session', 'connection', 'outbox', 'load', 'persona', 'host'].includes(ch.type)) paint();
+    // settings: the suggestion setting takes or gives back the placeholder at once (#2604).
+    if (['thread', 'session', 'connection', 'outbox', 'load', 'persona', 'host', 'settings'].includes(ch.type)) paint();
     // What didn’t go comes back ahead of what was typed since (draft-back.mjs).
     if (ch.type !== 'draft' || ch.data.threadId !== threadId) return;
     ch.data.taken = true;

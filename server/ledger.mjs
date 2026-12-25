@@ -1,27 +1,7 @@
-// The work ledger (#132): what each turn of a conversation’s agents changed, ran and published, and what it cost,
-// so the person can see the state of the work without asking an agent to recount it.
-//
-// It is built from the turn’s tool calls (the stream mapper hands them over: ctx.toolUse, ctx.toolResult,
-// ctx.taskEnded and ctx.usage), never from the agent’s words:
-// - Files: an Edit, Write or NotebookEdit call names a file. Its contents before the turn are read as the call
-//   starts, and replaced by the tool’s own record of them (tool_use_result.originalFile) when it has one; its
-//   contents after are read when the turn ends. Both go to the blob store, so a change can be reviewed and
-//   restored, and lines are counted from that diff, not from the edits. A command that changes files isn’t seen.
-// - Commands: each Bash call exactly as it ran, with its exit, duration and all the output it returned. One run
-//   in the background ends with a task notification, which gives its exit and its output file.
-// - Version control: commits and pushes Claude Code reports on the command’s result (gitOperation), with the
-//   commit’s files and lines from git itself; branches from the command line. Commits and branches it doesn’t
-//   report, such as a commit inside `… && git commit`, from git before and after the command (#156).
-// - Outside Postbox: gh commands and MCP tools that write (create_pull_request, add_issue_comment…), with links.
-// - Effort: each turn’s wall time, tool calls, tokens and spend (the result’s total_cost_usd).
-// Whether a file is uncommitted, committed or pushed is asked of git when the Work view opens: read-only commands,
-// without git’s optional locks, so an agent’s own git never waits on Postbox.
-//
-// A turn on a remote host (#120; designs/architecture/remote-hosts.md, “Remote hosts”) is recorded from its stream only. Its files are on
-// the host, and a path there may name a different file here, or one of the person’s own: so the ledger never reads,
-// diffs or restores a file for it, and never runs git or reads a command’s output file for it either. An edit is
-// kept as a step (kind 'edit': the file, the host, how many edits) with no copy and no lines; commands, branches,
-// commits and pushes are kept as the stream reports them, with their host; effort is kept as for any turn.
+// The work ledger (#132; designs/architecture/work-ledger.md): what each turn of a conversation’s agents changed, ran
+// and published, and what it cost, so the person can see the state of the work without asking an agent to recount it.
+// It is built from the turn’s tool calls (ctx.toolUse, ctx.toolResult, ctx.taskEnded and ctx.usage), never from the
+// agent’s words. A turn on a remote host is recorded from its stream only (work-ledger.md, “A turn on a remote host”).
 
 import { homedir } from 'node:os';
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';

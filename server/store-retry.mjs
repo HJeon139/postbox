@@ -1,20 +1,8 @@
-// Failing closed and Retry (#508’s storage design, “When a write fails (ST-3)”; the 1b invariants, revision 4). When a
-// write or fsync of the log fails, fail() closes the store to commits with the cause, and tells the status listeners
-// (server/live-streams.mjs sends the page its status line). Retry is reload(): one at a time, in this order, so nothing
-// recovered is visible and nothing reconciled runs before the disk has been proven (I3):
-//   a. quiesce the old writer: wait for a write still in flight, within a bound, since the fence below can stop its
-//      completion from publishing in memory but not its bytes from landing in the log, where a stale line for a seq
-//      the new writer has since acknowledged would displace the acknowledged one at the next load (I3c). Past the
-//      bound Retry refuses: a restart ends the write one way or the other before the next load. Then bump the
-//      generation (a late callback does nothing, I6) and close the descriptor;
-//   b. recover() a private candidate from the folder: the snapshot and the segments, a torn tail trimmed first;
-//   c. the barrier: fsync the retained segment on a FRESH descriptor, and the folder; a reload reads through the page
-//      cache, and a second fsync on the failed descriptor proves nothing. If it fails, the candidate is dropped, the
-//      old view stays readable, writes stay closed (I4);
-//   d. install the candidate into the store’s state object (its identity kept, its collections replaced, I3a), a new
-//      epoch, reset backlog and counters, tell the reload listeners (the streams send `resync`), reopen writes.
-// A failed snapshot is the other outcome of the one failure policy (I5): it closes nothing, sets a warning, and a
-// stored next-attempt time keeps it from being retried on every event.
+// Failing closed and Retry (designs/508/storage-design.md, “When a write fails (ST-3)”; designs/architecture/store.md,
+// “When a write fails”): fail() closes the store to commits with the cause, and tells the status listeners. Retry is
+// reload(), in the design’s four steps, numbered as it numbers them: quiesce the old writer, recover a private
+// candidate, sync its segment on a fresh descriptor, then install, reconcile and reopen writes. Nothing recovered is
+// visible, and nothing reconciled runs, before the disk has been proven. A failed snapshot closes nothing.
 
 import { releaseLive } from './store-live.mjs';
 import { install, recover } from './store-recover.mjs';
@@ -73,18 +61,18 @@ export function reload(store) {
   return store.retrying;
 }
 
-/** The header’s order. @param {import('./store.mjs').Store} store */
+/** Retry’s four steps, in #508’s storage design’s order (“When a write fails (ST-3)”). @param {import('./store.mjs').Store} store */
 async function retry(store) {
   await quiesced(store);
   if (store.retiring) throw gone(store); // close() may begin between any two awaits here: each step checks before it acts
-  store.generation++; // a.
+  store.generation++; // 1.
   const old = store.fh;
   store.fh = null;
   await old?.close().catch(() => {});
   if (store.retiring) throw gone(store);
   let c;
   try {
-    c = await recover(store); // b.
+    c = await recover(store); // 2.
   } catch (e) {
     throw closedBy(store, e);
   }
@@ -93,7 +81,7 @@ async function retry(store) {
     throw closedBy(store, e);
   });
   try {
-    await fh.sync(); // c.
+    await fh.sync(); // 3.
     await syncDir(store);
   } catch (e) {
     await fh.close().catch(() => {});
@@ -103,7 +91,7 @@ async function retry(store) {
     await fh.close().catch(() => {}); // close() began meanwhile: nothing installs or reopens
     throw gone(store);
   }
-  install(store, c); // d.
+  install(store, c); // 4.
   store.fh = fh;
   await reconciled(store);
   if (store.retiring) throw gone(store);
@@ -114,7 +102,7 @@ async function retry(store) {
 }
 
 /**
- * Step a’s wait: a write still in flight on the old descriptor, and a reconciliation an earlier Retry gave up waiting
+ * Step 1’s wait: a write still in flight on the old descriptor, and a reconciliation an earlier Retry gave up waiting
  * for (its listener may yet commit, and two reconciliations must not overlap: gpt’s condition on the sweep), each get
  * the bound; past it Retry refuses, and a restart ends them one way or the other.
  * @param {import('./store.mjs').Store} store
@@ -129,13 +117,8 @@ async function quiesced(store) {
 }
 
 /**
- * Reconciliation (A2’s records going back to waiting; the I8 stand-in in the specs) runs after the install, through
- * store.reconcile(), and is awaited: its lines are durable before writes open and the status listeners run what
- * waited (gpt’s sixth finding on 1b). Meanwhile `writable` stays false, so the router, the tools and turn starts are
- * still refused: only the listeners’ internal path writes. A listener that fails leaves the store closed, naming it;
- * the next Retry reloads and reconciles afresh. Bounded: a listener that never settles would otherwise leave
- * `retrying` set, every later Retry joining it until a restart (the integrator’s nit on 1b); the late one stays
- * tracked in `lateReconcile`, which quiesced() waits for before the next Retry.
+ * Runs the reload listeners while writes stay closed, within retryBoundMs; one still running stays in lateReconcile
+ * (designs/architecture/store.md, “When a write fails”).
  * @param {import('./store.mjs').Store} store
  */
 async function reconciled(store) {

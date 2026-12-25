@@ -36,6 +36,7 @@ Screenshots are regenerated with `node tools/shoot-uat.mjs` (all) or `ONLY=rail,
     - [Empty conversation](conversation/transcript/empty-conversation.md)
     - [Your message](conversation/transcript/user-message.md)
     - [Agent reply](conversation/transcript/agent-reply.md)
+    - [The stand-in’s lines](conversation/transcript/stand-in.md)
     - [An item or a page that can’t be drawn](conversation/transcript/undrawn-item.md)
     - [Activity line](conversation/transcript/activity-line.md)
     - [Working row](conversation/transcript/working-row.md)
@@ -76,9 +77,11 @@ Screenshots are regenerated with `node tools/shoot-uat.mjs` (all) or `ONLY=rail,
     - [Diagram legibility lint](conversation/agent-apps/diagram-lint.md)
   - **composer/**
     - [Composer](conversation/composer/composer.md)
+    - [Suggested reply](conversation/composer/suggested-reply.md)
     - [Add menu (+)](conversation/composer/plus-menu.md)
     - [Mention menu](conversation/composer/mention-menu.md)
     - [Command menu (/)](conversation/composer/command-menu.md)
+    - [Recalling your messages (Up and Down)](conversation/composer/recall.md)
     - [Stop, and background jobs](conversation/composer/stop-and-background-jobs.md)
   - **panels/**
     - [Topic thread panel](conversation/panels/topic-thread-panel.md)

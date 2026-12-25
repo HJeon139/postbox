@@ -5,6 +5,7 @@ import { CHILD_PENDING } from './store-held-pending-children.mjs';
 import { DELETE_PENDING } from './store-held-pending-deletes.mjs';
 import { REMOTE_PENDING } from './store-held-pending-remote.mjs';
 import { REVIEW_PENDING } from './store-held-pending-review.mjs';
+import { STAND_IN_PENDING } from './store-held-pending-stand-in.mjs';
 import { STOP_PENDING } from './store-held-pending-stops.mjs';
 
 /** store.pending reads. */
@@ -59,9 +60,11 @@ export const PENDING = {
   'app-entries.mjs': ['lostEvent'], // the voice line an app’s event posted, maybe behind a held commit, read when its turn starts (#1425)
   'block-show.mjs': ['showBlock', 'showBlock', 'showBlock', 'showBlock', 'shownAgain'], // show_block of an app or a block id the turn may have just shown; the review just shown, whose reviewers are asked (#2221)
   // the answer a turn brings, maybe held behind a commit as the turn starts; update_block of a block the turn just showed
-  'block-changes.mjs': ['shownBy'], // the block an update is to, with what a held update made of it
-  // (and askedAgain, the review as the update leaves it, for its answer)
-  'block-update.mjs': ['answerDelivered'],
+  // the block an update is to, with what a held update made of it; the agents that started a temporary one, whose review it updates,
+  // and the temporary agent as its update is written, which may have become a room agent, or its review’s reviewer, meanwhile (#2417)
+  'block-changes.mjs': ['shownBy', 'chainTo', 'starterOf', 'starterOf'],
+  // (and askedAgain, the review as the update leaves it, for its answer); the starter a temporary agent's update is made as (#2417)
+  'block-update.mjs': ['answerDelivered', 'updateBlock'],
   'block-written.mjs': ['askedAgain'],
   'catch-up.mjs': ['moveMarkers'], // the conversation of a topic an item moved in, maybe opened behind a held commit, whose sessions' markers move (#1041)
   'delivery.mjs': ['send', 'sessionIds', 'inbox', 'wantsTurn', 'take', 'stopped'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class), as whether one is on a review does at a Stop (#2215)
@@ -182,6 +185,7 @@ export const PENDING = {
   'run-clock-notes.mjs': ['clockNote', 'repairClockNote', 'repairClockNote'],
   // An agent changed or deleted, and a deleted agent’s sessions, any of them maybe made behind a held commit.
   ...DELETE_PENDING,
+  ...STAND_IN_PENDING,
   ...STOP_PENDING,
   // The project a push repository is set on, maybe deleted behind a held commit, so the write doesn’t bring it back (#119).
   'projects.mjs': ['setPushUrl'],
@@ -206,7 +210,8 @@ export const PENDING = {
   // deletedFrom: whether an agent left the conversation, which decides who answers or writes a
   // summary (#283), maybe behind a held commit.
   // A thread’s apps, removed in a sweep; and the threads’ members and sessions it erases, maybe made behind a held commit.
-  'thread-erase.mjs': ['eraseThreads', 'eraseThreads', 'eraseThreads', 'eraseThreads'],
+  // And each root, whose kept files go too (#2594).
+  'thread-erase.mjs': ['eraseThreads', 'eraseThreads', 'eraseThreads', 'eraseThreads', 'eraseThreads'],
   // The thread a turn answers in, as deliver chose it from pending, and the topic a turn's end settles: a topic
   // open_topic just opened, held (#796).
   // threadLines: the threads told and the catch-ups read, maybe written behind a held commit, so none is told twice (#623).

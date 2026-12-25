@@ -1,12 +1,6 @@
-// The diagram linter: finds Mermaid diagrams people won’t be able to read, so their agent can redraw them.
-//
-// A diagram is scaled down to fit the conversation’s column, so the usual way it fails is quiet: a long chain
-// of boxes side by side, one very wide list, or long labels make it wide, and its text shrinks until it can’t
-// be read. This estimates the width Mermaid would lay a diagram out at, from its source, and from that the
-// size its text ends up at. It also flags diagrams with too many parts to follow at once.
-//
-// It’s an estimate, deliberately simple and conservative. The browser measures the real text size after a
-// diagram renders (app/kit/diagram.js) and reports what this misses. Pure, so the tests and both sides can use it.
+// The diagram linter: estimates, from a Mermaid diagram’s source, the size its text shrinks to in the conversation’s
+// column, and flags one with too many parts, so its agent can redraw it. The browser measures what this misses
+// (designs/architecture/diagram-legibility.md). Pure, so the tests and both sides can use it.
 
 import { stripTags } from './markdown-inline.mjs';
 import { mermaidBlocks } from './mermaid-blocks.mjs';

@@ -1,14 +1,7 @@
-// The store of a review’s threads and comments (#2217, designs/architecture/review-threads.md): one append-only file a
-// review, its journal, and an index in memory made from it on the first use after a load. Every change of a review takes
-// its turn in one queue: its lines are written and synced, then one event names them by raising the size its item keeps.
-// So a change is whole or absent: bytes past that size were never named, and the next write goes over them.
-//
-// The event is emitted, not committed: store.pending sees a held emit, never a commit in flight, so the next change is
-// always decided on this one (server/store-held.mjs). What else writes the item takes no turn here: a change whose item
-// was written meanwhile is decided again, on what that left.
-//
-// A review starts inline, with its threads in its item and no file. Its first change writes them as the journal’s first
-// lines, before its own, and the one event that names them all takes them out of the item.
+// The store of a review’s threads and comments (#2217): one append-only journal a review, and an index in memory made
+// from it on the first use after a load. Every change of a review takes its turn in one queue, and one event names its
+// lines by raising the size its item keeps, so a change is whole or absent. The event is emitted, not committed, so the
+// next change is always decided on this one (designs/architecture/review-threads.md, “A write”).
 
 import { linesOf } from './review-convert.mjs';
 import { reviewFolder } from './review-folders.mjs';

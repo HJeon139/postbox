@@ -1,6 +1,6 @@
-// 1b at the store (#508’s storage design, “When a write fails (ST-3)”; the 1b invariants, revision 4): the status the
-// page and the runtime read; Retry as a reload, one at a time, refusing while a write is still in flight; what install
-// resets and what a held reference sees; a torn tail trimmed before the new writer appends.
+// 1b at the store (#508’s storage design, “When a write fails (ST-3)”; designs/architecture/store.md, “When a write
+// fails”): the status the page and the runtime read; Retry as a reload, one at a time, refusing while a write is still
+// in flight; what install resets and what a held reference sees; a torn tail trimmed before the new writer appends.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Store } from '../server/store.mjs';

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { busyRepos, inRepoQueue } from '../server/remote/host/repo-queue.mjs';
+import { busyRepos, inRepoQueue, queueOf } from '../server/remote/host/repo-queue.mjs';
 
 /** A promise and the function that settles it. */
 function gate() {
@@ -72,4 +72,11 @@ test('once every command has ended, the queue keeps nothing', async () => {
   await Promise.all(all);
   await settle();
   assert.equal(busyRepos(), 0);
+});
+
+test('queueOf uses git’s absolute common dir and falls back to the repository path when git can’t answer', async () => {
+  const okGit = /** @type {any} */ (async () => ({ code: 0, stdout: '/real/repo/.git\n', stderr: '' }));
+  const badGit = /** @type {any} */ (async () => ({ code: 128, stdout: '', stderr: 'not a repo' }));
+  assert.equal(await queueOf(okGit, '/linked/wt'), '/real/repo/.git');
+  assert.equal(await queueOf(badGit, '/linked/wt'), '/linked/wt');
 });

@@ -78,9 +78,21 @@ flowchart LR
 
 **Still to do,** after the inbox, as [`architecture/services.md`](architecture/services.md) orders it:
 - **Postbox’s own tool calls are still quiet,** and a running step doesn’t show how long it has run.
-- **An agent’s state shows only as running and its step.** Waiting on a job or on you, failed and done come from Running, Turns, Work’s jobs and asks.
 
 Changes in `intent.md`: the Work rows on the per-turn list, the Layout row on the agent tree, and “The loop”.
+
+### Which state an agent shows
+
+Each agent shows one state at a time, the first that holds ([`shared/agent-state.mjs`](../shared/agent-state.mjs)). It’s read from the room’s records, never stored, and never from what an agent said in chat. The page reads it from public state alone: the session, with its bounded list of background jobs, and never the conversation’s work list, which grows with the room, since a row paints on every session event (#1155).
+- **you:** it waits on the person. Today that’s the session’s needs-you state; Asks makes it its open asks.
+- **stopping:** the person pressed Stop and its turn hasn’t ended yet, so they see the Stop took.
+- **running:** a live turn, or one on its host, awaiting attach among them, with its current step.
+- **stopping,** too: Postbox asked a turn’s host to stop it (a move off the host, a restart, an errored end) and the host hasn’t confirmed it, since it may still run there (#1442). A turn running here meanwhile shows as running, since it’s at work.
+- **quota:** its harness ran out of quota, until the reset time it gave (the owner’s decision on #442). It’s the one place quota shows in the agents area, and never as needs-you. Which agents a run-out marks is `server/turn-quota.mjs`’s.
+- **retrying:** its last turn failed for its provider, such as 529 Overloaded, and Postbox tries it again on its own at `until` (#1713, `server/turn-transient.mjs`); or a scheduled wake’s turn the network took, whose schedule fires again at `until` (#466, `server/wake-retry.mjs`). Never needs-you: the person could do no more than Retry.
+- **failed:** its last turn failed.
+- **job:** a background job of its own still runs (the session’s `jobs`, at most 50, where a kept one stays until it ends).
+- **idle.**
 
 ## Threads: one per piece of work, automatically
 
@@ -240,6 +252,8 @@ A person’s entry is from “The person” while Postbox knows one person. With
 **What else waits** comes last, in any turn but a command’s, when something does ([#2417](https://github.com/HJeon139/postbox/issues/2417); `server/waiting-list.mjs`): who wrote, where, and the start of what they said, with its id, in eight lines at most and the rest counted. An agent with about 30 messages waiting saw one at a time and a count, so it couldn’t plan for them. The lines have no @, so a copy of one wakes no one. The person’s words aren’t in it: until an agent reads a message of theirs, they can still change it or take it back. A thread is named after its first message, so while that one of theirs waits, the thread is given by its id.
 
 **Reviews of one block that wait go in one turn,** whatever came between them, in the order sent, up to a turn’s budget and always at least one (`server/entry-groups.mjs`). Each says when it was written of an earlier revision, and marks a comment that has been settled or addressed since. Each still starts a turn of its own when it finds its author free. Before, each of 30 took a turn, most to find that a later revision had already dealt with it.
+
+**A notice gets no room header of its own, since it gets no turn of its own** ([#2417](https://github.com/HJeon139/postbox/issues/2417)). The issue asked for a shorter header in a turn whose only entry is a notification, such as one that needs only a reaction. Since #2215, Postbox’s notices (the person’s resolve on a review, a handed message’s answer, an app’s new data, what a child waits for) start no turn and ride the next one (`startsTurn`, `server/entry-starts.mjs`), so only the person’s Send now on one gives it a turn alone. Every other entry that starts a turn asks the agent for something: a message, a review, a child’s result, a check. Which of those need only a reaction is in their words, which Postbox doesn’t read to decide, and what they need, the person’s words and who a reply wakes, is what the header carries. A child’s result that needs nothing, a handed message’s answer, is a notice already.
 
 A turn with two entries in a topic thread reads like this:
 

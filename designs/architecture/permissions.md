@@ -75,6 +75,16 @@ sequenceDiagram
 - **A call you declined isn’t a refusal.** The result’s list includes calls you said no to on a permission card. The prompt tool passes the call’s `tool_use_id`, the card keeps it, and the runtime skips those.
 - **A deny rule still wins.** Claude Code checks deny before allow, so Always allow can’t override your own deny rules, and the card says so.
 
+## Chained commands
+
+**Decision** ([#238](https://github.com/HJeon139/postbox/issues/238), [#309](https://github.com/HJeon139/postbox/issues/309); [`shared/command-chains.mjs`](../../shared/command-chains.mjs)). “Refusals” says why a chained command gets neither Allow once nor Always allow. Claude Code splits one at `&&`, `||`, `;`, `|`, `|&`, `&` and newlines ([permissions](https://code.claude.com/docs/en/permissions), “Compound commands”). Allow rules don’t split at a command substitution, `$( )` or backquotes, a separator in `${ }`, or one in `[[ ]]`, so none of those chains: real Claude Code 2.1.310 turns ran `touch "$(echo f)"`, a backquoted one, `echo ${x:-a;b}` and `[[ -d a && -d b ]]` on the exact command’s rule, and refused `cat <(echo hi)` and `echo $((1|2))` on theirs, which still chain. A separator inside a substitution still chains, since no turn showed a rule matching it. Each of these is still a part, as deny and ask rules find a command there.
+
+**What isn’t a separator.** Quoted text, escapes, a heredoc’s body, and the `|` or `&` of a redirect (`>|`, `2>&1`, `&>`); and `$(( ))` is arithmetic, where `<<` is a shift. A backslash-newline is nothing, outside single quotes and a quoted heredoc’s body: the shell removes it before it reads the words (POSIX, “Escape Character”), so it can’t split an operator such as `<<` or `$(`, nor end a line. A comment runs to the end of its line, and a quote in it opens nothing; in `$''` a backslash escapes a quote.
+
+**What runs.** The write guard ([#112](https://github.com/HJeon139/postbox/issues/112), [`server/write-guard.mjs`](../../server/write-guard.mjs)) and the panel’s effective view ([`shared/permission-match.mjs`](../../shared/permission-match.mjs)) check each command the shell would run, from the same scan (`splitCommand`). A process substitution, `<( )` or `>( )`, runs one as `$( )` does, and a heredoc’s body is commands when a shell is on its line (`bash <<EOF`, `cat <<EOF | bash`), which also chains the command. Where the scan can’t be sure, it reads the text as commands too, so whatever might run there is still checked: after a quote that never ends, which the shell refuses; a body with no delimiter line, since its `<<` may have been a shift; and, nested past `MAX_DEPTH` or past its work budget, every piece between operators.
+
+**Revisit when** a Claude Code release changes how its rules split a command: run #309’s turns again.
+
 ## Answers on a permission card
 
 From [#66](https://github.com/HJeon139/postbox/issues/66) and [#10](https://github.com/HJeon139/postbox/issues/10). The waiting call gets one of four answers:
@@ -87,6 +97,13 @@ From [#66](https://github.com/HJeon139/postbox/issues/66) and [#10](https://gith
 
 A subagent’s prompt names the subagent. The CLI passes only the call’s id, but the subagent’s `tool_use` streams before its prompt arrives, so the stream mapper already knows who made the call.
 
+## A question the harness asks: AskUserQuestion
+
+From [#521](https://github.com/HJeon139/postbox/issues/521). Claude Code sends AskUserQuestion to its permission prompt tool, in Auto and Ask me alike; with Bypass it passes no prompt tool and doesn’t offer the question at all ([`ask-user-question-prompts.json`](../../tests/fixtures/claude-code/ask-user-question-prompts.json)). So the prompt reaches `rt.requestPermission`, and Postbox asks it as its own choice blocks, one per question and one at a time ([`server/ask-question.mjs`](../../server/ask-question.mjs)). The person’s answers are the tool’s result, `{ behavior: 'allow', updatedInput: { questions, answers } }`, keyed by each question’s text, with several labels joined by “, ” as Claude Code joins them. A question the catalog can’t show keeps the permission card it had before.
+- **The wait.** Each block waits as a permission card does, in `rt.permissionWaits` under its item’s id, marked `question`. The person’s answer settles the wait and isn’t sent as an event, since the tool’s result carries it.
+- **A wait that ends first** (the turn ends or stops, `CARD_WAIT_MS`, or the CLI closes its prompt, found by the block’s `toolUseId`) leaves the block asking. Its answer then reaches the agent as an event, as any block’s does, and the call is refused with `STILL_OPEN`, so the agent doesn’t ask it again. A restart drops the wait the same way, since the call died with the process. The block holds its call’s `toolUseId`, so the CLI’s refusal of a dismissed or ended question (`permission_denials`) raises no refusal card either.
+- **On a host** ([#1059](https://github.com/HJeon139/postbox/issues/1059)), each block also carries the host prompt it answers as `remote`, with its part, the question’s index in the call. The host’s `permissionWaitMax` ends the wait there, not `CARD_WAIT_MS`, and after a restart the daemon’s resend of the prompt carries on from the blocks already shown ([`server/remote/turns-prompts.mjs`](../../server/remote/turns-prompts.mjs)).
+
 ## The permissions panel
 
 The panel shows one agent in one conversation: its mode, its rules, its folders and its MCP servers. It’s reached from the room’s form in the main menu (the gear after the conversation’s title) and the persona editor.
@@ -94,6 +111,12 @@ The panel shows one agent in one conversation: its mode, its rules, its folders 
 - **Saving:** in the folder’s local settings by default, as the CLI saves “don’t ask again”; or for this conversation only, kept on the session and passed with every turn (allow as `--allowedTools`, deny as `--disallowedTools`, ask in the `--settings` overlay’s `permissions.ask`); or in the person’s user settings. Changes to one file run one at a time, and each is written atomically, beside the real file: a settings file that’s a link stays a link. One that isn’t valid JSON is named and left alone. User settings follow `CLAUDE_CONFIG_DIR`, as Claude Code’s do.
 - **Folders** added for a conversation go to `--add-dir` from the next turn.
 - **The mode** is the persona’s, so it reaches running conversations from their next turn, as [intent.md](../intent.md) says.
-- **Which rule decides** a typed call is answered in Claude Code’s order: deny, then ask, then allow, then the mode, with the rule forms Claude Code documents ([`shared/permission-match.mjs`](../../shared/permission-match.mjs)). The panel says Claude Code has the final say: hooks, managed settings and its own checks aren’t modeled.
+- **Which rule decides** a typed call is answered in Claude Code’s order: deny, then ask, then allow, then the mode, with the rule forms Claude Code documents ([`shared/permission-match.mjs`](../../shared/permission-match.mjs); [Claude Code’s permission rule syntax](https://code.claude.com/docs/en/iam)). The panel says Claude Code has the final say: hooks, managed settings and its own checks (paths outside the working folders, auto mode’s safety check) aren’t modeled. The forms it reads:
+  - a tool on its own (`Bash`, `WebFetch`), or with `(*)`, matches every use of it;
+  - Bash: `Bash(npm run build)` exactly; `Bash(npm test:*)` the command and anything after it; `Bash(git * main)` a glob, where `*` is any text and `ls *` (a space before the star) needs a word break, so it doesn’t match `lsof`. A command that chains is split as the shell reads it (“Chained commands”, above): a deny or ask rule that matches any part decides, and an allow rule has to cover every part;
+  - WebFetch: `WebFetch(domain:example.com)` the host, `domain:*.example.com` its subdomains too;
+  - Read and Edit: gitignore-style paths. `//abs` is absolute, `~/x` is under the home folder, `/x` is under the settings file’s folder (the agent’s folder; the home folder for user settings), and `x` or `./x` under the folder it works in. `*` stays in one folder, `**` crosses folders, and a pattern without a slash matches a name at any depth. Edit rules cover every tool that changes files, Read rules every tool that reads them;
+  - MCP: `mcp__server` (or `mcp__server__*`) every tool of the server, `mcp__server__tool` one tool;
+  - anything else, such as `Agent(Explore)`: the tool, and its specifier exactly.
 
 **Revisit when** the CLI’s stream carries a call’s suggestions (then the CLI’s cards can use them too; a prompt’s own can’t be trusted), or Antigravity’s hook can name the call its stream shows.

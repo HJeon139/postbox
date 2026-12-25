@@ -364,6 +364,8 @@ pb-ring[role="button"] { cursor: pointer; border-radius: 50%; }
 .who .who-state { font-size: 12px; color: var(--dim); }
 .who .who-state:empty { display: none; }
 .turn.me { align-items: flex-end; }
+/* The stand-in’s answer for the person (#2590) is drawn on the room’s side, never as their own message. */
+.turn.stand-in .voice { align-self: flex-start; font-style: italic; }
 .me-card { max-width: 82%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .turn.me .who { justify-content: flex-end; }
 
@@ -924,6 +926,8 @@ html.store-down .sidepanel { padding-bottom: 44px; }
 .composer-box textarea { flex: 1; min-width: 0; field-sizing: content; border: 0; background: transparent; resize: none; min-height: 30px; max-height: 200px; padding: 5px 4px; line-height: 1.4; outline: none; }
 .composer-box textarea:placeholder-shown { field-sizing: fixed; }
 .composer-box textarea::placeholder { color: var(--dim); }
+/* The person’s suggested reply (#2604): one line, never wrapped, so it can’t make the box grow. */
+.composer-box textarea[data-suggestion]::placeholder { font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* One fixed row, whatever it says and when it says nothing, so the box never moves as a hint comes and goes and every
    composer’s box sits as high as the next (#116). A longer hint is clipped with an ellipsis, and its title holds the
    whole of it. It holds only the hints that apply; the help that doesn’t change is in the placeholder (#1437). */
@@ -1642,11 +1646,12 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
 .agents-sec h2.label { margin: 0; }
 .agents-head-btns { display: flex; gap: 2px; }
 .agent-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-/* The ring beside the name, a button of its own while its agent needs you (#320); the name opens the panel. */
+/* The ring beside the name, a button to what its agent needs while it needs you (#320) and to its latest message
+   otherwise (#2640); the name opens the panel. */
 .agent-line { display: flex; align-items: center; gap: 2px; }
 /* As wide as its ring needs (#475), and no wider: its harness’s mark is in the middle of it. The ring’s “+N” moved the mark out of
    the ring and took the name’s room (#2423), and the row’s own toggle counts every subagent. */
-.agent-line > .ring-slot { position: relative; margin-left: 6px; width: auto; min-width: 26px; }
+.agent-line > .ring-slot { position: relative; margin-left: 6px; width: auto; min-width: 26px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; }
 .agent-line > .ring-slot .ring-more { display: none; }
 /* The harness’s mark in the middle of the ring (harness-mark.mjs): a mask, so it’s the text’s color in either theme. */
 .harness-mark { display: none; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; pointer-events: none; background: var(--text); }

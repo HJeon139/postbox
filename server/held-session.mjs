@@ -14,12 +14,10 @@ import { whenWritable } from './store-wait.mjs';
 const sessionWaits = new WeakMap();
 
 /**
- * Whether a delivery waits for its session to be published: one made behind a held commit is only in store.pending, so
- * a turn for it can't start, and the person's first @-mention of an agent threw 404 after their message posted (#796's
- * class in sessions). A flush settles after every emit held before it, so the deliveries run once the session is
- * published; while writes are closed they wait for them to reopen, as a held turn does. The session is published
- * before the flush settles, so a delivery that comes while others wait joins them, behind them: the person's
- * follow-up never starts the agent's first turn ahead of the message that made it.
+ * Whether a delivery waits for its session to be published. A flush settles after every emit held before it, so the
+ * deliveries run once the session is published; while writes are closed they wait for them to reopen, as a held turn
+ * does. The session is published before the flush settles, so a delivery that comes while others wait joins them,
+ * behind them: the person's follow-up never starts the agent's first turn ahead of the message that made it.
  * @param {Runtime} rt @param {string} sessionId @param {() => void} start  the delivery again
  */
 export function heldSession(rt, sessionId, start) {

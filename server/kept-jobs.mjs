@@ -1,5 +1,5 @@
 // The background jobs Postbox kept running after a Stop (#129, #164): which they are, the poll that sees one end, and
-// their own Stop. Moved from server/runtime.mjs; each function takes the runtime first.
+// their own Stop. Each function takes the runtime first.
 
 import { runsCommand } from '../shared/tool-shells.mjs';
 import { stopPgid } from './adapters/process-group.mjs';

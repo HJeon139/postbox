@@ -12,6 +12,7 @@
 
 import { passesWriteCheck, ruleMatches, splitCommand } from '../shared/permission-match.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { settingSourcesOf } from './adapters/hosts-copy.mjs';
 import { isPublishingTool, POSTBOX_SERVER, setupOf, WRITE_TOOLS } from './adapters/setup.mjs';
 import { rulesOf } from './child-grants.mjs';
 import { hostRulesOf } from './host-rules.mjs';
@@ -54,7 +55,10 @@ export async function writePasses(rt, sessionId, { tool, input, hostPrompt = nul
   const { se, persona, folder } = await rt.panelTarget({ sessionId });
   const { canPublish, usesHostSetup } = setupOf(persona);
   if (canPublish && isPublishingTool(tool)) return true;
-  const files = folder && rt.readsRules(persona.backend) ? await readRules({ folder, home: rt.home, configDir: rt.configDir, usesHostSetup }) : [];
+  const files =
+    folder && rt.readsRules(persona.backend)
+      ? await readRules({ folder, home: rt.home, configDir: rt.configDir, usesHostSetup, sources: settingSourcesOf(persona, usesHostSetup) })
+      : [];
   const allow = [
     ...files.flatMap((f) => f.allow.map((rule) => ({ rule, root: f.source === 'user' ? rt.home : folder }))),
     ...[...rulesOf(rt, se).allow, ...(se?.allowOnce ?? [])].map((rule) => ({ rule, root: folder })),
@@ -73,7 +77,10 @@ export async function writePasses(rt, sessionId, { tool, input, hostPrompt = nul
 export async function personAsks(rt, sessionId, { tool, input }) {
   const { se, persona, folder } = await rt.panelTarget({ sessionId });
   const { usesHostSetup } = setupOf(persona);
-  const files = folder && rt.readsRules(persona.backend) ? await readRules({ folder, home: rt.home, configDir: rt.configDir, usesHostSetup }) : [];
+  const files =
+    folder && rt.readsRules(persona.backend)
+      ? await readRules({ folder, home: rt.home, configDir: rt.configDir, usesHostSetup, sources: settingSourcesOf(persona, usesHostSetup) })
+      : [];
   if (files.some((f) => f.error)) return true;
   const ask = [
     ...files.flatMap((f) => f.ask.map((rule) => ({ rule, root: f.source === 'user' ? rt.home : folder }))),

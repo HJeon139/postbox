@@ -1,10 +1,5 @@
-// Postbox’s store: an append-only event log (JSON Lines) plus periodic snapshots, all reads served from memory
-// (designs/architecture/store.md, “The store”; #508’s storage design). emit() applies, numbers and tells one event at
-// once, and what one run of code emits is appended as ONE line (server/store-run.mjs); commit() writes several as one fsynced line and
-// applies them only once the disk has them (server/store-commit.mjs); both number through sequence(). A write that fails closes the store to commits until
-// Retry (server/store-retry.mjs) or a restart. Files: <dir>/snapshot.json, <dir>/events-<from>.jsonl (one event, one run’s
-// or one commit’s per line, shared/log-lines.mjs; a new segment at each snapshot), <dir>/store.lock (server/store-lock.mjs).
-// Every file access goes through this.io (node:fs/promises unless a test gives one), so a test can fail one operation.
+// Postbox’s store: an append-only event log plus snapshots, read from memory (designs/architecture/store.md, “The store”).
+// Every access to the data folder goes through this.io (node:fs/promises unless a test gives one), so a test can fail one.
 
 import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -86,7 +81,7 @@ export class Store {
     this.closing = false; // close() has begun: no Retry starts, no commit or emit is taken, no destructive step runs
     this.warning = null; // a snapshot that failed, while the log goes on
     this.retrying = null; // reload()’s promise while one runs
-    this.reconciling = false; // Retry runs the reload listeners: reconcile() writes while `writable` stays false (I3)
+    this.reconciling = false; // Retry runs the reload listeners: reconcile() writes while `writable` stays false (designs/architecture/store.md, I3)
     /** @type {Promise<void> | null} a reconciliation Retry gave up waiting for, still running */
     this.lateReconcile = null;
     this.reconcilePhase = 0; // counts the reconciliations; a reconcile() bound to an earlier one is refused

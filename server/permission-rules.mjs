@@ -205,11 +205,12 @@ export async function readSettingsFile(file) {
 /**
  * The rules from each settings source an agent reads, the same sources its turns load (HOST_SOURCES or
  * ISOLATED_SOURCES, server/adapters/setup.mjs): the user source only when the persona loads the person’s setup.
- * @param {{ folder: string, home: string, configDir?: string|null, usesHostSetup: boolean }} opts
+ * @param {{ folder: string, home: string, configDir?: string|null, usesHostSetup: boolean, sources?: readonly string[] }} opts
  */
-export async function readRules({ folder, home, configDir = null, usesHostSetup }) {
+export async function readRules({ folder, home, configDir = null, usesHostSetup, sources: named }) {
   const files = settingsFiles(folder, home, configDir);
-  const sources = usesHostSetup ? HOST_SOURCES : ISOLATED_SOURCES;
+  // The sources the agent’s turns load (settingSourcesOf, adapters/hosts-copy.mjs), when the caller knows its persona.
+  const sources = named ?? (usesHostSetup ? HOST_SOURCES : ISOLATED_SOURCES);
   return Promise.all(sources.map(async (source) => ({ source, writable: source !== 'project', ...(await readSettingsFile(files[source])) })));
 }
 
