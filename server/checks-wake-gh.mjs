@@ -50,7 +50,9 @@ export function newsOf(answer) {
   const nodes = answer?.data?.repository?.pullRequest?.timelineItems?.nodes ?? [];
   return nodes.flatMap((n) => {
     if (n?.__typename === 'PullRequestReview')
-      return n.submittedAt && REVIEWERS.has(n.authorAssociation) ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state }] : [];
+      return n.submittedAt && REVIEWERS.has(n.authorAssociation)
+        ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state }]
+        : [];
     if (n?.__typename === 'LabeledEvent') return [{ kind: 'labeled', at: n.createdAt, label: n.label?.name ?? '' }];
     if (n?.__typename === 'UnlabeledEvent') return [{ kind: 'unlabeled', at: n.createdAt, label: n.label?.name ?? '' }];
     return [];

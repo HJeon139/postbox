@@ -63,7 +63,9 @@ const newsKey = (n) => JSON.stringify([n.kind, n.at, n.by ?? n.label]);
  */
 export function describeNews(news) {
   const said = news.map((n) =>
-    n.kind === 'review' ? `${quoted(n.by)} reviewed it (${stateWords(n.state)})` : `the label ${quoted(n.label)} was ${n.kind === 'labeled' ? 'added' : 'removed'}`,
+    n.kind === 'review'
+      ? `${quoted(n.by)} reviewed it (${stateWords(n.state)})`
+      : `the label ${quoted(n.label)} was ${n.kind === 'labeled' ? 'added' : 'removed'}`,
   );
   return cutText(said.join('; '), 300);
 }

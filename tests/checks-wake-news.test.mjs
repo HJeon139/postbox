@@ -145,7 +145,12 @@ test('a pull request with no checks wakes no later wait by that alone, though a 
   const f = setup();
   t.after(() => clear(f));
   scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
-  await pollChecks(f.rt, only(f).id, (_rt, id) => f.rt.cancelSchedule(id), async () => ({ checks: [], news: [] }));
+  await pollChecks(
+    f.rt,
+    only(f).id,
+    (_rt, id) => f.rt.cancelSchedule(id),
+    async () => ({ checks: [], news: [] }),
+  );
   assert.equal(only(f), undefined, 'the first wait fired, saying it has no checks');
   scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
   const sc = only(f);
