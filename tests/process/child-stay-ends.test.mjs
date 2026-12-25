@@ -32,7 +32,7 @@ test('while it’s idle, a Stop ends nothing, and the person’s End wakes its s
   assert.match(r.results()[0], /It works on in its own folder, .*on the branch postbox\//);
   assert.match(r.results()[0], /Until then you can read it there\./);
   await until(() => !r.rt.turns.has(sessionOf(r, 'planner').id), 'its starter’s turn to end');
-  // Select’s Stop, /stop, and the row’s Stop aimed at a turn that has ended since have no turn of its to stop.
+  // The Members list’s Stop, /stop, and the row’s Stop aimed at a turn that has ended since have no turn of its to stop.
   assert.equal(r.rt.requestStop(se.id, {}).stopped, false);
   assert.equal(r.rt.requestStop(se.id, { turnId: r.store.state.sessions[se.id].lastTurnId }).stopped, false);
   await sleep(60);
