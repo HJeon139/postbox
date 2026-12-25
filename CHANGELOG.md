@@ -2,6 +2,40 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.85.4 (2026-12-25)
+
+### Fixes
+
+- **window:** paint the spacer below in the next frame after a measure
+
+## 5.85.3 (2026-12-25)
+
+### Fixes
+
+- **agents:** keep an apostrophe inside a word in a picker's quoted reason
+- **server:** say what a close waits for when a signal comes again
+- **children:** tell a staying agent's starter to switch its model by ending it and starting another
+- **agents:** test a pick's timeout end to end, and strip every look-alike quote from quoted words
+- **blocks:** refuse a block's field sent beside the block, such as a review's files
+- **app:** hold a reply's redraw while a press is down on the page
+- **jobs:** record a job already gone at a shutdown as ended, and say the shutdown's wait
+- **server:** close once however many signals come
+- **jobs:** wait at a shutdown for the kept jobs it stopped to end
+- **jobs:** wake a left job's agent after a shutdown or a crash, and take back its note at its end
+- **jobs:** wake an agent once when a job its own command left running ends
+
+## 5.85.2 (2026-12-25)
+
+### Fixes
+
+- **checks-wake:** start a wait's checks where its last wait last read them
+
+## 5.85.1 (2026-12-25)
+
+### Fixes
+
+- **agents:** keep a run script's `:` only for npm, pnpm, yarn and bun
+
 ## 5.85.0 (2026-12-25)
 
 ### Features
