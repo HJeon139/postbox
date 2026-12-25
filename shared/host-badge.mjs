@@ -36,15 +36,17 @@ export function checkShortName(v) {
 
 /**
  * The name a host gives itself (its `hostname`, in its welcome) as a badge: its first label in lowercase, cut to
- * SHORT_MAX characters, or null when that’s no name to go by: `localhost`, digits alone, one that holds an address, as
+ * SHORT_MAX characters from its start, or with `end`, from its end, which tells gpu-node-01 from gpu-node-02 (the
+ * owner, 25 December 2026). Null when that’s no name to go by: `localhost`, digits alone, one that holds an address, as
  * a cloud’s default `ip-10-0-0-5` does, or one with a character outside a-z, 0-9 and the hyphen. One past a DNS name’s
- * 253 characters is no name either. @param {unknown} reported
+ * 253 characters is no name either. @param {unknown} reported @param {boolean} [end]
  */
-export function machineName(reported) {
+export function machineName(reported, end = false) {
   if (typeof reported !== 'string' || reported.length > 253) return null;
   const label = reported.split('.')[0].toLowerCase();
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(label) || label === 'localhost' || /^\d+$|\d+-\d+-\d+-\d+/.test(label)) return null;
-  return label.slice(0, SHORT_MAX).replace(/-+$/, '');
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(label) || label === 'localhost' || /\d+-\d+-\d+-\d+/.test(label)) return null;
+  const cut = end ? label.slice(-SHORT_MAX).replace(/^-+/, '') : label.slice(0, SHORT_MAX).replace(/-+$/, '');
+  return /^\d+$/.test(cut) ? null : cut;
 }
 
 /**
