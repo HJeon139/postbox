@@ -1,11 +1,6 @@
-// Checks that every browser spec fails when its page throws or logs an error (tests/AGENTS.md, “Browser specs”). A
-// spec gets that from failOnPageErrors (tests/browser/postbox.mjs), called by the spec itself or by a fixture it calls
-// (live-scripts.mjs, hold-still-fixture.mjs, review-app-region-fixture.mjs). It was a habit, not a rule: a spec that
-// left the call out still passed, and so did every error its page logged (#2097).
-//
-// An installer is failOnPageErrors, or any function a helper in tests/browser/ exports whose body calls it. A spec must
-// call one. A spec that can’t, because its pages throw on purpose or it opens no page, says so in its first 20 lines:
-// `lint-allow-file page-errors: <reason>`. `npm run lint:project` runs it.
+// Checks that every browser spec fails when its page throws or logs an error, through failOnPageErrors
+// (tests/browser/postbox.mjs) or a helper in tests/browser/ that calls it (tests/AGENTS.md, “Browser specs”, #2097). A
+// spec that can’t says why in its first 20 lines: `lint-allow-file page-errors: <reason>`.
 
 import { fileURLToPath } from 'node:url';
 import { codeOnly, files, isEntry, read, report } from './lint-lib.mjs';

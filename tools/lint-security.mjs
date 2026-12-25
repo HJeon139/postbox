@@ -1,15 +1,6 @@
-// lint-security: the code rules in SECURITY.md, “How the repository keeps it that way”, each from a class of CodeQL
-// alert this repository has had. A finding is allowed by a `lint-allow <rule>: <reason>` comment on its line or the
-// one above, so every exception says why it’s safe.
-//   - regex (#344): a regular expression built at run time takes only constants, or text through escapeRegExp().
-//   - tags (#345): tags are stripped only by stripTags() (shared/markdown-inline.mjs), which repeats until none is left.
-//   - page-code (#343): a value spliced into code a browser check runs goes through js() (tools/browser.mjs), not
-//     JSON.stringify, which leaves <, >, U+2028 and U+2029 as they are.
-//   - token (#351): a token is compared only in constant time, through sameToken() (server/helpers.mjs).
-//   - git (#351): git runs only through runGit() (server/remote/host/git-run.mjs), which sets the read-only safeguards.
-//   - group-kill (#2036): a process group is signaled only through signalGroupId() (shared/signal-group.mjs), which
-//     refuses 0, 1 and any id that can’t be a child’s group, so a bad pid can’t become kill(-1). Checked in server/,
-//     shared/, bin/, tools/ and tests/: on 28 Nov 2026 a test’s kill(-1, SIGKILL) stopped every app on the Mac.
+// lint-security: the code rules in SECURITY.md, “How the repository keeps it that way”, that a pattern can find, each
+// from a class of CodeQL alert this repository has had. A finding is allowed by a `lint-allow <rule>: <reason>` comment
+// on its line or the one above, so every exception says why it’s safe.
 //
 //   node tools/lint-security.mjs
 

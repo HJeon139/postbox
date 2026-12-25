@@ -1,25 +1,7 @@
-// Checks that a change adds no nested ternary (#685). Biome’s style/noNestedTernary isn’t on in biome.json, since main
-// still has hits, so this runs it on its own. Each hit is keyed by the trimmed text of its lines, and a key with more
-// hits now, over every file the change touches, than at the merge base fails: so moving, reindenting or splitting code
-// with an old hit passes, even into a new file or out of a deleted one (#752), while a copy, an edited line, or a new
-// hit that replaces a removed one with other text fails. The excess is put on added lines first, as “on a changed
-// line”; one left on an unchanged line is reported as its file’s count, since Biome reports the inner ternary’s span:
-// an outer “a ? 1 :” added above an unchanged “b ? 2 : 3” puts no hit on an added line. The ones already on main stay
-// until they’re fixed.
-//
-// A real exception carries `lint-allow ternary: <reason>` on the line this names or the line above, and such a hit is
-// left out both now and at the base (#753). Only that line-level form counts: `lint-allow-file ternary` excuses nothing,
-// so a whole file can’t opt out, and a failure in a file that has one says so. A `biome-ignore` for the rule would pass
-// here but fails `npm run lint` as an unused suppression, since the rule isn’t on in biome.json.
-//
-// The change is the diff from the merge base with main, or upstream’s when that is newer (tools/merge-base.mjs), to the
-// working tree, so edits not yet committed count too; files git doesn’t track yet don’t, and CI sees only committed
-// files. Only added, modified and renamed .mjs, .js and .cjs files are read, with the repo’s biome.json, so a file
-// Biome doesn’t lint is skipped. Biome runs once on those files, and once more on their blobs at the merge base and
-// those of the deleted ones (a renamed one’s under its old path, a new one counting 0), copied into a temp folder:
-// `biome lint --stdin-file-path` prints no diagnostics. Its cost grows with the changed files and their size, one
-// `git show` each, never with the whole tree. With no base, it fails in CI and skips elsewhere. `npm run lint:project`
-// runs it.
+// Checks that a change adds no nested ternary (#685), counting hits by their text against the merge base, so moved code
+// passes and a copy fails (designs/architecture/code-quality.md, “How lint-ternary counts”). A real exception carries
+// `lint-allow ternary: <reason>` on the line this names or the line above (#753); `lint-allow-file ternary` excuses
+// nothing, so a whole file can’t opt out.
 //
 //   node tools/lint-ternary.mjs        against origin/main and upstream/main, or origin/$BASE_REF when that is set
 //   node tools/lint-ternary.mjs REF    against REF
@@ -167,8 +149,9 @@ function biomeReport(/** @type {string} */ top, /** @type {string[]} */ files) {
 
 /**
  * The hits in these files’ blobs at the base, each under its path now, or its old one for a deleted file. They’re
- * copied into a temp folder with the repo’s biome.json, less its plugins, which only lint browser specs and live in the
- * repo. A repo with no biome.json gets an empty one, Biome’s defaults, as its working tree has.
+ * copied into a temp folder, since `biome lint --stdin-file-path` prints no diagnostics, with the repo’s biome.json,
+ * less its plugins, which only lint browser specs and live in the repo. A repo with no biome.json gets an empty one,
+ * Biome’s defaults, as its working tree has.
  * @param {string} top @param {(args: string[]) => string} git @param {string} at @param {{ path: string, oldPath: string }[]} files
  */
 function baseHits(top, git, at, files) {

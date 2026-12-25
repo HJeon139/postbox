@@ -31,6 +31,48 @@ Part of [the architecture](../architecture.md). What `npm run check` and CI enfo
 
 **Exceptions.** A deliberate exception to a project rule carries `lint-allow <rule>: <reason>` on its line or the line above, and a whole file can opt out of one rule with `lint-allow-file <rule>: <reason>` near its top. A reason is required, so every exception says why. `lint-ternary` takes only the line-level form: `lint-allow ternary: <reason>` on the line it names or the line above. It refuses `lint-allow-file ternary`, so a file past its ceiling can’t opt out of the rule as a whole, and its failure says so (#753). `lint-comments` reads its form anywhere in the comment it excuses, and takes no `lint-allow-file` either.
 
+## How lint-ternary counts
+
+Biome’s `style/noNestedTernary` isn’t on in `biome.json` while `main` still has hits, so `tools/lint-ternary.mjs` runs it on its own and compares with the merge base (developing.md, “What the gate enforces, and what it can’t”, has the rule and its accepted gap).
+- **A hit is keyed by the trimmed text of its lines.** A key with more hits now, over every file the change touches, than at the base fails. So moving, reindenting or splitting code with an old hit passes, even into a new file or out of a deleted one (#752), while a copy, an edited line, or a new hit that replaces a removed one with other text fails.
+- **The excess goes on added lines first,** reported as “on a changed line”. One left on an unchanged line is reported as its file’s count, since Biome reports the inner ternary’s span: an outer `a ? 1 :` added above an unchanged `b ? 2 : 3` puts no hit on an added line.
+- **The change is the merge base to the working tree,** so edits not yet committed count too. Files git doesn’t track yet don’t, and CI sees only committed files. Only added, modified and renamed `.mjs`, `.js` and `.cjs` files that Biome lints are read.
+- **Biome runs at most twice:** once on those files, if there are any, and once on their blobs at the base and those of the deleted ones (a renamed one’s under its old path, a new one counting 0), copied into a temp folder, since `biome lint --stdin-file-path` prints no diagnostics. Its cost grows with the changed files and their size, one `git show` each, never with the whole tree.
+- **With no base,** it fails in CI and skips elsewhere.
+
+## The privacy checks
+
+Three tools keep private data (tokens, home paths, emails and account data) out of what Postbox publishes. `tools/privacy-check.mjs` checks committed text; `tools/scan-commits-privacy.mjs` runs it on each commit a push or a pull request adds, in `.githooks/pre-push` and in CI; and `tools/page-privacy.mjs` runs it on the page a tool takes pictures of (developing.md, “Running the gate”, #2569).
+
+**What the checker finds:** home paths with a real user name, temp folders, Claude Code uids and uid fields, a real Codex installation id, account metadata, a claude.ai connector a person named or its tool ids, API keys and tokens, a utilization other than 0, a remaining fraction other than 1, and real email addresses.
+
+**A finding never prints what it found.** CI’s log is public and kept for 90 days, so a masked address or a token’s first characters there would outlast the commit that held them (#784, #905). A finding names its kind, its commit, its file and its line; a file whose name is private is named by its place in the commit’s list of files; and an error names what failed and how git ended, never what git printed. The checker’s own file and its test are checked like any other, so its comments name each kind generically and the test builds its examples at run time.
+
+**Each commit, not only the tree** (#508). The tree check sees only the last commit’s files, so a home path added in one commit and removed in a later one passes it, yet stays in the history a merge keeps.
+- The scan reads each commit’s diff without context (`git show -U0`), so its cost grows with the lines the range adds and removes, never with the tree.
+- A merge commit, CI’s own included (a pull request’s head is one), is read with `git show --remerge-diff`, which shows only what the merge adds beyond the one git would have made, such as a conflict’s resolution. The lines it brings in are checked in the commits that added them.
+- The diff reader fails closed (`tools/diff-added-lines.mjs`). It counts each hunk’s lines off its header, so an added line that reads “++ b/…” or a removed one that reads “-- a/…” stays in its hunk and is never taken for the next file’s header. Outside a hunk, a line git’s diff format doesn’t have is an error, and so is a diff that ends inside a hunk: a diff it can’t read must not pass as one that adds nothing.
+- A file whose added lines hold a zero byte is binary, as git decides, and isn’t checked. `.gitattributes` can’t hide a text file, since the diff is asked for as text.
+- Each path a commit adds, copies or renames is checked by its name too, since a name is published as surely as what the file holds (#785). The names come from `git show --name-status` as well as the diff, since a binary file, a file added empty and one renamed with no line changed each add no line, and the diff names none of them on a “+++ ” line.
+- Each commit’s message is checked. Its author’s and committer’s names and emails aren’t: each is a real person’s GitHub identity, by design.
+- It exits 0 when nothing private was added, 3 when something was, and 2 when the range or a diff can’t be read or git is older than 2.36. Never 1, which Node exits with when the scan itself breaks, so the pre-push hook tells a finding from a broken check.
+
+**What the checker lets through:**
+- a token with a “_” and more name characters run on before or after it, where a word boundary never comes;
+- a token or an address split across two lines, except a stream’s deltas, which are joined and checked again;
+- macOS’s temp folder with JSON-escaped slashes (a backslash before each “/”), and any path URL-encoded (“%2F”); a JSON-escaped home path is caught, and so is Claude Code’s temp folder, by its uid when that has three digits or more;
+- a home written as “~” and a user name, and root’s home under “/root”;
+- a leak after a zero byte early in a file, which is then counted as binary and not read;
+- a real account named “me” or “you” in a slug, which reads as the placeholder;
+- UTF-16 text, read as UTF-8 with a zero byte after each ASCII character;
+- a Bearer token shorter than 20 characters, and a token under another scheme, such as Basic;
+- a uid under another key, such as “user_id”, and account data under keys other than the eight account fields;
+- a uid with no quotes on its key, as YAML (“uid: 501”) and TOML (“uid = 501”) write it, since code and tests name uids so (a “uid: 1000” option to a function);
+- an account key before an “=” anywhere but at a line’s start or after a “{” or “,”, spaces and tabs aside, such as after “;” or another word;
+- a connector a person named after one of claude.ai’s directory connectors, by its name or its tool ids.
+
+**What the page check can’t see.** It reads the page’s text in every frame, an app’s sandboxed one included, every quarter second while a page is filmed and once more as the watch stops, so something shown for less than that can be missed. It doesn’t read what a picture, a canvas or a shadow root shows, nor know a token that a style writes, shows in capitals or breaks over two lines. A frame that can’t be read, or doesn’t answer in time, fails the check; the watch’s fails as it stops, since a frame may be loading before that. A tool whose page shows real agents must also pass the names no pattern knows, `{ names: ownNames() }`, read at run time: the login of whoever runs it, their name in git and their computer’s name, which an agent can read from git, a shell or its own memory. `tools/readme-film.mjs` and `tools/readme-gif.mjs` pass them.
+
 ## Why the comment lint is ours
 
 **Decided:** `tools/lint-comments.mjs`, on the tokenizer the other lints share, with no new dependency. What was looked at on 24 December 2026, with GitHub’s and npm’s figures from that day:

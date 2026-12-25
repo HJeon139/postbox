@@ -1,31 +1,11 @@
-// Checks the lines each commit of a range adds for private data, with the same checker the tree’s privacy test uses
-// (tools/privacy-check.mjs, checkFilePrivacy). The tree check sees only the last commit’s files, so a home path added in
-// one commit and removed in a later one passes it, yet stays in the history a merge keeps (#508). CI runs this on a
-// pull request’s commits, after the commit-message check.
+// Checks what each commit of a range adds for private data, with tools/privacy-check.mjs
+// (designs/architecture/code-quality.md, “The privacy checks”).
 //
 //   node tools/scan-commits-privacy.mjs origin/main..HEAD
 //
-// It reads each commit’s diff without context (`git show -U0`), so its cost is O(lines added and removed in the range),
-// never the size of the tree. Merge commits are read too, CI’s own among them (a pull request’s HEAD is a merge), with
-// `git show --remerge-diff`: that shows only what the merge itself adds beyond the merge git would have made, such as a
-// conflict’s resolution or a file added before the merge was committed, as the lines it brings in are checked in the
-// commits that added them. A file whose added lines hold a zero byte is binary, as git decides it, and isn’t checked;
-// .gitattributes can’t hide a text file, as the diff is asked for as text. The checker’s own files are checked too.
-//
-// Each path a commit adds, copies or renames is checked by its name as well, as a name is published as surely as what
-// the file holds (#785): a binary file’s, and a file added empty or renamed with no line changed, which adds no line.
-// The names come from `git show --name-status -z`, which writes each one whole and unquoted, ended by a zero byte, and
-// lists every file the commit touches, in the order `git show --name-only` does: a finding in a file whose name is
-// private names the file by its place there, never by its name.
-//
-// What it prints reaches CI’s public log, so no message holds a path or a line of a diff (#905): a finding names its
-// kind, its commit, its file and its line, and an error names what failed and how git ended, never what git printed.
-//
-// Each commit’s message, subject, body and trailers, is checked with the same checker. Its author and committer names
-// and emails aren’t: each commit’s author is a real person’s GitHub identity, by design.
-//
-// Exit codes: 0 when nothing private was added, 3 when something was, and 2 when the range or a diff can’t be read, or
-// git is older than 2.36. Never 1, which Node ends with when the scan itself breaks: the pre-push hook tells them apart.
+// What it prints reaches CI’s public log, so a finding names its kind, commit, file and line, never what it found, and
+// an error never what git printed (#905). It exits 0, 3 when something private was added, or 2; never 1, so the
+// pre-push hook can tell a finding from a broken scan.
 
 import { execFileSync } from 'node:child_process';
 import { DIFF_OPTIONS, parseAddedLines } from './diff-added-lines.mjs';
