@@ -191,3 +191,19 @@ test('a status that failed during a total outage, after a first wait that read o
   assert.equal(await read(t, f, third, { checks: jenkins('fail'), news: [] }), true);
   assert.match(only(f).note ?? '', /checks ended: 1 of 1 failed or were canceled, named on GitHub “ci\/jenkins”/);
 });
+
+test('after a first wait in a total outage, the answer says checks wake the next wait from where that wait left off', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T0 });
+  const f = setup();
+  t.after(() => clear(f));
+  for (let i = 0; i < 3; i++) await read(t, f, call(f), { checks: null, news: null, unread: outage });
+  clear(f);
+  t.mock.timers.tick(MIN);
+  const { message } = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  assert.doesNotMatch(message, /passed before now/);
+  assert.match(
+    message,
+    /Checks that had all passed before 2026-12-24T17:00:00\.000Z, where your last wait on it, which couldn’t read them, left off, don’t wake you/,
+  );
+  assert.equal(await read(t, f, only(f), { checks: passed, news: [] }), true, 'checks that passed at 17:02:10, during the outage, wake it');
+});
