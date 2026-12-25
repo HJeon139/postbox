@@ -42,15 +42,15 @@ test('#2653 an ask older than six hours isn’t work under way', async () => {
   assert.equal(linesIn(f, u.id).length, 0);
 });
 
-test('#2653 a turn the person started, that no agent asked for, posts the line for the person and wakes nobody', async () => {
+test('#2653 a turn the person started, that no agent asked for, still reaches one teammate, as the person may have left', async () => {
   const f = room();
   f.mine.next.push(refused(Date.now() + HOUR));
-  f.rt.sendMessage(f.t.id, { text: '@beta check the build' });
+  f.rt.sendMessage(f.t.id, { text: '@beta build the importer and ship it' });
   await settle(f.rt);
   const [line] = linesOf(f, 'quota-out');
-  assert.ok(line, 'the person reads it here');
-  assert.deepEqual(reached(f, line), [], 'no teammate is woken for a turn the person started');
-  assert.equal(f.other.calls.length, 0);
+  assert.ok(line);
+  assert.match(line.text, /from the person: "@beta build the importer and ship it"/);
+  assert.deepEqual(reached(f, line), ['alpha'], 'with none here having spoken, the first in the room');
 });
 
 test('#2653 no line where no teammate can work, as in a room on one quota', async () => {
@@ -78,10 +78,89 @@ test('#2653 at the reset, the turn that redoes the cut work reads that its teamm
 
 test('#2653 an out agent moved to another harness is said to be back, and its next run-out is said again', async () => {
   const f = await outWithPart(Date.now() + HOUR);
-  const persona = f.store.state.personas[f.beta.personaId];
-  f.rt.updatePersona(persona.id, { backend: 'other' });
+  const id = f.beta.personaId;
+  f.rt.updatePersona(id, { backend: 'other' });
   await settle(f.rt);
   assert.equal(f.store.state.sessions[f.beta.id].quota ?? null, null, 'no longer out');
   assert.equal(linesOf(f, 'quota-back').length, 1);
-  assert.equal(f.store.state.sessions[f.beta.id].quotaTold ?? null, null);
+  assert.match(linesOf(f, 'quota-back')[0].text, /@beta can work again/);
+  // Back on its own harness, it runs out again: that’s said again.
+  f.rt.updatePersona(id, { backend: 'mock' });
+  f.mine.next.push(refused(Date.now() + HOUR));
+  f.rt.delivery.send({ sessionId: f.beta.id, threadId: f.t.id, source: 'mention', text: '@beta take part 4', from: 'alpha' });
+  await settle(f.rt);
+  assert.equal(linesOf(f, 'quota-out').length, 2);
+});
+
+test('#2653 an out agent moved onto a harness that is out too isn’t said to be back', async () => {
+  const f = await outWithPart(Date.now() + HOUR);
+  f.rt.sessions.update(f.alpha.id, { quota: { until: Date.now() + HOUR, from: 'other' } });
+  f.rt.updatePersona(f.beta.personaId, { backend: 'other' });
+  await settle(f.rt);
+  assert.ok(f.store.state.sessions[f.beta.id].quota, 'still out, on the other harness’s mark');
+  assert.equal(linesOf(f, 'quota-back').length, 0);
+});
+
+/** alpha asks beta for work in the second conversation, `ago` ms back. @param {any} f @param {any} r @param {number} [ago] */
+const asks = (f, r, ago = 0) =>
+  f.rt.threads.addItem(r.u.id, {
+    kind: 'agent',
+    sessionId: r.alphaU.id,
+    personaId: r.alphaU.personaId,
+    handle: 'alpha',
+    text: '@beta take part 9',
+    status: 'done',
+    at: Date.now() - ago,
+  });
+
+test('#2653 what closes an ask is the agent’s own reaction or reply, after it, by time', async () => {
+  const cases = [
+    {
+      want: 1,
+      why: 'another agent’s reaction closes nothing',
+      set: (/** @type {any} */ f, /** @type {any} */ r) =>
+        f.rt.threads.patchItem(r.u.id, asks(f, r).id, { reactions: [{ emoji: '👍', at: Date.now(), by: f.gamma.id }] }),
+    },
+    { want: 1, why: 'an ask 5 hours old is within 6', set: (/** @type {any} */ f, /** @type {any} */ r) => asks(f, r, 5 * HOUR) },
+    {
+      want: 0,
+      why: 'its reply after the ask closes it',
+      set: (/** @type {any} */ f, /** @type {any} */ r) => {
+        asks(f, r, 1000);
+        f.rt.threads.addItem(r.u.id, { kind: 'agent', sessionId: r.betaU.id, personaId: r.betaU.personaId, handle: 'beta', text: 'Done.', status: 'done' });
+      },
+    },
+    {
+      want: 0,
+      why: 'its reaction after the ask, to an earlier message, closes it',
+      set: (/** @type {any} */ f, /** @type {any} */ r) => {
+        const earlier = f.rt.threads.addItem(r.u.id, {
+          kind: 'agent',
+          sessionId: r.alphaU.id,
+          personaId: r.alphaU.personaId,
+          handle: 'alpha',
+          text: 'Context.',
+          status: 'done',
+          at: Date.now() - 2000,
+        });
+        asks(f, r, 1000);
+        f.rt.threads.patchItem(r.u.id, earlier.id, { reactions: [{ emoji: '👍', at: Date.now(), by: r.betaU.id }] });
+      },
+    },
+    {
+      want: 0,
+      why: 'an ask more than 200 items back isn’t read',
+      set: (/** @type {any} */ f, /** @type {any} */ r) => {
+        asks(f, r, 1000);
+        for (let i = 0; i < 201; i++) f.rt.threads.addItem(r.u.id, { kind: 'system', variant: 'note', text: `n${i}` });
+      },
+    },
+  ];
+  for (const c of cases) {
+    const f = room();
+    const r = secondRoom(f);
+    c.set(f, r);
+    await refusedOnCheck(f);
+    assert.equal(linesIn(f, r.u.id).length, c.want, c.why);
+  }
 });

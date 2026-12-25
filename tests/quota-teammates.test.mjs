@@ -56,14 +56,22 @@ test('#2653 a refused turn that took only the person’s message still wakes the
   assert.deepEqual(reached(f, line), ['alpha'], 'alpha, who asked it for work, and not gamma');
 });
 
-test('#2653 a refused turn no agent asked for, as a check’s, wakes the other agents here, once', async () => {
+test('#2653 a refused turn no agent asked for, as a check’s, wakes one teammate: the one that spoke here last', async () => {
   const f = room();
+  f.rt.threads.addItem(f.t.id, {
+    kind: 'agent',
+    sessionId: f.gamma.id,
+    personaId: f.gamma.personaId,
+    handle: 'gamma',
+    text: 'Tests pass on my side.',
+    status: 'done',
+  });
   f.mine.next.push(refused(Date.now() + HOUR));
   f.rt.delivery.send({ sessionId: f.beta.id, threadId: f.t.id, source: 'check', text: 'CI finished: 1 failing.' });
   await settle(f.rt);
   const [line] = linesOf(f, 'quota-out');
   assert.ok(line, 'the room is told');
-  assert.deepEqual(reached(f, line), ['alpha', 'gamma'], 'every other agent here who can work');
+  assert.deepEqual(reached(f, line), ['gamma'], 'one turn, whatever the room’s size, so no two take the same part');
   assert.equal(linesOf(f, 'quota-out').length, 1);
 });
 

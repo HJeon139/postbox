@@ -1,6 +1,6 @@
 // What an agent’s teammates hear when its quota runs out with work under way, and when it’s back (#2653): a state on its
 // row isn’t a hand-off (designs/architecture/adapters.md, “Quota out: the teammates hear it”). An agent a refusal marks
-// out gets one line in its room, with teammates who can work to read it. Nothing waits on the person, who can’t add quota.
+// out, with work under way and a teammate who can work, gets one line in its room. Nothing waits on the person.
 
 import { quotaOut } from '../shared/agent-state.mjs';
 import { cutText } from '../shared/text-parts.mjs';
@@ -37,41 +37,51 @@ function underWay(rt, se, took) {
 }
 
 /**
- * What asked the agent for work and is still open: the agents’ messages in the conversation that @-mention it, newest
- * first, since its last finished reply or block, or the last message it reacted to, as a turn guide’s ending reaction
- * closes an exchange. At most LOOKBACK items back, and ASK_WINDOW_MS. They’re its work when its refused turn took none of
- * theirs, as when a check, a scheduled wake or the person started that turn.
+ * What asked the agent for work and is still open: the agents’ messages in the conversation that @-mention it, newer
+ * than its latest finished reply or block and its latest reaction, as a turn guide’s ending reaction closes an exchange.
+ * Read in the last LOOKBACK items and ASK_WINDOW_MS. They’re its work when its refused turn took none of theirs, as when a
+ * check, a scheduled wake or the person started that turn.
  * @param {any} rt @param {any} se @param {string} conv @param {number} now @returns {{ from: string, text: string }[]}
  */
 function askedSince(rt, se, conv, now) {
   const items = rt.store.pending.items(conv);
-  const asked = [];
-  for (let i = items.length - 1, n = 0; i >= 0 && n < LOOKBACK; i--, n++) {
-    const it = items[i];
-    if ((it.at ?? now) < now - ASK_WINDOW_MS) break;
-    if ((it.reactions ?? []).some((/** @type {any} */ r) => r.by === se.id)) break;
-    if (it.sessionId === se.id) {
-      if (it.status !== 'failed' && it.status !== 'working') break;
-      continue;
-    }
-    if (it.kind !== 'agent') continue;
-    const named = mentionedIn(rt, conv, String(it.text ?? '')).handles;
-    if (named.some((h) => h.toLowerCase() === se.handle.toLowerCase())) asked.push({ from: it.handle, text: String(it.text ?? '') });
+  const window = [];
+  for (let i = items.length - 1, n = 0; i >= 0 && n < LOOKBACK && (items[i].at ?? now) >= now - ASK_WINDOW_MS; i--, n++) window.push(items[i]);
+  // When the agent last closed something here: its latest finished reply or block, or its latest reaction, on any item.
+  let closed = 0;
+  for (const it of window) {
+    if (it.sessionId === se.id && it.status !== 'failed' && it.status !== 'working') closed = Math.max(closed, it.at ?? 0);
+    for (const r of it.reactions ?? []) if (r.by === se.id) closed = Math.max(closed, r.at ?? 0);
   }
-  return asked;
+  const named = (/** @type {any} */ it) => mentionedIn(rt, conv, String(it.text ?? '')).handles.some((h) => h.toLowerCase() === se.handle.toLowerCase());
+  return window
+    .filter((it) => it.kind === 'agent' && it.sessionId !== se.id && (it.at ?? 0) > closed && named(it))
+    .map((it) => ({ from: it.handle, text: String(it.text ?? '') }));
 }
 
 /**
  * Whom the line wakes, of the other agents here who can work (`can`): those whose messages the refused turn took; else
- * those who asked it for work (askedSince); else all of them, once, unless the person started the turn, who is here to
- * read the line and say who takes what. @param {any[]} can @param {Set<string>} senders @param {Set<string>} askers
- * @param {boolean} person  whether the person’s message started the refused turn
+ * those who asked it for work (askedSince); else one of them, the one that spoke here last (lastSpoke), so the line
+ * reaches an agent in any room, as one turn, and no two take the same part.
+ * @param {any} rt @param {string} conv @param {any[]} can @param {Set<string>} senders @param {Set<string>} askers
  */
-function toWake(can, senders, askers, person) {
+function toWake(rt, conv, can, senders, askers) {
   const by = (/** @type {Set<string>} */ who) => can.filter((x) => who.has(x.handle));
   if (by(senders).length) return by(senders);
   if (by(askers).length) return by(askers);
-  return person ? [] : can;
+  return [lastSpoke(rt, conv, can)];
+}
+
+/**
+ * Of the agents who can work, the one whose message is latest in the last LOOKBACK items, else the first in the room.
+ * @param {any} rt @param {string} conv @param {any[]} can  not empty
+ */
+function lastSpoke(rt, conv, can) {
+  const items = rt.store.pending.items(conv);
+  const ids = new Set(can.map((x) => x.id));
+  for (let i = items.length - 1, n = 0; i >= 0 && n < LOOKBACK; i--, n++)
+    if (items[i].kind === 'agent' && ids.has(items[i].sessionId)) return can.find((x) => x.id === items[i].sessionId);
+  return can[0];
 }
 
 /**
@@ -111,8 +121,7 @@ function tellOne(rt, se, turn, quota, now) {
   const line = rt.threads.addItem(where, { kind: 'system', variant: 'quota-out', handle: se.handle, text });
   rt.sessions.update(se.id, { quotaTold: { threadId: where } });
   const senders = new Set(fromAgents.map((/** @type {any} */ e) => e.from));
-  const person = took.some((/** @type {any} */ e) => e.from === 'you');
-  for (const x of toWake(can, senders, new Set(asked.map((a) => a.from)), person))
+  for (const x of toWake(rt, conv, can, senders, new Set(asked.map((a) => a.from))))
     rt.delivery.send({ sessionId: x.id, threadId: where, source: 'mention', itemId: line.id });
 }
 

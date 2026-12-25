@@ -10,10 +10,10 @@ export const QUOTA_PENDING = {
   // The session as it is at each step of sending its refused replies again: gone, out of quota again, or with another
   // refused meanwhile (#2344). And the words of what waits behind the first turn, as written, and whether one still waits.
   'quota-again.mjs': ['newerLeft', 'newerLeft', 'sendAgain', 'goAgain', 'goAgain', 'goAgain'],
-  // The line each agent marked out gets and whom it wakes: the messages its refused turn took, those that asked it for
-  // work since its last finished reply, and the thread it goes back to; the agents the refusal marked, and whether each
+  // The line each agent marked out gets and whom it wakes: the messages its refused turn took, the asks still open, the
+  // teammate that spoke last (lastSpoke), and the thread it goes back to; the agents the refusal marked, and whether each
   // is a temporary agent, whose room isn’t told; each maybe held behind a commit (#2653).
-  'quota-teammates.mjs': ['underWay', 'askedSince', 'tellOut', 'tellOut', 'tellBack'],
+  'quota-teammates.mjs': ['underWay', 'askedSince', 'lastSpoke', 'tellOut', 'tellOut', 'tellBack'],
   'quota-cut.mjs': ['cutOffOf'], // which refused replies still wait to go again: not one retried or dismissed behind a held commit
   // The count of a provider’s failures in a row, which decides whether a turn tries again or stops; the wait and its
   // reply forgetWait clears, only if there is one; and whether a wait’s end, or a refused retry, still belongs to the
