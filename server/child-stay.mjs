@@ -54,11 +54,15 @@ function firstResult(rt, se, persona, said) {
   if (child.lineId) rt.threads.patchItem(rt.store.pending.item(conv, child.lineId) ? conv : child.topicId, child.lineId, { state: 'stays' });
 }
 
-/** A staying child’s own turn ended: it’s idle from now. @param {any} rt @param {any} se @param {any} persona */
-export function idleFrom(rt, se, persona) {
-  if (!persona?.child?.resulted) return;
+/**
+ * A staying child’s own turn ended, however it ended: it’s idle from now. A turn that failed or was stopped restarts the
+ * day too, or one that ran past the day’s end would leave right after it. @param {any} rt @param {string} sessionId
+ */
+export function idleFrom(rt, sessionId) {
+  const persona = rt.store.pending.persona(rt.store.pending.session(sessionId)?.personaId);
+  if (!persona?.child?.resulted || rt.delivery.leaving.has(sessionId)) return;
   rt.personas.markChild(persona.id, { idleSince: Date.now() });
-  armIdle(rt, se.id);
+  armIdle(rt, sessionId);
 }
 
 /** What a staying child that has had no turn for a day sends, for child-close.mjs to close it. */

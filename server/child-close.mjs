@@ -302,6 +302,8 @@ export function listenChildren(rt) {
     if (needs === null || needs?.kind === 'failed') recheckChild(rt, ev.data.id);
   });
   rt.bus.on(IDLE_OVER, (/** @type {any} */ { se, persona }) => void closeChild(rt, se, persona, 'idle'));
+  rt.bus.on('turn.failed', (/** @type {any} */ { se }) => idleFrom(rt, se.id));
+  rt.bus.on('turn.exited', (/** @type {any} */ { turn }) => idleFrom(rt, turn.sessionId));
   rt.bus.on('process.gone', (/** @type {any} */ { sessionId }) => later(sessionId));
   // Its parent goes: nobody is left to hear it.
   rt.bus.on('session.removing', (/** @type {any} */ { id }) => void stopChildren(rt, id));
@@ -316,7 +318,7 @@ export const listenTasksOver = (rt) => {
   return rt.bus.on('turn.ended', (/** @type {any} */ { turn, se }) => {
     const persona = rt.store.pending.persona(se.personaId);
     if (persona?.child) noteWrote(rt, turn, persona);
-    idleFrom(rt, se, persona);
+    idleFrom(rt, se.id);
     firstTurnOver(rt, persona);
     settleChild(rt, se.id);
   });
