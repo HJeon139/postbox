@@ -99,7 +99,7 @@ async function readPictures(rt, se, turn, { threadId: th, item }, all, r, o) {
   const caps = rt.adapters.get(rt.personas.forSession(se)?.backend)?.capabilities;
   const remote = Boolean(turn?.remote);
   const images = caps?.images === true && (!remote || o.hostImages === true);
-  const at = { th, it, list, asked, live: o.past ? item : null };
+  const at = { th, it, list, asked, live: o.past ? item : null, named: Boolean(o.pictures) };
   // On a host, a read gives no file: only images in its answer, where the agent’s backend sees them and Postbox there
   // carries them; else its next turn does.
   if (remote && !images) return note([await askedNote(rt, se, turn, at, hostWhy(caps))]);
@@ -122,7 +122,7 @@ const copiesIn = (fitted) => fitted.flatMap((p) => (p.path && p.copy ? [{ path: 
  * The rest of a read, once its pictures are fitted (readPictures): it gives those its agent may open, checked again,
  * asks for those it may not, and keeps on its turn what it gave and named (picturesRead).
  * @param {any} rt @param {any} se @param {any} turn
- * @param {{ at: { th: string, it: any, list: any[], asked: { saves: boolean }, live: any }, fitted: { given: any[], left: any[] }, images: boolean, opens: boolean, again: string, moved: () => string, with_: (note: string, extra?: any) => any, note: (lines: string[], extra?: any) => any }} o
+ * @param {{ at: { th: string, it: any, list: any[], asked: { saves: boolean }, live: any, named?: boolean }, fitted: { given: any[], left: any[] }, images: boolean, opens: boolean, again: string, moved: () => string, with_: (note: string, extra?: any) => any, note: (lines: string[], extra?: any) => any }} o
  */
 async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, moved, with_, note }) {
   const { it } = at;
@@ -151,7 +151,11 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
     lines.push(
       `Couldn’t be read just now, as its file changed or went while this read ran: ${gone.join(', ')}. ${again} returns it if the review still shows it.`,
     );
-  lines.push(...leftLines(left, { per: 'a read', of: '', again }));
+  // What returns the ones left for room or unread after a read that named them: a read that names those, as a plain
+  // one gives none its reader has.
+  const due = left.filter((l) => comesAgain(l.why)).map((l) => l.name);
+  const more = at.named && !at.live && due.length ? `read_message { id: "${it.id}", pictures: ${JSON.stringify(due)} }` : again;
+  lines.push(...leftLines(left, { per: 'a read', of: '', again: more }));
   return note(lines, parts.length ? { images: parts } : {});
 }
 
@@ -168,7 +172,7 @@ const hadLine = (it, names) =>
 
 /**
  * Which of a review’s pictures a read gives, or the line it answers with instead. A read that names pictures
- * (read_message’s pictures, #2581 round 13) gives those, whatever its reader had, as the way to look at one again; one
+ * (read_message’s pictures, #2581) gives those, whatever its reader had, as the way to look at one again; one
  * it names that the review hasn’t is refused. Else an author gets none of its own review’s (it showed those files),
  * and a reader those it hasn’t had (unhad). @param {any} rt @param {any} se @param {any} it @param {any[]} all
  * @param {string[] | undefined} pictures @returns {{ list: any[], had: string[] } | { line: string }}
@@ -179,7 +183,7 @@ function picked(rt, se, it, all, pictures) {
     if (unknown.length) return { line: unknownLine(it, unknown, all) };
     return { list: all.filter((p) => pictures.includes(p.name)), had: [] };
   }
-  // Its author showed these files, so it never needs them back (the integrator’s live run).
+  // Its author showed these files, so it never needs them back (designs/architecture/review-pictures.md, “Reads”).
   if (it.sessionId === se.id)
     return {
       line: ownLine(
@@ -262,7 +266,7 @@ const hostWhy = (caps) =>
 /**
  * What a read with no route for its review’s pictures says, having asked for them (askPictures): they come with the
  * agent’s next turn. @param {any} rt @param {any} se @param {any} turn
- * @param {{ th: string, it: any, list: any[], asked: { saves: boolean }, live: any }} at @param {string} why
+ * @param {{ th: string, it: any, list: any[], asked: { saves: boolean }, live: any, named?: boolean }} at @param {string} why
  */
 async function askedNote(rt, se, turn, at, why) {
   return [`[Postbox] This read can’t carry the pictures of revision ${at.it.revision ?? 1} here: ${why}.`, ...(await askedLines(rt, se, turn, at))].join('\n');
@@ -273,7 +277,7 @@ async function askedNote(rt, se, turn, at, why) {
  * agent’s next turn, never for its author, and says which come and which can’t. One this turn carried but its
  * transport found gone (deliveredOf) didn’t come with it, as settlement counts it, and is asked for.
  * @param {any} rt @param {any} se @param {any} turn
- * @param {{ th: string, it: any, list: any[], asked: { saves: boolean }, live: any }} at @param {string[]} [only]  live: the review as it is, for an earlier revision’s
+ * @param {{ th: string, it: any, list: any[], asked: { saves: boolean }, live: any, named?: boolean }} at @param {string[]} [only]  live: the review as it is, for an earlier revision’s
  */
 async function askedLines(rt, se, turn, { th, it, list, asked, live }, only) {
   const revision = it.revision ?? 1;

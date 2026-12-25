@@ -14,6 +14,9 @@ import { formatQueuedMessages } from './queued-messages.mjs';
 /** What a picture is of. @param {Picture} p */
 const ofWhat = (p) => `${p.name}, of @${p.handle}’s review “${p.blockId}” (${p.itemId}), revision ${p.revision}`;
 
+/** What returns a picture to an agent whose read can’t: its next turn’s message. */
+const NEXT_TURN = 'Your next turn’s message';
+
 /** The most a picture may be on a side, as the notes give it. */
 const sideText = `${REVIEW_PICTURES.side.toLocaleString('en-US')} px`;
 
@@ -58,7 +61,11 @@ export function leftLines(left, { per, of, again }) {
     ...route('whole', `Not ${per === 'a turn' ? 'attached' : 'here'}, larger than ${sizeText(REVIEW_PICTURES.bytes)}, more than any turn or read carries`),
     ...route('large', `Not sent, past what a model takes of one picture (${sideText} on a side, or ${REVIEW_PICTURES.base64Bytes / 1e6} MB as base64)`),
     ...route('kind', 'Not sent, as models take only PNG, JPEG, GIF and WebP'),
-    ...(unread ? [`Couldn’t be read just now: ${unread}${of}. ${again} returns it, or your next turn’s message carries it.`] : []),
+    ...(unread
+      ? [
+          `Couldn’t be read just now: ${unread}${of}. ${again === NEXT_TURN ? `${NEXT_TURN} carries it.` : `${again} returns it, or your next turn’s message carries it.`}`,
+        ]
+      : []),
     ...(undecodable ? [`Couldn’t be read as a picture: ${undecodable}${of}. Ask its author for it in another format.`] : []),
   ];
 }
@@ -76,7 +83,7 @@ export function picturesNote(message, pathOf) {
   const gone = new Set((pics?.missing ?? []).map((/** @type {any} */ m) => `${m.itemId}\n${m.name}`));
   /** What returns these pictures of a review: a read, of that earlier revision for one a read asked for, or the next turn. */
   const again = (/** @type {any} */ t, /** @type {string[]} */ names) => {
-    if (pics?.readable === false) return 'Your next turn’s message';
+    if (pics?.readable === false) return NEXT_TURN;
     return t.past ? picturesAt(t.itemId, t.revision, names) : `read_message { id: "${t.itemId}" }`;
   };
   const due = (/** @type {any[]} */ left) => left.filter((l) => l.why === 'room' || l.why === 'unread').map((l) => l.name);
@@ -233,7 +240,7 @@ function serialized(pictures) {
 }
 
 /**
- * The turn’s pathOf with each picture’s path resolved once, at the handoff (#2581 round 13): attachmentPath reads the
+ * The turn’s pathOf with each picture’s path resolved once, at the handoff (designs/architecture/review-pictures.md, “Turns”): attachmentPath reads the
  * review’s current files, so a review changed before the adapter’s call would lose one its text says came. One with
  * no path then is noted missing. Claude’s parts need none; a host turn’s files are read once, in carryAttachments.
  * @param {any} message @param {(a: any) => string | null} pathOf @returns {(a: any) => string | null}
