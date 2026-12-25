@@ -58,7 +58,16 @@ test('#2652 it is wanted for work handed over as finished, and not for a change 
 
 test('#2652 a teammate on another harness who read every file is this review, and an approval of part isn’t', () => {
   assert.match(READY_REVIEW, /A teammate here on another harness who read every file the change touches is that review\./);
-  assert.match(READY_REVIEW, /An approval that read part of the change isn’t this review\./);
+});
+
+// The first room to read the text (25 December 2026): a teammate that had read the diffs’ hunks, not the changed files, and
+// run none of the new tests wrote “reading every changed file on each PR”, and the lead labeled three changes ready on it.
+test('#2652 a review counts only by its list of the files it read whole and what it ran, which the author checks', () => {
+  for (const text of [READY_REVIEW, READY_REVIEW_OWN]) {
+    assert.match(text, /Count a review, a teammate’s too, only when its report lists each file of the change it read whole, not only the diff/);
+    assert.match(text, /with what it found there and what it ran, and check that list against the change’s files yourself/);
+    assert.match(text, /An approval with no such list, or one that misses a file, isn’t this review\./);
+  }
 });
 
 test('#2652 the review is of the whole change, from the change and the issue’s rules, on another harness', () => {
