@@ -19,6 +19,7 @@ export const CHILD_PENDING = {
     'settleChild',
     'settleChild',
     'lastWords',
+    'readFrom', // the temporary starter a staying agent leaves with, whose folder its commands don’t name
     'close',
     'close',
     'close',

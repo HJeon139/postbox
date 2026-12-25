@@ -5,7 +5,7 @@
 // answer is cut. Through the runtime with a scripted backend and real git.
 
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { git, sessionOf, setup, sleep, until } from './child-room.mjs';
@@ -67,6 +67,10 @@ test('a temporary agent finishes once its staying agent has given its result, an
   const name = /postbox\/([a-z]+-[a-z]+)/.exec(branch)?.[1];
   assert.ok(name, branch);
   assert.equal(git(r.folder, 'show', `postbox/${name}:a.txt`), 'reviewed\n', 'its branch is there to take in');
+  // Its commands name the lead’s own folder: its starter’s worktree went with it.
+  const commands = [...branch.matchAll(/git -C '([^']+)'/g)].map((m) => m[1]);
+  assert.ok(commands.length >= 2, branch);
+  assert.deepEqual([...new Set(commands)], [realpathSync(r.folder)]);
 });
 
 test('a staying agent still on its first task holds its temporary starter, as any child does', async () => {

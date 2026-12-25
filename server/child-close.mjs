@@ -120,6 +120,18 @@ function endOf(how, stopped, child, left, withStarter) {
   return { how: how === 'stopped' ? 'left' : how, source };
 }
 
+/**
+ * The place its work text names, for whoever reads it. One that stayed, leaving with its temporary starter, is read by
+ * the agent above that starter, whose folder is the one its starter was copied from: the starter’s own is gone with it.
+ * @param {any} rt @param {any} child @returns {[any, any]}  its place and `back`, for workText
+ */
+function readFrom(rt, child) {
+  const starter = rt.store.pending.persona(rt.store.pending.session(child.by)?.personaId)?.child;
+  if (!child.resulted || !starter?.place || !child.place || !rt.delivery.leaving.has(child.by)) return [child.place, child.back];
+  const repo = starter.back?.repo ?? starter.place.repo;
+  return [{ ...child.place, repo }, child.back ? { ...child.back, repo } : null];
+}
+
 /** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */
 const never = (atOnce) => ` It never started: it was waiting for a place, as ${atOnce} temporary agents were at work on that computer.`;
 
@@ -156,7 +168,7 @@ async function close(rt, se, persona, how, why) {
     const left = child.place ? await (exited || !child.back ? closeKeeping(rt, se, persona, `What @${se.handle} left`) : leftInPlace(child.place)) : null;
     const own = await dropRecords(rt, persona, recordsOf(rt, rt.store.pending.session(se.id), persona));
     const files = keptText(left?.kept, child.back) + (await leaveStartFolder(child.startIn)) + own;
-    const work = workText(left, child.place, child.back) + files;
+    const work = workText(left, ...readFrom(rt, child)) + files;
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
     const stopped = stoppedWith(rt, se.id, child.by);
