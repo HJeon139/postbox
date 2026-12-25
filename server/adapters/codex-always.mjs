@@ -1,19 +1,6 @@
-// What Always allow offers on a Codex command card (#324): exactly the amendment Codex itself proposed with the
-// request (`proposedExecpolicyAmendment`, a command prefix, or `proposedNetworkPolicyAmendments`, a host), answered as
-// Codex’s own decision, so Codex saves the rule and Postbox writes none. The person decided this on 25 October 2026.
-//
-// What such a rule does, read in Codex’s source at rust-v0.167.0 (codex-rs/core/src/exec_policy.rs): a command whose
-// every part matches an allow rule runs with no approval and outside the sandbox (:467–469, Skip { bypass_sandbox }),
-// and the rule goes in <codex home>/rules/default.rules (:904–905), so it holds for every Codex session on this
-// computer, in every mode. Nothing judges a matching command after the click, so the card says so, and Always allow
-// offers only a prefix whose program is on a short list of ones that read and print: never a wider rule than Codex
-// proposed, and nothing to a persona that may not fetch the web, since a matching command runs with network.
-//
-// It’s a list of programs to allow, not to refuse: three rounds of refusing names each missed some that run any
-// program (other shells, launchers, runtimes, `git submodule foreach`, a name in capitals on macOS). A redirect or a
-// substitution can’t turn one of these into a write: Codex matches a script word by word only when it has neither
-// (codex-rs/shell-command/src/bash.rs :22–29, :410–413), and otherwise matches it whole, as `bash -lc …`
-// (exec_policy.rs :913–943), which no rule here starts with.
+// What Always allow offers on a Codex command card (#324): exactly the amendment Codex itself proposed, answered as
+// Codex’s own decision, and only for a program that reads and prints, since a matching command then runs outside the
+// sandbox in every Codex session (designs/architecture/permissions.md, “On a Codex card”).
 
 import { networkOn } from './codex-network.mjs';
 

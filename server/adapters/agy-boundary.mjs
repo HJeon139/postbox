@@ -1,10 +1,6 @@
-// Where Antigravity’s walk for AGENTS.md stops, for an agent in Postbox’s data folder inside a clone (#319). agy loads
-// rules from its folder up to the enclosing git root, so an agent under a clone’s data/ loaded the clone’s own
-// AGENTS.md, the rules for developing Postbox. agy has no setting that bounds the walk, and ignores
-// GIT_CEILING_DIRECTORIES; a `.git` folder holding only HEAD in the data folder stops it there, with the data folder’s
-// own AGENTS.md still read (measured on agy 1.5.32). git doesn’t take that folder for a repository and walks past it
-// to the clone, and so does every check of Postbox’s that stands in for git (shared/git-repository.mjs). Claude Code
-// and Codex are bounded per turn instead (steering.mjs, codex.mjs).
+// Where Antigravity’s walk for AGENTS.md stops, for an agent in Postbox’s data folder inside a clone (#319): a `.git`
+// folder holding only HEAD in the data folder, since agy has no setting that bounds the walk and ignores
+// GIT_CEILING_DIRECTORIES (agy 1.5.32; designs/backends.md, “Folders”).
 
 import { lstat, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

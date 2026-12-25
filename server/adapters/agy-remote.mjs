@@ -1,17 +1,5 @@
-// The Antigravity CLI backend on a remote host (#2315, ctx.remote; designs/architecture/remote-hosts.md, “Antigravity on a
-// host”): the turn runs through the host’s daemon (server/remote/process.mjs’s remoteSpawn), with these differences:
-// - The plugin goes in `start.agentPlugin`, and the daemon writes it where agy starts: a folder of this conversation’s
-//   own under ~/postbox-work, since two turns in one folder would overwrite each other’s. The agent works in the host
-//   folder, as every backend’s does there, which agy gets with --add-dir. There’s no worktree, and no commit.
-// - Postbox’s server in the plugin is the host’s stdio shim, and the hook is the host’s own, which the daemon checks
-//   before anything starts. It asks through the shim too (server/remote/host/agy-hook-ask.mjs), told its turn and what it
-//   decides by in its environment, the only variables that cross.
-// - The message goes on stdin as one stream-json line, so it isn’t in the host process’s arguments.
-// - The host’s agy settings are never written: in Run everything, Ask me and Accept edits agy asks about nothing, so
-//   Postbox’s tools need no allow rule (seen on a host with no settings.json, agy 1.5.31); in Auto the hook answers
-//   auto_approve for them (agy-auto.mjs), which needs agy 1.5.7 or newer (checkAgy).
-// - Not here: a subagent’s steps and context, which agy logs on the host, the quota, and a window agy would have to be
-//   asked for. A refused call isn’t followed up, since with the hook the agent goes on after one.
+// The Antigravity CLI backend on a remote host (#2315, ctx.remote): the turn runs through the host’s daemon, which
+// writes the plugin and runs the host’s own hook (designs/architecture/remote-hosts.md, “Antigravity on a host”).
 // server/adapters/antigravity-cli.mjs runs the turn; this module holds what only a host needs.
 
 import { memoryFolderName } from '../../shared/memory-folders.mjs';

@@ -1,18 +1,5 @@
-// The custom agent a local Kiro turn writes (#1864): agents/postbox-<handle>-<8 hex>.json in the turn’s Kiro home, with
-// Postbox’s MCP URL for that conversation and its guide (kiro-cli.mjs). The turn removes it in a finally as it ends. A
-// Postbox killed mid-turn (SIGKILL, a crash, a power loss) never runs that finally, and the file stayed: with your own
-// Kiro setup, a dead agent in your kiro-cli agent list, a new one each turn. So each file is noted before it’s written,
-// in kiro-agents.json in Postbox’s data folder, beside its work root (which holds only the agents’ folders), and
-// dropped once it’s gone, and as Postbox starts, before any turn, every one still noted is removed, if it’s still the
-// file the turn wrote: a note keeps a hash of its text, whose MCP URL carries the turn’s own token. Only a file named as
-// Postbox names one, in an agents folder, holding that exact text, is ever removed, so the person’s other agents are
-// never touched. A link at agents is followed, as the turn’s own write and removal follow it: a dotfile manager often
-// links ~/.kiro/agents, and the removal is of that one file, not of a folder (unlike Antigravity’s plugin, #1858).
-//
-// What the sweep leaves: a file on a disk not mounted at the start, or in a folder it can’t look into then (its note is
-// dropped, and the file stays when the disk comes back); a file left by a crash before notes were kept. A kiro-cli the
-// killed Postbox started runs in its own process group, so it can outlive Postbox; a start in that window removes its
-// agent file, whose MCP URL is already dead.
+// The custom agent a local Kiro turn writes (#1864), noted before it’s written so a start after a crash removes one a
+// killed turn left, while it still holds the text that turn wrote (designs/backends.md, “After a crash”).
 
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';

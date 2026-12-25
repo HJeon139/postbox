@@ -16,15 +16,10 @@ export { describePermission } from './claude-permission.mjs';
 export { forkPointMissing, resultError } from './claude-result.mjs'; // moved; its importers keep this path
 export { commandsOf }; // moved to claude-init.mjs; its importers keep this path
 
-// A call that goes on in the background returns at once with the job's id, and the job runs on (#129). Recorded on
-// claude 2.1.296:
-// - Bash with run_in_background: “Command running in background with ID: <id>. Output is being written to: <file>. …”,
-//   with tool_use_result.backgroundTaskId (tests/fixtures/claude-code/background-*.jsonl);
-// - Bash past its timeout: “Command did not complete within its 120s timeout and was moved to the background (ID: <id>).
-//   Output is being written to: <file>. …” (background-moved.jsonl, from the HotpotQA UAT of 22 October 2026);
-// - Monitor: “Monitor started (task <id>, expires in …)”, with tool_use_result.taskId (monitor.jsonl).
-// A task_notification with the same task_id says it completed, failed, or was stopped; and the CLI waits for its jobs
-// before it exits. Each is how its result starts: a file the agent reads, or a search, can hold the same words.
+// A call that goes on in the background returns at once with the job's id, and the job runs on (#129): Bash with
+// run_in_background or past its timeout, and Monitor, as recorded on claude 2.1.296 (tests/fixtures/claude-code/
+// background-*.jsonl, background-moved.jsonl, monitor.jsonl). A task_notification with the same task_id ends it. Each
+// pattern is anchored at the result’s start: a file the agent reads, or a search, can hold the same words.
 const BACKGROUND_ID =
   /^(?:Command running in background with ID: |Command did not complete within its \d+s timeout and was moved to the background \(ID: |Monitor started \(task )([\w-]+)/;
 const BACKGROUND_FILE = /Output is being written to: (\S+?)\.?(?=\s|$)/;

@@ -13,12 +13,10 @@ import { exitHow } from './exit-how.mjs';
 import { runTry, tryOf } from './try-run.mjs';
 
 /**
- * What an advisor’s run turns off (child-advisor.mjs): its prompt is an agent’s, which may carry text injected from a page
- * or a file, and Codex’s read-only sandbox still lets its shell read the whole disk, so it gets no shell, browser, apps or
- * pictures to read with. Nor can it start another Codex agent, which would have tools of its own, or set itself a goal:
- * `multi_agent` and `goals` are off too (#2505). `-c`, not `--disable`: Codex refuses a feature it doesn’t know by that
- * flag, and a later Codex may drop one of these names; an override it doesn’t know is ignored, and a feature it dropped
- * exposes no tool.
+ * What an advisor’s run turns off (child-advisor.mjs, #2505; designs/architecture/child-sessions.md, “An advisor”): its
+ * shell, browser, apps and pictures, since its prompt may carry injected text, and agents and goals. `-c`, not
+ * `--disable`: Codex refuses a feature it doesn’t know by that flag, and a later Codex may drop one of these names; an
+ * override it doesn’t know is ignored, and a feature it dropped exposes no tool.
  */
 export const ADVISOR_OFF = [
   'shell_tool',

@@ -1,17 +1,7 @@
-// The person’s own MCP servers, read as Claude Code reads them (#59), for the persona sheet’s list. Only names
-// and scopes leave this module: a server’s config (its command, environment or headers) can hold secrets.
-//
-// The scopes, in Claude Code’s order, later ones winning a name:
-// - user: ~/.claude.json `mcpServers`;
-// - project: <folder>/.mcp.json `mcpServers`, only those approved by `enableAllProjectMcpServers` or
-//   `enabledMcpjsonServers` and not in `disabledMcpjsonServers`. The approvals live in the settings files (user,
-//   project, local) and in ~/.claude.json `projects[<folder>]`;
-// - local: ~/.claude.json `projects[<folder>].mcpServers`.
-// A missing or malformed file counts as empty, so a broken config never breaks the sheet.
-//
-// The config files can’t say whether a server connects, and they don’t hold claude.ai connectors or plugin
-// servers. The last `init` of a session does (its `mcp_servers`), so the list is the union of both, with the status
-// from that init (mcpServerList below).
+// The person’s own MCP servers, read as Claude Code reads them (#59), for the persona sheet’s list
+// (designs/architecture/agent-setup.md, “Your MCP servers”). Only names and scopes leave this module: a server’s
+// config (its command, environment or headers) can hold secrets. A missing or malformed file counts as empty, so a
+// broken config never breaks the sheet.
 
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
