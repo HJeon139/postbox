@@ -43,8 +43,8 @@ export const passedEnv = (scenario, from) =>
 const on = (value) => /^(?:1|true|yes|on)$/i.test(String(value ?? ''));
 
 /**
- * The credentials the person’s Claude Code settings give every Claude Code agent (their `env`), by name, but Claude Code’s
- * own sign-in, a cloud provider’s included while its switch is on. Throws on a file that can’t be read as settings.
+ * The credentials the person’s Claude Code settings give every Claude Code agent (their `env`), by name, but those
+ * on the list, and a cloud provider’s while its switch is on. Throws on a file that can’t be read as settings.
  * @param {Guarded} scenario @param {Record<string, string|undefined>} env @returns {string[]}
  */
 function inSettings(scenario, env) {
