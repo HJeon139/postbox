@@ -1,6 +1,6 @@
 // A temporary agent that stays after its result (server/child-stay.mjs; designs/architecture/child-sessions.md, “A child
-// that stays”), as the page shows it: still under the agent that started it, its row saying it stays and since when it’s
-// idle, and its line that it finished and stays for questions.
+// that stays”), as the page shows it: still under the agent that started it, its row saying since when it’s idle, with
+// End in place of Stop, and its line that it finished and stays for questions.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -45,7 +45,13 @@ test('a staying child stays under its starter after its result, idle, and its li
   await expect(row).toContainText(/Idle since \d/);
   // Whole at the sidebar’s width: a longer “Stays · idle since 9:14 AM” was cut to “Stays · idle sinc…”.
   expect(await row.locator('.wait-line').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
-  await expect(row.getByRole('button', { name: `Stop ${name}` })).toBeVisible();
+  // Idle, it has no turn to stop: its button ends it, and says so.
+  await expect(row.getByRole('button', { name: `End ${name}` })).toHaveText('End');
+  // Beside Select’s box, the time wraps rather than being cut to “Idle since 7:10…”.
+  await page.locator('.agents-sec').getByRole('button', { name: 'Select' }).click();
+  await expect(page.getByRole('checkbox', { name: `Select ${name}` })).toBeVisible();
+  expect(await row.locator('.wait-line').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.locator('.agents-sec').getByRole('button', { name: 'Done' }).click();
   await page.locator('a.replies').last().click();
   await expect(page.locator('aside.sidepanel .sys-line').filter({ hasText: name })).toHaveText(`indexer started ${name} · finished, and stays for questions`);
 });

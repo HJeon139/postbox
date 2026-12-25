@@ -141,7 +141,6 @@ function agentRow(se, depth) {
 }
 
 function paintRow(n, se, depth, fresh = false) {
-  paintChild(n, se, depth);
   paintNesting(n, se);
   const f = factsOf(se);
   const rest = f.mock ? [] : [chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean);
@@ -153,6 +152,7 @@ function paintRow(n, se, depth, fresh = false) {
   // What it needs of another person isn’t “you” to the one looking (#1742); every other state reads as it is.
   const words = stateWords(agentState(se));
   const state = words === 'needs you' && needsAnother(se) ? 'waits on another person' : words;
+  paintChild(n, se, depth, Boolean(stayWords(se, state)));
   const backend = S().personas[se.personaId]?.backend;
   const harness = f.mock ? '' : BACKEND_NAMES[backend];
   const model = f.mock ? 'mock' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);

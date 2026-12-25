@@ -30,16 +30,21 @@ export function nested(sessions) {
  * That a child stays after its result, and since when it’s idle, while it is (server/child-stay.mjs), or ''. Postbox ends
  * it after a day with no turn, so the time says how long it has had none. @param {any} se @param {string} state  its words
  */
-export const stayWords = (se, state) => (childOf(se)?.resulted && state === 'idle' ? `Idle since ${timeOf(childOf(se).idleSince)}` : '');
+export const stayWords = (se, state) =>
+  childOf(se)?.resulted && state === 'idle' ? `Idle since ${timeOf(childOf(se).idleSince).replaceAll(' ', '\u00a0')}` : ''; // a time that wraps is whole
 
-/** A child’s own Stop, on its row: it ends its task, and its parent hears. @param {string} sessionId */
+/**
+ * A child’s own Stop, on its row: it ends its task, and its parent hears. One that stays and is idle has no turn to stop,
+ * so the button says End, which is what it does (paintChild). @param {string} sessionId
+ */
 export function childStop(sessionId) {
-  const stop = () => {
+  const stop = (/** @type {MouseEvent} */ e) => {
     const se = S().sessions[sessionId];
     if (!se) return;
+    const ends = /** @type {HTMLElement} */ (e.currentTarget).textContent === 'End';
     stopSession(se).then(
-      (/** @type {any} */ r) => (r?.ask ? navigate(hrefOf(se.threadId)) : say(`Stopping ${se.handle}.`)),
-      (/** @type {any} */ e) => toast({ title: `Couldn’t stop ${se.handle}`, text: e.message, level: 'blocking' }),
+      (/** @type {any} */ r) => (r?.ask ? navigate(hrefOf(se.threadId)) : say(`${ends ? 'Ending' : 'Stopping'} ${se.handle}.`)),
+      (/** @type {any} */ e) => toast({ title: `Couldn’t ${ends ? 'end' : 'stop'} ${se.handle}`, text: e.message, level: 'blocking' }),
     );
   };
   return h('button.btn.sm.ghost.child-stop', { type: 'button', hidden: true, onclick: stop }, 'Stop');
@@ -54,11 +59,15 @@ export function stopsChild(se, named, threadId) {
   return Boolean(own && (named || own.topicId === threadId)) || Object.values(S().sessions).some((/** @type {any} */ x) => childOf(x)?.by === se.id);
 }
 
-/** Paints a child’s place in the list, and its Stop, which it has while it’s there: one that waits can be stopped too. @param {HTMLElement} row @param {any} se @param {number} depth */
-export function paintChild(row, se, depth) {
+/**
+ * Paints a child’s place in the list, and its Stop, which it has while it’s there: one that waits can be stopped too, and
+ * one that stays and is idle is ended. @param {HTMLElement} row @param {any} se @param {number} depth @param {boolean} idle  it stays, idle
+ */
+export function paintChild(row, se, depth, idle) {
   row.style.setProperty('--depth', String(depth));
   row.classList.toggle('child', depth > 0);
   const stop = /** @type {HTMLButtonElement} */ (row.querySelector('.child-stop'));
   stop.hidden = !childOf(se);
-  stop.setAttribute('aria-label', `Stop ${se.handle}`);
+  stop.textContent = idle ? 'End' : 'Stop';
+  stop.setAttribute('aria-label', `${stop.textContent} ${se.handle}`);
 }

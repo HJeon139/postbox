@@ -1685,8 +1685,9 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
 .agent-btn .name .sub { font-size: 12px; color: var(--dim); }
 .agent-btn .name .need-line { color: var(--accent); }
 .agent-btn .agent-model { color: var(--dim); font-size: 12px; }
-/* Where an agent on a host runs, and how its turn there stands (#120): words that wrap, never cut off. */
-.agent-btn .name > .host-line, .agent-btn .name > .host-turn { white-space: normal; overflow-wrap: anywhere; }
+/* Where an agent on a host runs, and how its turn there stands (#120), and what it waits on or since when it’s idle, beside
+   Select’s box (#2594): words that wrap, never cut off. */
+.agent-btn .name > .host-line, .agent-btn .name > .host-turn, .agent-btn .name > .wait-line { white-space: normal; overflow-wrap: anywhere; }
 /* The host as a short badge, so a long SSH destination doesn’t fill the row; its tooltip has the whole line. */
 .host-badge { display: inline-block; max-width: 9ch; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--chip);
   color: var(--text); font-size: 11px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: 1px; }
