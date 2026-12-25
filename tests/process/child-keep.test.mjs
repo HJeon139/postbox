@@ -150,3 +150,14 @@ test('a kept folder that’s a link is refused before anything moves, and the wo
   assert.equal(readFileSync(join(place.dir, 'scratch', 'log.txt'), 'utf8'), 'ran\n');
   assert.equal(existsSync(join(elsewhere, 'proud-lynx')), false, 'nothing went through the link');
 });
+
+test('a folder that holds only what git ignores, which git lists with what’s in it, is kept whole, once', async () => {
+  const top = repo();
+  const { root, place } = await child(top, 'quiet-maple');
+  mkdirSync(join(place.dir, 'logs', 'scratch'), { recursive: true }); // logs holds only scratch, which git ignores
+  writeFileSync(join(place.dir, 'logs', 'scratch', 'run.txt'), 'ran\n');
+  const left = await closePlace(place, { message: 'x' });
+  assert.equal(left.why, undefined, left.why);
+  assert.deepEqual(left.kept, { dir: join(root, 'children', 'kept', 'quiet-maple'), files: ['logs/'], more: 0 });
+  assert.equal(readFileSync(join(root, 'children', 'kept', 'quiet-maple', 'logs', 'scratch', 'run.txt'), 'utf8'), 'ran\n');
+});
