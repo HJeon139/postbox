@@ -1,5 +1,16 @@
-// Subagent activity trees, background subagents and Monitor/Bash background jobs (#73, #129, #189), replayed from
-// streams recorded on claude 2.1.296 (and ledger-push.jsonl on claude 2.1.309) in tests/fixtures/claude-code/.
+// What an agent’s subagents and background tools are doing (#73, #129), from streams recorded on claude 2.1.296:
+// - subagent-tree.jsonl: a Reader subagent that narrates, thinks, runs Bash and starts a nested subagent, then a
+//   Sleeper started in the background (recorded for #73 on 23 October 2026, Haiku, local paths removed);
+// - monitor.jsonl and monitor-ps.txt: a Monitor call that runs past five replies, and its tool shell (recorded for
+//   #129 on 23 October 2026);
+// - background-moved.jsonl: a Bash call moved to the background at its timeout, cut from the HotpotQA UAT of
+//   22 October 2026 (uat-runs/2026-10-22T01-02-09-hotpotqa, @critic’s stream 1792631182753);
+// - background-subagent.jsonl: one Agent call with run_in_background whose subagent runs `sleep 20 && echo done`,
+//   recorded for #189 on 23 October 2026 by the reviewing session, with the adapter’s flags on Haiku at low effort
+//   (claude -p --output-format stream-json --include-partial-messages --verbose --thinking-display summarized
+//   --forward-subagent-text --model haiku --effort low --strict-mcp-config --setting-sources project,local
+//   --permission-mode auto), local paths removed;
+// - ledger-push.jsonl (claude 2.1.309): an Agent call without run_in_background that Claude Code ran in the background.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
