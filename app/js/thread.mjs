@@ -89,6 +89,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   const nodes = new Map();
   const pending = new Set();
   let raf = 0;
+  let gone = false;
   const was = placeOf(threadId, inPanel);
   // At the end of the transcript, one row per agent that’s thinking, calling tools or waiting on its background work
   // (#189): what it’s on right now, and a glimpse of its thinking. It goes while the agent writes, since the reply
@@ -113,7 +114,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     );
     el.append(hostTurns.el, working); // keep them last
     // A running turn’s steps fit its share of the screen, which changes as agents start and finish (activity-live.mjs).
-    for (const it of shown()) if (drawnStale(nodes.get(it.id), it, threadId)) rerender(it.id);
+    for (const it of shown()) if (drawnStale(nodes.get(it.id), it, threadId)) redraw(it.id);
   };
   // Above them, a turn on a host Postbox asked to stop and the host hasn’t confirmed it stopped (#120).
   const hostTurns = hostTurnsList(threadId);
@@ -159,6 +160,9 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     // in place where it can, so an app there keeps its frame.
     if (old && old.hidden !== n.hidden && list[i + 1]) speakerLine(list, i + 1);
   };
+  // Drawn again whole, a reply’s links and buttons are new nodes, and a press that began on one isn’t a click: under a
+  // press on the page it waits, and draws from the state when the press ends (after-press.mjs, #2726).
+  const redraw = (/** @type {string} */ id) => afterPress(`${inPanel}:${threadId}:${id}`, () => gone || rerender(id));
   /** The person answered something here: focus goes to the message box, and the view back to its end if a field stopped that. */
   const answered = () => {
     focusComposer();
@@ -323,8 +327,8 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     } else if (ch.type === 'item.patch' && d.threadId === threadId) {
       // A step changes only the reply’s activity list (#573); anything else draws the reply again.
       const it = itemsOf(threadId)[placeIn(threadId, d.id)];
-      if (!d.reaction && !paintPatch(nodes.get(d.id), it, threadId, d)) rerender(d.id);
-      for (const id of laterParts(d, threadId, shown())) if (!paintActivity(nodes.get(id), itemsOf(threadId)[placeIn(threadId, id)], threadId)) rerender(id);
+      if (!d.reaction && !paintPatch(nodes.get(d.id), it, threadId, d)) redraw(d.id);
+      for (const id of laterParts(d, threadId, shown())) if (!paintActivity(nodes.get(id), itemsOf(threadId)[placeIn(threadId, id)], threadId)) redraw(id);
     } else if (ch.type === 'item.text' && d.threadId === threadId) {
       pending.add(d.id);
       if (!raf)
@@ -334,11 +338,13 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
           pending.clear();
         });
     } else if (ch.type === 'glossary' && (d.threadId === threadId || d.threadId === S().threads[threadId]?.parentId)) {
-      for (const it of shown()) if (it.kind === 'agent' && usesTerm(it, d.entry, nodes.get(it.id))) updateText(it.id, true);
+      for (const it of shown())
+        if (it.kind === 'agent' && usesTerm(it, d.entry, nodes.get(it.id)))
+          afterPress(`${inPanel}:${threadId}:${it.id}:terms`, () => gone || updateText(it.id, true));
     } else if (ch.type === 'session') {
       // An agent at work here may not be one of this thread’s own (#110): its turn is in it.
       paintWorking();
-      for (const it of shown()) if (it.kind === 'sidelink' && nodes.get(it.id)?.dataset.sideSig !== sideSig(sideActive(it.sideThreadId))) rerender(it.id);
+      for (const it of shown()) if (it.kind === 'sidelink' && nodes.get(it.id)?.dataset.sideSig !== sideSig(sideActive(it.sideThreadId))) redraw(it.id);
     } else if (ch.type === 'app') {
       // Only what changes the frame re-renders it, for an app and an app review alike: a new version, a version picked,
       // the check’s result, or retiring (#193). A review shown while its app was being checked draws the result (#857),
@@ -347,10 +353,9 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
       // Under a press on the page, they wait for it to end, and draw from the state then (after-press.mjs, #2705).
       afterPress(nodes, drawApps);
     }
-    hostChanged(ch, threadId, nodes, rerender, hostTurns);
+    hostChanged(ch, threadId, nodes, redraw, hostTurns);
   };
   const off = client.on(heard);
-  let gone = false;
   // Over the mounted items only (#866, W3): an item off the page draws from the state when it mounts.
   const drawApps = () => {
     for (const it of gone ? [] : shown()) {
