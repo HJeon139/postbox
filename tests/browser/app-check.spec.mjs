@@ -1,6 +1,6 @@
-// The pre-display check catches real defects without false positives: text overflow and overlap (#194), hidden or
-// clipped controls (#89), shell class collisions (#327), located script errors (#328), and ghost-toggled choices
-// (#971).
+// The pre-display check reports text overflow and overlap (#194), hidden or clipped controls (#89), an app class
+// Postbox’s shell also defines (#327), script errors with where they happened (#328), and a choice shown by dropping
+// .ghost (#971). For #194, #89 and #971, the tests also name what it must not report.
 // lint-allow-file page-errors: its apps’ pages log errors on purpose, and it reads what they logged itself (`errors`).
 
 import { readFile } from 'node:fs/promises';

@@ -10,8 +10,7 @@ import * as arrange from '../arrange.mjs';
 import { plainOf } from '../turn-parts.mjs';
 import { failOnPageErrors, PHONE, startPostbox, synced } from './postbox.mjs';
 
-// Light, as tools/check-agents.mjs ran it before this spec replaced it (#303). The tests at 375 px below run in both
-// themes.
+// The tests at 375 px below set their own theme, light and dark.
 test.use({ colorScheme: 'light' });
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */

@@ -1,5 +1,6 @@
-// Defining a glossary term redraws only replies that use it (including inherited topic replies), keeps diagram frames
-// and unrelated selections intact, and cleans up diagram message listeners on redraw or navigation (#564).
+// Defining a glossary term redraws only replies that use it, a topic thread’s included, since the topic inherits the
+// conversation’s terms. It keeps diagram frames and unrelated selections intact, and cleans up diagram message
+// listeners on redraw or navigation (#564).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

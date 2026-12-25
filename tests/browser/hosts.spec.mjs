@@ -1,7 +1,7 @@
 // The Hosts tab of Settings (#120). Add host refuses a destination ssh would read as an option, then adds one.
 // Install… shows what it will do first, and a failed install says its next step. The editor has every setting, refuses
 // one out of range and a project folder that isn’t absolute, and saves in their units. Each test runs at 1280 and
-// 375 px, with axe at each step.
+// 375 px, with axe.
 
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';

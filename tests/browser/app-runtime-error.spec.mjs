@@ -1,5 +1,5 @@
 // One script error keeps a drawn app running with an error strip below it, while an app that drew nothing real still
-// shows the stopped card (#964).
+// shows the stopped card (#964). designs/architecture/sandbox.md says why an app that drew keeps running.
 // lint-allow-file page-errors: its apps throw on purpose, to test the error strip and the stopped card.
 
 import { expect, test } from '@playwright/test';

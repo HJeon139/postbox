@@ -1,5 +1,6 @@
-// Updated apps and re-asking blocks follow to the newest point with an in-place stub, keep scroll anchoring intact in
-// the main view and side panel, and stay reachable via ⌃J (#49, #92, #410).
+// An updated app, or a block that asks again, moves to the newest point with a stub where it was, and what you read
+// stays still in the main view and the side panel (#49, #92). ⌃J reaches a block that moved, and brings a block into
+// view even when it grows under the jump (#410).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
