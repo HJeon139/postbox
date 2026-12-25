@@ -8,7 +8,7 @@ const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
 /**
  * What such an agent does with work over about a minute (#2413; designs/architecture/child-sessions.md, “Steering an agent
  * to a child, not a subagent”), in each turn’s message, since Antigravity’s rules file has no room for it.
- * command: whether to hand a long command to one, where nothing wakes the agent when one it left running ends
+ * command: whether to hand a long command to one: it holds the turn, and left in the background it wakes only Antigravity
  * (LONG_COMMANDS). A review counts only when it’s in the conversation (#2585).
  * headroom: each harness’s quota (../child-headroom.mjs, #2634). picks: whether Postbox picks a helper’s model
  * (../child-pick.mjs, picksFor, #2697); else the turn gives the size rule alone.

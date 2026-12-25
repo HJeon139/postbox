@@ -6,7 +6,8 @@ import { wakeAfterShutdown } from './live-wakes.mjs';
 
 /**
  * When Postbox shuts down: every turn’s CLI runs in its own process group, and so do the jobs Postbox kept running,
- * so they’d outlive it. Each is stopped, jobs too, and this waits for the turns’ processes to exit, up to graceMs.
+ * so they’d outlive it. Each is stopped, jobs too, and this waits for the kept jobs to go, up to 5 s
+ * (kept-jobs.mjs), then for the turns’ processes to exit, up to graceMs.
  * @param {any} rt  the runtime
  * @param {{ graceMs?: number }} [opts]
  */
