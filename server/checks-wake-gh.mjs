@@ -26,11 +26,12 @@ const NEWS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $since
 
 /**
  * gh’s arguments for that query, as an array: the repository, number and time go in as GraphQL variables, never into it.
+ * GitHub leaves out what happened in since’s own second, so it’s asked from the second before; whatsNew drops that.
  * @param {{ repo: string, number: number, since: number }} pr
  */
 export function ghNewsArgs(pr) {
   const [owner, name] = pr.repo.split('/');
-  const vars = [`owner=${owner}`, `name=${name}`, `since=${new Date(pr.since).toISOString()}`].flatMap((v) => ['-f', v]);
+  const vars = [`owner=${owner}`, `name=${name}`, `since=${new Date(pr.since - 1000).toISOString()}`].flatMap((v) => ['-f', v]);
   return ['api', 'graphql', '-f', `query=${NEWS_QUERY}`, ...vars, '-F', `number=${pr.number}`];
 }
 

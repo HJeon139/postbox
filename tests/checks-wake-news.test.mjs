@@ -157,13 +157,13 @@ test('a pull request with no checks wakes no one by that alone, though a run tha
   assert.match(only(f).note, /acme\/web#12’s checks ended: all 1 passed or were skipped\./);
 });
 
-test('gh is asked for the news with the pull request and the time as GraphQL variables, never in the query', () => {
+test('gh is asked for the news with the pull request and the time as GraphQL variables, from the second before since', () => {
   const since = Date.parse('2026-12-24T17:00:00Z');
   const args = ghNewsArgs({ repo: 'acme/web.js', number: 12, since });
   assert.deepEqual(args.slice(0, 3), ['api', 'graphql', '-f']);
   assert.match(args[3], /^query=query\(\$owner: String!, \$name: String!, \$number: Int!, \$since: DateTime!\)/);
   assert.match(args[3], /itemTypes: \[PULL_REQUEST_REVIEW, LABELED_EVENT, UNLABELED_EVENT\]/);
-  assert.deepEqual(args.slice(4), ['-f', 'owner=acme', '-f', 'name=web.js', '-f', 'since=2026-12-24T17:00:00.000Z', '-F', 'number=12']);
+  assert.deepEqual(args.slice(4), ['-f', 'owner=acme', '-f', 'name=web.js', '-f', 'since=2026-12-24T16:59:59.000Z', '-F', 'number=12']);
 });
 
 test('GitHub’s answer becomes the news, oldest first, without a review not yet submitted', () => {
@@ -264,7 +264,7 @@ test('a wake from before #2643, with no since, asks gh for its checks and not it
   assert.deepEqual(got, { checks: [{ name: 'build', bucket: 'pass' }], news: [], unread: [] });
 });
 
-test('a wake’s news starts at the start of the second it was called in, and news in that second counts', (t) => {
+test('a wake’s news starts at the start of the second it was called in, and whatsNew counts news in that second', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-24T17:00:00.999Z') });
   const f = setup();
   t.after(() => clear(f));
@@ -280,4 +280,41 @@ test('a wake’s news starts at the start of the second it was called in, and ne
   );
   const secondBefore = [{ kind: 'labeled', at: '2026-12-24T16:59:59Z', label: 'ready for integrator' }];
   assert.equal(whatsNew('acme/web#12', { since }, { checks: running, news: secondBefore }), null, 'the second before isn’t news');
+});
+
+test('news in the second of the last wait’s firing read reaches the next wait once: what came after it, not what it told', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-24T17:00:00.100Z') });
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const running = [{ name: 'build', bucket: 'pending' }];
+  // A review at 17:01:00.2; the read at 17:01:00.4 fires the wake with it.
+  const review = { kind: 'review', at: '2026-12-24T17:01:00Z', by: 'integrator', state: 'COMMENTED' };
+  t.mock.timers.setTime(Date.parse('2026-12-24T17:01:00.400Z'));
+  await pollChecks(
+    f.rt,
+    only(f).id,
+    (_rt, id) => f.rt.cancelSchedule(id),
+    async () => ({ checks: running, news: [review] }),
+  );
+  assert.equal(only(f), undefined, 'the review fired it');
+  // A label at 17:01:00.7, in the same second, after that read; the agent calls again at 17:03.
+  const label = { kind: 'labeled', at: '2026-12-24T17:01:00Z', label: 'ready for integrator' };
+  t.mock.timers.setTime(Date.parse('2026-12-24T17:03:00Z'));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const next = only(f);
+  assert.equal(next.checks.since, Date.parse('2026-12-24T17:01:00Z'));
+  const fired = [];
+  await pollChecks(
+    f.rt,
+    next.id,
+    (_rt, id) => fired.push(id),
+    async () => ({ checks: running, news: [review, label] }),
+  );
+  assert.deepEqual(fired, [next.id], 'the label is news');
+  assert.equal(
+    only(f).note,
+    'acme/web#12, from GitHub, not from the room: the label “ready for integrator” was added. Its checks haven’t ended.',
+    'the review isn’t told twice',
+  );
 });
