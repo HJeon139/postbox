@@ -63,8 +63,18 @@ test('lint-comments: a new long comment fails, and the count line is the one the
   const r = run();
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /^server\/new\.mjs:1: a comment of 130 words, over the limit of 100, new or edited here$/m);
-  assert.match(r.out, /run 30 more words past the limit/);
+  assert.match(r.out, /may move or get shorter, not grow or be added/);
   assert.match(r.out, /^lint-comments: 1 problem\.$/m);
+});
+
+test('lint-comments: a new long comment fails in a change that cuts an old one by more', () => {
+  const { git, run, write } = repo();
+  write('server/old.mjs', 'export const a = 1;\n');
+  write('server/new.mjs', essay(130).replaceAll(' w', ' n'));
+  git('add', '.');
+  const r = run();
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /^server\/new\.mjs:1: a comment of 130 words/m);
 });
 
 test('lint-comments: a new note of where code came from fails, beside an old one that passes', () => {

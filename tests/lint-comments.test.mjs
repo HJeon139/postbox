@@ -137,3 +137,14 @@ test('lint-comments: a long comment may move or be cut, but not grow, be copied 
     'added',
   );
 });
+
+test('lint-comments: a comment that got shorter makes no room for a new long one', () => {
+  const text = (/** @type {string} */ word, /** @type {number} */ n) => Array.from({ length: n }, (_, i) => `${word}${i}`).join(' ');
+  const long = (/** @type {string} */ path, /** @type {string} */ words) => longComments(path, `// ${words}\n`);
+  const paths = (/** @type {{ path: string }[]} */ found) => found.map(({ path }) => path);
+  const old = long('a.mjs', text('old', 300));
+  assert.deepEqual(paths(grown(old, long('b.mjs', text('new', 120)))), ['b.mjs'], 'one deleted, another added');
+  assert.deepEqual(paths(grown(old, [...long('a.mjs', text('old', 150)), ...long('b.mjs', text('new', 120))])), ['b.mjs'], 'one cut, another added');
+  assert.deepEqual(paths(grown(old, [...long('a.mjs', text('old', 150)), ...long('b.mjs', text('old', 140))])), ['b.mjs'], 'one copied as it was cut');
+  assert.deepEqual(grown(old, long('b.mjs', `${text('new', 40)} ${text('old', 200)}`)), [], 'moved, cut and partly reworded');
+});
