@@ -18,9 +18,10 @@ export function ownWake(turn, took) {
 
 /**
  * Whether the agent has worked since a failed reply: a turn of its own ended well after it (`workedAt`, set only by a good
- * end, turn-needs.mjs). A turn the person stopped, one a restart cut off, one still running and one that failed too set
- * nothing, so the failure stands. A good end in the reply’s own millisecond can’t be told to come after it, so it
- * doesn’t. @param {any} se @param {any} it  the failed reply
+ * end, turn-needs.mjs). A turn the person stopped, one a restart cut off, one whose message its process never took
+ * (live-admit.mjs, notTaken), one still running and one that failed too set nothing, so the failure stands. A good end
+ * in the reply’s own millisecond can’t be told to come after it, so it doesn’t. @param {any} se @param {any} it  the
+ * failed reply
  */
 export const workedPast = (se, it) => (se.workedAt ?? 0) > (it.at ?? 0);
 

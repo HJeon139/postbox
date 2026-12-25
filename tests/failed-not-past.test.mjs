@@ -1,10 +1,12 @@
 // What doesn’t put a failure behind its agent (#2646; server/worked-past.mjs): only a later turn of its own that ends
-// well does. One the person stopped, one a restart cut off, and one that failed too leave it failed, even for a failure
-// of its own wake, which a good end would have ended. And a good end at the very time of the failed reply is before it.
+// well does. One the person stopped, one a restart cut off, one whose message its process never took, and one that failed
+// too leave it failed, even for a failure of its own wake, which a good end would have ended. And a good end at the very
+// time of the failed reply is before it.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
+import { dismissFailed } from '../server/card-needs.mjs';
 import { settleInterrupted } from '../server/restart-sweep.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { failedNow, ownWake } from '../server/worked-past.mjs';
@@ -57,6 +59,23 @@ test('#2646 a later wake a restart cuts off doesn’t end a failure', async () =
   });
   settleInterrupted(rt);
   stillFailed(rt, f, failed);
+});
+
+test('#2646 a later wake its process never took doesn’t end a failure', async () => {
+  const { f, failed } = await wakeFailed();
+  // Its live process turned the message away (live-admit.mjs, notTaken): the turn ends as a stop does, and its message
+  // goes back to wait, whose turn then fails.
+  const notTaken = async () => {
+    throw Object.assign(new Error('Claude Code ended before it took the message.'), { name: 'AbortError', notTaken: true });
+  };
+  await wake(f, notTaken, { wait: false });
+  f.adapter.next.push(boom);
+  await settle(f.rt);
+  const newer = f.store.items(f.t.id).findLast((/** @type {any} */ x) => x.kind === 'agent' && x.status === 'failed');
+  assert.notEqual(newer.id, failed.id, 'the put-back message’s turn failed');
+  dismissFailed(f.rt, f.t.id, newer.id);
+  await settle(f.rt);
+  stillFailed(f.rt, f, failed);
 });
 
 test('#2646 a later wake that fails too doesn’t end a failure: the newer one is the need', async () => {
