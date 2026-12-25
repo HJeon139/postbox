@@ -1,5 +1,5 @@
 // What an agent app’s code applies, read for the font rule (#1322, shared/app-fonts.mjs; designs/agent-apps.md,
-// “Agent-written apps”): its stylesheets, the attributes of its real tags, and its scripts split into code and strings.
+// “The block catalog”): its stylesheets, the attributes of its real tags, and its scripts split into code and strings.
 //
 // validateBlock runs this on the server, synchronously, on up to LIMITS.appCode characters, so it reads in one
 // forward pass, with indexOf and character loops and no pattern that can backtrack: an unclosed tag, quote or

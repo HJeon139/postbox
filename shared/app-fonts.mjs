@@ -1,5 +1,5 @@
 // The catalog’s app check that refuses code applying a font other than Postbox’s own (#1322; designs/agent-apps.md,
-// “Agent-written apps”). Pure and node-free, as the catalog is. Every step is linear in the code’s length, since
+// “The block catalog”). Pure and node-free, as the catalog is. Every step is linear in the code’s length, since
 // validateBlock runs it on the server.
 
 import { htmlParts, scriptTokens, withoutCssComments } from './app-code-scan.mjs';
