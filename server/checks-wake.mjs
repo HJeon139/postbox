@@ -158,12 +158,10 @@ const heard = new Map();
 const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) => `${sessionId}:${name}`;
 
 /**
- * Where a new checks wake’s news starts (#2643): at the start of the second of what the agent’s last checks wake on the
- * pull request handed on (at): its latest read of the news, or, if none of its reads could read the news, where its own
- * news started; with the seen and told it handed on, so what changed since is news. With no such wake, from now, and
- * first says it’s the agent’s first wait on it that Postbox knows of; after a wake from before #2643, which reads no
- * news and has no since, from now too. A last wake that was a first wait, none of whose reads could read the checks,
- * hands on first.
+ * Where a new checks wake’s news starts (#2643): at the start of the second of the at that the agent’s last checks wake
+ * on the pull request handed on (heard), with its seen and told, so what changed since is news. With no such wake, or
+ * one from before #2643, from now; with none, first says it’s the agent’s first wait on it that Postbox knows of. A
+ * last wake that was a first wait, none of whose reads could read the checks, hands on first.
  * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now]
  * @returns {{ since: number, first?: true, seen?: Record<string, string>, told?: string[] }}
  */
