@@ -6,8 +6,8 @@ import { checkHelpersAtOnce, RANGES } from '../shared/remote-settings.mjs';
 import { httpError } from './helpers.mjs';
 
 /**
- * Saves the settings a request names, and answers with all of them and the store’s seq after the emit, so a page can
- * tell whether its stream has already moved past the response (#2725).
+ * Saves the settings a request names, and answers with them and the event’s seq when the emit was numbered (omitted
+ * while held behind a commit), so a page can tell whether its stream has already moved past a numbered answer (#2725).
  * @param {any} store @param {any} body
  */
 export function saveSettings(store, body) {
@@ -22,6 +22,6 @@ export function saveSettings(store, body) {
     if (typeof body.suggestions !== 'boolean') throw httpError(422, 'Suggestions are on or off: true or false. Nothing was saved.');
     patch.suggestions = body.suggestions;
   }
-  store.emit('settings', patch);
-  return { ...store.state.settings, seq: store.state.seq };
+  const ev = store.emit('settings', patch);
+  return { ...store.state.settings, ...patch, ...(typeof ev?.seq === 'number' ? { seq: ev.seq } : {}) };
 }

@@ -260,11 +260,12 @@ const save = async (p, host) => {
   p.paint();
   try {
     const saved = await api(`/api/hosts/${host.id}`, { ...(validDest.value !== host.name ? { name: validDest.value } : {}), ...short, settings }, 'PATCH');
-    // The stream brings these too; fold the answers in now so closing and reopening before a late event shows what was saved (#2725).
-    if (saved?.id) S().hosts[saved.id] = saved;
+    // The stream brings these too; fold the answers in now if still present, so closing and reopening before a late
+    // event shows what was saved without resurrecting an entry removed mid-save (#2725).
+    if (saved?.id && S().hosts[saved.id]) S().hosts[saved.id] = saved;
     for (const [pid, folder] of folders) {
       const project = await api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT');
-      if (project?.id) S().projects[project.id] = project;
+      if (project?.id && S().projects[project.id]) S().projects[project.id] = project;
     }
     p.saving = false;
     toast({ title: `Saved ${validDest.value}` });

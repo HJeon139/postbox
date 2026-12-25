@@ -4,6 +4,7 @@
 // tear down and recreate the host editor’s inputs while typing.
 
 import { expect, test } from '@playwright/test';
+import { heldEventCount, holdEvent, holdStreamEvents, releaseEvent } from './hold-threads.mjs';
 import { card, freshHost, openHosts, startHosts } from './hosts.mjs';
 import { allowPageError, failOnPageErrors, frames, synced } from './postbox.mjs';
 
@@ -22,41 +23,6 @@ failOnPageErrors(test);
 const NAME = 'build.example.com';
 const LABEL = 'Temporary agents at work at once';
 const REFUSAL = 'Temporary agents at work at once is a whole number, 1 to 64. Nothing was saved.';
-
-/**
- * Wraps EventSource.prototype.addEventListener so a test can hold and release stream events by type deterministically.
- * @param {import('@playwright/test').Page} page
- */
-async function holdStreamEvents(page) {
-  await page.addInitScript(() => {
-    const orig = EventSource.prototype.addEventListener;
-    const held = new Map();
-    const holding = new Set();
-    const w = /** @type {any} */ (window);
-    w.__holdEvent = (/** @type {string} */ type) => holding.add(type);
-    w.__heldCount = (/** @type {string} */ type) => held.get(type)?.length ?? 0;
-    w.__releaseEvent = (/** @type {string} */ type) => {
-      holding.delete(type);
-      const q = held.get(type);
-      if (!q) return;
-      held.delete(type);
-      for (const [es, fn, ev] of q) fn.call(es, ev);
-    };
-    EventSource.prototype.addEventListener = function (type, fn, opts) {
-      if (typeof fn !== 'function') return orig.call(this, type, fn, opts);
-      return orig.call(
-        this,
-        type,
-        function (ev) {
-          if (!holding.has(type)) return fn.call(this, ev);
-          if (!held.has(type)) held.set(type, []);
-          held.get(type).push([this, fn, ev]);
-        },
-        opts,
-      );
-    };
-  });
-}
 
 /**
  * Opens Settings at the Backends tab and returns the dialog and the “Temporary agents at work at once” field.
@@ -78,7 +44,7 @@ test('#2725 typing a second value while the settings event is held back doesn’
   await expect(here).toHaveValue('4');
 
   // Hold both the stream’s settings event and the first PUT response so the person starts typing 0 as PUT answers.
-  await page.evaluate(() => /** @type {any} */ (window).__holdEvent('settings'));
+  await holdEvent(page, 'settings');
   /** @type {() => void} */
   let releasePut = () => {};
   const putGate = new Promise((r) => {
@@ -96,7 +62,7 @@ test('#2725 typing a second value while the settings event is held back doesn’
   await here.fill('8');
   await here.press('Tab');
   await expect.poll(() => app.store.state.settings.helpersAtOnce, { message: 'first save stored 8' }).toBe(8);
-  await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).__heldCount('settings')), { message: 'settings event is held back' }).toBe(1);
+  await expect.poll(() => heldEventCount(page, 'settings'), { message: 'settings event is held back' }).toBe(1);
 
   await here.click();
   await page.keyboard.press('ControlOrMeta+a');
@@ -110,7 +76,7 @@ test('#2725 typing a second value while the settings event is held back doesn’
   await expect.soft(here, '0 is refused visibly under the field, not turned into 40').toHaveAccessibleErrorMessage(REFUSAL);
   expect.soft(app.store.state.settings.helpersAtOnce, '8 remains saved, never 40').toBe(8);
 
-  await page.evaluate(() => /** @type {any} */ (window).__releaseEvent('settings'));
+  await releaseEvent(page, 'settings');
   await synced(page, app);
   await expect.soft(here, 'the late settings event for 8 doesn’t wipe out the refusal').toHaveAccessibleErrorMessage(REFUSAL);
   expect.soft(app.store.state.settings.helpersAtOnce, '8 is still saved after the late event lands').toBe(8);
@@ -122,16 +88,16 @@ test('#2725 after a save with the settings event held back, the field shows what
   const { here } = await openBackends(page);
   await expect(here).toHaveValue('4');
 
-  await page.evaluate(() => /** @type {any} */ (window).__holdEvent('settings'));
+  await holdEvent(page, 'settings');
   const putDone = page.waitForResponse((r) => r.url().endsWith('/api/settings') && r.request().method() === 'PUT');
   await here.fill('8');
   await here.press('Tab');
   await putDone;
-  await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).__heldCount('settings')), { message: 'settings event is held back' }).toBe(1);
+  await expect.poll(() => heldEventCount(page, 'settings'), { message: 'settings event is held back' }).toBe(1);
   await frames(page);
   await expect.soft(here, 'after save, the field shows 8 from the response, not stale 4').toHaveValue('8');
 
-  await page.evaluate(() => /** @type {any} */ (window).__releaseEvent('settings'));
+  await releaseEvent(page, 'settings');
   await synced(page, app);
 
   // While focused and typing, an incoming settings event must not replace or reset the input.
@@ -155,6 +121,18 @@ test('#2725 after a save with the settings event held back, the field shows what
   app.store.emit('settings', { helpersAtOnce: 16 });
   await synced(page, app);
   await expect.soft(here, 'incoming settings event updates the field when unfocused').toHaveValue('16');
+});
+
+test('#2725 focusing the field without typing while another tab saves, then leaving it, shows what’s saved', async ({ page }) => {
+  app.store.emit('settings', { helpersAtOnce: undefined });
+  const { here } = await openBackends(page);
+  await expect(here).toHaveValue('4');
+  await here.focus();
+  app.store.emit('settings', { helpersAtOnce: 10 });
+  await synced(page, app);
+  await expect.soft(here, 'does not jump while focused').toHaveValue('4');
+  await here.press('Tab');
+  await expect(here, 'leaving without typing catches up to 10').toHaveValue('10');
 });
 
 test('#2725 live events don’t replace or reset a host’s field while typing, and reopening after Save shows what was saved', async ({ page }) => {
@@ -186,15 +164,50 @@ test('#2725 live events don’t replace or reset a host’s field while typing, 
 
   await page.keyboard.type('2');
   await there.press('Tab');
-  await page.evaluate(() => /** @type {any} */ (window).__holdEvent('host'));
+  await holdEvent(page, 'host');
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(there, 'editor closes after Save').toBeHidden();
   await expect.poll(() => app.store.state.hosts[id].settings.helpersAtOnce, { message: 'Save stored 12 on the host' }).toBe(12);
 
   await page.getByRole('button', { name: `Edit settings for ${NAME}` }).click();
   await expect.soft(c.getByRole('spinbutton', { name: LABEL, exact: true }), 'reopening before the host event lands shows 12, not stale 4').toHaveValue('12');
-  await page.evaluate(() => /** @type {any} */ (window).__releaseEvent('host'));
+  await releaseEvent(page, 'host');
   await synced(page, app);
+  await expect.soft(c.getByRole('spinbutton', { name: LABEL, exact: true }), 'late host event keeps 12').toHaveValue('12');
+});
+
+test('#2725 a delete that lands before the Save answer doesn’t bring the host back', async ({ page }) => {
+  const id = freshHost(app, fake, NAME);
+  fake.set(id, { state: 'disconnected' });
+  const settings = await openHosts(page, app);
+
+  await page.getByRole('button', { name: `Edit settings for ${NAME}` }).click();
+  /** @type {() => void} */
+  let release = () => {};
+  const gate = new Promise((r) => {
+    release = () => r(undefined);
+  });
+  /** @type {() => void} */
+  let markFetched = () => {};
+  const fetched = new Promise((r) => {
+    markFetched = () => r(undefined);
+  });
+  await page.route('**/api/hosts/*', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    const response = await route.fetch();
+    markFetched();
+    await gate;
+    await route.fulfill({ response });
+  });
+
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await fetched;
+  app.store.emit('host', { id, removed: true });
+  await synced(page, app);
+  release();
+
+  await expect.poll(() => page.evaluate(() => import('/app/js/client.mjs').then((m) => Object.keys(m.S().hosts)))).toEqual([]);
+  await expect(settings.getByText(NAME)).toHaveCount(0);
 });
 
 test('#2725 single keystroke survives reload, clearing is refused, and Appearance saves with settings held back', async ({ page }) => {
@@ -210,7 +223,7 @@ test('#2725 single keystroke survives reload, clearing is refused, and Appearanc
   await page.reload();
   await synced(page, app);
   await page.evaluate(() => import('/app/js/sheets.mjs').then((m) => m.openSettings('connect')));
-  const reloaded = page.getByRole('dialog', { name: 'Settings' }).getByRole('spinbutton', { name: LABEL });
+  const reloaded = settings.getByRole('spinbutton', { name: LABEL });
   await expect.soft(reloaded, 'reload keeps 6').toHaveValue('6');
 
   // Clearing the field is refused visibly under the field, leaving 6 saved.
@@ -221,25 +234,24 @@ test('#2725 single keystroke survives reload, clearing is refused, and Appearanc
   expect.soft(app.store.state.settings.helpersAtOnce, '6 stays saved after clearing').toBe(6);
 
   // Appearance controls also reflect the server’s response even while the settings event is held back.
-  await page.getByRole('dialog', { name: 'Settings' }).getByRole('tab', { name: 'Appearance' }).click();
-  await page.evaluate(() => /** @type {any} */ (window).__holdEvent('settings'));
-  const dark = page.getByRole('dialog', { name: 'Settings' }).getByRole('radio', { name: 'Dark' });
+  await settings.getByRole('tab', { name: 'Appearance' }).click();
+  await holdEvent(page, 'settings');
+  const dark = settings.getByRole('radio', { name: 'Dark' });
   const putTheme = page.waitForResponse((r) => r.url().endsWith('/api/settings') && r.request().method() === 'PUT');
   await dark.click();
   await putTheme;
   await frames(page);
   await expect.soft(dark, 'Dark stays checked before the settings event lands').toHaveAttribute('aria-checked', 'true');
 
-  const suggest = page.getByRole('dialog', { name: 'Settings' }).getByRole('checkbox', { name: 'Suggest my next reply' });
+  const suggest = settings.getByRole('checkbox', { name: 'Suggest my next reply' });
   const putSuggest = page.waitForResponse((r) => r.url().endsWith('/api/settings') && r.request().method() === 'PUT');
   await suggest.click();
   await putSuggest;
   await frames(page);
   await expect.soft(suggest, 'Suggest my next reply stays unchecked before the settings event lands').toHaveAttribute('aria-checked', 'false');
 
-  await page.evaluate(() => /** @type {any} */ (window).__releaseEvent('settings'));
+  await releaseEvent(page, 'settings');
   await synced(page, app);
   // Restore defaults for any later test.
   app.store.emit('settings', { theme: 'system', suggestions: true });
-  expect(settings).toBeTruthy();
 });

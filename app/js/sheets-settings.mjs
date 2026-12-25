@@ -10,9 +10,9 @@ import { onChangeWhileAlive } from './held-weakly.mjs';
 import { quotaDetails } from './quota-details.mjs';
 
 /**
- * Saves a settings patch and folds the server’s answer into S().settings unless the stream has already moved past the
- * response’s seq, so a repaint before a late settings event shows what was saved and a slow response never overwrites a
- * newer event (#2725).
+ * Saves a settings patch and folds the server’s answer into S().settings unless the response carries a seq the stream
+ * has already moved past (an answer held behind a commit carries no seq), so a repaint before a late settings event
+ * shows what was saved and a slow numbered response never overwrites a newer event (#2725).
  * @param {Record<string, unknown>} patch
  */
 const saveSetting = (patch) =>
@@ -103,7 +103,8 @@ function followAtOnce(state) {
  */
 const atOnce = () => {
   const { min, max, range } = RANGES.helpersAtOnce;
-  const state = { seq: 0, lastSaved: shownAtOnce(), refused: '' };
+  const initial = shownAtOnce();
+  const state = { seq: 0, lastSaved: initial, onFocus: initial, refused: '' };
   const err = h('span.err', { id: 'set-at-once-err', hidden: true });
   const input = /** @type {HTMLInputElement} */ (
     h('input.input', {
@@ -117,6 +118,13 @@ const atOnce = () => {
       style: { maxWidth: '120px' },
       'aria-describedby': 'set-at-once-help set-at-once-err',
       'aria-errormessage': 'set-at-once-err',
+      onfocus: () => {
+        state.onFocus = input.value;
+      },
+      onblur: () => {
+        // Leaving without an edit fires no change event; catch up to any settings event that arrived while focused.
+        if (!state.refused && input.value === state.onFocus && input.value !== state.lastSaved) input.value = state.lastSaved;
+      },
       onchange: () => {
         const turn = ++state.seq;
         const raw = input.value.trim();
