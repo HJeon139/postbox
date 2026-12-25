@@ -1,8 +1,8 @@
 // Postbox’s tools for a remote turn (#120, server/remote/turns.mjs, the header): the daemon’s `tool` is applied as the
 // laptop’s MCP server applies a call (server/mcp.mjs), through the same tools, from toolsFor and the asset tools, and
 // answered with `reply`. Each call is an identity, (turn, id), which the daemon sends again after every hello until
-// Postbox has answered it: the reply is kept on the session, so a repeat gets the same answer and is never applied
-// twice.
+// Postbox has answered it: a writing tool’s reply is kept on the session, so its repeat gets the same answer and isn’t
+// applied twice, and a reading tool’s repeat runs again (REPEATABLE).
 
 import { LIMITS, REVIEW_IMAGES } from '../../shared/limits.mjs';
 import { GONE_TOOLS } from '../../shared/mcp-tools.mjs';

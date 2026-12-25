@@ -1,5 +1,6 @@
-// How the daemon starts a turn’s runner and talks to it (runner.mjs’s header, #120): launchRunner, with logindFacts
-// for the systemd scope, and askRunner and sendStdin over the turn’s socket.
+// How the daemon starts a turn’s runner and talks to it (#120; designs/architecture/remote-hosts.md, “A turn doesn’t
+// depend on anything staying connected”): launchRunner, with logindFacts for the systemd scope, and askRunner and
+// sendStdin over the turn’s socket.
 
 import childProcess from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -48,16 +49,15 @@ export function logindFacts({ run = runQuiet, uid = process.getuid?.() ?? -1 } =
 }
 
 /**
- * Starts a turn’s runner: `<node> runner.mjs <turn>`, detached so it leads its own session and process group, with
- * no stdio, and unref’d so the daemon can exit before it. Where logind kills a user’s processes at logout, it goes
- * into a systemd user scope too (`detach: 'auto'`). `systemd-run --scope` registers the scope and then execs the
- * command in its own process, so the runner keeps that PID and still leads the session. start.json must already be written.
+ * Starts a turn’s runner, detached and unref’d, and in a systemd user scope too where logind kills at logout
+ * (designs/architecture/remote-hosts.md, “A turn doesn’t depend on anything staying connected”). `systemd-run --scope`
+ * execs the command in its own process, so the runner keeps that PID and still leads the session. start.json must
+ * already be written.
  * @param {{ node: string, turn: string, paths?: ReturnType<typeof paths>, scope?: 'auto' | 'setsid',
  *   spawn?: typeof childProcess.spawn, logind?: () => LogindFacts }} opts
  *   scope: the host’s `detach` setting. logind: logindFacts, injected; the daemon may pass one that caches.
  * @returns {{ pid: number, scoped: boolean, lingerOff: boolean }}
- *   lingerOff: logind says lingering is off for this user. A scoped runner then ends at the person’s last logout, which
- *   the daemon warns about (C9).
+ *   lingerOff: logind says lingering is off for this user, so a scoped runner ends at the person’s last logout.
  */
 export function launchRunner({ node, turn, paths: p = paths(), scope = 'auto', spawn = childProcess.spawn, logind = logindFacts }) {
   const cwd = p.turn(turn);

@@ -1,10 +1,7 @@
-// While a remote turn’s stream is still being read up to where the host has it (#353, server/remote/turns.mjs, the
-// header): after a restart its turn is attached again and read from the start, and after a reconnect it’s read on from
-// where it stopped. The daemon sends `caught-up` once a read’s first pass has sent every line out.jsonl had. Until
-// then the line of the call a permission prompt is for may still be on its way, however long the stream is, so the
-// prompt’s wait for it (server/prompt-claim.mjs) starts only once the read has caught up. A daemon that hangs mid-read,
-// or a link that keeps dropping, never says so, so that wait has a ceiling, PROMPT_REPLAY_WAIT_MS from when the prompt
-// first came, past which the prompt is refused as one whose call never showed.
+// While a remote turn’s stream is still being read up to where the host has it (#353): until the daemon says
+// `caught-up`, the call a permission prompt is for may still be on its way, so the prompt’s wait for it
+// (server/prompt-claim.mjs) starts only then. A daemon that hangs mid-read never says so, so that wait has a ceiling,
+// PROMPT_REPLAY_WAIT_MS from when the prompt first came, past which the prompt is refused as one whose call never showed.
 
 import { PROMPT_REPLAY_WAIT_MS } from '../../shared/limits.mjs';
 

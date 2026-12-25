@@ -1,8 +1,6 @@
-// Stops the daemon confirms (#120, server/remote/turns.mjs, the header): a turn Postbox asked its host to stop may run
-// on until the daemon says it’s over, so the stop is kept on the session, the host is needed, and the stop goes again
-// at each welcome. Removing a host waits for these (confirmStops), and renaming one refuses while any is left (busyOn).
-// A session removed while one is unconfirmed leaves it in its host’s record (`hostStops`, keepStops), which outlives
-// sessions, so a restart asks it again and a deleted persona’s removal there stays held (#1796).
+// Stops the daemon confirms (#120; designs/architecture/remote-hosts.md, “Turn states”, its “A stop holds until the
+// host confirms it”, and “Files and cleanup”): a stop is kept on its session, or in its host’s `hostStops` once the
+// session is gone, until the daemon says the turn is over (#1796).
 
 import { REMOTE_STOP_MS } from '../adapters/process-group.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
@@ -16,16 +14,11 @@ import { ON_HOST, rememberEnded, remoteOf, remotes, send, updateRemote } from '.
 /** @typedef {import('./turns-shared.mjs').Stop} Stop */
 
 /**
- * Asks a host to stop one of its turns, and keeps asking, at each welcome, until the daemon says it’s over (its
- * `ended`, a no-turn answer, or a welcome that doesn’t list it running): until then it may still run there. It’s
- * kept on the session (remoteTurn.stopping), so a restart asks again, and the host is needed, so its link
- * reconnects. send: false when the adapter’s child sends this stop itself; state: the session’s turn is in state
- * `stopping` until then; unconfirmed: as on Stop, for a stop asked first (restore passes the saved one); byPerson: the
- * person’s Stop, the one stop that marks its cards, so their note says the Stop withdrew the request (#721, #853).
- * kept: a stop from the host’s record, whose session is gone (restore, #1796), with personaId, whose turn it is.
- * saved: when a stop restore asks again was first asked, and whether the person made it, so it goes again on time
- * (checkStops, #2081); its cards were marked then.
- * Returns false without a host manager, when nothing can be asked.
+ * Asks a host to stop one of its turns until the daemon confirms it’s over (designs/architecture/remote-hosts.md, “Turn
+ * states”). False without a host manager. send: false when the adapter’s child sends this stop itself. state: the
+ * turn is `stopping` until then. unconfirmed: as on Stop. byPerson: the person’s Stop, the one that marks its cards
+ * (#721, #853). kept: from the host’s record, whose session is gone (#1796). saved: when restore’s stop was first asked,
+ * and by whom (#2081).
  * @param {RemoteTurns} rts @param {string | null} sessionId @param {string} hostId @param {string} turn
  * @param {{ send?: boolean, state?: boolean, unconfirmed?: boolean, byPerson?: boolean, kept?: { personaId?: string },
  *   saved?: { at: number, byPerson: boolean } }} [o]

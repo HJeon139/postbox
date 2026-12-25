@@ -72,18 +72,9 @@ export function updateHost(hosts, id, { name, short, settings } = {}) {
 }
 
 /**
- * Removes a host, and every project’s folder on it. Its turns stop first, each as Stop stops it, through the daemon,
- * and Postbox waits up to waitMs for them to end. A turn that may still run there (its link gave up, or the stop
- * hasn’t reached it) keeps the host: Postbox connects to ask, and until the daemon confirms each is over, the
- * removal is refused (409) and the host’s settings and token stay, so the stops can still be delivered. So is one
- * whose token is gone from this computer: nothing can reach the host to stop them, which isn’t a sign they stopped,
- * so installing again is the way to stop them. Then Postbox removes itself from the host (the manager’s
- * removeFromHost: the daemon stops anything still running there, deletes ~/.postbox-remote and says `removed`), and
- * only then does the manager forget the link and its token, so nothing holds a connection to a host Postbox no longer
- * knows. Until the host confirms, the removal is refused (409, with the reason and the next step) and the settings and
- * token stay: without the token, Postbox could never reach what it left there. One with no token here and nothing
- * running there is removed here alone, since Postbox can’t reach anything of its own there.
- * Agents placed on it keep their placement and can’t start a turn there until they’re moved.
+ * Removes a host, and each project’s folder setting for it, once each turn Postbox stopped there is confirmed over
+ * (refuseWhileRunning) and Postbox has removed itself from the host, or has no token here to reach it with (leaveHost).
+ * designs/architecture/remote-hosts.md, “Files and cleanup”, says why.
  * @param {import('./host-service.mjs').Hosts} hosts @param {string} id @param {{ waitMs?: number }} [opts]
  */
 export async function removeHost(hosts, id, { waitMs = REMOVE_HOST_WAIT_MS } = {}) {

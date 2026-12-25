@@ -1,28 +1,6 @@
-// The laptop’s link to one remote host (#120): one long-lived object over the SSH sessions that come and go. ssh.mjs’s
-// createSshConnection is a single session, used once, and its createReconnector opens a new one with backoff while
-// Postbox needs the host; this module owns that reconnector and presents the connection that server/remote/process.mjs
-// (remoteSpawn) is written against, plus what the runtime and the UI need to know about the host (L5, L6).
-//
-// What the link promises (process.mjs’s header, “The connection”):
-// - send(msg) returns true once msg is written to a session that has had its welcome, and false while there is none
-//   (before the first welcome, between a drop and the next, after it gave up or closed). It never throws, even for a
-//   message the daemon would refuse (that’s false too). A send that finds no session asks for one, if the host is needed.
-// - 'message' (msg): each validated daemon-to-postbox message after a welcome, from whichever session is current.
-//   Messages the daemon sends straight after its welcome (the prompts and tool calls it resends after each hello) can
-//   arrive before the session’s welcome promise settles, so they’re held from the start of each session and passed on
-//   once 'connected' has gone, in the order they came.
-// - 'connected' (welcome): at every welcome, the first included.
-// - 'error' (failure): only when it gives up: a failure only the person can fix (FAILURE_KINDS’ retry: false, such as
-//   sign-in, a host key, busy), or close(). Emitted only to listeners, so a link nobody listens to for errors doesn’t
-//   throw. After retry() it can connect again, and emits 'connected' again.
-// - setMaxListeners(0): every turn’s child listens.
-// And for the runtime and the UI: `welcome` (the latest, kept after a drop, so the host’s home and harnesses stay
-// known), `failure` (the current SshFailure, with its kind and next step; null once a session opens), `state` (the
-// reconnector’s), `queued` (what send() wrote that ssh hasn’t taken yet), 'failure' (f) at each failure and 'state' (s)
-// at each change, and need(), wake(), retry(), idle() and close().
-//
-// When it’s needed: while `needed()` says so, or by default while anything listens for 'message' (a turn’s child, or
-// the runtime waiting on a prompt). The reconnector asks it before each attempt, so a host nobody needs isn’t redialed.
+// The laptop’s link to one remote host (#120): one long-lived object over the ssh sessions that come and go, which owns
+// ssh.mjs’s reconnector and is the connection server/remote/process.mjs (remoteSpawn) is written against. What it promises:
+// designs/architecture/remote-hosts.md, “The link and the remote process on the laptop”.
 
 import { EventEmitter } from 'node:events';
 import { createReconnector, createSshConnection, failure as sshFailure } from './ssh.mjs';

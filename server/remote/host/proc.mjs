@@ -1,14 +1,8 @@
 // What the host says about a process, so the daemon signals a turn’s process group only while it’s still the runner
-// that runner.json describes (#120; shared/remote-protocol.mjs, RunnerRecord). A process ID alone can belong to another
-// process after a reboot or once IDs wrap, so a runner is the same only when its PID is alive and the boot ID and its
-// start time both still match.
-//
-// Hosts are Linux, where these are /proc facts: the boot ID from /proc/sys/kernel/random/boot_id, and the start time,
-// field 22 of /proc/<pid>/stat, in clock ticks since boot (proc_pid_stat(5)). On macOS, where the tests and a
-// developer run the host code, there’s no /proc, so the same facts come from `sysctl kern.bootsessionuuid` and
-// `ps -o lstart=`, a start time in seconds since the epoch. Each is compared only with a value read the same way on
-// the same machine, so the units never meet. Every reader is injectable, and each returns null when the fact isn’t
-// there, never throws.
+// runner.json describes: its PID alive, and its boot ID and start time unchanged (designs/architecture/remote-hosts.md,
+// “The daemon”). On Linux these come from /proc; on macOS, where the tests run the host code, from
+// `sysctl kern.bootsessionuuid` and `ps -o lstart=`, in other units, so each is compared only with a value read the
+// same way on the same machine.
 
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -127,14 +121,9 @@ export function zombie(pid, { readFile = readFileSync, run = runProgram, platfor
 
 // ── The start lock’s owner ──
 //
-// A version’s start lock (~/.postbox-remote/locks/<version>.lock, a folder made with mkdir) holds its owner’s record,
-// LOCK_OWNER: { pid, bootId, startTime }, as daemon.pid does, written beside it and renamed in, so it’s read whole or
-// not at all. daemon.mjs’s attach, install.mjs’s script and cleanup.mjs’s retirement judge it the same way: the lock is
-// held while its owner is the same process (sameProcess here, `live` in the script), whatever its age. A lock with no
-// record is one just made, held for a grace period (daemon.mjs’s LOCK_STALE_MS), then stale. The script writes the PID
-// alone where there’s no /proc (macOS), as its `live` checks only the PID there; such a record is held while that PID
-// is alive. The break locks that one stale lock is removed under, `<lock>.break` and daemon.pid.break, hold their
-// breaker’s record the same way and are judged by it (daemon.mjs’s holdBreak, the script’s takeb and unb).
+// A start lock’s or a break lock’s owner record: held while its owner is the same process (sameProcess), or, for a
+// record of a process ID alone, while that process is alive, whatever its age (designs/architecture/remote-hosts.md,
+// “Locks on the host”).
 
 /** The owner record’s name in the start lock’s folder. */
 export const LOCK_OWNER = 'owner';
@@ -173,14 +162,10 @@ export function lockOwnerLive(owner, { sameProcess: same = sameProcess, kill = p
 
 // ── A turn’s tool shells ──
 //
-// Claude Code runs each Bash call in a session of its own (setsid), so its tool shells aren’t in the turn’s process
-// group, and SIGKILL to that group leaves them running with ppid 1 (recorded with ps on claude 2.1.296;
-// server/adapters/process-group.mjs, whose shellGroups this mirrors, has the record). Stop finds them by their parent:
-// a process whose parent is in the turn’s group, or in a group already found this way, and that leads a group of its
-// own. Each group is recorded with its members’ PIDs and start times while their parent is still alive, since once the
-// CLI dies they’re only children of PID 1. Before a group is signaled, one of its recorded members must still be the
-// same process (alive, with its start time) and still in that group; a group nobody recorded is still in has gone, and
-// its ID may now be another process’s.
+// Claude Code runs each Bash call in a session of its own, outside the turn’s group (server/adapters/process-group.mjs
+// has the record; its shellGroups is what this mirrors). A group is recorded while its parent lives, since once the CLI
+// dies it’s a child of PID 1, and signaled only while a recorded member is still the same process in it: otherwise its
+// ID may now be another process’s.
 
 /** @typedef {{ pid: number, ppid: number, pgid: number, startTime: number }} ProcEntry */
 /** @typedef {{ pgid: number, members: { pid: number, startTime: number }[] }} ToolGroup */

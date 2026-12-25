@@ -3,11 +3,9 @@
 import { memoryFolderName } from '../../shared/memory-folders.mjs';
 
 /**
- * An agent’s working folder on a host whose project names none: `~/postbox-work/agent.<persona id>`, the id named as
- * its memory folder is, so a new agent given a deleted one’s handle starts in a folder of its own, not in the old one’s
- * with its leftover instructions (#1921). Folders named by handle from before are left as they are on the host. The
- * dot keeps the two apart: no handle has one (HANDLE), so a folder named by id is never one named by a handle, even
- * a handle that reads as another persona’s id, nor inside one, where the harness would load its instructions too.
+ * An agent’s working folder on a host whose project names none: `~/postbox-work/agent.<persona id>`. The dot keeps it
+ * apart from a folder named by handle, since no handle has one (#1921; designs/architecture/remote-hosts.md, “The
+ * adapters stay; only the process moves”).
  * @param {string} home  the daemon’s home folder, from its welcome @param {{ id: string }} persona
  */
 export const defaultHostFolder = (home, persona) => `${home === '/' ? '' : home}/postbox-work/agent.${memoryFolderName(persona.id)}`;

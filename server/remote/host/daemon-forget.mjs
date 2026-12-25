@@ -1,10 +1,8 @@
-// Postbox’s `forget` (#491): a deleted persona’s memory on this host is removed, and Postbox hears `forgotten`. Claude
-// Code keeps a persona’s auto memory in ~/.postbox-remote/memory/<persona> (setup.mjs’s memoryFolder,
-// remote-turn.mjs’s hostMemoryRoot), and an Isolated Kiro persona keeps its memory in its own Kiro home,
-// ~/.postbox-remote/kiro-home/<persona> (kiro-cli-remote.mjs’s kiroRemoteEnv, #1661). Nothing else is touched: the
-// handler itself refuses any persona that isn’t already a folder name (empty, or with anything memoryFolderName would
-// replace), so each recursive removal is always of one folder under memory/ or kiro-home/, never either folder itself,
-// whatever the wire check let through; and each of those must be a real folder, not a link.
+// Postbox’s `forget` (#491): a deleted persona’s memory folders on this host are removed, and Postbox hears `forgotten`
+// (designs/architecture/remote-hosts.md, “Files and cleanup”). The handler refuses any persona that isn’t already a
+// folder name, so each recursive removal is of one entry under memory/ or kiro-home/, never either folder itself,
+// whatever the wire check let through. Each of those two that’s there must be a real folder, not a link, and one that
+// isn’t there is skipped.
 
 import { promises as fsp } from 'node:fs';
 import { memoryFolderName } from '../../../shared/memory-folders.mjs';

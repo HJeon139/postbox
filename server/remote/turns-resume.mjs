@@ -1,4 +1,5 @@
-// Hung remote turns, and the waits for a host (#120, server/remote/turns.mjs, the header; D2): a turn quiet for its
+// Hung remote turns, and the waits for a host (#120; designs/architecture/remote-hosts.md, “Turn states”, and “Open
+// questions”, 2, for when one resumes on its own): a turn quiet for its
 // host’s stallTimeout is stopped, one Interrupted resumes on its own once the host is back, one stopped with Sign-in
 // needed only once the host’s signInCheck passes, and a turn Postbox restarted during is attached again once the
 // host’s welcome lists it.

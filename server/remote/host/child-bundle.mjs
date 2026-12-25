@@ -1,13 +1,7 @@
-// A temporary agent’s folder on another computer than its parent’s (#2592; designs/architecture/child-sessions.md, “On
-// another computer”): its parent’s snapshot goes there as a git bundle, with its whole history the first time, and the
-// branch it leaves comes back as one. It runs where git does: on this computer, or in a host’s daemon.
-// - The sending end keeps the snapshot under a ref of its own (SNAPSHOTS), since nothing else points at it and git would
-//   prune it while the child works; the ref goes once its branch is back.
-// - The other end keeps a bare repository per project, a cache, named by the project’s first commit, which is the same on
-//   every computer. It keeps the last KEEP snapshots it got under the same refs, and names them before a bundle is made,
-//   so the bundle leaves out what it has.
-// - A bundle that comes in is verified, must hold just the ref Postbox named at the commit it said, and is fetched with
-//   transfer.fsckObjects. Nothing is checked out from it but the child’s worktree, and no hook runs (git-run.mjs).
+// A temporary agent’s folder on another computer than its parent’s (#2592): its parent’s snapshot goes there as a git
+// bundle, and the branch it leaves comes back as one (designs/architecture/child-sessions.md, “On another computer”).
+// It runs where git does: on this computer, or in a host’s daemon. A bundle that comes in is checked before anything
+// is checked out from it (bundle-checks.mjs), and no hook runs (git-run.mjs).
 
 import { statfs as fsStatfs, lstat, mkdir, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';

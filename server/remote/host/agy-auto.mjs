@@ -1,17 +1,5 @@
-// Antigravity’s Auto (#2502): agy’s own auto mode decides every call, as Claude Code’s and Codex’s do. Postbox starts agy
-// with --mode auto (agy-args.mjs) and doesn’t police its permissions: the persona’s Tools and publishing don’t bind it here,
-// since the harness decides (the owner, 18 December 2026). Postbox’s PreToolUse hook (agy-hook.mjs) keeps only what protects
-// Postbox, and never asks the person. Its answers are three (https://antigravity.google/docs/hooks):
-// - allow, which hands the call on to agy’s “normal permission checks”: its terminal sandbox, its review of a command that
-//   would leave it, and your own allow, ask and deny rules (https://antigravity.google/docs/cli/modes). What agy would
-//   ask about is refused headless (https://antigravity.google/docs/cli/headless), and a tool a later agy adds goes the same
-//   way. Where agy’s Auto isn’t available, agy runs its default mode, and Postbox adds nothing;
-// - deny, for an edit tool’s edit of Postbox’s plugin, this hook’s code or agy’s settings, or another conversation’s notes
-//   (agy-hook.mjs’s refusedOutright), and for permission_prompt, which is the hook’s alone;
-// - auto_approve, on a host, for Postbox’s own MCP server, which agy would otherwise ask about (“approves when the
-//   default policy would otherwise prompt”, honoring your own rules). A host’s settings are never written, so Auto there
-//   needs an agy that knows auto_approve: 1.5.7, whose changelog names it, or newer (agy-remote.mjs). On your computer
-//   the allow rule in your agy settings lets Postbox’s tools through (agy-settings.mjs), so the hook answers allow.
+// Antigravity’s Auto (#2502): agy’s own auto mode decides every call, and Postbox’s PreToolUse hook keeps only what
+// protects Postbox and never asks (designs/architecture/security-boundaries.md, “What an Antigravity agent’s hook holds”).
 
 import { isPublishingTool } from '../../../shared/publishing-tools.mjs';
 

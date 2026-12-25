@@ -1,5 +1,6 @@
-// Stop (daemon.mjs’s header, #120): SIGINT to a turn’s process group, then SIGKILL to it and to its tool shells’
-// groups after the grace period, only while runner.json still names a live runner.
+// Stop (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon” and “Stop sends SIGINT”): SIGINT to a
+// turn’s process group while runner.json still names a live runner, then, after the grace period, SIGKILL to its
+// recorded tool shells’ groups still there and, while the runner still lives, to its group.
 
 import { promises as fsp } from 'node:fs';
 import { FILE_MODE, TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
@@ -12,13 +13,11 @@ import { needTurn } from './daemon-reply.mjs';
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').Conn} Conn */
 
 /**
- * SIGINT to the turn’s process group, then SIGKILL after the grace period, and only while runner.json still names a
- * live process (PID, boot ID and start time). If it doesn’t, the turn is interrupted, and nothing is signaled. The
- * connection hears `ended` on its read of the turn, or on its own if it isn’t reading it.
- *
- * Claude Code’s tool shells each lead a session of their own, outside the turn’s group, and outlive a SIGKILL to it
- * (proc.mjs, “A turn’s tool shells”). So their groups are recorded at SIGINT and again at SIGKILL, while the CLI that
- * started them is still their parent, and the SIGKILL goes to each one still there, then to the turn’s group.
+ * SIGINT to the turn’s process group, only while runner.json still names a live process; otherwise the turn is
+ * interrupted, and nothing is signaled (designs/architecture/remote-hosts.md, “Postbox and the daemon”). Claude Code’s
+ * tool shells’ groups (proc.mjs, “A turn’s tool shells”) are recorded at SIGINT, and again after the grace period while
+ * the runner lives, since the CLI that started them is still their parent. After the grace period each recorded group
+ * still there gets SIGKILL whether or not the runner lives, and the turn’s own group only while it does.
  * @param {Daemon} d @param {Conn} c @param {any} m
  */
 export async function stop(d, c, m) {
