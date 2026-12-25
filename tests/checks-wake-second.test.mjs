@@ -1,5 +1,5 @@
 // GitHub’s times are whole seconds, and its timelineItems(since:) leaves out since’s own second (#2643). A checks wake
-// asks from the second before, and news its last wait told in that second isn’t news again.
+// asks from the second before, and news an earlier wait told in that second isn’t news again.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

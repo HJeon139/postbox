@@ -130,7 +130,7 @@ test('a read that fails wakes the agent with the reason, so it can look itself',
     },
   );
   assert.deepEqual(fired, [sc.id]);
-  assert.match(only(f).note, /couldn’t read acme\/web#12’s checks: Could not resolve to a PullRequest/);
+  assert.match(only(f).note, /couldn’t read acme\/web#12’s checks: gh said “Could not resolve to a PullRequest/);
 });
 
 test('a read gh can’t answer is tried again, and only the third in a row wakes the agent', async (t) => {
@@ -151,7 +151,7 @@ test('a read gh can’t answer is tried again, and only the third in a row wakes
   assert.equal(f.rt.timers.has(`${sc.id}:checks`), true, 'it reads again later');
   await pollChecks(f.rt, sc.id, fire, down);
   assert.deepEqual(fired, [sc.id]);
-  assert.match(only(f).note, /couldn’t read acme\/web#12’s checks: HTTP 502/);
+  assert.match(only(f).note, /couldn’t read acme\/web#12’s checks: gh said “HTTP 502/);
 });
 
 test('a wake canceled while gh was reading isn’t fired by that read', async (t) => {
