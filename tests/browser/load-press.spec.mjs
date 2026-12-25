@@ -69,8 +69,10 @@ const KINDS = [
  * Opens a room with what kind loads, then a choice under it; long, the room has thirty replies above, so it scrolls.
  * The picture’s answer, or the diagram’s library, waits for release(), which waits until the page has it.
  * @param {import('@playwright/test').Page} page @param {Kind} kind @param {boolean} long
+ * @param {number} [under]  replies under what loads: a few put it out of view as the room opens at its end, yet near
+ *   enough that a lazy picture loads
  */
-async function openHeld(page, kind, long) {
+async function openHeld(page, kind, long, under = 0) {
   const { rt, store } = app;
   const t = rt.createThread({ projectId: Object.values(store.state.projects)[0].id, title: kind.name, personaIds: [arrange.persona(rt, 'researcher').id] });
   const se = arrange.agentIn(rt, t.id);
@@ -80,6 +82,7 @@ async function openHeld(page, kind, long) {
   if (long) for (let i = 1; i <= 30; i++) say(LONG(i));
   const url = `${app.origin}/media/load-press-${t.id}.svg`;
   kind.post(say, tools, url);
+  for (let i = 1; i <= under; i++) say(LONG(30 + i));
   tools.show_block({ block: CHOICE });
   /** @type {() => void} */
   let release = () => {};
@@ -145,3 +148,23 @@ for (const { width, height, phone } of [
       });
     }
   });
+
+// An SVG is shown and timed only at the size it takes (md-slow-time.mjs): one that loads under a press and comes into
+// view before the press ends waits for the end too, or it would be timed at the size the press holds it at.
+test('a picture that loads under a press and comes into view before it ends is shown once the press ends', async ({ page }) => {
+  const { monday, release } = await openHeld(page, KINDS[0], false, 10);
+  const picture = page.locator('img.md-img');
+  await expect(picture, 'out of view as the room opens').not.toBeInViewport();
+  await monday.scrollIntoViewIfNeeded();
+  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await monday.boundingBox());
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await release();
+  await picture.evaluate((n) => n.scrollIntoView({ block: 'center' }));
+  await expect(picture, 'in view while the press is down').toBeInViewport();
+  await frames(page);
+  expect(await picture.evaluate((n) => n.hasAttribute('data-held')), 'still held while the press is down').toBe(true);
+  await page.mouse.up();
+  await expect(picture, 'shown once the press ends').not.toHaveAttribute('data-held');
+  await expect.poll(() => KINDS[0].shown(page), { message: 'at the size it takes' }).toBe(true);
+});

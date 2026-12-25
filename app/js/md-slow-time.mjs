@@ -72,7 +72,8 @@ const inView = new IntersectionObserver((entries) => {
       w.seenAt = performance.now();
       setTimeout(() => overdue(img), TOO_LONG_MS);
     }
-    check(img);
+    // One loaded under a press and in view before it ends waits for the end too, as its load does.
+    afterPress(w, () => check(img));
   }
 });
 
