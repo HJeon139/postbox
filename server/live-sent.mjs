@@ -1,6 +1,7 @@
 // Which stored events a page already has live, and isn’t sent again (designs/architecture/live-progress.md, “Commit
-// points”): each change crosses the wire once. Only a page’s stream is spared them; a tool’s stream, which names no
-// open conversations, reads the stored events whole.
+// points”): each change crosses the wire once, except a commit point held behind a commit and released unmarked, which
+// goes whole again. Only a page’s stream is spared them; a tool’s stream, which names no open conversations, reads the
+// stored events whole.
 
 /**
  * The data of the events a page gets live instead, which only server/live-buffer.mjs adds to: a commit point’s step, and
