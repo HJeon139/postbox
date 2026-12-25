@@ -1,10 +1,7 @@
-// The kinds of the `live` frame (designs/architecture/live-progress.md, “What reaches the browser”): a running turn’s
-// progress, sent to the page unstored. Each kind mirrors the event types that carry the same data when it’s stored,
-// and takes their public flag from EVENTS (shared/state.mjs), so there’s no second table of flags to drift; and it
-// names the state keys its data belongs to, which must be public too (PUBLIC_STATE_KEYS). Each kind’s shape lists the
-// only fields it may carry, all the way down: server/public-state.mjs keeps a field only as a scalar (a string, a
-// number, a boolean or null), or as an object or a list whose entries are picked by their own shape, and drops the
-// rest, so a nested value can’t carry what its kind doesn’t list.
+// The kinds of the `live` frame, a running turn’s progress sent to the page unstored (designs/architecture/live-progress.md,
+// “What reaches the browser”). Each kind takes its public flag from its event type in EVENTS (shared/state.mjs) and
+// needs its state keys in PUBLIC_STATE_KEYS, and its shape lists the only fields it may carry, all the way down:
+// server/public-state.mjs drops the rest.
 
 /**
  * A shape: the scalar fields kept, and the fields that hold an object or a list of them, each with its own shape.

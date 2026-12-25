@@ -267,13 +267,8 @@ const offeredBy = (id, config) => {
 
 /**
  * The model a backend starts with, decided here for the New agent sheet, the server’s persona with no model
- * (server/personas.mjs) and an Antigravity turn (agyModel), so they agree (#390):
- * 1. Postbox’s default (config.defaultModel), while the backend lists it.
- * 2. auto, the harness’s own choice, when the backend lists it: Codex, Kiro.
- * 3. The backend’s preferred model (capabilities.preferModel: { id, prefix }), or the first of its family: Antigravity’s
- *    Gemini, so a Claude model agy lists first isn’t picked.
- * 4. The first model it lists.
- * Before the backend has listed any: its preferred model, else Postbox’s default.
+ * (server/personas.mjs) and an Antigravity turn (agyModel), so they agree (#390). The backend’s preferred model, or
+ * the first of its family, comes before the first it lists, so a Claude model agy lists first isn’t Antigravity’s pick.
  * @param {string} id @param {any} [config]  the page’s config, or the server’s with the backend’s capabilities
  * @param {string[] | null} [offered]  the list to pick from, when it isn’t this computer’s, such as a host’s (#1304)
  */

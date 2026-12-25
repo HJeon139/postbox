@@ -17,10 +17,9 @@ const UNDER = obj({
 
 /**
  * A region of an app the person marked in its review (#856), in CSS px of the app’s page: its left edge x, top y,
- * width w and height h, and the width and height of the frame it was marked in. A frame of another width may lay the
- * app out another way, so a region is drawn only in a frame as wide as that; content above it doesn’t move when the
- * app grows below it, so it stays over what was marked. With the app version it was made on, since another version may
- * draw something else there. w and h of 0 is a point. under, when the app answered in time, is what it had there.
+ * width w and height h, the width and height of the frame it was marked in, and the app version it was made on. It’s
+ * drawn only at that width and version, since another may lay the app out or draw it another way (designs/agent-apps.md,
+ * “Agent-written apps”). w and h of 0 is a point. under, when the app answered in time, is what it had there.
  */
 export const REGION = obj(
   {

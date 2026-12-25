@@ -16,11 +16,9 @@ const waitsForClose = (line) => line.trimStart().startsWith('<details>') || LATE
 
 /**
  * renderMarkdown, split at a cut: the start of a whole line after a blank one at the top level, where every block
- * before has ended, and nothing before waits for a close (a `<details>` or display math read as text so far, which
- * its close would turn into a fold or a formula). A list before such a blank line has ended: one that the next line
- * goes on takes the blank line in, so it never reaches the top level. head + tail is what renderMarkdown(src, opts)
- * gives, and head is what it gives for src's first `cut` characters. With positions, or a carriage return or NUL,
- * which renderMarkdown rewrites, there's no cut.
+ * before has ended, and nothing before waits for a close (waitsForClose). A list before such a blank line has ended:
+ * one that the next line goes on takes the blank line in, so it never reaches the top level. head + tail is what
+ * renderMarkdown(src, opts) gives, and head is what it gives for src's first `cut` characters.
  * @param {string} src @param {Parameters<typeof renderMarkdown>[1]} [opts]
  * @returns {{ head: string, tail: string, cut: number }}
  */

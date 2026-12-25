@@ -2,20 +2,10 @@
 // (server/remote/host/agy-hook.mjs), which runs on a host too.
 
 /**
- * Deny rules for tools that publish outside Postbox, passed as `--disallowedTools` / `disallowedTools`.
- *
- * How the list was derived: from the `init` event of a real turn with the person’s own setup (claude 2.1.296,
- * default setting sources, outside the repo). Its `tools` held the built-in Artifact, ArtifactComments,
- * ArtifactData and PushNotification, and connector tools such as mcp__claude_ai_Claude_Docs__create and
- * mcp__claude_ai_Google_Drive__share_file. Other people have other connectors, so connector tools are matched by
- * the verb in their name: Claude Code’s deny rules take globs in the tool name, and `*` spans the server part.
- * - Verbs that only ever go outward (send, post, reply, publish, share, comment) match on any server.
- * - create and upload match only on claude.ai connectors (mcp__claude_ai_<name>__…), which are remote. On a
- *   local server they make things on this computer, such as a memory server’s create_entities, a filesystem
- *   server’s create_directory or a git server’s git_create_branch, and a deny would beat any allow rule for them.
- * Read-only tools (read, search, list, get, export) stay allowed. Postbox’s own tools (mcp__postbox__*) must
- * never match a rule here, since deny beats allow; tests/claude-code.test.mjs checks that against TOOL_DEFS, and
- * checks that those local tools stay allowed.
+ * Deny rules for tools that publish outside Postbox, passed as `--disallowedTools` / `disallowedTools`: built-in tools,
+ * and connector tools matched by the verb in their name (designs/architecture/agent-setup.md, “Publishing tools”).
+ * Postbox’s own tools (mcp__postbox__*) must never match a rule here, since deny beats allow; tests/claude-code.test.mjs
+ * checks that against TOOL_DEFS, and checks that a local server’s create tools stay allowed.
  */
 export const PUBLISHING_TOOLS = [
   // Built-in: publish a page on claude.ai, answer its comments, write its shared data; push a notification; write to a
