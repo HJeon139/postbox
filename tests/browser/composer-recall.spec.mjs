@@ -1,9 +1,8 @@
 // Up and Down in the composer step through the person’s own earlier messages (#2641):
-// - Up on the first line, or in an empty box, brings the previous message; Down on the last line goes newer, and past
-//   the newest brings back what was typed;
-// - inside multi-line text they move the caret, and an open menu takes them;
-// - a thread’s composer recalls only that thread’s messages;
-// - a recalled message sent is a new message, and the old one stays.
+// - Up at the box’s start brings the previous message, Down at its end a newer one, then what was typed;
+// - elsewhere, wrapped rows included, they move the caret, and a menu or a modifier keeps them;
+// - the messages load a page at a time, kept between runs of presses;
+// - a thread recalls only its own messages, and a recalled message sent is a new one.
 // On the demo’s mock agents, each test in a room of its own.
 
 import { expect, test } from '@playwright/test';
@@ -20,50 +19,57 @@ test.afterAll(async () => {
 });
 failOnPageErrors(test);
 
-/**
- * A room of its own with @researcher, holding the person’s messages in order with a reply after each, and `between`
- * more replies after the first, so the page doesn’t hold the oldest when it opens.
- * @param {string} title @param {string[]} asks @param {number} [between]
- */
-function room(title, asks, between = 0) {
+/** A room of its own with @researcher, and what posts the person’s messages and its replies there. @param {string} title */
+function room(title) {
   const { rt, store } = app;
   const t = rt.createThread({ projectId: Object.keys(store.state.projects)[0], title, personaIds: [arrange.persona(rt, 'researcher').id] });
   const se = arrange.agentIn(rt, t.id, 'researcher');
-  const reply = (text) => arrange.post(rt, t.id, { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: 'researcher', text, status: 'done' });
-  let said;
-  asks.forEach((text, i) => {
-    arrange.post(rt, t.id, { kind: 'user', text });
-    said = reply(`Answer to ${text}`);
-    if (i === 0) for (let n = 1; n <= between; n++) reply(`More on it, part ${n}.`);
-  });
-  return { t, said };
+  const ask = (/** @type {string} */ text) => arrange.post(rt, t.id, { kind: 'user', text });
+  const reply = (/** @type {string} */ text) =>
+    arrange.post(rt, t.id, { kind: 'agent', sessionId: se.id, personaId: se.personaId, handle: 'researcher', text, status: 'done' });
+  return { t, ask, reply };
 }
 
-/** Opens a conversation and clicks into its composer. */
+/** Opens a conversation and clicks into its composer, counting the loads of the person’s messages from then on. */
 async function open(page, t) {
+  const loads = { n: 0 };
+  page.on('request', (r) => {
+    if (r.url().includes('said=')) loads.n++;
+  });
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
   const input = page.locator('#composer-input');
   await input.click();
-  return input;
+  return { input, loads };
 }
 
 /** Where the caret is in a composer. */
 const caret = (input) => input.evaluate((/** @type {HTMLTextAreaElement} */ ta) => ta.selectionStart);
 
 test('#2641 Up steps back through your messages, Down forward, and past the newest the draft comes back', async ({ page }) => {
-  // 150 replies after the first ask: the page opens on the latest 100 items, so the oldest comes from a load.
-  const { t } = room('Recall', ['First ask', 'Second ask', 'Third ask'], 150);
-  const input = await open(page, t);
+  const { t, ask, reply } = room('Recall');
+  ask('First ask');
+  // More than the 200 items the page opens with: the oldest isn’t on the page.
+  for (let i = 0; i < 250; i++) reply(`Reply ${i}.`);
+  ask('Second ask');
+  reply('Done.');
+  ask('Third ask');
+  const { input, loads } = await open(page, t);
   await input.pressSequentially('half typed');
+  await input.press('ArrowUp');
+  await expect.poll(() => caret(input), { message: 'from the end of one row, Up goes to the start' }).toBe(0);
+  await expect(input).toHaveValue('half typed');
   await input.press('ArrowUp');
   await expect(input, 'the newest message').toHaveValue('Third ask');
   await input.press('ArrowUp');
   await expect(input).toHaveValue('Second ask');
   await input.press('ArrowUp');
-  await expect(input, 'one the page loads as Up goes past what it held').toHaveValue('First ask');
+  await expect(input, 'the oldest, 250 replies back').toHaveValue('First ask');
+  expect(loads.n, 'one load brought all three').toBe(1);
   await input.press('ArrowUp');
   await expect(input, 'past the oldest, nothing changes').toHaveValue('First ask');
+  await input.press('ArrowDown');
+  await expect.poll(() => caret(input), { message: 'from the start of one row, Down goes to the end' }).toBe('First ask'.length);
   await input.press('ArrowDown');
   await expect(input).toHaveValue('Second ask');
   await input.press('ArrowDown');
@@ -73,19 +79,65 @@ test('#2641 Up steps back through your messages, Down forward, and past the newe
   await input.press('ArrowDown');
   await expect(input, 'Down past the draft does nothing').toHaveValue('half typed');
 
-  // An empty box recalls too, and Escape keeps what’s shown.
+  // An empty box recalls at once, from what the last run found, and Escape keeps what’s shown.
   await input.press('ControlOrMeta+a');
   await input.press('Backspace');
   await input.press('ArrowUp');
   await expect(input).toHaveValue('Third ask');
+  expect(loads.n, 'nothing new since, so nothing loaded').toBe(1);
   await input.press('Escape');
   await expect(input).toHaveValue('Third ask');
   await expect(page.locator('#live'), 'a screen reader hears it').toHaveText('Third ask');
 });
 
-test('#2641 inside multi-line text, Up and Down move the caret, and history starts at the first or last line', async ({ page }) => {
-  const { t } = room('Lines', ['Only ask']);
-  const input = await open(page, t);
+test('#2641 past a page of messages, the next loads as Up reaches it, and Down during that load keeps it', async ({ page }) => {
+  const { t, ask, reply } = room('Pages');
+  for (let i = 1; i <= 60; i++) {
+    ask(`Ask ${i}`);
+    reply(`Answer ${i}.`);
+  }
+  let release = () => {};
+  let hold = false;
+  await page.route(/said=/, async (route) => {
+    if (hold) await new Promise((r) => (release = () => r(undefined)));
+    await route.continue();
+  });
+  const { input, loads } = await open(page, t);
+  for (let i = 60; i >= 11; i--) {
+    await input.press('ArrowUp');
+    await expect(input).toHaveValue(`Ask ${i}`);
+  }
+  expect(loads.n, 'the first page').toBe(1);
+  hold = true;
+  await input.press('ArrowUp');
+  await expect.poll(() => loads.n, { message: 'Up past the page loads the next' }).toBe(2);
+  await input.press('ArrowDown');
+  await expect.poll(() => caret(input), { message: 'Down from the start goes to the end' }).toBe('Ask 11'.length);
+  await input.press('ArrowDown');
+  await expect(input, 'Down while it loads').toHaveValue('Ask 12');
+  const landed = page.waitForResponse(/said=/);
+  hold = false;
+  release();
+  await landed;
+  await input.press('ArrowUp');
+  await expect.poll(() => caret(input), { message: 'Up from the end goes to the start' }).toBe(0);
+  await input.press('ArrowUp');
+  await expect(input).toHaveValue('Ask 11');
+  await input.press('ArrowUp');
+  await expect(input, 'the loaded message is still there to reach').toHaveValue('Ask 10');
+  for (let i = 9; i >= 1; i--) {
+    await input.press('ArrowUp');
+    await expect(input).toHaveValue(`Ask ${i}`);
+  }
+  await input.press('ArrowUp');
+  await expect(input, 'past the oldest, nothing changes').toHaveValue('Ask 1');
+  expect(loads.n, 'no load past the oldest').toBe(2);
+});
+
+test('#2641 inside multi-line text, Up and Down move the caret, and history starts at its very start or end', async ({ page }) => {
+  const { t, ask } = room('Lines');
+  ask('Only ask');
+  const { input } = await open(page, t);
   await input.pressSequentially('line one');
   await input.press('Shift+Enter');
   await input.pressSequentially('line two');
@@ -93,22 +145,42 @@ test('#2641 inside multi-line text, Up and Down move the caret, and history star
   await input.pressSequentially('line three');
   const draft = 'line one\nline two\nline three';
   await input.press('ArrowUp');
-  await expect(input, 'the caret moves to line two').toHaveValue(draft);
-  expect(await caret(input)).toBeGreaterThan('line one'.length);
+  await expect.poll(() => caret(input), { message: 'the caret moves to line two' }).toBeGreaterThan('line one'.length);
   await input.press('ArrowUp');
-  await expect(input, 'and to line one').toHaveValue(draft);
-  expect(await caret(input)).toBeLessThanOrEqual('line one'.length);
+  await expect.poll(() => caret(input), { message: 'and to line one' }).toBeLessThanOrEqual('line one'.length);
+  await expect(input).toHaveValue(draft);
   await input.press('ArrowDown');
-  await expect(input, 'Down from line one moves the caret too').toHaveValue(draft);
-  expect(await caret(input)).toBeGreaterThan('line one'.length);
+  await expect.poll(() => caret(input), { message: 'Down from line one moves the caret too' }).toBeGreaterThan('line one'.length);
   await input.press('ArrowUp');
   await input.press('ArrowUp');
-  await expect(input, 'from the first line, Up recalls').toHaveValue('Only ask');
+  await expect.poll(() => caret(input), { message: 'Up on the first line goes to the start' }).toBe(0);
+  await expect(input).toHaveValue(draft);
+  await input.press('ArrowUp');
+  await expect(input, 'from the start, Up recalls').toHaveValue('Only ask');
+  await input.press('ArrowDown');
+  await expect.poll(() => caret(input), { message: 'Down from the start goes to the end' }).toBe('Only ask'.length);
   await input.press('ArrowDown');
   await expect(input, 'and Down brings the draft back whole').toHaveValue(draft);
 });
 
-test('#2641 while the mention menu is open, Up and Down drive the menu', async ({ page }) => {
+test('#2641 in a long line that wraps, Up from its last row moves the caret up a row', async ({ page }) => {
+  const { t, ask } = room('Wrapped');
+  ask('Earlier ask');
+  const { input } = await open(page, t);
+  const draft = 'This prompt wraps over several rows of the message box without a single newline in it. '.repeat(5).trim();
+  await input.fill(draft);
+  await input.press('End');
+  const rows = await input.evaluate((/** @type {HTMLTextAreaElement} */ ta) =>
+    Math.round(ta.scrollHeight / Number.parseFloat(getComputedStyle(ta).lineHeight)),
+  );
+  expect(rows, 'the draft wraps').toBeGreaterThan(2);
+  await input.press('ArrowUp');
+  await expect.poll(() => caret(input), { message: 'the caret moved up a row' }).toBeLessThan(draft.length);
+  expect(await caret(input), 'not to the start').toBeGreaterThan(0);
+  await expect(input, 'nothing recalled').toHaveValue(draft);
+});
+
+test('#2641 an open menu, a modifier or a selection keeps Up and Down', async ({ page }) => {
   const { rt, store } = app;
   const t = rt.createThread({
     projectId: Object.keys(store.state.projects)[0],
@@ -116,7 +188,7 @@ test('#2641 while the mention menu is open, Up and Down drive the menu', async (
     personaIds: ['critic', 'researcher'].map((h) => arrange.persona(rt, h).id),
   });
   arrange.post(rt, t.id, { kind: 'user', text: 'An earlier ask' });
-  const input = await open(page, t);
+  const { input } = await open(page, t);
   await input.pressSequentially('@');
   await expect(page.locator('#mention-list')).toBeVisible();
   const active = () => input.getAttribute('aria-activedescendant');
@@ -125,11 +197,21 @@ test('#2641 while the mention menu is open, Up and Down drive the menu', async (
   await expect.poll(active, { message: 'Down moves the menu’s choice' }).not.toBe(first);
   await input.press('ArrowUp');
   await expect.poll(active, { message: 'Up moves it back' }).toBe(first);
-  await expect(input, 'nothing recalled').toHaveValue('@');
+  await expect(input, 'nothing recalled with the menu open').toHaveValue('@');
+  await input.press('Escape');
+  await input.press('Backspace');
+  await input.press('Shift+ArrowUp');
+  await expect(input, 'nothing recalled with a modifier').toHaveValue('');
+  await input.fill('a draft');
+  await input.press('ControlOrMeta+a');
+  await input.press('ArrowUp');
+  await expect(input, 'Up only collapses a selection').toHaveValue('a draft');
 });
 
 test('#2641 a thread’s composer recalls only that thread’s messages', async ({ page }) => {
-  const { t, said } = room('Thread', ['Conversation ask']);
+  const { t, ask, reply } = room('Thread');
+  ask('Conversation ask');
+  const said = reply('Answer.');
   const { threadId } = app.rt.startTopic(t.id, said.id);
   arrange.post(app.rt, threadId, { kind: 'user', text: 'Thread ask one' });
   arrange.post(app.rt, threadId, { kind: 'user', text: 'Thread ask two' });
@@ -148,8 +230,9 @@ test('#2641 a thread’s composer recalls only that thread’s messages', async 
 });
 
 test('#2641 sending a recalled message sends a new one and leaves the old one as it was', async ({ page }) => {
-  const { t } = room('Resend', ['Run the tests again']);
-  const input = await open(page, t);
+  const { t, ask } = room('Resend');
+  ask('Run the tests again');
+  const { input } = await open(page, t);
   await input.press('ArrowUp');
   await expect(input).toHaveValue('Run the tests again');
   await input.press('End');
@@ -164,4 +247,22 @@ test('#2641 sending a recalled message sends a new one and leaves the old one as
   await expect.poll(mine, { message: 'a new message after the old, which is unchanged' }).toEqual(['Run the tests again', 'Run the tests again, with traces']);
   await input.press('ArrowUp');
   await expect(input, 'the new message is now the newest').toHaveValue('Run the tests again, with traces');
+});
+
+test('#2641 two messages sent in a row are each recalled once, heard yet or not', async ({ page }) => {
+  const { t, ask } = room('Two sends');
+  ask('Seeded ask');
+  const { input } = await open(page, t);
+  await input.fill('one');
+  await input.press('Enter');
+  await input.fill('two');
+  await input.press('Enter');
+  await input.press('ArrowUp');
+  await expect(input).toHaveValue('two');
+  await input.press('ArrowUp');
+  await expect(input).toHaveValue('one');
+  await input.press('ArrowUp');
+  await expect(input).toHaveValue('Seeded ask');
+  await input.press('ArrowUp');
+  await expect(input, 'past the oldest, nothing changes').toHaveValue('Seeded ask');
 });

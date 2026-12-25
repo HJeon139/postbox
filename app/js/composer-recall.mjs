@@ -1,11 +1,11 @@
-// Up and Down in a composer step through the person’s own earlier messages in its conversation or thread (#2641), so
-// one can be sent again or reworked without retyping it. Up works with the caret on the first line, Down on the last;
-// elsewhere they move the caret, and an open menu takes them first (thread.mjs handles them before this).
+// Up and Down in a composer step through the person’s own earlier messages in its conversation or thread (#2641). Up
+// recalls with the caret at the very start, Down at the very end: elsewhere they move the caret, wrapped rows
+// included, and an open menu takes them first (thread.mjs handles them before this).
 //
-// A press reads back from the last message found, through the items the page holds, then a page at a time from the
-// server: it costs the gap to the next message of yours, never the room’s length.
+// The messages come from the server’s index of what the person wrote (?said=, server/items-routes.mjs), a page at a
+// time, and are kept between presses: a press costs the same in any room, however many replies lie between.
 
-import { itemsOf, placeIn } from './client.mjs';
+import { client, headerOf } from './client.mjs';
 import { fetchRange } from './item-ranges.mjs';
 import { outbox, sending } from './outbox.mjs';
 import { otherPerson } from './speaker-line.mjs';
@@ -13,136 +13,116 @@ import { say } from './ui.mjs';
 
 /** @typedef {import('/shared/stored-types.mjs').Item} Item */
 
-/** How many items a load past what the page holds asks for: the server’s most (server/items-routes.mjs, MOST). */
-const LOAD = 500;
+/** How many messages one load asks for. */
+const PAGE = 50;
 
-/** A message of the person’s own, with words to recall: not one another person sent (#1742). @param {Item} it */
+/**
+ * @typedef {{ found: string[], low: number, high: number }} Found
+ * The person’s messages at places [low, high) of the conversation, newest first: low is 0 once the oldest is found.
+ * @typedef {{ draft: string, going: string[], at: number, put: string | null, presses: Promise<void> }} Series
+ * One run of presses: draft, what the box held before the first Up, which Down past the newest puts back; going, the
+ * messages on their way then, newest first; at, which entry the box shows (-1, the draft); put, the text the recall
+ * last put in the box: once the box holds anything else, the next Up starts a new run.
+ */
+
+/** A message of the person’s own: not one another person sent (#1742). @param {Item} it */
 const mine = (it) => it?.kind === 'user' && typeof it.text === 'string' && it.text.trim() !== '' && !otherPerson(it);
 
-/** @typedef {{ from: { id: string } | { page: Item[], start: number } | null, ended: boolean }} Cursor where a look back starts: an item the page held, or a loaded page read from its end */
+/**
+ * How many items the page knows the conversation has, or null when it doesn’t know: what’s past that is on its way
+ * (outbox.mjs), recalled from there. @param {string} threadId
+ */
+const known = (threadId) => client.ranges.get(threadId)?.total ?? (headerOf(threadId).count || null);
 
 /**
- * Your messages, newest first, from a conversation or thread: each call gives the next older one, or null past the
- * oldest. @param {string} threadId @returns {() => Promise<string | null>}
+ * The person’s messages at places [from, below), newest first, at most a page; the place left to look back from (from,
+ * once there’s nothing more); and the conversation’s length. Null when the load failed.
+ * @param {string} threadId @param {number | null} below @param {number} from
  */
-export function sentBefore(threadId) {
-  /** @type {Cursor} */
-  const c = { from: null, ended: false };
-  // Newest are those on their way, which the page shows as being sent before it hears them (outbox.mjs).
-  const going = [...outbox, ...sending].filter((row) => row.threadId === threadId && !('line' in row && row.line) && row.text.trim());
-  return async () => {
-    const next = going.pop();
-    if (next) return next.text;
-    while (!c.ended) {
-      const step = c.from && 'page' in c.from ? fromPage(c, c.from) : fromHeld(threadId, c);
-      if (step !== undefined) {
-        if (step === null) c.ended = true;
-        return step;
-      }
-      const before = /** @type {{ id: string }} */ (c.from).id;
-      const answer = await fetchRange(threadId, `?before=${encodeURIComponent(before)}&limit=${LOAD}`).catch(() => null);
-      if (!answer) return null;
-      c.from = { page: answer.items, start: answer.start };
-    }
-    return null;
-  };
+async function saidIn(threadId, below, from) {
+  const a = /** @type {any} */ (await fetchRange(threadId, `?said=${PAGE}&from=${from}${below === null ? '' : `&below=${below}`}`).catch(() => null));
+  if (!a) return null;
+  const texts = /** @type {Item[]} */ (a.items).filter(mine).map((it) => /** @type {string} */ (it.text));
+  return { texts, oldest: a.more ? a.at.at(-1) : from, total: /** @type {number} */ (a.total) };
 }
-
-/**
- * Looks back through the items the page holds, from where the cursor stopped. Undefined when it reached the first of
- * them, or they no longer hold where it stopped: the server has what’s before. @param {string} threadId @param {Cursor} c
- */
-function fromHeld(threadId, c) {
-  const list = itemsOf(threadId);
-  const start = c.from && 'id' in c.from ? placeIn(threadId, c.from.id) : list.length;
-  if (start < 0) return undefined;
-  for (let i = start - 1; i >= 0; i--) {
-    if (mine(list[i])) {
-      c.from = { id: list[i].id };
-      return list[i].text;
-    }
-  }
-  if (!list[0]?.id) return null;
-  c.from = { id: list[0].id };
-  return undefined;
-}
-
-/**
- * Looks back through a page loaded from the server. Undefined when there’s an older page to load.
- * @param {Cursor} c @param {{ page: Item[], start: number }} p
- */
-function fromPage(c, p) {
-  while (p.page.length) {
-    const it = /** @type {Item} */ (p.page.pop());
-    if (!p.page.length) c.from = { id: it.id };
-    if (mine(it)) return it.text;
-  }
-  return p.start > 0 ? undefined : null;
-}
-
-/**
- * @typedef {{ draft: string, found: string[], at: number, put: string | null, next: () => Promise<string | null>, loading: boolean }} Recall
- * draft: what the box held before the first Up, which Down past the newest puts back; found: the messages found so far,
- * newest first; at: which the box shows (-1, the draft); put: the text the recall last put in the box: once the box
- * holds anything else, the next Up starts over from that.
- */
 
 /**
  * Starts the recall on a composer’s box. `shown` runs after the box’s text changes, for what the composer draws from it.
  * @param {HTMLTextAreaElement} ta @param {string} threadId @param {() => void} shown
  */
 export function recallSent(ta, threadId, shown) {
-  /** @type {Recall} */
-  const r = { draft: '', found: [], at: -1, put: null, next: sentBefore(threadId), loading: false };
+  /** @type {Found} */
+  const f = { found: [], low: 0, high: 0 };
+  /** @type {Series} */
+  const s = { draft: '', going: [], at: -1, put: null, presses: Promise.resolve() };
+  /** What a press steps through: those on their way, then those found, the same text twice running once. */
+  const show = (/** @type {string} */ text, /** @type {'start' | 'end'} */ caret) => put(ta, s, text, caret, shown);
+  const entries = () => [...s.going, ...f.found].filter((text, i, all) => i === 0 || text !== all[i - 1]);
+
+  /** Loads what’s newer than the messages found, or older; false when the box changed meanwhile or the load failed. */
+  async function load(/** @type {'newer' | 'older'} */ way) {
+    const asked = ta.value;
+    const end = known(threadId);
+    const page = way === 'newer' ? await saidIn(threadId, end, f.high) : await saidIn(threadId, f.low, 0);
+    if (!page) return false;
+    const high = end ?? page.total;
+    if (way === 'older') Object.assign(f, { found: [...f.found, ...page.texts], low: page.oldest });
+    // More than a page since the last run: the run starts from these alone.
+    else if (page.oldest > f.high) Object.assign(f, { found: page.texts, low: page.oldest, high });
+    else Object.assign(f, { found: [...page.texts, ...f.found], high });
+    return ta.value === asked;
+  }
+
+  /** One press of Up, after the presses before it: typing since the press drops it. @param {string} pressed the box then */
+  async function back(pressed) {
+    if (ta.value !== pressed && ta.value !== s.put) return;
+    if (s.put === null || ta.value !== s.put) {
+      Object.assign(s, { draft: ta.value, going: goingIn(threadId), at: -1, put: null });
+      const end = known(threadId);
+      if ((end === null || end > f.high) && !(await load('newer'))) return;
+    }
+    while (s.at + 1 >= entries().length && f.low > 0) if (!(await load('older'))) return;
+    const list = entries();
+    if (s.at + 1 >= list.length) return;
+    s.at += 1;
+    show(list[s.at], 'start');
+  }
+
   ta.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (ta.selectionStart !== ta.selectionEnd) return;
-    if (e.key === 'ArrowUp' && !ta.value.slice(0, ta.selectionStart).includes('\n')) {
+    if (e.key === 'ArrowUp' && ta.selectionStart === 0) {
       e.preventDefault();
-      if (r.put === null || ta.value !== r.put) Object.assign(r, { draft: ta.value, found: [], at: -1, next: sentBefore(threadId) });
-      void back(r, ta, shown);
-    } else if (e.key === 'ArrowDown' && r.at >= 0 && ta.value === r.put && !ta.value.slice(ta.selectionEnd).includes('\n')) {
+      const pressed = ta.value;
+      const press = s.presses.then(() => back(pressed));
+      // The next press runs even when one throws.
+      s.presses = press.catch(() => {});
+    } else if (e.key === 'ArrowDown' && ta.selectionEnd === ta.value.length && s.at >= 0 && ta.value === s.put) {
+      // During a load too: the load sees the box change and shows nothing, and what it found is kept.
       e.preventDefault();
-      r.at -= 1;
-      show(r, ta, r.at < 0 ? r.draft : r.found[r.at], 'end', shown);
-      if (r.at < 0) r.put = null;
+      s.at -= 1;
+      show(s.at < 0 ? s.draft : entries()[s.at], 'end');
+      if (s.at < 0) s.put = null;
     }
   });
 }
 
-/** Shows the next older message, loading it when it isn’t found yet. @param {Recall} r @param {HTMLTextAreaElement} ta @param {() => void} shown */
-async function back(r, ta, shown) {
-  if (r.at + 1 >= r.found.length) {
-    if (r.loading) return;
-    r.loading = true;
-    const asked = ta.value;
-    const text = await r.next().finally(() => {
-      r.loading = false;
-    });
-    // Typing while the server answered keeps what was typed.
-    if (ta.value !== asked) return;
-    // With nothing to recall, Up does what it does on a first line: the caret goes to the start.
-    if (text === null) {
-      if (r.at < 0) ta.setSelectionRange(0, 0);
-      return;
-    }
-    // The same message twice running recalls once, as a shell’s history does.
-    if (text === r.found.at(-1)) return back(r, ta, shown);
-    r.found.push(text);
-  }
-  r.at += 1;
-  show(r, ta, r.found[r.at], 'start', shown);
-}
-
 /**
- * Puts a text in the box, with the caret where the next press in the same direction recalls again, and says it.
- * @param {Recall} r @param {HTMLTextAreaElement} ta @param {string} text @param {'start' | 'end'} caret @param {() => void} shown
+ * Puts a text in the box, with the caret where the next press the same way recalls again, and says it.
+ * @param {HTMLTextAreaElement} ta @param {Series} s @param {string} text @param {'start' | 'end'} caret @param {() => void} shown
  */
-function show(r, ta, text, caret, shown) {
+function put(ta, s, text, caret, shown) {
   ta.value = text;
-  r.put = text;
+  s.put = text;
   const pos = caret === 'start' ? 0 : text.length;
   ta.setSelectionRange(pos, pos);
   shown();
   say(text || 'Message box empty.');
 }
+
+/** The messages on their way to a conversation, newest first: shown as being sent before the page hears them. */
+const goingIn = (/** @type {string} */ threadId) =>
+  [...outbox, ...sending]
+    .filter((row) => row.threadId === threadId && !('line' in row && row.line) && row.text.trim())
+    .map((row) => row.text)
+    .reverse();
