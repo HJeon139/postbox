@@ -41,7 +41,8 @@ test('checks that had failed before an agent’s first wait on the pull request 
 test('checks that had all passed before an agent’s first wait don’t wake it: it waits for a review', async (t) => {
   const f = setup();
   t.after(() => clear(f));
-  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  assert.match(r.message, /Checks that had all passed before now don’t wake you,/);
   const sc = only(f);
   const fired = [];
   const green = [{ name: 'build', bucket: 'pass', completedAt: iso(Date.now() - 60_000) }];
