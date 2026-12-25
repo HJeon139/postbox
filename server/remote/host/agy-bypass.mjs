@@ -3,7 +3,7 @@
 // list of names, so a web tool a later agy adds is refused too.
 
 const WEB_WORDS = /web|url|browser|search|fetch|chunk/;
-/** agy’s own tools on that list whose names share those words but that read only the folder or the conversation. */
+/** agy’s own tools whose names share those words but that read only the folder or the conversation. */
 const LOCAL_SEARCHES = new Set(['grep_search', 'search_in_file', 'trajectory_search']);
 
 /** Whether a tool, by its lowercased name, reaches the web. @param {string} name */
