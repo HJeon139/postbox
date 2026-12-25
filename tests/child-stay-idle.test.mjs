@@ -1,9 +1,10 @@
 // A staying temporary agent’s day with no turn (#2594, server/child-stay.mjs), on a fake clock: it ends a day after the
-// agent went idle, any turn’s end starts the day again, and nothing ends it while it works or has a message waiting.
+// agent went idle, any turn’s end starts the day again, and nothing ends it while it works or has a message waiting. What
+// holds its temporary starter: a turn running, or a message that starts one, and not a notice.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
-import { armIdle, IDLE_MS, IDLE_OVER, idleFrom, stays } from '../server/child-stay.mjs';
+import { armIdle, holdsStarter, IDLE_MS, IDLE_OVER, idleFrom, stays } from '../server/child-stay.mjs';
 
 /** When the clock starts, and the agent went idle. */
 const T0 = 1000;
@@ -27,7 +28,8 @@ function room() {
       },
     },
     running: { busy: (/** @type {string} */ id) => busy.has(id) },
-    delivery: { waiting: () => waiting, leaving: new Set() },
+    // As Delivery’s: an entry that isn’t a notice would start a turn.
+    delivery: { waiting: () => waiting, wantsTurn: () => waiting.some((e) => e.source !== 'notice'), leaving: new Set() },
     personas: { markChild: (/** @type {string} */ _id, /** @type {any} */ patch) => Object.assign(persona.child, patch) },
     bus: { emit: (/** @type {string} */ name, /** @type {any} */ e) => name === IDLE_OVER && ended.push(e.se.id) },
   };
@@ -87,7 +89,7 @@ test('nothing ends it at the day’s end while it works or has a message waiting
   mock.timers.tick(IDLE_MS);
   assert.deepEqual(r.ended, [], 'while it works');
   r.busy.clear();
-  r.waiting.push({ id: 'en_1' });
+  r.waiting.push({ id: 'en_1', source: 'mention' });
   armIdle(r.rt, r.se.id);
   mock.timers.tick(1);
   assert.deepEqual(r.ended, [], 'with a message waiting');
@@ -107,4 +109,20 @@ test('a turn’s end doesn’t start the day for one that is leaving, or hasn’
   r.persona.child.resulted = 0;
   idleFrom(r.rt, r.se.id);
   assert.equal(r.persona.child.idleSince, T0, 'no result yet');
+});
+
+test('it holds its temporary starter before its result, and after it only while it works or a message would start a turn', () => {
+  const r = room();
+  const c = { se: r.se, persona: r.persona };
+  assert.equal(holdsStarter(r.rt, c), false, 'idle after its result');
+  r.waiting.push({ id: 'en_1', source: 'notice' });
+  assert.equal(holdsStarter(r.rt, c), false, 'with only a notice waiting, such as a review thread resolved');
+  r.waiting.push({ id: 'en_2', source: 'mention' });
+  assert.equal(holdsStarter(r.rt, c), true, 'with a mention waiting');
+  r.waiting.length = 0;
+  r.busy.add(r.se.id);
+  assert.equal(holdsStarter(r.rt, c), true, 'at work');
+  r.busy.clear();
+  r.persona.child.resulted = 0;
+  assert.equal(holdsStarter(r.rt, c), true, 'before its result');
 });

@@ -48,11 +48,11 @@ export function keepOnStop(rt, starterId, own, by) {
 
 /**
  * Whether a child holds its temporary starter. One that stays after its result doesn’t, as it leaves with it (the owner,
- * 25 December 2026), but only once the answer it’s on is over: a turn it’s at, or one a message waiting starts.
- * @param {any} rt @param {{ se: any, persona: any }} c
+ * 25 December 2026), but only once the answer it’s on is over: a turn it’s at, or one a message waiting starts. A notice
+ * starts none, so it holds nothing. @param {any} rt @param {{ se: any, persona: any }} c
  */
 export function holdsStarter(rt, c) {
-  return !c.persona.child.resulted || rt.running.busy(c.se.id) || rt.delivery.waiting(c.se.id).length > 0;
+  return !c.persona.child.resulted || rt.running.busy(c.se.id) || rt.delivery.wantsTurn(c.se.id);
 }
 
 /** What a stopped starter reads at its next turn of the ones that stay. @param {string[]} names */
