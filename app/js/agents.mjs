@@ -127,7 +127,7 @@ function agentRow(se, depth) {
     'li.agent-row',
     h(
       'div.agent-line',
-      h('button.ring-slot', { type: 'button', onclick: () => goFromRing(S().sessions[se.id] ?? se) }, ring),
+      h('button.ring-slot', { type: 'button', onclick: () => goFromRing(S().sessions[se.id] ?? se) }, ring, h('span.sr-only.ring-goes')),
       button,
       subagentToggle(se.id, () => paintRow(n, S().sessions[se.id] ?? se, depth)),
       childStop(se.id),
@@ -166,7 +166,9 @@ function paintRow(n, se, depth, fresh = false) {
   paintTree(n, se, fresh);
   const slot = /** @type {HTMLElement} */ (n.querySelector('.ring-slot'));
   paintMark(slot, backend);
-  if (slot.getAttribute('aria-label') !== ringGoes(se)) slot.setAttribute('aria-label', ringGoes(se));
+  // Its name is the ring’s own label, then where it goes, so the name holds what the button shows (#2640).
+  const goes = /** @type {HTMLElement} */ (slot.querySelector('.ring-goes'));
+  if (goes.textContent !== `. ${ringGoes(se)}`) goes.textContent = `. ${ringGoes(se)}`;
   if (!fresh && n.dataset.sig === sig) return;
   n.dataset.sig = sig;
   fill(

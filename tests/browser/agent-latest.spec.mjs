@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test';
 import { seedBigRoom } from '../../tools/uat/big-room.mjs';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { axe } from './remote-hosts.mjs';
 
 failOnPageErrors(test);
 
@@ -72,7 +73,9 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => app?.stop());
 
+/** Opens the room in a fresh load, so no outline from an earlier jump is left on an item. */
 async function open(page, thread) {
+  await page.goto('about:blank');
   await page.goto(`${app.origin}/#/t/${thread.id}`);
   await synced(page, app);
   await expect(page.locator('#main > .item').last()).toBeVisible();
@@ -94,11 +97,14 @@ test('an agent’s ring goes to its latest message, by mouse or by keyboard', as
   // From far up, so the jump has somewhere to go.
   await page.evaluate(() => scrollTo(0, 0));
   const ring = ringOf(page, 'ada');
-  await expect(ring).toHaveAccessibleName('Go to ada’s latest message');
+  // Its name holds the ring’s own label, which the button shows (app/AGENTS.md), then where it goes.
+  await expect(ring).toHaveAccessibleName('ada: Idle, context unknown . Go to ada’s latest message');
+  expect(await axe(page)).toEqual([]);
   await ring.click();
   await lands(page, M.ada);
   expect(new URL(page.url()).hash).toBe(`#/t/${T.room.id}?m=${M.ada}`);
   await open(page, T.room);
+  await expect(page.locator('#main .arrived')).toHaveCount(0);
   await ring.focus();
   await page.keyboard.press('Enter');
   await lands(page, M.ada);
@@ -121,11 +127,14 @@ test('a latest message the page hasn’t loaded is loaded around and gone to', a
 test('while an agent needs you, its ring still goes to what it needs', async ({ page }) => {
   await open(page, T.room);
   const ring = ringOf(page, 'cy');
-  await expect(ring).toHaveAccessibleName(/Go to what cy needs/);
+  // The words it has where the ring is a button of its own (ring.mjs).
+  await expect(ring).toHaveAccessibleName('cy: Needs you, context unknown . Go to what cy needs');
+  expect(await axe(page)).toEqual([]);
   await ring.click();
   await lands(page, M.cyAsk);
   expect(new URL(page.url()).hash).toBe(`#/t/${T.room.id}?m=${M.cyAsk}`);
   await open(page, T.room);
+  await expect(page.locator('#main .arrived')).toHaveCount(0);
   await ring.focus();
   await page.keyboard.press('Enter');
   await lands(page, M.cyAsk);
