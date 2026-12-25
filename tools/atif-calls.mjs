@@ -179,7 +179,8 @@ function withUnstepped(tool_calls, results, unstepped, recorded) {
 
 /**
  * The tool calls, their results, the thoughts and the narration of one reply. A call's start time and exit code are its
- * ledger entry’s.
+ * ledger entry’s; its output comes from the first of the sources designs/tests-and-tools.md, “The ATIF export”, lists
+ * under “A call’s output”.
  * @param {any} it  the reply, with its steps @param {Map<string, any>} ledger  the work ledger’s calls, by tool call id
  * @param {Map<string, any[]>} [questions]  each AskUserQuestion call’s blocks, by its id
  * @param {(sha256: string) => string | null} [blob]  a stored blob's text, or null when it isn't there

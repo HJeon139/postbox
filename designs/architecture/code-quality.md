@@ -60,7 +60,7 @@ Three tools keep private data (tokens, home paths, emails and account data) out 
 **What the checker lets through:**
 - a token with a “_” and more name characters run on before or after it, where a word boundary never comes;
 - a token or an address split across two lines, except a stream’s deltas, which are joined and checked again;
-- a temp folder whose slashes are JSON-escaped (a backslash before each “/”), and any path URL-encoded (“%2F”);
+- a temp folder `TEMP_FOLDER` knows, macOS’s or Claude Code’s, whose slashes are JSON-escaped (a backslash before each “/”), and any path URL-encoded (“%2F”); a home path with JSON-escaped slashes is caught;
 - a home written as “~” and a user name, and root’s home under “/root”;
 - a leak after a zero byte early in a file, which is then counted as binary and not read;
 - a real account named “me” or “you” in a slug, which reads as the placeholder;

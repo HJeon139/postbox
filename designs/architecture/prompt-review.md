@@ -22,8 +22,8 @@ Part of [the architecture](../architecture.md).
 - `scan/agy-rules.md`: the rules file Antigravity reads, which wraps the guide, with the hook running (#370), and `scan/agy-rules-no-hook.md`, the same for agy before 1.4.7, which runs without the hook;
 - `scan/mcp-tools.md`: every Postbox MCP tool, with its description and its arguments’ descriptions;
 - `scan/agent-plugin/`: Postbox’s own plugin, which every agent loads: its skills and their references;
-- `scan/repo/`: the instructions for agents working on Postbox itself: its AGENTS.md files, and any CLAUDE.md or SKILL.md outside the plugin.
+- `scan/repo/`: the instructions for agents working on Postbox itself: every AGENTS.md, CLAUDE.md and SKILL.md in the repo outside the plugin, skipping `node_modules`, `vendor` and `.git` folders.
 
-For a reviewer’s diff, `agents/<source>-<handle>.md` holds each persona’s whole guide with its backend’s session facts, without the roster of other agents, which would change every file whenever one is added.
+For a reviewer’s diff, `agents/<source>-<handle>.md` holds each persona’s whole guide for its backend, then what a turn’s message adds about the room, for the persona alone in one (#515). So it has no roster of other agents, which would change every file whenever one is added.
 
 **Revisit when** SkillSpector’s model analysis can run on a key the repository holds. Its semantic pass is the part meant to catch a reworded rule, and only the maintainer’s pull requests could use it, never a fork’s.
