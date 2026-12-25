@@ -110,7 +110,7 @@ export function emptyReply(rt, se, turn) {
 /**
  * A turn that ended quietly (endedQuietly) tells each agent whose @-mention woke it, as a notice at that agent’s next
  * turn, which wakes no one; not for a reply that came back on its own, nor for an @all (#2531; designs/rooms-at-scale.md,
- * “A turn that ends quietly”). @param {any} rt @param {any} se @param {any} turn
+ * “A reply that names no one”). @param {any} rt @param {any} se @param {any} turn
  */
 export function tellSenders(rt, se, turn) {
   const conv = rt.threads.conversationToWrite(turn.threadId);
