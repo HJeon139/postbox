@@ -11,8 +11,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 const CI = !!process.env.CI;
 
-// What Firefox and WebKit run too, nightly and on demand (#670): the shell, the composer, blocks and the app sandbox.
-const ENGINE_SPECS = /[\\/](shell(-focus)?|blocks|(block|composer|sandbox)-[^\\/]+)\.spec\.mjs$/;
+// What Firefox and WebKit run too, nightly and on demand (#670): the shell, the composer, blocks, the app sandbox, and
+// moves far through a long room, where the transcript window remounts.
+const ENGINE_SPECS = /[\\/](shell(-focus)?|blocks|window-far|agent-latest|(block|composer|sandbox)-[^\\/]+)\.spec\.mjs$/;
 // And the performance budget, whose reference step measures in both browsers (#1166), on Firefox alone.
 const BUDGET_SPEC = /[\\/]perf-budget\.spec\.mjs$/;
 
