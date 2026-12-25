@@ -107,7 +107,7 @@ async function emptyErr(cl, turn, dir, logMaxBytes, done) {
   }
 }
 
-/** A running turn’s logs over the cap stop it, once (the design, “What the daemon deletes, and when”). @param {Cleanup} cl @param {string} turn @param {string} dir @param {number} logMaxBytes @param {Swept} done */
+/** A running turn’s logs over the cap stop it, once (designs/architecture/remote-hosts.md, “What the daemon deletes, and when”). @param {Cleanup} cl @param {string} turn @param {string} dir @param {number} logMaxBytes @param {Swept} done */
 async function capRunning(cl, turn, dir, logMaxBytes, done) {
   const err = `${dir}/${TURN_FILES.err}`;
   const over = [];

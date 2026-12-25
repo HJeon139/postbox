@@ -1,7 +1,9 @@
 // Permission prompts of a remote turn (#120; designs/architecture/remote-hosts.md, “Permission prompts while nobody is
 // connected”): the daemon’s `prompt` shows the laptop’s card (requestPermission), and the answer goes back as `answer`.
 // Each prompt is an identity, (turn, id), and the daemon’s `entry` tells a resend from another prompt (#353): a resend
-// gets its card’s answer. Expired, canceled or ended marks it closed.
+// gets its card’s answer. A prompt that ends unanswered (expired, canceled, or ended on the host) closes its open card
+// with that status, and a card already answered keeps its answer; a question’s blocks stay asking, each marked
+// remote.ended (endCard).
 
 import { NOT_YOUR_PROMPT } from '../../shared/mcp-tools.mjs';
 import { HOST_LIMIT } from '../../shared/question-words.mjs';

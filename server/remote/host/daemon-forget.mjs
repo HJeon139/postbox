@@ -1,7 +1,8 @@
 // Postbox’s `forget` (#491): a deleted persona’s memory folders on this host are removed, and Postbox hears `forgotten`
 // (designs/architecture/remote-hosts.md, “Files and cleanup”). The handler refuses any persona that isn’t already a
 // folder name, so each recursive removal is of one entry under memory/ or kiro-home/, never either folder itself,
-// whatever the wire check let through, and each of those two must be a real folder, not a link.
+// whatever the wire check let through. Each of those two that’s there must be a real folder, not a link, and one that
+// isn’t there is skipped.
 
 import { promises as fsp } from 'node:fs';
 import { memoryFolderName } from '../../../shared/memory-folders.mjs';

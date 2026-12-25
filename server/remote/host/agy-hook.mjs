@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // Antigravity CLI PreToolUse hook (#370), run before every tool call, here and beside agy on a host (#2315). What it
-// answers in each mode: designs/backends.md, “How it asks”, and designs/architecture/security-boundaries.md, “What an
-// Antigravity agent’s hook holds”.
+// answers in Auto and Run everything: designs/backends.md, “How it asks”, and designs/architecture/security-boundaries.md,
+// “What an Antigravity agent’s hook holds”. In Ask me and Accept edits (decideAgyTool) it refuses what refusedOutright
+// names, edits to Antigravity’s plugin, hook and settings files among them; allows Postbox’s own tools, its turn and
+// subagent tools, reads inside the agent’s folders and, in Accept edits, edits inside them; and asks the person about
+// the rest, through Postbox’s permission_prompt here and the turn’s shim on a host (agy-hook-ask.mjs).
 // It fails closed to { decision: "deny", reason } on any error, and never outputs ask, force_ask or empty stdout, which
 // agy fails open on under --dangerously-skip-permissions.
 

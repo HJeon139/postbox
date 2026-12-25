@@ -13,10 +13,11 @@ import { needTurn } from './daemon-reply.mjs';
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon @typedef {import('./daemon-constants.mjs').Conn} Conn */
 
 /**
- * SIGINT to the turn’s process group, then SIGKILL after the grace period, only while runner.json still names a live
- * process; otherwise the turn is interrupted, and nothing is signaled (designs/architecture/remote-hosts.md, “Postbox
- * and the daemon”). Claude Code’s tool shells’ groups (proc.mjs, “A turn’s tool shells”) are recorded at SIGINT and
- * again at SIGKILL, while the CLI that started them is still their parent, and each still there gets the SIGKILL too.
+ * SIGINT to the turn’s process group, only while runner.json still names a live process; otherwise the turn is
+ * interrupted, and nothing is signaled (designs/architecture/remote-hosts.md, “Postbox and the daemon”). Claude Code’s
+ * tool shells’ groups (proc.mjs, “A turn’s tool shells”) are recorded at SIGINT, and again after the grace period while
+ * the runner lives, since the CLI that started them is still their parent. After the grace period each recorded group
+ * still there gets SIGKILL whether or not the runner lives, and the turn’s own group only while it does.
  * @param {Daemon} d @param {Conn} c @param {any} m
  */
 export async function stop(d, c, m) {

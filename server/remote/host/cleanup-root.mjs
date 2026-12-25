@@ -8,7 +8,7 @@ import { LOCK_OWNER, lockOwnerLive, parseLockOwner } from './proc.mjs';
 
 /** @typedef {import('./cleanup-files.mjs').Cleanup} Cleanup @typedef {import('./cleanup-files.mjs').Swept} Swept */
 
-/** A start lock with no owner record yet, younger than this, is one an attach or install just made (daemon.mjs’s LOCK_STALE_MS). */
+/** A start lock with no owner record yet, younger than this, is one an attach or install just made (daemon-constants.mjs’s LOCK_STALE_MS). */
 export const LOCK_FRESH_MS = 30_000;
 
 /** Compares two installed versions, such as 0.9.0 and 0.10.0. @param {string} a @param {string} b */

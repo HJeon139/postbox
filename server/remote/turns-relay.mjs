@@ -1,5 +1,6 @@
-// A turn left running under an older Postbox on its host (#759): a step says when the host can’t relay it, and a lost
-// relay ends the turn’s open prompt cards for good (designs/759-adopt-old-turns.md, “The design: B relays A’s turns”).
+// A turn left running under an older Postbox on its host (#759): a step says when the host can’t relay it or lost its
+// relay, and a lost relay also ends the turn’s open prompt cards for good (designs/759-adopt-old-turns.md, “The design:
+// B relays A’s turns”).
 
 import { openCards } from './turns-prompt-cards.mjs';
 import { endCard } from './turns-prompts.mjs';

@@ -31,10 +31,14 @@ export const pauseFunction = (limitS = TEST_PAUSE_LIMIT_S) =>
 
 /**
  * The install script, joined into one line. $1 is the version, which installCommand checks. Exit codes are install.mjs’s
- * SCRIPT_EXITS, and 75 when the version runs with other code or an attach is starting its daemon; any other failure
- * exits as set -e does, with the command’s own message on stderr. `same` appends an x
- * to each file it compares, since $(…) drops trailing new lines. What it refuses, when it replaces a version and how it
- * holds the start lock: designs/architecture/remote-hosts.md, “Installing the host code” and “Locks on the host”.
+ * SCRIPT_EXITS, and 75 (`busy` or `starting`) when a daemon or turn of that version is live or has a record sed can’t
+ * read, when it can’t take the start lock or a stale one’s break lock, or when something made the version’s folder
+ * without the lock; any other failure exits as set -e does, with the command’s own message on stderr. `same` appends an
+ * x to each file it compares, since $(…) drops trailing new lines. Where the target folder is there already, mv puts
+ * the moved one inside it instead of failing: so `takeb` holds the break lock only if it’s `mine` afterward and
+ * removes its stray copy, and a `$d/$b` after the last mv means something made the folder without the lock.
+ * What it refuses, when it replaces a version and how it holds the start lock: designs/architecture/remote-hosts.md,
+ * “Installing the host code” and “Locks on the host”.
  */
 export const INSTALL_SCRIPT = `
   set -eu;

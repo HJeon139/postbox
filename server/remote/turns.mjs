@@ -2,7 +2,9 @@
 // (persona.remote.hostId), between its adapter and the host’s daemon, built as rt.remote. The design is
 // designs/architecture/remote-hosts.md, “Turn states”, “Permission prompts while nobody is connected” and “Postbox’s
 // tools on the host: a stdio shim”. A tool call or a prompt is an identity, (turn, id), which the daemon sends again
-// after every hello until Postbox has answered it, so its answer is kept and a repeat is never applied twice.
+// after every hello until Postbox has answered it. A prompt’s answer is kept on its card and a writing tool’s reply on
+// the session, so their repeats get that answer and aren’t applied twice; a reading tool’s repeat runs again
+// (turns-tools.mjs, REPEATABLE).
 
 import { recheckChild } from '../child-recheck.mjs';
 import { hostOf } from './placement.mjs';

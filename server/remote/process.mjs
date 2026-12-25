@@ -109,7 +109,10 @@ export class RemoteProcess extends EventEmitter {
     /** For a held stdin: in.jsonl’s size at the last `written`, and the offset past the last in.jsonl line emitted. */
     this.inUpTo = 0;
     this.inNext = 0;
-    /** A line lost in a drop, being looked for in in.jsonl (the design, “A held line lost in a drop”), with where it would end. */
+    /**
+     * A line lost in a drop, being looked for in in.jsonl (designs/architecture/remote-hosts.md, “A held line lost in a
+     * drop”), with where it would end.
+     */
     /** @type {{ line: string, base: number, end: number } | null} */
     this.checking = null;
     this.stdin = this.makeStdin();

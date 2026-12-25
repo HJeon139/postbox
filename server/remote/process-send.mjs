@@ -123,7 +123,8 @@ export function resume(p) {
     if (p.conn.send(p.build('start', p.startBody)) === true) p.startWritten = true;
   }
   if (p.inFlight?.sent) {
-    // Kept in flight, so nothing passes it, until in.jsonl says whether it arrived (the design, “A held line lost in a drop”). read() asks.
+    // Kept in flight, so nothing passes it, until in.jsonl says whether it arrived (designs/architecture/remote-hosts.md,
+    // “A held line lost in a drop”). read() asks.
     const { line, base } = p.inFlight;
     p.checking = { line, base, end: base + utf8Bytes(line) + 1 };
   } else if (p.inFlight) {
