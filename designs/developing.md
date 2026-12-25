@@ -395,7 +395,7 @@ A single number, a pass or a fail, and a two-row comparison don’t get a figure
 
 **A JSDoc comment and a `//` comment answer different questions.** JSDoc states the interface: what the function does, its parameters and what it returns. A `//` comment states a *why* the code can’t state itself, and nothing else. Design rationale belongs in neither: it goes in a child of architecture.md, as a decision, what it rests on, and when to revisit it.
 
-**Start each module with what it is and the rule it keeps.** Postbox’s modules open that way: `server/store.mjs` says it’s an append-only log with an in-memory projection, says how a reconnecting browser loses nothing, and names its design section. A header that restates the file name tells the reader nothing.
+**Start each module with what it is and the rule it keeps.** Postbox’s modules open that way: `server/store.mjs` says it’s an append-only log read from memory, names its design section, and states the rule tests rely on: every access to the data folder goes through `this.io`. A header that restates the file name tells the reader nothing.
 
 **Don’t keep living documentation in a comment.** Nobody runs a comment, so it rots, and a reader trusts it without checking. What’s meant to outlive the change goes in a design doc, and the comment names the constraint in one line and links it. Link the design (architecture.md, intent.md), not a pull request or a UAT report: those record what one session found, and a comment that points at one asks every future reader to reconstruct the decision.
 

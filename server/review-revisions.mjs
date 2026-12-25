@@ -1,11 +1,7 @@
 // What a review keeps of each revision it replaces (#2213, designs/review-experience.md, “Older revisions”), so the
 // person can open one and read it with the comments made on it: the item’s `past` names each, and its text is a file of
 // its own. Texts stay out of the item, which goes to every page and into every snapshot: thirty of them can be megabytes.
-//
-// The files are reviews/<thread id>/<item id>.texts/<revision> in the data folder, under the conversation they belong to
-// (designs/review-experience.md, “Older revisions”), so erasing it removes them
-// (server/review-folders.mjs). They aren’t in the blob store: that shares one file between everything with the same
-// bytes, and nothing there says when it can go.
+// They aren’t in the blob store, since nothing there says when one can go.
 
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs';

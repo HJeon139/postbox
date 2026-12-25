@@ -144,6 +144,8 @@ The route finds a file by its name and `?copy=<id>` on the item, never by a path
 - **The edges:** a range past the end gets `416`; `bytes=-N` gets the last N bytes; several ranges, or one that can’t be read, get the whole file.
 - **Headers:** the checked type, `nosniff`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Security-Policy: sandbox; default-src 'none'`, and the copy id as `ETag`. One still copying is `no-store`. Only the table’s types are served.
 
+**A picture in the draft reaches its file only by an exact key** ([#780](https://github.com/HJeon139/postbox/issues/780), [`shared/markdown-inline.mjs`](../../shared/markdown-inline.mjs)). Its address must equal the file’s name or its kept ref byte for byte, with no decoding or tidying, and the whole address with any title after it is looked up too, since a name may hold a space. The URL drawn is the item’s route, built by the page from the stored record, never from the draft’s text. A skipped file’s place says why, after its alt text (“One bad file is skipped”).
+
 **SVG** can hold script. It’s drawn only through `<img>`, where a browser runs none and loads nothing it names ([SVG Integration](https://www.w3.org/TR/svg-integration/#secure-animated-mode)), and served with `Content-Disposition: attachment`, so opening its address downloads it. Both held in both browsers, and its own styles still drew (*measured*).
 
 ## On the page

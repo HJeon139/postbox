@@ -9,6 +9,7 @@ import { clip } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
 import { cutOffOf } from './quota-cut.mjs';
 import { didNoWork } from './reply-back.mjs';
+import { byArrival } from './turn-batch.mjs';
 
 /** @typedef {{ what: string, tell: boolean }} Waits  in words for its parent, and whether its parent should hear */
 
@@ -178,9 +179,24 @@ export function lastTurnDismissed(rt, se) {
 }
 
 /**
+ * An entry of its inbox that failed, as the second loss of the turn that had it does (#466), with nothing delivered to it
+ * since: the restart that failed it leaves the child idle, yet its task wasn’t done (#2644). Ordered by arrival time,
+ * since `seq` counts from 0 again after each restart. @param {any} rt @param {any} se
+ */
+export function lostTask(rt, se) {
+  const inbox = rt.delivery.inbox(se.id);
+  const lost = inbox.findLast((/** @type {any} */ e) => e.state === 'failed');
+  return lost && !inbox.some((/** @type {any} */ e) => e.state === 'delivered' && byArrival(e, lost) > 0) ? lost : undefined;
+}
+
+/** Why a child whose task was lost twice failed, for its parent. */
+const LOST = 'Postbox stopped or lost its connection twice while it worked, so its task couldn’t be sent to it again';
+
+/**
  * Why its last turn failed, in its harness’s words, so its parent can act on it: a model it can’t run, or a sign-in. The
  * failed reply its need names, wherever it is, such as its parent’s thread for a review it took there, or, out of a quota
- * that raised no such need, the last reply it cut off (quota-again.mjs, keepCut); else the last in its own thread.
+ * that raised no such need, the last reply it cut off (quota-again.mjs, keepCut); else that its task was lost twice, or
+ * the last failed reply in its own thread.
  * @param {any} rt @param {any} se @param {any} child @returns {string}
  */
 export function whyFailed(rt, se, child) {
@@ -189,6 +205,7 @@ export function whyFailed(rt, se, child) {
   const named = (at ? rt.store.pending.item(at.threadId, at.itemId) : null) ?? lastTurnDismissed(rt, se);
   // One the person dismissed wasn’t tried again, which its parent should know before it tries again itself (#2555).
   if (named?.error) return named.dismissed ? `${named.error} The person dismissed that reply, so it wasn’t tried again.` : named.error;
+  if (lostTask(rt, se)) return LOST;
   const ownLast = (/** @type {any} */ i) => i.kind === 'agent' && i.sessionId === se.id && i.status === 'failed';
   return rt.store.pending.items(child.topicId).findLast(ownLast)?.error ?? '';
 }

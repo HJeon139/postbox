@@ -75,7 +75,7 @@ test('#2413 Codex takes it with turn/steer, for the turn that runs, and one it r
   const seen = [];
   /** @type {any} */
   let server;
-  /** @type {(text: string) => void} */
+  /** @type {(text: string) => any} */
   let say = () => {};
   const spawnImpl = () => (server = fakeAppServer(seen, { hold: true }));
   const ctx = {
@@ -100,11 +100,21 @@ test('#2413 Codex takes it with turn/steer, for the turn that runs, and one it r
   );
   while (!seen.some((m) => m.method === 'turn/start')) await new Promise((r) => setImmediate(r));
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
-  say('Someone waits.');
+  const took = say('Someone waits.');
   while (!seen.some((m) => m.method === 'turn/steer')) await new Promise((r) => setImmediate(r));
   const steer = seen.find((m) => m.method === 'turn/steer');
   assert.deepEqual(steer.params, { threadId: 'thr_fake', expectedTurnId: 'turn_fake', input: [{ type: 'text', text: 'Someone waits.' }] });
   server.stdout.write(`${JSON.stringify({ id: steer.id, error: { code: -32600, message: 'no active turn to steer' } })}\n`);
+  assert.equal(await took, false, 'and says so, for what was said to be said another way (#2654)');
   server.stdout.write(`${JSON.stringify({ method: 'turn/completed', params: { turn: { id: 'turn_fake', status: 'completed' } } })}\n`);
   await run;
+});
+
+test('#2654 two said between calls are written together, so the later doesn’t drop the earlier', () => {
+  const p = process();
+  p.say('Your parent wrote.');
+  p.say('Your parent wrote again.');
+  p.read(call('a'));
+  assert.equal(p.wrote.length, 1);
+  assert.equal(p.wrote[0].message.content[0].text, 'Your parent wrote.\n\nYour parent wrote again.');
 });

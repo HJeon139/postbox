@@ -7,13 +7,13 @@ import { batchEnd } from './child-batch.mjs';
 import { mentionsGone, tellGone } from './child-gone.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { answered, stillOwed } from './child-handed.mjs';
-import { closeAt } from './child-places.mjs';
+import { closeKeeping } from './child-kept.mjs';
 import { atOnceFor, firstTurnOver, listenCapRaised, listenWokenWaiting, startWaiting } from './child-queue.mjs';
 import { HOLD_ENDED, recheckChild } from './child-recheck.mjs';
 import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
-import { holdsChild, lastTurnDismissed, noteWrote, tellWaits, whyFailed } from './child-waits.mjs';
-import { applyCommand, dropCommand } from './child-worktree.mjs';
+import { holdsChild, lastTurnDismissed, lostTask, noteWrote, tellWaits, whyFailed } from './child-waits.mjs';
+import { keptText, workText } from './child-work-text.mjs';
 import { closeOnce } from './close-once.mjs';
 import { clip } from './helpers.mjs';
 import { endLeft } from './kept-jobs.mjs';
@@ -53,7 +53,8 @@ export function settleChild(rt, sessionId) {
   if (rt.running.busy(se.id) || rt.exiting.has(se.id)) return;
   const waits = holdsChild(rt, se, persona);
   if (waits) return tellWaits(rt, se, persona, waits);
-  const failed = se.state === 'failed' || Boolean(lastTurnDismissed(rt, se)); // or the person dismissed it (#2555)
+  // Or the person dismissed it (#2555), or a restart failed its task, lost twice (#2644).
+  const failed = se.state === 'failed' || Boolean(lastTurnDismissed(rt, se) || lostTask(rt, se));
   void closeChild(rt, se, persona, failed ? 'failed' : 'done', failed ? whyFailed(rt, se, persona.child) : '');
 }
 
@@ -80,22 +81,21 @@ const HOW = Object.freeze({
   ended: (/** @type {string} */ name) => `You ended ${name}, and it has left the room.`,
 });
 
+/**
+ * What a moved child left when its process was still running: its worktree as it is, with no write to it or from it,
+ * since a process still running could change what a write goes through (the design’s fifth security rule).
+ * @param {any} place
+ */
+const leftInPlace = async (place) =>
+  /** @type {import('./child-work-text.mjs').Left} */ ({
+    branch: place.branch,
+    files: [],
+    more: 0,
+    why: 'its process was still running, so nothing was moved back',
+  });
+
 /** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */
 const never = (atOnce) => ` It never started: it was waiting for a place, as ${atOnce} temporary agents were at work on that computer.`;
-
-/** Where its work is, for its parent. @param {{ branch: string | null, files: string[], more: number, why?: string } | null} left @param {any} place */
-function workText(left, place) {
-  if (!left) return '';
-  if (left.why) return `\n\nPostbox couldn’t put its work away (${left.why}), so look in ${place.dir}.`;
-  if (!left.branch) return '\n\nIt changed no files.';
-  const files = `${left.files.join(', ')}${left.more ? `, and ${left.more} more` : ''}`;
-  return [
-    `\n\nIts changes are committed on the branch ${left.branch}: ${files}. They aren’t in your folder yet. To apply them, and only them:`,
-    `\n\n    ${applyCommand(place)}`,
-    `\n\nDon’t merge the branch: it starts from a commit of your uncommitted work. If a change doesn’t fit your files as they are now, git changes none of them and says which, so make that one by hand. Once you have what you want, delete the branch:`,
-    `\n\n    ${dropCommand(place)}`,
-  ].join('');
-}
 
 /**
  * Closes a child: its turn, its own children, its process, its files, then its parent hears and it goes. Its turn goes
@@ -105,6 +105,18 @@ function workText(left, place) {
  */
 export const closeChild = (rt, se, persona, how, why = '') => closeOnce(rt, se.id, () => close(rt, se, persona, how, why));
 
+/**
+ * Whether the child’s turn and process have exited, waiting EXIT_MS at most: one that hasn’t leaves its room anyway.
+ * @param {any} rt @param {any} se @returns {Promise<boolean>}
+ */
+async function exitedWithin(rt, se) {
+  const exits = Promise.all([rt.running.afterExit(se.id), rt.running.processExit(se.id)]);
+  const waitMs = rt.config.childExitMs ?? EXIT_MS;
+  const exited = await settledWithin(exits, waitMs);
+  if (!exited) console.error(`@${se.handle}’s process hadn’t ended after ${waitMs / 1000} s, so it leaves its room anyway.`);
+  return exited;
+}
+
 /** @param {any} rt @param {any} se @param {any} persona @param {How} how @param {string} why */
 async function close(rt, se, persona, how, why) {
   rt.delivery.leaving.add(se.id);
@@ -112,14 +124,13 @@ async function close(rt, se, persona, how, why) {
     const { child } = persona;
     if (rt.running.busy(se.id) || rt.running.executionOf(se.id)) rt.stop(se.id, { silent: true, by: 'you', jobs: 'stop' });
     await stopChildren(rt, se.id);
-    const exits = Promise.all([rt.running.afterExit(se.id), rt.running.processExit(se.id)]);
-    if (!(await settledWithin(exits, EXIT_MS))) console.error(`@${se.handle}’s process hadn’t ended after ${EXIT_MS / 1000} s, so it leaves its room anyway.`);
+    const exited = await exitedWithin(rt, se);
     rt.remote.dropJobs([se.id]);
     await endLeft(rt, se.id); // or what it left running could still write in its folder as that goes
-    const left = child.place ? await closeAt(rt, persona, `What @${se.handle} left`) : null;
+    const left = child.place ? await (exited || !child.back ? closeKeeping(rt, se, persona, `What @${se.handle} left`) : leftInPlace(child.place)) : null;
     const own = await dropRecords(rt, persona, recordsOf(rt, rt.store.pending.session(se.id), persona));
-    const files = (await leaveStartFolder(child.startIn)) + own;
-    const work = workText(left, child.place) + files;
+    const files = keptText(left?.kept, child.back) + (await leaveStartFolder(child.startIn)) + own;
+    const work = workText(left, child.place, child.back) + files;
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;
     const stopped = stoppedWith(rt, se.id, child.by);

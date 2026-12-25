@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { agentEnv } from '../../shared/agent-env.mjs';
 import { isSubagentTurn } from '../../shared/codex-turns.mjs';
 import { cleanSaid, cleanTail } from '../../shared/text-parts.mjs';
+import { refuseCodexTurn } from '../child-codex-trust.mjs';
 import { LOCK as DATA_FOLDER_LOCK } from '../home.mjs';
 import { codexApproval } from './codex-approval.mjs';
 import { codexStartMessage, codexTurnMapper } from './codex-browser-guide.mjs';
@@ -19,6 +20,7 @@ import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
 import { codexModels, findCodex } from './codex-models.mjs';
 import { CODEX_TOOL_RULES, codexContextWindowArgs, codexWebSearchArgs, networkOn } from './codex-network.mjs';
 import { attachmentPaths, CODEX_CAPABILITIES, createCodexHost, interruptReached, pickUp, remoteEnd, spawnRemoteCodex, stopApp } from './codex-remote.mjs';
+import { steer } from './codex-steer.mjs';
 import { codexOpenConfig, codexRefusal, codexSaid, failOnCutAnswer, openCodexThread, SAID_MAX } from './codex-thread.mjs';
 import { exitHow, withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
@@ -34,13 +36,6 @@ export { createCodexMapper } from './codex-mapper.mjs';
 export { codexModels, codexVersion, findCodex } from './codex-models.mjs';
 export { CODEX_CAPABILITIES, codexRemoteConfigArgs, createCodexRebuild } from './codex-remote.mjs';
 export { codexApproval };
-
-/**
- * Says something to the turn that runs (#2413, server/busy-nudge.mjs). One that has ended meanwhile refuses it, which is fine.
- * @param {(method: string, params: any) => Promise<any>} request @param {any} ctx @param {string | null} turnId @param {string} text
- */
-const steer = (request, ctx, turnId, text) =>
-  void request('turn/steer', { threadId: ctx.state.codexThreadId, expectedTurnId: turnId, input: [{ type: 'text', text }] }).catch(() => {});
 
 /** A line of the app-server’s, or null when it isn’t JSON. @param {string} line */
 function parsed(line) {
@@ -123,11 +118,9 @@ function appServerArgs(ctx, cwd, workRoot) {
 
 /**
  * Where an agent in Postbox’s data folder inside a clone stops Codex’s walk for AGENTS.md (#319): at the data folder,
- * by `postbox.lock`, which Postbox keeps there, as well as at a `.git`. Codex loads AGENTS.md from the nearest folder
- * holding a root marker down to its working folder (`project_root_markers`, `.git` by default), so it loaded the
- * checkout’s own, the rules for developing Postbox; now it loads the data folder’s and the agent’s own only, as
- * Claude Code’s claudeMdExcludes does (steering.mjs). A project whose folder is the checkout, or a data folder in no
- * repository, is left as it is. Measured with Codex 0.167.0’s thread/start instructionSources, with no model turn.
+ * by `postbox.lock`, which Postbox keeps there, as well as at a `.git`, so it doesn’t load the checkout’s rules for
+ * developing Postbox (designs/backends.md, “Folders”). A project whose folder is the checkout, or a data folder in no
+ * repository, is left as it is.
  * @param {string} folder  the agent’s working folder @param {string} dataDir  Postbox’s data folder
  * @returns {string[]}
  */
@@ -282,6 +275,7 @@ export class CodexAdapter {
     const remote = ctx.remote ?? null;
     const attach = remote?.attach ?? null;
     const cwd = remote ? remote.folder : await realFolder(await this.folderFor(ctx.persona, ctx.project));
+    await refuseCodexTurn(ctx.persona, remote, this.workRoot); // a child here in a host’s copy (child-codex-trust.mjs)
     // Its own process group, so stopping the turn reaches everything the app-server started (#126); on a host, the daemon’s.
     /** @type {any} */
     const child = remote

@@ -1,15 +1,13 @@
 // The messages that make and close a temporary agent’s copy of its parent’s folder on a host (#1614;
 // designs/architecture/child-sessions.md, “On a host”): `place` asks, and `placed` answers the one with its id.
-// - `place { id, do: 'open', folder, name, branch }` makes a git worktree named `name` under ~/postbox-work/children from
-//   what `folder` holds now. `placed { id, place }` says where it is, or null where there’s none to make.
-// - `place { id, do: 'close', place, message }` commits what’s left there and takes the worktree away: `placed { id, left }`.
-// - `place { id, do: 'drop', place }` takes away one whose agent never started: `placed { id }`.
-// - `place { id, do: 'forget', harness, session }` deletes what a harness there keeps of one that has left, by its session’s
-//   id (#2426): `placed { id }`, with `kept`, the folder that stays, where the agent’s own files are in it.
-// - `placed { id, why }` says why it couldn’t. Asked again with the same id, as after a lost connection, the daemon gives
-//   the same answer and does it once.
+// - `open { folder, name, branch }` makes a git worktree under ~/postbox-work/children: `placed { id, place }`, or null.
+// - `close { place, message }` commits what’s left, keeps what git ignores, removes the worktree: `placed { id, left }`.
+// - `drop { place }` removes one whose agent never started. `forget { harness, session }` deletes what a harness keeps of
+//   one that left (#2426), with `kept` where its own files stay. `forget-kept { conversation }` removes a deleted
+//   conversation’s kept folders (#2594). Each answers `placed { id }`.
+// - `placed { id, why }` says why it couldn’t. The same id asked again gets the same answer, done once.
 // The asks that move it to another computer are remote-protocol-move.mjs’s (#2592).
-// New without a version number, as `models` is: a daemon from before it refuses it as a message it doesn’t carry.
+// New without a version number: an older daemon’s refusal reads as an older Postbox (server/remote/hosts-places.mjs).
 
 import { fields, hostPath, id, int, isObj, list, oneOf, opt, str } from './remote-protocol-checks.mjs';
 import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';
@@ -29,6 +27,9 @@ export const RECORDED = Object.freeze(['claude-code', 'codex', 'antigravity-cli'
 
 /** A session’s id as each of them makes it. */
 export const SESSION_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** A conversation’s id, whose kept folders are named for it: letters and digits after `th_`, with no `-` (#2594). */
+export const CONVERSATION_RE = /^th_[A-Za-z0-9]{1,64}$/;
 
 const NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,99}$/;
 const BRANCH_RE = /^postbox\/[a-z0-9][a-z0-9-]{0,99}$/;
@@ -60,6 +61,12 @@ export function checkPlaceAsked(m) {
       name(m.name, 'place.name') ||
       branch(m.branch, 'place.branch')
     );
+  if (m.do === 'forget-kept')
+    return (
+      fields(m, 'place', ['id', 'do', 'conversation']) ||
+      id(m.id, 'place.id') ||
+      (typeof m.conversation === 'string' && CONVERSATION_RE.test(m.conversation) ? '' : 'place.conversation must be a conversation’s id.')
+    );
   if (m.do === 'forget')
     return (
       fields(m, 'place', ['id', 'do', 'harness', 'session']) ||
@@ -68,7 +75,7 @@ export function checkPlaceAsked(m) {
       (typeof m.session === 'string' && SESSION_RE.test(m.session) ? '' : 'place.session must be a session’s id.')
     );
   return (
-    oneOf(m.do, 'place.do', ['open', 'close', 'drop', 'forget', ...MOVE_ASKS]) ||
+    oneOf(m.do, 'place.do', ['open', 'close', 'drop', 'forget', 'forget-kept', ...MOVE_ASKS]) ||
     fields(m, 'place', ['id', 'do', 'place', ...(m.do === 'close' ? ['message'] : [])], m.do === 'close' ? ['back'] : []) ||
     (m.back === undefined || m.back === true ? '' : 'place.back must be true, or left out.') ||
     id(m.id, 'place.id') ||
@@ -77,13 +84,24 @@ export function checkPlaceAsked(m) {
   );
 }
 
+/** Some files' paths, the first NAMED_FILES, and how many more. @param {any} v @param {string} at */
+const someFiles = (v, at) =>
+  list(v.files, `${at}.files`, NAMED_FILES, (f, i) => str(f, `${at}.files[${i}]`, REMOTE_LIMITS.pathBytes, 1)) ||
+  int(v.more, `${at}.more`, 0, Number.MAX_SAFE_INTEGER);
+
+/** Where what git ignores in its worktree was kept (child-keep.mjs, #2594). @param {any} v */
+const checkKept = (v) =>
+  isObj(v)
+    ? fields(v, 'placed.left.kept', ['dir', 'files', 'more']) || hostPath(v.dir, 'placed.left.kept.dir') || someFiles(v, 'placed.left.kept')
+    : 'placed.left.kept must be an object.';
+
 /** What an agent left, as closePlace gives it. @param {any} v */
 const checkLeft = (v) =>
   isObj(v)
-    ? fields(v, 'placed.left', ['branch', 'files', 'more'], ['why', 'dropped']) ||
+    ? fields(v, 'placed.left', ['branch', 'files', 'more'], ['kept', 'why', 'dropped']) ||
       (v.branch === null ? '' : branch(v.branch, 'placed.left.branch')) ||
-      list(v.files, 'placed.left.files', NAMED_FILES, (f, i) => str(f, `placed.left.files[${i}]`, REMOTE_LIMITS.pathBytes, 1)) ||
-      int(v.more, 'placed.left.more', 0, Number.MAX_SAFE_INTEGER) ||
+      someFiles(v, 'placed.left') ||
+      opt(v.kept, checkKept) ||
       opt(v.why, (w) => str(w, 'placed.left.why', REMOTE_LIMITS.messageChars, 1)) ||
       opt(v.dropped, (d) => list(d, 'placed.left.dropped', NAMED_FILES, (f, i) => str(f, `placed.left.dropped[${i}]`, REMOTE_LIMITS.pathBytes, 1)))
     : 'placed.left must be an object.';

@@ -1,6 +1,6 @@
-// A stream send held back (POSTBOX_STREAM_LAG) past a Retry says nothing (server/live-streams.mjs; the 1b invariants,
-// I6; gpt’s finding on 1b): the event belongs to the history it was made in, and a stream connected after the Retry has
-// loaded the recovered state, which that event is not part of.
+// A stream send held back (POSTBOX_STREAM_LAG) past a Retry says nothing (server/live-streams.mjs;
+// designs/architecture/store.md, “When a write fails”, I6; gpt’s finding on 1b): the event belongs to the history it
+// was made in, and a stream connected after the Retry has loaded the recovered state, which that event is not part of.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { liveStreams } from '../server/live-streams.mjs';

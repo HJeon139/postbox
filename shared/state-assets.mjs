@@ -1,14 +1,11 @@
-// A conversation’s assets in the store’s reducer (#516 S3; their entries in EVENTS, shared/state.mjs). An asset is
-// { id, room, name, created, head, versions }, and each version { v, sha256, size, type, isText, author, at, base,
-// op?, pruned? }, where a sha256 of null is a delete; version v is always versions[v - 1]. `assetReleases` maps each
-// hash a committed prune or erase released to when, until the load deletes its file (server/asset-orphans.mjs).
+// A conversation’s assets in the store’s reducer (#516 S3; their entries in EVENTS, shared/state.mjs;
+// designs/architecture/assets.md, “Assets”). An asset is { id, room, name, created, head, versions }, and each version
+// { v, sha256, size, type, isText, author, at, base, op?, pruned? }, and version v is always versions[v - 1].
+// `assetRooms` is each room’s index, so a write’s checks look things up instead of scanning every asset: { count, ids,
+// names, files, bytes, ops }.
 //
-// `assetRooms` is each room’s index, kept here so a write’s checks look things up instead of scanning every asset
-// (server/assets.mjs): { count, ids, names, files, bytes, ops }. `names` maps a live asset’s name key to its id;
-// `files` maps each hash the room’s unpruned versions keep to { n, size }, n being how many keep it; `bytes` is the sum
-// of those sizes; `ops` maps an op key to its version. All are records with only their own keys (#352), and each
-// handler reads and checks what it needs before it changes anything, so an event with missing or wrong-typed data
-// throws with the state as it was (#609, #702).
+// All are records with only their own keys (#352), and each handler reads and checks what it needs before it changes
+// anything, so an event with missing or wrong-typed data throws with the state as it was (#609, #702).
 
 import { appendField, deleteField, setField } from './state-writes.mjs';
 

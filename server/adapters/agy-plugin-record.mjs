@@ -1,21 +1,5 @@
-// Where Postbox wrote an Antigravity turn’s plugin (#314). A turn writes .agents/plugins/postbox/ into the agent’s
-// folder and removes it in a finally as the turn ends (antigravity-cli.mjs). A Postbox killed mid-turn (SIGKILL, a
-// crash, a power loss) never runs that finally, and the plugin stayed: the person’s own agy sessions in that folder
-// loaded Postbox’s rules and an MCP URL for a Postbox no longer running, out of git status, as the folder is in
-// .git/info/exclude. So each plugin is noted before it’s written, in agy-plugins.json in Postbox’s data folder, beside
-// its work root (which holds only the agents’ folders), with a hash of its mcp_config.json, whose MCP URL carries the
-// turn’s own token. The note is dropped once the plugin is gone. As Postbox starts, before any turn, each plugin still
-// noted is removed, if it’s still the one the turn wrote.
-//
-// What the sweep leaves:
-// - a folder at the noted path whose mcp_config.json isn’t the one noted: another Postbox’s live turn in a shared
-//   folder, or one the person put there after the crash;
-// - a link where .agents or .agents/plugins goes, which would lead the removal into another folder;
-// - a plugin on a disk not mounted at the start: it reads as gone, so its note is dropped, and it stays when the disk
-//   comes back;
-// - a plugin left by a crash before notes were kept.
-// An agy the killed Postbox started runs in its own process group, so it can outlive Postbox until its next write to
-// the closed pipe; a start in that window removes the plugin from under it, whose MCP URL is already dead.
+// Where Postbox wrote each Antigravity turn’s plugin, so a start after a crash removes a plugin a killed turn left,
+// while it’s still the one that turn wrote (#314; designs/backends.md, “The Antigravity CLI”, its “After a crash”).
 
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';

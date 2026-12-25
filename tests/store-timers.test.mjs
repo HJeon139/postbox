@@ -46,6 +46,9 @@ const PLACED = {
   'lag-log.mjs': 2, // checkStall’s interval: reads store counts and writes lag.jsonl, no store write (#821)
   'checks-wake.mjs': 1, // armChecks: a checks wake's read once a minute (#2520), skipped while the store is closed; in rt.timers, re-armed with its wake at Retry
   'stall-wakes.mjs': 1, // watchStalls: a look once a minute for a stalled room (#1746), skipped while the store is closed
+  'stand-in-ask.mjs': 1, // gives up a stand-in’s ask that took too long (#2590): no store
+  'suggestions.mjs': 1, // gives up a suggestion’s ask that took too long (#2604): no store
+  'stand-in.mjs': 1, // watchStandIn: a look once a minute for a room stuck on the person (#2590), skipped while the store is closed
   'live-admit.mjs': 1, // a message its live process never took, with the process gone, starts again once its turn has ended: through startTurn, whose turns wait while the store is closed (heldTurn)
   'live-stop.mjs': 1, // the idle Stop’s watchdog (#1975): lets go of a process that won’t exit; what waited goes through takePending, whose turns wait while the store is closed, as the Stop watchdog’s do
   'lint-delivery.mjs': 5, // an injected setTimer before a lint turn: a start, held by heldTurn while closed
@@ -100,7 +103,8 @@ const PLACED = {
   'thread-summary.mjs': 4, // settleThread's quiet wait, through an injected setTimer as lint-delivery's, skips while closed
   'turn-quota.mjs': 2, // a wake at a quota’s reset (#442), and a microtask as a turn shows it’s back (#2344): what they start waits for the store (quota-again.mjs)
   'turn-transient.mjs': 1, // a retry after a provider’s failure (#1713): a Retry the closed store refuses is caught, and the reply stays failed with Retry
-  'turn-stop.mjs': 2, // the stop watchdog (turnExited defers); the shutdown’s Stop grace wait for turns
+  'turn-stop.mjs': 1, // the stop watchdog (turnExited defers)
+  'shutdown-turns.mjs': 1, // the shutdown’s grace wait for its stopped turns to exit: no store
   'turn-work.mjs': 1, // a permission prompt’s wait for its call’s line (#353): memory only, no store
   'backends.mjs': 1, // stops a harness’s account read (#2484): no store; quota-accounts.mjs learns nothing while writes are closed
   'archive-runtime.mjs': 2, // a yield between conversations, and the shutdown's ARCHIVE_STOP_MS bound on the passes (#305): no store
@@ -163,6 +167,7 @@ const GATED = [
   'permission-cards.mjs',
   'run-clock.mjs',
   'stall-wakes.mjs',
+  'stand-in.mjs',
   'thread-summary.mjs',
   'turn-stop.mjs',
 ];

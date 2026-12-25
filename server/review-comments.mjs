@@ -9,6 +9,7 @@ import { validateBlock } from '../shared/catalog.mjs';
 import { commentErrors, MAX_COMMENTS, startedBy, VERDICTS } from '../shared/review-comments.mjs';
 import { withEntry } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { actedAsAuthor } from './block-changes.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { changeReview, TURN_STOPPED } from './review-change.mjs';
 import { placeError } from './review-place.mjs';
@@ -53,6 +54,9 @@ function reviewed(apps, se, { it, rest, where }, asked) {
   const { comments } = asked;
   const refuse = (/** @type {string} */ message) => ({ says: no(message) });
   if (it.sessionId === se.id) return refuse(`${it.block.id} is your own review block: add or answer its threads with update_block.`);
+  // A temporary agent that updated it as its author is its author too (#2417), and an author doesn’t review its own.
+  if (actedAsAuthor(it, se.personaId))
+    return refuse(`You updated ${it.block.id} as @${it.handle}, its author, so you can’t also review it. Say in your result what you’d change.`);
   // An answered review still takes a reviewer’s comments, under the person’s answer, without reopening it (#716): a
   // read of a design the person approved belongs on the block. A closed one, withdrawn or dismissed, doesn’t.
   if (it.closed) return refuse(`@${it.handle}’s ${it.block.id} is closed, so it takes no more comments. Say what you’d change in a message instead.`);

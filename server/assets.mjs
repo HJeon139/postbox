@@ -1,10 +1,7 @@
 // A conversation’s assets (#516 S3, designs/architecture/assets.md, “Assets”): files agents publish to their room, each a list
 // of versions whose bytes are kept once, by SHA-256, in a blob folder of their own (assets/ under the data folder).
-// Every write goes through one function commit (server/store-commit.mjs): on the applied state it checks the base, the
-// name, the bounds and the budget, and writes the version with what it prunes as one fsynced line, so a version exists
-// only once the disk has it, and of two writes from one base exactly one wins. The bytes are put first, so a version
-// never names a file that isn’t there; a write refused after that removes the file it put, unless another put holds
-// it (#706). One left by a write cut off before its commit is kept and counted at load (server/asset-orphans.mjs).
+// Every write goes through one commit, which checks it on the applied state. The bytes are put first, so a version
+// never names a file that isn’t there.
 
 import { join } from 'node:path';
 import { hasInvisible } from '../shared/invisible.mjs';

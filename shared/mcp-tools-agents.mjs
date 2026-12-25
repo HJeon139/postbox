@@ -14,14 +14,15 @@ export const AGENT_TOOL_DEFS = [
         agent: { type: 'string', description: 'A room agent’s handle, or self: a copy with its instructions.' },
         here: { type: 'boolean', description: 'In your folder: only to run something and report.' },
         thread: { type: 'string', description: 'Where its work lives: main, or a topic thread’s th_ id. Default: here.' },
+        computer: { type: 'string', description: 'Where it runs: a host’s name, or Postbox’s computer’s. Default: yours.' },
         harness: {
           type: 'string',
           enum: ['claude-code', 'codex', 'kiro-cli', 'antigravity-cli'],
-          description: 'Default: yours.',
+          description: 'By headroom, else yours.',
         },
         model: {
           type: 'string',
-          description: 'small only to run or find, not to reason. Default: yours, or the harness’s own.',
+          description: 'Default: yours, or its harness’s.',
         },
       },
     },

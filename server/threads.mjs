@@ -1,18 +1,8 @@
 // Conversations, topic and side threads, their items, and who has one open (designs/architecture/services.md,
-// “Threads”). Threads is a service: Runtime’s constructor builds it with the store and the bus, and nothing else writes a
-// thread or an item but through it. Its invariants: an item has one live copy (bringForward leaves a stub where it
-// was); a topic’s reply count follows each message; a thread’s lineage ends at its conversation. Where it used to call
-// into another concern, it signals on the bus: item.added (a side thread’s line counts the message), item.moved
-// (the readers’ markers move to the stub), and item.final, once per item, when it is first final (Delivery will turn
-// its mentions into entries, designs/architecture/services.md, “Delivery and Turns, built as the inbox”). Until Sessions is a service, the facade’s createThread and view() do their
-// part.
-//
-// The one write of a thread that already exists (#796): it starts from the thread as memory will hold it once what is
-// held behind a commit is released (store.pending.thread), never from the published one. A write built from the
-// published thread overwrote a write of the same thread still held: a queued wake was lost, and the wake limit stopped
-// counting (designs/508/601-held-view.md, “A read whose result decides a write”). The thread is put whole, as
-// the `thread` event has always carried it, so the reducer, A2’s conversion and the page see no new shape.
-// tests/thread-write-guard.test.mjs places every thread write, so a new one goes through here.
+// “Threads”): nothing else writes a thread or an item but through it. A write of a thread that already exists (#796)
+// starts from store.pending.thread, never from the published one, or it overwrites a write still held
+// (designs/508/601-held-view.md, “A read whose result decides a write”). tests/thread-write-guard.test.mjs places every
+// thread write, so a new one goes through here.
 
 import { cutText } from '../shared/text-parts.mjs';
 import { carriedList } from '../shared/work.mjs';

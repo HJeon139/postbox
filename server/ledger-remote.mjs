@@ -1,6 +1,6 @@
-// What the work ledger keeps of a turn on a remote host (#120; server/ledger.mjs, the header): which host it ran on,
-// the folder there, and its edits as steps, since the files are on the host and Postbox never reads them. Each
-// function takes the ledger first.
+// What the work ledger keeps of a turn on a remote host (#120; designs/architecture/work-ledger.md, “A turn on a remote
+// host”): which host it ran on, the folder there, and its edits as steps, since the files are on the host and Postbox
+// never reads them. Each function takes the ledger first.
 
 import { isAbsolute, resolve } from 'node:path';
 import { clip } from './ledger-git.mjs';

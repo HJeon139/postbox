@@ -5,6 +5,7 @@
 
 import { READING, TURN_INPUT } from '../shared/limits.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
+import { givenBefore } from './entry-resend.mjs';
 import { backTo } from './reply-back.mjs';
 
 /**
@@ -18,6 +19,7 @@ import { backTo } from './reply-back.mjs';
  * @property {string} [from]  the sender’s handle, or “you” for the person; none for Postbox
  * @property {number} at
  * @property {boolean} [resend]
+ * @property {string | null} [shutdownTurn]
  * @property {string[]} [postedSince]  ids of the sender’s newer posts, as the take derived them (posted-since.mjs)
  * @property {boolean} [bounce]  a reply that came back on its own (reply-back.mjs)
  * @property {string} [toAll]  what follows a message to every agent in the room (room-mentions.mjs, toEveryAgent)
@@ -71,7 +73,7 @@ function entryText(e, read) {
  * @param {(e: Entry) => string} [person]  who a person’s entry is from, as shared/profile.mjs’s senderName says it
  */
 export function entryLine(e, read, person = () => 'The person') {
-  const again = e.resend ? ', sent again in case it didn’t reach you' : '';
+  const again = givenBefore(e) ? ', sent again in case it didn’t reach you' : '';
   // Without the sender’s handle: a second line that named it would wake it when an agent copies the entry.
   const since = e.postedSince?.length ? `\n(The same sender posted since: ${e.postedSince.map((id) => `[${id}]`).join(', ')})` : '';
   return `[${e.itemId ?? e.id}] ${sender(e, person)}${SOURCE_NOTE[e.source] ?? ''}, ${when(e.at)}${again}: ${entryText(e, read)}${e.toAll ?? ''}${since}`;

@@ -1,9 +1,8 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
-import { dirname } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
-import { holdsGit } from '../../shared/git-repository.mjs';
+import { inGitRepository } from '../../shared/git-repository.mjs';
 import { LIMITS, limitText, PALETTES } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { allIsFree } from '../../shared/text.mjs';
@@ -14,6 +13,9 @@ import { rereviewText } from '../review-rereview.mjs';
 import { givenOf, moreOf, partsLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
+import { handOffFor } from './guide-hand-off.mjs';
+import { readyReviewFor } from './guide-ready-review.mjs';
+import { withStandIn } from './guide-stand-in.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
 
@@ -55,13 +57,28 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * room: the other agents in this conversation, with their roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean }} who  setup: false leaves out what Postbox knows
- *           of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string }} who  setup: false leaves out
+ *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
+ *           each harness’s quota (../child-headroom.mjs)
  */
-export function turnFacts({ persona, handles, room = [], asked, project, brief, session, toolRules = TOOL_RULES, setup = true, jobsWake = false }) {
+export function turnFacts({
+  persona,
+  handles,
+  room = [],
+  asked,
+  project,
+  brief,
+  session,
+  toolRules = TOOL_RULES,
+  setup = true,
+  jobsWake = false,
+  headroom = '',
+}) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
+  /** Whether it can commit a change here: it has a shell, and the project is in a git repository. */
+  const commits = !off.includes('shell') && inGitRepository(project?.folder);
   return [
     roomText(room, { all: allIsFree(handles), jobsWake }),
     room.length ? '' : ALONE,
@@ -71,9 +88,10 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
-    room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
-    !persona.child && STARTS.has(persona.backend) ? handOff({ command: !jobsWake && !off.includes('shell') }) : '',
+    room.length && commits ? SHARED_STASH : '',
+    handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom }),
     offText(off),
+    readyReviewFor(persona, { headroom, changes: commits }),
     askedText(asked),
   ]
     .filter(Boolean)
@@ -86,28 +104,6 @@ export function turnFacts({ persona, handles, room = [], asked, project, brief, 
  */
 const ALONE = 'You’re alone in this conversation with the person, who reads what you send and is who you answer by default.';
 
-/** The harnesses whose agents can start a temporary one (children.mjs). */
-const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
-
-/**
- * What such an agent does with work over about a minute (#2413; the owner, 16 December 2026: “I would prefer child sessions
- * over subagents purely because it simplifies work to one work per session and unblocks agents to avoid messages from
- * piling up”). A message to an agent waits for its turn’s end, whether it works itself or waits for a subagent: a question
- * waited up to three minutes. In each turn’s message, since Antigravity’s rules file has no room for it.
- * command: what it does with a long command, where nothing wakes it when one it left running ends. A Claude Code agent’s
- * own background work wakes it, so it keeps those (LONG_COMMANDS). A Codex agent asked for a review through start_agent
- * had a subagent of its own review the work, unseen, and told the person “Review passed” (#2585): so a review counts
- * only when it’s in the conversation.
- * @param {{ command: boolean }} o
- */
-const handOff = ({ command }) => `## Work over a minute
-
-Messages to you wait while you work. So give any work that may take over a minute to a temporary agent with start_agent, one for each part: a search through many files, a review, a check with fresh eyes, a change that stands on its own. Use it wherever you’d use a subagent of your own: nobody can talk to a subagent, and one can hold your turn open, or be stopped as it ends. Then end your turn, saying what’s under way. Its result wakes you. Do short reads and edits yourself.${
-  command
-    ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task. To wait for a pull request’s checks, call schedule_wake with checks instead: Postbox wakes you once, when they end, and the wait costs nothing.'
-    : ''
-} Never report a result you haven’t read. Say work was reviewed only when the review is in this conversation: a review block’s verdict, or a temporary agent’s result. A subagent’s isn’t one.`;
-
 /**
  * Worktrees of one repository share one stash stack, so one lane’s `git stash pop` can take another’s entry (#1607).
  * Only an agent with a shell, company, and a project in a git repository can meet it, so it’s in the turn’s facts, not
@@ -118,9 +114,10 @@ const SHARED_STASH = 'Git worktrees share one `git stash`, so a pop can take ano
 /**
  * A turn’s system prompt (agentGuide), and its message with what changes during a room (turnFacts) for the adapter to
  * format (formatMessage).
- * @param {any} message @param {Parameters<typeof turnFacts>[0]} who
+ * @param {any} message @param {Parameters<typeof turnFacts>[0] & { standIn?: boolean }} who  standIn: the person turned the stand-in
+ *   on for this conversation (guide-stand-in.mjs)
  */
-export const turnGuide = (message, who) => ({ guide: agentGuide(who), message: { ...message, facts: turnFacts(who) } });
+export const turnGuide = (message, who) => ({ guide: agentGuide(who), message: { ...message, facts: withStandIn(turnFacts(who), who.standIn) } });
 
 /** How an agent wakes the whole room, and how it talks about it without waking anyone. */
 const EVERYONE = ' @all wakes every agent here: write it only when each of them must act next, and “everyone” otherwise.';
@@ -506,13 +503,4 @@ function formatBody(message, pathOf) {
     default:
       return `[Postbox] ${JSON.stringify(message)}`;
   }
-}
-
-/**
- * Whether folder, or a folder above it, holds a `.git` git reads (a repository, or the file a linked worktree has),
- * passing over a marker as git does (shared/git-repository.mjs). @param {string} [folder]
- */
-function inGitRepository(folder) {
-  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (holdsGit(dir)) return true;
-  return false;
 }

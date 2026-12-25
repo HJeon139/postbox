@@ -1,51 +1,8 @@
-// The Antigravity CLI backend (#143): each turn runs the agy you’re already signed in to, headless with stream-json
-// output, and resumes the same conversation next turn. It brings Gemini models into Postbox. Postbox never sees a
-// key or a token: the CLI uses your own sign-in (or GEMINI_API_KEY, if your settings say so).
-//
-//   agy --model <model> [--effort <effort>] [--conversation <id>] [--mode auto|accept-edits]
-//       [--dangerously-skip-permissions] --disable-slash-commands --output-format stream-json [--add-dir <dir>]…
-//       --print=<message>
-//
-// agy has no flag for an MCP server, a system prompt or a rule, and no setting for where its config lives
-// (antigravity.google/docs/cli/reference). So each turn writes a workspace plugin into the agent’s folder:
-//
-//   <folder>/.agents/plugins/postbox/plugin.json        { "name": "postbox" }
-//   <folder>/.agents/plugins/postbox/mcp_config.json    Postbox’s server, with this conversation’s MCP URL
-//   <folder>/.agents/plugins/postbox/rules/AGENTS.md    the guide, and what Postbox can’t enforce here
-//   <folder>/.agents/plugins/postbox/skills/            Postbox’s skills, unless they’re off (agent-plugin.mjs)
-//
-// and removes it when the turn ends. Checked with agy 1.4.5: the plugin’s server loads as `postbox_postbox` (plugin,
-// then server), and the plugin’s rules reach the model. Two turns in one folder would overwrite each other’s
-// plugin, so a turn waits for the one before it in the same folder (folder-queue.mjs’s FolderQueue); each agent starts in its own
-// worktree, or its own folder beside the project, so agents don’t share one (agent-worktree.mjs, #1709, #1856). In a git repo the plugin folder
-// goes in .git/info/exclude, so it never shows in git status.
-//
-// Headless, agy refuses every call it would ask about, Postbox’s own tools included (recorded: “user denied
-// permission for mcp(postbox_postbox/show_block)”). So the first turn adds one allow rule, mcp(postbox_postbox/*),
-// to your agy settings (~/.gemini/antigravity-cli/settings.json). Only Postbox’s plugin names that server, and it
-// exists only while a turn runs.
-//
-// What carries over from the Claude Code backend, and what doesn’t (the adapter’s `capabilities`):
-// - Resume: --conversation, which streams only the new turn. A conversation agy no longer has ends the run (since
-//   1.5.20), or an older agy starts a new one, whose id Postbox sees in `init` and stops. Postbox starts over once.
-// - Fork: none. A topic thread’s agent starts fresh, with the message the thread is about (#81).
-// - Permissions (#370): a headless run can’t ask. Auto is always --mode auto: agy’s own sandbox and review decide every
-//   call, and Postbox’s PreToolUse hook only keeps Postbox’s own files (agy-auto.mjs, #2502). What agy would ask about
-//   is refused (antigravity.google/docs/cli/headless), as it is in agy’s default mode, which runs where Auto isn’t
-//   available. With agy 1.4.7 or newer, ask and acceptEdits run with
-//   --dangerously-skip-permissions once the hook is confirmed (agy-hook.mjs), and the hook decides each call, asking
-//   you through a permission card. Without the hook, a refused call shows as a denied step:
-//   - ask: agy’s default; edits and commands outside its allow rules are refused.
-//   - acceptEdits: --mode accept-edits.
-//   - bypass: --dangerously-skip-permissions, with the hook when something it can refuse is off, required when Web is.
-// - Tools: in bypass with Web off, the hook refuses web tools, commands without Shell, and publishing tools unless
-//   the persona can publish (agy-bypass.mjs). Nothing else can: agy reads deny rules only from your own settings,
-//   which every agy session shares. The rules file says what’s off, and what Antigravity can’t enforce.
-// - Setup (#57): always yours (isolation: false). agy reads its config from ~/.gemini and has no setting to move it;
-//   with another HOME it isn’t signed in. Your rules, skills, plugins and MCP servers load, as in your terminal.
-// - Effort: agy names it in some model ids (gemini-3.8-flash-high), takes --effort for others (gemini-3.8-flash:
-//   low, medium, high), and refuses it for the rest (claude-sonnet-4-6). See agyEffort.
-// Stop sends SIGINT, then SIGKILL if the CLI doesn’t exit. POSTBOX_AGY_RECORD=<folder> saves each turn’s raw stream.
+// The Antigravity CLI backend (#143): each turn runs the agy you’re signed in to, headless with stream-json output, and
+// resumes the same conversation next turn. Postbox never sees a key or a token: the CLI uses your own sign-in. agy has
+// no flag for an MCP server or a system prompt, so each turn writes a workspace plugin into the agent’s folder and
+// removes it when the turn ends (designs/backends.md, “The Antigravity CLI”). POSTBOX_AGY_RECORD=<folder> saves each
+// turn’s raw stream.
 
 import { spawn } from 'node:child_process';
 import { rm, writeFile } from 'node:fs/promises';
@@ -85,6 +42,7 @@ import { withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { FolderQueue } from './folder-queue.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
+import { refuseAgyTurn } from './hosts-copy.mjs';
 import { noCompaction } from './no-compaction.mjs';
 import { listProcesses, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceSpawned } from './prompt-sent.mjs';
@@ -410,12 +368,8 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
           const repeated = repeatsLastError(ctx, st.sessionId ?? resumed, r.status === 'SUCCESS' || !r.error ? null : String(r.error));
           if (error === null) return;
           const why = cleanSaid(error, 400);
-          // agy’s ERROR doesn’t say how the turn ended. Recorded in the Gemini room UAT: ERROR after a model call it
-          // retried and went on from, once with the review written in full and once ending at a refused command;
-          // and ERROR (“API error (attempt 2)”) on a turn with no failed call in its stream, which a refused read
-          // ended. Failing those would blame the wrong thing and offer a Retry that does it all again. So the stream
-          // decides: the turn fails if the model got nowhere, or if the last thing in it was a failed call (the
-          // retries ran out). Otherwise the error is a step, and the turn stands; a refusal shows as its own step.
+          // agy’s ERROR doesn’t say how the turn ended, so the stream decides whether it failed (designs/backends.md,
+          // “An error as the turn ends”).
           if (st.went && !st.stuck) {
             // An earlier turn’s error, repeated, with no failed call in this turn’s own stream: not this turn’s.
             if (!st.retried && repeated) return;
@@ -506,6 +460,7 @@ export class AntigravityCliAdapter {
 
   async deliver(session, message, ctx) {
     if (ctx.remote) return deliverOnHost(this, session, message, ctx, agyRules);
+    refuseAgyTurn(ctx.persona); // in a host’s copy here (hosts-copy.mjs)
     const persona = ctx.persona;
     const at = await agentPlace(persona, ctx.project, this.workRoot, { git: this.git });
     const cwd = at.folder;

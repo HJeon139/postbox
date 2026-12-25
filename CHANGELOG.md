@@ -2,6 +2,157 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.80.0 (2026-12-25)
+
+### Features
+
+- **guide:** steer an agent to one independent review before it calls a change ready
+
+### Fixes
+
+- **children:** name each of a parent's later messages once, and only where it was taken
+- **children:** tell a temporary agent at work of its parent's later message
+- **guide:** have the reviewer compare the nearest ordinary cases and check moved claims
+- **guide:** cut the independent-review section by a third, sent only with a change to hand over
+- **guide:** count a review only by its list of files read whole and what it ran, checked
+- **guide:** give an agent with one harness its independent review from a fresh agent on it
+- **guide:** ask for the independent review only for handed-over work, with a harness to name
+
+## 5.79.0 (2026-12-25)
+
+### Features
+
+- **items:** answer the person’s messages before a place, from their index
+- **composer:** Up and Down recall the person’s earlier messages
+
+### Fixes
+
+- **composer:** recall at the box’s very start and end, from the server’s index
+
+## 5.78.0 (2026-12-25)
+
+### Features
+
+- **agents:** a click on an agent's ring goes to its latest message
+- **agents:** show each harness's headroom and a sizing line when an agent picks a helper
+
+### Fixes
+
+- **agents:** the ring's button takes its name from the ring it shows
+- **composer:** repaint the composer when settings change, so the suggestion setting applies at once
+- **agents:** say the size rule in each turn, not in start_agent's model
+- **agents:** give headroom only with a choice, age each window, and say the size rule once
+- **agents:** mark a harness out only when its own limit is used up
+- **agents:** list only each harness's own pool in a helper's headroom
+- **agents:** route worktree-sweep through queueOf and share race test helper
+- **agents:** serialize worktree removal and sibling callers in repo queue
+- **children:** refuse a review update made through any of its reviewers
+- **children:** leave who approves a review to its author after a child's update
+- **children:** treat a temporary agent that updated a review as its author as its author
+- **children:** refuse an update as a review's author from one of its reviewers
+- **children:** check a child still works for its parent as its update is written
+- **children:** let only Postbox record whose temporary agent an agent is
+- **children:** leave an answer its parent hasn't read to the parent
+- **children:** let a child's reply that gives the person their turn back need them
+- **children:** act only for a starter in the child’s own conversation
+- **children:** refuse a child’s update once its parent has left
+- **children:** let a child’s revision of its parent’s review need the person
+- **children:** refuse a child’s change to who must approve its parent’s review
+- **children:** let a temporary agent update its parent’s review blocks
+
+## 5.77.1 (2026-12-25)
+
+### Fixes
+
+- **children:** keep a folder git lists with what's in it once, not twice
+
+## 5.77.0 (2026-12-25)
+
+### Features
+
+- **children:** keep what a temporary agent leaves that git ignores
+
+### Fixes
+
+- **children:** keep a moved temporary agent's own files only, where it worked
+- **children:** note a host before its close, and read an older daemon's refusal at once
+- **children:** keep fast over many files, and clear a host's kept files with the room
+- **children:** keep no installed packages or links, and clear kept files with the room
+
+## 5.76.0 (2026-12-25)
+
+### Features
+
+- **children:** start a temporary agent on another computer with start_agent's computer
+- **composer:** suggest the person's next reply in an empty composer, from the stand-in's reading
+- **stand-in:** answer a wait on the away person after an hour, from their past decisions
+
+### Fixes
+
+- **stand-in:** never say a message woke an agent its words only wait for
+- **stand-in:** never wake an agent the person stopped, and say whom a message woke
+- **stand-in:** hold a failed turn the person wrote after, as any wait they have seen
+- **stand-in:** wake the agent a message is for past an old failure, and each agent it names
+- **stand-in:** retry a failure the person wrote past; a reply after it is the quiet end
+- **stand-in:** give a retried turn the stand-in's words, and check the room again in its send
+- **stand-in:** retry a failed turn after the hour, and let no waiting agent keep the room from it
+- **stand-in:** tell agents the stand-in answers choices and forms, and a confirm waits for them
+- **children:** refuse a local rule for a host-copy child, which never reads it
+- **children:** give a host-copy child the folders the person added, and list no project folder
+- **children:** keep a temporary agent on a moved copy from being made a room agent
+- **children:** give a turn in a host's copy no folder of this computer's project
+- **children:** stop a host parent's ask rules, as its allows, at the computer's edge
+- **children:** read a Codex config's escapes in pairs, so an escaped backslash passes
+- **children:** count no copy moved from a host among this computer's copies
+- **children:** hold a child here to its host parent's asks and denies, not its allows
+- **children:** let a child here in a host's copy read review files in its copy only
+- **children:** offer a child here in a host's copy no Always allow, and save no rule for it
+- **children:** refuse each Antigravity turn of an agent in a host's copy, not only its start
+- **children:** refuse a Codex config string with an escape TOML 1.0 doesn't have
+- **children:** read a child's rules in a host's copy from the sources its turns load
+- **children:** let a child grant nothing from the computer its parent is on, when it runs on another
+- **children:** read a Codex config only in forms parsed in full, and refuse any other line
+- **children:** close a moved child's work only once its process has exited
+- **children:** check Codex's trust again at each turn of a child here in a host's copy
+- **children:** pass a host's copy on to a child's own children here
+- **children:** let a host's agent start a child on this computer
+- **children:** read the Codex folder a child's Codex finds, from the environment it runs with
+- **children:** refuse a Codex config that writes a trusted project in a form the check doesn't read
+- **children:** name the harnesses that can when a host's agent asks for an Antigravity child here
+- **children:** start a Codex child here of a host's agent only if Codex trusts none of its folder
+- **children:** name a moved child's setup changes by the one list the checkout and the close use
+- **children:** start a child here from a host's agent with the project's own settings off
+- **children:** name what a child's result left out of what sets up agents, in any case
+- **children:** say how out of a computer name two computers share
+- **children:** keep a parent's snapshot while another child of it is still at work
+- **children:** name the parent's repository in a moved child's result, and the setup it changed
+- **blocks:** advertise an id by its pattern alone, which already bounds its length
+- **composer:** log a throw after a suggestion's ask instead of leaving it unhandled
+- **stand-in:** answer what the agent asked, never correct how it asked the person
+- **composer:** suggest one at a time for recent leaves, select a taken suggestion, skip topic leaves
+- **composer:** never ask a harness that can't answer one turn on its own for a suggestion
+- **composer:** log a suggestion ask that fails or can't be read, and keep it apart from none
+- **stand-in:** find a turn's work among its own items, wherever it landed
+- **stand-in:** read a turn's work at its end, on a block or past another turn, and in the wait
+- **stand-in:** agents take its answer as the person's, and it judges work by the ledger
+- **stand-in:** pick and explain cheap choices, and pick a model the harness runs at the effort
+- **stand-in:** judge being asked by principle, and run the harness's own vendor's model
+- **stand-in:** check the room inside a review's write, and count the person away only when they are
+- **stand-in:** judge whether the person's words hold a wait by their intent, not a word list
+
+## 5.75.2 (2026-12-24)
+
+### Fixes
+
+- **uploads:** wait for the held sync before releasing it in #2064's commit test
+- **server:** report skipped cleanup for a linked claude config folder
+- **server:** report incomplete child cleanup without claiming the transcript remains
+- **guide:** make a write outside directly when the person asked for it
+- **hosts:** bound a scan's open turn folders by a constant of its own
+- **hosts:** log a host record the daemon can't read for any reason but absence
+- **hosts:** keep acknowledged turns in the welcome when many folders are retained
+- **server:** finish claude child cleanup after an inaccessible project
+
 ## 5.75.1 (2026-12-24)
 
 ### Fixes

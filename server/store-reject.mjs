@@ -1,9 +1,8 @@
-// An event the shared reducer rejects (#609, #610; designs/508/609-reducer-throw.md). The store numbers it, writes it
-// and holds it as rejected, so numbering never skips, a throw neither closes the store nor crashes the writer, and
-// every load gives the same result. What the page and since() get is a stand-in that carries nothing, since the
-// reducer's message can quote what it was given. What the log gets is the stand-in with the original inside it, for an
-// emit or a held release; a commit's original was written before it was applied. The reducer's contract, that a
-// handler which throws changes nothing, is held by tests/state-reject-contract.test.mjs.
+// An event the shared reducer rejects (#609, #610; designs/508/609-reducer-throw.md, “The invariant”). The store
+// numbers it, writes it and holds it as rejected. What the page and since() get is a stand-in that carries nothing,
+// since the reducer's message can quote what it was given. What the log gets is the stand-in with the original inside
+// it, for an emit or a held release; a commit's original was written before it was applied. The reducer's contract,
+// that a handler which throws changes nothing, is held by tests/state-reject-contract.test.mjs.
 
 import { itemOf } from '../shared/item-index.mjs';
 import { apply, RESERVED } from '../shared/state.mjs';

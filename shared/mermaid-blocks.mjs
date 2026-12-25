@@ -1,5 +1,5 @@
 // The Mermaid diagrams in a reply’s Markdown, which the server’s diagram checks read (shared/diagram-lint.mjs,
-// server/diagram-check.mjs). Moved out of shared/diagram-lint.mjs, which had reached its length limit.
+// server/diagram-check.mjs).
 
 import { renderMarkdown } from './markdown.mjs';
 

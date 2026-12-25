@@ -1,4 +1,4 @@
-// The tiny schema language the block catalog (catalog.mjs) is written in. Moved out of catalog.mjs.
+// The tiny schema language the block catalog (catalog.mjs) is written in.
 // Pure and dependency-free, like the catalog.
 
 /** @typedef {(v: any, path: string, errs: string[]) => unknown} Rule */
@@ -31,7 +31,12 @@ export const str = ({ max = 2000, min = 0, pattern, label } = {}) =>
     },
     { type: 'string', ...(min > 0 ? { minLength: min } : {}), maxLength: max, ...(pattern ? { pattern: pattern.source } : {}) },
   );
-export const id = () => str({ min: 1, max: 64, pattern: ID, label: 'id (letters, digits, - _ . :)' });
+/**
+ * An id. Its JSON Schema is its pattern alone, which already holds it to 1 to 64 characters: the tool list carries some
+ * 25 ids, and each minLength and maxLength cost 29 bytes of every agent’s every request (#2592). The rule still checks both.
+ */
+export const id = () =>
+  Object.assign(str({ min: 1, max: 64, pattern: ID, label: 'id (letters, digits, - _ . :)' }), { json: { type: 'string', pattern: ID.source } });
 export const int = ({ min = -Infinity, max = Infinity } = {}) =>
   described(
     (v, path, errs) => {

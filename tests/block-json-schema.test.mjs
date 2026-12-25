@@ -9,6 +9,7 @@ import { BLOCK_EXAMPLES } from '../shared/block-examples.mjs';
 import { typeSchema } from '../shared/block-json-schema.mjs';
 import { CATALOG, validateBlock } from '../shared/catalog.mjs';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
+import { id } from '../shared/schema.mjs';
 import { check, rng, sample } from './json-schema-subset.mjs';
 
 const TYPES = Object.keys(CATALOG);
@@ -170,7 +171,7 @@ test('#1319 property: at each bound the schema states, the catalog agrees, so a 
     'choice.title.maxLength',
     'choice.options.maxItems',
     'choice.options[0].label.maxLength',
-    'form.fields[0].id.maxLength',
+    'form.fields[0].label.maxLength',
     'table.rows.maxItems',
     'progress.steps[0].progress.done.minimum',
     'choice.version.maximum',
@@ -194,6 +195,21 @@ test('#1319 the tool list stays a sane size with the schemas in it', () => {
   // `agent` names self in fewer words (#2516).
   const bytes = Buffer.byteLength(JSON.stringify(TOOL_DEFS));
   assert.ok(bytes <= 40 * 1024, `${bytes} bytes`);
+});
+
+test('#2592 an id’s schema is its pattern alone, which holds it to the catalog’s 1 to 64 characters', () => {
+  const json = id().json;
+  assert.deepEqual(Object.keys(json).sort(), ['pattern', 'type']);
+  const errs = (/** @type {string} */ v) => check(json, v);
+  assert.deepEqual(errs('a'.repeat(64)), []);
+  assert.notDeepEqual(errs('a'.repeat(65)), [], 'one past the catalog’s most');
+  assert.notDeepEqual(errs(''), [], 'and an empty one');
+  const rule = id();
+  for (const v of ['', 'a'.repeat(65)]) {
+    const out = /** @type {string[]} */ ([]);
+    rule(v, 'id', out);
+    assert.notDeepEqual(out, [], 'the catalog refuses it too');
+  }
 });
 
 test('#2216 every array in the tool list says what it holds: some model APIs refuse a tool whose array doesn’t', () => {
