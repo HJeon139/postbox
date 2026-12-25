@@ -433,7 +433,7 @@ Whether agents do it is their choice, so only a run with real agents shows it: t
 
 ## What a child leaves, and a child that stays
 
-**Where it stands** (23 December 2026): designed for [#2594](https://github.com/HJeon139/postbox/issues/2594). Telling the child at start and keeping its ignored files are built ([#2599](https://github.com/HJeon139/postbox/pull/2599)), and so is a child that stays. Making a staying child a room agent, and moving agents in the list’s nesting, are designed next.
+**Where it stands** (23 December 2026): designed for [#2594](https://github.com/HJeon139/postbox/issues/2594). Telling the child at start and keeping its ignored files are built ([#2599](https://github.com/HJeon139/postbox/pull/2599)), and so are a child that stays, making a staying child a room agent, and moving agents in the list’s nesting (“Nesting in the Agents list”).
 
 **Why.** In one room, three helpers’ outputs were lost, and the team learned to brief every helper to write outside its worktree and to read inputs by absolute path into its starter’s folder (#2594). Reading the code, that loss is narrower than it looked, and has two causes:
 - **What git doesn’t ignore isn’t lost.** At its end everything else it left is committed to its branch (`closePlace`, `server/remote/host/child-place.mjs`, `git add -A`), and the result names the files and the command that applies them.
@@ -464,7 +464,7 @@ A path in the task that isn’t in the copy, because git ignores it, stays the s
 
 ### A child that stays
 
-**Decided** by the owner on 23 December 2026 (#2594): a child may stay after its result, Postbox ends one idle for a day, and the person can make one a room agent, keeping its session (planned, with the agent list’s nesting). **Why:** a reviewer that spent a long task reading guides, designs and code could answer follow-ups from what it knew, and leaving lost all of it (#2594).
+**Decided** by the owner on 23 December 2026 (#2594): a child may stay after its result, Postbox ends one idle for a day, and the person can make one a room agent, keeping its session (“Nesting in the Agents list”). **Why:** a reviewer that spent a long task reading guides, designs and code could answer follow-ups from what it knew, and leaving lost all of it (#2594).
 
 `start_agent { stay: true }` keeps a child after its result, with its session and worktree, for whoever @-mentions it (`server/child-stay.mjs`).
 
@@ -479,9 +479,9 @@ stateDiagram-v2
   closed --> [*]: what it leaves is kept, as for any child
 ```
 
-- **Its result reaches its starter as any child’s does,** once, and its line says it finished and stays for questions. Its worktree stays, so its branch and the command that applies it come when it leaves; until then its starter can read its folder.
+- **Its result reaches its starter as any child’s does,** once, and its line says it finished and stays for questions. Its worktree stays, so its branch and the command that applies it come when it leaves; until then its starter can read its folder, unless it works on another computer, which its result names.
 - **Anyone in the room wakes it,** with an @-mention, as any child is reached (decision 2), since a mention always wakes its agent (the owner, 26 November 2026). Its reply goes to whoever asked, as any agent’s does: its starter hears no more of it.
-- **It leaves when its starter calls `stop_agent`, the person stops it while it’s idle or removes it, its starter is stopped or goes, or it has had no turn for a day** (the owner, 23 December 2026). Stop on one of its later turns stops that turn, not the agent, as for any agent. A day with no turn ends it, its line says so, and its starter reads why at its next turn. A close after its result wakes its starter only when it left work on its branch, since the result already did.
+- **It leaves when its starter calls `stop_agent`, the person stops it while it’s idle or removes it, its starter is stopped or goes, or it has had no turn for a day** (the owner, 23 December 2026). Stop on one of its later turns stops that turn, not the agent, as for any agent, and a second Stop while that turn is still exiting ends nothing. While it’s idle its row’s button says End, since that’s what it does. A day with no turn ends it, its line says so, and its starter reads why at its next turn. The day starts again at the end of any of its turns, one that failed or was stopped included. A close after its result wakes its starter only when it left work on its branch, since the result already did. One that closes with its stopped starter is read at the starter’s next turn, with its branch.
 - **An idle one doesn’t count against the cap on children at once,** which counts first turns only (“A cap on children at once”).
 - **It gets catch-up and compaction as any agent,** since it’s a session like theirs (`server/catch-up.mjs` reads the session, not whether it’s a child).
 - **Its row stays under its starter,** with “Idle since” and the time, so idle children don’t pile up unseen (#228).

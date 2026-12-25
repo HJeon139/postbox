@@ -1,6 +1,6 @@
 // The end of a child agent (#1614; designs/architecture/child-sessions.md, “The child’s life”). It closes as soon as its
-// task is done, or fails, or is stopped: its parent gets one entry that says which, its work stays on its branch, and it
-// leaves the room. Whoever @-mentions it after that, or had a mention waiting, is told it’s gone and whom to ask.
+// task is done, or fails, or is stopped, unless it stays after its result (child-stay.mjs), which closes when it’s ended:
+// its parent gets one entry that says which, its work stays on its branch, and it leaves the room. Whoever @-mentions it after that, or had a mention waiting, is told it’s gone and whom to ask.
 
 import { isChild } from './child-asks.mjs';
 import { batchEnd } from './child-batch.mjs';
