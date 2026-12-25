@@ -3,6 +3,7 @@
 
 import { CHILD_PENDING } from './store-held-pending-children.mjs';
 import { DELETE_PENDING } from './store-held-pending-deletes.mjs';
+import { QUOTA_PENDING } from './store-held-pending-quota.mjs';
 import { REMOTE_PENDING } from './store-held-pending-remote.mjs';
 import { REVIEW_PENDING } from './store-held-pending-review.mjs';
 import { STAND_IN_PENDING } from './store-held-pending-stand-in.mjs';
@@ -187,6 +188,7 @@ export const PENDING = {
   ...DELETE_PENDING,
   ...STAND_IN_PENDING,
   ...STOP_PENDING,
+  ...QUOTA_PENDING,
   // The project a push repository is set on, maybe deleted behind a held commit, so the write doesn’t bring it back (#119).
   'projects.mjs': ['setPushUrl'],
   // pendingIn: a thread's sessions, for a read that decides whether to make one; ensure: the agent it joins, which the
@@ -255,21 +257,6 @@ export const PENDING = {
   // the thread a turn’s reply count goes to, maybe held behind a commit (#796); the need’s card, whose turn says whether
   // it rang before (#1868); the turn’s own asking blocks, through the turn index (#2113), which decide the need it writes
   'turn-needs.mjs': ['needsAfter', 'needsAfter', 'needsAfter'],
-  // The quota marks that decide a mark or its clearing, and the persona that says whose quota it is, each maybe held
-  // behind a commit (#442).
-  // outOfQuota: the refused session’s own mark until now, which decides how long the next try waits (#2344).
-  // placeOf: a session’s place, which decides whether a refusal’s mark holds for it (#2484). keepHolding: the moved
-  // persona’s own marks, which it drops where they no longer hold (#2484).
-  'turn-quota.mjs': ['quotaKey', 'sessionsOn', 'placeOf', 'outOfQuota', 'keepHolding', 'quotaMoved'],
-  // The session as it is at each step of sending its refused replies again: gone, out of quota again, or with another
-  // refused meanwhile (#2344). And the words of what waits behind the first turn, as written, and whether one still waits.
-  'quota-again.mjs': ['newerLeft', 'newerLeft', 'sendAgain', 'goAgain', 'goAgain', 'goAgain'],
-  'quota-cut.mjs': ['cutOffOf'], // which refused replies still wait to go again: not one retried or dismissed behind a held commit
-  // The count of a provider’s failures in a row, which decides whether a turn tries again or stops; the wait and its
-  // reply forgetWait clears, only if there is one; and whether a wait’s end, or a refused retry, still belongs to the
-  // session’s wait, and whether the reply a refused retry names is still failed (retryRefused): each maybe held behind
-  // a commit (#1713).
-  'turn-transient.mjs': ['forgetWait', 'forgetWait', 'transientRetry', 'armRetry', 'retryRefused', 'retryRefused', 'retryNeedsPerson'],
   // Whether a wake the network took was re-armed, which decides whether its failure needs the person; and whether the
   // session still waits for that schedule, which its fire or end clears: each maybe held behind a commit (#466).
   'wake-retry.mjs': ['wakeRetry', 'endWakeRetry'],

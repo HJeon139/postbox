@@ -1,0 +1,19 @@
+// Where quota code reads store.pending, as tests/store-held-pending-sites.mjs places the rest: that file had reached its length limit.
+
+export const QUOTA_PENDING = {
+  // The quota marks that decide a mark or its clearing, and the persona that says whose quota it is, each maybe held
+  // behind a commit (#442).
+  // outOfQuota: the refused session’s own mark until now, which decides how long the next try waits (#2344).
+  // placeOf: a session’s place, which decides whether a refusal’s mark holds for it (#2484). keepHolding: the moved
+  // persona’s own marks, which it drops where they no longer hold (#2484).
+  'turn-quota.mjs': ['quotaKey', 'sessionsOn', 'placeOf', 'outOfQuota', 'keepHolding', 'quotaMoved'],
+  // The session as it is at each step of sending its refused replies again: gone, out of quota again, or with another
+  // refused meanwhile (#2344). And the words of what waits behind the first turn, as written, and whether one still waits.
+  'quota-again.mjs': ['newerLeft', 'newerLeft', 'sendAgain', 'goAgain', 'goAgain', 'goAgain'],
+  'quota-cut.mjs': ['cutOffOf'], // which refused replies still wait to go again: not one retried or dismissed behind a held commit
+  // The count of a provider’s failures in a row, which decides whether a turn tries again or stops; the wait and its
+  // reply forgetWait clears, only if there is one; and whether a wait’s end, or a refused retry, still belongs to the
+  // session’s wait, and whether the reply a refused retry names is still failed (retryRefused): each maybe held behind
+  // a commit (#1713).
+  'turn-transient.mjs': ['forgetWait', 'forgetWait', 'transientRetry', 'armRetry', 'retryRefused', 'retryRefused', 'retryNeedsPerson'],
+};
