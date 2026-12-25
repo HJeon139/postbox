@@ -10,6 +10,7 @@
 
 import { afterNote } from './busy-handover.mjs';
 import { takeable } from './entry-held.mjs';
+import { parentWordHook } from './parent-word.mjs';
 
 /** How long a turn runs before its agent hears. */
 export const BUSY_MS = 2 * 60_000;
@@ -54,12 +55,13 @@ export function listenBusy(rt) {
 }
 
 /**
- * What a turn’s adapter is given to offer a way into its running turn; nothing for a temporary agent.
- * @param {any} rt @param {any} turn @returns {{ busy?: (say: (text: string) => void) => void }}
+ * What a turn’s adapter is given to offer a way into its running turn. A temporary agent’s is for its parent’s later
+ * message alone (parent-word.mjs). @param {any} rt @param {any} turn
+ * @returns {{ busy?: (say: (text: string) => void) => void }}
  */
 export function busyHook(rt, turn) {
   const { sessionId } = turn;
-  if (rt.store.pending.persona(rt.store.pending.session(sessionId)?.personaId)?.child) return {};
+  if (rt.store.pending.persona(rt.store.pending.session(sessionId)?.personaId)?.child) return parentWordHook(turn);
   return {
     busy: (say) => {
       const b = { turn, say, long: false };

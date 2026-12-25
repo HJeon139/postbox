@@ -116,6 +116,17 @@ An agent also ends its turn while it waits on someone, as the guide tells it to.
 - **An @ before its parent’s name wakes it at once, as any mention does** (the owner, 16 December 2026: “hidden behavior on @mention will be highly confusing. We should be fixing agent behavior, not the mention behavior”). In that run such a mention woke the parent seven seconds before the result did, with the worktree already gone, so the child is told, in its brief and with its task and any later message from its parent: what it says last reaches its parent by itself, so it doesn’t address its parent or @-mention it.
 - **A mention of its parent is its result, not a question.** In real runs children ended with “@planner, done”, and a child that waited for an answer to that would stay and chat. So a question for its parent goes in its result, after what it could do without the answer. The child is told so as it starts, and the result tells its parent to start another agent with the answer.
 
+### A later word from its parent
+
+A message to an agent at work waits for its turn’s end, and a child’s first turn is most of its life. So a parent that changes what it asked, after its children started, was heard by each only when that child’s turn ended ([#2654](https://github.com/HJeon139/postbox/issues/2654)). In the burndown room on 24 December 2026 the person changed an order five minutes after the lead had started five children, and the lead told all five six seconds later. Three heard in time: two were given it at their next turn, within six minutes, and one called a Postbox tool seven seconds on, whose result named the message (`server/newer-waiting.mjs`). The other two ran commands and edited files, called no Postbox tool, were given the message 14 and 26 minutes later, and had by then committed on the old base. The lead, having told all five, reported that all five were waiting.
+
+So a later message from the agent that started it is named to a child in its running turn (`server/parent-word.mjs`):
+- **What it’s told:** who wrote, that it may change what it was asked, and the `read_message` call that reads it. Not the message’s words: it reads them once, with the call, and the message still starts its next turn.
+- **Only its parent’s.** Anyone else’s message waits for its turn’s end, as before, so a busy room doesn’t break into a child’s work. The person’s own message to a child isn’t named either: a note never points at a message the person may still remove (`server/newer-waiting.mjs`), so it would give the child nothing to read.
+- **Every message of its parent’s that waits is named each time one comes.** Postbox writes a line to Claude Code only while a call of the agent’s runs, and holds only the last one it was given until then (`server/adapters/claude-nudge.mjs`), so a note that named only the newest could lose the one before it.
+- **Where the harness takes a message mid-turn:** Claude Code on this computer, and Codex, by the way in the busy word uses (“Steering an agent to a child, not a subagent”). On Antigravity, Kiro and a host, a child still hears on its next Postbox tool result or at its turn’s end.
+- **Nothing is stopped, and nothing waits on the person.** The child’s turn goes on, and what it does with the message is its own to decide.
+
 ## Who it is, and what it may do
 
 **A child is a member of the conversation, with a persona record of its own marked `child`** (`server/children.mjs`). So a mention, a turn, Stop, a card and a delete reach it as they reach any agent, and closing it is deleting it. No list of personas shows it, and `@all` leaves it out, since it’s there for its one task.
@@ -216,7 +227,7 @@ A child’s worktree starts from **a snapshot of its parent’s folder**: what�
 
 **At the real two minutes, with those words,** a Codex agent (GPT-6 Luna, low effort) in four runs that evening never acted on it. Told with 13 files left, it said “I’m continuing with files 11 through 20”, ran them all, and the person waited 5 min 17 s. Nothing was lost, and it used no subagent. So Postbox answers for an agent that goes on working.
 
-A child isn’t told any of this: the work was given to it.
+A child isn’t told any of this: the work was given to it. What it is told mid-turn is a later message from its parent (“A later word from its parent”).
 
 ### Not built: catching the harness’s own subagent tool
 
