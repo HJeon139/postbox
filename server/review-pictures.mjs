@@ -41,35 +41,43 @@ import { openReviewsIn, reviewAt } from './review-required.mjs';
 const AGAIN = new WeakMap();
 
 /**
- * Notes on the record what a turn holds of the review (Taken), merged with what the same turn noted before, until the
- * turn reached its agent. A record of a newer revision is left as it is. @param {any} rt @param {string} sessionId
- * @param {Taken & { scope: string, turn: string, filed?: boolean }} got
+ * Notes on the records what a turn holds of each review (Taken), merged with what the same turn noted before, until
+ * the turn reached its agent, in one write for the batch (the quality review’s P2 5). A record of a newer revision is
+ * left as it is. @param {any} rt @param {string} sessionId @param {(Taken & { scope: string, turn: string, filed?: boolean })[]} batch
  */
-function noteHeld(rt, sessionId, { itemId, revision, scope, turn, carried, omitted = [], later = [], asked, filed, shas = {}, earlier = [] }) {
-  rt.sessions.update(
-    sessionId,
-    (/** @type {any} */ now) =>
-      recordPatch(now, itemId, revision, scope, (r) => {
-        const mine = (/** @type {Held} */ h) => h.turn === turn;
-        const had = (r.held ?? []).find(mine);
-        const union = (/** @type {string[]} */ a = [], /** @type {string[]} */ b = []) => [...new Set([...a, ...b])];
-        const named = [...(had?.omitted ?? []), ...omitted].filter((o, i, all) => all.findIndex((x) => x.name === o.name) === i);
-        /** @type {Held} */
-        const h = {
-          turn,
-          carried: union(had?.carried, carried),
-          ...(named.length ? { omitted: named } : {}),
-          ...(later.length ? { later: union(had?.later, later) } : {}),
-          ...(asked || had?.asked ? { asked: true } : {}),
-          ...(filed || had?.filed ? { filed: true } : {}),
-          ...(Object.keys(shas).length ? { shas: { ...had?.shas, ...shas } } : {}),
-          ...(earlier.length || had?.earlier
-            ? { earlier: [...(had?.earlier ?? []), ...earlier].filter((e, i, all) => all.findIndex((x) => x.name === e.name) === i) }
-            : {}),
-        };
-        return { ...r, held: [...(r.held ?? []).filter((x) => !mine(x)), h] };
-      }) ?? {},
-  );
+function noteHeld(rt, sessionId, batch) {
+  rt.sessions.update(sessionId, (/** @type {any} */ now) => {
+    let records = now.reviewPictures;
+    for (const got of batch) records = heldPatch({ ...now, reviewPictures: records }, got)?.reviewPictures ?? records;
+    return records === now.reviewPictures ? {} : { reviewPictures: records };
+  });
+}
+
+/**
+ * One review’s held entry on the session’s records, as noteHeld writes it, or null for a newer record.
+ * @param {any} now @param {Taken & { scope: string, turn: string, filed?: boolean }} got
+ */
+function heldPatch(now, { itemId, revision, scope, turn, carried, omitted = [], later = [], asked, filed, shas = {}, earlier = [] }) {
+  return recordPatch(now, itemId, revision, scope, (r) => {
+    const mine = (/** @type {Held} */ h) => h.turn === turn;
+    const had = (r.held ?? []).find(mine);
+    const union = (/** @type {string[]} */ a = [], /** @type {string[]} */ b = []) => [...new Set([...a, ...b])];
+    const named = [...(had?.omitted ?? []), ...omitted].filter((o, i, all) => all.findIndex((x) => x.name === o.name) === i);
+    /** @type {Held} */
+    const h = {
+      turn,
+      carried: union(had?.carried, carried),
+      ...(named.length ? { omitted: named } : {}),
+      ...(later.length ? { later: union(had?.later, later) } : {}),
+      ...(asked || had?.asked ? { asked: true } : {}),
+      ...(filed || had?.filed ? { filed: true } : {}),
+      ...(Object.keys(shas).length ? { shas: { ...had?.shas, ...shas } } : {}),
+      ...(earlier.length || had?.earlier
+        ? { earlier: [...(had?.earlier ?? []), ...earlier].filter((e, i, all) => all.findIndex((x) => x.name === e.name) === i) }
+        : {}),
+    };
+    return { ...r, held: [...(r.held ?? []).filter((x) => !mine(x)), h] };
+  });
 }
 
 /**
@@ -295,7 +303,11 @@ function notePictures(rt, se, turn, pics) {
   turn.abort?.signal.throwIfAborted();
   askedAgain(rt, se, pics);
   // A batch for a backend that opens files (as: files) gives them as files, which Postbox can’t see it open.
-  for (const t of pics.taken) noteHeld(rt, se.id, { ...t, scope: pics.scope, turn: turn.id, ...(pics.as === 'files' ? { filed: true } : {}) });
+  noteHeld(
+    rt,
+    se.id,
+    pics.taken.map((t) => ({ ...t, scope: pics.scope, turn: turn.id, ...(pics.as === 'files' ? { filed: true } : {}) })),
+  );
   turn.picturesOut = [...(turn.picturesOut ?? []), pics];
 }
 
