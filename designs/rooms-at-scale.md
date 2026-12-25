@@ -306,7 +306,7 @@ A turn takes the waiting entries of one thread, the thread of its oldest waiting
 
 ### A newer message from the same sender
 
-While an agent answers a message, a newer one from the same sender may already wait for it (#694). The agent hears of it on its next Postbox tool result, so it can read that one first rather than answer the older one (`server/newer-waiting.mjs`). A note names each such message once a turn, and only one sent once the turn had started: one sent in the same millisecond counts, since the turn had already taken what it answers, and anything sent earlier was folded into the turn, superseded by a newer wake, or skipped with Send now. One waiting in another thread is named with its thread, and a turn that starts while it waits names it in its prompt too (#734).
+While an agent answers a message, a newer one from the same sender may already wait for it (#694). The agent hears of it on its next Postbox tool result (`server/newer-waiting.mjs`). Another agent’s it can read at once with `read_message`, rather than answer the older one first. The person’s is named without an id to read, so they can still remove it, and it reaches the agent when the turn ends. A note names each such message once a turn, and only one sent once the turn had started: one sent in the same millisecond counts, since the turn had already taken what it answers. Anything sent earlier that still waits was there when the turn started: it waits in another thread, past the turn’s budget, for a turn of its own, behind the chain cap, or for a file or a part still on its way (`take` in `server/delivery.mjs`). One waiting in another thread is named with its thread, and a turn that starts while it waits names it in its prompt too (#734).
 
 ### What the build must show
 
