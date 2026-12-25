@@ -75,6 +75,21 @@ test('#2592 an agent here starts one on a host: its folder goes there, and it’
   assert.doesNotMatch(result, /\.cache/, 'not in the host’s copy');
 });
 
+test('#2594 a child on a host keeps there what it left that git ignores, and its result says that folder is on that computer', async (t) => {
+  const { r, h } = await roomWithHost(t);
+  writeFileSync(join(r.folder, '.gitignore'), 'out/\n'); // its parent’s, not yet committed, which the snapshot carries
+  const said = start(r, 'Write a report', { computer: 'dev-box' });
+  await until(() => said.message || said.ok === false, 'the answer');
+  assert.equal(said.ok, true, said.message);
+  const kid = r.child();
+  mkdirSync(join(kid.child.place.folder, 'out'));
+  writeFileSync(join(kid.child.place.folder, 'out', 'report.md'), 'what it found\n');
+  r.rt.stop(childSession(r).id, { by: 'you' });
+  await r.gone();
+  const kept = join(realpathSync(h.home), 'postbox-work', 'children', 'kept', kid.child.place.dir.split('/').at(-1));
+  assert.ok(r.results()[0].includes(`kept them in ${kept}, on the computer it worked on: out/.`), r.results()[0]);
+});
+
 test('#2592 the result of a child on another computer names the files it changed that set up agents and tools', async (t) => {
   const { r } = await roomWithHost(t);
   const said = start(r, 'Add a hook', { computer: 'dev-box' });
