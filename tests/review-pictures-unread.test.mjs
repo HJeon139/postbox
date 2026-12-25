@@ -171,3 +171,27 @@ test('#2581 a copy that fails with no file system error code is logged as a faul
     syncBuiltinESMExports();
   }
 });
+
+test('#2581 a verdict in the turn whose only picture couldn’t be read records not-received (the quality review’s P1 1)', async () => {
+  const fail = failNextCopy();
+  /** @type {any} */
+  let f;
+  try {
+    f = await room({ 'chart.png': png(40, 30) }, undefined, {
+      before: (adapter, { rt, sb }) =>
+        adapter.queue('beta', async (/** @type {any} */ c) => {
+          const { handleMcp } = await import('../server/mcp.mjs');
+          const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'review_block', arguments: { blockId: 'viz', verdict: 'approve' } } };
+          const out = await handleMcp(rt, sb.id, call, new URL(c.mcpUrl).searchParams.get('turn'));
+          assert.equal(out.result.isError, false, out.result.content[0].text);
+          c.text('Approved.');
+        }),
+    });
+  } finally {
+    fail.restore();
+  }
+  assert.equal(fail.failed(), 1);
+  const entry = (f.item().reviews ?? []).filter((/** @type {any} */ r) => r.handle === 'beta').at(-1);
+  assert.equal(entry.verdict, 'approve', 'the verdict is kept');
+  assert.equal(entry.pictures, 'not-received');
+});
