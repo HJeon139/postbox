@@ -45,10 +45,10 @@ test('on a first wait with no baseline, a commit status that passed is news at t
 test('a later wait with no baseline keeps its first read’s, so a status that then fails wakes it', async (t) => {
   const f = setup();
   t.after(() => clear(f));
-  // The last wait read the news but not the checks, so this wait starts with no baseline.
-  await read(f, call(f), { checks: null, news: [], unread: [{ what: 'checks', why: 'HTTP 502' }] });
-  clear(f);
-  const sc = call(f);
+  // A later wait with no baseline, as a wake an older Postbox stored can be: a wait now gets one from an earlier wait’s
+  // read of the checks, or is a first wait.
+  f.rt.schedule(f.alpha.id, { inMs: 3_600_000, checks: { repo: 'acme/web', number: 12, since } });
+  const sc = only(f);
   assert.equal(sc.checks.first, undefined);
   assert.equal(sc.checks.seen, undefined);
   assert.deepEqual(await read(f, sc, { checks: [status('pending')], news: [] }), []);

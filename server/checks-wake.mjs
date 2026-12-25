@@ -150,7 +150,7 @@ const misses = new Map();
  * What each agent’s checks wake on a pull request handed on, by its session and the pull request: when its latest read
  * of the news was (at) and the news in that read’s second (told), or, while none of its reads could read the news, its
  * own since and told; what the latest read of the checks, by it or an earlier wait, showed of those with no end time
- * (seen); and, while none of its reads could read anything, whether it was a first wait (first). Kept in memory, so
+ * (seen); and, while none of its reads could read the checks, whether it was a first wait (first). Kept in memory, so
  * after a restart a call starts from itself.
  * @type {Map<string, { at?: number, told?: string[], seen?: Record<string, string>, first?: boolean }>}
  */
@@ -162,7 +162,7 @@ const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) =
  * pull request handed on (at): its latest read of the news, or, if none of its reads could read the news, where its own
  * news started; with the seen and told it handed on, so what changed since is news. With no such wake, from now, and
  * first says it’s the agent’s first wait on it that Postbox knows of; after a wake from before #2643, which reads no
- * news and has no since, from now too. A last wake that was a first wait, none of whose reads could read anything,
+ * news and has no since, from now too. A last wake that was a first wait, none of whose reads could read the checks,
  * hands on first.
  * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now]
  * @returns {{ since: number, first?: true, seen?: Record<string, string>, told?: string[] }}
@@ -185,7 +185,7 @@ export function sinceFor(sessionId, pr, now = Date.now()) {
  * Keeps what a read of a wake read, for the agent’s next wait on the pull request (sinceFor). News in the read’s own
  * second comes again to that wait, whose news starts at that second: this read told it, or it was no news to this wake.
  * Until a read of this wake reads the news, it hands on the wake’s own since and told (pr), so news it never told isn’t
- * lost; until one reads the checks, its seen; until one reads either, whether it was a first wait.
+ * lost; until one reads the checks, its seen and whether it was a first wait.
  * @param {string} hk @param {{ checks: any[] | null, news: News | null }} got @param {number} readAt
  * @param {{ since?: number, first?: boolean, seen?: Record<string, string>, told?: string[] }} pr  the wake’s checks record
  */
@@ -196,7 +196,7 @@ function hear(hk, got, readAt, pr) {
     at: got.news ? readAt : (was?.at ?? pr.since),
     told: got.news ? got.news.filter((n) => Date.parse(n.at) >= second).map(newsKey) : (was?.told ?? pr.told),
     seen: statusesOf(got.checks) ?? was?.seen ?? pr.seen,
-    first: got.checks || got.news ? undefined : (was ?? pr).first,
+    first: got.checks ? undefined : (was ?? pr).first,
   });
 }
 

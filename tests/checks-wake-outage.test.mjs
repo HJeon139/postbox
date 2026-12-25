@@ -172,3 +172,22 @@ for (const [what, got] of [
     assert.equal((await statusAfterOutage(t, got, 'pass')).fired, false);
   });
 }
+
+test('a status that failed during a total outage, after a first wait that read only the news, wakes the wait after', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T0 });
+  const f = setup();
+  t.after(() => clear(f));
+  const first = call(f);
+  const fired = [];
+  for (let i = 0; i < 3; i++) fired.push(await read(t, f, first, { checks: null, news: [], unread: [outage[0]] }));
+  assert.deepEqual(fired, [false, false, true], 'the first wait read the news, never the checks');
+  clear(f);
+  const second = call(f);
+  assert.equal(second.checks.first, true, 'no wait has read the checks, so it has no baseline to hand on');
+  for (let i = 0; i < 3; i++) await read(t, f, second, { checks: null, news: null, unread: outage });
+  clear(f);
+  t.mock.timers.tick(MIN);
+  const third = call(f);
+  assert.equal(await read(t, f, third, { checks: jenkins('fail'), news: [] }), true);
+  assert.match(only(f).note ?? '', /checks ended: 1 of 1 failed or were canceled, named on GitHub “ci\/jenkins”/);
+});
