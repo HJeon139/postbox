@@ -17,6 +17,7 @@
 // and agents posted large apps to /mcp from scripts, outside the tool calls you see. A large app goes by codePath.
 
 import { GONE_TOOLS, TOOL_DEFS } from '../shared/mcp-tools.mjs';
+import { namedImageParts } from '../shared/remote-protocol-parts.mjs';
 import { withCheck } from './app-check-wait.mjs';
 import { offersBring } from './bring.mjs';
 import { noteAnswer } from './empty-reply.mjs';
@@ -184,8 +185,5 @@ async function answerOf(rt, sessionId, { name, r, turn }) {
 const contentOf = (text, r) => [
   { type: 'text', text },
   ...(r.image ? [{ type: 'image', data: r.image.data, mimeType: r.image.mimeType }] : []),
-  ...(r.images ?? []).flatMap((/** @type {any} */ i) => [
-    { type: 'text', text: `Picture ${i.name}:` },
-    { type: 'image', data: i.data, mimeType: i.mimeType },
-  ]),
+  ...namedImageParts(r.images ?? []),
 ];

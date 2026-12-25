@@ -9,6 +9,7 @@ import { chmod, lstat, open, readdir, realpath, rename, rm } from 'node:fs/promi
 import { basename, dirname, join, relative } from 'node:path';
 
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
+import { MODEL_IMAGE_TYPES } from '../shared/remote-protocol-parts.mjs';
 import { extensionOf } from './attachment-extension.mjs';
 import { writeDraft } from './file-draft.mjs';
 import { madeFolder, reviewFolder } from './review-folders.mjs';
@@ -16,8 +17,8 @@ import { chunksOf, hasBytes, OPEN_FLAGS } from './review-picture-bytes.mjs';
 
 export { verifiedBytes, verifiedFile, verifiedSync } from './review-picture-bytes.mjs';
 
-/** The kinds of picture models take (the Claude vision docs, “Supported formats”); Codex’s are the same. */
-const SENT = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+/** The kinds of picture that go (shared/remote-protocol-parts.mjs, MODEL_IMAGE_TYPES): a tool reply takes the same. */
+const SENT = new Set(MODEL_IMAGE_TYPES);
 
 /**
  * A picture as it goes: its typed copy’s path, and the size and hash its bytes are checked against wherever they’re

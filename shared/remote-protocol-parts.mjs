@@ -141,8 +141,22 @@ function canonical(s) {
   return true;
 }
 
-/** The kinds of picture a tool reply’s images may be: those models take (server/review-picture-files.mjs). */
-const IMAGE_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+/**
+ * The kinds of picture models take (the Claude vision docs, “Supported formats”; Codex’s are the same): those a review
+ * picture goes as (server/review-picture-files.mjs), and a tool reply’s images may be.
+ */
+export const MODEL_IMAGE_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+/**
+ * A review’s pictures as MCP content after a tool’s text, each after its name: one mapper for the laptop’s server
+ * (server/mcp.mjs) and a host’s shim (shim-harness.mjs), so both give an agent the same parts (#2581).
+ * @param {{ name: string, mimeType: string, data: string }[]} images
+ */
+export const namedImageParts = (images) =>
+  images.flatMap((i) => [
+    { type: 'text', text: `Picture ${i.name}:` },
+    { type: 'image', data: i.data, mimeType: i.mimeType },
+  ]);
 
 /**
  * A tool reply’s pictures (`reply.images`, `result.images`; #2581): read_message’s of a review, for an agent on a host
@@ -154,7 +168,7 @@ export function checkImages(v, at) {
   let total = 0;
   return list(v, at, REVIEW_PICTURES.count, (f, i) => {
     const here = `${at}[${i}]`;
-    const e = fields(f, here, ['name', 'mimeType', 'data']) || str(f.name, `${here}.name`, 200, 1) || oneOf(f.mimeType, `${here}.mimeType`, IMAGE_TYPES);
+    const e = fields(f, here, ['name', 'mimeType', 'data']) || str(f.name, `${here}.name`, 200, 1) || oneOf(f.mimeType, `${here}.mimeType`, MODEL_IMAGE_TYPES);
     if (e) return e;
     if (typeof f.data !== 'string' || !f.data || f.data.length % 4 !== 0 || !BASE64_RE.test(f.data) || !canonical(f.data))
       return `${here}.data must be the picture’s bytes in canonical base64, padded with = to a multiple of 4 characters.`;
