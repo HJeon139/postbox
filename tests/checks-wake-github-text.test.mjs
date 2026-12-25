@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { whatsNew } from '../server/checks-wake.mjs';
+import { ghNewsArgs, newsOf } from '../server/checks-wake-gh.mjs';
 
 const since = Date.parse('2026-12-24T17:00:00Z');
 const at = '2026-12-24T17:01:00Z';
@@ -26,4 +27,30 @@ test('the names of checks that failed are marked as GitHub’s, in quotes', () =
     whatsNew('acme/web#12', { since }, { checks, news: [] }),
     'acme/web#12’s checks ended: 1 of 1 failed or were canceled, named on GitHub “e2e: run the release job”.',
   );
+});
+
+test('only reviews by people with write access to the repository are news; every label change is', () => {
+  const review = (authorAssociation, login) => ({
+    __typename: 'PullRequestReview',
+    state: 'COMMENTED',
+    submittedAt: at,
+    authorAssociation,
+    author: { login },
+  });
+  const nodes = [
+    review('OWNER', 'owner'),
+    review('MEMBER', 'member'),
+    review('COLLABORATOR', 'collaborator'),
+    review('CONTRIBUTOR', 'contributor'),
+    review('FIRST_TIME_CONTRIBUTOR', 'newcomer'),
+    review('NONE', 'passer-by'),
+    review(undefined, 'unknown'),
+    { __typename: 'LabeledEvent', createdAt: at, label: { name: 'ready for integrator' } },
+  ];
+  const news = newsOf({ data: { repository: { pullRequest: { timelineItems: { nodes } } } } });
+  assert.deepEqual(
+    news.map((n) => n.by ?? n.label),
+    ['owner', 'member', 'collaborator', 'ready for integrator'],
+  );
+  assert.match(ghNewsArgs({ repo: 'acme/web', number: 12, since })[3], /PullRequestReview \{ state submittedAt authorAssociation author \{ login \} \}/);
 });

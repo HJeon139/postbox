@@ -173,10 +173,16 @@ test('GitHub’s answer becomes the news, oldest first, without a review not yet
         pullRequest: {
           timelineItems: {
             nodes: [
-              { __typename: 'PullRequestReview', state: 'COMMENTED', submittedAt: '2026-12-24T17:15:13Z', author: { login: 'HJeon139' } },
+              {
+                __typename: 'PullRequestReview',
+                state: 'COMMENTED',
+                submittedAt: '2026-12-24T17:15:13Z',
+                authorAssociation: 'OWNER',
+                author: { login: 'HJeon139' },
+              },
               { __typename: 'UnlabeledEvent', createdAt: '2026-12-24T17:15:14Z', label: { name: 'ready for integrator' } },
               { __typename: 'LabeledEvent', createdAt: '2026-12-24T17:15:14Z', label: { name: 'changes requested' } },
-              { __typename: 'PullRequestReview', state: 'PENDING', submittedAt: null, author: { login: 'gem' } },
+              { __typename: 'PullRequestReview', state: 'PENDING', submittedAt: null, authorAssociation: 'OWNER', author: { login: 'gem' } },
             ],
           },
         },

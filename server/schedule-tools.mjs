@@ -63,7 +63,7 @@ export function scheduleWakeTool(rt, sessionId, { in_minutes, note, checks }, gh
   if (pr)
     return {
       ok: true,
-      message: `You’ll be woken once, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. ${from?.first ? FIRST_WAIT : LATER_WAIT} A review or label change does, from when your last wait on it last looked or else from now, even one you make. Postbox reads them meanwhile, so you needn’t look yourself. Its id is ${sc.id}, for cancel_wake.`,
+      message: `You’ll be woken once, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. ${from?.first ? FIRST_WAIT : LATER_WAIT} A review by someone with write access to the repository, or a label change, does, from when your last wait on it last looked or else from now, even one you make. Postbox reads them meanwhile, so you needn’t look yourself. Its id is ${sc.id}, for cancel_wake.`,
     };
   return { ok: true, message: `You’ll be woken at ${until}. Its id is ${sc.id}, for cancel_wake.` };
 }

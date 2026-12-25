@@ -17,7 +17,7 @@ const NEWS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $since
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     timelineItems(since: $since, first: 50, itemTypes: [PULL_REQUEST_REVIEW, LABELED_EVENT, UNLABELED_EVENT]) { nodes {
       __typename
-      ... on PullRequestReview { state submittedAt author { login } }
+      ... on PullRequestReview { state submittedAt authorAssociation author { login } }
       ... on LabeledEvent { createdAt label { name } }
       ... on UnlabeledEvent { createdAt label { name } }
     } }
@@ -35,14 +35,21 @@ export function ghNewsArgs(pr) {
 }
 
 /**
- * What GitHub’s answer to that query holds, oldest first. A review still pending, so not yet submitted, isn’t news.
+ * Whose reviews are news: the repository’s owner, its organization’s members and its collaborators. Changing a label
+ * takes triage access already, so every label change is.
+ */
+const WRITERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+
+/**
+ * What GitHub’s answer to that query holds, oldest first. A review still pending, so not yet submitted, isn’t news,
+ * nor is one by someone outside WRITERS.
  * @param {any} answer @returns {{ kind: 'review' | 'labeled' | 'unlabeled', at: string, by?: string, state?: string, label?: string }[]}
  */
 export function newsOf(answer) {
   const nodes = answer?.data?.repository?.pullRequest?.timelineItems?.nodes ?? [];
   return nodes.flatMap((n) => {
     if (n?.__typename === 'PullRequestReview')
-      return n.submittedAt ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state }] : [];
+      return n.submittedAt && WRITERS.has(n.authorAssociation) ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state }] : [];
     if (n?.__typename === 'LabeledEvent') return [{ kind: 'labeled', at: n.createdAt, label: n.label?.name ?? '' }];
     if (n?.__typename === 'UnlabeledEvent') return [{ kind: 'unlabeled', at: n.createdAt, label: n.label?.name ?? '' }];
     return [];
