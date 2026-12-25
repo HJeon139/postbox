@@ -92,6 +92,41 @@ test('#1052 Save with nothing changed keeps a short name stored before the check
   started.app.store.emit('host', rest);
 });
 
+test('#2716 a host reached by an IP address goes by the name it gave itself, never by part of its address', async ({ page }) => {
+  const { rt } = started.app;
+  const ip = rt.addHost({ name: 'ubuntu@203.0.113.240' });
+  started.hosts.set(ip.id, { state: 'connected', failure: null, welcome: null, lastHeard: Date.now(), name: ip.name });
+  const trainer = rt.createPersona({ handle: 'trainer', backend: 'claude-code', remote: { hostId: ip.id } });
+  rt.ensureSession(conv.id, trainer.id);
+  const ipBadge = page.locator('.rail .agent-row').filter({ hasText: 'trainer' }).locator('.host-badge');
+  await page.goto(`${started.app.origin}/#/t/${conv.id}`);
+  await synced(page, started.app);
+  await expect(ipBadge, 'before it says its name: “host-” and the start of its id').toHaveText(/^host-[a-z0-9]{3}$/);
+  started.hosts.set(ip.id, {
+    state: 'connected',
+    failure: null,
+    welcome: {
+      version: 1,
+      home: '/home/user',
+      node: { path: '/usr/bin/node', version: 'v22.12.0' },
+      harnesses: [],
+      problems: [],
+      turns: [],
+      machine: 'GPU-Box.lan',
+    },
+    lastHeard: Date.now(),
+    name: ip.name,
+  });
+  await expect.poll(() => started.app.store.state.hosts[ip.id].machine, 'kept from its welcome').toBe('gpu-box');
+  await synced(page, started.app);
+  await expect(ipBadge).toHaveText('gpu-box');
+  await page.evaluate(() => import('/app/js/sheets.mjs').then((m) => m.openSettings('hosts')));
+  await page.getByText('ubuntu@203.0.113.240', { exact: true }).click();
+  await page.locator(`#ho-${ip.id}-edit`).click();
+  await expect(page.getByLabel('Short name'), 'the placeholder is that name').toHaveAttribute('placeholder', 'gpu-box');
+  await page.keyboard.press('Escape');
+});
+
 // Last, since it takes the host away.
 test('an agent whose host was removed shows “removed”, not a cut of the words that stand for it', async ({ page }) => {
   await page.goto(`${started.app.origin}/#/t/${conv.id}`);

@@ -1,7 +1,7 @@
 // Which computer a temporary agent runs on (#2592; designs/architecture/child-sessions.md, “On another computer”): its
 // parent’s, unless `computer` names another, by the name the person sees for it. A host goes by its badge, its short
-// name or the first part of its machine’s name (shared/host-badge.mjs), and the computer Postbox runs on by the first part
-// of its own machine’s name (the owner, 23 December 2026, over a fixed word). Everything that asks where a child runs is
+// name or the first part of its machine’s name, or the name one reached by an IP address gave itself (shared/host-badge.mjs),
+// and the computer Postbox runs on by the first part of its own machine’s name (the owner, 23 December 2026, over a fixed word). Everything that asks where a child runs is
 // then asked of that computer: the parent as it would be there.
 
 import { hostname } from 'node:os';

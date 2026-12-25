@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
-import { badgeOf, checkShortName, REMOVED_BADGE, SHORT_MAX } from '../shared/host-badge.mjs';
+import { badgeOf, checkShortName, machineName, REMOVED_BADGE, SHORT_MAX } from '../shared/host-badge.mjs';
 import { FINE, HOSTILE, JOINED } from './hidden-chars-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -27,11 +27,27 @@ test('without one, the badge is the first label of the machine’s name, cut to 
   assert.equal(Array.from(badgeOf({ name: 'a-very-long-ssh-alias' })).length, SHORT_MAX);
 });
 
-test('an IP address keeps its end, where addresses on one network differ', () => {
-  assert.equal(badgeOf({ name: 'me@10.20.30.140' }), '0.30.140');
-  assert.equal(badgeOf({ name: 'me@[fe80::1:2:3]' }), '0::1:2:3');
-  assert.equal(badgeOf({ name: 'me@[fe80::1:2:3%25en0]' }), '0::1:2:3', 'without its zone');
-  assert.equal(badgeOf({ name: 'fe80::1:2:3%en0' }), '0::1:2:3');
+test('#2716 a host reached by an IP address goes by the name it gave itself, kept from its welcome', () => {
+  assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140', machine: 'gpu-box' }), 'gpu-box');
+  assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@[fe80::1:2:3%25en0]', machine: 'lab' }), 'lab', 'IPv6 too');
+  assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140', machine: 'gpu-box', short: 'gpu' }), 'gpu', 'the person’s short name wins');
+  assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@dev-box.example.com', machine: 'other' }), 'dev-box', 'a name the person typed stays');
+});
+
+test('#2716 until it has, it’s “host-” and the start of its id: no part of the address, and never another host’s', () => {
+  assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140' }), 'host-ab3');
+  assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'fe80::1:2:3%en0' }), 'host-ab3');
+  assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140', machine: 'Bad Name' }), 'host-ab3', 'a kept name that isn’t one');
+  assert.equal(badgeOf({ name: '10.20.30.140' }), 'host', 'a host not yet added, in the short name’s placeholder');
+});
+
+test('#2716 a host’s own name is the first part of what it says, in lowercase, cut to SHORT_MAX, unless it’s no name', () => {
+  assert.equal(machineName('GPU-Box.corp.example.com'), 'gpu-box');
+  assert.equal(machineName('buildfarm-west-2'), 'buildfar');
+  assert.equal(machineName('ubuntu-s-1vcpu'), 'ubuntu-s');
+  assert.equal(machineName('abcdefg-xyz'), 'abcdefg', 'never ending in a hyphen');
+  for (const none of ['', 'localhost', 'localhost.localdomain', 'ip-172-31-5-9', 'ip-10-0-0-5.ec2.internal', '203-0-113-240', 'my_box', '-x', 7, null])
+    assert.equal(machineName(none), null, String(none));
 });
 
 test('a short name is trimmed, at most SHORT_MAX characters, and an empty one clears it', () => {
