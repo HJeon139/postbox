@@ -78,6 +78,16 @@ test('#2652 the reviewer starts from the change and the issue’s rules, reads e
   }
 });
 
+// The same room, on reviews that did list every file: three changes they passed were sent back by the integrator. Two
+// fixes did what their issue said and made an ordinary case worse than main, and a move of comments into the design docs
+// carried three sentences that were false against the code.
+test('#2652 the reviewer asks what the change does beside its claim: the nearest ordinary cases, and each added or moved claim', () => {
+  for (const text of BOTH) {
+    assert.match(text, /compares the nearest ordinary cases with the base/);
+    assert.match(text, /checks each claim the change adds or moves against the code/);
+  }
+});
+
 // The first room to read the text (25 December 2026): a teammate that had read the diffs’ hunks, not the changed files, and
 // run none of the new tests wrote “reading every changed file on each PR”, and the lead labeled three changes ready on it.
 test('#2652 a review counts only by its list of the files it read and what it ran, which the author checks', () => {
