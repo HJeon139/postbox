@@ -3,13 +3,17 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { agentEnv } from '../../shared/agent-env.mjs';
 import { guardHere, preflightRun } from '../../tools/uat/github-guard.mjs';
-import { runEnv } from '../../tools/uat/run-env.mjs';
+import { PASSED } from '../../tools/uat/passed-env.mjs';
+import { startPostbox } from '../../tools/uat/postbox.mjs';
+import { checkedEnv, runEnv } from '../../tools/uat/run-env.mjs';
 import { makeWorkspace } from '../../tools/uat/workspace.mjs';
 import { tempDir } from '../temp-dirs.mjs';
+import { freeHighPort } from './free-port.mjs';
 
 const SOCKET = '/nonexistent/made-up-2748-agent.sock';
 
@@ -22,8 +26,8 @@ function run(scenario = {}, more = {}) {
   const whole = { seed: null, skills: 'on', ...scenario };
   makeWorkspace(whole, paths, dir);
   const from = { PATH: process.env.PATH, HOME: tempDir('postbox-uat-credentials-home-'), SHELL: '/bin/sh', ...more };
-  const env = { ...from, ...runEnv({ gate: { env: {} }, paths, scenario: whole, dir, faults: null, from }) };
-  return { dir, workspace, env, home: from.HOME };
+  const given = { gate: { env: {} }, paths, scenario: whole, dir, faults: null, from };
+  return { dir, workspace, env: runEnv(given), home: from.HOME, given };
 }
 /** A variable in an agent’s shell, which reads its profile and then, as Claude Code’s does, the run’s env file. */
 const inShell = (env, name) =>
@@ -81,10 +85,10 @@ test('#2748 a profile’s ssh agent doesn’t stop a run with a host, whose agen
 
 test('#2748 a profile’s names that only look like a credential’s stop no run, and a key passphrase does', () => {
   const { env, workspace, dir, home } = run();
-  writeFileSync(join(home, '.profile'), 'export TOKENIZERS_PARALLELISM=false MAX_THINKING_TOKENS=1000 CLAUDE_CODE_MAX_OUTPUT_TOKENS=1000\n');
+  writeFileSync(join(home, '.profile'), 'export TOKENIZERS_PARALLELISM=false MAX_THINKING_TOKENS=1000 CLAUDE_CODE_MAX_OUTPUT_TOKENS=1000 TOKEN_LIMIT=9\n');
   assert.doesNotThrow(() => preflightRun({ seed: null }, workspace, dir, env));
-  writeFileSync(join(home, '.profile'), 'export GPG_PASSPHRASE=made-up GITHUB_PAT=made-up POSTBOX_MADE_UP_TOKEN=made-up\n');
-  assert.throws(() => preflightRun({ seed: null }, workspace, dir, env), /has GITHUB_PAT, GPG_PASSPHRASE, POSTBOX_MADE_UP_TOKEN, which/);
+  writeFileSync(join(home, '.profile'), 'export my_service_token=made-up GPG_PASSPHRASE=made-up GITHUB_PAT=made-up POSTBOX_MADE_UP_TOKEN=made-up\n');
+  assert.throws(() => preflightRun({ seed: null }, workspace, dir, env), /has GITHUB_PAT, GPG_PASSPHRASE, POSTBOX_MADE_UP_TOKEN, my_service_token, which/);
 });
 
 test('#2748 a credential in the person’s Claude Code settings stops the run, and Claude Code’s own sign-in there doesn’t', () => {
@@ -96,6 +100,14 @@ test('#2748 a credential in the person’s Claude Code settings stops the run, a
     () => preflightRun({ seed: null }, workspace, dir, env),
     (e) => /settings give every agent AWS_SECRET_ACCESS_KEY, which/.test(e.message) && !e.message.includes('made-up-value'),
   );
+  for (const off of ['0', 'false']) {
+    settings({ CLAUDE_CODE_USE_BEDROCK: off, AWS_SECRET_ACCESS_KEY: 'made-up' });
+    assert.throws(() => preflightRun({ seed: null }, workspace, dir, env), /AWS_SECRET_ACCESS_KEY/, `the switch at ${off}`);
+    settings({ CLAUDE_CODE_USE_VERTEX: off, GOOGLE_APPLICATION_CREDENTIALS: '/made-up' });
+    assert.throws(() => preflightRun({ seed: null }, workspace, dir, env), /GOOGLE_APPLICATION_CREDENTIALS/, `the switch at ${off}`);
+  }
+  settings({ CLAUDE_CODE_USE_VERTEX: 'True', GOOGLE_APPLICATION_CREDENTIALS: '/made-up' });
+  assert.doesNotThrow(() => preflightRun({ seed: null }, workspace, dir, env));
   settings({ CLAUDE_CODE_USE_BEDROCK: '1', AWS_SECRET_ACCESS_KEY: 'made-up', ANTHROPIC_API_KEY: 'made-up' });
   assert.doesNotThrow(() => preflightRun({ seed: null }, workspace, dir, env));
 });
@@ -105,4 +117,76 @@ test('#2748 the live harness checks’ own process drops what a run withholds, a
   guardHere(env, '/r');
   assert.ok(!('SOME_SERVICE_TOKEN' in env));
   assert.deepEqual([env.SSH_AUTH_SOCK, env.GITHUB_TOKEN, env.PATH, env.CODEX_HOME], ['', '', '/bin', '/c']);
+});
+
+test('#2748 settings that can’t be read as JSON stop the run, naming the file, in the folder CLAUDE_CONFIG_DIR names', () => {
+  const config = tempDir('postbox-uat-credentials-config-');
+  const { env, workspace, dir } = run({}, { CLAUDE_CONFIG_DIR: config });
+  const file = join(config, 'settings.json');
+  for (const text of ['{ "env": {}, }', '// mine\n{}', '\uFEFF{}', 'null']) {
+    writeFileSync(file, text);
+    assert.throws(
+      () => preflightRun({ seed: null }, workspace, dir, env),
+      (e) => e.message.startsWith(`${file} couldn’t be read as JSON`),
+      text,
+    );
+  }
+});
+
+test('#2748 a profile that skips its export as the message says passes, and an agent’s shell then has none', () => {
+  const { env, workspace, dir, home } = run();
+  writeFileSync(join(home, '.profile'), '[ -n "$POSTBOX_RUN_CLOCK" ] || export AWS_SECRET_ACCESS_KEY=made-up\n');
+  assert.doesNotThrow(() => preflightRun({ seed: null }, workspace, dir, env));
+  assert.equal(inShell(agentEnv(env), 'AWS_SECRET_ACCESS_KEY'), '');
+  // Postbox takes its recording variables out of what an agent gets, so the check’s shell has none either.
+  writeFileSync(join(home, '.profile'), '[ -n "$POSTBOX_UAT_RECORD" ] || export AWS_SECRET_ACCESS_KEY=made-up\n');
+  assert.throws(() => preflightRun({ seed: null }, workspace, dir, env), /AWS_SECRET_ACCESS_KEY/);
+});
+
+test('#2748 a shell that doesn’t say what it holds stops the run', () => {
+  const { env, workspace, dir } = run();
+  assert.throws(() => preflightRun({ seed: null }, workspace, dir, { ...env, SHELL: '/usr/bin/true' }), /didn’t say which variables it has/);
+});
+
+test('#2748 the list of what a run gets is this one: a name added to it is a security change', () => {
+  const names = `ALL_PROXY ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS
+    CLAUDE_CONFIG_DIR CODEX_API_KEY CODEX_HOME COLORTERM GEMINI_API_KEY HOME HTTPS_PROXY HTTP_PROXY KIRO_API_KEY KIRO_HOME LANG LANGUAGE LOGNAME
+    NODE_EXTRA_CA_CERTS NODE_USE_SYSTEM_CA NO_PROXY OPENAI_API_KEY OPENAI_BASE_URL PATH SHELL SSL_CERT_DIR SSL_CERT_FILE TEMP TERM TMP TMPDIR TZ USER
+    USERNAME XDG_CACHE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME all_proxy http_proxy https_proxy no_proxy`;
+  assert.deepEqual([...PASSED].sort(), names.split(/\s+/));
+});
+
+test('#2748 the run’s Postbox starts, and starts again, with the checked environment and nothing of the runner’s own', async (t) => {
+  const { given } = run();
+  const root = tempDir('postbox-uat-credentials-server-');
+  mkdirSync(join(root, 'server'));
+  const names = join(root, 'names');
+  // A stand-in that writes the names of its variables and answers as Postbox does.
+  writeFileSync(
+    join(root, 'server', 'index.mjs'),
+    `import { writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+writeFileSync(${JSON.stringify(names)}, Object.keys(process.env).join(' '));
+createServer((q, r) => r.end('{}')).listen(Number(process.argv[process.argv.indexOf('--port') + 1]), '127.0.0.1');`,
+  );
+  t.after(() => delete process.env.MADE_UP_2748_TOKEN);
+  process.env.MADE_UP_2748_TOKEN = 'made-up';
+  const postbox = await startPostbox({ root, port: await freeHighPort(), data: join(root, 'data'), env: checkedEnv(given), log: () => {} });
+  t.after(() => postbox.kill());
+  const has = () => readFileSync(names, 'utf8').split(' ');
+  assert.ok(has().includes('POSTBOX_RUN_CLOCK') && !has().includes('MADE_UP_2748_TOKEN'), has().join(' '));
+  process.env.MADE_UP_2748_TOKEN = 'made-up, later';
+  await postbox.restart();
+  assert.ok(!has().includes('MADE_UP_2748_TOKEN'), 'nor at a restart');
+});
+
+test('#2748 the environment the runner starts Postbox with is one the check passed', () => {
+  const { given, home } = run();
+  assert.deepEqual(checkedEnv(given), runEnv(given));
+  writeFileSync(join(home, '.profile'), 'export AWS_SECRET_ACCESS_KEY=made-up\n');
+  assert.throws(() => checkedEnv(given), /AWS_SECRET_ACCESS_KEY/);
+  // The runner is a script that starts real agents, so what it does with the environment is read, not run.
+  const runner = readFileSync(new URL('../../tools/uat-run.mjs', import.meta.url), 'utf8');
+  assert.match(runner, /^ {2}const env = checkedEnv\(\{ gate, paths, scenario, dir, faults \}\);$/m);
+  assert.match(runner, /await startPostbox\(\{[^}]*\n {4}env,\n/);
 });

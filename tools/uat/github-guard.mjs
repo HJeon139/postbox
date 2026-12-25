@@ -4,9 +4,10 @@
 
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { agentEnv } from '../../shared/agent-env.mjs';
 import { CREDENTIALS_GUARDED, guardEnv, LFS_GUARDED, NO_TOKEN, preflightRemote, remotePaths, tearDownRemote, UNREACHABLE } from './git-remote.mjs';
 import { preflightOutside } from './offline-run.mjs';
-import { preflightCredentials, withheldEnv } from './passed-env.mjs';
+import { passedEnv, preflightCredentials } from './passed-env.mjs';
 
 /**
  * The environment that takes the person’s GitHub away from a run’s Postbox and its agents, or nothing when the scenario
@@ -38,7 +39,8 @@ export function noGithubEnv(scenario, dir) {
  * @param {Record<string, string|undefined>} env @param {string} dir  the run’s folder
  */
 export function guardHere(env, dir) {
-  for (const name of Object.keys(withheldEnv({}, env))) delete env[name];
+  const passed = passedEnv({}, env);
+  for (const name of Object.keys(env)) if (!(name in passed)) delete env[name];
   Object.assign(env, noGithubEnv({}, dir));
 }
 
@@ -65,13 +67,14 @@ function preflightNoGithub(env, workspace) {
 }
 
 /**
- * Checks a run’s guards before Postbox starts, on env, the environment the runner gives Postbox, which the agents
- * inherit: what credentials it holds, then a `- seed: git-remote` run’s guard (its gh is a fake, which answers every
+ * Checks a run’s guards before Postbox starts, on what its agents get of the environment the runner gives Postbox
+ * (agentEnv, shared/agent-env.mjs): what credentials it holds, then a `- seed: git-remote` run’s guard (its gh is a fake, which answers every
  * call), or every other run’s.
  * @param {{ seed: string|null, github?: string, outside?: string, onHosts?: boolean }} scenario @param {string} workspace
- * @param {string} dir @param {Record<string, string|undefined>} env
+ * @param {string} dir @param {Record<string, string|undefined>} given  Postbox’s environment
  */
-export function preflightRun(scenario, workspace, dir, env) {
+export function preflightRun(scenario, workspace, dir, given) {
+  const env = agentEnv(given);
   if (scenario.outside === 'none') preflightOutside(env, workspace);
   try {
     preflightCredentials(scenario, env, workspace);

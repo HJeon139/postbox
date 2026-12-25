@@ -4,22 +4,13 @@
 // and never listens, so it starts a real process and is under tests/process/ (npm run test:process).
 
 import assert from 'node:assert/strict';
-import { randomInt } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { portFree, startPostbox } from '../../tools/uat/postbox.mjs';
 import { tempDir } from '../temp-dirs.mjs';
+import { freeHighPort } from './free-port.mjs';
 import { pidIn, pidWithin } from './pid-file.mjs';
-
-/** A free port above 47000, away from the ports the other process tests pick. */
-async function freeHighPort() {
-  for (let i = 0; i < 100; i++) {
-    const port = randomInt(47001, 60001);
-    if (await portFree(port)) return port;
-  }
-  throw new Error('No free port between 47001 and 60000 after 100 tries.');
-}
 
 test('#782 a Postbox that never answers is stopped before startPostbox rejects, and its port is free', { timeout: 60_000 }, async (t) => {
   const root = tempDir('pb-start-');

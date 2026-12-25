@@ -9,7 +9,15 @@ import { runEnv } from '../tools/uat/run-env.mjs';
 import { parseScenario } from '../tools/uat/scenario.mjs';
 
 const paths = { streams: '/r/streams', kiroStreams: '/r/streams/kiro', agyStreams: '/r/streams/agy', codexStreams: '/r/streams/codex' };
-const env = (seed, more = {}) => runEnv({ gate: { env: {} }, paths, scenario: { seed, skills: 'on', ...more }, dir: '/r', faults: null });
+const env = (seed, more = {}) =>
+  runEnv({
+    gate: { env: {} },
+    paths,
+    scenario: { seed, skills: 'on', ...more },
+    dir: '/r',
+    faults: null,
+    from: { PATH: '/bin', SSH_AUTH_SOCK: '/theirs', GIT_CONFIG_GLOBAL: '/theirs' },
+  });
 
 test('a git-remote run’s Postbox gets the guard, the fake gh first, the agent’s env file and no ssh agent', () => {
   const e = env('git-remote');
@@ -37,20 +45,21 @@ test('any other run’s Postbox gets no gh login and no network git, so its agen
 
 test('any other run keeps its real gh on PATH and its own git identity', () => {
   const e = env(null);
-  for (const k of ['PATH', 'CLAUDE_ENV_FILE', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM']) assert.equal(e[k], undefined, k);
+  assert.equal(e.PATH, '/bin');
+  for (const k of ['CLAUDE_ENV_FILE', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM']) assert.equal(e[k], undefined, k);
 });
 
 test('#2748 every run’s agents have no ssh agent, but in a run with a host, whose ssh is Postbox’s', () => {
   assert.equal(env(null).SSH_AUTH_SOCK, '');
   const onHosts = env(null, { onHosts: true });
-  assert.ok(!('SSH_AUTH_SOCK' in onHosts), 'Postbox’s own ssh to the host keeps it');
+  assert.equal(onHosts.SSH_AUTH_SOCK, '/theirs', 'Postbox’s own ssh to the host keeps it');
   assert.equal(onHosts.CLAUDE_ENV_FILE, '/r/agent-env.sh', 'the agents here lose it in their shell');
 });
 
 test('a scenario that says `- github: real` gets none of the guard', () => {
   const e = env(null, { github: 'real' });
   for (const k of ['GIT_ALLOW_PROTOCOL', 'GIT_CONFIG_COUNT', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN']) assert.ok(!(k in e), k);
-  assert.ok(!('SSH_AUTH_SOCK' in e));
+  assert.equal(e.SSH_AUTH_SOCK, '/theirs');
 });
 
 test('only `- github: real` hands a scenario the person’s GitHub, and a mistyped value doesn’t', () => {
