@@ -42,8 +42,9 @@ export const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: '2
  *   ceilings: Map<unknown, { at: Promise<unknown>, timer: any, holds: number }>, step?: (s: Record<string, unknown>) => void,
  *   snapshotThreads?: string }} Live
  *   exit: the current host turn’s, from `ended` (null: interrupted), undefined until then. unkilled: its process may
- *   still run there (#872). silent: it printed nothing to stdout (#1217). resent: its start went again after a restart
- *   (#2088). ceilings: the most each prompt waits for `replay` to reach where the host is.
+ *   still run there (#872). silent: it printed nothing to stdout (#1217). started: the daemon said `started` or
+ *   turn-exists for it, or it’s attached. startSent: its `start` was written to a connected link. resent: its start
+ *   went again after a restart (#2088). ceilings: the most each prompt waits for `replay` to reach where the host is.
  */
 
 /**

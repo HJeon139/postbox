@@ -209,7 +209,8 @@ function openStdin(s, file) {
 }
 
 /**
- * Starts the harness from start.json, never through a shell. A held stdin closes on SIGINT or SIGTERM (runner.mjs).
+ * Starts the harness from start.json, never through a shell. A held stdin closes on SIGINT or SIGTERM
+ * (designs/architecture/remote-hosts.md, “A turn doesn’t depend on anything staying connected”).
  * Returns the child, the held pipe while it’s open, and how to let it go once the harness exits.
  * @param {{ program: string, argv: string[], env: Record<string, string>, folder: string, cwd?: string }} s
  * @param {number | 'ignore' | 'pipe'} stdin @param {number} outFd @param {number} errFd

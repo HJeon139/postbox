@@ -131,7 +131,7 @@ export async function installHost(hosts, id) {
   }
   publishHostStatus(hosts, id);
   // Whether it installed or found this version there; never the daemon’s token, which stays out of what the page
-  // reads (server/remote/ssh.mjs, “The daemon’s token”).
+  // reads (server/remote/install.mjs).
   return { ok: true, installed: result?.installed !== false, version: result?.version ?? null };
 }
 
