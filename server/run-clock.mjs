@@ -1,4 +1,4 @@
-// Agents’ run clocks on the server (#1749; designs/architecture/run-clock.md, “How it holds the agent”). The clock itself
+// Agents’ run clocks on the server (#1526; designs/architecture/run-clock.md, “How it holds the agent”). The clock itself
 // is in the store (shared/run-clock.mjs); the timer here is only derived from it, set again at each start of Postbox
 // (rearmClocks), so a budget that ran out while Postbox was down expires as it starts.
 
