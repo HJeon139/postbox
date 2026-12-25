@@ -43,6 +43,11 @@ const WELCOME = {
       message:
         'Lingering is off for this user, so turns end when the last session on the host ends. Run “loginctl enable-linger” on the host to keep them running.',
     },
+    // A program’s own error, quoted, where a backtick is a quote mark and names no command (#2689).
+    {
+      code: 'version-failed',
+      message: "codex --version failed: /lib/libc.so.6: version `GLIBC_2.27' not found (required by codex), version `GLIBC_2.28' not found (required by codex)",
+    },
   ],
   turns: [],
 };
@@ -99,6 +104,9 @@ async function daemonFound(page) {
   await expect(linger, 'the linger warning').toBeVisible();
   await expect.soft(linger, 'the linger warning says turns end with your last session').toContainText(`Turns on ${NAME} end when your last session there does`);
   await expect.soft(linger.locator('.ho-cmd code'), 'and how to turn lingering on').toHaveText('loginctl enable-linger');
+  const quoted = c.locator('.ho-problem[data-code="version-failed"]');
+  await expect.soft(quoted, 'a program’s error is shown as it said it').toContainText("version `GLIBC_2.27' not found");
+  await expect.soft(quoted.locator('code, .ho-cmd, button'), 'with no command and no Copy: its backticks are quote marks').toHaveCount(0);
   const found = c.getByLabel(`What Postbox found on ${NAME}`);
   await expect.soft(found, 'it shows Node’s version and path').toContainText('v22.11.0 at /usr/bin/node');
   await expect

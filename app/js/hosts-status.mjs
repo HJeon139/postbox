@@ -254,6 +254,9 @@ const signedOutView = (host, name, label) =>
     ),
   );
 
+/** The problems whose words are all Postbox’s own, so a backtick in one marks a command to copy (#2689). Another can quote a program’s error, where it’s a quote mark. */
+const NAMES_COMMANDS = new Set(['old-git', 'old-git-here']);
+
 /** @param {any} host @param {{ code: string, message: string }} p */
 const problemView = (host, p) =>
   h(
@@ -275,9 +278,9 @@ const problemView = (host, p) =>
       : h(
           'div.grow',
           { style: { display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 } },
-          h('p', { style: { margin: 0, overflowWrap: 'anywhere' } }, withCode(p.message)),
+          h('p', { style: { margin: 0, overflowWrap: 'anywhere' } }, NAMES_COMMANDS.has(p.code) ? withCode(p.message) : p.message),
           // A command it names in backticks, such as how to install a newer git (#2689), to copy.
-          commandsIn(p.message).map(command),
+          NAMES_COMMANDS.has(p.code) ? commandsIn(p.message).map(command) : null,
         ),
   );
 
