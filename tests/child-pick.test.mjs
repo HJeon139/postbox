@@ -129,3 +129,19 @@ test('#2697 on this computer, Claude Code’s pick is one claude -p call with no
   assert.equal(args[args.indexOf('--model') + 1], 'claude-haiku-5-5', 'its low-cost model, as it lists it now');
   assert.equal(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, '1', 'auto memory off');
 });
+
+test('#2697 a Claude Code agent on a host is picked for on a lean harness there, or not at all', async () => {
+  const onHost = (/** @type {string[]} */ there) => {
+    const { rt, asked } = rtWith({ 'claude-code': ['claude-haiku-5-5'], codex: ['gpt-6-luna'] });
+    Object.assign(rt, { placement: { placement: (/** @type {any} */ _r, /** @type {string} */ b) => (there.includes(b) ? { hostId: 'h1' } : null) } });
+    return { rt, asked };
+  };
+  const parent = { backend: 'claude-code', remote: { hostId: 'h1' }, tools: ['shell'] };
+  const withCodex = onHost(['claude-code', 'codex']);
+  await pickFor(withCodex.rt, { parent, at: parent, harness: 'claude-code', task: 'List the files', turn });
+  assert.deepEqual(withCodex.asked, [{ backend: 'codex', model: 'gpt-6-luna' }], 'Codex there, whose ask is lean');
+  const alone = onHost(['claude-code']);
+  const got = await pickFor(alone.rt, { parent, at: parent, harness: 'claude-code', task: 'List the files', turn });
+  assert.equal(got, null, 'no lean harness there: no pick, and the helper runs as its parent does');
+  assert.equal(alone.asked.length, 0, 'never the model-try path, which loads the host’s user settings');
+});

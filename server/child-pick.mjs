@@ -84,14 +84,21 @@ function choices(rt, at, named, now) {
 
 /**
  * The harnesses whose one call is lean: no tools, no MCP server and no instructions of their own but one line. Claude
- * Code’s on this computer through claude-once.mjs, about 1,300 to 1,600 input tokens in its recording
- * (tests/fixtures/claude-code/once.json); Codex’s and Kiro’s asks start apart from the person’s setup (codex-try.mjs,
- * kiro-try.mjs). Antigravity’s runs agy’s own setup, so an agent on it is picked for on one of these.
+ * Code’s only on this computer, through claude-once.mjs: about 1,300 to 1,600 input tokens in its recording
+ * (tests/fixtures/claude-code/once.json). On a host it goes through its model-try path, which loads the host’s user
+ * settings. Codex’s and Kiro’s asks start apart from the person’s setup, here or on a host (codex-try.mjs, kiro-try.mjs).
+ * Antigravity’s runs agy’s own setup.
  */
 const LEAN = ['claude-code', 'codex', 'kiro-cli'];
 
-/** The harness that answers the pick: the parent’s own when its call is lean, else the first lean one where it runs. @param {any} rt @param {any} parent */
-const askerOf = (rt, parent) => (LEAN.includes(parent.backend) ? parent.backend : (LEAN.find((b) => runsWhere(rt, b, parent)) ?? null));
+/** Whether a harness’s one call is lean where the agent runs. @param {string} backend @param {any} parent */
+const leanAt = (backend, parent) => LEAN.includes(backend) && !(backend === 'claude-code' && parent.remote);
+
+/**
+ * The harness that answers the pick: the parent’s own when its call is lean where it runs, else the first lean one there,
+ * else none, and no pick. @param {any} rt @param {any} parent
+ */
+const askerOf = (rt, parent) => (leanAt(parent.backend, parent) ? parent.backend : (LEAN.find((b) => leanAt(b, parent) && runsWhere(rt, b, parent)) ?? null));
 
 /**
  * One answer from a harness’s low-cost model: Claude Code on this computer through claude-once.mjs, which loads none of
