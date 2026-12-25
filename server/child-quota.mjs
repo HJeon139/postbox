@@ -63,6 +63,12 @@ const figure = (backend, w, now) => {
 };
 
 /**
+ * Whether a harness’s quota where an agent runs is nearly used up, as quotaFirst reads it: the picker offers no other
+ * harness that is (child-pick.mjs). @param {any} rt @param {string} backend @param {any} parent @param {number} now
+ */
+export const nearlyUsed = (rt, backend, parent, now) => (mostUsed(rt, backend, parent, now)?.used ?? 0) >= NEARLY;
+
+/**
  * What an agent should know of a quota before it starts a child, or null: nothing, or it has heard. Told for one task, it
  * may call again for it at once; the other calls it made with that one wait for it too, in a line each, or they’d have
  * started while the first was held.

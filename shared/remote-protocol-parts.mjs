@@ -2,6 +2,7 @@
 // argv, env, files, attachments, settings, an exit, snapshot items, a permission request and its decision, and an
 // error.
 
+import { REVIEW_PICTURES } from './limits.mjs';
 import {
   clip,
   ENV_RE,
@@ -127,6 +128,65 @@ export function checkAttachments(v) {
     )
   );
 }
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/**
+ * Whether base64 is the one spelling of its bytes: the bits its padding leaves unused in the last character before it
+ * are 0, as every encoder writes them, so one picture has one wire form (#2581). @param {string} s  padded, of the alphabet
+ */
+function canonical(s) {
+  if (s.endsWith('==')) return (ALPHABET.indexOf(s[s.length - 3]) & 0b1111) === 0;
+  if (s.endsWith('=')) return (ALPHABET.indexOf(s[s.length - 2]) & 0b11) === 0;
+  return true;
+}
+
+/**
+ * The kinds of picture models take (the Claude vision docs, “Supported formats”; Codex’s are the same): those a review
+ * picture goes as (server/review-picture-files.mjs), and a tool reply’s images may be.
+ */
+export const MODEL_IMAGE_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+/**
+ * A review’s pictures as MCP content after a tool’s text, each after its name: one mapper for the laptop’s server
+ * (server/mcp.mjs) and a host’s shim (shim-harness.mjs), so both give an agent the same parts (#2581).
+ * @param {{ name: string, mimeType: string, data: string }[]} images
+ */
+export const namedImageParts = (images) =>
+  images.flatMap((i) => [
+    { type: 'text', text: `Picture ${i.name}:` },
+    { type: 'image', data: i.data, mimeType: i.mimeType },
+  ]);
+
+/**
+ * A tool reply’s pictures (`reply.images`, `result.images`; #2581): read_message’s of a review, for an agent on a host
+ * that sees a tool’s images. Each a name, its type and its bytes as base64; at most REVIEW_PICTURES’ count and bytes
+ * in all, as Postbox fits them, so a reply with its text at replyChars still fits in lineBytes.
+ * @param {unknown} v @param {string} at
+ */
+export function checkImages(v, at) {
+  let total = 0;
+  return list(v, at, REVIEW_PICTURES.count, (f, i) => {
+    const here = `${at}[${i}]`;
+    const e = fields(f, here, ['name', 'mimeType', 'data']) || str(f.name, `${here}.name`, 200, 1) || oneOf(f.mimeType, `${here}.mimeType`, MODEL_IMAGE_TYPES);
+    if (e) return e;
+    if (typeof f.data !== 'string' || !f.data || f.data.length % 4 !== 0 || !BASE64_RE.test(f.data) || !canonical(f.data))
+      return `${here}.data must be the picture’s bytes in canonical base64, padded with = to a multiple of 4 characters.`;
+    total += base64Bytes(f.data);
+    return total > REVIEW_PICTURES.bytes ? `${at} are over ${REVIEW_PICTURES.bytes} bytes in all.` : '';
+  });
+}
+
+/**
+ * The line of read_message’s answer that says a review’s pictures follow it as images (server/review-picture-reads.mjs),
+ * which the host’s broker replaces wherever the answer goes without them (broker-pictures.mjs, withoutPictures), so no
+ * text promises a picture that didn’t come (#2581). @param {number} revision @param {string[]} names
+ */
+export const picturesFollowLine = (revision, names) => `[Postbox] The pictures of revision ${revision} follow, each after its name: ${names.join(', ')}.`;
+/** That line, as the broker finds it. */
+export const PICTURES_FOLLOW = /^\[Postbox\] The pictures of revision \d+ follow, each after its name: .*\.$/;
+/** The calls whose answer can carry a review’s pictures (#2581): only these wait for, and ask for, `images`. */
+export const PICTURE_TOOLS = new Set(['read_message']);
 
 /** `hello.settings`: only HOST_ENFORCED, each checked by remote-settings.mjs so the ranges and the path rule live in one place. */
 export function checkSettings(v) {

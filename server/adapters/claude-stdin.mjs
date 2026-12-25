@@ -13,17 +13,32 @@
 
 import { subagentCalls } from './claude-subagent-work.mjs';
 import { monitorTasks, snapshotOf } from './claude-tasks.mjs';
+import { showsPictures } from './turn-pictures.mjs';
 
 /** What the CLI needs to read stream-json on stdin, and to echo each message it accepts on stdout. */
 export const STREAM_INPUT_ARGS = Object.freeze(['--input-format', 'stream-json', '--replay-user-messages']);
 
 /**
+ * The input a turn’s CLI reads: stream-json here, and on a host plain text, unless the message carries a review’s
+ * pictures (turn-pictures.mjs, #2581), which go as image parts of one stream-json line, the whole of its stdin file.
+ * Both the flags and how promptIn writes stdin follow this, so they never disagree, even when a picture’s file is gone
+ * by the time it’s read: the line then has the text alone.
+ * @param {unknown} remote  the turn’s host turn, or null here @param {any} message
+ */
+export const streamInput = (remote, message) => !remote || showsPictures(message);
+
+/** The flags for that input. @param {unknown} remote @param {any} message */
+export const inputArgs = (remote, message) => (streamInput(remote, message) ? STREAM_INPUT_ARGS : []);
+
+/**
  * One stream-json user message with `text`, as a line. `priority: "next"` has the CLI read it at its next tool
  * boundary in a running turn (delivery-routes.md, “The routes chosen”); `"now"`, which interrupts, is never sent.
- * @param {string} text @param {{ priority?: 'next' }} [o]
+ * `pictures`: content parts after the text, a review’s pictures (turn-pictures.mjs, #2581).
+ * @param {string} text @param {{ priority?: 'next', pictures?: any[] }} [o]
  */
-export function userLine(text, { priority } = {}) {
-  const line = { type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, parent_tool_use_id: null, ...(priority ? { priority } : {}) };
+export function userLine(text, { priority, pictures = [] } = {}) {
+  const content = [{ type: 'text', text }, ...pictures];
+  const line = { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, ...(priority ? { priority } : {}) };
   return `${JSON.stringify(line)}\n`;
 }
 
@@ -202,11 +217,11 @@ function heldLimit(ceiling, end) {
  * parsed stdout event. `written` is the write’s callback (prompt-sent.mjs). A /loop wakeup pending at the close would
  * end the loop: with stream-json input the CLI exits instead of waiting for it (2.1.339).
  * @param {import('node:stream').Writable} stdin @param {string} text @param {((err?: unknown) => void) | undefined} written
- * @param {{ ceiling?: number, end?: () => unknown }} [o]  the limit (waitCeiling) and what ends the process at it
+ * @param {{ ceiling?: number, end?: () => unknown, pictures?: any[] }} [o]  the limit (waitCeiling), what ends it there, its pictures
  * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, looping: boolean }, wrote: () => void, owed: () => number }}  clear: stops the count, once the process has exited; holding: what keeps it open besides jobs; wrote: a message was written in; owed: reports of ended tasks the CLI hasn’t started yet
  */
-export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } = {}) {
-  stdin.write(userLine(text), written);
+export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {}, pictures = [] } = {}) {
+  stdin.write(userLine(text, { pictures }), written);
   const pending = loopState();
   const tasks = monitorTasks();
   const reports = reportsOwed();
@@ -263,20 +278,21 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {} } 
 }
 
 /**
- * Gives the CLI the turn’s message: held open as above, or, on a host, as the whole of stdin, as the daemon takes it.
+ * Gives the CLI the turn’s message: held open as above, or, on a host, as the whole of stdin, as the daemon takes it:
+ * there as plain text, or as one stream-json line when `stream` (streamInput, which claude-code.mjs’s flags follow).
  * Returns what reads each parsed stdout event. The limit stops once the process exits, so it never signals a group
  * whose id another process may have by then.
  * @param {import('node:child_process').ChildProcess} child @param {string} text
  * @param {((err?: unknown) => void) | undefined} written
- * @param {{ held: boolean, end?: () => unknown }} o  end: ends the process at the limit (stopTurn with no jobs kept)
+ * @param {{ held: boolean, end?: () => unknown, pictures?: any[], stream?: boolean }} o  end: ends the process at the limit (stopTurn with no jobs kept)
  */
-export function promptIn(child, text, written, { held, end }) {
+export function promptIn(child, text, written, { held, end, pictures = [], stream = pictures.length > 0 }) {
   const stdin = /** @type {import('node:stream').Writable} */ (child.stdin);
   if (!held) {
-    stdin.end(text, written);
+    stdin.end(stream ? userLine(text, { pictures }) : text, written);
     return Object.assign(() => {}, { clear: () => {}, holding: () => ({ subagents: 0, looping: false }), wrote: () => {}, owed: () => 0 });
   }
-  const read = holdStdin(stdin, text, written, { ceiling: waitCeiling(process.env), end });
+  const read = holdStdin(stdin, text, written, { ceiling: waitCeiling(process.env), end, pictures });
   child.once('exit', read.clear);
   return read;
 }

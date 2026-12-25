@@ -177,6 +177,10 @@ function onMessage(c, m) {
         return stop(c, f);
       }
       c.state = 'open';
+      // What this Postbox takes beyond the protocol’s version, after the welcome, so an older daemon’s refusal of it
+      // comes on an open connection and changes nothing (shared/remote-protocol-channels-postbox.mjs, `features`): a
+      // reply with a review’s pictures (#2581).
+      c.child?.stdin.write(encode({ type: 'features', images: true }));
       return settle(c, null, m);
     }
     if (m.type === 'error') {

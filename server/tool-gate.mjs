@@ -62,14 +62,18 @@ function synced(store) {
 /**
  * Waits until what a call wrote is on disk, and gives what its agent is told when that fails, or null. Told as memory
  * changed, the agent was sure of a change that Retry, which loads what the disk has, no longer had. One that
- * wrote nothing, as a read, waits for nothing. @param {any} rt @param {string} name @returns {Promise<string | null>}
+ * wrote nothing, as a read, waits for nothing; a read that wrote what its answer promises says so (saves: read_message’s
+ * ask for a review’s pictures, whose answer says a turn comes for them, #2581).
+ * @param {any} rt @param {string} name @param {{ saves?: boolean }} [r]  the call’s result @returns {Promise<string | null>}
  */
-export async function unsaved(rt, name) {
-  if (READ_TOOLS.has(name) || isSynced(rt.store)) return null;
+export async function unsaved(rt, name, r) {
+  if ((READ_TOOLS.has(name) && r?.saves !== true) || isSynced(rt.store)) return null;
   try {
     await synced(rt.store);
     return null;
   } catch (e) {
+    // A read’s ask goes to agents on hosts too: why the store failed, which can name this computer’s paths, stays here.
+    if (READ_TOOLS.has(name)) return 'Postbox couldn’t save what this read asked for, so read it again in a later turn before you count on it.';
     const why = /** @type {Error | null} */ (e)?.message ?? 'Postbox is closing.';
     return `Postbox couldn’t make sure this call’s change was saved, so check that it’s there before you count on it. ${why}`;
   }

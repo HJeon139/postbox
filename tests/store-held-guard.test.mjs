@@ -41,11 +41,12 @@ const PUBLISHED = {
   'suggestions.mjs': ['askFor'], // the suggestion’s prompt: the chain that led to its leaf (#2604)
   'stand-in-ask.mjs': ['ask'], // the stand-in’s prompt: the chain that led to its wait (#2590)
   'reactions.mjs': ['reactTool'], // reactTool finds an item the agent sees; toggleReaction reads store.pending (#2067)
-  'read-message.mjs': ['readMessage', 'readMessage', 'readConversation'], // read tools (T-31)
+  'read-message.mjs': ['readMessage', 'readMessage', 'readMessage', 'readConversation'], // read tools (T-31)
   'remote/turns-snapshot.mjs': ['readable'], // the snapshot sent to a host: it leaves the process
   'memory-service.mjs': ['reviewRead'], // which thread a review read_message names is in, as the agent sees it (#2217)
   'review-copies.mjs': ['clearUnnamed'], // the items as loaded, at a start, before any call can place a copy (#2602)
   'review-files.mjs': ['findReviewFile'], // a review’s image, as an HTTP answer to the page (#780)
+  'review-picture-reads.mjs': ['movedNote'], // a review’s pictures, for a read tool: has it changed since its text was read (#2581)
   'review-route.mjs': ['servedReview'], // that it’s a review the page has, as an HTTP answer to it (#2217)
   'review-revisions.mjs': ['servedRevision'], // an older revision’s text, as an HTTP answer to the page (#2213)
   'runtime.mjs': ['resolveProposal'], // a person’s action on an item they see

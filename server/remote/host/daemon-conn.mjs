@@ -6,7 +6,7 @@ import { createLineReader, encode, parseLine, validateMessage } from '../../../s
 import { accounts } from './daemon-accounts.mjs';
 import { check } from './daemon-check.mjs';
 import { forget } from './daemon-forget.mjs';
-import { hello } from './daemon-hello.mjs';
+import { featuresKnown, hello } from './daemon-hello.mjs';
 import { jobs, stopJob } from './daemon-jobs.mjs';
 import { models } from './daemon-models.mjs';
 import { place } from './daemon-place.mjs';
@@ -105,6 +105,10 @@ const handlers = {
   accounts: (d, c, m) => accounts(d, c, m),
   forget: (d, c, m) => forget(d, c, m),
   place: (d, c, m) => place(d, c, m),
+  // What this Postbox takes (#2581): a reply with a review’s pictures, which the broker asks for only then.
+  features: (_d, c, m) => {
+    c.images = m.images === true;
+  },
   'file-put': (d, c, m) => perTransfer(c, m, putChunk(d, c, m)),
   'file-read': (d, c, m) => perTransfer(c, m, readChunk(d, c, m)),
   'file-end': (d, c, m) => perTransfer(c, m, endTransfer(d, m)),
@@ -121,6 +125,7 @@ const perTransfer = (c, m, work) =>
 async function dispatch(d, c, m) {
   if (m.type === 'hello') return hello(d, c, m);
   if (!c.ready) return fail(c, 'not-ready', 'Say hello with the host’s token first.', m.type, m.turn);
+  featuresKnown(d, c, m);
   if (d.removing) return fail(c, 'internal', 'Postbox is being removed from this host.', m.type, m.turn);
   if (Object.hasOwn(handlers, m.type)) return handlers[m.type](d, c, m);
   // A turn this daemon relays to an older version’s (relay.mjs, #759): its answers and replies go there.

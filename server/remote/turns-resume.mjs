@@ -6,6 +6,7 @@
 
 import { replacedReply } from '../../shared/marked-items.mjs';
 import { forgetAsk } from '../person-mentions.mjs';
+import { picturesAbandoned } from '../review-picture-asks.mjs';
 import { checkAsks } from '../review-turns.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { retryHostWake } from '../scheduled-wakes.mjs';
@@ -292,6 +293,8 @@ export function interrupted(rts, sessionId, why, { unkilled = false, noBackend =
   // Its backend isn’t registered here, so it can’t resume until it is: the hint says so (#965, resumeHint).
   if (noBackend) resume.noBackend = true;
   updateRemote(rts, sessionId, { state: 'interrupted', at: rts.now(), resume });
+  // What it carried of a review’s pictures can’t be settled by an attach now: it goes, and its asks wait again (#2581).
+  picturesAbandoned(rt, sessionId, se.remoteTurn.rtTurn);
   // An interrupted host turn needs the person, and ends any wait to retry a provider’s failure (#1713).
   forgetWait(rt, sessionId);
   rt.sessions.update(sessionId, {

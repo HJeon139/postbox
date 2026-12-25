@@ -36,9 +36,9 @@ const waitsText = (ahead, atOnce) =>
  */
 export function startedAnswer(
   rt,
-  { name, backend, model, place, here, entry, se, child, batch, threadId, home, goes, ahead, atOnce, computer, stay, elsewhere = '' },
+  { name, backend, model, picked = '', place, here, entry, se, child, batch, threadId, home, goes, ahead, atOnce, computer, stay, elsewhere = '' },
 ) {
-  const on = `, on ${harnessName(backend)} with ${modelName(backend, model)}${computer ? `, on ${computer}` : ''}`;
+  const on = `, on ${harnessName(backend)} with ${modelName(backend, model)}${computer ? `, on ${computer}` : ''}${picked}`;
   if (batch) return { ok: true, message: '', name, on, place, here, waits: ahead !== null, atOnce, elsewhere, topicId: threadId, replyTo: home, goes };
   const where = place
     ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}${computer ? ', which comes back to your repository' : ''}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`

@@ -149,7 +149,7 @@ test('#133: another agent’s comments become threads on the draft, with its han
     },
   ]);
   const first =
-    /^{"handle":"critic","personaId":"[^"]+","verdict":"request_changes","revision":1,"threads":\["critic-1","critic-2"\],"at":\d+,"awaits":\["critic-1","critic-2"\]}$/;
+    /^{"handle":"critic","personaId":"[^"]+","verdict":"request_changes","pictures":"none","revision":1,"threads":\["critic-1","critic-2"\],"at":\d+,"awaits":\["critic-1","critic-2"\]}$/;
   assert.match(JSON.stringify(item().reviews[0]), first);
   // The person still decides: nothing answered it, and @researcher still needs them.
   assert.equal(item().answered, false);

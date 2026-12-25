@@ -21,9 +21,9 @@ import { alone, onReview, takenWithAlone } from './entry-groups.mjs';
 import { heldBack } from './entry-held.mjs';
 import { afterLoss, atStart, REOPENED } from './entry-resend.mjs';
 import { SOURCES } from './entry-sources.mjs';
+import { dropSpent } from './entry-spent.mjs';
 import { StartsAfter, startsTurn } from './entry-starts.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
-import { dropSpent } from './review-rereview.mjs';
 import { newId } from './store.mjs';
 import { arrival } from './turn-batch.mjs';
 

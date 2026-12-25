@@ -166,6 +166,16 @@ function daemonCleanup(d) {
   });
 }
 
+/**
+ * Whether the driving Postbox said it takes a reply’s pictures (`features`, #2581): undefined while its features
+ * aren’t known yet (daemon-hello.mjs, featuresKnown), false with none attached. @param {Daemon} d
+ */
+function driverImages(d) {
+  if (!attached(d)) return false;
+  if (!d.driver?.featuresKnown) return undefined;
+  return d.driver.images === true;
+}
+
 /** The daemon’s broker.mjs, serving shims and Codex approvals. @param {Daemon} d */
 function daemonBroker(d) {
   return createBroker({
@@ -177,6 +187,7 @@ function daemonBroker(d) {
     toPostbox: (type, body) => toPostbox(d, type, body),
     attached: () => attached(d),
     driverInstance: () => (attached(d) ? (d.driver?.instance ?? null) : null),
+    driverImages: () => driverImages(d),
     interrupted: (turn) => d.dead.has(turn),
     writeStdin: (turn, line) => writeHeld(d, turn, line),
     // The laptop normally stops the remote app-server after it reads turn/completed (server/adapters/codex.mjs).
