@@ -35,8 +35,8 @@ export function keepMachine(hosts, id, here) {
   // Every name another host has or would go by: its badge, the name it keeps under a short name, and its “host-” name.
   const theirs = others.flatMap((/** @type {any} */ o) => [badgeOf(o), o.machine ?? '', badgeOf({ id: o.id, name: o.name })]);
   const taken = new Set([ownName(here), REMOVED_BADGE, ...theirs].map((n) => n.toLowerCase()));
-  // Its start, or when another goes by that, its end (gpu-node-02 is node-02).
-  const next = [machineName(said), machineName(said, true)].find((n) => n && !taken.has(n)) ?? undefined;
+  const name = machineName(said);
+  const next = name && !taken.has(name) ? name : undefined;
   if (next === h.machine) return;
   const { machine: _was, ...rest } = h;
   hosts.store.emit('host', next ? { ...rest, machine: next } : rest);

@@ -11,7 +11,6 @@ import { computers } from '../server/child-computer.mjs';
 import { keepMachine } from '../server/remote/host-machine.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
-import { machineName } from '../shared/host-badge.mjs';
 import { validateMessage } from '../shared/remote-protocol.mjs';
 import { hello, setup } from './remote-daemon-setup.mjs';
 import { welcome } from './remote-protocol-cases.mjs';
@@ -154,24 +153,4 @@ test('#2716 a renamed host’s old link, still needed, doesn’t give the new de
   assert.equal(rt.s.hosts[h.id].machine, undefined);
   welcomes(h.id, 'new-box');
   assert.equal(rt.s.hosts[h.id].machine, 'new-box', 'the new destination’s own welcome does');
-});
-
-test('#2716 a hostname whose first 8 characters another host goes by is named by its last 8 instead', () => {
-  const { rt, welcomes, names } = withHosts();
-  const a = rt.addHost({ name: 'ubuntu@203.0.113.240' });
-  const b = rt.addHost({ name: 'ubuntu@203.0.113.241' });
-  const c = rt.addHost({ name: 'ubuntu@203.0.113.242' });
-  welcomes(a.id, 'gpu-node-01');
-  welcomes(b.id, 'gpu-node-02.example.com');
-  assert.deepEqual(names().slice(1, 3), ['gpu-node', 'node-02'], 'the end, past its leading hyphen');
-  welcomes(c.id, 'gpu-node');
-  assert.match(names()[3], /^host-/, 'a name with no other end keeps its “host-” name');
-});
-
-test('#2716 a hostname’s end is a name by the same rules as its start', () => {
-  assert.equal(machineName('gpu-node-02.example.com', true), 'node-02');
-  assert.equal(machineName('buildfarm-west-2', true), 'm-west-2');
-  assert.equal(machineName('gpu', true), 'gpu');
-  assert.equal(machineName('ubuntu-10-0-0-5', true), null, 'an end that holds an address');
-  assert.equal(machineName('gpunode-01234567', true), null, 'digits alone');
 });
