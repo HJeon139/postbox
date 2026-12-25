@@ -66,7 +66,7 @@ These are the boundaries, from designs/developing.md, “Security”, and design
 - **Randomness comes from `node:crypto`:** `randomBytes` for a token, `randomInt` for a pick, never a byte modulo a length (#347).
 - **Tokens are compared in constant time,** through `sameToken()` (`server/helpers.mjs`), never with `===` (#351).
 - **Git runs through `runGit()`** (`server/ledger-git.mjs`), which sets the read-only safeguards for every repository it reads (#351).
-- **Process groups are signaled only through `signalGroupId()`** (`shared/signal-group.mjs`), which refuses any id but an integer from 2 to 2^31 − 1, so a bad pid can’t become `kill(-1)` (every process of this user) or `kill(0)` (this process’s own group) (#2036).
+- **Process groups are signaled only through `signalGroupId()`** (`shared/signal-group.mjs`), which refuses any id but an integer from 2 to 2^31 − 1, so a bad pid can’t become `kill(-1)` (every process of this user) or `kill(0)` (this process’s own group) (#2036). It’s checked in `server/`, `shared/`, `bin/`, `tools/` and `tests/`, since on 28 November 2026 a test’s `kill(-1, SIGKILL)` stopped every app on the Mac.
 - **Optional dependencies stay patched,** with an npm `overrides` entry when a parent pins an old version. Each override says why it exists and when it goes (#348).
 
 **Alerts:** an open alert is fixed, not left to pile up, because a pile hides the next real one. One is dismissed only with GitHub’s reason (“false positive”, “used in tests” or “won’t fix”), a comment saying why, and an issue when there’s work left. A class that keeps coming back gets a lint or a test, as above.

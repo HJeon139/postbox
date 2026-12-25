@@ -1,10 +1,8 @@
-// The import cycles in Postbox’s own modules (#312): each strongly connected component of the static import graph, so
-// a test can hold them to a recorded list that only shrinks (tests/import-cycles-scc.test.mjs). Biome’s noImportCycles
-// fails a new cycle in any other file; this sees one that grows a cycle a file is already allowed to be in.
+// The import cycles in Postbox’s own modules: each strongly connected component of the static import graph, so
+// tests/import-cycles-scc.test.mjs can hold them to a recorded list that only shrinks (#312).
 //
-// Static imports only: `import … from`, `import '…'` and `export … from`. A dynamic import() isn’t an edge: it loads
-// its module only when its line runs, once the module running it has loaded with all it imports statically, so it
-// can’t cause the load-order bug a cycle can, a value used before it’s set (designs/developing.md, “Modules”).
+// Static imports only: `import … from`, `import '…'` and `export … from`, since a dynamic import() can’t cause the
+// load-order bug a cycle can (designs/developing.md, “Modules”).
 //
 //   node tools/import-cycles.mjs        prints each cycle, its files and the edges inside it
 

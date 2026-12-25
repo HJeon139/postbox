@@ -30,12 +30,9 @@ const children = () => (spawnSync('pgrep', ['-P', String(process.pid)], { encodi
 const START_MS = 45000;
 
 /**
- * Starts Playwright’s headless Chromium, and finds its pid, to kill it if it won’t close: Playwright doesn’t say it,
- * so it’s the child the launch added. detached: the script owns SIGINT, SIGTERM and SIGHUP, and Chromium stays up
- * through them for a script that still needs its page to clean up (tools/uat-run.mjs); Playwright runs it in a
- * process group of its own, so a terminal’s Ctrl-C doesn’t reach it either. Otherwise SIGINT closes it and exits
- * 130, as Playwright does, and SIGTERM and SIGHUP end the script as they would without it: Playwright’s own handlers
- * for them close Chromium but leave the script running.
+ * Starts Playwright’s headless Chromium, and finds its pid, the child the launch added, to kill it if it won’t close.
+ * detached: the script owns SIGINT, SIGTERM and SIGHUP, and Chromium stays up through them
+ * (designs/architecture/browser-checks.md, “The tools run the headless shell”).
  * @param {boolean} detached
  */
 async function start(detached) {
