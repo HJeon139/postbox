@@ -64,7 +64,8 @@ export const spaceStartsPress = (e) => e.key === ' ' && !e.repeat && !(e.target 
 /**
  * When a press ends: just after the click it ends in, which the browser dispatches after pointerup and Space’s keyup, or
  * HOLD_MS after it began, whichever comes first. start() begins watching, once while a press is down; ended() runs then.
- * One press watch serves the panels’ repaints (heldPaint) and a running reply’s live refill (live-press.mjs, #1616).
+ * One press watch serves the panels’ repaints (heldPaint), a running reply’s live refill (live-press.mjs, #1616) and
+ * an app’s frame swap and resize (after-press.mjs, #2705).
  * @param {() => void} ended
  */
 export function pressEnds(ended) {
