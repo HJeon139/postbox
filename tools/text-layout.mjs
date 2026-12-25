@@ -18,6 +18,7 @@ const own = (name) => `(function () {\n${kit(name)}\n})();`;
  * mid-word-break. It measures text over text twice, a second apart, as the pre-display check does, so the page should
  * hold still for that second. It leaves the page as the person had it, but for the heights the browser now remembers
  * for the items it drew.
+ * Its __pbCheck stands in for kit.js’s rgb and lum, which check-text.js reads as it loads and nothing it calls uses.
  */
 export const TEXT_LAYOUT = `(async () => {
   const kept = { raf: window.requestAnimationFrame, caf: window.cancelAnimationFrame, x: scrollX, y: scrollY, end: false };
