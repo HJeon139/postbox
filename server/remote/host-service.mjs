@@ -79,7 +79,7 @@ export class Hosts {
     return hostStatus(this, id);
   }
 
-  /** Keeps each host’s status in the state for the page, from when Postbox listens, and sends each its removals. */
+  /** Keeps each host’s status in the state for the page, from when Postbox starts, and sends each its removals. */
   watch() {
     watchHosts(this);
     watchForgets(this);
