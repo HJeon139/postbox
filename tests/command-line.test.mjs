@@ -13,7 +13,7 @@ test('#2648 the test and build commands agents run read clearly', () => {
     ['npm run check', 'npm run check'],
     ['cd "/my dir" && env -u BASE_SHA npm run check > /tmp/check.txt 2>&1', 'npm run check …'],
     ['POSTBOX_STREAM_LAG=300 npx playwright test tests/browser/x.spec.mjs --workers=2', 'npx playwright test …'],
-    ['npm run test:browser', 'npm run test:browser'],
+    ['npm run test:browser', 'npm run …'],
     ['pytest -x', 'pytest …'],
     ['cargo test', 'cargo test'],
     ['make', 'make'],
@@ -21,8 +21,25 @@ test('#2648 the test and build commands agents run read clearly', () => {
     ['time docker compose up -d', 'docker compose up …'],
     ['node_modules/.bin/jest --runInBand', 'jest …'],
     ['npm run check && git push', 'npm run check …'],
-    // At most three words after the program.
-    ['git push origin main extra', 'git push origin main …'],
+    // At most two words after the program, as a positional value can read like a subcommand.
+    ['git push origin main', 'git push origin …'],
+  ];
+  for (const [command, shown] of cases) assert.equal(shortCommand(command), shown, command);
+});
+
+test('#2648 a wrapper shows the command it runs, and npx the package', () => {
+  const cases = [
+    ['sudo -E npm run check', 'npm run check'],
+    ['sudo -u ci npm run check', 'npm run check'],
+    ['timeout 600 npm run check', 'npm run check'],
+    ['timeout -s KILL 10m npx playwright test x', 'npx playwright test …'],
+    ['nice -n 10 make test', 'make test'],
+    ['nohup npm start &', 'npm start …'],
+    ['bash -c "cd /w && npm run check"', 'npm run check'],
+    ["sh -c 'npm test' s3cr3t", 'npm test'],
+    ['bash -lc "npm run check"', 'npm run check'],
+    ['npx -y prettier .', 'npx prettier …'],
+    ['npx --yes playwright test x', 'npx playwright test …'],
   ];
   for (const [command, shown] of cases) assert.equal(shortCommand(command), shown, command);
 });
@@ -55,6 +72,18 @@ test('#2648 no argument is shown, so none can carry a secret', () => {
   }
   // A program by path shows its name alone, as its arguments are its own: a plain word after it may be a password.
   assert.equal(shortCommand('./login.sh bob hunter'), 'login.sh …');
+  // A value with `_` or a digit isn’t a subcommand.
+  assert.equal(shortCommand('mysql db_name'), 'mysql …');
+});
+
+test('#2648 an 8,000-character word is read in a few milliseconds', () => {
+  const word = 'x'.repeat(8_000);
+  for (const command of [`npm run check -- ${word}`, `${word}`, `"${word}`, `for i in ${word}; do sleep 1; done`]) {
+    const start = performance.now();
+    shortCommand(command);
+    waits(command);
+    assert.ok(performance.now() - start < 50, `${command.slice(0, 20)}… took ${performance.now() - start} ms`);
+  }
 });
 
 test('#2648 a line that starts with no program shows nothing of itself', () => {

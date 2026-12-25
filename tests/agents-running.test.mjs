@@ -52,9 +52,9 @@ test('#2648 a helper sees the long command a sibling runs now, with its start an
 });
 
 test('#2648 a parent sees its children’s, and a child its parent’s', () => {
-  const rt = room({ lead: [job('npm run test:browser', 61)], a: [job('npm run check', 2)], b: [job('npm run lint', 0)] });
+  const rt = room({ lead: [job('npx playwright test', 61)], a: [job('npm run check', 2)], b: [job('npm run lint', 0)] });
   assert.equal(runningNear(rt, rt.s.sessions.lead, NOW), '- @calm-swan: `npm run check` for 2 min\n- @ruby-raven: `npm run lint` for under a minute');
-  assert.match(runningNear(rt, rt.s.sessions.a, NOW), /^- @lead: `npm run test:browser` for 1 h$/m);
+  assert.match(runningNear(rt, rt.s.sessions.a, NOW), /^- @lead: `npx playwright test` for 1 h$/m);
 });
 
 test('#2648 nothing shows when none of them runs a long command', () => {
@@ -125,26 +125,26 @@ test('#2648 a command that mostly waits, such as a loop polling GitHub, isn’t 
   assert.equal(runningNear(rt, rt.s.sessions.b, NOW), '- @calm-swan: `npm run check` for 2 min');
   // A sleep outside a loop doesn’t make a wait, nor a loop that doesn’t sleep.
   const work = room({ a: [job('npm run check && sleep 1', 2), job('for f in a b; do npm test -- $f; done', 3)] });
-  assert.equal(runningNear(work, work.s.sessions.b, NOW), '- @calm-swan: `npm run check …` for 2 min\n- @calm-swan: `for f in a …` for 3 min');
+  assert.equal(runningNear(work, work.s.sessions.b, NOW), '- @calm-swan: `npm run check …` for 2 min\n- @calm-swan: `for f in …` for 3 min');
   // A word that only contains one isn’t a wait.
   const words = room({ a: [job('npm run nosleep -- --nowatch x', 2)] });
   assert.equal(runningNear(words, words.s.sessions.b, NOW), '- @calm-swan: `npm run nosleep …` for 2 min');
 });
 
 test('#2648 a running turn is told, as its agent starts a shell call, of a long command started since, once', () => {
-  const rt = room({ lead: [job('npm run test:browser', 5)] });
+  const rt = room({ lead: [job('npx playwright test', 5)] });
   /** @type {string[]} */
   const said = [];
   const turn = /** @type {any} */ ({ sessionId: 'b', say: (/** @type {string} */ t) => said.push(t) });
   // Its turn’s start listed the lead’s, so it isn’t told again.
-  assert.match(runningSection(rt, rt.s.sessions.b, turn, NOW), /- @lead: `npm run test:browser` for 5 min/);
+  assert.match(runningSection(rt, rt.s.sessions.b, turn, NOW), /- @lead: `npx playwright test` for 5 min/);
   tellRunning(rt, turn, NOW);
   assert.deepEqual(said, []);
   rt.s.sessions.a.jobs.push(job('npm run check', 2));
   tellRunning(rt, turn, NOW);
   tellRunning(rt, turn, NOW + MIN);
   assert.equal(said.length, 1, 'once for each command');
-  assert.match(said[0], /^\[Postbox\] Agents you work with[^\n]+:\n- @lead: `npm run test:browser` for 5 min\n- @calm-swan: `npm run check` for 2 min$/);
+  assert.match(said[0], /^\[Postbox\] Agents you work with[^\n]+:\n- @lead: `npx playwright test` for 5 min\n- @calm-swan: `npm run check` for 2 min$/);
   // Where its harness takes no word mid-turn, the turn’s start is all it reads.
   assert.doesNotThrow(() => tellRunning(rt, { sessionId: 'b' }, NOW));
 });

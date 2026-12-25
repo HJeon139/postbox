@@ -17,35 +17,39 @@ const VALUE = String.raw`(?:\([^)]*\)|${WORD})`;
 // lint-allow regex: every part is one of the constants above.
 const shape = (/** @type {string} */ source, flags = 'g') => new RegExp(source, flags);
 
-/**
- * A leading `cd <folder> &&` or `;`, its folder maybe quoted; a leading assignment; or a prefix that runs what follows:
- * `env` with its `-i`, `-u NAME` and assignments, `time`, `nohup` or `exec`.
- */
-const LEAD = shape(
-  String.raw`^\s*(?:cd\s+${WORD}\s*(?:&&|;)|${NAME}${VALUE}?(?=[\s;&]|$)\s*(?:&&|;)?|env(?:\s+(?:-i|-u\s+\S+|${NAME}${VALUE}?))*\s|(?:time|nohup|exec)\s)\s*`,
+/** A leading `cd <folder> &&` or `;`, its folder maybe quoted, or a leading assignment. */
+const LEAD = shape(String.raw`^\s*(?:cd\s+${WORD}\s*(?:&&|;)|${NAME}${VALUE}?(?=[\s;&]|$)\s*(?:&&|;)?)\s*`, '');
+/** A wrapper that runs the command after it, with its own flags and values: env, timeout, sudo, nice, time, nohup, exec. */
+const WRAPPER = shape(
+  String.raw`^\s*(?:env(?:\s+(?:-i|-u\s+\S+|${NAME}${VALUE}?))*|timeout(?:\s+(?:--[\w-]+(?:=\S+)?|-[sk]\s+\S+|-\w+))*\s+[\d.]+[smhd]?|sudo(?:\s+(?:-[ugCh]\s+\S+|--[\w-]+(?:=\S+)?|-\w+))*|nice(?:\s+(?:-n\s+-?\d+|-?-?\d+|--adjustment=\S+))*|(?:time|nohup|exec)(?:\s+-p)?)\s+`,
   '',
 );
+/** `bash -c '…'` or `sh -c "…"`: the command it runs is the quoted one, and what follows is its arguments. */
+const SHELL_C = /^\s*(?:ba|z)?sh(?:\s+-[a-z]+)*?\s+-[a-z]*c\s+(["'])(.*?)\1[\s\S]*/;
 
-/** The command with no leading `cd` or assignment. @param {string} command */
+/** The command with no leading `cd`, assignment or wrapper, and a `bash -c` command for its own. @param {string} command */
 function withoutLead(command) {
   let rest = command;
   for (let before = ''; before !== rest; ) {
     before = rest;
-    rest = rest.replace(LEAD, '');
+    rest = rest.replace(LEAD, '').replace(WRAPPER, '').replace(SHELL_C, '$2');
   }
   return rest;
 }
 
 /** A program, by its file name: letters, digits, `.`, `_`, `+` and `-`. */
 const PROGRAM = /^[\w.+-]+$/;
-/** A subcommand word, as in `npm run test:browser` or `docker compose up`: lowercase letters, `-`, `_` and `:`. */
-const SUBCOMMAND = /^[a-z][a-z_:-]*$/;
+/** A subcommand word, as in `npm run check` or `docker compose`: lowercase letters and `-`. */
+const SUBCOMMAND = /^[a-z][a-z-]*$/;
+/** At most this many after the program: a positional value can pass for one, so fewer show. */
+const SUBCOMMANDS = 2;
 
 /**
  * What a command runs: its program’s file name and the subcommand words after it, up to the first word that isn’t one
- * (a flag, a value, a path, a number, a quote) and at most three, then `…` if more follows. No argument is shown, so
- * none can carry a secret. A program run by path, such as `./login.sh`, shows its name alone, as its arguments are
- * its own. @param {string} command
+ * (a flag, a value, a path, a number, a quote) and at most two, then `…` if more follows. A flag’s, path’s or URL’s
+ * value never shows; a plain lowercase positional word can, as it reads like a subcommand. A program run by path, such
+ * as `./login.sh`, shows its name alone, as its arguments are its own. `npx` shows the package it runs.
+ * @param {string} command
  */
 export function shortCommand(command) {
   const [first = '', ...rest] = withoutLead(command)
@@ -54,10 +58,12 @@ export function shortCommand(command) {
     .trim()
     .split(/\s+/);
   const program = first.split('/').pop() ?? '';
+  // npx’s own `-y` and `--yes`, before the package it runs.
+  while (program === 'npx' && /^(?:-y|--yes)$/.test(rest[0] ?? '')) rest.shift();
   if (!PROGRAM.test(program)) return '…';
   const words = [program];
   if (!first.includes('/'))
-    for (const word of rest.slice(0, 3)) {
+    for (const word of rest.slice(0, SUBCOMMANDS)) {
       if (!SUBCOMMAND.test(word)) break;
       words.push(word);
     }
