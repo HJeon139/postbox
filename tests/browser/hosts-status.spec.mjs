@@ -122,9 +122,12 @@ async function hereGitOld(page) {
     await openHosts(page, app);
     const old = card(page, NAME).locator('.ho-problem[data-code="old-git-here"]');
     await expect(old, 'this computer’s git is named in the host’s card').toContainText(
-      'This computer’s git is 2.39.5; moving work to another computer needs 2.48.',
+      'This computer’s git is 2.39.5; a temporary agent can move between this computer and another only with git 2.48 or newer.',
     );
-    await expect.soft(old, 'with what to run').toContainText(process.platform === 'darwin' ? 'brew install git' : 'Install git 2.48 or newer');
+    if (process.platform === 'darwin') {
+      await expect.soft(old.locator('.ho-cmd code'), 'with the command to copy').toHaveText('brew install git');
+      await expect.soft(old.getByRole('button', { name: 'Copy brew install git' }), 'and Copy beside it').toBeVisible();
+    } else await expect.soft(old, 'with what to install').toContainText('Install git 2.48 or newer');
     await audit(page, 'this computer’s git too old');
   } finally {
     service.gitVersion = real;

@@ -272,7 +272,13 @@ const problemView = (host, p) =>
           ),
           command('loginctl enable-linger'),
         )
-      : h('p.grow', { style: { margin: 0, overflowWrap: 'anywhere' } }, p.message),
+      : h(
+          'div.grow',
+          { style: { display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 } },
+          h('p', { style: { margin: 0, overflowWrap: 'anywhere' } }, withCode(p.message)),
+          // A command it names in backticks, such as how to install a newer git (#2689), to copy.
+          commandsIn(p.message).map(command),
+        ),
   );
 
 /** @param {any} host @param {string} label */
