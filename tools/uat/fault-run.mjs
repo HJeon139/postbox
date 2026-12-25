@@ -1,7 +1,8 @@
 // The runner’s side of the fault launcher (#508, tools/uat/fault-launcher.mjs): a scenario whose phases say
-// `- fault: fail-before-output <agent> <n>` starts its Postbox with the launcher in front of that agent’s backend
-// (POSTBOX_CLAUDE_BIN, _CODEX_BIN, _KIRO_BIN or _AGY_BIN, and POSTBOX_UAT_REAL_BIN). Each phase writes its fault line to
-// POSTBOX_UAT_FAULT_FILE as it starts, or empties it, so the fault belongs to its phase.
+// `- fault: fail-before-output <agent> <n>` starts its Postbox with the launcher in front of that agent’s backend:
+// POSTBOX_CLAUDE_BIN, POSTBOX_CODEX_BIN, POSTBOX_KIRO_BIN or POSTBOX_AGY_BIN names the launcher, and
+// POSTBOX_UAT_REAL_BIN the CLI it stands in for. Each phase writes its fault line to POSTBOX_UAT_FAULT_FILE as it
+// starts, or empties it, so the fault belongs to its phase.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
