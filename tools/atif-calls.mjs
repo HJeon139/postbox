@@ -81,8 +81,8 @@ const shown = (s) => s.output ?? s.detail;
 
 /**
  * A call’s output as its result, from the store’s blob its ledger entry names (`output.sha256`), or a note of its size
- * when it’s too large to read; null when the entry names none or the blob doesn’t read back. A background command’s is
- * the output its call ended with (`callOutput`), not its job’s.
+ * when it’s too large to read; empty for an empty output; null when the entry names none or the blob doesn’t read back.
+ * A background command’s is the output its call ended with (`callOutput`), not its job’s.
  * @param {any} w  the call’s ledger entry @param {(sha256: string) => string | null} blob
  */
 function storedResult(w, blob) {
@@ -178,12 +178,12 @@ function withUnstepped(tool_calls, results, unstepped, recorded) {
 }
 
 /**
- * The tool calls, their results, the thoughts and the narration of one reply. A call's start time and exit code are its
+ * The tool calls, their results, the thoughts and the narration of one reply. A call’s start time and exit code are its
  * ledger entry’s; its output comes from the first of the sources designs/tests-and-tools.md, “The ATIF export”, lists
  * under “A call’s output”.
  * @param {any} it  the reply, with its steps @param {Map<string, any>} ledger  the work ledger’s calls, by tool call id
  * @param {Map<string, any[]>} [questions]  each AskUserQuestion call’s blocks, by its id
- * @param {(sha256: string) => string | null} [blob]  a stored blob's text, or null when it isn't there
+ * @param {(sha256: string) => string | null} [blob]  a stored blob’s text, or null when it isn’t there
  * @param {ReturnType<typeof import('./atif-streams.mjs').recordedCalls> | null} [recorded]  what the turns’ recorded
  *   streams add: a call’s input where the ledger kept none, and the calls that made no step (#1758, #1752)
  */

@@ -23,10 +23,11 @@ const SYSTEM_HOMES = new Set(['linuxbrew']);
 
 // lint-allow comment-length: each clause says why one part of the regular expression is there, which it can’t say.
 // A home folder, Unix or Windows (“Users” or “home” in any case, as macOS paths are case-insensitive, then a “/” or
-// “\”), and the user name after it. It starts where no name character comes before: after a “/” or “\” (a Windows
-// drive’s too, so the drive needs no pattern of its own), or at the start of the text. The slashes before it aren’t
-// part of the match, so a long run of them is no slower. A name doesn’t start with a dot, so a shell script’s
-// “$home/.nvm” is a folder in a home, not a user, and one after a “$” is a shell variable, such as “$HOME/x”.
+// “\”), and the user name after it. It starts where no letter, digit, “_”, “-” or “$” comes before, such as after a
+// “/” or “\” (a Windows drive’s too, so the drive needs no pattern of its own), a space, a quote or a “.”, or at the
+// start of the text. The slashes before it aren’t part of the match, so a long run of them is no slower. A name
+// doesn’t start with a dot, so a shell script’s “$home/.nvm” is a folder in a home, not a user, and one after a “$” is
+// a shell variable, such as “$HOME/x”.
 const SLASHED_HOME = /(?<![A-Za-z0-9_$-])((?:[Uu][Ss][Ee][Rr][Ss]|[Hh][Oo][Mm][Ee]))[/\\]+([a-zA-Z0-9_][a-zA-Z0-9._-]*)/g;
 
 // A web address, up to the first space, quote or bracket.
