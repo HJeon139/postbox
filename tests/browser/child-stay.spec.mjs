@@ -51,6 +51,14 @@ test('a staying child stays under its starter after its result, idle, and its li
   await expect(row).toContainText(/Idle since \d/);
   // Whole at the sidebar’s width: a longer “Stays · idle since 9:14 AM” was cut to “Stays · idle sinc…”.
   expect(await row.locator('.wait-line').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  // Narrower, as two levels deep or a slimmer sidebar makes it, the time wraps rather than being cut to “Idle since 7:10…”.
+  await page.locator('.agents-sec').evaluate((e) => {
+    /** @type {HTMLElement} */ (e).style.width = '170px';
+  });
+  expect(await row.locator('.wait-line').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.locator('.agents-sec').evaluate((e) => {
+    /** @type {HTMLElement} */ (e).style.width = '';
+  });
   // Idle, it has no turn to stop: its button ends it, and says so.
   await expect(row.getByRole('button', { name: `End ${name}` })).toHaveText('End');
   await page.locator('a.replies').last().click();
