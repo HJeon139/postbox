@@ -290,7 +290,7 @@ sequenceDiagram
 
 **What happens to it.** It’s a job Postbox keeps, as after a Stop that keeps one:
 - **After a turn it stays,** since it may be a dev server. Its row is in view with a Stop, and the agent’s next turn says it’s running, and how to end it.
-- **When it ends by itself, its agent is woken once** ([#1614](https://github.com/HJeon139/postbox/issues/1614)), as a host’s job wakes its agent (“Hosts”): no CLI is left to report it, so without the wake the agent heard of it only at a turn something else started. The wake goes to the agent that started it, as a check. One the person stops, one stopped as its agent leaves, and one a restart finds gone wake no one.
+- **When it ends by itself, its agent is woken once** ([#1614](https://github.com/HJeon139/postbox/issues/1614)), as a host’s job wakes its agent (“Hosts”), since no CLI is left to report it. The wake goes to the agent that started it, as a check, and the note that it still runs is taken back. One the person stops, and one stopped as its agent leaves, wake no one. One a clean shutdown stops, or a start after a crash no longer follows, wakes its agent once after the start, and says which, as “Ending the turn at the reply” rules for every kept job.
 - **When its agent is deleted, it ends.** A temporary agent’s ends as it leaves, before its worktree goes, or it could still write there.
 - **Never another’s.** Only what was in the command’s own group as it ended counts. If the group’s number has gone to another process since, its leader isn’t the one it was, and it’s left alone.
 

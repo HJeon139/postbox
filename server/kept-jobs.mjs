@@ -4,6 +4,7 @@
 import { runsCommand } from '../shared/tool-shells.mjs';
 import { stopPgid } from './adapters/process-group.mjs';
 import { httpError } from './helpers.mjs';
+import { wakeForStoppedJobs } from './live-wakes.mjs';
 import { whenWritable } from './store-wait.mjs';
 
 /** How often Postbox checks whether a background job it kept running has ended (#129). */
@@ -34,8 +35,14 @@ export async function pollKept(rt) {
   }
 }
 
-/** Stops a session’s kept jobs, when it’s deleted for good or Postbox shuts down: nothing else would know of them. */
+/**
+ * Stops a session’s kept jobs, when it’s deleted for good or Postbox shuts down (rt.closing): nothing else would know of
+ * them. At a shutdown, a job its agent’s own command left was promised a wake at its end, so its agent is woken once
+ * after the start instead (live-wakes.mjs; designs/architecture/background-processes.md, “Ending the turn at the reply”).
+ * @param {any} rt @param {string[]} sessionIds @param {string} why
+ */
 export async function stopKeptJobs(rt, sessionIds, why) {
+  const shutdown = rt.closing === true;
   const jobs = rt.keptJobs().filter((j) => sessionIds.includes(j.sessionId));
   if (!jobs.length) return;
   const epoch = rt.store.epoch;
@@ -45,8 +52,17 @@ export async function stopKeptJobs(rt, sessionIds, why) {
     // The kill stands. The record is written only to the store this began on, and otherwise skipped, not held: the
     // session is being purged or Postbox is stopping. A skipped record leaves the job listed as kept in what the disk
     // holds, and the next poll after Retry or a restart ends it as done, its groups gone (critic’s and gpt’s reads).
-    if (rt.store.writable && rt.store.epoch === epoch) rt.endJob(j.sessionId, j.id, 'stopped', why);
+    if (rt.store.writable && rt.store.epoch === epoch) rt.endJob(j.sessionId, j.id, 'stopped', why, { tell: !(shutdown && j.left) });
   }
+  if (!shutdown || !rt.store.writable || rt.store.epoch !== epoch) return;
+  for (const sessionId of new Set(jobs.filter((j) => j.left).map((j) => j.sessionId)))
+    wakeForStoppedJobs(
+      rt,
+      sessionId,
+      jobs.filter((j) => j.left && j.sessionId === sessionId),
+      'shutdown',
+      { wake: false },
+    );
 }
 
 /** How long a leaving agent’s jobs get to end: past the SIGKILL that follows the first signal. */

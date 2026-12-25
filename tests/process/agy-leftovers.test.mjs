@@ -10,6 +10,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { AdapterRegistry } from '../../server/adapters/adapter.mjs';
 import { AntigravityCliAdapter } from '../../server/adapters/antigravity-cli.mjs';
+import { endLeft } from '../../server/kept-jobs.mjs';
 import { Runtime } from '../../server/runtime.mjs';
 import { Store } from '../../server/store.mjs';
 import { tempDir } from '../temp-dirs.mjs';
@@ -91,9 +92,16 @@ test('what a command left wakes its agent once when it ends, and its Stop wakes 
   const pid = Number(readFileSync(note, 'utf8'));
   started.add(pid);
   assert.match(r.se().context.join('\n'), /You’re woken once when it ends/);
+  const first = r.se().jobs[0].id;
   await until(() => !alive(pid), 'it to end');
   await r.rt.pollKept();
   assert.deepEqual(r.se().jobs ?? [], []);
+  // Its note that it still runs is taken back, so the turn its end starts doesn’t read both.
+  const notes = r.se().context ?? [];
+  assert.equal(
+    notes.some((/** @type {string} */ x) => x.includes(`job ${first} (`) && x.includes('is still running')),
+    false,
+  );
   // Its end goes to the agent as a check, which starts a turn: no waiting for the person or a timed wake.
   await until(() => r.rt.turns.size, 'the turn its end starts');
   await until(() => !r.rt.turns.size && !r.rt.exiting.size, 'that turn to end');
@@ -108,6 +116,38 @@ test('what a command left wakes its agent once when it ends, and its Stop wakes 
   assert.equal(JSON.stringify(s.store.state).includes('Background job ended'), false, 'a job the person stopped wakes no one');
   await r.store.close();
   await s.store.close();
+});
+
+/** The stopped-work wake waiting in a session's inbox, if any. @param {any} r */
+const stoppedWake = (r) => r.rt.delivery.inbox(r.se().id).find((/** @type {any} */ e) => e.state === 'waiting' && e.message?.stoppedJobs);
+
+test('one stopped as its agent leaves wakes no one, and a shutdown or a restart wakes its agent once after the start (#1614)', async () => {
+  const leaving = room();
+  const a = /** @type {number} */ (await leaving.say(leaving.left));
+  await endLeft(leaving.rt, leaving.se().id);
+  await until(() => !alive(a), 'it to end');
+  await leaving.rt.pollKept();
+  assert.equal(stoppedWake(leaving), undefined);
+  assert.equal(JSON.stringify(leaving.store.state).includes('Background job ended'), false, 'a job stopped as its agent leaves wakes no one');
+
+  const shut = room();
+  const b = /** @type {number} */ (await shut.say(shut.left));
+  const job = shut.se().jobs[0].id;
+  shut.rt.running.close(); // Postbox is shutting down (turn-stop.mjs, stopTurns)
+  await shut.rt.stopKeptJobs(Object.keys(shut.store.state.sessions), 'Postbox stopped it as it shut down.');
+  await until(() => !alive(b), 'it to end');
+  assert.deepEqual(stoppedWake(shut)?.message.stoppedJobs, [job], 'the agent promised a wake hears it was stopped');
+  assert.match(stoppedWake(shut).message.text, /Postbox shut down while your background work ran/);
+
+  const crashed = room();
+  const c = /** @type {number} */ (await crashed.say(crashed.left));
+  const crashedJob = crashed.se().jobs[0].id;
+  crashed.rt.expireStaleJobs(); // a start after a crash: the job may still run, and Postbox no longer follows it
+  assert.deepEqual(stoppedWake(crashed)?.message.stoppedJobs, [crashedJob]);
+  assert.match(stoppedWake(crashed).message.text, /may still be running/);
+  assert.ok(alive(c));
+  process.kill(c, 'SIGKILL');
+  await Promise.all([leaving.store.close(), shut.store.close(), crashed.store.close()]);
 });
 
 test('its Stop ends it, and it leaves the list', async () => {
