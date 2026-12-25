@@ -1,7 +1,7 @@
 // #883: a failed side-thread turn’s line offers Dismiss beside Retry, as the room’s callout does, and Dismiss
 // releases its need without running the turn again. Its own file, beside side-threads.spec.mjs (at its size cap),
 // with the same held backend and side room. #2646: once the agent has worked again, a failure that carried someone’s
-// message still waits on the person, as needs you, and the line still offers its Retry.
+// message still waits on the person, as needs you, and the line still offers its Retry, though not while it works there again.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -42,6 +42,28 @@ async function open(page, hash) {
   await page.goto(`${app.origin}/${hash}`);
   await synced(page, app);
   await expect(page.locator('header.topbar')).toBeVisible();
+}
+
+/**
+ * A teammate’s message starts the owed agent’s turn in the side thread again: it keeps its failed need meanwhile, and
+ * the line offers no Retry while it works, as on main. Returns once that turn has ended.
+ */
+async function worksAgain(page, r, side) {
+  let release = () => {};
+  const gate = new Promise((done) => {
+    release = done;
+  });
+  held.scripts.set(r.researcher.id, async (ctx) => {
+    await gate;
+    ctx.text('Noted.');
+  });
+  r.runIn(side, r.researcher.id, 'One more thing.');
+  const working = page.locator('#main [data-side-sig]').filter({ has: page.locator('.pill', { hasText: /researcher is / }) });
+  await expect(working).toBeVisible();
+  expect(app.store.state.sessions[r.researcher.id].needs).toMatchObject({ kind: 'failed' });
+  await expect(working.getByRole('button')).toHaveCount(0);
+  release();
+  await r.idle();
 }
 
 for (const width of [375, 1280])
@@ -92,6 +114,8 @@ for (const width of [375, 1280])
       expect(store.state.sessions[r.researcher.id].needs).toMatchObject({ kind: 'failed', workedSince: true, threadId: side.id });
       await open(page, `#/t/${r.room.id}`);
       const line = page.locator('#main [data-side-sig]').filter({ has: page.locator('.pill', { hasText: 'researcher needs you' }) });
+      await expect(line.getByRole('button')).toHaveText(['Retry', 'Dismiss']);
+      await worksAgain(page, r, side);
       await expect(line.getByRole('button')).toHaveText(['Retry', 'Dismiss']);
       held.scripts.set(r.researcher.id, (ctx) => ctx.text('The plan reads well.'));
       await line.getByRole('button', { name: /Retry/ }).click();
