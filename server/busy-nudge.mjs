@@ -1,7 +1,8 @@
 // A word into an agent’s running turn once it has worked for two minutes and someone waits for it (#2413;
 // designs/architecture/child-sessions.md, “Steering an agent to a child, not a subagent”). Nothing is stopped, and it’s
 // said once a turn. Only where the harness takes a message mid-turn, which its adapter gives (ctx.busy). A temporary
-// agent isn’t told, as the work was handed to it, nor is one that waits on the person.
+// agent isn’t nudged, as the work was handed to it, though its parent’s later message reaches its turn
+// (parent-word.mjs); nor is one that waits on the person.
 
 import { afterNote } from './busy-handover.mjs';
 import { takeable } from './entry-held.mjs';
