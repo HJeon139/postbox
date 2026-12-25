@@ -153,3 +153,28 @@ test('#2731 what another turn holds isn’t had by the turn that asks', async ()
   assert.deepEqual(hadBefore(r, ['chart.png'], { itemId: 'it_1', turn: { id: 't1' } }), { before: { names: ['chart.png'] } });
   assert.deepEqual(hadBefore(r, ['chart.png'], { itemId: 'it_1' }), {}, 'nor is anything held, for an ask outside a turn');
 });
+
+test('#2731 a picture its turn named as unchanged, asked for again by name, still comes with the next turn', async () => {
+  const { writeFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  // beta had chart.png at revision 1. Revision 2 keeps it and adds new.png, so beta’s turn for it names chart.png as
+  // unchanged; in that turn its hosted read asks for chart.png again.
+  const f = await room({ 'chart.png': png(40, 30) }, { promptImages: 'parts', images: true });
+  await writeFile(join(f.root, 'work', 'figs', 'new.png'), png(30, 20));
+  f.adapter.queue('beta', async (/** @type {any} */ c) => {
+    const text = await hostRead(f, { pictures: ['chart.png'] }, f.sb);
+    assert.match(text, /Postbox sends these with your next turn’s message, which starts once this turn ends: chart\.png\./);
+    f.adapter.queue('beta', async (/** @type {any} */ c2) => c2.text('Figures received.'));
+    c.text('Asked.');
+  });
+  const updated = await f.edit('![chart.png](figs/chart.png)\n![new.png](figs/new.png)', ['chart.png', 'new.png']);
+  assert.equal(updated.result.isError, false, updated.result.content[0].text);
+  await f.idle();
+  const turns = f.turnsOf('beta');
+  assert.deepEqual(
+    turns.at(-2).message.pictures.taken[0].earlier?.map((/** @type {any} */ e) => e.name),
+    ['chart.png'],
+    'the turn that asked had named it unchanged',
+  );
+  assert.deepEqual(names(turns.at(-1)), ['chart.png'], 'and the turn after carries it');
+});

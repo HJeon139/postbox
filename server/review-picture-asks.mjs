@@ -262,12 +262,21 @@ function askedRecord(r, names, o) {
     ...(filed.length ? { filed } : {}),
     ...(named.length ? { named } : {}),
     ...hadBefore(r, names, o),
-    ...(r.held
-      ? { held: r.held.map((h) => ({ ...h, carried: out(h.carried), ...(h.omitted ? { omitted: h.omitted.filter((o) => !names.includes(o.name)) } : {}) })) }
-      : {}),
+    ...(r.held ? { held: r.held.map((h) => heldWithout(h, names)) } : {}),
     ask: { names: [...new Set([...(r.ask?.names ?? []), ...names])], wakes: r.ask?.wakes ?? 0, at: Date.now() },
   };
 }
+
+/**
+ * A held entry without these pictures, which a read asked for again: neither carried, named, nor named as unchanged
+ * since an earlier revision, so its turn’s end settles none of them as had. @param {Held} h @param {string[]} names @returns {Held}
+ */
+const heldWithout = (h, names) => ({
+  ...h,
+  carried: h.carried.filter((n) => !names.includes(n)),
+  ...(h.omitted ? { omitted: h.omitted.filter((o) => !names.includes(o.name)) } : {}),
+  ...(h.earlier ? { earlier: h.earlier.filter((e) => !names.includes(e.name)) } : {}),
+});
 
 /**
  * What a turn’s held entries settle as files to open: what a batch of files delivered, what it named with the path of a
