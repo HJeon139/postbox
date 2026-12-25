@@ -1,12 +1,12 @@
 // How a temporary agent that stays after its result ends (#2594, server/child-stay.mjs), through the runtime with a
-// scripted backend and real git: a Stop on one of its turns, which ends that turn, and its starter’s Stop, which tells its
-// starter of the branch its result promised.
+// scripted backend and real git: the person’s End while it’s idle, a Stop on one of its turns, and its starter’s Stop,
+// each telling its starter of the branch its result promised.
 
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { childSession, sessionOf, setup, sleep, start, until } from './child-room.mjs';
+import { childSession, git, sessionOf, setup, sleep, start, until } from './child-room.mjs';
 
 /** A staying child that changed a.txt in its first turn, and has given its result. @param {any} r */
 async function stayedWithWork(r) {
@@ -25,6 +25,21 @@ const plannerReads = (r) => {
   const planner = sessionOf(r, 'planner');
   return [...r.rt.delivery.inbox(planner.id), ...(planner.context ?? []).map((/** @type {string} */ text) => ({ text, source: 'context' }))];
 };
+
+test('its result names its folder, and the person’s End while it’s idle wakes its starter with the branch', async () => {
+  const r = setup();
+  const { name, se } = await stayedWithWork(r);
+  assert.match(r.results()[0], /It works on in its own folder, .*on the branch postbox\//);
+  assert.match(r.results()[0], /Until then you can read it there\./);
+  await until(() => !r.rt.turns.has(sessionOf(r, 'planner').id), 'its starter’s turn to end');
+  r.rt.requestStop(se.id, {});
+  await r.gone();
+  assert.equal(r.line().state, 'stopped');
+  const ended = await until(() => plannerReads(r).find((e) => /The person ended/.test(e.text ?? '')), 'its starter to hear');
+  assert.match(ended.text, new RegExp(`The person ended ${name}, after its result`));
+  assert.equal(ended.source, 'result', 'its work on the branch wakes its starter');
+  assert.equal(git(r.folder, 'show', `postbox/${name}:a.txt`), 'reviewed\n');
+});
 
 test('a Stop on a turn of its own that heeds the abort ends the turn, and a second Stop as it exits ends nothing', async () => {
   const r = setup();
