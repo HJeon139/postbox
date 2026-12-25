@@ -1,6 +1,6 @@
 // schedule_wake { checks } (#1614): the room shows that an agent waits for a pull request’s checks or its review
-// (#2643), not a time, with the time limit it falls back to and its Cancel. Once a review comes, its line says when it
-// woke. At 375 and 1280 px; the lagged run sets POSTBOX_STREAM_LAG.
+// (#2643), not a time, with the time limit it falls back to and its Cancel. Once its checks end, or a review comes, its
+// line says when it woke. At 375 and 1280 px; the lagged run sets POSTBOX_STREAM_LAG.
 
 import { expect, test } from '@playwright/test';
 import { pollChecks } from '../../server/checks-wake.mjs';
@@ -51,8 +51,23 @@ for (const width of [375, 1280])
       expect(app.store.state.schedules[sc.id], 'the wake is gone').toBeUndefined();
     });
 
-    test(`once a review arrives, the line says when the agent woke (${width} px)`, async ({ page }) => {
+    test(`once the checks end, the line says when the agent woke (${width} px)`, async ({ page }) => {
       const { t, sc } = waiting(`Checks ended ${width}`);
+      await page.goto(`${app.origin}/#/t/${t.id}`);
+      await synced(page, app);
+      const line = page.locator(`#main [data-key="${sc.itemId}"]`);
+      await expect(line).toContainText('acme/web#12’s checks end');
+      const passed = [{ name: 'build', bucket: 'pass', completedAt: new Date().toISOString() }];
+      await pollChecks(app.rt, sc.id, arrange.fireWake, async () => ({ checks: passed, news: [] }));
+      const at = app.store.items(t.id).find((i) => i.id === sc.itemId).at;
+      expect(at, 'the line’s time is when the checks ended, not the limit').toBeLessThan(sc.at);
+      const clock = new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+      await expect(line).toContainText(`woke itself at ${clock}`);
+      await expect(line).not.toContainText('checks end');
+    });
+
+    test(`once a review arrives, the line says when the agent woke (${width} px)`, async ({ page }) => {
+      const { t, sc } = waiting(`Reviewed ${width}`);
       await page.goto(`${app.origin}/#/t/${t.id}`);
       await synced(page, app);
       const line = page.locator(`#main [data-key="${sc.itemId}"]`);

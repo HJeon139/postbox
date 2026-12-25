@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { describeNews, pollChecks, whatsNew } from '../server/checks-wake.mjs';
-import { ghNewsArgs, newsOf, readPr } from '../server/checks-wake-gh.mjs';
+import { ghNewsArgs, newsOf, readNews, readPr } from '../server/checks-wake-gh.mjs';
 import { scheduleWakeTool } from '../server/schedule-tools.mjs';
 import { setup } from './side-threads-fixture.mjs';
 
@@ -229,4 +229,42 @@ test('checks that end wake the agent at once, though the reviews couldn’t be r
     only(f).note,
     /^acme\/web#12’s checks ended: 1 of 1 failed or were canceled: build\. Postbox couldn’t read acme\/web#12’s reviews and labels: HTTP 502/,
   );
+});
+
+test('GitHub’s GraphQL errors fail the news read with GitHub’s message, as the reviews the wake couldn’t read', async () => {
+  const missing = answered({ data: { repository: { pullRequest: null } }, errors: [{ message: 'Could not resolve to a PullRequest with the number of 99.' }] });
+  const pr = { repo: 'acme/web', number: 99, since: Date.now() };
+  await assert.rejects(readNews(pr, fakeGh(answered([]), missing)), /^Error: Could not resolve to a PullRequest with the number of 99\.$/);
+  const got = await readPr(pr, fakeGh(answered([]), missing));
+  assert.deepEqual(got.unread, [{ what: 'reviews and labels', why: 'Could not resolve to a PullRequest with the number of 99.' }]);
+  assert.deepEqual(got.checks, [], 'the checks read still counts');
+});
+
+test('a wake from before #2643, with no since, asks gh for its checks and not its news', async () => {
+  const asked = [];
+  const run = async (args) => {
+    asked.push(args[0]);
+    return answered([{ name: 'build', bucket: 'pass' }]);
+  };
+  const got = await readPr({ repo: 'acme/web', number: 12 }, run);
+  assert.deepEqual(asked, ['pr']);
+  assert.deepEqual(got, { checks: [{ name: 'build', bucket: 'pass' }], news: [], unread: [] });
+});
+
+test('a wake’s news starts at the start of the second it was called in, and news in that second counts', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-24T17:00:00.999Z') });
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const since = only(f).checks.since;
+  assert.equal(since, Date.parse('2026-12-24T17:00:00Z'), 'rounded down, not up, since GitHub’s times are whole seconds');
+  const running = [{ name: 'build', bucket: 'pending' }];
+  const sameSecond = [{ kind: 'labeled', at: '2026-12-24T17:00:00Z', label: 'ready for integrator' }];
+  assert.equal(
+    whatsNew('acme/web#12', { since }, { checks: running, news: sameSecond }),
+    'acme/web#12: “ready for integrator” was added. Its checks haven’t ended.',
+    'a label added in the same second as the call is news',
+  );
+  const secondBefore = [{ kind: 'labeled', at: '2026-12-24T16:59:59Z', label: 'ready for integrator' }];
+  assert.equal(whatsNew('acme/web#12', { since }, { checks: running, news: secondBefore }), null, 'the second before isn’t news');
 });
