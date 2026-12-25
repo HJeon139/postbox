@@ -1,5 +1,6 @@
 // This module holds what the #168 specs share (message-address.spec.mjs and message-address-pane.spec.mjs): a long
-// room, whether a message has been gone to, and a record of what moves the page around a press of End (#1884).
+// room, which page-edge-keys.spec.mjs opens too, whether a message has been gone to, and a record of what moves the
+// page around a press of End (#1884).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

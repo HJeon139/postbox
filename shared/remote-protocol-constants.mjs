@@ -41,8 +41,8 @@ export const REMOTE_LIMITS = Object.freeze({
   waitingCallBytes: 64 * MiB,
   callRecordBytes: 256 * MiB,
   /**
-   * One out.jsonl or in.jsonl line as text; a longer one is sent cut (designs/architecture/remote-protocol.md, “Reading a
-   * turn’s log”). A `write` line too.
+   * One out.jsonl or in.jsonl line as text; a longer one is sent cut (designs/architecture/remote-protocol.md,
+   * “Reading a turn’s log”). A `write` line too.
    */
   streamLineBytes: 8 * MiB,
   /** Linux’s limit on one argument (MAX_ARG_STRLEN, 128 KiB with its NUL). */

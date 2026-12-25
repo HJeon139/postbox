@@ -1,8 +1,8 @@
 // This file checks close()’s boundary and its bound (designs/architecture/store.md, “The 1b invariants”, I3c): a Retry
 // asked for once close() has begun is refused before it reads the folder, even when the failed store holds no
 // descriptor and no writer runs. Its bound is a time without progress: once a disk step goes unanswered that long,
-// close() rejects and keeps the lock, which only the process’s exit releases; a slow disk that keeps answering is
-// waited on past it (#1314).
+// close() rejects and keeps the lock, until the process exits or a later close() finds what it waited on settled; a
+// slow disk that keeps answering is waited on past it (#1314).
 import assert from 'node:assert/strict';
 import * as realFs from 'node:fs/promises';
 import { test } from 'node:test';

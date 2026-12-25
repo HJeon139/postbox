@@ -1,5 +1,5 @@
-// This module removes the worktrees of deleted agents and projects, only when nothing in them but installed packages and
-// Postbox’s own plugin would be lost (#2230): designs/architecture/disk.md, “Agents’ worktrees”. Git removes each,
+// This module removes the worktrees of deleted agents and projects, only when nothing in them but installed packages
+// and Postbox’s own plugin would be lost (#2230): designs/architecture/disk.md, “Agents’ worktrees”. Git removes each,
 // never forced. Where git keeps the worktree’s record is written to <worktree>.removing before git starts, since a
 // removal cut off partway reads as changes nobody committed.
 
