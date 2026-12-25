@@ -19,6 +19,7 @@
 
 import { alone, onReview, takenWithAlone } from './entry-groups.mjs';
 import { heldBack } from './entry-held.mjs';
+import { afterLoss, REOPENED } from './entry-resend.mjs';
 import { SOURCES } from './entry-sources.mjs';
 import { StartsAfter, startsTurn } from './entry-starts.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
@@ -58,9 +59,6 @@ export { SOURCES };
  * @param {string} turnId
  * @returns {Taken}
  */
-/** Back to waiting, untaken: the take’s acceptance mark goes with it, so a resend never shows as accepted before its own. */
-const REOPENED = /** @type {const} */ ({ state: 'waiting', takenBy: null, acceptedAt: null });
-
 const asTaken = (store, e, turnId) => ({ ...e, state: 'taken', takenBy: turnId, postedSince: postedSince(store, e) });
 
 export class Delivery {
@@ -283,9 +281,7 @@ export class Delivery {
    */
   turnFailed({ sessionId, turnId, lost }) {
     for (const e of this.takenBy(sessionId, turnId)) {
-      if (!lost) this.patch(e, { state: 'delivered' }, { keepCarry: true });
-      else if (e.resend) this.patch(e, { state: 'failed' }, { keepCarry: true });
-      else this.patch(e, { ...REOPENED, resend: true });
+      this.patch(e, lost ? afterLoss(e) : { state: 'delivered' }, { keepCarry: true });
     }
     this.wake(sessionId);
   }
@@ -367,7 +363,7 @@ export class Delivery {
   start() {
     for (const sessionId of this.sessionIds()) {
       if (this.running.awaitsAttach(sessionId)) continue;
-      for (const e of this.inbox(sessionId)) if (e.state === 'taken') this.patch(e, e.resend ? { state: 'failed' } : { ...REOPENED, resend: true });
+      for (const e of this.inbox(sessionId)) if (e.state === 'taken') this.patch(e, afterLoss(e));
     }
     for (const sessionId of this.sessionIds()) this.wake(sessionId);
   }
