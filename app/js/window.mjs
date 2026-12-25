@@ -1,7 +1,8 @@
 // The transcript window (#866, #1155; designs/architecture/front-end.md, “The transcript window”). It mounts the items
-// around the view, with spacers for the rest (window-heights.mjs), and grows toward a spacer as you scroll (W1). Past
-// the ceiling of items or the budget of elements (window-cost.mjs), it unmounts what’s furthest from the view (W2). An
-// item with focus stays mounted until focus leaves it. Search (W4) covers what isn’t mounted.
+// around the view, with spacers for the rest (window-heights.mjs), and grows toward a spacer as you scroll (#866’s
+// slice W1). Past the ceiling of items or the budget of elements (window-cost.mjs), it unmounts what’s furthest from
+// the view (#866’s slice W2). An item with focus stays mounted until focus leaves it. Search (#866’s slice W4) covers
+// what isn’t mounted.
 //   localStorage.setItem('pb-window', 'off')    turns it off in this browser
 
 import { h } from './dom.mjs';

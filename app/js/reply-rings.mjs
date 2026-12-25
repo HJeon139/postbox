@@ -35,7 +35,8 @@ export function replyLine(it, se, threadId) {
 }
 
 // Drawn speaker lines that follow each session (at most one per transcript), painted directly on session events
-// with no DOM query (#564-b1, #1654). WeakRefs let detached transcripts be collected instead of pinned (#866).
+// without a query over the page (#564-b1, #1654); only a line that stops being the latest looks for the next, from its
+// transcript’s end (promote). WeakRefs let detached transcripts be collected instead of pinned (#866).
 /** @typedef {{ ring: WeakRef<Element>, word: WeakRef<Element>, threadId: string, itemId: string }} Follower */
 /** @param {Element} ring @param {Element} word @param {string} threadId @param {string} itemId @returns {Follower} */
 const follower = (ring, word, threadId, itemId) => ({ ring: new WeakRef(ring), word: new WeakRef(word), threadId, itemId });

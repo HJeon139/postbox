@@ -3,7 +3,7 @@
 // A column named for a year or an id shows its whole numbers without separators, so 2023 never reads “2,023” (#836,
 // #844). A label that ends with the name is one (“Fiscal year”, “Paper IDs”), and so is one that starts with it in the
 // singular with no amount after (“Year founded”, but not “ID count”). An amount such as “Revenue per year” or “IDs
-// found” keeps its separators. Otherwise the column’s id decides.
+// found” keeps its separators. A label with none of the words year, years, yr, id or ids leaves it to the column’s id.
 const SINGULAR = /^(?:year|yr|id)$/i;
 const NAME = /^(?:years?|yr|ids?)$/i;
 const BEFORE_AMOUNT = /^(?:per|by|of|a|an|each|every|in|for)$/i;

@@ -1,5 +1,6 @@
 // One press, one request (#2102; designs/architecture/front-end.md, “A press shows at once”). Holds the clicked control
-// until its api() write resolves, using aria-busy and aria-disabled (never `disabled`, which drops keyboard focus).
+// until its api() write fails, or succeeds and the stream brings its change, HOLD_MS at most, using aria-busy and
+// aria-disabled (never `disabled`, which drops keyboard focus).
 // Layout stability under a double press is press-still.mjs’s.
 
 /** What a click that writes can land on. */

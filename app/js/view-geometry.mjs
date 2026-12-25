@@ -99,8 +99,9 @@ export function heldBy(v) {
 
 /**
  * Shifts scroll position after the window prepends items above the view (designs/architecture/front-end.md, “The
- * transcript window”, #2101). Advances `lastTop` by the actual delta so unheard user scrolls stay preserved, and
- * leaves `anchor` and `hold` untouched so pending above-view height corrections aren’t dropped (scroll-ahead-held.spec.mjs).
+ * transcript window”, #2101). Reading, it advances `lastTop` by the delta the browser applied, so a scroll of yours not
+ * yet heard stays yours; following the end or pinned by a jump, it sets `lastTop` to where the view is. It leaves
+ * `anchor` and `hold` untouched so pending above-view height corrections aren’t dropped (scroll-ahead-held.spec.mjs).
  * @param {View} v @param {number} px
  */
 export function carry(v, px) {

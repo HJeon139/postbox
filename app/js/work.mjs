@@ -405,9 +405,9 @@ export function mountWork(threadId, { turnId = null, at = null, scroll = null } 
 const failedCommand = (c) => c.state === 'failed' || c.state === 'denied';
 
 /**
- * Work’s compact form in the right pane (#1446; designs/architecture/work-ledger.md, “Where it shows”). Nothing here
- * moves or pulses. A file or an asset opens in the pane’s viewer, and full screen (pane.mjs) puts the full form in the
- * body instead (`setFull`).
+ * Work’s compact form in the right pane, in the order people open it for (#1446; designs/conversations.md, “Work”).
+ * Nothing here moves or pulses. A file or an asset opens in the pane’s viewer, and full screen (pane.mjs) puts the
+ * full form in the body instead (`setFull`).
  * @param {string} threadId  the conversation
  */
 export function mountWorkPane(threadId) {

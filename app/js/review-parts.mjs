@@ -1,7 +1,7 @@
 // The person’s review send of more comments than one request takes (#2217; designs/architecture/review-threads.md,
 // “Pages”, with the owner’s ruling of 17 December 2026). It goes in parts of SEND_PART, in order, with the verdict and
 // what Approve settles on the last, so its agents hear it once. A part that fails stops the rest, which stay the draft,
-// and the send goes on when the review is opened again.
+// and the send goes on when the review is opened again on the revision it answers.
 
 import { SEND_PART } from '/shared/review-parts.mjs';
 

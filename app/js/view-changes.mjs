@@ -69,9 +69,10 @@ export function moved(v, id, stubId, review) {
   if (v.anchor?.key === id) v.anchor = { key: stubId, at: Math.max(0, v.anchor.at) };
 }
 /**
- * Reconciles view state after a full transcript rebuild (load, restart, Retry). When rebuilding around a jump target
- * `to`, clears `stuck` and `anchor` so a resize before the jump lands neither pulls to the bottom nor holds an
- * intermediate spot (#1155); otherwise re-acquires a missing anchor.
+ * Reconciles view state after a full transcript rebuild (load, restart, Retry), dropping the hold. When the jump
+ * target `to` is mounted, clears `stuck` and `anchor` so a resize before the jump lands neither pulls to the bottom
+ * nor holds an intermediate spot (#1155). Otherwise, unless the view follows the end, it takes an anchor again if the
+ * old one isn’t mounted.
  * @param {View} v @param {string | null} [to]
  */
 export function rebuilt(v, to = null) {

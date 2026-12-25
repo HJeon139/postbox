@@ -1,6 +1,6 @@
 // Appends or prepends newly loaded item ranges onto the transcript window without rebuilding mounted items (#2101;
 // designs/architecture/front-end.md, “The transcript window”), and prefetches the next range before the view
-// reaches the edge. Pure of direct DOM reads so Node can test it.
+// reaches the edge. Each function takes the window, and reads the page only through it, so Node can test it.
 
 import { kindOf } from './window-entry.mjs';
 import { MARGIN, PAGE } from './window-limits.mjs';
@@ -53,7 +53,8 @@ const SAMPLE = 32;
 
 /**
  * Checks whether `list` extends the window’s items (shifted by `ahead`) rather than replacing them with another
- * range. Samples a fixed SAMPLE positions (including first and last) to stay O(1) as history grows (#2083);
+ * range. Compares ids at evenly spaced places, up to about twice SAMPLE of them, and the last, so its cost doesn’t grow
+ * with the room’s history (#2083);
  * window-items.mjs keeps window ids aligned with its list.
  * @param {any} w the window @param {any[]} list @param {number} ahead  how many of the list’s items come before the window’s
  */

@@ -1,6 +1,7 @@
 // Fits quota bars onto one row from measured label and percent widths (#442, #1463; designs/architecture/adapters.md,
-// “Quota: each backend’s usage, in the composer”). Percents never clip; bars step down together (full, short names,
-// percent only), skipping any level where host prefixes can’t disambiguate them.
+// “Quota: each backend’s usage, in the composer”). Bars step down together (full, short names, percent only),
+// skipping any level where host prefixes can’t disambiguate them. The first two levels are taken only when every
+// percent fits whole; the last is taken without measuring.
 
 /** Short backend names, for a narrow line. */
 const SHORT = { 'claude-code': 'Claude', codex: 'Codex', 'kiro-cli': 'Kiro', 'antigravity-cli': 'agy', mock: 'Mock' };

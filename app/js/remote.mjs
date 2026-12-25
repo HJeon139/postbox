@@ -28,7 +28,7 @@ export function hostOf(se) {
 export const workingOnHost = (se) => busy(se) || se?.state === 'stopping' || ON_HOST.has(se?.remoteTurn?.state);
 
 /**
- * The connection to an agent’s host in words (#120’s Proposal 7, G3): Connected, Reconnecting, Disconnected
+ * The connection to an agent’s host in words (#120’s Proposal 7): Connected, Reconnecting, Disconnected
  * (working) or Disconnected (idle). A host Postbox can’t reach for a reason only you can fix (a sign-in, a host key,
  * not installed) is disconnected too; the host’s settings say why.
  * @param {any} se @param {ReturnType<typeof hostOf>} [host]

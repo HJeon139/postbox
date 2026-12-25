@@ -1,6 +1,6 @@
 // Links inline code naming a room asset or changed file, and plain-text asset ids, to Work’s pane viewer
-// (`?work&at=<id>`, #1446). Preserves the original text nodes inside h()-built links and runs via md-enhance.mjs
-// without re-linking existing anchors.
+// (`?work&at=<id>`, #1446). Inline code moves into a link made with h(), and a text node is split so each id becomes
+// such a link. It runs via md-enhance.mjs, and leaves code and text already in a link as they are.
 
 import { ASSET_ID, conversationOf, hasRefs, refLookup } from '/shared/room-refs.mjs';
 import { client } from './client.mjs';

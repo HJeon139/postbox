@@ -11,9 +11,9 @@ const SENDING = 'Sending';
 const WAITING = { connection: 'Waiting for the connection', soon: 'Not sent yet. Trying again', slow: 'Not sent yet' };
 
 /**
- * Paints unsent and sending rows above the composer, bounded to OFFLINE_ROWS plus a count line
- * (designs/architecture/front-end.md, “A press shows at once”). Each paint replaces the rows, so focus on Send now
- * moves to the new button or falls back to `input`.
+ * Paints unsent and sending rows above the composer, bounded to OFFLINE_ROWS, a count line and, past the quick tries,
+ * a line with Send now (designs/architecture/front-end.md, “A press shows at once”). Each paint replaces the rows, so
+ * focus on Send now moves to the new button or falls back to `input`.
  * @param {Element} container @param {any[]} messages
  * @param {{ wait?: 'connection' | 'soon' | 'slow', sendNow?: () => void, input?: HTMLElement }} [how]
  */

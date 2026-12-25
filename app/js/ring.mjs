@@ -32,7 +32,8 @@ const THEIRS = 'Waits on another person';
 
 /**
  * The state a session shows: its own, except that an agent whose turn only waits on its background work (#189) shows
- * that, not “Calling tools”. @param {any} se
+ * that, not “Calling tools”. Its session keeps the state “tool”, so admission is unchanged
+ * (designs/508/delivery-routes.md, “Settlement split”). @param {any} se
  */
 const shownState = (se) => (se.state === 'tool' && se.background === true ? 'background-wait' : se.state);
 
