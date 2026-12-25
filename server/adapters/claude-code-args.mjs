@@ -7,21 +7,9 @@ import { terminalToolsEnv } from '../../shared/terminal-tools.mjs';
 import { lintWantsReply } from '../checks.mjs';
 import { withAllowRules, withAskRules } from '../permission-rules.mjs';
 import { memoryRootFor } from './folder.mjs';
+import { fromHostsCopy, settingSourcesOf } from './hosts-copy.mjs';
 import { hostMemoryRoot } from './remote-turn.mjs';
-import {
-  deniedTools,
-  effortOf,
-  fromContext,
-  HOST_SOURCES,
-  ISOLATED_SOURCES,
-  modelOf,
-  POSTBOX_REACT_TOOL,
-  POSTBOX_SERVER,
-  postboxServer,
-  settingsFor,
-  setupOf,
-  writeRules,
-} from './setup.mjs';
+import { deniedTools, effortOf, fromContext, modelOf, POSTBOX_REACT_TOOL, POSTBOX_SERVER, postboxServer, settingsFor, setupOf, writeRules } from './setup.mjs';
 import { checkoutSteering, withSteering } from './steering.mjs';
 
 /**
@@ -118,7 +106,7 @@ export function claudeArgs({
     // Postbox’s server, next to your own; an Isolated persona loads Postbox’s only.
     '--mcp-config',
     JSON.stringify({ mcpServers: server ?? postboxServer(mcpUrl) }),
-    ...(setup.usesHostSetup ? [] : ['--strict-mcp-config']),
+    ...(setup.usesHostSetup && !fromHostsCopy(persona) ? [] : ['--strict-mcp-config']),
     '--append-system-prompt',
     guide,
     // Postbox’s own tools never need asking: they only show things in the thread.
@@ -131,7 +119,7 @@ export function claudeArgs({
     // without the MCP servers the persona turned off, and without the tools it may not use: those that publish
     // or act outside Postbox, and its unticked Tools (server/adapters/setup.mjs).
     '--setting-sources',
-    (setup.usesHostSetup ? HOST_SOURCES : ISOLATED_SOURCES).join(','),
+    settingSourcesOf(persona, setup.usesHostSetup).join(','),
     '--settings',
     JSON.stringify(settings),
     ...(denied.length ? ['--disallowedTools', ...denied] : []),

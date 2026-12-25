@@ -14,6 +14,7 @@ import { rereviewText } from '../review-rereview.mjs';
 import { givenOf, moreOf, partsLine, picturesLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
+import { withStandIn } from './guide-stand-in.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
 import { unspokenBody, withPictureLines } from './turn-pictures.mjs';
@@ -119,9 +120,10 @@ const SHARED_STASH = 'Git worktrees share one `git stash`, so a pop can take ano
 /**
  * A turn’s system prompt (agentGuide), and its message with what changes during a room (turnFacts) for the adapter to
  * format (formatMessage).
- * @param {any} message @param {Parameters<typeof turnFacts>[0]} who
+ * @param {any} message @param {Parameters<typeof turnFacts>[0] & { standIn?: boolean }} who  standIn: the person turned the stand-in
+ *   on for this conversation (guide-stand-in.mjs)
  */
-export const turnGuide = (message, who) => ({ guide: agentGuide(who), message: { ...message, facts: turnFacts(who) } });
+export const turnGuide = (message, who) => ({ guide: agentGuide(who), message: { ...message, facts: withStandIn(turnFacts(who), who.standIn) } });
 
 /** How an agent wakes the whole room, and how it talks about it without waking anyone. */
 const EVERYONE = ' @all wakes every agent here: write it only when each of them must act next, and “everyone” otherwise.';

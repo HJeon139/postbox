@@ -18,6 +18,7 @@ import { checkAccount } from './quota-accounts.mjs';
 import { recordQuota, reportedAt } from './quota-usage.mjs';
 import { blankWaits, placeStep, replySegment, startsReply, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
+import { standInOn } from './stand-in.mjs';
 import { askedFor } from './standing-ask.mjs';
 import { turnStep } from './step-text.mjs';
 import { stopUnreachedHook } from './stop-unreached.mjs';
@@ -72,6 +73,7 @@ function whatTheTurnIs(rt, se0, turn) {
     handles: rt.personas.handles(),
     room: rt.sessions.roomOf(turn.threadId, se0),
     asked: askedFor(rt, turn),
+    standIn: standInOn(rt, turn.threadId),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
     saveState: (patch) => saveBackendState(rt, turn.sessionId, patch, turn),

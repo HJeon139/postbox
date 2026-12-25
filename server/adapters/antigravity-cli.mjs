@@ -85,6 +85,7 @@ import { withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { FolderQueue } from './folder-queue.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
+import { refuseAgyTurn } from './hosts-copy.mjs';
 import { noCompaction } from './no-compaction.mjs';
 import { listProcesses, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceSpawned } from './prompt-sent.mjs';
@@ -506,6 +507,7 @@ export class AntigravityCliAdapter {
 
   async deliver(session, message, ctx) {
     if (ctx.remote) return deliverOnHost(this, session, message, ctx, agyRules);
+    refuseAgyTurn(ctx.persona); // in a host’s copy here (hosts-copy.mjs)
     const persona = ctx.persona;
     const at = await agentPlace(persona, ctx.project, this.workRoot, { git: this.git });
     const cwd = at.folder;

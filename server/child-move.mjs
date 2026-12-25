@@ -106,7 +106,7 @@ export function openElsewhere(e, { from, to, folder, name, branch }) {
  */
 async function arriveThere(e, git, dir, { from, to, snap, name, branch }) {
   const { key, base, prefix, settings, repos, without } = snap;
-  if (!to) await gitFloor(git, e.root); // the snapshot comes here, through git’s checks
+  if (!to) await gitFloor(git, tmpdir()); // the snapshot comes here, through git’s checks, before the children’s folder may be there
   const have = to ? (await askPlace(e.hosts, to, { do: 'have', key })).have : await haveIn(await cacheFor(e.root, key, git), git);
   /** @type {Bundle | null} */
   let bundle = null;

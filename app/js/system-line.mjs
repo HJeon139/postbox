@@ -7,6 +7,7 @@ import { amendedLine } from './amended.mjs';
 import { CHILD_LINES } from './child-line.mjs';
 import { h, icon, trusted } from './dom.mjs';
 import { scheduledWakeLine } from './scheduled-wake-line.mjs';
+import { standInLine } from './stand-in-line.mjs';
 
 /** @param {import('/shared/stored-types.mjs').SystemItem} it */
 function compactionCounts(it) {
@@ -95,6 +96,6 @@ export function systemLine(it, _ctx) {
     case 'left':
       return h('div.col.sys-line', icon('agent', 'i-sm'), h('b', it.to), ' left');
     default:
-      return CHILD_LINES[it.variant ?? '']?.(it) ?? h('div.col.sys-line', it.text ?? '');
+      return it.variant === 'stand-in' ? standInLine(it) : (CHILD_LINES[it.variant ?? '']?.(it) ?? h('div.col.sys-line', it.text ?? ''));
   }
 }

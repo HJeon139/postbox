@@ -58,6 +58,7 @@ import { sessionRoute } from './session-routes.mjs';
 import { saveSettings } from './settings-route.mjs';
 import { setupRoute } from './setup-routes.mjs';
 import { watchStalls } from './stall-wakes.mjs';
+import { setStandIn, watchStandIn } from './stand-in.mjs';
 import { startupPass } from './startup-pass.mjs';
 import { storedFileRoute } from './stored-files.mjs';
 import { searchOf } from './thread-search.mjs';
@@ -168,6 +169,7 @@ export async function start({
   startupPass('ending the replies still streaming', () => stopStreaming(rt));
   startupPass('setting the schedules again', () => rt.rearmSchedules());
   startupPass('watching for stalled rooms', () => watchStalls(rt)); // #1746
+  startupPass('watching for rooms stuck on the person', () => watchStandIn(rt, join(dataDir, 'stand-in.jsonl'))); // #2590
   if (runClockOn()) installRunClock(rt); // timed UAT trials only (#1526)
   startupPass('expiring the permission cards', () => rt.expireStalePermissions());
   startupPass('expiring the commands', () => rt.work.expireStale());
@@ -364,7 +366,8 @@ export async function start({
 
     if (path === '/api/threads' && req.method === 'POST') return send(res, 201, rt.createThread(body, person.id));
     if ((m = path.match(/^\/api\/threads\/([^/]+)$/)) && req.method === 'DELETE') return send(res, 200, rt.deleteThread(m[1]));
-    if ((m = path.match(/^\/api\/threads\/([^/]+)$/)) && req.method === 'PATCH') return send(res, 200, rt.threads.rename(m[1], body?.title));
+    if ((m = path.match(/^\/api\/threads\/([^/]+)$/)) && req.method === 'PATCH')
+      return send(res, 200, Object.hasOwn(body ?? {}, 'standIn') ? setStandIn(rt, m[1], body.standIn) : rt.threads.rename(m[1], body?.title));
     if ((m = path.match(/^\/api\/threads\/([^/]+)\/messages$/)) && req.method === 'POST') return send(res, 201, rt.sendMessage(m[1], body, who.sender(person)));
     // A backend’s models, asked of its harness when a model field opens, here or on body.hostId’s host, or one tried with
     // a short turn (server/model-lists.mjs). A POST, so the page’s token gates the process it starts.
