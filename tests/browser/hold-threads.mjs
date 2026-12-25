@@ -1,5 +1,5 @@
 // This helper holds chosen stream events so a spec can make an event arrive after an HTTP answer on every run (#887,
-// #926, #2725), then hands them to the page numberless so later events don’t make client.mjs drop them as already seen.
+// #926, #2725), stripping a stale lastEventId on release so later events don’t make client.mjs drop it as already seen.
 
 /**
  * Has the page hold back each `thread` event for a topic thread while holding, then hand them to the page in order on
@@ -91,5 +91,5 @@ export async function holdStreamEvents(page) {
 export const holdEvent = (page, type) => page.evaluate((t) => /** @type {any} */ (window).heldStreamEvents.hold(t), type);
 /** How many events of one type are held. @param {import('@playwright/test').Page} page @param {string} type */
 export const heldEventCount = (page, type) => page.evaluate((t) => /** @type {any} */ (window).heldStreamEvents.count(t), type);
-/** Delivers held events of one type, numberless, in order. @param {import('@playwright/test').Page} page @param {string} type */
+/** Delivers held events of one type in order, stripping lastEventId if overtaken. @param {import('@playwright/test').Page} page @param {string} type */
 export const releaseEvent = (page, type) => page.evaluate((t) => /** @type {any} */ (window).heldStreamEvents.release(t), type);
