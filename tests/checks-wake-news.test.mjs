@@ -4,7 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { describeNews, ghNewsArgs, newsOf, pollChecks, whatsNew } from '../server/checks-wake.mjs';
+import { describeNews, pollChecks, whatsNew } from '../server/checks-wake.mjs';
+import { ghNewsArgs, newsOf } from '../server/checks-wake-gh.mjs';
 import { scheduleWakeTool } from '../server/schedule-tools.mjs';
 import { setup } from './side-threads-fixture.mjs';
 

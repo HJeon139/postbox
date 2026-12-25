@@ -5,7 +5,8 @@
 // canceled, and no turn starts.
 
 import { PENDING_WAKES } from '../shared/limits.mjs';
-import { checksName, checksOf, hasGh, sinceFor } from './checks-wake.mjs';
+import { checksName, checksOf, sinceFor } from './checks-wake.mjs';
+import { hasGh } from './checks-wake-gh.mjs';
 import { echoedId } from './helpers.mjs';
 
 /** cancel_wake { id }, the tool, for the session rt.toolsFor made it for. @param {any} rt @param {string} sessionId @param {{ id?: unknown }} args */

@@ -1,0 +1,115 @@
+// What a checks wake reads from GitHub (#1614, #2643), with the person’s gh: a pull request’s checks, and its reviews
+// and labels added or removed since a time. checks-wake.mjs decides what of it is news. Why, in
+// designs/architecture/background-processes.md, “The guide and intent.md”.
+
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+
+const GH_TIMEOUT_MS = 30_000;
+
+/** gh’s arguments, as an array: a read of the checks and nothing else. @param {{ repo: string, number: number }} pr */
+export const ghChecksArgs = (pr) => ['pr', 'checks', String(pr.number), '--repo', pr.repo, '--json', 'name,bucket,completedAt'];
+
+/** GitHub’s query for a pull request’s reviews and labels added or removed since a time, each with when it happened. */
+const NEWS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $since: DateTime!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    timelineItems(since: $since, first: 50, itemTypes: [PULL_REQUEST_REVIEW, LABELED_EVENT, UNLABELED_EVENT]) { nodes {
+      __typename
+      ... on PullRequestReview { state submittedAt author { login } }
+      ... on LabeledEvent { createdAt label { name } }
+      ... on UnlabeledEvent { createdAt label { name } }
+    } }
+  } }
+}`;
+
+/**
+ * gh’s arguments for that query, as an array: the repository, number and time go in as GraphQL variables, never into it.
+ * @param {{ repo: string, number: number, since: number }} pr
+ */
+export function ghNewsArgs(pr) {
+  const [owner, name] = pr.repo.split('/');
+  const vars = [`owner=${owner}`, `name=${name}`, `since=${new Date(pr.since).toISOString()}`].flatMap((v) => ['-f', v]);
+  return ['api', 'graphql', '-f', `query=${NEWS_QUERY}`, ...vars, '-F', `number=${pr.number}`];
+}
+
+/**
+ * What GitHub’s answer to that query holds, oldest first. A review still pending, so not yet submitted, isn’t news.
+ * @param {any} answer @returns {{ kind: 'review' | 'labeled' | 'unlabeled', at: string, by?: string, state?: string, label?: string }[]}
+ */
+export function newsOf(answer) {
+  const nodes = answer?.data?.repository?.pullRequest?.timelineItems?.nodes ?? [];
+  return nodes.flatMap((n) => {
+    if (n?.__typename === 'PullRequestReview')
+      return n.submittedAt ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state }] : [];
+    if (n?.__typename === 'LabeledEvent') return [{ kind: 'labeled', at: n.createdAt, label: n.label?.name ?? '' }];
+    if (n?.__typename === 'UnlabeledEvent') return [{ kind: 'unlabeled', at: n.createdAt, label: n.label?.name ?? '' }];
+    return [];
+  });
+}
+
+/** Runs the person’s gh, from a folder that’s no repository, so only the arguments say which. @param {string[]} args */
+function runGh(args) {
+  const env = {
+    PATH: process.env.PATH ?? '',
+    HOME: homedir(),
+    // gh reads its sign-in from the person’s own config folder; Postbox passes the folder, never a token.
+    GH_CONFIG_DIR: process.env.GH_CONFIG_DIR || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'gh'),
+    GH_PROMPT_DISABLED: '1',
+    GH_NO_UPDATE_NOTIFIER: '1',
+    NO_COLOR: '1',
+  };
+  return /** @type {Promise<{ err: Error | null, stdout: string, stderr: string }>} */ (
+    new Promise((resolve) => {
+      execFile('gh', args, { env, cwd: tmpdir(), timeout: GH_TIMEOUT_MS }, (err, stdout, stderr) => resolve({ err, stdout, stderr }));
+    })
+  );
+}
+
+const failed = (/** @type {{ err: Error | null, stderr: string }} */ r) => new Error(String(r.stderr || r.err?.message || 'gh gave no answer').trim());
+
+/**
+ * Reads the checks. gh exits 8 while checks are pending and 1 when one failed, with the JSON still written, so its
+ * output is read whatever the exit code.
+ * @param {{ repo: string, number: number }} pr @returns {Promise<{ name: string, bucket: string, completedAt?: string }[]>}
+ */
+export async function readChecks(pr) {
+  const r = await runGh(ghChecksArgs(pr));
+  try {
+    return JSON.parse(r.stdout);
+  } catch {
+    // gh says “no checks reported” on stderr, with exit code 1 and no JSON, for a pull request with none.
+    if (/no checks reported/i.test(r.stderr)) return [];
+    throw failed(r);
+  }
+}
+
+/** Reads the news since the wake was scheduled. GitHub answers a pull request that doesn’t exist with errors. @param {{ repo: string, number: number, since: number }} pr */
+export async function readNews(pr) {
+  const r = await runGh(ghNewsArgs(pr));
+  let answer;
+  try {
+    answer = JSON.parse(r.stdout);
+  } catch {
+    throw failed(r);
+  }
+  if (answer?.errors?.length) throw new Error(String(answer.errors[0]?.message ?? 'GitHub answered with an error'));
+  return newsOf(answer);
+}
+
+/**
+ * One read of a pull request: its checks, and its news since the wake was scheduled. A wake scheduled before #2643
+ * has no since, so only its checks are read.
+ * @param {{ repo: string, number: number, since?: number }} pr
+ */
+export async function readPr(pr) {
+  const [checks, news] = await Promise.all([readChecks(pr), pr.since ? readNews({ ...pr, since: pr.since }) : []]);
+  return { checks, news };
+}
+
+/** Whether gh is on this computer’s PATH, so a checks wake can be read at all. @param {string} [path] */
+export function hasGh(path = process.env.PATH ?? '') {
+  const name = process.platform === 'win32' ? 'gh.exe' : 'gh';
+  return path.split(delimiter).some((dir) => dir !== '' && existsSync(join(dir, name)));
+}

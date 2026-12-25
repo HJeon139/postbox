@@ -4,7 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checksOf, ghChecksArgs, hasGh, pollChecks, summarizeChecks } from '../server/checks-wake.mjs';
+import { checksOf, pollChecks, summarizeChecks } from '../server/checks-wake.mjs';
+import { ghChecksArgs, hasGh } from '../server/checks-wake-gh.mjs';
 import { scheduleWakeTool } from '../server/schedule-tools.mjs';
 import { armWake, fireScheduledWake } from '../server/scheduled-wakes.mjs';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
