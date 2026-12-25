@@ -75,3 +75,35 @@ test('a check that ended in the second the wake was called is news; one that end
   assert.match(String(whatsNew('acme/web#12', { since: T0 }, { checks: at(T0), news: [] })), /checks ended: all 1 passed/);
   assert.equal(whatsNew('acme/web#12', { since: T0 }, { checks: at(T0 - 1000), news: [] }), null);
 });
+
+test('a read whose wake was canceled while gh ran leaves the next wake’s news where the read before left it', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: T0 });
+  const f = setup();
+  t.after(() => clear(f));
+  const sc = call(f);
+  t.mock.timers.tick(MIN);
+  await read(f, sc, { checks: running, news: [] });
+  t.mock.timers.tick(MIN);
+  // A review at 17:01:30; the agent cancels the wait while the 17:02 read is under way, so it never hears of it.
+  const review = [{ kind: 'review', at: '2026-12-24T17:01:30Z', by: 'integrator', state: 'APPROVED' }];
+  await pollChecks(
+    f.rt,
+    sc.id,
+    () => {},
+    async () => {
+      f.rt.cancelSchedule(sc.id);
+      return { checks: running, news: review };
+    },
+  );
+  t.mock.timers.tick(MIN);
+  const next = call(f);
+  assert.equal(next.checks.since, T0 + MIN, 'from 17:01, the last read whose wake was still waiting');
+  const fired = [];
+  await pollChecks(
+    f.rt,
+    next.id,
+    (_rt, id) => fired.push(id),
+    async () => ({ checks: running, news: review }),
+  );
+  assert.deepEqual(fired, [next.id], 'the review reaches the agent');
+});

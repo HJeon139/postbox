@@ -225,11 +225,13 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   }
   const unread = got.unread ?? [];
   if (!unread.length) misses.delete(id);
-  hear(heardKey(sc.sessionId, name), got, readAt);
+  // Kept only while the wake still waits: one canceled, or fired by its time limit, while gh ran heard none of it.
+  const heardNow = () => hear(heardKey(sc.sessionId, name), got, readAt);
   let found = whatsNew(name, sc.checks, got);
   if (found === null) {
     if (!unread.length || tryAgain(id, unread)) {
       const latest = rt.store.pending.schedule(id);
+      if (latest && !latest.running) heardNow();
       const seen = withSeen(latest, got.checks);
       if (seen) rt.store.emit('schedule', seen);
       return armChecks(rt, seen ?? latest ?? sc, fire);
@@ -241,6 +243,7 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   // Read again after the wait: a cancel, or the time limit firing, while gh ran settles it.
   const now = rt.store.pending.schedule(id);
   if (!now || now.running) return;
+  heardNow();
   const at = Date.now();
   rt.store.emit('schedule', { ...now, at, note: [now.note, found].filter(Boolean).join(' ') });
   if (now.itemId) rt.threads.patchItem(now.threadId, now.itemId, { at });
