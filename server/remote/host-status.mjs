@@ -3,6 +3,7 @@
 // Postbox’s host program there, and connecting again. Hosts (host-service.mjs) calls these with itself first.
 
 import { httpError } from '../helpers.mjs';
+import { hereGitProblem } from './here-git.mjs';
 import { host } from './host-admin.mjs';
 import { updateFields } from './install-record.mjs';
 
@@ -15,9 +16,9 @@ function hostManager(hosts) {
 /**
  * A host’s connection as the page shows it: the link’s state, its failure in words with the next step, what the
  * daemon’s welcome said about the host (its home, Node, harnesses and problems, not its turns), and when Postbox last
- * heard from it, and whether Postbox keeps it up to date by itself, with its newest automatic install (its version,
- * when, how it ended, and why the record couldn’t be read or written, never a token or a path), and whether each
- * harness there is signed in (signIns, #1608). Null before the host manager knows of it.
+ * heard from it, and whether Postbox keeps it up to date by itself, with its newest automatic install (never a token
+ * or a path), whether each harness there is signed in (signIns, #1608), and this computer’s too-old git (hereGit). Null
+ * before the host manager knows of it.
  * @param {import('./host-service.mjs').Hosts} hosts @param {string} id
  */
 export function hostStatus(hosts, id) {
@@ -42,6 +43,8 @@ export function hostStatus(hosts, id) {
     keepUpdated: st.keepUpdated === true,
     update: updateFields(st.update),
     signIns: signInFields(st.signIns),
+    // This computer’s git, too old to move work to a host (#2689), or null: shown beside the host’s own.
+    hereGit: hosts.hereGit ?? null,
   };
 }
 
@@ -94,6 +97,15 @@ export function watchHosts(hosts) {
   hosts.manager.on('status', (/** @type {string} */ hostId) => publishHostStatus(hosts, hostId));
   // After the 'host' event has reached every listener, so the page hears of the host before its status.
   hosts.store.subscribe((/** @type {any} */ ev) => ev.type === 'host' && queueMicrotask(() => publishLater(hosts, ev.data?.id)));
+}
+
+/**
+ * Reads this computer’s git (here-git.mjs) and puts what it says in each host’s status. Asked as Postbox starts and
+ * when a host is added, never on a timer. @param {import('./host-service.mjs').Hosts} hosts
+ */
+export async function checkHereGit(hosts) {
+  hosts.hereGit = hereGitProblem(await hosts.gitVersion());
+  for (const id of Object.keys(hosts.store.state.hosts ?? {})) publishLater(hosts, id);
 }
 
 /** Out of an event, where a throw would reach nothing that could say so. @param {import('./host-service.mjs').Hosts} hosts @param {string|undefined} id */

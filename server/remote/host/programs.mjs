@@ -1,14 +1,16 @@
 // Finding the programs a host runs (#120): node for the runners, the configured nodePath if it runs, else the daemon’s
-// own; and each harness’s CLI, at its configured path and only there, else on the login shell’s PATH (login-path.mjs),
-// the daemon’s own, then the folders each CLI’s documented installer uses (designs/architecture/remote-hosts.md, “The
-// daemon”). A configured node and each CLI found are asked `--version`, from an argument array with a time limit, so
-// the laptop can refuse a `claude` too old for its MCP timeout behavior.
+// own; git for a temporary agent’s move (gitTooOld); and each harness’s CLI, at its configured path and only there,
+// else on the login shell’s PATH (login-path.mjs), the daemon’s own, then the folders each CLI’s documented installer
+// uses (designs/architecture/remote-hosts.md, “The daemon”). A configured node and each CLI found are asked
+// `--version`, from an argument array with a time limit, so the laptop can refuse a `claude` too old for its MCP
+// timeout behavior.
 
 import { execFile as nodeExecFile } from 'node:child_process';
 import { constants, promises as fsp } from 'node:fs';
 import { versionIn } from '../../../shared/cli-version.mjs';
 import { checkHostPath } from '../../../shared/remote-settings.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
+import { GIT_FLOOR, gitVersionIn, meetsGitFloor } from './bundle-checks.mjs';
 import { mergePath } from './login-path.mjs';
 
 /** The oldest Node a runner runs on (the design’s “Finding programs”). */
@@ -135,6 +137,8 @@ export async function findPrograms({
       message: `Node ${node.version} at ${node.path} is older than ${NODE_MAJOR}, which Postbox’s runners need. Install Node ${NODE_MAJOR} or later, or set nodePath.`,
     });
 
+  const gitProblem = gitTooOld(await version('git'));
+  if (gitProblem) problems.push(gitProblem);
   const login = hostFolders(loginPath);
   const folders = hostFolders([...login, ...(await searchFolders(home, env.PATH, listDir))]);
   const harnesses = await Promise.all(
@@ -157,6 +161,23 @@ export async function findPrograms({
     }),
   );
   return { node, harnesses, problems: problems.slice(0, 32) };
+}
+
+/**
+ * Why a temporary agent can’t move between this host and another computer, or null (#2689): its git is under the floor
+ * a bundle’s checks need (GIT_FLOOR), which a start would refuse only once an agent tried it. Ubuntu 24.04 LTS ships 2.43.
+ * Only the version goes in it, never what git printed besides or an error’s text, which can name a path.
+ * @param {{ version?: string | null, error?: string }} git  what `git --version` said
+ * @returns {Problem | null}
+ */
+export function gitTooOld(git) {
+  const floor = GIT_FLOOR.join('.');
+  const version = gitVersionIn(git.version);
+  const cant = `a temporary agent can move between this host and another computer only with git ${floor} or newer`;
+  const what = 'Install a newer git on the host. On Ubuntu, the git-core PPA has one: `sudo add-apt-repository ppa:git-core/ppa`, then `sudo apt install git`.';
+  if (!version) return { code: 'old-git', message: `git didn’t run on this host, and ${cant}. ${what}` };
+  if (meetsGitFloor(version)) return null;
+  return { code: 'old-git', message: `This host’s git is ${version}; ${cant}. ${what}` };
 }
 
 /** A regular file this user may run. @param {string} path */
