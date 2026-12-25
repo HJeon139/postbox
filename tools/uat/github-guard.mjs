@@ -31,11 +31,13 @@ export function noGithubEnv(scenario, dir) {
 /**
  * Whether the guard holds in the person’s login shell, whose profile could undo it: throws when gh there hands out any
  * token but the run’s, or git isn’t refused https. The shell compares the token itself, so a real one is never printed
- * or kept. The https probe runs outside the workspace, whose own config could refuse https without the guard (#1125).
+ * or kept.
  * @param {Record<string, string|undefined>} env  the run’s environment @param {string} workspace
  */
 function preflightNoGithub(env, workspace) {
   const stop = (what) => new Error(`${what}, so the run stops before any agent turn.`);
+  // It runs in the workspace, where the agents’ git reads that repository’s config too, so a setting only it has counts
+  // (#1125). The https probe alone runs from /, since the workspace’s own config could refuse https without the guard.
   const probe = `t=$(gh auth token 2>/dev/null); s=$?; if [ "$s" = 127 ] || [ "$t" = ${NO_TOKEN} ]; then echo gh-guarded; fi; t=; ${CREDENTIALS_GUARDED}; ${LFS_GUARDED}; (cd / && GIT_TERMINAL_PROMPT=0 git ls-remote ${UNREACHABLE} 2>&1)`;
   const out = spawnSync(env.SHELL || '/bin/sh', ['-lic', probe], { env, cwd: workspace, encoding: 'utf8', timeout: 20_000 }).stdout ?? '';
   // 127 is no gh at all. No line means another token, or a shell that never got that far.
