@@ -5,6 +5,7 @@
 // shell call that has held its turn a minute or more, whose start the running turn keeps in memory.
 
 import { span } from './child-headroom.mjs';
+import { shortCommand, waits } from './command-line.mjs';
 import { hostOf } from './remote/placement.mjs';
 
 /** How long a shell call holds its turn before it counts as long: the guide’s “work over a minute”. */
@@ -36,20 +37,6 @@ export function commandEnded(turn, id, state, job = null) {
 const heldCommands = (turn) => turn?.commands?.values() ?? [];
 
 /**
- * What a command does, in a line of at most 100 characters: no leading `cd <folder> &&` or `NAME=value`, which can
- * hold a token, no password in a URL, and no backtick, which would end the code span it’s shown in. @param {string} command
- */
-export function shortCommand(command) {
-  const line = command
-    .replace(/^\s*(?:(?:cd\s+\S+\s*(?:&&|;)|[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|\S*))\s*)+/, '')
-    .split('\n')[0]
-    .replace(/(\/\/)[^\s/@]+@/g, '$1…@')
-    .replaceAll('\x60', "'")
-    .trim();
-  return line.length > 100 ? `${line.slice(0, 99)}…` : line;
-}
-
-/**
  * The agents a session works with: its parent, the others its parent started, and the ones it started. One pass over
  * the sessions here now, whatever the room’s history. Read as published, since what it finds goes into a prompt
  * (tests/store-held-guard.test.mjs).
@@ -64,23 +51,6 @@ function family(rt, se) {
     .filter(({ se: other, persona: p }) => other.id !== se.id && p && (other.id === by || p.child?.by === se.id || (by && p.child?.by === by)));
   // Only those on its computer share its processor and ports.
   return all.filter((c) => hostOf(c.persona) === hostOf(persona));
-}
-
-/** `watch` or `sleep` run as a command (at the start, or after a space, `;`, `&`, `|` or `(`), or `--watch`. */
-const WATCH = /(?:^|[\s;&|(])watch\s|--watch\b/;
-const SLEEP = /(?:^|[\s;&|(])sleep\s/;
-/** What follows a loop’s `do`. */
-const LOOP_BODY = /(?:^|[\s;&|(])(?:for|while|until)\s[\s\S]*?[\s;]do\s([\s\S]*)/;
-
-/**
- * A command that waits more than it works: a loop whose body sleeps, such as one polling GitHub, the most common long
- * command in the UAT room (#2648), or a watch. A sleep outside a loop, as in `npm run check && sleep 1`, doesn’t make one.
- * @param {string} command
- */
-function waits(command) {
-  if (WATCH.test(command)) return true;
-  const body = command.match(LOOP_BODY)?.[1];
-  return body !== undefined && SLEEP.test(body);
 }
 
 /**
