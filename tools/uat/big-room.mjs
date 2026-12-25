@@ -1,7 +1,7 @@
 // `- seed: big-room` (#508, designs/508/testing-strategy.md, “Seeds and runner changes”): a generated room of about
 // 1,000 items, the same for the same seed. The scenarios name its landmarks: the oldest mention of @researcher
 // (delivery.md, phase 2), a review block near its start and a decision the run links to (bigroom.md, phases 3 and 2),
-// a word only its first day uses (phase 4), and its last item (phase 1).
+// a word only its first day uses (phase 4), and its first day’s last item (phase 1).
 
 import { Store } from '../../server/store.mjs';
 import { buildEvent } from '../../shared/events.mjs';

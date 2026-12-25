@@ -1,6 +1,7 @@
 // A run’s bound: every UAT run stops at a cap on its agents’ turns and on its wall time, whatever harness they run on,
 // since the dollar cap sees only what reports dollars (tests/uat/e2e/README.md, “A run’s bound”). Turns are counted
-// where every harness’s turn starts, in Postbox: a session’s lastTurnId (server/turn-run.mjs, atWork).
+// where every harness’s turn starts, in Postbox: a session’s lastTurnId, which atWork (server/turn-new.mjs) sets as
+// server/turn-run.mjs starts a turn.
 
 import { watchBudget } from './turns.mjs';
 

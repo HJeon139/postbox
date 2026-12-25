@@ -11,7 +11,8 @@ import { cardHistory, heldKey, holds, inputsOf, recorded, turnsOf } from './room
 import { placeOf } from './room-events.mjs';
 import { notCheckableAll, unreadable } from './room-unverified.mjs';
 
-// Closed: its agent was archived, removed or retired, and everyone held on it was told (#693).
+// Closed: its agent was removed; or, as Postbox started, its agent was retired or gone, or it was a wake-limit card from
+// before #1623. Everyone held on it was told (#693).
 const ANSWERED = new Set(['allowed', 'declined', 'closed']);
 /**
  * How many events before a held patch a Stop’s marks can be: stop() (server/runtime.mjs) records the stopped turn’s
@@ -20,9 +21,10 @@ const ANSWERED = new Set(['allowed', 'declined', 'closed']);
 const STOP_WINDOW = 60;
 
 /**
- * Whether a held wake went undelivered by design, taken off its card when the person stopped, archived or removed its
- * target (dropHeld, server/wake-cards.mjs; #439, #228). The events keep no reason, so it’s read from around the patch:
- * the target stopped within STOP_WINDOW events before it, archived, or gone.
+ * Whether a held wake went undelivered by design: taken off its card when the person stopped or removed its target
+ * (dropHeld, server/wake-cards.mjs; #439, #228), or, on a card an older Postbox retired, not sent on because its target
+ * was gone (sendHeld). A target archived in a store an older Postbox wrote counts too. The events keep no reason, so it’s read
+ * from around the patch: the target stopped within STOP_WINDOW events before it, archived, or gone.
  * @param {any} f  @param {{ to: string }} w  @param {number|null} at  the held patch’s place across the run’s epochs
  * (placeOf), when one took it off
  */
@@ -60,8 +62,9 @@ function firstHeld(cards, h) {
 /**
  * ask-dropped: a held wake, or a card, that left the state with no answer from the person and never reached its
  * target. A wake a retired card sent on to the next card counts only when the last card it was on ends without
- * delivering it (cardHistory’s movedTo). One its target’s stop, archive or removal took off went by design (byDesign).
- * A turn with no line in the transcript can’t be checked, and the check says so.
+ * delivering it (cardHistory’s movedTo). One taken off because its target was stopped or removed, or not sent on
+ * because its target was gone, went by design (byDesign). A turn with no line in the transcript can’t be checked, and
+ * the check says so.
  */
 function droppedAsks(f) {
   const live = new Set((f.threads ?? []).flatMap((t) => (f.state?.items?.[t] ?? []).map((it) => it.id)));

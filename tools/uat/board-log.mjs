@@ -123,7 +123,8 @@ export function workOf(f) {
 /**
  * Which agent ran the board command that made a record’s line: of the commands naming the board in the two minutes
  * before it, the newest whose text says what the line did (`claim S2`), since agents start theirs in the same second;
- * else the newest. `used` holds the commands already credited. Null when the run recorded none.
+ * else the newest. A command makes one such line, so `used` holds the commands already credited with one, and when two
+ * agents run the same words at once the next line goes to the other. Null when the run recorded none.
  * @param {{ events?: any[] }} f  @param {number} at  @param {RegExp} [script]  @param {RegExp|null} [did]  @param {Set<any>} [used]
  * @returns {string|null}
  */

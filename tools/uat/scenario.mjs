@@ -1,6 +1,6 @@
 // A UAT scenario: a Markdown file with a title, a few “- key: value” settings, a summary, and one “## Phase” section
 // per phase (tests/uat/e2e/scenarios/). Its settings, a phase’s own, and what makes it a compatibility or release run:
-// tests/uat/e2e/README.md, “Scenarios”, “How long a run is” and “Host mode”.
+// tests/uat/e2e/README.md, “Scenarios”, “How long a run is”, “Running it” and “Host mode”.
 
 import { PERMISSION_MODES } from '../../server/permission-modes.mjs';
 import { MAX_HOP_LIMIT } from '../../shared/limits.mjs';

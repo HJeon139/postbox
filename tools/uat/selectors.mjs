@@ -1,4 +1,5 @@
-// How the UAT driver names things in the page, shared by the driver and its review and hosts modules.
+// How the UAT driver names things in the page, shared by tools/uat/driver.mjs, its driver-*.mjs modules and
+// conversation-step.mjs.
 
 import { js } from '../browser.mjs';
 

@@ -80,9 +80,10 @@ export function messagesOf(se, handle = se?.handle) {
 }
 
 /**
- * Every message Postbox sent one agent from another, from the session.patch events recordAgentMessage
- * (server/side-threads.mjs) writes; a refused wake has none. Each read parses what the log gained since the last,
- * merged with known. The session keeps only the latest six, so a snapshot between two reads can lose older ones.
+ * Every message Postbox passed one agent from another, read from the snapshot’s sessions, `session` events and the
+ * session.patch events recordAgentMessage (server/side-threads.mjs) writes; a refused wake has none. Each read parses
+ * what the log gained since the last, merged with known. The session keeps only the latest six, so a snapshot between
+ * two reads can lose older ones, and a wake that went then reads as refused.
  * @param {string} data  the run’s Postbox data folder
  * @param {{ handle: string, from: string, text: string, at: number }[]} [known]
  */

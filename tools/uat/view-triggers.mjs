@@ -7,8 +7,9 @@ import { onBigRoomFirstDay } from './big-room.mjs';
 
 /**
  * A diagram frame out of view and not drawn, which a later sample of the same page load shows drawn with more diagram
- * pages asked for: the page deferred it until it neared the view (#695, #701). It can miss, never fire falsely: once
- * the page has asked for as many pages as it has frames, it stays silent.
+ * pages asked for: the page deferred it until it neared the view (#695, #701). A sample whose timing buffer was full
+ * can’t count, so it’s skipped. It can miss, never fire falsely: once the page has asked for as many pages as it has
+ * frames, it stays silent.
  * @param {{ probes?: { diagrams?: any[] } }} f
  */
 function diagramDeferred(f) {

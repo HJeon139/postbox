@@ -3,7 +3,8 @@
 //   scheduled   an agent’s scheduled wake was pending
 //   nothing     the work wasn’t done, nobody was asked and nothing was scheduled
 //   done        the run’s definition of done was met (tools/uat/board-log.mjs, workOf)
-//   unknown     the run has no definition of done, so an idle room isn’t a finding
+//   unknown     the run has no definition of done, or the stretch began before the person asked for the work, so an
+//               idle room isn’t a finding
 
 import { ASKING } from '../../shared/catalog.mjs';
 import { workOf } from './board-log.mjs';
@@ -123,8 +124,9 @@ function waitingIn(s, work) {
 
 /**
  * Every quiet stretch, in order, with what was waiting and what moved the room. The last may still be open: its
- * length runs to f.until, the last moment the records cover, and is 0 without one. overdueMs: how long a “nothing”
- * stretch went on past the timed step’s end, when the run recorded when it was due.
+ * length runs to f.until, the last moment the records cover, and, without one, to the last event the records hold.
+ * overdueMs: how long a “nothing” stretch went on past the timed step’s end, when the step had been queued by then and
+ * the run recorded when it was due.
  * @param {any} f  @param {Work} [work]  read from the run’s workspace unless given
  * @returns {{ from: number, to: number, ms: number, open: boolean, waiting: 'person'|'scheduled'|'nothing'|'done'|'unknown', work: 'waiting'|'done'|'unknown', what: string[], movedBy: string|null, overdueMs: number|null }[]}
  */

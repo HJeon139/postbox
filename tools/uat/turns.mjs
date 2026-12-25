@@ -40,8 +40,10 @@ const asking = (st, ids, sessions) => [
 
 /**
  * Of the asks on screen, those to hand the tester now, while an agent works: Stop’s question at once, a block once it
- * has waited BLOCK_GRACE_MS. With `again`, the tester’s last action was held or failed, so what it had and left
- * unanswered is due at once (#1760). Each ask is due once in a wait.
+ * has waited BLOCK_GRACE_MS. `told` holds what the tester has had or will have anyway: what was handed back, and what
+ * was on screen while nobody worked; `since`, when this wait first saw each of the others. With `again`, the tester’s
+ * last action was held or failed, so what it had and left unanswered is due at once (#1760). Each ask is due once in a
+ * wait.
  * @param {{ key: string, stop: boolean }[]} asks  @param {{ told: Set<string>, since: Map<string, number>, working: boolean, again: boolean }} o
  */
 function dueAsks(asks, { told, since, working, again }) {
@@ -60,9 +62,10 @@ function dueAsks(asks, { told, since, working, again }) {
 
 /**
  * Waits until no agent under test is working. With `handBack`, it returns while an agent still works once something
- * needs the person that the tester hasn’t had (#289, dueAsks), or has had and left after a held or failed action
- * (`again`, #1760). Once `stopped`, an app being checked holds no wait: the run may have stopped the turn that would
- * fix it (#1664).
+ * needs the person that the tester hasn’t had (#289, dueAsks), such as Stop’s question about a background job, which
+ * keeps the turn running until it’s answered (#126), or has had and left after a held or failed action (`again`,
+ * #1760). A turn open for STALL_MS of the wait is said once, to the log and to `onStall` (tools/uat/stall.mjs). Once
+ * `stopped`, an app being checked holds no wait: the run may have stopped the turn that would fix it (#1664).
  * @param {{ api: any, d: any, threadsUnderTest: any, facts: any, midTurnChecks: any, opt: any, told?: Set<string>, handBack?: boolean, again?: boolean, stopped?: () => boolean, log?: (line: string) => void, onStall?: (evidence: string) => void }} ctx
  */
 export async function settle({

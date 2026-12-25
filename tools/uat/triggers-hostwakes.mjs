@@ -1,7 +1,8 @@
 // The triggers of tests/uat/e2e/scenarios/hostwakes.md. A wake that needs a second card while one is open is held on it
 // (#439, server/wake-cards.mjs, holdOnCard); runs from before #439 refused it, and these read those runs too. Postbox
-// keeps no record of a refused wake, but records every message one agent sends another (facts.received,
-// tools/uat/run-files.mjs), so a wake_agent call its target never received was refused.
+// keeps no record of a refused wake, but records every message it passes from one agent to another (recordAgentMessage,
+// server/side-threads.mjs; facts.received, tools/uat/run-files.mjs), so a wake_agent call its target never received
+// was refused.
 
 import { clip } from '../../server/helpers.mjs';
 import { heldMentions } from './hostwakes-held.mjs';

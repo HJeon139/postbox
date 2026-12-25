@@ -10,7 +10,9 @@ import { clockOf, quietStretches } from './quiet-stretches.mjs';
 /**
  * How long a room may sit with work waiting and nothing to restart it before that is the finding, counted from when
  * the next step could have started, so waiting a 12-minute step out isn’t idling. #1746 counted more than 10 minutes;
- * this is 5, since the sprint scenario’s person is away for 10. The lengths are reported whatever it is.
+ * this is 5, since the sprint scenario’s person is away for 10 and a bar of 10 would need a run 10 minutes longer. A
+ * fix that moves the room later than 5 minutes after work could go on still fails. The lengths are reported whatever
+ * it is.
  */
 export const IDLE_MIN_MS = 5 * 60_000;
 /** The shortest quiet stretch the measurement lists: under a minute is the pause between two agents’ turns. */

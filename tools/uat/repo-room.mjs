@@ -80,8 +80,9 @@ const CLI_WRITES = {
 };
 
 /**
- * The sandbox’s rules for such a room, after its others: the last rule that matches a path holds, so a folder nobody
- * thought of is closed (designs/architecture/walk-away-uat.md, “Nothing leaves the computer”).
+ * The sandbox’s rules for such a room, after its others: the last rule that matches a path holds, so it closes first and
+ * opens by name after, and a folder in the person’s home that nobody thought of stays closed to writes
+ * (designs/architecture/walk-away-uat.md, “Nothing leaves the computer”).
  * @param {string} dir  this run’s folder
  * @param {Iterable<string>} backends  the backends its agents run on
  * @param {{ root?: string, home?: string, list?: string }} [o]  list: git’s list of the checkouts, the main clone first

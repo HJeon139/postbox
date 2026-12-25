@@ -1,5 +1,5 @@
-// A run’s budget (#290): --max-cost caps what the whole run spends, in dollars, and how it’s split, held to and can
-// still be passed is in tests/uat/e2e/README.md, “A run’s budget”. Without it, only --budget caps the tester.
+// A run’s budget (#290): --max-cost caps what the whole run spends, in dollars. How the cap is split, how it’s held and
+// where it can still be passed: tests/uat/e2e/README.md, “A run’s budget”. Without it, only --budget caps the tester.
 
 import { turnCosts } from './cost.mjs';
 import { askOnce } from './tester.mjs';

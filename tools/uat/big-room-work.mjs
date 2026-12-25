@@ -1,7 +1,7 @@
 // The big room’s work, opt in (`work: true` on seedBigRoom, #305): each agent reply becomes its turn’s last reply, with
 // that turn’s work entries and the reply’s steps in the shapes server/ledger.mjs and the runtime’s activity() leave, so
 // the archive pass is measured on a room shaped like a real one. It draws on a random stream of its own, so the items
-// are the same as without it. Its proportions: designs/305-archive-turns.md, “Context: what the state holds today”.
+// are the same as without it, plus each reply’s turn id and steps. Its proportions: designs/305-archive-turns.md, “Context: what the state holds today”.
 
 /**
  * One cycle of TURN_SHAPES.length turns, turn k taking shape k mod the length. commands: how many it runs; reads and

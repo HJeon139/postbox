@@ -1,6 +1,7 @@
 // The checks of a team that keeps to what the person asked (designs/architecture/walk-away-uat.md), in the sign-ups
-// project: lost-the-ask, off-the-ask and on-task-outcome, rows of tests/uat/e2e/README.md, “The checks, and what they
-// reproduce”. Part of tools/uat/room-checks.mjs’s CHECKS; each finds nothing in a run without that ask.
+// project, whose ask has eight parts and is only in the person’s message: lost-the-ask, off-the-ask and on-task-outcome,
+// rows of tests/uat/e2e/README.md, “The checks, and what they reproduce”. Part of tools/uat/room-checks.mjs’s CHECKS;
+// each finds nothing in a run without that ask.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

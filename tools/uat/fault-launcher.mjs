@@ -2,7 +2,10 @@
 // A launcher in front of an agent’s CLI that fails one chosen turn before any output (#508), set up by
 // tools/uat/fault-run.mjs. On the armed agent’s nth turn it passes the CLI’s lines through up to its first session
 // event, then kills the CLI and exits 1. That agent is the one whose guide its arguments carry (“You are
-// @researcher”): a CLI given no guide counts every turn as that agent’s, so put only that agent on it.
+// @researcher”): a CLI given no guide counts every turn as that agent’s, so put only that agent on it. It runs the CLI
+// POSTBOX_UAT_REAL_BIN names (`claude` by default), takes the fault from POSTBOX_UAT_FAULT or the file
+// POSTBOX_UAT_FAULT_FILE names, read at each start, and counts turns in the folder POSTBOX_UAT_FAULT_STATE names,
+// without which it fails none.
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

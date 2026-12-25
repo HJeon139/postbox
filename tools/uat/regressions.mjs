@@ -1,6 +1,6 @@
 // A closed issue that a check matches again (#213): a possible regression, or a stale check, so not a duplicate on
 // sight (tests/uat/e2e/README.md, “Verdicts, and filing what a run finds”). The runner never reopens an issue: a
-// confirmed one is commented on it.
+// confirmed one is commented on it by a run that files, or by a recheck that files after a --file no run.
 
 import { spawnSync } from 'node:child_process';
 import { basename } from 'node:path';

@@ -1,5 +1,5 @@
-// The runner’s host mode (#120), as its options say it: --host, --host-setting, --place and --stage-host-version
-// (tests/uat/e2e/README.md, “Host mode”). Host names come only from these options, never from the repo, and a run with a
+// The runner’s host mode (#120), as its options say it: --host, --host-setting, --place, --stage-host-version and
+// --replace-host-install (tests/uat/e2e/README.md, “Host mode”). Host names come only from these options, never from the repo, and a run with a
 // host refuses a scenario with an agent on a backend other than Claude Code. Pure, so tests can feed it options, and
 // the checkout’s tags.
 

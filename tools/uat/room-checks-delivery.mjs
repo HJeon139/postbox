@@ -89,7 +89,8 @@ function ownPrompts(a, all, got) {
  * unlabeled-repeat: the same delivery, whole, in two of an agent’s prompts, the later one without a resend label. Tool
  * results don’t count: reading a message again with read_message is the agent’s own doing. A prompt counts for a
  * delivery from when it could reach the agent, and, when another delivery holds the same text, as ownPrompts decides;
- * one that could be more than one delivery’s leaves each unverified, as does a turn with no transcript line.
+ * one that could be more than one delivery’s leaves each unverified. A turn since it was due with no transcript line
+ * leaves it unverified only when that turn could have held a second copy.
  */
 function unlabeledRepeats(f) {
   const out = [];
@@ -177,8 +178,10 @@ function stoppedTurn(f, sessionId, turn) {
 
 /**
  * marker-before-output: a session’s catch-up marker (seenItem) moved for a turn whose stream then produced no output,
- * so the catch-up counts as read though the agent never saw it (DL-3, #508). A turn the person stopped before its
- * first token isn’t a finding. A prompt saved to a transcript isn’t delivery (INV-6), so such a turn still fires.
+ * so the catch-up counts as read though the agent never saw it (DL-3, #508). The move is the session event that
+ * changed it; its turn is that agent’s next stream, started within MARKER_TO_SPAWN_MS of it. A turn the person stopped
+ * before its first token isn’t a finding. A prompt saved to a transcript isn’t delivery (INV-6), so such a turn still
+ * fires. Without a transcript the events and streams alone decide.
  */
 function markersBeforeOutput(f) {
   const last = new Map();

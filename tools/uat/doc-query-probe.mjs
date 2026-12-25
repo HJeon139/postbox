@@ -15,7 +15,8 @@ export const SCANS = ['querySelector', 'querySelectorAll', 'getElementsByClassNa
  * Installs the counters once per page load, and samples them. sessionEvents: the `session` events the page’s client
  * has emitted since it loaded. scans: each lookup on the document itself during those emits, by name and selector, up
  * to the first 20, and scanCount, all of them. byId: getElementById calls during them. items: how many items the open
- * conversation has (#1155). A lookup inside an element isn’t counted.
+ * conversation has, from its header, since the page holds only a range of them (#1155). A lookup inside an element
+ * isn’t counted.
  * @param {(expr: string) => Promise<any>} ev  the driver’s page.evaluate
  * @returns {Promise<{ origin: number, sessionEvents: number, scanCount: number, scans: string[], byId: number, items: number }>}
  */
