@@ -134,7 +134,9 @@ test('#2716 a host reached by an IP address goes by the name it gave itself, nev
   await page.keyboard.press('Escape');
 });
 
-test('#2716 a host’s whole 63-character name doesn’t break the agents list’s row at 1280 px or 375 px', async ({ page }) => {
+test('#2716 a host’s whole 63-character name doesn’t break the agents list’s row at 1280 px, nor the page at 375 px, where the list isn’t drawn', async ({
+  page,
+}) => {
   const { rt } = started.app;
   const long = `gpu${'n'.repeat(57)}-01`;
   expect(long.length).toBe(63);

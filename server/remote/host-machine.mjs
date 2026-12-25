@@ -20,8 +20,8 @@ export function watchMachines(hosts) {
 
 /**
  * What a host keeps of the name it said: `machine` when it may go by it, or `refused` when another went by it then. A
- * name once refused stays refused until the host says another, so no host’s name changes because another was
- * removed, readdressed or once said no name. @param {any} h @param {string | null} name @param {Set<string>} taken
+ * name once refused stays refused until the host says another, so it takes none over because the host that had it
+ * was removed, readdressed or once said no name. @param {any} h @param {string | null} name @param {Set<string>} taken
  * @returns {{ machine?: string, refused?: string }}
  */
 function whatsKept(h, name, taken) {

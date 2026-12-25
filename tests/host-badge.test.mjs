@@ -40,6 +40,7 @@ test('#2716 until it has, it’s “host-” and the start of its id: no part of
   assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140', machine: 'Bad Name' }), 'host-ab3', 'a kept name that isn’t one');
   assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140', machine: 'a'.repeat(63) }), 'a'.repeat(63), 'a kept 63-character name');
   assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140', machine: 'a'.repeat(64) }), 'host-ab3', 'one past it, damaged');
+  assert.equal(badgeOf({ id: 'ho_Ab3dEfGh', name: 'me@10.20.30.140', machine: 'GPU-Box.lan' }), 'host-ab3', 'one kept uncleaned, damaged');
   assert.equal(badgeOf({ name: '10.20.30.140' }), 'host', 'a host not yet added, in the short name’s placeholder');
 });
 

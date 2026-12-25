@@ -209,3 +209,24 @@ test('#2716 a host’s name never changes because another host was removed, read
     assert.equal(names()[1], 'trainer', `${order}: only its own hostname changing changes it`);
   }
 });
+
+test('#2716 a name once refused is the host’s again after it says another, and a new destination starts with none refused', () => {
+  const { rt, welcomes, names } = withHosts();
+  const a = rt.addHost({ name: 'ubuntu@203.0.113.240' });
+  const b = rt.addHost({ name: 'ubuntu@203.0.113.241' });
+  const c = rt.addHost({ name: 'ubuntu@203.0.113.242' });
+  welcomes(a.id, 'ubuntu');
+  welcomes(b.id, 'ubuntu');
+  welcomes(c.id, 'ubuntu');
+  for (const n of names().slice(2)) assert.match(n, /^host-/);
+  welcomes(b.id, 'trainer');
+  assert.equal('refused' in rt.s.hosts[b.id], false, 'a host that goes by a name keeps none refused');
+  welcomes(a.id, 'gpu');
+  welcomes(b.id, 'ubuntu');
+  assert.equal(names()[2], 'ubuntu', 'said afresh, once it’s free');
+  welcomes(b.id, 'trainer');
+  rt.updateHost(c.id, { name: 'ubuntu@203.0.113.250' });
+  assert.equal('refused' in rt.s.hosts[c.id], false, 'another machine was refused nothing');
+  welcomes(c.id, 'ubuntu');
+  assert.equal(names()[3], 'ubuntu');
+});
