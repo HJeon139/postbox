@@ -1,7 +1,7 @@
 // #1713: a Claude Code result with structured `api_error_status: 529` fails as a transient error, never by matching
 // wording. Built from the recorded init and result of model-effort.jsonl (claude 2.1.296; `api_error_status` schema
-// verified in claude 2.1.318): an overloaded request has no reply, so the lines between go, and the result takes only
-// what an API error sets.
+// verified in claude 2.1.318): an overloaded request has no reply, so the lines between go, and the result takes
+// `is_error`, the status, the error’s text and no `stop_reason`.
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

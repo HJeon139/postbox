@@ -1,7 +1,7 @@
 // Stop with background jobs (#126, #129, #164, #167, #215, #249): a job shows under its reply with its own Stop; Stop
 // asks first, and Escape leaves the agent running; Keep running and Stop it too each do what they say; a job Postbox
 // couldn’t tell apart says so, and its Stop stops every process it kept; Send now’s reply says it was interrupted; and
-// at 375 px it all fits.
+// at 375 px the ask, the jobs’ rows and the stopped tags fit.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

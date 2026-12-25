@@ -1,6 +1,6 @@
 // A press on the Work pane, the transcript’s work chip (#1121) or the Threads page isn’t lost to a refill (#1010,
 // #1101), at 375 and 1280 px. Each view rebuilds its buttons when it repaints, and a new button under the mouseup gets
-// no click. So each test holds the mouse down, changes what the view shows on the server, waits for the page to draw
+// no click. So each test holds the mouse down, changes what the view shows on the server, waits for the page to hear
 // it, then lets go.
 
 import { expect, test } from '@playwright/test';

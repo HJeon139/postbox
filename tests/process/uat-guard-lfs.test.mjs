@@ -1,6 +1,6 @@
 // #1125: `git lfs` ignores `GIT_ALLOW_PROTOCOL`, so in a UAT run without a git-remote seed the guard’s environment
 // config (tools/uat/git-remote.mjs, GUARD) points `lfs.url` and `lfs.pushurl` at a path that isn’t there, so no
-// `.netrc` login is sent, and picks git lfs’s own transfer, so no custom transfer agent runs. The tests name an LFS
+// `.netrc` login is sent, and picks git lfs’s own transfer over a custom one a config names. The tests name an LFS
 // server each way a repository can, against a local server the `.netrc` has a login for, and a custom transfer; those
 // that run `git lfs` skip where it isn’t installed.
 

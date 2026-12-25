@@ -1,5 +1,6 @@
 // How a review draws on the many-revision fixture (review-rounds.mjs): a draft comment renders its Markdown (#2210),
-// and the diff’s + and − leave 3- and 4-digit line numbers whole, on lines, list items and table rows (#2212).
+// and the diff’s + and − leave a 3-digit line number whole on lines, and a 4-digit one on lines, list items and table
+// rows (#2212).
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, settled, synced } from './postbox.mjs';

@@ -7,8 +7,8 @@ import { seedBigRoom } from '../../tools/uat/big-room.mjs';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, newestShown, startPostbox, synced } from './postbox.mjs';
 
-// The scale targets are 10 to 100 times real use, a room of about 28,000 items and up. Each size runs on a server of
-// its own, so the page’s state carries that room alone.
+// The scale targets are 10 to 100 times real use (designs/rooms-at-scale.md). In the #1155 tests each size runs on a
+// server of its own, so the page’s state carries no other size’s room.
 const SIZES = [1_000, 10_000, 28_000, 100_000];
 /** @type {Record<number, { bytes: number, held: number, elements: number, layouts: number, switchBytes: number }>} */
 const cost = {};

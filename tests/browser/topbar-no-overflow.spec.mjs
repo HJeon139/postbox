@@ -1,7 +1,7 @@
 // The top bar never makes a phone’s page wider than its window (#866, #837, #940), at 375 px with a side thread and
-// Work open. A phone widens its viewport to fit an overflow, so a bar too wide for even one frame lays the page out
-// wider and the open thread stops following its end. The bar’s ResizeObserver (shell.mjs, fitTopbar) refits it before
-// paint, so the page is read after every change to it and on every frame.
+// Work open. A phone widens its viewport to fit an overflow, so a bar too wide for even one frame would lay the page
+// out wider and the open thread would stop following its end. The bar’s ResizeObserver (shell.mjs, fitTopbar) refits
+// it before paint, so the page is read each time nodes are added or removed, and on each of its first 240 frames.
 
 import { expect, test } from '@playwright/test';
 import { widestRight } from './page-width.mjs';

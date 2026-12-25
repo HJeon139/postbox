@@ -79,8 +79,8 @@ const ranFor = (ring) => ring.evaluate((el) => el.getAnimations({ subtree: true 
 
 for (const state of ['think', 'gen', 'tool'])
   test(`PF-2: with one agent working (${state}), neither the transcript nor the page is repainted on each frame over 5 s`, async ({ page, browserName }) => {
-    // Safari repainted the old ring, whose SVG segments each animated their own stroke-width, on every frame (#463);
-    // Chromium repainted that ring too, so its paint count stands in for Safari’s.
+    // Safari repainted a ring’s SVG on every frame while a shape inside it animated (#463), and Chromium did too, so
+    // its paint count stands in for Safari’s.
     test.skip(browserName !== 'chromium', 'the paint count comes from Chromium’s DevTools protocol');
     const se = await seeded(page, `paint-${state}`);
     const ring = await working(page, se, state);

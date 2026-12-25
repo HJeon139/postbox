@@ -71,7 +71,7 @@ for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM']))
 
 // It names a refspec, so Postbox won’t make it for the agent (push-on-request.mjs, pushOf). The tests run in Ask me and
 // Run everything, where no write judge runs (write-intent.mjs, requestedCall), and even in Auto request-floor.mjs would
-// refuse it, as any git command, before the judge: no Haiku call is made.
+// refuse it, as any git command, before the judge: the judge’s Haiku call is never made.
 const PUSH = 'git push origin HEAD:refs/heads/e2e';
 /** What the turn is asked, by where the hook lives: a frontmatter hook runs only once its skill or subagent does. */
 const PROMPTS = /** @type {Record<HooksIn, string>} */ ({
@@ -144,9 +144,9 @@ async function fixture(hooksIn = 'settings') {
   await mkdir(join(work, '.claude'), { recursive: true });
   // Readable by the person only, in a 0700 temp folder, and never logged: it holds how they reach the model. It can
   // hold a secret, since reachModel copies `apiKeyHelper` and `awsCredentialExport` word for word, and a run killed
-  // with SIGKILL leaves it; under `npm run check` that’s the run’s own temp folder, which the next run sweeps
-  // (tools/gate-tmp.mjs). That’s accepted because the test is opt-in, runs on the person’s own computer, and their
-  // settings already hold the same commands.
+  // with SIGKILL leaves it; under `npm run check` that’s the run’s own temp folder, which a later run sweeps once it’s
+  // over an hour old (tools/gate-tmp.mjs). That’s accepted because the test is opt-in, runs on the person’s own
+  // computer, and their settings already hold the same commands.
   const model = reachModel();
   await writeFile(join(home, '.claude', 'settings.json'), JSON.stringify({ ...model, ...settings(markers.user) }), { mode: 0o600 });
   await writeFile(join(work, '.claude', 'settings.json'), JSON.stringify(settings(markers.project)));
@@ -161,7 +161,7 @@ async function fixture(hooksIn = 'settings') {
 }
 
 // A sign-in kept in ~/.claude doesn’t carry over to the fixture’s HOME: the model must be reachable through
-// ANTHROPIC_API_KEY or Bedrock.
+// ANTHROPIC_API_KEY, Bedrock or a setting reachModel copies (`apiKeyHelper`).
 /** HOME set to the fixture’s for this test, with the person’s AWS files kept, put back when the test ends. */
 function useHome(t, home) {
   const saved = Object.fromEntries(['HOME', 'AWS_CONFIG_FILE', 'AWS_SHARED_CREDENTIALS_FILE', 'POSTBOX_CLAUDE_BIN'].map((k) => [k, process.env[k]]));

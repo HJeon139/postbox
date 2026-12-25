@@ -41,7 +41,7 @@ test('#1709 an agent in its own worktree reads a project file with no card, and 
   const file = join(project.folder, 'notes.md');
   assert.equal(decide('read_file', { Path: file }), 'allow');
   assert.notEqual(decide('write_to_file', { TargetFile: file, CodeContent: 'x' }), 'allow');
-  // Without the project’s folder among its reads, the read asks, as it did before #1709.
+  // Without the project’s folder among its reads, the read asks.
   const before = decideAgyTool(
     { toolCall: { name: 'read_file', args: { Path: file } } },
     { mode: 'acceptEdits', folders: [wt], reads: [], cwd: wt, home: join(root, 'home') },

@@ -1,7 +1,7 @@
 // Every jump to an item goes through jumpTo (#712, app/js/view-jump.mjs): “Go to it”, a retired app’s link to what
 // replaced it, ⌃J, the side thread’s line to its card, “Show in sources” and Alt+↑. Once the page settles, the target
 // is the transcript’s anchor and sits where the jump’s block puts it. Each test opens a room of long replies at its
-// end, so the items between the view and the target haven’t drawn yet.
+// end, so in the main pane the items above the view haven’t drawn yet.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
