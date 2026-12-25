@@ -53,7 +53,7 @@ const withAccount = (adapter, find) =>
   });
 
 /**
- * Registers the real backends with the adapters, moved from server/index.mjs’s start, which passes what it read.
+ * Registers the real backends with the adapters, for server/index.mjs’s start, which passes what it read.
  * Returns whether Postbox looked for them (real), the version of each CLI it found here, and agy’s usage probe.
  * @param {import('./adapters/adapter.mjs').AdapterRegistry} adapters
  * @param {{ dataDir: string, demo: boolean, probes?: Partial<typeof PROBES> }} opts

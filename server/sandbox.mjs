@@ -15,10 +15,12 @@ import { LIMITS } from '../shared/limits.mjs';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
- * The policy for every sandbox page (designs/architecture/sandbox.md, “Sandboxed pages that load nothing”).
- * `sandbox allow-scripts allow-forms` gives an opaque origin so the bridge answers only it; `frame-ancestors` names
- * only the checked `Host` origin (`ancestor`), never both spellings and never 'self' (#992); `origin` is the
- * listener’s for `/media/` images.
+ * The policy for every sandbox page (designs/architecture/sandbox.md, “Sandboxed pages that load nothing” and “Framed
+ * by Postbox alone”).
+ * - It opens with `sandbox`: an opaque origin that may run scripts, the only kind of frame the host’s bridge answers.
+ * - It ends with `frame-ancestors` naming one origin, the one the request came to (`ancestor`, from the Host header the
+ *   server checked): never both spellings, and never 'self' (#992).
+ * - `origin` is the listener’s, which agents name images by.
  * @param {string} origin @param {string} ancestor
  */
 export function csp(origin, ancestor) {

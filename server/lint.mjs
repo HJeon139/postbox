@@ -24,7 +24,7 @@ const PLACEHOLDER = /(?<![\w&/])#[A-Z]\b/;
 // lowercase forms, such as “r:31”, which are mostly something else. The citation pattern still flags a few that are
 // fine, kept as rare next to what it catches: a list such as “X:10, Y:20”, sizes such as “S:2 M:3”, and the “A:1” in an
 // IPv6 address.
-// lint-allow comment-length: names every #102 exclusion and accepted false positive beside CODED; only 2 words over because the lint-allow regex line sits in the same block.
+// lint-allow comment-length: #102’s tradeoffs, what CODED leaves out and the false positives it accepts, guard its next edit, and no design doc holds the term lint.
 // lint-allow regex: the four patterns just above, each a constant.
 const CODED = new RegExp([NUMBERED_LABEL, CITATION, SECTION, PLACEHOLDER].map((re) => re.source).join('|'), 'g');
 

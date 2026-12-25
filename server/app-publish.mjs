@@ -35,8 +35,8 @@ export function publishApp(rt, appId, data) {
 /**
  * read_app { appId, from? }: what an app in the agent’s conversation published, its notes (server/app-notes.mjs) and
  * its saved state, as JSON read in parts from `from` (shared/text-parts.mjs), framed as the app’s data, never the
- * person’s words (designs/agent-apps.md, “Agent-written apps”). A read in parts names the notes its first part had (`notes`), so a note that comes between parts never shifts the
- * text or goes unread: it waits for the next read.
+ * person’s words (designs/agent-apps.md, “Agent-written apps”). A read in parts names the notes its first part had
+ * (`notes`), so a note that comes between parts never shifts the text or goes unread: it waits for the next read.
  * @param {any} rt @param {string} sessionId @param {{ appId?: unknown, from?: unknown, notes?: unknown }} [args]
  */
 export function readApp(rt, sessionId, { appId, from = 0, notes: upTo } = {}) {

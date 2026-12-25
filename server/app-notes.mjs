@@ -1,7 +1,8 @@
 // What an app sends its agent that starts no turn (#1488): a note, kept for the app’s agent, which reads it with
-// read_app (designs/agent-apps.md, “Agent-written apps”). The record is private (shared/state.mjs, PRIVATE_STATE_KEYS),
-// as what an app published is: no page reads it (designs/architecture/security-boundaries.md, “What reaches the
-// browser”).
+// read_app (designs/agent-apps.md, “Agent-written apps”).
+// - A note writes no line in the person’s voice, and waits on no card.
+// - The record is private (shared/state.mjs, PRIVATE_STATE_KEYS), as what an app published is: no page reads it
+//   (designs/architecture/security-boundaries.md, “What reaches the browser”).
 
 import { APP_NOTES_MAX } from '../shared/app-notes.mjs';
 import { buildEvent } from '../shared/events.mjs';
