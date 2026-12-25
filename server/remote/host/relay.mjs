@@ -15,10 +15,9 @@ import { olderTurns, socketOf, stopped } from './relay-turns.mjs';
  * @typedef {{ version: string, turns: Set<string>, driver: Conn, settings: Record<string, unknown> | null,
  *   link: RelayLink | null, waiting: string[] | null, ready: boolean, crossed: boolean, told: Set<string>, done: boolean,
  *   timer: any, welcomeTimer: any, holdsAnswers: boolean }} Relay
- *   settings: the driver’s, for the hello, or null. link: once connected. waiting: Postbox’s lines held until the older
- *   daemon welcomes it, then null. ready: it has. crossed: a frame of its went to Postbox. told: its turns Postbox has
- *   heard are lost while it still relays them. timer: its next look at whether its turns still run; welcomeTimer: how
- *   long the older daemon has to welcome it. holdsAnswers: an answer or a reply waits in `waiting`.
+ *   waiting: Postbox’s lines, held until the older daemon welcomes the relay, since a line it can’t read before then
+ *   would read as a refused hello; null after. crossed: a frame of its went to Postbox, which may wait on it now. told: its
+ *   turns Postbox has heard are lost while it still relays them.
  */
 
 export { RELAY_PREFIX };

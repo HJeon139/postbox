@@ -1,6 +1,6 @@
-// Stops the daemon confirms (#120; designs/architecture/remote-hosts.md, “Turn states” and “Files and cleanup”):
-// kept on the session until confirmed, and moved to `hostStops` when a session is removed first so a deleted
-// persona’s host cleanup stays held across restarts (#1796).
+// Stops the daemon confirms (#120; designs/architecture/remote-hosts.md, “Turn states”, its “A stop holds until the
+// host confirms it”, and “Files and cleanup”): a stop is kept on its session, or in its host’s `hostStops` once the
+// session is gone, until the daemon says the turn is over (#1796).
 
 import { REMOTE_STOP_MS } from '../adapters/process-group.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';

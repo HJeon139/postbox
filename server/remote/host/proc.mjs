@@ -162,9 +162,9 @@ export function lockOwnerLive(owner, { sameProcess: same = sameProcess, kill = p
 // ── A turn’s tool shells ──
 //
 // Claude Code runs each Bash call in a session of its own, outside the turn’s group (server/adapters/process-group.mjs
-// has the record, and its shellGroups is what this mirrors). Groups are found by their parent and recorded while it
-// lives, since once the CLI dies they’re children of PID 1. A group is signaled only while a recorded member is still
-// the same process in it: a group nobody recorded is still in may now be another process’s.
+// has the record; its shellGroups is what this mirrors). A group is recorded while its parent lives, since once the CLI
+// dies it’s a child of PID 1, and signaled only while a recorded member is still the same process in it: otherwise its
+// ID may now be another process’s.
 
 /** @typedef {{ pid: number, ppid: number, pgid: number, startTime: number }} ProcEntry */
 /** @typedef {{ pgid: number, members: { pid: number, startTime: number }[] }} ToolGroup */

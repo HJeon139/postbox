@@ -41,17 +41,16 @@ export const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: '2
  *   replay: { done: Promise<unknown>, end: () => void } | null,
  *   ceilings: Map<unknown, { at: Promise<unknown>, timer: any, holds: number }>, step?: (s: Record<string, unknown>) => void,
  *   snapshotThreads?: string }} Live
- *   exit: current host turn’s from `ended` (null: interrupted), undefined until then; unkilled: process may still run
- *   there (#872); silent: printed nothing to stdout (#1217); started: confirmed by `started`, turn-exists, or attach;
- *   resent: unconfirmed start sent again after restart (#2088); replay: stream replay up to host offset; ceilings:
- *   per-prompt wait bounds for replay; snapshotThreads: threads last sent to the host in full
+ *   exit: the current host turn’s, from `ended` (null: interrupted), undefined until then. unkilled: its process may
+ *   still run there (#872). silent: it printed nothing to stdout (#1217). resent: its start went again after a restart
+ *   (#2088). ceilings: the most each prompt waits for `replay` to reach where the host is.
  */
 
 /**
- * A stop Postbox is waiting on (designs/architecture/remote-hosts.md, “Turn states”). unconfirmed: start not yet
- * confirmed, so an omitting welcome decides nothing. personaId: kept because deleting a persona deletes sessions
- * first (#1680). kept: session is gone, held in hostStops with sessionId possibly null (#1796). at, byPerson, resent:
- * when asked, whether by the person’s Stop, and whether resent after timeout (#2081).
+ * A stop Postbox is waiting on (designs/architecture/remote-hosts.md, “Turn states”). unconfirmed: its start was never
+ * confirmed, so a welcome that doesn’t list it decides nothing. personaId: kept because deleting a persona deletes its
+ * sessions first (#1680). kept: its session is gone, so it waits in its host’s `hostStops` (#1796). resent: it
+ * went again once its host hadn’t confirmed it in time (#2081).
  * @typedef {{ sessionId: string | null, hostId: string, waiters: (() => void)[], unconfirmed: boolean, personaId?: string, kept?: boolean,
  *   at: number, byPerson: boolean, resent: boolean }} Stop
  */

@@ -109,13 +109,14 @@ function gitEach(program, cwd, args, env, timeoutMs, each) {
 }
 
 /**
- * Runs git with an argument array, never through a shell, overriding repository config (including content filters) via
- * `GIT_CONFIG_*` and environment safety keys.
+ * Runs git with an argument array, never through a shell, with NO_COMMANDS set through git’s environment config, which
+ * wins over the repository’s own.
  * @param {string} cwd @param {string[]} args
  * @param {{ timeoutMs?: number, exec?: typeof execFile, index?: string, env?: Record<string, string>, foreign?: boolean,
  *   program?: string, each?: (record: string) => void }} [opts]
- *   index: GIT_INDEX_FILE (#1844); env: extra env (e.g. commit identity, #1932), under safety keys; foreign: untrusted
- *   remote repo (FOREIGN_CONFIG); program: pinned git path; each: streams NUL-separated stdout records via gitEach
+ *   index: GIT_INDEX_FILE (#1844). env: over Postbox’s own, such as a commit’s identity (#1932), never over the keys
+ *   set here. foreign: the repository holds what came from another computer (FOREIGN_CONFIG). each: reads the output a
+ *   NUL-separated record at a time (gitEach).
  * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
  */
 export async function runGit(cwd, args, { timeoutMs = 10000, exec = execFile, index, env = {}, foreign = false, program = 'git', each } = {}) {
