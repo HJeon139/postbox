@@ -265,11 +265,11 @@ test('#2742 a pick that runs out of time says so in Postbox’s words, through p
   assert.doesNotMatch(got.said, /Postbox stopped the try/, 'Postbox’s words aren’t quoted as Codex’s');
 });
 
-test('#2742 quoted words lose single quotes, guillemets and look-alike quotation marks and parentheses too', async () => {
+test('#2742 quoted words lose single quotes at a word’s edge, guillemets and the listed look-alike marks too', async () => {
   const { rt } = rtWith({ codex: ['gpt-6-luna'] });
   const parent = { backend: 'codex', remote: null };
-  const trick = "a'b‘c’d‚e‛f«g»h‹i›j＇k﹙l﹚m❨n❩o⁽p⁾q₍r₎s";
+  const trick = "‘a’ 'b' c‚d‛e«f»g‹h›i＇j﹙k﹚l❨m❩n⁽o⁾p₍q₎r, and it’s the parents' and the parent's";
   rt.adapters.models.tries.ask = async () => ({ text: JSON.stringify({ harness: 'codex', size: 'small', effort: 'low', why: trick }) });
   const picked = /** @type {any} */ (await pickFor(rt, { parent, at: parent, harness: 'codex', task: 'List', turn }));
-  assert.match(picked.said, /The picker said: "abcdefghijklmnopqrs"\.\)$/);
+  assert.match(picked.said, /The picker said: "a b cdefghijklmnopqr, and it’s the parents and the parent's"\.\)$/);
 });

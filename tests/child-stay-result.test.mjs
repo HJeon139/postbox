@@ -61,7 +61,7 @@ test('its result says to keep it only with a planned use, and, to a temporary st
 });
 
 // The owner, 25 December 2026: one that stays may keep the harness, model and effort it was started with, “but it can also
-// choose to switch if needed”. Nothing changes a running agent’s model, so its starter switches by starting another.
+// choose to switch if needed”. No tool of an agent’s changes a running agent’s model, so its starter switches by starting another.
 test('#2742 its start and its result tell its starter how to switch a staying agent’s model: end it and start one that fits', () => {
   const SWITCH = /If a later task needs another harness, model or effort than it runs with, end it with stop_agent and start one that fits\./;
   assert.match(resultOf(null).text, SWITCH);

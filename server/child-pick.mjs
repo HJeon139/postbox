@@ -131,14 +131,15 @@ async function askOnce(rt, backend, parent, model, prompt, stop) {
 
 /**
  * A model’s or a CLI’s words, made safe to quote inside Postbox’s own: one line, at most WHY_CHARS, with no quotation
- * marks or parentheses, look-alikes included, that would seem to close the quote, and no format or control characters.
+ * marks or parentheses of those listed below, which would seem to close the quote, and no format or control characters.
+ * An apostrophe stays between two letters.
  * @param {string} text
  */
 const plain = (text) =>
   cutText(
     String(text)
       .replace(/[\p{Cf}\p{Cc}]/gu, ' ')
-      .replace(/["“”„‟″＂'‘’‚‛＇«»‹›()（）﹙﹚❨❩⁽⁾₍₎]/g, '')
+      .replace(/["“”„‟″＂‘‚‛＇«»‹›()（）﹙﹚❨❩⁽⁾₍₎]|(?<!\p{L})['’]|['’](?!\p{L})/gu, '')
       .replace(/\s+/g, ' ')
       .trim(),
     WHY_CHARS,

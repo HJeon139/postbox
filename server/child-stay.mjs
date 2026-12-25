@@ -26,8 +26,9 @@ export const leavesText = (stay, withStarter = false) =>
     : 'It leaves the room once it’s done.';
 
 /**
- * How its starter decides whether to keep one that stays, and how it switches what one runs with, which nothing changes
- * once it’s started (the owner, 25 December 2026: it can keep, “but it can also choose to switch if needed”).
+ * How its starter decides whether to keep one that stays, and how it switches what one runs with, which no tool of its
+ * starter’s changes once it’s started (the owner, 25 December 2026: it can keep, “but it can also choose to switch if
+ * needed”).
  */
 const KEEP =
   'Keep it only while you have a planned further use for it: with none, end it with stop_agent. If a later task needs another harness, model or effort than it runs with, end it with stop_agent and start one that fits.';
