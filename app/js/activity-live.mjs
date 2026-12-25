@@ -123,7 +123,7 @@ const wordsHeight = (text) =>
 
 /**
  * Fits a running reply’s steps into its share of the visible transcript: `{ lines, full, thought }`.
- * Only the number of agents running, CROWD or more, puts the steps on one line each, never a reply’s length, so a long
+ * Only the number of agents running, CROWD or more, puts the steps on one line, never a reply’s length, so a long
  * answer never jumps between the live block and the reply box.
  * @param {string} threadId @param {string} text  the reply’s words @param {boolean} thinks  whether it has a thought
  */

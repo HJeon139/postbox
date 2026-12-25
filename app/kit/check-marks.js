@@ -1,6 +1,6 @@
 // Text over marks, for the pre-display check (#952), inlined after check-boxes.js. It tests each mark’s own shape under
 // a label with isPointInFill and isPointInStroke, and only in the band of the label’s letters. It leaves out axes, ticks,
-// grids and legends, a label with a halo or on a backing, and a label inside its own dot or node.
+// grids and legends, a label with a halo or on a backing drawn over the marks, and a label inside its own dot or node.
 // biome-ignore lint/suspicious/noRedundantUseStrict: the page runs this as a classic script, which isn’t strict without it.
 'use strict';
 {

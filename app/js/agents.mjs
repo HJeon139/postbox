@@ -1,6 +1,7 @@
 // The sidebar’s list of agents (#105, #120, #121, #1614): each agent’s row, with its host’s status (remote.mjs), its
 // temporary agents (child-agents.mjs) and its subagents (agent-tree.mjs). A click on a name opens the persona sheet,
-// the one place settings change. What an agent does stays a composer command, such as `@handle /stop`.
+// the one place settings change. Commands to an agent go through the composer, such as `@handle /stop`; a temporary
+// agent’s row has a Stop of its own (child-agents.mjs).
 
 import { BACKEND_NAMES, chipEffort, chipModel, modelName } from '/shared/agent-facts.mjs';
 import { agentState } from '/shared/agent-state.mjs';

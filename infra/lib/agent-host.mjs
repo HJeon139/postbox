@@ -38,15 +38,16 @@ const SETUP = readFileSync(new URL('../host/setup.sh', import.meta.url), 'utf8')
  * @typedef {object} PostboxAgentHostProps
  * @property {import('aws-cdk-lib/aws-ec2').IVpc} vpc
  * @property {import('aws-cdk-lib/aws-ec2').ISecurityGroup} hostGroup  admits SSH from the server alone (PostboxNetwork)
- * @property {string} parameters  where the host writes its public key and address
+ * @property {string} parameters  the prefix of the parameters that hold the host’s address and public key for the
+ *   server, such as /postbox/test
  * @property {string} [instanceType]  t4g.large by default
- * @property {number} [workGiB]  in GiB, 100 by default
+ * @property {number} [workGiB]  a new work disk’s size in GiB, 100 by default
  * @property {import('aws-cdk-lib/aws-ec2').IVolume} [workDisk]  a kept work disk, in the zone of the first private subnet
  * @property {string} [claudeCode]  CLAUDE_CODE by default
  * @property {string} [codex]  left out, Codex isn’t installed
  * @property {string[]} [models]  the ARNs the role may call
- * @property {boolean} [sessionManager]  false by default, and never true where people’s rooms are (hosted.md, “What runs
- *   an agent host, weighed”)
+ * @property {boolean} [sessionManager]  false by default; turn it on for a test only (hosted.md, “What runs an agent
+ *   host, weighed”)
  */
 
 export class PostboxAgentHost extends Construct {
@@ -91,9 +92,10 @@ export class PostboxAgentHost extends Construct {
       });
     new CfnVolumeAttachment(this, 'WorkDiskAttached', { device: WORK_DEVICE, instanceId: this.machine.instanceId, volumeId: disk.volumeId });
     // The deployment waits for the machine to say its public key, and keeps it where the server reads it, which the
-    // machine’s role can’t write. The address it’s said to is in the user data, and CloudFormation reads it again at each
-    // update, so the server reads the key as untrusted (infra/image/hosted-start.sh). A false key only gets the host
-    // refused, since the server dials this deployment’s own address.
+    // machine’s role can’t write. The address it’s said to is in the user data, which an agent can read, and
+    // CloudFormation reads what was said again at each update, so the server reads the key as untrusted
+    // (infra/image/hosted-start.sh). A false key only gets the host refused: the server dials this deployment’s own
+    // address, where only root answers.
     this.ready = new CfnWaitCondition(this, 'IsReady', { handle: done.ref, timeout: '900', count: 1 });
     this.ready.node.addDependency(this.machine);
     // The condition’s data is {"host":"<what was said>"}: the fourth piece between its quotes.

@@ -59,8 +59,9 @@ function sameControl(now, held) {
 }
 
 /**
- * Saves focus inside a block before redraw and restores it on the next frame (avoiding a second style pass) if nothing
- * else took focus. A review line’s button follows its moved line and drops focus if the line changed or went so Enter
+ * Saves focus inside a block before redraw and returns a restorer that puts it back if nothing else took focus.
+ * blocks.mjs and review.mjs run the restorer on the next frame, avoiding a second style pass; review-full.mjs runs it at
+ * once. A review line’s button follows its moved line and drops focus if the line changed or went so Enter
  * never comments on different text.
  * @param {string} itemId @param {string} [from]  a review’s text on the page @param {string} [to]  its text now
  * @returns {() => void}

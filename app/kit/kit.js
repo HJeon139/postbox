@@ -1,6 +1,7 @@
 // The app kit, preloaded in every sandboxed agent app (designs/architecture/sandbox.md, “Sandboxed pages that load
-// nothing”; designs/agent-apps.md). Exposes window.postbox, reports size and script errors, and runs the pre-display
-// check. Chart palettes are PALETTES in shared/limits.mjs.
+// nothing”). Exposes window.postbox, whose calls are in designs/agent-apps.md, “Agent-written apps”, reports size and
+// script errors, and hands the pre-display check (app/kit/check.js) its helpers. Chart palettes are PALETTES in
+// shared/limits.mjs.
 (function () {
   const me = document.currentScript;
   const init = JSON.parse(me.dataset.init || '{}');

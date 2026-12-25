@@ -212,8 +212,10 @@
     const cs = getComputedStyle(el);
     return /gradient\(/.test(`${cs.maskImage} ${cs.webkitMaskImage}`);
   };
-  // Returns the first ancestor, or the page’s top or left edge, that clips the label of el (#1985). A scrolling box
-  // clips without counting as a cut, and a faded edge returns '', since it hides text on purpose.
+  // Names the first box, el itself or an ancestor, whose hidden overflow cuts el’s label, or the page’s top or left edge
+  // (#1985); '' when that box fades its text out there, and null when nothing cuts it or a hidden box cuts it away
+  // whole, which is on purpose (a carousel’s other slides, a closed accordion). A box that scrolls clips what it shows
+  // without cutting, so a label it scrolls out of view whole keeps the answer found inside it.
   function cutBy(el, r) {
     let { left, top, right, bottom } = r;
     let by = null;

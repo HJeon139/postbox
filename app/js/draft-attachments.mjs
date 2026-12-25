@@ -1,5 +1,7 @@
-// The files attached to a composer’s unsent draft, kept per thread (#849). Every change to a draft’s files goes through
-// this module. The list lives in memory, so an upload still going when its composer is gone finishes into its draft.
+// The files attached to a composer’s unsent draft, kept per thread (#849). Adding, removing and clearing a draft’s files,
+// and a finished upload’s result, go through this module; an upload’s percent is painted in place on its chip
+// (composer-uploads.mjs). The list lives in memory, so an upload still going when its composer is gone finishes into
+// its draft.
 // Only what the composer already holds goes in localStorage: a file’s id, name, size and type, or a project file’s path.
 
 /**

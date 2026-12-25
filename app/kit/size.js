@@ -1,6 +1,7 @@
-// Inlined before kit.js in a block scope so names can’t clash with app code: reports layout and height to Postbox
-// (app/js/apps.mjs, app/js/app-height.mjs). Off-screen frames have no layout boxes initially and fire neither
-// ResizeObserver nor rAF, so this polls with backoff until boxes appear.
+// Inlined before kit.js in a block scope so names can’t clash with app code: reports the app’s height to Postbox
+// through the kit (app/js/apps.mjs, app/js/app-height.mjs), and lets app/kit/graph.js wait until the page is laid out.
+// Off-screen frames have no layout boxes initially and fire neither ResizeObserver nor rAF, so this polls with backoff
+// until boxes appear.
 {
   const SOON_MS = 20;
   const LATEST_MS = 1000;

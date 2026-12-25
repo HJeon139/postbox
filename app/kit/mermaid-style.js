@@ -32,6 +32,8 @@
     textColor: t.text,
     titleColor: t.dim,
     lineColor: t.dim,
+    // Groups are filled with the diagram’s background, the same as every edge label’s, so a label never shows as a box
+    // on one.
     edgeLabelBackground: t.bg,
     clusterBkg: t.bg,
     clusterBorder: t.line,
@@ -108,10 +110,10 @@
       text.er.entityLabel[id*=-attr-] { font-size: 12px !important; }
       marker circle[fill=white] { fill: ${t.bg}; stroke: ${t.dim}; }
     `;
-  // A flowchart’s rectangle, rounded box and stadium keep the corners Mermaid gives each, so the three stay apart.
-  // Only flowchart and state diagrams get heavier lines. The markers of an ER diagram, a class diagram and a sequence
-  // diagram grow with the line, and an ER diagram’s “zero” circle then slid under the relationship’s name.
-  // Groups and a composite state’s inner rectangle stay unfilled, so an edge label never shows as a box on them.
+  // A flowchart’s rectangle gets 4 px corners and its rounded box 14 px, and a stadium keeps Mermaid’s, so the three
+  // stay apart. Only flowchart and state diagrams get heavier lines. The markers of an ER diagram, a class diagram and
+  // a sequence diagram grow with the line, and an ER diagram’s “zero” circle then slid under the relationship’s name.
+  // A composite state’s inner rectangle is unfilled, or its square corners notch the group’s rounded edge.
 
   /** Mermaid’s settings for a diagram in Postbox’s look, read from the page’s tokens now. */
   const config = () => {
