@@ -184,9 +184,9 @@ addEventListener('message', async (e) => {
 });
 
 // ── Sends in your voice (#38, #1488) ───────────────────────────────────────────────────────
-// Boundary (designs/architecture/sandbox.md, “One turn per click, from the browser’s snapshot alone” and “Focus stays
-// with the person”): a send starts a turn only with a frame-scoped MessageEvent.userActivation snapshot AND rightful
-// focus (hovered `.live` frame or Tab); repeated focus steals unload the frame. Without snapshots, fail closed to notes.
+// A security boundary (designs/architecture/sandbox.md, “One turn per click, from the browser’s snapshot alone” and
+// “Focus stays with the person”). A send starts a turn only when its message carries the frame’s own click snapshot,
+// and the frame got focus rightfully, from the pointer or from Tab. A browser without snapshots makes every send a note.
 const SNAPSHOTS = typeof MessageEvent !== 'undefined' && 'userActivation' in MessageEvent.prototype;
 
 /** @type {{ frame: HTMLIFrameElement, at: number } | null} the app frame a Tab key press is moving focus into */

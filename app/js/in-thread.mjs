@@ -1,6 +1,6 @@
-// Derives which active sessions are in a topic thread now (#228, #1614, #2584): room members that
-// started or spoke in it, plus temporary agents scoped to it. Threads store no member list of their
-// own; this stays pure for node:test and linear in members and speakers, never thread history.
+// Who is in a topic thread now (#228, #1614, #2584): the conversation’s agents that started it or spoke there, and the
+// temporary agents at work there. A thread keeps no list of its agents, and its speakers include agents that have left,
+// so this filters them. It’s pure, for node:test, and linear in the agents and speakers, never in the thread’s history.
 
 /**
  * The sessions in a topic thread now, in the order the thread met them: the agent it started with, those that spoke

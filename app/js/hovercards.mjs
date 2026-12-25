@@ -2,8 +2,9 @@
 
 import { h } from './dom.mjs';
 
-// Dwell-pinned hover cards (designs/intent.md, “Conversation”). Nested cards (#103) stack up to
-// MAX_DEPTH and reject any term already open lower in the stack to stop cycles (e.g. U → U:13 → U).
+// Hover cards that pin once the pointer or focus has stayed (designs/intent.md, “Conversation”). A term in a card opens
+// a card over it (#103), up to MAX_DEPTH deep. A term whose card is already open below opens none, so a cycle such as
+// U → U:13 → U stops. Esc closes the top card and returns focus to its term.
 
 const DWELL = 650;
 const MAX_DEPTH = 3;

@@ -5,9 +5,10 @@
 import { api } from './client.mjs';
 import { toast } from './ui.mjs';
 
-// One link open per click activation (designs/architecture/sandbox.md, “No popups; links through the bridge”):
-// counts 5 s from when Postbox spent the click (not when requested), and in browsers where window.open consumes page
-// activation, detects a fresh click via navigator.userActivation.
+// One link open per click (designs/architecture/sandbox.md, “No popups; links through the bridge”). The 5 s count from
+// when Postbox spent the click, not from when the app asked. In a browser, opening a tab uses up the page’s activation,
+// so a new click shows as navigator.userActivation. The pane opens no tab, so there a new click can’t be told from the
+// old one until the old one lapses.
 const ACTIVATION_MS = 5000;
 /** @type {WeakMap<HTMLIFrameElement, { at: number, usedUp: boolean, told?: boolean }>} each app frame’s last open */
 const spent = new WeakMap();

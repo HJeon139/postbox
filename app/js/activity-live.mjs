@@ -123,8 +123,8 @@ const wordsHeight = (text) =>
 
 /**
  * Fits a running reply’s steps into its share of the visible transcript: `{ lines, full, thought }`.
- * Only agent count (`>= CROWD`) triggers crowded one-line mode, never reply length, so long answers never jump between
- * the live block and the reply box.
+ * Only the number of agents running, CROWD or more, puts the steps on one line each, never a reply’s length, so a long
+ * answer never jumps between the live block and the reply box.
  * @param {string} threadId @param {string} text  the reply’s words @param {boolean} thinks  whether it has a thought
  */
 function fit(threadId, text, thinks) {

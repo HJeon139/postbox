@@ -45,8 +45,10 @@
   }
   const same = (a, b) => !!a && !!b && Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 12;
 
-  // SVG label boxes: filled or outlined rects and 4-corner polygons up to 1/3 of the SVG, excluding background
-  // backings and frames holding marks or >= 8 px boxes. Circles and <use> are skipped because dots often hold counts.
+  // An SVG’s boxes are its rectangles and four-cornered polygons, filled or outlined. A box over a third of the SVG is a
+  // background, and a rectangle in the SVG’s background color with no outline is a backing. A box that holds another
+  // mark, or a smaller box at least 8 px each way, is a frame. Circles and shapes drawn by <use> aren’t measured, since
+  // a dot’s label is usually its count.
   function boxes(svg) {
     const whole = area(svg.getBoundingClientRect());
     const bg = backdrop(svg);

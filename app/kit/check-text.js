@@ -212,8 +212,8 @@
     const cs = getComputedStyle(el);
     return /gradient\(/.test(`${cs.maskImage} ${cs.webkitMaskImage}`);
   };
-  // Returns the first ancestor or page top/left edge that clips el’s label (#1985); scrolling boxes clip without
-  // reporting cut, and a faded edge returns '' because it hides text intentionally.
+  // Returns the first ancestor, or the page’s top or left edge, that clips the label of el (#1985). A scrolling box
+  // clips without counting as a cut, and a faded edge returns '', since it hides text on purpose.
   function cutBy(el, r) {
     let { left, top, right, bottom } = r;
     let by = null;

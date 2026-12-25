@@ -1,5 +1,5 @@
-// Uncapped frame height for apps in reviews (designs/architecture/front-end.md, “Uncapped app frame height”):
-// distinguishes app-driven growth from resize-induced growth (`min-height: 100vh`) and holds self-growing apps at cap.
+// How tall an app in a review is drawn, past the transcript’s cap (designs/agent-apps.md, “Lifecycle”). It tells the
+// app’s own growth from growth that Postbox’s resize caused, and keeps an app that follows its frame at the cap.
 
 /** How soon after Postbox’s resize growth may be its doing, and how long the frame stands still to see. */
 export const SOON_MS = 500;

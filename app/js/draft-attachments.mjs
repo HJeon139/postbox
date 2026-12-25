@@ -1,5 +1,6 @@
-// Unsent composer file attachments, keyed per thread (#849): kept in memory so remounting a composer preserves
-// in-flight uploads, with completed file metadata persisted to localStorage across reloads.
+// The files attached to a composer’s unsent draft, kept per thread (#849). Every change to a draft’s files goes through
+// this module. The list lives in memory, so an upload still going when its composer is gone finishes into its draft.
+// Only what the composer already holds goes in localStorage: a file’s id, name, size and type, or a project file’s path.
 
 /**
  * @typedef {{ kind: 'file', name: string, size?: number, type?: string, fileId?: string, uploading?: boolean, percent?: number,

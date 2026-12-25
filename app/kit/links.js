@@ -1,5 +1,6 @@
-// Inlined after kit.js (#1480; designs/architecture/sandbox.md, “No popups; links through the bridge”): forwards
-// external link clicks with user activation so Postbox opens them outside the frame; in-page/same-host links stay.
+// Inlined after kit.js (#1480; designs/architecture/sandbox.md, “No popups; links through the bridge”). A click on a
+// web link goes to Postbox with the click’s activation, and Postbox opens it outside the frame. A link to a place on
+// the app’s own page, or one relative to it, stays in the frame.
 (function () {
   const init = JSON.parse(document.querySelector('script[data-init]')?.dataset.init || '{}');
   addEventListener('click', (e) => {

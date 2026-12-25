@@ -1,5 +1,6 @@
-// Inlined after kit.js before app code (#438): wraps requestAnimationFrame to report loops running for IDLE_MS without
-// input (each frame within GAP_MS of the last). Check frames never report; the person sees nothing.
+// Inlined after kit.js and before the app’s own code (#438). It wraps requestAnimationFrame and reports a run of frames
+// that lasts IDLE_MS with no input from the person, where each frame starts within GAP_MS of the last one. A check’s
+// hidden frame never reports. The person sees nothing, since only the agent can fix its app.
 {
   const init = JSON.parse(document.querySelector('script[data-init]')?.dataset.init || '{}');
   // A browser spec sets a shorter time before the page loads (tests/browser/app-animating.spec.mjs); the app’s own code
