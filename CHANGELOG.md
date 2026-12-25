@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.80.2 (2026-12-25)
+
+### Fixes
+
+- **threads:** keep the Threads page's place on Back
+- **app:** make the sidebar's Agents section read-only; select and drag in the Members list
+- **threads:** open the Threads page at its top, on the newest thread
+
 ## 5.80.1 (2026-12-25)
 
 ### Fixes
