@@ -1,6 +1,7 @@
 // Reactions (#251) to a message, block or app. The person’s are heard by the agents answering where it is; an agent’s,
 // by the agent whose message it is, either way at the next turn (server/thread-summary.mjs, reactionLines), never by
-// waking anyone. Its event carries what it was, { emoji, on, at, by? }, so the record of each one is the store’s own.
+// waking anyone. A reaction’s event carries what it was, { emoji, on, at, by? }, so the record of each one is the
+// store’s own.
 
 import { REACTIONS } from '../shared/reactions.mjs';
 import { cutText } from '../shared/text-parts.mjs';

@@ -1,9 +1,5 @@
 // What the person has said, kept in front of every agent in every turn (designs/architecture/walk-away-uat.md, “What
-// agents are told”). It’s a list, with nothing worked out (#2310), and each says whether the agents it’s to have
-// answered it: they were given it, in a turn that ended.
-//
-// The newest are whole, as many as fit. Each before them is a line, cut and never reworded, with the id that reads the
-// rest. What the turn gives anyway, the person’s messages that started it, isn’t given twice.
+// agents are told”). The person’s messages that started the turn aren’t given twice.
 
 import { markedItemsOf } from '../shared/marked-items.mjs';
 import { partEnd } from '../shared/text-parts.mjs';

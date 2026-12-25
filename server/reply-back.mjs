@@ -85,8 +85,8 @@ export function wroteOnlyTo(rt, se, threadId, turnId = null) {
 
 /**
  * Whether the agent ended its exchange with this one by a reaction (#1553): everything from it that woke this turn came
- * back on its own, and the agent reacted to it since this turn began, so one from a failed attempt the person retried
- * doesn’t stop the Retry’s answer.
+ * back on its own, and the agent reacted to it since this turn began, so a reaction from a failed attempt the person
+ * retried doesn’t stop the Retry’s answer.
  * @param {any} rt @param {any} se  the agent @param {any[]} took  the entries the turn took @param {string} handle
  * @param {number} since  when this turn began
  */

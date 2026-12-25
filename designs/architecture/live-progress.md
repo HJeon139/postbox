@@ -106,7 +106,7 @@ A reply’s words aren’t held to a commit point: they’re stored when their w
 
 ## A reply in parts
 
-A turn’s reply is one item or more, its parts (`server/reply-segment.mjs`). A part is made when the turn first needs one, and a UI tool call or a block ends it (`card.opened`), so the turn’s next words start another below it.
+A turn’s reply is one item or more, its parts (`server/reply-segment.mjs`). A part is made when the turn first needs one. A UI tool call, a compaction, or a card or question block opening (`card.opened`) ends it, so the turn’s next words start another below it.
 - **A reply sits where it was written,** not where its agent began. Words after a boundary (the part has only steps so far, or a step of the agent’s own came after its last words, such as a Read or a Bash call) start a new part at the end when anything was posted below the open part meanwhile, such as the person’s message or another agent’s reply.
 - **Words that follow words stay together,** whatever is posted meanwhile. A split between two chunks would cut the reply’s words, a mention or a code fence apart, and two agents writing at once would break each other’s replies into a part per chunk.
 - **The steps are kept on the first part,** the turn’s record, and each says the part it shows in (`placeStep`). A step taken once something was posted below its part waits, and moves to the part its next words start, before them, so the steps after a post below the reply show below it too, with the words they led to.

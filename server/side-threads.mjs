@@ -24,7 +24,8 @@ export const SUMMARY_WAKES_NO_ONE = 'A summary for the conversation wakes no one
 
 /**
  * An agent wakes another by an @-mention in what it said (itemId, that message), as an entry in its inbox (#110, #228,
- * #372). `bounce`: a reply going back on its own (reply-back.mjs), which an add card and the entry keep. `wake: false`
+ * #372). `bounce`: a reply going back on its own (reply-back.mjs). An add card and the entry keep its mark, so a turn
+ * only such replies woke may end quietly (designs/rooms-at-scale.md, “A reply that names no one”, #1543). `wake: false`
  * stores it for the end of the waker’s turn to wake (mention-entries.mjs). Past HOP_LIMIT wakes in a row without the
  * person, the chain stops: the wake doesn’t go, and the room says so once (#1623).
  */
