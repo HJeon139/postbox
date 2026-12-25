@@ -1,6 +1,7 @@
 // #991 and #1067: an uploaded file’s name (POST /api/files) is only shown, so a character that would hide or reorder
-// it becomes “_”, as \ and / do, rather than the upload being refused. server/upload-name.mjs states each rule: what
-// stays among ZWNJ, ZWJ, VS16 and the tag characters, and the cut at 200 characters.
+// it becomes “_”, as \ and / do, rather than the upload being refused. server/upload-name.mjs states each rule: where
+// the zero-width joiner and non-joiner, variation selector 16 and the tag characters stay, and the cut at 200
+// characters.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';

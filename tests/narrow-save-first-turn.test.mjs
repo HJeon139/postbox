@@ -1,6 +1,6 @@
 // Persona grant-narrowing check (#2156, #2173) in a Claude Code process’s first turn: a save asks only while the turn
-// has work listed (a background job or an owed report), and only when it narrows the grant it replaces and what it
-// leaves narrows the process’s own grant. A process being ended is skipped. Driven by background-done (2.1.296).
+// has work listed, such as a background job or an owed report, and only when it narrows the grant it replaces and what
+// it leaves narrows the process’s own grant. A process being ended is skipped. Driven by background-done (2.1.296).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

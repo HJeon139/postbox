@@ -1,7 +1,8 @@
 // Records what a test’s in-process Postbox writes to console.error, console.warn and stderr, its unhandled rejections
 // and its process warnings, and fails the test on each line recorded, a warning or one without a stack too (#1247): a
-// TypeError logged as its message alone reads like any other line. Node’s own test-runner warnings are left out
-// (NODE_TEST_RUNNER, below). A test that causes one on purpose names it with allowServerLog.
+// TypeError logged as its message alone reads like any other line. The warning Node’s test runner gives for its own
+// experimental mock timers is left out (NODE_TEST_RUNNER, below). A test that causes one on purpose names it with
+// allowServerLog.
 
 import { format, inspect } from 'node:util';
 
