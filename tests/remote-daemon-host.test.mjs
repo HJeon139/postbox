@@ -220,7 +220,7 @@ test('findPrograms: configured paths, then the PATH and install folders; version
         ['git', ['--version']],
         [claude, ['--version']],
       ],
-      'argv only, and only for what was found',
+      'argv only: git by name, found or not, and each harness only where it was found',
     );
     assert.equal(byName['kiro-cli'].path, null);
     assert.ok(byName['kiro-cli'].looked.includes(`${home}/.local/bin/kiro-cli`));
