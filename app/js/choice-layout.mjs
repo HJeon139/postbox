@@ -1,5 +1,5 @@
-// Switches choice blocks between single-line pills and full-width panels when options wrap (#673).
-// Batches setup, measurement, and class writes for every choice in one observer callback, to avoid choices × items
+// This module switches choice blocks between single-line pills and full-width panels when options wrap (#673).
+// It batches setup, measurement, and class writes for every choice in one observer callback, to avoid choices × items
 // forced layouts (#866).
 
 const fitter = new ResizeObserver((entries, observer) => {

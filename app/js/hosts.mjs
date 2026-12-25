@@ -1,5 +1,5 @@
-// Remote hosts tab in Settings (#120; designs/architecture/remote-hosts.md, “Settings”): status, settings,
-// project folders, and confirmations for install, takeover, and removal. Validates input with the server’s
+// This module is the Remote hosts tab in Settings (#120; designs/architecture/remote-hosts.md, “Settings”): status,
+// settings, project folders, and confirmations for install, takeover, and removal. It validates input with the server’s
 // checks in shared/remote-settings.mjs so refusals match; the server still validates at the boundary.
 
 import { checkDestination } from '/shared/remote-settings.mjs';

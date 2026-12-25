@@ -1,4 +1,4 @@
-// Shared pick-list, heading bar, and pinned-footer primitives for the main menu’s management tabs
+// This module holds the shared pick-list, heading bar, and pinned-footer primitives for the main menu’s management tabs
 // (#1735; designs/intent.md, “Layout”). Personas, projects, rooms, people and hosts are each a tab of the main
 // menu that openSettings (app/js/sheets.mjs) opens, built from these.
 

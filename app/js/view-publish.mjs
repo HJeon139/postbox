@@ -1,4 +1,4 @@
-// Publishes transcript view state on the DOM as data-view-* attributes.
+// This module publishes transcript view state on the DOM as data-view-* attributes.
 
 /** @typedef {import('./view-state.mjs').View} View */
 
