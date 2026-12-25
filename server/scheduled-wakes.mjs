@@ -70,8 +70,8 @@ export function fireScheduledWake(rt, schedule) {
   const se = rt.store.pending.session(sc.sessionId);
   if (!se || se.retiredFork) return finishSchedule(rt, running, 'canceled');
   if (!sc.attempt) rt.threads.addItem(sc.threadId, { kind: 'system', variant: 'wake', from: sc.handle, to: sc.handle, scheduled: true });
-  const message = { kind: 'wake', note: sc.recoveryNote ?? sc.note, scheduledWakeId: sc.id };
-  // A scheduled entry (designs/rooms-at-scale.md, “What an entry is”) that carries the wake its turn keeps (#466).
+  const message = { kind: 'wake', note: sc.recoveryNote ?? sc.note, scheduledWakeId: sc.id, ...(sc.news && { news: true }) };
+  // A scheduled entry (designs/rooms-at-scale.md, “What an entry is”) that carries the wake its turn keeps (#466), news too.
   rt.delivery.send({ sessionId: sc.sessionId, threadId: sc.threadId, source: 'scheduled', text: String(message.note ?? ''), message });
 }
 
