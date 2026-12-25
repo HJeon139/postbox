@@ -221,17 +221,16 @@ test.describe('a tap', () => {
       await expect.poll(() => kind.shown(page), { message: `${kind.name} takes its height once the tap ends` }).toBe(true);
     });
 
-  // A touch that moves isn’t a tap, and has no click: it lets go TAP_MS after it lifts (dom.mjs), not at HOLD_MS.
-  test('375 px: a touch that moves lets a picture take its height soon after it lifts', async ({ page }) => {
+  // A touch whose touchend is cancelled gets no click: it lets go TAP_MS after it lifts (dom.mjs), not at HOLD_MS.
+  test('375 px: a touch with no click lets a picture take its height soon after it lifts', async ({ page }) => {
+    await page.addInitScript(() => addEventListener('touchend', (e) => e.preventDefault(), { passive: false }));
     const { monday, release } = await openHeld(page, KINDS[0], false);
     const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await monday.boundingBox());
-    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     const touch = await page.context().newCDPSession(page);
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
     await release();
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: at.y - 120 }] });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await expect.poll(() => KINDS[0].shown(page), { message: 'its height, well before HOLD_MS', timeout: 1500 }).toBe(true);
+    await expect.poll(() => KINDS[0].shown(page), { message: 'its height, well before HOLD_MS', timeout: 1000 }).toBe(true);
     await expect(monday, 'not a click').not.toHaveAttribute('aria-pressed', 'true');
   });
 });
