@@ -1,4 +1,4 @@
-// The tiny schema language the block catalog (catalog.mjs) is written in. Moved out of catalog.mjs.
+// The tiny schema language the block catalog (catalog.mjs) is written in.
 // Pure and dependency-free, like the catalog.
 
 /** @typedef {(v: any, path: string, errs: string[]) => unknown} Rule */
