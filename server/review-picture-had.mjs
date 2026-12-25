@@ -53,7 +53,8 @@ function hadOf(rt, se, it, { named, filed }) {
   if (!got || got.revision !== revision || got.scope !== scopeOf(rt, se)) return reads.length ? new Set(reads) : null;
   const missing = missingOf(running);
   const mine = (got.held ?? []).filter((h) => h.turn === running?.id && (filed || !h.filed));
-  const held = mine.flatMap((h) => (named ? heldNames(h, it.id, missing) : deliveredOf(h, it.id, missing)));
+  // One a turn named with the path of a copy it may open (opens) is among what it named, and a file to open.
+  const held = mine.flatMap((h) => (named ? heldNames(h, it.id, missing) : [...deliveredOf(h, it.id, missing), ...of(filed, h.opens)]));
   const told = of(
     named,
     (got.named ?? []).map((o) => o.name),

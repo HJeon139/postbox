@@ -11,9 +11,10 @@ const KEPT = 50;
 /**
  * What one turn holds of a review until it reached its agent: what it carried (their hashes in shas), named with why
  * (omitted), left for room (later), found gone as it sent them (gone), and named as had at an earlier revision
- * (earlier); whether a read asked for them (asked), and whether it gave them as files to open (filed). Kept on the
+ * (earlier); whether a read asked for them (asked), whether it gave them as files to open (filed), and which of those
+ * it named came with the path of a copy the turn lets its agent open (opens), which are files to open too. Kept on the
  * session, so a host turn’s batch outlives a restart and its reattach (picturesReattached).
- * @typedef {{ turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], gone?: string[], asked?: boolean, filed?: boolean, shas?: Record<string, string>, earlier?: import('./review-picture-earlier.mjs').Earlier[] }} Held
+ * @typedef {{ turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], gone?: string[], asked?: boolean, filed?: boolean, opens?: string[], shas?: Record<string, string>, earlier?: import('./review-picture-earlier.mjs').Earlier[] }} Held
  */
 /**
  * What a read asked for: the names still owed, the turns started for this revision (wakes; with the inbox’s keys, each

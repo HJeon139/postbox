@@ -258,12 +258,18 @@ function askedRecord(r, names) {
     names: out(r.names),
     ...(filed.length ? { filed } : {}),
     ...(named.length ? { named } : {}),
-    ...(r.held
-      ? { held: r.held.map((h) => ({ ...h, carried: out(h.carried), ...(h.omitted ? { omitted: h.omitted.filter((o) => !names.includes(o.name)) } : {}) })) }
-      : {}),
+    ...(r.held ? { held: r.held.map((h) => heldWithout(h, names)) } : {}),
     ask: { names: [...new Set([...(r.ask?.names ?? []), ...names])], wakes: r.ask?.wakes ?? 0, at: Date.now() },
   };
 }
+
+/** A held entry without these pictures: neither carried, named nor a file to open. @param {Held} h @param {string[]} names @returns {Held} */
+const heldWithout = (h, names) => ({
+  ...h,
+  carried: h.carried.filter((n) => !names.includes(n)),
+  ...(h.omitted ? { omitted: h.omitted.filter((o) => !names.includes(o.name)) } : {}),
+  ...(h.opens ? { opens: h.opens.filter((n) => !names.includes(n)) } : {}),
+});
 
 /**
  * The turn reached its agent (turn-finish.mjs, turn-stop.mjs): what it delivered of each review, named with why, or
@@ -297,9 +303,9 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
       const early = mine.flatMap((h) => h.earlier ?? []);
       const as = (/** @type {'names' | 'filed'} */ k) => early.filter((e) => e.as === k).map((e) => e.name);
       const names = [...new Set([...r.names, ...mine.filter((h) => !h.filed).flatMap((h) => deliveredOf(h, id, missing)), ...as('names')])];
-      const filed = [...new Set([...(r.filed ?? []), ...mine.filter((h) => h.filed).flatMap((h) => deliveredOf(h, id, missing)), ...as('filed')])].filter(
-        (n) => !names.includes(n),
-      );
+      const opened = mine.flatMap((h) => h.opens ?? []);
+      const files = [...(r.filed ?? []), ...mine.filter((h) => h.filed).flatMap((h) => deliveredOf(h, id, missing)), ...as('filed'), ...opened];
+      const filed = [...new Set(files)].filter((n) => !names.includes(n));
       const shas = { ...r.shas, ...Object.assign({}, ...mine.map((h) => h.shas ?? {})), ...Object.fromEntries(early.map((e) => [e.name, e.sha256])) };
       const named = [...(r.named ?? []), ...mine.flatMap((h) => h.omitted ?? [])].filter(
         (o, i, all) => !names.includes(o.name) && !filed.includes(o.name) && all.findIndex((x) => x.name === o.name) === i,

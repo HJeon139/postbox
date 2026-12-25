@@ -91,15 +91,14 @@ async function fittedRead(rt, se, turn, { at, fitted, images, opens, again, move
   // none of them, and keeps nothing of them.
   const late = moved() || (turnLives(rt, se, turn) ? '' : stoppedNote(again));
   if (late) return with_(late);
-  // Given as images, or by path as files to open, which Postbox can’t see it open.
+  // Given as images, or by path as files to open, which Postbox can’t see it open: so is one it names with the path of
+  // a copy its turn may open (left keeps no other path). The rest it names have no file here.
   const read = given.map((p) => p.name);
-  const named = left.filter((l) => !comesAgain(l.why));
-  if (turn?.id) picturesRead(turn, it, { [images ? 'names' : 'filed']: read, named: named.map((l) => l.name) });
-  readNoted(rt, se.id, it, scopeOf(rt, se), {
-    [images ? 'names' : 'filed']: read,
-    named: named.map((l) => ({ name: l.name, why: l.why })),
-    shas: given,
-  });
+  const all = left.filter((l) => !comesAgain(l.why));
+  const filed = [...(images ? [] : read), ...all.filter((l) => l.path).map((l) => l.name)];
+  const named = all.filter((l) => !l.path);
+  if (turn?.id) picturesRead(turn, it, { names: images ? read : [], filed, named: named.map((l) => l.name) });
+  readNoted(rt, se.id, it, scopeOf(rt, se), { names: images ? read : [], filed, named: named.map((l) => ({ name: l.name, why: l.why })), shas: given });
   if (gone.length)
     lines.push(
       `Couldn’t be read just now, as its file changed or went while this read ran: ${gone.join(', ')}. ${again} returns it if the review still shows it.`,
