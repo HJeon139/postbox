@@ -1,4 +1,4 @@
-// This file holds close()’s boundary and its bound (designs/architecture/store.md, “The 1b invariants”, I3c): a Retry
+// This file checks close()’s boundary and its bound (designs/architecture/store.md, “The 1b invariants”, I3c): a Retry
 // asked for once close() has begun is refused before it reads the folder, even when the failed store holds no
 // descriptor and no writer runs.
 import assert from 'node:assert/strict';

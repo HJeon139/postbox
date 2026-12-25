@@ -1,7 +1,7 @@
 // Conversations, topic and side threads, their items, and who has one open (designs/architecture/services.md,
 // “Threads”): nothing else writes a thread or an item but through it. A write of a thread that already exists (#796)
 // starts from store.pending.thread, never from the published one, or it overwrites a write still held
-// (designs/508/601-held-view.md, “A read whose result decides a write”). tests/thread-write-guard.test.mjs places every
+// (designs/508/601-held-view.md, “The data, and who reads it”). tests/thread-write-guard.test.mjs places every
 // thread write, so a new one goes through here.
 
 import { cutText } from '../shared/text-parts.mjs';

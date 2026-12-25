@@ -1,4 +1,4 @@
-// This spec holds the store’s status line on a real Postbox whose store it fails with EIO, as a failed write would
+// This spec checks the store’s status line on a real Postbox whose store it fails with EIO, as a failed write would
 // (designs/architecture/store.md, “The 1b invariants”, I2; designs/508/storage-design.md, “When a write fails (ST-3)”
 // and T-14).
 

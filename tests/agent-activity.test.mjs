@@ -1,4 +1,4 @@
-// This file holds what an agent’s subagents and background jobs show while they work (#73, #129, #189), by replaying
+// This file checks what an agent’s subagents and background jobs show while they work (#73, #129, #189), by replaying
 // recorded Claude Code streams (designs/architecture/adapters.md, “Thinking, subagents and the guide”;
 // designs/architecture/background-processes.md, “Recognizing a task”). Each recorded stream’s init line names the
 // claude version and model it was recorded on. background-moved.jsonl is cut from a UAT run’s stream, and in

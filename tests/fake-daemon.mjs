@@ -1,10 +1,8 @@
 // This module is an in-process stand-in for the host daemon (#120), speaking shared/remote-protocol.mjs over a pair of
 // streams, so the SSH transport and the remote process test without a host. Every message it reads or sends goes
-// through the protocol’s validators, so a test that passes here sends what the real daemon accepts. Its turns replay
-// tests/fixtures/claude-code/permission-allow.jsonl by default (claude 2.1.296), with the byte offsets the real
-// out.jsonl would have, and its prompt is permission-prompts.json’s first. createFakeDaemon’s options and methods say
-// what a test can do; the protocol’s side of it is fake-daemon-handlers.mjs, and readMessages is
-// fake-daemon-reader.mjs’s.
+// through the protocol’s validators, so a test that passes here sends what the real daemon accepts. createFakeDaemon’s
+// options and methods say what a test can do; the protocol’s side of it is fake-daemon-handlers.mjs, and readMessages
+// is fake-daemon-reader.mjs’s.
 
 import { readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
@@ -18,7 +16,10 @@ const FIXTURES = new URL('./fixtures/claude-code/', import.meta.url);
 /** A token the fake accepts unless given another. */
 export const FAKE_TOKEN = 'fake-token-0123456789abcdefghijklmnop';
 
-/** A recorded Claude Code stream’s lines, without their \n. @param {string} [name] */
+/**
+ * A recorded Claude Code stream’s lines, without their \n: permission-allow.jsonl by default (claude 2.1.296).
+ * @param {string} [name]
+ */
 export function fixtureLines(name = 'permission-allow') {
   return readFileSync(new URL(`${name}.jsonl`, FIXTURES), 'utf8')
     .split('\n')
@@ -44,28 +45,32 @@ export const callLine = (request) => (typeof request?.tool_use_id === 'string' &
  * lint-allow comment-length: createFakeDaemon’s fifteen options, one entry of interface each
  * @param {object} [opts]
  * @param {string} [opts.token]  the token its hello takes: FAKE_TOKEN by default
- * @param {string[]} [opts.lines]  what each started turn’s out.jsonl holds: the fixture by default
- * @param {boolean} [opts.autoEnd]  a started turn has already exited with `exit` (true by default); false keeps it running until end()
- *   or a stop
+ * @param {string[]} [opts.lines]  what each started turn’s out.jsonl holds, at the byte offsets the real one would
+ *   have: fixtureLines() by default
+ * @param {boolean} [opts.autoEnd]  a started turn has already exited with `exit` (true by default); false keeps it
+ *   running until end() or a stop
  * @param {{ code: number | null, signal: string | null }} [opts.exit]  how a turn ends by itself: code 0 by default
- * @param {{ code: number | null, signal: string | null } | null} [opts.stopExit]  how a stopped turn ends (SIGINT by default), or null for one
- *   that hears the stop and runs on until end(), as a turn handling its SIGINT in its own time does (#1680)
+ * @param {{ code: number | null, signal: string | null } | null} [opts.stopExit]  how a stopped turn ends (SIGINT by
+ *   default), or null for one that hears the stop and runs on until end(), as a turn handling its SIGINT in its own
+ *   time does (#1680)
  * @param {string} [opts.home]  the home folder its welcome gives
  * @param {() => number} [opts.now]  its clock, fixed by default
  * @param {string[]} [opts.harnesses]  the harnesses the host has: all of them by default
  * @param {{ code: string, message: string }[]} [opts.problems]  the problems its welcome lists
- * @param {('out' | 'in')[]} [opts.holdCaughtUp]  logs whose `caught-up` a read holds until caughtUp(), so lines can arrive between a
- *   read’s first pass and it
- * @param {(argv: string[]) => { code: number | null } | Promise<{ code: number | null }>} [opts.check]  how the host’s signInCheck exits,
- *   given the argv hello sent: exit 0 by default; a promise holds the answer
+ * @param {('out' | 'in')[]} [opts.holdCaughtUp]  logs whose `caught-up` a read holds until caughtUp(), so lines can
+ *   arrive between a read’s first pass and it
+ * @param {(argv: string[]) => { code: number | null } | Promise<{ code: number | null }>} [opts.check]  how the host’s
+ *   signInCheck exits, given the argv hello sent: exit 0 by default; a promise holds the answer
  * @param {'removed' | 'refuse' | 'silent' | 'drop'} [opts.remove]  how `remove` goes: removed (the default), as the
  *   real daemon’s (turns stopped, `removed`, closed); refuse, the daemon’s error when it won’t delete the folder;
  *   silent, no answer; or drop, the connection ends first
- * @param {boolean} [opts.callLines]  a prompt for a call recorded in permission-subagent.jsonl comes after that call’s line, once a turn,
- *   as the CLI asks (#353); false by default
- * @param {boolean} [opts.keepsJobs]  its welcome says it keeps a stopped turn’s background jobs (#1614): true by default
- * @param {SignInsHow | (() => SignInsHow)} [opts.signins]  how `signins` is answered (#1608): each harness the host has signed in, but as
- *   this says per harness; refuse, as a daemon from before it; or silent, not at all. A function says it afresh at each asking
+ * @param {boolean} [opts.callLines]  a prompt for a call recorded in permission-subagent.jsonl comes after that call’s
+ *   line, once a turn, as the CLI asks (#353); false by default
+ * @param {boolean} [opts.keepsJobs]  its welcome says it keeps a stopped turn’s background jobs (#1614): true by
+ *   default
+ * @param {SignInsHow | (() => SignInsHow)} [opts.signins]  how `signins` is answered (#1608): each harness the host has
+ *   signed in, but as this says per harness; refuse, as a daemon from before it; or silent, not at all. A function says
+ *   it afresh at each asking
  * @typedef {Record<string, { state: string, method?: string, expiresAt?: number | null }> | 'refuse' | 'silent'} SignInsHow
  */
 export function createFakeDaemon(opts = {}) {
@@ -86,7 +91,8 @@ export function createFakeDaemon(opts = {}) {
       drop() {
         close(d, d.current);
       },
-      // What happened, to assert on: what it read and sent, the lines it refused, its turns, and the turns it was told to stop.
+      // What happened, to assert on: what it read and sent, the lines it refused, its turns, and the turns it was told
+      // to stop.
       received: d.received,
       sent: d.sent,
       errors: d.errors,
@@ -98,7 +104,8 @@ export function createFakeDaemon(opts = {}) {
       },
       jobsKept: d.jobsKept,
       jobsEnded: d.jobsEnded,
-      // The answers and replies Postbox sent it, and each signInCheck a `check` ran, as the argv its connection’s hello sent.
+      // The answers and replies Postbox sent it, and each signInCheck a `check` ran, as the argv its connection’s hello
+      // sent.
       answers: d.answers,
       replies: d.replies,
       checks: d.checks,
@@ -248,7 +255,10 @@ function turnMethods(d) {
         send(d, c, 'caught-up', { turn, log, size: size(log === 'in' ? t.in : t.out) });
       }
     },
-    /** The harness exits: exit.json, then `ended` to followers. @param {string} turn @param {{ code: number | null, signal: string | null }} [how] */
+    /**
+     * The harness exits: exit.json, then `ended` to followers.
+     * @param {string} turn @param {{ code: number | null, signal: string | null }} [how]
+     */
     end(turn, how = d.exit) {
       finish(d, need(d, turn), how);
     },
@@ -273,9 +283,10 @@ function turnMethods(d) {
 function shimMethods(d) {
   return {
     /**
-     * A shim’s tool call, queued or asked, sent to the driver: its ID. The fake keys what waits by (turn, id), as the
-     * real daemon does.
-     * @param {string} turn @param {string} name @param {object} args @param {string} [id]  the shim’s ID; a fresh one by default
+     * A shim’s tool call, queued or asked, sent to the driver: its ID. A shim picks IDs per turn, so two turns may use
+     * the same one: the fake keys what waits by (turn, id), as the real daemon does.
+     * @param {string} turn @param {string} name @param {object} args
+     * @param {string} [id]  the shim’s ID; a fresh one by default
      */
     tool(turn, name, args, id = `tool-${++d.ids}`) {
       if (d.tools.has(key(turn, id))) throw new Error(`The fake daemon already has tool call ${id} for turn ${turn}.`);

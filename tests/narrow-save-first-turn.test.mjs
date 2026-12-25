@@ -1,4 +1,4 @@
-// This file holds the persona grant-narrowing check (#2156, #2173) on a Claude Code process, in its first turn and
+// This file tests the persona grant-narrowing check (#2156, #2173) on a Claude Code process, in its first turn and
 // between turns (designs/architecture/background-processes.md, “A narrowed grant asks the person first”). A process
 // Postbox is already ending isn’t asked about. The tests are driven by background-done, and one by a cut of
 // scenarioa-prime (claude 2.1.296).

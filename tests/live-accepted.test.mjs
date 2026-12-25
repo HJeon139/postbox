@@ -1,4 +1,4 @@
-// This file holds when a message written into a live Claude Code process counts as delivered (#1975;
+// This file checks when a message written into a live Claude Code process counts as delivered (#1975;
 // designs/architecture/background-processes.md, “When a message counts as delivered”). A written message goes back to
 // waiting when its process ends before the replay; a first turn’s process that ends before any replay fails that turn,
 // and its message doesn’t go back. The tests cut short a recording of
