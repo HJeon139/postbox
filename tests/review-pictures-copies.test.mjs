@@ -104,7 +104,8 @@ test('a copy a running turn lets its agent open stays until that turn ends, then
       await tidyTyped(f.rt.store, f.t.id, f.item().id);
       assert.ok(fs.existsSync(pic.path), 'kept while the turn that granted it runs');
     });
-    await new Promise((ok) => setTimeout(ok, 50));
+    // The tidy after the turn isn’t waited for (review-copies.mjs), so this waits for it, with a limit.
+    for (const end = Date.now() + 5000; fs.existsSync(pic.path) && Date.now() < end; ) await new Promise((ok) => setTimeout(ok, 5));
     assert.equal(fs.existsSync(pic.path), false, 'tidied once that turn ended');
   } finally {
     pending.item = real;
