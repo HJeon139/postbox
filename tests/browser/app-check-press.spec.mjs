@@ -34,16 +34,10 @@ const CHOICE = {
 };
 
 /**
- * Opens a new conversation with an app and a choice under it, with the page’s check of the app held before it reports.
- * report() lets the check report, and waits until the page has heard its result.
+ * Holds the page’s check of an app before it reports. asked: the check has finished and its report is held. report()
+ * lets it report, and waits until the page has heard its result.
  */
-async function openHeld(page, title) {
-  const { rt, store } = app;
-  const t = rt.createThread({ projectId: Object.values(store.state.projects)[0].id, title, personaIds: [arrange.persona(rt, 'researcher').id] });
-  const tools = rt.toolsFor(arrange.agentIn(rt, t.id).id);
-  const id = `preview-${t.id}`;
-  tools.show_app({ id, title: 'Preview', code: CODE, fallback: 'The two entries, formatted.' });
-  tools.show_block({ block: CHOICE });
+async function holdCheck(page, id) {
   /** @type {() => void} */
   let release = () => {};
   const held = new Promise((r) => (release = () => r(undefined)));
@@ -52,31 +46,90 @@ async function openHeld(page, title) {
     await route.continue();
   });
   const asked = page.waitForRequest(`**/api/apps/${id}/check`);
+  const report = async () => {
+    release();
+    await expect.poll(() => app.store.state.apps[id].check.status, { message: 'the check’s result' }).toBe('passed');
+    await synced(page, app);
+    await frames(page);
+  };
+  return { asked, report };
+}
+
+/** A new conversation, and its agent’s tools. */
+function room(title) {
+  const { rt, store } = app;
+  const t = rt.createThread({ projectId: Object.values(store.state.projects)[0].id, title, personaIds: [arrange.persona(rt, 'researcher').id] });
+  return { t, tools: rt.toolsFor(arrange.agentIn(rt, t.id).id) };
+}
+
+const showApp = (tools, id) => tools.show_app({ id, title: 'Preview', code: CODE, fallback: 'The two entries, formatted.' });
+const locators = (page) => ({ frame: page.locator('.app-iframe'), monday: page.getByRole('button', { name: 'Monday' }) });
+
+/**
+ * Opens a new conversation with an app and a choice under it, with the page’s check of the app held before it reports.
+ * report() lets the check report, and waits until the page has heard its result.
+ */
+async function openHeld(page, title) {
+  const { t, tools } = room(title);
+  const id = `preview-${t.id}`;
+  showApp(tools, id);
+  tools.show_block({ block: CHOICE });
+  const { asked, report } = await holdCheck(page, id);
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
   await expect(page.getByText('Checking the app before showing it…'), 'the placeholder').toBeVisible();
   await asked;
-  const report = async () => {
-    release();
-    await expect.poll(() => store.state.apps[id].check.status, { message: 'the check’s result' }).toBe('passed');
-    await synced(page, app);
-    await frames(page);
-  };
-  return { report, frame: page.locator('.app-iframe'), monday: page.getByRole('button', { name: 'Monday' }) };
+  return { report, ...locators(page) };
 }
 
-for (const { width, height, phone } of [
+/**
+ * Opens a conversation whose app has passed its check, with a choice under it, while another conversation’s app is
+ * checked and its report held: the app waits for that check before its frame comes (mountAfterChecks, apps.mjs).
+ * report() lets the other check report; another() starts a third app’s check, and gives its holdCheck().
+ */
+async function openBehind(page, title) {
+  const shown = room(title);
+  const elsewhere = room(`${title}, elsewhere`);
+  await page.goto(`${app.origin}/#/t/${elsewhere.t.id}`);
+  await synced(page, app);
+  const id = `shown-${shown.t.id}`;
+  showApp(shown.tools, id);
+  shown.tools.show_block({ block: CHOICE });
+  await expect.poll(() => app.store.state.apps[id].check.status, { message: 'the app passes its check', timeout: 15_000 }).toBe('passed');
+  const another = async (/** @type {string} */ name) => {
+    const other = await holdCheck(page, `${name}-${shown.t.id}`);
+    showApp(elsewhere.tools, `${name}-${shown.t.id}`);
+    await expect(page.locator('iframe.check-frame').first(), 'its check runs').toBeAttached();
+    return other;
+  };
+  const { asked, report } = await another('other');
+  await asked;
+  await page.evaluate((hash) => (location.hash = hash), `#/t/${shown.t.id}`);
+  await synced(page, app);
+  await expect(page.getByText('Waiting for another app’s check to finish…'), 'the placeholder').toBeVisible();
+  return { report, another, ...locators(page) };
+}
+
+/** Puts the pointer down on a control, and gives where it was. @param {import('@playwright/test').Locator} control */
+async function pressOn(page, control) {
+  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await control.boundingBox());
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  return box;
+}
+
+const WIDTHS = [
   { width: 1280, height: 900, phone: false },
   { width: 375, height: 812, phone: true },
-])
+];
+
+for (const { width, height, phone } of WIDTHS)
   test.describe(`${width} px`, () => {
     test.use(phone ? { viewport: { width, height }, ...PHONE } : { viewport: { width, height } });
 
     test(`${width} px: a press below an app that’s down as its check’s result lands still clicks, and the frame comes after it`, async ({ page }) => {
       const { report, frame, monday } = await openHeld(page, 'Press');
-      const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await monday.boundingBox());
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.down();
+      const box = await pressOn(page, monday);
       await report();
       expect(await monday.boundingBox(), 'the button stayed under the pointer').toEqual(box);
       await expect(frame, 'no frame while the press is down').toHaveCount(0);
@@ -111,5 +164,35 @@ for (const { width, height, phone } of [
       await page.mouse.up();
       await expect(monday, 'the click landed').toHaveAttribute('aria-pressed', 'true');
       await expect.poll(() => frame.evaluate((f) => f.style.height), { message: 'the height, once the press ended' }).not.toBe(height);
+    });
+  });
+
+// #2728: a frame that waited for another app’s check waits the same way, and so does a press by Space.
+for (const { width, height, phone } of WIDTHS)
+  test.describe(`${width} px, held mounts`, () => {
+    test.use(phone ? { viewport: { width, height }, ...PHONE } : { viewport: { width, height } });
+
+    test(`${width} px: a press by Space on a button below an app, down as its check’s result lands, still clicks`, async ({ page }) => {
+      const { report, frame, monday } = await openHeld(page, 'Space');
+      await monday.focus();
+      const box = await monday.boundingBox();
+      await page.keyboard.down(' ');
+      await report();
+      expect(await monday.boundingBox(), 'the button stayed where it was').toEqual(box);
+      await expect(frame, 'no frame while Space is down').toHaveCount(0);
+      await page.keyboard.up(' ');
+      await expect(monday, 'the click landed').toHaveAttribute('aria-pressed', 'true');
+      await expect(frame, 'the frame, once Space was let go').toHaveAttribute('data-sized', '1');
+    });
+
+    test(`${width} px: an app that waited for another app’s check comes after a press that’s down as that check ends`, async ({ page }) => {
+      const { report, frame, monday } = await openBehind(page, 'Behind');
+      const box = await pressOn(page, monday);
+      await report();
+      expect(await monday.boundingBox(), 'the button stayed under the pointer').toEqual(box);
+      await expect(frame, 'no frame while the press is down').toHaveCount(0);
+      await page.mouse.up();
+      await expect(monday, 'the click landed').toHaveAttribute('aria-pressed', 'true');
+      await expect(frame, 'the frame, once the press ended').toHaveAttribute('data-sized', '1');
     });
   });
