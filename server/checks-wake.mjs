@@ -3,6 +3,7 @@
 // scheduled (#2643), saying what it was. The schedule’s own time is the limit. Why, in
 // designs/architecture/background-processes.md, “The guide and intent.md”.
 
+import { INVISIBLE } from '../shared/invisible.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { readPr } from './checks-wake-gh.mjs';
 
@@ -32,11 +33,26 @@ export const checksName = (/** @type {{ repo: string, number: number }} */ pr) =
 
 /** @typedef {ReturnType<typeof import('./checks-wake-gh.mjs').newsOf>} News */
 
-/** A review’s state as GitHub names it, in words: CHANGES_REQUESTED is “changes requested”. @param {unknown} state */
+/** A review’s state as GitHub names it, in words, and letters only: CHANGES_REQUESTED is “changes requested”. @param {unknown} state */
 const stateWords = (state) =>
   String(state ?? '')
     .toLowerCase()
-    .replaceAll('_', ' ');
+    .replace(/[^a-z]+/g, ' ')
+    .trim();
+
+/** A double quote of any kind, or a control character, line breaks included. */
+const UNQUOTABLE = /[\p{Cc}"“”„‟″〝〞＂«»]/gu;
+
+/**
+ * GitHub’s own text, quoted safely: each double quote, control character, line break and character that displays as
+ * nothing in it becomes a space. @param {unknown} text
+ */
+export const quoted = (text) =>
+  `“${String(text ?? '')
+    .replace(UNQUOTABLE, ' ')
+    .replace(INVISIBLE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()}”`;
 
 /** One piece of news, as a key: GitHub gives it no id, and its time is to the second. @param {News[number]} n */
 const newsKey = (n) => JSON.stringify([n.kind, n.at, n.by ?? n.label]);
@@ -47,7 +63,7 @@ const newsKey = (n) => JSON.stringify([n.kind, n.at, n.by ?? n.label]);
  */
 export function describeNews(news) {
   const said = news.map((n) =>
-    n.kind === 'review' ? `“${n.by}” reviewed it (${stateWords(n.state)})` : `the label “${n.label}” was ${n.kind === 'labeled' ? 'added' : 'removed'}`,
+    n.kind === 'review' ? `${quoted(n.by)} reviewed it (${stateWords(n.state)})` : `the label ${quoted(n.label)} was ${n.kind === 'labeled' ? 'added' : 'removed'}`,
   );
   return cutText(said.join('; '), 300);
 }
@@ -64,7 +80,7 @@ export function summarizeChecks(checks) {
   if (checks.some((c) => c.bucket === 'pending')) return null;
   const bad = checks.filter(failed);
   if (!bad.length) return `all ${checks.length} passed or were skipped`;
-  return `${bad.length} of ${checks.length} failed or were canceled, named on GitHub ${cutText(bad.map((c) => `“${c.name}”`).join(', '), 300)}`;
+  return `${bad.length} of ${checks.length} failed or were canceled, named on GitHub ${cutText(bad.map((c) => quoted(c.name)).join(', '), 300)}`;
 }
 
 /** A check’s end time, or 0 for one gh gives none: a commit status (Prow, Jenkins) it gives 0001-01-01T00:00:00Z. */
