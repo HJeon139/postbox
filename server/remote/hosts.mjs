@@ -3,7 +3,6 @@
 // host is needed and when each was last heard from. What it keeps on disk, the tokens, the install records and this
 // Postbox’s instance name, is in install-token.mjs, install-record.mjs and hosts-status.mjs.
 
-//
 // This module makes the manager and holds its methods; its parts are beside it, each taking the manager’s state first:
 // hosts-status.mjs (the host, its token and its status), hosts-links.mjs (the links and why each host is needed),
 // hosts-requests.mjs (the sign-in check and Remove, through the daemon), hosts-signins.mjs (each harness’s sign-in)

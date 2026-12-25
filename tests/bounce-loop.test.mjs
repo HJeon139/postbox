@@ -1,6 +1,7 @@
 // #1553, #1591: agent-to-agent reply-back exchanges stop when a reaction or a second consecutive write-only reply ends
-// the exchange, rather than bouncing without end. Plays truncated turns (`text` and `reactedToWaker`) from
-// tests/fixtures/uat/bounce-loops-2026-11-21.json, bounded by a 40-turn limit in tests/bounce-loop-fixture.mjs.
+// the exchange, rather than bouncing without end. The tests play truncated turns (`text` and `reactedToWaker`) from
+// tests/fixtures/uat/bounce-loops-2026-11-21.json and, for #1712’s, ack-loops-2026-11-23.json, bounded by a 40-turn
+// limit in tests/bounce-loop-fixture.mjs.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

@@ -5,13 +5,13 @@
 import { READ_TOOLS } from '../shared/work.mjs';
 import { iso } from './atif-time.mjs';
 
-/** The most of one call's output a result carries, in characters: a longer one is cut, and says so. */
+/** The most of one call’s output a result carries, in characters: a longer one is cut, and says so. */
 export const RESULT_CHARS = 16_384;
 
-/** The largest stored output read for a result, in bytes: a bigger blob isn't read whole just to keep its start. */
+/** The largest stored output read for a result, in bytes: a bigger blob isn’t read whole just to keep its start. */
 export const RESULT_READ_BYTES = 64 * 1024 * 1024;
 
-/** An output as a result's content, cut at RESULT_CHARS. @param {string} text */
+/** An output as a result’s content, cut at RESULT_CHARS. @param {string} text */
 const resultContent = (text) =>
   text.length > RESULT_CHARS
     ? `${text.slice(0, RESULT_CHARS)}\n[cut by the exporter: ${RESULT_CHARS.toLocaleString('en-US')} of ${text.length.toLocaleString('en-US')} characters]`
@@ -76,7 +76,7 @@ const argumentsSource = (w, args, asked) => {
  */
 const streamExtra = (heard) => ({ ...(heard?.isError ? { result_is_error: true } : {}), ...(heard?.parent ? { parent_tool_call_id: heard.parent } : {}) });
 
-/** What a step showed of a call's output, cut: its output's last 400 characters, else its note. @param {any} s */
+/** What a step showed of a call’s output, cut: its output’s last 400 characters, else its note. @param {any} s */
 const shown = (s) => s.output ?? s.detail;
 
 /**
@@ -90,9 +90,9 @@ function storedResult(w, blob) {
 }
 
 /**
- * A background command's output as the ledger kept it once its job ended, as its result, saying it can be the job's:
- * what's left when neither the output its call ended with nor its step's text is, as in an export from a data folder,
- * whose snapshot keeps only the entry's last state (#1757). Null for any other call. @param {any} w  the call's ledger entry @param {(sha256: string) => string | null} blob
+ * A background command’s output as the ledger kept it once its job ended, as its result, saying it can be the job’s:
+ * what’s left when neither the output its call ended with nor its step’s text is, as in an export from a data folder,
+ * whose snapshot keeps only the entry’s last state (#1757). Null for any other call. @param {any} w  the call’s ledger entry @param {(sha256: string) => string | null} blob
  */
 function jobResult(w, blob) {
   if (!w?.endedInBackground) return null;

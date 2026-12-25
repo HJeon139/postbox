@@ -1,6 +1,6 @@
-// What the Hosts tab specs share (#120): a fake host manager, so nothing connects to a host, and a helper that opens
-// the tab in Settings. SIZES holds the two widths each test runs at, and audit checks a step: axe on the whole page,
-// and nothing in a dialog running off the window.
+// This module holds what the Hosts tab specs share (#120): a fake host manager, so nothing connects to a host, and a
+// helper that opens the tab in Settings. SIZES holds the two widths each test runs at, and audit checks a step: axe on
+// the whole page, and nothing in a dialog running off the window.
 
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';

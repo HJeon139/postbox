@@ -1,8 +1,8 @@
-// Summarize back in a side thread from before #372 (#225, #283): the person picks by keyboard which of its agents
-// still here writes it, and the summary is posted in the conversation without waking the agent it mentions or using
-// a hop. With one agent deleted, the menu offers only the one still here; with both gone, no menu opens and the page
-// says who’s gone. Asked while that agent is busy there, it waits behind the turn, and the button waits until the
-// summary is posted.
+// This spec checks Summarize back in a side thread from before #372 (#225, #283): the person picks by keyboard which of
+// its agents still here writes it, and the summary is posted in the conversation without waking the agent it mentions
+// or using a hop. With one agent deleted, the menu offers only the one still here; with both gone, no menu opens and
+// the page says who’s gone. Asked while that agent is busy there, it waits behind the turn, and the button waits until
+// the summary is posted.
 
 import { expect, test } from '@playwright/test';
 import { allowPageError, failOnPageErrors, focused, startPostbox, synced } from './postbox.mjs';

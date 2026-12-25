@@ -1,5 +1,5 @@
 // #1896: the reads in server/remote/ that decide a write read the session as written, held writes included (#623,
-// designs/508/601-held-view.md, “A read whose result decides a write”). Each test writes behind a held commit
+// designs/508/601-held-view.md, “The data, and who reads it”). Each test writes behind a held commit
 // what the read must see, reads it before the release, and fails if the read goes back to the published session.
 
 import assert from 'node:assert/strict';

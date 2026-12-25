@@ -1,7 +1,7 @@
-// The turn’s list (#195), at 1280 and 375 px, with axe: its rows sit under the turn’s last reply in turnRows’ order
-// (shared/work-list.mjs), “N more” expands in place, each row opens Work full screen at its item and Escape comes back
-// to the row (at 375 px Work stays in the pane, #233), and a long path keeps its file name. After the turn, at
-// 1280 px, a row says so when its background command is stopped or ends (#519), or its app is retired.
+// This spec checks the turn’s list (#195), at 1280 and 375 px, with axe: its rows sit under the turn’s last reply in
+// turnRows’ order (shared/work-list.mjs), “N more” expands in place, each row opens Work full screen at its item and
+// Escape comes back to the row (at 375 px Work stays in the pane, #233), and a long path keeps its file name. After the
+// turn, at 1280 px, a row says so when its background command is stopped or ends (#519), or its app is retired.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

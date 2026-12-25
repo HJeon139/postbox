@@ -1,7 +1,7 @@
-// The permission cards, driven with real clicks (#237, #238, #281, #220, #721; intent.md, principle 8). A card that
-// asks for a tool that’s off answers itself once the tool is turned on in the persona sheet. Refused calls and unsafe
-// patterns (a chain, a `*` or a `)`) show what happened and offer no wider rule, and nothing counts as needing you. An
-// expired card says how long it waited, and offers Dismiss only while the room still needs you.
+// This spec checks the permission cards, driven with real clicks (#237, #238, #281, #220, #721; intent.md, principle
+// 8). A card that asks for a tool that’s off answers itself once the tool is turned on in the persona sheet. Refused
+// calls and unsafe patterns (a chain, a `*` or a `)`) show what happened and offer no wider rule, and nothing counts as
+// needing you. An expired card says how long it waited, and offers Dismiss only while the room still needs you.
 
 import { expect, test } from '@playwright/test';
 import { ALLOW_ONCE_TRIGGERS } from '../../tools/uat/allowonce-triggers.mjs';

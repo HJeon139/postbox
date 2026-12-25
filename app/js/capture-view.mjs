@@ -1,6 +1,6 @@
-// view_app capture mode (#95; designs/architecture/view-app.md, “Agents see their app”): renders only the requested app
-// item (?capture=&thread=&column=) with no stream or composer. Fetches the item first because initial state omits
-// conversation items (#1155), then marks itself ready once the frame loads and sizes.
+// This module is view_app’s capture mode (#95; designs/architecture/view-app.md, “Agents see their app”): it renders
+// only the requested app item (?capture=&thread=&column=) with no stream or composer. It fetches the item first because
+// initial state omits conversation items (#1155), then marks itself ready once the frame loads and sizes.
 
 import { mountApp, renderAppItem } from './apps.mjs';
 import { S } from './client.mjs';

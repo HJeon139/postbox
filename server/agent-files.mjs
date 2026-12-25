@@ -89,9 +89,7 @@ const overLimit = (path, what) => new AgentFileError(`${path} is over the limit 
  * Opens a file an agent named: a path in one of its folders (relative to its own), followed through
  * links, so a link can’t reach outside them. The file is opened once, checked again, and use is given what was opened,
  * so a link swapped in meanwhile isn’t followed (#780). Larger than max bytes is refused first. It’s closed once use is done.
- * A hard link in the folders to a file outside them is read, as any file there is (#828): it has no path outside to
- * check, the agent runs as the same user and could copy that file in, and show_app’s files have always read one.
- * The boundary is the folders’ paths, not where a file’s bytes first came from.
+ * A hard link to a file outside the folders is read (designs/architecture/review-media.md, “The copy”).
  * @template T
  * @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @param {unknown} path @param {number} max @param {string} what  how the error names it
  * @param {(fh: import('node:fs/promises').FileHandle, stat: import('node:fs').BigIntStats) => Promise<T>} use @param {AgentFileHooks} [hooks]

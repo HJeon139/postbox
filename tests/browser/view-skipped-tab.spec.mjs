@@ -1,7 +1,7 @@
-// Tab through an app among skipped items (#712a, #906, app/js/apps.mjs). With the app in view, Tab goes into it and
-// out to the next control, and Shift+Tab comes back in. Scrolled away, Tab out of it, and on into the skipped item
-// below, reaches each next control. Throughout, the view says what the page shows. A Tab from the composer lays out a
-// handful of items, not the whole room.
+// This spec tabs through an app among skipped items (#712a, #906, app/js/apps.mjs). With the app in view, Tab goes into
+// it and out to the next control, and Shift+Tab comes back in. Scrolled away, Tab out of it, and on into the skipped
+// item below, reaches each next control. Throughout, the view says what the page shows. A Tab from the composer lays
+// out a handful of items, not the whole room.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

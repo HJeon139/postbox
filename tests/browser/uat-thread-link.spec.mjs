@@ -1,6 +1,7 @@
-// The UAT driver’s thread link (#720, #887). Through the runner’s own openPane('thread', …), sent over the DevTools
-// protocol, it opens a topic from its `a.replies` link, found by its class rather than its words, and a message with
-// no topic yet through “Reply in thread”. The gate’s run with the stream 300 ms late covers a topic that arrives late.
+// This spec checks the UAT driver’s thread link (#720, #887). Through the runner’s own `openPane('thread', …)`, sent
+// over the DevTools protocol, it opens a topic from its `a.replies` link, found by its class rather than its words, and
+// a message with no topic yet through “Reply in thread”. The gate’s run with the stream 300 ms late covers a topic that
+// arrives late.
 
 import { expect, test } from '@playwright/test';
 import { driver } from '../../tools/uat/driver.mjs';

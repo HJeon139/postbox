@@ -1,5 +1,5 @@
 // #485: a turn that owes a reply and ends with no text fails with Retry, keeps its bounded raw ending shapes, and
-// notifies the agent next turn; a reply present only in `result.result` is posted once. Uses
+// notifies the agent next turn; a reply present only in `result.result` is posted once. The test uses
 // tests/fixtures/claude-code/background-moved.jsonl (with result text blanked in SILENT to trigger the guard).
 
 import assert from 'node:assert/strict';

@@ -1,27 +1,7 @@
-// An Antigravity agent’s own git worktree (#1709). Each turn writes Postbox’s plugin into the folder agy starts in, so
-// two turns can’t start in one folder (folder-queue.mjs’s FolderQueue). Agents without a folder of their own all
-// shared the project’s folder, so they waited behind each other. Decided by the person on 23 November 2026, and again
-// on 26 November (#1856): each agent gets its own worktree, shares nothing with other agents, and waits for no
-// reason. So an agent with no folder of its own, in a project whose folder is in a git repository with a commit, works
-// in a worktree of that repository made for it on its first turn: a branch of its own,
-// `postbox/<project id>-<handle>-<persona id>`, started from the project’s current commit, in Postbox’s data folder:
-//
-//   <data>/worktrees/<project id>/<persona id>-<repo>/     the worktree, kept across turns and restarts; <repo> is
-//                                                           a hash of the repository’s folder
-//
-// If the project’s folder is below the repository’s top, the agent works in the same folder within its worktree. Its
-// changes land on its branch, not in the project’s folder, until they’re merged. Files the repository doesn’t track,
-// such as node_modules, .env and build output, aren’t in it; the project’s submodules are (agent-submodules.mjs). An
-// agent that ran in the project’s folder before starts its agy conversation over once, since agy keeps a conversation
-// per folder. Every git command runs with an argument array and with the repository’s hooks and filters off
-// (git-run.mjs’s runGit), so making a worktree runs nothing the repository’s config names.
-//
-// Where there’s nothing to make a worktree from (a project folder not in a git repository, or one with no commit
-// yet), and where git refuses one (a branch checked out elsewhere), the agent starts in a folder of its own beside
-// the project and works in the project’s folder (agent-own-folder.mjs, #1856); a refusal is also logged, told to the
-// agent and shown in the room. An agent whose persona names a folder keeps it, and one in a project with no folder
-// keeps its workspace (folder.mjs’s agentFolder). So turns wait only where they’d start in one folder: one agent’s
-// turns in two conversations, and two personas that name the same folder.
+// This module decides where an Antigravity agent with no folder of its own starts its turns in a project with a folder:
+// a git worktree of the project’s repository made for it, or, where git can’t make one, a folder of its own beside the
+// project, so its turns wait for no other agent’s (#1709, #1856): designs/backends.md, “The Antigravity CLI”. Making a
+// worktree runs nothing the repository’s config names, since every git command goes through git-run.mjs’s runGit.
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';

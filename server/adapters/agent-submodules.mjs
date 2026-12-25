@@ -1,16 +1,7 @@
-// The submodules in an Antigravity agent’s worktree (#1856). `git worktree add` leaves each submodule’s folder empty,
-// and a project with submodules used to keep its agents in the project’s own folder, taking turns. Each submodule the
-// person’s checkout holds is now there in the agent’s worktree too, as a worktree of the person’s own submodule
-// repository, on a branch named as the agent’s is in the project:
-//
-//   <the agent’s worktree>/<submodule path>/     a worktree of <the project’s folder>/<submodule path>
-//
-// Nothing is cloned or fetched, so nothing reaches the network or needs `protocol.file.allow`, and git’s submodule
-// commands, which run the repository’s own ssh command, never run. The person’s submodule checkout is only read: its
-// repository gains a branch and git’s record of the worktree, as the project’s repository does. A submodule the
-// person’s checkout doesn’t hold (never initialized, or without the commit the project names) stays empty, as it is
-// in the project’s folder, and the server log says why. Submodules inside a submodule stay empty too. What an agent
-// changes in one is committed at the turn’s end (agent-worktree-commit.mjs).
+// This module puts the project’s submodules in an Antigravity agent’s worktree, each as a worktree of the person’s own
+// submodule repository (#1856): designs/backends.md, “The Antigravity CLI”, its “Submodules”. Nothing is cloned or
+// fetched, so nothing reaches the network, and git’s submodule commands, which run the repository’s own ssh command,
+// never run.
 
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';

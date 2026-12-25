@@ -1,5 +1,5 @@
-// Holds refill of a running reply’s live steps and job rows until a press ends (#1616). Without this,
-// paintLive (activity-paint.mjs) replaces those nodes mid-press and the browser fires no click. Tracked
+// This module holds refill of a running reply’s live steps and job rows until a press ends (#1616). Without this,
+// paintLive (activity-paint.mjs) replaces those nodes mid-press and the browser fires no click. It tracks holds
 // page-wide by reply because reply nodes are transient (unlike heldPaint in dom.mjs, #898).
 
 import { pressEnds, spaceStartsPress } from './dom.mjs';

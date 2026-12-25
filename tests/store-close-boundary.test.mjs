@@ -1,9 +1,8 @@
-// close()’s boundary and its bound (designs/architecture/store.md, “The 1b invariants”, I3c; gpt’s and critic’s
-// findings on 1b). The boundary is drawn before close()’s first await, so a Retry asked for in that gap is refused
-// before it reads the folder, even when the failed store holds no descriptor and no writer runs (gpt’s second repro: a
-// failed log open). The bound decides only what the caller is told: a Retry that never settles makes close() reject
-// with the lock KEPT, since a flag can’t cancel I/O already handed to the disk; the process’s exit releases the lock,
-// and the next start takes it over.
+// This file checks close()’s boundary and its bound (designs/architecture/store.md, “The 1b invariants”, I3c): a Retry
+// asked for once close() has begun is refused before it reads the folder, even when the failed store holds no
+// descriptor and no writer runs. Its bound is a time without progress: once a disk step goes unanswered that long,
+// close() rejects and keeps the lock, until the process exits or a later close() finds what it waited on settled; a
+// slow disk that keeps answering is waited on past it (#1314).
 import assert from 'node:assert/strict';
 import * as realFs from 'node:fs/promises';
 import { test } from 'node:test';

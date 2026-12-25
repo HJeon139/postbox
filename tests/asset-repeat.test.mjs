@@ -1,6 +1,7 @@
-// A write repeated without its op is matched by the head (I5, server/assets.mjs repeatOf): the same author, from the
-// same base, making the same version. Another agent’s identical write is stale, not a repeat (#703), and a rename or a
-// delete retried without an op is a repeat, as a write is, where it was refused as stale naming the agent itself.
+// A write repeated without its op is matched by the head (I5 in designs/architecture/assets.md, “Assets”;
+// server/assets.mjs repeatOf): the same author, from the same base, making the same version. Another agent’s identical
+// write is stale, not a repeat (#703), and a rename or a delete retried without an op is a repeat, as a write is, where
+// it was refused as stale naming the agent itself.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

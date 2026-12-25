@@ -1,6 +1,6 @@
-// The permissions panel’s hooks section (#817, #806, #871; designs/architecture/agent-setup.md, “Hooks off where
-// Postbox’s write asks apply”). Lists PreToolUse and PermissionRequest hooks found in the agent’s settings files
-// (server/permission-hooks.mjs); matcher and command are untrusted data rendered as text through h().
+// This module draws the permissions panel’s hooks section (#817, #806, #871; designs/architecture/agent-setup.md,
+// “Hooks off where Postbox’s write asks apply”). It lists PreToolUse and PermissionRequest hooks found in the agent’s
+// settings files (server/permission-hooks.mjs); matcher and command are untrusted data rendered as text through h().
 
 import { PERMISSIONS } from '/shared/agent-facts.mjs';
 import { asksForWrites } from '/shared/hook-modes.mjs';

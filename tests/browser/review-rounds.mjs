@@ -1,7 +1,7 @@
-// A review driven through many revisions (designs/review-experience.md, “Tests that hold it”), in a conversation or a
-// topic thread: a scripted @author and three reviewers, @critic, @perf and @style, act only through rt.toolsFor on a
-// draft with an image wider than any review and a Mermaid diagram. Revision 3 deletes a paragraph, 5 moves one, and 7
-// inserts three.
+// This module holds a review driven through many revisions (designs/review-experience.md, “Tests that hold it”), in a
+// conversation or a topic thread: a scripted @author and three reviewers, @critic, @perf and @style, act only through
+// rt.toolsFor on a draft with an image wider than any review and a Mermaid diagram. Revision 3 deletes a paragraph, 5
+// moves one, and 7 inserts three.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

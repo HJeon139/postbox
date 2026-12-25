@@ -1,6 +1,6 @@
-// The remote-hosts UI (#120) at 1280 and 375 px, with axe and nothing running off the window: the agent’s ring, and at
-// 1280 its row, say it runs on the host; the Work view says its files there aren’t recorded; Settings has a Hosts tab;
-// and the persona sheet’s Runs on names the host.
+// This spec checks the remote-hosts UI (#120) at 1280 and 375 px, with axe and nothing running off the window: the
+// agent’s ring, and at 1280 its row, say it runs on the host; the Work view says its files there aren’t recorded;
+// Settings has a Hosts tab; and the persona sheet’s Runs on names the host.
 
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';

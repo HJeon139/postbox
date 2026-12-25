@@ -1,6 +1,6 @@
-// Work ledger commit tracking against real git (#156): runs git commands in isolated temp repositories between
-// `toolUse` and `toolResult` to verify behavior (`init`, `--amend`, `reset`, `rebase`, `pull`, configs) that
-// `tests/fake-repo.mjs` can’t exercise.
+// This test checks the work ledger’s commit tracking against real git (#156): it runs git commands in isolated temp
+// repositories between `toolUse` and `toolResult` to verify behavior (`init`, `--amend`, `reset`, `rebase`, `pull`,
+// configs) that `tests/fake-repo.mjs` can’t exercise.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

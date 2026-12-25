@@ -1,5 +1,5 @@
-// Reply-form lint addressees (#1721, #1695): skips form nudges when questions @-mention another agent, and clarifies
-// in the lint prompt that form and choice blocks are only for the person while agent questions stay in the reply
+// The reply-form lint (#1721, #1695) skips form nudges when questions @-mention another agent, and clarifies
+// in its prompt that form and choice blocks are only for the person while agent questions stay in the reply
 // with an @-mention.
 
 import assert from 'node:assert/strict';

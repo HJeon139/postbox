@@ -1,5 +1,6 @@
-// What the wheel specs share: a review open and scrolled into its draft, the author’s reply, where the draft’s lines
-// are on the screen, and a wheel turn checked as it lands (review-wheel.spec.mjs, review-wheel-race.spec.mjs).
+// This module holds what the wheel specs share: a review open and scrolled into its draft, the author’s reply, where
+// the draft’s lines are on the screen, and a wheel turn checked as it lands (review-wheel.spec.mjs,
+// review-wheel-race.spec.mjs, review-wheel-moved.spec.mjs).
 
 import { expect } from '@playwright/test';
 import { settled, synced } from './postbox.mjs';
