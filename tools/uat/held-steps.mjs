@@ -54,7 +54,8 @@ export function stepHolds({ goals, log, timeline, now = Date.now }) {
     if (leaving && jobs.length && toldJobs !== jobs.join('\n')) {
       toldJobs = jobs.join('\n');
       hold(`${jobs.length} running in the background: ${jobs.join('; ')}`);
-      return `Not yet: ${jobs.join('; ')} still ${jobs.length === 1 ? 'runs' : 'run'} in the background, and its agent goes on when it ends. Wait (up to ${WAIT_MAX_S} seconds at a time), or, to leave it running on purpose, ask for the same again: the second time it goes ahead.`;
+      const one = jobs.length === 1;
+      return `Not yet: ${jobs.join('; ')} still ${one ? 'runs' : 'run'} in the background, and ${one ? 'its agent goes on when it ends' : 'their agents go on when they end'}. Wait (up to ${WAIT_MAX_S} seconds at a time), or, to leave ${one ? 'it' : 'them'} running on purpose, ask for the same again: the second time it goes ahead.`;
     }
     // An interrupt acts on the turn running when it starts, and the wait can hand back while one runs (#289).
     if (a.interrupt && !idle) {

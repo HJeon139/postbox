@@ -183,13 +183,16 @@ export function namedWait(text) {
   return Math.min(WAIT_MAX_S, Math.max(0, ...asked.map((m) => units(m[1], m[2]))));
 }
 
+/** Whether a job’s end wakes its agent. One the person kept, or stopped after Postbox kept it, wakes nobody (server/job-records.mjs). */
+const wakesAtEnd = (/** @type {any} */ j) => j.state === 'running' && (!j.kept || (Boolean(j.left || j.host) && !j.stopping));
+
 /**
- * The background jobs whose end wakes their agent, which is at no turn and isn’t done (#2760). One the person kept
- * running wakes nobody. @param {any} st @param {string[]} ids @returns {string[]}
+ * The background jobs whose end wakes their agent (#2760): one under its CLI, one its own command left running, and one
+ * its turn left on a host. @param {any} st @param {string[]} ids @returns {string[]}
  */
 export function runningJobs(st, ids) {
   const sessions = [...new Set(ids.flatMap((t) => st.threads[t]?.members ?? []))].map((id) => st.sessions[id]).filter(Boolean);
-  return sessions.flatMap((se) => (se.jobs ?? []).filter((j) => j.state === 'running' && !j.kept).map((j) => `@${se.handle}’s “${j.label}”`));
+  return sessions.flatMap((se) => (se.jobs ?? []).filter(wakesAtEnd).map((j) => `@${se.handle}’s “${j.label}”`));
 }
 
 /** Whether no agent under test is at a turn and no app of theirs is being checked: what settle waits for. */
@@ -202,7 +205,7 @@ export function settledNow(st, ids) {
  * The tester’s wait action. In a phase that asks for a wait in so many words (namedWait), it runs the seconds asked, up
  * to the longest the phase names: those waits hold the room on purpose, such as a card left open. Otherwise it runs at
  * most TESTER_WAIT_S, and ends once the agents under test have settled for two reads 1.5 s apart, as settle does. With
- * only such a job running (runningJobs), it lasts until the job ends, up to WAIT_MAX_S.
+ * only such a job running (runningJobs), it runs the seconds asked, up to WAIT_MAX_S, ending once the job has.
  * @param {{ seconds?: number }} a  @param {{ named: number, api: (path: string) => Promise<any>, threadsUnderTest: (st: any) => string[] }} o
  * @returns {Promise<string>}  what happened, for the tester, when it wasn’t the wait asked for
  */

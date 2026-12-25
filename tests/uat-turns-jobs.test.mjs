@@ -1,5 +1,5 @@
 // #2760: in the backlog run of 25 December @developer ended its turn to wait for its full check, and the tester moved on
-// 15 s later, which ended the run and killed the check.
+// 17 s later, which ended the run and killed the check.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runningJobs, testerWait, WAIT_MAX_S } from '../tools/uat/turns.mjs';
@@ -31,5 +31,10 @@ test('the jobs that will wake their agent are named, not one the person kept or 
   const names = async (/** @type {number} */ until, job = {}) => runningJobs((await withJob(until, job)()).state, ['th_x']);
   assert.deepEqual(await names(Infinity), ['@developer’s “npm run check”']);
   assert.deepEqual(await names(Infinity, { kept: true }), []);
+  // Kept by Postbox, not the person: these wake their agent at their end, unless the person stopped them.
+  for (const own of [{ left: true }, { host: { hostId: 'h1', turn: 't1' } }]) {
+    assert.deepEqual(await names(Infinity, { kept: true, ...own }), ['@developer’s “npm run check”']);
+    assert.deepEqual(await names(Infinity, { kept: true, ...own, stopping: true }), []);
+  }
   assert.deepEqual(await names(0), []);
 });

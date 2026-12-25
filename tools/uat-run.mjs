@@ -371,8 +371,8 @@ async function main({ name, hosts, placement, scenario, phases, gate, stamp, dir
       log(`action: ${JSON.stringify(a)}`);
       // The watch can stop the run while the tester thinks: its action would start a turn past a cap.
       if (budget.stopped || bound.stopped) break;
-      // Held rather than done: moving on past what waits on the person, an interrupt while an agent works, or leaving
-      // a phase whose triggers haven’t happened (tools/uat/held-steps.mjs).
+      // Held rather than done: moving on past what waits on the person or a job that will wake its agent, an
+      // interrupt while an agent works, or leaving a phase whose triggers haven’t happened (tools/uat/held-steps.mjs).
       actionError = holdFor(a, { waiting, jobs: runningJobs(facts.state, facts.threads), idle: !busy, phase });
       if (actionError) continue;
       if (a.type === 'done') break;

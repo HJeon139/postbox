@@ -190,16 +190,20 @@ test('stepHolds won’t start without the run’s timeline, where each hold is r
   assert.throws(() => stepHolds({ goals: { leave: () => null }, log: () => {} }), /needs the run’s timeline/);
 });
 
-test('moving on while a background job will wake its agent is held once, and says to wait', () => {
-  /** @type {any[]} */
-  const timeline = [{ step: 3 }];
-  const holdFor = stepHolds({ goals: { leave: () => null }, log: () => {}, timeline });
-  const at = { waiting: [], jobs: ['@developer’s “npm run check”'], idle: true, phase: 0 };
-  assert.equal(holdFor({ type: 'wait' }, at), null, 'a wait goes ahead');
-  assert.match(
-    holdFor({ type: 'next_phase' }, at) ?? '',
-    /^Not yet: @developer’s “npm run check” still runs in the background, and its agent goes on when it ends\. Wait/,
-  );
-  assert.match(timeline[0].held.why, /npm run check/);
-  assert.equal(holdFor({ type: 'next_phase' }, at), null, 'the same again goes ahead, for a job left running on purpose');
+for (const type of ['next_phase', 'done'])
+  test(`${type} while a background job will wake its agent is held once, and says to wait`, () => {
+    /** @type {any[]} */
+    const timeline = [{ step: 3 }];
+    const holdFor = stepHolds({ goals: { leave: () => null }, log: () => {}, timeline });
+    const at = { waiting: [], jobs: ['@developer’s “npm run check”'], idle: true, phase: 0 };
+    assert.equal(holdFor({ type: 'wait' }, at), null, 'a wait goes ahead');
+    assert.match(holdFor({ type }, at) ?? '', /^Not yet: @developer’s “npm run check” still runs in the background, and its agent goes on when it ends\. Wait/);
+    assert.match(timeline[0].held.why, /npm run check/);
+    assert.equal(holdFor({ type }, at), null, 'the same again goes ahead, for a job left running on purpose');
+  });
+
+test('two running jobs are held as two, each with an agent of its own', () => {
+  const holdFor = stepHolds({ goals: { leave: () => null }, log: () => {}, timeline: [{}] });
+  const said = holdFor({ type: 'done' }, { waiting: [], jobs: ['@a’s “x”', '@b’s “y”'], idle: true, phase: 0 });
+  assert.match(said ?? '', /^Not yet: @a’s “x”; @b’s “y” still run in the background, and their agents go on when they end\. .* leave them running/);
 });
