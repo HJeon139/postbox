@@ -128,7 +128,9 @@ test('#2634 the size rule is in each turn of an agent that can start one, with o
   const SIZE = /Size each one by its task: model: "small" to read, find, list or check; a strong one to reason or design\./;
   assert.match(turnFacts({ persona, handles: ['dev'], headroom: headroomFor(rtWith(QUOTA), persona, NOW), setup: false }), SIZE);
   assert.match(turnFacts({ persona, handles: ['dev'], headroom: '', setup: false }), SIZE, 'with only its own harness too');
+  // Left out where no helper can be started, as the headroom is: a temporary agent, and an agent Postbox scripts.
   assert.doesNotMatch(turnFacts({ persona: { ...persona, child: { by: 'se_1' } }, handles: ['dev'], setup: false }), SIZE);
+  assert.doesNotMatch(turnFacts({ persona: { ...persona, backend: 'mock' }, handles: ['dev'], setup: false }), SIZE);
   const props = /** @type {any} */ (AGENT_TOOL_DEFS.find((t) => t.name === 'start_agent')?.inputSchema.properties);
   assert.equal(props.harness.description, 'By headroom, else yours.');
   assert.equal(props.model.description, 'Default: yours, or its harness’s.', 'said once, in the turn');
