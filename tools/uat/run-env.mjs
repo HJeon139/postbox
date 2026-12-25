@@ -4,14 +4,17 @@
 import { gitRemoteEnv } from './git-remote.mjs';
 import { noGithubEnv } from './github-guard.mjs';
 import { outsideEnv } from './offline-run.mjs';
+import { withheldEnv } from './passed-env.mjs';
 import { chainLimitEnv } from './scenario.mjs';
 
 /**
  * @param {{ gate: { env: Record<string, string> }, paths: Record<string, string>, scenario: any, dir: string,
- *   faults: { env: Record<string, string> } | null }} o
- * @returns {Record<string, string>}
+ *   faults: { env: Record<string, string> } | null, from?: NodeJS.ProcessEnv }} o  from: the runner’s own environment,
+ *   which this goes over
+ * @returns {Record<string, string|undefined>}
  */
-export const runEnv = ({ gate, paths, scenario, dir, faults }) => ({
+export const runEnv = ({ gate, paths, scenario, dir, faults, from = process.env }) => ({
+  ...withheldEnv(scenario, from), // first, so what the run sets itself stays
   ...gate.env,
   POSTBOX_CLAUDE_RECORD: paths.streams,
   POSTBOX_KIRO_RECORD: paths.kiroStreams,

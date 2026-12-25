@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { CREDENTIALS_GUARDED, guardEnv, LFS_GUARDED, NO_TOKEN, preflightRemote, remotePaths, tearDownRemote, UNREACHABLE } from './git-remote.mjs';
 import { preflightOutside } from './offline-run.mjs';
+import { preflightCredentials } from './passed-env.mjs';
 
 /**
  * The environment that takes the person’s GitHub away from a run’s Postbox and its agents, or nothing when the scenario
@@ -56,24 +57,25 @@ function preflightNoGithub(env, workspace) {
 
 /**
  * Checks a run’s guards before Postbox starts, on env, the environment the runner gives Postbox, which the agents
- * inherit: a `- seed: git-remote` run’s (its gh is a fake, which answers every call), or every other run’s.
- * @param {{ seed: string|null, github?: string }} scenario @param {string} workspace @param {string} dir
- * @param {Record<string, string|undefined>} env
+ * inherit: what credentials it holds, then a `- seed: git-remote` run’s guard (its gh is a fake, which answers every
+ * call), or every other run’s.
+ * @param {{ seed: string|null, github?: string, outside?: string, onHosts?: boolean }} scenario @param {string} workspace
+ * @param {string} dir @param {Record<string, string|undefined>} env
  */
 export function preflightRun(scenario, workspace, dir, env) {
   if (scenario.outside === 'none') preflightOutside(env, workspace);
-  if (scenario.seed === 'git-remote') {
+  try {
+    preflightCredentials(scenario, env, workspace);
+    if (scenario.seed === 'git-remote') preflightRemote(workspace, dir, env);
+    else if (scenario.github !== 'real') preflightNoGithub(env, workspace);
+  } catch (e) {
+    // The run’s stop doesn’t exist yet, so nothing else would remove the remote a git-remote run seeded. The preflight’s
+    // reason is what stops the run: a teardown that fails too only adds that the remote is still there.
     try {
-      preflightRemote(workspace, dir, env);
-    } catch (e) {
-      // The run’s stop doesn’t exist yet, so nothing else would remove the remote this run seeded. The preflight’s reason
-      // is what stops the run: a teardown that fails too only adds that the remote is still there.
-      try {
-        tearDownRemote(dir, () => {});
-      } catch (left) {
-        throw new Error(`${e.message} The run’s remote couldn’t be removed either: ${left.message}`, { cause: e });
-      }
-      throw e;
+      tearDownRemote(dir, () => {});
+    } catch (left) {
+      throw new Error(`${e.message} The run’s remote couldn’t be removed either: ${left.message}`, { cause: e });
     }
-  } else if (scenario.github !== 'real') preflightNoGithub(env, workspace);
+    throw e;
+  }
 }

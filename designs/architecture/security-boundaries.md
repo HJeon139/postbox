@@ -156,6 +156,20 @@ Where agy’s Auto isn’t available (business and enterprise accounts, or no te
 
 **Revisit when** agy lets a plugin hold its own files without a hook, or when agy’s Auto changes what it does headless.
 
+## What a UAT run’s agents inherit
+
+**Decision** (25 December 2026, [#2748](https://github.com/HJeon139/postbox/issues/2748)). The UAT runner starts real agents on the person’s computer, whose shells inherit its Postbox’s environment. That environment holds the variables on a list of what a run needs (`tools/uat/passed-env.mjs`) and what the runner sets itself. Everything else in the runner’s own environment is left out. The live harness checks use the same list.
+
+**Why a list of what passes, not of what doesn’t.** A credential’s variable can have any name, and each new tool brings its own, so a list of credentials is complete only until the next one, and it fails without a word. A list of needs fails where someone sees it: a tool in the run misses a variable, and one line adds it. What a run needs is short, too: the shell and its locale, the way to the network, Postbox’s own variables, and each harness’s folder and sign-in.
+
+**What it protects against.** An agent in a test room that reaches a service as the person because a token, a cloud key or the ssh agent was there in its shell. The runner checks that before Postbox starts, in the person’s login shell, whose profile can put a credential back: it reads the names of the variables that hold something, never their values, and stops the run when one that says it’s a credential isn’t on the list.
+
+**What it doesn’t.** It isn’t containment: agents run as the person and can read the person’s home. tests/uat/e2e/README.md, “What keeps a run’s agents off GitHub”, lists what’s left, and what a run with a host or `- github: real` keeps. `- outside: none` is the closed kind of run ([walk-away-uat.md](walk-away-uat.md), “Nothing leaves the computer”).
+
+**Outside a UAT, nothing changes.** Agents in the person’s own Postbox get the person’s environment, as a terminal does.
+
+**Revisit when** a run needs a credential of its own, or agents in a UAT run as another user.
+
 ## What reaches the browser
 
 **Decision** (1 November 2026, from the integrator’s review of #608). What the page may see is decided once, in `shared/state.mjs`: each event type’s entry in `EVENTS` says whether it is `public`, and each state key is in `PUBLIC_STATE_KEYS` or `PRIVATE_STATE_KEYS`. `server/public-state.mjs` applies that to the state and the event stream: `/api/state` (`server/page-state.mjs`), a conversation’s items by range (`server/items-routes.mjs`, through `publicItems`, #1155), its Work records by page, turn or entry, the compact pane’s overview and full-screen detail windows (`server/work-history.mjs`, `server/work-overview.mjs` and `server/work-detail.mjs`, through `publicWork`, #2112 and #2152), and the live and backlog frames (`server/live-streams.mjs`). An event the page may not see goes out as a `cursor` that keeps only its seq, so the page stays in step. An event a page already had on a live frame isn’t sent to that page at all: a commit point of a step it was sent live, or a running turn’s change of state that a session frame carried (`server/live-sent.mjs`). Only events `server/live-buffer.mjs` marks are skipped, only on a page’s stream, and only for a stream that was itself sent the step or the session live. A reconnect is a new stream, sent nothing live, so it’s spared nothing: it gets the backlog whole, then the running turns’ snapshots through `publicLive`, filtered by its `open`. Every other route that answers with state does so with a piece of it directly: the routes that create or change an entity, `PUT /api/settings`, the permissions view (`GET /api/permissions`), and the Work view’s answers, which read the store’s items and sessions directly. Such an answer may carry only data of public keys. Review holds that rule today; A2 adds a check that holds it (A1b adds no private data: `designs/508/a1b-asks.md`).
