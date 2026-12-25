@@ -78,7 +78,6 @@ flowchart LR
 
 **Still to do,** after the inbox, as [`architecture/services.md`](architecture/services.md) orders it:
 - **Postbox’s own tool calls are still quiet,** and a running step doesn’t show how long it has run.
-- **An agent’s state shows only as running and its step.** Waiting on a job or on you, failed and done come from Running, Turns, Work’s jobs and asks.
 
 Changes in `intent.md`: the Work rows on the per-turn list, the Layout row on the agent tree, and “The loop”.
 
