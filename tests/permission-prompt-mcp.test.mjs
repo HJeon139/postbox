@@ -1,6 +1,5 @@
 // MCP permission_prompt, as the Claude Code CLI calls it (--permission-prompt-tool): the shape of its answer, and who
-// asks, the edit and Always allow (#66). Moved out of tests/runtime.test.mjs and tests/permissions.test.mjs, which are
-// at their length limits.
+// asks, the edit and Always allow (#66).
 
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';

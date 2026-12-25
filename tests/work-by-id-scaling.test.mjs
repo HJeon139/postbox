@@ -1,9 +1,6 @@
 // A conversation’s work is found by id, and its changed files indexed, at a cost that doesn’t grow with how much work
-// the conversation holds (#2083). Each step an agent takes patches a work entry, and with ten agents in a room of
-// 28,000 items, 95,000 entries, each patch walked the whole list: in the reducer, on the server and on the page, in the
-// ledger’s own lookup, and in the page’s index of changed files, built again for each entry added. Counted here in
-// reads of an entry’s fields, not in time: the same action on ten times the entries may read no more than three times
-// as much.
+// it holds (#2083). The tests count reads of an entry’s fields, not time, in `work.patch`, `Ledger.entry` and
+// `refLookup`: the same action on ten times the entries may read no more than three times as much.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
