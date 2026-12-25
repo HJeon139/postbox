@@ -202,10 +202,10 @@ export function settledNow(st, ids) {
 }
 
 /**
- * The tester’s wait action. In a phase that asks for a wait in so many words (namedWait), it runs the seconds asked, up
- * to the longest the phase names: those waits hold the room on purpose, such as a card left open. Otherwise it runs at
- * most TESTER_WAIT_S, and ends once the agents under test have settled for two reads 1.5 s apart, as settle does. With
- * only such a job running (runningJobs), it runs the seconds asked, up to WAIT_MAX_S, ending once the job has.
+ * The tester’s wait action. In a phase that asks for a wait (namedWait), it runs the seconds asked, up to the longest
+ * the phase names: those waits hold the room on purpose, such as a card left open. Otherwise it runs at most
+ * TESTER_WAIT_S, ending once the agents under test have settled for two reads 1.5 s apart, as settle does; or, with
+ * only a job running (runningJobs), the seconds asked up to WAIT_MAX_S, ending once the job has.
  * @param {{ seconds?: number }} a  @param {{ named: number, api: (path: string) => Promise<any>, threadsUnderTest: (st: any) => string[] }} o
  * @returns {Promise<string>}  what happened, for the tester, when it wasn’t the wait asked for
  */
