@@ -32,7 +32,7 @@ test('two heavy suites get a slot each at once, and a third waits until one of t
     },
   });
   assert.equal(polls, 3, 'it waited until the first suite let go');
-  assert.deepEqual(m.log, ['Waiting for a heavy-suite slot (2 of 2 in use: pid 1, playwright; pid 2, test:process).']);
+  assert.deepEqual(m.log, ['Waiting for a heavy-suite slot (2 of 2 in use: pid 1, playwright; pid 2, test:process; 0 waiting ahead of you).']);
   assert.equal(readdirSync(m.dir).length, 2);
   third();
   assert.equal(readdirSync(m.dir).length, 1);
@@ -69,4 +69,43 @@ test('the slots stay where every run looks for them when POSTBOX_HEAVY_DIR names
   process.env.POSTBOX_HEAVY_DIR = '/shared/postbox-heavy';
   const fresh = await import('../tools/heavy-lock.mjs?heavy-dir');
   assert.equal(fresh.SLOT_DIR, '/shared/postbox-heavy');
+});
+
+test('the run that has waited longest goes next, whichever one looks at the slot first', async () => {
+  const m = machine([1, 2, 3]);
+  const o = { dir: m.dir, slots: 1, alive: m.alive, log: m.log1, sleep: () => new Promise((ok) => setImmediate(ok)) };
+  const release = await acquire({ ...o, pid: 1, label: 'holder' });
+  /** @type {number[]} */
+  const order = [];
+  const run = async (/** @type {number} */ pid, /** @type {string} */ at) => {
+    const done = await acquire({ ...o, pid, label: `run ${pid}`, now: () => new Date(at) });
+    order.push(pid);
+    done();
+  };
+  // The later waiter starts first, so it looks at the slot first.
+  const later = run(3, '2026-12-25T20:00:02Z');
+  const earlier = run(2, '2026-12-25T20:00:00Z');
+  await new Promise((ok) => setImmediate(ok));
+  release();
+  await Promise.all([later, earlier]);
+  assert.deepEqual(order, [2, 3]);
+  assert.ok(
+    m.log.some((l) => l.includes('1 waiting ahead of you')),
+    'the later run said one was ahead',
+  );
+});
+
+test('a waiter that was killed doesn’t hold up the ones behind it', async () => {
+  const m = machine([3]);
+  writeFileSync(join(m.dir, '.2.json'), JSON.stringify({ pid: 2, label: 'killed', since: '2026-12-25T20:00:00.000Z' }));
+  const release = await acquire({
+    dir: m.dir,
+    slots: 1,
+    alive: m.alive,
+    log: m.log1,
+    pid: 3,
+    label: 'b',
+    sleep: () => assert.fail('it waited on a dead waiter'),
+  });
+  release();
 });
