@@ -9,6 +9,7 @@ import { clip } from './helpers.mjs';
 import { processJobs } from './live-stop.mjs';
 import { cutOffOf } from './quota-cut.mjs';
 import { didNoWork } from './reply-back.mjs';
+import { byArrival } from './turn-batch.mjs';
 
 /** @typedef {{ what: string, tell: boolean }} Waits  in words for its parent, and whether its parent should hear */
 
@@ -182,12 +183,13 @@ export function lastTurnDismissed(rt, se) {
 
 /**
  * An entry of its inbox that failed, as the second loss of the turn that had it does (#466), with nothing delivered to it
- * since: the restart that failed it leaves the child idle, yet its task wasn’t done (#2644). @param {any} rt @param {any} se
+ * since: the restart that failed it leaves the child idle, yet its task wasn’t done (#2644). Ordered by arrival time,
+ * since `seq` counts from 0 again after each restart. @param {any} rt @param {any} se
  */
 export function lostTask(rt, se) {
   const inbox = rt.delivery.inbox(se.id);
   const lost = inbox.findLast((/** @type {any} */ e) => e.state === 'failed');
-  return lost && !inbox.some((/** @type {any} */ e) => e.state === 'delivered' && e.seq > lost.seq) ? lost : undefined;
+  return lost && !inbox.some((/** @type {any} */ e) => e.state === 'delivered' && byArrival(e, lost) > 0) ? lost : undefined;
 }
 
 /** Why a child whose task was lost twice failed, for its parent. */
