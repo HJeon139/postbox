@@ -1,10 +1,6 @@
-// A working agent’s ring doesn’t keep the page painting (#463, PF-2 in designs/508): Safari repainted a thinking
-// ring’s SVG every frame, because each of its ~12 segments animated its own stroke-width. Chromium repaints it too, so
-// its paint count stands in for Safari’s here: with one agent working, the transcript (div.main) and the rest of the
-// page are painted on few of the frames over 5 s, not on each. The ring still moves, with one animation of transform
-// and opacity, and with reduced motion every ring holds still.
-// On a seeded conversation of 60 messages from one mock agent, marked working as #463 measured it (updateSession,
-// 40% of its context): thinking, as #463 measured, and generating and calling tools, the other two working states.
+// A working agent’s ring doesn’t keep the page painting (#463, #1565; PF-2 in designs/508/requirements.md). Each
+// working ring (`think`, `gen` and `tool`) moves with one animation of transform and opacity rather than repainting the
+// page every frame, a thinking ring draws a tapered swell, and every ring holds still with reduced motion.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -83,6 +79,8 @@ const ranFor = (ring) => ring.evaluate((el) => el.getAnimations({ subtree: true 
 
 for (const state of ['think', 'gen', 'tool'])
   test(`PF-2: with one agent working (${state}), neither the transcript nor the page is repainted on each frame over 5 s`, async ({ page, browserName }) => {
+    // Safari repainted the old ring, whose SVG segments each animated their own stroke-width, on every frame (#463);
+    // Chromium repainted that ring too, so its paint count stands in for Safari’s.
     test.skip(browserName !== 'chromium', 'the paint count comes from Chromium’s DevTools protocol');
     const se = await seeded(page, `paint-${state}`);
     const ring = await working(page, se, state);

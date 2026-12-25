@@ -1,9 +1,6 @@
-// The UAT driver’s thread link (#720): `pane {open: thread}` opens a message’s thread in the right pane from its
-// topic’s link, which reads “1 reply · last reply …” as soon as anyone has written there. An agent-opened topic always
-// has, so the driver has to find that link by its class, not its text. On a message with no topic yet, it clicks “Reply
-// in thread”, whose panel opens even when the topic’s event reaches the page after the address does (#887): the gate’s
-// run with the stream 300 ms late is the one that checks that. It drives the runner’s own openPane against this page, through a stand-in for
-// tools/browser.mjs’s page: evaluate, and send over the DevTools protocol, as uat-view.spec.mjs does.
+// The UAT driver’s thread link (#720, #887). Through the runner’s own openPane('thread', …), sent over the DevTools
+// protocol, it opens a topic from its `a.replies` link, found by its class rather than its words, and a message with
+// no topic yet through “Reply in thread”. The gate’s run with the stream 300 ms late covers a topic that arrives late.
 
 import { expect, test } from '@playwright/test';
 import { driver } from '../../tools/uat/driver.mjs';

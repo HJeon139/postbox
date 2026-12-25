@@ -1,20 +1,7 @@
-// #992: the sandbox pages (an app’s version and the Mermaid page) can be framed only by Postbox’s own page. Their
-// policy names the origin the request came to in frame-ancestors, so apps and diagrams still draw on a Postbox page
-// opened at 127.0.0.1 or at localhost, in the transcript and in reviews, and a page on another origin (the other
-// spelling, or another port) that frames one gets a frame whose content never runs.
-//
-// A page on another origin is played by page.route: the browser asks for it at that origin and the test answers, so
-// it carries no policy of its own, and only the sandbox page’s header can refuse the frame. Chromium treats a page the
-// test answers as a public site’s, and its Local Network Access checks refuse that page any frame of a loopback
-// address before asking for it, header or not. Those checks are turned off here, so the spec tests the header alone,
-// as it is in a browser without them, and in Chromium for a page in the local address space (another server on this
-// computer). Each case checks the sandbox page was asked for and answered, so a refusal before that can’t pass it.
-//
-// Once the frame has fired load, the test reads the document it holds from Playwright: a refused frame holds the
-// browser’s error page (Chromium’s chrome-error://chromewebdata/, Firefox’s empty URL) or, on WebKit, which keeps the
-// URL, an empty document, so the sandbox page and its scripts never ran. A message it didn’t send can’t serve alone: a cross-origin frame’s first message can reach the
-// page after its load event, so its absence proves little. The case where the page frames its own origin shows the
-// frame holding the sandbox page and its first message heard, and without the header every refused case does too.
+// The sandbox pages’ frame-ancestors policy (#992): apps and Mermaid diagrams draw on Postbox at `127.0.0.1` and at
+// `localhost`, while a page on another origin or port that frames one gets a frame whose content never runs. Chromium’s
+// Local Network Access checks are turned off (test.use, below), so the test checks the header alone: the sandbox page
+// answers 200, and the frame holds an error page or an empty document.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -33,6 +20,9 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
+// A page on another origin is played by page.route, and Chromium treats a page the test answers as a public site’s:
+// its Local Network Access checks would refuse that page any frame of a loopback address before asking for it, header
+// or not.
 test.use({
   launchOptions: [
     async ({ browserName }, use) => use(browserName === 'chromium' ? { args: ['--disable-features=LocalNetworkAccessChecks'] } : {}),
@@ -103,6 +93,8 @@ for (const host of ['127.0.0.1', 'localhost'])
  * @param {import('@playwright/test').Page} page @param {string} pageOrigin @param {string} src
  */
 async function frameFrom(page, pageOrigin, src) {
+  // The test answers for the other origin, so that page carries no policy of its own and only the sandbox page’s header
+  // can refuse the frame.
   await page.route(`${pageOrigin}/outside`, (route) =>
     route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Another site</title><p>Another site</p>' }),
   );
@@ -175,6 +167,8 @@ test.describe('#992: framed from outside Postbox’s page', () => {
           await expect
             .poll(url, { message: 'the frame holds the browser’s error page, not the sandbox page' })
             .toBe(browserName === 'firefox' ? '' : 'chrome-error://chromewebdata/');
+        // Secondary: a cross-origin frame’s first message can arrive after its load event, so its absence alone proves
+        // little; the frame’s document above is the proof.
         expect.soft(await heard(), 'and nothing came from it').toEqual([]);
       });
 });

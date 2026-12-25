@@ -1,10 +1,7 @@
-// #1654: the ring beside an agent’s newest message goes to what it needs, also when the turn that asked began with a
-// part that holds only steps. The page hides such a part (recordMoved, activity-paint.mjs), but the speaker line went
-// with it: its ring was the one that followed the agent, and the choice after it drew no line. So the only ring left
-// on screen was the resting one on the agent’s earlier write-up, and a click stayed there.
-//
-// The items are UAT run 2026-11-22T19-14-39-needsnav’s, step 7 (thread th_j2bVFjqm, items 1 to 9): a long write-up,
-// your message, then a turn whose first part is one thought step with no words, its choice block, and a short reply.
+// When a turn begins with a steps-only part hidden on completion, the next item (choice or app) inherits the speaker
+// line and live needs-you ring without reloading an app frame (#1654). The items copy UAT run
+// 2026-11-22T19-14-39-needsnav’s step 7 (thread th_j2bVFjqm, items 1 to 9): a long write-up, your message, then a turn
+// whose first part is one thought step with no words, its choice, and a short reply.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

@@ -1,9 +1,7 @@
-// The turn’s list (#195): under the turn’s last reply, its line and a row per thing it did, in the ledger’s order,
-// matching Work; “N more” expands in place; each row opens Work full screen at its item, and Escape comes back to the
-// row, where the conversation was; a long path keeps its file name at 375 px; axe finds nothing in the list or in
-// Work’s new sections; and a row follows the ledger after the turn. At 1280 and at 375 px.
-// On the demo’s “Citation fixes”, after the mock @researcher does its first turn of work there: it reads two files,
-// changes four, runs four commands, files an issue and shows an app. Moved from tools/check-work-list.mjs (#303).
+// The turn’s list (#195), at 1280 and 375 px, with axe: its rows sit under the turn’s last reply in the ledger’s
+// order, “N more” expands in place, each row opens Work full screen at its item and Escape comes back to the row (at
+// 375 px Work stays in the pane, #233), and a long path keeps its file name. After the turn, at 1280 px, a row says so
+// when its background command is stopped or ends (#519), or its app is retired.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

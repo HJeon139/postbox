@@ -1,9 +1,6 @@
-// The right pane’s width is a custom property, `--pane-w`, that pane-width.mjs sets on the conversation’s shell, `.app`,
-// whenever the pane opens, a route changes what it shows, the window resizes or its handle moves. Its readers are the
-// pane and the conversation column beside it, but a custom property is inherited, so every element in the shell took
-// the new value and was restyled: about 375,000 a time in the person’s Firefox profile on a room switch (#1150).
-// Chromium’s trace gives each style recalc the number of elements it styled. Here the pane opens beside a long room,
-// then its handle widens it, and each restyles what reads the width, not the room.
+// Widening the right pane beside a long room restyles the pane and the column beside it, not the room: --pane-w doesn’t
+// inherit (@property in app/workbench.css, #1150), and pane-width.mjs sets it on both readers as well as .app, since
+// WebKit doesn’t restyle them otherwise (#1465).
 
 import { expect, test } from '@playwright/test';
 import { WORK } from './pane.mjs';

@@ -1,9 +1,7 @@
-// Every jump to an item goes through jumpTo (#712, app/js/view-jump.mjs): the moved item's "Go to it", a retired app's
-// link to what replaced it, ⌃J, the side thread's line to its card, a citation's "Show in sources", and Alt+↑/↓. Each
-// test drives the real control in a room of long replies, opened at its end, so the items between the view and the
-// target haven't drawn yet. Once the page holds still, the target's item is the transcript's anchor (reading, or
-// following at the end), and the target starts where the jump's block puts it, within 1 px, unless the scroll is
-// clamped at the start or end of the page. Each test has a conversation of its own.
+// Every jump to an item goes through jumpTo (#712, app/js/view-jump.mjs): “Go to it”, a retired app’s link to what
+// replaced it, ⌃J, the side thread’s line to its card, “Show in sources” and Alt+↑. Once the page settles, the target
+// is the transcript’s anchor and sits where the jump’s block puts it. Each test opens a room of long replies at its
+// end, so the items between the view and the target haven’t drawn yet.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

@@ -1,8 +1,7 @@
-// The quota line at every width (#442): from 320 to 1280 px in 40 px steps, and at the last and first pixel of each
-// width where it or the page’s layout changes (#2356), with one to four bars at 100%, fresh and stale, each bar’s percent stays whole inside it, no two bars show the same label, a stale bar is marked without
-// color (“~”), and nothing overflows. The line spans the input card, each bar’s track fills its part, and its words
-// are below it (#1463). The bars give way in the order the design gives: short names, then the percent alone
-// (designs/architecture/adapters.md, “Quota: each backend’s usage, in the composer”).
+// The quota line at every width (#442, designs/architecture/adapters.md, “Quota: each backend’s usage, in the
+// composer”): 320 to 1280 px in 40 px steps, and the pixel either side of each width where the page’s layout changes
+// (#2356). With one to four bars, nothing overflows, no two read the same, a stale one shows “~”, each bar’s words sit
+// below its track (#1463), and the bars give way in order: short names, then the percent alone.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

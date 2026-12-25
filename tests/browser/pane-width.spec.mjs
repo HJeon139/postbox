@@ -1,8 +1,6 @@
-// How the right pane shares the window with the conversation, at 800, 1024 and 1280 px with the sidebar open: the
-// column and the composer’s text box keep their minimums or the view opens full screen, and a wider window puts the
-// pane back (#197); and the sidebar hides first, while the pane needs its room (#7). pane-handle.spec.mjs checks the
-// pane’s handle (#86) and a thread left open (#122). On the demo’s “Citation fixes” (tests/browser/pane.mjs). Moved
-// from tools/check-pane-width.mjs (#303).
+// How the right pane shares the window with the conversation at 800, 1024 and 1280 px (#197, #7, #1472): the column
+// and composer keep their minimums or the view opens full screen, the sidebar hides first when the pane needs room,
+// and toasts sit left of the pane.
 
 import { expect, test } from '@playwright/test';
 import { BOX_MIN, COL_MIN, fresh, go, measure, paneRoom, THREAD, WORK } from './pane.mjs';
