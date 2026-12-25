@@ -1,8 +1,9 @@
 // A running turn’s live buffer, Turns’ module (designs/architecture/live-progress.md, “Commit points” and “The buffer”):
 // each update to a step goes to the pages as a live frame, and is stored at a commit point. A step is stored outside one
-// too when it moves to a later part, whole (reply-segment.mjs, #2091), and when its background job changes it
-// (job-records.mjs, setJobStep). The buffer rides on the turn (turn.live), and it’s bounded where it’s built
-// (LIVE_CAPS), whatever a harness reports.
+// too when it moves to a later part, whole when the store doesn’t hold it yet (reply-segment.mjs, #2091), when its
+// background job changes it (job-records.mjs, setJobStep), and when an app’s net.fetch calls update the app’s step
+// (net-fetch-line.mjs). The buffer rides on the turn (turn.live), and it’s bounded where it’s built (LIVE_CAPS),
+// whatever a harness reports.
 
 import { LIVE_CAPS } from '../shared/limits.mjs';
 import { CARRIED_FIELDS, SESSION_FIELDS } from '../shared/live-kinds.mjs';
