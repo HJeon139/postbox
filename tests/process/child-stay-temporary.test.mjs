@@ -1,8 +1,8 @@
 // A staying agent started by a temporary agent (#2594, server/child-waits.mjs’s workLeft): once it has given its result
 // it doesn’t hold its starter, which finishes when its own task is done, and it leaves with it (the owner, 25 December
-// 2026: “Don’t hold it”). Its work goes up to the agent above, with what its starter left (unread-left.mjs), so nothing
-// is lost and nobody waits. One still on its first task holds its starter, as any child does. Through the runtime with
-// a scripted backend and real git.
+// 2026: “Don’t hold it”). Its work goes up to the agent above, with what its starter left (unread-left.mjs). One still on
+// its first task holds its starter, as any child does, and one answering a message holds it through that turn, so no
+// answer is cut. Through the runtime with a scripted backend and real git.
 
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -83,7 +83,7 @@ test('a staying agent still on its first task holds its temporary starter, as an
   const planner = () => sessionOf(r, 'planner');
   const lead = await until(() => startedBy(r, planner().id)[0], 'the temporary agent');
   await until(() => startedBy(r, sessionOf(r, lead.handle).id).length, 'the staying agent');
-  await until(() => !r.rt.turns.has(sessionOf(r, lead.handle).id), 'the temporary agent’s first turn to end');
+  await until(() => !r.rt.turns.has(sessionOf(r, lead.handle)?.id), 'the temporary agent’s first turn to end');
   await sleep(150);
   assert.ok(r.store.state.personas[lead.id], 'it waits for the staying agent’s result');
   assert.ok(!plannerGot(r).some((t) => /finished the task you gave it/.test(t)), 'and the lead has no result yet');
@@ -104,4 +104,50 @@ test('one level deeper, its starter’s starter is given its branch, and the lea
   const above = r.given['Coordinate the review'].join('\n');
   assert.match(above, /stayed after its result, and has left the room with the agent that started it/, 'the agent above its starter is told');
   assert.match(above, /postbox\/[a-z]+-[a-z]+/, 'with its branch');
+});
+
+test('a staying agent answering a mention holds its finished temporary starter through that turn, and its answer lands', async () => {
+  let release = () => {};
+  const gate = new Promise((done) => {
+    release = () => done(undefined);
+  });
+  /** @type {any} */
+  const at = {};
+  const r = scripted({
+    planner: coordinator('Coordinate the review', {}),
+    'Coordinate the review': [
+      ...coordinator('Review a.txt, then stay', { stay: true }).slice(0, 1),
+      async (c) => {
+        // As its result reaches it, the person asks the staying agent something, and its answer is under way.
+        r.rt.sendMessage(r.t.id, { text: `@${at.helper.handle} how long would the rest take?` });
+        await until(() => r.rt.turns.has(sessionOf(r, at.helper.handle)?.id), 'the staying agent’s answer to start');
+        at.answering = true;
+        return c.text('The review is done: it looks fine.');
+      },
+    ],
+    'Review a.txt, then stay': [
+      async (c) => {
+        at.helper = c.persona;
+        return c.text('Looks fine.');
+      },
+      async (c) => {
+        await gate;
+        return c.text('About three days.');
+      },
+    ],
+  });
+  r.rt.sendMessage(r.t.id, { text: '@planner go' });
+  const lead = await until(() => startedBy(r, sessionOf(r, 'planner').id)[0], 'the temporary agent');
+  await until(() => at.helper && at.answering && !r.rt.turns.has(sessionOf(r, lead.handle)?.id), 'its starter done, it answering');
+  await sleep(150);
+  const leaving = [lead, at.helper].filter((p) => !r.store.state.personas[p.id] || r.rt.delivery.leaving.has(sessionOf(r, p.handle).id));
+  assert.deepEqual(leaving, [], 'neither leaves while it answers');
+  release();
+  const answered = () =>
+    Object.keys(r.store.state.threads)
+      .flatMap((id) => r.store.items(id))
+      .some((/** @type {any} */ i) => i.kind === 'agent' && /About three days/.test(i.text ?? '') && !i.stopped);
+  await until(answered, 'its whole answer');
+  await until(() => plannerGot(r).find((t) => /finished the task you gave it/.test(t)), 'then the result');
+  await until(() => !r.store.state.personas[at.helper.id], 'and it leaves with its starter');
 });

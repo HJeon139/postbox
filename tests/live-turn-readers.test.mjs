@@ -96,7 +96,7 @@ const KINDS = {
   ],
   'child-stay.mjs': [['endIdle:running.busy', 'keepOnStop:running.busy'], 'process control: a staying agent at work isn’t idle; its starter’s stop stops it'],
   'child-queue.mjs': [['<top>:running.busy'], 'admission: a temporary agent whose first turn runs holds one of its computer’s places'],
-  'child-waits.mjs': [['workLeft:running.executionOf'], 'process control: a temporary agent isn’t done while what its turn left running goes on'],
+  'child-waits.mjs': [['holds:running.busy', 'workLeft:running.executionOf'], 'process control: a temporary agent isn’t done while its work goes on'],
   'claude-mirror.mjs': [['pollMirror:rt.turns.has', 'pollMirror:running.executionOf'], 'identity: the live process’s own lines are skipped too'],
   'delivery.mjs': [
     ['<top>:running.turnOf', 'ready:running.busy'],

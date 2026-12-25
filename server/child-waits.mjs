@@ -128,10 +128,18 @@ export function waitsFor(rt, se, persona) {
   return answering(rt, se, persona);
 }
 
+/**
+ * Whether a child of its own holds it. One that stays after its result doesn’t, as it leaves with it (the owner, 25
+ * December 2026), but only once the answer it’s on is over: a turn it’s at, or one a message waiting starts.
+ * @param {any} rt @param {{ se: any, persona: any }} c
+ */
+function holds(rt, c) {
+  return !c.persona.child.resulted || rt.running.busy(c.se.id) || rt.delivery.waiting(c.se.id).length > 0;
+}
+
 /** What keeps a child at work past its turn: a child of its own, or what a turn left running. @param {any} rt @param {any} se */
 function workLeft(rt, se) {
-  // One that stays after its result doesn’t hold its temporary starter: it leaves with it (the owner, 25 December 2026).
-  if (children(rt).some((c) => c.persona.child.by === se.id && !c.persona.child.resulted)) return true;
+  if (children(rt).some((c) => c.persona.child.by === se.id && holds(rt, c))) return true;
   // What its turn on a host left running, whose end wakes it (remote/turns-jobs.mjs).
   if (se.jobs?.some((/** @type {any} */ j) => j.host && !j.stopping)) return true;
   const held = rt.running.executionOf(se.id)?.control.holding?.();
