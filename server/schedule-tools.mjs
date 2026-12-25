@@ -5,7 +5,7 @@
 // canceled, and no turn starts.
 
 import { PENDING_WAKES } from '../shared/limits.mjs';
-import { checksName, checksOf, hasGh } from './checks-wake.mjs';
+import { checksName, checksOf, hasGh, sinceFor } from './checks-wake.mjs';
 import { echoedId } from './helpers.mjs';
 
 /** cancel_wake { id }, the tool, for the session rt.toolsFor made it for. @param {any} rt @param {string} sessionId @param {{ id?: unknown }} args */
@@ -49,15 +49,14 @@ export function scheduleWakeTool(rt, sessionId, { in_minutes, note, checks }, gh
       message: `You have ${pending} pending wakes, the most one agent can have, so this one wasn’t scheduled. Cancel one you no longer need with cancel_wake to free a place.`,
     };
   const minutes = +in_minutes || (pr ? CHECKS_LIMIT_MIN : 1);
-  // since: what happened on the pull request before now isn’t news to this wake (#2643). GitHub’s times are whole
-  // seconds, so it starts at this second’s start: a review in the same second as the call isn’t missed.
-  const since = Math.floor(Date.now() / 1000) * 1000;
-  const sc = rt.schedule(sessionId, { inMs: Math.round(minutes * 60000), note, ...(pr ? { checks: { ...pr, since } } : {}) });
+  // since: what happened on the pull request before it isn’t news to this wake (#2643).
+  const checksWait = pr ? { checks: { ...pr, since: sinceFor(sessionId, pr) } } : {};
+  const sc = rt.schedule(sessionId, { inMs: Math.round(minutes * 60000), note, ...checksWait });
   const until = new Date(sc.at).toISOString();
   if (pr)
     return {
       ok: true,
-      message: `You’ll be woken once, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. Checks that had ended before now don’t wake you, and a label you change from now on does. Postbox reads them meanwhile, so don’t look yourself. Its id is ${sc.id}, for cancel_wake.`,
+      message: `You’ll be woken once, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. Checks that had ended before now don’t wake you. A review or label change does, from when your last wait on it last looked or else from now, even one you make. Postbox reads them meanwhile, so don’t look yourself. Its id is ${sc.id}, for cancel_wake.`,
     };
   return { ok: true, message: `You’ll be woken at ${until}. Its id is ${sc.id}, for cancel_wake.` };
 }

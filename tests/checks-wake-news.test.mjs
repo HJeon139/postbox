@@ -91,6 +91,48 @@ test('commit-status checks, which gh gives no end time, wake the agent when they
   assert.match(String(whatsNew('acme/web#12', { since }, { checks: unknown, news: [] })), /1 of 1 failed/, 'nor with no end time at all');
 });
 
+test('a review between one checks wake firing and the next call still wakes the agent (#2643)', async (t) => {
+  const t0 = Date.parse('2026-12-24T17:00:00.400Z');
+  t.mock.timers.enable({ apis: ['Date'], now: t0 });
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const fire = (_rt, id) => f.rt.cancelSchedule(id);
+  const green = [{ name: 'build', bucket: 'pass', completedAt: iso(t0) }];
+  await pollChecks(f.rt, only(f).id, fire, async () => ({ checks: green, news: [] }));
+  assert.equal(only(f), undefined, 'the checks ending at 17:00 fired it');
+  // The review comes at 17:02, and the agent calls again at 17:04.
+  t.mock.timers.tick(4 * 60_000);
+  const review = [{ kind: 'review', at: '2026-12-24T17:02:00Z', by: 'integrator', state: 'APPROVED' }];
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const next = only(f);
+  assert.equal(next.checks.since, Date.parse('2026-12-24T17:00:00Z'), 'its news starts from the last read, to the second');
+  const fired = [];
+  await pollChecks(
+    f.rt,
+    next.id,
+    (_rt, id) => fired.push(id),
+    async () => ({ checks: green, news: review }),
+  );
+  assert.deepEqual(fired, [next.id]);
+  assert.match(only(f).note, /^acme\/web#12: integrator reviewed it \(approved\)\. acme\/web#12’s checks ended/);
+});
+
+test('a wake on another pull request starts its news from its own call', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  await pollChecks(
+    f.rt,
+    only(f).id,
+    (_rt, id) => f.rt.cancelSchedule(id),
+    async () => ({ checks: [], news: [] }),
+  );
+  const before = Math.floor(Date.now() / 1000) * 1000;
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#13' }, gh);
+  assert.ok(only(f).checks.since >= before);
+});
+
 test('gh is asked for the news with the pull request and the time as GraphQL variables, never in the query', () => {
   const since = Date.parse('2026-12-24T17:00:00Z');
   const args = ghNewsArgs({ repo: 'acme/web.js', number: 12, since });

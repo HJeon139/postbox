@@ -197,6 +197,25 @@ export function hasGh(path = process.env.PATH ?? '') {
 const key = (/** @type {string} */ id) => `${id}:checks`;
 /** Each wake’s reads in a row that gh couldn’t answer, by its id. */
 const misses = new Map();
+/**
+ * When each agent last read a pull request’s news, by its session and the pull request: the time of its checks wake’s
+ * latest read. Kept in memory, so after a restart a call starts from itself.
+ */
+const heard = new Map();
+const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) => `${sessionId}:${name}`;
+
+/**
+ * Where a new checks wake’s news starts (#2643): from the latest read of this agent’s last checks wake on the pull
+ * request, if it had one, so a review between that wake firing and this call isn’t lost; else from now. GitHub’s
+ * times are whole seconds, so it starts at that second’s start: news in the same second isn’t missed.
+ * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now]
+ */
+export function sinceFor(sessionId, pr, now = Date.now()) {
+  const k = heardKey(sessionId, checksName(pr));
+  const last = heard.get(k);
+  heard.delete(k);
+  return Math.floor(Math.min(last ?? now, now) / 1000) * 1000;
+}
 
 /** Clears the timer of one wake’s next read. @param {any} rt @param {string} id */
 function clearRead(rt, id) {
@@ -234,9 +253,12 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   // While writes are closed, this minute’s read is skipped: what it found couldn’t be written (store-outage.mjs).
   if (!rt.store.writable) return armChecks(rt, sc, fire);
   const name = checksName(sc.checks);
+  const readAt = Date.now();
   let found;
   try {
-    found = whatsNew(name, sc.checks, await read(sc.checks));
+    const got = await read(sc.checks);
+    heard.set(heardKey(sc.sessionId, name), readAt);
+    found = whatsNew(name, sc.checks, got);
     misses.delete(id);
     if (found === null) return armChecks(rt, rt.store.pending.schedule(id) ?? sc, fire);
   } catch (err) {
