@@ -4,7 +4,7 @@
 // designs/architecture/background-processes.md, “The guide and intent.md”.
 
 import { INVISIBLE } from '../shared/invisible.mjs';
-import { cutText } from '../shared/text-parts.mjs';
+import { cleanSaid, cutText } from '../shared/text-parts.mjs';
 import { readPr } from './checks-wake-gh.mjs';
 
 /** How often a wake’s checks are read. GitHub’s own `gh pr checks --watch` reads every 10 s; one agent’s wait needs less. */
@@ -257,7 +257,7 @@ export async function pollChecks(rt, id, fire, read = readPr) {
     }
     found = got.checks && checksSaid(name, got.checks);
   }
-  found = [found, ...unread.map((u) => `Postbox couldn’t read ${name}’s ${u.what}: ${cutText(u.why, 300)}`)].filter(Boolean).join(' ');
+  found = [found, ...unread.map((u) => `Postbox couldn’t read ${name}’s ${u.what}: ${cleanSaid(u.why, 300)}`)].filter(Boolean).join(' ');
   misses.delete(id);
   // Read again after the wait: a cancel, or the time limit firing, while gh ran settles it.
   const now = rt.store.pending.schedule(id);

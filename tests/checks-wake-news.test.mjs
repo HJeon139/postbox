@@ -297,3 +297,14 @@ test('gh exiting with an error and a JSON body, such as a rate limit, fails the 
   const got = await readPr(pr, fakeGh(answered([]), limited));
   assert.deepEqual(got, { checks: [], news: null, unread: [{ what: 'reviews and labels', why: 'gh: API rate limit exceeded (HTTP 403)' }] });
 });
+
+test('why a read failed reaches the note on one line, without characters that hide or reorder text', async (t) => {
+  const f = setup();
+  t.after(() => clear(f));
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
+  const sc = only(f);
+  const unread = [{ what: 'reviews and labels', why: 'HTTP 502:\nBad‮ Gateway' }];
+  await pollChecks(f.rt, sc.id, () => {}, async () => ({ checks: [{ name: 'build', bucket: 'fail' }], news: null, unread }));
+  assert.doesNotMatch(only(f).note, /[\n‮]/);
+  assert.match(only(f).note, /reviews and labels: HTTP 502: Bad ?Gateway$/);
+});
