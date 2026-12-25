@@ -275,7 +275,8 @@ test('a reviewer’s approval stays in the line under the header after a comment
   for (const args of [{ verdict: 'approve' }, { verdict: 'comment', comments: [{ line: 2, text: 'A note.' }] }])
     expect((await r.tools('critic').review_block({ blockId: r.blockId, ...args })).ok).toBe(true);
   await synced(page, room.app);
-  await expect(r.block.locator('.rv-who')).toContainText('criticapproved(not required)');
+  // critic gave it with no turn that carried the draft’s chart, so the line says so (#2581).
+  await expect(r.block.locator('.rv-who')).toContainText('criticapproved without having received the pictures(not required)');
 });
 
 for (const view of ['Preview', 'Lines'])

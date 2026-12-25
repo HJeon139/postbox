@@ -9,6 +9,7 @@ import { stampSteps } from './progress-steps.mjs';
 import { notPlaced, tidySoon } from './review-copies.mjs';
 import { revisedFiles, sameFiles } from './review-files.mjs';
 import { keptReview } from './review-kept.mjs';
+import { picturesRevised } from './review-picture-asks.mjs';
 import { rereview } from './review-rereview.mjs';
 import { notKept, pastWith } from './review-revisions.mjs';
 import { skipsOf } from './review-skips.mjs';
@@ -128,6 +129,8 @@ export function asked(apps, { where, se, turn, save, after }, existing, patch, s
   const again = rereview(apps, se(), { ...existing, required: patch.required ?? existing.required }, patch, where, { after });
   const next = patch.block.type === 'review' ? nextTurn(apps, where, { ...existing, ...patch }, turn, { after }) : null;
   const done = save({ ...patch, ...next?.patch }, stub);
+  // A read’s ask of the revision before is retired with the turn it waits for (#2581).
+  if (patch.block.type === 'review' && typeof patch.revision === 'number') picturesRevised(apps, existing.id, patch.revision);
   again();
   if (next) next.ask();
   else if (patch.turnId && ASKING.has(patch.block.type)) apps.bus.emit('block.asking', { se: se(), item: { ...existing, ...patch }, threadId: where });

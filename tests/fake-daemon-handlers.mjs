@@ -126,6 +126,10 @@ export const HANDLERS = {
     const reads = d.harnesses.filter((name) => name === 'claude-code' || name === 'codex');
     send(d, c, 'accounted', { harnesses: reads.map((name) => ({ name, account: null })) });
   },
+  // As daemon-conn.mjs takes it (#2581): what this Postbox takes, which the fake keeps on the connection.
+  features(_d, c, m) {
+    /** @type {any} */ (c).images = m.images === true;
+  },
   // As daemon-forget.mjs answers a persona whose memory folder it removed (#491); the fake keeps no folders.
   forget(d, c, m) {
     send(d, c, 'forgotten', { persona: m.persona });

@@ -89,7 +89,7 @@ test('rejected, it waits on its author; a change puts it in review again; closed
   await expect(r.line).toContainText('criticasked for changes');
   await expect.poll(() => border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
   await r.address();
-  await expect(r.line).toContainText('criticasked for changes; author answered');
+  await expect(r.line).toContainText('criticasked for changes given the pictures only as files to open; author answered');
   await r.reviseTo(`${TEXT}\nMore.`, TEXT);
   await expect(r.state).toHaveText('In review');
   await expect(r.line).toContainText('critichasn’t reviewed revision 2 yet');

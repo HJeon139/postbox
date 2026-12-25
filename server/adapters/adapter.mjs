@@ -107,8 +107,11 @@
  *   work: 'events' | 'open-tool-call' | 'model-checks', backgroundTasks?: string, signInError: Record<string, unknown> | null }} RemoteCapabilities
  */
 
+// capabilities.promptImages (#2581): 'parts', it takes a review’s pictures as image parts of the turn’s message (a host
+// turn’s stdin file); 'paths', as files it opens with the message (a host turn’s folder); with neither, the message
+// names their files to open (server/adapters/turn-pictures.mjs).
 /**
- * @typedef {{ name: string, capabilities?: { fork?: boolean, permissions?: 'rules' | 'none', resume?: boolean, tools?: 'deny-list' | 'none', isolation?: boolean, promptTool?: boolean, promptHook?: boolean, models?: string[],
+ * @typedef {{ name: string, capabilities?: { fork?: boolean, permissions?: 'rules' | 'none', resume?: boolean, tools?: 'deny-list' | 'none', isolation?: boolean, promptTool?: boolean, promptHook?: boolean, promptImages?: 'parts' | 'paths', models?: string[],
  *   remote?: RemoteCapabilities },
  *   deliver(session: object, message: object, ctx: object): Promise<void>, dispose?(session: object): void,
  *   promptCard?(call: any, args: any): { tool: string, input: any } | null,
