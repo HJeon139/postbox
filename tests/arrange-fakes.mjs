@@ -44,16 +44,25 @@ export const capabilitiesOf = (rt, name) => rt.adapters.get(name).capabilities;
 
 /**
  * Fakes the processes Postbox lists and signals, to stop a turn’s or a kept job’s process tree without one. Returns a
- * function that puts back what it replaced.
+ * function that puts back what it replaced. A group signaled while Postbox shuts down leaves the list, as a job that
+ * ends at its signal does: a shutdown waits for the kept jobs it stopped to go (kept-jobs.mjs).
  * @param {Runtime} rt @param {{ list?: () => Promise<object[]>, signal?: (pid: number, sig: string) => any }} fakes
  */
 export function withProcesses(rt, { list, signal }) {
   const was = { list: rt.listProcesses, signal: rt.signalProcess };
-  if (list) rt.listProcesses = /** @type {any} */ (list);
-  if (signal) rt.signalProcess = /** @type {any} */ (signal);
+  /** @type {Set<number>} */
+  const ended = new Set();
+  if (list) rt.listProcesses = /** @type {any} */ (async () => (await list()).filter((/** @type {any} */ p) => !ended.has(p.pgid)));
+  const signaled = signal ?? was.signal;
+  rt.signalProcess = /** @type {any} */ (
+    (/** @type {number} */ pid, /** @type {string} */ sig) => {
+      if (rt.closing && sig !== 0 && pid < 0) ended.add(-pid);
+      return signaled.call(rt, pid, sig);
+    }
+  );
   return () => {
     if (list) rt.listProcesses = was.list;
-    if (signal) rt.signalProcess = was.signal;
+    rt.signalProcess = was.signal;
   };
 }
 
