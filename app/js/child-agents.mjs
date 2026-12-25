@@ -44,8 +44,11 @@ export function childStop(sessionId) {
     const button = /** @type {HTMLButtonElement} */ (e.currentTarget);
     if (!se) return;
     const ends = button.textContent === 'End';
+    const keyboard = button.matches(':focus-visible'); // a click’s focus isn’t moved
+    const above = aboveOf(se); // read at the press: its record can be gone before the answer comes
     stopSession(se, null, ends ? null : button.dataset.turn || null, ends).then(
       (/** @type {any} */ r) => {
+        if (ends && keyboard && r?.stopped !== false) focusRow(above);
         if (r?.ask) navigate(hrefOf(se.threadId));
         else say(r?.stopped === false ? `${se.handle} had no turn to stop.` : `${ends ? 'Ending' : 'Stopping'} ${se.handle}.`);
       },
@@ -68,6 +71,18 @@ export function childStop(sessionId) {
   });
   button.addEventListener('blur', () => queueMicrotask(letGo)); // once focus has gone
   return button;
+}
+
+/**
+ * End takes its row away, so the keyboard’s focus on it goes to its starter’s row, not to the page: to the row itself,
+ * which does nothing, so a held or second Enter doesn’t open the starter’s persona sheet as its name would.
+ * @param {string | null} above  the starter’s session id
+ */
+function focusRow(above) {
+  const row = /** @type {HTMLElement | null} */ (document.getElementById(`agent-row-${above}`)?.closest('li.agent-row') ?? null);
+  if (!row) return;
+  row.tabIndex = -1;
+  row.focus();
 }
 
 /** Whether a child’s Stop keeps its word: the pointer is on it, or it has the keyboard’s focus, not a click’s. @param {HTMLElement} button */

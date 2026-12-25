@@ -20,6 +20,7 @@ export const CHILD_PENDING = {
     'settleChild',
     'lastWords',
     'readFrom', // the temporary starter a staying agent leaves with, whose folder its commands don’t name
+    'readFrom', // and that starter’s session, whose name says whose uncommitted work its branch starts from
     'close',
     'close',
     'close',

@@ -2,6 +2,73 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.83.2 (2026-12-25)
+
+### Fixes
+
+- **schedule-tools:** say where a first wait's checks start after a last wait that couldn't read them
+- **checks-wake:** keep a first wait first until a read of the checks
+- **schedule-tools:** say where a later wait's news starts in one way
+- **checks-wake:** hand on the last wait's status baseline through a checks outage
+- **checks-wake:** quote the couldn't-read reason
+- **checks-wake:** hand an all-failed wake’s since and told on to the next wait
+
+## 5.83.1 (2026-12-25)
+
+### Fixes
+
+- **agents:** move focus after End only by keyboard, and to the starter's row itself
+- **agents:** read End's starter at the press, before its row can leave
+- **agents:** move focus to the starter's row after End by keyboard
+- **agents:** name the starter whose uncommitted work a passed-up branch starts from
+
+## 5.83.0 (2026-12-25)
+
+### Features
+
+- **children:** tell each turn how many places are free on each computer
+
+## 5.82.0 (2026-12-25)
+
+### Features
+
+- **children:** let a temporary agent stay after its result, until ended or idle a day
+
+### Fixes
+
+- **side-line:** offer Retry only while the agent waits, not while it works again
+- **children:** hold a temporary agent with an owed failure as one still failed
+- **children:** end a staying agent's idle day past a notice waiting for it
+- **children:** let a notice waiting for a staying agent hold no temporary starter
+- **agents:** hold a staying agent's Stop under the keyboard's focus too, and pin End
+- **children:** name the reader's folder in a leaving staying agent's commands
+- **children:** hold a temporary starter through its staying agent's answer
+- **children:** close a temporary agent that still owes a failed turn as failed
+- **children:** don't hold a temporary starter on a staying agent that has given its result
+- **children:** leave staying agents in the room on their starter's stop, and steer cleanup
+- **agents:** keep a staying agent's Stop under the pointer as its turn ends
+- **children:** end an idle staying agent only with its row's End
+- **children:** word a staying agent's leaving, refusals and tool text for one that stays
+- **children:** say a staying agent's folder is on the computer it works on
+- **agents:** say End on an idle staying agent's row, and wrap its idle time
+- **children:** end nothing with a second Stop while a staying agent's turn exits
+- **children:** start a staying agent's idle day again at any turn's end
+- **children:** tell a stopped starter its staying agent left, with the branch
+- **children:** check a host's close of a moved agent as closeAt checks one, and end a refused bundle
+- **children:** leave out only the rules copies Postbox wrote for a moved agent
+- **children:** keep no empty folder of a temporary agent's, such as the one Postbox made
+- **stop:** count the nested agents' background jobs in Stop's question
+- **children:** say a promoted copy of its starter is a copy of itself
+- **children:** clear a staying agent's idle end when it's made a room agent
+- **threads:** name a staying temporary agent where it spoke or answers after its result
+- **children:** say a staying agent's idle time in words that fit its row
+- **side-line:** offer Retry on the line while a failure is still the person's
+- **needs:** a failure of a turn Claude Code started itself is never the person's Retry
+- **needs:** a turn whose message its process never took isn't working again
+- **stand-in:** read the session's own rule for a failure its agent worked past
+- **needs:** keep a failure the person's need while its turn carried someone's message
+- **needs:** a later turn that ends well ends an agent's failed state
+
 ## 5.81.0 (2026-12-25)
 
 ### Features

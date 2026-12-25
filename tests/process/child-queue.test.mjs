@@ -146,3 +146,21 @@ test('Postbox’s own helper for a busy agent never waits for a place', async ()
   for (const go of release) go();
   await until(() => !Object.values(r.store.state.personas).some((/** @type {any} */ p) => p.child), 'all to leave');
 });
+
+test('#2650 a start that waits here names a host with a place free, through a real start_agent', async () => {
+  const r = setup({ harnesses: { 'claude-code': { remote: true } } });
+  r.store.emit('settings', { helpersAtOnce: 1 });
+  r.store.emit('host', { id: 'ho_1', name: 'robin@dev-box.example', settings: {}, createdAt: 1 });
+  /** @type {(() => void)[]} */
+  const release = [];
+  r.play.child.push(async (/** @type {any} */ c) => {
+    await new Promise((go) => release.push(() => go(undefined)));
+    c.text('Done.');
+  });
+  const said = startMany(r, 2);
+  await until(() => said.length === 2, 'both starts answered');
+  assert.match(said[1].message, /the most at once\. Free now elsewhere: dev-box 4 \(Claude Code\)\. One started with `computer` naming one/);
+  assert.doesNotMatch(said[0].message, /Free now elsewhere/, 'not on a start that didn’t wait');
+  release[0]();
+  await until(() => !Object.values(r.store.state.personas).some((/** @type {any} */ p) => p.child), 'both to end');
+});

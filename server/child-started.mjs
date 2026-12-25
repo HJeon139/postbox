@@ -34,14 +34,17 @@ const waitsText = (ahead, atOnce) =>
  * What start_agent answers: the child’s name, where it runs and works, and where its result goes. One of a batch gives its
  * parts, which the batch’s answer puts together for all of them (child-batch.mjs). @param {any} rt @param {any} o
  */
-export function startedAnswer(rt, { name, backend, model, place, here, entry, se, child, batch, threadId, home, goes, ahead, atOnce, computer, stay }) {
+export function startedAnswer(
+  rt,
+  { name, backend, model, place, here, entry, se, child, batch, threadId, home, goes, ahead, atOnce, computer, stay, elsewhere = '' },
+) {
   const on = `, on ${harnessName(backend)} with ${modelName(backend, model)}${computer ? `, on ${computer}` : ''}`;
-  if (batch) return { ok: true, message: '', name, on, place, here, waits: ahead !== null, atOnce, topicId: threadId, replyTo: home, goes };
+  if (batch) return { ok: true, message: '', name, on, place, here, waits: ahead !== null, atOnce, elsewhere, topicId: threadId, replyTo: home, goes };
   const where = place
     ? `It works in its own copy of your folder, as it is now, on the branch ${place.branch}${computer ? ', which comes back to your repository' : ''}.${place.without ? ` The copy leaves out what is a repository of its own: ${place.without.join(', ')}.` : ''}`
     : `${here ? 'It works in your folder' : 'Your folder isn’t in a git repository, so it works in it too'}, beside you: don’t change the same files.`;
   return {
     ok: true,
-    message: `Started ${name} on it${on}.${goesText(goes, 'It works', 'its')} ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. ${leavesText(stay, isChild(rt, se.id))} An @ before its name interrupts it, so name it without one.${waitsText(ahead, atOnce)}${alsoAtWork(rt, se.id, child.id)}`,
+    message: `Started ${name} on it${on}.${goesText(goes, 'It works', 'its')} ${where} ${entry ? `Its answer goes to ${fromPerson(entry) ? 'the person' : entry.from}, not to you, unless it changes files or fails. Don’t wait or check` : 'Its result comes to you as a message and wakes you, so don’t wait or check'}: go on with your own part, or end your turn. ${leavesText(stay, isChild(rt, se.id))} An @ before its name interrupts it, so name it without one.${waitsText(ahead, atOnce)}${ahead === null ? '' : elsewhere}${alsoAtWork(rt, se.id, child.id)}`,
   };
 }
