@@ -69,8 +69,9 @@ test('a later wait isn’t woken by checks that had failed before its last wait 
   const r = scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
   assert.match(
     r.message,
-    /Checks that had ended before your last wait on it last read its reviews don’t wake you, nor does a commit status that hasn’t changed since it last read the checks/,
+    /Checks that had ended before where your last wait on it left off \(its last read of the reviews, or, if it never could read them, where that wait started from\) don’t wake you, nor does a commit status that hasn’t changed since Postbox last read it for you/,
   );
+  assert.match(r.message, /or a label change, does, from where your last wait on it left off, or else from now/);
   const next = only(f);
   assert.equal(next.checks.first, undefined);
   const fired = [];

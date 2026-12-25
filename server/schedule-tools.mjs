@@ -25,7 +25,7 @@ const CHECKS_LIMIT_MIN = 360;
 const FIRST_WAIT =
   'Checks that had all passed before now don’t wake you, except one with no end time, such as a commit status, which the first read can’t tell from one that just ended. If one had failed or been canceled, the first read that finds none still running wakes you with it, within a minute if none is. If it has no checks, the first read wakes you to say so.';
 const LATER_WAIT =
-  'Checks that had ended before your last wait on it last read its reviews don’t wake you, nor does a commit status that hasn’t changed since it last read the checks, nor a pull request with no checks.';
+  'Checks that had ended before where your last wait on it left off (its last read of the reviews, or, if it never could read them, where that wait started from) don’t wake you, nor does a commit status that hasn’t changed since Postbox last read it for you, nor a pull request with no checks.';
 
 /**
  * schedule_wake { in_minutes, note, checks }, the tool, for the session rt.toolsFor made it for. With checks, the wake
@@ -63,7 +63,7 @@ export function scheduleWakeTool(rt, sessionId, { in_minutes, note, checks }, gh
   if (pr)
     return {
       ok: true,
-      message: `You’ll be woken once, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. ${from?.first ? FIRST_WAIT : LATER_WAIT} A review by the repository’s owner, a member of its organization or a collaborator, or a label change, does, from when your last wait on it last looked or else from now, even one you make. Postbox reads the pull request meanwhile and tells you of each of these, so you needn’t look for them yourself. Its id is ${sc.id}, for cancel_wake.`,
+      message: `You’ll be woken once, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. ${from?.first ? FIRST_WAIT : LATER_WAIT} A review by the repository’s owner, a member of its organization or a collaborator, or a label change, does, from where your last wait on it left off, or else from now, even one you make. Postbox reads the pull request meanwhile and tells you of each of these, so you needn’t look for them yourself. Its id is ${sc.id}, for cancel_wake.`,
     };
   return { ok: true, message: `You’ll be woken at ${until}. Its id is ${sc.id}, for cancel_wake.` };
 }
