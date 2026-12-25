@@ -14,6 +14,7 @@
 
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
+import { inRepoQueue, queueOf } from '../remote/host/repo-queue.mjs';
 import { gitsReason, removeWorktree, stateOf } from '../remote/host/worktree-state.mjs';
 
 /** @typedef {import('./agent-worktree.mjs').Git} Git */
@@ -67,15 +68,17 @@ async function addOne(git, { theirs, mine, root, branch, sha }) {
   const top = await git(theirs, ['rev-parse', '--show-toplevel']);
   const real = top.code === 0 ? await realpath(top.stdout.trim()).catch(() => null) : null;
   if (!real || real !== (await realpath(theirs).catch(() => null))) return 'it isn’t checked out in the project’s folder';
-  if (state === 'unfinished') await removeWorktree(git, theirs, mine);
-  const has = (await git(theirs, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0;
-  const add = ['-c', 'submodule.recurse=false', 'worktree', 'add'];
-  const added = await git(theirs, has ? [...add, mine, branch] : [...add, '-b', branch, mine, sha]);
-  if (added.code === 0) return null;
-  // Only what this add made goes, as for the agent’s own worktree; git keeps a submodule’s folder, empty.
-  if ((await stateOf(mine)) !== 'none') await removeWorktree(git, theirs, mine);
-  await mkdir(mine, { recursive: true }).catch(() => {});
-  return gitsReason(added);
+  return inRepoQueue(await queueOf(git, theirs), async () => {
+    if (state === 'unfinished') await removeWorktree(git, theirs, mine);
+    const has = (await git(theirs, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0;
+    const add = ['-c', 'submodule.recurse=false', 'worktree', 'add'];
+    const added = await git(theirs, has ? [...add, mine, branch] : [...add, '-b', branch, mine, sha]);
+    if (added.code === 0) return null;
+    // Only what this add made goes, as for the agent’s own worktree; git keeps a submodule’s folder, empty.
+    if ((await stateOf(mine)) !== 'none') await removeWorktree(git, theirs, mine);
+    await mkdir(mine, { recursive: true }).catch(() => {});
+    return gitsReason(added);
+  });
 }
 
 /**
