@@ -254,7 +254,13 @@ test('#2742 a pick that runs out of time says so in Postbox’s words, through p
     /** @type {AbortSignal} */ stop,
   ) => new Promise((resolve) => stop.addEventListener('abort', () => resolve({ why: 'Postbox stopped the try.' }), { once: true }));
   const parent = { backend: 'codex', remote: null };
-  const got = /** @type {any} */ (await pickFor(rt, { parent, at: parent, harness: 'codex', task: 'List the files', turn: { abort: new AbortController() } }));
+  // AbortSignal.timeout’s timer doesn’t hold the event loop open, and nothing else here does: this one holds it.
+  const hold = setTimeout(() => {}, 5000);
+  const got = /** @type {any} */ (
+    await pickFor(rt, { parent, at: parent, harness: 'codex', task: 'List the files', turn: { abort: new AbortController() } }).finally(() =>
+      clearTimeout(hold),
+    )
+  );
   assert.match(got.said, /couldn’t pick for it: Codex didn’t answer within 0\.02 seconds\. So it runs as you do\./);
   assert.doesNotMatch(got.said, /Postbox stopped the try/, 'Postbox’s words aren’t quoted as Codex’s');
 });
