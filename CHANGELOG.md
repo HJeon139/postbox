@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.83.5 (2026-12-25)
+
+### Fixes
+
+- **app:** hold an app's frame and height while a press is down on the page
+
 ## 5.83.4 (2026-12-25)
 
 ### Fixes
