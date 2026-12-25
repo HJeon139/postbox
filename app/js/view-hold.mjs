@@ -123,10 +123,8 @@ function stoppedShort(v, s) {
 /**
  * Takes the element to hold, where it is now (designs/architecture/reading-place.md, “The rule”). A jump’s target stays
  * held while it’s in sight, until the person scrolls, aims a click or types. Reading, it takes none while the end stops
- * the view short (`stoppedShort`), or while a reply in sight is laid out at an estimate (#1257). Following, it takes
- * only what a click is on its way to, even beside a reply at its estimate (#1632, #1653). Call it once the view has
- * held its place, so nothing has moved since the last frame drew; or, following, as the pointer presses
- * (view-bind.mjs), wherever what it pressed is by then.
+ * the view short (`stoppedShort`). Call it once the view has held its place, so nothing has moved since the last frame
+ * drew; or, following, as the pointer presses (view-bind.mjs), wherever what it pressed is by then (#1653).
  * @param {View} v
  */
 export function takeHold(v) {

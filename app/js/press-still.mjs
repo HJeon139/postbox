@@ -1,8 +1,8 @@
 // Holds a pressed control’s place for SLOT_MS, or SEND_MS for the composer’s Send, so the second press of a quick
 // double press lands where the first did (#2102; designs/architecture/front-end.md, “A press shows at once”;
-// designs/developing.md, “Design habits”). Only a pointer press holds, and the hold ends sooner on a move, a press
-// elsewhere, the mouse leaving the page or a key. A second press on Send later than SEND_MS lands on Stop, by the
-// owner’s choice. Lists whose next row has the same action don’t use it.
+// designs/developing.md, “Design habits”). Only a pointer press holds, and the events below end it sooner. A second
+// press on Send later than SEND_MS lands on Stop, by the owner’s choice. Lists whose next row has the same action don’t
+// use it.
 
 import { h } from './dom.mjs';
 
