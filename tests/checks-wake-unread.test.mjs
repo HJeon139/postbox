@@ -93,7 +93,12 @@ test('why a read failed reaches the note on one line, without characters that hi
   scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, gh);
   const sc = only(f);
   const unread = [{ what: 'reviews and labels', why: 'HTTP 502:\nBad‮ Gateway' }];
-  await pollChecks(f.rt, sc.id, () => {}, async () => ({ checks: [{ name: 'build', bucket: 'fail' }], news: null, unread }));
+  await pollChecks(
+    f.rt,
+    sc.id,
+    () => {},
+    async () => ({ checks: [{ name: 'build', bucket: 'fail' }], news: null, unread }),
+  );
   assert.doesNotMatch(only(f).note, /[\n‮]/);
   assert.match(only(f).note, /reviews and labels: HTTP 502: Bad ?Gateway$/);
 });
