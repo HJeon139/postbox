@@ -1,8 +1,8 @@
-// A close that times out keeps the folder (the 1b invariants, I3c; gpt’s repro on 1b): a snapshot rename already handed
-// to the disk can’t be cancelled by a flag, so if close() released the lock at its bound, the next owner could commit
-// and snapshot, and the old rename would then land over its newer snapshot and lose acknowledged history. So close()
-// rejects and keeps the lock, and a second store (here a real child process, as gpt’s probe) is refused while the old
-// rename is pending. Runs here because tests/guard.mjs bans spawning in the unit suite.
+// A close that times out keeps the folder (designs/architecture/store.md, “When a write fails”, I3c; gpt’s repro on
+// 1b): if close() released the lock at its bound, the next owner could commit and snapshot, and a snapshot rename
+// already handed to the disk would then land over its newer snapshot and lose acknowledged history. So close() keeps
+// the lock, and a second store, here a real child process, is refused while the old rename is pending. Runs here
+// because tests/guard.mjs bans spawning in the unit suite.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs/promises';

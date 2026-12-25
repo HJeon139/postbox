@@ -60,9 +60,11 @@ export const PENDING = {
   'app-entries.mjs': ['lostEvent'], // the voice line an app’s event posted, maybe behind a held commit, read when its turn starts (#1425)
   'block-show.mjs': ['showBlock', 'showBlock', 'showBlock', 'showBlock', 'shownAgain'], // show_block of an app or a block id the turn may have just shown; the review just shown, whose reviewers are asked (#2221)
   // the answer a turn brings, maybe held behind a commit as the turn starts; update_block of a block the turn just showed
-  'block-changes.mjs': ['shownBy'], // the block an update is to, with what a held update made of it
-  // (and askedAgain, the review as the update leaves it, for its answer)
-  'block-update.mjs': ['answerDelivered'],
+  // the block an update is to, with what a held update made of it; the agents that started a temporary one, whose review it updates,
+  // and the temporary agent as its update is written, which may have become a room agent, or its review’s reviewer, meanwhile (#2417)
+  'block-changes.mjs': ['shownBy', 'chainTo', 'starterOf', 'starterOf'],
+  // (and askedAgain, the review as the update leaves it, for its answer); the starter a temporary agent's update is made as (#2417)
+  'block-update.mjs': ['answerDelivered', 'updateBlock'],
   'block-written.mjs': ['askedAgain'],
   'catch-up.mjs': ['moveMarkers'], // the conversation of a topic an item moved in, maybe opened behind a held commit, whose sessions' markers move (#1041)
   'delivery.mjs': ['send', 'sessionIds', 'inbox', 'wantsTurn', 'take', 'stopped'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class), as whether one is on a review does at a Stop (#2215)
@@ -143,7 +145,6 @@ export const PENDING = {
   // maybe written behind a held commit (#623).
   'live-process.mjs': ['cliTurn', 'waitingOnProcess', 'processGone', 'processGone', 'replyOf'], // replyOf: the reply an idle Stop’s line goes under, maybe added behind a held commit (#2182)
   ...CHILD_PENDING,
-  'message-attachments.mjs': ['reviewPicturePath'], // the review as written: a review picture’s path is one of the files it shows (#2581)
   'narrow-save.mjs': ['guardNarrowing', 'guardNarrowing', 'narrowedSince', 'updatePersonaGuarded'], // the sessions a save reaches, each one’s probe turn and its conversation’s title for the confirm, and the session whose grant a save narrowed since its process started, maybe made behind a held commit
   'live-buffer.mjs': ['liveSession', 'closeLive', 'liveUpdate', 'liveFields'], // a live field sent only when it differs from the stored one, put back to it at the turn’s end, a running turn’s state stored only when it changed, and its calls and step from what was stored as it began, held writes included
   // The session an answered refusal releases, tells and adds its allow-once rule to, maybe written behind a held commit
@@ -274,9 +275,8 @@ export const PENDING = {
   'wake-retry.mjs': ['wakeRetry', 'endWakeRetry'],
   // Whether a newer tools-down note was set, maybe behind a held commit, before a turn that never reached its agent
   // gives back the one it took (#1171), with the notices it took (#1904). neverReached: whether a host turn’s link gave
-  // up, maybe behind a held commit, so it runs on there and gives nothing back (#1904). saveBackendState: the backend’s
-  // conversation id as written, maybe behind a held commit, to tell a save that starts it over (#2581).
-  'store-outage.mjs': ['saveBackendState', 'neverReached', 'takenBack'],
+  // up, maybe behind a held commit, so it runs on there and gives nothing back (#1904).
+  'store-outage.mjs': ['saveBackendState', 'neverReached', 'takenBack'], // saveBackendState: the backend’s conversation id as written, maybe behind a held commit, to tell a save that starts it over (#2581)
   'tool-ask.mjs': ['askForTool', 'resolveToolAsk', 'settleToolAsks'], // a second ask for the same tool, a second answer to one held behind a commit (#2003), and the sweep that settles open asks
   // The live view cards, in a conversation or across Postbox, which decide whether to add another (#95), which card an
   // agent is noted on, and which the person’s answer settles; who is noted on a card as it settles, and each one’s

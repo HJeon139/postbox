@@ -256,14 +256,15 @@ function begin(
 ) {
   const task = entry ? taskWith(rt, text, entry) : text;
   const startIn = !place && folder && !parent.remote && backend === 'antigravity-cli' ? startFolder(rt.config.workRoot, conv.id, name) : null;
-  const persona = rt.personas.create(recordOf({ entry, se, parent, copy, home, name, text, model, small, backend, folder, place, back, at, startIn, batch }));
+  const record = recordOf({ entry, se, parent, copy, home, name, text, model, small, backend, folder, place, back, at, startIn, batch });
+  const persona = rt.personas.create(record, record.child);
   const threadId = entry && fromPerson(entry) ? entry.threadId : threadFor(rt, turn, se, conv.id, text, home, batch); // the person’s, where they wrote
   const line = rt.threads.addItem(threadId, { ...lineOf({ se, name, text, entry, byPostbox, copy }), batch });
   const inTheirs = folder
     ? ` You work in ${se.handle}’s own folder, ${folder}, beside it: change nothing there the task doesn’t name. Wait for what you run, and report what it said.${startIn ? ' Your commands start in another folder, so change to that one first.' : ''}`
     : '';
   const child = rt.sessions.ensure(conv.id, persona.id, {
-    brief: `${se.handle} started you for one task, in the thread of the message it started you from.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}. Leave it uncommitted: it’s committed for you as you leave. What git ignores isn’t committed: as you leave, Postbox moves the files of it that ${se.handle}’s folder lacks to a folder it names to ${se.handle}. Publish a file the room should have, such as a report or a figure, with write_asset.` : inTheirs} Your task is done, and you leave, when your turn ends with no answer still to come, so a question to ${se.handle} goes in your result: do what you can without it first. What you say last is your result, and reaches ${se.handle} by itself. Don’t address ${se.handle} or begin with its name: an @ before it wakes ${se.handle} at once, and again for your result.`,
+    brief: `${se.handle} started you for one task, in the thread of the message it started you from. You can update its review blocks, unless you review them: settle their threads, and post revisions, though not who must approve them.${place ? ` Your folder, ${place.folder}, is your own copy of theirs, ${folder}, as it was when you started. Work only in yours: what you change there reaches them on your branch, ${place.branch}. Leave it uncommitted: it’s committed for you as you leave. What git ignores isn’t committed: as you leave, Postbox moves the files of it that ${se.handle}’s folder lacks to a folder it names to ${se.handle}. Publish a file the room should have, such as a report or a figure, with write_asset.` : inTheirs} Your task is done, and you leave, when your turn ends with no answer still to come, so a question to ${se.handle} goes in your result: do what you can without it first. What you say last is your result, and reaches ${se.handle} by itself. Don’t address ${se.handle} or begin with its name: an @ before it wakes ${se.handle} at once, and again for your result.`,
   });
   rt.threads.patch(conv.id, (/** @type {any} */ t) => ({ hops: (t.hops ?? 0) + 1 }));
   // It sees its task, not what the room or the thread said before it came.

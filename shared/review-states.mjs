@@ -49,10 +49,7 @@ function addTo(map, key, r, now) {
   if (!e.left && decides(r) && r.revision === e.last.revision) e.left = r.verdict;
   if (r.revision === now) {
     e.latest ??= r;
-    if (!e.stands && decides(r)) {
-      e.stands = r.verdict;
-      e.given = r;
-    }
+    if (!e.stands && decides(r)) Object.assign(e, { stands: r.verdict, given: r });
   }
   map.set(key, e);
 }
@@ -138,6 +135,12 @@ export const nobodyLeft = (item) =>
   Boolean(item.required?.length) &&
   item.required.every((/** @type {any} */ r) => r.gone) &&
   !standOf(item).each.some((/** @type {any} */ r) => r.gone && r.stands === APPROVE);
+/**
+ * Whether the person’s need on a review outlasts the turn that asked them (designs/review-state.md, “The person’s
+ * need”): it names its reviewers, or a temporary agent updated it as its author (#2417), in a turn of its own that
+ * counts for neither agent. Otherwise the review is a block of its author’s turn that asked (#69). @param {any} item
+ */
+export const needOutlastsTurn = (item) => Boolean(item.required || item.actedBy?.length);
 /** Whether a review that names its reviewers requires this one. @param {any} item @param {string} who */
 export const isRequired = (item, who) => Boolean(item.required) && requiredOf(item).some((r) => r.who === who);
 
