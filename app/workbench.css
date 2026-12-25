@@ -1646,11 +1646,12 @@ a.room-ref { text-decoration: underline; text-underline-offset: 2px; }
 .agents-sec h2.label { margin: 0; }
 .agents-head-btns { display: flex; gap: 2px; }
 .agent-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-/* The ring beside the name, a button of its own while its agent needs you (#320); the name opens the panel. */
+/* The ring beside the name, a button to what its agent needs while it needs you (#320) and to its latest message
+   otherwise (#2640); the name opens the panel. */
 .agent-line { display: flex; align-items: center; gap: 2px; }
 /* As wide as its ring needs (#475), and no wider: its harness’s mark is in the middle of it. The ring’s “+N” moved the mark out of
    the ring and took the name’s room (#2423), and the row’s own toggle counts every subagent. */
-.agent-line > .ring-slot { position: relative; margin-left: 6px; width: auto; min-width: 26px; }
+.agent-line > .ring-slot { position: relative; margin-left: 6px; width: auto; min-width: 26px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; }
 .agent-line > .ring-slot .ring-more { display: none; }
 /* The harness’s mark in the middle of the ring (harness-mark.mjs): a mask, so it’s the text’s color in either theme. */
 .harness-mark { display: none; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; pointer-events: none; background: var(--text); }

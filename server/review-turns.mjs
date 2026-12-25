@@ -5,7 +5,7 @@
 // ended. Functions take the Runtime, or the Apps service, first; both read the review as written, held writes included.
 
 import { PERSON } from '../shared/review-comments.mjs';
-import { dueNow, isRequired, owes, reviewState } from '../shared/review-states.mjs';
+import { dueNow, isRequired, needOutlastsTurn, owes, reviewState } from '../shared/review-states.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 
 /** An asked reviewer that hasn’t spoken: its ask is on its way or in hand, or it came to nothing. */
@@ -66,12 +66,12 @@ function reviewerToAsk(apps, where, it, { who, author }) {
 }
 
 /**
- * The person’s turn. A review that names its reviewers needs them until they answer, whatever turn runs (card-needs.mjs,
- * reviewNeed). One that names none is a block of the turn that asked, as any that asks (#69).
- * @param {any} apps @param {string} where @param {any} it @param {any} author
+ * The person’s turn. A review that names its reviewers, or that a temporary agent updated as its author, needs them
+ * until they answer, whatever turn runs (card-needs.mjs, reviewNeed). One that names none is a block of the turn that
+ * asked, as any that asks (#69). @param {any} apps @param {string} where @param {any} it @param {any} author
  */
 function askPerson(apps, where, it, author) {
-  if (it.required) apps.bus.emit('review.turn', { se: author, item: it, threadId: where, theirs: true });
+  if (needOutlastsTurn(it)) apps.bus.emit('review.turn', { se: author, item: it, threadId: where, theirs: true });
   else if (it.turnId) apps.bus.emit('block.asking', { se: author, item: it, threadId: where });
 }
 
@@ -114,7 +114,7 @@ function openAsks(rt, sessionId) {
 export function askedStill(apps, it, turn) {
   const here = apps.sessions.pendingIn(apps.store.pending.session(it.sessionId)?.threadId);
   const waits = (/** @type {string} */ who) => {
-    if (who === PERSON) return Boolean(it.required);
+    if (who === PERSON) return needOutlastsTurn(it);
     const se = here.find((/** @type {any} */ s) => s.personaId === who && !s.retiredFork);
     const asks = se ? openAsks(apps, se.id).filter((e) => e.itemId === it.id && apps.store.pending.inboxEntry(se.id, e.id)?.state === 'waiting') : [];
     if (turn) for (const e of asks) apps.delivery.after.hold(e, turn);

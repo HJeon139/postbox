@@ -1,13 +1,10 @@
-// Who a request is from (#558): one seam, `identify(req)`, behind which a provider answers with a principal. The
-// request gate asks it once per request, and everything past it reads the person that principal is (server/people.mjs),
-// never a name from the request’s body. A run on this computer and a Postbox hosted for a team differ only in the
-// provider: nothing past this seam asks which one it is.
+// Who a request is from (#558; designs/architecture/people.md, “One seam, and nothing past it asks how Postbox is
+// run”): `identify(req)`, behind which a provider answers with a principal. Everything past it reads the person that
+// principal is, never a name from the request’s body.
 //
 //   local  the account Postbox runs as (server/identity/unix.mjs). The default.
 //   alb    whoever an AWS Application Load Balancer signed in, for a hosted Postbox (server/identity/alb.mjs,
 //          designs/architecture/hosted.md). Chosen by giving sign-in settings, which name it.
-//
-// A provider is a function from a request to a Principal, so another is a module and a line in PROVIDERS.
 
 import { albProvider } from './alb.mjs';
 import { signInSettings } from './sign-in-settings.mjs';
