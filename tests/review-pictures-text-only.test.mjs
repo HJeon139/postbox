@@ -1,4 +1,4 @@
-// #2581, round 13, the code-quality review’s P2 4: a review with no pictures owes its reviewer none, so a turn start
+// #2581: a review with no pictures owes its reviewer none, so a turn start
 // plans nothing for it and writes no record, however many such reviews wait on the agent.
 
 import assert from 'node:assert/strict';

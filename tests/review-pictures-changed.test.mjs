@@ -1,4 +1,4 @@
-// #2581, round 13, the owner’s decision of 24 December 2026: “send only changed pictures and name the rest”. A text-only
+// #2581, the owner’s decision of 24 December 2026: “send only changed pictures and name the rest”. A text-only
 // revision doesn’t send a reviewer a picture it already got, by its bytes’ hash; its turn names it as given at the
 // earlier revision, with the read that gives it again, and a verdict on the new revision counts it as received. A
 // changed picture is sent. One that came only as a file to open counts as files-given, as it did.

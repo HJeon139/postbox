@@ -1,4 +1,4 @@
-// A typed copy’s bytes are read and hashed once while its file is unchanged (#2581 round 12,
+// A typed copy’s bytes are read and hashed once while its file is unchanged (#2581,
 // server/review-picture-bytes.mjs, hasBytes): an owing agent’s every turn start, and every read that gives paths,
 // checked a large picture’s copy in full again. A file changed since it was checked is read again, even with its
 // modification time set back, and so is one checked within the clock’s tick of its last change (SETTLED_MS).

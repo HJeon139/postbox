@@ -37,8 +37,8 @@ const SENT = new Set(MODEL_IMAGE_TYPES);
  */
 
 /**
- * Whether a picture left out for this why is still due: not had, so the next turn or a read tries it again (#2581
- * round 13). Every other why names it once a revision, as all there is of it. @param {string} why
+ * Whether a picture left out for this why is still due: not had, so the next turn or a read tries it again
+ * (designs/architecture/review-pictures.md, “Failures”). Every other why names it once a revision, as all there is of it. @param {string} why
  */
 export const comesAgain = (why) => why === 'room' || why === 'unread';
 /**
@@ -189,7 +189,7 @@ function oneAtATime(path, make) {
  * A picture’s typed copy, made once: one there already with its bytes and no other name (sameCopy), else a new one,
  * written read-only through a temporary file and a rename, so nothing left at its name is followed, and only in the
  * review’s own folder (contained). One writer a path at a time (oneAtATime), each looking again first, so two that
- * need one copy get one file (#2581 round 11). @param {any} store
+ * need one copy get one file (#2581). @param {any} store
  * @param {string | null} folder @param {Source} p @returns {Promise<Sent | null>}
  */
 async function typedCopy(store, folder, p) {

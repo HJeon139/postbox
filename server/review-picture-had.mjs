@@ -1,6 +1,6 @@
-// What a session’s agent has had of a review’s pictures (#2581; review-pictures.mjs’s header is the design): the
-// backend conversation they went into (scopeOf), what reached it, or its running turn holds or read (gotOf), and what a
-// read in that turn returned (picturesRead). Every turn and read asks these; moved here from review-pictures.mjs.
+// What a session’s agent has had of a review’s pictures (#2581; designs/architecture/review-pictures.md, “The
+// record”): the backend conversation they went into (scopeOf), what reached it, or its running turn holds or read
+// (gotOf), and what a read in that turn returned (picturesRead). Every turn and read asks these.
 
 import { earlierOf } from './review-picture-earlier.mjs';
 import { deliveredOf, heldNames, missingOf, recordOf } from './review-picture-record.mjs';

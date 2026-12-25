@@ -1,5 +1,5 @@
-// What a read_message asks for of a review’s pictures, and the turn that ask starts (#2581; review-pictures.mjs’s header
-// is the design). A hosted read whose agent can’t take the pictures in its answer asks for them (the record’s ask,
+// What a read_message asks for of a review’s pictures, and the turn that ask starts (#2581; designs/architecture/
+// review-pictures.md, “Reads” and “The record”). A hosted read whose agent can’t take the pictures in its answer asks for them (the record’s ask,
 // review-picture-record.mjs), and the agent’s next turn carries them (dueOf). Only waiting work of the same revision is
 // the same work: a follow-up entry taken, delivered or stopped is done with, so a later reread gets a turn of its own,
 // under a key of its own, numbered past every key of that revision the inbox still holds (keyAfter).

@@ -43,8 +43,8 @@ const AGAIN = new WeakMap();
 
 /**
  * Notes on the records what a turn holds of each review (Taken), merged with what the same turn noted before, until
- * the turn reached its agent, in one write for the batch (the quality review’s P2 5). A record of a newer revision is
- * left as it is. @param {any} rt @param {string} sessionId @param {(Taken & { scope: string, turn: string, filed?: boolean, opens?: string[] })[]} batch
+ * the turn reached its agent, in one write for the batch, so a turn of many reviews writes its session once. A record
+ * of a newer revision is left as it is. @param {any} rt @param {string} sessionId @param {(Taken & { scope: string, turn: string, filed?: boolean, opens?: string[] })[]} batch
  */
 function noteHeld(rt, sessionId, batch) {
   rt.sessions.update(sessionId, (/** @type {any} */ now) => {
@@ -160,7 +160,7 @@ const asIs = (turn, message) => Boolean(message.slash || typeof message.attach =
 function dueOf(rt, se, turn, message) {
   if (asIs(turn, message)) return [];
   return askedOf(rt, se).filter(({ where, it }) => {
-    // A review with no pictures owes none: no work, and no record (the quality review’s P2 4).
+    // A review with no pictures owes none: no work, and no record.
     const pictures = picturesOf(rt.assets, where, it);
     if (!pictures.length) return false;
     const got = gotOf(rt, se, it);

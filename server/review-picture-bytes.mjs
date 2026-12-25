@@ -33,7 +33,7 @@ export async function verifiedBytes(path, p) {
 /**
  * The files whose bytes were checked as a picture’s, by device, inode, size, modification and change time, each with
  * the hash it was checked as, newest last: a file checked once isn’t read and hashed again on every turn start and read
- * while none of those changed (#2581 round 12). The change time is in the key as no one can set it back (utimes sets
+ * while none of those changed (#2581). The change time is in the key as no one can set it back (utimes sets
  * only the access and modification times), so any write to the file since gives it another key. At most CHECKED_MAX,
  * the oldest going first. @type {Map<string, string>}
  */
@@ -82,7 +82,7 @@ export async function hasBytes(h, s, p) {
   return true;
 }
 
-/** How much of a file a check or a copy reads at a time: its memory, whatever the file’s size (#2581 round 13). */
+/** How much of a file a check or a copy reads at a time: its memory, whatever the file’s size (#2581). */
 export const CHUNK = 256 * 1024;
 
 /**

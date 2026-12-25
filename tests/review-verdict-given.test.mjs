@@ -1,4 +1,4 @@
-// #2581, round 13: the line under a review reads the pictures flag of the verdict that stands (e.given), not of the
+// #2581: the line under a review reads the pictures flag of the verdict that stands (e.given), not of the
 // reviewer’s latest entry (e.latest): a comment after an approval, on the same revision, keeps the approval’s note.
 
 import assert from 'node:assert/strict';

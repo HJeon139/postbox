@@ -1,6 +1,8 @@
 // The one record of a review’s pictures for a session’s agent (#2581): designs/architecture/review-pictures.md, “The
-// record”. Every write goes through recordPatch, monotonic by revision: one of an older revision changes nothing, and
-// one of a newer starts it over. A record that holds and owes nothing is the only kind eviction takes.
+// record”. A write for one revision of a review (what a read gave, what a turn holds, an ask) goes through recordPatch,
+// monotonic by revision: one of an older revision changes nothing, and one of a newer starts it over. A write that
+// changes the records as they stand (settling or giving back what a turn held, forgetting, an ask that lapses) keeps
+// each at its own revision. A record that holds and owes nothing is the only kind eviction takes.
 
 import { ON_HOST } from './remote/turns-shared.mjs';
 import { priorOf, withShas } from './review-picture-earlier.mjs';
@@ -90,7 +92,7 @@ export const heldNames = (h, itemId, missing) => [...deliveredOf(h, itemId, miss
 /**
  * A read gave its reader these pictures (review-picture-reads.mjs): as images (names), by path (filed), or named with
  * why they can’t come (named). They’re its from now on at this revision, so a reread in a later turn gives none of
- * them, as one in the same turn doesn’t (#2581 round 13): an agent that lost one names it in read_message’s pictures.
+ * them, as one in the same turn doesn’t (designs/architecture/review-pictures.md, “Reads”): an agent that lost one names it in read_message’s pictures.
  * @param {any} rt @param {string} sessionId @param {any} it @param {string} scope
  * @param {{ names?: string[], filed?: string[], named?: { name: string, why: string }[], shas?: { name: string, sha256?: string }[] }} got
  *   shas: the pictures it gave, for their hashes
