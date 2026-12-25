@@ -276,6 +276,17 @@ const heldWithout = (h, names) => ({
 });
 
 /**
+ * What a turn’s held entries settle as files to open: what a batch of files delivered, what it named with the path of a
+ * copy its turn held (opens), and what it named as unchanged since it came as a file at an earlier revision.
+ * @param {Held[]} mine @param {string} id @param {Set<string>} missing
+ */
+const filedBy = (mine, id, missing) => [
+  ...mine.filter((h) => h.filed).flatMap((h) => deliveredOf(h, id, missing)),
+  ...mine.flatMap((h) => h.opens ?? []),
+  ...mine.flatMap((h) => (h.earlier ?? []).filter((e) => e.as === 'filed').map((e) => e.name)),
+];
+
+/**
  * The turn reached its agent (turn-finish.mjs, turn-stop.mjs): what it delivered of each review, named with why, or
  * named as had at an earlier revision is the agent’s, and an ask loses those names. A host turn that may still be
  * attached settles nothing yet (attachable). One still owing names starts the next turn, unwoken, when this one
@@ -307,11 +318,9 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
       // apart: none comes again, and the verdict tells them apart (review-picture-verdict.mjs).
       // One unchanged since an earlier revision, named as given then, settles as it reached the reader then.
       const early = mine.flatMap((h) => h.earlier ?? []);
-      const as = (/** @type {'names' | 'filed'} */ k) => early.filter((e) => e.as === k).map((e) => e.name);
-      const names = [...new Set([...r.names, ...mine.filter((h) => !h.filed).flatMap((h) => deliveredOf(h, id, missing)), ...as('names')])];
-      const opened = mine.flatMap((h) => h.opens ?? []);
-      const files = [...(r.filed ?? []), ...mine.filter((h) => h.filed).flatMap((h) => deliveredOf(h, id, missing)), ...as('filed'), ...opened];
-      const filed = [...new Set(files)].filter((n) => !names.includes(n));
+      const shown = early.filter((e) => e.as === 'names').map((e) => e.name);
+      const names = [...new Set([...r.names, ...mine.filter((h) => !h.filed).flatMap((h) => deliveredOf(h, id, missing)), ...shown])];
+      const filed = [...new Set([...(r.filed ?? []), ...filedBy(mine, id, missing)])].filter((n) => !names.includes(n));
       const shas = { ...r.shas, ...Object.assign({}, ...mine.map((h) => h.shas ?? {})), ...Object.fromEntries(early.map((e) => [e.name, e.sha256])) };
       const named = [...(r.named ?? []), ...mine.flatMap((h) => h.omitted ?? [])].filter(
         (o, i, all) => !names.includes(o.name) && !filed.includes(o.name) && all.findIndex((x) => x.name === o.name) === i,
