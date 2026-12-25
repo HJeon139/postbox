@@ -230,7 +230,10 @@ const KINDS = {
     ],
     'admission: a message enters the idle live process, or waits behind it',
   ],
-  'stop-ask.mjs': [['jobsOf:running.executionOf'], 'process control: a Stop’s jobs in a live process'],
+  'stop-ask.mjs': [
+    ['jobsNow:rt.turns.get', 'jobsNow:running.executionOf', 'jobsOf:running.executionOf'],
+    'process control: a Stop’s jobs in a live process, its own and those of the agents nested under it',
+  ],
   'turn-stop.mjs': [
     [
       '<top>:rt.turns.get',

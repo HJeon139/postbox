@@ -13,7 +13,7 @@ import * as queue from './message-queue.mjs';
 import { clockStopConfirmed } from './run-clock.mjs';
 import { dropScheduledWake } from './scheduled-wakes.mjs';
 import { dropWakes } from './side-threads.mjs';
-import { jobsOf, stopAskText } from './stop-ask.mjs';
+import { askAboutJobs, jobsOf } from './stop-ask.mjs';
 import { recordStopped } from './stop-record.mjs';
 import { neverReached, STORE_STOPPED, takenBack } from './store-outage.mjs';
 import { whenWritable } from './store-wait.mjs';
@@ -261,11 +261,7 @@ export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagen
   if (turnId && turnId !== turn.id) return { stopped: false, ended: true };
   // A remote turn’s jobs stop with it (#120), so there’s nothing to ask.
   const running = turn.remote ? [] : jobsOf(rt, sessionId, turn);
-  if (running.length && jobs !== 'stop' && jobs !== 'keep') {
-    const ask = { jobs: running.length, text: stopAskText(se.handle, running.length), turnId: turn.id };
-    rt.sessions.update(sessionId, { stopAsk: { ...ask, at: Date.now() } });
-    return { ask };
-  }
+  if (running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, turn.id);
   stopNested(rt, sessionId, jobs); // the room agents nested under it, with the person’s answer about jobs (#2594)
   const stopped = rt.stop(sessionId, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' });
   // The person pressed Stop on this turn, where a stop by 'you' also covers those made on their behalf (a parent closing
@@ -288,11 +284,7 @@ function nestedToo(rt, sessionId, answer, jobs) {
 function idleStop(rt, se, jobs) {
   if (!rt.running.executionOf(se.id)?.outlived || rt.store.pending.persona(se.personaId)?.child) return { stopped: stopWaiting(rt, se) };
   const running = processJobs(rt, se.id);
-  if (running.length && jobs !== 'stop' && jobs !== 'keep') {
-    const ask = { jobs: running.length, text: stopAskText(se.handle, running.length), turnId: null };
-    rt.sessions.update(se.id, { stopAsk: { ...ask, at: Date.now() } });
-    return { ask };
-  }
+  if (running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, null);
   stopWaiting(rt, se);
   return { stopped: stopIdleProcess(rt, se.id, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' }) };
 }

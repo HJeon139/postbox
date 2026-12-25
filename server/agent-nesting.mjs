@@ -93,6 +93,17 @@ const roomBrief = (handle, by, place) =>
 const nestedUnder = (rt, sessionId) => Object.values(rt.store.pending.sessions()).flatMap((/** @type {any} */ x) => (x.under === sessionId ? [x.id] : []));
 
 /**
+ * How many running jobs the room agents nested under it have, at any depth, as `jobsOf` counts one agent’s, since a
+ * Stop’s answer about jobs reaches them too. @param {any} rt @param {string} sessionId @param {(id: string) => number} jobsOf
+ * @returns {number}
+ */
+export function nestedJobs(rt, sessionId, jobsOf) {
+  let n = 0;
+  for (const id of nestedUnder(rt, sessionId)) n += jobsOf(id) + nestedJobs(rt, id, jobsOf);
+  return n;
+}
+
+/**
  * The person’s Stop on an agent is a Stop on each room agent nested under it too, with their answer about background
  * jobs, and so on down: each one’s own Stop stops those under it. @param {any} rt @param {string} sessionId
  * @param {'stop' | 'keep' | null} jobs
