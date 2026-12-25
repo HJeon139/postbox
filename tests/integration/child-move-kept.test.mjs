@@ -15,7 +15,7 @@ import { project, run } from './child-move-setup.mjs';
 /** A project whose saved rules, which git ignores, go with each child, as do its ignored outputs. @param {string} dir */
 function withRules(dir) {
   const repo = project(dir);
-  writeFileSync(join(repo, '.gitignore'), 'out/\n.claude/settings.local.json\n');
+  writeFileSync(join(repo, '.gitignore'), 'out/\n**/.claude/settings.local.json\n');
   run(repo, 'add', '.gitignore');
   run(repo, 'commit', '-q', '-m', 'ignores');
   mkdirSync(join(repo, '.claude'));
@@ -66,4 +66,19 @@ test('#2594 a moved child whose folder git ignores keeps nothing of the empty fo
   const left = await closeElsewhere(e, { at: 'h1', place, back, message: 'What @calm-heron left' });
   assert.equal(left.why, undefined, left.why);
   assert.equal(left.kept, undefined, 'nothing it made, so nothing kept');
+});
+
+test('#2594 a moved child leaves out only the rules copies Postbox wrote, at the top and its folder, and keeps its own of that name', async (t) => {
+  const h = await standInHost(t);
+  const e = { hosts: standInHosts({ h1: h }), root: tempDir('pbmvk-') };
+  const repo = withRules(tempDir('pbmvk-'));
+  mkdirSync(join(repo, 'web', '.claude'));
+  writeFileSync(join(repo, 'web', '.claude', 'settings.local.json'), '{"permissions":{"allow":["Bash(npm test)"]}}\n');
+  const { place, back } = await openElsewhere(e, { from: null, to: 'h1', folder: join(repo, 'web'), name: 'th_1-calm-heron', branch: 'postbox/calm-heron' });
+  assert.ok(readFileSync(join(place.folder, '.claude', 'settings.local.json'), 'utf8'), 'its folder’s rules came with it');
+  mkdirSync(join(place.folder, 'tool', '.claude'), { recursive: true });
+  writeFileSync(join(place.folder, 'tool', '.claude', 'settings.local.json'), '{"note":"its own"}\n');
+  const left = await closeElsewhere(e, { at: 'h1', place, back, message: 'What @calm-heron left' });
+  assert.equal(left.why, undefined, left.why);
+  assert.deepEqual(left.kept?.files, ['web/tool/'], 'its own file of that name, and neither copy Postbox wrote');
 });
