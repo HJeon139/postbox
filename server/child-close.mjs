@@ -7,13 +7,13 @@ import { batchEnd } from './child-batch.mjs';
 import { mentionsGone, tellGone } from './child-gone.mjs';
 import { children, passGrants } from './child-grants.mjs';
 import { answered, stillOwed } from './child-handed.mjs';
-import { closeAt } from './child-places.mjs';
+import { closeKeeping } from './child-kept.mjs';
 import { atOnceFor, firstTurnOver, listenCapRaised, listenWokenWaiting, startWaiting } from './child-queue.mjs';
 import { HOLD_ENDED, recheckChild } from './child-recheck.mjs';
 import { dropRecords, recordsOf } from './child-record.mjs';
 import { leaveStartFolder } from './child-start-folder.mjs';
 import { holdsChild, lastTurnDismissed, noteWrote, tellWaits, whyFailed } from './child-waits.mjs';
-import { workText } from './child-work-text.mjs';
+import { keptText, workText } from './child-work-text.mjs';
 import { closeOnce } from './close-once.mjs';
 import { clip } from './helpers.mjs';
 import { endLeft } from './kept-jobs.mjs';
@@ -85,7 +85,13 @@ const HOW = Object.freeze({
  * since a process still running could change what a write goes through (the design’s fifth security rule).
  * @param {any} place
  */
-const leftInPlace = async (place) => ({ branch: place.branch, files: [], more: 0, why: 'its process was still running, so nothing was moved back' });
+const leftInPlace = async (place) =>
+  /** @type {import('./child-work-text.mjs').Left} */ ({
+    branch: place.branch,
+    files: [],
+    more: 0,
+    why: 'its process was still running, so nothing was moved back',
+  });
 
 /** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */
 const never = (atOnce) => ` It never started: it was waiting for a place, as ${atOnce} temporary agents were at work on that computer.`;
@@ -120,9 +126,9 @@ async function close(rt, se, persona, how, why) {
     const exited = await exitedWithin(rt, se);
     rt.remote.dropJobs([se.id]);
     await endLeft(rt, se.id); // or what it left running could still write in its folder as that goes
-    const left = child.place ? await (exited || !child.back ? closeAt(rt, persona, `What @${se.handle} left`) : leftInPlace(child.place)) : null;
+    const left = child.place ? await (exited || !child.back ? closeKeeping(rt, se, persona, `What @${se.handle} left`) : leftInPlace(child.place)) : null;
     const own = await dropRecords(rt, persona, recordsOf(rt, rt.store.pending.session(se.id), persona));
-    const files = (await leaveStartFolder(child.startIn)) + own;
+    const files = keptText(left?.kept, child.back) + (await leaveStartFolder(child.startIn)) + own;
     const work = workText(left, child.place, child.back) + files;
     // Postbox is going, or its store can’t be written: its record stays, and the next start closes it.
     if (rt.closing || !rt.store.writable || !rt.store.pending.session(se.id)) return;

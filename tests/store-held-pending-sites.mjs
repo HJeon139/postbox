@@ -209,7 +209,8 @@ export const PENDING = {
   // deletedFrom: whether an agent left the conversation, which decides who answers or writes a
   // summary (#283), maybe behind a held commit.
   // A thread’s apps, removed in a sweep; and the threads’ members and sessions it erases, maybe made behind a held commit.
-  'thread-erase.mjs': ['eraseThreads', 'eraseThreads', 'eraseThreads', 'eraseThreads'],
+  // And each root, whose kept files go too (#2594).
+  'thread-erase.mjs': ['eraseThreads', 'eraseThreads', 'eraseThreads', 'eraseThreads', 'eraseThreads'],
   // The thread a turn answers in, as deliver chose it from pending, and the topic a turn's end settles: a topic
   // open_topic just opened, held (#796).
   // threadLines: the threads told and the catch-ups read, maybe written behind a held commit, so none is told twice (#623).
