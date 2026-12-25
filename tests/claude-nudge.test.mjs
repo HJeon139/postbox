@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { nudges } from '../server/adapters/claude-nudge.mjs';
 import { CodexAdapter } from '../server/adapters/codex.mjs';
+import { steer } from '../server/adapters/codex-steer.mjs';
 import { CODEX_ROOT, fakeAppServer } from './codex-fixture.mjs';
 
 const call = (/** @type {string} */ id, /** @type {string | null} */ parent = null) => ({
@@ -131,4 +132,16 @@ test('#2654 only within one turn: what was said to a turn that ended isn’t wri
   p.read(call('a'));
   assert.equal(p.wrote.length, 1);
   assert.equal(p.wrote[0].message.content[0].text, 'Your parent wrote again.');
+});
+
+test('#2654 a Codex turn that gives no answer in time didn’t take it, and one that answers did', async () => {
+  const ctx = { state: { codexThreadId: 'thr' } };
+  // The wait doesn’t hold a process open, so the test holds this one until it’s over.
+  const held = setTimeout(() => {}, 5_000);
+  try {
+    assert.equal(await steer(() => new Promise(() => {}), ctx, 'turn', 'Your parent wrote.', 10), false);
+    assert.equal(await steer(async () => ({}), ctx, 'turn', 'Your parent wrote.', 10), true);
+  } finally {
+    clearTimeout(held);
+  }
 });
