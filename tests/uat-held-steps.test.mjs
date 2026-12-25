@@ -189,3 +189,17 @@ test('each kind of hold is kept on its own step, and an action that goes ahead k
 test('stepHolds won’t start without the run’s timeline, where each hold is recorded (#482)', () => {
   assert.throws(() => stepHolds({ goals: { leave: () => null }, log: () => {} }), /needs the run’s timeline/);
 });
+
+test('moving on while a background job will wake its agent is held once, and says to wait', () => {
+  /** @type {any[]} */
+  const timeline = [{ step: 3 }];
+  const holdFor = stepHolds({ goals: { leave: () => null }, log: () => {}, timeline });
+  const at = { waiting: [], jobs: ['@developer’s “npm run check”'], idle: true, phase: 0 };
+  assert.equal(holdFor({ type: 'wait' }, at), null, 'a wait goes ahead');
+  assert.match(
+    holdFor({ type: 'next_phase' }, at) ?? '',
+    /^Not yet: @developer’s “npm run check” still runs in the background, and its agent goes on when it ends\. Wait/,
+  );
+  assert.match(timeline[0].held.why, /npm run check/);
+  assert.equal(holdFor({ type: 'next_phase' }, at), null, 'the same again goes ahead, for a job left running on purpose');
+});
