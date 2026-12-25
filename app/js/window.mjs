@@ -97,7 +97,8 @@ class TranscriptWindow {
   }
   /**
    * Each mounted item’s height as laid out; its first measurement sets its kind’s estimate. Only the spacer below
-   * follows at once: changing the one above would move what you read. It takes them when the range next grows up.
+   * follows, a frame later (paintBelowNext): changing the one above would move what you read. It takes them when the
+   * range next grows up.
    * @param {ResizeObserverEntry[]} entries
    */
   measured(entries) {

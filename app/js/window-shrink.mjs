@@ -199,7 +199,7 @@ export function scheduleGrow(w) {
 /**
  * Paints the spacers below in the next frame, for what measured() learned. Painted in its delivery, they resized the
  * transcript, which the view observes higher up the page, and WebKit raised “ResizeObserver loop completed with
- * undelivered notifications”; the view took that size a frame later all the same. Once a frame.
+ * undelivered notifications” (#2741); the view took that size a frame later all the same. Once a frame.
  * @param {any} w the window
  */
 export function paintBelowNext(w) {
