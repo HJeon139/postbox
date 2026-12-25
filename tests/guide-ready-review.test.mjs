@@ -1,7 +1,7 @@
 // #2652: an agent called its work ready after a teammate’s review that read a subset of the changed files, and the
-// integrator found four defects in it (a burndown room, 24 December 2026). Each turn tells an agent that can start a
-// temporary one to get one independent review of the whole change on another harness before it calls the change ready,
-// and to report what that review read and found.
+// integrator found four defects in it (a burndown room, 24 December 2026). Each turn tells an agent that can name another
+// harness for a temporary agent to get one independent review of the whole change before it hands the change over as
+// finished, and to report what that review read and found.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -10,17 +10,39 @@ import { READY_REVIEW } from '../server/adapters/guide-ready-review.mjs';
 import { HARNESSES } from '../server/child-harness.mjs';
 import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 
-/** A turn’s facts for one agent. @param {object} persona */
-const factsOf = (persona) => turnFacts({ persona: { handle: 'dev', tools: ['shell'], ...persona }, handles: ['dev'] });
+const TITLE = 'Before you hand a change over as finished';
+/** Two harnesses’ quota lines, as an agent with a choice of harness reads them (child-headroom.mjs). */
+const HEADROOM = '- One: 5 h 10% used\n- Other: 5 h 20% used';
+/** A turn’s facts for one agent. @param {object} persona @param {object} [more] */
+const factsOf = (persona, more = {}) => turnFacts({ persona: { handle: 'dev', tools: ['shell'], ...persona }, handles: ['dev'], headroom: HEADROOM, ...more });
 
-test('#2652 each harness that can start a temporary agent is told to get an independent review before “ready”', () => {
+test('#2652 each harness that can start a temporary agent on another is told to get an independent review first', () => {
   for (const backend of HARNESSES) assert.ok(factsOf({ backend }).includes(READY_REVIEW), backend);
 });
 
+test('#2652 an agent with no other harness to name isn’t told: it has no headroom to choose by', () => {
+  for (const backend of HARNESSES) assert.ok(!factsOf({ backend }, { headroom: '' }).includes(TITLE), backend);
+});
+
+test('#2652 a temporary agent isn’t told, nor an agent whose harness can start none', () => {
+  assert.ok(!factsOf({ backend: 'claude-code', child: true }).includes(TITLE), 'the reviewer would start a reviewer');
+  assert.ok(!factsOf({ backend: 'mock' }).includes(TITLE), 'it has no start_agent');
+});
+
+test('#2652 it is wanted for work handed over as finished, and not for a change re-read whole in a minute', () => {
+  assert.match(READY_REVIEW, new RegExp(`^## ${TITLE}\n\n`));
+  assert.match(READY_REVIEW, /a pull request you label or report ready, or work you ask the person to review/);
+  assert.match(READY_REVIEW, /A change you can re-read whole in about a minute needs none: re-read it and say so\./);
+  assert.doesNotMatch(READY_REVIEW, /“done”/, 'a typo fix answered with “done” would need a review');
+});
+
+test('#2652 a teammate on another harness who read every file is this review, and an approval of part isn’t', () => {
+  assert.match(READY_REVIEW, /A teammate here on another harness who read every file the change touches is that review\./);
+  assert.match(READY_REVIEW, /An approval that read part of the change isn’t this review\./);
+});
+
 test('#2652 the review is of the whole change, from the change and the issue’s rules, on another harness', () => {
-  assert.match(READY_REVIEW, /^## Before you call a change ready\n\n/);
-  assert.match(READY_REVIEW, /a label that says so, “done”, or asking the person to review it/);
-  assert.match(READY_REVIEW, /start_agent with harness set to one other than the harness that wrote the change/);
+  assert.match(READY_REVIEW, /start_agent with harness set to another than the one that wrote the change/);
   assert.match(READY_REVIEW, /the issue’s own rules, not your summary of what you did/);
   assert.match(READY_REVIEW, /read every file the change touches/);
   assert.match(READY_REVIEW, /search the tree for whatever still points at anything the change removed or renamed/);
@@ -33,17 +55,17 @@ test('#2652 it is one review of the finished change, and one that finds nothing 
 
 test('#2652 the report names the reviewer’s harness, what it read, and what was done about each finding', () => {
   assert.match(READY_REVIEW, /say in your report which harness reviewed, what it read, and each finding with what you did about it/);
-  assert.match(READY_REVIEW, /A teammate’s approval that read part of the change isn’t this review/);
-  assert.match(READY_REVIEW, /If no other harness can start one, say so instead of calling the change independently reviewed/);
+  assert.match(READY_REVIEW, /If no other harness can run one now, say that instead of calling the change independently reviewed\./);
 });
 
-test('#2652 it names no harness and no model: the agent chooses by headroom', () => {
-  assert.match(READY_REVIEW, /chosen by headroom where this turn lists it/);
+test('#2652 it names no harness and no model: the agent chooses by the headroom its turn lists', () => {
+  assert.match(READY_REVIEW, /chosen by the headroom this turn lists/);
   for (const name of [...HARNESSES, ...Object.values(BACKEND_NAMES)]) assert.ok(!READY_REVIEW.includes(name), name);
   assert.doesNotMatch(READY_REVIEW, /claude|gpt|gemini|codex|kiro|antigravity|opus|sonnet|haiku/i);
 });
 
-test('#2652 a temporary agent isn’t told, nor an agent whose harness can start none', () => {
-  assert.ok(!factsOf({ backend: 'claude-code', child: true }).includes('Before you call a change ready'), 'the reviewer would start a reviewer');
-  assert.ok(!factsOf({ backend: 'mock' }).includes('Before you call a change ready'), 'it has no start_agent');
+test('#2652 what the person has said stays last in a turn’s facts, after the section', () => {
+  const asked = { said: [{ id: 'it_1', text: 'Ship the importer.', to: ['dev'] }], left: 0 };
+  const facts = factsOf({ backend: 'codex' }, { asked });
+  assert.ok(facts.indexOf(TITLE) > 0 && facts.indexOf(TITLE) < facts.indexOf('Ship the importer.'));
 });

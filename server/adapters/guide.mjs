@@ -90,7 +90,7 @@ export function turnFacts({
     room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
     handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom }),
     offText(off),
-    readyReviewFor(persona),
+    readyReviewFor(persona, headroom),
     askedText(asked),
   ]
     .filter(Boolean)
