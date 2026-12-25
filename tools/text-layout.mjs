@@ -16,10 +16,8 @@ const own = (name) => `(function () {\n${kit(name)}\n})();`;
  * An expression for page.evaluate (Playwright’s, or the UAT driver’s), which resolves to the problems on the page at
  * the window’s width, as { code, message }: text-overlap, text-overflow, text-cut-off, text-on-control and
  * mid-word-break. It measures text over text twice, a second apart, as the pre-display check does, so the page should
- * hold still for that second. It leaves the page as the person had it: check-layout.js runs animation frames on a timer,
- * for the hidden frames it was written for, so the page’s own are put back as soon as it loads, and the window’s scroll
- * after, at the end if it was there. Items it drew keep the heights the browser now remembers for them.
- * Only kit/kit.js’s rgb and lum, which this check doesn’t call, are stood in for.
+ * hold still for that second. It leaves the page as the person had it, but for the heights the browser now remembers
+ * for the items it drew.
  */
 export const TEXT_LAYOUT = `(async () => {
   const kept = { raf: window.requestAnimationFrame, caf: window.cancelAnimationFrame, x: scrollX, y: scrollY, end: false };

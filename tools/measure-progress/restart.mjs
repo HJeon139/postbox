@@ -1,10 +1,6 @@
-// A restart mid-turn, for the live-progress measurement (tools/measure-progress.mjs). Two processes. The build starts
-// Postbox for real (server/index.mjs’s start(), not listening), runs rooms of agents to half of each turn, then shuts
-// down through Postbox’s own close(), or crashes, killing itself once the store has flushed what it was given. It
-// counts every byte the store writes to its log from the moment it can (countingIo), and leaves beside the folder a
-// whole copy of the log with no snapshot. The load, in a fresh process, opens the folder and that copy and reports the
-// bytes written, the snapshot, the bytes and events replayed with the snapshot and without it, the load times, the
-// heap, and the restart sweep over the turns cut off.
+// A restart mid-turn, for the live-progress measurement, in two processes: the build runs rooms of agents to half of
+// each turn and then shuts down or crashes; the load, in a fresh process, opens the folder and reports what it replayed
+// (designs/architecture/live-progress.md, “Proving it costs nothing new”).
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

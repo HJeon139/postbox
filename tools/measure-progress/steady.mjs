@@ -1,9 +1,6 @@
-// A crowd’s steady state (tools/measure-progress.mjs, the `steady` section): one crowd with one count of tabs, in a
-// process of its own, run WARM times and then MEASURED times, its times reported as the median of the measured runs.
-// The crowd section runs all nine crowds one after another in one process, so where the JIT’s tiering and the GC land
-// among them moves its times by as much as a change does: on #1502, 10x with 1 tab came out x1.49 of main’s in a second
-// pass of that section, and x1.000 run on its own and warmed, in 16 pairs each. This reads the time a long-running
-// Postbox pays for a crowd; the crowd section still reads a cold process’s.
+// A crowd’s steady state, the `steady` section: one crowd with one count of tabs, in a process of its own, run WARM
+// times and then MEASURED times, its times the median of the measured runs (designs/architecture/live-progress.md,
+// “Proving it costs nothing new”, says why crowds are gated warm).
 
 import { turnsOfAll } from './fixtures.mjs';
 import { CROWD_TABS, CROWDS, crowdRun } from './sections.mjs';

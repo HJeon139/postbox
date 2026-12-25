@@ -1,13 +1,9 @@
-// The README’s three GIFs, one idea each, in the order the README tells them: you ask once; the team builds it and reviews
-// it; you come back to software that works. They replay a real session recorded with real agents (tools/demo/showcase/,
-// its README says how), so they cost nothing and need no agent accounts. It starts its own Postbox in demo mode on a port
-// and a temporary data folder of its own, and films a light-theme page at its full 1920 × 1080 (tools/readme-film.mjs).
+// The README’s three GIFs and its stills, replayed from real recorded sessions on its own Postbox in demo mode
+// (designs/developing.md, “Running the gate”, says how they’re made and published). ffmpeg must be on PATH, or named
+// by FFMPEG.
 //
 //   node tools/readme-gif.mjs --out <folder>              → ask.gif, team.gif and outcome.gif there
 //   node tools/readme-gif.mjs --out <folder> --only team  one of them, or `stills` for screenshots/readme/
-//
-// The GIFs are too big for the repository: they’re published beside it, and the README links them (designs/developing.md,
-// “Screenshots”). ffmpeg must be on PATH, or named by FFMPEG.
 
 import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
