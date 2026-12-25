@@ -1,7 +1,8 @@
 // A running turn’s steps and its agent’s current step reach the page live, unstored, and a page that loads mid-turn
-// draws them too (designs/architecture/live-progress.md, step 3): the server stores a step at a commit point, a new
-// step of the agent’s own or the turn’s end, and the session’s live fields never while the turn runs, so the page
-// draws them from the live frames, and at load from /api/state’s snapshot of the running turns.
+// draws them too (designs/architecture/live-progress.md, step 3): the server stores a step at a commit point (a new
+// step of the agent’s own, a full buffer or the turn’s end), and a live field of the session while the turn runs only
+// when another write of the session sets it (“Stopping”, “Waiting for you”), so the page draws them from the live
+// frames, and at load from /api/state’s snapshot of the running turns.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
