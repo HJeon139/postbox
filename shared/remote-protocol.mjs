@@ -1,7 +1,7 @@
 // The contract between Postbox and its daemon on a host: JSON lines over ssh’s stdio and the host’s Unix sockets, and
 // a turn folder’s layout. Every message is validated where it enters a process, so one that one side builds and the
-// other refuses is a bug here. It ships to the host, so it imports only shared/, and it loads in the browser too, so it
-// imports no node: module: bytes are counted and decoded with the global TextEncoder and TextDecoder
+// other refuses is a bug here. It ships to the host, so it imports only shared/, and it imports no node: module, as
+// tests/remote-protocol.test.mjs checks: bytes are counted and decoded with the global TextEncoder and TextDecoder
 // (designs/architecture/remote-protocol.md, “Framing” and “Versions, tokens and turn folders”).
 
 import { utf8Bytes } from './remote-protocol-checks.mjs';

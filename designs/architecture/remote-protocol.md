@@ -34,7 +34,7 @@ remote-hosts.md, “Postbox and the daemon”, lists what `start` carries. These
 - **A Kiro agent file goes elsewhere.** `start.agentFile`, a name and its text, is written in the agents folder of the Kiro home the runner will use: `start.env`’s `KIRO_HOME`, which must be under `~/.postbox-remote`, else the daemon’s own, else `~/.kiro`.
 - **`attachments` cross as base64,** so a binary file crosses whole. The daemon writes them to `attachments/<name>` in the turn folder, the folder `0700` and each file `0600`.
 - **`env` names are checked for shape only.** Which names may go is the adapter’s `capabilities.remote.env`, checked on the laptop: whoever holds the token already runs any `argv` as the host’s user, so a list on the host would protect nothing.
-- **`started` means the runner is up, or the turn has already ended:** the runner’s socket answers, or its `exit.json` is there because the harness ended at once. So a `write` sent right after `started` reaches a runner that still runs.
+- **`started` means the runner is up, or the turn has already ended:** the runner’s socket answers, or its `exit.json` is there because the harness ended at once. So a `write` sent right after `started` reaches the runner if it still runs, and is refused as `turn-ended` once the turn has ended (`server/remote/host/daemon-write.mjs`).
 
 ## Reading a turn’s log
 
