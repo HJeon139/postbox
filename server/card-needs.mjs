@@ -98,8 +98,8 @@ const OFFERED_MID_TURN = new Set(['block', 'toolask', 'viewask']);
 /**
  * The turns whose turn-tied cards count toward the need (needOf), besides the turns kept by a turn that doesn’t move
  * on, such as another agent’s wake (`se.keptTurnIds`, keptTurns): while a turn runs, its own until it closes, not the
- * turn before’s (#69, #1748); otherwise the last turn (lastCounted), or, for a session from before `lastTurnId` was
- * kept, the released card’s.
+ * turn before’s (#69, #1748); otherwise the last turn (lastCounted), whose `lastTurnId` the session keeps in the store
+ * so a restart keeps it, or, for a session from before it did, the released card’s.
  * @param {any} rt @param {any} se @param {any} [released]
  * @returns {string[]}
  */
@@ -197,8 +197,9 @@ export const lastingNeed = (rt, se) => nextNeed(rt, se, { turnIds: [], keep: nul
 
 /**
  * A new card offers itself as the agent’s need, and takes it by the comparison nextNeed makes (designs/508/a1b-asks.md,
- * “The design”), so which card shows doesn’t depend on whether it was offered or released. A current need of a kind
- * RANK doesn’t list is kept. A failed turn sets its need directly.
+ * “3. The design”). Every card that raises a need comes here, so which card shows doesn’t depend on whether it was
+ * offered or released. A current need of a kind RANK doesn’t list is kept. A failed turn sets its need directly: it
+ * ends the turn, and the turn’s end sets its need directly too (turn-needs.mjs).
  * @param {any} rt @param {any} se @param {any} need @param {string} state  the session's state if it takes the need
  * @returns {boolean} whether it took the need
  */

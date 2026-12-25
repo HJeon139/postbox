@@ -1,8 +1,8 @@
-// This module draws the point and box regions marked over an app review’s iframe (#856; designs/agent-apps.md, “The
-// block catalog”). They’re drawn on Postbox’s own overlay beside the iframe, never inside it, so untrusted app code
-// can’t spoof marks and the sandbox stays unchanged. A region is kept in CSS px of the app’s page, with the size of the
-// frame it was marked in (shared/review-regions.mjs); it’s drawn only on its version, in a frame within SAME_WIDTH of
-// that width, and otherwise listed only.
+// This module draws the point and box regions marked over an app review’s iframe (#856; designs/agent-apps.md,
+// “Agent-written apps”, its postbox.anchors row). They’re drawn on Postbox’s own overlay beside the iframe, never
+// inside it, so untrusted app code can’t spoof marks and the sandbox stays unchanged. A region is kept in CSS px of the
+// app’s page, with the size of the frame it was marked in (shared/review-regions.mjs); it’s drawn only on its version,
+// in a frame within SAME_WIDTH of that width, and otherwise listed only.
 
 import { regionText } from '/shared/review-regions.mjs';
 import { onReleaseApps, shownVersion } from './apps.mjs';

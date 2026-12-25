@@ -1,7 +1,7 @@
-// The Personas service (designs/architecture/services.md, “Personas”, which holds its invariants and its signal)
-// creates, changes, finds and removes personas: the checks a persona’s setup must pass (#57, #59, #60), where it runs
-// (#120), its folder for that place, and the model it gets when it names none. Each change writes the persona whole,
-// one version on.
+// The Personas service (designs/architecture/services.md, “Personas”, which holds its invariants and its signal, and
+// “Bus”, which lists that signal’s listeners) creates, changes, finds and removes personas: the checks a persona’s
+// setup must pass (#57, #59, #60), where it runs (#120), its folder for that place, and the model it gets when it names
+// none. Each change writes the persona whole, one version on.
 
 import { modelDefault } from '../shared/agent-facts.mjs';
 import { LEAN, setupChoice } from '../shared/claude-setup.mjs';
