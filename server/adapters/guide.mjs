@@ -1,9 +1,8 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
-import { dirname } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
-import { holdsGit } from '../../shared/git-repository.mjs';
+import { inGitRepository } from '../../shared/git-repository.mjs';
 import { LIMITS, limitText, PALETTES } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { allIsFree } from '../../shared/text.mjs';
@@ -15,6 +14,7 @@ import { givenOf, moreOf, partsLine, spent, turnBudget, valuesOf } from '../revi
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
 import { handOffFor } from './guide-hand-off.mjs';
+import { readyReviewFor } from './guide-ready-review.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
 import { formatQueuedMessages } from './queued-messages.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
@@ -77,6 +77,8 @@ export function turnFacts({
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
+  /** Whether it can commit a change here: it has a shell, and the project is in a git repository. */
+  const commits = !off.includes('shell') && inGitRepository(project?.folder);
   return [
     roomText(room, { all: allIsFree(handles), jobsWake }),
     room.length ? '' : ALONE,
@@ -86,9 +88,10 @@ export function turnFacts({
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
-    room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
+    room.length && commits ? SHARED_STASH : '',
     handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom }),
     offText(off),
+    readyReviewFor(persona, { headroom, changes: commits }),
     askedText(asked),
   ]
     .filter(Boolean)
@@ -500,13 +503,4 @@ function formatBody(message, pathOf) {
     default:
       return `[Postbox] ${JSON.stringify(message)}`;
   }
-}
-
-/**
- * Whether folder, or a folder above it, holds a `.git` git reads (a repository, or the file a linked worktree has),
- * passing over a marker as git does (shared/git-repository.mjs). @param {string} [folder]
- */
-function inGitRepository(folder) {
-  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (holdsGit(dir)) return true;
-  return false;
 }
