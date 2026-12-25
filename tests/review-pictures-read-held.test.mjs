@@ -45,3 +45,17 @@ test('#2731 a read on a host holds nothing: its answer gives no path here', asyn
     c.text('Read.');
   });
 });
+
+test('#2731 a link put where a held copy was isn’t read without a card', async () => {
+  const { rename, symlink } = await import('node:fs/promises');
+  const f = await room({ 'plan.svg': SVG }, undefined, { author: 'gamma' });
+  await f.during('alpha', async (/** @type {any} */ c) => {
+    const turn = f.rt.turns.get(f.sa.id);
+    const path = /- plan\.svg: (\S+)/.exec(textOf(await f.mcp(c, f.sa, 'read_message', { id: 'viz' })))?.[1] ?? '';
+    assert.equal(grantedRead(turn, 'Read', { file_path: path }), true);
+    await rename(path, `${path}.moved`);
+    await symlink(join(f.root, 'data', 'events.jsonl'), path);
+    assert.equal(grantedRead(turn, 'Read', { file_path: path }), false, 'a link at its path leads nowhere without a card');
+    c.text('Read.');
+  });
+});
