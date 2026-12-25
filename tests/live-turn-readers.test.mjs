@@ -136,6 +136,7 @@ const KINDS = {
   'message-queue.mjs': [['takePending:rt.turns.get'], 'admission'],
   'net-fetch-line.mjs': [['noteFetch:running.turnOf'], 'identity'],
   'newer-waiting.mjs': [['newerFromSender:rt.turns.get'], 'identity: only the turn still running'],
+  'parent-word.mjs': [['listenParentWord:rt.turns.get'], 'identity: only the turn at work is told'],
   'permission-cards.mjs': [['<top>:running.executionOf'], 'identity'],
   'permissions-panel.mjs': [['runningOf:rt.turns.get', 'runningOf:rt.turns.has'], 'the ring'],
   'person-mentions.mjs': [['<top>:running.turnFor'], 'identity'],

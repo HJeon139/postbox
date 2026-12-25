@@ -20,6 +20,7 @@ import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
 import { codexModels, findCodex } from './codex-models.mjs';
 import { CODEX_TOOL_RULES, codexContextWindowArgs, codexWebSearchArgs, networkOn } from './codex-network.mjs';
 import { attachmentPaths, CODEX_CAPABILITIES, createCodexHost, interruptReached, pickUp, remoteEnd, spawnRemoteCodex, stopApp } from './codex-remote.mjs';
+import { steer } from './codex-steer.mjs';
 import { codexOpenConfig, codexRefusal, codexSaid, failOnCutAnswer, openCodexThread, SAID_MAX } from './codex-thread.mjs';
 import { exitHow, withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
@@ -35,13 +36,6 @@ export { createCodexMapper } from './codex-mapper.mjs';
 export { codexModels, codexVersion, findCodex } from './codex-models.mjs';
 export { CODEX_CAPABILITIES, codexRemoteConfigArgs, createCodexRebuild } from './codex-remote.mjs';
 export { codexApproval };
-
-/**
- * Says something to the turn that runs (#2413, server/busy-nudge.mjs). One that has ended meanwhile refuses it, which is fine.
- * @param {(method: string, params: any) => Promise<any>} request @param {any} ctx @param {string | null} turnId @param {string} text
- */
-const steer = (request, ctx, turnId, text) =>
-  void request('turn/steer', { threadId: ctx.state.codexThreadId, expectedTurnId: turnId, input: [{ type: 'text', text }] }).catch(() => {});
 
 /** A line of the app-server’s, or null when it isn’t JSON. @param {string} line */
 function parsed(line) {
