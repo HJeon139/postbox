@@ -1,7 +1,8 @@
 // A temporary agent that stays after its result (#2594; designs/architecture/child-sessions.md, “A child that stays”):
 // started with `stay`, it gives its starter its result as any child does, then stays in the room, idle, with its session
-// and worktree, for whoever @-mentions it. It leaves when its starter ends it with stop_agent, the person stops or removes
-// it while it’s idle, or it has had no turn for a day.
+// and worktree, for whoever @-mentions it. It leaves when its starter ends it with stop_agent, the person ends or removes
+// it while it’s idle, it has had no turn for a day, or its starter is stopped or leaves, which ends it with its starter’s
+// other temporary agents.
 
 import { whenWritable } from './store-wait.mjs';
 

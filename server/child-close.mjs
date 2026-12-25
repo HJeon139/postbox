@@ -113,6 +113,12 @@ function endOf(how, stopped, child, left) {
   return { how: how === 'stopped' ? 'left' : how, source: left?.branch ? 'result' : 'notice' };
 }
 
+/** What its parent’s next turn reads of a child stopped with it. @param {string} name @param {any} child @param {string} work */
+const stoppedWithText = (name, child, work) =>
+  child.resulted
+    ? `The person stopped you, and ${name} with you, after its result: it has left the room.${work}`
+    : `The person stopped you, and ${name} with you, before it finished the task you gave it. No result will come.${work}`;
+
 /** What a child that waited for a place, and was ended before one freed, adds to its end (child-queue.mjs). @param {number} atOnce */
 const never = (atOnce) => ` It never started: it was waiting for a place, as ${atOnce} temporary agents were at work on that computer.`;
 
@@ -171,8 +177,9 @@ async function close(rt, se, persona, how, why) {
       answered(rt, se, child, { how, said, branch: left?.branch, files: left?.why ? work : files });
     if (!told) rt.delivery.send({ sessionId: child.by, threadId: child.replyTo, source, text: result(), from: se.handle, retryId: `child:${se.id}` });
     // Its parent was stopped, and it with it: nothing wakes its parent, whose next turn says so, or it would wait for it.
-    if (how === 'quiet' && !child.resulted && rt.store.pending.session(child.by) && !rt.delivery.leaving.has(child.by))
-      rt.sessions.tell(child.by, `The person stopped you, and ${se.handle} with you, before it finished the task you gave it. No result will come.${work}`);
+    // One that stayed after its result says so too, with the branch its result promised (#2594).
+    if (how === 'quiet' && rt.store.pending.session(child.by) && !rt.delivery.leaving.has(child.by))
+      rt.sessions.tell(child.by, stoppedWithText(se.handle, child, work));
     const conv = rt.threads.conversationToWrite(se.threadId);
     const line = { state, endedAt: Date.now(), ...(left?.branch ? { branch: left.branch } : {}) };
     // Its line is in its thread, or, for one started before 16 December 2026, in the conversation.
