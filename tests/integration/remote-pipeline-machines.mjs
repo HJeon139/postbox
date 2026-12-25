@@ -200,11 +200,10 @@ export function marked(mark) {
 }
 
 /**
- * Ends what a test left: its Postboxes (turns on the host aren’t stopped by that) and the daemon, with SIGTERM as a
- * person’s `kill` would. Then every PID it saw, and on Linux every marked process, must be gone; anything left is a
- * stray, and is killed so nothing outlives the test. Returns the strays. Every signal goes through `kill`, which has
- * no default: `onMachines` passes `process.kill`, and the tests of the PID guards in front of each signal pass a fake
- * that records its calls, so a test that forgets it fails rather than signaling (#2028).
+ * Closes a test’s Postboxes, which leaves its turns on the host running, and sends its daemon SIGTERM, as a person’s
+ * `kill` would; then kills any stray left and returns the strays. `kill` has no default, so a test that forgets it
+ * throws rather than signals: onMachines passes `process.kill`, and the PID-guard tests pass a fake that records its
+ * calls (#2028).
  * @param {ReturnType<typeof machine>} m @param {any[]} postboxes
  * @param {{ kill: (pid: number, signal: string | number) => void, isGone?: (pid: number) => boolean,
  *   markedPids?: () => number[], waitMs?: number }} opts

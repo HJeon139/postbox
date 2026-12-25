@@ -1,14 +1,6 @@
-// Postbox as an installed npm package (#157, #90):
-// - `npm pack` ships what runs (bin/, app/, server/, shared/, agent-plugin/ and the docs), with the commit it was packed from, and
-//   nothing of data/, uat-runs/, the tests, the tools, the designs or the screenshots;
-// - the tarball installs into a temp prefix, and `postbox --help` and `--version` answer;
-// - `postbox --port <port>`, with HOME pointed at a temp folder, serves `/` and the build line (version and commit), and
-//   writes only under HOME/.postbox: not in the package, not in the folder it was started from, nowhere else in HOME.
-// It runs npm and the installed postbox, which tests/guard.mjs keeps out of the unit tests, so it’s under
-// tests/process/ (npm run test:process). Everything happens in a temp folder. The install is a project install into
-// the prefix, offline and without the optional packages (Kokoro and Playwright’s driver): npm ignores
-// --omit=optional for a global install. Its `postbox` is still npm’s link to bin/postbox.mjs, as a global install’s
-// is. Moved from tools/check-install.mjs (#303).
+// Postbox as an installed npm package (#157, #90): packs the tarball, installs offline into a temp prefix, and verifies
+// the shipped files, the CLI, the page and its build line over HTTP, and that it writes only to `HOME/.postbox`. It
+// uses a project install, because npm ignores `--omit=optional` on a global install.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';

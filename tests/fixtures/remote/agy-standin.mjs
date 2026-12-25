@@ -1,18 +1,6 @@
-// A stand-in for `agy` on a remote host, for tests/integration/remote-agy.test.mjs (#2315). It isn’t Antigravity: it plays a
-// headless turn’s part as a spike on a Linux host showed the real one to (agy 1.5.31, 15 December 2026):
-// - its message is one line on stdin, { event: 'user', message: { content } }, and it exits 0 once the turn is done;
-// - it reads the workspace plugin of the folder it starts in, starts the plugin’s server there as a child, closes that
-//   server’s stdin at the end, and passes both the server and the hook its own environment;
-// - before each tool call it runs the plugin’s hook with `sh -c`, with the call on stdin. A hook that
-//   answers anything but a decision is ignored, so the call runs: agy fails open;
-// - a refused call ends in ERROR with “tool call denied by pre-tool hook: …”, and the turn goes on;
-// - --conversation with an id it doesn’t have ends the run with `conversation "<id>" not found`, exit 1, before any init;
-// - SIGINT writes a result with status ERROR and exits 1.
-// The message says what to do, one thing a word: `remember:<word>`, `recall`, `block` (show_block through the server),
-// `touch:<file>` (a routine command that makes that file where it starts), `run:<file>` (the same through `sh -c`, which isn’t
-// routine), `gate` (writes until `go` is in the trace folder), and `quota`
-// (ends as a turn out of quota did, recorded in tests/agy-quota-stderr.test.mjs: the words on stdout, the status on stderr).
-// POSTBOX_STANDIN_TRACE gets `<pid>.jsonl`, its events, and `<pid>.out.jsonl`, every line it wrote, as claude-standin.mjs’s.
+// A stand-in for `agy` on a remote host, for tests/integration/remote-agy.test.mjs (#2315). It plays a headless turn as
+// a spike of agy 1.5.31 on a Linux host showed the real one to, on 15 December 2026. It writes its events, and every
+// line it wrote to stdout, under POSTBOX_STANDIN_TRACE.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -40,6 +28,7 @@ const PLUGIN = join(process.cwd(), '.agents', 'plugins', 'postbox');
 const plugin = (/** @type {string} */ name) => (existsSync(join(PLUGIN, name)) ? readFileSync(join(PLUGIN, name), 'utf8') : null);
 trace({ ev: 'start', argv, cwd: process.cwd(), rules: plugin('rules/AGENTS.md'), hooks: plugin('hooks.json') !== null });
 
+// The message arrives as one JSON line on stdin, and it exits 0 once the turn is done, as the spike showed.
 const content = JSON.parse(readFileSync(0, 'utf8')).message.content;
 // Only what’s for it this turn, not the room’s facts: they list what the person said earlier, which it did then (#2310).
 // They come before the messages for it, and after a block’s answer, which has no such heading.
@@ -50,6 +39,7 @@ const asked = after('--conversation');
 const id = asked ?? randomUUID();
 const file = join(history, id);
 const result = (/** @type {object} */ r) => out({ event: 'result', result: { conversation_id: id, num_turns: 1, ...r } });
+// An unknown --conversation ends the run with exit 1 before any init, as the spike showed.
 if (asked && !existsSync(file)) {
   result({ status: 'ERROR', response: '', error: `conversation "${asked}" not found`, num_turns: 0 });
   process.exit(1);
@@ -84,7 +74,10 @@ process.on('SIGINT', () => {
   process.exit(1);
 });
 
-/** The hook’s word on a call, as agy takes it. It waits without blocking, so SIGINT still lands. */
+/**
+ * The hook’s word on a call, as agy takes it: it runs the hook with `sh -c`, and an answer that isn’t a decision lets
+ * the call run, since agy fails open. It waits without blocking, so SIGINT still lands.
+ */
 async function decide(/** @type {string} */ name, /** @type {object} */ args) {
   const hooks = plugin('hooks.json');
   if (!hooks) return { decision: 'allow' };
@@ -118,6 +111,7 @@ async function tool(/** @type {string} */ name, /** @type {object} */ parameters
   const s = { step_index: kept.step, step_type: 'tool', tool_name: name };
   step({ ...s, state: 'ACTIVE', tool_info: { name, parameters } });
   const { decision, reason } = await decide(name, parameters);
+  // A refused call ends in ERROR with the spike’s message, and the turn goes on.
   if (decision === 'deny')
     step({ ...s, state: 'ERROR', tool_info: { name, parameters, error: { type: 'TOOL_ERROR', message: `tool call denied by pre-tool hook: ${reason}` } } });
   else step({ ...s, state: 'DONE', tool_info: { name, parameters, output: String((await run()) ?? '') } });
@@ -127,6 +121,10 @@ async function tool(/** @type {string} */ name, /** @type {object} */ parameters
 
 await call('initialize', {});
 trace({ ev: 'mcp', tools: /** @type {any} */ (await call('tools/list', {})).result.tools.map((/** @type {any} */ t) => t.name) });
+// The message says what to do, one word each: `remember:<word>`, `recall`, `block` (show_block through the server),
+// `touch:<file>` (a routine command), `run:<file>` (the same through `sh -c`, which isn’t routine), `gate` (writes
+// until `go` is in the trace folder) and `quota` (ends as the turn out of quota that tests/agy-quota-stderr.test.mjs
+// records did: a result whose status is ERROR, and the quota on stderr).
 for (const word of said.match(/\b(?:remember:\w+|recall|block|(?:touch|run):[\w.-]+|quota|gate)(?=\s|$)/g) ?? []) {
   const [what, arg] = word.split(':');
   if (what === 'remember') {

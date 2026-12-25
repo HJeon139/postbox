@@ -1,9 +1,6 @@
-// #2502: an Antigravity agent in Auto runs under agy’s own auto mode (--mode auto), which decides every call: Postbox
-// doesn’t police its permissions, and the persona’s Tools and publishing don’t bind it (the owner, 18 December 2026).
-// Postbox’s PreToolUse hook keeps only what protects Postbox: an edit of its plugin, its hook’s code or agy’s settings, and
-// its permission_prompt. It never asks the person, so no tool agy has now or adds later puts a card in front of them. In
-// the long UAT room of 17–18 December, agy’s `schedule` tool put three cards there (it_MLI7T8Gu, it_V8WlIMqS, it_GHZvPX9v),
-// and a read of the agent’s own conversation one more, which waited 2 h 35 min (it_9ftKFEUk).
+// #2502: in Auto, Antigravity runs under agy’s own `--mode auto`, and Postbox’s PreToolUse hook refuses an edit of
+// Postbox’s plugin, its hook’s code or agy’s own files (its settings, another conversation’s notes), an edit whose
+// file it can’t tell, and a call to Postbox’s `permission_prompt`. In Auto it never raises a permission card.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';

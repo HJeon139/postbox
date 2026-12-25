@@ -1,9 +1,6 @@
-// #489: Kiro’s v3 engine gives the model MCP tools only on demand, through its own loader and tool_call, and nothing
-// told a Kiro agent so: one agent with the loader in its list never loaded Postbox’s tools, and said they “were never
-// available to call”. Kiro has named its loader two ways, each in a recorded turn: `tool_load`, taking `tool_ids` such
-// as `postbox::show_block` (block.jsonl, an early kiro-cli), and `load_resource`, taking an `id` such as
-// `tool::postbox::show_block` (tool-load-deepseek.jsonl, kiro-cli 3.6.2 on deepseek-3.2, recorded 27 November 2026).
-// The agent is told both, so it isn’t sent looking for a tool its Kiro doesn’t have.
+// #489: Kiro’s v3 engine loads MCP tools on demand via either `tool_load` (`postbox::show_block`, block.jsonl) or
+// `load_resource` (`tool::postbox::show_block`, tool-load-deepseek.jsonl, kiro-cli 3.6.2), so a Kiro agent’s prompt
+// documents both loaders.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

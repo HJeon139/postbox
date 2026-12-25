@@ -1,5 +1,5 @@
 // #370 condition 4: the hook asks through permission_prompt on a real runtime, and a card it raised answers it, by edit,
-// deny or expiry, one request at a time. Moved from agy-hook.test.mjs, which is at its size ceiling.
+// deny or expiry, one request at a time.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

@@ -1,8 +1,5 @@
-// #846: every commit a Markdown note or a pull request’s body cites is on GitHub, reachable from origin/main or the
-// pull request’s own head. It runs real git, so it’s a process test: a bare “GitHub” remote and a clone of it in temp
-// folders, with none of your own git config. The remote ends with a branch deleted (its commit still in the object
-// store, as GitHub still serves it, but on no ref), a commit merged to main after the clone last fetched, and a pull
-// request’s branch; the clone holds a commit on a local branch that was never pushed.
+// #846: verifies `tools/cited-commits.mjs` against a real bare remote and local clone in temp folders (with isolated
+// git config), checking commits cited in Markdown notes or PR bodies against `origin/main` and the PR head.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
