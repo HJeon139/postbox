@@ -14,6 +14,7 @@ import { encodedBytes, REMOTE_LIMITS } from '../../shared/remote-protocol.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
 import { lineReader, readByAgents } from '../amended-line.mjs';
 import { appOf } from '../apps.mjs';
+import { picturesOf } from '../review-picture-files.mjs';
 import { linkOf } from './turns-need.mjs';
 import { SNAPSHOT_FLUSH_MS, send } from './turns-shared.mjs';
 
@@ -35,7 +36,7 @@ export function snapshotOf(rts, se) {
   const threads = rt.threads
     .conversationThreads(se.threadId)
     .slice(0, REMOTE_LIMITS.snapshotThreads)
-    .map((/** @type {string} */ id) => ({ id, items: readable(rts, id).map((/** @type {any} */ i) => itemOf(rts, i, se)) }));
+    .map((/** @type {string} */ id) => ({ id, items: readable(rts, id).map((/** @type {any} */ i) => itemOf(rts, i, se, id)) }));
   return { home: se.threadId, threads: fit(threads) };
 }
 
@@ -44,18 +45,40 @@ function readable(rts, threadId) {
   return rts.rt.store.items(threadId).filter(readByAgents).slice(-REMOTE_LIMITS.snapshotItems);
 }
 
-/** @param {RemoteTurns} rts @param {any} i @param {any} se */
-function itemOf(rts, i, se) {
+/** @param {RemoteTurns} rts @param {any} i @param {any} se @param {string} threadId */
+function itemOf(rts, i, se, threadId) {
   const { memory } = rts.rt;
   // The host holds the amended message too, so its amendment leaves the text to it (#212).
   const read = (/** @type {number} */ n) => lineReader(memory, se, [{ id: i.itemId }], () => memory.readLine(i, se, n))(i) ?? '';
   // Never inside a character (#675).
   const line = cutText(read(READING.item), REMOTE_LIMITS.snapshotLineChars);
-  // An app's code isn't in the snapshot (#516's S1): read with Postbox away, its item says how to read it.
-  const offline = appOf(rts.rt, i) ? `\n\n${appCodeOfflineLine(i.id)}` : '';
-  const text = cutText(`${read(Number.POSITIVE_INFINITY)}${offline}`, REMOTE_LIMITS.snapshotTextChars);
+  const text = cutText(`${read(Number.POSITIVE_INFINITY)}${offlineOf(rts, i, se, threadId)}`, REMOTE_LIMITS.snapshotTextChars);
   return { id: i.id, line, text, ...(i.kind === 'block' && i.valid && typeof i.block?.id === 'string' ? { blockId: i.block.id } : {}) };
 }
+
+/**
+ * What an item read on the host with Postbox away says it lacks: an app's code isn't in the snapshot (#516's S1), so
+ * its item says how to read it; nor are a review’s pictures (#2581), so it names them, and how this session’s agent
+ * has them. @param {RemoteTurns} rts @param {any} i @param {any} se @param {string} threadId
+ */
+function offlineOf(rts, i, se, threadId) {
+  if (appOf(rts.rt, i)) return `\n\n${appCodeOfflineLine(i.id)}`;
+  const pictures = picturesOf(rts.rt.assets, threadId, i).map((p) => p.name);
+  const images = rts.rt.adapters.get(rts.rt.personas.forSession(se)?.backend)?.capabilities?.images === true;
+  return pictures.length ? `\n\n${picturesOfflineLine(i.id, pictures, images)}` : '';
+}
+
+/**
+ * What a review read on the host with Postbox away says of its pictures: none came, and how its agent has them, by
+ * whether its backend sees a tool’s images (a read returns them once Postbox is connected) or not (a read on a host
+ * never carries them; once connected, a read says how they come). @param {string} id @param {string[]} names @param {boolean} images
+ */
+const picturesOfflineLine = (id, names, images) =>
+  `[Postbox] This review’s pictures (${names.join(', ')}) didn’t come with this read: Postbox isn’t connected to this host. ${
+    images
+      ? `Once it is, read_message { id: "${id}" } again returns them with its answer.`
+      : `Your backend sees no picture in a tool’s answer, so no read on this host carries them; once Postbox is connected, read_message { id: "${id}" } again says how they come.`
+  }`;
 
 /** @param {RemoteTurns} rts @param {Live} live @param {string} turn */
 export function sendSnapshot(rts, live, turn) {
@@ -181,7 +204,7 @@ export function flushSnapshots(rts) {
       if (!threads.includes(threadId)) continue;
       const items = readable(rts, threadId)
         .filter((/** @type {any} */ i) => ids.has(i.id))
-        .map((/** @type {any} */ i) => itemOf(rts, i, se));
+        .map((/** @type {any} */ i) => itemOf(rts, i, se, threadId));
       if (items.length && !send(live.link, 'snapshot-items', { turn, thread: threadId, items })) markDirty(rts, sessionId, null, null);
     }
   }

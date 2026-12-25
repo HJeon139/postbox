@@ -41,7 +41,7 @@ import { hostJobs, keepsJobs } from './claude-host-jobs.mjs';
 import { liveTurns } from './claude-live.mjs';
 import { SIZE_LIMIT_START_TEXT } from './claude-result.mjs';
 import { runEnd } from './claude-run-end.mjs';
-import { promptIn, STREAM_INPUT_ARGS } from './claude-stdin.mjs';
+import { inputArgs, promptIn, streamInput } from './claude-stdin.mjs';
 import { createStreamMapper } from './claude-stream.mjs';
 import { lostWork, tellLost } from './claude-subagent-work.mjs';
 import { windowFor } from './context-usage.mjs';
@@ -52,6 +52,7 @@ import { listProcesses, stopJobUnder, stopOnAbort, stopTurn } from './process-gr
 import { recordOnceWritten } from './prompt-sent.mjs';
 import { effortOf, recorderFor } from './setup.mjs';
 import { stderrTail } from './stderr-tail.mjs';
+import { pictureParts } from './turn-pictures.mjs';
 
 export { claudeVersion, findClaude } from './claude-bin.mjs';
 export { claudeArgs } from './claude-code-args.mjs';
@@ -224,7 +225,7 @@ export class ClaudeCodeAdapter {
     const id = sessionId ?? randomUUID();
     // A resume (not a fork, not a fresh start) of a turn the host lost goes on with it (D2).
     const remote = ctx.remote && turn ? remoteTurn(ctx.remote, cwd, turn, Boolean(resume && !fork && ctx.remote.resumeInterrupted), attach, message) : null;
-    const args = [...runArgs(this.workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, remote }), ...(remote ? [] : STREAM_INPUT_ARGS)];
+    const args = [...runArgs(this.workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, remote }), ...inputArgs(remote, message)];
     const mapper = createStreamMapper(ctx, { contextWindow: ctx.state.contextWindow ?? windowFor(ctx.persona.model), effort: effortOf(ctx.persona) });
     // A subagent’s permission prompt arrives at Postbox’s MCP tool with its id; the stream knows its name.
     ctx.subagentNames?.((ids) => mapper.who(ids));
@@ -282,7 +283,7 @@ export class ClaudeCodeAdapter {
         ctx.live?.retire();
         return stopTurn(child, { exited, ...procs, unkilled: ctx.unkilled });
       };
-      const read = promptIn(child, prompt, written, { held: !remote, end: atLimit });
+      const read = promptIn(child, prompt, written, { held: !remote, end: atLimit, pictures: pictureParts(message), stream: streamInput(remote, message) });
       const end = (/** @type {Error | null} */ err) => {
         finished = true;
         stop.off();

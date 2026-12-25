@@ -12,6 +12,8 @@ test('Codex reports the capabilities its app-server implements, and that it load
     tools: 'none',
     isolation: false,
     promptTool: false,
+    // A review’s pictures go in as localImage inputs of the turn (#2581).
+    promptImages: 'paths',
     skills: 'postbox',
     remote: { stdin: 'held', env: [], server: 'codex-config', work: 'model-checks', signInError: null },
   });

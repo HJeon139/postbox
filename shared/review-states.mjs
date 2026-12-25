@@ -23,11 +23,11 @@ const decides = (/** @type {any} */ r) => r.verdict === APPROVE || r.verdict ===
 
 /**
  * One reviewer’s entries, read newest first: its newest (last), the verdict it left on that revision (left), and on the
- * revision on screen its newest (latest) and the verdict that stands (stands).
- * @typedef {{ last: any, left: string | null, latest: any, stands: string | null }} Said
+ * revision on screen its newest (latest), the verdict that stands (stands) and the entry that gave it (given).
+ * @typedef {{ last: any, left: string | null, latest: any, stands: string | null, given: any }} Said
  */
 /** @type {Readonly<Said>} */
-const NOTHING = Object.freeze({ last: null, left: null, latest: null, stands: null });
+const NOTHING = Object.freeze({ last: null, left: null, latest: null, stands: null, given: null });
 
 /**
  * Every entry, oldest first. An answer from before the person’s were kept among them (#1143) is only in item.answer, and
@@ -49,7 +49,7 @@ function addTo(map, key, r, now) {
   if (!e.left && decides(r) && r.revision === e.last.revision) e.left = r.verdict;
   if (r.revision === now) {
     e.latest ??= r;
-    if (!e.stands && decides(r)) e.stands = r.verdict;
+    if (!e.stands && decides(r)) Object.assign(e, { stands: r.verdict, given: r });
   }
   map.set(key, e);
 }
@@ -257,6 +257,8 @@ export function reviewersOf(item) {
   const row = (/** @type {any} */ r, /** @type {Said} */ e, /** @type {boolean} */ required) => ({
     ...r,
     verdict: e.stands ?? (e.latest ? 'comment' : null),
+    // Whether an agent had received the review’s pictures when it gave the verdict that stands (#2581): absent before.
+    pictures: e.given?.pictures ?? null,
     revision: e.last?.revision ?? null,
     turn: turnOfRecord(e, r.who),
     required,

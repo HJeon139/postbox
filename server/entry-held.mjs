@@ -1,10 +1,12 @@
 // Whether no turn takes an inbox entry yet, for what it carries (server/delivery.mjs): a message whose file still
-// uploads (#2064, arriving-uploads.mjs), or a part of the person’s long review send whose last hasn’t come (#2217,
-// review-parts.mjs).
+// uploads (#2064, arriving-uploads.mjs), a part of the person’s long review send whose last hasn’t come (#2217,
+// review-parts.mjs), or a follow-up for a review’s pictures that no open ask owes (#2581, review-picture-record.mjs),
+// which Delivery’s next wake stops.
 
 import { STALL_MS } from '../shared/review-parts.mjs';
 import { waitsForFile } from './arriving-uploads.mjs';
 import { waitsForParts } from './review-parts.mjs';
+import { followUpOwed } from './review-picture-record.mjs';
 
 /**
  * @param {{ store: any, waiting: (sessionId: string) => any[], now?: () => number, stallMs?: number }} delivery  now and
@@ -12,6 +14,7 @@ import { waitsForParts } from './review-parts.mjs';
  */
 export const heldBack = (delivery, e) =>
   waitsForFile(delivery.store, e) ||
+  !followUpOwed(delivery.store, e) ||
   waitsForParts(e, delivery.waiting(e.sessionId), { now: delivery.now?.() ?? Date.now(), stall: delivery.stallMs ?? STALL_MS });
 
 /**

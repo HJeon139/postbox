@@ -22,11 +22,12 @@ import { regionTaken, withWords } from './review-working.mjs';
 import { SUMMARY_WAKES_NO_ONE } from './side-threads.mjs';
 
 /**
- * review_block { blockId, revision?, comments?, verdict?, resolve?, reopen? } for the session’s turn.
- * @param {any} apps @param {string} sessionId @param {any} args
+ * review_block { blockId, revision?, comments?, verdict?, resolve?, reopen? } for the session’s turn. pictures: whether
+ * the reviewer had received the review’s pictures (review-picture-verdict.mjs), kept with a verdict (#2581).
+ * @param {any} apps @param {string} sessionId @param {any} args @param {Pictures} [pictures]
  * @returns {Promise<{ ok: boolean, message: string }>}
  */
-export async function reviewBlock(apps, sessionId, args) {
+export async function reviewBlock(apps, sessionId, args, pictures) {
   const se = apps.sessions.get(sessionId);
   // A summary for the conversation wakes no one (#225, #93): a review would wake the block’s agent, and post in the room.
   // Refused here as well as in agentWake, since its comments would be written before any wake.
@@ -40,17 +41,19 @@ export async function reviewBlock(apps, sessionId, args) {
   const names = [...asked.comments.map((/** @type {any} */ c) => c?.threadId), ...asked.resolve, ...asked.reopen];
   const may = () => (turn?.abort?.signal.aborted ? no(TURN_STOPPED) : null);
   return changeReview(apps, where, found.it.id, { names, may }, (it, rest) =>
-    reviewed(apps, se, { it, rest, where }, { ...asked, revision: args.revision }),
+    reviewed(apps, se, { it, rest, where, pictures }, { ...asked, revision: args.revision }),
   ).catch((e) => no(`${e.message} If it goes on, say what you’d change in a message instead.`));
 }
 
+/** @typedef {(se: any, it: any) => 'received' | 'files-given' | 'not-received' | 'none'} Pictures */
+
 /**
  * What a review does to the threads it’s in, or why it’s refused. @param {any} apps @param {any} se  the reviewer’s session
- * @param {{ it: any, rest: import('./review-working.mjs').Rest, where: string }} at
+ * @param {{ it: any, rest: import('./review-working.mjs').Rest, where: string, pictures?: Pictures }} at
  * @param {{ comments: any[], verdict?: string, resolve: string[], reopen: string[], revision: unknown }} asked
  * @returns {import('./review-change.mjs').Did}
  */
-function reviewed(apps, se, { it, rest, where }, asked) {
+function reviewed(apps, se, { it, rest, where, pictures: receipt }, asked) {
   const { comments } = asked;
   const refuse = (/** @type {string} */ message) => ({ says: no(message) });
   if (it.sessionId === se.id) return refuse(`${it.block.id} is your own review block: add or answer its threads with update_block.`);
@@ -86,11 +89,19 @@ function reviewed(apps, se, { it, rest, where }, asked) {
   const errors = v.ok ? [] : v.errors;
   if (errors.length) return refuse(`Nothing was added: ${errors.join(' ')}`);
   const spoke = spokeIn(threads, se.handle, { verdict, added, reopened });
-  const reviews = withEntry(it, reviewOf(se, { verdict, revision: it.revision ?? 1, spoke }), resolved);
+  // Whether its reviewer had the review’s pictures at this revision goes with a verdict, said and never refused (#2581).
+  const pictures = verdict ? receipt?.(se, it) : undefined;
+  const reviews = withEntry(it, reviewOf(se, { verdict, revision: it.revision ?? 1, spoke, pictures }), resolved);
   // With nothing left for its author to answer, it would wait on no one: only a word says what to change (#2221).
   const left = threads.filter((t) => t.status !== 'resolved' && reviews.at(-1).awaits.includes(t.id));
   if (verdict === 'request_changes' && !left.length) return refuse(SAY_WHAT(it.handle));
-  const values = { ...(verdict ? { verdict } : {}), comments: added, ...(resolved.length ? { resolved } : {}), ...(reopened.length ? { reopened } : {}) };
+  const values = {
+    ...(verdict ? { verdict } : {}),
+    ...(pictures ? { pictures } : {}),
+    comments: added,
+    ...(resolved.length ? { resolved } : {}),
+    ...(reopened.length ? { reopened } : {}),
+  };
   const patch = { block: { ...it.block, threads }, reviews };
   return { threads, write: (put) => record(apps, se, { it, where, patch, values, put }) };
 }
@@ -145,13 +156,15 @@ function spokeIn(threads, handle, { verdict, added, reopened }) {
 }
 
 /**
- * A review as the block records it: who, its verdict and the revision it’s on, and the threads it spoke in. @param {any} se
- * @param {{ verdict?: string, revision: number, spoke: string[] }} r
+ * A review as the block records it: who, its verdict and the revision it’s on, whether its reviewer had received the
+ * review’s pictures at that revision (pictures, with a verdict only), and the threads it spoke in. @param {any} se
+ * @param {{ verdict?: string, revision: number, spoke: string[], pictures?: string }} r
  */
-const reviewOf = (se, { verdict, revision, spoke }) => ({
+const reviewOf = (se, { verdict, revision, spoke, pictures }) => ({
   handle: se.handle,
   personaId: se.personaId,
   ...(verdict ? { verdict } : {}),
+  ...(pictures ? { pictures } : {}),
   revision,
   threads: spoke,
   at: Date.now(),

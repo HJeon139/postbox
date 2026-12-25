@@ -5,9 +5,11 @@
 import { hostBlockRefusal } from '../../../shared/block-updates.mjs';
 import { validateBlock } from '../../../shared/catalog.mjs';
 import { carriesBlockFiles, encodedBytes, REMOTE_LIMITS, TURN_FILES, takenOverText, toolRoute } from '../../../shared/remote-protocol.mjs';
+import { PICTURE_TOOLS } from '../../../shared/remote-protocol-parts.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { filesReader, withoutFiles } from './broker-files.mjs';
 import { armReadTimer, claim, detached, readLocal, settled, settleOffline, settleTaken } from './broker-offline.mjs';
+import { sendTool, withoutPictures } from './broker-pictures.mjs';
 import { note, record, refusal, startOf, unrecorded, written } from './broker-records.mjs';
 import { attachedFor, key, otherDriver, QUEUED_TEXT, takes, toOwner } from './broker-state.mjs';
 
@@ -17,9 +19,6 @@ import { attachedFor, key, otherDriver, QUEUED_TEXT, takes, toOwner } from './br
  * @typedef {import('./broker-state.mjs').ShimConn} ShimConn
  * @typedef {import('./broker-files.mjs').Prepared} Prepared
  */
-
-/** @param {Tool} t */
-export const toolBody = (t) => ({ turn: t.turn, id: t.id, name: t.name, args: t.args ?? {} });
 
 /**
  * A call for Postbox: shown, checked or read from the agent’s folder as the laptop would before it’s queued.
@@ -167,7 +166,7 @@ async function queueTool(b, k, t, result) {
   // Another Postbox took over while the call was written down (#612): a queued call waits for its own.
   if (otherDriver(b, t.turn)) return t.route === 'ask' ? settleTaken(b, t) : undefined;
   if (t.route === 'read') armReadTimer(b, t);
-  b.toPostbox('tool', toolBody(t));
+  sendTool(b, t);
 }
 
 /**
@@ -234,6 +233,7 @@ export async function call(b, c, turn, m) {
     owner: c.owner,
     bytes,
     arrived,
+    ...(c.images && PICTURE_TOOLS.has(m.name) ? { images: true } : {}),
   };
   // Another shim took the same id meanwhile: sent again, so answerResend decides whose it is.
   if ((await queueTool(b, k, t, result)) === 'again') return call(b, c, turn, m);
@@ -252,15 +252,13 @@ export async function onReply(b, m, reply) {
     return;
   }
   // Written down before it’s taken or the shim hears it: an asked call’s answer is kept, with its text, for a
-  // shim that sends the call again after the daemon restarts. One that can’t be written leaves the call waiting.
+  // shim that sends the call again after the daemon restarts. One that can’t be written leaves the call waiting. Its
+  // pictures (#2581) aren’t kept: the kept text says they came only once, and how to have them again.
+  const names = (m.images ?? []).map((/** @type {any} */ i) => String(i.name));
+  const kept = names.length ? withoutPictures(m.text, names, t.args?.id, { again: true }) : m.text;
+  const plain = names.length ? withoutPictures(m.text, names, t.args?.id, { again: false }) : m.text;
   const release = claim(t);
-  const why = await written(
-    b,
-    m.turn,
-    'tools',
-    { op: 'reply', id: t.id, ok: m.ok, ...(t.route === 'ask' || t.route === 'read' ? { text: m.text } : {}) },
-    true,
-  );
+  const why = await written(b, m.turn, 'tools', { op: 'reply', id: t.id, ok: m.ok, ...(t.route === 'ask' || t.route === 'read' ? { text: kept } : {}) }, true);
   release();
   if (why) {
     reply.fail(
@@ -280,7 +278,12 @@ export async function onReply(b, m, reply) {
     t.timer = undefined;
   }
   if (t.route === 'ask' || t.route === 'read') {
-    t.result = { ok: m.ok, text: m.text };
-    toOwner(b, t, 'result', { id: t.id, ok: m.ok, text: m.text });
+    // Its pictures (#2581) go once, to a connection of its shim that takes them; another gets the kept text, which
+    // says they didn’t come.
+    t.result = { ok: m.ok, text: kept };
+    if (!names.length) toOwner(b, t, 'result', { id: t.id, ok: m.ok, text: m.text });
+    else
+      for (const s of b.shims.get(t.turn) ?? [])
+        if (s.owner === t.owner) s.send('result', s.images ? { id: t.id, ok: m.ok, text: m.text, images: m.images } : { id: t.id, ok: m.ok, text: plain });
   } else if (!m.ok) b.log(`Postbox refused turn ${m.turn}’s ${t.name} (${t.id}): ${m.text}`);
 }
