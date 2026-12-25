@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { acquire } from '../tools/heavy-lock.mjs';
 
+const tool = fileURLToPath(new URL('../tools/heavy-lock.mjs', import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'pb-heavy-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 let n = 0;
@@ -71,8 +75,8 @@ test('the slots stay where every run looks for them when POSTBOX_HEAVY_DIR names
   assert.equal(fresh.SLOT_DIR, '/shared/postbox-heavy');
 });
 
-test('the run that has waited longest goes next, whichever one looks at the slot first', async () => {
-  const m = machine([1, 2, 3]);
+test('the runs that have waited longest go next, in the order they came, whichever one looks at the slot first', async () => {
+  const m = machine([1, 2, 3, 4]);
   const o = { dir: m.dir, slots: 1, alive: m.alive, log: m.log1, sleep: () => new Promise((ok) => setImmediate(ok)) };
   const release = await acquire({ ...o, pid: 1, label: 'holder' });
   /** @type {number[]} */
@@ -82,17 +86,37 @@ test('the run that has waited longest goes next, whichever one looks at the slot
     order.push(pid);
     done();
   };
-  // The later waiter starts first, so it looks at the slot first.
-  const later = run(3, '2026-12-25T20:00:02Z');
-  const earlier = run(2, '2026-12-25T20:00:00Z');
+  // The latest waiter starts first, so it looks at the slot first, and the pids run against the order they came in, so
+  // the tie-break by pid can’t put them right.
+  const runs = [run(2, '2026-12-25T20:00:04Z'), run(3, '2026-12-25T20:00:02Z'), run(4, '2026-12-25T20:00:00Z')];
   await new Promise((ok) => setImmediate(ok));
   release();
-  await Promise.all([later, earlier]);
-  assert.deepEqual(order, [2, 3]);
+  await Promise.all(runs);
+  assert.deepEqual(order, [4, 3, 2]);
   assert.ok(
-    m.log.some((l) => l.includes('1 waiting ahead of you')),
-    'the later run said one was ahead',
+    m.log.some((l) => l.includes('2 waiting ahead of you')),
+    'the latest run said two were ahead',
   );
+});
+
+test('runs that began in the same millisecond go by pid, the lower first, and neither waits on the other for good', async () => {
+  const m = machine([1, 4, 5]);
+  let polls = 0;
+  const sleep = () => (++polls > 50 ? assert.fail('the two waited on each other') : new Promise((ok) => setImmediate(ok)));
+  const o = { dir: m.dir, slots: 1, alive: m.alive, log: m.log1, sleep, now: () => new Date('2026-12-25T20:00:00Z') };
+  const release = await acquire({ ...o, pid: 1, label: 'holder' });
+  /** @type {number[]} */
+  const order = [];
+  const run = async (/** @type {number} */ pid) => {
+    const done = await acquire({ ...o, pid, label: `run ${pid}` });
+    order.push(pid);
+    done();
+  };
+  const runs = [run(5), run(4)];
+  await new Promise((ok) => setImmediate(ok));
+  release();
+  await Promise.all(runs);
+  assert.deepEqual(order, [4, 5]);
 });
 
 test('a waiter that was killed doesn’t hold up the ones behind it', async () => {
@@ -108,4 +132,30 @@ test('a waiter that was killed doesn’t hold up the ones behind it', async () =
     sleep: () => assert.fail('it waited on a dead waiter'),
   });
   release();
+});
+
+test('one run at a time holds the slot, with real processes racing for it', { timeout: 60_000 }, async (t) => {
+  const m = machine([]);
+  const log = join(m.dir, 'held.log');
+  const script = `
+    import { appendFileSync } from 'node:fs';
+    import { acquire } from ${JSON.stringify(pathToFileURL(tool).href)};
+    const release = await acquire({ label: 'race', dir: ${JSON.stringify(m.dir)}, slots: 1, every: 5, log: () => {} });
+    appendFileSync(${JSON.stringify(log)}, 'in ' + process.pid + '\\n');
+    await new Promise((ok) => setTimeout(ok, 15));
+    appendFileSync(${JSON.stringify(log)}, 'out ' + process.pid + '\\n');
+    release();`;
+  const runs = Array.from({ length: 8 }, () => spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: 'inherit' }));
+  t.after(() => {
+    for (const c of runs) c.kill();
+  });
+  const codes = await Promise.all(runs.map((c) => once(c, 'exit')));
+  assert.deepEqual(
+    codes.map(([code]) => code),
+    Array(8).fill(0),
+  );
+  const lines = readFileSync(log, 'utf8').trim().split('\n');
+  assert.equal(lines.length, 16);
+  for (let i = 0; i < lines.length; i += 2) assert.equal(lines[i + 1], lines[i].replace('in', 'out'), `nobody else came in at line ${i + 2}`);
+  assert.deepEqual(readdirSync(m.dir), ['held.log'], 'no slot or waiter file is left');
 });
