@@ -11,21 +11,22 @@ const KEPT = 50;
 /**
  * What one turn holds of a review until it reached its agent: what it carried (their hashes in shas), named with why
  * (omitted), left for room (later), found gone as it sent them (gone), and named as had at an earlier revision
- * (earlier); whether a read asked for them (asked), whether it gave them as files to open (filed), and which of those
- * it named came with the path of a copy the turn lets its agent open (opens), which are files to open too. Kept on the
- * session, so a host turn’s batch outlives a restart and its reattach (picturesReattached).
+ * (earlier); whether a read asked for them (asked), whether it gave them as files to open (filed), and which it named
+ * with the path of a copy the turn lets its agent open (opens), files to open too. Kept on the session, so a host
+ * turn’s batch outlives a restart and its reattach (picturesReattached).
  * @typedef {{ turn: string, carried: string[], omitted?: { name: string, why: string }[], later?: string[], gone?: string[], asked?: boolean, filed?: boolean, opens?: string[], shas?: Record<string, string>, earlier?: import('./review-picture-earlier.mjs').Earlier[] }} Held
  */
 /**
  * What a read asked for: the names still owed, the turns started for this revision (wakes; with the inbox’s keys, each
  * turn’s key is its own, review-picture-asks.mjs), and when a read last asked (at). @typedef {{ names: string[], wakes: number, at: number }} Ask
  */
+/** What a reader had, as images or as files to open, when a read asked for it again (hadBefore). @typedef {{ names?: string[], filed?: string[] }} Before */
 /**
  * names: the pictures that reached the agent as images; filed: those it was given as files to open, which Postbox
  * can’t see it open; named: those it was only told of, with why none can come. Each is kept apart so none is sent or
  * asked for again at this revision, and the verdict tells them apart (review-picture-verdict.mjs). shas: the hash of
  * each in names and filed; prior: what reached the reader at earlier revisions, by hash (review-picture-earlier.mjs).
- * @typedef {{ revision: number, scope: string, names: string[], filed?: string[], named?: { name: string, why: string }[], shas?: Record<string, string>, prior?: Record<string, import('./review-picture-earlier.mjs').Prior>, held?: Held[], ask?: Ask }} PictureRecord
+ * @typedef {{ revision: number, scope: string, names: string[], filed?: string[], named?: { name: string, why: string }[], shas?: Record<string, string>, prior?: Record<string, import('./review-picture-earlier.mjs').Prior>, before?: Before, held?: Held[], ask?: Ask }} PictureRecord
  */
 
 /** @param {any} se @param {string} itemId @returns {PictureRecord | null} */
@@ -108,6 +109,26 @@ export function readNoted(rt, sessionId, it, scope, { names = [], filed = [], na
   );
 }
 
+/**
+ * What a record keeps of these pictures as a read asks for them again (review-picture-asks.mjs, askedRecord): those its
+ * reader had, as images (names) or as files to open (filed), from what reached it and what the turn that asks carried
+ * or named with a file to open, with what it kept so before. They’re due again, and still had: a verdict given
+ * meanwhile says so (review-picture-verdict.mjs). @param {PictureRecord} r @param {string[]} asked
+ * @param {{ itemId?: string, turn?: any }} [o]  the review, and the turn the read runs in
+ * @returns {{ before?: Before }}
+ */
+export function hadBefore(r, asked, { itemId = '', turn } = {}) {
+  const mine = (r.held ?? []).filter((h) => turn?.id && h.turn === turn.id);
+  const missing = missingOf(turn);
+  const carried = (/** @type {boolean} */ filed) => mine.filter((h) => Boolean(h.filed) === filed).flatMap((h) => deliveredOf(h, itemId, missing));
+  const again = (/** @type {string[]} */ list) => list.filter((n) => asked.includes(n));
+  const names = [...new Set([...(r.before?.names ?? []), ...again([...r.names, ...carried(false)])])];
+  const opened = mine.flatMap((h) => h.opens ?? []);
+  const filed = [...new Set([...(r.before?.filed ?? []), ...again([...(r.filed ?? []), ...carried(true), ...opened])])].filter((n) => !names.includes(n));
+  if (!names.length && !filed.length) return {};
+  return { before: { ...(names.length ? { names } : {}), ...(filed.length ? { filed } : {}) } };
+}
+
 /** Whether a record holds anything of a turn, or owes anything. @param {PictureRecord | null | undefined} r */
 const busy = (r) => Boolean(r?.held?.length || r?.ask?.names?.length);
 
@@ -181,7 +202,7 @@ export function mapHeld(records = {}, fn, { drop = false } = {}) {
     }
     const { held: _, ...rest } = r;
     const held = /** @type {Held[]} */ (r.held.map((h) => fn(h, id)).filter(Boolean));
-    if (drop && !held.length && !rest.names.length && !rest.filed?.length && !rest.named?.length && !rest.ask) continue;
+    if (drop && !held.length && !rest.names.length && !rest.filed?.length && !rest.named?.length && !rest.before && !rest.ask) continue;
     out[id] = { ...rest, ...(held.length ? { held } : {}) };
   }
   return kept(out);

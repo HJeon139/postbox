@@ -8,6 +8,7 @@ import {
   attachable,
   deliveredOf,
   followOf,
+  hadBefore,
   holds,
   kept,
   mapHeld,
@@ -228,7 +229,7 @@ export function askPictures(rt, se, turn, it, names, asked, { scope, moved }) {
   let wrote = !moved();
   if (wrote)
     rt.sessions.update(se.id, (/** @type {any} */ now) => {
-      const patch = recordPatch(now, it.id, revision, scope, (r) => askedRecord(r, names));
+      const patch = recordPatch(now, it.id, revision, scope, (r) => askedRecord(r, names, { itemId: it.id, turn }));
       wrote = patch !== null;
       return patch ?? {};
     });
@@ -245,10 +246,12 @@ export function askPictures(rt, se, turn, it, names, asked, { scope, moved }) {
 }
 
 /**
- * The record once these pictures are asked for: it no longer counts them as had, nor does what a turn holds, so each is
- * due again, and its ask owes them, with what it owed still, and keeps its count. @param {import('./review-picture-record.mjs').PictureRecord} r @param {string[]} names
+ * The record once these pictures are asked for: it no longer counts them as due, nor does what a turn holds, so each
+ * comes again, and its ask owes them, with what it owed still, and keeps its count. What its reader had of them, it
+ * still had (hadBefore), kept apart. @param {import('./review-picture-record.mjs').PictureRecord} r @param {string[]} names
+ * @param {{ itemId?: string, turn?: any }} [o]  the review, and the turn the read that asks runs in
  */
-function askedRecord(r, names) {
+function askedRecord(r, names, o) {
   const out = (/** @type {string[]} */ list) => list.filter((n) => !names.includes(n));
   const named = (r.named ?? []).filter((o) => !names.includes(o.name));
   const filed = out(r.filed ?? []);
@@ -258,6 +261,7 @@ function askedRecord(r, names) {
     names: out(r.names),
     ...(filed.length ? { filed } : {}),
     ...(named.length ? { named } : {}),
+    ...hadBefore(r, names, o),
     ...(r.held ? { held: r.held.map((h) => heldWithout(h, names)) } : {}),
     ask: { names: [...new Set([...(r.ask?.names ?? []), ...names])], wakes: r.ask?.wakes ?? 0, at: Date.now() },
   };

@@ -23,23 +23,25 @@ export function scopeOf(rt, se) {
  * read in it returned (picturesRead). What another turn held (one a stop, a failure or a restart left behind) never
  * reached its agent as far as Postbox knows. @param {any} rt @param {any} se @param {any} it
  */
-export const gotOf = (rt, se, it) => hadOf(rt, se, it, { named: true, filed: true });
+export const gotOf = (rt, se, it) => hadOf(rt, se, it, { named: true, filed: true, before: false });
 
 /**
  * What a session received of a review at its current revision as images, the verdict’s flag
  * (review-picture-verdict.mjs): as gotOf, less what it was given as files to open (filedOf) or only named, with why it
  * can’t come (the record’s named, a held entry’s omitted, and what a read named). @param {any} rt @param {any} se @param {any} it
  */
-export const receivedOf = (rt, se, it) => hadOf(rt, se, it, { named: false, filed: false });
+export const receivedOf = (rt, se, it) => hadOf(rt, se, it, { named: false, filed: false, before: true });
 
 /** As receivedOf, and what it was given as files to open, which Postbox can’t see it open. @param {any} rt @param {any} se @param {any} it */
-export const filedOf = (rt, se, it) => hadOf(rt, se, it, { named: false, filed: true });
+export const filedOf = (rt, se, it) => hadOf(rt, se, it, { named: false, filed: true, before: true });
 
 /**
  * gotOf, receivedOf and filedOf: with named, what the session was only told of counts too; with filed, what it was
- * given as files to open. @param {any} rt @param {any} se @param {any} it @param {{ named: boolean, filed: boolean }} o
+ * given as files to open; with before, what it had when a read asked for it again (the record’s before), which is due
+ * again, so gotOf leaves it out, and still had, so the verdict’s two count it.
+ * @param {any} rt @param {any} se @param {any} it @param {{ named: boolean, filed: boolean, before: boolean }} o
  */
-function hadOf(rt, se, it, { named, filed }) {
+function hadOf(rt, se, it, { named, filed, before }) {
   const got = recordOf(sessionOf(rt, se), it.id);
   const revision = it.revision ?? 1;
   const running = rt.turns.get(se.id);
@@ -59,7 +61,8 @@ function hadOf(rt, se, it, { named, filed }) {
     named,
     (got.named ?? []).map((o) => o.name),
   );
-  return new Set([...got.names, ...of(filed, got.filed), ...told, ...held, ...reads, ...early]);
+  const was = before ? [...(got.before?.names ?? []), ...of(filed, got.before?.filed)] : [];
+  return new Set([...got.names, ...of(filed, got.filed), ...told, ...held, ...reads, ...early, ...was]);
 }
 
 /**
