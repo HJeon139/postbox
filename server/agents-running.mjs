@@ -12,14 +12,14 @@ import { hostOf } from './remote/placement.mjs';
 const LONG_MS = 60_000;
 
 /**
- * A shell call of the agent’s own started in this turn: kept with its command, unless it starts in the background, which
- * its job record keeps. Whether it’s one, either way. @param {any} turn
- * @param {{ id: string, name: string, input?: any, who?: string|null }} call
+ * A shell call of the agent’s own that holds its turn, kept with its command; one sent to the background is its job
+ * record’s. Whether it was one, so the tell can go in while it runs (tellRunning).
+ * @param {any} turn @param {{ id: string, name: string, input?: any, who?: string|null }} call
  */
 export function commandStarted(turn, call) {
   const command = call?.input?.command;
-  if (call?.name !== 'Bash' || call.who || typeof command !== 'string') return false;
-  if (call.input.run_in_background !== true) (turn.commands ??= new Map()).set(call.id, { command: command.slice(0, 1000), since: Date.now() });
+  if (call?.name !== 'Bash' || call.who || typeof command !== 'string' || call.input.run_in_background === true) return false;
+  (turn.commands ??= new Map()).set(call.id, { command: command.slice(0, 1000), since: Date.now() });
   return true;
 }
 
@@ -103,9 +103,9 @@ export function runningSection(rt, se, turn, now = Date.now()) {
 }
 
 /**
- * As its agent starts a shell call, tells a running turn of a long command started since its turn began or it was last
- * told, where its harness takes a word mid-turn (turn.say): helpers started together each began with nothing listed.
- * It’s read after that call, so it can hold back the agent’s next command, not that one.
+ * As its agent starts a shell call that holds its turn, tells a running turn of a long command started since it began
+ * or was last told, where its harness takes a word mid-turn (turn.say). It’s read after that call. Not on a call sent to
+ * the background, which answers at once: a word written after the turn’s last answer starts a turn of its own.
  * @param {any} rt @param {any} turn @param {number} [now]
  */
 export function tellRunning(rt, turn, now = Date.now()) {

@@ -95,36 +95,42 @@ test('#2648 a turn stopped mid-command lists it no more, before its process has 
   await until(() => !rt.turns.size, 'the turn to end');
 });
 
-test('#2648 a helper is told mid-turn of the job a sibling started after its turn began', async () => {
+/**
+ * A lead and two helpers it started, @calm-swan and @ruby-raven, whose adapter offers a way into the running turn, as
+ * Codex and Claude Code on this computer do. Only @ruby-raven’s turn runs, until finish().
+ */
+async function twoHelpers() {
   const store = new Store(null);
-  /** @type {string[]} */
-  const said = [];
-  /** @type {any} */
-  let mapper = null;
-  /** @type {(v?: unknown) => void} */
-  let finish = () => {};
-  const rt = new Runtime({
+  const h = {
+    store,
+    rt: /** @type {any} */ (null),
+    said: /** @type {string[]} */ ([]),
+    mapper: /** @type {any} */ (null),
+    ctx: /** @type {any} */ (null),
+    finish: () => {},
+  };
+  h.rt = new Runtime({
     store,
     adapters: new AdapterRegistry().register({
       name: 'mock',
       async folderFor() {
         return null;
       },
-      // As Codex and Claude Code on this computer do: they offer a way into the running turn.
       async deliver(/** @type {any} */ session, /** @type {any} */ _message, /** @type {any} */ ctx) {
         if (session.id !== 'se_b') return;
-        ctx.busy?.((/** @type {string} */ text) => said.push(text));
-        mapper = createCodexMapper(ctx);
+        ctx.busy?.((/** @type {string} */ text) => h.said.push(text));
+        h.ctx = ctx;
+        h.mapper = createCodexMapper(ctx);
         await new Promise((resolve) => {
-          finish = resolve;
+          h.finish = () => resolve(undefined);
         });
       },
     }),
     config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
   });
   store.emit('project', { id: 'p1', name: 'P', folder: '/tmp' });
-  const p = rt.createPersona({ handle: 'lead' });
-  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [p.id] });
+  const p = h.rt.createPersona({ handle: 'lead' });
+  const t = h.rt.createThread({ projectId: 'p1', title: 'T', personaIds: [p.id] });
   const lead = Object.values(store.pending.sessions()).find((/** @type {any} */ se) => se.personaId === p.id);
   for (const [id, handle] of [
     ['a', 'calm-swan'],
@@ -133,9 +139,14 @@ test('#2648 a helper is told mid-turn of the job a sibling started after its tur
     store.emit('persona', { id: `pe_${id}`, handle, backend: 'mock', child: { parent: p.id, by: lead.id } });
     store.emit('session', { id: `se_${id}`, personaId: `pe_${id}`, handle, threadId: t.id });
   }
-  await until(() => rt.s.sessions.se_b, 'the helper to be published');
-  rt.turnService.run('se_b', { kind: 'user', text: 'Run the gate.' });
-  await until(() => mapper !== null, 'the helper’s turn to start');
+  await until(() => h.rt.s.sessions.se_b, 'the helper to be published');
+  h.rt.turnService.run('se_b', { kind: 'user', text: 'Run the gate.' });
+  await until(() => h.mapper !== null, 'the helper’s turn to start');
+  return h;
+}
+
+test('#2648 a helper is told mid-turn of the job a sibling started after its turn began', async () => {
+  const { store, rt, said, mapper, ctx, finish } = await twoHelpers();
   const command = (/** @type {string} */ id) => ({ id, type: 'commandExecution', command: 'git status' });
   mapper.push({ method: 'item/started', params: { item: command('cmd_1') } });
   assert.deepEqual(said, [], 'nothing runs yet');
@@ -144,6 +155,9 @@ test('#2648 a helper is told mid-turn of the job a sibling started after its tur
     jobs: [{ id: 'b1', command: 'npm run check', state: 'running', startedAt: Date.now() - 3 * 60_000 }],
   });
   await until(() => rt.s.sessions.se_a.jobs?.length, 'the job to be published');
+  // A call sent to the background answers at once: told then, the word could land after the turn’s last answer.
+  ctx.toolUse({ id: 'bg_1', name: 'Bash', input: { command: 'npm run lint', run_in_background: true } });
+  assert.deepEqual(said, [], 'not on a call sent to the background');
   mapper.push({ method: 'item/started', params: { item: command('cmd_2') } });
   assert.equal(said.length, 1);
   assert.match(said[0], /- @calm-swan: `npm run check` for 3 min$/);
