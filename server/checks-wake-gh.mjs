@@ -39,18 +39,18 @@ export function ghNewsArgs(pr) {
  * Whose reviews are news: the repository’s owner, its organization’s members and its collaborators. Changing a label
  * takes triage access already, so every label change is.
  */
-const WRITERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const REVIEWERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 /**
  * What GitHub’s answer to that query holds, oldest first. A review still pending, so not yet submitted, isn’t news,
- * nor is one by someone outside WRITERS.
+ * nor is one by someone outside REVIEWERS.
  * @param {any} answer @returns {{ kind: 'review' | 'labeled' | 'unlabeled', at: string, by?: string, state?: string, label?: string }[]}
  */
 export function newsOf(answer) {
   const nodes = answer?.data?.repository?.pullRequest?.timelineItems?.nodes ?? [];
   return nodes.flatMap((n) => {
     if (n?.__typename === 'PullRequestReview')
-      return n.submittedAt && WRITERS.has(n.authorAssociation) ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state }] : [];
+      return n.submittedAt && REVIEWERS.has(n.authorAssociation) ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state }] : [];
     if (n?.__typename === 'LabeledEvent') return [{ kind: 'labeled', at: n.createdAt, label: n.label?.name ?? '' }];
     if (n?.__typename === 'UnlabeledEvent') return [{ kind: 'unlabeled', at: n.createdAt, label: n.label?.name ?? '' }];
     return [];
