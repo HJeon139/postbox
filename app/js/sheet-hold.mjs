@@ -4,6 +4,7 @@
 // pointer across redraws.
 
 import { onPointerMoved, onPointerPressed, pointer } from './pointer-rest.mjs';
+import { scrollByWhole } from './view-geometry.mjs';
 
 /** Where an element is under the body, child by child, to find its place again once the sheet is drawn anew. */
 function pathOf(/** @type {Element} */ body, /** @type {Element} */ n) {
@@ -53,7 +54,7 @@ export function holdSheet(dialog) {
     const n = held && findAgain(body, held);
     if (n && held) {
       const d = n.getBoundingClientRect().top - held.at;
-      if (Math.abs(d) >= 1) body.scrollTop += d;
+      if (Math.abs(d) >= 1) scrollByWhole(body, d);
       ownTop = body.scrollTop;
       if (Math.abs(n.getBoundingClientRect().top - held.at) < 1) return;
     }

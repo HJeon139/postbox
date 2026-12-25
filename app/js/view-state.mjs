@@ -17,7 +17,7 @@ import { browserMoved, clamped, measure } from './view-box.mjs';
  */
 import { changed, moved, noteEnd, rebuilt, redrawn } from './view-changes.mjs';
 import { inFrame, waiting } from './view-frame.mjs';
-import { atEnd, box, findAnchor, gapOf, viewTop } from './view-geometry.mjs';
+import { atEnd, box, findAnchor, gapOf, scrollByWhole, viewTop } from './view-geometry.mjs';
 import { heard, sizeOf } from './view-heard.mjs';
 import { heldNode, holdNode, lost, outdated, takeHold } from './view-hold.mjs';
 import { register, unregister } from './view-jump.mjs';
@@ -46,7 +46,7 @@ function holdAnchor(v) {
   }
   const d = top() - v.anchor.at;
   if (Math.abs(d) >= 1) {
-    s.scrollTop += d;
+    scrollByWhole(s, d);
     v.lastTop = s.scrollTop;
   }
   takeHold(v);
