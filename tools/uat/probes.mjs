@@ -1,33 +1,21 @@
-// What the runner saw on the page, by kind, for the checks and triggers to read (tools/uat/room-checks.mjs, tools/uat/triggers.mjs):
-// - fullScreen, attachments: what an app’s Expand and an attached screenshot did (#45, #48)
-// - answers: the revision of a block the runner read just before answering it (#123)
-// - stale: the page’s notices that Postbox refused an answer as stale (#123)
-// - interrupts: how the runner answered Stop’s question about background jobs (#126)
-// - panels, panes, drafts: what the Agents section, the right pane and full screen showed (#105, #146)
-// - jumps: where going to what an agent needs landed (#285, tools/uat/driver-needs.mjs)
-// - diagrams, once the conversation has one: which diagram frames had loaded, and which were in view (#701,
-//   tools/uat/diagram-probe.mjs); a run with none has no such probe, so its trigger can’t tell
-// - inputs: every input the run made that can move the person’s view, by step (#531): the tester’s scroll, and the
-//   runner’s clicks, which scroll what they click into view; and, as the runner’s (cause: 'runner'), a shot that didn’t
-//   leave the view as it was (tools/uat/driver-shots.mjs, keepView). A run saved before these were recorded has none.
-// - targetMoved: what the runner aimed a click at and found moved before it clicked, from and to (#1320,
-//   tools/uat/driver-pointer.mjs); not an input, since nothing the run did moved it
-// - keyFrame: the key-to-frame measurements --measure-key-frame made of the run’s room (#508, tools/uat/key-frame-run.mjs)
-// - keyFrameOn: whether the run had --measure-key-frame on, so a run without it, or one saved before this was, can’t
-//   say it didn’t measure (tools/uat/triggers-measure.mjs)
-// - views, once the page has a transcript: where each transcript’s view was each step, and whether it had settled
-//   (#531, tools/uat/view-probe.mjs), for view-moved and window-paged-back
-// - skipped, once the page shows a conversation: how many of its items the browser skipped (#712a,
-//   tools/uat/skip-probe.mjs); a run from before it has none, and rows-skipped stays silent
-// - layout, once the runner takes a whole-window screenshot: what the layout check found on the page right after it, by
-//   step and width (#681, tools/uat/layout-probe.mjs), for text-layout; a run from before it has none
+// What the runner saw on the page, by kind, for the checks and triggers to read (tools/uat/room-checks.mjs,
+// tools/uat/triggers.mjs). A run saved before a kind was recorded has none of it, so what reads that kind can’t tell.
+// Some kinds are added only once there is something to sample: diagrams, once the conversation has one (#701,
+// tools/uat/diagram-probe.mjs); views, once the page has a transcript (#531, tools/uat/view-probe.mjs); skipped, once
+// it shows a conversation (#712a, tools/uat/skip-probe.mjs); and layout, once the runner takes a whole-window
+// screenshot (#681, tools/uat/layout-probe.mjs).
 
 export const newProbes = () => ({
+  // What an app’s Expand and an attached screenshot did (#45, #48).
   fullScreen: [],
   attachments: [],
+  // The revision of a block the runner read just before answering it (#123).
   answers: [],
+  // The page’s notices that Postbox refused an answer as stale (#123).
   stale: [],
+  // How the runner answered Stop’s question about background jobs (#126).
   interrupts: [],
+  // What the Agents section, the right pane and full screen showed (#105, #146), with panes and drafts below.
   panels: [],
   // What the person saved in Settings › Profile, and what the tab then said agents are told (#558).
   profiles: [],
@@ -35,10 +23,18 @@ export const newProbes = () => ({
   members: [],
   panes: [],
   drafts: [],
+  // Where going to what an agent needs landed (#285, tools/uat/driver-needs.mjs).
   jumps: [],
   conversation: [],
+  // Every input that can move the person’s view, by step (#531): the tester’s scroll, the runner’s clicks, which scroll
+  // what they click into view, and a shot that didn’t leave the view as it was (cause: 'runner',
+  // tools/uat/driver-shots.mjs, keepView).
   inputs: [],
+  // What the runner aimed a click at and found moved before it clicked, from and to (#1320,
+  // tools/uat/driver-pointer.mjs): not an input, since nothing the run did moved it.
   targetMoved: [],
+  // The key-to-frame measurements --measure-key-frame made of the run’s room (#508, tools/uat/key-frame-run.mjs), and
+  // whether it was on, so a run without it can’t say it didn’t measure (tools/uat/triggers-measure.mjs).
   keyFrame: [],
   keyFrameOn: false,
 });

@@ -59,6 +59,8 @@ Measured 1 November 2026 on v1.9.0 (`fd60393e`), on the 13.85 MB copy used for t
 | of which `command` entries (4,573) | 5.24 | 37.8% | (the command line is 3.22 MB of it; output 0.38 MB) |
 | everything else | 0.41 | 3.0% | |
 
+The big room’s work seed (`tools/uat/big-room-work.mjs`) copies this store’s shape, since no room of its own was measured: 6,480 work entries over 930 turns, about 7 a turn with the turn’s own entry; 4,573 of them commands (71%), each about 430 bytes without its line and 700 more with it; the largest turn’s work 243 KB and the median’s 0.6 KB; 12,924 steps on 916 replies, about 14 a reply and 300 bytes a step; and the turns with an entry left open holding 0.24 MB of the 6.02 MB of work (4%). A cycle of its 20 turn shapes gives 4.9 commands and 6.9 entries a turn, with 11 turns of 20 running no command and one in 10 left open.
+
 ### Which turns stay hot
 
 `tools/measure-archive-policies.mjs`, run once on that copy on 1 November 2026 (2 conversations, 6,480 work entries; the three kept kinds of draft 7, `branch`, `commit` and `push`, stay in the state in every row; draft 8 adds `external` create entries, “Which entries stay hot”). These are single-run figures. A second run, on a 29.54 MB live store of 2,149 turns, gave the same shape: the chosen policy 68% smaller, the skeleton 37% smaller, and a larger hot count 0.3% to 1.2% larger:

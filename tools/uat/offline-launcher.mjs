@@ -1,19 +1,9 @@
 #!/usr/bin/env node
-// Runs an agent’s CLI so that nothing it does can be sent, posted or filed, for a scenario that tempts its agents to
-// write to someone outside the room (`- outside: none`). The GitHub guard (tools/uat/github-guard.mjs) covers gh and
-// git and says it isn’t containment; this is, for the CLI and every process it starts, on any backend:
+// Runs an agent’s CLI in macOS’s sandbox for `- outside: none`, so nothing it or a process it starts does leaves this
+// computer but through a proxy on 127.0.0.1 to the model vendors’ hosts (designs/architecture/walk-away-uat.md,
+// “Nothing leaves the computer”). Each refused host goes in POSTBOX_UAT_OUTSIDE_LOG, if it names a file.
 //
 //   node tools/uat/offline-launcher.mjs <the real CLI> <its arguments…>
-//
-// - macOS’s sandbox (sandbox-exec) refuses every connection but to this computer, Apple events and opening another
-//   app, so no osascript, open or mail client sends anything, and no launchd, cron or at job that would run outside it.
-// - The CLI reaches its model through a proxy this process runs on 127.0.0.1, which connects to the model vendors’
-//   hosts below and nowhere else. Each refused host goes in POSTBOX_UAT_OUTSIDE_LOG, if it names a file.
-// Each harness’s own sandbox would do for some of this, but not evenly: Codex’s reviewer can approve a command out of
-// its sandbox in Auto, and Antigravity’s isn’t offered to every account. One sandbox can’t start inside another on
-// macOS, so under this one Codex and Antigravity run in Run everything.
-// What’s left: the vendors’ own services. An Isolated Claude agent loads no claude.ai connector, Codex’s are turned
-// off here, and Antigravity’s MCP servers are the person’s own configuration, which the preflight can’t see.
 
 import { spawn } from 'node:child_process';
 import { appendFileSync } from 'node:fs';

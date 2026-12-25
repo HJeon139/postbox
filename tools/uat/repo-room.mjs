@@ -80,11 +80,8 @@ const CLI_WRITES = {
 };
 
 /**
- * The sandbox’s rules for such a room, after its others: the last rule that matches a path holds. Closed first, then
- * opened by name, so a folder nobody thought of is closed:
- * - The person’s home can’t be written, but for what the CLIs this room runs on must write there (CLI_WRITES).
- * - Every checkout and the person’s own Postbox can’t be read either, the other runs’ folders among them.
- * - Open are this run’s folder, and, to reading, the parts of the run’s own checkout a CLI loads Postbox’s skills from.
+ * The sandbox’s rules for such a room, after its others: the last rule that matches a path holds, so a folder nobody
+ * thought of is closed (designs/architecture/walk-away-uat.md, “Nothing leaves the computer”).
  * @param {string} dir  this run’s folder
  * @param {Iterable<string>} backends  the backends its agents run on
  * @param {{ root?: string, home?: string, list?: string }} [o]  list: git’s list of the checkouts, the main clone first
