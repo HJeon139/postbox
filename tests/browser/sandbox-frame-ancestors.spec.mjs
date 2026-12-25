@@ -1,6 +1,7 @@
-// Sandbox `frame-ancestors` CSP (#992): apps and Mermaid diagrams render on Postbox at `127.0.0.1` and `localhost`,
-// while framing from another origin or port fails to execute. Chromium’s Local Network Access checks are disabled so
-// the test exercises the CSP header itself (verifying a 200 response and an error/empty child document).
+// The sandbox pages’ frame-ancestors policy (#992): apps and Mermaid diagrams draw on Postbox at `127.0.0.1` and at
+// `localhost`, while a page on another origin or port that frames one gets a frame whose content never runs.
+// Chromium’s Local Network Access checks are turned off, so the test checks the header alone: the sandbox page answers
+// 200, and the frame holds an error page or an empty document.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -89,6 +90,8 @@ for (const host of ['127.0.0.1', 'localhost'])
  * @param {import('@playwright/test').Page} page @param {string} pageOrigin @param {string} src
  */
 async function frameFrom(page, pageOrigin, src) {
+  // The test answers for the other origin, so that page carries no policy of its own and only the sandbox page’s header
+  // can refuse the frame.
   await page.route(`${pageOrigin}/outside`, (route) =>
     route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Another site</title><p>Another site</p>' }),
   );
@@ -161,6 +164,8 @@ test.describe('#992: framed from outside Postbox’s page', () => {
           await expect
             .poll(url, { message: 'the frame holds the browser’s error page, not the sandbox page' })
             .toBe(browserName === 'firefox' ? '' : 'chrome-error://chromewebdata/');
+        // Secondary: a cross-origin frame’s first message can arrive after its load event, so its absence alone proves
+        // little; the frame’s document above is the proof.
         expect.soft(await heard(), 'and nothing came from it').toEqual([]);
       });
 });

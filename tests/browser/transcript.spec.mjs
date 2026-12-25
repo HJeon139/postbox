@@ -1,6 +1,6 @@
-// Transcript scrolling and live updates (#88, #91, #83, #93, #356): follows new/growing content at the bottom, holds
-// reading position when scrolled up, toggles “Jump to latest” cleanly, aligns working rows with the message column,
-// and deduplicates Summarize back / Send to conversation clicks.
+// Transcript scrolling and live updates (#88, #91, #83, #93, #356): the view follows new and growing content at the
+// end, holds your place when you’ve scrolled up, shows and hides “Jump to latest” cleanly, lines working rows up with
+// the message column, and posts once when “Summarize back” or “Send to conversation” is clicked twice.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

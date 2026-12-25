@@ -1,6 +1,6 @@
-// Tab navigation across skipped items and app iframes (#712a, #906, app/js/apps.mjs): verifies Tab/Shift+Tab in and
-// out of an app both in view and scrolled away into skipped items, keeping anchor state accurate and avoiding full-room
-// layout storms on Tab from the composer.
+// Tab through an app among skipped items (#712a, #906, app/js/apps.mjs). With the app in view, and with it scrolled
+// away into skipped items, Tab and Shift+Tab go into it and out to the next control while the anchor stays accurate.
+// A Tab from the composer lays out a handful of items, not the whole room.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

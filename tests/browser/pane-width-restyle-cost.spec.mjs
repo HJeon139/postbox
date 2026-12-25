@@ -1,5 +1,6 @@
-// Widening the right pane beside a long room restyles only the pane and column that read `--pane-w`, not the whole
-// room, because `--pane-w` is set directly on both readers rather than inherited from `.app` (#1150, #1465).
+// Widening the right pane beside a long room restyles the pane and the column beside it, not the room: --pane-w doesn’t
+// inherit (@property in app/workbench.css, #1150), and pane-width.mjs sets it on both readers as well as .app, since
+// WebKit doesn’t restyle them otherwise (#1465).
 
 import { expect, test } from '@playwright/test';
 import { WORK } from './pane.mjs';

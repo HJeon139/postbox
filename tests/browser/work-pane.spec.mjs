@@ -1,6 +1,6 @@
-// Right pane Work and thread views (#132, #183, #1446) at 1280 and 375 px: Work and thread open alone or split with a
-// keyboard/mouse divider, toggle full screen and file viewers with focus restoration, jump from reply work records and
-// legacy `/work` links, and persist across reloads.
+// The right pane’s Work and thread views (#132, #183, #1446) at 1280 and 375 px: Work and thread open alone or split
+// with a divider moved by keyboard or mouse, toggle full screen and file viewers and give focus back, open from a
+// reply’s work record and from old `/work` links, and stay open across reloads.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, PHONE, settled } from './postbox.mjs';

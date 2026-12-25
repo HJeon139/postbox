@@ -1,6 +1,6 @@
-// Remote-host Work view (#120) at 1280 and 375 px with axe and overflow checks: shows the unrecorded-files host note,
-// lists remote edits without diffs or Restore across pane/turn/full-screen views without requesting diff endpoints, and
-// avoids unverified push claims on host commits.
+// The Work view for an agent on a remote host (#120), at 1280 and 375 px with axe and an overflow check. A note says
+// the host’s files aren’t recorded, and the files the agent edited there are listed without a diff or Restore in the
+// pane, in a turn and full screen, without asking the server for a diff. A host’s commit makes no claim about a push.
 
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';

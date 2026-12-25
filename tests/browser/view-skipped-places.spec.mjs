@@ -1,6 +1,6 @@
-// Accessibility semantics for skipped items (#1048): in whole-room views, shown items appear as `article` nodes with
-// updated `aria-posinset`/`aria-setsize` (excluding replaced items and command `group`s), clear `aria-labelledby` on
-// blur, drop positions when windowed, and avoid focus theft on redraw.
+// Skipped items and a screen reader (#1048). In a whole room, each shown item is an article that carries its place,
+// `aria-posinset` of `aria-setsize`, with replaced items and command groups left out. An item drops its
+// `aria-labelledby` on blur, a windowed room drops the places, and a redraw doesn’t take focus.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, synced, wholeRoom } from './postbox.mjs';
@@ -19,6 +19,8 @@ failOnPageErrors(test);
 
 /**
  * The articles under the transcript in Chromium’s accessibility tree, and each shown item’s role and place from the DOM.
+ * Chromium’s DevTools protocol doesn’t list aria-posinset, so each item’s place is read from the DOM; whether a reader
+ * announces it isn’t run.
  * @param {import('@playwright/test').Page} page
  */
 async function places(page) {

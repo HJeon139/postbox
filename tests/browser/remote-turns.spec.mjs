@@ -1,6 +1,6 @@
-// Remote host agents in the sidebar and transcript (#120, #872, #909, #965, #1442, #2087) with axe at 1280 px: host
-// connection status and rings, Sign-in/Interrupted/Lost/hung/stopping turn states, Resume and Dismiss actions, replayed
-// replies, ended host permission cards, and local `!` output.
+// Agents whose turns run on a host (#120, #872, #909, #965, #1442, #2087), with axe at 1280 px: the host’s connection
+// and the rings in words; the turn states Sign-in needed, Interrupted, Lost, hung and stopping; Resume and Dismiss; a
+// replayed reply shown once; how a host ended a permission card; and the output of a `!` command run here.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

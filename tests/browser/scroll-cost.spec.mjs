@@ -134,9 +134,9 @@ async function traced(page, firstId) {
   return { moved, count, ms };
 }
 
-// Dark draws unrimmed icons and serves as the baseline; light’s commit/paint counts and compositing time are bound as
-// ratios of dark’s with no fixed slack so a regression (like per-icon CSS filters) fails regardless of machine speed
-// (#572, #1649).
+// Dark draws unrimmed icons and serves as the baseline; light’s commit and paint counts and its compositing time are
+// bound as ratios of dark’s with no fixed slack so a regression (like per-icon CSS filters) fails regardless of machine
+// speed (#572, #1649).
 const COMPOSITING = ['Layerize', 'ProxyImpl::Commit', 'DiscardableImageMap::Generate'];
 const COUNTED = ['ProxyImpl::Commit', 'Paint'];
 

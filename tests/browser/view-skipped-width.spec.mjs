@@ -59,7 +59,11 @@ const modes = (page) =>
     return [...seen];
   });
 
-/** After the width changed and changed back: still reading, every frame, at the gap it had. */
+/**
+ * After the width changed and changed back: still reading, every frame, at the item it read at. The gap is recorded,
+ * not checked: on a Mac items draw at other heights and moved it 12 px in Chromium and 78 px in Firefox while still
+ * reading.
+ */
 async function keptPlace(page, before, narrowed) {
   test.info().annotations.push({ type: 'measured', description: JSON.stringify({ before, narrowed, after: await place(page) }) });
   expect(narrowed.modes, 'narrowed, each frame reading').toEqual(['reading']);

@@ -1,6 +1,6 @@
-// Live held-room margin while following (#959, #1150, #1469): bottom margin absorbs shrinks without accumulating across
-// repeated shrink/regrow cycles, survives same-frame clamp-and-regrow, and stays intact when growth happens above the
-// newest message.
+// The room held below the newest message while following (#959, #1150, #1469): the bottom margin takes up what shrank,
+// doesn’t pile up over repeated shrinks and regrowths, survives a clamp and a regrowth in one frame, and stays intact
+// when content grows above the newest message.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

@@ -1,6 +1,6 @@
-// Review block Preview and Lines modes (#179, #248, #486): renders diagrams and math in light/dark themes, switches
-// modes and full screen by keyboard with persisted choice, opens Lines on diagram click, tracks real revisions without
-// counting outcomes, and keeps Submit clickable when redrawn diagrams resize.
+// The review block’s Preview and Lines modes (#179, #248, #486): it draws diagrams and math in light and in dark,
+// switches modes and full screen by keyboard and keeps the choice, opens Lines from a click on a diagram, counts real
+// revisions but not outcomes, and keeps Submit clickable when a redrawn diagram resizes.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

@@ -1,5 +1,6 @@
-// UAT driver thread opening (#720, #887): drives `openPane('thread', …)` over CDP to verify it opens an existing topic
-// via its `a.replies` link (by class, not label) and starts a new topic via “Reply in thread” even under stream lag.
+// The UAT driver’s thread link (#720, #887). Through the runner’s own openPane('thread', …), sent over the DevTools
+// protocol, it opens a topic from its `a.replies` link, found by its class rather than its words, and a message with
+// no topic yet through “Reply in thread”. The gate’s run with the stream 300 ms late covers a topic that arrives late.
 
 import { expect, test } from '@playwright/test';
 import { driver } from '../../tools/uat/driver.mjs';

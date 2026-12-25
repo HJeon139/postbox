@@ -1,5 +1,5 @@
 // The performance budget (#1166, #1155, designs/engineering-practices.md, “The performance budget”): measures p95
-// timings, mounted elements, and per-event restyle/highlight counts (#1150, #1151) in generated rooms. CI gates only
+// timings, mounted elements, and the restyles and highlights per event (#1150, #1151) in generated rooms. CI gates only
 // machine-independent counts and reports timings; `POSTBOX_PERF_TIMINGS=gate` gates the 100 ms p95 on the reference Mac.
 
 import { expect, test } from '@playwright/test';

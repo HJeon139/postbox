@@ -1,6 +1,6 @@
-// Jump entry points (#712, app/js/view-jump.mjs): verifies “Go to it”, retired app replacement links, ⌃J, side-thread
-// lines, “Show in sources”, and Alt+↑ land on their target item as the transcript anchor at the expected block
-// position once settled.
+// Every jump to an item goes through jumpTo (#712, app/js/view-jump.mjs): “Go to it”, a retired app’s link to what
+// replaced it, ⌃J, the side thread’s line to its card, “Show in sources” and Alt+↑. Once the page settles, the target
+// is the transcript’s anchor and sits where the jump’s block puts it.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
