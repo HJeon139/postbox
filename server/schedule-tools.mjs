@@ -22,18 +22,18 @@ export function cancelWake(rt, sessionId, { id } = {}) {
 /** How long a checks wake waits, with no in_minutes, before it wakes its agent anyway: longer than any CI run here. */
 const CHECKS_LIMIT_MIN = 360;
 /**
- * What checks that ended before the call do on a first wait (sinceFor’s first; #2643), whose news starts at
- * its call or, after a last wait that couldn’t read the checks, where that one left off.
- * @param {number} since  where this wait’s news starts @param {number} now  the call
+ * What checks that ended before the call do on a first wait (sinceFor’s first; #2643), whose checks start at its
+ * call or, after a last wait that couldn’t read the checks, where that one’s checks started.
+ * @param {number} start  where this wait’s checks start @param {number} now  the call
  */
-function firstWait(since, now) {
-  const start =
-    since < Math.floor(now / 1000) * 1000 ? `${new Date(since).toISOString()}, where your last wait on it, which couldn’t read them, left off,` : 'now';
-  return `Checks that had all passed before ${start} don’t wake you, except one with no end time, such as a commit status, which the first read can’t tell from one that just ended. If one had failed or been canceled, the first read that finds none still running wakes you with it, within a minute if none is. If it has no checks, the first read wakes you to say so.`;
+function firstWait(start, now) {
+  const from =
+    start < Math.floor(now / 1000) * 1000 ? `${new Date(start).toISOString()}, where your last wait on it, which couldn’t read them, left off,` : 'now';
+  return `Checks that had all passed before ${from} don’t wake you, except one with no end time, such as a commit status, which the first read can’t tell from one that just ended. If one had failed or been canceled, the first read that finds none still running wakes you with it, within a minute if none is. If it has no checks, the first read wakes you to say so.`;
 }
 /** What they do on a later wait. */
 const LATER_WAIT =
-  'Checks that had ended before where your last wait on it left off (its last read of the reviews, or, if it never could read them, where that wait started from) don’t wake you, nor does a commit status that hasn’t changed since Postbox last read it for you, nor a pull request with no checks.';
+  'Checks that had ended before your last wait on it last read them (or, if it never could, before where that wait’s checks started from) don’t wake you, nor does a commit status that hasn’t changed since Postbox last read it for you, nor a pull request with no checks.';
 
 /**
  * schedule_wake { in_minutes, note, checks }, the tool, for the session rt.toolsFor made it for. With checks, the wake
@@ -63,7 +63,8 @@ export function scheduleWakeTool(rt, sessionId, { in_minutes, note, checks }, gh
       message: `You have ${pending} pending wakes, the most one agent can have, so this one wasn’t scheduled. Cancel one you no longer need with cancel_wake to free a place.`,
     };
   const minutes = +in_minutes || (pr ? CHECKS_LIMIT_MIN : 1);
-  // since: what happened on the pull request before it isn’t news to this wake (#2643).
+  // since: what happened on the pull request before it isn’t news to this wake (#2643); checksSince, where the
+  // checks start elsewhere, does that for the checks (#2714).
   const now = Date.now();
   const from = pr && sinceFor(sessionId, pr, now);
   const checksWait = pr ? { checks: { ...pr, ...from } } : {};
@@ -72,7 +73,7 @@ export function scheduleWakeTool(rt, sessionId, { in_minutes, note, checks }, gh
   if (pr)
     return {
       ok: true,
-      message: `You’ll be woken once, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. ${from?.first ? firstWait(from.since, now) : LATER_WAIT} A review by the repository’s owner, a member of its organization or a collaborator, or a label change, does, from where your last wait on it left off, or else from now, even one you make. Postbox reads the pull request meanwhile and tells you of each of these, so you needn’t look for them yourself. Its id is ${sc.id}, for cancel_wake.`,
+      message: `You’ll be woken once, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. ${from?.first ? firstWait(from.checksSince ?? from.since, now) : LATER_WAIT} A review by the repository’s owner, a member of its organization or a collaborator, or a label change, does, from where your last wait on it left off, or else from now, even one you make. Postbox reads the pull request meanwhile and tells you of each of these, so you needn’t look for them yourself. Its id is ${sc.id}, for cancel_wake.`,
     };
   return { ok: true, message: `You’ll be woken at ${until}. Its id is ${sc.id}, for cancel_wake.` };
 }
