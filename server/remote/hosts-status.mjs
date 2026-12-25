@@ -17,7 +17,8 @@ export const HEARD_EVERY_MS = 10_000;
  * @typedef {import('./ssh.mjs').SshFailure} SshFailure
  * @typedef {'connected' | 'reconnecting' | 'disconnected' | 'failed' | 'not-installed'} HostState
  * @typedef {{ state: HostState, failure: SshFailure | null, welcome: any, lastHeard: number | null, keepUpdated: boolean,
- *   update: ReturnType<typeof updateOf>, signIns: SignIns | null }} HostStatus
+ *   update: ReturnType<typeof updateOf>, signIns: SignIns | null, name?: string }} HostStatus
+ *   name: the destination the link dialed, which a rename leaves behind while something still needs it (#2716).
  *   keepUpdated and update: the person’s consent to install by itself, and its newest try (install-record.mjs).
  *   signIns: what the host last said of each harness’s sign-in, null before it first said (hosts-signins.mjs, #1608).
  * @typedef {{ at: number, harnesses: { name: string, state: import('../../shared/remote-protocol.mjs').SignInState,
@@ -158,7 +159,7 @@ export function statusOf(m, id) {
   else if (failure?.kind === 'not-installed') state = 'not-installed';
   else if (l.state === 'stopped') state = 'failed';
   else if (l.state === 'connecting' || l.state === 'waiting') state = 'reconnecting';
-  return { state, failure, welcome: l.welcome ?? null, lastHeard, ...installs };
+  return { state, failure, welcome: l.welcome ?? null, lastHeard, ...installs, name: e.name };
 }
 
 /** Whether two statuses say the same, but for lastHeard. @param {HostStatus} a @param {HostStatus} b */

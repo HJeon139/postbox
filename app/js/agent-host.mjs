@@ -1,6 +1,6 @@
 // An agent whose turns run on a host (#120), in the agents list (app/js/agents.mjs): the
 // host and the connection in words, and the line that
-// ages as the minutes pass. In the list the host is a short badge, since a whole SSH destination can fill the row.
+// ages as the minutes pass. In the list the host is a badge with its name, since a whole SSH destination can fill the row.
 
 import { badgeOf } from '/shared/host-badge.mjs';
 import { h } from './dom.mjs';
@@ -20,19 +20,22 @@ export function everyMinute(el, paint, off) {
 }
 
 /**
- * Where it runs, in the agents list, when that’s a host: the host’s badge (its short name, or the start of its machine’s
- * name), and the connection in words only when it isn’t Connected. The badge’s tooltip, the words a screen reader
- * hears, and the agent’s panel keep the whole line: the destination, the connection and when Postbox last heard from it.
+ * Where it runs, in the agents list, when that’s a host: the host’s badge (its name, badgeOf, which the row may cut
+ * short), and the connection in words only when it isn’t Connected. The badge’s tooltip and the words a screen reader
+ * hears keep the whole name and line: the destination, the connection and when Postbox last heard from it, as the
+ * agent’s panel does.
  * Null for an agent on this computer. @param {any} se
  */
 export function hostBadge(se) {
   const host = hostOf(se);
   if (!host) return null;
-  const line = /** @type {string} */ (hostLine(se));
+  const name = badgeOf(host);
+  // The row may cut a long name short, so its tooltip and what a screen reader hears start with it whole (#2716).
+  const line = `${name}: ${hostLine(se)}`;
   const connection = connectionOf(se, host);
   return h(
     'span.sub.host-line',
-    h('span.host-badge.mono', { title: line, 'aria-hidden': 'true' }, badgeOf(host)),
+    h('span.host-badge.mono', { title: line, 'aria-hidden': 'true' }, name),
     connection === 'Connected' ? null : h('span.host-state', { 'aria-hidden': 'true' }, ` ${connection}`),
     h('span.sr-only', line),
   );
