@@ -1,7 +1,7 @@
 // The environment of the Postbox a UAT run starts and restarts (tools/uat-run.mjs): the gate’s, where each backend’s
 // streams are recorded, recording mode for each turn’s prompt, and what the scenario sets.
 
-import { gitRemoteEnv } from './git-remote.mjs';
+import { gitRemoteEnv, onlyClaude } from './git-remote.mjs';
 import { noGithubEnv } from './github-guard.mjs';
 import { outsideEnv } from './offline-run.mjs';
 import { withheldEnv } from './passed-env.mjs';
@@ -27,6 +27,7 @@ export const runEnv = ({ gate, paths, scenario, dir, faults, from = process.env 
   ...noGithubEnv(scenario, dir), // every run’s agents have no gh login and no network git, unless `- github: real` says so
   ...gitRemoteEnv(scenario, dir), // `- seed: git-remote`’s guards (#305): the agents’ git reaches no network remote, and their gh is a fake
   ...outsideEnv(scenario, dir),
+  ...onlyClaude(scenario),
   ...faults?.env,
 });
 

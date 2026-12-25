@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { js } from '../browser.mjs';
+import { backendsIn, NO_BIN } from './scenario.mjs';
 
 /**
  * Where the guard points git lfs, which doesn’t read GIT_ALLOW_PROTOCOL (#1125): a local path that isn’t there, so a
@@ -109,6 +110,23 @@ const args = process.argv.slice(2);
 appendFileSync(process.env.POSTBOX_UAT_GH_CALLS, JSON.stringify({ at: Date.now(), args }) + '\\n');
 if (args[0] === 'pr' && args[1] === 'create') console.log('https://example.invalid/uat/pull/' + Date.now());
 `;
+
+/**
+ * Why a `- seed: git-remote` scenario can’t run as asked, or null: its guard is set again after the login profile through
+ * Claude Code’s env file, and preflightRemote reads that shell, so on another harness neither would hold.
+ * @param {{ seed: string|null, backends: Record<string, { backend: string }>, phases?: { triggers?: string[] }[] }} scenario
+ */
+export function gitRemoteRefusal(scenario) {
+  if (scenario.seed !== 'git-remote') return null;
+  const other = backendsIn(scenario).filter((b) => b !== 'claude-code');
+  if (other.length)
+    return `This scenario puts agents on ${other.join(' and ')}, and a \`- seed: git-remote\` run’s guard is checked only in a Claude Code agent’s shell. Put its agents on Claude Code, or leave the seed out.`;
+  return null;
+}
+
+/** No CLI but Claude Code’s in a git-remote run, so no agent moves to another during it (gitRemoteRefusal). @param {{ seed: string|null }} scenario @returns {Record<string, string>} */
+export const onlyClaude = (scenario) =>
+  scenario.seed === 'git-remote' ? { POSTBOX_CODEX_BIN: NO_BIN, POSTBOX_KIRO_BIN: NO_BIN, POSTBOX_AGY_BIN: NO_BIN } : {};
 
 /**
  * Postbox’s environment for a `- seed: git-remote` run, which its agents inherit; nothing for any other seed.
