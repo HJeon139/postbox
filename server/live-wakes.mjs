@@ -1,6 +1,7 @@
 // The wakes for a process that outlived its turn (#1975; designs/architecture/background-processes.md, “Shutdown and
-// restart”, and “When it runs out”): when Postbox itself ends one with work still running, the agent is woken once and
-// told what stopped. The wake is a stored entry in its inbox (Delivery), so it outlives a restart.
+// restart”, and “When it runs out”): when Postbox itself ends one with work still running, or its Claude Code process
+// ends by itself, the agent is woken once and told what stopped. The wake is a stored entry in its inbox (Delivery), so
+// it outlives a restart.
 
 import { QUIET } from '../shared/limits.mjs';
 import { waitCeiling } from './adapters/claude-stdin.mjs';
