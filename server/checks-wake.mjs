@@ -41,7 +41,7 @@ const stateWords = (state) =>
     .trim();
 
 /** A double quote of any kind, or a control character, line breaks included. */
-const UNQUOTABLE = /[\p{Cc}"“”„‟″〝〞＂«»]/gu;
+const UNQUOTABLE = /[\p{Cc}"“”„‟″〝〞〟＂«»❝❞⹂ʺ״˝〃]/gu;
 
 /**
  * GitHub’s own text, quoted safely: each double quote, control character, line break and character that displays as

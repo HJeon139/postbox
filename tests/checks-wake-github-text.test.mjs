@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { whatsNew } from '../server/checks-wake.mjs';
+import { quoted, whatsNew } from '../server/checks-wake.mjs';
 import { ghNewsArgs, newsOf } from '../server/checks-wake-gh.mjs';
 
 const since = Date.parse('2026-12-24T17:00:00Z');
@@ -53,6 +53,12 @@ test('only reviews by the repository’s owner, members and collaborators are ne
     ['owner', 'member', 'collaborator', 'ready for integrator'],
   );
   assert.match(ghNewsArgs({ repo: 'acme/web', number: 12, since })[3], /PullRequestReview \{ state submittedAt authorAssociation author \{ login \} \}/);
+});
+
+test('every double quote mark and control character in GitHub text becomes a space', () => {
+  const marks = '"\u201c\u201d\u201e\u201f\u2033\u301d\u301e\u301f\uff02\u00ab\u00bb\u275d\u275e\u2e42\u02ba\u05f4\u02dd\u3003';
+  const controls = '\u0000\u001b\u007f\u0085';
+  assert.equal(quoted(`a${marks}b${controls}c`), '\u201ca b c\u201d');
 });
 
 test('GitHub text in the wake note is quoted safely, whatever it holds', () => {
