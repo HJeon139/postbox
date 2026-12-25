@@ -1,8 +1,7 @@
 // Whether a message enters a Claude Code process that outlived its turn (#1975; designs/508/1975-live-process.md,
 // “Which message enters a live process”). The runtime asks before the message’s turn begins, so a message that can’t
-// enter waits for the exit with nothing taken or begun. The adapter decides from the arguments (claude-admit.mjs). The
-// runtime adds what only it knows (enters): the process outlived its turn and hasn’t refused a message, the session has
-// no turn running, nothing waits ahead of the message, and mayUse allows the message.
+// enter waits for the exit with nothing taken or begun. The adapter decides from the arguments (claude-admit.mjs), and
+// the runtime adds what only it knows (enters).
 
 import { attachedFiles } from './adapters/attached-files.mjs';
 import { hostOf } from './remote/placement.mjs';
@@ -24,8 +23,10 @@ export function mayUse(rt, se, execution, message, { summarizeTo }) {
 }
 
 /**
- * Whether `message` would enter the session’s idle live process now. The probe is a turn that’s never begun: the
- * arguments read its token (the process’s) and the rules the person allowed once, which the real turn takes at its start.
+ * Whether `message` would enter the session’s idle live process now: the process outlived its turn and hasn’t refused a
+ * message, nothing waits ahead of the message (execution.held), the session has no turn running, mayUse allows the
+ * message, and the adapter admits it. The probe is a turn that’s never begun: the arguments read its token (the
+ * process’s) and the rules the person allowed once, which the real turn takes at its start.
  * @param {any} rt @param {any} se @param {any} execution @param {any} message @param {{ summarizeTo: string|null }} o
  */
 export function enters(rt, se, execution, message, { summarizeTo }) {
