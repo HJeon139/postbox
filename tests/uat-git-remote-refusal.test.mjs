@@ -1,5 +1,5 @@
 // The runs a `- seed: git-remote` scenario refuses (#2748, tools/uat/git-remote.mjs): its guard is checked only in a
-// Claude Code agent’s shell.
+// Claude Code agent’s shell on this computer.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -33,4 +33,10 @@ test('#2748 a git-remote run starts Postbox with no other harness’s CLI, and a
     assert.match(env('git-remote')[name], /^\/nonexistent\//, name);
     assert.equal(env(null)[name], undefined, name);
   }
+});
+
+test('#2748 a git-remote scenario with a --host is refused, saying why, and another scenario isn’t', () => {
+  assert.throws(() => run({ host: ['uat-host'] }), /for this computer only: .* doesn’t reach an agent on a host/);
+  const remote = runScenario({ scenario: 'remotehosts', host: ['uat-one', 'uat-two'] }, ROOT);
+  assert.equal(remote.scenario.onHosts, true, 'its environment keeps the ssh agent for Postbox');
 });

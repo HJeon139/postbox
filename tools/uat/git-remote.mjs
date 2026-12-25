@@ -114,13 +114,15 @@ if (args[0] === 'pr' && args[1] === 'create') console.log('https://example.inval
 /**
  * Why a `- seed: git-remote` scenario can’t run as asked, or null: its guard is set again after the login profile through
  * Claude Code’s env file, and preflightRemote reads that shell, so on another harness neither would hold.
- * @param {{ seed: string|null, backends: Record<string, { backend: string }>, phases?: { triggers?: string[] }[] }} scenario
+ * @param {{ seed: string|null, onHosts?: boolean, backends: Record<string, { backend: string }>, phases?: { triggers?: string[] }[] }} scenario
  */
 export function gitRemoteRefusal(scenario) {
   if (scenario.seed !== 'git-remote') return null;
   const other = backendsIn(scenario).filter((b) => b !== 'claude-code');
   if (other.length)
     return `This scenario puts agents on ${other.join(' and ')}, and a \`- seed: git-remote\` run’s guard is checked only in a Claude Code agent’s shell. Put its agents on Claude Code, or leave the seed out.`;
+  if (scenario.onHosts)
+    return 'A `- seed: git-remote` run is for this computer only: its remote is a folder here, and its guard doesn’t reach an agent on a host, which has that computer’s gh, git and ssh. Run it without --host.';
   return null;
 }
 
