@@ -1,9 +1,10 @@
 // The contract between Postbox and its daemon on a host: JSON lines over ssh’s stdio and the host’s Unix sockets, and
 // a turn folder’s layout. Every message is validated where it enters a process, so one that one side builds and the
-// other refuses is a bug here. It ships to the host, so it imports only shared/ and no node: module. Tokens are read
+// other refuses is a bug here. It ships to the host, so it imports only shared/, and it loads in the browser too, so it
+// imports no node: module: bytes are counted and decoded with the global TextEncoder and TextDecoder. Tokens are read
 // from files, never arguments, which other users read through /proc. A turn ID’s 36 characters at most keep its
-// socket’s path within Linux’s sun_path (designs/architecture/remote-protocol.md, “Framing” and “Versions, tokens and
-// turn folders”).
+// socket’s path within Linux’s sun_path for a home folder of up to 43 bytes, and socketPathFits checks every one
+// (designs/architecture/remote-protocol.md, “Framing” and “Versions, tokens and turn folders”).
 
 import { utf8Bytes } from './remote-protocol-checks.mjs';
 import {

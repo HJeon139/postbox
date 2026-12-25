@@ -58,8 +58,9 @@ export const callLine = (request) => (typeof request?.tool_use_id === 'string' &
  *   read’s first pass and it
  * @param {(argv: string[]) => { code: number | null } | Promise<{ code: number | null }>} [opts.check]  how the host’s signInCheck exits,
  *   given the argv hello sent: exit 0 by default; a promise holds the answer
- * @param {'removed' | 'refuse' | 'silent' | 'drop'} [opts.remove]  how `remove` goes: removed, as the real daemon’s (turns stopped,
- *   `removed`, closed); refuse, the daemon’s error when it won’t delete the folder; silent, no answer; or drop, the connection ends first
+ * @param {'removed' | 'refuse' | 'silent' | 'drop'} [opts.remove]  how `remove` goes: removed (the default), as the
+ *   real daemon’s (turns stopped, `removed`, closed); refuse, the daemon’s error when it won’t delete the folder;
+ *   silent, no answer; or drop, the connection ends first
  * @param {boolean} [opts.callLines]  a prompt for a call recorded in permission-subagent.jsonl comes after that call’s line, once a turn,
  *   as the CLI asks (#353); false by default
  * @param {boolean} [opts.keepsJobs]  its welcome says it keeps a stopped turn’s background jobs (#1614): true by default
@@ -272,7 +273,8 @@ function turnMethods(d) {
 function shimMethods(d) {
   return {
     /**
-     * A shim’s queued tool call, sent to the driver: its ID. The fake keys what waits by (turn, id), as the real daemon does.
+     * A shim’s tool call, queued or asked, sent to the driver: its ID. The fake keys what waits by (turn, id), as the
+     * real daemon does.
      * @param {string} turn @param {string} name @param {object} args @param {string} [id]  the shim’s ID; a fresh one by default
      */
     tool(turn, name, args, id = `tool-${++d.ids}`) {

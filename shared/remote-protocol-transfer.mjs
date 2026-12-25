@@ -1,7 +1,7 @@
-// The messages that move a file between Postbox and a host’s daemon a chunk at a time, such as a git bundle larger
-// than one line can carry (#2592). A transfer is named by its id alone, never by a path, so Postbox can name only a
-// file the daemon keeps for it (designs/architecture/remote-hosts.md, “Postbox and the daemon”, and
-// designs/architecture/remote-protocol.md, “Messages added without a new version”).
+// The messages that move a file between Postbox and a host’s daemon a chunk at a time, such as a git bundle larger than
+// one line can carry (#2592). A transfer is named by its id alone, never by a path, so Postbox can name only a file the
+// daemon keeps for it (designs/architecture/remote-hosts.md, “Postbox and the daemon”). An older daemon refuses them
+// (designs/architecture/remote-protocol.md, “Messages added without a new version”).
 
 import { fields, int, str } from './remote-protocol-checks.mjs';
 import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';

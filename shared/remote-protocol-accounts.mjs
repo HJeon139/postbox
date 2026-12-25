@@ -1,7 +1,7 @@
 // The messages that ask a host which account each harness there is signed in to, so a host signed in to the same
 // account as this computer shares its quota bar (#2484; designs/architecture/adapters.md, “Quota: each backend’s usage,
 // in the composer”). Only an HMAC of the account, keyed by the run’s salt, crosses: never what names it. An older
-// daemon refuses them (designs/architecture/remote-protocol.md, “Messages added without a new version”).
+// daemon refuses `accounts` (designs/architecture/remote-protocol.md, “Messages added without a new version”).
 
 import { fields, list, oneOf, unique } from './remote-protocol-checks.mjs';
 import { HARNESSES } from './remote-protocol-constants.mjs';
