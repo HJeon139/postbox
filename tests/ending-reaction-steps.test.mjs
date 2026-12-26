@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { noteAnswer } from '../server/empty-reply.mjs';
 import { owesAnswer, wroteWords } from '../server/ending-reaction.mjs';
-import { ANSWER, ENDS, HELD, personAsks, QUESTION, said } from './ending-reaction-asked-fixture.mjs';
+import { ANSWER, ENDS, HELD, POSTED, personAsks, personAsksTwice, QUESTION, said } from './ending-reaction-asked-fixture.mjs';
 
 test('#2752: a line before a look that failed isn’t the answer, so the answer after the reaction is posted', async () => {
   const { f, answers } = await personAsks(QUESTION, async (c, id) => {
@@ -80,4 +80,17 @@ test('#2752: the same for a subagent’s reaction held open because its parent h
   assert.match(answers[0], /You haven’t said what you did this turn/);
   assert.match(answers[1], ENDS);
   assert.deepEqual(said(f, 'alpha'), ['terms.md is done.']);
+});
+
+test('#2752: a subagent’s held reaction to one of two questions doesn’t use up its parent’s hold for that one', async () => {
+  const { f, answers } = await personAsksTwice('@alpha what color was revision 1?', '@alpha and revision 2?', async (c, [, second]) => {
+    c.text('Revision 1 was magenta-pink.');
+    c.toolUse({ id: 'u1', name: REACT, who: 'helper', input: { id: second, emoji: '👍', end: true } });
+    c.tools.react({ id: second, emoji: '👍', end: true });
+    c.toolUse({ id: 'u2', name: REACT, input: { id: second, emoji: '✅', end: true } });
+    c.tools.react({ id: second, emoji: '✅', end: true });
+    c.text('Revision 2 was green.');
+  });
+  assert.match(answers[1], POSTED);
+  assert.match(said(f, 'alpha').join(''), /Revision 2 was green\./);
 });

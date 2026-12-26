@@ -26,9 +26,13 @@ export function owesAnswer(turn, it, took) {
   return asked.some((e) => e.itemId !== it.id) && !turn.answersHeld?.includes(it.id);
 }
 
-/** The turn was held open for its answer to `id`, the person’s message: the words it writes next answer that one. */
-export function answerHeld(/** @type {any} */ turn, /** @type {string} */ id) {
-  (turn.answersHeld ??= []).push(id);
+/**
+ * The turn was held open for its answer to `id`, the person’s message: the words it writes next answer that one. A
+ * subagent’s reaction (noteSubagentEnd counted it, and noteEnding hasn’t counted it off) holds nothing for its parent,
+ * whose words come after its own. @param {any} turn @param {string} id
+ */
+export function answerHeld(turn, id) {
+  if (!turn.subagentEnds) (turn.answersHeld ??= []).push(id);
 }
 
 /** The turn wrote words: they tell of its work, and may answer the person (owesAnswer). @param {any} turn */
