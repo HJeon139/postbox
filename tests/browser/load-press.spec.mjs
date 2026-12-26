@@ -1,7 +1,7 @@
 // #2727: a picture whose height isn’t known before it arrives, and a diagram’s frame, take their height as they load,
 // and move what’s below them. A press on a control below that’s down as one loads still clicks: the room it takes
 // waits for the press to end (after-press.mjs), on a page too short to scroll and on one that scrolls. With no press,
-// it takes its room as soon as it loads. The test holds the picture’s answer, or the diagram’s library, until it says.
+// it takes its room as soon as it loads. The test holds the picture’s answer, or the diagram’s height, until it says.
 
 import { expect, test } from '@playwright/test';
 import { KINDS, openHeld } from './load-press-fixture.mjs';
