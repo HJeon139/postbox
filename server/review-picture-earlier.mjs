@@ -1,4 +1,4 @@
-// The pictures of a review a reader had at an earlier revision, by their bytes (#2581 round 13; the owner’s decision
+// The pictures of a review a reader had at an earlier revision, by their bytes (#2581; the owner’s decision
 // of 24 December 2026, “send only changed pictures and name the rest”): designs/architecture/review-pictures.md,
 // “Unchanged pictures”.
 

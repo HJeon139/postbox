@@ -37,8 +37,8 @@ const SENT = new Set(MODEL_IMAGE_TYPES);
  */
 
 /**
- * Whether a picture left out for this why is still due: not had, so the next turn or a read tries it again (#2581
- * round 13). Every other why names it once a revision, as all there is of it. @param {string} why
+ * Whether a picture left out for this why is still due: not had, so the next turn or a read tries it again
+ * (designs/architecture/review-pictures.md, “Failures”). Every other why names it once a revision, as all there is of it. @param {string} why
  */
 export const comesAgain = (why) => why === 'room' || why === 'unread';
 /**
@@ -189,7 +189,7 @@ function oneAtATime(path, make) {
  * A picture’s typed copy, made once: one there already with its bytes and no other name (sameCopy), else a new one,
  * written read-only through a temporary file and a rename, so nothing left at its name is followed, and only in the
  * review’s own folder (contained). One writer a path at a time (oneAtATime), each looking again first, so two that
- * need one copy get one file (#2581 round 11). @param {any} store
+ * need one copy get one file (#2581). @param {any} store
  * @param {string | null} folder @param {Source} p @returns {Promise<Sent | null>}
  */
 async function typedCopy(store, folder, p) {
@@ -301,8 +301,8 @@ const fileKey = (c) => `${c.dev}:${c.ino}`;
  * Lets the turn’s agent open these copies (ctx.readFiles), each as long as its name is still the file it was checked
  * as, and the turn keeps which file each path was (pictureReads), so a read gives no path it can’t open, nor one whose
  * file changed since its turn let it (mayOpen); each copy stays while the turn runs (granted), as the grant does.
- * Without rules, as for a turn written into a live Claude Code process, the turn holds them but its arguments don’t
- * (ctx.readFiles), and its permission_prompt allows each one’s Read (grantedRead).
+ * Without rules (a turn written into a live Claude Code process, or a copy a read gives), the turn holds them, its
+ * arguments don’t, and its permission_prompt allows each one’s Read (grantedRead).
  * @param {any} turn @param {any} ctx @param {Granted[]} files @param {{ rules?: boolean }} [o]
  */
 export function grantTo(turn, ctx, files, { rules = true } = {}) {
@@ -318,8 +318,9 @@ export function grantTo(turn, ctx, files, { rules = true } = {}) {
 
 /**
  * Whether a tool call is a Read of a copy the session’s running turn lets its agent open (grantTo), still the file it
- * was checked as: permission_prompt allows it with no card (#2581), as a Read rule would have, for a turn written into
- * a live Claude Code process, which holds its grants without one. @param {any} turn @param {unknown} tool @param {any} input
+ * was checked as: permission_prompt allows it with no card (#2581), as a Read rule would have, for a turn that holds
+ * a copy without one: one written into a live Claude Code process, or one whose read gave the copy’s path (#2731).
+ * @param {any} turn @param {unknown} tool @param {any} input
  */
 export function grantedRead(turn, tool, input) {
   const path = tool === 'Read' && typeof input?.file_path === 'string' ? input.file_path : null;
@@ -367,11 +368,11 @@ function granted(paths, until) {
 }
 
 /**
- * Removes the typed copies a review’s current files don’t have (#2581): those of the files an update replaced, so the
- * folder holds at most one copy a picture it shows, as its folder of files does (review-copies.mjs, tidy), and what a
- * crash left of the others. A temporary file is named by its copy too, so one being written for a picture the review
- * shows stays. A copy a running turn lets its agent open stays until that turn ends (granted). The item is read, then
- * written to disk, before anything goes.
+ * Removes the typed copies a review’s current files don’t have (#2581): those an update replaced, one a read of an
+ * earlier revision made since (#2731), and what a crash left, so after it the folder holds at most one copy a picture
+ * the review shows (review-copies.mjs, tidy). A temporary file is named by its copy too, so one being written for a
+ * picture the review shows stays. A copy a running turn lets its agent open stays until that turn ends (granted). The
+ * item is read, then written to disk, before anything goes.
  * @param {any} store @param {string} threadId @param {string} itemId
  */
 export async function tidyTyped(store, threadId, itemId) {
@@ -385,5 +386,9 @@ export async function tidyTyped(store, threadId, itemId) {
   if (gone.length < unshown.length) tidyLater.set(folder, () => tidyTyped(store, threadId, itemId));
   if (!gone.length) return;
   await store.flush();
-  for (const n of gone) await rm(join(folder, n), { force: true });
+  // Looked at again, one by one: a turn may have been let open one while the flush ran, as a read of an earlier revision does.
+  for (const n of gone) {
+    if (grants.has(join(folder, n))) tidyLater.set(folder, () => tidyTyped(store, threadId, itemId));
+    else await rm(join(folder, n), { force: true });
+  }
 }

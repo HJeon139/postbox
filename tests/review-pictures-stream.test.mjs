@@ -1,4 +1,4 @@
-// #2581, round 13, the code-quality review’s P1 3: a typed copy, and a check of one, read a picture in chunks, so a
+// #2581: a typed copy, and a check of one, read a picture in chunks, so a
 // file of any size (a review file may be 100 MiB; one past what a turn carries goes only as a file to open) takes a
 // chunk of memory, not the file’s size. A copy whose rename fails leaves no temporary file.
 

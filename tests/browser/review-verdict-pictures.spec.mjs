@@ -43,7 +43,7 @@ test('a verdict given without the pictures says so beside the reviewer’s name;
   await expect(line.getByText('without having received the pictures')).toHaveCount(2);
 });
 
-test('a verdict given the pictures only as files to open says so (#2581 round 13)', async ({ page }) => {
+test('a verdict given the pictures only as files to open says so (#2581)', async ({ page }) => {
   const r = await room.open(page, 'Files', { content: '# The chart\n\nIt falls.', required: ['critic'] });
   const a = await r.tools('critic').review_block({ blockId: r.blockId, verdict: 'approve' });
   expect(a.ok, a.message).toBe(true);

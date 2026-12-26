@@ -1,4 +1,4 @@
-// #2581, round 13: a picture’s path is resolved once, at its turn’s handoff. attachmentPath reads the review’s current
+// #2581: a picture’s path is resolved once, at its turn’s handoff. attachmentPath reads the review’s current
 // files, so a review changed between the handoff and the adapter’s call left Codex no localImage for a picture its text
 // said came. Now the text and the inputs read the same path, the copy the turn holds; one with no path at the handoff
 // is said not to have come, gets no input, and isn’t counted as had. A host turn notes one with no path the same way.

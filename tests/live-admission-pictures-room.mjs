@@ -1,4 +1,4 @@
-// #2581, round 13: a room where @coder’s Claude Code process outlived its first turn with a background job running
+// #2581: a room where @coder’s Claude Code process outlived its first turn with a background job running
 // (live-admission-room.mjs’s recording), and @alpha, on a stand-in backend, then shows a review of these figures that
 // requires coder. The ask enters coder’s idle process, as any message whose turn would be the same process does.
 

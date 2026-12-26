@@ -225,13 +225,16 @@ export const TOOL_DEFS = [
   },
   {
     name: 'read_message',
-    description: `Read a message or block of this conversation or its side or topic threads, in full: a message’s whole text, or a block’s whole content with its comments, the person’s answer and a review’s pictures. Your history and read_conversation cut items at ${count(READING.item)} characters (your history, one that @-mentions you at ${count(READING.mention)}), say what they kept and give the id. For an app, also its code in parts, its version and recorded browser check, which stays pending without an open browser, as reading doesn’t run it; version reads an older one’s code. Say passed only for that version’s recorded pass, and pending as unverified: an author’s summary isn’t this check. Returns up to ${count(READING.part)} characters and how to read on.`,
+    description: `Read a message or block of this conversation or its side or topic threads, in full: a message’s whole text, or a block’s whole content with its comments, the person’s answer and a review’s pictures. Your history and read_conversation cut items at ${count(READING.item)} characters (your history, one that @-mentions you at ${count(READING.mention)}), say what they kept and give the id. For an app, also its code in parts, its version and recorded browser check, which stays pending without an open browser, as reading doesn’t run it; version reads an older one’s code. Say passed only for that version’s recorded pass, and report pending as unverified rather than waiting: an author’s summary isn’t this check. Returns up to ${count(READING.part)} characters and how to read on.`,
     inputSchema: {
       type: 'object',
       properties: {
         id: { type: 'string', description: 'The id a cut gives, such as it_4kQ2xY9a, or a block’s id.' },
         from: { type: 'number', description: 'The character to start from, in a long message or an app’s code.' },
-        version: { type: 'number', description: 'For an app, the version whose code to read; else the current one.' },
+        version: {
+          type: 'number',
+          description: 'For an app, the version whose code to read; with pictures, the earlier revision of a review that showed them. Else the current one.',
+        },
         cursor: {
           type: 'string',
           description: 'For a review, the page to read, as a page before it gave it. Without it, the first.',

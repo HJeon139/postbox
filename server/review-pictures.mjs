@@ -11,8 +11,9 @@ import { formatMessage } from './adapters/guide.mjs';
 import { pathsAtHandoff, pictureParts } from './adapters/turn-pictures.mjs';
 import { askAgain, followKey } from './review-picture-asks.mjs';
 import { earlierOf } from './review-picture-earlier.mjs';
-import { carriable, comesAgain, copiesOf, fitWithin, grantTo, picturesOf } from './review-picture-files.mjs';
+import { carriable, comesAgain, copiesOf, fitWithin, grantTo, mayOpen, picturesOf } from './review-picture-files.mjs';
 import { gotOf, scopeOf, sessionOf } from './review-picture-had.mjs';
+import { fitPast, pastDue } from './review-picture-past.mjs';
 import { openAsk, recordOf, recordPatch } from './review-picture-record.mjs';
 import { openReviewsIn, reviewAt } from './review-required.mjs';
 
@@ -42,8 +43,8 @@ const AGAIN = new WeakMap();
 
 /**
  * Notes on the records what a turn holds of each review (Taken), merged with what the same turn noted before, until
- * the turn reached its agent, in one write for the batch (the quality review’s P2 5). A record of a newer revision is
- * left as it is. @param {any} rt @param {string} sessionId @param {(Taken & { scope: string, turn: string, filed?: boolean })[]} batch
+ * the turn reached its agent, in one write for the batch, so a turn of many reviews writes its session once. A record
+ * of a newer revision is left as it is. @param {any} rt @param {string} sessionId @param {(Taken & { scope: string, turn: string, filed?: boolean, opens?: string[] })[]} batch
  */
 function noteHeld(rt, sessionId, batch) {
   rt.sessions.update(sessionId, (/** @type {any} */ now) => {
@@ -55,9 +56,9 @@ function noteHeld(rt, sessionId, batch) {
 
 /**
  * One review’s held entry on the session’s records, as noteHeld writes it, or null for a newer record.
- * @param {any} now @param {Taken & { scope: string, turn: string, filed?: boolean }} got
+ * @param {any} now @param {Taken & { scope: string, turn: string, filed?: boolean, opens?: string[] }} got
  */
-function heldPatch(now, { itemId, revision, scope, turn, carried, omitted = [], later = [], asked, filed, shas = {}, earlier = [] }) {
+function heldPatch(now, { itemId, revision, scope, turn, carried, omitted = [], later = [], asked, filed, opens = [], shas = {}, earlier = [] }) {
   return recordPatch(now, itemId, revision, scope, (r) => {
     const mine = (/** @type {Held} */ h) => h.turn === turn;
     const had = (r.held ?? []).find(mine);
@@ -71,6 +72,7 @@ function heldPatch(now, { itemId, revision, scope, turn, carried, omitted = [], 
       ...(later.length ? { later: union(had?.later, later) } : {}),
       ...(asked || had?.asked ? { asked: true } : {}),
       ...(filed || had?.filed ? { filed: true } : {}),
+      ...(opens.length || had?.opens ? { opens: union(had?.opens, opens) } : {}),
       ...(Object.keys(shas).length ? { shas: { ...had?.shas, ...shas } } : {}),
       ...(earlier.length || had?.earlier
         ? { earlier: [...(had?.earlier ?? []), ...earlier].filter((e, i, all) => all.findIndex((x) => x.name === e.name) === i) }
@@ -147,15 +149,18 @@ async function roomFor(message, pathOf, { remote, as }) {
   };
 }
 
+/** Whether a turn’s message is the prompt as it is, which carries no picture: a command, an attach or a summary. @param {any} turn @param {any} message */
+const asIs = (turn, message) => Boolean(message.slash || typeof message.attach === 'string' || turn.summarizeTo);
+
 /**
  * The reviews whose pictures a turn owes its agent: those that ask it, or that a read asked for, with a picture of their
  * current revision it hasn’t had in this conversation, such as one a turn before left out for room. None for a command
  * or an attach, whose message is the prompt as it is. @param {any} rt @param {any} se @param {any} turn @param {any} message
  */
 function dueOf(rt, se, turn, message) {
-  if (message.slash || typeof message.attach === 'string' || turn.summarizeTo) return [];
+  if (asIs(turn, message)) return [];
   return askedOf(rt, se).filter(({ where, it }) => {
-    // A review with no pictures owes none: no work, and no record (the quality review’s P2 4).
+    // A review with no pictures owes none: no work, and no record.
     const pictures = picturesOf(rt.assets, where, it);
     if (!pictures.length) return false;
     const got = gotOf(rt, se, it);
@@ -170,7 +175,9 @@ function dueOf(rt, se, turn, message) {
  * @param {string | null} [hostId]
  */
 export const picturesDue = (rt, se, turn, message, hostId = null) =>
-  dueOf(rt, se, turn, message).length > 0 || (!hostId && grantsOf(rt, se, rt.adapters.get(rt.personas.forSession(se)?.backend)).length > 0);
+  dueOf(rt, se, turn, message).length > 0 ||
+  (!asIs(turn, message) && pastDue(rt, se).length > 0) ||
+  (!hostId && grantsOf(rt, se, rt.adapters.get(rt.personas.forSession(se)?.backend)).length > 0);
 
 /** Whether a read_message of this session’s agent can return pictures: as images, or as files it opens by path. @param {any} rt @param {any} se @param {boolean} remote */
 function readable(rt, se, remote) {
@@ -188,7 +195,7 @@ function readable(rt, se, remote) {
  */
 export async function turnPictures(rt, se, turn, message, { pathOf, remote, as, checks }) {
   const due = dueOf(rt, se, turn, message);
-  if (!due.length) return null;
+  if (!due.length && (asIs(turn, message) || !pastDue(rt, se).length)) return null;
   const room = await roomFor(message, pathOf, { remote, as });
   const out = {
     as,
@@ -206,6 +213,8 @@ export async function turnPictures(rt, se, turn, message, { pathOf, remote, as, 
     const again = handedOff(rt, se, out, wheres, room);
     order = pass ? [] : again;
   }
+  // Then what a read asked for of an earlier revision, which no newer revision changes.
+  if (!asIs(turn, message)) await fitPast(rt, se, out, room, { remote, checks });
   // After both fits’ waits: a turn stopped during either asks for nothing again, as nothing of it was saved yet.
   turn.abort?.signal.throwIfAborted();
   if (out.taken.length) return out;
@@ -298,17 +307,26 @@ function handedOff(rt, se, out, wheres, room) {
  * the batch for its adapter, which notes on it a picture whose file was gone as it sent it (missing). Called once its
  * pictures are ready, after the Stop check: a turn stopped while they were made ready records nothing, one stopped or
  * failed after gives them back (picturesBack), and one a restart cut off is dropped, unless it goes on on its host
- * (pendingDropped). @param {any} rt @param {any} se @param {any} turn @param {{ taken: Taken[], scope: string, as?: PicturesAs }} pics
+ * (pendingDropped). @param {any} rt @param {any} se @param {any} turn
+ * @param {{ taken: any[], left?: Left[], scope: string, as?: PicturesAs }} pics
  */
 function notePictures(rt, se, turn, pics) {
   turn.abort?.signal.throwIfAborted();
   askedAgain(rt, se, pics);
-  // A batch for a backend that opens files (as: files) gives them as files, which Postbox can’t see it open.
+  // A batch for a backend that opens files (as: files) gives them as files, which Postbox can’t see it open. So is one
+  // the batch only names, with the path of a copy this turn lets its agent open (opens).
+  const opened = (pics.left ?? []).filter((l) => !(/** @type {any} */ (l).past) && mayOpen(turn, l));
   noteHeld(
     rt,
     se.id,
-    pics.taken.map((t) => ({ ...t, scope: pics.scope, turn: turn.id, ...(pics.as === 'files' ? { filed: true } : {}) })),
+    pics.taken.map((t) => {
+      const opens = opened.filter((l) => l.itemId === t.itemId).map((l) => l.name);
+      return { ...t, scope: pics.scope, turn: turn.id, ...(pics.as === 'files' ? { filed: true } : {}), ...(opens.length ? { opens } : {}) };
+    }),
   );
+  // What it takes of an earlier revision isn’t the record’s, which is of a newer one and leaves it (recordPatch): its
+  // ask is settled from the turn (pastSettled).
+  turn.picturesPast = [...(turn.picturesPast ?? []), ...pics.taken.filter((t) => t.past)];
   turn.picturesOut = [...(turn.picturesOut ?? []), pics];
 }
 
@@ -331,7 +349,7 @@ export async function withTurnPictures(rt, se, turn, message, ctx, { adapter, ho
   const as = /** @type {PicturesAs} */ (adapter?.capabilities?.promptImages ?? 'files');
   const pictures = await turnPictures(rt, se, turn, message, { pathOf: ctx.pathOf ?? (() => null), remote: Boolean(hostId), as, checks });
   if (!pictures) return message;
-  notePictures(rt, se, turn, pictures);
+  // Before the batch is noted, which keeps apart the pictures it names with a file this turn lets its agent open.
   if (!hostId)
     grantTo(
       turn,
@@ -339,6 +357,7 @@ export async function withTurnPictures(rt, se, turn, message, ctx, { adapter, ho
       [...(as === 'parts' ? [] : pictures.given), ...pictures.left].flatMap((p) => (p.path && p.copy ? [{ path: p.path, copy: p.copy }] : [])),
       { rules },
     );
+  notePictures(rt, se, turn, pictures);
   const out = { ...message, pictures };
   // Claude’s parts are made now, before any prompt is written, here or on a host (where prepare records what they left
   // out before the host turn), so the prompt says what they left out (turn-pictures.mjs, picturesNote). Here, the other
