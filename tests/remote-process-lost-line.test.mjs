@@ -4,6 +4,7 @@
 // own cases are in remote-process-receive.test.mjs.
 
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { test } from 'node:test';
 import { codexDeclineLine } from '../server/remote/host/broker-codex.mjs';
 import { remoteSpawn } from '../server/remote/process.mjs';
@@ -189,6 +190,53 @@ for (const arrived of [true, false]) {
     assert.equal(/sent again/.test(s.watches[0].err), !arrived);
     s.d.end('tl');
     await s.watches[0].close;
+  });
+}
+
+// Each entry names what a drop takes from one write attempt. An “ok” lets the retry and its written through.
+for (const [name, attempts] of [
+  ['only the second copy is lost', ['written', 'write', 'ok']],
+  ['only the first copy is lost', ['write', 'ok', 'written']],
+  ['both copies are lost', ['write', 'ok', 'write', 'ok']],
+  ['neither copy is lost', ['written', 'written']],
+  ['the first retry loses its written and a third drop takes the second copy', ['write', 'written', 'write', 'ok']],
+]) {
+  test(`#2811: two identical held lines reach the harness in order when ${name}`, async () => {
+    const d = createFakeDaemon({ autoEnd: false, lines: [] });
+    const connection = connectTo(d);
+    const child = remoteSpawn({ connection, harness: 'codex', folder: FOLDER, stdin: 'held', turn: 'tl' })('codex', []);
+    const w = watch(child);
+    await once(child, 'caught-up');
+
+    const send = connection.send;
+    let tries = 0;
+    connection.send = (msg) => {
+      if (msg.type !== 'write' || msg.line !== MINE) return send(msg);
+      const loss = attempts[tries++];
+      if (loss === 'ok' || !loss) return send(msg);
+      if (loss === 'written') assert.equal(send(msg), true);
+      connection.drop();
+      connection.reconnect();
+      return true;
+    };
+
+    const seen = [];
+    const after = new Promise((resolve) => {
+      child.on('stdin-line', ({ text }) => {
+        seen.push(text);
+        if (text === AFTER) resolve();
+      });
+    });
+    child.stdin.write(`${MINE}\n${MINE}\n${AFTER}\n`);
+    await after;
+    assert.equal(child.checking, null);
+    assert.equal(child.inFlight, null);
+    d.end('tl');
+    await w.close;
+    assert.deepEqual(d.turns.get('tl').writes, [MINE, MINE, AFTER], 'both copies before the next line');
+    assert.deepEqual(seen, [MINE, MINE, AFTER], 'one stdin-line per copy');
+    assert.equal(tries, attempts.length);
+    assert.equal(w.err.match(/sent again/g)?.length ?? 0, attempts.filter((loss) => loss === 'write').length);
   });
 }
 

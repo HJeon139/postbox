@@ -107,6 +107,45 @@ test('#2703: the line found after any number of other lines is found, and a caug
   assert.deepEqual(p.notes, []);
 });
 
+test('#2811: a copy seen before its written was lost still settles the look without another stdin-line', () => {
+  const p = looking();
+  const line = { offset: 500, next: 500 + MINE.length + 1, text: MINE };
+  p.inNext = line.next;
+  applyIn(p, line);
+  assert.equal(p.checking, null);
+  assert.equal(p.inFlight, null);
+  assert.deepEqual(p.events, []);
+  assert.deepEqual(p.sentLines, []);
+  assert.deepEqual(p.notes, []);
+});
+
+test('#2811: a cut input line advances the offset without reporting or settling an empty line', () => {
+  const p = looking();
+  p.checking.line = '';
+  p.inFlight.line = '';
+  applyIn(p, { offset: 500, next: 900, text: '', cut: true });
+  assert.equal(p.inNext, 900);
+  assert.deepEqual(p.events, []);
+  assert.equal(p.checking?.line, '');
+  assert.deepEqual(p.sentLines, []);
+});
+
+test('#2811: finding a line doesn’t settle a new look started by a stdin-line listener', () => {
+  const p = looking();
+  const next = p.inNext + MINE.length + 1;
+  const replacement = { line: SAME, base: next };
+  p.emit = () => {
+    assert.equal(p.inNext, next);
+    assert.equal(p.checking?.line, MINE);
+    handle(p, { type: 'written', turn: p.turn, upTo: next });
+    p.checking = replacement;
+    p.inFlight = { line: SAME };
+  };
+  applyIn(p, { offset: 500, next, text: MINE });
+  assert.equal(p.checking, replacement);
+  assert.equal(p.inFlight.line, SAME);
+});
+
 test('#2703: a line before base that matches isn’t taken for the lost one', () => {
   const p = looking();
   handle(p, { type: 'line', turn: 't1', log: 'in', offset: 400, next: 400 + MINE.length + 1, text: MINE });
