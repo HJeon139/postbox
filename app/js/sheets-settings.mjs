@@ -8,6 +8,7 @@ import { api, client, pageConfig, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { onChangeWhileAlive } from './held-weakly.mjs';
 import { quotaDetails } from './quota-details.mjs';
+import { switchSaved } from './switch-save.mjs';
 
 /**
  * Saves a settings patch and folds the server’s answer into S().settings unless the response carries a seq the stream
@@ -35,6 +36,12 @@ const showAppearance = () => {
   document.getElementById('set-suggestions')?.setAttribute('aria-checked', String(S().settings.suggestions !== false));
 };
 
+/**
+ * Saves one of Appearance’s controls as it’s turned. Refused, the controls go back to what’s stored, and a toast says
+ * why (switch-save.mjs). @param {Record<string, unknown>} patch @param {string} title
+ */
+const saveAppearance = (patch, title) => switchSaved(saveSetting(patch).then(showAppearance), { putBack: showAppearance, title });
+
 /** Appearance: light or dark, and suggestions. It follows saves and settings events in place, without a repaint. */
 export const appearance = () => {
   const pref = S().settings.theme ?? 'system';
@@ -53,7 +60,7 @@ export const appearance = () => {
           role: 'radio',
           'aria-checked': String(pref === v),
           dataset: { themeChoice: v },
-          onclick: () => saveSetting({ theme: v }).then(showAppearance),
+          onclick: () => void saveAppearance({ theme: v }, 'Couldn’t change the mode'),
         },
         l,
       ),
@@ -77,7 +84,7 @@ const suggestionsField = () =>
     label: 'Suggest my next reply',
     help: 'Now and then, when an agent or the stand-in has said something you’d likely answer, your empty message box shows a short reply in your words. Click it, or press →, to use it; it sends only when you press Enter.',
     on: S().settings.suggestions !== false,
-    onToggle: (on) => void saveSetting({ suggestions: on }).then(showAppearance),
+    onToggle: (on) => void saveAppearance({ suggestions: on }, 'Couldn’t change “Suggest my next reply”'),
   });
 
 const shownAtOnce = () => String(S().settings.helpersAtOnce ?? HELPERS_AT_ONCE);

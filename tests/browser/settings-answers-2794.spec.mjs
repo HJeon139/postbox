@@ -171,6 +171,19 @@ test('#2794 “Suggest my next reply” turned off and refused goes back on, and
   expect(app.store.state.settings.suggestions, 'which is on').not.toBe(false);
 });
 
+test('#2794 a mode picked and refused goes back to the stored one, and says why', async ({ page }) => {
+  allowPageError(page, /status of 422/);
+  const settings = await openOn(page, 'appearance');
+  const stored = settings.getByRole('radio', { name: 'System' });
+  await expect(stored).toHaveAttribute('aria-checked', 'true');
+  const answer = await holdAnswers(page, '**/api/settings', (r) => r.method() === 'PUT', { refuse: REFUSAL });
+  await settings.getByRole('radio', { name: 'Dark' }).click();
+  await answer.fetched;
+  answer.release();
+  await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t change the mode' }), 'the refusal shows').toBeVisible();
+  await expect(stored, 'the mode shows what’s stored: System').toHaveAttribute('aria-checked', 'true');
+});
+
 test('#2794 a room’s stand-in turned on and refused goes back off', async ({ page }) => {
   allowPageError(page, /status of 422/);
   const id = room(`Stand-in ${Date.now()}`);
