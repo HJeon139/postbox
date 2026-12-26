@@ -1,5 +1,6 @@
 // A host’s save is saved only when its own answer says so (#2794): a stream event that leaves the page holding what it
-// sent doesn’t make a failed or refused save “Saved”. Each case holds the save’s answer back.
+// sent doesn’t make a failed or refused save “Saved”, and a refusal reaches the editor of that host opened again while
+// the save was on its way, which goes back to the stored values. Each case holds the save’s answer back.
 
 import { expect, test } from '@playwright/test';
 import { holdAnswers } from './hold-answers.mjs';
@@ -75,4 +76,58 @@ test('#2794 our refusal shows in the editor though another page set the same val
   await expect.soft(atOnce(page), 'which stays open').toHaveValue('12');
   await frames(page);
   await expect.soft(page.getByRole('status').filter({ hasText: `Saved ${A}` }), 'and nothing says it was saved').toHaveCount(0);
+});
+
+/** A save’s answer that isn’t a success: a refusal, or a dropped connection. */
+const FAILS = {
+  refused: { opts: { refuse: REFUSAL }, says: 'Refused for this test.', error: /status of 409/ },
+  dropped: { opts: { fail: true }, says: 'offline', error: /ERR_CONNECTION_RESET/ },
+};
+
+/** Ways to leave a host’s editor and open it again while its save is on its way. */
+const AGAIN = {
+  'closed and opened again': (/** @type {import('@playwright/test').Locator} */ settings) => settings.getByRole('button', { name: 'Cancel' }).click(),
+  'opened again after leaving the Hosts tab': async (/** @type {import('@playwright/test').Locator} */ settings) => {
+    await settings.getByRole('tab', { name: 'Backends' }).click();
+    await settings.getByRole('tab', { name: 'Hosts' }).click();
+  },
+};
+
+for (const [how, { opts, says, error }] of Object.entries(FAILS))
+  for (const [again, leave] of Object.entries(AGAIN))
+    test(`#2794 a host’s save ${how} after its editor was ${again} shows there, with the stored values`, async ({ page }) => {
+      allowPageError(page, error);
+      const { a, settings, folder, stored } = await editing(page);
+      await atOnce(page).fill('12');
+      await folder.fill('/srv/not-saved');
+      await folder.press('Tab');
+      const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', opts);
+      await settings.getByRole('button', { name: 'Save', exact: true }).click();
+      await patch.fetched;
+      await leave(settings);
+      await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
+      await expect.soft(atOnce(page), 'the editor opened again shows the 12 being saved').toHaveValue('12');
+      patch.release();
+      await expect(page.locator(`#ho-${a}-form-err`), 'the failure shows in the editor opened again').toContainText(says);
+      await expect.soft(atOnce(page), 'which shows the stored value, not the one that wasn’t saved').toHaveValue(stored);
+      await expect.soft(folder, 'and the stored folder').toHaveValue('');
+      await expect.soft(page.locator(`#ho-${a}-save`), 'with its Save on').toBeEnabled();
+    });
+
+test('#2794 a refusal keeps what was typed in the editor opened again since, and sets back only the values it sent', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  const { a, settings, folder, stored } = await editing(page);
+  await atOnce(page).fill('12');
+  await atOnce(page).press('Tab');
+  const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { refuse: REFUSAL });
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await patch.fetched;
+  await settings.getByRole('button', { name: 'Cancel' }).click();
+  await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
+  await folder.fill('/srv/typed');
+  patch.release();
+  await expect(page.locator(`#ho-${a}-form-err`), 'the refusal shows in the editor opened again').toHaveText('Refused for this test.');
+  await expect.soft(folder, 'which keeps the folder typed there').toHaveValue('/srv/typed');
+  await expect.soft(folder, 'with focus').toBeFocused();
+  await expect.soft(atOnce(page), 'and shows the stored value in place of the refused 12').toHaveValue(stored);
 });

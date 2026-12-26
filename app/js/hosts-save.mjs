@@ -4,7 +4,7 @@
 import { checkDestination, checkHostPath, checkHostSettings } from '/shared/remote-settings.mjs';
 import { api, client, S } from './client.mjs';
 import { h, plural } from './dom.mjs';
-import { FIELDS, parse } from './hosts-settings.mjs';
+import { FIELDS, parse, shown } from './hosts-settings.mjs';
 import { shortPatch } from './hosts-short.mjs';
 import { toast } from './ui.mjs';
 
@@ -12,15 +12,36 @@ import { toast } from './ui.mjs';
 
 /**
  * Each host’s save on its way, by host id: the editor’s values it was sent with (draft), the editor’s own values it
- * was sent from (from), and whether the stream has brought what it sent (landed). It’s the page’s, not one Hosts
- * tab’s, since the tab left and opened again meanwhile is drawn anew, and its editor too waits for the save (#2766).
- * @typedef {{ draft: Draft, from: Draft, landed: boolean }} Sending
+ * was sent from (from), whether the stream has brought what it sent (landed), and each editor of the host opened with
+ * the values it sent (opened). It’s the page’s, not one Hosts tab’s, since the tab left and opened again meanwhile is
+ * drawn anew, and its editor too waits for the save (#2766).
+ * @typedef {{ draft: Draft, from: Draft, landed: boolean, opened: [Panel, Draft][] }} Sending
  * @type {Map<string, Sending>}
  */
 const sending = new Map();
 
-/** The values a save of the host on its way was sent with, if one is. @param {string} id */
-export const sentWith = (id) => sending.get(id)?.draft;
+/**
+ * The values for an editor of the host p opens: while a save of the host is on its way, the values it was sent with,
+ * since the page doesn’t hold them yet and saving the older values would undo it (#2766); otherwise, as the page
+ * holds them.
+ * @param {Panel} p @param {any} host @returns {Draft}
+ */
+export const editorValues = (p, host) => {
+  const s = sending.get(host.id);
+  if (!s) return stored(host);
+  const d = structuredClone(s.draft);
+  s.opened.push([p, d]);
+  return d;
+};
+
+/** The host’s values as the page holds them, as its editor shows them. @param {any} host @returns {Draft} */
+const stored = (host) => {
+  /** @type {Draft} */
+  const d = { name: host.name, short: host.short ?? '', v: {}, folders: {} };
+  for (const f of FIELDS) d.v[f.key] = shown(f, host.settings);
+  for (const pr of Object.values(S().projects)) d.folders[pr.id] = pr.hostFolders?.[host.id] ?? '';
+  return d;
+};
 
 /** @param {Panel} p */
 export const closeEditor = (p) => {
@@ -113,7 +134,7 @@ const save = async (p, host) => {
   const open = () => p.draft === d && p.root.isConnected;
   p.formError = '';
   /** @type {Sending} */
-  const mine = { draft: structuredClone(d), from: d, landed: false };
+  const mine = { draft: structuredClone(d), from: d, landed: false, opened: [] };
   sending.set(host.id, mine);
   p.paint();
   // Once the stream brings what it sent, the host’s other editors may save again; the one it was sent from waits.
@@ -128,7 +149,7 @@ const save = async (p, host) => {
     if (open()) closeEditor(p);
   } catch (e) {
     sent(host, mine);
-    refused(p, open(), host, [e.message, e.next].filter(Boolean).join(' '));
+    refused(p, open(), host, [e.message, e.next].filter(Boolean).join(' '), mine);
   }
 };
 
@@ -209,13 +230,36 @@ const fold = (kind, was, answer) => {
 };
 
 /**
- * A save refused, or lost on the way: under the editor it was sent from while that’s still open, and otherwise in a
- * toast that names the host, so it shows in no other host’s editor and isn’t lost with a tab left (#2766).
+ * A save refused, or lost on the way: under the editor it was sent from while that’s still open; otherwise under the
+ * host’s editor opened with the values it sent, which go back to the stored ones (#2794); otherwise in a toast that
+ * names the host, so it shows in no other host’s editor and isn’t lost with a tab left (#2766).
  * @param {Panel} p @param {boolean} open  whether that editor is still open @param {any} host @param {string} why
+ * @param {Sending} mine
  */
-const refused = (p, open, host, why) => {
-  if (!open) return void toast({ title: `Couldn’t save ${host.name}`, text: why, level: 'blocking' });
-  p.formError = why;
-  p.paint();
-  document.getElementById(`ho-${host.id}-save`)?.focus();
+const refused = (p, open, host, why, mine) => {
+  if (open) {
+    p.formError = why;
+    p.paint();
+    document.getElementById(`ho-${host.id}-save`)?.focus();
+    return;
+  }
+  const now = S().hosts[host.id];
+  // Still open on the page, and not sending a save of its own.
+  const again = mine.opened.find(([q, d]) => q.draft === d && q.root.isConnected && sending.get(host.id)?.from !== d);
+  if (!again || !now) return void toast({ title: `Couldn’t save ${host.name}`, text: why, level: 'blocking' });
+  const [q, d] = again;
+  takeBack(d, mine.draft, stored(now));
+  q.formError = why;
+  q.paint();
+};
+
+/**
+ * Sets each of an editor’s values that’s still the one a refused save sent back to the stored one; what the person
+ * typed there since stays. @param {Draft} d @param {Draft} sent @param {Draft} was
+ */
+const takeBack = (d, sent, was) => {
+  if (d.name === sent.name) d.name = was.name;
+  if (d.short === sent.short) d.short = was.short;
+  for (const k of Object.keys(was.v)) if (d.v[k] === sent.v[k]) d.v[k] = was.v[k];
+  for (const k of Object.keys(was.folders)) if (d.folders[k] === sent.folders[k]) d.folders[k] = was.folders[k];
 };
