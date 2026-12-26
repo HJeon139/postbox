@@ -1,12 +1,13 @@
 // process-receive.mjs’s look for a held-stdin line lost in a drop, on the module’s inputs alone (designs/architecture/
 // remote-hosts.md, “A held line lost in a drop”, #2703): only the line itself, read from base, means it arrived, and only
-// in.jsonl’s caught-up for that read means it didn’t. The same cases through the fake daemon, with each order of events
-// forced, are in remote-process-lost-line.test.mjs.
+// in.jsonl’s caught-up for that read, or its bad-offset, means it didn’t. The cases through the fake daemon, with the
+// order of events forced, are in remote-process-lost-line.test.mjs.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { codexDeclineLine } from '../server/remote/host/broker-codex.mjs';
-import { applyIn, handle, settle } from '../server/remote/process-receive.mjs';
+import { applyIn, handle, onDaemonError, settle } from '../server/remote/process-receive.mjs';
+import { read } from '../server/remote/process-send.mjs';
 
 const APPROVAL = 'item/commandExecution/requestApproval';
 /** Postbox’s denial of Codex’s request 12, the line lost in the drop. */
@@ -111,4 +112,25 @@ test('#2703: a line before base that matches isn’t taken for the lost one', ()
   handle(p, { type: 'line', turn: 't1', log: 'in', offset: 400, next: 400 + MINE.length + 1, text: MINE });
   handle(p, { type: 'caught-up', turn: 't1', log: 'in', size: 500 });
   assert.deepEqual(p.sentLines, [MINE], 'an earlier copy of the same line is a line of its own');
+});
+
+test('#2703: the look reads in.jsonl once, from base or from the end of the lines read, whichever is earlier', () => {
+  const from = (base, inNext) => {
+    const p = { ...looking(), kind: 'held', next: 0, inNext, checking: { line: MINE, base }, reads: [] };
+    p.send = (_type, m) => p.reads.push(m);
+    read(p);
+    return p.reads.filter((m) => m.log === 'in').map((m) => m.from);
+  };
+  assert.deepEqual(from(500, 600), [500], 'the line came back from in.jsonl before the drop took its written: it’s read again, and found');
+  assert.deepEqual(from(500, 300), [300], 'lines not read yet, before base, aren’t skipped');
+});
+
+test('#2703: the look ends when in.jsonl no longer reaches base, and any other failed read ends the child', () => {
+  const p = looking();
+  const failed = [];
+  p.fail = (e) => failed.push(e.code);
+  onDaemonError(p, { re: 'read', code: 'internal', message: 'Couldn’t read it.' });
+  assert.deepEqual([failed, p.sentLines], [['internal'], []], 'a log that can’t be read doesn’t show the line is absent');
+  onDaemonError(p, { re: 'read', code: 'bad-offset', message: '500 is past the end.' });
+  assert.deepEqual([failed, p.sentLines, p.checking], [['internal'], [MINE], null]);
 });

@@ -1,7 +1,7 @@
 // The look for a held-stdin line lost in a drop, through the fake daemon (designs/architecture/remote-hosts.md, “A held
-// line lost in a drop”, #2703). Each order of events is forced: a decline is appended to the fake’s in.jsonl before the
-// write reaches it, and the drop comes in the same tick as the write, so its `written` never arrives. The module’s own
-// cases are in remote-process-receive.test.mjs.
+// line lost in a drop”, #2703). The order of events is forced: a test appends a decline to the fake’s in.jsonl where its
+// case needs one, and drops the connection in the same tick as the write, so its `written` never arrives. The module’s
+// own cases are in remote-process-receive.test.mjs.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -22,7 +22,7 @@ const AFTER = '{"id":2,"method":"thread/start"}';
 
 /**
  * A held Codex turn on the fake daemon, its first line written. `lost` holds the turns whose next write the drop
- * takes before it reaches the daemon; any other write reaches it, and only its `written` is lost.
+ * takes before it reaches the daemon; any other write reaches it, so a drop right after one takes only its `written`.
  * @param {{ turns?: string[], holdCaughtUp?: ('in' | 'out')[] }} [o]
  */
 async function heldTurns({ turns = ['tl'], holdCaughtUp = [] } = {}) {
