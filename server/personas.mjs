@@ -188,9 +188,11 @@ export class Personas {
     if (patch.backend !== undefined && !this.adapters.names().includes(patch.backend)) throw httpError(422, this.placement.notHere(patch.backend));
     // Where it runs (#120), and whether its backend runs here when that’s here.
     patch = this.placement.placedPatch(id, p, patch);
-    // Its folder is checked for where it runs once the change is made (#990).
-    // Hosted, a move checks the folder it already has too: one kept for a host is a path here once it comes back.
-    if (patch.folder !== undefined || (this.hosted && patch.remote !== undefined))
+    // Its folder is checked for where it runs once the change is made (#990). A move checks the folder it already has
+    // when none is sent, as when its sheet sent it (#2794): one kept for a host is a path here once it comes back. The
+    // mock’s sheet has no folder, so a move to it is checked only hosted, where every move is.
+    const moved = patch.remote !== undefined && (this.hosted || (patch.backend ?? p.backend) !== 'mock');
+    if (patch.folder !== undefined || moved)
       patch = {
         ...patch,
         folder: placedFolder(patch.folder === undefined ? p.folder : patch.folder, patch.remote === undefined ? p.remote : patch.remote, this.hosted),

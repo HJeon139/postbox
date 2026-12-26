@@ -114,25 +114,14 @@ export function followPersona(form, { desc, ins, tools, run, paintRun, runBox })
 }
 
 /**
- * What Save sends: the fields that changed. Where it runs gives its folder its meaning, so a change of backend or
- * host sends the folder with it, and the server checks it for where it will run, as it did before #2794.
- * @param {import('./form-start.mjs').Form} form
- */
-function personaPatch(form) {
-  const patch = toSend(form);
-  const now = form.values();
-  if ((Object.hasOwn(patch, 'backend') || Object.hasOwn(patch, 'remote')) && Object.hasOwn(now, 'folder')) patch.folder = now.folder;
-  return patch;
-}
-
-/**
  * Saves what changed. Its answer goes back to the list only while the form is on the page with nothing changed since;
  * a refusal shows in the form, or once it’s gone, in a toast naming the persona and any value it put back.
  * @param {import('./form-start.mjs').Form} form
  * @param {{ p: any, back: () => void, run: any, paintRun: () => void, runBox: HTMLElement }} opts
  */
 export function savePersona(form, { p, back, run, paintRun, runBox }) {
-  const patch = personaPatch(form);
+  // A move sends no folder the person didn’t change: the server checks the stored one for where it goes.
+  const patch = toSend(form);
   if (!Object.keys(patch).length) return void back();
   return saveChanges(form, patch, () => api(`/api/personas/${form.key}`, patch, 'PATCH'))
     .then(({ moved }) => {
