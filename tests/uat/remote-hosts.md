@@ -238,7 +238,7 @@ Each row of designs/architecture/remote-hosts.md’s “Still to confirm” that
 
 **6.1 Remove, with a turn running**
 - **Steps:** start the long turn from section 2. While it runs, on the host’s card press **Remove…**, read the confirm, and press **Remove Postbox from host.example.com**. Then, on the host, `ls -a ~ | grep postbox-remote` and `pgrep -u "$USER" -fa '\.postbox-remote'`; here, `ls /tmp/pb-uat-remote/remote-tokens/`.
-- **You should see:** the confirm says Postbox stops the daemon and every turn still running, deletes `~/.postbox-remote` there, then forgets the host here, and names the agents placed on it. Then “Removed host.example.com”, “Stopped 1 turn there first.” On the host, both commands print nothing; here, the token file is gone. The personas placed there can’t start a turn until you pick another place for them.
+- **You should see:** the confirm says Postbox stops the daemon and every turn still running, deletes `~/.postbox-remote` there, then forgets the host here, and names the agents placed on it. Then “Removed host.example.com”, “Stopped 1 turn there first.” On the host, both commands print nothing; here, the token file is gone. The personas placed there can’t start a turn until you pick another place for them. While it removes, the button says “Removing Postbox from host.example.com…”, keeps focus, and a second press does nothing.
 - **If not:** if the host can’t be reached or doesn’t confirm, Postbox keeps the host and its token and says why: that’s correct, and you can try again. If a turn there won’t stop, nothing is removed, and the message names it.
 
 ## 7. Clean up

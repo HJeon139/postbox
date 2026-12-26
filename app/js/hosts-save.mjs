@@ -97,7 +97,7 @@ function collect(p, host, patch) {
   if (Object.keys(keepAlive).length) settings.keepAlive = keepAlive;
   const dest = checkDestination(d.name);
   if (!dest.ok) p.errors.name = dest.error;
-  const short = shortPatch(d, d.form.start);
+  const short = shortPatch(d, patch);
   if (short.error) p.errors.short = short.error;
   const folderLabel = `The project’s folder on ${dest.ok ? dest.value : host.name}`;
   /** @type {[string, string | null][]} */
