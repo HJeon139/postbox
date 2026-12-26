@@ -2,6 +2,32 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.12 (2026-12-26)
+
+### Fixes
+
+- **app:** let only a touch wait for what else is down as a press ends
+- **app:** a lost touch lift or Space keyup holds no later press
+- **app:** a press that takes over from a lifted touch holds for HOLD_MS of its own
+- **app:** a touch that lifts with no click ends no press while Space, a mouse or a pen is down
+- **app:** a press counts only its own fingers, so one resting elsewhere holds nothing
+
+## 5.87.11 (2026-12-26)
+
+### Fixes
+
+- **settings:** keep every save in Settings from undoing another
+- **hosts:** show a refused host save in its editor opened again
+- **hosts:** let only a host save's own answer say it was saved
+- **hosts:** end a host's save once the stream brings what it sent
+- **hosts:** turn a host's Save on in place when its save is answered
+- **hosts:** hold a host's Save while its save is on its way, in any editor of it
+- **hosts:** answer a host's save with its event's seq, and fold in by it
+- **hosts:** a host's late answer acts only on the editor it was sent from
+- **settings:** Appearance follows a late answer and settings events in place
+- **settings:** announce the temporary-agents refusal as it appears
+- **settings:** repaint a tab after its save only in the visit that sent it
+
 ## 5.87.10 (2026-12-26)
 
 ### Fixes

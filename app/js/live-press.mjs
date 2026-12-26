@@ -29,7 +29,7 @@ function start(e) {
   const node = replyOf(e.target);
   if (!node) return;
   held.add(node);
-  press.start();
+  press.start(e);
 }
 
 for (const type of ['pointerdown', 'mousedown']) addEventListener(type, start, { capture: true });
