@@ -16,6 +16,7 @@ Agents call you “the person”, and nothing tells one that a GitHub login on a
 - **What agents are told** shows the turn’s own lines as saved, or “Nothing yet: agents call you ‘the person’.” The line under it says that clearing a field stops Postbox telling agents, that an agent that already heard it may remember it in that conversation, and that a new conversation starts clean.
 - With nothing saved, agents are told nothing of you, whatever the account’s name. Your messages still come from “The person”.
 - The top bar’s initials follow the name you saved, else the account’s.
+- A save answered after you’ve moved to another tab, or left this tab and come back, or closed Settings, doesn’t replace what you’re typing there (#2766). `npx playwright test tests/browser/settings-tab-answers.spec.mjs` checks it.
 
 ## Steps to reproduce
 

@@ -4,6 +4,7 @@
 // the field you’re typing in there, and a settings answer the stream has passed doesn’t put the older value back.
 
 import { expect, test } from '@playwright/test';
+import { holdAnswers } from './hold-answers.mjs';
 import { holdEvent, holdStreamEvents } from './hold-threads.mjs';
 import { card, freshHost, openHosts, startHosts } from './hosts.mjs';
 import { failOnPageErrors, frames, synced } from './postbox.mjs';
@@ -23,33 +24,6 @@ failOnPageErrors(test);
 const NAME = 'build.example.com';
 const RENAMED = 'renamed.example.com';
 const LABEL = 'Temporary agents at work at once';
-
-/**
- * Holds the answer of each request `held` picks until release(), after the server has handled it. fetched resolves
- * once the first one has been handled.
- * @param {import('@playwright/test').Page} page @param {string} url
- * @param {(request: import('@playwright/test').Request) => boolean} held
- */
-async function holdAnswers(page, url, held) {
-  /** @type {() => void} */
-  let release = () => {};
-  const gate = new Promise((r) => {
-    release = () => r(undefined);
-  });
-  /** @type {() => void} */
-  let markFetched = () => {};
-  const fetched = new Promise((r) => {
-    markFetched = () => r(undefined);
-  });
-  await page.route(url, async (route) => {
-    if (!held(route.request())) return route.continue();
-    const response = await route.fetch();
-    markFetched();
-    await gate;
-    await route.fulfill({ response });
-  });
-  return { release, fetched };
-}
 
 /** The host or project as the page holds it. @param {import('@playwright/test').Page} page @param {'hosts' | 'projects'} kind @param {string} id */
 const onPage = (page, kind, id) => page.evaluate(([kind, id]) => import('/app/js/client.mjs').then((m) => m.S()[kind][id]), [kind, id]);

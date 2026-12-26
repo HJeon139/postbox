@@ -34,7 +34,9 @@ import { profile } from './profile-tab.mjs';
 import { projectsTab } from './projects-tab.mjs';
 import { confirmRemove } from './remove-from-room.mjs';
 import { roomsTab } from './rooms-tab.mjs';
+import { sending, sentValues } from './sent-values.mjs';
 import { focusOpened, openAt } from './settings-open.mjs';
+import { tabVisits } from './settings-visits.mjs';
 import { setupField } from './setup-field.mjs';
 import { fullHeight, holdSheet } from './sheet-hold.mjs';
 import { SHEET_MODES, seg } from './sheet-permissions.mjs';
@@ -729,10 +731,11 @@ export function confirmDelete(se, { keepConversation = false, removed } = {}) {
 /** @param {string} [tab] @param {string | null} [personaId] */
 export function openSettings(tab = 'appearance', personaId = null) {
   let cur = tab;
+  const visits = tabVisits();
   const at = openAt(tab, personaId, S().projects);
   const go = (/** @type {string} */ to) => {
     cur = to;
-    paint();
+    visits.next(paint);
   };
   const tabs = h('div.tabs', { role: 'tablist' });
   const panel = h('div', { role: 'tabpanel', style: { display: 'flex', flexDirection: 'column', gap: '12px' } });
@@ -741,6 +744,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
   // The tab’s actions, pinned under the sheet’s body so none scrolls out of sight (#1735): a tab hands them to setFoot.
   const { foot, setFoot } = pinnedFoot();
   const repaint = () => {
+    const paintTab = visits.guard(paint);
     setFoot();
     tabs.replaceChildren(
       ...[
@@ -759,10 +763,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
             type: 'button',
             role: 'tab',
             'aria-selected': String(cur === id),
-            onclick: () => {
-              cur = id;
-              paint();
-            },
+            onclick: () => go(id),
           },
           label,
         ),
@@ -771,14 +772,13 @@ export function openSettings(tab = 'appearance', personaId = null) {
     fill(
       panel,
       ...{
-        profile: () => profile(paint, setFoot),
-        // A save answered after you’ve moved to another tab repaints nothing: it would replace a field you’re typing in there (#2725).
-        appearance: () => appearance(() => cur === 'appearance' && paint()),
-        personas,
-        projects: () => projectsTab(paint, setFoot, at),
+        profile: () => profile(paintTab, setFoot),
+        appearance,
+        personas: () => personas(paintTab),
+        projects: () => projectsTab(paintTab, setFoot, at),
         rooms: () =>
-          roomsTab(paint, setFoot, at, {
-            close: () => dlg.close(),
+          roomsTab(paintTab, setFoot, at, {
+            close: visits.guard(() => dlg.close()),
             openNewThread,
             confirmDeleteThread,
             confirmDelete,
@@ -795,20 +795,21 @@ export function openSettings(tab = 'appearance', personaId = null) {
       }[cur](),
     );
   };
-  const personas = () => {
-    const editing = personaId && S().personas[personaId];
+  const personas = (/** @type {() => void} */ paintTab) => {
+    const kept = personaId && S().personas[personaId];
+    const editing = kept && { ...kept, ...sentValues(kept.id) };
     // Between the list and a persona’s form, focus goes to the form’s first field, and back to its Edit button.
     if (editing)
       return personaForm(editing, () => {
         personaId = null;
-        paint();
+        paintTab();
         document.getElementById(`pe-edit-${editing.id}`)?.focus();
       });
     const edit = (/** @type {string} */ id) => {
       personaId = id;
-      paint();
+      paintTab();
     };
-    const rows = personasList({ at, paint, edit, openNewAgent, closeSettings: () => dlg.close() });
+    const rows = personasList({ at, paint: paintTab, edit, openNewAgent, closeSettings: () => dlg.close() });
     return [
       boilerplateRow({ openNewAgent, closeSettings: () => dlg.close() }),
       ...rows,
@@ -887,38 +888,36 @@ export function openSettings(tab = 'appearance', personaId = null) {
           'button.btn.send',
           {
             type: 'button',
-            onclick: () =>
-              api(
-                `/api/personas/${p.id}`,
-                {
-                  description: desc.value.replace(/\s*\n\s*/g, ' ').trim(),
-                  instructions: ins.value,
-                  tools: [...tools],
-                  backend: run.backend,
-                  remote: run.backend !== 'mock' && run.remote ? { hostId: run.remote } : null,
-                  ...(run.backend === 'mock'
-                    ? {}
-                    : {
-                        model: run.model,
-                        effort: run.effort,
-                        ...(run.backend === 'codex' ? { contextWindow: run.contextWindow ?? null } : {}),
-                        permissionMode: run.permissionMode,
-                        folder: run.folder,
-                        usesHostSetup: run.usesHostSetup,
-                        canPublish: run.canPublish,
-                        mcpOff: run.mcpOff,
-                        skillsOff: run.skillsOff,
-                      }),
-                },
-                'PATCH',
-              )
+            onclick: () => {
+              const values = {
+                description: desc.value.replace(/\s*\n\s*/g, ' ').trim(),
+                instructions: ins.value,
+                tools: [...tools],
+                backend: run.backend,
+                remote: run.backend !== 'mock' && run.remote ? { hostId: run.remote } : null,
+                ...(run.backend === 'mock'
+                  ? {}
+                  : {
+                      model: run.model,
+                      effort: run.effort,
+                      ...(run.backend === 'codex' ? { contextWindow: run.contextWindow ?? null } : {}),
+                      permissionMode: run.permissionMode,
+                      folder: run.folder,
+                      usesHostSetup: run.usesHostSetup,
+                      canPublish: run.canPublish,
+                      mcpOff: run.mcpOff,
+                      skillsOff: run.skillsOff,
+                    }),
+              };
+              sending(p.id, values, api(`/api/personas/${p.id}`, values, 'PATCH'))
                 .then(() => {
                   // One rule for every setting.
                   toast({ title: `Saved ${p.handle}`, text: 'It runs with this from its next turn, in every conversation it’s in.' });
                   back();
                 })
                 // Where it runs changed: the server’s refusal shows under Runs on (#120).
-                .catch((e) => saveRefused(e, run, p, paintRun, runBox)),
+                .catch((e) => saveRefused(e, run, p, paintRun, runBox));
+            },
           },
           'Save',
         ),
@@ -926,7 +925,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
     ];
   };
   paint();
-  const dlg = openDialog({ title: 'Settings', size: 'lg', body: [panel], foot, onClose: () => letGo() });
+  const dlg = openDialog({ title: 'Settings', size: 'lg', body: [panel], foot, onClose: () => visits.next(letGo) });
   // The tabs stay put while a panel scrolls (#1735).
   panel.parentElement?.before(tabs);
   if (foot.parentElement) foot.parentElement.hidden = !foot.children.length;

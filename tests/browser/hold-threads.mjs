@@ -58,13 +58,19 @@ export async function holdStreamEvents(page) {
         const q = held.get(type);
         if (!q) return;
         held.delete(type);
-        for (const [es, fn, data, lastEventId] of q) {
-          const seq = Number(lastEventId);
-          const id = seq > seenSeq ? lastEventId : '';
-          if (seq > seenSeq) seenSeq = seq;
-          fn.call(es, { data, lastEventId: id });
-        }
+        for (const one of q) deliver(one);
       },
+      first: (/** @type {string} */ type) => {
+        const one = held.get(type)?.shift();
+        if (one) deliver(one);
+      },
+    };
+    /** @param {any[]} held  one held event: its stream, its listener, its data and its number */
+    const deliver = ([es, fn, data, lastEventId]) => {
+      const seq = Number(lastEventId);
+      const id = seq > seenSeq ? lastEventId : '';
+      if (seq > seenSeq) seenSeq = seq;
+      fn.call(es, { data, lastEventId: id });
     };
     Object.assign(window, { heldStreamEvents: ctl });
     EventSource.prototype.addEventListener = function (type, fn, opts) {
@@ -93,3 +99,5 @@ export const holdEvent = (page, type) => page.evaluate((t) => /** @type {any} */
 export const heldEventCount = (page, type) => page.evaluate((t) => /** @type {any} */ (window).heldStreamEvents.count(t), type);
 /** Delivers held events of one type in order, stripping lastEventId if overtaken. @param {import('@playwright/test').Page} page @param {string} type */
 export const releaseEvent = (page, type) => page.evaluate((t) => /** @type {any} */ (window).heldStreamEvents.release(t), type);
+/** Delivers the first held event of one type, and goes on holding the rest. @param {import('@playwright/test').Page} page @param {string} type */
+export const releaseFirst = (page, type) => page.evaluate((t) => /** @type {any} */ (window).heldStreamEvents.first(t), type);
