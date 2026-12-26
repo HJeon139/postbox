@@ -42,10 +42,10 @@ export function openForm(key, stored) {
   return form;
 }
 
-/** What a save of the item on its way sent, if one is. @param {string} key @returns {Fields | undefined} */
 /** Two values the same as sets where they’re lists, as a persona’s tools are: one turned off and on again is no change. @param {any} a @param {any} b */
 export const sameSet = (a, b) => same(Array.isArray(a) ? [...a].sort() : a, Array.isArray(b) ? [...b].sort() : b);
 
+/** What a save of the item on its way sent, if one is. @param {string} key @returns {Fields | undefined} */
 export const sentOf = (key) => saving.get(key)?.sent;
 
 /** Whether a field’s value is where the form started, or the text its last save sent there. @param {Form} form @param {string} k @param {any} v */
