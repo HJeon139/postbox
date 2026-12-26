@@ -203,7 +203,8 @@ class LiveTurns {
     if (this.current || this.writing || !this.outlived || this.live.retiring() || this.child.stdin.writableEnded) return null;
     // A report the CLI owes for an ended task comes first, as a turn of its own: written now, the message would be
     // credited with that turn’s init, and its own turn would open as one the CLI started (found in review of #2172).
-    if (this.stdinRead.owed() > 0) return null;
+    // Nor while a turn of the CLI’s own runs that no Postbox turn follows (live.open gave none): it would join that one.
+    if (this.stdinRead.reporting()) return null;
     // Its own Claude Code session only: a turn that would resume another, or fork, starts a process of its own.
     if (!this.session || ctx.state.claudeSessionId !== this.session) return null;
     // Its own folder only: a turn that would run in another folder starts a process of its own.
@@ -243,10 +244,10 @@ class LiveTurns {
   /** @param {any} e */
   readEvent(e) {
     // A host’s runtime reads no owed reports (its stdin rule has no count), so this reads none there.
-    const owed = this.stdinRead.owed?.();
+    const reporting = this.stdinRead.reporting?.();
     this.stdinRead(e);
-    // A report owed, or paid, between turns changes whether a message can enter (admit): the runtime reads it again.
-    if (this.outlived && !this.current && this.stdinRead.owed?.() !== owed) this.live?.changed?.();
+    // A report owed, or given, between turns changes whether a message can enter (admit): the runtime reads it again.
+    if (this.outlived && !this.current && this.stdinRead.reporting?.() !== reporting) this.live?.changed?.();
     if (e?.type !== 'result' || !this.current || !this.live) return;
     // Postbox is ending the process (Stop, the limit): a result it still sends doesn’t end its turn as done, and the
     // exit settles it, as a stopped turn settles on main.
@@ -287,6 +288,7 @@ class LiveTurns {
       stop,
       stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs),
       admit: (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) => this.admit(session, message, ctx),
+      reporting: () => this.stdinRead.reporting(),
     });
   }
 

@@ -105,6 +105,8 @@ export function reportsOwed() {
   return {
     owed: () => owed.size,
     open: () => open,
+    /** Whether a report is owed, or a turn the CLI opened still runs. */
+    reporting: () => owed.size > 0 || open > 0,
     /** A message was written: its turn’s init reports nothing (2b). */
     wrote: message.wrote,
     /** Whether the event just read ended a turn that ran ahead of the written message. */

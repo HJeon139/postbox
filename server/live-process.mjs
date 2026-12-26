@@ -6,7 +6,7 @@
 
 import { workFolder } from './adapters/folder.mjs';
 import { effortOf, modelOf } from './adapters/setup.mjs';
-import { enters } from './live-admit.mjs';
+import { enters, heldEnters } from './live-admit.mjs';
 import { endLiveProcess, processJobs, releaseHeld } from './live-stop.mjs';
 import { wakeForStoppedJobs } from './live-wakes.mjs';
 import { narrowedSince } from './narrow-save.mjs';
@@ -55,7 +55,7 @@ export function liveHooks(rt, turn, execution, how) {
     narrowed: () => narrowedSince(rt, turn.sessionId, execution),
     /** What the stdin rule holds the process for changed with no turn running (a report owed, or paid): whether a
      * message can enter it now may have changed too, and with it how the agent reads. */
-    changed: () => waitingOnProcess(rt, turn.sessionId, execution),
+    changed: () => letHeldIn(rt, turn.sessionId, execution),
     /** The process exited. */
     exited: () => processGone(rt, turn.sessionId, execution, turn.threadId),
     /** The process replayed a line written into the turn: what it carried is marked as accepted (Delivery.accepted), all
@@ -96,7 +96,7 @@ function cliTurn(rt, first, execution, { adapter, persona }) {
       endTurn(rt, turn, err);
       // One that posted is the process’s last reply now, which an idle Stop’s line goes under (stoppedLine).
       noteLastReply(rt, turn, execution);
-      waitingOnProcess(rt, first.sessionId, execution);
+      letHeldIn(rt, first.sessionId, execution);
     },
   };
 }
@@ -119,6 +119,24 @@ export function waitingOnProcess(rt, sessionId, execution) {
     return;
   }
   rt.sessions.update(sessionId, { state: 'tool', background: true, currentStep: 'Waiting on background work' });
+}
+
+/**
+ * A turn the CLI started itself ended in a process that runs on, or a job’s report came or became owed: what waited only for the report goes
+ * in, in order, and the agent reads as waitingOnProcess says. What still can’t enter waits for the exit, and so does all
+ * behind it. In a microtask, once the output read with this event is read too: another job’s end, or the start of its
+ * report’s turn, may be right behind (#2790).
+ * @param {any} rt @param {string} sessionId @param {any} execution
+ */
+export function letHeldIn(rt, sessionId, execution) {
+  waitingOnProcess(rt, sessionId, execution);
+  if (!execution.held.length) return;
+  queueMicrotask(() => {
+    const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
+    if (!se || !heldEnters(rt, se, execution)) return;
+    releaseHeld(rt, sessionId, execution);
+    waitingOnProcess(rt, sessionId, execution); // one that started no turn (its run clock holds it) leaves the agent free
+  });
 }
 
 /**
