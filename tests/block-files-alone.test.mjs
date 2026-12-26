@@ -127,9 +127,10 @@ test('#2746 a block that isn’t a review is still refused files by its id alone
     assert.equal(r.isError, true, r.text);
     assert.match(r.text, /Only a review block carries files/);
   }
-  // Naming it a review doesn’t make it one: an update can’t change a block’s type.
+  // Naming it a review doesn’t make it one: files alone are for a review, and q is a choice.
   const typed = await f.call('update_block', { block: { id: 'q', type: 'review', version: 1, files: FIGS } });
   assert.equal(typed.isError, true, typed.text);
+  assert.match(typed.text, /files is for a review; q is a choice/);
   assert.deepEqual(f.review('q').block, before);
   assert.deepEqual(await copiesIn(f), []);
 });
@@ -143,6 +144,10 @@ test('#2746 a review’s id with another type and files is refused, and so is on
   const none = await f.call('update_block', { block: { id: 'nope', files: FIGS } });
   assert.equal(none.isError, true, none.text);
   assert.match(none.text, /There’s no block with id nope to update/);
+  // A type that isn’t a review’s is refused files whether or not a block has the id.
+  const typedNone = await f.call('update_block', { block: { id: 'nope', type: 'choice', version: 1, files: FIGS } });
+  assert.equal(typedNone.isError, true, typedNone.text);
+  assert.match(typedNone.text, /Only a review block carries files/);
   assert.deepEqual(f.review('fig'), before);
   assert.deepEqual(await copiesIn(f), []);
 });
@@ -185,7 +190,7 @@ test('#2746 files beside the block are still refused, now that an update of file
   assert.equal(misplacedBlockArgs('update_block', { block: { id: 'fig', files: FIGS } }), null);
 });
 
-/** The fixture with a review “fig” shown with text A and revised to B with `previous: "A"`, files as given. */
+/** The fixture with a review “fig” revised to the text B, with `previous: "A"` as the text before it, files as given. */
 async function revisedToB(/** @type {any[] | undefined} */ files) {
   const f = await shownWithout();
   const b = reviewBlock('fig', files, 'B').block;
@@ -204,7 +209,7 @@ test('#2746 files alone make a revision whose block is what a whole update with 
   assert.equal(w.isError, false, w.text);
   assert.equal(alone.review('fig').revision, 3);
   assert.equal(whole.review('fig').revision, 3);
-  // Revision 2’s text is B, so A, from revision 1, would show revision 2’s edits as revision 3’s.
+  // Revision 2’s text is B, so its previous, A, would show revision 2’s edits as revision 3’s.
   assert.equal(alone.review('fig').block.previous, undefined, 'the text before this revision is B, not A');
   assert.deepEqual(alone.review('fig').block, whole.review('fig').block);
 });
