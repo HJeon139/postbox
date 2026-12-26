@@ -72,7 +72,8 @@ export function nextTurn(/** @type {any} */ steps, /** @type {string} */ handle,
 
 /**
  * The issue’s first order: Codex reports its 5-hour window at 100%, @alpha is refused, Codex reports the same window at
- * 99%, and @beta, whose turn was running, is refused. @param {number} until  the window’s reset
+ * 99%, and @beta, whose turn was running, is refused. The 99% report gives that window a later reset, as Codex’s figures
+ * drift, so a mark kept differs from one worked out again. @param {number} until  the window’s reset
  */
 export async function orderA(until) {
   const f = room();
@@ -80,7 +81,7 @@ export async function orderA(until) {
   f.steps.beta.push(async (/** @type {any} */ c) => {
     await waitFor(() => mark(f, f.beta), '@alpha’s refusal marked @beta');
     f.firstMark = mark(f, f.beta);
-    await refusedUndated(fiveHours(0.99, until))(c);
+    await refusedUndated(fiveHours(0.99, until + 10 * 60_000))(c);
   });
   f.rt.sendMessage(f.t.id, { text: '@alpha @beta go' });
   await settle(f.rt);

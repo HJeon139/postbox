@@ -1,6 +1,6 @@
 // A refusal its harness gave no time, as Codex’s are (#2825): it waits for a reset still ahead, from the agents’ marks or
 // the usage last reported, so the agent goes on by itself after the reset, not only once the person writes
-// (server/turn-quota.mjs, resetOf and heldUntil). The order of reports and refusals is set by the steps themselves.
+// (server/turn-quota.mjs, undated). The order of reports and refusals is set by the steps themselves.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
@@ -10,7 +10,7 @@ import { quotaOut } from '../shared/agent-state.mjs';
 import { DAY, fiveHours, HOUR, mark, nextTurn, orderA, orderB, refusedAt, refusedUndated, room, waitFor, withClockHeld } from './quota-undated-fixture.mjs';
 import { ScriptedAdapter, settle } from './side-threads-fixture.mjs';
 
-test('#2825 a report at 99% between two refusals keeps the reset the first one set, for every agent on the quota', async () => {
+test('#2825 a report at 99% between two refusals keeps the reset the first one set, not the later one it gives, for every agent', async () => {
   const until = Date.now() + HOUR;
   const f = await orderA(until);
   assert.deepEqual(f.firstMark, { until, from: 'mock' }, 'the first refusal marks @beta until the reset');
@@ -174,23 +174,22 @@ test('#2825 a reset that passes before a second refusal is recorded waits a minu
   }
 });
 
-test('#2825 refused again as the reset wakes it: a minute on a stale report, the new window’s reset on a fresh one', async () => {
+test('#2825 refused again as the reset wakes it waits a minute, on a stale report or a fresh one under 100%', async () => {
   for (const fresh of [false, true]) {
-    const { f, until, next, started } = await withClockHeld(async (at) => {
+    const { f, until, started } = await withClockHeld(async (at) => {
       const until = at + 150;
-      const next = at + 5 * HOUR;
       const f = await orderB(until);
-      // The turn that redoes the cut-off work is refused too: Codex still says the old window, or already the new one.
-      const again = refusedUndated(fresh ? fiveHours(0.96, next) : fiveHours(1, until));
-      return { f, until, next, started: nextTurn(f.steps, 'beta', again) };
+      // The turn that redoes the cut-off work is refused too: Codex still says the old window, or already a new one whose
+      // reset, hours off, is only an estimate, and the reset just shown wrong was one.
+      const again = refusedUndated(fresh ? fiveHours(0.96, at + 5 * HOUR) : fiveHours(1, until));
+      return { f, until, started: nextTurn(f.steps, 'beta', again) };
     });
     const at = await started;
     assert.ok(at >= until);
     await settle(f.rt);
     const got = mark(f, f.beta);
     assert.equal(got?.tries, 1, 'counted as a reset that was wrong');
-    if (fresh) assert.equal(got.until, next, 'the new window’s reset');
-    else assert.ok(got.until >= at + 60_000 && got.until <= Date.now() + 60_000, 'a minute on');
+    assert.ok(got.until >= at + 60_000 && got.until <= Date.now() + 60_000, `a minute on, after a ${fresh ? 'fresh' : 'stale'} report`);
     stopTimers(f.rt);
   }
 });
