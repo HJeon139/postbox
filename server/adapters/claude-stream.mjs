@@ -18,8 +18,8 @@ export { commandsOf }; // moved to claude-init.mjs; its importers keep this path
 
 // A call that goes on in the background returns at once with the job's id, and the job runs on (#129): Bash with
 // run_in_background or past its timeout, and Monitor, as recorded on claude 2.1.296 (tests/fixtures/claude-code/:
-// background-done, -failed and -stopped.jsonl for run_in_background, background-moved.jsonl past the timeout,
-// monitor.jsonl). A task_notification with the same task_id ends it. The id’s pattern is anchored at the
+// background-done, -failed and -stopped.jsonl for run_in_background, and background-moved.jsonl and
+// -moved-output.jsonl past the timeout; monitor.jsonl). A task_notification with the same task_id ends it. The id’s pattern is anchored at the
 // result’s start: a file the agent reads, or a search, can hold the same words.
 const BACKGROUND_ID =
   /^(?:Command running in background with ID: |Command did not complete within its \d+s timeout and was moved to the background \(ID: |Monitor started \(task )([\w-]+)/;
@@ -296,18 +296,19 @@ function userEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @typ
       text,
       result,
       vcsCwd: st.vcsCwd,
-      background: backgroundOf(text, e.tool_use_result),
+      background: backgroundOf(text, e.tool_use_result, result?.backgroundTaskId),
       parent,
     });
   }
 }
 
 /**
- * Whether a result says its call went on in the background: a job, named by its text (the fallback is the structured
- * record, one per message), or a subagent. @param {string} text @param {any} structured
+ * Whether a call went on in the background: a job, named by its result’s text or its `own` record, since output comes
+ * before the text (#2759; the fallback is a record that may be another result’s), or a subagent.
+ * @param {string} text @param {any} structured @param {string|undefined} own
  */
-function backgroundOf(text, structured) {
-  const named = BACKGROUND_ID.exec(String(text).trimStart())?.[1];
+function backgroundOf(text, structured, own) {
+  const named = BACKGROUND_ID.exec(String(text).trimStart())?.[1] ?? own;
   const job = String(named ?? structured?.backgroundTaskId ?? structured?.taskId ?? '');
   return { ...(job ? { job, named: Boolean(named), outputFile: BACKGROUND_FILE.exec(text)?.[1] ?? null } : {}), agent: ASYNC_AGENT.test(text) };
 }

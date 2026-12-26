@@ -2,6 +2,33 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.4 (2026-12-26)
+
+### Fixes
+
+- **tools:** let a run that passed exit 0 when its heavy slot is gone at release
+- **tools:** stop a leftover heavy-slot waiter file from holding up a free slot
+- **tools:** count the heavy-slot waiters ahead before looking at the slots
+- **heavy-lock:** drop the dangling colon when nothing is held, and document the order
+- **heavy-lock:** give the slot to the run that has waited longest
+
+## 5.87.3 (2026-12-26)
+
+### Fixes
+
+- **uat:** count a job left on a host, or by an agent’s own command, as one that wakes its agent
+- **uat:** wait for a background job that will wake its agent before a run moves on
+- **claude:** keep the job of a command moved to the background after it printed something
+
+## 5.87.2 (2026-12-26)
+
+### Fixes
+
+- **settings:** repaint after an Appearance save only while Appearance is open
+- **hosts:** fold a save's answer in only while the page holds the entry it saved
+- **settings:** guard save folds, held-commit answers and blur sync
+- **settings:** keep settings fields steady on save and live events
+
 ## 5.87.1 (2026-12-26)
 
 ### Fixes
