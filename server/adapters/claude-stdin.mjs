@@ -2,7 +2,7 @@
 // “The first step”): the turn’s message goes in as one stream-json user message, and stdin stays open past the CLI’s
 // `result` while its work runs. It closes at the first `result` after which the latest `background_tasks_changed`
 // snapshot lists no task and no waiting id (a subagent’s own tasks included), no self-paced /loop wakeup is pending, and
-// no report of an ended task is still owed (reportsOwed); at once if none of these ever held. Only the snapshot decides: `task_started` and the rest can be missed or
+// no report of an ended task is still owed (reportsOwed), and never before the message’s own. Only the snapshot decides: `task_started` and the rest can be missed or
 // reordered, and closing early killed a subagent’s own background command (2.1.339). The turn still ends when the
 // process exits, as on `main`, where the CLI waits for its work with stdin closed.
 // With stdin open, the CLI’s own idle ceiling never starts, so Postbox keeps the same limit itself, never on top of it
@@ -164,12 +164,11 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {}, p
     grace.clear();
   };
   const exempt = () => listed.shells.some((id) => !tasks.monitors.has(id));
-  const waiting = (/** @type {boolean} */ looping) => idle && !looping;
-  let lastLooping = false;
+  const waiting = () => idle && !looping;
+  let looping = false; // a /loop wakeup is pending
   const read = (/** @type {any} */ e) => {
     if (stdin.writableEnded) return clear();
-    const looping = pending(e);
-    lastLooping = looping;
+    looping = pending(e);
     const monitor = tasks.read(e);
     const snapshot = snapshotOf(e);
     const changed = snapshot !== undefined && snapshot.key !== listed.key;
@@ -181,6 +180,7 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {}, p
       idle = false; // a turn runs: the CLI isn’t waiting
       return clear();
     }
+    if (reports.ranAhead()) return; // the message’s turn is still to come
     if (e?.type === 'result')
       idle = reports.open() === 0; // idle once no turn the CLI opened is still running
     else if (!changed && !monitor && !owedChanged && !worked) return;
@@ -190,12 +190,12 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {}, p
       stdin.end();
       return;
     }
-    limit.restart(waiting(looping) && listed.working && !exempt() && !subagents.busy());
-    grace.restart(waiting(looping) && !listed.working && reports.owed() > 0);
+    limit.restart(waiting() && listed.working && !exempt() && !subagents.busy());
+    grace.restart(waiting() && !listed.working && reports.owed() > 0);
   };
   // What holds the process open now, besides job records: the background subagents and waiting ids the last snapshot
   // lists, and a pending /loop wakeup. What a wake names when Postbox ends the process (live-wakes.mjs).
-  const holding = () => ({ subagents: listed.ids.length - listed.shells.length, looping: lastLooping });
+  const holding = () => ({ subagents: listed.ids.length - listed.shells.length, looping });
   // A message written into the process (claude-live.mjs, admit): the CLI works on it, so nothing counts as idle.
   const wrote = () => {
     reports.wrote();

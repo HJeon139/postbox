@@ -7,6 +7,12 @@
  */
 export const turnStart = (e) => e?.type === 'system' && e.subtype === 'init' && e.parent_tool_use_id == null;
 
+/** Whether the CLI wrote this line, or began this result’s turn, itself: for a job’s report or a subagent’s hand-back. @param {any} e */
+export const byCli = (e) => e?.origin?.kind === 'task-notification' || e?.origin?.kind === 'peer';
+
+/** The CLI’s echo of a line Postbox wrote to it (--replay-user-messages). @param {any} e */
+export const isEcho = (e) => e?.type === 'user' && e.isReplay === true && e.parent_tool_use_id == null && !byCli(e);
+
 /**
  * The task whose last report this event gives to the turn that runs (#2785), or undefined: a `user` line the CLI replays
  * with an origin of its own. A Monitor’s event is one too, with no status ahead of its text. @param {any} e
@@ -35,9 +41,38 @@ function stoppedByAgent() {
 }
 
 /**
+ * The message last written to the CLI: whether the next turn is still its own, and whether its result has come. A result
+ * of the CLI’s own before that is of a turn it ran ahead of the message, as it does for a job that died with the process
+ * before this one (#2787), so the message’s turn is still to come.
+ */
+function writtenMessage() {
+  let next = true;
+  let answered = false;
+  return {
+    wrote: () => {
+      next = true;
+      answered = false;
+    },
+    /** Whether the turn that starts now is the message’s. */
+    starts: () => {
+      const its = next;
+      next = false;
+      return its;
+    },
+    /** Whether this event ends a turn that ran ahead of the message. @param {any} e */
+    ranAhead(e) {
+      if (e?.type !== 'result' || answered) return false;
+      answered = !byCli(e);
+      next ||= !answered;
+      return !answered;
+    },
+  };
+}
+
+/**
  * The background tasks that ended whose report the CLI still owes, and the turns it has open (`init` to `result`).
  * Only a task the CLI backgrounded is counted, for one report: in a turn of its own, whose `init` pays the oldest owed, or
- * inside a turn that runs (reportedInTurn). The first turn, a /loop wakeup’s and a written message’s pay none.
+ * inside a turn that runs (reportedInTurn). A /loop wakeup’s turn and a written message’s pay none.
  * Counting too many keeps messages out while other work runs; counting too few can close stdin on a queued report.
  * Returns what reads each event and its snapshot, telling whether what’s owed changed, and the counts.
  */
@@ -47,11 +82,11 @@ export function reportsOwed() {
   /** @type {Set<string>} in the order they ended */
   const owed = new Set();
   const stopped = stoppedByAgent();
+  const message = writtenMessage(); // the process starts on one
   let listed = new Set();
   let open = 0;
-  let started = false;
   let wakeup = false;
-  let written = false;
+  let ahead = false;
   const end = (/** @type {unknown} */ id) => {
     if (typeof id !== 'string' || !backgrounded.has(id) || ended.has(id)) return;
     ended.add(id);
@@ -71,9 +106,9 @@ export function reportsOwed() {
     owed: () => owed.size,
     open: () => open,
     /** A message was written: its turn’s init reports nothing (2b). */
-    wrote: () => {
-      written = true;
-    },
+    wrote: message.wrote,
+    /** Whether the event just read ended a turn that ran ahead of the written message. */
+    ranAhead: () => ahead,
     /** @param {any} e @param {{ ids: string[] } | undefined} snapshot */
     read(e, snapshot) {
       const before = owed.size;
@@ -82,13 +117,15 @@ export function reportsOwed() {
       owed.delete(reportedInTurn(e) ?? '');
       if (e?.type === 'command_lifecycle' && e.state === 'started' && e.wakeup_source === 'loop_wakeup') wakeup = true;
       if (turnStart(e)) {
-        if (started && !wakeup && !written) owed.delete([...owed][0]);
-        started = true;
+        const its = message.starts();
+        if (!its && !wakeup) owed.delete([...owed][0]);
         wakeup = false;
-        written = false;
         open++;
       }
       if (e?.type === 'result' && open > 0) open--;
+      // A turn that ran ahead was a report’s, and its init, taken for the message’s, paid nothing: its result pays.
+      ahead = message.ranAhead(e);
+      if (ahead) owed.delete([...owed][0]);
       return owed.size !== before;
     },
   };
