@@ -238,7 +238,7 @@ function shownAt(assets, sessionId, id, threadId) {
 /**
  * Runs the tool a call’s review files go with, and settles them (#780, #828): kept when an item took them, and
  * removed otherwise, so a call that refused, threw, or answered without showing them leaves nothing behind. The tool says an item took them by setting given.held where it writes them onto the item
- * (server/block-show.mjs, server/blocks.mjs); its reply’s ok decides nothing. Once one did, the reply also names each
+ * (server/block-show.mjs, server/block-written.mjs); its reply’s ok decides nothing. Once one did, the reply also names each
  * file that was skipped, and why (#2219).
  * @param {{ args: any, files?: any[], staged?: Staged[], skipped?: SkippedFile[], itemId?: string | null, more?: number, settle?: (keep: boolean) => Promise<void> }} app  what blockFiles gave, or an
  *   app’s data files, staged the same way (stageFiles, #1702)

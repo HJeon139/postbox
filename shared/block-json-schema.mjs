@@ -92,7 +92,7 @@ function wholeAgain() {
 }
 
 /**
- * update_block’s block: a whole block, or { id, threads }, { id, outcome } or { id, withdraw }, which server/blocks.mjs
+ * update_block’s block: a whole block, or { id, threads }, { id, outcome } or { id, withdraw }, which server/block-update.mjs
  * reads by shared/block-updates.mjs’s updateKind.
  */
 export function updatedBlock() {

@@ -1,5 +1,5 @@
 // What an update_block does, and what a host refuses of one, or of a show_block (#1319), before Postbox sees it
-// (#854). Postbox (server/blocks.mjs) and a host’s daemon (broker-tools.mjs) and shim (shim-calls.mjs) all read it
+// (#854). Postbox (server/block-update.mjs) and a host’s daemon (broker-tools.mjs) and shim (shim-calls.mjs) all read it
 // here, so none of them can judge a block differently.
 
 import { notShown, withShape } from './block-examples.mjs';

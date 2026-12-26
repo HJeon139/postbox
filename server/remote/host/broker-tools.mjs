@@ -37,7 +37,7 @@ export async function prepare(b, turn, name, args) {
   }
   // Only what the laptop would refuse outright is refused here: an invalid block (#1319), by this host’s catalog. An
   // outcome, a withdraw or a review’s files alone isn’t a whole block, and Postbox checks it against the block it names
-  // (server/blocks.mjs, #854, #2746).
+  // (server/block-update.mjs, #854, #2746).
   const refused = hostBlockRefusal(name, out.block);
   if (refused) return { ok: false, text: refused };
   // An update with neither code nor files has nothing to change (#1751): the laptop’s refusal, said in the call here too.
