@@ -47,7 +47,7 @@ test('#2581 the reviews index finds a review added or patched in, and one moved 
   assert.deepEqual(ids(rt), ['it_3', 'it_new', 'it_7'], 'its stub leaves the index, and it comes at the end');
 });
 
-test('#2581 round 13: a closed review leaves the index, and one a revision opens again comes back', () => {
+test('#2581: a closed review leaves the index, and one a revision opens again comes back', () => {
   const { store, rt } = countedStore(50);
   store.emit('item.add', { threadId: 't1', item: { ...review('it_shut'), closed: { by: 'person', at: 1 } } });
   assert.deepEqual(ids(rt), ['it_7'], 'one added closed isn’t in it');
@@ -57,7 +57,7 @@ test('#2581 round 13: a closed review leaves the index, and one a revision opens
   assert.deepEqual(ids(rt), ['it_shut'], 'one a revision opens again is back');
 });
 
-test('#2581 round 13: of 100,000 items with 1,000 closed reviews, a turn start reads the one open review', () => {
+test('#2581: of 100,000 items with 1,000 closed reviews, a turn start reads the one open review', () => {
   const closed = (/** @type {number} */ i) => ({ ...review(`it_${i}`), closed: { by: 'agent', at: i } });
   const { reads, rt } = countedStore(100_000, (i) => {
     if (i === 99_995) return review(`it_${i}`);

@@ -1,5 +1,5 @@
-// The permissions panel’s MCP servers section (#66), moved out of openPermissions in app/js/permissions.mjs: the
-// servers in the person’s Claude Code setup, each with a checkbox that turns it off for this persona.
+// The permissions panel’s MCP servers section (#66): the servers in the person’s Claude Code setup, each with a
+// checkbox that turns it off for this persona.
 
 import { MCP_SCOPE, MCP_STATUS } from '/shared/agent-facts.mjs';
 import { api, S } from './client.mjs';

@@ -1,5 +1,4 @@
-// The foot of a review block (moved out of app/js/review.mjs, at its size ceiling): the person’s answer once they
-// answered, and, until they dismiss the review, the review bar: what waits on them
+// The foot of a review block: the person’s answer once they answered, and, until they dismiss the review, the review bar: what waits on them
 // (review-waiting.mjs), what was said of the draft, the verdict and Submit. After a verdict the bar stays, for more
 // comments and a new verdict (#2215). Nothing goes below it: a block ends at its controls (designs/intent.md, “Dynamic UI”).
 

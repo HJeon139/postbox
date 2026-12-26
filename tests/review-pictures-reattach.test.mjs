@@ -1,4 +1,4 @@
-// A host follow-up that a restart cut off and Postbox attached again (#2581, round 6’s review): the batch it carried is
+// A host follow-up that a restart cut off and Postbox attached again (#2581): the batch it carried is
 // on its record, with the durable host turn, so the attached turn settles it as it went and the rest of the ask goes on.
 
 import assert from 'node:assert/strict';

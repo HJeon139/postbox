@@ -1,11 +1,12 @@
-// A host’s badge: the short name the agents list shows for it in place of its SSH destination, which can fill the
-// row. The person sets one in the host’s settings; until they do, it’s the first part of the machine’s name. The full
-// destination stays in the badge’s tooltip and the agent’s panel. The server checks a name with checkShortName, and
-// the page draws the badge with badgeOf.
+// A host’s badge: the name the agents list shows for it in place of its SSH destination, which can fill the row, and
+// the name agents give it (server/child-computer.mjs). The person sets one in the host’s settings; until they
+// do, it’s the first part of the machine’s name, whole, or for a host reached by an IP address, the name the host gave
+// itself (#2716). The row cuts a long name for the eye only; the whole name and destination stay in the badge’s tooltip. The server checks a name with
+// checkShortName, and the page draws the badge with badgeOf.
 
 import { hasControl, hasInvisible } from './invisible.mjs';
 
-/** The most characters a host’s short name has, so its badge stays compact. */
+/** The most characters a short name the person gives a host has. */
 export const SHORT_MAX = 8;
 
 /**
@@ -33,23 +34,56 @@ export function checkShortName(v) {
   return { ok: true, value: s };
 }
 
+/** The most characters a DNS label has (RFC 1035), and so a host’s own name. */
+const LABEL_MAX = 63;
+
 /**
- * The badge for a host: its short name, or the first part of its machine’s name cut to SHORT_MAX characters
- * (user@dev-box.corp.example.com is “dev-box”). An IP address keeps its end, where addresses on one network differ,
- * without an IPv6 address’s zone (%en0, or %25en0 as a URL writes it). A host that was removed is REMOVED_BADGE.
+ * The name a host gives itself (its `hostname`, in its welcome): its first label, whole and in lowercase, as a typed
+ * machine name goes by its first part. Null when that’s no name to go by: `localhost`, digits alone, one that holds an
+ * address, as a cloud’s default `ip-10-0-0-5` does, one past LABEL_MAX characters, or one with a character outside a-z,
+ * 0-9 and the hyphen, or that ends in one. @param {unknown} reported
+ */
+export function machineName(reported) {
+  if (typeof reported !== 'string') return null;
+  const label = reported
+    .slice(0, LABEL_MAX + 1)
+    .split('.')[0]
+    .toLowerCase();
+  if (label.length > LABEL_MAX || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(label)) return null;
+  if (label === 'localhost' || /^\d+$|\d+-\d+-\d+-\d+/.test(label)) return null;
+  return label;
+}
+
+/**
+ * The machine a host’s SSH destination names, without its user, brackets or an IPv6 address’s zone (%en0, or %25en0 as
+ * a URL writes it). @param {{ name?: string } | null | undefined} host
+ */
+const machineOf = (host) =>
+  String(host?.name ?? '')
+    .replace(/^.*@/, '')
+    .replace(/^\[(.*)\]$/, '$1')
+    .replace(/%.*$/, '');
+
+/** Whether a host’s SSH destination is an IPv4 or IPv6 address. @param {{ name?: string } | null | undefined} host */
+export const reachedByAddress = (host) => /^[\d.]+$|:/.test(machineOf(host));
+
+/**
+ * A host’s name, which its badge shows and agents write: its short name, or the first part of its machine’s name,
+ * whole (user@dev-box.corp.example.com is “dev-box”); the agents list’s row shortens a long one for the eye only. A
+ * host reached by an IP address goes by the name it gave itself, kept as `machine`, and until then by “host-” and the
+ * start of its id, never part of the address (#2716). A removed host is REMOVED_BADGE.
  * A short name kept before checkShortName refused hidden characters, which it now refuses, counts as unset (#1052).
- * @param {{ name?: string, short?: string, removed?: boolean } | null | undefined} host
+ * @param {{ id?: string, name?: string, short?: string, machine?: string, removed?: boolean } | null | undefined} host
  */
 export function badgeOf(host) {
   if (host?.removed) return REMOVED_BADGE;
   if (host?.short && checkShortName(host.short).ok) return host.short;
-  const machine = String(host?.name ?? '')
-    .replace(/^.*@/, '')
-    .replace(/^\[(.*)\]$/, '$1')
-    .replace(/%.*$/, '');
-  // An IPv4 or IPv6 address: its end. A name: its first label, from its start.
-  if (/^[\d.]+$|:/.test(machine)) return Array.from(machine).slice(-SHORT_MAX).join('');
-  return Array.from(machine.split('.')[0] || machine)
-    .slice(0, SHORT_MAX)
-    .join('');
+  const machine = machineOf(host);
+  if (reachedByAddress(host)) {
+    const own = machineName(host?.machine);
+    if (own && own === host?.machine) return own;
+    const id = String(host?.id ?? '').replace(/^[^_]*_/, '');
+    return id ? `host-${id.slice(0, 3).toLowerCase()}` : 'host';
+  }
+  return machine.split('.')[0] || machine;
 }

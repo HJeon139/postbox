@@ -61,7 +61,7 @@ test('a host read’s pictures are its reader’s once given, hold nothing on th
   const settled = [...current(f).names].sort();
   await f.during('beta');
   const next = imageNames(f.turnsOf('beta').at(-1).message);
-  // The read’s b.png is beta’s from then on (#2581 round 13): if its reply was lost, read_message’s pictures gives it again.
+  // The read’s b.png is beta’s from then on (#2581): if its reply was lost, read_message’s pictures gives it again.
   assert.deepEqual(
     { ...read, settled, next },
     {
@@ -126,7 +126,7 @@ test('a fresh conversation keeps only what its own attempt carries, so a picture
     c.saveState({ kiroSessionId: 'fresh' });
     return imageNames(f.turnsOf('beta').at(-1).message);
   });
-  // Given as files to open, on this backend: kept as filed, apart from what reached it as images (#2581 round 13).
+  // Given as files to open, on this backend: kept as filed, apart from what reached it as images (#2581).
   const settled = [...current(f).names, ...(current(f).filed ?? [])];
   await f.during('beta');
   assert.deepEqual(

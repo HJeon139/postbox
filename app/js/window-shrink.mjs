@@ -1,4 +1,4 @@
-// The window’s unmounting and its islands (#866, W2), split from window.mjs for size: each function takes the window.
+// The window’s unmounting and its islands (#866, W2): each function takes the window.
 // Past its ceiling, the range unmounts what’s furthest from the view; an item with focus stays mounted where it is,
 // an island between spacers of its own, until focus leaves it.
 
@@ -193,6 +193,20 @@ export function scheduleGrow(w) {
   w.raf = requestAnimationFrame(() => {
     w.raf = 0;
     w.timer = setTimeout(() => w.grow(), 0);
+  });
+}
+
+/**
+ * Paints the spacers below in the next frame, for what measured() learned. Painted in its delivery, they resized the
+ * transcript, which the view observes higher up the page, and WebKit raised “ResizeObserver loop completed with
+ * undelivered notifications” (#2741); the view took that size a frame later all the same. Once a frame.
+ * @param {any} w the window
+ */
+export function paintBelowNext(w) {
+  if (w.painting) return;
+  w.painting = requestAnimationFrame(() => {
+    w.painting = 0;
+    if (w.el.isConnected) w.paintBelow();
   });
 }
 

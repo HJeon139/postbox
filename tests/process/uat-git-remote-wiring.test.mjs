@@ -31,7 +31,7 @@ function run() {
   const workspace = join(dir, 'workspace');
   makeWorkspace(scenario, { workspace }, dir);
   const paths = { streams: join(dir, 'streams'), kiroStreams: '', agyStreams: '', codexStreams: '' };
-  const env = { ...process.env, ...runEnv({ gate: { env: {} }, paths, scenario, dir, faults: null }) };
+  const env = runEnv({ gate: { env: {} }, paths, scenario, dir, faults: null });
   return { dir, workspace, env };
 }
 

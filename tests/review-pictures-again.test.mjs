@@ -1,4 +1,4 @@
-// #2581, round 13: read_message’s pictures gives the named pictures of a review again, whatever its reader had, so
+// #2581: read_message’s pictures gives the named pictures of a review again, whatever its reader had, so
 // an agent that lost one (as to a compaction) can look at it again. A plain reread still gives none it had, and
 // neither starts a turn or writes an ask. A name the review hasn’t is refused, saying which it has.
 

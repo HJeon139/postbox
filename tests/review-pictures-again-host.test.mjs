@@ -1,4 +1,4 @@
-// #2581, round 13: read_message’s pictures on a host whose agent sees no image in a tool’s answer (Kiro here, Codex the
+// #2581: read_message’s pictures on a host whose agent sees no image in a tool’s answer (Kiro here, Codex the
 // same). Such a read can’t carry them, so a named one asks for exactly those, and the next turn carries them: the one
 // case where `pictures` starts a turn, as without it a hosted reviewer could never see a picture again. It is an
 // ordinary ask, held to the same limits (FOLLOW_UPS a revision, ASKS a session). A plain reread of pictures the reader

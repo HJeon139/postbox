@@ -37,10 +37,7 @@ function agentEnv(scenario, base = personEnv()) {
   const paths = { streams: join(dir, 'streams'), kiroStreams: '', agyStreams: '', codexStreams: '' };
   return {
     dir,
-    env: {
-      ...base,
-      ...runEnv({ gate: { env: {} }, paths, scenario: { seed: null, skills: 'on', ...scenario }, dir, faults: null }),
-    },
+    env: runEnv({ gate: { env: {} }, paths, scenario: { seed: null, skills: 'on', ...scenario }, dir, faults: null, from: base }),
   };
 }
 /** A clone of the person’s, somewhere else on this computer, with a commit and this remote. */
@@ -158,7 +155,11 @@ describe('the run checks the guard before Postbox starts', () => {
   test('a shell whose git can still reach https stops the run', () => {
     const { dir, env } = agentEnv({});
     const { GIT_ALLOW_PROTOCOL: _a, GIT_CONFIG_COUNT: _b, ...open } = env;
-    assert.throws(() => preflightRun({ seed: null }, dir, dir, open), /git in the agent’s shell isn’t refused an https remote/);
+    // With no system config, whose credential helper would stop the run first on a Mac.
+    assert.throws(
+      () => preflightRun({ seed: null }, dir, dir, { ...open, GIT_CONFIG_NOSYSTEM: '1' }),
+      /git in the agent’s shell isn’t refused an https remote/,
+    );
   });
 
   test('a computer with no gh at all has no login to reach, and the run goes on', () => {
@@ -186,7 +187,7 @@ describe('the run checks the guard before Postbox starts', () => {
     seedGitRemote(workspace, dir);
     const paths = { streams: join(dir, 'streams'), kiroStreams: '', agyStreams: '', codexStreams: '' };
     const scenario = { seed: 'git-remote', skills: 'on' };
-    const env = { ...personEnv(), ...runEnv({ gate: { env: {} }, paths, scenario, dir, faults: null }) };
+    const env = runEnv({ gate: { env: {} }, paths, scenario, dir, faults: null, from: personEnv() });
     assert.doesNotThrow(() => preflightRun(scenario, workspace, dir, env));
     assert.equal(env.PATH.split(':')[0], remotePaths(dir).bin);
     const fromFile = sh('/bin/sh', ['-c', `. '${remotePaths(dir).envFile}'; printf %s "$GH_TOKEN"`], { ...env, GH_TOKEN: '' });

@@ -259,8 +259,17 @@ const save = async (p, host) => {
   p.saving = true;
   p.paint();
   try {
-    await api(`/api/hosts/${host.id}`, { ...(validDest.value !== host.name ? { name: validDest.value } : {}), ...short, settings }, 'PATCH');
-    for (const [pid, folder] of folders) await api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT');
+    // The stream brings these too. Each answer is folded in only while the page still holds the entry it sent the save
+    // for, so reopening before a late event shows what was saved, and an entry the stream removed or changed mid-save
+    // stays as the stream left it (#2725).
+    const hostWas = S().hosts[host.id];
+    const saved = await api(`/api/hosts/${host.id}`, { ...(validDest.value !== host.name ? { name: validDest.value } : {}), ...short, settings }, 'PATCH');
+    if (saved?.id && hostWas && S().hosts[saved.id] === hostWas) S().hosts[saved.id] = saved;
+    for (const [pid, folder] of folders) {
+      const projectWas = S().projects[pid];
+      const project = await api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT');
+      if (project?.id && projectWas && S().projects[project.id] === projectWas) S().projects[project.id] = project;
+    }
     p.saving = false;
     toast({ title: `Saved ${validDest.value}` });
     closeEditor(p);

@@ -4,7 +4,7 @@ The root `AGENTS.md` applies here too.
 
 ## Unit tests
 
-Browser specs run on Chromium on every pull request (`npx playwright test`), and the shell, composer, block and app sandbox specs can run on Firefox and WebKit too with `POSTBOX_ENGINES=1`, and the performance budget on Firefox (designs/engineering-practices.md, “The gate”).
+Browser specs run on Chromium on every pull request (`npx playwright test`), and the shell, composer, block and app sandbox specs, with `window-far` and `agent-latest`, can run on Firefox and WebKit too with `POSTBOX_ENGINES=1`, and the performance budget on Firefox (designs/engineering-practices.md, “The gate”).
 
 `npm test` runs `tests/*.test.mjs` with `node:test`, loading `tests/guard.mjs` first. These come from designs/developing.md, “Tests”, and designs/engineering-practices.md, “Tests”:
 - A file is named for the module it tests (`tests/store.test.mjs` for `server/store.mjs`). When that file is at its ceiling, add `tests/<module>-<concern>.test.mjs`. Every file ends in `.test.mjs`, or it runs nowhere and passes.

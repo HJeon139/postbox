@@ -1,4 +1,4 @@
-// #2581, round 13: a picture whose file can’t be read just now, as when writing its typed copy fails with ENOSPC, isn’t
+// #2581: a picture whose file can’t be read just now, as when writing its typed copy fails with ENOSPC, isn’t
 // lost for its revision. It isn’t counted as had or as received, its turn says it couldn’t be read just now (not that
 // it isn’t a picture), and the next turn, or a read, tries again and gives it. A picture whose size was never recorded
 // can’t be decoded at all, which is its own why (undecodable), named once as before.
@@ -172,7 +172,7 @@ test('#2581 a copy that fails with no file system error code is logged as a faul
   }
 });
 
-test('#2581 a verdict in the turn whose only picture couldn’t be read records not-received (the quality review’s P1 1)', async () => {
+test('#2581 a verdict in the turn whose only picture couldn’t be read records not-received', async () => {
   const fail = failNextCopy();
   /** @type {any} */
   let f;
