@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import { codexDeclineLine } from '../server/remote/host/broker-codex.mjs';
 import { remoteSpawn } from '../server/remote/process.mjs';
+import { RECORDED } from './codex-remote-fixture.mjs';
 import { createFakeDaemon } from './fake-daemon.mjs';
 import { connectTo, FOLDER, sent, until, watch } from './remote-process-fixtures.mjs';
 
@@ -266,4 +267,34 @@ test('#2703: a lost line whose turn ended during the drop reaches nothing, and t
   await s.watches[0].close;
   assert.deepEqual(host(s).writes, [FIRST], 'nothing reached an ended turn');
   assert.deepEqual(await s.watches[0].exit, { code: 0, signal: null });
+});
+
+test('#2811: a shortened output log during a look fails the turn without sending the held line again', async () => {
+  const d = createFakeDaemon({ autoEnd: false, lines: [RECORDED[0]], holdCaughtUp: ['in'] });
+  const connection = connectTo(d);
+  const child = remoteSpawn({ connection, harness: 'codex', folder: FOLDER, stdin: 'held', turn: 'tl' })('codex', []);
+  const w = watch(child);
+  const errors = [];
+  child.on('error', (e) => errors.push(e.code));
+  await once(child, 'applied');
+  assert.ok(child.next > 0);
+  const send = connection.send;
+  connection.send = (msg) => msg.type === 'write' || send(msg);
+  child.stdin.write(`${MINE}\n`);
+  connection.drop();
+  connection.send = send;
+  const turn = d.turns.get('tl');
+  turn.out.length = 0;
+  const refused = new Promise((resolve) => {
+    connection.on('message', (m) => {
+      if (m.type === 'error' && m.re === 'read') resolve();
+    });
+  });
+  connection.reconnect();
+  await refused;
+  assert.deepEqual(turn.writes, []);
+  assert.deepEqual(errors, ['bad-offset']);
+  assert.deepEqual(await w.exit, { code: null, signal: null });
+  await w.close;
+  assert.equal(w.err, '');
 });

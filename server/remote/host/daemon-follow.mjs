@@ -72,7 +72,7 @@ export function follow(d, c, turn, which, from, quiet, caughtUp = false) {
   run(fl)
     .catch((e) => {
       d.log(`Following turn ${turn}’s ${which} log failed: ${e.stack ?? e.message}`);
-      fail(c, 'internal', `Couldn’t read turn ${turn}’s ${which} log: ${e.message}`, 'read', turn);
+      fail(c, 'internal', `Couldn’t read turn ${turn}’s ${which} log: ${e.message}`, 'read', turn, { log: which });
     })
     .finally(() => {
       fl.watcher?.close();

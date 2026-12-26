@@ -291,7 +291,7 @@ export const POSTBOX_CHANNELS = {
     accounted: checkAccounted,
     placed: checkPlaced,
     ...TRANSFER_ANSWERS,
-    error: (m) => checkError(m),
+    error: (m) => checkError(m, { readLogs: true }),
   },
 };
 

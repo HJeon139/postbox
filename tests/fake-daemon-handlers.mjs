@@ -45,8 +45,9 @@ export function send(d, c, type, body) {
   c.stdout.write(encode(msg));
 }
 
-/** @param {FakeState} d @param {Conn} c @param {string} code @param {string} text @param {string} [re] @param {string} [turn] */
-export const fail = (d, c, code, text, re, turn) => send(d, c, 'error', { code, message: text, ...(re ? { re } : {}), ...(turn ? { turn } : {}) });
+/** @param {FakeState} d @param {Conn} c @param {string} code @param {string} text @param {string} [re] @param {string} [turn] @param {string} [log] */
+export const fail = (d, c, code, text, re, turn, log) =>
+  send(d, c, 'error', { code, message: text, ...(re ? { re } : {}), ...(turn ? { turn } : {}), ...(log ? { log } : {}) });
 
 /** @param {FakeState} d @param {Conn} c */
 export function close(d, c) {
@@ -146,11 +147,11 @@ export const HANDLERS = {
   },
   read(d, c, m) {
     const t = d.turns.get(m.turn);
-    if (!t) return fail(d, c, 'no-turn', `There’s no turn ${m.turn} on this host.`, 'read', m.turn);
     const log = m.log ?? 'out';
+    if (!t) return fail(d, c, 'no-turn', `There’s no turn ${m.turn} on this host.`, 'read', m.turn, log);
     const all = log === 'in' ? t.in : t.out;
     if (m.from !== size(all) && !all.some((l) => l.offset === m.from))
-      return fail(d, c, 'bad-offset', `${m.from} isn’t the start of a line in ${m.turn}’s ${log} log.`, 'read', m.turn);
+      return fail(d, c, 'bad-offset', `${m.from} isn’t the start of a line in ${m.turn}’s ${log} log.`, 'read', m.turn, log);
     for (const l of all) if (l.offset >= m.from) sendLine(d, c, t, log, l);
     // As the real daemon does: once the first pass has sent what the log had (daemon.mjs’s follow).
     if (d.holdCaughtUp.includes(log)) c.held = [...(c.held ?? []), { turn: t.turn, log }];

@@ -84,7 +84,7 @@ function connLine(d, c, text) {
       ? undefined
       : dispatch(d, c, r.msg).catch((e) => {
           d.log(`A ${r.msg.type} failed: ${e.stack ?? e.message}`);
-          fail(c, 'internal', `The daemon couldn’t handle ${r.msg.type}: ${e.message}`, r.msg.type, r.msg.turn);
+          fail(c, 'internal', `The daemon couldn’t handle ${r.msg.type}: ${e.message}`, r.msg.type, r.msg.turn, { log: r.msg.log });
         }),
   );
 }
@@ -124,15 +124,15 @@ const perTransfer = (c, m, work) =>
 /** @param {Daemon} d @param {Conn} c @param {any} m */
 async function dispatch(d, c, m) {
   if (m.type === 'hello') return hello(d, c, m);
-  if (!c.ready) return fail(c, 'not-ready', 'Say hello with the host’s token first.', m.type, m.turn);
+  if (!c.ready) return fail(c, 'not-ready', 'Say hello with the host’s token first.', m.type, m.turn, { log: m.log });
   featuresKnown(d, c, m);
-  if (d.removing) return fail(c, 'internal', 'Postbox is being removed from this host.', m.type, m.turn);
+  if (d.removing) return fail(c, 'internal', 'Postbox is being removed from this host.', m.type, m.turn, { log: m.log });
   if (Object.hasOwn(handlers, m.type)) return handlers[m.type](d, c, m);
   // A turn this daemon relays to an older version’s (relay.mjs, #759): its answers and replies go there.
   if (d.driver === c && toOlder(d, m)) return;
   // A refused answer or reply names its prompt or call, so Postbox knows which card or call it was (#120).
   const of = typeof m.prompt === 'string' ? m.prompt : typeof m.id === 'string' ? m.id : undefined;
-  const reply = { send: (type, body) => send(c, type, body), fail: (code, text) => fail(c, code, text, m.type, m.turn, of) };
+  const reply = { send: (type, body) => send(c, type, body), fail: (code, text) => fail(c, code, text, m.type, m.turn, { id: of }) };
   if (d.brk.message && (await d.brk.message(m, reply))) return;
   const code = { answer: 'no-prompt', reply: 'no-tool' }[m.type] ?? 'internal';
   fail(c, code, `This daemon doesn’t handle ${m.type} yet.`, m.type, m.turn);

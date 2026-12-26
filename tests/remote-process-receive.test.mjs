@@ -170,6 +170,33 @@ test('#2703: the look ends when in.jsonl no longer reaches base, and any other f
   p.fail = (e) => failed.push(e.code);
   onDaemonError(p, { re: 'read', code: 'internal', message: 'Couldn’t read it.' });
   assert.deepEqual([failed, p.sentLines], [['internal'], []], 'a log that can’t be read doesn’t show the line is absent');
-  onDaemonError(p, { re: 'read', code: 'bad-offset', message: '500 is past the end.' });
+  onDaemonError(p, { re: 'read', code: 'bad-offset', log: 'in', message: '500 is past the end.' });
   assert.deepEqual([failed, p.sentLines, p.checking], [['internal'], [MINE], null]);
+});
+
+for (const [log, code] of [
+  ['out', 'bad-offset'],
+  [undefined, 'bad-offset'],
+  ['in', 'internal'],
+  ['in', 'no-turn'],
+]) {
+  test(`#2811: ${code} on ${log ?? 'an older daemon’s unnamed log'} doesn’t prove a held line absent`, () => {
+    const p = looking();
+    const failed = [];
+    p.fail = (e) => failed.push(e.code);
+    onDaemonError(p, { re: 'read', code, message: 'Couldn’t read it.', log });
+    assert.deepEqual(p.sentLines, []);
+    assert.deepEqual(p.notes, []);
+    assert.deepEqual(failed, [code]);
+  });
+}
+
+test('#2811: an unexpected input offset error without a look still fails the turn', () => {
+  const p = looking();
+  p.checking = null;
+  const failed = [];
+  p.fail = (e) => failed.push(e.code);
+  onDaemonError(p, { re: 'read', code: 'bad-offset', message: 'Past the end.', log: 'in' });
+  assert.deepEqual(failed, ['bad-offset']);
+  assert.deepEqual(p.sentLines, []);
 });
