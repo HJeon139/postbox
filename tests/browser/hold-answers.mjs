@@ -1,13 +1,15 @@
 // This helper holds a request’s answer back until the spec lets it go, after the server has handled the request, so
-// a spec can make an answer arrive after a later event on every run (#2725).
+// a spec can make an answer arrive after a later event, tab switch or edit on every run (#2725, #2766).
 
 /**
  * Holds the answer of each request `held` picks until release(), after the server has handled it. fetched resolves
- * once the first one has been handled.
+ * once the first one has been handled. With fail, the request never reaches the server, and release() fails it as a
+ * dropped connection does.
  * @param {import('@playwright/test').Page} page @param {string} url
  * @param {(request: import('@playwright/test').Request) => boolean} held
+ * @param {{ fail?: boolean }} [opts]
  */
-export async function holdAnswers(page, url, held) {
+export async function holdAnswers(page, url, held, { fail = false } = {}) {
   /** @type {() => void} */
   let release = () => {};
   const gate = new Promise((r) => {
@@ -21,6 +23,11 @@ export async function holdAnswers(page, url, held) {
   await page.route(url, async (route) => {
     // Another hold on the same address may want it.
     if (!held(route.request())) return route.fallback();
+    if (fail) {
+      markFetched();
+      await gate;
+      return route.abort('connectionreset');
+    }
     const response = await route.fetch();
     markFetched();
     await gate;

@@ -13,11 +13,12 @@ import { barSign, formHead, listHead, pickList } from './manage-list.mjs';
 import { keepFocus } from './ui.mjs';
 
 /**
- * The Hosts tab’s state, kept across repaints: the host being edited and the editor’s values (draft), each field’s
- * error, the form’s, whether it’s saving, the Add a host field, and the host just added, whose Install… gets focus.
- * @typedef {{ name: string, short: string, v: Record<string, any>, folders: Record<string, string> }} Draft
+ * The Hosts tab’s state, kept across repaints: the host being edited and the editor’s values (draft), and whether its
+ * save is on its way, each field’s error, the form’s, the Add a host field, and the host just added, whose Install…
+ * gets focus.
+ * @typedef {{ name: string, short: string, v: Record<string, any>, folders: Record<string, string>, saving?: boolean }} Draft
  * @typedef {{ root: HTMLElement, editing: string | null, draft: Draft | null, errors: Record<string, string>, formError: string,
- *   saving: boolean, addName: string, addError: string, added: string | null, adding: boolean, picked: Record<string, any>,
+ *   addName: string, addError: string, added: string | null, adding: boolean, picked: Record<string, any>,
  *   setFoot: (...actions: any[]) => null, paint: () => void }} Panel
  *   adding: the New host form shows; picked: the list’s pick (app/js/manage-list.mjs); setFoot: pins a form’s or the editor’s actions under the sheet
  */
@@ -36,7 +37,6 @@ export function hostsPanel(setFoot) {
     draft: null,
     errors: {},
     formError: '',
-    saving: false,
     addName: '',
     addError: '',
     added: null,
