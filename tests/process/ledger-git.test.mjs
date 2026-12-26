@@ -218,6 +218,24 @@ scene('commit observations use the linked worktree from a nested command folder'
   assert.deepEqual((await ledger.gitState('th_dev')).commits[commit.id], { pushed: false, worktree });
 });
 
+scene('a commit seen pushed stays pushed once its branch on the remote is deleted, and isn’t asked about again', async (dir) => {
+  repo(dir);
+  const { ledger, of, run, end } = ledgerAt(dir);
+  await run('echo two >> a.txt && git commit -qam Change');
+  await end();
+  sh(dir, 'git update-ref refs/remotes/origin/main HEAD');
+  await ledger.gitState('th_dev');
+  sh(dir, 'git update-ref -d refs/remotes/origin/main');
+  let asked = 0;
+  const git = ledger.git;
+  ledger.git = (cwd, args, o) => {
+    if (args.some((a) => a.startsWith('--contains'))) asked++;
+    return git(cwd, args, o);
+  };
+  assert.equal((await ledger.gitState('th_dev')).commits[of('commit')[0].id].pushed, true);
+  assert.equal(asked, 0);
+});
+
 scene('commit observations follow current refs and become unknown after the object is pruned', async (dir) => {
   repo(dir);
   const { ledger, of, run, end } = ledgerAt(dir);
@@ -226,9 +244,8 @@ scene('commit observations follow current refs and become unknown after the obje
   const [commit] = of('commit');
   const worktree = await realpath(dir);
   const observe = async () => (await ledger.gitState('th_dev')).commits[commit.id];
-  sh(dir, 'git update-ref refs/remotes/origin/main HEAD');
-  assert.deepEqual(await observe(), { pushed: true, worktree });
-  sh(dir, 'git update-ref -d refs/remotes/origin/main && git reset --hard HEAD~');
+  assert.deepEqual(await observe(), { pushed: false, worktree });
+  sh(dir, 'git reset --hard HEAD~');
   assert.deepEqual(await observe(), { pushed: false, left: true, worktree });
   sh(dir, 'git reflog expire --expire=now --all && git prune --expire=now');
   assert.deepEqual(await observe(), { pushed: null, worktree });

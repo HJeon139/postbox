@@ -106,6 +106,15 @@ export async function pushed(ledger, root, sha) {
   return yes;
 }
 
+/** A commit’s state. One seen on a remote isn’t asked about again: its branch there is often deleted once it’s merged. */
+async function commitState(ledger, root, sha) {
+  const key = `${root}:${sha}`;
+  if (ledger.pushedCache.has(key)) return { pushed: true, worktree: root };
+  const state = await observeCommit(ledger.git, root, sha);
+  if (state.pushed) ledger.pushedCache.add(key);
+  return state;
+}
+
 /**
  * Where each file and commit stands now: { files: { [id]: { state, commit?, untracked? } }, commits: { [id]: { pushed, left?, worktree? } },
  * repos: [{ root, branch, upstream }] }. state is uncommitted, committed, pushed, unchanged, ignored or none (not in git).
@@ -134,7 +143,7 @@ export async function gitState(ledger, convId) {
     const observed = roots.get(cwd);
     const root = c.worktree && c.worktree !== observed ? null : observed;
     if (root && !byRoot.has(root)) byRoot.set(root, []);
-    out.commits[c.id] = root ? await observeCommit(ledger.git, root, c.sha) : { pushed: null, ...(c.worktree ? { worktree: c.worktree } : {}) };
+    out.commits[c.id] = root ? await commitState(ledger, root, c.sha) : { pushed: null, ...(c.worktree ? { worktree: c.worktree } : {}) };
   }
   Object.assign(out.commits, await ledger.remoteCommits(commits.filter((c) => c.host)));
   for (const [root, list] of byRoot) {
