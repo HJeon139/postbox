@@ -19,9 +19,10 @@ export function checkField({ id, label, help, on, onToggle }) {
         'aria-describedby': `${id}-help`,
         style: { alignSelf: 'flex-start' },
         onclick: (e) => {
-          on = !on;
-          e.currentTarget.setAttribute('aria-checked', String(on));
-          onToggle(on);
+          // From what it shows, which its owner may set in place, as Appearance does from a late answer (#2766).
+          const next = e.currentTarget.getAttribute('aria-checked') !== 'true';
+          e.currentTarget.setAttribute('aria-checked', String(next));
+          onToggle(next);
         },
         onkeydown: (e) => {
           if (e.key === ' ' || e.key === 'Enter') {

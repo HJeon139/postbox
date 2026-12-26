@@ -2,6 +2,22 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.11 (2026-12-26)
+
+### Fixes
+
+- **settings:** keep every save in Settings from undoing another
+- **hosts:** show a refused host save in its editor opened again
+- **hosts:** let only a host save's own answer say it was saved
+- **hosts:** end a host's save once the stream brings what it sent
+- **hosts:** turn a host's Save on in place when its save is answered
+- **hosts:** hold a host's Save while its save is on its way, in any editor of it
+- **hosts:** answer a host's save with its event's seq, and fold in by it
+- **hosts:** a host's late answer acts only on the editor it was sent from
+- **settings:** Appearance follows a late answer and settings events in place
+- **settings:** announce the temporary-agents refusal as it appears
+- **settings:** repaint a tab after its save only in the visit that sent it
+
 ## 5.87.10 (2026-12-26)
 
 ### Fixes
