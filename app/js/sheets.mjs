@@ -5,7 +5,6 @@ import {
   applyBoilerplate,
   BACKENDS,
   boilerplateUnavailable,
-  codexDefault,
   EFFORT_NAMES,
   effortNamedBy,
   MCP_SCOPE,
@@ -15,7 +14,7 @@ import {
   selectBackend,
 } from '/shared/agent-facts.mjs';
 import { memoryLine } from '/shared/agent-memory.mjs';
-import { LEAN, setupChoice } from '/shared/claude-setup.mjs';
+import { LEAN } from '/shared/claude-setup.mjs';
 
 import { boilerplateRow } from './boilerplate-row.mjs';
 import { checkField } from './check-field.mjs';
@@ -29,26 +28,25 @@ import { openNewThread } from './new-thread-sheet.mjs';
 import { peopleTab } from './people-tab.mjs';
 import { openPermissions } from './permissions.mjs';
 import { lifeButtons } from './persona-delete.mjs';
+import { personaValues, runOf, savePersona } from './persona-save.mjs';
 import { personasList } from './personas-list.mjs';
 import { profile } from './profile-tab.mjs';
 import { projectsTab } from './projects-tab.mjs';
 import { confirmRemove } from './remove-from-room.mjs';
 import { roomsTab } from './rooms-tab.mjs';
-import { sending, sentValues } from './sent-values.mjs';
+import { sentValues } from './sent-values.mjs';
 import { focusOpened, openAt } from './settings-open.mjs';
 import { tabVisits } from './settings-visits.mjs';
 import { setupField } from './setup-field.mjs';
 import { fullHeight, holdSheet } from './sheet-hold.mjs';
 import { SHEET_MODES, seg } from './sheet-permissions.mjs';
-import { placeField, saveRefused } from './sheets-place.mjs';
+import { placeField } from './sheets-place.mjs';
 import { appearance, connect } from './sheets-settings.mjs';
 import { skillsField } from './skills-field.mjs';
 import { keepFocus, navigate, openDialog, say, toast } from './ui.mjs';
 
 export { capsOf, EFFORT_NAMES, MCP_SCOPE, MCP_STATUS, modeHelp, modelsFor };
 
-/** A stored mode as the sheet shows and saves it: Run everything stays, and Ask me or Accept edits is Auto. */
-const sheetMode = (mode) => (mode === 'bypass' ? 'bypass' : 'auto');
 const toolsInProject = (projectId) =>
   new Set(
     Object.values(S().sessions)
@@ -818,21 +816,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
   };
   const personaForm = (p, back) => {
     const tools = new Set(p.tools);
-    const run = {
-      backend: p.backend ?? 'mock',
-      // A Codex persona kept from before `auto` may name a Claude model, which Codex ignores: it reads as its default.
-      model: p.backend === 'codex' && codexDefault(p.backend, p.model) ? 'auto' : p.model,
-      remote: p.remote?.hostId ?? null,
-      placeError: null,
-      effort: p.effort ?? pageConfig().defaultEffort ?? 'medium',
-      contextWindow: p.contextWindow ?? null,
-      permissionMode: sheetMode(p.permissionMode),
-      folder: p.folder ?? '',
-      usesHostSetup: setupChoice(p),
-      canPublish: p.canPublish === true,
-      mcpOff: [...(p.mcpOff ?? [])],
-      skillsOff: [...(p.skillsOff ?? [])],
-    };
+    const run = runOf(p);
     const runBox = h('div.form-grid');
     const paintRun = () => keepFocus(runBox, () => fill(runBox, backendFields(run, paintRun, { idp: 'pe', personaId: p.id })));
     paintRun();
@@ -888,36 +872,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
           'button.btn.send',
           {
             type: 'button',
-            onclick: () => {
-              const values = {
-                description: desc.value.replace(/\s*\n\s*/g, ' ').trim(),
-                instructions: ins.value,
-                tools: [...tools],
-                backend: run.backend,
-                remote: run.backend !== 'mock' && run.remote ? { hostId: run.remote } : null,
-                ...(run.backend === 'mock'
-                  ? {}
-                  : {
-                      model: run.model,
-                      effort: run.effort,
-                      ...(run.backend === 'codex' ? { contextWindow: run.contextWindow ?? null } : {}),
-                      permissionMode: run.permissionMode,
-                      folder: run.folder,
-                      usesHostSetup: run.usesHostSetup,
-                      canPublish: run.canPublish,
-                      mcpOff: run.mcpOff,
-                      skillsOff: run.skillsOff,
-                    }),
-              };
-              sending(p.id, values, api(`/api/personas/${p.id}`, values, 'PATCH'))
-                .then(() => {
-                  // One rule for every setting.
-                  toast({ title: `Saved ${p.handle}`, text: 'It runs with this from its next turn, in every conversation it’s in.' });
-                  back();
-                })
-                // Where it runs changed: the server’s refusal shows under Runs on (#120).
-                .catch((e) => saveRefused(e, run, p, paintRun, runBox));
-            },
+            onclick: () => savePersona(p, personaValues(desc.value, ins.value, tools, run), { back, run, paintRun, runBox }),
           },
           'Save',
         ),
