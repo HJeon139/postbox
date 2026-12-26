@@ -36,7 +36,7 @@ export const openEditor = (p, host, focus) => {
 /** The editor, under the host’s status. @param {Panel} p @param {any} host */
 export const editor = (p, host) => {
   const id = host.id;
-  editors.set(id, p);
+  editors.set(id, new WeakRef(p));
   /** @type {Ed} */
   const ed = { p, host, d: /** @type {NonNullable<Panel['draft']>} */ (p.draft), fid: (key) => `ho-${id}-${key.replace('.', '-')}` };
   return h(
@@ -108,8 +108,9 @@ const keepUpdatedField = (ed) =>
 
 /**
  * By host id, the Hosts tab that last drew the host’s editor. Settings closed and opened again draws a new tab, so a
- * save’s answer finds the host’s editor open now there once the tab it was sent from no longer has it open.
- * @type {Map<string, Panel>}
+ * save’s answer finds the host’s editor open now there once the tab it was sent from no longer has it open. Held
+ * weakly, so a closed tab isn’t kept (#866).
+ * @type {Map<string, WeakRef<Panel>>}
  */
 const editors = new Map();
 
@@ -118,12 +119,12 @@ const editors = new Map();
  * since a save’s answer acts on the form it was sent from (#2794), else the tab that last drew it, if that has.
  * @param {Panel} from @param {string} id
  */
-const editorOpen = (from, id) => [from, editors.get(id)].find((p) => p?.editing === id && p.root.isConnected) ?? null;
+const editorOpen = (from, id) => [from, editors.get(id)?.deref()].find((p) => p?.editing === id && p.root.isConnected) ?? null;
 
 /**
- * Saves the consent through PUT /api/hosts/:id/keep-updated. Refused, the host’s toggle goes back to what’s stored,
- * and the refusal shows under it while the host’s editor is open, in the tab it was turned in, else in whichever tab
- * has it open now, as the editor’s other fields’ do, else in a toast naming the host (switch-save.mjs).
+ * Saves the consent through PUT /api/hosts/:id/keep-updated. Refused, or its answer lost, the host’s toggle goes back
+ * to what the page holds as stored, and what happened shows under it while the host’s editor is open, in the tab it
+ * was turned in, else in the tab that last drew it (editorOpen), else in a toast naming the host (switch-save.mjs).
  * @param {Ed} ed @param {boolean} on
  */
 const saveKeepUpdated = (ed, on) => {

@@ -5,6 +5,7 @@ import { api, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { followStored, notSaved, openForm, otherPageLine, saveChanges, toSend } from './form-start.mjs';
 import { heard } from './go-when-there.mjs';
+import { onChangeWhileAlive } from './held-weakly.mjs';
 import { checkField } from './hosts-parts.mjs';
 import { barAction, barSign, formHead, listHead, pickList, sectionHead } from './manage-list.mjs';
 import { agentsIn, membersList } from './room-members.mjs';
@@ -170,11 +171,12 @@ function saveRoom(form, done, toList) {
 
 /**
  * The room’s stand-in (designs/architecture/stand-in.md, “On or off, per room”), saved as it’s turned: off unless the
- * person turns it on. @param {any} t
+ * person turns it on. It shows what’s stored when another page turns it (followStandIn), so a click sends what the
+ * person sees. @param {any} t
  */
 function standInField(t) {
   const id = `rm-stand-in-${t.id}`;
-  return checkField({
+  const field = checkField({
     id,
     label: 'Stand in for me after an hour away',
     help: 'When a card, a review or a question has waited on you for an hour and you haven’t said to hold it, a model answers in your place from your own past decisions. Its answers are marked as the stand-in’s, with its reasons. It never confirms, grants, merges or spends.',
@@ -185,4 +187,23 @@ function standInField(t) {
         title: `Couldn’t change the stand-in for ${S().threads[t.id]?.title ?? t.title}`,
       }),
   });
+  onChangeWhileAlive(/** @type {HTMLElement} */ (field.firstElementChild), followStandIn(t.id, t.standIn === true));
+  return field;
+}
+
+/**
+ * Sets the switch to what’s stored as the page hears it change: another page turned it, or this page’s own save
+ * landed (#2805). Only a change of the stored value moves it, so another change to the room, heard while the person’s
+ * click is on its way, doesn’t turn the switch back. Made apart from the switch, so it holds it only weakly.
+ * @param {string} threadId @param {boolean} shown  what’s stored as the switch is drawn
+ */
+function followStandIn(threadId, shown) {
+  let last = shown;
+  return (/** @type {HTMLElement} */ live, /** @type {any} */ _change, /** @type {() => void} */ off) => {
+    if (!live.isConnected) return off();
+    const now = S().threads[threadId]?.standIn === true;
+    if (now === last) return;
+    last = now;
+    live.setAttribute('aria-checked', String(now));
+  };
 }

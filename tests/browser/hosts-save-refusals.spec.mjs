@@ -172,3 +172,74 @@ test('#2766 a refused save of a host another page removed meanwhile shows in a t
   patch.release();
   await expect(page.getByRole('alert').filter({ hasText: 'Refused for this test.' }), 'the refusal shows, naming its host').toContainText(`Couldn’t save ${A}`);
 });
+
+// The later save’s refusal is the one the editor on the page is about, so the earlier one’s must not take its place.
+test('#2794 an earlier save’s refusal leaves a later save’s refusal in the editor, and shows in a toast', async ({ page }) => {
+  allowPageError(page, /status of 409/, { times: 2 });
+  const { a, settings } = await editing(page);
+  const save = page.locator(`#ho-${a}-save`);
+  let n = 0;
+  const isPatch = (/** @type {import('@playwright/test').Request} */ r) => r.method() === 'PATCH';
+  await page.route(`**/api/hosts/${a}`, (route) =>
+    isPatch(route.request()) ? route.fulfill({ status: 409, json: { error: 'The later one.' } }) : route.fallback(),
+  );
+  const first = await holdAnswers(page, `**/api/hosts/${a}`, (r) => isPatch(r) && n++ === 0, { refuse: REFUSAL });
+  await atOnce(page).fill('12');
+  await save.click();
+  await first.fetched;
+  otherPageSets(a, 12);
+  await synced(page, app);
+  await settings.getByRole('button', { name: 'Cancel' }).click();
+  await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
+  await atOnce(page).fill('9');
+  await save.click();
+  const error = page.locator(`#ho-${a}-form-err`);
+  await expect(error).toHaveText('The later one.');
+  first.release();
+  await expect(page.getByRole('alert').filter({ hasText: `Couldn’t save ${A}` })).toContainText(
+    'The earlier save, not your latest one: Refused for this test.',
+  );
+  await expect(error, 'the editor still says the 9 wasn’t saved').toHaveText('The later one.');
+  await expect(atOnce(page)).toHaveValue('9');
+});
+
+// Save waits with aria-disabled, which stops no press by itself.
+test('#2794 a held Save pressed again, by pointer or key, sends nothing more', async ({ page }) => {
+  const { a } = await editing(page);
+  const save = page.locator(`#ho-${a}-save`);
+  let patches = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') patches++;
+  });
+  const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH');
+  await atOnce(page).fill('12');
+  await save.click();
+  await patch.fetched;
+  await expect(save, 'focus stays on Save').toBeFocused();
+  await save.dispatchEvent('click');
+  await save.press('Enter');
+  await save.press('Space');
+  await frames(page);
+  patch.release();
+  await expect(atOnce(page), 'the one save closes the editor').toBeHidden();
+  expect(patches, 'one save, one request').toBe(1);
+});
+
+// An answer moves focus from anywhere in the editor it was sent from, not only from its Save.
+for (const [what, to, refuse] of /** @type {const} */ ([
+  ['refused', 'save', REFUSAL],
+  ['accepted', 'edit', undefined],
+]))
+  for (const from of ['helpersAtOnce', 'cancel'])
+    test(`#2794 a host’s save ${what} while focus is on the editor’s ${from} moves focus to ${to}`, async ({ page }) => {
+      allowPageError(page, /status of 409/);
+      const { a } = await editing(page);
+      const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { refuse });
+      await atOnce(page).fill('12');
+      await page.locator(`#ho-${a}-save`).click();
+      await patch.fetched;
+      await page.locator(`#ho-${a}-${from}`).focus();
+      patch.release();
+      if (refuse) await expect(page.locator(`#ho-${a}-form-err`)).toHaveText('Refused for this test.');
+      await expect(page.locator(`#ho-${a}-${to}`)).toBeFocused();
+    });
