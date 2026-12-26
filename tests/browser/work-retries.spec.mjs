@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 import { seedCostRoom, TURNS } from './work-cost-fixture.mjs';
+import { countLoads, runRetries } from './work-retries-clock.mjs';
 
 let app;
 let convId;
@@ -13,35 +14,6 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
-
-/** The automatic retries’ delays in ms (RETRY_DELAY, app/js/work-load.mjs). */
-const DELAYS = [500, 1000, 2000, 4000];
-/**
- * Counts the page’s `work.load` events for turns, from before it loads: one once a read’s answer is handled, with its
- * retry’s timer set, and one as a retry starts. @param {import('@playwright/test').Page} page
- */
-const countLoads = (page) =>
-  page.addInitScript(() => {
-    globalThis.turnLoads = 0;
-    void import('/app/js/client.mjs').then(({ client }) =>
-      client.on(({ type, data }) => {
-        if (type === 'work.load' && data.turns) globalThis.turnLoads++;
-      }),
-    );
-  });
-/**
- * Runs the page’s clock for exactly each retry’s delay, once the page has set that retry’s timer: it does so when it
- * has handled the failed answer before it, in real time. A retry that comes later than its delay fails here.
- * @param {import('@playwright/test').Page} page @param {() => number} reads  how many reads have left the page
- * @param {number[]} [delays]
- */
-async function runRetries(page, reads, delays = DELAYS) {
-  for (const [k, delay] of delays.entries()) {
-    await expect.poll(() => page.evaluate(() => globalThis.turnLoads), { message: `read ${k + 1} has failed` }).toBeGreaterThanOrEqual(2 * k + 1);
-    await page.clock.runFor(delay);
-    await expect.poll(reads, { message: `retry ${k + 1}, ${delay} ms on` }).toBe(k + 2);
-  }
-}
 
 test('#2194 closing the Work pane cancels pending overview retries', async ({ page }) => {
   allowPageError(page, /502|Failed to load resource/);
