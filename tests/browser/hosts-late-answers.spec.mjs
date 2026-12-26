@@ -33,7 +33,7 @@ const atOnce = (page, name) => card(page, name).getByRole('spinbutton', { name: 
 
 /** Picks a host in the list and opens its editor. @param {import('@playwright/test').Locator} settings @param {string} name */
 async function edit(settings, name) {
-  await settings.getByRole('option', { name: new RegExp(name) }).click();
+  await settings.getByRole('option').filter({ hasText: name }).click();
   await settings.getByRole('button', { name: `Edit settings for ${name}` }).click();
 }
 

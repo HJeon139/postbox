@@ -104,7 +104,7 @@ const TABS = [
       app.rt.createThread({ projectId: Object.values(app.store.state.projects)[0].id, title, personaIds: [] });
       await synced(page, app);
       const settings = await openOn(page, 'rooms');
-      await settings.getByRole('option', { name: new RegExp(title) }).click();
+      await settings.getByRole('option').filter({ hasText: title }).click();
       await settings.getByRole('button', { name: `Edit ${title}`, exact: true }).click();
       return settings;
     },

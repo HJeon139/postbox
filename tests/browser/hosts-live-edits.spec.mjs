@@ -39,7 +39,7 @@ async function editingAlpha(page) {
   fake.set(a, { state: 'disconnected' });
   fake.set(b, { state: 'disconnected' });
   const settings = await openHosts(page, app);
-  await settings.getByRole('option', { name: new RegExp(A) }).click();
+  await settings.getByRole('option').filter({ hasText: A }).click();
   await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
   const here = card(page, A).getByRole('spinbutton', { name: LABEL, exact: true });
   await here.click();
