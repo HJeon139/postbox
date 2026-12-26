@@ -144,10 +144,12 @@ test('#2766 a refused save, with an older change on its way, leaves the page as 
   expect((await onPage(page, 'hosts', id)).settings.helpersAtOnce, 'the page holds the older 8').toBe(8);
 });
 
-test('#2766 an answer with no seq, as one held behind a commit has, keeps a later change the stream brought first', async ({ page }) => {
-  const { id, settings } = await editing(page);
-  await atOnce(page).fill('12');
-  await atOnce(page).press('Tab');
+/**
+ * Holds the host’s PATCH answer until release(), and then answers it with no seq, as one held behind a commit is.
+ * fetched resolves once the server has handled it.
+ * @param {Page} page
+ */
+async function unnumbered(page) {
   /** @type {() => void} */
   let release = () => {};
   const gate = new Promise((r) => {
@@ -161,16 +163,42 @@ test('#2766 an answer with no seq, as one held behind a commit has, keeps a late
   await page.route('**/api/hosts/*', async (route) => {
     if (route.request().method() !== 'PATCH') return route.fallback();
     const response = await route.fetch();
-    const { seq: _seq, ...unnumbered } = await response.json();
+    const { seq: _seq, ...json } = await response.json();
     markFetched();
     await gate;
-    await route.fulfill({ response, json: unnumbered });
+    await route.fulfill({ response, json });
   });
+  return { release, fetched };
+}
+
+test('#2766 an answer with no seq, as one held behind a commit has, keeps a later change the stream brought first', async ({ page }) => {
+  const { id, settings } = await editing(page);
+  await atOnce(page).fill('12');
+  await atOnce(page).press('Tab');
+  const answer = await unnumbered(page);
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
-  await fetched;
+  await answer.fetched;
   otherPageSets(id, 16);
   await synced(page, app);
-  release();
+  answer.release();
   await expect(atOnce(page), 'the editor closes after Save').toBeHidden();
   expect((await onPage(page, 'hosts', id)).settings.helpersAtOnce, 'the page keeps the later 16').toBe(16);
+});
+
+test('#2766 an answer with no seq goes in while the page still holds the host it was sent for', async ({ page }) => {
+  const { id, settings } = await editing(page);
+  await atOnce(page).fill('12');
+  await atOnce(page).press('Tab');
+  await holdEvent(page, 'host');
+  const answer = await unnumbered(page);
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await answer.fetched;
+  answer.release();
+  await expect(atOnce(page), 'the editor closes after Save').toBeHidden();
+  expect.soft((await onPage(page, 'hosts', id)).settings.helpersAtOnce, 'the page holds the saved 12 before its event').toBe(12);
+  await settings.getByRole('button', { name: `Edit settings for ${NAME}` }).click();
+  await expect.soft(atOnce(page), 'and the editor opens with it').toHaveValue('12');
+  await releaseEvent(page, 'host');
+  await synced(page, app);
+  await expect(atOnce(page), 'the save’s own late event keeps it').toHaveValue('12');
 });
