@@ -198,3 +198,26 @@ test('two runs can’t both hold the slot when the run ahead takes it while this
   assert.equal(polls, 2, 'it waited until pid 2 let go');
   release();
 });
+
+test('a waiter renews its file at every look, so it keeps its place however long it waits', async () => {
+  const m = machine([1, 2, 3]);
+  let clock = Date.parse('2026-12-25T20:00:00Z');
+  const o = { dir: m.dir, slots: 1, alive: m.alive, log: m.log1, now: () => new Date(clock) };
+  const release = await acquire({ ...o, pid: 1, label: 'holder' });
+  const stop = new Error('it waited');
+  let looks = 0;
+  const first = acquire({
+    ...o,
+    pid: 2,
+    label: 'a',
+    sleep: async () => {
+      clock += 1000;
+      if (++looks < 15) return;
+      // Fifteen seconds in, longer than a file counts without being renewed, a later run comes.
+      await assert.rejects(acquire({ ...o, pid: 3, label: 'b', sleep: () => Promise.reject(stop) }), stop);
+      release();
+    },
+  });
+  (await first)();
+  assert.equal(m.log.at(-1), 'Waiting for a heavy-suite slot (1 of 1 in use: pid 1, holder; 1 waiting ahead of you).');
+});
