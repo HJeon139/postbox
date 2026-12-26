@@ -84,11 +84,12 @@ export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, too
     const r = made ? { on: true } : threads.toggleReaction(threadId, it.id, emoji, { id: se.id, handle: se.handle });
     const what = reactedItem(it, se);
     if (ends && owesReport(turn))
-      return { ok: true, message: `You reacted ${emoji} to ${what}. You haven’t said what you did this turn, so what you write next is posted.` };
+      return { ok: true, held: true, message: `You reacted ${emoji} to ${what}. You haven’t said what you did this turn, so what you write next is posted.` };
     if (ends && owesAnswer(turn, it, took)) {
       answerHeld(turn, it.id);
       return {
         ok: true,
+        held: true,
         message: `You reacted ${emoji} to ${what}. What you write next is posted: if you’ve answered it already, or it asks nothing of you, write nothing.`,
       };
     }

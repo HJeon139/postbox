@@ -50,3 +50,34 @@ test('#2752: a call that is no look, such as an ordinary reaction, keeps the ans
   assert.match(answers[1], ENDS);
   assert.deepEqual(said(f, 'alpha'), [ANSWER]);
 });
+
+const REACT = 'mcp__postbox__react';
+
+test('#2752: a subagent’s ending reaction the tool held open doesn’t pass for its parent’s own later one', async () => {
+  const { f, answers } = await personAsks(QUESTION, async (c, id) => {
+    c.toolUse({ id: 'u1', name: REACT, who: 'helper', input: { id, emoji: '👍', end: true } });
+    c.tools.react({ id, emoji: '👍', end: true });
+    c.text(ANSWER);
+    c.toolUse({ id: 'u2', name: REACT, input: { id, emoji: '✅', end: true } });
+    c.tools.react({ id, emoji: '✅', end: true });
+    c.text('I’m not replying.');
+  });
+  assert.match(answers[0], HELD);
+  assert.match(answers[1], ENDS);
+  assert.deepEqual(said(f, 'alpha'), [ANSWER]);
+});
+
+test('#2752: the same for a subagent’s reaction held open because its parent hadn’t reported its work', async () => {
+  const { f, answers } = await personAsks('@alpha edit terms.md', async (c, id) => {
+    c.activity({ id: 's1', label: 'Edit terms.md', state: 'done' });
+    c.toolUse({ id: 'u1', name: REACT, who: 'helper', input: { id, emoji: '👍', end: true } });
+    c.tools.react({ id, emoji: '👍', end: true });
+    c.text('terms.md is done.');
+    c.toolUse({ id: 'u2', name: REACT, input: { id, emoji: '✅', end: true } });
+    c.tools.react({ id, emoji: '✅', end: true });
+    c.text('I’m not replying.');
+  });
+  assert.match(answers[0], /You haven’t said what you did this turn/);
+  assert.match(answers[1], ENDS);
+  assert.deepEqual(said(f, 'alpha'), ['terms.md is done.']);
+});
