@@ -5,6 +5,7 @@
 
 import { expect, test } from '@playwright/test';
 import { holdAnswers } from './hold-answers.mjs';
+import { holdEvent, holdStreamEvents } from './hold-threads.mjs';
 import { allowPageError, failOnPageErrors, frames, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -182,6 +183,44 @@ test('#2794 a mode picked and refused goes back to the stored one, and says why'
   answer.release();
   await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t change the mode' }), 'the refusal shows').toBeVisible();
   await expect(stored, 'the mode shows what’s stored: System').toHaveAttribute('aria-checked', 'true');
+});
+
+// #2794 item 6’s case on Appearance: an answer went into the page’s settings while the stream hadn’t brought its
+// event, by the stream’s place only, so two saves answered out of order put the older value back.
+test('#2794 an older mode’s answer arriving after a newer one’s doesn’t put the older mode back', async ({ page }) => {
+  await holdStreamEvents(page);
+  const settings = await openOn(page, 'appearance');
+  await holdEvent(page, 'settings');
+  /** @type {{ handled: Promise<void>, done: () => void, answer: () => void, back: Promise<void>, sent: Promise<void> }[]} */
+  const steps = [0, 1].map(() => {
+    const s = /** @type {any} */ ({});
+    s.handled = new Promise((r) => (s.done = r));
+    s.back = new Promise((r) => (s.answer = r));
+    s.sent = new Promise((r) => (s.fulfilled = r));
+    return s;
+  });
+  let n = 0;
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    const s = /** @type {any} */ (steps[n++]);
+    const response = await route.fetch();
+    s.done();
+    await s.back;
+    await route.fulfill({ response });
+    s.fulfilled();
+  });
+  const theme = () => page.evaluate(() => import('/app/js/client.mjs').then((m) => m.S().settings.theme));
+  await settings.getByRole('radio', { name: 'Dark' }).click();
+  await steps[0].handled;
+  await settings.getByRole('radio', { name: 'Light' }).click();
+  await steps[1].handled;
+  steps[1].answer();
+  await expect.poll(theme, { message: 'the newer save’s answer shows Light' }).toBe('light');
+  steps[0].answer();
+  await steps[0].sent;
+  await frames(page);
+  expect(await theme(), 'the older answer leaves Light').toBe('light');
+  await expect(settings.getByRole('radio', { name: 'Light' }), 'and Light stays picked').toHaveAttribute('aria-checked', 'true');
 });
 
 test('#2794 a room’s stand-in turned on and refused goes back off', async ({ page }) => {
