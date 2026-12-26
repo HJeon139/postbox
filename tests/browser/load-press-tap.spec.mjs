@@ -96,3 +96,30 @@ for (const second of SECOND)
     await second.up(page, touch);
     await expect.poll(() => KINDS[0].shown(page), { message: `its height once ${second.name} ends`, timeout: 1000 }).toBe(true);
   });
+
+// TAP_MS counts from the last finger’s lift: one finger lifting while another is down doesn’t end the press.
+test('375 px: a second finger still down as the first lifts holds a picture until it lifts too', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
+    w.fingers = 0;
+    addEventListener('pointerdown', (e) => e.pointerType === 'touch' && w.fingers++, true);
+    addEventListener('pointerup', (e) => e.pointerType === 'touch' && w.fingers--, true);
+  });
+  const { monday, release } = await openHeld(app, page, KINDS[0], false);
+  const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await monday.boundingBox());
+  const a = { id: 0, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const b = { id: 1, x: box.x + box.width / 2, y: box.y + box.height + 40 };
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a] });
+  await release();
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a, b] });
+  // A touchEnd that names points lifts those alone.
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [a] });
+  await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).fingers), { message: 'the first finger lifted, the second is down' }).toBe(1);
+  const liftedAt = Date.now();
+  await expect.poll(() => Date.now() - liftedAt, { message: 'the second finger stays down past TAP_MS' }).toBeGreaterThan(700);
+  expect(await KINDS[0].shown(page), 'still held while the second finger is down').toBe(false);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(() => KINDS[0].shown(page), { message: 'its height once the last finger lifts', timeout: 1000 }).toBe(true);
+});

@@ -63,13 +63,34 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]';
 /** Whether a keydown starts a press: Space, which clicks on its keyup, on a control and not in a text field. @param {KeyboardEvent} e */
 export const spaceStartsPress = (e) => e.key === ' ' && !e.repeat && !(e.target instanceof Element && e.target.closest(TEXT_FIELD));
 
+/** The touch points down on the page, from the first press watch on (pressEnds). @type {Set<number> | null} */
+let touches = null;
+/** Counts touch points as they go down and lift. Its listeners go on before any watch’s, so a lift is counted first. */
+function touchesDown() {
+  if (touches) return touches;
+  const down = (touches = new Set());
+  const opts = { capture: true };
+  addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType !== 'touch') return;
+      // The first finger of a gesture: no other is down, so a lift the page never heard leaves nothing behind.
+      if (e.isPrimary) down.clear();
+      down.add(e.pointerId);
+    },
+    opts,
+  );
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => down.delete(/** @type {PointerEvent} */ (e).pointerId), opts);
+  return down;
+}
+
 /**
  * When a press ends: just after the click it ends in, which the browser dispatches after a mouse’s pointerup, a tap’s
- * mouseup and Space’s keyup; just after a pointercancel; TAP_MS after a touch lifts with no click; or HOLD_MS after it
- * began, whichever comes first. start() begins watching; called again while one is down, for another press its caller
- * heard, it stops a lifted touch’s TAP_MS timer from ending that press. ended() runs once it all ends. One press watch
- * serves the panels’ repaints (heldPaint), a running reply’s live refill (live-press.mjs, #1616), and what
- * after-press.mjs holds (#2705, #2726, #2727).
+ * mouseup and Space’s keyup; just after a pointercancel; TAP_MS after a touch’s last finger lifts with no click; or
+ * HOLD_MS after it began, whichever comes first. start() begins watching; called again while one is down, for another
+ * press its caller heard, it stops a lifted touch’s TAP_MS timer from ending that press. ended() runs once it all ends.
+ * One press watch serves the panels’ repaints (heldPaint), a running reply’s live refill (live-press.mjs, #1616), and
+ * what after-press.mjs holds (#2705, #2726, #2727).
  * @param {() => void} ended
  */
 export function pressEnds(ended) {
@@ -77,6 +98,7 @@ export function pressEnds(ended) {
   let hold = null;
   let bound = 0;
   let tap = 0;
+  const fingers = touchesDown();
   const end = () => {
     hold?.abort();
     hold = null;
@@ -102,6 +124,8 @@ export function pressEnds(ended) {
       // tap. So a touch ends at that mouseup, or TAP_MS after the last finger lifts when it wasn’t a tap.
       const up = (/** @type {PointerEvent} */ e) => {
         if (e.pointerType !== 'touch') return after();
+        // Another finger is still down: the timer starts as the last one lifts.
+        if (fingers.size) return;
         clearTimeout(tap);
         tap = window.setTimeout(end, TAP_MS);
       };
