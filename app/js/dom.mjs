@@ -70,6 +70,19 @@ function pressed(e) {
 }
 
 /**
+ * Hears what lifts a press until signal aborts: lift for a pointer, a mouse or Space, and drop for what the window’s
+ * blur takes, Space, whose keyup then goes elsewhere.
+ * @param {AbortSignal} signal  @param {(e: Event) => void} lift  @param {(k: unknown) => void} drop
+ */
+function listenForLifts(signal, lift, drop) {
+  const opts = { capture: true, signal };
+  // A mouse press may come as mouse events alone, with no pointer events, as in Firefox with touch emulated.
+  for (const type of ['pointerup', 'pointercancel', 'mouseup']) window.addEventListener(type, lift, opts);
+  window.addEventListener('keyup', (e) => e.key === ' ' && lift(e), opts);
+  window.addEventListener('blur', (e) => e.target === window && drop(' '), opts);
+}
+
+/**
  * When a press ends: once the last pointer or key it heard go down lifts, just after the click that follows, which
  * comes after a mouse’s pointerup, a tap’s mouseup and Space’s keyup; TAP_MS after its last finger lifts with no
  * mouseup; just after a pointercancel of its last; or HOLD_MS after it began or took over from a lifted touch. start()
@@ -133,11 +146,7 @@ export function pressEnds(ended) {
       down.add(pressed(e));
       if (hold) return;
       hold = new AbortController();
-      const opts = { capture: true, signal: hold.signal };
-      // A mouse press may come as mouse events alone, with no pointer events, as in Firefox with touch emulated.
-      for (const type of ['pointerup', 'pointercancel', 'mouseup']) window.addEventListener(type, lift, opts);
-      window.addEventListener('keyup', (e) => e.key === ' ' && lift(e), opts);
-      window.addEventListener('blur', (e) => e.target === window && drop(' '), opts);
+      listenForLifts(hold.signal, lift, drop);
     },
   };
 }
