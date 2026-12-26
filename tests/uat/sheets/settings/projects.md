@@ -16,6 +16,7 @@ Each project has one root folder, where agents start and the picker is bounded.
 - Enter on a tab switches to it and keeps focus on the tab (#26).
 - No idle archiving (#320): a conversation stays in the sidebar however long nothing happens in it. Its agents’ sessions are archived only with it, and deleted with it.
 - A save answered after you’ve moved to another tab, or left this tab and come back, or closed Settings, doesn’t replace what you’re typing there. A project’s form opened again while its push URL’s save is on its way starts from the URL being saved (#2766). `npx playwright test tests/browser/settings-tab-answers.spec.mjs` checks moving to another tab; leaving the tab and coming back, and closing Settings, it checks only on Profile, and no spec checks the form opened again.
+- Save sends the repository only if you changed it since the form opened; untouched, Save goes back to the list and sends nothing, so one another page saved meanwhile stays, and the line under the field says so, and to what. A repository typed while a save is on its way stays, and the form stays open (#2794). `npx playwright test tests/browser/settings-kept-2794.spec.mjs` checks it.
 
 ## Steps to reproduce
 

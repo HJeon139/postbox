@@ -17,6 +17,7 @@ Agents call you “the person”, and nothing tells one that a GitHub login on a
 - With nothing saved, agents are told nothing of you, whatever the account’s name. Your messages still come from “The person”.
 - The top bar’s initials follow the name you saved, else the account’s.
 - A save answered after you’ve moved to another tab, or left this tab and come back, or closed Settings, doesn’t replace what you’re typing there (#2766). `npx playwright test tests/browser/settings-tab-answers.spec.mjs` checks it.
+- Save profile sends only the fields you changed since the tab opened; with none, it says “Nothing to save” and sends nothing. A field another page saved meanwhile keeps what it shows, with a line under it: “Another page changed this to “they/them”. Save keeps that unless you edit it here.” What you type while a save is on its way stays when its answer lands (#2794). `npx playwright test tests/browser/settings-kept-2794.spec.mjs` checks it.
 
 ## Steps to reproduce
 
