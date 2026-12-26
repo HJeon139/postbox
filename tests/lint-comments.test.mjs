@@ -85,12 +85,17 @@ test('lint-comments: a comment at the limit passes, one past it is long, and a r
   assert.equal(longComments('a.mjs', `// ${words(60)}\n\n// ${words(60)}\n`).length, 0, 'two short ones');
 });
 
-test('lint-comments: a sentence saying where code came from is a history note, and one about behavior isn’t', () => {
+test('lint-comments: words saying where code came from are a history note, and ones about behavior aren’t', () => {
   const notes = (/** @type {string} */ text) => historyNotes('a.mjs', text).map(({ key }) => key);
   assert.deepEqual(notes('// How a cell shows. Moved out of\n// app/js/blocks.mjs, at its ceiling.\n'), ['Moved out of app/js/blocks.mjs']);
   assert.deepEqual(notes('/** Split from x.mjs. */\n'), ['Split from x.mjs']);
   assert.deepEqual(notes('/** Extracted from the reply’s text. Lifted from a.mjs. Ported from b.js. */\n'), ['Lifted from a.mjs', 'Ported from b.js']);
-  assert.deepEqual(notes('// The page follows a file Moved from a.mjs to b.mjs.\n'), [], 'not at a sentence’s start');
+  assert.deepEqual(notes('// The renderer, moved out of a.mjs. b.mjs calls it.\n'), ['moved out of a.mjs'], 'mid-sentence');
+  assert.deepEqual(notes('// The renderer, moved out of a.mjs to keep it small.\n'), ['moved out of a.mjs'], '“to” with no file after it');
+  assert.deepEqual(notes('// The foot (split from a.mjs, at its ceiling): the bar.\n'), ['split from a.mjs'], 'in parentheses');
+  assert.deepEqual(notes('// What it says. jobRows moved from\n// app/js/a.mjs.\n'), ['moved from app/js/a.mjs'], 'after its subject');
+  assert.deepEqual(notes('// The section, moved out of open() in a.mjs.\n'), ['moved out of open() in a.mjs'], 'with the function it was in');
+  assert.deepEqual(notes('// The page follows a file moved from a.mjs to b.mjs, and one removed from c.mjs.\n'), [], 'what a file does');
   assert.deepEqual(notes('// The button moved from under the pointer. A file moved out of the folder is gone.\n'), []);
   assert.deepEqual(notes('// Moved from x.mjs. lint-allow comment-history: its tests name the old path\n'), []);
 });
@@ -132,4 +137,15 @@ test('lint-comments: a long comment may move or be cut, but not grow, be copied 
     ['a.mjs'],
     'added',
   );
+});
+
+test('lint-comments: a comment that got shorter makes no room for a new long one', () => {
+  const text = (/** @type {string} */ word, /** @type {number} */ n) => Array.from({ length: n }, (_, i) => `${word}${i}`).join(' ');
+  const long = (/** @type {string} */ path, /** @type {string} */ words) => longComments(path, `// ${words}\n`);
+  const paths = (/** @type {{ path: string }[]} */ found) => found.map(({ path }) => path);
+  const old = long('a.mjs', text('old', 300));
+  assert.deepEqual(paths(grown(old, long('b.mjs', text('new', 120)))), ['b.mjs'], 'one deleted, another added');
+  assert.deepEqual(paths(grown(old, [...long('a.mjs', text('old', 150)), ...long('b.mjs', text('new', 120))])), ['b.mjs'], 'one cut, another added');
+  assert.deepEqual(paths(grown(old, [...long('a.mjs', text('old', 150)), ...long('b.mjs', text('old', 140))])), ['b.mjs'], 'one copied as it was cut');
+  assert.deepEqual(grown(old, long('b.mjs', `${text('new', 40)} ${text('old', 200)}`)), [], 'moved, cut and partly reworded');
 });

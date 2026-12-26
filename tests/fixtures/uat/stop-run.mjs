@@ -19,7 +19,7 @@ const [port, data, workspace, home] = process.argv.slice(2);
 const log = (/** @type {string} */ line) => console.log(line);
 const run = { log };
 onStopSignal(runStop(run), { log });
-const postbox = await startPostbox({ root: ROOT, port: Number(port), data, env: { POSTBOX_BACKENDS: 'mock' }, log: () => {} });
+const postbox = await startPostbox({ root: ROOT, port: Number(port), data, env: { ...process.env, POSTBOX_BACKENDS: 'mock' }, log: () => {} });
 const history = followEvents(postbox.origin);
 const page = await launch({ detached: true });
 const hosts = [{ label: 'host1', destination: 'host.example.com', settings: {} }];

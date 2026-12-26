@@ -1,6 +1,6 @@
 // The design’s table of what Postbox sends the daemon (designs/architecture/remote-hosts.md, “Postbox and the daemon”)
-// is one table, as Postbox renders it, and its reply row gives the images’ budget as the code has it (#2581, round 9’s
-// review: a blank line split the table, and the row said MB where the limit is MiB).
+// is one table, as Postbox renders it, and its reply row gives the images’ budget as the code has it (#2581:
+// a blank line had split the table, and the row said MB where the limit is MiB).
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

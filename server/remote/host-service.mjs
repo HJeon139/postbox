@@ -8,6 +8,7 @@
 import { hereGitVersion } from './here-git.mjs';
 import { addHost, host, removeHost, setProjectHostFolder, updateHost } from './host-admin.mjs';
 import { oweForget, watchForgets } from './host-forget.mjs';
+import { watchMachines } from './host-machine.mjs';
 import { checkHereGit, describeHostInstall, hostStatus, installHost, retryHost, setHostKeepUpdated, watchHosts } from './host-status.mjs';
 
 /**
@@ -83,6 +84,7 @@ export class Hosts {
   watch() {
     watchHosts(this);
     watchForgets(this);
+    watchMachines(this);
   }
 
   /** Reads this computer’s git again, for each host’s status; its own failure is logged, never thrown. */

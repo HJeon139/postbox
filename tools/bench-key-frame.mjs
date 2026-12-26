@@ -108,7 +108,7 @@ export async function measureSize(page, items, o, log, { start = startPostbox, p
   const pooled = { eventTiming: [], nextFrame: [], below: 0 };
   let postbox = null;
   try {
-    postbox = await start({ root: ROOT, port: await port(), data, env: { POSTBOX_BACKENDS: 'mock' }, log: () => {}, signal });
+    postbox = await start({ root: ROOT, port: await port(), data, env: { ...process.env, POSTBOX_BACKENDS: 'mock' }, log: () => {}, signal });
     await postbox.restart({
       whileDown: async () => {
         await seedRoomFolder(data, items);

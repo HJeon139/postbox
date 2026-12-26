@@ -119,6 +119,7 @@ A live sprint or CI board from the team’s own files is the second case.
 - **A file is copied only while it is the one that was checked:** it’s opened inside the agent’s folders, never through a link swapped in, and its type is read from that open file. Its size and times are compared as it’s opened and after the last byte, so the bytes copied are the ones checked.
 - **Files copy from an agent’s host in chunks of a transfer the host’s broker recorded** for that call, by a transfer id, never by a path Postbox names. Postbox takes a chunk only at the offset it asked for, in strict base64, and never past the recorded size.
 - **A file’s real path stays out of the state,** in a small record beside its copy, so it never reaches a page.
+- **An agent reads a review picture’s copy with no permission card,** and only that: a `Read` of exactly the path of a typed copy its running turn holds, while the file there is the one Postbox checked. The turn holds the copies of the pictures of the reviews that ask its agent or that a read of its agent’s asked for, and those a `read_message` in it fitted to give by path, at the review’s current revision or an earlier one it still keeps; a host turn holds none ([permissions.md](permissions.md), “A Read of a review picture’s copy needs no card”).
 - **Every copy is held to its progress,** 64 KB every 30 seconds, and never to a total time.
 
 ## Files that move to and from a host
@@ -143,6 +144,14 @@ A live sprint or CI board from the team’s own files is the second case.
 
 **Revisit when** a host reports figures that decide more than the bar and a fallback reset time.
 
+**Built** ([#2716](https://github.com/HJeon139/postbox/issues/2716)). A host also says its own `hostname` in its welcome, and a host reached by an IP address, with no short name, goes by it (remote-hosts.md, “A host in the agents list is a badge”):
+- **What it can change:** the name agents and the person see for that host, in the badge and in `start_agent`’s `computer`.
+- **What it can’t:**
+  - Send anything but its first label, in a–z, 0–9 and the hyphen, at most 63 characters, into the state, the page or a turn. The page draws it as text.
+  - Take a name another computer goes by, or would: Postbox’s own computer’s, another host’s badge, the name another keeps under its short name, another’s `host-` name, or `removed`.
+  - Name the host after a rename, from a link to the old destination.
+  - Override the person’s short name, or a machine name they typed as the destination.
+
 ## What an Antigravity agent’s hook holds
 
 **Decision** (18 December 2026, #2502; the owner, the same day: “Harness decides all”, and Postbox “does not police permissions management”). In Auto, agy runs with `--mode auto`, and agy’s own auto mode decides every call: its terminal sandbox, its review of a command that would leave it, and the person’s own agy allow, ask and deny rules ([Google’s modes page](https://antigravity.google/docs/cli/modes)). The persona’s Tools checklist and its “Can publish” don’t bind an Antigravity agent in Auto: the agent is told what’s off, and agy decides. Postbox’s PreToolUse hook ([`server/remote/host/agy-auto.mjs`](../../server/remote/host/agy-auto.mjs)) never asks the person there ([Google’s hooks page](https://antigravity.google/docs/hooks)):
@@ -155,6 +164,20 @@ Where agy’s Auto isn’t available (business and enterprise accounts, or no te
 **What it protects against.** An agent turning Postbox’s hook off, or changing its plugin, by editing them through an edit tool. A command can still reach them; agy’s Auto judges a command. And `permission_prompt`, which would let an agent put a card of its own in front of the person.
 
 **Revisit when** agy lets a plugin hold its own files without a hook, or when agy’s Auto changes what it does headless.
+
+## What a UAT run’s agents inherit
+
+**Decision** (25 December 2026, [#2748](https://github.com/HJeon139/postbox/issues/2748)). The UAT runner starts real agents on the person’s computer, whose shells inherit its Postbox’s environment. That environment holds the variables on a list of what a run needs (`tools/uat/passed-env.mjs`) and what the runner sets itself. Everything else in the runner’s own environment is left out, with two exceptions: a run with a `--host` keeps the ssh agent, which Postbox’s own ssh to the host needs, and `- github: real` keeps GitHub’s, git’s and ssh’s variables. The run’s Postbox starts, and restarts, with that environment alone, once the check below has passed on it (`checkedEnv`). The live harness checks use the same list, without the check below.
+
+**Why a list of what passes, not of what doesn’t.** A credential’s variable can have any name, and each new tool brings its own, so a list of credentials is complete only until the next one, and it fails without a word. A list of needs fails where someone sees it: a tool in the run misses a variable, and one line adds it. What a run needs is short, too: the shell and its locale, the way to the network, Postbox’s own variables, and each harness’s folder and sign-in.
+
+**What it protects against.** An agent in a test room that reaches a service as the person because a token, a cloud key or the ssh agent was there in its shell. The runner checks that before Postbox starts, in the person’s login shell, whose profile can put a credential back: it reads the names of the variables that hold something, never their values, and stops the run when one that says it’s a credential isn’t on the list. It reads the names in the `env` of Claude Code’s user settings too, since Claude Code hands them to its agents. There it excuses the names on the list, and a cloud provider’s variables while that provider’s switch is on, and it stops on a file it can’t read. The check knows a credential by its name, so it misses one whose name doesn’t say so: the list is the control, and the check catches what goes around it.
+
+**What it doesn’t.** It isn’t containment: agents run as the person, with the person’s harness setup, MCP servers included, and tools that keep a sign-in in the person’s home use it. tests/uat/e2e/README.md, “What keeps a run’s agents off GitHub”, lists what’s left, and what a run with a host or `- github: real` keeps. `- outside: none` is the closed kind of run ([walk-away-uat.md](walk-away-uat.md), “Nothing leaves the computer”).
+
+**Outside a UAT, nothing changes.** Agents in the person’s own Postbox get the person’s environment, as a terminal does.
+
+**Revisit when** a run needs a credential of its own, or agents in a UAT run as another user.
 
 ## What reaches the browser
 

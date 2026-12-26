@@ -61,7 +61,7 @@ function listen(p) {
     if (ch.type === 'host.status' || ch.type === 'host.forget') {
       paintStatus(p, ch.data?.id);
       syncKeepUpdated(p, ch.data?.id);
-    } else if (['host', 'project', 'persona', 'load'].includes(ch.type)) p.paint();
+    } else if (['host', 'project', 'persona', 'load'].includes(ch.type)) onChange(p);
     focusAdded(p);
   });
   // “Last heard from” moves on with the clock.
@@ -73,6 +73,25 @@ function listen(p) {
     off();
     clearInterval(tick);
   };
+}
+
+/**
+ * Handles a host, project, persona or load change without tearing down an open editor or New host form while the
+ * person is working in it (#2725). If the edited host was removed, the editor closes and the tab repaints.
+ * @param {Panel} p
+ */
+function onChange(p) {
+  if (p.adding) return;
+  if (p.editing) {
+    if (S().hosts?.[p.editing]) {
+      paintStatus(p, p.editing);
+      syncKeepUpdated(p, p.editing);
+      return;
+    }
+    p.editing = null;
+    p.draft = null;
+  }
+  p.paint();
 }
 
 /**

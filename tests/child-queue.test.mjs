@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { atOnceOn, listenCapRaised, sendTask, startWaiting } from '../server/child-queue.mjs';
 import { saveSettings } from '../server/settings-route.mjs';
 import { checkHostSettings, HELPERS_AT_ONCE } from '../shared/remote-settings.mjs';
+import { heldStore, until } from './stop-reply-fixture.mjs';
 
 /**
  * Children by id: where they run, and how far along they are. @param {Record<string, { host?: string, busy?: boolean,
@@ -152,6 +153,34 @@ test('the setting takes 1 to 64, here and on a host, and refuses the rest with t
   assert.equal(emitted.length, 1, 'a refused value saves nothing');
   const host = checkHostSettings({ helpersAtOnce: 12 });
   assert.ok(host.ok && host.value.helpersAtOnce === 12);
+});
+
+test('#2725 saveSettings answers with the saved value and no seq while a commit is waiting', async () => {
+  const h = await heldStore();
+  const { store } = h;
+  const first = saveSettings(store, { helpersAtOnce: 4 });
+  assert.equal(first.helpersAtOnce, 4);
+  assert.equal(typeof first.seq, 'number');
+  await store.flush();
+
+  h.hold();
+  const pending = store.commit([{ type: 'project', data: { id: 'pr_hold', name: 'Hold', folder: '/tmp' } }]);
+  await h.atSync;
+  await until(() => store.waitingCommits === 1, 'commit waiting in fsync');
+
+  const during = saveSettings(store, { helpersAtOnce: 8 });
+  assert.equal(during.helpersAtOnce, 8, 'answer carries the new value even while held behind a commit');
+  assert.equal(Object.hasOwn(during, 'seq'), false, 'held answer carries no seq');
+
+  h.release();
+  await pending;
+  await store.flush();
+  assert.equal(store.state.settings.helpersAtOnce, 8);
+  const after = saveSettings(store, { helpersAtOnce: 12 });
+  assert.equal(after.helpersAtOnce, 12);
+  assert.equal(typeof after.seq, 'number');
+  assert.ok(after.seq > first.seq);
+  await store.close();
 });
 
 test('raising the number starts those waiting at once, with no turn ending anywhere', async () => {
