@@ -13,6 +13,7 @@ import { viewApp as viewAppOf } from '../server/view-app/view-app.mjs';
 import { viewOf } from '../server/view-app/view-of.mjs';
 import { reviewItem } from './review-item.mjs';
 
+export * from './arrange-children.mjs';
 export * from './arrange-fakes.mjs';
 export * from './arrange-work.mjs';
 
