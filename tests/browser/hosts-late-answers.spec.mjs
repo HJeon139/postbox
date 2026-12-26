@@ -166,14 +166,15 @@ for (const [how, leave] of Object.entries(BACK)) {
     await leave(settings);
     await edit(settings, A);
     await expect.soft(atOnce(page, A), 'the editor shows the 12 saved').toHaveValue('12');
-    await expect.soft(folder, 'and the project’s folder, saved once the host’s event was in').toHaveValue('/srv/late');
+    await expect.soft(folder, 'and the project’s folder, which waits for the host’s answer').toHaveValue('/srv/late');
     await expect(page.locator(`#ho-${a}-save`), 'its Save is on, though the answer hasn’t come').toBeEnabled();
+    expect(app.store.state.projects[pid].hostFolders?.[a], 'the folder isn’t sent before the host’s answer').toBeUndefined();
     await atOnce(page, A).fill('9');
     await atOnce(page, A).press('Tab');
     await page.locator(`#ho-${a}-save`).click();
     await expect(atOnce(page, A), 'saving there closes the editor').toBeHidden();
     expect(app.store.state.hosts[a].settings.helpersAtOnce, 'the 9 saved there').toBe(9);
-    expect(app.store.state.projects[pid].hostFolders[a], 'the first save’s folder stays').toBe('/srv/late');
+    expect(app.store.state.projects[pid].hostFolders[a], 'and the folder shown there').toBe('/srv/late');
   });
 }
 

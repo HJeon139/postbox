@@ -4,12 +4,12 @@
 /**
  * Holds the answer of each request `held` picks until release(), after the server has handled it. fetched resolves
  * once the first one has been handled. With fail, the request never reaches the server, and release() fails it as a
- * dropped connection does.
+ * dropped connection does. With refuse, it never reaches the server either, and release() answers it with that.
  * @param {import('@playwright/test').Page} page @param {string} url
  * @param {(request: import('@playwright/test').Request) => boolean} held
- * @param {{ fail?: boolean }} [opts]
+ * @param {{ fail?: boolean, refuse?: { status: number, json: any } }} [opts]
  */
-export async function holdAnswers(page, url, held, { fail = false } = {}) {
+export async function holdAnswers(page, url, held, { fail = false, refuse } = {}) {
   /** @type {() => void} */
   let release = () => {};
   const gate = new Promise((r) => {
@@ -27,6 +27,11 @@ export async function holdAnswers(page, url, held, { fail = false } = {}) {
       markFetched();
       await gate;
       return route.abort('connectionreset');
+    }
+    if (refuse) {
+      markFetched();
+      await gate;
+      return route.fulfill(refuse);
     }
     const response = await route.fetch();
     markFetched();

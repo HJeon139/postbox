@@ -11,14 +11,16 @@ import { toast } from './ui.mjs';
 /** @typedef {import('./hosts.mjs').Panel} Panel @typedef {import('./hosts.mjs').Draft} Draft */
 
 /**
- * Each host’s save on its way, by host id: the editor’s values it was sent with. It’s the page’s, not one Hosts tab’s,
- * since the tab left and opened again meanwhile is drawn anew, and its editor too waits for the save (#2766).
- * @type {Map<string, Draft>}
+ * Each host’s save on its way, by host id: the editor’s values it was sent with (draft), the editor’s own values it
+ * was sent from (from), and whether the stream has brought what it sent (landed). It’s the page’s, not one Hosts
+ * tab’s, since the tab left and opened again meanwhile is drawn anew, and its editor too waits for the save (#2766).
+ * @typedef {{ draft: Draft, from: Draft, landed: boolean }} Sending
+ * @type {Map<string, Sending>}
  */
 const sending = new Map();
 
 /** The values a save of the host on its way was sent with, if one is. @param {string} id */
-export const sentWith = (id) => sending.get(id);
+export const sentWith = (id) => sending.get(id)?.draft;
 
 /** @param {Panel} p */
 export const closeEditor = (p) => {
@@ -31,8 +33,10 @@ export const closeEditor = (p) => {
 
 /** The editor’s actions, pinned under the sheet so they’re in view however long the settings are (#1735). @param {Panel} p @param {any} host */
 export const editorActions = (p, host) => {
-  // A save of this host on its way holds its Save, in whichever of its editors is open; another host’s stays on.
-  const saving = sending.has(host.id);
+  // A save of this host on its way holds its Save in the editor it was sent from until its answer, and in another of
+  // its editors until the stream brings what it sent; another host’s stays on.
+  const s = sending.get(host.id);
+  const saving = Boolean(s && (p.draft === s.from || !s.landed));
   return [
     h('button.btn', { type: 'button', id: `ho-${host.id}-cancel`, onclick: () => closeEditor(p) }, 'Cancel'),
     h('span.grow'),
@@ -108,72 +112,81 @@ const save = async (p, host) => {
   const d = /** @type {Draft} */ (p.draft);
   const open = () => p.draft === d && p.root.isConnected;
   p.formError = '';
-  sending.set(host.id, structuredClone(d));
+  /** @type {Sending} */
+  const mine = { draft: structuredClone(d), from: d, landed: false };
+  sending.set(host.id, mine);
   p.paint();
+  // Once the stream brings what it sent, the host’s other editors may save again; the one it was sent from waits.
+  const landed = () => {
+    mine.landed = true;
+    if (sending.get(host.id) === mine && !open()) saveOn(host.id);
+  };
   try {
-    await send(host, { ...(validDest.value !== host.name ? { name: validDest.value } : {}), ...short, settings }, folders);
-    sent(host);
+    await send(host, { ...(validDest.value !== host.name ? { name: validDest.value } : {}), ...short, settings }, folders, landed);
+    sent(host, mine);
     toast({ title: `Saved ${validDest.value}` });
     if (open()) closeEditor(p);
   } catch (e) {
-    sent(host);
+    sent(host, mine);
     refused(p, open(), host, [e.message, e.next].filter(Boolean).join(' '));
   }
 };
 
-/**
- * A save of the host done, answered or heard on the stream: its Save is on again. In the host’s editor on the page
- * it’s turned on where it is, so what the person is typing there, and the control with focus, stay as they are.
- * @param {any} host
- */
-const sent = (host) => {
+/** A save of the host answered: its Save is on again, unless a later save of the host is on its way. @param {any} host @param {Sending} mine */
+const sent = (host, mine) => {
+  if (sending.get(host.id) !== mine) return;
   sending.delete(host.id);
-  const b = /** @type {HTMLButtonElement | null} */ (document.getElementById(`ho-${host.id}-save`));
+  saveOn(host.id);
+};
+
+/**
+ * Turns on the Save of the host’s editor on the page where it is, so what the person is typing there, and the
+ * control with focus, stay as they are.
+ * @param {string} id
+ */
+const saveOn = (id) => {
+  const b = /** @type {HTMLButtonElement | null} */ (document.getElementById(`ho-${id}-save`));
   if (!b?.disabled) return;
   b.disabled = false;
   b.textContent = 'Save';
 };
 
 /**
- * Saves the host, then each project’s folder that changed. The stream brings these too; each answer is folded in as
- * well (fold), so reopening before a late event shows what was saved. Each step goes on once the stream has brought
- * what it sent, if its answer hasn’t come by then, so an answer that never comes doesn’t hold the host’s Save until
- * the page is loaded again (#2766).
- * @param {any} host @param {Record<string, any>} patch @param {[string, string | null][]} folders
+ * Saves the host, then each project’s folder that changed, each once the step before it is answered: only a save’s own
+ * answer says it was saved (#2794). The stream brings these too; each answer is folded in as well (fold), so reopening
+ * before a late event shows what was saved. Once the stream brings what a step sent, landed() is called, so an answer
+ * that never comes doesn’t hold the host’s Save in its other editors until the page is loaded again (#2766).
+ * @param {any} host @param {Record<string, any>} patch @param {[string, string | null][]} folders @param {() => void} landed
  */
-const send = async (host, patch, folders) => {
+const send = async (host, patch, folders, landed) => {
   const hostWas = S().hosts[host.id];
   const name = patch.name ?? host.name;
   const hostIn = () => {
     const now = S().hosts[host.id];
     return Boolean(now) && now.name === name && (patch.short === undefined || (now.short ?? '') === patch.short) && holds(now.settings, patch.settings);
   };
-  fold('hosts', hostWas, await heard(api(`/api/hosts/${host.id}`, patch, 'PATCH'), hostIn));
+  fold('hosts', hostWas, await heard(api(`/api/hosts/${host.id}`, patch, 'PATCH'), hostIn, landed));
   for (const [pid, folder] of folders) {
     const projectWas = S().projects[pid];
     const folderIn = () => (S().projects[pid]?.hostFolders?.[host.id] ?? null) === folder;
-    fold('projects', projectWas, await heard(api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT'), folderIn));
+    fold('projects', projectWas, await heard(api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT'), folderIn, landed));
   }
 };
 
 /**
- * A request’s answer, or none once a change the stream brings leaves the page holding what the request sent: the
- * server has done it, whether or not its answer ever comes.
- * @param {Promise<any>} request @param {() => boolean} landed  whether the page holds what the request sent
+ * A request’s answer. A change the stream brings first that leaves the page holding what the request sent calls
+ * landed, once; it doesn’t end the request, since that change may be another page’s, and the answer a refusal.
+ * @param {Promise<any>} request @param {() => boolean} holds  whether the page holds what the request sent
+ * @param {() => void} landed
  */
-const heard = (request, landed) =>
-  new Promise((resolve, reject) => {
-    const off = client.on(() => landed() && finish(undefined));
-    /** @param {any} answer */
-    const finish = (answer) => {
-      off();
-      resolve(answer);
-    };
-    request.then(finish, (e) => {
-      off();
-      reject(e);
-    });
+const heard = (request, holds, landed) => {
+  const off = client.on(() => {
+    if (!holds()) return;
+    off();
+    landed();
   });
+  return request.finally(off);
+};
 
 /** Whether a stored setting is the one sent; keepAlive may hold more than was sent. @param {any} have @param {any} want @returns {boolean} */
 const holds = (have, want) =>
