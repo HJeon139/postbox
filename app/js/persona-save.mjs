@@ -1,10 +1,11 @@
 // A persona’s form in Settings (app/js/sheets.mjs, openSettings): where its run fields start, what its Save sends, and
-// what the answer does. Kept out of sheets.mjs, which is at its length ceiling.
+// what the answer does. It starts from the persona as stored (form-start.mjs), so Save sends only what changed. Kept
+// out of sheets.mjs, which is at its length ceiling.
 
 import { codexDefault } from '/shared/agent-facts.mjs';
 import { setupChoice } from '/shared/claude-setup.mjs';
-import { api, pageConfig } from './client.mjs';
-import { sending } from './sent-values.mjs';
+import { api, pageConfig, S } from './client.mjs';
+import { followStored, notSaved, openForm, otherPageLine, saveChanges, toSend } from './form-start.mjs';
 import { saveRefused } from './sheets-place.mjs';
 import { toast } from './ui.mjs';
 
@@ -53,17 +54,98 @@ export const personaValues = (desc, ins, tools, run) => ({
       }),
 });
 
+/** The persona as the form shows and sends it. @param {any} p */
+const shownPersona = (p) => personaValues(p.description ?? '', p.instructions ?? '', new Set(p.tools ?? []), runOf(p));
+
+/** The persona’s form opened, from the persona as stored. @param {any} p */
+export const openPersona = (p) => openForm(p.id, shownPersona(p));
+
+/** What the line for the fields with none of their own calls each. @type {Record<string, string>} */
+const LABELS = {
+  tools: 'Tools',
+  backend: 'Backend',
+  remote: 'Runs on',
+  model: 'Model',
+  effort: 'Effort',
+  contextWindow: 'Context window',
+  permissionMode: 'Permissions',
+  folder: 'Folder',
+  usesHostSetup: 'Your Claude Code setup',
+  canPublish: 'Can publish outside Postbox',
+  mcpOff: 'MCP servers turned off',
+  skillsOff: 'Skills turned off',
+};
+
+/** A value as the line says it. @param {string} k @param {any} v */
+const shown = (k, v) => {
+  if (k === 'remote') return v?.hostId ? (S().hosts?.[v.hostId]?.name ?? v.hostId) : 'this computer';
+  if (typeof v === 'boolean') return v ? 'on' : 'off';
+  return v;
+};
+
 /**
- * Saves the persona with the form’s values.
- * @param {any} p @param {Record<string, any>} values
- * @param {{ back: () => void, run: any, paintRun: () => void, runBox: HTMLElement }} form
+ * The form’s fields, given to its form: their values, a way to set one, and the lines that say another page changed
+ * one, under What it does and Instructions, and for the rest in one line ('*').
+ * @param {import('./form-start.mjs').Form} form
+ * @param {{ desc: HTMLTextAreaElement, ins: HTMLTextAreaElement, tools: Set<string>, run: any, paintRun: () => void, runBox: HTMLElement }} fields
  */
-export const savePersona = (p, values, { back, run, paintRun, runBox }) =>
-  sending(p.id, values, api(`/api/personas/${p.id}`, values, 'PATCH'))
-    .then(() => {
+export function followPersona(form, { desc, ins, tools, run, paintRun, runBox }) {
+  form.values = () => personaValues(desc.value, ins.value, tools, run);
+  form.alive = () => desc.isConnected;
+  form.set = (k, v) => {
+    if (k === 'description') desc.value = v;
+    else if (k === 'instructions') ins.value = v;
+    else if (k === 'tools') {
+      tools.clear();
+      for (const t of v) tools.add(t);
+      for (const b of runBox.parentElement?.querySelectorAll('.chip[aria-pressed]') ?? []) {
+        b.classList.toggle('on', tools.has(b.textContent ?? ''));
+        b.setAttribute('aria-pressed', String(tools.has(b.textContent ?? '')));
+      }
+    } else {
+      run[k] = k === 'remote' ? (v?.hostId ?? null) : v;
+      paintRun();
+    }
+  };
+  const lines = { description: otherPageLine('description'), instructions: otherPageLine('instructions'), rest: otherPageLine('*') };
+  const stored = () => (S().personas[form.key] ? shownPersona(S().personas[form.key]) : null);
+  followStored(Object.values(lines), form, stored, { show: shown, label: (k) => LABELS[k] ?? k });
+  return lines;
+}
+
+/**
+ * What Save sends: the fields that changed. Where it runs gives its folder its meaning, so a change of backend or
+ * host sends the folder with it, and the server checks it for where it will run, as it did before #2794.
+ * @param {import('./form-start.mjs').Form} form
+ */
+function personaPatch(form) {
+  const patch = toSend(form);
+  const now = form.values();
+  if ((Object.hasOwn(patch, 'backend') || Object.hasOwn(patch, 'remote')) && Object.hasOwn(now, 'folder')) patch.folder = now.folder;
+  return patch;
+}
+
+/**
+ * Saves what changed. Its answer goes back to the list only while the form is on the page with nothing changed since;
+ * a refusal shows in the form, or once it’s gone, in a toast naming the persona and any value it put back.
+ * @param {import('./form-start.mjs').Form} form
+ * @param {{ p: any, back: () => void, run: any, paintRun: () => void, runBox: HTMLElement }} opts
+ */
+export function savePersona(form, { p, back, run, paintRun, runBox }) {
+  const patch = personaPatch(form);
+  if (!Object.keys(patch).length) return void back();
+  return saveChanges(form, patch, () => api(`/api/personas/${form.key}`, patch, 'PATCH'))
+    .then(({ moved }) => {
       // One rule for every setting.
       toast({ title: `Saved ${p.handle}`, text: 'It runs with this from its next turn, in every conversation it’s in.' });
-      back();
+      if (!moved && form.alive()) back();
     })
-    // Where it runs changed: the server’s refusal shows under Runs on (#120).
-    .catch((e) => saveRefused(e, run, p, paintRun, runBox));
+    .catch((e) => {
+      // Where it runs changed: the server’s refusal shows under Runs on (#120).
+      if (form.alive()) return saveRefused(e, run, p, paintRun, runBox);
+      // Kept the old setting rather than stop the agent’s work (narrow-confirm.mjs): nothing was saved, and nothing failed.
+      if (e?.code === 'kept') return;
+      const put = (e.reopened?.put ?? []).map((/** @type {[string, any]} */ [k, v]) => String(shown(k, v)));
+      toast({ title: `Couldn’t save ${p.handle}`, text: notSaved(e.message, put), level: 'blocking' });
+    });
+}

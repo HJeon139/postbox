@@ -3,11 +3,11 @@
 
 import { api, S } from './client.mjs';
 import { h } from './dom.mjs';
+import { followStored, notSaved, openForm, otherPageLine, saveChanges, toSend } from './form-start.mjs';
 import { heard } from './go-when-there.mjs';
 import { checkField } from './hosts-parts.mjs';
 import { barAction, barSign, formHead, listHead, pickList, sectionHead } from './manage-list.mjs';
 import { agentsIn, membersList } from './room-members.mjs';
-import { sending, sentValues } from './sent-values.mjs';
 import { navigate, route, toast } from './ui.mjs';
 
 const rooms = () =>
@@ -89,22 +89,25 @@ function roomForm(
   /** @type {Record<string, any>} */ at,
   /** @type {any} */ sheets,
 ) {
-  const title = h('input.input', {
-    id: 'rm-title',
-    value: sentValues(t.id) ?? t.title,
-    onkeydown: (/** @type {KeyboardEvent} */ e) => e.key === 'Enter' && void save(),
-  });
-  const save = () =>
-    sending(t.id, title.value, api(`/api/threads/${t.id}`, { title: title.value }, 'PATCH'))
-      .then(async () => {
-        toast({ title: `Saved ${title.value}` });
-        // Opened on this room from the room itself (its Manage button, /rename), Save goes back there; from the list, to the list.
-        if (at.direct) return sheets.close();
-        // Once the page has heard of the new title, so the list shows it.
-        await heard(() => S().threads[t.id]?.title === title.value.trim());
-        back();
-      })
-      .catch((e) => toast({ title: 'Couldn’t save the room', text: e.message, level: 'blocking' }));
+  const form = openForm(t.id, { title: t.title });
+  const title = /** @type {HTMLInputElement} */ (
+    h('input.input', {
+      id: 'rm-title',
+      value: form.start.title,
+      'aria-describedby': 'rm-title-other',
+      onkeydown: (/** @type {KeyboardEvent} */ e) => e.key === 'Enter' && void save(),
+    })
+  );
+  const line = otherPageLine('title');
+  line.id = 'rm-title-other';
+  form.values = () => ({ title: title.value });
+  form.set = (_k, v) => {
+    title.value = v;
+  };
+  form.alive = () => title.isConnected;
+  followStored([line], form, () => (S().threads[t.id] ? { title: S().threads[t.id].title } : null));
+  // Opened on this room from the room itself (its Manage button, /rename), Save goes back there; from the list, to the list.
+  const save = () => saveRoom(form, at.direct ? sheets.close : back, !at.direct);
   setFoot(
     h(
       'button.btn.danger',
@@ -121,7 +124,7 @@ function roomForm(
   const members = membersList(t, paint, at, sheets);
   return [
     ...formHead('All rooms', back, t.title),
-    h('div.field', h('label.label', { for: 'rm-title' }, 'Title'), title),
+    h('div.field', h('label.label', { for: 'rm-title' }, 'Title'), title, line),
     listHead('Members', members.bar),
     members.list,
     members.zone, // under the rows, so nothing moves under a drag
@@ -135,6 +138,27 @@ function roomForm(
     standInField(t),
     h('div.row-flex.wrap', h('button.btn.sm', { type: 'button', onclick: () => sheets.openPermissions({ threadId: t.id }) }, 'Permissions…')),
   ];
+}
+
+/**
+ * Saves the title if it changed. Its answer closes the form only while it’s on the page with nothing typed since: for
+ * the list, once the page has heard of the new title, so the list shows it.
+ * @param {import('./form-start.mjs').Form} form @param {() => void} done  closes the form @param {boolean} toList
+ */
+function saveRoom(form, done, toList) {
+  const patch = toSend(form);
+  if (!Object.keys(patch).length) return void done();
+  const untouched = () => form.alive() && !Object.keys(toSend(form)).length;
+  return saveChanges(form, patch, () => api(`/api/threads/${form.key}`, patch, 'PATCH'))
+    .then(async () => {
+      toast({ title: `Saved ${patch.title}` });
+      if (toList && untouched()) await heard(() => S().threads[form.key]?.title === patch.title.trim());
+      if (untouched()) done();
+    })
+    .catch((e) => {
+      const put = (e.reopened?.put ?? []).map((/** @type {[string, any]} */ [, v]) => v);
+      toast({ title: 'Couldn’t save the room', text: notSaved(e.message, put), level: 'blocking' });
+    });
 }
 
 /**

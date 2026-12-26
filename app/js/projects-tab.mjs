@@ -3,10 +3,10 @@
 
 import { api, client, S } from './client.mjs';
 import { h } from './dom.mjs';
+import { followStored, notSaved, openForm, otherPageLine, saveChanges, toSend } from './form-start.mjs';
 import { heard } from './go-when-there.mjs';
 import { barAction, barSign, formHead, listHead, pickList } from './manage-list.mjs';
 import { confirmDeleteProject, deleteProjectButton, LAST } from './project-delete.mjs';
-import { sending, sentValues } from './sent-values.mjs';
 import { toast } from './ui.mjs';
 
 /** What a project of a hosted Postbox shows where a local one shows its folder: it has none on the server. */
@@ -91,19 +91,24 @@ function newProject(setFoot, back) {
  */
 function editProject(p, setFoot, back) {
   const id = `pj-push-${p.id}`;
-  const input = h('input.input.mono', {
-    id,
-    value: sentValues(p.id) ?? p.pushUrl ?? '',
-    placeholder: 'https://github.com/owner/name.git',
-    'aria-describedby': `${id}-help`,
-  });
-  const save = () =>
-    sending(p.id, input.value, api(`/api/projects/${p.id}/push-url`, { url: input.value }, 'PUT'))
-      .then(() => {
-        toast({ title: input.value.trim() ? `Pushes you ask for go to ${input.value.trim()}` : 'Pushes you ask for ask you first' });
-        back();
-      })
-      .catch((e) => toast({ title: 'Couldn’t save the repository', text: e.message, level: 'blocking' }));
+  const form = openForm(p.id, { url: p.pushUrl ?? '' });
+  const input = /** @type {HTMLInputElement} */ (
+    h('input.input.mono', {
+      id,
+      value: form.start.url,
+      placeholder: 'https://github.com/owner/name.git',
+      'aria-describedby': `${id}-help ${id}-other`,
+    })
+  );
+  const line = otherPageLine('url');
+  line.id = `${id}-other`;
+  form.values = () => ({ url: input.value });
+  form.set = (_k, v) => {
+    input.value = v;
+  };
+  form.alive = () => input.isConnected;
+  followStored([line], form, () => (S().projects[p.id] ? { url: S().projects[p.id].pushUrl ?? '' } : null));
+  const save = () => saveProject(form, back);
   setFoot(deleteProjectButton(p, back), h('span.grow'), h('button.btn.send', { type: 'button', onclick: save }, 'Save'));
   return [
     ...formHead('All projects', back, p.name),
@@ -122,6 +127,26 @@ function editProject(p, setFoot, back) {
         { id: `${id}-help` },
         'When you ask an agent to push, Postbox pushes its branch here itself. Empty, every push asks you first. A folder on this computer runs that repository’s own hooks when it receives a push.',
       ),
+      line,
     ),
   ];
+}
+
+/**
+ * Saves the repository if it changed. Its answer goes back to the list only while the form is on the page with nothing
+ * typed since. @param {import('./form-start.mjs').Form} form @param {() => void} back
+ */
+function saveProject(form, back) {
+  const patch = toSend(form);
+  if (!Object.keys(patch).length) return void back();
+  return saveChanges(form, patch, () => api(`/api/projects/${form.key}/push-url`, patch, 'PUT'))
+    .then(({ moved }) => {
+      const url = patch.url.trim();
+      toast({ title: url ? `Pushes you ask for go to ${url}` : 'Pushes you ask for ask you first' });
+      if (!moved && form.alive()) back();
+    })
+    .catch((e) => {
+      const put = (e.reopened?.put ?? []).map((/** @type {[string, any]} */ [, v]) => v || 'No repository');
+      toast({ title: 'Couldn’t save the repository', text: notSaved(e.message, put), level: 'blocking' });
+    });
 }

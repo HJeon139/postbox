@@ -20,6 +20,7 @@ import { boilerplateRow } from './boilerplate-row.mjs';
 import { checkField } from './check-field.mjs';
 import { api, client, headerOf, pageConfig, S, sessionsOf, threadsOf } from './client.mjs';
 import { ago, fill, h, icon, plural } from './dom.mjs';
+import { sentOf } from './form-start.mjs';
 import { goToNew, goWhenThere, heard } from './go-when-there.mjs';
 import { hostsPanel } from './hosts.mjs';
 import { pinnedFoot } from './manage-list.mjs';
@@ -28,13 +29,12 @@ import { openNewThread } from './new-thread-sheet.mjs';
 import { peopleTab } from './people-tab.mjs';
 import { openPermissions } from './permissions.mjs';
 import { lifeButtons } from './persona-delete.mjs';
-import { personaValues, runOf, savePersona } from './persona-save.mjs';
+import { followPersona, openPersona, runOf, savePersona } from './persona-save.mjs';
 import { personasList } from './personas-list.mjs';
 import { profile } from './profile-tab.mjs';
 import { projectsTab } from './projects-tab.mjs';
 import { confirmRemove } from './remove-from-room.mjs';
 import { roomsTab } from './rooms-tab.mjs';
-import { sentValues } from './sent-values.mjs';
 import { focusOpened, openAt } from './settings-open.mjs';
 import { tabVisits } from './settings-visits.mjs';
 import { setupField } from './setup-field.mjs';
@@ -795,10 +795,11 @@ export function openSettings(tab = 'appearance', personaId = null) {
   };
   const personas = (/** @type {() => void} */ paintTab) => {
     const kept = personaId && S().personas[personaId];
-    const editing = kept && { ...kept, ...sentValues(kept.id) };
+    const form = kept && openPersona(kept);
+    const editing = kept && { ...kept, ...sentOf(kept.id) };
     // Between the list and a persona’s form, focus goes to the form’s first field, and back to its Edit button.
     if (editing)
-      return personaForm(editing, () => {
+      return personaForm(editing, form, () => {
         personaId = null;
         paintTab();
         document.getElementById(`pe-edit-${editing.id}`)?.focus();
@@ -814,7 +815,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
       h('p.small.dim', 'An edit applies from each agent’s next turn, in every conversation it’s in. A turn that’s running keeps what it started with.'),
     ];
   };
-  const personaForm = (p, back) => {
+  const personaForm = (p, form, back) => {
     const tools = new Set(p.tools);
     const run = runOf(p);
     const runBox = h('div.form-grid');
@@ -823,11 +824,12 @@ export function openSettings(tab = 'appearance', personaId = null) {
     // All of it in view: a description runs to 200 characters, which one line would hide most of (#1735).
     const desc = h('textarea.textarea', { id: 'pe-d', rows: 2, style: { minHeight: '52px' } }, p.description);
     const ins = h('textarea.textarea', { id: 'pe-i', style: { minHeight: '100px' } }, p.instructions);
+    const lines = followPersona(form, { desc, ins, tools, run, paintRun, runBox });
     return [
       h('button.btn.sm.ghost', { type: 'button', onclick: back, style: { alignSelf: 'flex-start' } }, icon('back', 'i-sm'), 'All personas'),
       h('b', p.handle),
-      h('div.field', h('label.label', { for: 'pe-d' }, 'What it does'), desc),
-      h('div.field', h('label.label', { for: 'pe-i' }, 'Instructions'), ins),
+      h('div.field', h('label.label', { for: 'pe-d' }, 'What it does'), desc, lines.description),
+      h('div.field', h('label.label', { for: 'pe-i' }, 'Instructions'), ins, lines.instructions),
       runBox,
       h(
         'div.field',
@@ -857,6 +859,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
         ),
         run.backend === 'mock' ? null : h('span.help', toolsHelp(run.backend)),
       ),
+      lines.rest,
       // Its rules, folders and MCP servers, with where each comes from (#66), over this sheet.
       p.backend && p.backend !== 'mock'
         ? h(
@@ -872,7 +875,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
           'button.btn.send',
           {
             type: 'button',
-            onclick: () => savePersona(p, personaValues(desc.value, ins.value, tools, run), { back, run, paintRun, runBox }),
+            onclick: () => savePersona(form, { p, back, run, paintRun, runBox }),
           },
           'Save',
         ),
