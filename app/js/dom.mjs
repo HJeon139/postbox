@@ -99,6 +99,8 @@ export function pressEnds(ended) {
         tap = window.setTimeout(end, TAP_MS);
       };
       window.addEventListener('pointerup', up, opts);
+      // A new press within TAP_MS is still down: the last touch’s timer mustn’t end it.
+      window.addEventListener('pointerdown', () => clearTimeout(tap), opts);
       window.addEventListener('keyup', (e) => e.key === ' ' && after(), opts);
       bound = window.setTimeout(end, HOLD_MS);
     },

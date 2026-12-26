@@ -233,4 +233,22 @@ test.describe('a tap', () => {
     await expect.poll(() => KINDS[0].shown(page), { message: 'its height, well before HOLD_MS', timeout: 1000 }).toBe(true);
     await expect(monday, 'not a click').not.toHaveAttribute('aria-pressed', 'true');
   });
+
+  // A second touch within TAP_MS of one with no click is a press of its own: the first one’s timer doesn’t end it.
+  test('375 px: a second touch soon after one with no click holds a picture while it’s down', async ({ page }) => {
+    await page.addInitScript(() => addEventListener('touchend', (e) => e.preventDefault(), { passive: false }));
+    const { monday, release } = await openHeld(page, KINDS[0], false);
+    const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await monday.boundingBox());
+    const at = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at });
+    await release();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at });
+    const downAt = Date.now();
+    await expect.poll(() => Date.now() - downAt, { message: 'the second finger stays down past TAP_MS' }).toBeGreaterThan(700);
+    expect(await KINDS[0].shown(page), 'still held while the second finger is down').toBe(false);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => KINDS[0].shown(page), { message: 'its height once the second touch lifts', timeout: 1000 }).toBe(true);
+  });
 });
