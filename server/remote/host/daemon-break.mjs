@@ -42,7 +42,7 @@ export function holdBreak(brk, me, now, proc, grace) {
     if (!lockStale(brk, now, proc, grace)) return false;
     const aside = setAside(brk);
     if (aside && !lockStale(aside, now, proc, grace)) return false;
-    if (aside) rmSync(aside, { recursive: true, force: true });
+    if (aside) removeStale(aside);
     if (!placeBreak(brk, me)) return false;
   }
   if (!heldAside(brk, me, now, proc, grace)) return true;
@@ -58,7 +58,24 @@ export function holdBreak(brk, me, now, proc, grace) {
  */
 export function dropBreak(brk, me) {
   if (owner(brk) === me) setAside(brk);
-  for (const aside of asides(brk)) if (owner(aside) === me) rmSync(aside, { recursive: true, force: true });
+  for (const aside of asides(brk)) if (owner(aside) === me) removeOwn(brk, aside);
+}
+
+/**
+ * Removes this process’s own break lock set aside. One that can’t be removed is moved to `<brk>.free.*`, where no
+ * breaker judges it: aside, it would hold the lock for as long as this process lives.
+ * @param {string} brk @param {string} aside
+ */
+function removeOwn(brk, aside) {
+  try {
+    rmSync(aside, { recursive: true, force: true });
+  } catch {
+    try {
+      renameSync(aside, `${brk}.free.${randomUUID()}`);
+    } catch {
+      // Gone meanwhile, or its folder can’t be written: nothing more can be done from here.
+    }
+  }
 }
 
 /**
@@ -107,9 +124,22 @@ function heldAside(brk, me, now, proc, grace) {
   for (const aside of asides(brk)) {
     if (owner(aside) === me) continue;
     if (!lockStale(aside, now, proc, grace)) return true;
-    rmSync(aside, { recursive: true, force: true });
+    removeStale(aside);
   }
   return false;
+}
+
+/**
+ * Removes a stale break lock set aside. One that can’t be removed is left: it stays stale, so it holds nothing, and a
+ * throw here would leave this process’s own break lock at its name, live, while it tries again.
+ * @param {string} aside
+ */
+function removeStale(aside) {
+  try {
+    rmSync(aside, { recursive: true, force: true });
+  } catch {
+    // Left aside, stale: the next breaker passes it as this one does.
+  }
 }
 
 /** The break locks set aside, by a breaker here or the install script (`<brk>.gone.*`). @param {string} brk */

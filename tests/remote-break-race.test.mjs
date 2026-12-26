@@ -4,7 +4,7 @@
 // it calls while it holds its break lock, between finding a lock stale and removing it.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -162,6 +162,55 @@ test('a breaker that died after setting a stale break lock aside leaves nothing 
     dropLock(r.lock, rec(910));
     assert.deepEqual(readdirSync(r.root), [], 'the dead lock set aside went with the break');
   } finally {
+    r.done();
+  }
+});
+
+test('a dead break lock set aside that can’t be removed: the breaker passes it, takes the start lock and drops its own break lock', {
+  skip: process.getuid?.() === 0,
+}, () => {
+  const r = room();
+  const aside = `${r.brk}.gone.4321`;
+  try {
+    hold(aside, 950);
+    chmodSync(aside, 0o500);
+    r.live.add(910);
+    assert.equal(takeLock(r.lock, rec(910), Date.now, r.proc()), true, 'the dead start lock is broken and taken');
+    assert.deepEqual(r.breakers(), [rec(950)], 'no break lock but the dead one is left');
+    // 910 dies holding the start lock: the next attach breaks it past the same lock set aside.
+    r.live.delete(910);
+    r.live.add(911);
+    assert.equal(takeLock(r.lock, rec(911), Date.now, r.proc()), true, 'and the next take succeeds');
+    assert.deepEqual(r.breakers(), [rec(950)]);
+  } finally {
+    chmodSync(aside, 0o700);
+    r.done();
+  }
+});
+
+test('a breaker whose own break lock can’t be removed when it lets go leaves nothing that holds the lock', { skip: process.getuid?.() === 0 }, () => {
+  const r = room();
+  try {
+    hold(`${r.brk}.gone.4321`, 920);
+    r.live.add(920);
+    r.live.add(910);
+    // X (910) has taken the name and is judging Y’s (920) live lock set aside: X’s own lock can’t be removed now.
+    const x = r.proc((o) => {
+      if (o.pid === 920) chmodSync(r.brk, 0o500);
+    });
+    assert.equal(takeLock(r.lock, rec(910), Date.now, x), false, 'Y still holds the break lock');
+    const held = readdirSync(r.root).filter((n) => n.startsWith('start.lock.break.gone.'));
+    assert.deepEqual(
+      held.map((n) => read(join(r.root, n, 'owner'))),
+      [rec(920)],
+      'X’s lock isn’t left where a breaker judges it',
+    );
+    // Y dies: the next attach breaks past it while X still lives.
+    r.live.delete(920);
+    r.live.add(930);
+    assert.equal(takeLock(r.lock, rec(930), Date.now, r.proc()), true);
+  } finally {
+    for (const n of readdirSync(r.root)) chmodSync(join(r.root, n), 0o700);
     r.done();
   }
 });

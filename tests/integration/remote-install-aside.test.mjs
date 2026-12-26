@@ -3,8 +3,8 @@
 // break. No network; nothing touches the real home folder.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { bootId } from '../../server/remote/host/proc.mjs';
 import { bundle } from '../../server/remote/install.mjs';
@@ -38,6 +38,30 @@ test('an install leaves a dead owner’s start lock while a live breaker’s bre
     assert.equal(again.stdout, `installed ${VERSION}\n`);
     assert.deepEqual(top(root), [VERSION, 'locks'], 'nothing is left in locks');
   } finally {
+    rmSync(m.root, { recursive: true, force: true });
+  }
+});
+
+test('an install passes a dead break lock set aside that can’t be removed, and leaves no break lock of its own', {
+  skip: SKIP || process.getuid?.() === 0,
+}, () => {
+  const m = machines();
+  const lock = hostPaths(m.home, VERSION).lock;
+  const aside = `${lock}.break.gone.4321`;
+  try {
+    const { tar } = bundle({ version: VERSION });
+    const dead = JSON.stringify({ pid: deadPid(), bootId: bootId(), startTime: 1 });
+    for (const dir of [lock, aside]) {
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      writeFileSync(join(dir, 'owner'), dead);
+    }
+    chmodSync(aside, 0o500);
+    const r = installOnce(m, tar);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `installed ${VERSION}\n`);
+    assert.deepEqual(readdirSync(dirname(lock)), [basename(aside)], 'only the dead one set aside is left in locks');
+  } finally {
+    chmodSync(aside, 0o700);
     rmSync(m.root, { recursive: true, force: true });
   }
 });
