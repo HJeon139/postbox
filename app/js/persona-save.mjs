@@ -108,8 +108,8 @@ export function followPersona(form, { desc, ins, tools, run, paintRun, runBox })
     }
   };
   const lines = { description: otherPageLine('description'), instructions: otherPageLine('instructions'), rest: otherPageLine('*') };
-  const stored = () => (S().personas[form.key] ? shownPersona(S().personas[form.key]) : null);
-  followStored(Object.values(lines), form, stored, { show: shown, label: (k) => LABELS[k] ?? k });
+  form.stored = () => (S().personas[form.key] ? shownPersona(S().personas[form.key]) : null);
+  followStored(Object.values(lines), form, { show: shown, label: (k) => LABELS[k] ?? k });
   return lines;
 }
 

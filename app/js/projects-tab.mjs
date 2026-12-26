@@ -107,7 +107,8 @@ function editProject(p, setFoot, back) {
     input.value = v;
   };
   form.alive = () => input.isConnected;
-  followStored([line], form, () => (S().projects[p.id] ? { url: S().projects[p.id].pushUrl ?? '' } : null));
+  form.stored = () => (S().projects[p.id] ? { url: S().projects[p.id].pushUrl ?? '' } : null);
+  followStored([line], form);
   const save = () => saveProject(form, back);
   setFoot(deleteProjectButton(p, back), h('span.grow'), h('button.btn.send', { type: 'button', onclick: save }, 'Save'));
   return [
