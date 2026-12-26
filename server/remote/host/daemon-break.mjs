@@ -42,7 +42,7 @@ export function holdBreak(brk, me, now, proc, grace) {
   if (!placeLock(brk, me)) {
     if (!lockStale(brk, now, proc, grace)) return false;
     const aside = setAside(brk);
-    if (aside && !lockStale(aside, now, proc, grace)) return false;
+    if (aside && !asideStale(aside, now, proc, grace)) return false;
     if (aside) removeStale(aside);
     if (!placeLock(brk, me)) return false;
   }
@@ -125,10 +125,20 @@ function setAside(brk) {
 function heldAside(brk, me, now, proc, grace) {
   for (const aside of asides(brk)) {
     if (owner(aside) === me) continue;
-    if (!lockStale(aside, now, proc, grace)) return true;
+    if (!asideStale(aside, now, proc, grace)) return true;
     removeStale(aside);
   }
   return false;
+}
+
+/**
+ * Whether a break lock set aside holds nothing: it’s stale (lockStale), or it has no record. Every break lock is placed
+ * with its record and set aside whole, so one aside without a record is one a remover was killed partway through
+ * removing (#2812), not one being made.
+ * @param {string} aside @param {() => number} now @param {LockProc} proc @param {number} grace
+ */
+function asideStale(aside, now, proc, grace) {
+  return owner(aside) === null || lockStale(aside, now, proc, grace);
 }
 
 /**

@@ -1,15 +1,17 @@
-// The install script’s start lock against a stall (#2812; designs/architecture/remote-hosts.md, “Locks on the host”),
-// with real sh and tar: an install stalled between making the start lock and writing its record doesn’t share it with
-// an attach. No network; nothing touches the real home folder.
+// The install script’s start lock against a stall and a killed remover (#2812; designs/architecture/remote-hosts.md,
+// “Locks on the host”), with real sh and tar: an install stalled between making the start lock and writing its record
+// doesn’t share it with an attach, and a break lock set aside with no record holds nothing. No network; nothing
+// touches the real home folder.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { bootId } from '../../server/remote/host/proc.mjs';
 import { bundle } from '../../server/remote/install.mjs';
 import { hostPaths } from '../../shared/remote-protocol.mjs';
-import { installOnce, liveRecord, machines, SKIP, VERSION } from './remote-install-fixtures.mjs';
+import { deadPid, installOnce, liveRecord, machines, SKIP, top, VERSION } from './remote-install-fixtures.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -60,6 +62,25 @@ test('an install stalled between making the start lock and writing its record le
     assert.equal(readFileSync(join(lock, 'owner'), 'utf8'), record, 'the attach still holds it');
     assert.equal(existsSync(join(root, VERSION)), false, 'the install replaced nothing');
     assert.deepEqual(readdirSync(dirname(lock)), [`${VERSION}.lock`], 'nothing but the attach’s lock is in locks');
+  } finally {
+    rmSync(m.root, { recursive: true, force: true });
+  }
+});
+
+test('an install breaks a dead start lock past a break lock set aside with no record, and removes that one', { skip: SKIP }, () => {
+  const m = machines();
+  try {
+    const { tar } = bundle({ version: VERSION });
+    const root = join(m.home, '.postbox-remote');
+    const lock = hostPaths(m.home, VERSION).lock;
+    mkdirSync(lock, { recursive: true, mode: 0o700 });
+    writeFileSync(join(lock, 'owner'), JSON.stringify({ pid: deadPid(), bootId: bootId(), startTime: 1 }));
+    // Its remover was killed after removing its record, before removing the folder: so it’s new, too.
+    mkdirSync(`${lock}.break.gone.4321`, { mode: 0o700 });
+    const r = installOnce(m, tar);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `installed ${VERSION}\n`);
+    assert.deepEqual(top(root), [VERSION, 'locks'], 'nothing is left in locks');
   } finally {
     rmSync(m.root, { recursive: true, force: true });
   }

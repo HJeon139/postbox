@@ -81,13 +81,14 @@ export const INSTALL_SCRIPT = `
   me="{\\"pid\\":$$,\\"bootId\\":\\"$(cat /proc/sys/kernel/random/boot_id)\\",\\"startTime\\":$1}"; };
   self;
   dead() { if [ -f "$1/${LOCK_OWNER}" ]; then if live "$1/${LOCK_OWNER}"; then return 1; fi; return 0; fi; [ -n "$(find "$1" -prune -mmin +1 2>/dev/null)" ]; };
+  gone() { [ -f "$1/${LOCK_OWNER}" ] || return 0; dead "$1"; };
   mine() { [ "$(cat "$1/${LOCK_OWNER}" 2>/dev/null)" = "$me" ]; };
   drop() { if mine "$1"; then rm -rf "$1.free.$$"; mv "$1" "$1.free.$$" && rm -rf "$1.free.$$" || true; fi; };
-  held() { for a in "$lk".break.gone.*; do [ -d "$a" ] || continue; mine "$a" && continue; dead "$a" || return 0; rm -rf "$a"; done; return 1; };
+  held() { for a in "$lk".break.gone.*; do [ -d "$a" ] || continue; mine "$a" && continue; gone "$a" || return 0; rm -rf "$a" || true; done; return 1; };
   place() { q=$1.new.$$; rm -rf "$q"; [ -e "$1" ] && return 1; if mkdir "$q" && printf "%s\\n" "$me" > "$q/${LOCK_OWNER}" && mv "$q" "$1" 2>/dev/null && mine "$1"; then return 0; fi; rm -rf "$q" "$1/\${q##*/}"; return 1; };
   takeb() { place "$lk.break" || return 1; held || return 0; dropb; return 1; };
-  unb() { g=$lk.break.gone.$$; dead "$lk.break" || return 0; if [ -e "$g" ]; then dead "$g" || return 0; rm -rf "$g"; fi; mv "$lk.break" "$g" 2>/dev/null || return 0; if dead "$g"; then rm -rf "$g"; fi; };
-  dropb() { g=$lk.break.gone.$$.f; if [ -e "$g" ] && dead "$g"; then rm -rf "$g"; fi; if [ -e "$g" ]; then :; elif mine "$lk.break"; then mv "$lk.break" "$g" 2>/dev/null || true; fi; for a in "$lk".break.gone.*; do if [ -d "$a" ] && mine "$a"; then rm -rf "$a"; fi; done; };
+  unb() { g=$lk.break.gone.$$; dead "$lk.break" || return 0; if [ -e "$g" ]; then gone "$g" || return 0; rm -rf "$g" || true; fi; mv "$lk.break" "$g" 2>/dev/null || return 0; if gone "$g"; then rm -rf "$g" || true; fi; };
+  dropb() { g=$lk.break.gone.$$.f; if [ -e "$g" ] && gone "$g"; then rm -rf "$g" || true; fi; if [ -e "$g" ]; then :; elif mine "$lk.break"; then mv "$lk.break" "$g" 2>/dev/null || true; fi; for a in "$lk".break.gone.*; do if [ -d "$a" ] && mine "$a"; then rm -rf "$a"; fi; done; };
   clean() { cd /; rm -rf "$t"; if [ -n "$h" ]; then drop "$lk"; fi; if [ -n "$hb" ]; then dropb; fi; };
   trap clean EXIT;
   mkdir -p "$r";
