@@ -1,7 +1,7 @@
 // #2752: a reaction with end: true on the person’s own question dropped the answer. Asked “What color was each?”, an
 // agent read the review’s revision, reacted ✅ to the question with end: true, and wrote the right answer, which wasn’t
-// posted: the person saw only the ✅. The reaction doesn’t end a turn that owes the person its answer, and each ending
-// the old code made (#2381, #2517) still holds.
+// posted: the person saw only the ✅. The reaction doesn’t end a turn that owes the person its answer, and the endings
+// of #2381 and #2517 still hold.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -143,8 +143,8 @@ test('#2752: untold work works as on main: its report is posted after the ending
   assert.deepEqual(said(f, 'alpha'), ['terms.md is done.']);
 });
 
-// Found in review of #2769: words written before the answer was known, or to another of the person’s messages, aren’t
-// the answer to the one reacted to.
+// Words written before the answer was known, or to another of the person’s messages, aren’t the answer to the one
+// reacted to.
 
 test('#2752: a line written before the read isn’t the answer, so the answer after the reaction is posted', async () => {
   const { f, answers } = await personAsks(QUESTION, async (c, id) => {
@@ -219,8 +219,8 @@ test('#2752: a block that answers one of two questions isn’t the answer to the
   assert.match(said(f, 'alpha').join(''), /Revision 2 was green\./);
 });
 
-// Found in the second review of #2769: a turn held open after it answered was told it hadn’t, and an agent told so may
-// post its answer again. What the tool says is true either way, and writing nothing then posts nothing more.
+// A turn held open after it answered isn’t told it hasn’t, since an agent told so may post its answer again. What the
+// tool says is true either way, and writing nothing then posts nothing more.
 
 test('#2752: an answer, then a read, then an ending reaction: the tool doesn’t say the agent hasn’t answered', async () => {
   const { f, answers } = await personAsks(QUESTION, async (c, id) => {

@@ -6,7 +6,7 @@ import { held, settle, setup, sleep } from './side-threads-fixture.mjs';
 
 export const ENDS = /Your turn ends here: what you write now isn’t posted\./;
 export const POSTED = /What you write next is posted/;
-/** What the tool says when it holds the turn: true whether the agent has answered already or not (review of #2769). */
+/** What the tool says when it holds the turn: true whether the agent has answered already or not. */
 export const HELD = /\. What you write next is posted: if you’ve answered it already, or it asks nothing of you, write nothing\.$/;
 export const QUESTION = '@alpha Compare the chart in review “cmp” with the one its revision 1 had. What color was each?';
 export const ANSWER = 'Revision 1: solid magenta-pink. Revision 2: solid green.';

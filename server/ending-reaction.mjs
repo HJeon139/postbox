@@ -1,5 +1,5 @@
 // A turn that ends on a reaction (#2381; designs/rooms-at-scale.md, “A turn that ends on a reaction”): what the agent
-// writes after react’s `end` isn’t posted. Nothing is counted or held: an @-mention in anything posted still always
+// writes after react’s `end` isn’t posted. No wake is counted or held: an @-mention in anything posted still always
 // wakes (#1591).
 
 import { postboxTool } from './tool-gate.mjs';

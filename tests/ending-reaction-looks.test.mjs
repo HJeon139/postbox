@@ -1,4 +1,4 @@
-// #2752, second review of #2769: a look through one of Postbox’s tools isn’t the answer to the person. A turn that only
+// #2752: a look through one of Postbox’s tools isn’t the answer to the person. A turn that only
 // looked owes its answer, and words written before a look were written before the agent knew what it showed.
 
 import assert from 'node:assert/strict';
