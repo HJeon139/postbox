@@ -51,7 +51,8 @@ async function typeIn(page, name) {
 
 /**
  * Two hosts. Saves 12 on alpha, with whatever `change` does to its editor first, and holds the answer back (or, with
- * fail, drops the connection on release), and the hosts’ events, since a save is done once either is in. Then opens
+ * fail, drops the connection on release), and the hosts’ events, so it’s the answer, not the save’s event, that
+ * reaches the page after the person moved on (a save is done only when its answer says so, #2794). Then opens
  * `next`’s editor (beta’s, or alpha’s again after Cancel) and starts typing 7 there.
  * @param {Page} page @param {{ change?: (settings: import('@playwright/test').Locator) => Promise<void>, fail?: boolean, next?: string, events?: boolean }} [o]
  *   events: let the hosts’ events in

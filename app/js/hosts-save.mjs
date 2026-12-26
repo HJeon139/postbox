@@ -1,5 +1,6 @@
 // The host editor’s Save and Cancel (app/js/hosts-editor.mjs): Save checks every field as the server does, says which
-// need a change, and then saves the host and each changed project folder; either closes the editor.
+// need a change, and then saves the host and each changed project folder. Its answer closes the editor it was sent
+// from, or shows a refusal there, only while that editor is still open; Cancel closes it.
 
 import { checkDestination, checkHostPath, checkHostSettings } from '/shared/remote-settings.mjs';
 import { api, client, S } from './client.mjs';

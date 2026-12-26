@@ -20,7 +20,7 @@ A room’s title, its members and its permissions were each changed somewhere el
 - **Dragging** an agent’s row onto another’s nests it there: the list is drawn again with it after that agent, a step in, and its row says “agent, under @indexer”. A drag shows a zone under the list that moves a nested agent out, or makes a temporary agent a room agent. A drop that would strand an agent (onto a temporary agent, onto itself, or under one nested in it) is refused, and says why under the list.
 - **More** has Permissions…, opening over the form.
 - Delete… and Save are pinned under the form.
-- A save answered after you’ve moved to another tab, or left this tab and come back, or closed Settings, doesn’t replace what you’re typing there (#2766). `npx playwright test tests/browser/settings-tab-answers.spec.mjs` checks it.
+- A save answered after you’ve moved to another tab, or left this tab and come back, or closed Settings, doesn’t replace what you’re typing there. A room’s form opened again while its rename is on its way starts from the title being saved, so saving there keeps it. Saved from a form opened from the room, the late answer closes Settings only while that visit of the Rooms tab is still open (#2766). `npx playwright test tests/browser/settings-tab-answers.spec.mjs tests/browser/settings-saves-kept.spec.mjs` checks moving to another tab, the form opened again and Settings left open on another tab; leaving the tab and coming back, and closing Settings, it checks only on Profile.
 
 ## Steps to reproduce
 
