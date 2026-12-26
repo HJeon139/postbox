@@ -65,11 +65,10 @@ export function growth({ cap, size, measure, now = () => performance.now(), late
       const was = last;
       const ours = m.height > was.height && was.window > 0 && m.window !== was.window && now() - sizedAt < SOON_MS;
       last = m;
-      if (is.first) {
-        if (m.window !== was.window) return settle(followed(was, m), m.height);
-        // Not resized yet: its frame’s new height takes longer to reach an app that’s off screen.
-        return wait(measure, ASK_MS);
-      }
+      // Put at the cap and not resized yet: the frame’s new height takes longer to reach an app that’s off screen, and
+      // waits for a press to end (after-press.mjs). It’s measured once it’s there.
+      if ((is.first || is.tall) && m.window === was.window) return wait(measure, ASK_MS);
+      if (is.first) return settle(followed(was, m), m.height);
       if (is.tall) return settle(m.height < is.tall, m.height, m.height >= is.tall);
       if (is.atCap && m.height > cap()) return;
       // Within 2 px of the cap, the cap is no other window to measure it in.

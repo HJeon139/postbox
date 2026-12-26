@@ -90,7 +90,11 @@ addEventListener('resize', follow);
 window.go = (n) => { steps += n; follow(); };
 </script>`;
 
-test('an app that follows its window under a press longer than Postbox’s wait to measure it gets the cap once the press ends', async ({ page }) => {
+/**
+ * The fifth step under a press, and with `row` a row that comes in after it, still in the window the press holds.
+ * @param {import('@playwright/test').Page} page @param {boolean} row
+ */
+async function followUnderPress(page, row) {
   const { block } = await room.review(page, {}, STEPS);
   const frame = block.locator('iframe.app-iframe');
   const app = block.frameLocator('iframe.app-iframe').locator('html');
@@ -112,15 +116,26 @@ test('an app that follows its window under a press longer than Postbox’s wait 
   // Three reports that grew by what the window gained, a wait, and the height after it.
   await page.waitForFunction((seen) => seen.length === 4, given, { polling: 'raf' });
   await page.mouse.down();
-  await app.evaluate(() => {
+  await app.evaluate(async (_html, row) => {
     /** @type {HTMLElement} */ (document.getElementById('hero')).style.height = '100vh';
-  });
+    if (!row) return;
+    // Once that height is reported: a second report, in the window it had (#2728).
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    const more = document.createElement('div');
+    more.style.height = '40px';
+    document.body.append(more);
+  }, row);
   // The press ends on its own, after HOLD_MS (dom.mjs): much longer than ASK_MS (app-height.mjs).
   await expect.poll(async () => (await given.jsonValue()).length, { timeout: 10_000, message: 'a height once the press ends' }).toBeGreaterThan(4);
   expect(await settledHeight(block)).toBe(await capOf(page));
   expect((await given.jsonValue()).slice(4), 'every height given after the press').toEqual([await capOf(page)]);
   await page.mouse.up();
-});
+}
+
+test('an app that follows its window under a press longer than Postbox’s wait to measure it gets the cap once the press ends', ({ page }) =>
+  followUnderPress(page, false));
+
+test('an app that follows its window under a press, and reports again during it, gets the cap once the press ends', ({ page }) => followUnderPress(page, true));
 
 test('a long app is drawn whole, and stays whole as rows come in and a section opens', async ({ page }) => {
   const LONG = `<main style="padding:12px"><div style="height:1200px">Long</div><div id="rows"></div>
