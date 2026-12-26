@@ -63,34 +63,11 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]';
 /** Whether a keydown starts a press: Space, which clicks on its keyup, on a control and not in a text field. @param {KeyboardEvent} e */
 export const spaceStartsPress = (e) => e.key === ' ' && !e.repeat && !(e.target instanceof Element && e.target.closest(TEXT_FIELD));
 
-/** The touch points down on the page, from the first press watch on (pressEnds). @type {Set<number> | null} */
-let touches = null;
-/** Counts touch points as they go down and lift. Its listeners go on before any watch’s, so a lift is counted first. */
-function touchesDown() {
-  if (touches) return touches;
-  const down = (touches = new Set());
-  const opts = { capture: true };
-  addEventListener(
-    'pointerdown',
-    (e) => {
-      if (e.pointerType !== 'touch') return;
-      // The first finger of a gesture: no other is down, so a lift the page never heard leaves nothing behind.
-      if (e.isPrimary) down.clear();
-      down.add(e.pointerId);
-    },
-    opts,
-  );
-  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => down.delete(/** @type {PointerEvent} */ (e).pointerId), opts);
-  return down;
-}
-
 /**
- * When a press ends: just after the click it ends in, which the browser dispatches after a mouse’s pointerup, a tap’s
- * mouseup and Space’s keyup; just after a pointercancel; TAP_MS after a touch’s last finger lifts with no mouseup; or
- * HOLD_MS after it began, whichever comes first. start() begins watching; called for another press while one is down,
- * it stops a lifted touch’s timer from ending that one. ended() runs at the end. One press watch serves the panels’
- * repaints (heldPaint), a running reply’s live refill (live-press.mjs, #1616), and what after-press.mjs holds (#2705,
- * #2726, #2727).
+ * When a press ends: just after the click it ends in, which comes after a mouse’s pointerup, a tap’s mouseup and
+ * Space’s keyup; just after a pointercancel; TAP_MS after the press’s own last finger lifts with no mouseup; or HOLD_MS
+ * after it began. start() begins watching, or joins another press to the one down; ended() runs at the end. One watch
+ * serves heldPaint’s repaints, a running reply’s refill (live-press.mjs, #1616) and after-press.mjs (#2705, #2727).
  * @param {() => void} ended
  */
 export function pressEnds(ended) {
@@ -98,17 +75,21 @@ export function pressEnds(ended) {
   let hold = null;
   let bound = 0;
   let tap = 0;
-  const fingers = touchesDown();
+  /** The touches this press heard go down: a lift it never heard holds it HOLD_MS at most, and no later press. */
+  const fingers = new Set();
   const end = () => {
     hold?.abort();
     hold = null;
+    fingers.clear();
     clearTimeout(bound);
     clearTimeout(tap);
     ended();
   };
   return {
     down: () => hold !== null,
-    start() {
+    /** @param {Event} e  the pointerdown, mousedown or Space’s keydown that starts a press */
+    start(e) {
+      if (e instanceof PointerEvent && e.pointerType === 'touch') fingers.add(e.pointerId);
       // Another press this watch hears, while one is down: a second touch, Space or a mouse soon after a touch with
       // no click. It’s down, so the last touch’s timer mustn’t end it.
       if (hold) {
@@ -124,8 +105,8 @@ export function pressEnds(ended) {
       // tap. So a touch ends at that mouseup, or TAP_MS after the last finger lifts when it wasn’t a tap.
       const up = (/** @type {PointerEvent} */ e) => {
         if (e.pointerType !== 'touch') return after();
-        // Another finger is still down: the timer starts as the last one lifts.
-        if (fingers.size) return;
+        // Another of its fingers is still down, or this one isn’t the press’s: the timer starts as its last one lifts.
+        if (!fingers.delete(e.pointerId) || fingers.size) return;
         clearTimeout(tap);
         tap = window.setTimeout(end, TAP_MS);
       };
@@ -152,7 +133,7 @@ export function heldPaint(root, paint) {
     if (due) paint();
   });
   for (const type of ['pointerdown', 'mousedown']) root.addEventListener(type, press.start);
-  root.addEventListener('keydown', (e) => spaceStartsPress(e) && press.start());
+  root.addEventListener('keydown', (e) => spaceStartsPress(e) && press.start(e));
   return () => {
     if (press.down()) pending = true;
     else paint();
