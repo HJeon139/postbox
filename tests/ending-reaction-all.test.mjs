@@ -93,7 +93,7 @@ test('#2781: an agent’s message to every agent still ends on a reaction, as #2
   );
 });
 
-// Tried as a second look: the look fails, a subagent reacts, and a host notes the calls.
+// The look fails, a subagent reacts, and a host notes the calls.
 
 test('#2781: a line before a look that failed isn’t the answer to everyone’s question either', async () => {
   const { f, answers } = await personSends(ASKED, async (c, id, handle) => {

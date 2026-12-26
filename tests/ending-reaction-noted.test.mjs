@@ -41,10 +41,10 @@ test('#2752 host: a look that isn’t the runtime’s own tool, list_assets, is 
   const r = rig();
   const turn = await running(r, '@coder what color was revision 1?');
   const live = r.rt.turns.get(r.se().id);
-  live.saidSinceRead = true; // as a line written before the look leaves it (ending-reaction.mjs, wroteWords)
+  live.toldSinceLook = true; // as a line written before the look leaves it (ending-reaction.mjs, wroteWords)
   const call = r.d.tool(turn, 'list_assets', {});
   await until(() => r.link.sent.some((m) => m.type === 'reply' && m.id === call), 'the reply');
-  assert.equal(live.saidSinceRead, false);
+  assert.equal(live.toldSinceLook, false);
   r.d.end(turn);
   await settled(r);
 });

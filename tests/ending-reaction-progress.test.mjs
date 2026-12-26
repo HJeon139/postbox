@@ -87,7 +87,7 @@ test('#2781: any other block shown before a look is still the answer, so the rea
   assert.deepEqual(said(f, 'alpha'), []);
 });
 
-// Tried as a second look: the look fails, a subagent shows the block, and a host notes the calls.
+// The look fails, a subagent shows the block, and a host notes the calls.
 
 test('#2781: a look that failed still makes the progress block before it no answer', async () => {
   const { f, answers } = await personAsks(QUESTION, async (c, id) => {

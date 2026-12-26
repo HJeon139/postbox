@@ -41,7 +41,7 @@ export function noteAnswer(turn, name, r, args) {
   actedThroughPostbox(turn, PROGRESS_TOOLS.has(name) && args?.block?.type === 'progress');
 }
 
-/** The tools that show or change a block, whose arguments carry its type: update_block refuses one without it. */
+/** The tools that show or change a block, whose arguments carry its type: an update to a progress block is refused without it. */
 const PROGRESS_TOOLS = new Set(['show_block', 'update_block']);
 
 /**
