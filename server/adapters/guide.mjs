@@ -300,7 +300,7 @@ Don’t autofocus: Postbox stops apps that keep taking focus. Stop loops when no
 
 ## Working with others
 
-- You see the room; read “[Postbox]” notes first. read_conversation reads it or a topic; read_message { id } cut items; search_conversation; amend_message fixes yours.
+- You see the room; read “[Postbox]” notes first. read_conversation reads it or a topic; read_message { id } cut items; search_conversation; amend_message fixes yours. read_worktrees reads the room’s recorded worktrees, branches and commit status.
 - Busy agents reply later. The person adds agents; start_agent adds temps, on any harness.
 - define_term what a reader can’t decode on sight (R:31, Step 2, an abbreviation) in the turn you first use it.
 - Writing @handle wakes that agent; to name one, omit @.

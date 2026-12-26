@@ -3,7 +3,7 @@
 // beside one it dates now. Every case runs at 1280 and at 375 px.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -16,12 +16,21 @@ const DAY = 24 * 60 * 60 * 1000;
 let app;
 let conv;
 let repo = '';
+let checkout = '';
 
 const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
 
 test.beforeAll(async () => {
-  repo = mkdtempSync(join(tmpdir(), 'pb-local-only-'));
-  git('init', '-q', '-b', 'feat');
+  checkout = mkdtempSync(join(tmpdir(), 'pb-local-only-'));
+  repo = join(checkout, 'main');
+  mkdirSync(repo);
+  git('init', '-q', '-b', 'main');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base');
+  const worktree = join(checkout, 'builder');
+  git('worktree', 'add', '-q', '-b', 'feat', worktree);
+  repo = worktree;
+  const subfolder = join(repo, 'subfolder');
+  mkdirSync(subfolder);
   const shas = [];
   for (const name of ['old', 'new']) {
     writeFileSync(join(repo, `${name}.txt`), name);
@@ -29,6 +38,7 @@ test.beforeAll(async () => {
     git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', `${name} commit`);
     shas.push(git('rev-parse', 'HEAD'));
   }
+  const rewritten = git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit-tree', 'HEAD^{tree}', '-m', 'rewritten commit');
   app = await startPostbox('work-local-only');
   const { rt, store } = app;
   const project = Object.values(store.state.projects)[0];
@@ -36,21 +46,26 @@ test.beforeAll(async () => {
   conv = rt.createThread({ projectId: project.id, title: 'Local only', personaIds: [persona.id] });
   const se = arrange.sessionsIn(rt, conv.id).find((x) => x.personaId === persona.id);
   const turn = { kind: 'turn', id: 'tu_local', handle: 'builder', sessionId: se.id, at: Date.now() };
-  store.emit('work.add', { convId: conv.id, entry: turn });
+  arrange.addWork(rt, conv.id, turn);
   const commit = (id, sha, message, at) => ({
     kind: 'commit', id, sha, branch: 'feat', cwd: repo, handle: 'builder', turnId: turn.id, at, message, files: [], added: 0, deleted: 0,
   }); // biome-ignore format: one record per line
-  store.emit('work.add', { convId: conv.id, entry: commit('wk_old', shas[0], 'old commit', Date.now() - 3 * DAY) });
-  store.emit('work.add', { convId: conv.id, entry: commit('wk_new', shas[1], 'new commit', Date.now()) });
-  // A commit in a folder git can’t read: its push state is unknown, however old it is.
-  store.emit('work.add', {
-    convId: conv.id,
-    entry: { ...commit('wk_gone', shas[1], 'gone commit', Date.now() - 3 * DAY), cwd: join(repo, 'no-such-folder'), branch: 'elsewhere' },
+  arrange.addWork(rt, conv.id, commit('wk_old', shas[0], 'old commit', Date.now() - 3 * DAY));
+  arrange.addWork(rt, conv.id, { ...commit('wk_new', shas[1], 'new commit', Date.now()), cwd: subfolder });
+  arrange.addWork(rt, conv.id, commit('wk_rewritten', rewritten, 'rewritten commit', Date.now() + 1));
+  // A commit Git can’t read has unknown push state, however old it is.
+  arrange.addWork(rt, conv.id, { ...commit('wk_gone', shas[1], 'gone commit', Date.now() - 3 * DAY), cwd: join(repo, 'no-such-folder'), branch: 'elsewhere' });
+  arrange.addWork(rt, conv.id, { ...commit('wk_missing', 'f'.repeat(40), 'missing object', Date.now() - 3 * DAY), branch: 'elsewhere' });
+  arrange.addWork(rt, conv.id, {
+    ...commit('wk_host', shas[1], 'host commit', Date.now()),
+    cwd: '/host/builder',
+    worktree: '/host/builder',
+    host: { id: 'host-test', name: 'Build host' },
   });
 });
 test.afterAll(async () => {
   await app?.stop();
-  rmSync(repo, { recursive: true, force: true });
+  rmSync(checkout, { recursive: true, force: true });
 });
 failOnPageErrors(test);
 test.use({ colorScheme: 'light' });
@@ -67,8 +82,20 @@ for (const size of SIZES) {
     await expect(old.locator('.status-tag')).toHaveText('Not pushed, over a day old');
     await expect(recent.locator('.status-tag')).toHaveText('Not pushed');
     await expect(recent).toContainText('on feat (newest recorded)');
+    await expect(recent).toContainText('Worktree ');
+    await expect(recent).toContainText('/builder');
+    await expect(recent).not.toContainText('/subfolder');
     await expect(old).not.toContainText('(newest recorded)');
-    await expect(vcs.locator('li', { hasText: 'gone commit' }).locator('.status-tag')).toHaveText('Push state unknown');
+    const rewritten = vcs.locator('li', { hasText: 'rewritten commit' });
+    await expect(rewritten).toContainText('no longer on a branch');
+    await expect(rewritten).not.toContainText('(newest recorded)');
+    for (const name of ['gone commit', 'missing object']) {
+      await expect(vcs.locator('li', { hasText: name }).locator('.status-tag')).toHaveText('Push state unknown');
+    }
+    const host = vcs.locator('li', { hasText: 'host commit' });
+    await expect(host).toContainText('on feat (newest recorded)');
+    await expect(host).toContainText('Worktree /host/builder');
+    await expect(host.locator('.status-tag')).toHaveText('Push state unknown');
   });
 }
 

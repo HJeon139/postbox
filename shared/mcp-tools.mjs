@@ -200,6 +200,12 @@ export const TOOL_DEFS = [
     inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'What to post, in Markdown.' } }, required: ['text'] },
   },
   {
+    name: 'read_worktrees',
+    description:
+      'Read the worktrees recorded in this conversation’s commit ledger, including its side and topic threads. Returns up to 20 agent and branch records at a time with the newest recorded commit still on the branch, its push state (null means unknown), a rewritten commit if it was the latest record, and the count of commits known to be unpushed and over a day old. Pass nextSkip as skip to continue.',
+    inputSchema: { type: 'object', properties: { skip: { type: 'integer', minimum: 0 } } },
+  },
+  {
     name: 'read_conversation',
     description: `Read this conversation’s history: what the person and every agent in it said and showed (a block’s content, and the person’s answer), newest last. Each turn already starts with what happened since your last one; use this for anything older. Each item starts with its id, such as [it_4kQ2xY9a], which read_message and react take, and is cut at ${count(READING.item)} characters. Pass the id of one of its side threads or topic threads to read that one instead: a catch-up line, or a link the person sent, gives it.`,
     inputSchema: {

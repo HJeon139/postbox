@@ -6,20 +6,48 @@
 export const LOCAL_ONLY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The ids of each branch’s newest recorded commit (the ledger sees only commits made in agents’ commands, so git’s own head
- * may be later), by agent and folder (two agents’ worktrees on one branch name are two
- * branches). A commit that left its branch has none.
- * @param {{ id: string, kind: string, handle?: string, cwd?: string, branch?: string, at?: number, left?: boolean }[]} entries
+ * The git observations are current when available. Recorded worktree and rewrite information survives an unavailable
+ * checkout. Older entries use their command folder only to group records that can’t be placed more precisely.
+ * @param {any} commit @param {any} [git] @param {number} [now]
  */
-export function headIds(entries) {
-  /** @type {Map<string, { id: string, at: number }>} */ const newest = new Map();
-  for (const c of entries) {
-    if (c.kind !== 'commit' || !c.branch || c.left) continue;
-    const key = JSON.stringify([c.handle, c.cwd, c.branch]);
-    const at = c.at ?? 0;
-    if (!newest.has(key) || at >= /** @type {any} */ (newest.get(key)).at) newest.set(key, { id: c.id, at });
+export function commitStatus(commit, git, now = Date.now()) {
+  const observed = git?.commits?.[commit.id];
+  const pushed = observed?.pushed;
+  return {
+    worktree: observed?.worktree ?? commit.worktree ?? null,
+    left: Boolean(commit.left || observed?.left),
+    pushed,
+    localOnly: localOnly(pushed, commit.at, now),
+  };
+}
+
+/** The room’s recorded branches, grouped by agent, host and Git’s checkout root. @param {any[]} entries */
+export function recordedBranches(entries, git, now) {
+  /** @type {Map<string, { commit: any, status: ReturnType<typeof commitStatus>, head: any, oldLocalOnly: number }>} */
+  const branches = new Map();
+  for (const commit of entries) {
+    if (commit.kind !== 'commit') continue;
+    const status = commitStatus(commit, git, now);
+    const key = JSON.stringify([commit.handle, commit.host?.id, status.worktree ?? commit.cwd, commit.branch]);
+    const row = branches.get(key) ?? { commit, status, head: null, oldLocalOnly: 0 };
+    if ((commit.at ?? 0) >= (row.commit.at ?? 0)) {
+      row.commit = commit;
+      row.status = status;
+    }
+    if (!status.left && (!row.head || (commit.at ?? 0) >= (row.head.at ?? 0))) row.head = commit;
+    if (status.localOnly) row.oldLocalOnly++;
+    branches.set(key, row);
   }
-  return new Set([...newest.values()].map((n) => n.id));
+  return [...branches.values()];
+}
+
+/** The ids of the newest recorded commits still on a branch, across the whole room. @param {any[]} entries */
+export function headIds(entries, git, now = Date.now()) {
+  return new Set(
+    recordedBranches(entries, git, now)
+      .filter(({ head }) => head?.branch)
+      .map(({ head }) => head.id),
+  );
 }
 
 /**
