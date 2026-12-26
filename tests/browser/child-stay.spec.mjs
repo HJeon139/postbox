@@ -6,7 +6,7 @@
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { tempDir } from '../temp-dirs.mjs';
-import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
+import { failOnPageErrors, newestShown, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -38,6 +38,15 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => app?.stop());
 failOnPageErrors(test);
+
+/** The texts of the items each thread has that it didn’t have before. @param {string[]} where @param {string[][]} before */
+const addedTo = (where, before) =>
+  where.map((id, n) =>
+    app.store
+      .items(id)
+      .filter((/** @type {any} */ i) => !before[n].includes(i.id))
+      .map((/** @type {any} */ i) => i.text),
+  );
 
 test('a staying child stays under its starter after its result, idle, and its line says it stays', async ({ page }) => {
   const indexer = arrange.agentIn(app.rt, room.id, 'indexer');
@@ -157,10 +166,27 @@ test('after a day with no turn its row leaves, its line says why in place, and t
   arrange.idleDayOver(app.rt, se.id);
   await expect(row).toHaveCount(0);
   await expect.poll(() => Boolean(app.store.state.personas[personaId])).toBe(false);
+  const line = page.locator('aside.sidepanel .sys-line').filter({ hasText: name });
   await page.locator('a.replies').last().click();
-  await expect(page.locator('aside.sidepanel .sys-line').filter({ hasText: name })).toHaveText(`indexer started ${name} · left after a day with no turn`);
-  // #2406: nothing else on the page moves, so the line changed where it was, and nothing was added beside it.
-  expect(ids(), 'no item added to the conversation or its thread').toEqual(before);
+  await expect(line).toHaveText(`indexer started ${name} · left after a day with no turn`);
   await expect(page.locator('.agents-sec')).not.toContainText('needs you');
-  expect(arrange.running(app.rt, indexer.id), 'its starter is told at its next turn, not woken').toBe(false);
+  // Its starter is told at its next turn, not woken: the person’s message starts that turn. What the close sets off in
+  // order, a wake or an item of a turn, lands before that turn’s answer, so the items are compared after it, not at once.
+  const ask = '@indexer anything new?';
+  await page.locator('#composer-input').fill(ask);
+  await page.locator('#composer-input').press('Enter');
+  await expect.poll(() => thanks()).toBe(thanked + 2);
+  await newestShown(page, app, room.id);
+  const inbox = app.rt.delivery.inbox(indexer.id);
+  const told = inbox.find((/** @type {any} */ e) => e.from === name && e.source === 'notice');
+  const asked = inbox.find((/** @type {any} */ e) => e.itemId && app.store.items(room.id).find((/** @type {any} */ i) => i.id === e.itemId)?.text === ask);
+  expect(asked?.takenBy, 'the person’s message started a turn').toBeTruthy();
+  expect(told?.takenBy, 'the notice that it left is taken by that turn: no wake took it before').toBe(asked?.takenBy);
+  // A fresh page reads the line as the close stored it, not only as its live patch drew it.
+  await page.reload();
+  await synced(page, app);
+  await page.locator('a.replies').last().click();
+  await expect(line).toHaveText(`indexer started ${name} · left after a day with no turn`);
+  // #2406: nothing else on the page moves, so the line changed where it was, and nothing was added beside it.
+  expect(addedTo(where, before), 'only the person’s message and its answer added to the conversation or its thread').toEqual([[ask, 'Thanks.'], []]);
 });
