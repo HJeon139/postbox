@@ -2,7 +2,7 @@
 // on the laptop”): start, read, ack, the held stdin’s lines one at a time, and whatever didn’t reach the daemon, at
 // each welcome. Each takes the child first.
 
-import { MESSAGE_FILE, message, utf8Bytes } from '../../shared/remote-protocol.mjs';
+import { MESSAGE_FILE, message } from '../../shared/remote-protocol.mjs';
 
 /** @typedef {import('./process.mjs').RemoteProcess} RemoteProcess */
 
@@ -65,11 +65,7 @@ export function sendStart(p, body) {
 export function read(p) {
   if (p.ended) return;
   // in.jsonl first: it’s small, and its reader then starts before out.jsonl’s (a rebuild wants it all early).
-  if (p.kind === 'held') {
-    const c = p.checking;
-    if (c) p.send('read', { turn: p.turn, from: c.end, log: 'in' });
-    p.send('read', { turn: p.turn, from: c ? Math.min(c.base, p.inNext) : p.inNext, log: 'in' });
-  }
+  if (p.kind === 'held') p.send('read', { turn: p.turn, from: p.checking ? Math.min(p.checking.base, p.inNext) : p.inNext, log: 'in' });
   // Unsent, it goes at the next welcome.
   p.send('read', { turn: p.turn, from: p.next });
 }
@@ -126,7 +122,7 @@ export function resume(p) {
     // Kept in flight, so nothing passes it, until in.jsonl says whether it arrived (designs/architecture/remote-hosts.md,
     // “A held line lost in a drop”). read() asks.
     const { line, base } = p.inFlight;
-    p.checking = { line, base, end: base + utf8Bytes(line) + 1 };
+    p.checking = { line, base };
   } else if (p.inFlight) {
     p.queue.unshift(p.inFlight.line);
     p.inFlight = null;
