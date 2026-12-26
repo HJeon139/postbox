@@ -21,6 +21,7 @@ A room’s title, its members and its permissions were each changed somewhere el
 - **More** has Permissions…, opening over the form.
 - Delete… and Save are pinned under the form.
 - A save answered after you’ve moved to another tab, or left this tab and come back, or closed Settings, doesn’t replace what you’re typing there. A room’s form opened again while its rename is on its way starts from the title being saved, so saving there keeps it. Saved from a form opened from the room, the late answer closes Settings only while that visit of the Rooms tab is still open (#2766). `npx playwright test tests/browser/settings-tab-answers.spec.mjs tests/browser/settings-saves-kept.spec.mjs` checks moving to another tab, the form opened again and Settings left open on another tab; leaving the tab and coming back, and closing Settings, it checks only on Profile.
+- Save sends the title only if you changed it since the form opened; untouched, Save goes back as it would after saving and sends nothing, so a title another page saved meanwhile stays, with no notice. Where you changed it too, the line under Title names theirs, with Use theirs. A form opened again while its rename is on its way saves nothing more once the rename has landed. More of the title typed while a save is on its way stays, and the form stays open (#2794). `npx playwright test tests/browser/settings-kept-2794.spec.mjs tests/browser/settings-sent-2794.spec.mjs tests/browser/settings-other-page-2794.spec.mjs tests/browser/settings-saves-kept.spec.mjs` checks it.
 
 ## Steps to reproduce
 

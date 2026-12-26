@@ -59,7 +59,8 @@ const TABS = [
     method: 'PUT',
     open: (page) => openOn(page, 'profile'),
     save: async (_page, settings) => {
-      await settings.getByRole('textbox', { name: 'Name' }).fill('Ada');
+      // A name of its own: one the profile already holds is no change, and sends nothing (#2794).
+      await settings.getByRole('textbox', { name: 'Name' }).fill(`Ada ${Date.now()}`);
       await settings.getByRole('button', { name: 'Save profile' }).click();
     },
     saved: 'Profile saved',
@@ -145,7 +146,7 @@ test('#2766 a Profile save answered after leaving Profile and coming back doesnâ
   const settings = await openOn(page, 'profile');
   const answer = await holdAnswers(page, '**/api/me', (r) => r.method() === 'PUT');
   const name = settings.getByRole('textbox', { name: 'Name' });
-  await name.fill('Ada');
+  await name.fill(`Ada ${Date.now()}`);
   await settings.getByRole('button', { name: 'Save profile' }).click();
   await answer.fetched;
 
@@ -167,7 +168,7 @@ test('#2766 a Profile save answered after Settings is closed and reopened on Bac
   await synced(page, app);
   let settings = await openOn(page, 'profile');
   const answer = await holdAnswers(page, '**/api/me', (r) => r.method() === 'PUT');
-  await settings.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await settings.getByRole('textbox', { name: 'Name' }).fill(`Ada ${Date.now()}`);
   await settings.getByRole('button', { name: 'Save profile' }).click();
   await answer.fetched;
   await page.keyboard.press('Escape');

@@ -561,6 +561,8 @@ details.activity > .work-record-link { display: inline-block; margin: 4px 0 0 22
 .select-wrap { position: relative; }
 .select-wrap .i-down { position: absolute; right: 8px; top: 8px; color: var(--dim); pointer-events: none; }
 .help { font-size: 12px; color: var(--dim); }
+/* Another page’s value in a form’s notice, which may be one long word. */
+.other-page { overflow-wrap: anywhere; }
 /* A host’s name in a message, kept whole unless it’s longer than a line (#1497). */
 .host-name { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 /* A help whose message changes with an answer the person didn’t click for (the Model field’s, #1327): every message it

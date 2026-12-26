@@ -63,12 +63,17 @@ export class People {
   }
 
   /**
-   * A person saves their own profile: checked whole, and from the next turn what agents are told of them.
+   * A person saves their own profile: what’s sent is checked whole, and from the next turn it’s what agents are told
+   * of them. Only the fields sent change, and one sent empty is cleared, so a page that saves one field doesn’t put
+   * back another page’s change to another (#2794).
    * @param {any} person @param {unknown} sent
    */
   saveProfile(person, sent) {
-    const { unsaved: _, ...kept } = this.store.state.people[person.id] ?? { ...person, createdAt: Date.now() };
-    const saved = { ...kept, profile: profileOf(sent) };
+    const fields = profileOf(sent);
+    const { unsaved: _, ...kept } = this.store.pending.person(person.id) ?? { ...person, createdAt: Date.now() };
+    const profile = { ...kept.profile };
+    for (const key of Object.keys(/** @type {object} */ (sent))) delete profile[key];
+    const saved = { ...kept, profile: { ...profile, ...fields } };
     this.store.emit('person', saved);
     return saved;
   }

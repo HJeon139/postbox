@@ -7,8 +7,8 @@ import { checkDestination, checkHostPath } from '/shared/remote-settings.mjs';
 import { api, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { errEl, field } from './hosts-fields.mjs';
+import { editorValues, otherPageNote } from './hosts-form.mjs';
 import { checkField, showError } from './hosts-parts.mjs';
-import { editorValues } from './hosts-save.mjs';
 import { GROUPS, PROGRAMS_HELP } from './hosts-settings.mjs';
 import { shortField } from './hosts-short.mjs';
 
@@ -56,6 +56,7 @@ export const editor = (p, host) => {
       ),
     ),
     foldersSection(ed),
+    otherPageNote(ed.d, id),
     h('p.err', { id: `ho-${id}-form-err`, role: 'alert', hidden: !p.formError }, p.formError),
   );
 };

@@ -121,6 +121,7 @@ export const PENDING = {
   'arriving-uploads.mjs': ['waitsForFile', 'stillArriving', 'settleItem'],
   // A reply that asks a person (#1742): the message its turn took, for its sender; the session and the asks it keeps,
   // as the reply’s mark is written; and every session’s asks on a view. Each may be behind a held commit, as the reply is.
+  'people.mjs': ['saveProfile'], // the person’s record, whose last save may be behind a held commit: the next changes only its own fields (#2794)
   'person-mentions.mjs': ['peopleAsked', 'keep', 'markAsks', 'readAsks', 'readAsks', 'readAsks', 'nextAsk'],
   'persona-create.mjs': ['createPersonaFor'], // the conversation a new agent joins, maybe started behind a held commit (#1292)
   'held-session.mjs': ['heldSession'], // a delivery to a session just made behind a held commit waits until it's published (#796's class in sessions)

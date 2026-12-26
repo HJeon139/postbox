@@ -143,7 +143,8 @@ test('#2766 a refused duration goes back to the stored one in the editor opened 
   await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
   await expect(idle, 'the editor opened again shows the 3 being saved').toHaveValue('3');
   answer.release();
-  await expect(page.locator(`#ho-${a}-form-err`)).toHaveText('Refused for this test.');
+  // The refusal names the duration that wasn’t saved, as the lead decided on #2794.
+  await expect(page.locator(`#ho-${a}-form-err`)).toHaveText(/^3 \S+ wasn’t saved: Refused for this test\.$/);
   await expect(idle, 'the refused duration goes back').toHaveValue(stored);
 });
 
@@ -232,10 +233,15 @@ test('#2766 a room’s form opened again while its rename is on its way shows th
   first.release();
   await expect.poll(() => app.store.state.threads[id].title, { message: 'the rename lands' }).toBe('Renamed');
   await expect(said(page, 'Saved Renamed')).toHaveCount(1);
-  const second = page.waitForResponse((r) => r.request().method() === 'PATCH');
+  // The form opened again started from the rename, so with nothing changed since, Save sends nothing (#2794).
+  let patches = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') patches++;
+  });
   await save(settings).click();
-  await second;
-  expect(app.store.state.threads[id].title, 'and stays').toBe('Renamed');
+  await expect(field, 'Save goes back to the list').toBeHidden();
+  expect.soft(patches, 'and sends nothing').toBe(0);
+  expect(app.store.state.threads[id].title, 'and the rename stays').toBe('Renamed');
 });
 
 test('#2766 a room’s save answered late doesn’t close Settings on another tab', async ({ page }) => {

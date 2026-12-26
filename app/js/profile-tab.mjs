@@ -5,26 +5,29 @@ import { PROFILE } from '/shared/limits.mjs';
 import { ALIAS_KINDS, aboutThePerson } from '/shared/profile.mjs';
 import { api, client, S } from './client.mjs';
 import { h } from './dom.mjs';
-import { sending, sentValues } from './sent-values.mjs';
+import { followStored, notSaved, openForm, otherPageLine, saveChanges, sentOf, toSend } from './form-start.mjs';
 import { otherPerson } from './speaker-line.mjs';
 import { toast } from './ui.mjs';
 
-/** A field of the tab: it stops at its bound as you type (`max`, from PROFILE), so a save never cuts what you see. */
+/**
+ * A field of the tab: it stops at its bound as you type (`max`, from PROFILE), so a save never cuts what you see. Under
+ * it, a line says when another page changed it too (form-start.mjs). @returns {{ el: HTMLElement, control: HTMLInputElement, line: HTMLElement }}
+ */
 const field = (
+  /** @type {string} */ key,
   /** @type {string} */ id,
   /** @type {string} */ label,
   /** @type {string} */ value,
   /** @type {string} */ help,
   /** @type {{ max: number, big?: boolean }} */ { max, big = false },
-) =>
-  h(
-    'div.field',
-    h('label.label', { for: id }, label),
-    big
-      ? h('textarea.textarea', { id, rows: 2, maxlength: String(max), 'aria-describedby': `${id}-help` }, value)
-      : h('input.input', { id, value, maxlength: String(max), 'aria-describedby': `${id}-help` }),
-    h('span.help', { id: `${id}-help` }, help),
-  );
+) => {
+  const attrs = { id, maxlength: String(max), 'aria-describedby': `${id}-help ${id}-other` };
+  const control = big ? h('textarea.textarea', { ...attrs, rows: 2 }, value) : h('input.input', { ...attrs, value });
+  const line = otherPageLine(key);
+  line.id = `${id}-other`;
+  const el = h('div.field', h('label.label', { for: id }, label), control, h('span.help', { id: `${id}-help` }, help), line);
+  return { el, control: /** @type {HTMLInputElement} */ (control), line };
+};
 
 /** One alias a line, as “kind: value”; a line with no kind it knows is “other”. */
 const aliasLines = (/** @type {any[]} */ list) => list.map((a) => `${a.kind}: ${a.value}`).join('\n');
@@ -101,60 +104,113 @@ export function people() {
   return mine && !kept.some((p) => p.id === mine.id) ? [mine, ...kept] : kept;
 }
 
+/** The profile as the tab shows it: aliases as their lines. @param {any} profile */
+const shownProfile = (profile) => ({
+  name: profile?.name ?? '',
+  aliases: aliasLines(profile?.aliases ?? []),
+  preferences: profile?.preferences ?? '',
+  timezone: profile?.timezone ?? '',
+  pronouns: profile?.pronouns ?? '',
+});
+
+/** The name’s help: until they first save, it says where the name in the field comes from. @param {any} person @param {boolean} kept */
+const nameHelp = (person, kept) =>
+  `How agents address you.${kept ? '' : ` It starts as “${person.name}”, from your computer’s account, and agents aren’t told it until you save.`}`;
+
 /**
- * @param {() => void} paint  repaints the tabs, once the profile is saved
+ * The Profile tab. It starts from the profile as saved (form-start.mjs), so its Save sends only what you changed.
+ * @param {() => void} _paint  repaints the tabs; a save’s answer doesn’t, so what you typed since stays
  * @param {(...actions: any[]) => null} setFoot  pins the tab’s actions under the sheet
  */
-export function profile(paint, setFoot) {
+export function profile(_paint, setFoot) {
   const person = me();
   if (!person) return [h('p', 'Postbox doesn’t know who you are yet. Reload the page.')];
-  const unanswered = sentValues('profile');
-  const saved = unanswered ?? person.profile ?? {};
-  // Until they first save, the Name field holds the one their account gave, which is theirs to change or clear. Once
-  // they have saved, it holds what they saved: a name they emptied stays empty, and doesn’t come back on the next save.
-  // A record kept because they sent a message (`unsaved`, server/people.mjs) isn’t a save.
-  const kept = Boolean(unanswered) || (Boolean(S().people?.[person.id]) && !person.unsaved);
-  const unsaved = kept ? '' : ` It starts as “${person.name}”, from your computer’s account, and agents aren’t told it until you save.`;
-  const value = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ (document.getElementById(id)).value;
-  const save = () => {
-    const profile = {
-      name: value('pf-name'),
-      aliases: aliasesOf(value('pf-aliases')),
-      pronouns: value('pf-pronouns'),
-      timezone: value('pf-tz'),
-      preferences: value('pf-prefs'),
-    };
-    return sending('profile', profile, api('/api/me', { profile }, 'PUT'))
-      .then((kept) => {
-        // The page hears of it on the stream too; this is so the tab and the top bar show it at once.
-        S().people[kept.id] = kept;
-        const icon = document.getElementById('me-icon');
-        if (icon) icon.dataset.initials = initials();
-        toast({ title: 'Profile saved', text: 'Agents read it from their next turn.' });
-        // On Profile come back to, which isn’t repainted, only what agents are told changes.
-        document.getElementById('pf-told')?.parentElement?.replaceWith(told(kept.profile));
-        paint();
-      })
-      .catch((e) => toast({ title: 'Couldn’t save your profile', text: e.message, level: 'blocking' }));
-  };
-  setFoot(h('span.grow'), h('button.btn.send', { type: 'button', id: 'pf-save', onclick: save }, 'Save profile'));
-  return [
-    field('pf-name', 'Name', kept ? (saved.name ?? '') : person.name, `How agents address you.${unsaved}`, { max: PROFILE.name }),
-    field(
+  const form = openForm('profile', shownProfile(person.profile));
+  // Until they first save, the Name field holds the one their account gave, which is theirs to change or clear. It
+  // starts from nothing stored, so Save sends it, as its help says. Once they have saved, it holds what they saved: a
+  // name they emptied stays empty. A record kept because they sent a message (`unsaved`, server/people.mjs) isn’t a save.
+  const saved = () => Boolean(S().people?.[person.id]) && !me()?.unsaved;
+  const kept = Boolean(sentOf('profile')) || saved();
+  const { start } = form;
+  const fields = {
+    name: field('name', 'pf-name', 'Name', kept ? start.name : person.name, nameHelp(person, kept), { max: PROFILE.name }),
+    aliases: field(
+      'aliases',
       'pf-aliases',
       'Also written as',
-      aliasLines(saved.aliases ?? []),
+      start.aliases,
       `One a line, up to ${PROFILE.aliases}, such as “github: your-login” or “git: Your Commit Name”, so agents know those are you.`,
       { max: PROFILE.aliases * (PROFILE.alias + 10), big: true },
     ),
-    field('pf-prefs', 'Preferences', saved.preferences ?? '', 'In your own words: language, spelling, reply length, what to ask before doing.', {
-      max: PROFILE.preferences,
-      big: true,
-    }),
-    field('pf-tz', 'Time zone', saved.timezone ?? '', 'Such as America/Los_Angeles.', { max: PROFILE.timezone }),
-    field('pf-pronouns', 'Pronouns', saved.pronouns ?? '', 'How agents refer to you when they write about you to others. Used as given, never guessed.', {
-      max: PROFILE.pronouns,
-    }),
-    told(person.profile),
-  ];
+    preferences: field(
+      'preferences',
+      'pf-prefs',
+      'Preferences',
+      start.preferences,
+      'In your own words: language, spelling, reply length, what to ask before doing.',
+      {
+        max: PROFILE.preferences,
+        big: true,
+      },
+    ),
+    timezone: field('timezone', 'pf-tz', 'Time zone', start.timezone, 'Such as America/Los_Angeles.', { max: PROFILE.timezone }),
+    pronouns: field(
+      'pronouns',
+      'pf-pronouns',
+      'Pronouns',
+      start.pronouns,
+      'How agents refer to you when they write about you to others. Used as given, never guessed.',
+      {
+        max: PROFILE.pronouns,
+      },
+    ),
+  };
+  const all = Object.entries(fields);
+  form.values = () => Object.fromEntries(all.map(([k, f]) => [k, f.control.value]));
+  form.set = (k, v) => {
+    // A first save refused: nothing is saved still, so the Name goes back to the one their account gave.
+    if (k === 'name' && !saved()) v = person.name;
+    fields[/** @type {keyof typeof fields} */ (k)].control.value = v;
+  };
+  form.alive = () => fields.name.control.isConnected;
+  form.stored = () => shownProfile(me()?.profile);
+  followStored(
+    all.map(([, f]) => f.line),
+    form,
+    { control: (k) => fields[/** @type {keyof typeof fields} */ (k)]?.control ?? null },
+  );
+  setFoot(h('span.grow'), h('button.btn.send', { type: 'button', id: 'pf-save', onclick: () => save(form, fields.name.el) }, 'Save profile'));
+  return [...all.map(([, f]) => f.el), told(person.profile)];
+}
+
+/**
+ * Saves what changed. Its answer changes no field: only what agents are told, the top bar’s initials and the name’s
+ * help, which shows where the name came from until the first save. @param {import('./form-start.mjs').Form} form @param {HTMLElement} name
+ */
+function save(form, name) {
+  const patch = toSend(form);
+  if (!Object.keys(patch).length) return toast({ title: 'Nothing to save', text: 'No field changed since the tab opened or your last save.' });
+  const sent = Object.hasOwn(patch, 'aliases') ? { ...patch, aliases: aliasesOf(patch.aliases) } : patch;
+  // The server keeps each field on one line, trimmed: the form starts from that, and the text sent reads as unchanged.
+  return saveChanges(
+    form,
+    patch,
+    () => api('/api/me', { profile: sent }, 'PUT'),
+    (kept) => shownProfile(kept.profile),
+  )
+    .then(({ answer: kept }) => {
+      // The page hears of it on the stream too; this is so the tab and the top bar show it at once.
+      S().people[kept.id] = kept;
+      const icon = document.getElementById('me-icon');
+      if (icon) icon.dataset.initials = initials();
+      toast({ title: 'Profile saved', text: 'Agents read it from their next turn.' });
+      // On Profile, this one or the one come back to, only what agents are told changes.
+      document.getElementById('pf-told')?.parentElement?.replaceWith(told(kept.profile));
+      const help = name.querySelector('#pf-name-help');
+      if (help) help.textContent = nameHelp(kept, true);
+    })
+    .catch((e) => {
+      const put = (e.reopened?.put ?? []).map((/** @type {[string, any]} */ [, v]) => String(v).replace(/\s*\n\s*/g, ', '));
+      toast({ title: 'Couldn’t save your profile', text: notSaved(e.message, put), level: 'blocking' });
+    });
 }
