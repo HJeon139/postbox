@@ -62,7 +62,7 @@ export function noteEnding(turn, name, r) {
   if (!turn) return;
   const ends = name === 'react' && r?.ends === true;
   // A subagent’s reaction isn’t its parent’s end: the parent still has its report to write. One the tool held open
-  // (`held`, reactions.mjs) is counted off too, or it would pass for the parent’s own ending reaction later.
+  // (`held`, reactions.mjs) is counted off too, or the parent’s own ending reaction later would be taken for it.
   if ((ends || (name === 'react' && r?.held === true)) && turn.subagentEnds) turn.subagentEnds--;
   else turn.endedOnReaction = ends;
 }
