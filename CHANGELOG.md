@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.8 (2026-12-26)
+
+### Fixes
+
+- **reactions:** stop counting a progress block shown before a look as the answer
+- **reactions:** hold a question the person sends to every agent like a direct one
+
 ## 5.87.7 (2026-12-26)
 
 ### Fixes
