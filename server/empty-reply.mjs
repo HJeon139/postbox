@@ -40,9 +40,9 @@ export function noteAnswer(turn, name, r) {
 }
 
 /**
- * A turn’s Postbox tools, each noting its answer as it returns, for a call made in Postbox’s own process, as the mock
- * backend makes them: MCP and a host note theirs once Postbox has read the call’s files, and noting twice changes
- * nothing. A tool that calls another (show_app, update_app) is noted once, as the call the agent made.
+ * A turn’s Postbox tools, each noting its answer as it returns, whoever calls it: the mock backend in Postbox’s own
+ * process, MCP and a host. Each call is noted here alone, once: noting twice would count a subagent’s ending reaction
+ * off twice (noteEnding). A tool that calls another (show_app, update_app) is noted once, as the call the agent made.
  * @param {any} turn @param {Record<string, Function>} tools
  */
 export function notedTools(turn, tools) {
