@@ -2,6 +2,22 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.13 (2026-12-26)
+
+### Fixes
+
+- **settings:** save a value put back, and keep another page's change apart from the person's own
+- **personas:** Use theirs on a run field or Tools puts focus on that field
+- **personas:** a change off the mock to a real backend checks the folder the mock kept
+- **settings:** notices only on fields the person changed, with the other value and Use theirs
+- **personas:** a tool turned off and on again is no change, so it isn't sent
+- **personas:** a move sends no folder the person didn't change, and the server checks the stored one
+- **settings:** a form opened again doesn't re-send a hanging save's field another page changed since
+- **profile:** after a save, Profile starts from what the server stored, not the text sent
+- **settings:** a lost answer leaves a form saving on its own alone, and puts back what's stored now
+- **settings:** save only the fields a form changed, and keep what the person typed
+- **profile:** PUT /api/me changes only the fields it's sent
+
 ## 5.87.12 (2026-12-26)
 
 ### Fixes
