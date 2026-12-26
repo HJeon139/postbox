@@ -40,7 +40,8 @@ export const closeEditor = (p) => {
 /** The editor’s actions, pinned under the sheet so they’re in view however long the settings are (#1735). @param {Panel} p @param {any} host */
 export const editorActions = (p, host) => {
   // A save of this host on its way holds its Save in the editor it was sent from until its answer, and in another of
-  // its editors until the stream brings what it sent; another host’s stays on.
+  // its editors until the stream brings what it sent; another host’s stays on. It holds with aria-disabled, as
+  // press-once.mjs does, so focus can rest on it and stays as it turns on.
   const s = sending.get(host.id);
   const saving = Boolean(s && (p.draft === s.from || !s.landed));
   return [
@@ -48,7 +49,14 @@ export const editorActions = (p, host) => {
     h('span.grow'),
     h(
       'button.btn.send',
-      { type: 'button', id: `ho-${host.id}-save`, disabled: saving, onclick: () => save(p, S().hosts[host.id] ?? host) },
+      {
+        type: 'button',
+        id: `ho-${host.id}-save`,
+        'aria-disabled': saving ? 'true' : null,
+        onclick: (/** @type {MouseEvent} */ e) => {
+          if (/** @type {HTMLElement} */ (e.currentTarget).getAttribute('aria-disabled') !== 'true') void save(p, S().hosts[host.id] ?? host);
+        },
+      },
       saving ? 'Saving…' : 'Save',
     ),
   ];
@@ -155,9 +163,9 @@ const sent = (host, mine) => {
  * @param {string} id
  */
 const saveOn = (id) => {
-  const b = /** @type {HTMLButtonElement | null} */ (document.getElementById(`ho-${id}-save`));
-  if (!b?.disabled) return;
-  b.disabled = false;
+  const b = document.getElementById(`ho-${id}-save`);
+  if (b?.getAttribute('aria-disabled') !== 'true') return;
+  b.removeAttribute('aria-disabled');
   b.textContent = 'Save';
 };
 
