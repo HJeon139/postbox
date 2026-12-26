@@ -3,8 +3,10 @@
 // remote/host/git-run.mjs). server/ledger.mjs’s Ledger keeps a method that delegates to each function here.
 
 import { dirname, relative, resolve, sep } from 'node:path';
+import { OBJECT_ID } from '../shared/remote-protocol-observation.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { lasting } from '../shared/work.mjs';
+import { gitWorktree, observeCommit } from './remote/host/git-observation.mjs';
 import { runGit } from './remote/host/git-run.mjs';
 import { newId } from './store.mjs';
 
@@ -16,12 +18,6 @@ export const clip = (s, n) => {
 };
 /** Git’s state is asked for at most this many files per view; the rest show as uncommitted. */
 const GIT_FILES = 300;
-
-/**
- * A commit’s sha as git abbreviates or prints it, SHA-1 (40) or SHA-256 (64). Anything else is refused before it becomes
- * git’s argument (#351).
- */
-const SHA = /^[0-9a-f]{7,64}$/;
 
 /**
  * One `push` entry for each push a command made (#978), on the first branch it sent to, else namedBranch: the one
@@ -52,7 +48,7 @@ export function recordLandedPushes(ledger, turn, cmdId, pushes, cwd) {
 /** A commit, with its files and lines from git, so they match `git show --numstat`. */
 export async function recordCommit(ledger, turn, cmdId, { sha, branch }, cwd, message) {
   // A tool result’s gitOperation is the backend’s word, not git’s: a sha of --output=<file> would have git write a file.
-  if (!SHA.test(sha)) return;
+  if (!OBJECT_ID.test(sha)) return;
   const w = turn.work;
   const entry = ledger.add(
     w.convId,
@@ -60,6 +56,8 @@ export async function recordCommit(ledger, turn, cmdId, { sha, branch }, cwd, me
   );
   // A host’s repository isn’t here (#120): its files and lines stay unknown, rather than asking git here about that path.
   if (!cwd || w.host) return;
+  const worktree = await gitWorktree(ledger.git, cwd);
+  if (worktree) ledger.patch(w.convId, entry.id, { worktree });
   const r = await ledger.git(cwd, ['show', '--no-color', '--no-renames', '--numstat', '--format=%H%x1f%s', sha]);
   if (r.code !== 0) return;
   const [head, ...rest] = r.stdout.split('\n');
@@ -99,7 +97,7 @@ export async function tracked(ledger, path) {
   return r.code === 0;
 }
 export async function pushed(ledger, root, sha) {
-  if (!SHA.test(sha)) return false;
+  if (!OBJECT_ID.test(sha)) return false;
   const key = `${root}:${sha}`;
   if (ledger.pushedCache.has(key)) return true;
   const r = await ledger.git(root, ['branch', '-r', '--contains', sha]);
@@ -109,7 +107,7 @@ export async function pushed(ledger, root, sha) {
 }
 
 /**
- * Where each file and commit stands now: { files: { [id]: { state, commit?, untracked? } }, commits: { [id]: { pushed } },
+ * Where each file and commit stands now: { files: { [id]: { state, commit?, untracked? } }, commits: { [id]: { pushed, left?, worktree? } },
  * repos: [{ root, branch, upstream }] }. state is uncommitted, committed, pushed, unchanged, ignored or none (not in git).
  */
 export async function gitState(ledger, convId) {
@@ -128,10 +126,17 @@ export async function gitState(ledger, convId) {
     if (!root) out.files[f.id] = { state: 'none' };
     else (byRoot.get(root) ?? byRoot.set(root, []).get(root)).push(f);
   }
+  const roots = new Map();
   for (const c of commits) {
-    const root = c.cwd && !c.host ? await ledger.rootOf(c.cwd) : null;
+    if (c.host) continue;
+    const cwd = c.worktree ?? c.cwd;
+    if (cwd && !roots.has(cwd)) roots.set(cwd, await gitWorktree(ledger.git, cwd));
+    const observed = roots.get(cwd);
+    const root = c.worktree && c.worktree !== observed ? null : observed;
     if (root && !byRoot.has(root)) byRoot.set(root, []);
+    out.commits[c.id] = root ? await observeCommit(ledger.git, root, c.sha) : { pushed: null, ...(c.worktree ? { worktree: c.worktree } : {}) };
   }
+  Object.assign(out.commits, await ledger.remoteCommits(commits.filter((c) => c.host)));
   for (const [root, list] of byRoot) {
     const st = await ledger.git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all']);
     const dirty = new Map();
@@ -162,16 +167,6 @@ export async function gitState(ledger, convId) {
       }
       out.files[f.id] = { state: (await ledger.pushed(root, last)) ? 'pushed' : 'committed', commit: last };
     }
-  }
-  for (const c of commits) {
-    // Git here can’t say whether a host’s commit is on a remote (#120): null, so the view doesn’t guess.
-    if (c.host) {
-      out.commits[c.id] = { pushed: null };
-      continue;
-    }
-    const root = c.cwd ? await ledger.rootOf(c.cwd) : null;
-    // A folder that’s gone, or isn’t a repository, can’t be asked: unknown, not “not pushed” (#718).
-    out.commits[c.id] = { pushed: root ? await ledger.pushed(root, c.sha) : null };
   }
   return out;
 }

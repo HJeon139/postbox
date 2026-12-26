@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -20,7 +20,7 @@ await writeFile(
 );
 process.env.GIT_CONFIG_GLOBAL = join(home, 'gitconfig');
 process.env.GIT_CONFIG_NOSYSTEM = '1';
-const sh = (cwd, line) => execFileSync('/bin/sh', ['-c', line], { cwd, stdio: 'pipe' }).toString();
+const sh = (cwd, line) => execFileSync('/bin/sh', ['-c', line], { cwd, stdio: 'pipe', timeout: 10000 }).toString();
 
 /** A ledger with a conversation per name, each with one turn at work in folder. */
 function ledgerAt(folder, names = ['dev']) {
@@ -199,8 +199,37 @@ scene('column.ui=always and invalid branch.sort still record the commit (#2115)'
 scene('a detached HEAD records its commit (#2115)', async (dir) => {
   repo(dir);
   sh(dir, 'git checkout -q --detach');
-  const { run, end, of } = ledgerAt(dir);
+  const { ledger, run, end, of } = ledgerAt(dir);
   await run('echo two > a.txt && git commit -qam Detached');
   await end();
   assert.deepEqual(commits(of), ['Detached']);
+  assert.deepEqual((await ledger.gitState('th_dev')).commits[of('commit')[0].id], { pushed: false, worktree: await realpath(dir) });
+});
+
+scene('commit observations use the linked worktree from a nested command folder', async (dir) => {
+  repo(dir);
+  sh(dir, 'git worktree add -qb task task && mkdir task/nested');
+  const worktree = await realpath(join(dir, 'task'));
+  const cwd = join(worktree, 'nested');
+  const { ledger, of, run, end } = ledgerAt(cwd);
+  await run('echo two >> ../a.txt && git commit -qam Change');
+  await end();
+  const [commit] = of('commit');
+  assert.deepEqual((await ledger.gitState('th_dev')).commits[commit.id], { pushed: false, worktree });
+});
+
+scene('commit observations follow current refs and become unknown after the object is pruned', async (dir) => {
+  repo(dir);
+  const { ledger, of, run, end } = ledgerAt(dir);
+  await run('echo two >> a.txt && git commit -qam Change');
+  await end();
+  const [commit] = of('commit');
+  const worktree = await realpath(dir);
+  const observe = async () => (await ledger.gitState('th_dev')).commits[commit.id];
+  sh(dir, 'git update-ref refs/remotes/origin/main HEAD');
+  assert.deepEqual(await observe(), { pushed: true, worktree });
+  sh(dir, 'git update-ref -d refs/remotes/origin/main && git reset --hard HEAD~');
+  assert.deepEqual(await observe(), { pushed: false, left: true, worktree });
+  sh(dir, 'git reflog expire --expire=now --all && git prune --expire=now');
+  assert.deepEqual(await observe(), { pushed: null, worktree });
 });
