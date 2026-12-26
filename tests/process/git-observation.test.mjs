@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { observeCommit } from '../../server/remote/host/git-observation.mjs';
 import { runGit } from '../../server/remote/host/git-run.mjs';
-import { commitStatus } from '../../shared/work-local-only.mjs';
+import { commitStatus, settledIds } from '../../shared/work-local-only.mjs';
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } }).trim();
 
@@ -37,6 +37,8 @@ test('#718 a pushed commit whose local branch was deleted isn’t “left”; a 
   git(work, 'commit', '-q', '--allow-empty', '--amend', '-m', 'two again');
   const seen = await observeCommit(runGit, work, old);
   assert.equal(seen.left, true);
-  const status = commitStatus({ id: 'x', at: 0 }, { commits: { x: seen } }, 25 * 60 * 60 * 1000);
-  assert.deepEqual([status.left, status.localOnly], [true, false]);
+  const state = { commits: { x: seen, y: await observeCommit(runGit, work, git(work, 'rev-parse', 'HEAD')) } };
+  assert.equal(commitStatus({ id: 'x', at: 0 }, state).left, true);
+  const [x, y] = [{ id: 'x', kind: 'commit', branch: 'topic', at: 0 }, { id: 'y', kind: 'commit', branch: 'topic', at: 1 }]; // biome-ignore format: a pair
+  assert.deepEqual([...settledIds([x, y], state)], ['x']);
 });

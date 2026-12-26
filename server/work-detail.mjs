@@ -4,7 +4,7 @@
 import { fileEffort, flagged, summarize } from '../shared/work.mjs';
 import { ledgerIndex } from '../shared/work-index.mjs';
 import { workCommandPreview } from '../shared/work-live-fields.mjs';
-import { commitStatus, headIds } from '../shared/work-local-only.mjs';
+import { commitStatus, headIds, settledIds } from '../shared/work-local-only.mjs';
 import { httpError } from './helpers.mjs';
 import { publicWork } from './public-state.mjs';
 
@@ -80,7 +80,7 @@ function initialStart(length, at, key) {
   return newestFirst.has(key) ? 0 : Math.max(0, length - PAGE);
 }
 
-function projectPage(page, key, index, git, heads, now) {
+function projectPage(page, key, index, git, marks, now) {
   page.rows = page.rows.map((row) => {
     if (key === 'commands') {
       const { command, ...fields } = row;
@@ -89,7 +89,8 @@ function projectPage(page, key, index, git, heads, now) {
     }
     if (key === 'remote') return { ...row, handles: [...row.handles], turns: [...row.turns] };
     if (key === 'vcs' && row.kind === 'commit') {
-      return { ...row, ...commitStatus(row, git, now), head: heads.has(row.id) };
+      const status = commitStatus(row, git, now);
+      return { ...row, ...status, localOnly: status.localOnly && !marks.settled.has(row.id), head: marks.heads.has(row.id) };
     }
     if (key === 'idle') {
       const entries = index.byTurn.get(row.id) ?? [];
@@ -146,7 +147,7 @@ function projection(store, entries, git, turnId, handle) {
   const last = lastProjection.get(store);
   if (last?.entries === entries && last.seq === seq && last.git === git && last.turnId === turnId && last.handle === handle) return last;
   const summary = summarize(entries, { git, turnId, handle });
-  const next = { seq, entries, git, turnId, handle, summary, sections: lists(summary, git), heads: headIds(entries, git) };
+  const next = { seq, entries, git, turnId, handle, summary, sections: lists(summary, git), heads: headIds(entries, git), settled: settledIds(entries, git) };
   lastProjection.set(store, next);
   return next;
 }
@@ -161,12 +162,13 @@ export async function workDetail(store, convId, q, getGit, now = Date.now()) {
   const entries = ledgerOf(store, convId);
   const index = ledgerIndex(entries);
   const turnId = q.get('turn');
-  const { summary: s, sections, heads } = projection(store, entries, git, turnId, q.get('handle'));
+  const marks = projection(store, entries, git, turnId, q.get('handle'));
+  const { summary: s, sections } = marks;
   if (only && !Object.hasOwn(sections, only)) throw httpError(400, 'That Work list isn’t available.');
   const pages = Object.fromEntries(
     Object.entries(sections)
       .filter(([key]) => !only || key === only)
-      .map(([key, rows]) => [key, projectPage(!only && q.has(`first.${key}`) ? spanOf(rows, key, q) : windowOf(rows, key, q), key, index, git, heads, now)]),
+      .map(([key, rows]) => [key, projectPage(!only && q.has(`first.${key}`) ? spanOf(rows, key, q) : windowOf(rows, key, q), key, index, git, marks, now)]),
   );
   const base = { epoch: store.epoch, seq: store.state.seq, pages };
   if (only) return base;

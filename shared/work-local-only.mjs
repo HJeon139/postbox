@@ -13,20 +13,48 @@ export const LOCAL_ONLY_MS = 24 * 60 * 60 * 1000;
 export function commitStatus(commit, git, now = Date.now()) {
   const observed = git?.commits?.[commit.id];
   const pushed = observed?.pushed;
-  const left = Boolean(commit.left || observed?.left);
+  // Git’s answer now, when it has one: a commit that left its branch can be back on one.
+  const left = Boolean(observed?.left || (typeof pushed !== 'boolean' && commit.left));
   return {
     worktree: observed?.worktree ?? commit.worktree ?? null,
     left,
     pushed,
-    // A rewritten commit is one nobody will push: it isn’t flagged as local-only work.
-    localOnly: !left && localOnly(pushed, commit.at, now),
+    localOnly: localOnly(pushed, commit.at, now),
   };
+}
+
+/**
+ * The recorded commits that aren’t work left on this computer, though git finds them on no remote now: one that left its
+ * branch for a newer one there (amended, rebased, squashed), and one whose branch was pushed after it was made (merged,
+ * and its branch deleted). A commit that left with nothing newer in its place is work that could be lost.
+ * @param {any[]} entries @param {any} [git] @returns {Set<string>}
+ */
+export function settledIds(entries, git) {
+  const branchOf = (/** @type {any} */ e) => JSON.stringify([e.handle, e.host?.id, e.branch]);
+  /** @type {Map<string, number>} */ const kept = new Map();
+  /** @type {Map<string, number>} */ const sent = new Map();
+  const sentBy = new Set();
+  for (const e of entries) {
+    const key = branchOf(e);
+    if (e.kind === 'push' && e.branch) {
+      sent.set(key, Math.max(sent.get(key) ?? 0, e.at ?? 0));
+      sentBy.add(JSON.stringify([key, e.commandId]));
+    } else if (e.kind === 'commit' && !commitStatus(e, git).left) kept.set(key, Math.max(kept.get(key) ?? 0, e.at ?? 0));
+  }
+  const settled = (/** @type {any} */ c) => {
+    const key = branchOf(c);
+    const at = c.at ?? 0;
+    if ((sent.get(key) ?? -1) >= at || sentBy.has(JSON.stringify([key, c.commandId]))) return true;
+    return commitStatus(c, git).left && (kept.get(key) ?? -1) >= at;
+  };
+  return new Set(entries.filter((e) => e.kind === 'commit' && settled(e)).map((e) => e.id));
 }
 
 /** The room’s recorded branches, grouped by agent, host and Git’s checkout root. @param {any[]} entries */
 export function recordedBranches(entries, git, now) {
   /** @type {Map<string, { commit: any, status: ReturnType<typeof commitStatus>, head: any, oldLocalOnly: number }>} */
   const branches = new Map();
+  const settled = settledIds(entries, git);
   for (const commit of entries) {
     if (commit.kind !== 'commit') continue;
     const status = commitStatus(commit, git, now);
@@ -37,7 +65,7 @@ export function recordedBranches(entries, git, now) {
       row.status = status;
     }
     if (!status.left && (!row.head || (commit.at ?? 0) >= (row.head.at ?? 0))) row.head = commit;
-    if (status.localOnly) row.oldLocalOnly++;
+    if (status.localOnly && !settled.has(commit.id)) row.oldLocalOnly++;
     branches.set(key, row);
   }
   return [...branches.values()];

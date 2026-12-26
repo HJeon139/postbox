@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { handleMcp } from '../server/mcp.mjs';
-import { headIds, recordedBranches } from '../shared/work-local-only.mjs';
+import { headIds, recordedBranches, settledIds } from '../shared/work-local-only.mjs';
 import * as arrange from './arrange.mjs';
 import { settle, setup } from './side-threads-fixture.mjs';
 
@@ -20,6 +20,29 @@ test('the newest recorded commit is grouped by the checkout root and host and sk
   const group = recordedBranches(entries, git, Date.now()).find((row) => row.head?.id === 'b');
   assert.equal(group?.oldLocalOnly, 1);
   assert.equal(group?.status.left, true);
+});
+
+test('unpushed work that left its branch is still flagged, unless a newer commit took its place or its branch was pushed', () => {
+  const git = {
+    commits: {
+      gone: { pushed: false, left: true },
+      old: { pushed: false, left: true },
+      now: { pushed: false },
+      merged: { pushed: false },
+      back: { pushed: false },
+    },
+  };
+  const entries = [
+    commit('gone', { branch: 'deleted' }),
+    commit('old', { branch: 'amended' }),
+    commit('now', { branch: 'amended', at: 2 }),
+    commit('merged', { branch: 'merged' }),
+    { id: 'p', kind: 'push', branch: 'merged', handle: 'alpha', at: 2 },
+    commit('back', { branch: 'back', left: true }),
+  ];
+  assert.deepEqual([...settledIds(entries, git)], ['old', 'merged']);
+  const flagged = Object.fromEntries(recordedBranches(entries, git, Date.now()).map((row) => [row.commit.branch, row.oldLocalOnly]));
+  assert.deepEqual(flagged, { deleted: 1, amended: 1, merged: 0, back: 1 });
 });
 
 test('a topic’s tool reads only its room’s worktree registry and pages through it', async () => {
