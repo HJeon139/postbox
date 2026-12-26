@@ -9,8 +9,11 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { inlineReviewFiles } from '../server/remote/host/broker-files.mjs';
+import { misplacedBlockArgs } from '../shared/block-args.mjs';
 import { updateKind } from '../shared/block-updates.mjs';
+import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import * as arrange from './arrange.mjs';
+import { check } from './json-schema-subset.mjs';
 import { connectShim, makeBroker, makeHome, until } from './remote-broker-fixtures.mjs';
 import { copiesIn, fromHost, png, reviewBlock, setup } from './review-files-fixture.mjs';
 
@@ -163,4 +166,21 @@ test('#2746 updateKind names an update of a review’s files alone, and nothing 
   assert.equal(updateKind({ id: 'fig', files: FIGS, threads: [] }), 'block');
   assert.equal(updateKind({ id: 'fig', files: FIGS, outcome: 'Done.' }), 'outcome');
   assert.equal(updateKind({ id: 'fig' }), 'block');
+});
+
+test('#2746 update_block’s published schema takes a review’s id and files alone, so a client that checks it sends the call', () => {
+  const block = TOOL_DEFS.find((t) => t.name === 'update_block')?.inputSchema.properties.block;
+  const shown = TOOL_DEFS.find((t) => t.name === 'show_block')?.inputSchema.properties.block;
+  assert.deepEqual(check(block, { id: 'fig', files: FIGS }), []);
+  assert.deepEqual(check(block, { id: 'fig', files: [] }), [], 'an empty list clears them');
+  assert.deepEqual(check(block, { id: 'fig', type: 'review', version: 1, files: FIGS }), [], 'with type and version beside them');
+  assert.notDeepEqual(check(block, { id: 'fig', files: [{ name: 'today.png' }] }), [], 'a file needs its path');
+  const review = shown.anyOf.find((/** @type {any} */ s) => s.properties.type.enum[0] === 'review');
+  const alone = block.anyOf.find((/** @type {any} */ s) => s.required.includes('files'));
+  assert.deepEqual(alone.properties.files, review.properties.files, 'one schema of a review’s files, as show_block’s');
+});
+
+test('#2746 files beside the block are still refused, now that an update of files alone is in the schema', () => {
+  assert.match(misplacedBlockArgs('update_block', { block: { id: 'fig' }, files: FIGS }) ?? '', /update_block has no top-level `files`/);
+  assert.equal(misplacedBlockArgs('update_block', { block: { id: 'fig', files: FIGS } }), null);
 });

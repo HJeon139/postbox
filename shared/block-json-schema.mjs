@@ -92,10 +92,11 @@ function wholeAgain() {
 }
 
 /**
- * update_block’s block: a whole block, or { id, threads }, { id, outcome } or { id, withdraw }, which server/block-update.mjs
- * reads by shared/block-updates.mjs’s updateKind.
+ * update_block’s block: a whole block, or { id, threads }, { id, files } (a review’s, its text kept, #2746), { id, outcome }
+ * or { id, withdraw }, which server/block-update.mjs reads by shared/block-updates.mjs’s updateKind.
+ * @param {Record<string, any>} files  the JSON Schema of a review’s files, as shownBlock takes it
  */
-export function updatedBlock() {
+export function updatedBlock(files) {
   const { id, outcome } = typeSchema('choice').properties;
   const threads = { type: 'array', items: entrySchema(), maxItems: REVIEW_ENTRIES };
   return {
@@ -104,6 +105,7 @@ export function updatedBlock() {
     anyOf: [
       wholeAgain(),
       { type: 'object', properties: { id, threads }, required: ['id', 'threads'] },
+      { type: 'object', properties: { id, files }, required: ['id', 'files'] },
       { type: 'object', properties: { id, outcome }, required: ['id', 'outcome'] },
       { type: 'object', properties: { id, withdraw: outcome }, required: ['id', 'withdraw'] },
     ],
