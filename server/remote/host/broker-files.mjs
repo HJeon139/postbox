@@ -121,12 +121,6 @@ export async function inlineAppFiles(folder, args, hooks = {}) {
   return { ok: true, args: out };
 }
 
-/** A block without its files, as the catalog validates it. @param {Record<string, any>} block */
-export function withoutFiles(block) {
-  const { files: _files, ...rest } = block;
-  return rest;
-}
-
 /** What the call’s message takes besides its arguments, with room to spare (encodedBytes of a `tool`). */
 const MESSAGE_BYTES = 4096;
 
@@ -140,7 +134,10 @@ const MESSAGE_BYTES = 4096;
  */
 export async function inlineReviewFiles(folder, args, hooks = {}) {
   const { files: wanted, ...block } = args.block;
-  if (block.type !== 'review') return { ok: false, text: 'Only a review block carries files: images its Markdown shows. Send this block without files.' };
+  // A block with no type is an update that names its block by id, whose type only Postbox knows (#2746); a show_block
+  // without one, the host’s catalog refuses once its files are read (broker-tools.mjs).
+  if (block.type !== undefined && block.type !== 'review')
+    return { ok: false, text: 'Only a review block carries files: images its Markdown shows. Send this block without files.' };
   if (!Array.isArray(wanted)) return { ok: false, text: 'files is a list: [{ name?, path }].' };
   // Every file’s name and path first, which always go, so the bytes of the ones that can be sent take only what’s left
   // (#2219): many long paths after them don’t fill the call. Past the ones Postbox lists, it only counts them.
