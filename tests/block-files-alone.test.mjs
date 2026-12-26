@@ -57,6 +57,19 @@ test('#2746 files alone over a recorded outcome ask again as a whole update does
   assert.match(r.text, /at the newest point/, 'it moves to the newest point, as a block that asks does');
 });
 
+test('#2746 a file skipped on an update of files alone keeps its place where the review’s text names it', async () => {
+  const f = await setup();
+  const shown = await f.call('show_block', reviewBlock('fig', undefined, 'See ![Gone](figs/gone.png)'));
+  assert.equal(shown.isError, false, shown.text);
+  const r = await f.call('update_block', { block: { id: 'fig', files: [{ path: 'figs/gone.png' }] } });
+  assert.equal(r.isError, false, r.text);
+  assert.match(r.text, /Skipped “gone.png”/);
+  assert.deepEqual(
+    f.review('fig').skipped.map((/** @type {{ name: string, ref: string | null }} */ x) => [x.name, x.ref]),
+    [['gone.png', 'figs/gone.png']],
+  );
+});
+
 test('#2746 with type and version beside them it’s the same, and an empty list clears the files', async () => {
   const f = await shownWithout();
   const r = await f.call('update_block', { block: { id: 'fig', type: 'review', version: 1, files: FIGS } });

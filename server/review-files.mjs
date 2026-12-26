@@ -217,7 +217,8 @@ export async function blockFiles(assets, sessionId, name, args, { threadId, open
   const unknown = name === 'update_block' && rest.type === undefined && !at;
   if ((rest.type ?? at?.item.block.type) !== 'review' && !unknown)
     throw new AgentFileError('Only a review block carries files: pictures and videos its Markdown shows. Send this block without files.');
-  const stored = await storeReviewFiles(assets, wanted, opens, { content: String(rest.content ?? ''), at });
+  // Files alone keep the review’s text, so a skipped file keeps its place where that text names it.
+  const stored = await storeReviewFiles(assets, wanted, opens, { content: String(rest.content ?? at?.item.block.content ?? ''), at });
   // The copies go in the folder of the item that will name them, before the call’s tick (#2602): an update’s review, or
   // the item a show will add, whose id is chosen here.
   const itemId = at?.item.id ?? (name === 'show_block' ? newId('it') : null);
