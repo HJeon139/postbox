@@ -1,7 +1,7 @@
 // What #2794 leaves of a host’s save after #2784 (#2766), past what loses the person’s work (settings-kept-2794.spec.mjs):
 // a save whose request never ends, Save’s state while one is on its way, a refusal after a later save succeeded, an
-// older answer arriving after a newer one, and a keep-up-to-date toggle refused after the person moved to another host
-// or opened Settings again.
+// older answer arriving after a newer one, a keep-up-to-date toggle refused after the person moved to another host or
+// opened Settings again, and where an answer leaves focus once the person has moved it out of the editor.
 
 import { expect, test } from '@playwright/test';
 import { holdAnswers } from './hold-answers.mjs';
@@ -241,3 +241,24 @@ test('#2794 a keep-up-to-date toggle refused after Settings opened again shows u
   await expect.soft(page.locator('#toasts .toast').filter({ hasText: 'Refused for this test.' }), 'not in a toast').toHaveCount(0);
 });
 
+// A host’s answer moved focus to Save (refused) or Edit (accepted) wherever focus was. It moves focus only when
+// focus is in that editor, as a persona’s and a room’s do: here the person has gone to the tab list meanwhile.
+for (const [what, refuse] of /** @type {const} */ ([
+  ['refused', true],
+  ['accepted', false],
+])) {
+  test(`#2794 a host’s save ${what} while focus is on the tab list leaves focus there`, async ({ page }) => {
+    allowPageError(page, /status of 409/);
+    const { a, settings } = await typed(page);
+    const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', refuse ? { refuse: REFUSAL } : {});
+    await settings.getByRole('button', { name: 'Save', exact: true }).click();
+    await patch.fetched;
+    const tab = settings.getByRole('tab', { name: 'Hosts' });
+    await tab.focus();
+    patch.release();
+    if (refuse) await expect(page.locator(`#ho-${a}-form-err`), 'the refusal shows in the editor').toBeVisible();
+    else await expect(atOnce(page), 'the save closes the editor').toBeHidden();
+    await frames(page);
+    await expect(tab, 'focus stays on the tab').toBeFocused();
+  });
+}

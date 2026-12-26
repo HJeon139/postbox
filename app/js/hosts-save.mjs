@@ -1,7 +1,8 @@
 // The host editor’s Save and Cancel (app/js/hosts-editor.mjs): Save checks every field as the server does, says which
 // need a change, and then saves what the person changed since the editor opened (hosts-form.mjs): the host, then each
 // changed project folder. Its answer closes the editor it was sent from only while that editor is still open with
-// nothing changed since, and shows a refusal there while it’s open; Cancel closes it.
+// nothing changed since, and shows a refusal there while it’s open, moving focus only when focus is in it; Cancel
+// closes it.
 
 import { checkDestination, checkHostPath, checkHostSettings } from '/shared/remote-settings.mjs';
 import { api, client, S } from './client.mjs';
@@ -28,13 +29,24 @@ let saves = 0;
 /** @type {Map<string, number>} */
 const lastSaved = new Map();
 
-/** @param {Panel} p */
-export const closeEditor = (p) => {
+/** @param {Panel} p @param {boolean} [focus]  whether focus goes to the host’s Edit, as it does when the person closes it */
+export const closeEditor = (p, focus = true) => {
   const id = p.editing;
   p.editing = null;
   p.draft = null;
   p.paint();
-  if (id) document.getElementById(`ho-${id}-edit`)?.focus();
+  if (id && focus) document.getElementById(`ho-${id}-edit`)?.focus();
+};
+
+/**
+ * Whether focus is in the host’s editor: a field of it, or its Save or Cancel under the sheet. A save’s answer moves
+ * focus only from there, never from where the person went meanwhile (#2794).
+ * @param {string} id
+ */
+const focusIn = (id) => {
+  const at = document.activeElement;
+  if (!(at instanceof HTMLElement)) return false;
+  return at.id === `ho-${id}-save` || at.id === `ho-${id}-cancel` || at.closest('.ho-editor')?.closest('.ho-card')?.getAttribute('data-host') === id;
 };
 
 /** The editor’s actions, pinned under the sheet so they’re in view however long the settings are (#1735). @param {Panel} p @param {any} host */
@@ -143,7 +155,7 @@ const save = async (p, host) => {
     sent(host, mine);
     toast({ title: `Saved ${validDest.value}` });
     // What the person changed while it was on its way stays, in the editor still open.
-    if (open() && !moved) closeEditor(p);
+    if (open() && !moved) closeEditor(p, focusIn(host.id));
   } catch (e) {
     // A later save of the host was sent after this one: the refusal says it’s about this one, not the latest.
     const later = sending.get(host.id) !== mine;
@@ -255,9 +267,10 @@ const fold = (kind, was, answer) => {
  */
 const refused = (p, open, host, why, reopened) => {
   if (open) {
+    const had = focusIn(host.id);
     p.formError = why;
     p.paint();
-    document.getElementById(`ho-${host.id}-save`)?.focus();
+    if (had) document.getElementById(`ho-${host.id}-save`)?.focus();
     return;
   }
   if (reopened?.form.refused && !sending.has(host.id))
