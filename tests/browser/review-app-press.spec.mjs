@@ -46,7 +46,13 @@ async function openReview(page, title, scrolls) {
   await approve.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await settled(page);
   const grow = async () => {
-    const heard = page.evaluate(() => new Promise((r) => addEventListener('message', (e) => e.data?.type === 'size' && r(e.data.height))));
+    // Only this frame’s report: the app’s own copy in the room sends its height too (#2778).
+    const heard = frame.evaluate(
+      (f) =>
+        new Promise((r) =>
+          addEventListener('message', (e) => e.source === /** @type {HTMLIFrameElement} */ (f).contentWindow && e.data?.type === 'size' && r(e.data.height)),
+        ),
+    );
     const inside = /** @type {import('@playwright/test').Frame} */ (await frame.elementHandle().then((f) => f?.contentFrame()));
     await inside.evaluate(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'One more', style: 'height:300px' })));
     const reported = await heard;
@@ -79,7 +85,7 @@ for (const { width, height, phone } of [
         expect(await height(), 'the frame’s height while the press is down').toBe(before);
         await page.mouse.up();
         await expect(approve, 'the click landed').toHaveAttribute('aria-checked', 'true');
-        await expect.poll(height, { message: 'the height the app reported, once the press ended' }).toBe(reported);
+        await expect.poll(height, { message: 'the height the app reported, once the press ended and well before HOLD_MS', timeout: 1000 }).toBe(reported);
       });
 
     test(`${width} px: with no press, an app in a review takes its new height as soon as it reports it`, async ({ page }) => {

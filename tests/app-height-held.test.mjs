@@ -46,6 +46,18 @@ test('a long app put at the cap under a press, and a resize that makes the cap t
   assert.equal(g.height(), 5000);
 });
 
+test('a long app put at the cap under a press, and a resize that makes the cap a pixel from the height the press holds, gets its full height', () => {
+  for (const cap of [499, 501]) {
+    const { at, g, resize } = heldRoom(500);
+    g.reported({ height: 500, window: 500 });
+    at.held = true;
+    g.reported({ height: 5000, window: 500 });
+    resize(cap);
+    g.reported({ height: 5000, window: cap });
+    assert.equal(g.height(), 5000, `the cap at ${cap}`);
+  }
+});
+
 test('an app put back at the cap off screen, and a resize that makes the cap the height it had, isn’t asked again and again', () => {
   const { at, g, resize } = heldRoom(300, 300);
   // Its own growth, three that follow the frame, and the one after the frame stood still: it’s given each.

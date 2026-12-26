@@ -65,12 +65,12 @@ export function growth({ cap, size, measure, now = () => performance.now(), late
       const was = last;
       const ours = m.height > was.height && was.window > 0 && m.window !== was.window && now() - sizedAt < SOON_MS;
       last = m;
-      // Put at the cap and not resized yet: the frame’s new height takes longer to reach an app that’s off screen, and
-      // waits for a press to end (after-press.mjs). It’s measured once it’s there: a window within 2 px of the cap is,
-      // as when a resize during the press makes the cap the height the press holds.
+      // Put at the cap and not resized yet: its new height takes longer to reach an app off screen, and waits for a
+      // press to end (after-press.mjs). A resize meanwhile can put the cap at the window it has, or a pixel or two off:
+      // it’s there then, but can’t be told from one that follows its window, so it gets its height.
       const there = Math.abs(m.window - cap()) <= 2;
       if ((is.first || is.tall) && m.window === was.window && !there) return wait(measure, ASK_MS);
-      if (is.first) return settle(m.window !== was.window && followed(was, m), m.height);
+      if (is.first) return settle(Math.abs(m.window - was.window) > 2 && followed(was, m), m.height);
       if (is.tall) return settle(m.height < is.tall, m.height, m.height >= is.tall);
       if (is.atCap && m.height > cap()) return;
       // Within 2 px of the cap, the cap is no other window to measure it in.
