@@ -89,7 +89,7 @@ export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, too
       answerHeld(turn, it.id);
       return {
         ok: true,
-        message: `You reacted ${emoji} to ${what}. You haven’t answered it yet, so what you write next is posted. If it asks nothing of you, write nothing.`,
+        message: `You reacted ${emoji} to ${what}. What you write next is posted: if you’ve answered it already, or it asks nothing of you, write nothing.`,
       };
     }
     if (ends) return { ok: true, ends, message: `You reacted ${emoji} to ${what}. Your turn ends here: what you write now isn’t posted.` };

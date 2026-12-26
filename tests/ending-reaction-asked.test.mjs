@@ -9,7 +9,9 @@ import { handleMcp } from '../server/mcp.mjs';
 import { held, settle, setup, sleep } from './side-threads-fixture.mjs';
 
 const ENDS = /Your turn ends here: what you write now isn’t posted\./;
-const POSTED = /what you write next is posted/;
+const POSTED = /What you write next is posted/;
+/** What the tool says when it holds the turn: true whether the agent has answered already or not (review of #2769). */
+const HELD = /\. What you write next is posted: if you’ve answered it already, or it asks nothing of you, write nothing\.$/;
 const QUESTION = '@alpha Compare the chart in review “cmp” with the one its revision 1 had. What color was each?';
 const ANSWER = 'Revision 1: solid magenta-pink. Revision 2: solid green.';
 
@@ -67,7 +69,7 @@ test('#2752: the same, when the harness reacts through Postbox’s MCP server', 
 
 test('#2752: “Thanks” costs at most one short reply, and wakes no one', async () => {
   const quiet = await personAsks('@alpha thanks', async (c, id) => c.tools.react({ id, emoji: '👍', end: true }));
-  assert.match(quiet.answers[0], /If it asks nothing of you, write nothing\./);
+  assert.match(quiet.answers[0], HELD);
   assert.deepEqual(said(quiet.f, 'alpha'), [], 'one that writes nothing posts nothing');
   assert.deepEqual(failed(quiet.f), [], 'and its turn doesn’t fail as one without a reply');
   const short = await personAsks('@alpha thanks', async (c, id) => {
@@ -277,4 +279,32 @@ test('#2752: a block that answers one of two questions isn’t the answer to the
   });
   assert.match(answers[0], POSTED);
   assert.match(said(f, 'alpha').join(''), /Revision 2 was green\./);
+});
+
+// Found in the second review of #2769: a turn held open after it answered was told it hadn’t, and an agent told so may
+// post its answer again. What the tool says is true either way, and writing nothing then posts nothing more.
+
+test('#2752: an answer, then a read, then an ending reaction: the tool doesn’t say the agent hasn’t answered', async () => {
+  const { f, answers } = await personAsks(QUESTION, async (c, id) => {
+    c.text(ANSWER);
+    c.tools.read_conversation({});
+    c.tools.react({ id, emoji: '✅', end: true });
+  });
+  assert.match(answers[0], HELD);
+  assert.doesNotMatch(answers[0], /haven’t answered/);
+  assert.deepEqual(said(f, 'alpha'), [ANSWER], 'writing nothing then posts nothing more');
+  assert.deepEqual(failed(f), []);
+});
+
+test('#2752: two questions answered in words, then a reaction to each: neither hold says the agent hasn’t answered', async () => {
+  const { f, answers } = await personAsksTwice('@alpha what color was revision 1?', '@alpha and revision 2?', async (c, ids) => {
+    c.text('Revision 1 was magenta-pink. Revision 2 was green.');
+    for (const id of ids) c.tools.react({ id, emoji: '✅', end: true });
+  });
+  assert.equal(answers.length, 2);
+  for (const answer of answers) {
+    assert.match(answer, HELD);
+    assert.doesNotMatch(answer, /haven’t answered/);
+  }
+  assert.deepEqual(said(f, 'alpha').slice(-1), ['Revision 1 was magenta-pink. Revision 2 was green.']);
 });
