@@ -17,7 +17,7 @@ const press = pressEnds(() => {
 });
 
 for (const type of ['pointerdown', 'mousedown']) addEventListener(type, press.start, { capture: true });
-addEventListener('keydown', (e) => spaceStartsPress(e) && press.start(), { capture: true });
+addEventListener('keydown', (e) => spaceStartsPress(e) && press.start(e), { capture: true });
 
 /**
  * Runs fn now, or once the press that’s down ends.
