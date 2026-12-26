@@ -1,0 +1,29 @@
+// This helper holds a request’s answer back until the spec lets it go, after the server has handled the request, so
+// a spec can make an answer arrive after a later event on every run (#2725).
+
+/**
+ * Holds the answer of each request `held` picks until release(), after the server has handled it. fetched resolves
+ * once the first one has been handled.
+ * @param {import('@playwright/test').Page} page @param {string} url
+ * @param {(request: import('@playwright/test').Request) => boolean} held
+ */
+export async function holdAnswers(page, url, held) {
+  /** @type {() => void} */
+  let release = () => {};
+  const gate = new Promise((r) => {
+    release = () => r(undefined);
+  });
+  /** @type {() => void} */
+  let markFetched = () => {};
+  const fetched = new Promise((r) => {
+    markFetched = () => r(undefined);
+  });
+  await page.route(url, async (route) => {
+    if (!held(route.request())) return route.continue();
+    const response = await route.fetch();
+    markFetched();
+    await gate;
+    await route.fulfill({ response });
+  });
+  return { release, fetched };
+}
