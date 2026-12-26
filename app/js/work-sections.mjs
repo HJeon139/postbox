@@ -86,14 +86,14 @@ function commitRow(c, git) {
     h('span.mono.dim', c.sha.slice(0, 7)),
     ' ',
     h('b', c.message || '(no message)'),
-    c.branch ? h('span.small.dim', ` on ${c.branch}${c.head && !c.host ? ' (newest recorded)' : ''}`) : null,
+    c.branch ? h('span.small.dim', ` on ${c.branch}${c.head ? ' (newest recorded)' : ''}`) : null,
     c.left ? h('span.small.dim', ' · no longer on a branch') : null,
     c.overlap ? h('span.small.dim', ' · or a command beside it') : null,
-    // Git here can’t say what a host’s commit holds or whether it was pushed (#120); its push, if the stream
-    // reported one, is listed.
-    c.host
-      ? null
-      : [' · ', c.files.length ? [plural(c.files.length, 'file'), ' ', signedEl(c.added, c.deleted)] : 'files unknown', ' ', pushStatus(c, pushed, git)],
+    c.worktree ? h('span.small.dim', ' · Worktree ', h('span.mono', c.worktree)) : null,
+    ' · ',
+    c.files.length ? [plural(c.files.length, 'file'), ' ', signedEl(c.added, c.deleted)] : 'files unknown',
+    ' ',
+    pushStatus(c, pushed, git),
     h('span.small.dim', ` · ${who(c)} · ${timeOf(c.at)}`),
   );
 }
@@ -102,7 +102,7 @@ function commitRow(c, git) {
 function pushStatus(c, pushed, git) {
   if (!git) return h('span.status-tag.ws-committed', '…');
   if (pushed) return h('span.status-tag.ws-pushed', 'Pushed');
-  // Null: git couldn’t read the folder. Undefined: the commit is newer than the cached answer.
+  // A commit Git couldn’t verify, or one the cached answer doesn’t hold yet.
   if (pushed === null || pushed === undefined) return h('span.status-tag.ws-committed', 'Push state unknown');
   if (c.localOnly) return h('span.status-tag.ws-failed', 'Not pushed, over a day old');
   return h('span.status-tag.ws-committed', 'Not pushed');

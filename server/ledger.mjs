@@ -23,6 +23,7 @@ import { endTurn } from './ledger-end.mjs';
 import { clip, gitState, pushed, recordCommit, recordLandedPushes, recordPushes, rootOf, runGit, tracked } from './ledger-git.mjs';
 import { known, memoryBlobs, nodeIo, outputFileAt, sameSnap } from './ledger-io.mjs';
 import { hostEdit, hostFolder, hostOf } from './ledger-remote.mjs';
+import { commitObserver } from './remote/hosts-observation.mjs';
 import { newId } from './store.mjs';
 import { describeTool } from './tool-labels.mjs';
 
@@ -31,14 +32,15 @@ export { nodeIo };
 export class Ledger {
   /**
    * @param {{ store: import('./store.mjs').Store, blobs?: { put(b: Buffer): Promise<{ sha256: string, size: number }>, get(sha: string): Promise<Buffer> } | null,
-   *           io?: typeof nodeIo, git?: typeof runGit, home?: string, now?: () => number }} deps
+   *           io?: typeof nodeIo, git?: typeof runGit, hosts?: import('./remote/hosts.mjs').HostManager|null, home?: string, now?: () => number }} deps
    */
-  constructor({ store, blobs = null, io = nodeIo, git = runGit, home = homedir(), now = Date.now }) {
+  constructor({ store, blobs = null, io = nodeIo, git = runGit, hosts = null, home = homedir(), now = Date.now }) {
     this.store = store;
     this.blobs = blobs ?? memoryBlobs();
     this.io = io;
     // Once Postbox has closed the ledger (closeLedger), git isn’t run: it answers as it does outside a repository.
     this.git = (/** @type {Parameters<typeof runGit>} */ ...a) => (this.closing ? Promise.resolve({ code: 128, stdout: '', stderr: '' }) : git(...a));
+    this.remoteCommits = commitObserver(hosts);
     this.home = home;
     this.now = now;
     this.roots = new Map(); // folder → its repository’s top folder, or null

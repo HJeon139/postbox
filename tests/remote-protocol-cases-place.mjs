@@ -30,6 +30,8 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
       bad: [
         [{ ...open, do: 'move' }, /place\.do must be one of open, close, drop, forget/],
         [{ ...open, folder: 'app' }, /place\.folder/],
+        [{ id: 'p1', do: 'observe', folder: '/srv/app', commits: ['--output=x'] }, /place\.commits\[0\] must be a commit ID/],
+        [{ id: 'p1', do: 'observe', folder: '/srv/app', commits: Array(17).fill('a'.repeat(40)) }, /place\.commits has 17 entries/],
         [{ ...open, name: '../x' }, /place\.name must be a folder’s name/],
         [{ ...open, name: '-x' }, /place\.name must be a folder’s name/],
         [{ ...open, branch: 'main' }, /place\.branch must be a branch Postbox named/],

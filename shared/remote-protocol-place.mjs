@@ -6,6 +6,8 @@ import { fields, hostPath, id, int, isObj, list, oneOf, opt, str } from './remot
 import { REMOTE_LIMITS } from './remote-protocol-constants.mjs';
 import { checkMoveAsked, checkMoved, MOVE_ASKS } from './remote-protocol-move.mjs';
 
+import { checkObservation, checkObservationAsk } from './remote-protocol-observation.mjs';
+
 /** The folder under the host’s home where those worktrees are. */
 export const CHILD_PLACES = 'postbox-work/children';
 
@@ -45,6 +47,7 @@ const checkPlace = (p, at) =>
 
 /** @param {any} m */
 export function checkPlaceAsked(m) {
+  if (m.do === 'observe') return checkObservationAsk(m);
   if (MOVE_ASKS.includes(m.do)) return checkMoveAsked(m, checkPlace);
   if (m.do === 'open')
     return (
@@ -101,10 +104,11 @@ const checkLeft = (v) =>
 
 /** @param {any} m */
 export const checkPlaced = (m) =>
-  fields(m, 'placed', ['id'], ['place', 'left', 'kept', 'why', 'snap', 'bundle', 'have']) ||
+  fields(m, 'placed', ['id'], ['place', 'left', 'kept', 'why', 'snap', 'bundle', 'have', 'observation']) ||
   id(m.id, 'placed.id') ||
   opt(m.place, (v) => (v === null ? '' : checkPlace(v, 'placed.place'))) ||
   opt(m.left, checkLeft) ||
   opt(m.kept, (v) => hostPath(v, 'placed.kept')) ||
   checkMoved(m) ||
+  opt(m.observation, checkObservation) ||
   opt(m.why, (v) => str(v, 'placed.why', REMOTE_LIMITS.messageChars, 1));
