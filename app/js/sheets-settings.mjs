@@ -16,14 +16,15 @@ const folded = new Map();
 /**
  * Saves a settings patch and folds the server’s answer into S().settings unless the response carries a seq the stream,
  * or a newer answer for the same setting, has already moved past (an answer held behind a commit carries no seq), so a
- * repaint before a late settings event shows what was saved, and an older answer never overwrites a newer one (#2725;
- * #2794, item 6).
+ * repaint before a late settings event shows what was saved, and an older answer with a seq never overwrites a newer
+ * one (#2725; #2794, item 6). Such an answer is stale, so what a field falls back to doesn’t move back either.
  * @param {Record<string, unknown>} patch
  */
 const saveSetting = (patch) =>
   api('/api/settings', patch, 'PUT').then((saved) => {
     const seq = typeof saved?.seq === 'number' ? saved.seq : null;
-    const stale = seq !== null && client.seq > seq;
+    const older = seq !== null && Object.keys(patch).every((k) => seq < (folded.get(k) ?? 0));
+    const stale = seq !== null && (client.seq > seq || older);
     if (!stale && saved && typeof saved === 'object') {
       for (const k of Object.keys(patch)) {
         if (!Object.hasOwn(saved, k) || (seq !== null && seq < (folded.get(k) ?? 0))) continue;

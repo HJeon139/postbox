@@ -236,3 +236,46 @@ test('#2794 a room’s stand-in turned on and refused goes back off', async ({ p
   await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t change the stand-in' }), 'the refusal shows').toBeVisible();
   await expect(box, 'the box shows what’s stored: off').toHaveAttribute('aria-checked', 'false');
 });
+
+// Backends’ number: an older answer arriving after a newer one set what the field falls back to, so focusing the field
+// and leaving it unedited put the older number back while the page and the server held the newer one.
+test('#2794 Backends’ number: an older answer after a newer one leaves the newer number in the field', async ({ page }) => {
+  await holdStreamEvents(page);
+  const settings = await openOn(page, 'connect');
+  await holdEvent(page, 'settings');
+  /** @type {{ handled: Promise<void>, answer: () => void, sent: Promise<void> }[]} */
+  const steps = [0, 1].map(() => {
+    const s = /** @type {any} */ ({});
+    s.handled = new Promise((r) => (s.done = r));
+    s.back = new Promise((r) => (s.answer = r));
+    s.sent = new Promise((r) => (s.fulfilled = r));
+    return s;
+  });
+  let n = 0;
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    const s = /** @type {any} */ (steps[n++]);
+    const response = await route.fetch();
+    s.done();
+    await s.back;
+    await route.fulfill({ response });
+    s.fulfilled();
+  });
+  const input = settings.getByRole('spinbutton', { name: 'Temporary agents at work at once' });
+  for (const [i, v] of ['3', '5'].entries()) {
+    await input.fill(v);
+    await input.press('Tab');
+    await steps[i].handled;
+  }
+  steps[1].answer();
+  await steps[1].sent;
+  steps[0].answer();
+  await steps[0].sent;
+  await frames(page);
+  await input.focus();
+  await input.blur();
+  await frames(page);
+  const held = await page.evaluate(() => import('/app/js/client.mjs').then((m) => m.S().settings.helpersAtOnce));
+  expect.soft(held, 'the page holds the newer number').toBe(5);
+  await expect(input, 'and so does the field').toHaveValue('5');
+});
