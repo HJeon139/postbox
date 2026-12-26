@@ -12,14 +12,14 @@ import { postboxTool } from './tool-gate.mjs';
 export const owesReport = (turn) => turn?.untold === true;
 
 /**
- * Whether a turn owes the person its answer to `it` (#2752): their message to this agent, not to every agent, which the
- * turn took. It does until it uses a tool of Postbox’s that acts, or writes words after its last look (tool-gate.mjs,
- * LOOKS: a line before the look isn’t the answer). If it took another of the person’s messages too, what it did may
- * answer that one, so it does until held open once for this one (answerHeld). Then what it writes next is the answer.
+ * Whether a turn owes the person its answer to `it`: their message to this agent or to every agent, which the turn
+ * took (#2752, #2781). It does until it writes words after its last look (tool-gate.mjs, LOOKS), or uses a tool of
+ * Postbox’s that acts. If it took another of the person’s messages, what it did may answer that one, so it does until
+ * held open once for this one (answerHeld).
  * @param {any} turn @param {any} it  the item reacted to @param {readonly any[]} took  the entries the turn took
  */
 export function owesAnswer(turn, it, took) {
-  if (!turn || it.toAll) return false;
+  if (!turn) return false;
   const asked = took.filter((e) => e.source === 'person');
   if (!asked.some((e) => e.itemId === it.id)) return false;
   if (!turn.saidSinceRead && !turn.acted) return true;

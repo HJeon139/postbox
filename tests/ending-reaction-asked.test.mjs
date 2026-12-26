@@ -124,15 +124,6 @@ test('#2752: a turn a wake or a teammate started still ends on a reaction to the
   }
 });
 
-test('#2752: a message the person sent to every agent still ends on a reaction, as its own line asks', async () => {
-  const { f, answers } = await personAsks('@all the build is green.', async (c, id) => {
-    c.tools.react({ id, emoji: '👍', end: true });
-    c.text('Noted.');
-  });
-  assert.match(answers[0], ENDS);
-  assert.deepEqual(said(f, 'alpha'), []);
-});
-
 test('#2752: untold work works as on main: its report is posted after the ending reaction', async () => {
   const { f, answers } = await personAsks('@alpha edit terms.md', async (c, id) => {
     c.activity({ id: 's1', label: 'Edit terms.md', state: 'done' });
