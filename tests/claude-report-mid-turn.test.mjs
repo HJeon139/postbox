@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
+import { liveTurns } from '../server/adapters/claude-live.mjs';
 import { holdStdin } from '../server/adapters/claude-stdin.mjs';
 import { fixture } from './claude-stdin-fixture.mjs';
 import { lines, RECORDING } from './live-admission-room.mjs';
@@ -99,3 +100,18 @@ for (const [what, told] of /** @type {[string, any[]][]} */ ([
     await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'the process exited');
     assert.equal(r.spawned.length, 1, 'no second process');
   });
+
+test('#2785 a report given to a turn isn’t taken for the echo of that turn’s message, which is accepted at its own', () => {
+  /** @type {any[]} */
+  const accepted = [];
+  const live = { accepted: (/** @type {any} */ entries) => accepted.push(entries), retiring: () => false };
+  const process = { child: { stdin: new PassThrough() }, read: () => {}, exited: Promise.resolve(), procs: {} };
+  const turns = liveTurns({ ctx: { live }, mapper: { push: () => {} }, end: () => {} }, process);
+  const handBack = { ...report('a1'), origin: { kind: 'peer', from: 'a1', handback: true } };
+  turns.push(init);
+  turns.push(report('b1'));
+  turns.push(handBack);
+  assert.equal(accepted.length, 0, 'neither line is the message’s');
+  turns.push({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'Go' }] }, parent_tool_use_id: null, isReplay: true });
+  assert.equal(accepted.length, 1);
+});

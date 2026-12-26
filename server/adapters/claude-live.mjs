@@ -149,8 +149,10 @@ class LiveTurns {
     if (e?.type === 'system' && e.subtype === 'task_notification') this.ended(e);
     // The CLI echoes each message it takes (--replay-user-messages): the proof the turn’s message reached it, which marks
     // what the turn took as accepted (background-processes.md, “When a message counts as delivered”).
-    // Each replay answers the oldest line still owed one, in the order they were written.
-    const owed = e?.type === 'user' && e.isReplay === true && e.parent_tool_use_id == null ? this.current?.owed.shift() : undefined;
+    // Each replay answers the oldest line still owed one, in the order they were written. The CLI replays lines of its
+    // own too, a job’s report or a subagent’s hand-back, which answer none (#2785).
+    const echo = e?.type === 'user' && e.isReplay === true && e.parent_tool_use_id == null && !['task-notification', 'peer'].includes(e.origin?.kind);
+    const owed = echo ? this.current?.owed.shift() : undefined;
     if (owed && this.current) {
       if (owed.own) this.current.accepted = true;
       this.current.ctx.live?.accepted?.(owed.entries);
