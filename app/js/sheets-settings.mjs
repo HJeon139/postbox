@@ -100,13 +100,14 @@ function followAtOnce(state) {
 /**
  * How many temporary agents may start at once on this computer, saved as you leave the field. Updates in place from
  * the server’s response rather than repainting the tab, so a late settings event never replaces the input while the
- * person types another value (#2725). A host sets its own in its settings (Hosts).
+ * person types another value (#2725). A refusal is an alert, so a screen reader reads it out as it appears (#2766). A
+ * host sets its own in its settings (Hosts).
  */
 const atOnce = () => {
   const { min, max, range } = RANGES.helpersAtOnce;
   const initial = shownAtOnce();
   const state = { seq: 0, lastSaved: initial, onFocus: initial, refused: '' };
-  const err = h('span.err', { id: 'set-at-once-err', hidden: true });
+  const err = h('span.err', { id: 'set-at-once-err', role: 'alert', hidden: true });
   const input = /** @type {HTMLInputElement} */ (
     h('input.input', {
       id: 'set-at-once',
