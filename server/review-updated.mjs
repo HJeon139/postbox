@@ -38,7 +38,9 @@ export function updateReview(apps, sessionId, itemId, at, { block, alone, entrie
     const list = addRequired(apps, se(), it, names);
     if (list.message) return refuse(`${list.message} The update wasn’t applied.`);
     const { threads: _t, ...asItIs } = it.block;
-    const { block: next, told } = reviewUpdate({ it, rest }, block ?? asItIs, entries, unreadOn(apps, sessionId, it));
+    // Files alone make a revision, which asks again, so like a whole update they drop the outcome of the last answer.
+    const { outcome: _o, ...unanswered } = asItIs;
+    const { block: next, told } = reviewUpdate({ it, rest }, block ?? (alone ? asItIs : unanswered), entries, unreadOn(apps, sessionId, it));
     const errors = keptErrors(apps, next);
     if (errors.length) return refuse(`The update wasn’t applied: ${errors.join(' ')}`);
     const code = next.format === 'app' ? appCodeOf(apps, next.appId) : null;

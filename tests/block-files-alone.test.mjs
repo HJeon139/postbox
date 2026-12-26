@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { inlineReviewFiles } from '../server/remote/host/broker-files.mjs';
 import { updateKind } from '../shared/block-updates.mjs';
 import { connectShim, makeBroker, makeHome, until } from './remote-broker-fixtures.mjs';
+import * as arrange from './arrange.mjs';
 import { copiesIn, fromHost, png, reviewBlock, setup } from './review-files-fixture.mjs';
 
 const FIGS = [{ path: 'figs/today.png' }];
@@ -38,6 +39,22 @@ test('#2746 update_block with a review’s id and files alone revises it with th
   assert.equal(after.block.content, was.content);
   assert.equal(after.block.format, 'markdown');
   assert.equal(after.revision, revision + 1, 'a new revision, so the person is asked again');
+});
+
+test('#2746 files alone over a recorded outcome ask again as a whole update does, without the old outcome', async () => {
+  const f = await shownWithout();
+  const it = f.review('fig');
+  arrange.setItem(f.rt, f.t.id, it.id, { answered: true, answer: { action: 'submit', values: { verdict: 'approve' }, read: true, revision: 1 } });
+  const filed = await f.call('update_block', { block: { id: 'fig', outcome: 'Filed as #105' } });
+  assert.equal(filed.isError, false, filed.text);
+  assert.equal(f.review('fig').block.outcome, 'Filed as #105');
+  const r = await f.call('update_block', { block: { id: 'fig', files: FIGS } });
+  assert.equal(r.isError, false, r.text);
+  const after = f.review('fig');
+  assert.equal(after.revision, 2);
+  assert.equal(after.answered, false, 'the person is asked again');
+  assert.equal(after.block.outcome, undefined, 'the outcome was of the answer to revision 1');
+  assert.match(r.text, /at the newest point/, 'it moves to the newest point, as a block that asks does');
 });
 
 test('#2746 with type and version beside them it’s the same, and an empty list clears the files', async () => {
