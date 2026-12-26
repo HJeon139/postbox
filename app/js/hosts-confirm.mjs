@@ -56,7 +56,8 @@ function installGo(host, result, close) {
         fill(result);
         try {
           const r = await api(`/api/hosts/${host.id}/install`, {});
-          close();
+          // Closed again, a confirm puts focus back on what opened it, from wherever the person went since Escape.
+          if (go.isConnected) close();
           toast({
             title: r.installed === false ? `This Postbox was already on ${host.name}` : `Installed Postbox on ${host.name}`,
             text: 'Postbox connects when an agent’s turn there needs it.',
@@ -172,10 +173,11 @@ function removeGo(host, status, { noToken, label }, close) {
         fill(status);
         try {
           const r = await api(`/api/hosts/${host.id}`, undefined, 'DELETE');
-          const open = go.isConnected;
-          close();
           // Its card, and the Remove… focus would go back to, are gone. Closed before, focus is where the person put it.
-          if (open) document.getElementById('ho-new')?.focus(); // the list’s +, where the next host is added
+          if (go.isConnected) {
+            close();
+            document.getElementById('ho-new')?.focus(); // the list’s +, where the next host is added
+          }
           toast({ title: `Removed ${host.name}`, text: r.stopped ? `Stopped ${plural(r.stopped, 'turn')} there first.` : '' });
         } catch (e) {
           if (!go.isConnected) return refusedClosed(`Couldn’t remove ${host.name}`, e);

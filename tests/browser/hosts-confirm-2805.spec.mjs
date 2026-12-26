@@ -140,20 +140,22 @@ for (const c of CONFIRMS) {
   });
 }
 
-// A removal that lands after its confirm was closed takes focus only from inside the confirm: the person moved on.
-test('#2805 remove: closed with Escape, then removed, leaves focus where the person put it', async ({ page }) => {
-  const c = CONFIRMS[1];
-  const { id, confirm, go } = await open(page, c);
-  const step = await holdAnswers(page, c.url, (r) => r.method() === c.method);
-  await go.focus();
-  await page.keyboard.press('Enter');
-  await step.fetched;
-  await page.keyboard.press('Escape');
-  await expect(confirm).toBeHidden();
-  const tab = page.getByRole('tab', { name: 'Hosts' });
-  await tab.focus();
-  step.release();
-  await expect.poll(() => app.store.state.hosts[id], { message: 'removed' }).toBeUndefined();
-  await expect(page.getByRole('status').filter({ hasText: `Removed ${NAME}` }), 'it says so').toBeVisible();
-  await focusIs(page, 'tab: Hosts');
-});
+// A step that succeeds after its confirm was closed takes focus only from inside the confirm: the person moved on.
+for (const [c, done] of /** @type {const} */ ([
+  [CONFIRMS[0], `Installed Postbox on ${NAME}`],
+  [CONFIRMS[1], `Removed ${NAME}`],
+])) {
+  test(`#2805 ${c.kind}: closed with Escape, then done, leaves focus where the person put it`, async ({ page }) => {
+    const { confirm, go } = await open(page, c);
+    const step = await holdAnswers(page, c.url, (r) => r.method() === c.method);
+    await go.focus();
+    await page.keyboard.press('Enter');
+    await step.fetched;
+    await page.keyboard.press('Escape');
+    await expect(confirm).toBeHidden();
+    await page.getByRole('tab', { name: 'Hosts' }).focus();
+    step.release();
+    await expect(page.getByRole('status').filter({ hasText: done }), 'it says so').toBeVisible();
+    await focusIs(page, 'tab: Hosts');
+  });
+}
