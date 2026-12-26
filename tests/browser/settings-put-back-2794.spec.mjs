@@ -201,3 +201,53 @@ for (const name of /** @type {const} */ (['profile', 'persona', 'project', 'host
     expect(form.stored(f, ctx)).toBe(was);
     await expect.soft(s).not.toContainText(/another page/i);
   });
+
+// Every field of a host’s editor, the short name too (#2807), changed, saved and changed back. A folder goes in a
+// request of its own.
+const HOST_FIELDS = ['helpersAtOnce', 'nodePath', 'folder', 'short'];
+const hostRequest = (/** @type {string} */ f) => (f === 'folder' ? ['**/api/projects/*/hosts/*/folder', 'PUT'] : [F.host.url, F.host.method]);
+
+for (const f of HOST_FIELDS)
+  test(`#2807 host ${f}: put back after its save landed with the answer lost, it’s saved`, async ({ page }) => {
+    allowPageError(page, /ERR_CONNECTION_RESET|Failed to fetch|net::/, { times: 3 });
+    const ctx = await F.host.setup();
+    const s = await F.host.open(page);
+    const input = F.host.input(s, f, ctx);
+    const was = await input.inputValue();
+    const [url, method] = hostRequest(f);
+    let n = 0;
+    await page.route(url, async (route) => {
+      if (route.request().method() !== method || n++) return route.fallback();
+      await route.fetch();
+      await route.abort('connectionreset');
+    });
+    await input.fill(typedBy('host', f, 'A'));
+    await F.host.save(s);
+    await expect.poll(() => F.host.stored(f, ctx), { message: 'the save landed' }).toBe(typedBy('host', f, 'A'));
+    await expect(page.getByText(/offline/).first(), 'its answer is lost').toBeVisible();
+    await synced(page, app);
+    await input.fill(was);
+    await F.host.save(s);
+    await expect.poll(() => n, { message: 'the value put back is sent' }).toBe(2);
+    await expect.poll(() => F.host.stored(f, ctx), { message: 'and saved' }).toBe(was);
+  });
+
+for (const f of HOST_FIELDS)
+  test(`#2807 host ${f}: put back while its save’s answer is slow, it’s saved`, async ({ page }) => {
+    const ctx = await F.host.setup();
+    const s = await F.host.open(page);
+    const input = F.host.input(s, f, ctx);
+    const was = await input.inputValue();
+    const [url, method] = hostRequest(f);
+    let n = 0;
+    const first = await holdAnswers(page, url, (r) => r.method() === method && n++ === 0);
+    await input.fill(typedBy('host', f, 'A'));
+    await F.host.save(s);
+    await first.fetched;
+    await input.fill(was);
+    first.release();
+    await expect(page.getByRole('status').filter({ hasText: `Saved ${HOST}` })).toBeVisible();
+    await F.host.save(s);
+    await expect.poll(() => n, { message: 'the value put back is sent' }).toBe(2);
+    await expect.poll(() => F.host.stored(f, ctx), { message: 'and saved' }).toBe(was);
+  });
