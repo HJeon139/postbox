@@ -14,6 +14,8 @@ Agents can run on another computer you reach with `ssh`. Its hosts are managed a
 - The bar’s + shows the New host form in the list’s place, with focus in SSH destination, Add host pinned under it, and “All hosts” to go back with the pick kept. The host you add is picked.
 - Edit, Enter or a double click opens the picked host’s settings in its card, with Save and Cancel pinned under the sheet, and the bar away until the edit ends. Cancel returns focus to Edit. Picking another host closes an editor left open, without saving.
 - The list draws again when a host’s status changes; a control of the bar that had focus keeps it.
+- A host’s Save answered after you’ve picked another host, opened the same host’s editor again or left the tab leaves what you’re typing alone. A refusal then shows in that host’s editor if it’s open again, where the values it sent go back to the stored ones and what you typed there since stays; otherwise it shows in a toast that names the host (#2794). One host’s save on its way doesn’t turn off another’s Save. That host’s editor opened again meanwhile shows the values being saved, its Save off until the answer or the save’s event, whichever comes first; the editor it was sent from waits for the answer (#2766).
+- Save sends a name or short name only if you changed it in that editor, so one another page saved meanwhile stays, and an earlier save of the host sends none of its folders once a later save of it is saved. A late Add host answer leaves a host’s editor opened since alone, and its refusal then shows in a toast (#2766). Live events don’t repaint the New host form, and an editor open on a host another page removes closes.
 
 ## Steps to reproduce
 
@@ -28,4 +30,4 @@ Agents can run on another computer you reach with `ssh`. Its hosts are managed a
 
 ## How to check
 
-`npx playwright test tests/browser/main-menu-lists.spec.mjs tests/browser/hosts.spec.mjs tests/browser/hosts-add.spec.mjs tests/browser/hosts-status.spec.mjs`
+`npx playwright test tests/browser/main-menu-lists.spec.mjs tests/browser/hosts.spec.mjs tests/browser/hosts-add.spec.mjs tests/browser/hosts-status.spec.mjs tests/browser/hosts-late-answers.spec.mjs tests/browser/hosts-live-edits.spec.mjs tests/browser/hosts-save-answers.spec.mjs tests/browser/hosts-save-refusals.spec.mjs tests/browser/hosts-save-holds.spec.mjs tests/browser/settings-saves-kept.spec.mjs`
