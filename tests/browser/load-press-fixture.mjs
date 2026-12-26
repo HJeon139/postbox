@@ -1,5 +1,5 @@
-// What load-press.spec.mjs and load-press-tap.spec.mjs share (#2727): a room with a picture or a diagram whose size
-// the test holds back, a choice under it, and a way to let it go.
+// What load-press.spec.mjs, load-press-tap.spec.mjs and load-press-touch.spec.mjs share (#2727): a room with a picture
+// or a diagram whose size the test holds back, a choice under it, and a way to let it go.
 
 import { expect } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -126,3 +126,36 @@ export async function openHeld(app, page, kind, long, under = 0) {
     },
   };
 }
+
+/** A pen’s press or lift at a point, through the browser’s input. @param {{ x: number, y: number }} at */
+const pen = (at) => ({ x: at.x, y: at.y, button: /** @type {const} */ ('left'), clickCount: 1, pointerType: /** @type {const} */ ('pen') });
+
+/**
+ * A press that can come within TAP_MS of a touch with no click, and how it goes down and up.
+ * @typedef {import('@playwright/test').Page} Page @typedef {import('@playwright/test').CDPSession} Touch
+ * @type {{ name: string, down: (page: Page, touch: Touch, at: { x: number, y: number }) => Promise<void>,
+ *   up: (page: Page, touch: Touch, at: { x: number, y: number }) => Promise<void> }[]}
+ */
+export const PRESSES = [
+  {
+    name: 'a second touch',
+    down: (_page, touch, at) => touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] }).then(() => {}),
+    up: (_page, touch) => touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }).then(() => {}),
+  },
+  // Space sends no pointer event: it’s down from its keydown to the keyup it clicks on.
+  { name: 'Space', down: (page) => page.keyboard.down(' '), up: (page) => page.keyboard.up(' ') },
+  {
+    name: 'a mouse press',
+    down: async (page, _touch, at) => {
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+    },
+    up: (page) => page.mouse.up(),
+  },
+  // A pen sends pointer events of its own type, then the mouse events a click needs.
+  {
+    name: 'a pen',
+    down: (_page, touch, at) => touch.send('Input.dispatchMouseEvent', { ...pen(at), type: 'mousePressed', buttons: 1 }).then(() => {}),
+    up: (_page, touch, at) => touch.send('Input.dispatchMouseEvent', { ...pen(at), type: 'mouseReleased', buttons: 0 }).then(() => {}),
+  },
+];
