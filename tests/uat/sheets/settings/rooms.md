@@ -20,6 +20,7 @@ A room’s title, its members and its permissions were each changed somewhere el
 - **Dragging** an agent’s row onto another’s nests it there: the list is drawn again with it after that agent, a step in, and its row says “agent, under @indexer”. A drag shows a zone under the list that moves a nested agent out, or makes a temporary agent a room agent. A drop that would strand an agent (onto a temporary agent, onto itself, or under one nested in it) is refused, and says why under the list.
 - **More** has Permissions…, opening over the form.
 - Delete… and Save are pinned under the form.
+- A save answered after you’ve moved to another tab, or left this tab and come back, or closed Settings, doesn’t replace what you’re typing there (#2766). `npx playwright test tests/browser/settings-tab-answers.spec.mjs` checks it.
 
 ## Steps to reproduce
 

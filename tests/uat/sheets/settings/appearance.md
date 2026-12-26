@@ -12,6 +12,7 @@ Light and dark, following the system unless you choose.
 
 - System, Light, Dark; saved in Postbox; agent apps switch live.
 - In dark mode, the chosen mode is an amber outline with an amber label, not a solid amber fill (#181). Light mode keeps its fill.
+- Settings closed and opened again on Appearance before a choice is answered shows the choice once its answer or its event lands, without leaving the tab, and a later choice from another page stays (#2766). `npx playwright test tests/browser/settings-tab-answers.spec.mjs` checks it.
 
 ## Steps to reproduce
 
