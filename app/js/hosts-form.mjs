@@ -1,6 +1,6 @@
 // What a host’s editor (app/js/hosts-editor.mjs) started from, on the mechanism every Settings form uses
 // (form-start.mjs): its destination, its short name, each setting and each project’s folder, as one field each, so
-// Save sends only the ones the person changed, and the editor says which another page changed, and to what.
+// Save sends only the ones the person changed, and the editor says which of those another page changed too, and to what.
 
 import { S } from './client.mjs';
 import { followStored, openForm, otherPageLine } from './form-start.mjs';
@@ -20,7 +20,7 @@ const fieldsOf = (d) => ({
 });
 
 /** The host as the page holds it, as its editor shows it. @param {any} host @returns {Fields} */
-const storedFields = (host) => {
+export const storedFields = (host) => {
   const v = Object.fromEntries(FIELDS.map((f) => [f.key, shown(f, host.settings)]));
   const folders = Object.fromEntries(Object.values(S().projects).map((pr) => [pr.id, pr.hostFolders?.[host.id] ?? '']));
   return fieldsOf({ name: host.name, short: host.short ?? '', v, folders });
@@ -89,7 +89,7 @@ export const shownValue = (_k, v) => {
   return String(v ?? '');
 };
 
-/** The editor’s line saying which fields another page changed, and to what. @param {Draft} d @param {string} id  the host’s */
+/** The editor’s line saying which fields the person changed that another page changed too, and to what. @param {Draft} d @param {string} id  the host’s */
 export function otherPageNote(d, id) {
   const line = otherPageLine('*');
   line.id = `ho-${id}-other`;

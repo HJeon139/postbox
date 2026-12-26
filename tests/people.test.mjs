@@ -7,8 +7,10 @@ import { test } from 'node:test';
 import { createIdentity } from '../server/identity/index.mjs';
 import { unixAccount } from '../server/identity/unix.mjs';
 import { People } from '../server/people.mjs';
+import { Store } from '../server/store.mjs';
 import { needsYouNow } from '../shared/needs.mjs';
 import { settle, setup } from './side-threads-fixture.mjs';
+import { tempDir } from './temp-dirs.mjs';
 
 /** A fixture account: nothing here reads the computer’s own. */
 const ROBIN = { provider: 'unix', issuer: 'unix:fixture', subject: 'robin', username: 'robin', name: 'Robin Example' };
@@ -170,4 +172,17 @@ test('#2794 a profile save changes only the fields it sends: one sent empty is c
   assert.deepEqual(people.known(ROBIN).profile, { name: 'Robin E.', pronouns: 'they/them' });
   // Nothing sent changes nothing.
   assert.deepEqual(people.saveProfile(people.of(ROBIN), {}).profile, { name: 'Robin E.', pronouns: 'they/them' });
+});
+
+test('#2794 two profile saves of different fields behind a held commit both stay', async () => {
+  const store = await new Store(tempDir('pb-people-held-')).load();
+  const people = new People({ store });
+  people.saveProfile(people.of(ROBIN), { name: 'Robin' });
+  const held = store.commit([{ type: 'asset.released', data: { hashes: [] } }]);
+  people.saveProfile(people.of(ROBIN), { pronouns: 'they/them' });
+  people.saveProfile(people.of(ROBIN), { timezone: 'Europe/Paris' });
+  await held;
+  await store.flush();
+  assert.deepEqual(people.known(ROBIN).profile, { name: 'Robin', pronouns: 'they/them', timezone: 'Europe/Paris' });
+  await store.close();
 });

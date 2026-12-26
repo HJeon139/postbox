@@ -50,6 +50,8 @@ const ENTITIES = /** @type {const} */ ({
   // A persona just made behind a held commit, which a session joining it reads (POST /api/personas with join, and an
   // attached Claude Code session, #1247’s class).
   personas: { event: 'persona', removed: 'persona', patched: null },
+  // A person’s record, whose next save changes only the fields it’s sent (#2794, server/people.mjs).
+  people: { event: 'person', removed: null, patched: null },
   // A project changed behind a held commit, whose folder a `!` command runs in (#1292), or deleted there, which a delete
   // that counts the projects and a conversation started in one read (#119).
   projects: { event: 'project', removed: 'project', patched: null },
@@ -127,6 +129,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  *   session: (id: string) => Entry | undefined,
  *   sessions: () => Readonly<Record<string, Entry>>,
  *   persona: (id: string) => Entry | undefined,
+ *   person: (id: string) => Entry | undefined,
  *   project: (id: string) => Entry | undefined,
  *   projects: () => Readonly<Record<string, Entry>>,
  *   clock: (sessionId: string) => Entry | null,
@@ -164,6 +167,7 @@ export function pendingReads(store) {
   reads.session = (/** @type {string} */ id) => pendingEntity(store, 'sessions', id);
   reads.sessions = () => pendingCollection(store, 'sessions');
   reads.persona = (/** @type {string} */ id) => pendingEntity(store, 'personas', id);
+  reads.person = (/** @type {string} */ id) => pendingEntity(store, 'people', id);
   reads.project = (/** @type {string} */ id) => pendingEntity(store, 'projects', id);
   reads.projects = () => pendingCollection(store, 'projects');
   reads.clock = (/** @type {string} */ sessionId) => pendingClock(store, sessionId);

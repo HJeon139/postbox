@@ -1,7 +1,6 @@
 // #990 and #120: an agent placed on a host works there in the project’s folder on that host, or one of its own there
 // (server/remote/turns-start.mjs), never in its sheet’s Folder, so a folder on this computer isn’t checked for it.
-// Its sheet re-sends Folder with every save, so one stored before #990, a relative one say, would otherwise refuse
-// every change to the agent until Folder was cleared. What reads its folder here (the permissions panel, the files it
+// Its sheet sends Folder only when the person changed it, and a move without it checks the stored one (#2794). What reads its folder here (the permissions panel, the files it
 // names) reads none of its own, whatever it names. Moved back to this computer, its folder is checked again.
 
 import assert from 'node:assert/strict';

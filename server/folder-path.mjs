@@ -77,8 +77,8 @@ export const agentFolderPath = (folder) => (folder === undefined || folder === n
 
 /**
  * An agent’s folder as it’s stored, by where it runs (#990, #120). A host’s folder is never this computer’s, so it’s
- * kept unchecked, up to MAX_FOLDER characters: the sheet re-sends Folder with every save, so checking a folder stored
- * before #990 would refuse every save of that agent.
+ * kept unchecked, up to MAX_FOLDER characters: a folder stored before #990, a relative one say, is fine there, and
+ * checking it would refuse the agent’s next move or change of Folder.
  * @param {unknown} folder @param {{ hostId?: string } | null | undefined} remote  where the agent runs, after the change
  * @param {boolean} [hosted]  on a server for a team (designs/architecture/hosted.md), where any folder is refused
  * @returns {string}
