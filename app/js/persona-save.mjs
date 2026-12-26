@@ -5,7 +5,7 @@
 import { codexDefault } from '/shared/agent-facts.mjs';
 import { setupChoice } from '/shared/claude-setup.mjs';
 import { api, pageConfig, S } from './client.mjs';
-import { followStored, notSaved, openForm, otherPageLine, saveChanges, toSend } from './form-start.mjs';
+import { followStored, notSaved, openForm, otherPageLine, sameSet, saveChanges, toSend } from './form-start.mjs';
 import { saveRefused } from './sheets-place.mjs';
 import { toast } from './ui.mjs';
 
@@ -57,8 +57,8 @@ export const personaValues = (desc, ins, tools, run) => ({
 /** The persona as the form shows and sends it. @param {any} p */
 const shownPersona = (p) => personaValues(p.description ?? '', p.instructions ?? '', new Set(p.tools ?? []), runOf(p));
 
-/** The persona’s form opened, from the persona as stored. @param {any} p */
-export const openPersona = (p) => openForm(p.id, shownPersona(p));
+/** The persona’s form opened, from the persona as stored. Its lists compare as sets. @param {any} p */
+export const openPersona = (p) => Object.assign(openForm(p.id, shownPersona(p)), { same: sameSet });
 
 /** What the line for the fields with none of their own calls each. @type {Record<string, string>} */
 const LABELS = {

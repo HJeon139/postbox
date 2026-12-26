@@ -9,12 +9,12 @@ import { h } from './dom.mjs';
 
 /** @typedef {Record<string, any>} Fields */
 /**
- * A form on an item (key): the stored value each field started from (start), the text a save of it sent where the
- * server stored that text in its own form (typed), which reads as unchanged too, and what its tab gives it once drawn:
- * its values now, a way to set one field, whether it’s still on the page, the item as the page holds it now, as the
- * form shows it (null once it’s gone), where it shows a refusal, if it does, and a way to draw its lines again.
+ * A form on an item (key): the stored value each field started from (start), the text a save sent where the server
+ * stored it in its own form (typed), which reads as unchanged too, and what its tab gives it: its values, a way to
+ * set one, whether it’s on the page, the item as the page holds it now (null once gone), how it compares two values
+ * of a field, where it shows a refusal, if it does, and a way to draw its lines again.
  * @typedef {{ key: string, start: Fields, typed: Fields, values: () => Fields, set: (field: string, value: any) => void, alive: () => boolean,
- *   stored: () => Fields | null, refused?: (text: string) => void, lines?: () => void }} Form
+ *   stored: () => Fields | null, same: (a: any, b: any) => boolean, refused?: (text: string) => void, lines?: () => void }} Form
  */
 /**
  * A save on its way: the form it was sent from, what it sent, where that form started from, and the forms opened on
@@ -25,7 +25,7 @@ import { h } from './dom.mjs';
 /** The latest save of each item still on its way, by key. It’s the page’s, since Settings closed and opened again draws its forms anew. @type {Map<string, Saving>} */
 const saving = new Map();
 
-/** Two values of a field are the same when their JSON is: a host’s duration is { n, unit }, a persona’s tools a list. */
+/** Two values of a field are the same when their JSON is: a host’s duration is { n, unit }. */
 export const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
@@ -37,16 +37,19 @@ export const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringi
 export function openForm(key, stored) {
   const s = saving.get(key);
   /** @type {Form} */
-  const form = { key, start: { ...stored, ...s?.sent }, typed: {}, values: () => ({}), set: () => {}, alive: () => false, stored: () => null };
+  const form = { key, start: { ...stored, ...s?.sent }, typed: {}, values: () => ({}), set: () => {}, alive: () => false, stored: () => null, same };
   s?.opened.push(form);
   return form;
 }
 
 /** What a save of the item on its way sent, if one is. @param {string} key @returns {Fields | undefined} */
+/** Two values the same as sets where they’re lists, as a persona’s tools are: one turned off and on again is no change. @param {any} a @param {any} b */
+export const sameSet = (a, b) => same(Array.isArray(a) ? [...a].sort() : a, Array.isArray(b) ? [...b].sort() : b);
+
 export const sentOf = (key) => saving.get(key)?.sent;
 
 /** Whether a field’s value is where the form started, or the text its last save sent there. @param {Form} form @param {string} k @param {any} v */
-const unchanged = (form, k, v) => same(v, form.start[k]) || (Object.hasOwn(form.typed, k) && same(v, form.typed[k]));
+const unchanged = (form, k, v) => form.same(v, form.start[k]) || (Object.hasOwn(form.typed, k) && form.same(v, form.typed[k]));
 
 /** The fields whose value differs from where the form started. @param {Form} form @returns {Fields} */
 const changes = (form) => Object.fromEntries(Object.entries(form.values()).filter(([k, v]) => !unchanged(form, k, v)));
@@ -64,8 +67,8 @@ export function toSend(form) {
   if (!s?.opened.includes(form)) return patch;
   const now = form.values();
   const stored = form.stored();
-  const theirs = (/** @type {string} */ k) => stored && Object.hasOwn(stored, k) && !same(stored[k], s.sent[k]) && !same(stored[k], s.start[k]);
-  for (const [k, v] of Object.entries(s.sent)) if (Object.hasOwn(now, k) && same(now[k], v) && same(form.start[k], v) && !theirs(k)) patch[k] = v;
+  const theirs = (/** @type {string} */ k) => stored && Object.hasOwn(stored, k) && !form.same(stored[k], s.sent[k]) && !form.same(stored[k], s.start[k]);
+  for (const [k, v] of Object.entries(s.sent)) if (Object.hasOwn(now, k) && form.same(now[k], v) && form.same(form.start[k], v) && !theirs(k)) patch[k] = v;
   return patch;
 }
 
@@ -87,7 +90,7 @@ export async function saveChanges(form, patch, request, kept) {
     const stored = kept?.(answer);
     for (const [k, v] of Object.entries(patch)) {
       form.start[k] = stored && Object.hasOwn(stored, k) ? stored[k] : v;
-      if (same(form.start[k], v)) delete form.typed[k];
+      if (form.same(form.start[k], v)) delete form.typed[k];
       else form.typed[k] = v;
     }
     return { answer, moved: Object.keys(changes(form)).length > 0 };
@@ -116,10 +119,10 @@ function putBack(mine) {
     const now = form.values();
     const stored = form.stored();
     for (const [k, v] of Object.entries(mine.sent)) {
-      if (!same(form.start[k], v)) continue;
+      if (!form.same(form.start[k], v)) continue;
       const back = stored && Object.hasOwn(stored, k) ? stored[k] : mine.start[k];
       form.start[k] = back;
-      if (same(back, v) || !same(now[k], v)) continue;
+      if (form.same(back, v) || !form.same(now[k], v)) continue;
       form.set(k, back);
       put.push([k, v]);
     }
@@ -145,7 +148,7 @@ export function notSaved(why, values) {
  */
 function othersChanged(form, stored) {
   const s = saving.get(form.key);
-  return Object.entries(stored).filter(([k, v]) => Object.hasOwn(form.start, k) && !same(v, form.start[k]) && !(s && Object.hasOwn(s.sent, k)));
+  return Object.entries(stored).filter(([k, v]) => Object.hasOwn(form.start, k) && !form.same(v, form.start[k]) && !(s && Object.hasOwn(s.sent, k)));
 }
 
 /** The line under a field another page changed, empty while none did. @param {string} field */
