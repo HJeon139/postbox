@@ -66,8 +66,9 @@ export const spaceStartsPress = (e) => e.key === ' ' && !e.repeat && !(e.target 
 /**
  * When a press ends: just after the click it ends in, which the browser dispatches after a mouse’s pointerup, a tap’s
  * mouseup and Space’s keyup; just after a pointercancel; TAP_MS after a touch lifts with no click; or HOLD_MS after it
- * began, whichever comes first. start() begins watching, once while a press is down; ended() runs then. One press
- * watch serves the panels’ repaints (heldPaint), a running reply’s live refill (live-press.mjs, #1616), and what
+ * began, whichever comes first. start() begins watching; called again while one is down, for another press its caller
+ * heard, it stops a lifted touch’s TAP_MS timer from ending that press. ended() runs once it all ends. One press watch
+ * serves the panels’ repaints (heldPaint), a running reply’s live refill (live-press.mjs, #1616), and what
  * after-press.mjs holds (#2705, #2726, #2727).
  * @param {() => void} ended
  */
@@ -86,7 +87,12 @@ export function pressEnds(ended) {
   return {
     down: () => hold !== null,
     start() {
-      if (hold) return;
+      // Another press this watch hears, while one is down: a second touch, Space or a mouse soon after a touch with
+      // no click. It’s down, so the last touch’s timer mustn’t end it.
+      if (hold) {
+        clearTimeout(tap);
+        return;
+      }
       hold = new AbortController();
       const opts = { capture: true, signal: hold.signal };
       const after = () => setTimeout(end);
@@ -100,8 +106,6 @@ export function pressEnds(ended) {
         tap = window.setTimeout(end, TAP_MS);
       };
       window.addEventListener('pointerup', up, opts);
-      // A new press within TAP_MS is still down: the last touch’s timer mustn’t end it.
-      window.addEventListener('pointerdown', () => clearTimeout(tap), opts);
       window.addEventListener('keyup', (e) => e.key === ' ' && after(), opts);
       bound = window.setTimeout(end, HOLD_MS);
     },
