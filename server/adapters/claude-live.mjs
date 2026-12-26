@@ -200,7 +200,8 @@ class LiveTurns {
    * and the message waits for the process to exit. @param {any} session @param {any} message @param {any} ctx
    */
   admit(session, message, ctx) {
-    if (this.current || this.writing || !this.outlived || this.live.retiring() || this.child.stdin.writableEnded) return null;
+    // A process that died has no stdin to write to, though it was never ended: `writable` covers both.
+    if (this.current || this.writing || !this.outlived || this.live.retiring() || !this.child.stdin.writable) return null;
     // A report the CLI owes for an ended task comes first, as a turn of its own: written now, the message would be
     // credited with that turn’s init, and its own turn would open as one the CLI started (found in review of #2172).
     // Nor while a turn of the CLI’s own runs that no Postbox turn follows (live.open gave none): it would join that one.

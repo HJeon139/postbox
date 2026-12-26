@@ -122,9 +122,9 @@ export function waitingOnProcess(rt, sessionId, execution) {
 }
 
 /**
- * A turn the CLI started itself ended in a process that runs on, or a job’s report came or became owed: what waited only for the report goes
- * in, in order, and the agent reads as waitingOnProcess says. What still can’t enter waits for the exit, and so does all
- * behind it. In a microtask, once the output read with this event is read too: another job’s end, or the start of its
+ * A turn the CLI started itself ended in a process that runs on, or a job’s report came or became owed: what waited only
+ * for the report goes in, in order, and the agent reads as waitingOnProcess says. What still can’t enter waits on, and so
+ * does all behind it. In a microtask, once the output read with this event is read too: another job’s end, or the start of its
  * report’s turn, may be right behind (#2790).
  * @param {any} rt @param {string} sessionId @param {any} execution
  */

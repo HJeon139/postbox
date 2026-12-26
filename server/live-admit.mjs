@@ -1,7 +1,8 @@
 // Whether a message enters a Claude Code process that outlived its turn (#1975; designs/508/1975-live-process.md,
 // “Which message enters a live process”). The runtime asks before the message’s turn begins, so a message that can’t
-// enter waits for the exit with nothing taken or begun. The adapter decides from the arguments (claude-admit.mjs), and
-// the runtime adds what only it knows (enters).
+// enter waits with nothing begun: for the exit, or, one kept out only by a job’s report, until that has come
+// (letHeldIn, live-process.mjs). The adapter decides from the arguments (claude-admit.mjs), and the runtime adds what
+// only it knows (enters).
 
 import { attachedFiles } from './adapters/attached-files.mjs';
 import { hostOf } from './remote/placement.mjs';
