@@ -13,11 +13,13 @@ export const LOCAL_ONLY_MS = 24 * 60 * 60 * 1000;
 export function commitStatus(commit, git, now = Date.now()) {
   const observed = git?.commits?.[commit.id];
   const pushed = observed?.pushed;
+  const left = Boolean(commit.left || observed?.left);
   return {
     worktree: observed?.worktree ?? commit.worktree ?? null,
-    left: Boolean(commit.left || observed?.left),
+    left,
     pushed,
-    localOnly: localOnly(pushed, commit.at, now),
+    // A rewritten commit is one nobody will push: it isn’t flagged as local-only work.
+    localOnly: !left && localOnly(pushed, commit.at, now),
   };
 }
 

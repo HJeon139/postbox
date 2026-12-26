@@ -42,7 +42,7 @@ export function commitObserver(hosts) {
 }
 
 /**
- * Whether the host answered for every commit of the group.
+ * False when the host failed or timed out, so it’s left alone for a while.
  * @param {import('./hosts.mjs').HostManager} hosts @param {HostCommit[]} group
  * @param {Record<string, CommitState>} states @param {{ until: number, signal: AbortSignal }} deadline
  */
@@ -51,7 +51,7 @@ async function observeGroup(hosts, group, states, { until, signal }) {
   for (let i = 0; i < group.length; i += OBSERVED_COMMITS) {
     const batch = group.slice(i, i + OBSERVED_COMMITS);
     const waitMs = until - Date.now();
-    if (waitMs <= 0 || signal.aborted) return false;
+    if (waitMs <= 0 || signal.aborted) return true; // out of time, not a host that failed
     try {
       const reply = await askPlace(
         hosts,
@@ -64,7 +64,7 @@ async function observeGroup(hosts, group, states, { until, signal }) {
         },
       );
       const observation = reply.observation;
-      if (!observation || observation.commits.length !== batch.length) return false;
+      if (!observation || observation.commits.length !== batch.length) return true; // it answered: this folder just has no readable state
       for (const [j, c] of batch.entries()) states[c.id] = { ...observation.commits[j], worktree: observation.worktree };
     } catch {
       // The host may be unavailable or running an older daemon. The remaining states are unknown.

@@ -26,6 +26,6 @@ export async function observeCommit(git, worktree, sha) {
   if (refs.code !== 0) return unknown;
   const names = refs.stdout.split('\n').filter(Boolean);
   const pushed = names.some((ref) => ref.startsWith('refs/remotes/'));
-  const local = names.some((ref) => !ref.startsWith('refs/remotes/'));
-  return { pushed, worktree, ...(local ? {} : { left: true }) };
+  // Left a branch only when no ref holds it: a pushed commit whose local branch was deleted is still on its remote one.
+  return { pushed, worktree, ...(names.length ? {} : { left: true }) };
 }
