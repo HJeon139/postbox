@@ -2,6 +2,34 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.3 (2026-12-26)
+
+### Fixes
+
+- **uat:** count a job left on a host, or by an agent’s own command, as one that wakes its agent
+- **uat:** wait for a background job that will wake its agent before a run moves on
+- **claude:** keep the job of a command moved to the background after it printed something
+
+## 5.87.2 (2026-12-26)
+
+### Fixes
+
+- **settings:** repaint after an Appearance save only while Appearance is open
+- **hosts:** fold a save's answer in only while the page holds the entry it saved
+- **settings:** guard save folds, held-commit answers and blur sync
+- **settings:** keep settings fields steady on save and live events
+
+## 5.87.1 (2026-12-26)
+
+### Fixes
+
+- **uat:** start a run’s Postbox with the checked environment alone, and check what an agent gets
+- **uat:** check Claude Code’s settings for credentials too, and tell a credential’s name better
+- **uat:** refuse a git-remote run with a --host
+- **uat:** refuse a git-remote run with an agent on another harness
+- **uat:** give a run only the variables on a list of what it needs
+- **uat:** keep the ssh agent from the agents of every run
+
 ## 5.87.0 (2026-12-26)
 
 ### Features
