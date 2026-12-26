@@ -24,12 +24,14 @@ const ASKED = new Set(['user', 'agent']);
  */
 export function noteAnswer(turn, name, r) {
   noteEnding(turn, name, r);
-  if (!turn || (r?.ok === false && !r?.waiting)) return;
+  if (!turn) return;
+  // Words before a look were written before the agent knew, so they don’t answer the person (owesAnswer). A look that
+  // failed counts too: its answer says why, or what Postbox knows without a picture (view_app on another computer).
+  if (LOOKS.has(name)) readThroughPostbox(turn);
+  if (r?.ok === false && !r?.waiting) return;
   // Each of its calls that may have written, by name, which a retry of the turn is told to check (#1713): open_topic
   // and react are quiet and make no step, and a call outside Postbox’s process makes none either.
   if (!READ_TOOLS.has(name) && !(turn.wrote ??= []).includes(name)) turn.wrote.push(name);
-  // Words before a look were written before the agent knew, so they don’t answer the person (owesAnswer).
-  if (LOOKS.has(name)) readThroughPostbox(turn);
   if (answersNoOne(name, r)) return;
   turn.answered = true;
   if (!isOwnWork(name, r)) return;
