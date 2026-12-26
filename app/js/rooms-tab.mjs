@@ -8,6 +8,7 @@ import { heard } from './go-when-there.mjs';
 import { checkField } from './hosts-parts.mjs';
 import { barAction, barSign, formHead, listHead, pickList, sectionHead } from './manage-list.mjs';
 import { agentsIn, membersList } from './room-members.mjs';
+import { switchSaved } from './switch-save.mjs';
 import { navigate, route, toast } from './ui.mjs';
 
 const rooms = () =>
@@ -166,14 +167,16 @@ function saveRoom(form, done, toList) {
  * person turns it on. @param {any} t
  */
 function standInField(t) {
+  const id = `rm-stand-in-${t.id}`;
   return checkField({
-    id: 'rm-stand-in',
+    id,
     label: 'Stand in for me after an hour away',
     help: 'When a card, a review or a question has waited on you for an hour and you haven’t said to hold it, a model answers in your place from your own past decisions. Its answers are marked as the stand-in’s, with its reasons. It never confirms, grants, merges or spends.',
     on: t.standIn === true,
     onToggle: (on) =>
-      void api(`/api/threads/${t.id}`, { standIn: on }, 'PATCH').catch((e) =>
-        toast({ title: 'Couldn’t change the stand-in', text: e.message, level: 'blocking' }),
-      ),
+      void switchSaved(api(`/api/threads/${t.id}`, { standIn: on }, 'PATCH'), {
+        putBack: () => document.getElementById(id)?.setAttribute('aria-checked', String(S().threads[t.id]?.standIn === true)),
+        title: `Couldn’t change the stand-in for ${S().threads[t.id]?.title ?? t.title}`,
+      }),
   });
 }
