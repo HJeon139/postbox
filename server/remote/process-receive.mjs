@@ -23,6 +23,8 @@ export function handle(p, m) {
       p.inUpTo = Math.max(p.inUpTo, m.upTo);
       return p.pump();
     case 'caught-up':
+      // in.jsonl’s read from base has shown every line, and none was the line lost in a drop: it isn’t there (#2703).
+      if (m.log === 'in' && p.checking) p.settle(false);
       // A read’s first pass has sent what the log had (the Codex rebuild waits for both logs’).
       return void p.emit('caught-up', { log: m.log, size: m.size });
     case 'jobs':
@@ -69,10 +71,8 @@ export function apply(p, m) {
 /** An in.jsonl line: emitted once, and looked at for a line lost in a drop. @param {{ offset: number, next: number, text: string, cut?: boolean }} m @param {RemoteProcess} p */
 export function applyIn(p, m) {
   const c = p.checking;
-  if (c && m.offset >= c.base) {
-    if (!m.cut && m.text === c.line) p.settle(true);
-    else if (m.next === c.end) p.settle(false);
-  }
+  // Only the line itself decides here: another writer’s line, even one ending where it would, proves nothing (#2703).
+  if (c && m.offset >= c.base && !m.cut && m.text === c.line) p.settle(true);
   if (m.offset < p.inNext) return;
   p.inNext = m.next;
   if (!m.cut) p.emit('stdin-line', { offset: m.offset, next: m.next, text: m.text });
@@ -96,7 +96,7 @@ export function onDaemonError(p, m) {
     if (m.code === 'turn-exists' && p.startResent) return p.onStarted();
     return p.fail(Object.assign(new Error(m.message), { code: m.code }));
   }
-  // Only the look for a lost line reads from an offset that may not be a line’s start: its end isn’t there.
+  // in.jsonl no longer reaches where the lost line would start (as when an ended turn’s logs are deleted): it isn’t there.
   if (m.re === 'read' && m.code === 'bad-offset' && p.checking) return p.settle(false);
   if (m.re === 'read') return p.fail(Object.assign(new Error(m.message), { code: m.code }));
   if (m.re === 'write') {

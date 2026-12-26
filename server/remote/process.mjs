@@ -111,9 +111,9 @@ export class RemoteProcess extends EventEmitter {
     this.inNext = 0;
     /**
      * A line lost in a drop, being looked for in in.jsonl (designs/architecture/remote-hosts.md, “A held line lost in a
-     * drop”), with where it would end.
+     * drop”), from where it would start.
      */
-    /** @type {{ line: string, base: number, end: number } | null} */
+    /** @type {{ line: string, base: number } | null} */
     this.checking = null;
     this.stdin = this.makeStdin();
     this.onMessage = (m) => this.handle(m);
