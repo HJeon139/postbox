@@ -211,9 +211,12 @@ export async function blockFiles(assets, sessionId, name, args, { threadId, open
     throw new AgentFileError(
       'A review’s files go with a revision, not with a withdraw, an outcome or threads alone. Send the whole block with them, or this without files.',
     );
-  if (rest.type !== 'review')
-    throw new AgentFileError('Only a review block carries files: pictures and videos its Markdown shows. Send this block without files.');
   const at = name === 'update_block' ? shownAt(assets, sessionId, String(rest.id ?? ''), threadId) : null;
+  // An update may name its block by id alone (#2746): it’s judged by the block it names, and one naming no block is
+  // refused by update_block, as any update to it is, once its files are settled.
+  const unknown = name === 'update_block' && rest.type === undefined && !at;
+  if ((rest.type ?? at?.item.block.type) !== 'review' && !unknown)
+    throw new AgentFileError('Only a review block carries files: pictures and videos its Markdown shows. Send this block without files.');
   const stored = await storeReviewFiles(assets, wanted, opens, { content: String(rest.content ?? ''), at });
   // The copies go in the folder of the item that will name them, before the call’s tick (#2602): an update’s review, or
   // the item a show will add, whose id is chosen here.

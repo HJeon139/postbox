@@ -4,10 +4,10 @@
 
 import { hostBlockRefusal } from '../../../shared/block-updates.mjs';
 import { validateBlock } from '../../../shared/catalog.mjs';
-import { carriesBlockFiles, encodedBytes, REMOTE_LIMITS, TURN_FILES, takenOverText, toolRoute } from '../../../shared/remote-protocol.mjs';
+import { encodedBytes, REMOTE_LIMITS, TURN_FILES, takenOverText, toolRoute } from '../../../shared/remote-protocol.mjs';
 import { PICTURE_TOOLS } from '../../../shared/remote-protocol-parts.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
-import { filesReader, withoutFiles } from './broker-files.mjs';
+import { filesReader } from './broker-files.mjs';
 import { armReadTimer, claim, detached, readLocal, settled, settleOffline, settleTaken } from './broker-offline.mjs';
 import { sendTool, withoutPictures } from './broker-pictures.mjs';
 import { note, record, refusal, startOf, unrecorded, written } from './broker-records.mjs';
@@ -36,10 +36,9 @@ export async function prepare(b, turn, name, args) {
     out = r.args;
   }
   // Only what the laptop would refuse outright is refused here: an invalid block (#1319), by this host’s catalog. An
-  // outcome or a withdraw isn’t a block, and Postbox checks it against the block it names (server/blocks.mjs, #854).
-  // A review’s files aren’t the catalog’s: Postbox takes them off the block before it validates it.
-  const update = carriesBlockFiles(name, out) ? withoutFiles(out.block) : out.block;
-  const refused = hostBlockRefusal(name, update);
+  // outcome, a withdraw or a review’s files alone isn’t a whole block, and Postbox checks it against the block it names
+  // (server/blocks.mjs, #854, #2746).
+  const refused = hostBlockRefusal(name, out.block);
   if (refused) return { ok: false, text: refused };
   // An update with neither code nor files has nothing to change (#1751): the laptop’s refusal, said in the call here too.
   if (name === 'update_app' && out.code == null && out.files === undefined)
