@@ -13,9 +13,10 @@
 export const READ_TOOLS = new Set(['read_conversation', 'read_message', 'search_conversation', 'list_assets', 'read_asset', 'search_assets', 'read_app']);
 
 /**
- * Postbox’s tools that look rather than answer: the reads; view_app, which shows the agent an app as the person sees it
- * and changes nothing; and ask_advisor, whose advice the answer may follow. Words written before a look were written
- * before the agent knew what it showed, so they don’t answer the person (ending-reaction.mjs, owesAnswer).
+ * Postbox’s tools that look rather than answer: the reads; view_app, which shows the agent a picture of an app as the
+ * person sees it; and ask_advisor, whose advice the answer may follow. Words written before a look were written before
+ * the agent knew what it showed, so they don’t answer the person (ending-reaction.mjs, owesAnswer). A view_app that
+ * shows the person a card instead acts (answersNoOne).
  */
 export const LOOKS = new Set([...READ_TOOLS, 'view_app', 'ask_advisor']);
 
@@ -26,12 +27,20 @@ export const LOOKS = new Set([...READ_TOOLS, 'view_app', 'ask_advisor']);
 export const NO_ANSWER = new Set([...LOOKS, 'permission_prompt', 'schedule_wake', 'cancel_wake', 'define_term']);
 
 /**
+ * Whether a call to one of Postbox’s tools answered no one (NO_ANSWER). A view_app that returned no picture but showed
+ * the person a card asking to download its browser, or joined one (`waiting`, view-app/consent.mjs), asked them
+ * something: it acts, and its turn has a reply. @param {string} name  the tool’s own name @param {any} [r]  its result
+ */
+export const answersNoOne = (name, r) => NO_ANSWER.has(name) && !(name === 'view_app' && r?.waiting === true);
+
+/**
  * Whether a call to one of Postbox’s tools is work its turn has to report: it acted, and did more than react. The one
  * place that says so (#1591): a turn that only replies coming back woke, and that did no work, may end its exchange
  * (reply-back.mjs, endedExchange). What shows as a step (tool-labels.mjs, QUIET) is a display choice and decides no
- * wake: list_assets shows and read_conversation doesn’t, and neither is work. @param {string} name  the tool’s own name
+ * wake: list_assets shows and read_conversation doesn’t, and neither is work.
+ * @param {string} name  the tool’s own name @param {any} [r]  its result
  */
-export const isOwnWork = (name) => !NO_ANSWER.has(name) && name !== 'react';
+export const isOwnWork = (name, r) => !answersNoOne(name, r) && name !== 'react';
 
 /** The tool’s own name, when a harness’s call is to Postbox’s server (mcp__postbox__react), else null. @param {unknown} name */
 export const postboxTool = (name) => /^mcp__postbox__(.+)$/.exec(String(name ?? ''))?.[1] ?? null;

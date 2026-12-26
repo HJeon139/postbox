@@ -3,8 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { noteAnswer } from '../server/empty-reply.mjs';
-import { owesAnswer, wroteWords } from '../server/ending-reaction.mjs';
+import { endedQuietly, endedWithoutReply, noteAnswer } from '../server/empty-reply.mjs';
+import { owesAnswer, owesReport, stepGoesOn, wroteWords } from '../server/ending-reaction.mjs';
+import { didNoWork } from '../server/reply-back.mjs';
 import { isOwnWork, LOOKS } from '../server/tool-gate.mjs';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 
@@ -49,4 +50,35 @@ test('#2752: every tool that looks rather than answers resets the words before i
     assert.equal(owesAnswer(turnOf(name, 'The answer.'), ASKED, TOOK), false, `words after ${name} are`);
   }
   for (const name of LOOKS) assert.ok(looksByName.includes(name), `${name} in LOOKS is a tool Postbox offers`);
+});
+
+/** view_app’s answers: a picture, or a card it showed the person, or joined, asking to download its browser (consent.mjs). */
+const PICTURE = { ok: true, text: 'app_1 v1 as the person first sees it.', image: null };
+const CARD = { ok: true, waiting: true, message: 'Postbox asked the person whether to download the browser that renders your app.' };
+
+/** A turn woken by `entries` that called only view_app, which answered `r`, and wrote nothing. */
+function viewedOnly(/** @type {any} */ r, entries = [{ source: 'mention', from: 'beta' }], kind = 'agent') {
+  const turn = { id: 'tu_1', kind, said: '', steps: [], asked: { message: { entries } } };
+  noteAnswer(turn, 'view_app', r);
+  return turn;
+}
+
+test('#2752: a view_app that showed the person a card asked them something, so its turn didn’t end quietly', () => {
+  assert.equal(endedQuietly(viewedOnly(CARD)), false, 'its sender isn’t told it ended without a reply');
+  assert.equal(didNoWork(viewedOnly(CARD)), false, 'it isn’t a child’s turn that only wrote, nor one that did no work');
+  assert.equal(endedQuietly(viewedOnly(PICTURE)), true, 'a picture alone is a look');
+  assert.equal(didNoWork(viewedOnly(PICTURE)), true);
+});
+
+test('#2752: the person’s turn that only viewed its app ends without a reply; one that showed them a card doesn’t', () => {
+  const asked = [{ source: 'user', from: 'you' }];
+  assert.equal(endedWithoutReply(viewedOnly(PICTURE, asked, 'user'), []), true, 'a failed reply, with Retry');
+  assert.equal(endedWithoutReply(viewedOnly(CARD, asked, 'user'), [{ kind: 'viewask', turnId: 'tu_1' }]), false);
+});
+
+test('#2752: a step, then a picture from view_app, still owes its report when the turn ends on a reaction', () => {
+  const turn = {};
+  stepGoesOn(turn, { kind: 'tool' });
+  noteAnswer(turn, 'view_app', PICTURE);
+  assert.equal(owesReport(turn), true);
 });
