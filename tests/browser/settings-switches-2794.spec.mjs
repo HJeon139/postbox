@@ -175,3 +175,16 @@ test('#2794 a control’s lost answer says the change may have been saved', asyn
   first.lose();
   await expect(k.says(page, ctx)).toContainText('Postbox didn’t answer, so the change may have been saved.');
 });
+
+// A refusal’s message says what happened and its next step what to do, so the line under a control or its toast shows both.
+for (const [name, k] of Object.entries(SWITCHES))
+  test(`#2794 ${name} refused: what it says names the refusal’s next step`, async ({ page }) => {
+    allowPageError(page, /status of 409/);
+    const ctx = await k.open(page);
+    const refuse = { status: 409, json: { error: 'Refused for this test.', next: 'Try again once the test lets it.' } };
+    const put = await holdAnswers(page, k.url, (r) => r.method() === k.method, { refuse });
+    await k.control(ctx).click();
+    await put.fetched;
+    put.release();
+    await expect(k.says(page, ctx)).toContainText('Refused for this test. Try again once the test lets it.');
+  });

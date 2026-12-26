@@ -243,3 +243,16 @@ for (const [what, to, refuse] of /** @type {const} */ ([
       if (refuse) await expect(page.locator(`#ho-${a}-form-err`)).toHaveText('Refused for this test.');
       await expect(page.locator(`#ho-${a}-${to}`)).toBeFocused();
     });
+
+// A refusal’s message says what happened and its next step what to do, so the editor’s line shows both.
+test('#2794 a host’s save refused shows the refusal’s next step in its editor', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  const { a, settings } = await editing(page);
+  const refuse = { status: 409, json: { error: 'Refused for this test.', next: 'Try again once the test lets it.' } };
+  const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { refuse });
+  await atOnce(page).fill('12');
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await patch.fetched;
+  patch.release();
+  await expect(page.locator(`#ho-${a}-form-err`)).toHaveText('Refused for this test. Try again once the test lets it.');
+});
