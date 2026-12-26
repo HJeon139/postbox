@@ -119,6 +119,7 @@ A live sprint or CI board from the team’s own files is the second case.
 - **A file is copied only while it is the one that was checked:** it’s opened inside the agent’s folders, never through a link swapped in, and its type is read from that open file. Its size and times are compared as it’s opened and after the last byte, so the bytes copied are the ones checked.
 - **Files copy from an agent’s host in chunks of a transfer the host’s broker recorded** for that call, by a transfer id, never by a path Postbox names. Postbox takes a chunk only at the offset it asked for, in strict base64, and never past the recorded size.
 - **A file’s real path stays out of the state,** in a small record beside its copy, so it never reaches a page.
+- **An agent reads a review picture’s copy with no permission card,** and only that: a `Read` of exactly the path of a typed copy its running turn holds, while the file there is the one Postbox checked. The turn holds the copies of the pictures of the reviews that ask its agent or that a read of its agent’s asked for, and those a `read_message` in it fitted to give by path, at the review’s current revision or an earlier one it still keeps; a host turn holds none ([permissions.md](permissions.md), “A Read of a review picture’s copy needs no card”).
 - **Every copy is held to its progress,** 64 KB every 30 seconds, and never to a total time.
 
 ## Files that move to and from a host
@@ -142,6 +143,14 @@ A live sprint or CI board from the team’s own files is the second case.
 - **What each side learns:** the host learns this run’s salt, and this computer learns the host’s fingerprint under it. Neither can match a value outside this run.
 
 **Revisit when** a host reports figures that decide more than the bar and a fallback reset time.
+
+**Built** ([#2716](https://github.com/HJeon139/postbox/issues/2716)). A host also says its own `hostname` in its welcome, and a host reached by an IP address, with no short name, goes by it (remote-hosts.md, “A host in the agents list is a badge”):
+- **What it can change:** the name agents and the person see for that host, in the badge and in `start_agent`’s `computer`.
+- **What it can’t:**
+  - Send anything but its first label, in a–z, 0–9 and the hyphen, at most 63 characters, into the state, the page or a turn. The page draws it as text.
+  - Take a name another computer goes by, or would: Postbox’s own computer’s, another host’s badge, the name another keeps under its short name, another’s `host-` name, or `removed`.
+  - Name the host after a rename, from a link to the old destination.
+  - Override the person’s short name, or a machine name they typed as the destination.
 
 ## What an Antigravity agent’s hook holds
 

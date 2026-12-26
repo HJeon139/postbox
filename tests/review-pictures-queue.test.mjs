@@ -1,4 +1,4 @@
-// What a read’s ask is matched by, and what it may say (#2581, round 6’s review): its follow-up is matched by item and
+// What a read’s ask is matched by, and what it may say (#2581): its follow-up is matched by item and
 // revision, numbered past every key the inbox still holds, charged only once queued; a read stopped while it checks
 // gives nothing; and a store that fails names nothing of this computer to the agent.
 

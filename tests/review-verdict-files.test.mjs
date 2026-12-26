@@ -1,4 +1,4 @@
-// #2581, round 13: a reviewer given a review’s pictures only as files to open (Kiro and Antigravity, whose turns name
+// #2581: a reviewer given a review’s pictures only as files to open (Kiro and Antigravity, whose turns name
 // the files, and a read that gives paths) records files-given, not received: Postbox can’t see it open them. One whose
 // turn carried them as images (Claude Code’s parts, Codex’s localImage) records received, as before.
 

@@ -1,4 +1,4 @@
-// #2581, round 13: a turn start reads only a conversation’s open reviews (openReviewsIn), and the reviews a read asked
+// #2581: a turn start reads only a conversation’s open reviews (openReviewsIn), and the reviews a read asked
 // pictures of from the session’s own record of its asks (reviewAt), so an ask of a review closed since still carries
 // its pictures, and a closed review nobody asked of costs nothing.
 

@@ -1,5 +1,5 @@
-// #2581, round 13: an author that reads its own review gets none of its pictures back, as images or paths: it showed
-// those files. The integrator’s live run had a Claude author’s read return its own PNG as an image.
+// #2581: an author that reads its own review gets none of its pictures back, as images or paths: it showed
+// those files.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

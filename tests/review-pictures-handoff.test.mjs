@@ -1,4 +1,4 @@
-// Where a turn’s pictures meet the record at one point (#2581, round 7’s review): a review that moves on while a taken
+// Where a turn’s pictures meet the record at one point (#2581): a review that moves on while a taken
 // follow-up fits it, a restart after a local follow-up took its check, a prompt that names what its parts left out, a
 // mixed read stopped at its last wait, and the asks a session keeps. Each was a probe that failed by what it did.
 

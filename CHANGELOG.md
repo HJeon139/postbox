@@ -2,6 +2,24 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.86.0 (2026-12-26)
+
+### Features
+
+- **hosts:** keep a host's name whole, with the person's short name as its alias
+- **hosts:** a hostname whose first 8 characters are taken goes by its last 8
+
+### Fixes
+
+- **hosts:** a host takes no name another host has or would go by
+- **hosts:** name a host reached by an IP address by the hostname it gives
+
+## 5.85.4 (2026-12-25)
+
+### Fixes
+
+- **window:** paint the spacer below in the next frame after a measure
+
 ## 5.85.3 (2026-12-25)
 
 ### Fixes

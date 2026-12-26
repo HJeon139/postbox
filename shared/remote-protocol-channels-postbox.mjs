@@ -163,7 +163,8 @@ export const POSTBOX_CHANNELS = {
   'daemon-to-postbox': {
     /** The reply to a good hello. */
     welcome: (m) =>
-      fields(m, 'welcome', ['version', 'home', 'node', 'harnesses', 'problems', 'turns'], ['loginPath', 'claudeChecks', 'keepsJobs']) ||
+      fields(m, 'welcome', ['version', 'home', 'node', 'harnesses', 'problems', 'turns'], ['loginPath', 'claudeChecks', 'keepsJobs', 'machine']) ||
+      opt(m.machine, (v) => str(v, 'welcome.machine', 255)) ||
       opt(m.keepsJobs, (v) => bool(v, 'welcome.keepsJobs')) ||
       opt(m.claudeChecks, (v) => bool(v, 'welcome.claudeChecks')) ||
       int(m.version, 'welcome.version', 1, 1_000_000) ||
