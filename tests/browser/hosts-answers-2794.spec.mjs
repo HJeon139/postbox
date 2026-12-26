@@ -1,6 +1,7 @@
 // What #2794 leaves of a host’s save after #2784 (#2766), past what loses the person’s work (settings-kept-2794.spec.mjs):
 // a save whose request never ends, Save’s state while one is on its way, a refusal after a later save succeeded, an
-// older answer arriving after a newer one, and a keep-up-to-date toggle refused after the person moved to another host.
+// older answer arriving after a newer one, and a keep-up-to-date toggle refused after the person moved to another host
+// or opened Settings again.
 
 import { expect, test } from '@playwright/test';
 import { holdAnswers } from './hold-answers.mjs';
@@ -215,3 +216,28 @@ test('#2794 a keep-up-to-date toggle refused after moving to another host’s ed
   await expect.soft(page.locator(`#ho-${b}-keepUpdated-err`), 'and not under the other host’s toggle').toBeHidden();
   expect(app.store.state.hostStatus?.[a]?.keepUpdated, 'nothing was saved').not.toBe(true);
 });
+
+// The toggle’s refusal went under it only in the panel it was sent from, so with Settings closed and the same host’s
+// editor opened again it fell to a toast, where `main` showed it under the toggle.
+test('#2794 a keep-up-to-date toggle refused after Settings opened again shows under the same host’s toggle', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  const a = freshHost(app, fake, A);
+  fake.set(a, { state: 'disconnected', keepUpdated: false });
+  const settings = await openHosts(page, app);
+  await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
+  const put = await holdAnswers(page, `**/api/hosts/${a}/keep-updated`, (r) => r.method() === 'PUT', { refuse: REFUSAL });
+  await card(page, A).getByRole('checkbox', { name: 'Keep Postbox up to date on this host' }).click();
+  await put.fetched;
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await page.evaluate(() => import('/app/js/sheets.mjs').then((m) => m.openSettings('hosts')));
+  await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
+  const toggle = card(page, A).getByRole('checkbox', { name: 'Keep Postbox up to date on this host' });
+  await expect(toggle).toBeVisible();
+  put.release();
+  const under = page.locator(`#ho-${a}-keepUpdated-err`);
+  await expect(under, 'the refusal shows under the toggle').toHaveText('Refused for this test.');
+  await expect.soft(toggle, 'which shows what’s stored: off').toHaveAttribute('aria-checked', 'false');
+  await expect.soft(page.locator('#toasts .toast').filter({ hasText: 'Refused for this test.' }), 'not in a toast').toHaveCount(0);
+});
+
