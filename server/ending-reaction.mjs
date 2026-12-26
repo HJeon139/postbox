@@ -13,10 +13,9 @@ export const owesReport = (turn) => turn?.untold === true;
 
 /**
  * Whether a turn owes the person its answer to `it` (#2752): their message to this agent, not to every agent, which the
- * turn took. It does until it uses a tool of Postbox’s that acts, or writes words after its last look through Postbox
- * (tool-gate.mjs, LOOKS: a line before the look isn’t the answer). If it took another of the person’s messages too,
- * what it did may answer that one, so it does until held open once for this one (answerHeld). Then what it writes next
- * is the answer.
+ * turn took. It does until it uses a tool of Postbox’s that acts, or writes words after its last look (tool-gate.mjs,
+ * LOOKS: a line before the look isn’t the answer). If it took another of the person’s messages too, what it did may
+ * answer that one, so it does until held open once for this one (answerHeld). Then what it writes next is the answer.
  * @param {any} turn @param {any} it  the item reacted to @param {readonly any[]} took  the entries the turn took
  */
 export function owesAnswer(turn, it, took) {
