@@ -1,7 +1,7 @@
 // A temporary agent that stays after its result (server/child-stay.mjs; designs/architecture/child-sessions.md, “A child
 // that stays”), as the page shows it: still under the agent that started it, its row saying since when it’s idle, with
 // End in place of Stop, but not under the pointer or focus as a turn ends, which End then removes, and its line that it
-// finished and stays for questions.
+// finished and stays for questions. After a day with no turn it leaves, and its line says so, in place (#2734).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -129,4 +129,38 @@ test('with focus its Stop stays Stop as its turn ends, and Enter ends nothing; t
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(() => Boolean(app.store.state.personas[child.id])).toBe(false);
+});
+
+test('after a day with no turn its row leaves, its line says why in place, and the conversation gains nothing', async ({ page }) => {
+  started = false; // the indexer starts another, as the one before has left
+  held = null;
+  const indexer = arrange.agentIn(app.rt, room.id, 'indexer');
+  await page.goto(`${app.origin}/#/t/${room.id}`);
+  await synced(page, app);
+  // The indexer’s answers to results, wherever they post: its turn for this one is over before the day ends.
+  const thanks = () =>
+    Object.values(app.store.state.threads)
+      .flatMap((/** @type {any} */ t) => app.store.items(t.id))
+      .filter((/** @type {any} */ i) => i.text === 'Thanks.').length;
+  const thanked = thanks();
+  app.rt.turnService.run(indexer.id, { kind: 'user', text: 'Go' });
+  const child = () => /** @type {any} */ (Object.values(app.store.state.personas).find((/** @type {any} */ p) => p.child?.resulted));
+  await expect.poll(() => Boolean(child())).toBe(true);
+  const { handle: name, id: personaId, child: record } = child();
+  const where = [room.id, record.topicId].filter(Boolean);
+  await expect.poll(() => thanks() > thanked && !arrange.running(app.rt, indexer.id)).toBe(true);
+  const row = page.locator('.agents-sec li.agent-row.child').filter({ has: page.locator('.agent-btn b', { hasText: new RegExp(`^${name}$`) }) });
+  await expect(row).toContainText(/Idle since \d/);
+  const ids = () => where.map((id) => app.store.items(id).map((/** @type {any} */ i) => i.id));
+  const before = ids();
+  const se = /** @type {any} */ (Object.values(app.store.state.sessions).find((/** @type {any} */ s) => s.personaId === personaId));
+  arrange.idleDayOver(app.rt, se.id);
+  await expect(row).toHaveCount(0);
+  await expect.poll(() => Boolean(app.store.state.personas[personaId])).toBe(false);
+  await page.locator('a.replies').last().click();
+  await expect(page.locator('aside.sidepanel .sys-line').filter({ hasText: name })).toHaveText(`indexer started ${name} · left after a day with no turn`);
+  // #2406: nothing else on the page moves, so the line changed where it was, and nothing was added beside it.
+  expect(ids(), 'no item added to the conversation or its thread').toEqual(before);
+  await expect(page.locator('.agents-sec')).not.toContainText('needs you');
+  expect(arrange.running(app.rt, indexer.id), 'its starter is told at its next turn, not woken').toBe(false);
 });
