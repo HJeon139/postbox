@@ -184,3 +184,35 @@ test('#2746 files beside the block are still refused, now that an update of file
   assert.match(misplacedBlockArgs('update_block', { block: { id: 'fig' }, files: FIGS }) ?? '', /update_block has no top-level `files`/);
   assert.equal(misplacedBlockArgs('update_block', { block: { id: 'fig', files: FIGS } }), null);
 });
+
+/** The fixture with a review “fig” shown with text A and revised to B with `previous: "A"`, files as given. */
+async function revisedToB(/** @type {any[] | undefined} */ files) {
+  const f = await shownWithout();
+  const b = reviewBlock('fig', files, 'B').block;
+  const r = await f.call('update_block', { block: { ...b, previous: 'A' } });
+  assert.equal(r.isError, false, r.text);
+  assert.equal(f.review('fig').block.previous, 'A');
+  return f;
+}
+
+test('#2746 files alone make a revision whose block is what a whole update with the same text and files stores', async () => {
+  const alone = await revisedToB(undefined);
+  const r = await alone.call('update_block', { block: { id: 'fig', files: FIGS } });
+  assert.equal(r.isError, false, r.text);
+  const whole = await revisedToB(undefined);
+  const w = await whole.call('update_block', reviewBlock('fig', FIGS, 'B'));
+  assert.equal(w.isError, false, w.text);
+  assert.equal(alone.review('fig').revision, 3);
+  assert.equal(whole.review('fig').revision, 3);
+  // Revision 2’s text is B, so A, from revision 1, would show revision 2’s edits as revision 3’s.
+  assert.equal(alone.review('fig').block.previous, undefined, 'the text before this revision is B, not A');
+  assert.deepEqual(alone.review('fig').block, whole.review('fig').block);
+});
+
+test('#2746 files alone that change nothing keep the review in place, with its previous', async () => {
+  const f = await revisedToB(FIGS);
+  const r = await f.call('update_block', { block: { id: 'fig', files: FIGS } });
+  assert.equal(r.isError, false, r.text);
+  assert.equal(f.review('fig').revision, 2, 'no new revision');
+  assert.equal(f.review('fig').block.previous, 'A');
+});
