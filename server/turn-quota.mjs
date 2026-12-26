@@ -44,12 +44,38 @@ function quotaName(rt, place) {
 
 /**
  * When a quota its harness didn’t date resets, by the usage it last reported (quota-usage.mjs): the latest reset among
- * the windows it has used up. Codex refuses a turn with no time, having just sent the window at 100% and when it ends.
- * Null when no window is used up, or one doesn’t say. @param {any} rt @param {string} key @returns {number | null}
+ * the windows used up, null when one of those doesn’t say. With none at 100%, as Codex’s figures can be when it refuses
+ * (#2825), the most-used window’s reset if still ahead: too early is refused again and waits longer (nextTry), and a
+ * less-used window’s, days off, too late. @param {any} rt @param {string} key @param {number} now
+ * @returns {number | null}
  */
-function resetOf(rt, key) {
-  const full = (rt.s.quota?.[key]?.windows ?? []).filter((/** @type {any} */ w) => w.used >= 1 && (!w.resetsAt || w.resetsAt > Date.now()));
-  return full.length && full.every((/** @type {any} */ w) => w.resetsAt) ? Math.max(...full.map((/** @type {any} */ w) => w.resetsAt)) : null;
+function resetOf(rt, key, now) {
+  const windows = rt.s.quota?.[key]?.windows ?? [];
+  const full = windows.filter((/** @type {any} */ w) => w.used >= 1 && (!w.resetsAt || w.resetsAt > now));
+  if (full.length) return full.every((/** @type {any} */ w) => w.resetsAt) ? Math.max(...full.map((/** @type {any} */ w) => w.resetsAt)) : null;
+  const [most] = [...windows].sort((/** @type {any} */ a, /** @type {any} */ b) => b.used - a.used);
+  return most?.resetsAt > now ? most.resetsAt : null;
+}
+
+/**
+ * The latest reset still ahead that the agents on a quota are marked out until, by marks that hold for the refused place
+ * (holdsFor): a refusal with no time never replaces it (#2825), or the wake it armed would find them out for good.
+ * @param {any} rt @param {string} key @param {string} place  the refused place @param {number} now @returns {number | null}
+ */
+function heldUntil(rt, key, place, now) {
+  const marks = sessionsOn(rt, key)
+    .map((se) => se.quota && holdsFor(se.quota.from ?? placeOf(rt, se), place) && se.quota.until)
+    .filter((until) => until > now);
+  return marks.length ? Math.max(...marks) : null;
+}
+
+/**
+ * When an undated refusal waits for: the later of the usage’s reset and a mark’s still ahead, or the one there is.
+ * @param {any} rt @param {string} key @param {string} place @param {number} now @returns {number | null}
+ */
+function undated(rt, key, place, now) {
+  const times = [resetOf(rt, key, now), heldUntil(rt, key, place, now)].filter((t) => t !== null);
+  return times.length ? Math.max(...times) : null;
 }
 
 /** The shortest wait before a quota that was refused again after its reset is tried, doubled at each try, and the longest. */
@@ -78,7 +104,8 @@ function nextTry(was, until, now) {
 export function outOfQuota(rt, se, said, threadId) {
   const key = quotaKey(rt, se);
   const from = placeOf(rt, se);
-  const quota = { ...nextTry(rt.store.pending.session(se.id)?.quota, said ?? resetOf(rt, key), Date.now()), from };
+  const now = Date.now();
+  const quota = { ...nextTry(rt.store.pending.session(se.id)?.quota, said ?? undated(rt, key, from, now), now), from };
   const { until } = quota;
   for (const other of sessionsOn(rt, key)) if (other.id !== se.id && holdsFor(from, placeOf(rt, other))) rt.sessions.update(other.id, { quota });
   // Noticed per place: a host’s run-out names the host, and this computer’s own, right after, is noticed too.
