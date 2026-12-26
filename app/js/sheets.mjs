@@ -772,7 +772,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
       panel,
       ...{
         profile: () => profile(paintTab, setFoot),
-        appearance: () => appearance(paintTab),
+        appearance,
         personas: () => personas(paintTab),
         projects: () => projectsTab(paintTab, setFoot, at),
         rooms: () =>

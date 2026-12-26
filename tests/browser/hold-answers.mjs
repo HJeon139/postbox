@@ -19,7 +19,8 @@ export async function holdAnswers(page, url, held) {
     markFetched = () => r(undefined);
   });
   await page.route(url, async (route) => {
-    if (!held(route.request())) return route.continue();
+    // Another hold on the same address may want it.
+    if (!held(route.request())) return route.fallback();
     const response = await route.fetch();
     markFetched();
     await gate;

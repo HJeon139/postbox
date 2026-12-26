@@ -1,9 +1,11 @@
 // A save answered after the person has left its tab of Settings, or closed Settings, changes nothing they’re working
 // on now (#2766). Each of Profile, Projects, Personas and Rooms has its answer held back while the person types on
-// Backends; Profile is also left and come back to, and closed and reopened, in the same window.
+// Backends; Profile is also left and come back to, and closed and reopened, in the same window. Appearance, reopened
+// before its answers, shows them when they land, as it does their events.
 
 import { expect, test } from '@playwright/test';
 import { holdAnswers } from './hold-answers.mjs';
+import { heldEventCount, holdEvent, holdStreamEvents, releaseEvent } from './hold-threads.mjs';
 import { failOnPageErrors, frames, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -179,4 +181,74 @@ test('#2766 a Profile save answered after Settings is closed and reopened on Bac
   await frames(page);
   await expect.soft(here, 'the typed 1 is still in the field').toHaveValue('1');
   expect.soft(await sameInput(page), 'in the same input, with focus').toBe(true);
+});
+
+/**
+ * Chooses Dark and turns suggestions off on Appearance, holding back both answers and the settings events they bring,
+ * then closes Settings and opens it again on Appearance. Returns what the test lets go, and the reopened controls.
+ * @param {Page} page
+ */
+async function reopenedOnAppearance(page) {
+  app.store.emit('settings', { theme: 'system', suggestions: true });
+  await holdStreamEvents(page);
+  await page.goto(`${app.origin}/`);
+  await synced(page, app);
+  let settings = await openOn(page, 'appearance');
+  await holdEvent(page, 'settings');
+  const theme = await holdAnswers(page, '**/api/settings', (r) => r.method() === 'PUT' && 'theme' in r.postDataJSON());
+  const suggest = await holdAnswers(page, '**/api/settings', (r) => r.method() === 'PUT' && 'suggestions' in r.postDataJSON());
+  await settings.getByRole('radio', { name: 'Dark' }).click();
+  await settings.getByRole('checkbox', { name: 'Suggest my next reply' }).click();
+  await theme.fetched;
+  await suggest.fetched;
+  await expect.poll(() => heldEventCount(page, 'settings'), { message: 'both settings events are held back' }).toBe(2);
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  settings = await openOn(page, 'appearance');
+  const dark = settings.getByRole('radio', { name: 'Dark' });
+  const box = settings.getByRole('checkbox', { name: 'Suggest my next reply' });
+  await expect(dark, 'before either is answered, the reopened sheet shows what the page has').toHaveAttribute('aria-checked', 'false');
+  return { settings, theme, suggest, dark, box };
+}
+
+test('#2766 Settings reopened on Appearance shows a choice answered after it reopened', async ({ page }) => {
+  const { theme, suggest, dark, box } = await reopenedOnAppearance(page);
+  theme.release();
+  suggest.release();
+  await expect.soft(dark, 'Dark shows as chosen once its answer lands').toHaveAttribute('aria-checked', 'true');
+  await expect.soft(box, 'and suggestions as off').toHaveAttribute('aria-checked', 'false');
+  await releaseEvent(page, 'settings');
+  await synced(page, app);
+  await expect.soft(dark, 'the late events keep Dark').toHaveAttribute('aria-checked', 'true');
+  await box.click();
+  await expect.poll(() => app.store.state.settings.suggestions, { message: 'clicking the box again turns suggestions on' }).toBe(true);
+  app.store.emit('settings', { theme: 'system', suggestions: true });
+});
+
+test('#2766 Settings reopened on Appearance shows a choice whose event lands before its answer', async ({ page }) => {
+  const { theme, suggest, dark, box } = await reopenedOnAppearance(page);
+  await releaseEvent(page, 'settings');
+  await synced(page, app);
+  await expect.soft(dark, 'Dark shows as chosen once its event lands').toHaveAttribute('aria-checked', 'true');
+  await expect.soft(box, 'and suggestions as off').toHaveAttribute('aria-checked', 'false');
+  theme.release();
+  suggest.release();
+  await expect.poll(() => page.evaluate(() => import('/app/js/client.mjs').then((m) => m.S().settings.theme))).toBe('dark');
+  await expect(dark, 'the answers keep it').toHaveAttribute('aria-checked', 'true');
+  app.store.emit('settings', { theme: 'system', suggestions: true });
+});
+
+test('#2766 a choice another page saves after this one, landing first, isn’t undone by this one’s late answer', async ({ page }) => {
+  const { settings, theme, suggest } = await reopenedOnAppearance(page);
+  app.store.emit('settings', { theme: 'light' });
+  await releaseEvent(page, 'settings');
+  await synced(page, app);
+  const light = settings.getByRole('radio', { name: 'Light' });
+  await expect.soft(light, 'the later Light shows').toHaveAttribute('aria-checked', 'true');
+  theme.release();
+  suggest.release();
+  await expect.poll(() => page.evaluate(() => import('/app/js/client.mjs').then((m) => m.S().settings.theme))).toBe('light');
+  await frames(page);
+  await expect(light, 'and stays after this page’s late answer for Dark').toHaveAttribute('aria-checked', 'true');
+  app.store.emit('settings', { theme: 'system', suggestions: true });
 });

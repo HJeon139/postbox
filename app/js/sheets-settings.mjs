@@ -24,40 +24,60 @@ const saveSetting = (patch) =>
     return { saved, stale };
   });
 
-/** @param {() => void} paint  repaints the tabs, once the choice is saved */
-export const appearance = (paint) => {
+/**
+ * Sets Appearance’s controls, wherever Settings shows them now, to the saved settings. A save’s answer can land after
+ * Settings was closed and opened again, so it finds the controls on the page rather than the ones it was sent from
+ * (#2766).
+ */
+const showAppearance = () => {
   const pref = S().settings.theme ?? 'system';
-  return [
-    h(
-      'div.field',
-      h('span.label', 'Mode'),
+  for (const b of document.querySelectorAll('[data-theme-choice]')) b.setAttribute('aria-checked', String(b.getAttribute('data-theme-choice') === pref));
+  document.getElementById('set-suggestions')?.setAttribute('aria-checked', String(S().settings.suggestions !== false));
+};
+
+/** Appearance: light or dark, and suggestions. It follows saves and settings events in place, without a repaint. */
+export const appearance = () => {
+  const pref = S().settings.theme ?? 'system';
+  const modes = h(
+    'div.seg',
+    { role: 'radiogroup', 'aria-label': 'Mode' },
+    [
+      ['system', 'System'],
+      ['light', 'Light'],
+      ['dark', 'Dark'],
+    ].map(([v, l]) =>
       h(
-        'div.seg',
-        { role: 'radiogroup', 'aria-label': 'Mode' },
-        [
-          ['system', 'System'],
-          ['light', 'Light'],
-          ['dark', 'Dark'],
-        ].map(([v, l]) =>
-          h('button', { type: 'button', role: 'radio', 'aria-checked': String(pref === v), onclick: () => saveSetting({ theme: v }).then(paint) }, l),
-        ),
+        'button',
+        {
+          type: 'button',
+          role: 'radio',
+          'aria-checked': String(pref === v),
+          dataset: { themeChoice: v },
+          onclick: () => saveSetting({ theme: v }).then(showAppearance),
+        },
+        l,
       ),
     ),
+  );
+  onChangeWhileAlive(modes, (live, change, off) => {
+    if (!live.isConnected) return off();
+    if (change.type === 'settings' || change.type === 'load') showAppearance();
+  });
+  return [
+    h('div.field', h('span.label', 'Mode'), modes),
     h('p.small.dim', 'System follows your computer’s setting. The choice is saved in Postbox, so it follows you to other browsers.'),
-    suggestionsField(paint),
+    suggestionsField(),
   ];
 };
 
-/**
- * Whether the composer suggests your next reply (#2604): on unless turned off. @param {() => void} paint
- */
-const suggestionsField = (paint) =>
+/** Whether the composer suggests your next reply (#2604): on unless turned off. */
+const suggestionsField = () =>
   checkField({
     id: 'set-suggestions',
     label: 'Suggest my next reply',
     help: 'Now and then, when an agent or the stand-in has said something you’d likely answer, your empty message box shows a short reply in your words. Click it, or press →, to use it; it sends only when you press Enter.',
     on: S().settings.suggestions !== false,
-    onToggle: (on) => void saveSetting({ suggestions: on }).then(paint),
+    onToggle: (on) => void saveSetting({ suggestions: on }).then(showAppearance),
   });
 
 const shownAtOnce = () => String(S().settings.helpersAtOnce ?? HELPERS_AT_ONCE);
