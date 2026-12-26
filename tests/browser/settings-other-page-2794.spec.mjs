@@ -60,3 +60,30 @@ for (const name of /** @type {const} */ (['profile', 'persona', 'room', 'project
     expect(form.stored(f, ctx)).toBe(typedBy(name, f, 'B'));
   });
 }
+
+// A persona’s run fields and tools have one line between them, away from each field, and a field drawn again on Use
+// theirs: focus goes to the field it changed, not the page.
+for (const [label, field, mine, theirs, control] of /** @type {const} */ ([
+  ['Effort', 'effort', 'high', 'low', 'Effort'],
+  ['Tools', 'tools', ['web.fetch'], ['shell'], 'web.fetch'],
+])) {
+  test(`#2794 persona: Use theirs on ${label}, in the line for the run fields, puts focus on that field`, async ({ page }) => {
+    const made = app.rt.createPersona({ handle: `rf-${Date.now()}` });
+    app.store.emit('persona', { ...app.store.state.personas[made.id], backend: 'codex', model: 'auto', effort: 'medium', tools: [] });
+    const s = await F.persona.open(page, { id: made.id });
+    if (field === 'effort') await s.getByLabel('Effort', { exact: true }).selectOption(/** @type {string} */ (mine));
+    else await s.getByRole('button', { name: 'web.fetch', exact: true }).click();
+    app.rt.updatePersona(made.id, { [field]: theirs });
+    await synced(page, app);
+    await expect(s, 'the line names the field').toContainText(`Another page changed ${label} to`);
+    await audit(page, `the persona’s ${label} notice`);
+    const button = s.getByRole('button', { name: /^Use theirs/ });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(s).not.toContainText(ANOTHER);
+    const to = field === 'effort' ? s.getByLabel(control, { exact: true }) : s.getByRole('button', { name: control, exact: true });
+    if (field === 'effort') await expect(to).toHaveValue(/** @type {string} */ (theirs));
+    else await expect(to).toHaveAttribute('aria-pressed', 'false');
+    await expect(to, 'focus is on the field it changed').toBeFocused();
+  });
+}

@@ -76,6 +76,34 @@ const LABELS = {
   skillsOff: 'Skills turned off',
 };
 
+/** The id of each run field’s control, as backendFields draws it in this form (idp 'pe'). @type {Record<string, string>} */
+const IDS = {
+  backend: 'pe-b',
+  remote: 'pe-where',
+  model: 'pe-m',
+  effort: 'pe-e',
+  contextWindow: 'pe-cw',
+  folder: 'pe-f',
+  usesHostSetup: 'pe-setup',
+  canPublish: 'pe-publish',
+  mcpOff: 'pe-mcp-0',
+  skillsOff: 'pe-skill-0',
+};
+
+/**
+ * Where Use theirs puts focus for a field in the line for the rest: its control, the first of a list, or Backend when
+ * the value taken leaves the field out of the form. @param {HTMLElement} runBox @param {string} k
+ * @returns {HTMLElement | null}
+ */
+function runControl(runBox, k) {
+  /** @type {HTMLElement | null | undefined} */
+  let el;
+  if (k === 'tools') el = runBox.parentElement?.querySelector('.chip[aria-pressed]');
+  else if (k === 'permissionMode') el = runBox.querySelector('[role="radiogroup"] [aria-checked="true"]');
+  else el = document.getElementById(IDS[k] ?? '');
+  return el ?? document.getElementById(IDS.backend);
+}
+
 /** A value as the line says it. @param {string} k @param {any} v */
 const shown = (k, v) => {
   if (k === 'remote') return v?.hostId ? (S().hosts?.[v.hostId]?.name ?? v.hostId) : 'this computer';
@@ -111,7 +139,7 @@ export function followPersona(form, { desc, ins, tools, run, paintRun, runBox })
   form.stored = () => (S().personas[form.key] ? shownPersona(S().personas[form.key]) : null);
   /** @type {Record<string, HTMLElement>} */
   const own = { description: desc, instructions: ins };
-  followStored(Object.values(lines), form, { show: shown, label: (k) => LABELS[k] ?? k, control: (k) => own[k] ?? document.getElementById(`pe-${k}`) });
+  followStored(Object.values(lines), form, { show: shown, label: (k) => LABELS[k] ?? k, control: (k) => own[k] ?? runControl(runBox, k) });
   return lines;
 }
 
