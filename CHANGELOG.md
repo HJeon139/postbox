@@ -2,6 +2,90 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.10 (2026-12-26)
+
+### Fixes
+
+- **app:** give a long app its full height when a resize puts the cap a pixel from the held one
+- **app:** stop asking an app put at the cap for its height once its window is the cap
+- **app:** measure a review app put back at the cap only once its frame is there
+- **app:** measure a review app again only once its held height is applied
+- **app:** hold a review app's new height while a press is down
+- **app:** wait again for an app check that starts while a press holds an app's mount
+
+## 5.87.9 (2026-12-26)
+
+### Fixes
+
+- **claude:** don’t take a leftover turn’s result for the answer to a message
+- **claude:** close stdin when a stopped task’s end comes after the turn’s result
+- **claude:** don’t take a job’s report for the echo of a message written to the agent
+- **claude:** count a report given to a running turn, and none for a task the agent stopped
+
+## 5.87.8 (2026-12-26)
+
+### Fixes
+
+- **reactions:** stop counting a progress block shown before a look as the answer
+- **reactions:** hold a question the person sends to every agent like a direct one
+
+## 5.87.7 (2026-12-26)
+
+### Fixes
+
+- **reactions:** note each tool call once, where its tool runs
+- **reactions:** keep a subagent's held reaction from using up its parent's hold
+- **reactions:** count off a subagent's ending reaction the tool held open
+- **reactions:** reset the words before a look even when the look failed
+- **reactions:** count a view_app that shows the person a card as acting
+- **reactions:** treat ask_advisor as a look, and test every look
+- **reactions:** treat view_app as a look, not as the person's answer
+- **reactions:** say what's true when a reaction holds a turn that may have answered
+- **reactions:** count only words since the last read, and per question, as the answer
+- **reactions:** keep a reaction from ending a turn that owes the person its answer
+
+## 5.87.6 (2026-12-26)
+
+### Fixes
+
+- **app:** end a touch's press TAP_MS after its last finger lifts, not its first
+- **app:** keep a press held when Space or a mouse goes down soon after a touch with no click
+- **app:** keep a second press held when the last touch had no click
+- **app:** name the press's new callers, and the file drawMath is in
+- **app:** end a touch's press at its tap's click, not as the finger lifts
+- **app:** wait for a press's end only for a picture whose size it holds
+- **app:** lay the page out once per press, however many pictures load
+- **app:** show and time a picture that comes into view under a press once the press ends
+- **app:** hold a loading picture's and a diagram's height while a press is down
+
+## 5.87.5 (2026-12-26)
+
+### Fixes
+
+- **blocks:** drop a review's previous text on a revision of its files alone
+- **blocks:** offer a review's id and files alone in update_block's schema
+- **blocks:** place a skipped file where a review names it on files alone
+- **blocks:** drop a review's outcome when its files alone ask again
+- **blocks:** let update_block change a review's files by its id alone
+
+## 5.87.4 (2026-12-26)
+
+### Fixes
+
+- **tools:** let a run that passed exit 0 when its heavy slot is gone at release
+- **tools:** stop a leftover heavy-slot waiter file from holding up a free slot
+- **tools:** count the heavy-slot waiters ahead before looking at the slots
+- **heavy-lock:** drop the dangling colon when nothing is held, and document the order
+- **heavy-lock:** give the slot to the run that has waited longest
+
+## 5.87.3 (2026-12-26)
+
+### Fixes
+
+- **uat:** count a job left on a host, or by an agent’s own command, as one that wakes its agent
+- **uat:** wait for a background job that will wake its agent before a run moves on
+- **claude:** keep the job of a command moved to the background after it printed something
+
 ## 5.87.2 (2026-12-26)
 
 ### Fixes

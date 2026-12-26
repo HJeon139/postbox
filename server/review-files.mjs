@@ -211,10 +211,14 @@ export async function blockFiles(assets, sessionId, name, args, { threadId, open
     throw new AgentFileError(
       'A review’s files go with a revision, not with a withdraw, an outcome or threads alone. Send the whole block with them, or this without files.',
     );
-  if (rest.type !== 'review')
-    throw new AgentFileError('Only a review block carries files: pictures and videos its Markdown shows. Send this block without files.');
   const at = name === 'update_block' ? shownAt(assets, sessionId, String(rest.id ?? ''), threadId) : null;
-  const stored = await storeReviewFiles(assets, wanted, opens, { content: String(rest.content ?? ''), at });
+  // An update may name its block by id alone (#2746): it’s judged by the block it names, and one naming no block is
+  // refused by update_block, as any update to it is, once its files are settled.
+  const unknown = name === 'update_block' && rest.type === undefined && !at;
+  if ((rest.type ?? at?.item.block.type) !== 'review' && !unknown)
+    throw new AgentFileError('Only a review block carries files: pictures and videos its Markdown shows. Send this block without files.');
+  // Files alone keep the review’s text, so a skipped file keeps its place where that text names it.
+  const stored = await storeReviewFiles(assets, wanted, opens, { content: String(rest.content ?? at?.item.block.content ?? ''), at });
   // The copies go in the folder of the item that will name them, before the call’s tick (#2602): an update’s review, or
   // the item a show will add, whose id is chosen here.
   const itemId = at?.item.id ?? (name === 'show_block' ? newId('it') : null);
@@ -234,7 +238,7 @@ function shownAt(assets, sessionId, id, threadId) {
 /**
  * Runs the tool a call’s review files go with, and settles them (#780, #828): kept when an item took them, and
  * removed otherwise, so a call that refused, threw, or answered without showing them leaves nothing behind. The tool says an item took them by setting given.held where it writes them onto the item
- * (server/block-show.mjs, server/blocks.mjs); its reply’s ok decides nothing. Once one did, the reply also names each
+ * (server/block-show.mjs, server/block-written.mjs); its reply’s ok decides nothing. Once one did, the reply also names each
  * file that was skipped, and why (#2219).
  * @param {{ args: any, files?: any[], staged?: Staged[], skipped?: SkippedFile[], itemId?: string | null, more?: number, settle?: (keep: boolean) => Promise<void> }} app  what blockFiles gave, or an
  *   app’s data files, staged the same way (stageFiles, #1702)

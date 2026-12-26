@@ -131,3 +131,35 @@ test('#2794 a refusal keeps what was typed in the editor opened again since, and
   await expect.soft(folder, 'with focus').toBeFocused();
   await expect.soft(atOnce(page), 'and shows the stored value in place of the refused 12').toHaveValue(stored);
 });
+
+test('#2794 a refused new name goes back to the stored one in the editor opened again', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  const { a, settings } = await editing(page);
+  const dest = settings.getByRole('textbox', { name: 'SSH destination' });
+  await dest.fill('renamed.example.com');
+  await dest.press('Tab');
+  const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { refuse: REFUSAL });
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await patch.fetched;
+  await settings.getByRole('button', { name: 'Cancel' }).click();
+  await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
+  await expect.soft(dest, 'the editor opened again shows the name being saved').toHaveValue('renamed.example.com');
+  patch.release();
+  await expect(page.locator(`#ho-${a}-form-err`), 'the refusal shows in the editor opened again').toHaveText('Refused for this test.');
+  await expect(dest, 'which shows the stored name, not the refused one').toHaveValue(A);
+});
+
+test('#2766 a refused save of a host another page removed meanwhile shows in a toast naming the host', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  const { a, settings } = await editing(page);
+  await atOnce(page).fill('12');
+  await atOnce(page).press('Tab');
+  const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { refuse: REFUSAL });
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await patch.fetched;
+  app.store.emit('host', { id: a, removed: true });
+  await synced(page, app);
+  await expect(card(page, A), 'the host is gone from the tab').toBeHidden();
+  patch.release();
+  await expect(page.getByRole('alert').filter({ hasText: 'Refused for this test.' }), 'the refusal shows, naming its host').toContainText(`Couldn’t save ${A}`);
+});

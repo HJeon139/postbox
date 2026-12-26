@@ -34,6 +34,7 @@ import { profile } from './profile-tab.mjs';
 import { projectsTab } from './projects-tab.mjs';
 import { confirmRemove } from './remove-from-room.mjs';
 import { roomsTab } from './rooms-tab.mjs';
+import { sending, sentValues } from './sent-values.mjs';
 import { focusOpened, openAt } from './settings-open.mjs';
 import { tabVisits } from './settings-visits.mjs';
 import { setupField } from './setup-field.mjs';
@@ -777,7 +778,7 @@ export function openSettings(tab = 'appearance', personaId = null) {
         projects: () => projectsTab(paintTab, setFoot, at),
         rooms: () =>
           roomsTab(paintTab, setFoot, at, {
-            close: () => dlg.close(),
+            close: visits.guard(() => dlg.close()),
             openNewThread,
             confirmDeleteThread,
             confirmDelete,
@@ -795,7 +796,8 @@ export function openSettings(tab = 'appearance', personaId = null) {
     );
   };
   const personas = (/** @type {() => void} */ paintTab) => {
-    const editing = personaId && S().personas[personaId];
+    const kept = personaId && S().personas[personaId];
+    const editing = kept && { ...kept, ...sentValues(kept.id) };
     // Between the list and a persona’s form, focus goes to the form’s first field, and back to its Edit button.
     if (editing)
       return personaForm(editing, () => {
@@ -886,38 +888,36 @@ export function openSettings(tab = 'appearance', personaId = null) {
           'button.btn.send',
           {
             type: 'button',
-            onclick: () =>
-              api(
-                `/api/personas/${p.id}`,
-                {
-                  description: desc.value.replace(/\s*\n\s*/g, ' ').trim(),
-                  instructions: ins.value,
-                  tools: [...tools],
-                  backend: run.backend,
-                  remote: run.backend !== 'mock' && run.remote ? { hostId: run.remote } : null,
-                  ...(run.backend === 'mock'
-                    ? {}
-                    : {
-                        model: run.model,
-                        effort: run.effort,
-                        ...(run.backend === 'codex' ? { contextWindow: run.contextWindow ?? null } : {}),
-                        permissionMode: run.permissionMode,
-                        folder: run.folder,
-                        usesHostSetup: run.usesHostSetup,
-                        canPublish: run.canPublish,
-                        mcpOff: run.mcpOff,
-                        skillsOff: run.skillsOff,
-                      }),
-                },
-                'PATCH',
-              )
+            onclick: () => {
+              const values = {
+                description: desc.value.replace(/\s*\n\s*/g, ' ').trim(),
+                instructions: ins.value,
+                tools: [...tools],
+                backend: run.backend,
+                remote: run.backend !== 'mock' && run.remote ? { hostId: run.remote } : null,
+                ...(run.backend === 'mock'
+                  ? {}
+                  : {
+                      model: run.model,
+                      effort: run.effort,
+                      ...(run.backend === 'codex' ? { contextWindow: run.contextWindow ?? null } : {}),
+                      permissionMode: run.permissionMode,
+                      folder: run.folder,
+                      usesHostSetup: run.usesHostSetup,
+                      canPublish: run.canPublish,
+                      mcpOff: run.mcpOff,
+                      skillsOff: run.skillsOff,
+                    }),
+              };
+              sending(p.id, values, api(`/api/personas/${p.id}`, values, 'PATCH'))
                 .then(() => {
                   // One rule for every setting.
                   toast({ title: `Saved ${p.handle}`, text: 'It runs with this from its next turn, in every conversation it’s in.' });
                   back();
                 })
                 // Where it runs changed: the server’s refusal shows under Runs on (#120).
-                .catch((e) => saveRefused(e, run, p, paintRun, runBox)),
+                .catch((e) => saveRefused(e, run, p, paintRun, runBox));
+            },
           },
           'Save',
         ),

@@ -7,6 +7,7 @@ import { heard } from './go-when-there.mjs';
 import { checkField } from './hosts-parts.mjs';
 import { barAction, barSign, formHead, listHead, pickList, sectionHead } from './manage-list.mjs';
 import { agentsIn, membersList } from './room-members.mjs';
+import { sending, sentValues } from './sent-values.mjs';
 import { navigate, route, toast } from './ui.mjs';
 
 const rooms = () =>
@@ -88,9 +89,13 @@ function roomForm(
   /** @type {Record<string, any>} */ at,
   /** @type {any} */ sheets,
 ) {
-  const title = h('input.input', { id: 'rm-title', value: t.title, onkeydown: (/** @type {KeyboardEvent} */ e) => e.key === 'Enter' && void save() });
+  const title = h('input.input', {
+    id: 'rm-title',
+    value: sentValues(t.id) ?? t.title,
+    onkeydown: (/** @type {KeyboardEvent} */ e) => e.key === 'Enter' && void save(),
+  });
   const save = () =>
-    api(`/api/threads/${t.id}`, { title: title.value }, 'PATCH')
+    sending(t.id, title.value, api(`/api/threads/${t.id}`, { title: title.value }, 'PATCH'))
       .then(async () => {
         toast({ title: `Saved ${title.value}` });
         // Opened on this room from the room itself (its Manage button, /rename), Save goes back there; from the list, to the list.

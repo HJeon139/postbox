@@ -1,5 +1,5 @@
 // A turn that ends on a reaction (#2381; designs/rooms-at-scale.md, “A turn that ends on a reaction”): what the agent
-// writes after react’s `end` isn’t posted. Nothing is counted or held: an @-mention in anything posted still always
+// writes after react’s `end` isn’t posted. No wake is counted or held: an @-mention in anything posted still always
 // wakes (#1591).
 
 import { postboxTool } from './tool-gate.mjs';
@@ -10,6 +10,55 @@ import { postboxTool } from './tool-gate.mjs';
  * doesn’t end it yet, since what it writes next is its report. @param {any} turn
  */
 export const owesReport = (turn) => turn?.untold === true;
+
+/**
+ * Whether a turn owes the person its answer to `it`: their message to this agent or to every agent, which the turn
+ * took (#2752, #2781). It does until it writes words or shows a progress block after its last look (tool-gate.mjs,
+ * LOOKS), or shows anything else through a tool of Postbox’s that acts. If it took another of the person’s messages,
+ * what it did may answer that one, so it does until held open once for this one (answerHeld).
+ * @param {any} turn @param {any} it  the item reacted to @param {readonly any[]} took  the entries the turn took
+ */
+export function owesAnswer(turn, it, took) {
+  if (!turn) return false;
+  const asked = took.filter((e) => e.source === 'person');
+  if (!asked.some((e) => e.itemId === it.id)) return false;
+  if (!turn.toldSinceLook && !turn.shownAnswer) return true;
+  return asked.some((e) => e.itemId !== it.id) && !turn.answersHeld?.includes(it.id);
+}
+
+/**
+ * The turn was held open for its answer to `id`, the person’s message: the words it writes next answer that one. A
+ * subagent’s reaction (noteSubagentEnd counted it, and noteEnding hasn’t counted it off) holds nothing for its parent,
+ * whose words come after its own. @param {any} turn @param {string} id
+ */
+export function answerHeld(turn, id) {
+  if (!turn.subagentEnds) (turn.answersHeld ??= []).push(id);
+}
+
+/** The turn wrote words: they tell of its work, and may answer the person (owesAnswer). @param {any} turn */
+export function wroteWords(turn) {
+  toldOfWork(turn);
+  turn.toldSinceLook = true;
+}
+
+/**
+ * The turn showed or changed something through one of Postbox’s tools that act (tool-gate.mjs, isOwnWork): it told of
+ * its work. A progress block tells of the turn’s steps, as a line does, so it answers the person only until the next
+ * look (#2781); anything else shown answers for the rest of the turn. @param {any} turn @param {boolean} progress
+ */
+export function actedThroughPostbox(turn, progress) {
+  toldOfWork(turn);
+  if (progress) turn.toldSinceLook = true;
+  else turn.shownAnswer = true;
+}
+
+/**
+ * The turn looked through one of Postbox’s tools (tool-gate.mjs, LOOKS): the words and progress blocks before it were
+ * written before it knew. @param {any} turn
+ */
+export function readThroughPostbox(turn) {
+  turn.toldSinceLook = false;
+}
 
 /** The turn told of its work: in words, or through a tool of Postbox’s that acts (tool-gate.mjs, isOwnWork). @param {any} turn */
 export function toldOfWork(turn) {
@@ -23,8 +72,9 @@ export function toldOfWork(turn) {
 export function noteEnding(turn, name, r) {
   if (!turn) return;
   const ends = name === 'react' && r?.ends === true;
-  // A subagent’s reaction isn’t its parent’s end: the parent still has its report to write.
-  if (ends && turn.subagentEnds) turn.subagentEnds--;
+  // A subagent’s reaction isn’t its parent’s end: the parent still has its report to write. One the tool held open
+  // (`held`, reactions.mjs) is counted off too, or the parent’s own ending reaction later would be taken for it.
+  if ((ends || (name === 'react' && r?.held === true)) && turn.subagentEnds) turn.subagentEnds--;
   else turn.endedOnReaction = ends;
 }
 

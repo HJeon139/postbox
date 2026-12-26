@@ -10,7 +10,7 @@
 
 This proposal makes delivery routes share one record lifecycle. It does not implement the backend integrations, A2’s failed-turn replay, the #427 view or the modes UI. The #427 view consumes waiting records grouped by recipient, with counts and a bounded page; route changes must not create another queue for it. Its measured height bound belongs to the view design and AT-6.
 
-The current urgent-note path consumes session context in [withUrgent](../../server/subagent-end.mjs) (`server/subagent-end.mjs:39`), called by [local MCP](../../server/mcp.mjs) (`server/mcp.mjs:97`) and [remote tool replies](../../server/remote/turns-tools.mjs) (`server/remote/turns-tools.mjs:58`). Those are existing mechanisms, not evidence that records or bounded mid-turn delivery already work. A1 replaces delivery ownership with record reservations; it must not leave both mechanisms consuming the same addressed message.
+The current urgent-note path consumes session context in [withUrgent](../../server/subagent-end.mjs) (`server/subagent-end.mjs:39`), called by [local MCP](../../server/mcp.mjs) (`server/mcp.mjs:96`) and [remote tool replies](../../server/remote/turns-tools.mjs) (`server/remote/turns-tools.mjs:58`). Those are existing mechanisms, not evidence that records or bounded mid-turn delivery already work. A1 replaces delivery ownership with record reservations; it must not leave both mechanisms consuming the same addressed message.
 
 ## Product contract and capability gate
 

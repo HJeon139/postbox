@@ -1,5 +1,6 @@
 // The host editor’s Save and Cancel (app/js/hosts-editor.mjs): Save checks every field as the server does, says which
-// need a change, and then saves the host and each changed project folder; either closes the editor.
+// need a change, and then saves the host and each changed project folder. Its answer closes the editor it was sent
+// from, or shows a refusal there, only while that editor is still open; Cancel closes it.
 
 import { checkDestination, checkHostPath, checkHostSettings } from '/shared/remote-settings.mjs';
 import { api, client, S } from './client.mjs';
@@ -20,6 +21,11 @@ import { toast } from './ui.mjs';
  */
 const sending = new Map();
 
+/** How many saves have been sent, and by host id, the number of the latest one whose host was saved. */
+let saves = 0;
+/** @type {Map<string, number>} */
+const lastSaved = new Map();
+
 /**
  * The values for an editor of the host p opens: while a save of the host is on its way, the values it was sent with,
  * since the page doesn’t hold them yet and saving the older values would undo it (#2766); otherwise, as the page
@@ -30,6 +36,7 @@ export const editorValues = (p, host) => {
   const s = sending.get(host.id);
   if (!s) return stored(host);
   const d = structuredClone(s.draft);
+  d.was = { name: d.name.trim(), short: d.short.trim() };
   s.opened.push([p, d]);
   return d;
 };
@@ -37,7 +44,7 @@ export const editorValues = (p, host) => {
 /** The host’s values as the page holds them, as its editor shows them. @param {any} host @returns {Draft} */
 const stored = (host) => {
   /** @type {Draft} */
-  const d = { name: host.name, short: host.short ?? '', v: {}, folders: {} };
+  const d = { name: host.name, short: host.short ?? '', was: { name: host.name, short: host.short ?? '' }, v: {}, folders: {} };
   for (const f of FIELDS) d.v[f.key] = shown(f, host.settings);
   for (const pr of Object.values(S().projects)) d.folders[pr.id] = pr.hostFolders?.[host.id] ?? '';
   return d;
@@ -61,7 +68,6 @@ export const editorActions = (p, host) => {
   return [
     h('button.btn', { type: 'button', id: `ho-${host.id}-cancel`, onclick: () => closeEditor(p) }, 'Cancel'),
     h('span.grow'),
-    // Compared with the host as the page holds it at the click, not as when this was drawn: a save may have landed since.
     h(
       'button.btn.send',
       { type: 'button', id: `ho-${host.id}-save`, disabled: saving, onclick: () => save(p, S().hosts[host.id] ?? host) },
@@ -91,7 +97,8 @@ function collect(p, host) {
   settings.keepAlive = keepAlive;
   const dest = checkDestination(d.name);
   if (!dest.ok) p.errors.name = dest.error;
-  const short = shortPatch(d, host);
+  // Against what the editor opened with: one another page changed meanwhile, and the person didn’t, isn’t sent back.
+  const short = shortPatch(d, d.was);
   if (short.error) p.errors.short = short.error;
   const folderLabel = `The project’s folder on ${dest.ok ? dest.value : host.name}`;
   /** @type {[string, string | null][]} */
@@ -143,7 +150,7 @@ const save = async (p, host) => {
     if (sending.get(host.id) === mine && !open()) saveOn(host.id);
   };
   try {
-    await send(host, { ...(validDest.value !== host.name ? { name: validDest.value } : {}), ...short, settings }, folders, landed);
+    await send(host, { ...(validDest.value !== d.was.name ? { name: validDest.value } : {}), ...short, settings }, folders, landed, ++saves);
     sent(host, mine);
     toast({ title: `Saved ${validDest.value}` });
     if (open()) closeEditor(p);
@@ -178,8 +185,9 @@ const saveOn = (id) => {
  * before a late event shows what was saved. Once the stream brings what a step sent, landed() is called, so an answer
  * that never comes doesn’t hold the host’s Save in its other editors until the page is loaded again (#2766).
  * @param {any} host @param {Record<string, any>} patch @param {[string, string | null][]} folders @param {() => void} landed
+ * @param {number} n  this save’s number
  */
-const send = async (host, patch, folders, landed) => {
+const send = async (host, patch, folders, landed, n) => {
   const hostWas = S().hosts[host.id];
   const name = patch.name ?? host.name;
   const hostIn = () => {
@@ -187,7 +195,10 @@ const send = async (host, patch, folders, landed) => {
     return Boolean(now) && now.name === name && (patch.short === undefined || (now.short ?? '') === patch.short) && holds(now.settings, patch.settings);
   };
   fold('hosts', hostWas, await heard(api(`/api/hosts/${host.id}`, patch, 'PATCH'), hostIn, landed));
+  lastSaved.set(host.id, Math.max(n, lastSaved.get(host.id) ?? 0));
   for (const [pid, folder] of folders) {
+    // A later save, from the editor opened again with these folders, has each as the person left it there.
+    if ((lastSaved.get(host.id) ?? 0) > n) return;
     const projectWas = S().projects[pid];
     const folderIn = () => (S().projects[pid]?.hostFolders?.[host.id] ?? null) === folder;
     fold('projects', projectWas, await heard(api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT'), folderIn, landed));
@@ -258,8 +269,9 @@ const refused = (p, open, host, why, mine) => {
  * typed there since stays. @param {Draft} d @param {Draft} sent @param {Draft} was
  */
 const takeBack = (d, sent, was) => {
+  d.was = was.was;
   if (d.name === sent.name) d.name = was.name;
   if (d.short === sent.short) d.short = was.short;
-  for (const k of Object.keys(was.v)) if (d.v[k] === sent.v[k]) d.v[k] = was.v[k];
+  for (const k of Object.keys(was.v)) if (holds(d.v[k], sent.v[k])) d.v[k] = was.v[k];
   for (const k of Object.keys(was.folders)) if (d.folders[k] === sent.folders[k]) d.folders[k] = was.folders[k];
 };
