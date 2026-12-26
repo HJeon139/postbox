@@ -69,7 +69,7 @@ for (const second of PRESSES)
     expect(gap, `${second.name} went down within TAP_MS of the lift`).toBeLessThan(350);
     await expect.poll(() => Date.now() - downAt, { message: `${second.name} stays down past TAP_MS` }).toBeGreaterThan(700);
     expect(await KINDS[0].shown(page), `still held while ${second.name} is down`).toBe(false);
-    await second.up(page, touch);
+    await second.up(page, touch, at);
     await expect.poll(() => KINDS[0].shown(page), { message: `its height once ${second.name} ends`, timeout: 1000 }).toBe(true);
   });
 

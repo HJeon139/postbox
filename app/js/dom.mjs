@@ -63,11 +63,18 @@ const TEXT_FIELD = 'input, textarea, [contenteditable]';
 /** Whether a keydown starts a press: Space, which clicks on its keyup, on a control and not in a text field. @param {KeyboardEvent} e */
 export const spaceStartsPress = (e) => e.key === ' ' && !e.repeat && !(e.target instanceof Element && e.target.closest(TEXT_FIELD));
 
+/** What an event presses or lifts: a pointer by its id, Space, or a mouse’s events. @param {Event} e */
+function pressed(e) {
+  if (e instanceof PointerEvent) return e.pointerId;
+  return e instanceof KeyboardEvent ? ' ' : 'mouse';
+}
+
 /**
- * When a press ends: just after the click it ends in, which comes after a mouse’s pointerup, a tap’s mouseup and
- * Space’s keyup; just after a pointercancel; TAP_MS after the press’s own last finger lifts with no mouseup; or HOLD_MS
- * after it began. start() begins watching, or joins another press to the one down; ended() runs at the end. One watch
- * serves heldPaint’s repaints, a running reply’s refill (live-press.mjs, #1616) and after-press.mjs (#2705, #2727).
+ * When a press ends: once the last pointer or key it heard go down lifts, just after the click that follows, which
+ * comes after a mouse’s pointerup, a tap’s mouseup and Space’s keyup; TAP_MS after its last finger lifts with no
+ * mouseup; just after a pointercancel of its last; or HOLD_MS after it began. start() begins watching, or joins another
+ * press to the one down; ended() runs at the end. One watch serves heldPaint’s repaints, a running reply’s refill
+ * (live-press.mjs, #1616) and after-press.mjs (#2705, #2727).
  * @param {() => void} ended
  */
 export function pressEnds(ended) {
@@ -75,43 +82,40 @@ export function pressEnds(ended) {
   let hold = null;
   let bound = 0;
   let tap = 0;
-  /** The touches this press heard go down: a lift it never heard holds it HOLD_MS at most, and no later press. */
-  const fingers = new Set();
+  /** What this press heard go down: a lift it never heard holds it HOLD_MS at most, and no later press. */
+  const down = new Set();
   const end = () => {
     hold?.abort();
     hold = null;
-    fingers.clear();
+    down.clear();
     clearTimeout(bound);
     clearTimeout(tap);
     ended();
+  };
+  const lift = (/** @type {Event} */ e) => {
+    let had = down.delete(pressed(e));
+    // A mouse’s or a pen’s pointerup or pointercancel lifts the mouse events that came with it too.
+    if (e instanceof PointerEvent && e.pointerType !== 'touch') had = down.delete('mouse') || had;
+    if (!had || down.size) return;
+    // A touch’s click isn’t sent with its pointerup: it comes later, with the mouse events the browser makes for a
+    // tap, whose mousedown joins this press. So a touch with none ends TAP_MS after it lifts.
+    const touch = e.type === 'pointerup' && /** @type {PointerEvent} */ (e).pointerType === 'touch';
+    clearTimeout(tap);
+    tap = window.setTimeout(end, touch ? TAP_MS : 0);
   };
   return {
     down: () => hold !== null,
     /** @param {Event} e  the pointerdown, mousedown or Space’s keydown that starts a press */
     start(e) {
-      if (e instanceof PointerEvent && e.pointerType === 'touch') fingers.add(e.pointerId);
-      // Another press this watch hears, while one is down: a second touch, Space or a mouse soon after a touch with
-      // no click. It’s down, so the last touch’s timer mustn’t end it.
-      if (hold) {
-        clearTimeout(tap);
-        return;
-      }
+      // It’s down, so a lifted touch’s timer mustn’t end it.
+      clearTimeout(tap);
+      down.add(pressed(e));
+      if (hold) return;
       hold = new AbortController();
       const opts = { capture: true, signal: hold.signal };
-      const after = () => setTimeout(end);
       // A mouse press may come as mouse events alone, with no pointer events, as in Firefox with touch emulated.
-      for (const type of ['pointercancel', 'mouseup']) window.addEventListener(type, after, opts);
-      // A touch’s click isn’t sent with its pointerup: it comes later, with the mouse events the browser makes for a
-      // tap. So a touch ends at that mouseup, or TAP_MS after the last finger lifts when it wasn’t a tap.
-      const up = (/** @type {PointerEvent} */ e) => {
-        if (e.pointerType !== 'touch') return after();
-        // Another of its fingers is still down, or this one isn’t the press’s: the timer starts as its last one lifts.
-        if (!fingers.delete(e.pointerId) || fingers.size) return;
-        clearTimeout(tap);
-        tap = window.setTimeout(end, TAP_MS);
-      };
-      window.addEventListener('pointerup', up, opts);
-      window.addEventListener('keyup', (e) => e.key === ' ' && after(), opts);
+      for (const type of ['pointerup', 'pointercancel', 'mouseup']) window.addEventListener(type, lift, opts);
+      window.addEventListener('keyup', (e) => e.key === ' ' && lift(e), opts);
       bound = window.setTimeout(end, HOLD_MS);
     },
   };

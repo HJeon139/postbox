@@ -103,11 +103,14 @@ export async function openHeld(app, page, kind, long, under = 0) {
   };
 }
 
+/** A pen’s press or lift at a point, through the browser’s input. @param {{ x: number, y: number }} at */
+const pen = (at) => ({ x: at.x, y: at.y, button: /** @type {const} */ ('left'), clickCount: 1, pointerType: /** @type {const} */ ('pen') });
+
 /**
  * A press that can come within TAP_MS of a touch with no click, and how it goes down and up.
  * @typedef {import('@playwright/test').Page} Page @typedef {import('@playwright/test').CDPSession} Touch
  * @type {{ name: string, down: (page: Page, touch: Touch, at: { x: number, y: number }) => Promise<void>,
- *   up: (page: Page, touch: Touch) => Promise<void> }[]}
+ *   up: (page: Page, touch: Touch, at: { x: number, y: number }) => Promise<void> }[]}
  */
 export const PRESSES = [
   {
@@ -124,5 +127,11 @@ export const PRESSES = [
       await page.mouse.down();
     },
     up: (page) => page.mouse.up(),
+  },
+  // A pen sends pointer events of its own type, then the mouse events a click needs.
+  {
+    name: 'a pen',
+    down: (_page, touch, at) => touch.send('Input.dispatchMouseEvent', { ...pen(at), type: 'mousePressed', buttons: 1 }).then(() => {}),
+    up: (_page, touch, at) => touch.send('Input.dispatchMouseEvent', { ...pen(at), type: 'mouseReleased', buttons: 0 }).then(() => {}),
   },
 ];
