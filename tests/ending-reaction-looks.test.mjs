@@ -82,3 +82,14 @@ test('#2752: a step, then a picture from view_app, still owes its report when th
   noteAnswer(turn, 'view_app', PICTURE);
   assert.equal(owesReport(turn), true);
 });
+
+test('#2752: only view_app’s waiting result acts: another look that says it waits is still a look', () => {
+  const waiting = { ok: true, waiting: true, message: 'Waiting.' };
+  for (const name of LOOKS) {
+    const turn = {};
+    noteAnswer(turn, name, waiting);
+    const acts = name === 'view_app';
+    assert.equal(turn.acted === true, acts, `${name} acted`);
+    assert.equal(owesAnswer(turn, ASKED, TOOK), !acts, `${name} answered`);
+  }
+});
