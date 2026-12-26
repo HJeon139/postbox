@@ -11,6 +11,7 @@ import { editorValues, otherPageNote } from './hosts-form.mjs';
 import { checkField, showError } from './hosts-parts.mjs';
 import { GROUPS, PROGRAMS_HELP } from './hosts-settings.mjs';
 import { shortField } from './hosts-short.mjs';
+import { switchSaved } from './switch-save.mjs';
 
 /** The toggle’s key, in its id and in the editor’s errors. */
 const KEEP_UPDATED = 'keepUpdated';
@@ -105,20 +106,24 @@ const keepUpdatedField = (ed) =>
   });
 
 /**
- * Saves the consent through PUT /api/hosts/:id/keep-updated. When that fails, the toggle goes back and says why under
- * it, as the editor’s other fields do.
+ * Saves the consent through PUT /api/hosts/:id/keep-updated. Refused, the host’s toggle goes back to what’s stored,
+ * and the refusal shows under it while the host’s editor is open, as the editor’s other fields’ do, else in a toast
+ * naming the host (switch-save.mjs).
  * @param {Ed} ed @param {boolean} on
  */
 const saveKeepUpdated = (ed, on) => {
   const { p, host, fid } = ed;
   const said = (/** @type {string} */ text) => {
+    if (p.editing !== host.id || !p.root.isConnected) return false;
     p.errors[KEEP_UPDATED] = text;
     showError(document.getElementById(`${fid(KEEP_UPDATED)}-err`), text);
+    return true;
   };
   said('');
-  api(`/api/hosts/${host.id}/keep-updated`, { on }, 'PUT').catch((e) => {
-    document.getElementById(fid(KEEP_UPDATED))?.setAttribute('aria-checked', String(!on));
-    said([e.message, e.next].filter(Boolean).join(' '));
+  void switchSaved(api(`/api/hosts/${host.id}/keep-updated`, { on }, 'PUT'), {
+    putBack: () => syncKeepUpdated(p, host.id),
+    title: `Couldn’t change “Keep Postbox up to date” on ${S().hosts[host.id]?.name ?? host.name}`,
+    said,
   });
 };
 
