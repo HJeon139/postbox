@@ -83,9 +83,9 @@ function listenForLifts(signal, lift, drop) {
 }
 
 /**
- * When a press ends: once the last pointer or key it heard go down lifts, just after the click that follows, which
- * comes after a mouse’s pointerup, a tap’s mouseup and Space’s keyup; TAP_MS after its last finger lifts with no
- * mouseup; just after a pointercancel of its last; or HOLD_MS after it began or took over from a lifted touch. start()
+ * When a press ends: as a mouse, a pen or Space lifts, just after the click that follows, which comes after a mouse’s
+ * pointerup, a tap’s mouseup and Space’s keyup; once all it heard go down has lifted, TAP_MS after a touch that lifts
+ * with no mouseup, or just after its pointercancel; or HOLD_MS after it began or took over from a lifted touch. start()
  * begins watching, or joins another press to the one down; ended() runs at the end. One watch serves heldPaint’s
  * repaints, a running reply’s refill (live-press.mjs, #1616) and after-press.mjs (#2705, #2727).
  * @param {() => void} ended
@@ -96,8 +96,9 @@ export function pressEnds(ended) {
   let bound = 0;
   let tap = 0;
   /**
-   * What this press heard go down. One whose lift it never hears holds it, and a press that joins it, HOLD_MS at most;
-   * a new gesture’s first touch forgets its touches, and the window’s blur forgets Space.
+   * What this press heard go down, which a touch’s lift waits for. One whose lift it never hears holds it until a
+   * mouse, a pen or Space lifts, HOLD_MS at most; a new gesture’s first touch forgets its touches, and the window’s
+   * blur forgets Space.
    */
   const down = new Set();
   /** @type {Set<number>} */
@@ -118,15 +119,15 @@ export function pressEnds(ended) {
     ended();
   };
   const lift = (/** @type {Event} */ e) => {
-    let had = down.delete(pressed(e));
-    // A mouse’s or a pen’s pointerup or pointercancel lifts the mouse events that came with it too.
-    if (e instanceof PointerEvent && e.pointerType !== 'touch') had = down.delete('mouse') || had;
-    if (!had || down.size) return;
+    down.delete(pressed(e));
+    // Only a touch waits for what else is down. A mouse, a pen or Space ends the press as it lifts, so it never waits
+    // for a lift the page didn’t hear, as when a right-click’s menu takes the mouseup (#2800).
+    const touch = e instanceof PointerEvent && e.pointerType === 'touch';
+    if (touch && down.size) return;
     // A touch’s click isn’t sent with its pointerup: it comes later, with the mouse events the browser makes for a
     // tap, whose mousedown joins this press. So a touch with none ends TAP_MS after it lifts.
-    const touch = e.type === 'pointerup' && /** @type {PointerEvent} */ (e).pointerType === 'touch';
     clearTimeout(tap);
-    tap = window.setTimeout(end, touch ? TAP_MS : 0);
+    tap = window.setTimeout(end, touch && e.type === 'pointerup' ? TAP_MS : 0);
   };
   return {
     down: () => hold !== null,

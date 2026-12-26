@@ -1,5 +1,5 @@
-// What load-press.spec.mjs and load-press-tap.spec.mjs share (#2727): a room with a picture or a diagram whose size
-// the test holds back, a choice under it, and a way to let it go.
+// What load-press.spec.mjs, load-press-tap.spec.mjs and load-press-touch.spec.mjs share (#2727): a room with a picture
+// or a diagram whose size the test holds back, a choice under it, and a way to let it go.
 
 import { expect } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
