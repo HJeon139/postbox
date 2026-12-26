@@ -70,11 +70,31 @@ test('#2785 a task the agent stopped itself owes no report, whether the snapshot
   const before = [init, listing('b1', 'b2'), stops('b1')];
   assert.equal(owedAfter(...before, ended('b1', 'stopped'), listing('b2'), result).owed, 0);
   assert.equal(owedAfter(...before, listing('b2'), ended('b1', 'stopped'), result).owed, 0);
+  const older = { ...stops('b1'), message: { content: [{ type: 'tool_use', id: 'toolu_b1', name: 'TaskStop', input: { shell_id: 'b1' } }] } };
+  assert.equal(owedAfter(init, listing('b1', 'b2'), older, ended('b1', 'stopped'), listing('b2'), result).owed, 0, 'named by shell_id');
 });
 
 test('#2785 a task that ended by itself before the agent’s stop, or was stopped another way, still owes its report', () => {
   assert.equal(owedAfter(init, listing('b1', 'b2'), stops('b1'), ended('b1'), listing('b2'), result).owed, 1, 'it finished first');
   assert.equal(owedAfter(init, listing('b1', 'b2'), result, ended('b1', 'stopped'), listing('b2')).owed, 1, 'its time ran out');
+});
+
+test('#2785 a stopped task’s end that comes after the turn’s result, with nothing else running, closes stdin then', () => {
+  assert.equal(owedAfter(init, listing('b1'), stops('b1'), listing(), result, ended('b1', 'stopped')).closed, true, 'the snapshot said so before the result');
+  assert.equal(owedAfter(init, listing('b1'), stops('b1'), result, ended('b1', 'stopped'), listing()).closed, true, 'nothing said so before it');
+});
+
+test('#2785 only TaskStop is the agent’s stop, a report in a text block pays, and a turn’s start pays the oldest', () => {
+  const reads = {
+    type: 'assistant',
+    parent_tool_use_id: null,
+    message: { content: [{ type: 'tool_use', id: 'toolu_r', name: 'TaskOutput', input: { task_id: 'b1' } }] },
+  };
+  assert.equal(owedAfter(init, listing('b1', 'b2'), reads, result, ended('b1', 'stopped'), listing('b2')).owed, 1, 'a call that only reads the task');
+  const block = { ...report('b1'), message: { role: 'user', content: [{ type: 'text', text: report('b1').message.content }] } };
+  assert.equal(owedAfter(init, listing('b1', 'b2'), ended('b1'), listing('b2'), block, result).owed, 0, 'content as blocks');
+  const two = [init, listing('b1', 'b2', 'b3'), result, ended('b1'), ended('b2'), listing('b3'), init];
+  assert.equal(owedAfter(...two, report('b1')).owed, 1, 'the turn’s start paid for the first to end, which its line names');
 });
 
 // The first turn’s job (listed at line 5) runs on throughout; b2 is one more, which ends while that turn runs.

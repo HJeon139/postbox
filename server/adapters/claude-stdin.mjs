@@ -184,7 +184,8 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {}, p
     if (e?.type === 'result')
       idle = reports.open() === 0; // idle once no turn the CLI opened is still running
     else if (!changed && !monitor && !owedChanged && !worked) return;
-    if (e?.type === 'result' && !listed.working && !looping && reports.owed() === 0 && reports.open() === 0) {
+    // At a result, or once idle when the last thing held for goes with no result to follow (a stopped task’s end, #2785).
+    if ((e?.type === 'result' || idle) && !listed.working && !looping && reports.owed() === 0 && reports.open() === 0) {
       clear();
       stdin.end();
       return;

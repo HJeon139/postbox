@@ -1,5 +1,5 @@
-// The turns Claude Code owes to report background tasks that ended, which hold its stdin open (claude-stdin.mjs;
-// designs/architecture/background-processes.md, “A report owed”).
+// The reports Claude Code owes for background tasks that ended, which hold its stdin open and keep messages out of the
+// process (claude-stdin.mjs, claude-live.mjs; designs/architecture/background-processes.md, “A report owed”).
 
 /**
  * A turn’s start: a top-level `system` `init`. One that names a parent tool call would be a subagent’s, which no
@@ -20,13 +20,15 @@ function reportedInTurn(e) {
 }
 
 /**
- * The tasks the agent stopped itself with TaskStop, which the CLI never reports; one stopped another way it does.
+ * The tasks the agent stopped itself with TaskStop (by `task_id`, or `shell_id`, its older name), which the CLI never
+ * reports; one stopped another way it does.
  * Returns what reads each event, telling the task it shows stopped by the agent.
  */
 function stoppedByAgent() {
   const asked = new Set();
   return (/** @type {any} */ e) => {
-    for (const c of e?.type === 'assistant' ? (e.message?.content ?? []) : []) if (c?.type === 'tool_use' && c.name === 'TaskStop') asked.add(c.input?.task_id);
+    for (const c of e?.type === 'assistant' ? (e.message?.content ?? []) : [])
+      if (c?.type === 'tool_use' && c.name === 'TaskStop') asked.add(c.input?.task_id ?? c.input?.shell_id);
     const stopped = e?.type === 'system' && e.subtype === 'task_notification' && e.status === 'stopped';
     return stopped && asked.has(e.task_id) ? e.task_id : undefined;
   };
@@ -34,7 +36,7 @@ function stoppedByAgent() {
 
 /**
  * The background tasks that ended whose report the CLI still owes, and the turns it has open (`init` to `result`).
- * Only a task the CLI backgrounded is reported, once: in a turn of its own, whose `init` pays the oldest owed, or
+ * Only a task the CLI backgrounded is counted, for one report: in a turn of its own, whose `init` pays the oldest owed, or
  * inside a turn that runs (reportedInTurn). The first turn, a /loop wakeup’s and a written message’s pay none.
  * Counting too many keeps messages out while other work runs; counting too few can close stdin on a queued report.
  * Returns what reads each event and its snapshot, telling whether what’s owed changed, and the counts.
