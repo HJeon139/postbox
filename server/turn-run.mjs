@@ -114,7 +114,7 @@ function waitsBehind(rt, sessionId, message, { summarizeTo, threadId }) {
     return true;
   }
   // A live process that outlived its turn: the message enters it if a process started for it now would be the same one
-  // (live-admit.mjs, 2b); otherwise its turn waits for the exit (live-process.mjs), as for a stopped one.
+  // (live-admit.mjs, 2b); otherwise its turn waits for the exit, or for a job’s report owed (live-process.mjs).
   const live = rt.running.executionOf(sessionId);
   if (live && !enters(rt, rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId], live, message, { summarizeTo })) {
     live.held.push({ message: { ...message, at: message.at ?? Date.now(), seq: message.seq ?? arrival() }, summarizeTo, threadId });

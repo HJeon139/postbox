@@ -212,7 +212,7 @@ test('#2697 another harness whose quota is nearly used up isn’t offered', asyn
   rt.s.quota = { codex: used('codex', 0.95), 'claude-code': used('claude-code', 0.92), 'antigravity-cli': used('antigravity-cli', 0.2) };
   const parent = { backend: 'codex', remote: null, tools: ['shell', 'web.fetch'] };
   await pickFor(rt, { parent, at: parent, task: 'List the files', turn }, now);
-  assert.match(prompts[0], /one of codex, antigravity-cli\./, 'its own stays, as main’s would start there; Claude Code at 92% is left out');
+  assert.match(prompts[0], /one of antigravity-cli\./, 'Claude Code at 92% is left out, and its own, ahead of its pace (#2815)');
 });
 
 test('#2697 the picker’s reason and a failed call’s words are quoted as theirs, with nothing that would seem to leave the quote', async () => {
