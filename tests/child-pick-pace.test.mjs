@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pickFor } from '../server/child-pick.mjs';
+import { quotaFirst } from '../server/child-quota.mjs';
 
 const now = Date.UTC(2030, 0, 1);
 const HOUR = 3_600_000;
@@ -98,8 +99,8 @@ test('#2815 when every harness is ahead of its pace, the picker takes the one le
   assert.match(picked.said, /Every harness was ahead of its pace, and Claude Code least\./);
 });
 
-test('#2815 with no figures, or none to trust, the picker does what it did before', async () => {
-  for (const quotas of [{}, { codex: { ...quota('codex', win('7 d', 0.95, 5 * DAY)), seenAt: now - 2 * HOUR } }]) {
+test('#2815 with no figures, the picker does what it did before', async () => {
+  for (const quotas of [{}]) {
     const { rt, prompts } = rtWith(quotas);
     const picked = await pick(rt, codexAgent);
     assert.match(prompts[0], /one of claude-code, codex\. codex is the agent’s own: keep it/);
@@ -116,4 +117,58 @@ test('#2815 a harness the agent names still runs there, ahead of its pace', asyn
   const picked = await pick(rt, codexAgent, 'codex');
   assert.match(prompts[0], /one of codex\./);
   assert.equal(picked.harness, 'codex');
+});
+
+/** A quota read `age` ago. @param {any} q @param {number} age */
+const readAgo = (q, age) => ({ ...q, seenAt: now - age });
+/** What quotaFirst says before a start on `backend`, for a call of its own. @param {any} rt @param {string} backend @param {any} parent */
+const held = (rt, backend, parent) => quotaFirst(rt, backend, parent, { sessionId: `s-${Math.random()}`, turnId: 't', task: 'Fix the bug' }, now);
+
+test('#2815 a reading from before its harness’s reset counts as a new week, hardly used, and behind its pace', async () => {
+  const { rt, prompts } = rtWith({
+    codex: readAgo(quota('codex', win('7 d', 0.82, -DAY)), 2 * DAY),
+    'claude-code': quota('claude-code', win('7 d', 0.3, 4 * DAY)),
+  });
+  await pick(rt, claudeAgent);
+  assert.match(prompts[0], /one of claude-code, codex\./);
+  assert.match(prompts[0], /- Codex: 0% of its 7 days used, 14% due by now: 14 points behind/);
+  assert.match(prompts[0], /favor the one furthest behind its pace: codex\./);
+});
+
+test('#2815 an old reading from the current week still counts, at any age until its reset', async () => {
+  const { rt, prompts } = rtWith({
+    'claude-code': readAgo(quota('claude-code', win('7 d', 0.6, 6 * DAY)), 61 * 60_000),
+    codex: quota('codex', win('7 d', 0.3, 3 * DAY)),
+  });
+  await pick(rt, claudeAgent);
+  assert.match(prompts[0], /one of codex\./, '60% a day into its week is ahead, read 61 minutes ago or not');
+});
+
+test('#2815 92% used with four hours left in its week is offered, favored, and its start isn’t held', async () => {
+  const { rt, prompts } = rtWith({
+    codex: quota('codex', win('7 d', 0.92, 4 * HOUR)),
+    'claude-code': quota('claude-code', win('7 d', 0.4, 4 * DAY)),
+  });
+  await pick(rt, claudeAgent);
+  assert.match(prompts[0], /one of claude-code, codex\./);
+  assert.match(prompts[0], /- Codex: 92% of its 7 days used, 97% due by now: 5 points behind/);
+  assert.match(prompts[0], /favor the one furthest behind its pace: codex\./);
+  assert.equal(held(rt, 'codex', claudeAgent), null);
+});
+
+test('#2815 92% used with three days left is left out, and its start held, as before', async () => {
+  const { rt, prompts } = rtWith({
+    codex: quota('codex', win('7 d', 0.92, 3 * DAY)),
+    'claude-code': quota('claude-code', win('7 d', 0.3, 4 * DAY)),
+  });
+  await pick(rt, claudeAgent);
+  assert.match(prompts[0], /one of claude-code\./);
+  assert.match(String(held(rt, 'codex', claudeAgent)), /^No agent started\. Codex has used 92% of its 7 days/);
+});
+
+test('#2815 a harness with no reading at all is offered beside one behind its pace', async () => {
+  const { rt, prompts } = rtWith({ codex: quota('codex', win('7 d', 0.3, 3 * DAY)) });
+  await pick(rt, claudeAgent);
+  assert.match(prompts[0], /one of claude-code, codex\./);
+  assert.match(prompts[0], /favor the one furthest behind its pace: codex\./);
 });
