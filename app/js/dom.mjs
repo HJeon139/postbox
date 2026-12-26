@@ -82,7 +82,10 @@ export function pressEnds(ended) {
   let hold = null;
   let bound = 0;
   let tap = 0;
-  /** What this press heard go down: a lift it never heard holds it HOLD_MS at most, and no later press. */
+  /**
+   * What this press heard go down. One whose lift it never hears holds it, and a press that joins it, HOLD_MS at most;
+   * a new gesture’s first touch forgets its touches, and the window’s blur forgets Space.
+   */
   const down = new Set();
   /** @type {Set<number>} */
   const touches = new Set();
