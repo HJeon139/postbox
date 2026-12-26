@@ -13,6 +13,7 @@ Light and dark, following the system unless you choose.
 - System, Light, Dark; saved in Postbox; agent apps switch live.
 - In dark mode, the chosen mode is an amber outline with an amber label, not a solid amber fill (#181). Light mode keeps its fill.
 - Settings closed and opened again on Appearance before a choice is answered shows the choice once its answer or its event lands, without leaving the tab, and a later choice from another page stays (#2766). `npx playwright test tests/browser/settings-tab-answers.spec.mjs` checks it.
+- A mode or “Suggest my next reply” refused goes back to what’s stored, and a toast says why. An older choice’s answer that lands after a newer one’s doesn’t put the older choice back (#2794). `npx playwright test tests/browser/settings-answers-2794.spec.mjs` checks it.
 
 ## Steps to reproduce
 
