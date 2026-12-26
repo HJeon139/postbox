@@ -1,6 +1,6 @@
-// What a session’s agent has had of a review’s pictures (#2581; review-pictures.mjs’s header is the design): the
-// backend conversation they went into (scopeOf), what reached it, or its running turn holds or read (gotOf), and what a
-// read in that turn returned (picturesRead). Every turn and read asks these; moved here from review-pictures.mjs.
+// What a session’s agent has had of a review’s pictures (#2581; designs/architecture/review-pictures.md, “The
+// record”): the backend conversation they went into (scopeOf), what reached it, or its running turn holds or read
+// (gotOf), and what a read in that turn returned (picturesRead). Every turn and read asks these.
 
 import { earlierOf } from './review-picture-earlier.mjs';
 import { deliveredOf, heldNames, missingOf, recordOf } from './review-picture-record.mjs';
@@ -23,23 +23,25 @@ export function scopeOf(rt, se) {
  * read in it returned (picturesRead). What another turn held (one a stop, a failure or a restart left behind) never
  * reached its agent as far as Postbox knows. @param {any} rt @param {any} se @param {any} it
  */
-export const gotOf = (rt, se, it) => hadOf(rt, se, it, { named: true, filed: true });
+export const gotOf = (rt, se, it) => hadOf(rt, se, it, { named: true, filed: true, before: false });
 
 /**
  * What a session received of a review at its current revision as images, the verdict’s flag
  * (review-picture-verdict.mjs): as gotOf, less what it was given as files to open (filedOf) or only named, with why it
  * can’t come (the record’s named, a held entry’s omitted, and what a read named). @param {any} rt @param {any} se @param {any} it
  */
-export const receivedOf = (rt, se, it) => hadOf(rt, se, it, { named: false, filed: false });
+export const receivedOf = (rt, se, it) => hadOf(rt, se, it, { named: false, filed: false, before: true });
 
 /** As receivedOf, and what it was given as files to open, which Postbox can’t see it open. @param {any} rt @param {any} se @param {any} it */
-export const filedOf = (rt, se, it) => hadOf(rt, se, it, { named: false, filed: true });
+export const filedOf = (rt, se, it) => hadOf(rt, se, it, { named: false, filed: true, before: true });
 
 /**
  * gotOf, receivedOf and filedOf: with named, what the session was only told of counts too; with filed, what it was
- * given as files to open. @param {any} rt @param {any} se @param {any} it @param {{ named: boolean, filed: boolean }} o
+ * given as files to open; with before, what it had when a read asked for it again (the record’s before), which is due
+ * again, so gotOf leaves it out, and still had, so the verdict’s two count it.
+ * @param {any} rt @param {any} se @param {any} it @param {{ named: boolean, filed: boolean, before: boolean }} o
  */
-function hadOf(rt, se, it, { named, filed }) {
+function hadOf(rt, se, it, { named, filed, before }) {
   const got = recordOf(sessionOf(rt, se), it.id);
   const revision = it.revision ?? 1;
   const running = rt.turns.get(se.id);
@@ -53,12 +55,14 @@ function hadOf(rt, se, it, { named, filed }) {
   if (!got || got.revision !== revision || got.scope !== scopeOf(rt, se)) return reads.length ? new Set(reads) : null;
   const missing = missingOf(running);
   const mine = (got.held ?? []).filter((h) => h.turn === running?.id && (filed || !h.filed));
-  const held = mine.flatMap((h) => (named ? heldNames(h, it.id, missing) : deliveredOf(h, it.id, missing)));
+  // One a turn named with the path of a copy it may open (opens) is among what it named, and a file to open.
+  const held = mine.flatMap((h) => (named ? heldNames(h, it.id, missing) : [...deliveredOf(h, it.id, missing), ...of(filed, h.opens)]));
   const told = of(
     named,
     (got.named ?? []).map((o) => o.name),
   );
-  return new Set([...got.names, ...of(filed, got.filed), ...told, ...held, ...reads, ...early]);
+  const was = before ? [...(got.before?.names ?? []), ...of(filed, got.before?.filed)] : [];
+  return new Set([...got.names, ...of(filed, got.filed), ...told, ...held, ...reads, ...early, ...was]);
 }
 
 /**

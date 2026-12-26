@@ -2,6 +2,61 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.2 (2026-12-26)
+
+### Fixes
+
+- **settings:** repaint after an Appearance save only while Appearance is open
+- **hosts:** fold a save's answer in only while the page holds the entry it saved
+- **settings:** guard save folds, held-commit answers and blur sync
+- **settings:** keep settings fields steady on save and live events
+
+## 5.87.1 (2026-12-26)
+
+### Fixes
+
+- **uat:** start a run’s Postbox with the checked environment alone, and check what an agent gets
+- **uat:** check Claude Code’s settings for credentials too, and tell a credential’s name better
+- **uat:** refuse a git-remote run with a --host
+- **uat:** refuse a git-remote run with an agent on another harness
+- **uat:** give a run only the variables on a list of what it needs
+- **uat:** keep the ssh agent from the agents of every run
+
+## 5.87.0 (2026-12-26)
+
+### Features
+
+- **review:** read a review's picture as an earlier revision showed it
+
+### Fixes
+
+- **lint:** flag a history note followed by “to” unless a file's name follows it
+- **review:** an ask for an earlier revision's pictures isn't evicted
+- **review:** say what to do when an earlier revision's file is no longer kept
+- **lint:** fail a new long comment even when another got shorter
+- **lint:** find a note of where code came from anywhere in a sentence
+- **review:** keep an earlier revision's pictures apart, and name only reads that give one
+- **review:** a tidy that waited on the store leaves a copy a turn now holds
+- **review:** a picture named as unchanged, asked for again, still comes
+- **review:** the earlier-revision ask reads the session as held writes leave it
+- **review:** name the read that returns a picture left out, and the next turn once
+- **tools:** read_message says again to report a pending check rather than wait
+- **review:** a read's turn holds the copy it gives by path, so opening it needs no card
+- **review:** keep what a reviewer had when a read asks for a picture again
+- **review:** record files-given for a picture named with a file its turn may open
+
+## 5.86.0 (2026-12-26)
+
+### Features
+
+- **hosts:** keep a host's name whole, with the person's short name as its alias
+- **hosts:** a hostname whose first 8 characters are taken goes by its last 8
+
+### Fixes
+
+- **hosts:** a host takes no name another host has or would go by
+- **hosts:** name a host reached by an IP address by the hostname it gives
+
 ## 5.85.4 (2026-12-25)
 
 ### Fixes

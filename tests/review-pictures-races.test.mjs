@@ -1,4 +1,4 @@
-// Races between a read’s ask, the turns that carry it, and the record they share (#2581, round 6’s review): each was a
+// Races between a read’s ask, the turns that carry it, and the record they share (#2581): each was a
 // probe that showed the fault, and asserts here what the one record (review-picture-record.mjs) does instead. The
 // reader, alpha, isn’t the review’s author, gamma: an author asks for none of its own review’s pictures.
 

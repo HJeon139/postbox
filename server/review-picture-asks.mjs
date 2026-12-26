@@ -1,5 +1,5 @@
-// What a read_message asks for of a review’s pictures, and the turn that ask starts (#2581; review-pictures.mjs’s header
-// is the design). A hosted read whose agent can’t take the pictures in its answer asks for them (the record’s ask,
+// What a read_message asks for of a review’s pictures, and the turn that ask starts (#2581; designs/architecture/
+// review-pictures.md, “Reads” and “The record”). A hosted read whose agent can’t take the pictures in its answer asks for them (the record’s ask,
 // review-picture-record.mjs), and the agent’s next turn carries them (dueOf). Only waiting work of the same revision is
 // the same work: a follow-up entry taken, delivered or stopped is done with, so a later reread gets a turn of its own,
 // under a key of its own, numbered past every key of that revision the inbox still holds (keyAfter).
@@ -8,11 +8,13 @@ import {
   attachable,
   deliveredOf,
   followOf,
+  hadBefore,
   holds,
   kept,
   mapHeld,
   missingOf,
   openAsk,
+  pastSettled,
   recordOf,
   recordPatch,
   supersededDropped,
@@ -38,12 +40,11 @@ const HOUR = 60 * 60 * 1000;
 export const followKey = (itemId, revision) => `review-pictures ${itemId} ${revision} `;
 
 /**
- * The next turn’s key for a revision’s ask, and how many it started: past the record’s count and every key of that
- * revision the inbox still holds, so a record evicted or started over never takes a key Delivery would answer with an
- * entry it has (delivery.mjs, send). @param {any} rt @param {string} sessionId @param {string} itemId @param {number} revision @param {number} wakes
+ * The next turn’s key under a prefix (followKey’s, for a revision’s ask), and how many it started: past the count
+ * given and every key of that prefix the inbox still holds, so a record evicted or started over never takes a key
+ * Delivery would answer with an entry it has (delivery.mjs, send). @param {any} rt @param {string} sessionId @param {string} prefix @param {number} wakes
  */
-function keyAfter(rt, sessionId, itemId, revision, wakes) {
-  const prefix = followKey(itemId, revision);
+export function keyAfter(rt, sessionId, prefix, wakes) {
   let started = wakes;
   for (const e of rt.delivery.inbox(sessionId)) if (e.retryId?.startsWith(prefix)) started = Math.max(started, Number(e.retryId.slice(prefix.length)) || 0);
   return { started, retryId: `${prefix}${started + 1}` };
@@ -138,7 +139,7 @@ export function followUp(rt, sessionId, itemId, { wake = true } = {}) {
   if (rt.delivery.waiting(sessionId).some((/** @type {any} */ e) => followOf(e, itemId) === revision)) return { state: 'waiting', held };
   const now = Date.now();
   const lately = (se.pictureWakes ?? []).filter((/** @type {number} */ t) => now - t < HOUR);
-  const { started, retryId } = keyAfter(rt, sessionId, itemId, revision, ask.wakes);
+  const { started, retryId } = keyAfter(rt, sessionId, followKey(itemId, revision), ask.wakes);
   if (started >= FOLLOW_UPS.perRevision) return { state: 'capped', why: `it started ${started} for revision ${revision} of this review already` };
   if (lately.length >= FOLLOW_UPS.perHour) return { state: 'capped', why: `it started ${lately.length} for your reads in the last hour` };
   // Which came, of which revision, the message says from what its turn carries (turn-pictures.mjs, picturesNote), in
@@ -211,7 +212,7 @@ export function turnLives(rt, se, turn) {
 
 /**
  * Asks for these pictures for the agent’s next turn, and says where that stands: its record no longer counts them as
- * had, and an entry starts that turn (followUp), unless one waits or FOLLOW_UPS is reached. Checked after the read’s
+ * given, and an entry starts that turn (followUp), unless one waits or FOLLOW_UPS is reached. Checked after the read’s
  * waits: a stopped turn, a store that can’t be written, or a review that moved on asks for nothing.
  * @param {any} rt @param {any} se @param {any} turn @param {any} it
  * @param {string[]} names @param {{ saves: boolean }} asked  set once the ask is written @param {{ scope: string, moved: () => string }} o
@@ -228,7 +229,7 @@ export function askPictures(rt, se, turn, it, names, asked, { scope, moved }) {
   let wrote = !moved();
   if (wrote)
     rt.sessions.update(se.id, (/** @type {any} */ now) => {
-      const patch = recordPatch(now, it.id, revision, scope, (r) => askedRecord(r, names));
+      const patch = recordPatch(now, it.id, revision, scope, (r) => askedRecord(r, names, { itemId: it.id, turn }));
       wrote = patch !== null;
       return patch ?? {};
     });
@@ -245,10 +246,12 @@ export function askPictures(rt, se, turn, it, names, asked, { scope, moved }) {
 }
 
 /**
- * The record once these pictures are asked for: it no longer counts them as had, nor does what a turn holds, so each is
- * due again, and its ask owes them, with what it owed still, and keeps its count. @param {import('./review-picture-record.mjs').PictureRecord} r @param {string[]} names
+ * The record once these pictures are asked for: it no longer counts them as given, nor does what a turn holds, so each
+ * is due again, and its ask owes them, with what it owed still, and keeps its count. What its reader had of them, it
+ * still had (hadBefore), kept apart. @param {import('./review-picture-record.mjs').PictureRecord} r @param {string[]} names
+ * @param {{ itemId?: string, turn?: any }} [o]  the review, and the turn the read that asks runs in
  */
-function askedRecord(r, names) {
+function askedRecord(r, names, o) {
   const out = (/** @type {string[]} */ list) => list.filter((n) => !names.includes(n));
   const named = (r.named ?? []).filter((o) => !names.includes(o.name));
   const filed = out(r.filed ?? []);
@@ -258,12 +261,33 @@ function askedRecord(r, names) {
     names: out(r.names),
     ...(filed.length ? { filed } : {}),
     ...(named.length ? { named } : {}),
-    ...(r.held
-      ? { held: r.held.map((h) => ({ ...h, carried: out(h.carried), ...(h.omitted ? { omitted: h.omitted.filter((o) => !names.includes(o.name)) } : {}) })) }
-      : {}),
+    ...hadBefore(r, names, o),
+    ...(r.held ? { held: r.held.map((h) => heldWithout(h, names)) } : {}),
     ask: { names: [...new Set([...(r.ask?.names ?? []), ...names])], wakes: r.ask?.wakes ?? 0, at: Date.now() },
   };
 }
+
+/**
+ * A held entry without these pictures, which a read asked for again: neither carried, named, nor named as unchanged
+ * since an earlier revision, so its turn’s end settles none of them as had. @param {Held} h @param {string[]} names @returns {Held}
+ */
+const heldWithout = (h, names) => ({
+  ...h,
+  carried: h.carried.filter((n) => !names.includes(n)),
+  ...(h.omitted ? { omitted: h.omitted.filter((o) => !names.includes(o.name)) } : {}),
+  ...(h.earlier ? { earlier: h.earlier.filter((e) => !names.includes(e.name)) } : {}),
+});
+
+/**
+ * What a turn’s held entries settle as files to open: what a batch of files delivered, what it named with the path of a
+ * copy its turn held (opens), and what it named as unchanged since it came as a file at an earlier revision.
+ * @param {Held[]} mine @param {string} id @param {Set<string>} missing
+ */
+const filedBy = (mine, id, missing) => [
+  ...mine.filter((h) => h.filed).flatMap((h) => deliveredOf(h, id, missing)),
+  ...mine.flatMap((h) => h.opens ?? []),
+  ...mine.flatMap((h) => (h.earlier ?? []).filter((e) => e.as === 'filed').map((e) => e.name)),
+];
 
 /**
  * The turn reached its agent (turn-finish.mjs, turn-stop.mjs): what it delivered of each review, named with why, or
@@ -275,6 +299,8 @@ function askedRecord(r, names) {
  */
 export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
   const se = sessionNow(rt, sessionId);
+  // What it carried of an earlier revision settles apart from the records, whatever they hold.
+  pastSettled(rt, sessionId, turn, se);
   if (!turn?.id || !holds(se, turn.id) || (turn.remote && attachable(se, turn.id))) return;
   const missing = missingOf(turn);
   /** @type {{ itemId: string, revision: number, next: boolean, gone: string[] }[]} */
@@ -295,11 +321,9 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
       // apart: none comes again, and the verdict tells them apart (review-picture-verdict.mjs).
       // One unchanged since an earlier revision, named as given then, settles as it reached the reader then.
       const early = mine.flatMap((h) => h.earlier ?? []);
-      const as = (/** @type {'names' | 'filed'} */ k) => early.filter((e) => e.as === k).map((e) => e.name);
-      const names = [...new Set([...r.names, ...mine.filter((h) => !h.filed).flatMap((h) => deliveredOf(h, id, missing)), ...as('names')])];
-      const filed = [...new Set([...(r.filed ?? []), ...mine.filter((h) => h.filed).flatMap((h) => deliveredOf(h, id, missing)), ...as('filed')])].filter(
-        (n) => !names.includes(n),
-      );
+      const shown = early.filter((e) => e.as === 'names').map((e) => e.name);
+      const names = [...new Set([...r.names, ...mine.filter((h) => !h.filed).flatMap((h) => deliveredOf(h, id, missing)), ...shown])];
+      const filed = [...new Set([...(r.filed ?? []), ...filedBy(mine, id, missing)])].filter((n) => !names.includes(n));
       const shas = { ...r.shas, ...Object.assign({}, ...mine.map((h) => h.shas ?? {})), ...Object.fromEntries(early.map((e) => [e.name, e.sha256])) };
       const named = [...(r.named ?? []), ...mine.flatMap((h) => h.omitted ?? [])].filter(
         (o, i, all) => !names.includes(o.name) && !filed.includes(o.name) && all.findIndex((x) => x.name === o.name) === i,

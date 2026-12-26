@@ -154,7 +154,7 @@ export function checkReplay(run, logEvents, items) {
  */
 async function apiRuns(room, items, total, { start, port, get }) {
   const data = `${room}-served`;
-  const postbox = await start({ root: ROOT, port: await port(), data, env: { POSTBOX_BACKENDS: 'mock' }, log: () => {} });
+  const postbox = await start({ root: ROOT, port: await port(), data, env: { ...process.env, POSTBOX_BACKENDS: 'mock' }, log: () => {} });
   const times = [];
   let body = Buffer.alloc(0);
   try {

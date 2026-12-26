@@ -20,9 +20,12 @@ const lostIn = (/** @type {any[]} */ events) => {
   return work.lost();
 };
 
+const STOPPED = ['subagent-stopped.jsonl', 'background-moved-output.jsonl'];
+
 test('what the CLI stopped with no word from its agent since is lost; every other recording that ran to its end lost nothing', () => {
   assert.deepEqual(lostIn(fixture('subagent-stopped')), { names: ['Run job.sh in background'], commands: false });
-  const names = readdirSync(new URL('fixtures/claude-code/', import.meta.url)).filter((f) => f.endsWith('.jsonl') && f !== 'subagent-stopped.jsonl');
+  assert.deepEqual(lostIn(fixture('background-moved-output')), { names: [], commands: true });
+  const names = readdirSync(new URL('fixtures/claude-code/', import.meta.url)).filter((f) => f.endsWith('.jsonl') && !STOPPED.includes(f));
   assert.ok(names.length > 20);
   for (const f of names) assert.deepEqual(lostIn(fixture(f.replace('.jsonl', ''))), { names: [], commands: false }, f);
 });

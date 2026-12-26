@@ -1,4 +1,4 @@
-// A test for each guard of a review’s pictures that a mutant survived (#2581, round 12’s review): a write of an older
+// A test for each guard of a review’s pictures that a mutant survived (#2581): a write of an older
 // revision changes nothing, a read whose review moved asks for nothing, a revision a reader already has isn’t retired
 // again, a turn stopped while it fitted saves nothing it asks again, a copy’s name leads out of no folder, and bytes are
 // read through no link and only with the review’s hash. Each fails, by assertion, with its guard deleted.

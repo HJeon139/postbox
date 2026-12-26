@@ -87,7 +87,7 @@ test('a host turn adds no file of this computer to what its agent may read', asy
   assert.deepEqual(await run('h1'), []);
 });
 
-test('a later page or an older version’s read_message gets the answer as it was; a host turn’s gets the pictures', async () => {
+test('a later page’s read_message gets the answer as it was; the current revision by its number, and a host turn’s, get the pictures', async () => {
   const f = await room();
   // beta reads it as one that has none of its pictures: a read gives none its reader has.
   arrange.setSession(f.rt, f.sb.id, { reviewPictures: {} });
@@ -97,7 +97,10 @@ test('a later page or an older version’s read_message gets the answer as it wa
   assert.notEqual(await read(null, {}), answer, 'a first read gets the pictures');
   assert.equal(await read(null, { from: 40 }), answer);
   assert.equal(await read(null, { cursor: 'p2' }), answer);
-  assert.equal(await read(null, { version: 1 }), answer);
+  // The review’s own revision, named, is the read of it (#2731); an earlier one is review-pictures-earlier-revision.test.mjs’s.
+  arrange.setSession(f.rt, f.sb.id, { reviewPictures: {} });
+  assert.match((await read(null, { version: 1 })).message, /The pictures of revision 1/);
+  assert.deepEqual(f.rt.store.pending.session(f.sb.id).reviewPictures[f.item().id].names, ['chart.png'], 'and they’re its reader’s, as any read’s');
   // A backend that sees a tool’s images gets them on a host too, through the host’s reply (remote/turns-tools.mjs),
   // where the host’s daemon and shim said they carry them. The first read gave them, so beta has none again first.
   arrange.setSession(f.rt, f.sb.id, { reviewPictures: {} });
