@@ -2,6 +2,21 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.7 (2026-12-26)
+
+### Fixes
+
+- **reactions:** note each tool call once, where its tool runs
+- **reactions:** keep a subagent's held reaction from using up its parent's hold
+- **reactions:** count off a subagent's ending reaction the tool held open
+- **reactions:** reset the words before a look even when the look failed
+- **reactions:** count a view_app that shows the person a card as acting
+- **reactions:** treat ask_advisor as a look, and test every look
+- **reactions:** treat view_app as a look, not as the person's answer
+- **reactions:** say what's true when a reaction holds a turn that may have answered
+- **reactions:** count only words since the last read, and per question, as the answer
+- **reactions:** keep a reaction from ending a turn that owes the person its answer
+
 ## 5.87.6 (2026-12-26)
 
 ### Fixes
