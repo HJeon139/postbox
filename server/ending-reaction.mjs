@@ -13,8 +13,8 @@ export const owesReport = (turn) => turn?.untold === true;
 
 /**
  * Whether a turn owes the person its answer to `it`: their message to this agent or to every agent, which the turn
- * took (#2752, #2781). It does until it writes words or shows a progress block after its last look (tool-gate.mjs,
- * LOOKS), or shows anything else through a tool of Postbox’s that acts. If it took another of the person’s messages,
+ * took (#2752, #2781). It does until it writes words after its last look (tool-gate.mjs, LOOKS), or shows anything but
+ * a progress block through a tool of Postbox’s that acts (#2814). If it took another of the person’s messages,
  * what it did may answer that one, so it does until held open once for this one (answerHeld).
  * @param {any} turn @param {any} it  the item reacted to @param {readonly any[]} took  the entries the turn took
  */
@@ -43,18 +43,18 @@ export function wroteWords(turn) {
 
 /**
  * The turn showed or changed something through one of Postbox’s tools that act (tool-gate.mjs, isOwnWork): it told of
- * its work. A progress block tells of the turn’s steps, as a line does, so it answers the person only until the next
- * look (#2781); anything else shown answers for the rest of the turn. @param {any} turn @param {boolean} progress
+ * its work. Anything shown but a progress block answers for the rest of the turn. A progress block says work is under
+ * way, before or after a look, so it never answers: the answer is text written with it (#2814).
+ * @param {any} turn @param {boolean} progress
  */
 export function actedThroughPostbox(turn, progress) {
   toldOfWork(turn);
-  if (progress) turn.toldSinceLook = true;
-  else turn.shownAnswer = true;
+  if (!progress) turn.shownAnswer = true;
 }
 
 /**
- * The turn looked through one of Postbox’s tools (tool-gate.mjs, LOOKS): the words and progress blocks before it were
- * written before it knew. @param {any} turn
+ * The turn looked through one of Postbox’s tools (tool-gate.mjs, LOOKS): the words before it were written before it
+ * knew. @param {any} turn
  */
 export function readThroughPostbox(turn) {
   turn.toldSinceLook = false;
