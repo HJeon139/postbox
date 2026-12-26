@@ -176,3 +176,28 @@ test('#2794 profile: another page’s change to the very value typed here raises
   await synced(page, app);
   await expect(s).not.toContainText(/another page/i);
 });
+
+// A host’s Save waits for the answer of the save on its way, so there the value is put back meanwhile and saved after.
+for (const name of /** @type {const} */ (['profile', 'persona', 'project', 'host']))
+  test(`#2794 ${name}: a field put back while its save is on its way is saved`, async ({ page }) => {
+    const form = F[name];
+    const ctx = await form.setup(page);
+    const s = await form.open(page, ctx);
+    const f = form.fields[0];
+    const input = form.input(s, f, ctx);
+    const was = await input.inputValue();
+    let n = 0;
+    const first = await holdAnswers(page, form.url, (r) => r.method() === form.method && n++ === 0);
+    await input.fill(typedBy(name, f, 'A'));
+    await form.save(s);
+    await first.fetched;
+    await input.fill(was);
+    if (name === 'host') first.release();
+    await form.save(s);
+    await expect.poll(() => n, { message: 'the value put back is sent' }).toBe(2);
+    await expect.poll(() => form.stored(f, ctx), { message: 'and saved' }).toBe(was);
+    first.release();
+    await synced(page, app);
+    expect(form.stored(f, ctx)).toBe(was);
+    await expect.soft(s).not.toContainText(/another page/i);
+  });
