@@ -135,6 +135,32 @@ for (const [how, leave] of Object.entries(AGAIN)) {
   });
 }
 
+test('#2766 a host’s save landing while its editor is open again turns its Save on, and focus stays on Cancel', async ({ page }) => {
+  const a = freshHost(app, fake, A);
+  fake.set(a, { state: 'disconnected' });
+  await holdStreamEvents(page);
+  const settings = await openHosts(page, app);
+  await edit(settings, A);
+  await atOnce(page, A).fill('12');
+  await atOnce(page, A).press('Tab');
+  await holdEvent(page, 'host');
+  const answer = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH');
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await answer.fetched;
+  await settings.getByRole('button', { name: 'Cancel' }).click();
+  await edit(settings, A);
+  const cancel = page.locator(`#ho-${a}-cancel`);
+  await cancel.focus();
+  answer.release();
+  await expect(page.getByRole('status').filter({ hasText: `Saved ${A}` }), 'the first save’s answer has been handled').toBeVisible();
+  await expect(page.locator(`#ho-${a}-save`), 'its Save is on').toBeEnabled();
+  await expect(cancel, 'Cancel keeps focus').toBeFocused();
+  await releaseEvent(page, 'host');
+  await synced(page, app);
+  await expect(cancel, 'and keeps it once the event is in').toBeFocused();
+  await expect.soft(atOnce(page, A), 'with the 12 saved').toHaveValue('12');
+});
+
 test('#2766 a host’s refusal that lands after moving to another host shows as its own, not as the other’s form error', async ({ page }) => {
   allowPageError(page, /status of 409/);
   const { b, answer, here } = await saveThenEdit(page, { change: (settings) => settings.getByRole('textbox', { name: 'SSH destination' }).fill(B) });

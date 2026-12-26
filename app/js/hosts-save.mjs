@@ -17,14 +17,6 @@ import { toast } from './ui.mjs';
  */
 const sending = new Map();
 
-/** The Hosts tab drawn last, the one on the page while Settings shows it. @type {Panel | null} */
-let onPage = null;
-
-/** Notes the Hosts tab just drawn, whose editor’s Save a save’s answer turns on. @param {Panel} p */
-export const showing = (p) => {
-  onPage = p;
-};
-
 /** The values a save of the host on its way was sent with, if one is. @param {string} id */
 export const sentWith = (id) => sending.get(id);
 
@@ -44,7 +36,12 @@ export const editorActions = (p, host) => {
   return [
     h('button.btn', { type: 'button', id: `ho-${host.id}-cancel`, onclick: () => closeEditor(p) }, 'Cancel'),
     h('span.grow'),
-    h('button.btn.send', { type: 'button', id: `ho-${host.id}-save`, disabled: saving, onclick: () => save(p, host) }, saving ? 'Saving…' : 'Save'),
+    // Compared with the host as the page holds it at the click, not as when this was drawn: a save may have landed since.
+    h(
+      'button.btn.send',
+      { type: 'button', id: `ho-${host.id}-save`, disabled: saving, onclick: () => save(p, S().hosts[host.id] ?? host) },
+      saving ? 'Saving…' : 'Save',
+    ),
   ];
 };
 
@@ -125,15 +122,16 @@ const save = async (p, host) => {
 };
 
 /**
- * A save of the host answered: its Save is on again. The host’s editor on the page has its Save drawn again alone, so
- * what the person is typing there stays as it is.
+ * A save of the host answered: its Save is on again. In the host’s editor on the page it’s turned on where it is, so
+ * what the person is typing there, and the control with focus, stay as they are.
  * @param {any} host
  */
 const sent = (host) => {
   sending.delete(host.id);
-  const p = onPage;
-  const now = S().hosts[host.id];
-  if (p && now && p.editing === host.id && p.root.isConnected) p.setFoot(...editorActions(p, now));
+  const b = /** @type {HTMLButtonElement | null} */ (document.getElementById(`ho-${host.id}-save`));
+  if (!b?.disabled) return;
+  b.disabled = false;
+  b.textContent = 'Save';
 };
 
 /**

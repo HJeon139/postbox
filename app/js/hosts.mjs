@@ -7,7 +7,7 @@ import { fill, h } from './dom.mjs';
 import { add, addForm, focusAdded, leaveAdd } from './hosts-add.mjs';
 import { confirmRemove } from './hosts-confirm.mjs';
 import { editor, openEditor, syncKeepUpdated } from './hosts-editor.mjs';
-import { editorActions, showing } from './hosts-save.mjs';
+import { editorActions } from './hosts-save.mjs';
 import { paintStatus, statusLine, statusView } from './hosts-status.mjs';
 import { barSign, formHead, listHead, pickList } from './manage-list.mjs';
 import { keepFocus } from './ui.mjs';
@@ -44,7 +44,6 @@ export function hostsPanel(setFoot) {
     setFoot,
     paint: () => keepBarFocus(() => keepFocus(root, () => fill(root, ...view(p)))),
   };
-  showing(p);
   listen(p);
   p.paint();
   return root;
