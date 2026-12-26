@@ -4,6 +4,7 @@
 // hold, and the confirm closed with Escape while the step is on its way, then refused or done.
 
 import { expect, test } from '@playwright/test';
+import { failure } from '../../server/remote/ssh.mjs';
 import { holdAnswers } from './hold-answers.mjs';
 import { card, freshHost, openHosts, startHosts } from './hosts.mjs';
 import { allowPageError, failOnPageErrors, focusIs } from './postbox.mjs';
@@ -159,3 +160,39 @@ for (const [c, done] of /** @type {const} */ ([
     await focusIs(page, 'tab: Hosts');
   });
 }
+
+test('#2805 remove: closed with Escape after the host’s card has gone, then done, puts focus on Add a host', async ({ page }) => {
+  const { confirm, go } = await open(page, CONFIRMS[1]);
+  const step = await holdAnswers(page, CONFIRMS[1].url, (r) => r.method() === 'DELETE');
+  await go.focus();
+  await page.keyboard.press('Enter');
+  // The server has removed the host; its event reaches the page ahead of the answer, and the card goes.
+  await step.fetched;
+  await expect(card(page, NAME), 'the host’s card goes with its event').toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeHidden();
+  step.release();
+  await expect(page.getByRole('status').filter({ hasText: `Removed ${NAME}` }), 'it says so').toBeVisible();
+  await focusIs(page, 'button: Add a host');
+});
+
+test('#2805 take over: closed with Escape, then done, leaves focus where the person put it', async ({ page }) => {
+  const id = freshHost(app, fake, NAME);
+  const busy = failure('busy', NAME, { why: 'The host’s daemon said: “Another Postbox is attached.”' });
+  fake.set(id, { state: 'failed', failure: { kind: 'busy', message: busy.message, next: busy.next, retry: false } });
+  await openHosts(page, app);
+  const opener = card(page, NAME).getByRole('button', { name: 'Take over…' });
+  await opener.click();
+  const confirm = page.getByRole('alertdialog', { name: `Take over ${NAME}?` });
+  const step = await holdAnswers(page, '**/api/hosts/*/retry', (r) => r.method() === 'POST');
+  await confirm.getByRole('button', { name: 'Take over', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await step.fetched;
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeHidden();
+  await expect(opener, 'focus goes back to what opened it').toBeFocused();
+  await page.getByRole('tab', { name: 'Hosts' }).focus();
+  step.release();
+  await expect(page.locator('#live'), 'it says so').toHaveText(`Taking over ${NAME}`);
+  await focusIs(page, 'tab: Hosts');
+});
