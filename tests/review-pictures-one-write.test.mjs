@@ -1,4 +1,4 @@
-// #2581, round 13, the code-quality review’s P2 5: a turn that carries the pictures of several reviews notes what it
+// #2581: a turn that carries the pictures of several reviews notes what it
 // holds of them all in one session write, not one a review.
 
 import assert from 'node:assert/strict';

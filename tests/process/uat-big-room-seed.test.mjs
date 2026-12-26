@@ -28,7 +28,13 @@ const freePort = () =>
 
 test('the runner seeds the big room into the conversation the page started, and opens it', async () => {
   const lines = [];
-  const postbox = await startPostbox({ root: ROOT, port: await freePort(), data, env: { POSTBOX_BACKENDS: 'mock' }, log: (l) => lines.push(l) });
+  const postbox = await startPostbox({
+    root: ROOT,
+    port: await freePort(),
+    data,
+    env: { ...process.env, POSTBOX_BACKENDS: 'mock' },
+    log: (l) => lines.push(l),
+  });
   try {
     // What the page's New room would have made: a room and its agents' sessions. Written while Postbox is down.
     await postbox.restart({

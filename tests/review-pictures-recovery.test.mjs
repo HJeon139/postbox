@@ -1,4 +1,4 @@
-// What a stopped, retried or restarted follow-up may leave behind (#2581, round 8’s review): a fitter the person stops
+// What a stopped, retried or restarted follow-up may leave behind (#2581): a fitter the person stops
 // after an edit asks for nothing, an entry no open ask owes starts no turn however its record went (an edit, eviction,
 // a review that’s gone), and a restart keeps a session’s open asks within ASKS, past it only for asks a follow-up waits
 // for. Round 9’s review added a Stop during the replacement revision’s fit and asks saved at the same millisecond. Each

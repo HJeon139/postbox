@@ -1,4 +1,4 @@
-// #2581, round 13: after a text-only revision, a reader whose read can’t carry the pictures (one that opens files,
+// #2581: after a text-only revision, a reader whose read can’t carry the pictures (one that opens files,
 // here or on a host, or one on a host that sees no image in a tool’s answer) names one with read_message’s pictures.
 // The turn that ask starts carries it, unchanged though it is: the changed-only rule doesn’t name it as given then.
 

@@ -141,8 +141,8 @@ export function parseScenario(md) {
 
 /** Compatibility backends that run only for a version release, and the variable that names each one’s binary. */
 export const RELEASE_ONLY = /** @type {Record<string, { name: string, bin: string }>} */ ({});
-// A binary that isn’t there, so Postbox doesn’t register the backend.
-const NO_BIN = '/nonexistent/postbox-release-only';
+/** A binary that isn’t there, so Postbox doesn’t register the backend. */
+export const NO_BIN = '/nonexistent/postbox-release-only';
 
 /**
  * What a run may use. A release run uses everything. Otherwise a scenario that puts an agent on a release-only

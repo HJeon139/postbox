@@ -17,7 +17,6 @@ import { driver, JOBS_ANSWERS } from './uat/driver.mjs';
 import { faultSetup } from './uat/fault-run.mjs';
 import { attachmentFile } from './uat/fixtures.mjs';
 import { remoteFacts, setUpRemote } from './uat/git-remote.mjs';
-import { preflightRun } from './uat/github-guard.mjs';
 import { stepHolds, waitingList } from './uat/held-steps.mjs';
 import { followEvents, writeHistory } from './uat/history.mjs';
 import { endHosts } from './uat/hosts-end.mjs';
@@ -39,7 +38,7 @@ import { reviewFindings } from './uat/review.mjs';
 import { exportTrajectories } from './uat/run-atif.mjs';
 import { overdueStop, runBound, watchRun } from './uat/run-bound.mjs';
 import { endFailedRun, endRun } from './uat/run-end.mjs';
-import { runEnv } from './uat/run-env.mjs';
+import { checkedEnv } from './uat/run-env.mjs';
 import { exitWhenSettled } from './uat/run-exit.mjs';
 import { runFacts } from './uat/run-facts.mjs';
 import { keeper, readReceived, readSpend, readStore, readStreams, readTranscripts, readUi } from './uat/run-files.mjs';
@@ -127,8 +126,8 @@ async function main({ name, hosts, placement, scenario, phases, gate, stamp, dir
   makeWorkspace(scenario, paths, dir);
   // A phase’s `- fault:` (#508): Postbox starts with the fault launcher in front of the faulted agent’s CLI.
   const faults = faultSetup({ scenario, root: ROOT, dir, env: process.env });
-  // The run’s guards, off the person’s GitHub and `- seed: git-remote`’s (#305), checked on the very environment Postbox and its agents get.
-  preflightRun(scenario, paths.workspace, dir, { ...process.env, ...runEnv({ gate, paths, scenario, dir, faults }) });
+  // The run’s guards, off the person’s GitHub and `- seed: git-remote`’s (#305), checked on the very environment Postbox gets.
+  const env = checkedEnv({ gate, paths, scenario, dir, faults });
   const logLines = [];
   const log = (line) => {
     const l = `[${new Date().toLocaleTimeString('en-US', { hour12: false })}] ${line}`;
@@ -156,7 +155,7 @@ async function main({ name, hosts, placement, scenario, phases, gate, stamp, dir
     root: ROOT,
     port,
     data: paths.data,
-    env: runEnv({ gate, paths, scenario, dir, faults }),
+    env,
     log,
     step: () => timeline.length,
   });

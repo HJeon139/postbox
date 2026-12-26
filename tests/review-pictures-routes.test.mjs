@@ -1,5 +1,7 @@
-// #2581, round 13: the baseline on c8e1a5666 showed, on Claude Code, Codex and Kiro, an SVG recorded as received and a
-// text-only revision sending the unchanged PNG again. Each route, with the stand-in backend of its capabilities.
+// Each route a turn’s pictures take, with the stand-in backend of its capabilities: an SVG, which no model takes as an
+// image, is never recorded as received, but as a file to open, which its turn lets its agent open (#2731), and a
+// text-only revision doesn’t send the unchanged PNG again (designs/architecture/review-pictures.md, “The verdict’s
+// flag” and “Unchanged pictures”).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -14,7 +16,7 @@ const ROUTES = /** @type {const} */ ([
 ]);
 
 for (const [label, capabilities] of ROUTES) {
-  test(`#2581 an approval of a review with an SVG records not-received, on ${label}`, async () => {
+  test(`#2731 an approval of a review with an SVG, given as a file to open, records files-given, on ${label}`, async () => {
     const f = await room({ 'chart.png': png(40, 30), 'plan.svg': SVG }, capabilities, {
       before: (adapter, { rt, sb }) =>
         adapter.queue('beta', async (/** @type {any} */ c) => {
@@ -24,7 +26,7 @@ for (const [label, capabilities] of ROUTES) {
           c.text('Approved.');
         }),
     });
-    assert.equal((f.item().reviews ?? []).filter((/** @type {any} */ r) => r.handle === 'beta').at(-1)?.pictures, 'not-received');
+    assert.equal((f.item().reviews ?? []).filter((/** @type {any} */ r) => r.handle === 'beta').at(-1)?.pictures, 'files-given');
   });
 
   test(`#2581 a text-only revision sends the unchanged PNG again on no route: ${label}`, async () => {

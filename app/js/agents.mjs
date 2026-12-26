@@ -129,7 +129,8 @@ function paintRow(n, se, depth, fresh = false) {
   const runs = f.mock ? '' : [chipModel(f), ...rest].filter(Boolean).join(' · ');
   const joined = joinedWhy(se);
   // Where it runs, for an agent on a host, and how its turn there stands when that needs saying.
-  const where = [hostLine(se), hostOf(se)?.short];
+  const host = hostOf(se);
+  const where = [hostLine(se), host?.short, host?.machine];
   const there = turnLine(se);
   // What it needs of another person isn’t “you” to the one looking (#1742); every other state reads as it is.
   const words = stateWords(agentState(se));

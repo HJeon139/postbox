@@ -54,7 +54,7 @@ const VERDICT_SAID = /** @type {Record<string, string>} */ ({ approve: 'approved
  */
 export function picturesLine(event) {
   const { pictures, verdict } = event.values ?? {};
-  // A verdict this has no words for says nothing of pictures, rather than “undefined” (#2581 round 13).
+  // A verdict this has no words for says nothing of pictures, rather than “undefined” (#2581).
   const said = Object.hasOwn(VERDICT_SAID, verdict) ? VERDICT_SAID[verdict] : null;
   if (!said) return '';
   const of = `the pictures of revision ${event.revision ?? 1}`;

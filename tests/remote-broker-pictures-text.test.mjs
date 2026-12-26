@@ -1,4 +1,4 @@
-// A host call’s pictures and its text (#2581, round 6’s review): only a call whose answer can carry pictures waits for
+// A host call’s pictures and its text (#2581): only a call whose answer can carry pictures waits for
 // the driving Postbox’s features, and an answer given again without its pictures keeps the review’s own text as it was.
 
 import assert from 'node:assert/strict';

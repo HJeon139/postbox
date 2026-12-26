@@ -73,7 +73,7 @@ export async function hostRead(f, se = f.sa, o = {}) {
 export const forgotten = (f, se = f.sa, id = f.item().id) =>
   f.rt.sessions.update(se.id, (/** @type {any} */ s) => {
     const r = s.reviewPictures?.[id];
-    // As images, as files to open, or only named: none of them is had (#2581 round 13 keeps the three apart).
+    // As images, as files to open, or only named: none of them is had (#2581 keeps the three apart).
     return (r && recordPatch(s, id, r.revision, r.scope, ({ filed: _f, named: _n, ...x }) => ({ ...x, names: [] }))) ?? {};
   });
 
