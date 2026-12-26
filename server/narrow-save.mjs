@@ -17,7 +17,7 @@ function workOf(rt, sessionId, execution) {
     ...processJobs(rt, sessionId).map((/** @type {any} */ j) => clipText(String(j.label ?? j.command ?? 'a background job'), 80)),
     ...(held.subagents ? [held.subagents === 1 ? 'a background subagent' : `${held.subagents} background subagents`] : []),
     ...(held.looping ? ['a /loop'] : []),
-    // Its work has ended, and the CLI still owes the turn that reports it (claude-stdin.mjs, reportsOwed).
+    // Its work has ended, and the CLI still owes the turn that reports it (claude-reports-owed.mjs, reportsOwed).
     ...(held.owed ? ['a report of finished work'] : []),
   ];
 }

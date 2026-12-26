@@ -1,5 +1,5 @@
 // #1975, slice 2: what holds a held-open process between its result and its exit, from #2158’s review (server/adapters/
-// claude-stdin.mjs, reportsOwed and holdStdin; designs/architecture/background-processes.md, “A report owed”). On a fake
+// claude-stdin.mjs, holdStdin, and claude-reports-owed.mjs, reportsOwed; designs/architecture/background-processes.md, “A report owed”). On a fake
 // clock, with recordings (tests/fixtures/claude-code/, 2.1.296) and hand-written events after their shapes.
 
 import assert from 'node:assert/strict';
