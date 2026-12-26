@@ -83,9 +83,11 @@ export const INSTALL_SCRIPT = `
   dead() { if [ -f "$1/${LOCK_OWNER}" ]; then if live "$1/${LOCK_OWNER}"; then return 1; fi; return 0; fi; [ -n "$(find "$1" -prune -mmin +1 2>/dev/null)" ]; };
   mine() { [ "$(cat "$1/${LOCK_OWNER}" 2>/dev/null)" = "$me" ] || [ -e "$1/.${LOCK_OWNER}.$$" ]; };
   drop() { if mine "$1"; then rm -rf "$1.free.$$"; mv "$1" "$1.free.$$" && rm -rf "$1.free.$$" || true; fi; };
-  takeb() { q=$lk.break.new.$$; rm -rf "$q"; mkdir "$q" && printf "%s\\n" "$me" > "$q/${LOCK_OWNER}" && mv "$q" "$lk.break" 2>/dev/null && mine "$lk.break" && return 0; rm -rf "$q" "$lk.break/\${q##*/}"; return 1; };
-  unb() { g=$lk.break.gone.$$; dead "$lk.break" || return 0; rm -rf "$g"; mv "$lk.break" "$g" 2>/dev/null || return 0; if dead "$g" || [ -e "$lk.break" ]; then rm -rf "$g"; else mv "$g" "$lk.break" 2>/dev/null || rm -rf "$g"; fi; };
-  clean() { cd /; rm -rf "$t"; if [ -n "$h" ]; then drop "$lk"; fi; if [ -n "$hb" ]; then drop "$lk.break"; fi; };
+  held() { for a in "$lk".break.gone.*; do [ -d "$a" ] || continue; mine "$a" && continue; dead "$a" || return 0; rm -rf "$a"; done; return 1; };
+  takeb() { q=$lk.break.new.$$; rm -rf "$q"; if mkdir "$q" && printf "%s\\n" "$me" > "$q/${LOCK_OWNER}" && mv "$q" "$lk.break" 2>/dev/null && mine "$lk.break"; then held || return 0; dropb; return 1; fi; rm -rf "$q" "$lk.break/\${q##*/}"; return 1; };
+  unb() { g=$lk.break.gone.$$; dead "$lk.break" || return 0; if [ -e "$g" ]; then dead "$g" || return 0; rm -rf "$g"; fi; mv "$lk.break" "$g" 2>/dev/null || return 0; if dead "$g"; then rm -rf "$g"; fi; };
+  dropb() { g=$lk.break.gone.$$.f; if [ -e "$g" ] && dead "$g"; then rm -rf "$g"; fi; if [ -e "$g" ]; then :; elif mine "$lk.break"; then mv "$lk.break" "$g" 2>/dev/null || true; fi; for a in "$lk".break.gone.*; do if [ -d "$a" ] && mine "$a"; then rm -rf "$a"; fi; done; };
+  clean() { cd /; rm -rf "$t"; if [ -n "$h" ]; then drop "$lk"; fi; if [ -n "$hb" ]; then dropb; fi; };
   trap clean EXIT;
   mkdir -p "$r";
   chmod 700 "$r";
@@ -118,7 +120,7 @@ export const INSTALL_SCRIPT = `
   elif dead "$lk" && { takeb || { unb; takeb; }; }; then
   hb=1;
   if dead "$lk"; then pause "\${POSTBOX_INSTALL_TEST_BREAK:-}" breaking; mv "$lk" "$lk.stale.$$" 2>/dev/null || true; rm -rf "$lk.stale.$$"; fi;
-  drop "$lk.break";
+  dropb;
   hb="";
   mkdir "$lk" 2>/dev/null || starting;
   else starting; fi;

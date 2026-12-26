@@ -2,6 +2,76 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.15 (2026-12-26)
+
+### Fixes
+
+- **settings:** put a switch back when its answer is lost, and let the stand-in follow the stream
+- **settings:** leave a switch as turned when its save's answer is lost
+- **hosts:** a keep-up-to-date refusal goes to the editor the toggle was turned in
+- **settings:** one form's lines that throw no longer stop the others' repaint
+- **settings:** an older answer no longer sets what Backends' number falls back to
+- **hosts:** a host's save answer moves focus only when focus is in its editor
+- **hosts:** a keep-up-to-date refusal shows under the host's toggle in Settings opened again
+- **settings:** an older settings answer no longer puts an older value back
+- **hosts:** a keep-up-to-date refusal after moving to another host names the host
+- **rooms:** a room's stand-in refused goes back to what's stored
+- **settings:** Appearance's controls go back to what's stored when refused, and say why
+- **hosts:** an older save's answer no longer puts older values back
+- **hosts:** a refusal that lands after a later save says it's about the earlier one
+- **hosts:** a host's Save waits with aria-disabled, and keeps focus as it turns on
+- **settings:** one stream listener for every form's other-page lines
+
+## 5.87.14 (2026-12-26)
+
+### Fixes
+
+- **remote:** drop a breaker's own break lock when a lock set aside can't be removed
+- **remote:** keep a live breaker's break lock when breaking a stale one on a host
+- **remote:** settle a held line lost in a drop only on the line or on in.jsonl's caught-up
+
+## 5.87.13 (2026-12-26)
+
+### Fixes
+
+- **settings:** save a value put back, and keep another page's change apart from the person's own
+- **personas:** Use theirs on a run field or Tools puts focus on that field
+- **personas:** a change off the mock to a real backend checks the folder the mock kept
+- **settings:** notices only on fields the person changed, with the other value and Use theirs
+- **personas:** a tool turned off and on again is no change, so it isn't sent
+- **personas:** a move sends no folder the person didn't change, and the server checks the stored one
+- **settings:** a form opened again doesn't re-send a hanging save's field another page changed since
+- **profile:** after a save, Profile starts from what the server stored, not the text sent
+- **settings:** a lost answer leaves a form saving on its own alone, and puts back what's stored now
+- **settings:** save only the fields a form changed, and keep what the person typed
+- **profile:** PUT /api/me changes only the fields it's sent
+
+## 5.87.12 (2026-12-26)
+
+### Fixes
+
+- **app:** let only a touch wait for what else is down as a press ends
+- **app:** a lost touch lift or Space keyup holds no later press
+- **app:** a press that takes over from a lifted touch holds for HOLD_MS of its own
+- **app:** a touch that lifts with no click ends no press while Space, a mouse or a pen is down
+- **app:** a press counts only its own fingers, so one resting elsewhere holds nothing
+
+## 5.87.11 (2026-12-26)
+
+### Fixes
+
+- **settings:** keep every save in Settings from undoing another
+- **hosts:** show a refused host save in its editor opened again
+- **hosts:** let only a host save's own answer say it was saved
+- **hosts:** end a host's save once the stream brings what it sent
+- **hosts:** turn a host's Save on in place when its save is answered
+- **hosts:** hold a host's Save while its save is on its way, in any editor of it
+- **hosts:** answer a host's save with its event's seq, and fold in by it
+- **hosts:** a host's late answer acts only on the editor it was sent from
+- **settings:** Appearance follows a late answer and settings events in place
+- **settings:** announce the temporary-agents refusal as it appears
+- **settings:** repaint a tab after its save only in the visit that sent it
+
 ## 5.87.10 (2026-12-26)
 
 ### Fixes

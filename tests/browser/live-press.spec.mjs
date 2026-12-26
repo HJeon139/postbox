@@ -230,3 +230,39 @@ test('#1837 a later turn’s job with the id of one stopped before has a Stop th
   await expect(fresh, 'the new turn’s Stop isn’t drawn pressed').not.toHaveAttribute('aria-disabled', 'true');
   await finish(['again']);
 });
+
+// #2776, case 3: a finger resting outside a running reply isn’t its press. A tap on the reply with no click lets its
+// refill land TAP_MS after the tap lifts (pressEnds, dom.mjs), not when the resting finger lifts.
+test.describe('touch', () => {
+  test.use({ hasTouch: true });
+  test('#2776 a finger resting outside a running reply doesn’t hold its refill once a tap on it lifts', async ({ page }) => {
+    await page.addInitScript(() => addEventListener('touchend', (e) => e.preventDefault(), { passive: false }));
+    scripts.set('rester', async ({ emit, who }) => {
+      for (let i = 1; i <= 40; i++) step(emit, `r${i}`, `make leaf-${i}`);
+      await hold(who, 1);
+      step(emit, 'r41', 'make leaf-41');
+      await hold(who, 2);
+    });
+    await running(page, ['rester']);
+    const summary = page.locator('.live-steps details.earlier > summary');
+    await summary.scrollIntoViewIfNeeded();
+    const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await summary.boundingBox());
+    const rest = { id: 0, x: 4, y: 4 };
+    const tap = { id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [rest] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [rest, tap] });
+    const tappedAt = Date.now();
+    go('rester');
+    await expect.poll(() => at('rester')).toBe(2);
+    await synced(page, scripted.app);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    expect(await page.locator('.live-steps').textContent(), 'held while the tap is down').not.toContain('make leaf-41');
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [tap] });
+    const liftedAt = Date.now();
+    expect(liftedAt - tappedAt, 'the tap lifted well inside HOLD_MS, so only TAP_MS can let the refill go').toBeLessThan(1500);
+    await expect(page.locator('.live-steps li.step-full'), 'the refill, with the other finger still down').toContainText('make leaf-41', { timeout: 1000 });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await finish(['rester']);
+  });
+});

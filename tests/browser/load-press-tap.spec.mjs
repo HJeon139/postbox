@@ -2,7 +2,7 @@
 // (after-press.mjs). A touch’s press ends at its tap’s click, or soon after it lifts when it gets none (pressEnds, dom.mjs).
 
 import { expect, test } from '@playwright/test';
-import { KINDS, openHeld } from './load-press-fixture.mjs';
+import { KINDS, openHeld, PRESSES } from './load-press-fixture.mjs';
 import { failOnPageErrors, PHONE, startPostbox } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -44,32 +44,8 @@ test('375 px: a touch with no click lets a picture take its height soon after it
   await expect(monday, 'not a click').not.toHaveAttribute('aria-pressed', 'true');
 });
 
-/**
- * A press that can come within TAP_MS of a touch with no click, and how it goes down and up.
- * @typedef {import('@playwright/test').Page} Page @typedef {import('@playwright/test').CDPSession} Touch
- * @type {{ name: string, down: (page: Page, touch: Touch, at: { x: number, y: number }) => Promise<void>,
- *   up: (page: Page, touch: Touch) => Promise<void> }[]}
- */
-const SECOND = [
-  {
-    name: 'a second touch',
-    down: (_page, touch, at) => touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] }).then(() => {}),
-    up: (_page, touch) => touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }).then(() => {}),
-  },
-  // Space sends no pointer event: it’s down from its keydown to the keyup it clicks on.
-  { name: 'Space', down: (page) => page.keyboard.down(' '), up: (page) => page.keyboard.up(' ') },
-  {
-    name: 'a mouse press',
-    down: async (page, _touch, at) => {
-      await page.mouse.move(at.x, at.y);
-      await page.mouse.down();
-    },
-    up: (page) => page.mouse.up(),
-  },
-];
-
 // A press within TAP_MS of a touch with no click is a press of its own: the touch’s timer doesn’t end it (dom.mjs).
-for (const second of SECOND)
+for (const second of PRESSES)
   test(`375 px: ${second.name} soon after a touch with no click holds a picture while it’s down`, async ({ page }) => {
     await page.addInitScript(() => {
       const w = /** @type {any} */ (window);
@@ -93,7 +69,7 @@ for (const second of SECOND)
     expect(gap, `${second.name} went down within TAP_MS of the lift`).toBeLessThan(350);
     await expect.poll(() => Date.now() - downAt, { message: `${second.name} stays down past TAP_MS` }).toBeGreaterThan(700);
     expect(await KINDS[0].shown(page), `still held while ${second.name} is down`).toBe(false);
-    await second.up(page, touch);
+    await second.up(page, touch, at);
     await expect.poll(() => KINDS[0].shown(page), { message: `its height once ${second.name} ends`, timeout: 1000 }).toBe(true);
   });
 

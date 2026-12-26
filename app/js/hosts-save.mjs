@@ -1,8 +1,8 @@
 // The host editor’s Save and Cancel (app/js/hosts-editor.mjs): Save checks every field as the server does, says which
-// need a change, and then saves what the person changed since the editor opened (hosts-form.mjs): the host, then each
-// changed project folder. Its answer closes the editor it was sent from only while that editor is still open with
-// nothing changed since, and shows a refusal there while it’s open, moving focus only when focus is in it; Cancel
-// closes it.
+// need a change, and then saves the fields the person changed since the editor opened and those a save not yet
+// answered sent (form-start.mjs, hosts-form.mjs): the host, then each project folder among them. Its answer closes the
+// editor it was sent from only while that editor is still open with nothing changed since, and shows a refusal there
+// while it’s open, moving focus only when focus is in it; Cancel closes it.
 
 import { checkDestination, checkHostPath, checkHostSettings } from '/shared/remote-settings.mjs';
 import { api, client, S } from './client.mjs';
@@ -166,7 +166,7 @@ const save = async (p, host) => {
     const later = sending.get(host.id) !== mine;
     sent(host, mine);
     const why = [e.message, e.next].filter(Boolean).join(' ');
-    refused(p, open(), host, later ? `The earlier save, not your latest one: ${why}` : why, e.reopened);
+    refused(p, open(), host, later ? `The earlier save, not your latest one: ${why}` : why, e.reopened, later);
   }
 };
 
@@ -267,12 +267,13 @@ const fold = (kind, was, answer) => {
 /**
  * A save refused, or lost on the way: under the editor it was sent from while that’s still open; otherwise under the
  * host’s editor opened with the values it sent, which put back each one still showing what was sent and name it
- * (form-start.mjs), while no other save of the host is on its way from it; otherwise in a toast that names the host,
- * so it shows in no other host’s editor and isn’t lost with a tab left (#2766).
+ * (form-start.mjs), unless a later save of the host was sent, whose own refusal may show there; otherwise in a toast
+ * naming the host, never in another host’s editor (#2766).
  * @param {Panel} p @param {boolean} open  whether that editor is still open @param {any} host @param {string} why
  * @param {{ form: import('./form-start.mjs').Form, put: [string, any][] } | null | undefined} reopened
+ * @param {boolean} later  whether a later save of the host was sent
  */
-const refused = (p, open, host, why, reopened) => {
+const refused = (p, open, host, why, reopened, later) => {
   if (open) {
     const had = focusIn(host.id);
     p.formError = why;
@@ -280,12 +281,10 @@ const refused = (p, open, host, why, reopened) => {
     if (had) document.getElementById(`ho-${host.id}-save`)?.focus();
     return;
   }
-  if (reopened?.form.refused && !sending.has(host.id))
-    return reopened.form.refused(
-      notSaved(
-        why,
-        reopened.put.map(([k, v]) => shownValue(k, v)),
-      ),
-    );
-  toast({ title: `Couldn’t save ${host.name}`, text: why, level: 'blocking' });
+  const text = notSaved(
+    why,
+    (reopened?.put ?? []).map(([k, v]) => shownValue(k, v)),
+  );
+  if (reopened?.form.refused && !later) return reopened.form.refused(text);
+  toast({ title: `Couldn’t save ${host.name}`, text, level: 'blocking' });
 };
