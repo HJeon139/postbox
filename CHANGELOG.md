@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.5 (2026-12-26)
+
+### Fixes
+
+- **blocks:** drop a review's previous text on a revision of its files alone
+- **blocks:** offer a review's id and files alone in update_block's schema
+- **blocks:** place a skipped file where a review names it on files alone
+- **blocks:** drop a review's outcome when its files alone ask again
+- **blocks:** let update_block change a review's files by its id alone
+
 ## 5.87.4 (2026-12-26)
 
 ### Fixes
