@@ -185,9 +185,15 @@ export function profile(_paint, setFoot) {
  */
 function save(form, name) {
   const patch = toSend(form);
-  if (!Object.keys(patch).length) return toast({ title: 'Nothing to save', text: 'No field changed since the tab opened.' });
+  if (!Object.keys(patch).length) return toast({ title: 'Nothing to save', text: 'No field changed since the tab opened or your last save.' });
   const sent = Object.hasOwn(patch, 'aliases') ? { ...patch, aliases: aliasesOf(patch.aliases) } : patch;
-  return saveChanges(form, patch, () => api('/api/me', { profile: sent }, 'PUT'))
+  // The server keeps each field on one line, trimmed: the form starts from that, and the text sent reads as unchanged.
+  return saveChanges(
+    form,
+    patch,
+    () => api('/api/me', { profile: sent }, 'PUT'),
+    (kept) => shownProfile(kept.profile),
+  )
     .then(({ answer: kept }) => {
       // The page hears of it on the stream too; this is so the tab and the top bar show it at once.
       S().people[kept.id] = kept;
