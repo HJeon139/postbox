@@ -25,7 +25,7 @@ export function commitStatus(commit, git, now = Date.now()) {
 
 /**
  * The recorded commits that aren’t work left on this computer, though git finds them on no remote now: one that left its
- * branch for a newer one there (amended, rebased, squashed), and one whose branch was pushed after it was made (merged,
+ * named branch for a newer one there (amended, rebased, squashed), and one whose branch was pushed after it was made (merged,
  * and its branch deleted). A commit that left with nothing newer in its place is work that could be lost.
  * @param {any[]} entries @param {any} [git] @returns {Set<string>}
  */
@@ -45,7 +45,8 @@ export function settledIds(entries, git) {
     const key = branchOf(c);
     const at = c.at ?? 0;
     if ((sent.get(key) ?? -1) >= at || sentBy.has(JSON.stringify([key, c.commandId]))) return true;
-    return commitStatus(c, git).left && (kept.get(key) ?? -1) >= at;
+    // Detached heads share the empty branch name, so a later detached commit is other work, never this one rewritten.
+    return Boolean(c.branch) && commitStatus(c, git).left && (kept.get(key) ?? -1) >= at;
   };
   return new Set(entries.filter((e) => e.kind === 'commit' && settled(e)).map((e) => e.id));
 }

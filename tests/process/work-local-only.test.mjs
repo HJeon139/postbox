@@ -66,3 +66,21 @@ test('#718 old unpushed work stays flagged once it leaves its branch, unless a n
   const counted = recordedBranches(entries, await ledger.gitState('th_dev'), later).reduce((sum, row) => sum + row.oldLocalOnly, 0);
   assert.equal(counted, 4, 'read_worktrees counts the same four');
 });
+
+test('#718 a later detached commit never takes an earlier detached one’s place, though both have no branch name', async () => {
+  const dir = await mkdtemp(join(home, 'repo-'));
+  sh(dir, 'git init -q --bare ../remote-$(basename $PWD).git && git init -q . && git remote add origin ../remote-$(basename $PWD).git');
+  sh(dir, 'echo one > a.txt && git add a.txt && git commit -q -m Start && git push -q origin main');
+  const { store, ledger, run, end } = ledgerAt(dir);
+  await run('git checkout -q --detach && echo x >> a.txt && git commit -qam X');
+  await run('git checkout -q main');
+  await run('git checkout -q --detach && echo y >> b.txt && git add b.txt && git commit -qm Y');
+  await run('git checkout -qb keepy && git checkout -q main');
+  await end();
+  const later = Date.now() + DAYS_3;
+  const answer = await workDetail(store, 'th_dev', new URLSearchParams({ detail: 'vcs', limit: '50' }), () => ledger.gitState('th_dev'), later);
+  const flags = Object.fromEntries(answer.pages.vcs.rows.filter((row) => row.kind === 'commit').map((row) => [row.message, row.localOnly]));
+  assert.deepEqual(flags, { X: true, Y: true }, 'X is on no branch, and Y on keepy is other work, not X rewritten');
+  const counted = recordedBranches(store.state.work.th_dev, await ledger.gitState('th_dev'), later).reduce((sum, row) => sum + row.oldLocalOnly, 0);
+  assert.equal(counted, 2, 'read_worktrees counts both');
+});
