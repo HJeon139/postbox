@@ -107,3 +107,93 @@ test('375 px: a touch with no click lets a picture take its height TAP_MS after 
   expect(waited, 'it waited for a click that could still come').toBeGreaterThanOrEqual(340);
   expect(waited, 'and no longer: TAP_MS is 350 ms').toBeLessThan(650);
 });
+
+/** How long after window.lifted, a pointerup’s timeStamp, the picture first draws at its height. */
+const shownAfterLift = (/** @type {import('@playwright/test').Page} */ page) =>
+  page.evaluate(
+    () =>
+      new Promise((r) => {
+        const img = /** @type {HTMLElement} */ (document.querySelector('img.md-img'));
+        const tick = () => (img.getBoundingClientRect().height > 100 ? r(performance.now() - /** @type {any} */ (window).lifted) : requestAnimationFrame(tick));
+        tick();
+      }),
+  );
+
+// A lift the page never hears (#2776 case 2’s first half, emulated): the next tap is a gesture of its own, so it lets
+// go TAP_MS after its own lift, not when the lost one’s HOLD_MS runs out.
+test('375 px: a tap with no click after a touch whose lift the page never heard lets go TAP_MS after it lifts', async ({ page }) => {
+  await page.addInitScript(noClick);
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    let lost = false;
+    const lose = (/** @type {PointerEvent} */ e) => {
+      if (e.pointerType !== 'touch') return;
+      // Added before the page’s own listeners, so none of them hears the first touch’s lift.
+      if (!lost) {
+        lost = true;
+        e.stopImmediatePropagation();
+      } else w.lifted = e.timeStamp;
+    };
+    addEventListener('pointerup', lose, true);
+  });
+  const { release, at, touch } = await held(page);
+  // Left of the transcript, on no control.
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 4, y: at.y }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  await release();
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  expect(await shownAfterLift(page), 'TAP_MS after its own lift, not the lost touch’s HOLD_MS').toBeLessThan(1000);
+});
+
+// Space’s keyup goes where the focus is: once the window loses it, the page never hears Space lift. A mouse press held
+// with it lets go at its own lift.
+test('375 px: a mouse press held with Space lets go at its lift when the window lost the focus with Space down', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    addEventListener('blur', (e) => e.target === window && (w.blurred = true));
+    addEventListener('pointerup', (e) => e.pointerType === 'mouse' && (w.lifted = e.timeStamp), true);
+  });
+  const { monday, release, at } = await held(page);
+  // A frame to take the focus, as an app’s does, at the top of the screen and away from the choice.
+  await page.evaluate(() => {
+    const f = document.createElement('iframe');
+    f.setAttribute('sandbox', 'allow-scripts');
+    f.srcdoc = '<button>In the app</button>';
+    Object.assign(f.style, { position: 'fixed', top: '0', left: '0', width: '200px', height: '60px' });
+    document.body.append(f);
+    return new Promise((r) => f.addEventListener('load', r));
+  });
+  await monday.focus();
+  await page.keyboard.down(' ');
+  await release();
+  await page.mouse.move(4, at.y);
+  await page.mouse.down();
+  await page.evaluate(() => /** @type {HTMLIFrameElement} */ (document.querySelector('body > iframe[srcdoc]')).contentWindow?.focus());
+  await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).blurred), { message: 'the window lost the focus' }).toBe(true);
+  expect(await KINDS[0].shown(page), 'held while the mouse is down').toBe(false);
+  await page.mouse.up();
+  expect(await shownAfterLift(page), 'at the mouse’s lift, not Space’s HOLD_MS').toBeLessThan(1000);
+  await page.keyboard.up(' ');
+});
+
+// A press whose HOLD_MS ran out with a mouse down forgets it: a later tap with no click is a press of its own.
+test('375 px: a tap with no click after a mouse held past HOLD_MS lets go TAP_MS after it lifts', async ({ page }) => {
+  await page.addInitScript(noClick);
+  await page.addInitScript(() => addEventListener('pointerup', (e) => e.pointerType === 'touch' && /** @type {any} */ ((window.lifted = e.timeStamp)), true));
+  const { release, at, touch } = await held(page);
+  await page.mouse.move(4, at.y);
+  await page.mouse.down();
+  await release();
+  await expect.poll(() => KINDS[0].shown(page), { message: 'HOLD_MS ran out with the mouse down', timeout: 5000 }).toBe(true);
+  await page.mouse.up();
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  // The picture already has its height, so what waits for this press is a probe of after-press.mjs’s own.
+  await page.evaluate(() =>
+    import('/app/js/after-press.mjs').then(({ afterPress }) => afterPress('probe', () => /** @type {any} */ ((window.ranAt = performance.now())))),
+  );
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const ran = () => page.evaluate(() => /** @type {any} */ (window).ranAt - /** @type {any} */ (window).lifted);
+  await expect.poll(ran, { message: 'it ran once the tap’s press ended', timeout: 5000 }).toBeGreaterThanOrEqual(340);
+  expect(await ran(), 'TAP_MS after the tap lifts').toBeLessThan(1000);
+});
