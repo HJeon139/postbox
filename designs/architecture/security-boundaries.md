@@ -152,6 +152,11 @@ A live sprint or CI board from the team’s own files is the second case.
   - Name the host after a rename, from a link to the old destination.
   - Override the person’s short name, or a machine name they typed as the destination.
 
+**Built** ([#718](https://github.com/HJeon139/postbox/issues/718)). A host also says where the commits recorded on it stand, when Work or `read_worktrees` asks (`observe`, [remote-protocol.md](remote-protocol.md), “Temporary agents’ folders”):
+- **What it can change:** the checkout folder shown for its own commits, and whether each reads as pushed or as off its branch.
+- **What it can’t:** say anything of a commit recorded elsewhere, or send a folder that isn’t an absolute path free of control and invisible characters, or more than the 16 states asked for.
+- **What the host is asked:** a folder and commit IDs its own agents’ streams reported. Its daemon runs git there as for a turn, with every command the repository’s config names turned off, and it contacts no remote.
+
 ## What an Antigravity agent’s hook holds
 
 **Decision** (18 December 2026, #2502; the owner, the same day: “Harness decides all”, and Postbox “does not police permissions management”). In Auto, agy runs with `--mode auto`, and agy’s own auto mode decides every call: its terminal sandbox, its review of a command that would leave it, and the person’s own agy allow, ask and deny rules ([Google’s modes page](https://antigravity.google/docs/cli/modes)). The persona’s Tools checklist and its “Can publish” don’t bind an Antigravity agent in Auto: the agent is told what’s off, and agy decides. Postbox’s PreToolUse hook ([`server/remote/host/agy-auto.mjs`](../../server/remote/host/agy-auto.mjs)) never asks the person there ([Google’s hooks page](https://antigravity.google/docs/hooks)):

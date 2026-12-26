@@ -85,6 +85,7 @@ remote-hosts.md, “Postbox and the daemon”, lists what `start` carries. These
 - **`drop { place }`** removes one whose agent never started.
 - **`forget { harness, session }`** deletes what a harness keeps of a session that left ([#2426](https://github.com/HJeon139/postbox/issues/2426)), answered by `placed { id, kept? }`, with `kept` naming the folder of the agent’s own files that stays, when one does. Only Claude Code’s, Codex’s and Antigravity CLI’s can be told apart and deleted; Kiro’s can’t yet.
 - **`forget-kept { conversation }`** removes a deleted conversation’s kept folders ([#2594](https://github.com/HJeon139/postbox/issues/2594)).
+- **`observe { folder, commits }`** reads where at most 16 recorded commits stand in the checkout `folder` is in ([#718](https://github.com/HJeon139/postbox/issues/718)), answered by `placed { id, observation: { worktree, commits } }`, each commit with `pushed`, null when git can’t say, and `left` when no branch holds it, or with no `observation` outside a repository. It only reads, so its answers aren’t among the 200 kept. Postbox waits at most 3 s for all hosts together, then leaves one that failed alone for a minute, its commits’ push state unknown (`server/remote/hosts-observation.mjs`).
 - `drop` and `forget-kept` are answered by `placed { id }`. **`placed { id, why }`** says why the daemon couldn’t do a `place` ask, whichever it was.
 
 ## Moving a temporary agent’s folder
