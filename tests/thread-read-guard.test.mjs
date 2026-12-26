@@ -65,6 +65,7 @@ const THREAD_READS = {
   'work-archive.mjs': ['threadsOf'],
   'work-detail.mjs': ['ledgerOf'], // the detail and continuation reads use the public ledger
   'work-overview.mjs': ['ledgerOf'], // an HTTP answer limited to the published ledger
+  'work-registry.mjs': ['readWorktrees'], // an agent read limited to the published room and ledger
   'work-view.mjs': ['workConversation'], // an HTTP answer
 };
 
@@ -80,6 +81,7 @@ const NO_READER = {
   // The archive pass for a turn with no work’s convId: the pass picks from published, and its commit gathers again
   'turn-end-work.mjs': ['endWork'],
   'wake-cards.mjs': ['heldFor'], // the catch-up’s held lines, what the person sees (#693)
+  'work-registry.mjs': ['readWorktrees'], // the room the calling turn belongs to
 };
 
 /** file → the enclosing function of each `.lineage(` or `.glossaryFor(` call given one argument. @param {string[]} [extra] */

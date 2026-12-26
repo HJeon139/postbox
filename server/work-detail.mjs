@@ -4,7 +4,7 @@
 import { fileEffort, flagged, summarize } from '../shared/work.mjs';
 import { ledgerIndex } from '../shared/work-index.mjs';
 import { workCommandPreview } from '../shared/work-live-fields.mjs';
-import { headIds, localOnly } from '../shared/work-local-only.mjs';
+import { commitStatus, headIds } from '../shared/work-local-only.mjs';
 import { httpError } from './helpers.mjs';
 import { publicWork } from './public-state.mjs';
 
@@ -89,8 +89,7 @@ function projectPage(page, key, index, git, heads, now) {
     }
     if (key === 'remote') return { ...row, handles: [...row.handles], turns: [...row.turns] };
     if (key === 'vcs' && row.kind === 'commit') {
-      const pushed = git?.commits?.[row.id]?.pushed;
-      return { ...row, pushed, head: heads.has(row.id), localOnly: localOnly(pushed, row.at, now) };
+      return { ...row, ...commitStatus(row, git, now), head: heads.has(row.id) };
     }
     if (key === 'idle') {
       const entries = index.byTurn.get(row.id) ?? [];
@@ -147,7 +146,7 @@ function projection(store, entries, git, turnId, handle) {
   const last = lastProjection.get(store);
   if (last?.entries === entries && last.seq === seq && last.git === git && last.turnId === turnId && last.handle === handle) return last;
   const summary = summarize(entries, { git, turnId, handle });
-  const next = { seq, entries, git, turnId, handle, summary, sections: lists(summary, git), heads: headIds(entries) };
+  const next = { seq, entries, git, turnId, handle, summary, sections: lists(summary, git), heads: headIds(entries, git) };
   lastProjection.set(store, next);
   return next;
 }

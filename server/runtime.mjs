@@ -148,7 +148,7 @@ export class Runtime {
     this.timers = new Map(); // scheduleId → timeout
     this.watchdogs = new Set(); // stopped turns’ watchdogs, cleared by close (server/runtime-close.mjs)
     // What each conversation’s agents changed, ran and published (#132).
-    this.ledger = ledger ?? new Ledger({ store, blobs: this.blobs, home: this.home });
+    this.ledger = ledger ?? new Ledger({ store, blobs: this.blobs, home: this.home, hosts });
     // Turns of agents whose persona runs on a remote host (#120): server/remote/turns.mjs.
     this.hosts = hosts ?? null;
     // Where each agent runs (designs/architecture/services.md, “Placement”). Moving an agent waits for a turn running

@@ -72,6 +72,7 @@ const PLACED = {
   'remote/host-status.mjs': 1, // a microtask after a host event publishes host status: an emit, memory-only while closed like stream text (I1)
   'remote/hosts-accounts.mjs': 1, // the wait for a host’s accounts (#2484): a connection; quota-accounts.mjs learns nothing while writes are closed
   'remote/hosts-models.mjs': 3, // the wait for a host’s model list: a connection, no store
+  'remote/hosts-observation.mjs': 1, // ends a read of commit state when a host is slow: it writes nothing to the store
   'remote/hosts-places.mjs': 2, // the wait for a host to make or close a temporary agent’s folder (#1614), and to ask it again: a connection, no store
   'remote/hosts-signins.mjs': 2, // a microtask after a welcome, and the wait for the host’s sign-ins (#1608): a connection; the answer is a host status emit
   'remote/host-forget.mjs': 6, // the wait for a host to answer its memory removals (#491): a connection, no store
