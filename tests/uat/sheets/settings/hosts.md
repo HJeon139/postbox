@@ -14,7 +14,7 @@ Agents can run on another computer you reach with `ssh`. Its hosts are managed a
 - The bar’s + shows the New host form in the list’s place, with focus in SSH destination, Add host pinned under it, and “All hosts” to go back with the pick kept. The host you add is picked.
 - Edit, Enter or a double click opens the picked host’s settings in its card, with Save and Cancel pinned under the sheet, and the bar away until the edit ends. Cancel returns focus to Edit. Picking another host closes an editor left open, without saving.
 - The list draws again when a host’s status changes; a control of the bar that had focus keeps it.
-- A host’s Save answered after you’ve picked another host, opened the same host’s editor again or left the tab leaves what you’re typing alone; a refusal then shows in a toast that names the host. One host’s save on its way doesn’t turn off another’s Save (#2766). Live events don’t repaint the New host form, and an editor open on a host another page removes closes.
+- A host’s Save answered after you’ve picked another host, opened the same host’s editor again or left the tab leaves what you’re typing alone; a refusal then shows in a toast that names the host. One host’s save on its way doesn’t turn off another’s Save, and that host’s editor opened again meanwhile shows the values being saved, its Save off until the answer (#2766). Live events don’t repaint the New host form, and an editor open on a host another page removes closes.
 
 ## Steps to reproduce
 

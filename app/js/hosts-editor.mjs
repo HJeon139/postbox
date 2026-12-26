@@ -8,6 +8,7 @@ import { api, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { errEl, field } from './hosts-fields.mjs';
 import { checkField, showError } from './hosts-parts.mjs';
+import { sentWith } from './hosts-save.mjs';
 import { FIELDS, GROUPS, PROGRAMS_HELP, shown } from './hosts-settings.mjs';
 import { shortField } from './hosts-short.mjs';
 
@@ -16,14 +17,19 @@ const KEEP_UPDATED = 'keepUpdated';
 
 /** @typedef {import('./hosts.mjs').Panel} Panel @typedef {import('./hosts-fields.mjs').Ed} Ed */
 
-/** @param {Panel} p @param {any} host @param {string} [focus]  a setting whose field gets focus */
+/**
+ * Opens the host’s editor with its values, or, while a save of the host is on its way, with the values it was sent
+ * with: the page doesn’t hold them yet, and saving the host’s older values there would undo that save (#2766).
+ * @param {Panel} p @param {any} host @param {string} [focus]  a setting whose field gets focus
+ */
 export const openEditor = (p, host, focus) => {
   p.editing = host.id;
   p.errors = {};
   p.formError = '';
-  p.draft = { name: host.name, short: host.short ?? '', v: {}, folders: {} };
-  for (const f of FIELDS) p.draft.v[f.key] = shown(f, host.settings);
-  for (const pr of Object.values(S().projects)) p.draft.folders[pr.id] = pr.hostFolders?.[host.id] ?? '';
+  const sent = sentWith(host.id);
+  p.draft = sent ? structuredClone(sent) : { name: host.name, short: host.short ?? '', v: {}, folders: {} };
+  if (!sent) for (const f of FIELDS) p.draft.v[f.key] = shown(f, host.settings);
+  for (const pr of Object.values(S().projects)) p.draft.folders[pr.id] ??= pr.hostFolders?.[host.id] ?? '';
   p.paint();
   document.getElementById(`ho-${host.id}-${focus ?? 'name'}`)?.focus();
 };

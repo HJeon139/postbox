@@ -10,6 +10,24 @@ import { toast } from './ui.mjs';
 
 /** @typedef {import('./hosts.mjs').Panel} Panel @typedef {import('./hosts.mjs').Draft} Draft */
 
+/**
+ * Each host’s save on its way, by host id: the editor’s values it was sent with. It’s the page’s, not one Hosts tab’s,
+ * since the tab left and opened again meanwhile is drawn anew, and its editor too waits for the save (#2766).
+ * @type {Map<string, Draft>}
+ */
+const sending = new Map();
+
+/** The Hosts tab drawn last, the one on the page while Settings shows it. @type {Panel | null} */
+let onPage = null;
+
+/** Notes the Hosts tab just drawn, whose editor’s Save a save’s answer turns on. @param {Panel} p */
+export const showing = (p) => {
+  onPage = p;
+};
+
+/** The values a save of the host on its way was sent with, if one is. @param {string} id */
+export const sentWith = (id) => sending.get(id);
+
 /** @param {Panel} p */
 export const closeEditor = (p) => {
   const id = p.editing;
@@ -21,7 +39,8 @@ export const closeEditor = (p) => {
 
 /** The editor’s actions, pinned under the sheet so they’re in view however long the settings are (#1735). @param {Panel} p @param {any} host */
 export const editorActions = (p, host) => {
-  const saving = p.draft?.saving === true;
+  // A save of this host on its way holds its Save, in whichever of its editors is open; another host’s stays on.
+  const saving = sending.has(host.id);
   return [
     h('button.btn', { type: 'button', id: `ho-${host.id}-cancel`, onclick: () => closeEditor(p) }, 'Cancel'),
     h('span.grow'),
@@ -92,16 +111,29 @@ const save = async (p, host) => {
   const d = /** @type {Draft} */ (p.draft);
   const open = () => p.draft === d && p.root.isConnected;
   p.formError = '';
-  d.saving = true;
+  sending.set(host.id, structuredClone(d));
   p.paint();
   try {
     await send(host, { ...(validDest.value !== host.name ? { name: validDest.value } : {}), ...short, settings }, folders);
+    sent(host);
     toast({ title: `Saved ${validDest.value}` });
     if (open()) closeEditor(p);
   } catch (e) {
-    d.saving = false;
+    sent(host);
     refused(p, open(), host, [e.message, e.next].filter(Boolean).join(' '));
   }
+};
+
+/**
+ * A save of the host answered: its Save is on again. The host’s editor on the page has its Save drawn again alone, so
+ * what the person is typing there stays as it is.
+ * @param {any} host
+ */
+const sent = (host) => {
+  sending.delete(host.id);
+  const p = onPage;
+  const now = S().hosts[host.id];
+  if (p && now && p.editing === host.id && p.root.isConnected) p.setFoot(...editorActions(p, now));
 };
 
 /**

@@ -1,10 +1,12 @@
 // A host’s Save answered after the person has moved to another host’s editor, opened the same host’s again or left
 // the tab acts on nothing they’re working on now (#2766): it doesn’t close that editor, its refusal doesn’t show as
-// that editor’s form error but in a toast naming its host, and a save in flight doesn’t hold that editor’s Save. Each
-// case holds the first host’s answer back.
+// that editor’s form error but in a toast naming its host, and a save in flight doesn’t hold another host’s Save. The
+// same host’s editor opened again shows what’s being saved, and its Save waits for that save’s answer, so saving there
+// doesn’t undo it. Each case holds the first host’s answer back.
 
 import { expect, test } from '@playwright/test';
 import { holdAnswers } from './hold-answers.mjs';
+import { holdEvent, holdStreamEvents, releaseEvent } from './hold-threads.mjs';
 import { card, freshHost, openHosts, startHosts } from './hosts.mjs';
 import { allowPageError, failOnPageErrors, frames, synced } from './postbox.mjs';
 
@@ -94,6 +96,44 @@ test('#2766 a host’s Save answered after its editor was closed and opened agai
   await expect.soft(here, 'the editor opened again stays open, with the typed 7').toHaveValue('7');
   expect.soft(await sameInput(page), 'in the same input, with focus').toBe(true);
 });
+
+/** Ways to leave a host’s editor and open it again while its save is on its way. */
+const AGAIN = {
+  'closed and opened again': (/** @type {import('@playwright/test').Locator} */ settings) => settings.getByRole('button', { name: 'Cancel' }).click(),
+  'with the Hosts tab left and opened again': async (/** @type {import('@playwright/test').Locator} */ settings) => {
+    await settings.getByRole('tab', { name: 'Backends' }).click();
+    await settings.getByRole('tab', { name: 'Hosts' }).click();
+  },
+};
+
+for (const [how, leave] of Object.entries(AGAIN)) {
+  test(`#2766 a host’s editor ${how} while its save is on its way shows what’s saved, and saving there keeps it`, async ({ page }) => {
+    const a = freshHost(app, fake, A);
+    fake.set(a, { state: 'disconnected' });
+    await holdStreamEvents(page);
+    const settings = await openHosts(page, app);
+    await edit(settings, A);
+    await atOnce(page, A).fill('12');
+    await atOnce(page, A).press('Tab');
+    await holdEvent(page, 'host');
+    const answer = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH');
+    await settings.getByRole('button', { name: 'Save', exact: true }).click();
+    await answer.fetched;
+    await leave(settings);
+    await edit(settings, A);
+    await expect.soft(atOnce(page, A), 'the editor opened again shows the 12 being saved').toHaveValue('12');
+    await expect.soft(page.locator(`#ho-${a}-save`), 'its Save waits for that save’s answer').toBeDisabled();
+    answer.release();
+    await expect(page.getByRole('status').filter({ hasText: `Saved ${A}` }), 'the first save’s answer has been handled').toBeVisible();
+    await expect(page.locator(`#ho-${a}-save`), 'then its Save is on').toBeEnabled();
+    await releaseEvent(page, 'host');
+    await synced(page, app);
+    await settings.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(atOnce(page, A), 'saving there closes the editor').toBeHidden();
+    await synced(page, app);
+    expect(app.store.state.hosts[a].settings.helpersAtOnce, 'the first save’s 12 stays saved').toBe(12);
+  });
+}
 
 test('#2766 a host’s refusal that lands after moving to another host shows as its own, not as the other’s form error', async ({ page }) => {
   allowPageError(page, /status of 409/);
