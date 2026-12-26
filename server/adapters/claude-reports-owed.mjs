@@ -8,41 +8,65 @@
 export const turnStart = (e) => e?.type === 'system' && e.subtype === 'init' && e.parent_tool_use_id == null;
 
 /**
- * The turns the CLI still owes to report background tasks that ended, and the turns it has open. When a background
- * task ends, the CLI starts a turn of its own to report it, often after the turn that was running when it ended has
- * sent its result: closing stdin at that result could cut the report off (#2158’s review: monitor, ledger-push,
- * ledger-edits). Only a task the CLI backgrounded is reported: its `task_started` says `is_backgrounded: true`, or a
- * snapshot lists it. A foreground subagent or command also sends `task_notification`, but no turn reports it (denials,
- * permission-subagent, thinking-subagent, the scenariob runs). Each is counted once, when it leaves the snapshot or its
- * `task_notification` comes, whichever is first, so a subagent’s own background task, which no snapshot lists, counts
- * too. Each `init` after the process’s first pays one, except a /loop wakeup’s turn and a written message’s, which report nothing. Turns are
- * open from `init` to `result`; a result can come after the next turn’s init (background-subagent, 47 and 58), so stdin
- * waits for every open turn’s. Replayed against every recording, this never closes stdin before a report turn, with
- * one exception: background-subagent closes at 59, and the turn the CLI runs after it (60–61) is empty (num_turns 0).
- * Where it counts one the CLI never runs (a task the agent stopped itself), REPORT_GRACE_MS bounds the wait.
- * What stays assumed: one report turn per ended backgrounded task, none for a foreground one, and nothing else queued
- * once the count is zero. Counting too many costs the grace, seconds. Counting too few closes stdin with a report
- * queued, and if the CLI doesn’t drain its queue a reply is dropped; that needs an order no recording shows, such as a
- * second Monitor event queued while the first one’s report runs, which pays for a report that hasn’t run.
- * Returns what reads each event and its snapshot, telling whether the count changed, and the counts.
+ * The task whose last report this event gives to the turn that runs (#2785), or undefined: a `user` line the CLI replays
+ * with an origin of its own. A Monitor’s event is one too, with no status ahead of its text. @param {any} e
+ */
+function reportedInTurn(e) {
+  if (e?.type !== 'user' || e.origin?.kind !== 'task-notification' || e.parent_tool_use_id != null) return undefined;
+  const content = e.message?.content;
+  const text = typeof content === 'string' ? content : (content?.[0]?.text ?? '');
+  const [head] = text.split('<summary>');
+  return head.includes('<status>') ? /<task-id>([^<]+)<\/task-id>/.exec(head)?.[1] : undefined;
+}
+
+/**
+ * The tasks the agent stopped itself with TaskStop, which the CLI never reports; one stopped another way it does.
+ * Returns what reads each event, telling the task it shows stopped by the agent.
+ */
+function stoppedByAgent() {
+  const asked = new Set();
+  return (/** @type {any} */ e) => {
+    for (const c of e?.type === 'assistant' ? (e.message?.content ?? []) : []) if (c?.type === 'tool_use' && c.name === 'TaskStop') asked.add(c.input?.task_id);
+    const stopped = e?.type === 'system' && e.subtype === 'task_notification' && e.status === 'stopped';
+    return stopped && asked.has(e.task_id) ? e.task_id : undefined;
+  };
+}
+
+/**
+ * The background tasks that ended whose report the CLI still owes, and the turns it has open (`init` to `result`).
+ * Only a task the CLI backgrounded is reported, once: in a turn of its own, whose `init` pays the oldest owed, or
+ * inside a turn that runs (reportedInTurn). The first turn, a /loop wakeup’s and a written message’s pay none.
+ * Counting too many keeps messages out while other work runs; counting too few can close stdin on a queued report.
+ * Returns what reads each event and its snapshot, telling whether what’s owed changed, and the counts.
  */
 export function reportsOwed() {
   const backgrounded = new Set();
   const ended = new Set();
+  /** @type {Set<string>} in the order they ended */
+  const owed = new Set();
+  const stopped = stoppedByAgent();
   let listed = new Set();
-  let owed = 0;
   let open = 0;
   let started = false;
   let wakeup = false;
   let written = false;
   const end = (/** @type {unknown} */ id) => {
-    if (typeof id !== 'string' || !backgrounded.has(id) || ended.has(id)) return false;
+    if (typeof id !== 'string' || !backgrounded.has(id) || ended.has(id)) return;
     ended.add(id);
-    owed++;
-    return true;
+    owed.add(id);
+  };
+  const readEnds = (/** @type {any} */ e, /** @type {{ ids: string[] } | undefined} */ snapshot) => {
+    if (e?.type === 'system' && e.subtype === 'task_started' && e.is_backgrounded === true) backgrounded.add(e.task_id);
+    if (snapshot) {
+      for (const id of snapshot.ids) backgrounded.add(id);
+      const now = new Set(snapshot.ids);
+      for (const id of listed) if (!now.has(id)) end(id);
+      listed = now;
+    }
+    if (e?.type === 'system' && e.subtype === 'task_notification') end(e.task_id);
   };
   return {
-    owed: () => owed,
+    owed: () => owed.size,
     open: () => open,
     /** A message was written: its turn’s init reports nothing (2b). */
     wrote: () => {
@@ -50,26 +74,20 @@ export function reportsOwed() {
     },
     /** @param {any} e @param {{ ids: string[] } | undefined} snapshot */
     read(e, snapshot) {
-      let changed = false;
-      if (e?.type === 'system' && e.subtype === 'task_started' && e.is_backgrounded === true) backgrounded.add(e.task_id);
-      if (snapshot) {
-        for (const id of snapshot.ids) backgrounded.add(id);
-        const now = new Set(snapshot.ids);
-        for (const id of listed) if (!now.has(id)) changed = end(id) || changed;
-        listed = now;
-      }
-      if (e?.type === 'system' && e.subtype === 'task_notification') changed = end(e.task_id) || changed;
+      const before = owed.size;
+      readEnds(e, snapshot);
+      owed.delete(stopped(e));
+      owed.delete(reportedInTurn(e) ?? '');
       if (e?.type === 'command_lifecycle' && e.state === 'started' && e.wakeup_source === 'loop_wakeup') wakeup = true;
-      // Every turn after the process’s first is one the CLI started: a report pays one, a /loop wakeup’s doesn’t.
       if (turnStart(e)) {
-        if (started && !wakeup && !written && owed > 0) owed--;
+        if (started && !wakeup && !written) owed.delete([...owed][0]);
         started = true;
         wakeup = false;
         written = false;
         open++;
       }
       if (e?.type === 'result' && open > 0) open--;
-      return changed;
+      return owed.size !== before;
     },
   };
 }

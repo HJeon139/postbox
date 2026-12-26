@@ -103,8 +103,7 @@ export function waitCeiling(env) {
 /**
  * How long stdin waits, idle with nothing listed, for a report turn the CLI owes before it closes anyway. In every
  * recording the report turn’s `init` is within two lines of the result before it, so this is generous; a report that
- * never comes (a task the agent stopped itself, which the CLI doesn’t report: background-stopped) costs only this,
- * never the work ceiling, and at a ceiling of 0 too.
+ * never comes (background-stopped) costs only this, never the work ceiling, and at a ceiling of 0 too.
  */
 export const REPORT_GRACE_MS = 10_000;
 

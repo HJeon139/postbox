@@ -1,0 +1,101 @@
+// #2785: a background task’s report that starts no turn of its own (server/adapters/claude-reports-owed.mjs). Claude Code
+// 2.1.339 gives the report of a job that ends mid-turn to the turn that runs, as a replayed `user` line, and never
+// reports one the agent stopped itself. The events are hand-written after a real room’s recordings.
+
+import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
+import { test } from 'node:test';
+import { holdStdin } from '../server/adapters/claude-stdin.mjs';
+import { fixture } from './claude-stdin-fixture.mjs';
+import { lines, RECORDING } from './live-admission-room.mjs';
+import { room, until } from './live-process-room.mjs';
+
+const init = { type: 'system', subtype: 'init' };
+const result = { type: 'result', subtype: 'success' };
+const listing = (/** @type {string[]} */ ...ids) => ({
+  type: 'system',
+  subtype: 'background_tasks_changed',
+  tasks: ids.map((task_id) => ({ task_id, task_type: 'local_bash' })),
+});
+const ended = (/** @type {string} */ task_id, status = 'completed') => ({ type: 'system', subtype: 'task_notification', task_id, status });
+const report = (/** @type {string} */ id, body = '<status>completed</status>\n<summary>Background command "x" completed</summary>') => ({
+  type: 'user',
+  message: { role: 'user', content: `<task-notification>\n<task-id>${id}</task-id>\n${body}\n</task-notification>` },
+  parent_tool_use_id: null,
+  isReplay: true,
+  origin: { kind: 'task-notification', producer: 'session-task' },
+});
+const stops = (/** @type {string} */ task_id) => ({
+  type: 'assistant',
+  parent_tool_use_id: null,
+  message: { content: [{ type: 'tool_use', id: `toolu_${task_id}`, name: 'TaskStop', input: { task_id } }] },
+});
+
+/** Reads `events` as a process’s, and gives the reports still owed after them. @param {any[]} events */
+function owedAfter(...events) {
+  const stdin = new PassThrough();
+  stdin.resume();
+  const read = holdStdin(stdin, 'Go', undefined);
+  for (const e of events) read(e);
+  return { owed: read.owed(), closed: stdin.writableEnded };
+}
+
+test('#2785 a report given to the running turn pays for its task, so nothing is owed at that turn’s result', () => {
+  const before = [init, listing('b1', 'b2'), ended('b1'), listing('b2')];
+  assert.equal(owedAfter(...before).owed, 1, 'its report is still to come');
+  assert.equal(owedAfter(...before, report('b1'), result).owed, 0);
+});
+
+test('#2785 with nothing else running, stdin closes at the result of the turn that was given the report', () => {
+  assert.equal(owedAfter(init, listing('b1'), ended('b1'), listing(), report('b1'), result).closed, true);
+});
+
+test('#2785 the report turn of one task, given another’s report as it runs, pays for both', () => {
+  const events = [init, listing('b1', 'b2', 'b3'), result, ended('b1'), listing('b2', 'b3'), init, ended('b2'), listing('b3'), report('b2'), result];
+  assert.equal(owedAfter(...events).owed, 0);
+  assert.equal(owedAfter(...events, ended('b3'), listing()).owed, 1, 'and the next task that ends owes its own');
+});
+
+test('#2785 only the task’s own last report pays: not a Monitor’s event, another task’s report, or a subagent’s line', () => {
+  const before = [init, listing('b1', 'b2'), ended('b1'), listing('b2')];
+  const event = report('b1', '<summary>Monitor event: "log"</summary>\n<event><status>completed</status></event>');
+  assert.equal(owedAfter(...before, event).owed, 1, 'an event, even one whose text looks like a status');
+  assert.equal(owedAfter(...before, report('b2')).owed, 1, 'another task’s');
+  assert.equal(owedAfter(...before, { ...report('b1'), parent_tool_use_id: 'toolu_agent' }).owed, 1, 'a subagent’s');
+  assert.equal(owedAfter(...before, { ...report('b1'), origin: undefined }).owed, 1, 'a message with those words in it');
+});
+
+test('#2785 a task the agent stopped itself owes no report, whether the snapshot or the notification says so first', () => {
+  const before = [init, listing('b1', 'b2'), stops('b1')];
+  assert.equal(owedAfter(...before, ended('b1', 'stopped'), listing('b2'), result).owed, 0);
+  assert.equal(owedAfter(...before, listing('b2'), ended('b1', 'stopped'), result).owed, 0);
+});
+
+test('#2785 a task that ended by itself before the agent’s stop, or was stopped another way, still owes its report', () => {
+  assert.equal(owedAfter(init, listing('b1', 'b2'), stops('b1'), ended('b1'), listing('b2'), result).owed, 1, 'it finished first');
+  assert.equal(owedAfter(init, listing('b1', 'b2'), result, ended('b1', 'stopped'), listing('b2')).owed, 1, 'its time ran out');
+});
+
+// The first turn’s job (listed at line 5) runs on throughout; b2 is one more, which ends while that turn runs.
+const job = fixture(RECORDING)[4].tasks[0].task_id;
+for (const [what, told] of /** @type {[string, any[]][]} */ ([
+  ['was reported inside a turn', [ended('b2'), listing(job), report('b2')]],
+  ['was stopped by the agent', [stops('b2'), ended('b2', 'stopped'), listing(job)]],
+]))
+  test(`#2785 a message enters the process while a job runs, after another job ${what}`, { timeout: 15_000 }, async () => {
+    const recording = fixture(RECORDING);
+    let go = () => {};
+    const resume = new Promise((r) => {
+      go = () => r(undefined);
+    });
+    const events = [...recording.slice(0, 11), listing(job, 'b2'), ...told, ...recording.slice(11)];
+    const r = room([events, 'block'], { pauseAfter: 13 + told.length, resume });
+    r.rt.sendMessage(r.t.id, { text: '@coder run the jobs in the background' });
+    await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
+    r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
+    await until(() => lines(r.spawned[0]).length === 2, 'the message was written into the running process');
+    assert.match(JSON.parse(lines(r.spawned[0])[1]).message.content[0].text, /And then this\./);
+    go();
+    await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'the process exited');
+    assert.equal(r.spawned.length, 1, 'no second process');
+  });
