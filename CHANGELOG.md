@@ -2,6 +2,20 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.6 (2026-12-26)
+
+### Fixes
+
+- **app:** end a touch's press TAP_MS after its last finger lifts, not its first
+- **app:** keep a press held when Space or a mouse goes down soon after a touch with no click
+- **app:** keep a second press held when the last touch had no click
+- **app:** name the press's new callers, and the file drawMath is in
+- **app:** end a touch's press at its tap's click, not as the finger lifts
+- **app:** wait for a press's end only for a picture whose size it holds
+- **app:** lay the page out once per press, however many pictures load
+- **app:** show and time a picture that comes into view under a press once the press ends
+- **app:** hold a loading picture's and a diagram's height while a press is down
+
 ## 5.87.5 (2026-12-26)
 
 ### Fixes
