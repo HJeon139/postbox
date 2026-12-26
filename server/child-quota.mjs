@@ -31,12 +31,12 @@ const holding = (quota, now) =>
   );
 
 /**
- * The most-used window of a harness’s quota where an agent runs, or null. The same sign-in on this computer and on a host
- * shares one record once Postbox has read their accounts (quota-accounts.mjs, #2484); until then, a window of theirs
- * that resets at the same minute says they’re one.
- * @param {any} rt @param {string} backend @param {any} parent @param {number} now @returns {Window | null}
+ * The windows of a harness’s quota where an agent runs whose figures hold now. The same sign-in on this computer and on
+ * a host shares one record once Postbox has read their accounts (quota-accounts.mjs, #2484); until then, a window of
+ * theirs that resets at the same minute says they’re one.
+ * @param {any} rt @param {string} backend @param {any} parent @param {number} now @returns {Window[]}
  */
-function mostUsed(rt, backend, parent, now) {
+function trusted(rt, backend, parent, now) {
   const quotas = rt.s.quota ?? {};
   const key = quotaKeyOf({ backend, remote: parent.remote }, rt.s.quota);
   const own = holding(quotas[key], now);
@@ -44,11 +44,15 @@ function mostUsed(rt, backend, parent, now) {
   // Read whatever the age of its own figures: its reset is the same however much has been used since.
   const mine = /** @type {Window[]} */ (quotas[key]?.windows ?? []);
   const shared = others.filter((w) => w.resetsAt && mine.some((m) => m.name === w.name && m.resetsAt && near(m.resetsAt, w.resetsAt, MIN)));
-  return [...own, ...shared].reduce((/** @type {Window | null} */ a, w) => (!a || w.used > a.used ? w : a), null);
+  return [...own, ...shared];
 }
 
+/** The most-used window of a harness’s quota where an agent runs, or null. @param {any} rt @param {string} backend @param {any} parent @param {number} now */
+const mostUsed = (rt, backend, parent, now) =>
+  trusted(rt, backend, parent, now).reduce((/** @type {Window | null} */ a, w) => (!a || w.used > a.used ? w : a), null);
+
 /** “5 hours” for “5 h”. @param {string} name */
-const length = (name) => name.replace(/h$/, 'hours').replace(/d$/, 'days');
+export const windowWords = (name) => name.replace(/h$/, 'hours').replace(/d$/, 'days');
 
 /** “21:57”, with its day once that’s a day or more away. @param {number} at @param {number} now */
 const clock = (at, now) =>
@@ -59,7 +63,7 @@ const clock = (at, now) =>
 /** @param {string} backend @param {Window} w @param {number} now */
 const figure = (backend, w, now) => {
   const back = w.used >= NEARLY && w.resetsAt ? `, back at ${clock(w.resetsAt, now)}` : '';
-  return `${harnessName(backend)} has used ${Math.round(w.used * 100)}% of its ${length(w.name)}${back}.`;
+  return `${harnessName(backend)} has used ${Math.round(w.used * 100)}% of its ${windowWords(w.name)}${back}.`;
 };
 
 /**
@@ -67,6 +71,42 @@ const figure = (backend, w, now) => {
  * harness that is (child-pick.mjs). @param {any} rt @param {string} backend @param {any} parent @param {number} now
  */
 export const nearlyUsed = (rt, backend, parent, now) => (mostUsed(rt, backend, parent, now)?.used ?? 0) >= NEARLY;
+
+/** The share of a window a steady pace uses by its reset: about all of it, with a little to spare (#2815). */
+const TARGET = 0.99;
+/** How far past its pace a harness may be before it’s ahead: a little use just after a reset is a large share of no time. */
+const SLACK = 0.05;
+/** A window’s length from its name: 5 h, 7 d. @param {string} name */
+const lengthOf = (name) => Number.parseInt(name, 10) * (name.endsWith('d') ? 24 : 1) * 60 * MIN;
+
+/**
+ * @typedef {{ window: Window, due: number, lead: number, ahead: boolean }} Pace  due: the share a steady pace to TARGET
+ *   at the reset would have used by now; lead: how far the share used is past it, below 0 when behind
+ */
+
+/**
+ * A harness’s pace where an agent runs (#2815; the owner, 26 December 2026: “Ideally, we use 99% until reset hits”):
+ * its longest window’s share used against a steady line to TARGET at its reset. A shorter window nearly used up puts it
+ * ahead until that resets, since a helper there would stop. Null with no figure to trust: neither ahead nor behind.
+ * @param {any} rt @param {string} backend @param {any} parent @param {number} now @returns {Pace | null}
+ */
+export function paceOf(rt, backend, parent, now) {
+  const windows = trusted(rt, backend, parent, now).filter((w) => w.resetsAt);
+  if (!windows.length) return null;
+  const window = windows.reduce((a, w) => (lengthOf(w.name) > lengthOf(a.name) ? w : a));
+  const gone = Math.min(1, Math.max(0, 1 - (Number(window.resetsAt) - now) / lengthOf(window.name)));
+  const due = TARGET * gone;
+  const lead = window.used - due;
+  const full = windows.some((w) => w !== window && w.used >= NEARLY);
+  return { window, due, lead: full ? Number.POSITIVE_INFINITY : lead, ahead: full || lead > SLACK };
+}
+
+/** The pace as the picker reads it: “82% of its 7 days used, 97% due by now: 15 points behind”. @param {Pace} p */
+export const paceText = (p) => {
+  const points = Math.round(Math.abs(p.window.used - p.due) * 100);
+  const where = p.window.used >= p.due ? `${points} points ahead` : `${points} points behind`;
+  return `${Math.round(p.window.used * 100)}% of its ${windowWords(p.window.name)} used, ${Math.round(p.due * 100)}% due by now: ${where}`;
+};
 
 /**
  * What an agent should know of a quota before it starts a child, or null: nothing, or it has heard. Told for one task, it
