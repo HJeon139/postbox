@@ -232,10 +232,18 @@ export function followStored(lines, form, how = {}) {
   if (lines[0]) following.set(lines[0], paint);
   if (listening) return;
   listening = true;
+  // One form’s lines that throw are reported, as the stream reports a listener’s, and don’t stop the others’.
   const again = () => {
     for (const [first, repaint] of following) {
-      if (first.isConnected) repaint();
-      else following.delete(first);
+      if (!first.isConnected) {
+        following.delete(first);
+        continue;
+      }
+      try {
+        repaint();
+      } catch (e) {
+        console.error('A Settings form couldn’t draw its lines again:', e);
+      }
     }
   };
   client.on(again);
