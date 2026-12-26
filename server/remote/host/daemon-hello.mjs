@@ -2,6 +2,7 @@
 // protocol version and the host’s token, one driver at a time
 // unless a hello takes over, and the welcome, with the programs found, the problems and every turn folder.
 
+import { hostname } from 'node:os';
 import { HOST_DEFAULTS, PROTOCOL_VERSION, RELAY_PREFIX, REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { tokenMatches } from './daemon-files.mjs';
 import { findWithLogin, welcomeLoginPath } from './daemon-login.mjs';
@@ -51,6 +52,17 @@ export function featuresKnown(d, c, m) {
   d.brk.features?.();
 }
 
+/**
+ * What the welcome says of the host: the programs found, the problems and every turn folder, and its own name, which
+ * names a host Postbox reaches by an IP address (#2716).
+ * @param {Daemon} d @param {NonNullable<Daemon['programs']>} programs @param {any[]} turns
+ */
+function welcomeOf(d, programs, turns) {
+  const problems = [...programs.problems, ...[...d.problems].map(([code, text]) => ({ code, message: text }))].slice(0, REMOTE_LIMITS.problems);
+  const { node, harnesses } = programs;
+  return { version: PROTOCOL_VERSION, home: d.home, node, harnesses, problems, turns, loginPath: welcomeLoginPath(d), machine: hostname() };
+}
+
 /** @param {Daemon} d @param {Conn} c @param {any} m */
 export async function hello(d, c, m) {
   if (m.version !== PROTOCOL_VERSION)
@@ -82,11 +94,7 @@ export async function hello(d, c, m) {
   if (c.closed || !d.programs) return;
   checkLinger(d);
   const turns = await scan(d);
-  const allProblems = [...d.programs.problems, ...[...d.problems].map(([code, text]) => ({ code, message: text }))].slice(0, REMOTE_LIMITS.problems);
-  const { node, harnesses } = d.programs;
-  // claudeChecks: a turn’s start may carry claude’s version floor, which this daemon checks there (#1084).
-  // keepsJobs: a stop may name background jobs to keep, and they can be asked about (daemon-jobs.mjs, #1614).
-  const welcome = { version: PROTOCOL_VERSION, home: d.home, node, harnesses, problems: allProblems, turns, loginPath: welcomeLoginPath(d) };
+  const welcome = welcomeOf(d, d.programs, turns);
   // The turns this host still runs under an older Postbox, relayed to that version’s daemon (#759): planned before the
   // welcome, so the snapshots Postbox sends once welcomed go there, and connected after it.
   const relays = await planRelays(d, c, m).catch((e) => {
@@ -95,6 +103,8 @@ export async function hello(d, c, m) {
   });
   if (c.closed) return closeRelays(d, c);
   try {
+    // claudeChecks: a turn’s start may carry claude’s version floor, which this daemon checks there (#1084).
+    // keepsJobs: a stop may name background jobs to keep, and they can be asked about (daemon-jobs.mjs, #1614).
     await send(c, 'welcome', { ...welcome, claudeChecks: true, keepsJobs: true });
     checkIdle(d);
     await d.brk.hello?.((type, body) => send(c, type, body));

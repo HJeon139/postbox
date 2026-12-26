@@ -65,6 +65,7 @@ class TranscriptWindow {
     this.from = 0;
     this.to = 0;
     this.raf = 0;
+    this.painting = 0; // paintBelowNext’s frame
     this.timer = 0;
     this.sizes = new ResizeObserver((entries) => this.measured(entries));
     this.scrolled = () => windowShrink.scheduleGrow(this);
@@ -96,7 +97,8 @@ class TranscriptWindow {
   }
   /**
    * Each mounted item’s height as laid out; its first measurement sets its kind’s estimate. Only the spacer below
-   * follows at once: changing the one above would move what you read. It takes them when the range next grows up.
+   * follows, a frame later (paintBelowNext): changing the one above would move what you read. It takes them when the
+   * range next grows up.
    * @param {ResizeObserverEntry[]} entries
    */
   measured(entries) {
@@ -111,7 +113,7 @@ class TranscriptWindow {
       this.heights.measure(i, e.borderBoxSize?.[0]?.blockSize ?? e.contentRect.height);
       this.counted(i, e.target);
     }
-    this.paintBelow();
+    windowShrink.paintBelowNext(this);
   }
   /** Where the range opens: the kept anchor, or the newest item. */
   openCenter() {
@@ -289,6 +291,7 @@ class TranscriptWindow {
     live.delete(this);
     holdSkipping(this.el, false);
     cancelAnimationFrame(this.raf);
+    cancelAnimationFrame(this.painting);
     clearTimeout(this.timer);
     this.sizes.disconnect();
     this.scroller()?.removeEventListener('scroll', this.scrolled);
