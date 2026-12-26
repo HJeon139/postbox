@@ -72,9 +72,9 @@ function pressed(e) {
 /**
  * When a press ends: once the last pointer or key it heard go down lifts, just after the click that follows, which
  * comes after a mouse’s pointerup, a tap’s mouseup and Space’s keyup; TAP_MS after its last finger lifts with no
- * mouseup; just after a pointercancel of its last; or HOLD_MS after it began. start() begins watching, or joins another
- * press to the one down; ended() runs at the end. One watch serves heldPaint’s repaints, a running reply’s refill
- * (live-press.mjs, #1616) and after-press.mjs (#2705, #2727).
+ * mouseup; just after a pointercancel of its last; or HOLD_MS after it began or took over from a lifted touch. start()
+ * begins watching, or joins another press to the one down; ended() runs at the end. One watch serves heldPaint’s
+ * repaints, a running reply’s refill (live-press.mjs, #1616) and after-press.mjs (#2705, #2727).
  * @param {() => void} ended
  */
 export function pressEnds(ended) {
@@ -109,6 +109,11 @@ export function pressEnds(ended) {
     start(e) {
       // It’s down, so a lifted touch’s timer mustn’t end it.
       clearTimeout(tap);
+      // Nothing else is down, even when a touch lifted with no click within TAP_MS: its own HOLD_MS.
+      if (!down.size) {
+        clearTimeout(bound);
+        bound = window.setTimeout(end, HOLD_MS);
+      }
       down.add(pressed(e));
       if (hold) return;
       hold = new AbortController();
@@ -116,7 +121,6 @@ export function pressEnds(ended) {
       // A mouse press may come as mouse events alone, with no pointer events, as in Firefox with touch emulated.
       for (const type of ['pointerup', 'pointercancel', 'mouseup']) window.addEventListener(type, lift, opts);
       window.addEventListener('keyup', (e) => e.key === ' ' && lift(e), opts);
-      bound = window.setTimeout(end, HOLD_MS);
     },
   };
 }

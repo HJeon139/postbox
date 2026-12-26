@@ -1,5 +1,6 @@
 // #2776: a touch with no click lets go TAP_MS after its last finger lifts (pressEnds, dom.mjs), but a press ends only
-// once all it has down lifts: Space, a mouse or a pen held on a control keeps what’s below from moving until it lifts.
+// once all it has down lifts: Space, a mouse or a pen held on a control keeps what’s below from moving until it lifts,
+// and a press that takes over from a lifted touch holds for HOLD_MS of its own.
 
 import { expect, test } from '@playwright/test';
 import { KINDS, openHeld, PRESSES } from './load-press-fixture.mjs';
@@ -45,6 +46,33 @@ for (const press of PRESSES.slice(1))
     expect(await KINDS[0].shown(page), `still held while ${press.name} is down`).toBe(false);
     await press.up(page, touch, at);
     await expect(monday, `${press.name} clicked`).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => KINDS[0].shown(page), { message: `its height once ${press.name} lifts`, timeout: 1000 }).toBe(true);
+  });
+
+// From #2776’s comments: a press that takes over from a touch lifted with no click holds for HOLD_MS of its own, not
+// for what was left of the touch’s.
+for (const press of PRESSES)
+  test(`375 px: ${press.name} soon after a touch held 2.7 s with no click holds a picture past that touch’s HOLD_MS`, async ({ page }) => {
+    await page.addInitScript(noClick);
+    await page.addInitScript(() => {
+      const w = /** @type {any} */ (window);
+      // When the touch lifted, and when the next press went down after it.
+      addEventListener('pointerup', (e) => e.pointerType === 'touch' && (w.lifted ??= e.timeStamp), true);
+      for (const type of ['pointerdown', 'keydown']) addEventListener(type, (e) => w.lifted !== undefined && (w.next ??= e.timeStamp), true);
+    });
+    const { monday, release, at, touch } = await held(page);
+    await monday.focus();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    const touchedAt = Date.now();
+    await release();
+    await expect.poll(() => Date.now() - touchedAt, { message: 'the touch held 2.7 s', intervals: [50] }).toBeGreaterThan(2700);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await press.down(page, touch, at);
+    const gap = await page.evaluate(() => /** @type {any} */ (window).next - /** @type {any} */ (window).lifted);
+    expect(gap, `${press.name} went down within TAP_MS of the lift`).toBeLessThan(350);
+    await expect.poll(() => Date.now() - touchedAt, { message: 'past the touch’s HOLD_MS', intervals: [50] }).toBeGreaterThan(3600);
+    expect(await KINDS[0].shown(page), `still held while ${press.name} is down`).toBe(false);
+    await press.up(page, touch, at);
     await expect.poll(() => KINDS[0].shown(page), { message: `its height once ${press.name} lifts`, timeout: 1000 }).toBe(true);
   });
 
