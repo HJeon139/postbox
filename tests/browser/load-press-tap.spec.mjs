@@ -28,7 +28,7 @@ for (const kind of KINDS)
     await release();
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(monday, 'the tap landed').toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => kind.shown(page), { message: `${kind.name} takes its height once the tap ends` }).toBe(true);
+    await expect.poll(() => kind.shown(page), { message: `${kind.name} takes its height once the tap ends`, timeout: 1000 }).toBe(true);
   });
 
 // A touch whose touchend is cancelled gets no click: it lets go TAP_MS after it lifts (dom.mjs), not at HOLD_MS.
@@ -45,7 +45,7 @@ test('375 px: a touch with no click lets a picture take its height soon after it
 });
 
 /**
- * A press that can come within TAP_MS of a touch with no click, how it goes down and up, and whether it clicks Monday.
+ * A press that can come within TAP_MS of a touch with no click, and how it goes down and up.
  * @typedef {import('@playwright/test').Page} Page @typedef {import('@playwright/test').CDPSession} Touch
  * @type {{ name: string, down: (page: Page, touch: Touch, at: { x: number, y: number }) => Promise<void>,
  *   up: (page: Page, touch: Touch) => Promise<void> }[]}
