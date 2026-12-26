@@ -10,8 +10,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { inlineReviewFiles } from '../server/remote/host/broker-files.mjs';
 import { updateKind } from '../shared/block-updates.mjs';
-import { connectShim, makeBroker, makeHome, until } from './remote-broker-fixtures.mjs';
 import * as arrange from './arrange.mjs';
+import { connectShim, makeBroker, makeHome, until } from './remote-broker-fixtures.mjs';
 import { copiesIn, fromHost, png, reviewBlock, setup } from './review-files-fixture.mjs';
 
 const FIGS = [{ path: 'figs/today.png' }];
