@@ -54,15 +54,18 @@ const changes = (form) => Object.fromEntries(Object.entries(form.values()).filte
 /**
  * What Save sends: the fields whose value differs from where the form started. In a form opened again while a save
  * of the item is still on its way, each field that save sent and the form still shows goes too: a later save stands
- * for the earlier one, whose answer may never come, and a host’s skips the folders it hadn’t sent yet (#2766).
- * @param {Form} form @returns {Fields}
+ * for the earlier one, whose answer may never come, and a host’s skips the folders it hadn’t sent yet (#2766). One
+ * another page stored something else in since, neither that save’s value nor the one before it, is theirs: untouched
+ * here, it isn’t sent. @param {Form} form @returns {Fields}
  */
 export function toSend(form) {
   const patch = changes(form);
   const s = saving.get(form.key);
   if (!s?.opened.includes(form)) return patch;
   const now = form.values();
-  for (const [k, v] of Object.entries(s.sent)) if (Object.hasOwn(now, k) && same(now[k], v) && same(form.start[k], v)) patch[k] = v;
+  const stored = form.stored();
+  const theirs = (/** @type {string} */ k) => stored && Object.hasOwn(stored, k) && !same(stored[k], s.sent[k]) && !same(stored[k], s.start[k]);
+  for (const [k, v] of Object.entries(s.sent)) if (Object.hasOwn(now, k) && same(now[k], v) && same(form.start[k], v) && !theirs(k)) patch[k] = v;
   return patch;
 }
 
