@@ -145,6 +145,16 @@ const plain = (v) => {
 };
 
 /**
+ * Each form’s lines on the page, by the first of them, with what paints them. One listener on the stream paints them
+ * all, so a form drawn again adds none, and a save that ends leaves the stream as it found it (#2794, item 1). A form
+ * no longer on the page is dropped at the next change, as it’s drawn before it’s put on the page.
+ * @type {Map<HTMLElement, () => void>}
+ */
+const following = new Map();
+/** Whether the one listener is on the stream: it is from the first form with lines. */
+let listening = false;
+
+/**
  * Keeps the form’s lines current as the page hears of changes: each line under its field (otherPageLine), and the one
  * for '*' listing, by label, the fields with no line of their own. The fields keep what they show.
  * @param {HTMLElement[]} lines  the form’s lines; they stop once the first leaves the page
@@ -172,5 +182,13 @@ export function followStored(lines, form, stored, { show = (_k, v) => v, label =
     }
   };
   paint();
-  const off = client.on(() => (lines[0]?.isConnected ? paint() : off()));
+  if (lines[0]) following.set(lines[0], paint);
+  if (listening) return;
+  listening = true;
+  client.on(() => {
+    for (const [first, again] of following) {
+      if (first.isConnected) again();
+      else following.delete(first);
+    }
+  });
 }
