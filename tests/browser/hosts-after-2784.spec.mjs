@@ -1,0 +1,205 @@
+// What #2794 leaves of a host’s save after #2784 (#2766): a save whose request never ends, Save’s state while one is
+// on its way, a refusal that would change a field the person didn’t touch, a refusal after a later save succeeded, and
+// an older answer arriving after a newer one. These fail until #2794’s fixes land, after #2784 merges.
+
+import { expect, test } from '@playwright/test';
+import { holdAnswers } from './hold-answers.mjs';
+import { holdEvent, holdStreamEvents, releaseEvent } from './hold-threads.mjs';
+import { card, freshHost, openHosts, startHosts } from './hosts.mjs';
+import { allowPageError, failOnPageErrors, frames, synced } from './postbox.mjs';
+
+/** @type {Awaited<ReturnType<typeof startHosts>>['app']} */
+let app;
+/** @type {Awaited<ReturnType<typeof startHosts>>['fake']} */
+let fake;
+test.beforeAll(async () => {
+  ({ app, fake } = await startHosts('hosts-after-2784'));
+});
+test.afterAll(async () => {
+  await app?.stop();
+});
+failOnPageErrors(test);
+
+const A = 'alpha.example.com';
+const LABEL = 'Temporary agents at work at once';
+const REFUSAL = { status: 409, json: { error: 'Refused for this test.' } };
+
+/** @typedef {import('@playwright/test').Page} Page @typedef {import('@playwright/test').Locator} Locator */
+
+/** The host’s field for temporary agents, in its editor. @param {Page} page */
+const atOnce = (page) => card(page, A).getByRole('spinbutton', { name: LABEL, exact: true });
+/** The host’s Save. @param {Page} page @param {string} a */
+const saveOf = (page, a) => page.locator(`#ho-${a}-save`);
+
+/** Another page’s change to the host’s settings. @param {string} id @param {Record<string, unknown>} change */
+const otherPageSets = (id, change) => {
+  const host = app.store.state.hosts[id];
+  app.store.emit('host', { ...host, settings: { ...host.settings, ...change } });
+};
+
+/** Opens the host’s editor again: Cancel, then Edit. @param {Locator} settings */
+async function reopen(settings) {
+  await settings.getByRole('button', { name: 'Cancel' }).click();
+  await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
+}
+
+/**
+ * A host with its editor open, 12 typed in its field for temporary agents, and the page holding its stream’s events
+ * when asked, so they land only when the test says.
+ * @param {Page} page @param {{ hold?: boolean }} [o]
+ */
+async function typed(page, { hold = false } = {}) {
+  const a = freshHost(app, fake, A);
+  fake.set(a, { state: 'disconnected' });
+  if (hold) await holdStreamEvents(page);
+  const settings = await openHosts(page, app);
+  await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
+  await atOnce(page).fill('12');
+  await atOnce(page).press('Tab');
+  return { a, settings };
+}
+
+/**
+ * Holds each PATCH of the host, in turn, before it reaches the server and again before its answer reaches the page.
+ * Gives each one’s steps, by the order they were sent.
+ * @param {Page} page @param {string} a
+ */
+async function gatedPatches(page, a) {
+  /** @type {{ reached: Promise<void>, send: () => void, handled: Promise<void>, answer: () => void }[]} */
+  const steps = [0, 1].map(() => {
+    const s = /** @type {any} */ ({});
+    s.reached = new Promise((r) => (s.arrive = r));
+    s.go = new Promise((r) => (s.send = r));
+    s.handled = new Promise((r) => (s.done = r));
+    s.back = new Promise((r) => (s.answer = r));
+    return s;
+  });
+  let n = 0;
+  await page.route(`**/api/hosts/${a}`, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const s = /** @type {any} */ (steps[n++]);
+    s.arrive();
+    await s.go;
+    const response = await route.fetch();
+    s.done();
+    await s.back;
+    await route.fulfill({ response });
+  });
+  return steps;
+}
+
+// Item 1: only a save’s own answer ends it, and nothing times out its request, so one that neither arrives nor fails
+// kept “Saving…” until a reload. A bound on the request ends it, as press-once.mjs’s HOLD_MS ends a control’s hold.
+test('#2794 a host’s save whose request neither arrives nor fails ends with a message in its editor, and Save on again', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { a, settings } = await typed(page);
+  const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { fail: true });
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await patch.fetched;
+  await expect(page.locator(`#ho-${a}-form-err`), 'the editor says the save got no answer, within 20 s').toBeVisible({ timeout: 20_000 });
+  await expect.soft(saveOf(page, a), 'and its Save is on again').toHaveText('Save');
+  await expect.soft(atOnce(page), 'with the 12 typed').toHaveValue('12');
+});
+
+// Item 2: Save waits with aria-disabled, as press-once.mjs’s controls do, never `disabled`: it stays in the tab order,
+// so focus can rest on it, and turning on where focus rests is heard.
+test('#2794 a host’s Save that waits for a save stays focusable, and turns on with focus still on it', async ({ page }) => {
+  const { a, settings } = await typed(page, { hold: true });
+  await holdEvent(page, 'host');
+  const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH');
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await patch.fetched;
+  const save = saveOf(page, a);
+  await expect.soft(save, 'Save waits with aria-disabled').toHaveAttribute('aria-disabled', 'true');
+  expect.soft(await save.evaluate((b) => /** @type {HTMLButtonElement} */ (b).disabled), 'not with disabled').toBe(false);
+  await reopen(settings);
+  await expect(save, 'the editor opened again waits for the save too').toHaveAttribute('aria-disabled', 'true');
+  await save.focus();
+  await expect(save, 'and keeps Save in the tab order').toBeFocused();
+  await releaseEvent(page, 'host');
+  await synced(page, app);
+  await expect(save, 'once the save lands, Save is on').not.toHaveAttribute('aria-disabled', 'true');
+  await expect(save, 'with focus still on it').toBeFocused();
+  patch.release();
+});
+
+// Item 3, as the owner decided: a field the person didn’t touch keeps the value they were shown, and the editor says
+// another page changed it, so the draft doesn’t change by itself and saving doesn’t undo the other change unsaid.
+test('#2794 a refusal keeps a field the person didn’t touch as shown, and says another page changed it', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  const a = freshHost(app, fake, A);
+  otherPageSets(a, { nodePath: '/usr/local/bin/node' });
+  fake.set(a, { state: 'disconnected' });
+  const settings = await openHosts(page, app);
+  await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
+  await atOnce(page).fill('12');
+  await atOnce(page).press('Tab');
+  const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { refuse: REFUSAL });
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await patch.fetched;
+  await reopen(settings);
+  const node = card(page, A).getByRole('textbox', { name: 'Node’s path', exact: true });
+  await expect(node, 'the editor opened again shows the stored path').toHaveValue('/usr/local/bin/node');
+  otherPageSets(a, { nodePath: '/opt/other/bin/node' });
+  await synced(page, app);
+  patch.release();
+  await expect(page.locator(`#ho-${a}-form-err`), 'the refusal shows in the editor').toContainText('Refused for this test.');
+  await expect.soft(node, 'the untouched path stays as shown').toHaveValue('/usr/local/bin/node');
+  await expect.soft(card(page, A), 'and the editor says another page changed it').toContainText(/another page/i);
+});
+
+// Item 4: a refusal of the first save that lands after a second save of the same host succeeded is shown, and says
+// it’s about the earlier save, so it doesn’t read as the second’s.
+test('#2794 a refusal that lands after a later save of the host succeeded says it’s about the earlier save', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  const { a, settings } = await typed(page);
+  let patches = 0;
+  const first = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH' && patches++ === 0, { refuse: REFUSAL });
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await first.fetched;
+  otherPageSets(a, { helpersAtOnce: 12 });
+  await synced(page, app);
+  await reopen(settings);
+  await expect(saveOf(page, a), 'with what was sent on the page, Save is on in the editor opened again').toHaveText('Save');
+  await atOnce(page).fill('9');
+  await atOnce(page).press('Tab');
+  await saveOf(page, a).click();
+  await expect(atOnce(page), 'the second save closes the editor').toBeHidden();
+  await expect.poll(() => app.store.state.hosts[a].settings.helpersAtOnce, { message: 'the 9 is saved' }).toBe(9);
+  first.release();
+  const alert = page.getByRole('alert').filter({ hasText: `Couldn’t save ${A}` });
+  await expect(alert, 'the first save’s refusal shows').toBeVisible();
+  await expect.soft(alert, 'and says it’s about the earlier save').toContainText(/earlier/i);
+});
+
+// Item 6: fold() checks the stream’s seq only, so an older save’s answer that arrives after a newer one put the older
+// entry back until the events landed. Another page sets the 12 the first save sends, so its other editor may save 9.
+test('#2794 an older save’s answer arriving after a newer one’s doesn’t put the older values back', async ({ page }) => {
+  const { a, settings } = await typed(page, { hold: true });
+  const [first, second] = await gatedPatches(page, a);
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await first.reached;
+  otherPageSets(a, { helpersAtOnce: 12 });
+  await synced(page, app);
+  await holdEvent(page, 'host');
+  await reopen(settings);
+  await atOnce(page).fill('9');
+  await atOnce(page).press('Tab');
+  await saveOf(page, a).click();
+  await second.reached;
+  first.send();
+  await first.handled;
+  second.send();
+  await second.handled;
+  const shown = () => page.evaluate((id) => import('/app/js/client.mjs').then((m) => m.S().hosts[id].settings.helpersAtOnce), a);
+  second.answer();
+  await expect.poll(shown, { message: 'the newer save’s answer shows its 9' }).toBe(9);
+  first.answer();
+  // Each answer’s toast comes once it has been put into the page’s state; the stack hides all but the newest from roles.
+  await expect(page.locator('#toasts .toast').filter({ hasText: `Saved ${A}` }), 'both answers are handled').toHaveCount(2);
+  await frames(page);
+  expect(await shown(), 'the older answer leaves the 9').toBe(9);
+  await releaseEvent(page, 'host');
+  await synced(page, app);
+  expect(await shown(), 'as the events do').toBe(9);
+});
