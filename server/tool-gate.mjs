@@ -14,9 +14,9 @@ export const READ_TOOLS = new Set(['read_conversation', 'read_message', 'search_
 
 /**
  * Postbox’s tools that look rather than answer: the reads; view_app, which shows the agent a picture of an app as the
- * person sees it; and ask_advisor, whose advice the answer may follow. Words written before a look were written before
- * the agent knew what it showed, so they don’t answer the person (ending-reaction.mjs, owesAnswer). A view_app that
- * shows the person a card instead acts (answersNoOne).
+ * person sees it; and ask_advisor, whose advice the answer may follow. Words and progress blocks written before a look
+ * were written before the agent knew what it showed, so they don’t answer the person (ending-reaction.mjs, owesAnswer).
+ * A view_app that shows the person a card instead acts (answersNoOne).
  */
 export const LOOKS = new Set([...READ_TOOLS, 'view_app', 'ask_advisor']);
 
