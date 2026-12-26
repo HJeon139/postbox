@@ -140,7 +140,12 @@ function editProject(p, setFoot, back) {
 function saveProject(form, back) {
   const patch = toSend(form);
   if (!Object.keys(patch).length) return void back();
-  return saveChanges(form, patch, () => api(`/api/projects/${form.key}/push-url`, patch, 'PUT'))
+  return saveChanges(
+    form,
+    patch,
+    () => api(`/api/projects/${form.key}/push-url`, patch, 'PUT'),
+    (kept) => ({ url: kept.pushUrl ?? '' }),
+  )
     .then(({ moved }) => {
       const url = patch.url.trim();
       toast({ title: url ? `Pushes you ask for go to ${url}` : 'Pushes you ask for ask you first' });

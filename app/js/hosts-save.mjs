@@ -7,7 +7,7 @@ import { checkDestination, checkHostPath, checkHostSettings } from '/shared/remo
 import { api, client, S } from './client.mjs';
 import { h, plural } from './dom.mjs';
 import { notSaved, saveChanges, toSend } from './form-start.mjs';
-import { patchParts, shownValue } from './hosts-form.mjs';
+import { patchParts, shownValue, storedFields } from './hosts-form.mjs';
 import { FIELDS, parse } from './hosts-settings.mjs';
 import { shortPatch } from './hosts-short.mjs';
 import { toast } from './ui.mjs';
@@ -131,7 +131,12 @@ const save = async (p, host) => {
   };
   const hostPatch = { ...(Object.hasOwn(patch, 'name') ? { name: validDest.value } : {}), ...short, ...(Object.keys(settings).length ? { settings } : {}) };
   try {
-    const { moved } = await saveChanges(d.form, patch, () => send(host, hostPatch, folders, landed, ++saves));
+    const { moved } = await saveChanges(
+      d.form,
+      patch,
+      () => send(host, hostPatch, folders, landed, ++saves),
+      (kept) => (kept?.id ? storedFields(kept) : {}),
+    );
     sent(host, mine);
     toast({ title: `Saved ${validDest.value}` });
     // What the person changed while it was on its way stays, in the editor still open.
@@ -167,7 +172,7 @@ const saveOn = (id) => {
  * before a late event shows what was saved. Once the stream brings what a step sent, landed() is called, so an answer
  * that never comes doesn’t hold the host’s Save in its other editors until the page is loaded again (#2766).
  * @param {any} host @param {Record<string, any>} patch @param {[string, string | null][]} folders @param {() => void} landed
- * @param {number} n  this save’s number
+ * @param {number} n  this save’s number @returns {Promise<any>}  the host as saved
  */
 const send = async (host, patch, folders, landed, n) => {
   const hostWas = S().hosts[host.id];
@@ -182,15 +187,17 @@ const send = async (host, patch, folders, landed, n) => {
     );
   };
   // A save of only folders sends the host nothing.
-  if (Object.keys(patch).length) fold('hosts', hostWas, await heard(api(`/api/hosts/${host.id}`, patch, 'PATCH'), hostIn, landed));
+  const kept = Object.keys(patch).length ? await heard(api(`/api/hosts/${host.id}`, patch, 'PATCH'), hostIn, landed) : null;
+  fold('hosts', hostWas, kept);
   lastSaved.set(host.id, Math.max(n, lastSaved.get(host.id) ?? 0));
   for (const [pid, folder] of folders) {
     // A later save, from the editor opened again with these folders, has each as the person left it there.
-    if ((lastSaved.get(host.id) ?? 0) > n) return;
+    if ((lastSaved.get(host.id) ?? 0) > n) return kept;
     const projectWas = S().projects[pid];
     const folderIn = () => (S().projects[pid]?.hostFolders?.[host.id] ?? null) === folder;
     fold('projects', projectWas, await heard(api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT'), folderIn, landed));
   }
+  return kept;
 };
 
 /**

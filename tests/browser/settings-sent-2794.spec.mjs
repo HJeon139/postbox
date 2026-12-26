@@ -8,7 +8,7 @@ import { AGY_CAPABILITIES, AGY_DEFAULT_MODEL } from '../../server/adapters/antig
 import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code.mjs';
 import * as arrange from '../arrange.mjs';
 import { startHosts } from './hosts.mjs';
-import { allowPageError, failOnPageErrors, synced } from './postbox.mjs';
+import { failOnPageErrors, synced } from './postbox.mjs';
 import { forms, me, openOn, typedBy, writesOf } from './settings-forms.mjs';
 
 /** @type {any} */
@@ -112,27 +112,40 @@ test('#2794 persona: moving it to another host doesn’t send the folder it open
   expect(bodies).toEqual([{ remote: { hostId: hosts[1] } }]);
 });
 
-test('#2794 persona: a backend changed here after another page moved it to the mock is refused for the folder its host kept', async ({ page }) => {
+/** A persona on a host, with real backends that run here too, its form open, and another page’s move of it to the mock. @param {import('@playwright/test').Page} page */
+async function movedToMock(page) {
   arrange.withAdapter(app.rt, { name: 'claude-code', capabilities: CLAUDE_CODE_CAPABILITIES, deliver: async () => {} });
   arrange.withAdapter(app.rt, { name: 'antigravity-cli', capabilities: { ...AGY_CAPABILITIES, models: [AGY_DEFAULT_MODEL] }, deliver: async () => {} });
-  const host = app.rt.addHost({ name: 'kept.example.com' }).id;
-  fake.set(host, { state: 'connected', backends: ['claude-code', 'antigravity-cli'] });
-  const made = app.rt.createPersona({ handle: `mk-${Date.now()}` });
-  app.store.emit('persona', { ...app.store.state.personas[made.id], backend: 'claude-code', model: 'sonnet', remote: { hostId: host }, folder: '~/work' });
-  const s = await openOn(app, page, 'personas', made.id);
-  const backend = s.getByLabel('Backend', { exact: true });
-  await expect(backend).toHaveValue('claude-code');
-  // Another page moves it to the mock on this computer, which checks no folder; this page then picks Antigravity.
-  app.rt.updatePersona(made.id, { backend: 'mock', remote: null });
+  const [one, two] = ['kept', 'next'].map((name) => {
+    const { id } = app.rt.addHost({ name: `${name}-${Date.now()}.example.com` });
+    fake.set(id, { state: 'connected', backends: ['claude-code', 'antigravity-cli'] });
+    return id;
+  });
+  const { id } = app.rt.createPersona({ handle: `mk-${Date.now()}` });
+  app.store.emit('persona', { ...app.store.state.personas[id], backend: 'claude-code', model: 'sonnet', remote: { hostId: one }, folder: '/srv/work' });
+  const s = await openOn(app, page, 'personas', id);
+  await expect(s.getByLabel('Backend', { exact: true })).toHaveValue('claude-code');
+  app.rt.updatePersona(id, { backend: 'mock', remote: null });
   await synced(page, app);
-  await backend.selectOption('antigravity-cli');
-  allowPageError(page, /422/);
-  const sent = writesOf(page);
-  await s.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText(/Write the folder’s full path, starting with \//), 'the refusal says what to do').toBeVisible();
-  expect(sent.map(([, , b]) => b.backend)).toEqual(['antigravity-cli']);
-  const p = app.store.state.personas[made.id];
-  expect([p.backend, p.remote ?? null, p.folder], 'nothing stored: no real backend here with a folder it would refuse').toEqual(['mock', null, '~/work']);
+  return { s, one, two, stored: () => app.store.state.personas[id] };
+}
+
+test('#2794 persona: a backend picked here after another page moved it to the mock runs where the form shows, not here', async ({ page }) => {
+  const { s, one, stored } = await movedToMock(page);
+  await s.getByLabel('Backend', { exact: true }).selectOption('antigravity-cli');
+  await expect(s, 'the form says so first').toContainText('Another page changed Runs on to “this computer”');
+  await F.persona.save(s);
+  await expect.poll(() => stored().backend).toBe('antigravity-cli');
+  expect(stored().remote, 'on the host the form showed').toEqual({ hostId: one });
+});
+
+test('#2794 persona: moved to another host after another page moved it to the mock, it keeps the backend the form shows', async ({ page }) => {
+  const { s, two, stored } = await movedToMock(page);
+  await s.getByLabel('Runs on', { exact: true }).selectOption(two);
+  await expect(s, 'the form says so first').toContainText('Another page changed Backend to “mock”');
+  await F.persona.save(s);
+  await expect.poll(() => stored().remote).toEqual({ hostId: two });
+  expect([stored().backend, stored().model]).toEqual(['claude-code', 'sonnet']);
 });
 
 test('#2794 profile: Profile opened again while a save hangs doesn’t send that save’s field again over another page’s later change', async ({ page }) => {

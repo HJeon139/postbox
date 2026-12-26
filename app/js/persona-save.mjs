@@ -57,8 +57,20 @@ export const personaValues = (desc, ins, tools, run) => ({
 /** The persona as the form shows and sends it. @param {any} p */
 const shownPersona = (p) => personaValues(p.description ?? '', p.instructions ?? '', new Set(p.tools ?? []), runOf(p));
 
+/** The fields that mean something only with the backend they were picked for. */
+const WITH_BACKEND = ['backend', 'remote', 'model', 'contextWindow'];
+
 /** The persona’s form opened, from the persona as stored. Its lists compare as sets. @param {any} p */
-export const openPersona = (p) => Object.assign(openForm(p.id, shownPersona(p)), { same: sameSet });
+export function openPersona(p) {
+  const form = Object.assign(openForm(p.id, shownPersona(p)), { same: sameSet });
+  // Another page changed the backend while the person changed one of these: half of each would be a setup neither page
+  // showed, such as this page’s backend here instead of on its host. So the rest are theirs to decide too.
+  form.along = (mine, stored) => {
+    if (form.same(stored.backend, form.start.backend) || !WITH_BACKEND.some((k) => mine.includes(k))) return [];
+    return WITH_BACKEND.filter((k) => !form.same(stored[k], form.start[k]));
+  };
+  return form;
+}
 
 /** What the line for the fields with none of their own calls each. @type {Record<string, string>} */
 const LABELS = {
@@ -153,7 +165,7 @@ export function savePersona(form, { p, back, run, paintRun, runBox }) {
   // A move sends no folder the person didn’t change: the server checks the stored one for where it goes.
   const patch = toSend(form);
   if (!Object.keys(patch).length) return void back();
-  return saveChanges(form, patch, () => api(`/api/personas/${form.key}`, patch, 'PATCH'))
+  return saveChanges(form, patch, () => api(`/api/personas/${form.key}`, patch, 'PATCH'), shownPersona)
     .then(({ moved }) => {
       // One rule for every setting.
       toast({ title: `Saved ${p.handle}`, text: 'It runs with this from its next turn, in every conversation it’s in.' });

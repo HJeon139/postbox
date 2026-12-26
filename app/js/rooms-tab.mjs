@@ -150,7 +150,12 @@ function saveRoom(form, done, toList) {
   const patch = toSend(form);
   if (!Object.keys(patch).length) return void done();
   const untouched = () => form.alive() && !Object.keys(toSend(form)).length;
-  return saveChanges(form, patch, () => api(`/api/threads/${form.key}`, patch, 'PATCH'))
+  return saveChanges(
+    form,
+    patch,
+    () => api(`/api/threads/${form.key}`, patch, 'PATCH'),
+    (kept) => ({ title: kept.title }),
+  )
     .then(async () => {
       toast({ title: `Saved ${patch.title}` });
       if (toList && untouched()) await heard(() => S().threads[form.key]?.title === patch.title.trim());
