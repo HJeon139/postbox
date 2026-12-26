@@ -50,13 +50,14 @@ export function shortField(ed) {
 }
 
 /**
- * The short name to save: nothing when it didn’t change, else checked: { short }, or the error it’s refused with,
- * which goes under the field. @param {{ short: string }} d @param {any} host
+ * The short name a save sends: nothing when the form doesn’t send it (form-start.mjs), else checked: { short }, or the
+ * error it’s refused with, which goes under the field. @param {{ short: string }} d @param {Record<string, any>} patch
+ * the editor’s fields the save sends: those changed since the form started, and those a save not yet answered sent
  * @returns {{ patch: { short?: string }, error: string }}
  */
-export function shortPatch(d, host) {
+export function shortPatch(d, patch) {
   // Unchanged, it isn’t checked or sent: one stored before #1052’s check refused hidden characters is kept (#1052).
-  if (d.short.trim() === (host.short ?? '')) return { patch: {}, error: '' };
+  if (!Object.hasOwn(patch, 'short')) return { patch: {}, error: '' };
   const r = checkShortName(d.short);
   if (!r.ok) return { patch: {}, error: r.error };
   return { patch: { short: r.value }, error: '' };

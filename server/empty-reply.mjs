@@ -26,9 +26,8 @@ const ASKED = new Set(['user', 'agent']);
 export function noteAnswer(turn, name, r, args) {
   noteEnding(turn, name, r);
   if (!turn) return;
-  // Words and progress blocks before a look were written before the agent knew, so they don’t answer the person
-  // (owesAnswer). A look that failed counts too: its answer says why, or what Postbox knows without a picture
-  // (view_app on another computer).
+  // Words before a look were written before the agent knew, so they don’t answer the person (owesAnswer). A look that
+  // failed counts too: its answer says why, or what Postbox knows without a picture (view_app on another computer).
   if (LOOKS.has(name)) readThroughPostbox(turn);
   if (r?.ok === false && !r?.waiting) return;
   // Each of its calls that may have written, by name, which a retry of the turn is told to check (#1713): open_topic

@@ -8,7 +8,7 @@ A room whose work waits on the person stops until they come back, often overnigh
 
 ## Expected functionality
 
-- **The switch,** “Stand in for me after an hour away”, is off for a new room. Turning it on or off saves at once. A failed save says so in a toast.
+- **The switch,** “Stand in for me after an hour away”, is off for a new room. Turning it on or off saves at once. A failed save says so in a toast, and the switch goes back to what’s stored. With the room’s form open in two tabs, turning it in one turns it in the other, so a click there sends what that tab shows.
 - **Its line,** from “Stand-in”, says what it did, on what, and how long the room had waited: “Stand-in, for you after 1 h 5 min waiting, answered @builder’s card “Which store?”: SQLite”. “Why” opens its reasons, the evidence it rests on, and “You can tell @builder otherwise.”
 - **Its answer line** under a card or a review reads “Stand-in, for you: …” and isn’t drawn as your message.
 - **It asks for nothing:** no needs-you, notification, toast or focus move comes with its lines.

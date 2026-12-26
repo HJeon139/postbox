@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { allowPageError, failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 import { seedCostRoom, TURNS } from './work-cost-fixture.mjs';
+import { countLoads, runRetries } from './work-retries-clock.mjs';
 
 let app;
 let convId;
@@ -13,35 +14,6 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
-
-/** The automatic retries’ delays in ms (RETRY_DELAY, app/js/work-load.mjs). */
-const DELAYS = [500, 1000, 2000, 4000];
-/**
- * Counts the page’s `work.load` events for turns, from before it loads: one once a read’s answer is handled, with its
- * retry’s timer set, and one as a retry starts. @param {import('@playwright/test').Page} page
- */
-const countLoads = (page) =>
-  page.addInitScript(() => {
-    globalThis.turnLoads = 0;
-    void import('/app/js/client.mjs').then(({ client }) =>
-      client.on(({ type, data }) => {
-        if (type === 'work.load' && data.turns) globalThis.turnLoads++;
-      }),
-    );
-  });
-/**
- * Runs the page’s clock for exactly each retry’s delay, once the page has set that retry’s timer: it does so when it
- * has handled the failed answer before it, in real time. A retry that comes later than its delay fails here.
- * @param {import('@playwright/test').Page} page @param {() => number} reads  how many reads have left the page
- * @param {number[]} [delays]
- */
-async function runRetries(page, reads, delays = DELAYS) {
-  for (const [k, delay] of delays.entries()) {
-    await expect.poll(() => page.evaluate(() => globalThis.turnLoads), { message: `read ${k + 1} has failed` }).toBeGreaterThanOrEqual(2 * k + 1);
-    await page.clock.runFor(delay);
-    await expect.poll(reads, { message: `retry ${k + 1}, ${delay} ms on` }).toBe(k + 2);
-  }
-}
 
 test('#2194 closing the Work pane cancels pending overview retries', async ({ page }) => {
   allowPageError(page, /502|Failed to load resource/);
@@ -76,21 +48,32 @@ test('#2194 exhausted turn retries stop at the bound and show one Retry notice i
   await countLoads(page);
   let unavailable = true;
   let attempts = 0;
+  /** @type {(() => void) | undefined} */
+  let releaseFirst;
   const turn = `tu_${TURNS - 1}`;
   await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
     const query = new URL(route.request().url()).searchParams;
     if (unavailable && query.getAll('turn').includes(turn)) {
-      attempts++;
+      if (++attempts === 1) await new Promise((done) => (releaseFirst = () => done(undefined)));
       await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
     } else await route.continue();
   });
   await page.goto(`${app.origin}/#/t/${convId}`);
   const command = page.locator(`[id="wl-${turn}-wc_${TURNS - 1}_0"]`);
-  await expect.poll(() => attempts).toBe(1);
+  await expect.poll(() => Boolean(releaseFirst)).toBe(true);
+  // Paused before the first read fails, so its retries run only as this spec moves the clock: in real time all four
+  // could go before a slow runner’s first look (#2827).
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+  releaseFirst?.();
+  // Once the failure is handled, a frame paints the list, so the notice it doesn’t show yet is a finding.
+  await expect.poll(() => page.evaluate(() => globalThis.turnLoads), { message: 'read 1 has failed' }).toBe(1);
+  await page.clock.runFor(100);
+  expect(attempts).toBe(1);
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(0);
   // Exhaust all 4 automatic retries (500 + 1000 + 2000 + 4000 ms). The notice shows once the last has failed with no
-  // retry left to run; then verify no further retries fire.
+  // retry left to run, in a frame of the resumed clock; then verify no further retries fire.
   await runRetries(page, () => attempts);
+  await page.clock.resume();
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(1);
   await page.clock.runFor(5000);
   expect(attempts).toBe(5);
@@ -285,18 +268,26 @@ test('#2194 a failed batch whose newest turn has only a record still shows one R
   });
   let attempts = 0;
   let lastBatch = [];
+  /** @type {(() => void) | undefined} */
+  let releaseFirst;
   await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
     const turns = new URL(route.request().url()).searchParams.getAll('turn');
     if (turns.length) {
-      attempts++;
       lastBatch = turns;
+      if (++attempts === 1) await new Promise((done) => (releaseFirst = () => done(undefined)));
       await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
     } else await route.continue();
   });
   await page.goto(`${app.origin}/#/t/${convId}`);
-  await expect.poll(() => attempts).toBe(1);
+  await expect.poll(() => Boolean(releaseFirst)).toBe(true);
+  // Paused before the first read fails, as in the exhausted-retries case (#2827).
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+  releaseFirst?.();
+  await page.clock.runFor(100);
+  expect(attempts).toBe(1);
   expect(lastBatch.at(-1)).toBe('tu_rec_only');
   await runRetries(page, () => attempts);
+  await page.clock.resume();
   await expect(page.locator('.work-list-turn').getByText('Work couldn’t load.')).toHaveCount(1);
   await page.clock.runFor(5000);
   expect(attempts).toBe(5);
