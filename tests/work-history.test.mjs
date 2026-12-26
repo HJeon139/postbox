@@ -93,7 +93,7 @@ test('negative Work page limits are floored', () => {
   assert.equal(ledger()('?limit=-5').entries.length, 1);
 });
 
-test('an existing conversation’s private ledger is refused by the Work handler', async () => {
+test('an existing conversation’s private ledger is refused by the Work handlers, and read_worktrees reads none of it', async () => {
   // Load a second copy with work made private at the source of the allowlist.
   const loader = `
     export async function resolve(specifier, context, next) {
@@ -135,6 +135,10 @@ test('an existing conversation’s private ledger is refused by the Work handler
     { status: 404, message: 'This conversation’s work isn’t available.' },
   );
   assert.equal(gitAsked, false);
+  const { readWorktrees } = await import('../server/work-registry.mjs?private-work');
+  state.work.th.push({ id: 'private-commit', kind: 'commit', sha: 'a'.repeat(40), branch: 'feat', handle: 'alpha', at: 1 });
+  const work = { store, threads: { lineage: () => ['th'] }, workGit: async () => null };
+  assert.deepEqual(await readWorktrees(/** @type {any} */ (work), 'th', {}), { ok: true, results: { worktrees: [], total: 0, nextSkip: null } });
 });
 
 test('a Work request returns entries for no more than forty named turns', () => {

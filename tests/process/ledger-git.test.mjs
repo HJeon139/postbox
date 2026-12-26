@@ -218,6 +218,20 @@ scene('commit observations use the linked worktree from a nested command folder'
   assert.deepEqual((await ledger.gitState('th_dev')).commits[commit.id], { pushed: false, worktree });
 });
 
+scene('a commit whose recorded checkout is now inside another repository isn’t asked of that one', async (dir) => {
+  repo(dir);
+  sh(dir, 'mkdir inner && cd inner && git init -q . && echo one > b.txt && git add b.txt && git commit -q -m Inner');
+  const inner = await realpath(join(dir, 'inner'));
+  const { ledger, of, run, end } = ledgerAt(inner);
+  await run('echo two >> b.txt && git commit -qam Change');
+  await end();
+  const [commit] = of('commit');
+  assert.equal(commit.worktree, inner);
+  // The outer repository holds the same commit, though no branch of it does.
+  sh(dir, `git fetch -q inner ${commit.sha} && rm -rf inner/.git`);
+  assert.deepEqual((await ledger.gitState('th_dev')).commits[commit.id], { pushed: null, worktree: inner });
+});
+
 scene('a commit seen pushed stays pushed once its branch on the remote is deleted, and isn’t asked about again', async (dir) => {
   repo(dir);
   const { ledger, of, run, end } = ledgerAt(dir);
