@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.12 (2026-12-26)
+
+### Fixes
+
+- **app:** let only a touch wait for what else is down as a press ends
+- **app:** a lost touch lift or Space keyup holds no later press
+- **app:** a press that takes over from a lifted touch holds for HOLD_MS of its own
+- **app:** a touch that lifts with no click ends no press while Space, a mouse or a pen is down
+- **app:** a press counts only its own fingers, so one resting elsewhere holds nothing
+
 ## 5.87.11 (2026-12-26)
 
 ### Fixes
