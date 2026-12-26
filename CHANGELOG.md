@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.9 (2026-12-26)
+
+### Fixes
+
+- **claude:** don’t take a leftover turn’s result for the answer to a message
+- **claude:** close stdin when a stopped task’s end comes after the turn’s result
+- **claude:** don’t take a job’s report for the echo of a message written to the agent
+- **claude:** count a report given to a running turn, and none for a task the agent stopped
+
 ## 5.87.8 (2026-12-26)
 
 ### Fixes
