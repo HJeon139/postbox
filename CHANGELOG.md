@@ -2,6 +2,26 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.15 (2026-12-26)
+
+### Fixes
+
+- **settings:** put a switch back when its answer is lost, and let the stand-in follow the stream
+- **settings:** leave a switch as turned when its save's answer is lost
+- **hosts:** a keep-up-to-date refusal goes to the editor the toggle was turned in
+- **settings:** one form's lines that throw no longer stop the others' repaint
+- **settings:** an older answer no longer sets what Backends' number falls back to
+- **hosts:** a host's save answer moves focus only when focus is in its editor
+- **hosts:** a keep-up-to-date refusal shows under the host's toggle in Settings opened again
+- **settings:** an older settings answer no longer puts an older value back
+- **hosts:** a keep-up-to-date refusal after moving to another host names the host
+- **rooms:** a room's stand-in refused goes back to what's stored
+- **settings:** Appearance's controls go back to what's stored when refused, and say why
+- **hosts:** an older save's answer no longer puts older values back
+- **hosts:** a refusal that lands after a later save says it's about the earlier one
+- **hosts:** a host's Save waits with aria-disabled, and keeps focus as it turns on
+- **settings:** one stream listener for every form's other-page lines
+
 ## 5.87.14 (2026-12-26)
 
 ### Fixes
