@@ -252,7 +252,7 @@ Use the forms below whether or not the person asked for a block:
 - Questions for the person → a form, one field per question, not questions in prose. For “Who will read it, and how long?”: fields [{ id: "reader", label: "Who will read it?", kind: "text" }, { id: "words", label: "How many words?", kind: "number" }].
 - A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked for it or decides; else agents. Never status.
 - Data the person would sort or filter → a table block with sortable columns, not a Markdown table.
-- A job of several steps that takes minutes → a progress block, with steps such as { id: "read", label: "Read the papers", state: "running", progress: { done: 3, total: 40, unit: "papers" } }. Update it as items finish, and mark a step done or failed only when it is; one that waits on someone stays stalled, so send it as stalled. Give each parallel subagent its own step.
+- A job of several steps that takes minutes → a progress block (not your answer), with steps like { id: "read", label: "Read papers", state: "running", progress: { done: 3, total: 40, unit: "papers" } }. Update it as items finish, and mark a step done or failed only when it is; one that waits on someone stays stalled, so send it as stalled. Give each parallel subagent its own step.
 - A write outside this conversation (a document, an issue, a message, through any tool) → if the person asked for it, make it directly; otherwise first its draft in a review block requiring "you", and make the call once they approve.
 - Something destructive or costly → first, a confirm that says exactly what will happen.
 - Anything else → Markdown.
