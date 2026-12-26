@@ -57,8 +57,9 @@ function heldUntil(rt, key, place, now) {
 /**
  * When a quota its harness didn’t date resets (#2825): a confirmed reset beats an estimate, and an estimate never keeps an
  * agent out longer than it needs to (designs/architecture/adapters.md, “Quota: each backend’s usage, in the composer”). In order: the
- * latest reset of the windows used up, if each is ahead; a mark still ahead (heldUntil); the soonest reset ahead, but not
- * once this session’s reset has passed (`again`), as the backoff covers that (nextTry). Else null.
+ * latest reset of the windows used up, if each is ahead; a mark still ahead (heldUntil); the soonest reset ahead. Once
+ * this session’s reset has passed (`again`), only the first: a mark may be an estimate too, so the backoff covers it
+ * (nextTry). Else null.
  * @param {any} rt @param {string} key @param {string} place  the refused place @param {number} now @param {boolean} again
  * @returns {number | null}
  */
@@ -67,8 +68,9 @@ function undated(rt, key, place, now, again) {
   const ahead = (/** @type {any} */ w) => w.resetsAt > now;
   const full = windows.filter((/** @type {any} */ w) => w.used >= 1 && (!w.resetsAt || ahead(w)));
   if (full.length && full.every(ahead)) return Math.max(...full.map((/** @type {any} */ w) => w.resetsAt));
+  if (again) return null;
   const held = heldUntil(rt, key, place, now);
-  if (held !== null || again) return held;
+  if (held !== null) return held;
   const soonest = windows.filter(ahead).map((/** @type {any} */ w) => w.resetsAt);
   return soonest.length ? Math.min(...soonest) : null;
 }
