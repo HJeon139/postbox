@@ -1,7 +1,7 @@
 // What a Settings save loses of the person’s work (#2794), on every tab, held to one rule: a save sends only the fields
 // whose value differs from what the form started from, and nothing but the person changes a field’s value. So another
-// page’s change to a field the person didn’t touch isn’t put back, typing more while a save is on its way stays, and a
-// refusal leaves the editor as the person was shown it, saying another page changed a field when one did.
+// page’s change to a field the person didn’t touch isn’t put back, and raises no notice, since nothing of theirs is at
+// stake; typing more while a save is on its way stays; and a refusal leaves the editor as the person was shown it.
 
 import { expect, test } from '@playwright/test';
 import { holdAnswers } from './hold-answers.mjs';
@@ -79,7 +79,7 @@ test('#2794 Profile: saving the name keeps the pronouns another page saved while
   await expect.poll(() => me()?.profile?.pronouns, { message: 'the first save lands' }).toBe('she/her');
   app.store.emit('person', { ...me(), profile: { ...me().profile, pronouns: 'they/them' } });
   await synced(page, app);
-  await expect.soft(settings, 'the tab says another page changed a field').toContainText(ANOTHER);
+  await expect.soft(settings, 'no notice on a field the person didn’t touch').not.toContainText(ANOTHER);
   await expect.soft(settings.getByRole('textbox', { name: 'Pronouns' }), 'and keeps what it showed').toHaveValue('she/her');
   await settings.getByRole('textbox', { name: 'Name' }).fill('Ada L');
   await settings.getByRole('button', { name: 'Save profile' }).click();
@@ -92,7 +92,7 @@ test('#2794 Personas: saving what it does keeps the instructions another page sa
   const settings = await openOn(page, 'personas', p.id);
   app.rt.updatePersona(p.id, { instructions: 'Theirs' });
   await synced(page, app);
-  await expect.soft(settings, 'the form says another page changed a field').toContainText(ANOTHER);
+  await expect.soft(settings, 'no notice on a field the person didn’t touch').not.toContainText(ANOTHER);
   await settings.getByRole('textbox', { name: 'What it does' }).fill('Mine');
   await save(settings).click();
   await expect.poll(() => app.store.state.personas[p.id].description, { message: 'the words are saved' }).toBe('Mine');
@@ -104,7 +104,7 @@ test('#2794 Rooms: Save with the title untouched keeps the title another page sa
   const settings = await openOn(page, 'rooms', id);
   app.rt.threads.rename(id, 'Theirs');
   await synced(page, app);
-  await expect.soft(settings, 'the form says another page changed the title').toContainText(ANOTHER);
+  await expect.soft(settings, 'no notice on a title the person didn’t touch').not.toContainText(ANOTHER);
   await save(settings).click();
   await expect(settings, 'Save is done').toBeHidden();
   await synced(page, app);
@@ -118,7 +118,7 @@ test('#2794 Projects: Save with the repository untouched keeps the one another p
   const theirs = 'https://example.com/theirs.git';
   app.store.emit('project', { ...app.store.state.projects[pr.id], pushUrl: theirs });
   await synced(page, app);
-  await expect.soft(settings, 'the form says another page changed the repository').toContainText(ANOTHER);
+  await expect.soft(settings, 'no notice on a repository the person didn’t touch').not.toContainText(ANOTHER);
   await save(settings).click();
   await expect(settings.getByRole('textbox', { name: 'Repository to push to' }), 'Save is done').toBeHidden();
   await synced(page, app);
@@ -129,7 +129,7 @@ test('#2794 Hosts: saving one setting keeps a setting another page saved while t
   const { a, settings } = await editing(page);
   otherPageSets(a, { nodePath: '/opt/theirs/bin/node' });
   await synced(page, app);
-  await expect.soft(card(page, A), 'the editor says another page changed a field').toContainText(ANOTHER);
+  await expect.soft(card(page, A), 'no notice on a field the person didn’t touch').not.toContainText(ANOTHER);
   await atOnce(page).fill('12');
   await save(settings).click();
   await expect(atOnce(page), 'the save closes the editor').toBeHidden();
@@ -142,7 +142,7 @@ test('#2794 Hosts: saving one setting keeps a project folder another page saved 
   const pr = project();
   app.store.emit('project', { ...app.store.state.projects[pr.id], hostFolders: { [a]: '/srv/theirs' } });
   await synced(page, app);
-  await expect.soft(card(page, A), 'the editor says another page changed a folder').toContainText(ANOTHER);
+  await expect.soft(card(page, A), 'no notice on a folder the person didn’t touch').not.toContainText(ANOTHER);
   await atOnce(page).fill('12');
   await save(settings).click();
   await expect(atOnce(page), 'the save closes the editor').toBeHidden();
@@ -229,9 +229,9 @@ test('#2794 Hosts: a field typed in while the host’s save is on its way stays 
 // ── A refusal changes no value the person was shown ──────────────────────────────────────────────
 
 // Item 3, as the person directing the room decided: a field the person didn’t touch keeps the value they were shown,
-// and the editor says another page changed it, so the draft doesn’t change by itself and saving doesn’t undo the other
-// change unsaid.
-test('#2794 a refusal keeps a field the person didn’t touch as shown, and says another page changed it', async ({ page }) => {
+// so the draft doesn’t change by itself. It isn’t sent, so saving doesn’t undo the other change, and the editor raises
+// no notice about it (the rule as amended).
+test('#2794 a refusal keeps a field the person didn’t touch as shown, with no notice about it', async ({ page }) => {
   allowPageError(page, /status of 409/);
   const a = freshHost(app, fake, A);
   otherPageSets(a, { nodePath: '/usr/local/bin/node' });
@@ -251,7 +251,7 @@ test('#2794 a refusal keeps a field the person didn’t touch as shown, and says
   patch.release();
   await expect(page.locator(`#ho-${a}-form-err`), 'the refusal shows in the editor').toContainText('Refused for this test.');
   await expect.soft(nodePath(page), 'the untouched path stays as shown').toHaveValue('/usr/local/bin/node');
-  await expect.soft(card(page, A), 'and the editor says another page changed it').toContainText(ANOTHER);
+  await expect.soft(card(page, A), 'with no notice about it').not.toContainText(ANOTHER);
 });
 
 // A value the refused save sent, in the editor opened again: it goes back to the stored one, as #2766’s “a refused

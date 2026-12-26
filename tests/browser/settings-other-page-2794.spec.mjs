@@ -4,7 +4,7 @@
 // which puts that value in the field so Save leaves it as stored.
 
 import { expect, test } from '@playwright/test';
-import { startHosts } from './hosts.mjs';
+import { audit, startHosts } from './hosts.mjs';
 import { failOnPageErrors, synced } from './postbox.mjs';
 import { forms, typedBy, writesOf } from './settings-forms.mjs';
 
@@ -48,6 +48,7 @@ for (const name of /** @type {const} */ (['profile', 'persona', 'room', 'project
     await expect(s, 'the form names the other page’s value').toContainText(ANOTHER);
     await expect(s).toContainText(typedBy(name, f, 'B'));
     await expect(input, 'the field keeps what the person typed').toHaveValue(typedBy(name, f, 'A'));
+    await audit(page, `${name}’s notice`);
     const sent = writesOf(page);
     await s.getByRole('button', { name: /^Use theirs/ }).click();
     await expect(input, 'Use theirs puts it in the field').toHaveValue(typedBy(name, f, 'B'));

@@ -142,17 +142,21 @@ export function notSaved(why, values) {
 }
 
 /**
- * The fields another page stored something else in since the form started from them, with what’s stored now. A field
- * a save of the item on its way sent, this form’s or another’s on this page, is this page’s own until its answer:
- * the stream may bring it as the server stored it. @param {Form} form @param {Fields} stored @returns {[string, any][]}
+ * The fields the person changed that another page stored something else in since the form started from them, with
+ * what’s stored now. Only those are at stake: a field the person didn’t touch isn’t sent (#2794). A field a save of
+ * the item on its way sent is this page’s own until its answer, as the stream may bring it as the server stored it.
+ * @param {Form} form @param {Fields} stored @returns {[string, any][]}
  */
 function othersChanged(form, stored) {
   const s = saving.get(form.key);
-  return Object.entries(stored).filter(([k, v]) => Object.hasOwn(form.start, k) && !form.same(v, form.start[k]) && !(s && Object.hasOwn(s.sent, k)));
+  const now = form.values();
+  const theirs = (/** @type {string} */ k, /** @type {any} */ v) =>
+    Object.hasOwn(form.start, k) && Object.hasOwn(now, k) && !form.same(v, form.start[k]) && !(s && Object.hasOwn(s.sent, k));
+  return Object.entries(stored).filter(([k, v]) => theirs(k, v) && !unchanged(form, k, now[k]) && !form.same(v, now[k]));
 }
 
-/** The line under a field another page changed, empty while none did. @param {string} field */
-export const otherPageLine = (field) => h('span.help.other-page', { dataset: { otherPage: field }, hidden: true });
+/** The line under a field the person changed that another page changed too, empty while none is. @param {string} field */
+export const otherPageLine = (field) => h('div.help.other-page', { dataset: { otherPage: field }, hidden: true });
 
 /** A value as a line says it: on one line, and cut short when long. @param {any} v */
 const plain = (v) => {
@@ -163,33 +167,63 @@ const plain = (v) => {
   return line.length > 120 ? `${line.slice(0, 119)}…` : line;
 };
 
+/** @typedef {{ show?: (field: string, value: any) => any, label?: (field: string) => string, control?: (field: string) => HTMLElement | null }} How */
+
 /**
- * Keeps the form’s lines current as the page hears of changes: each line under its field (otherPageLine), and the one
- * for '*' listing, by label, the fields with no line of their own. The fields keep what they show.
- * @param {HTMLElement[]} lines  the form’s lines; they stop once the first leaves the page
- * @param {Form} form @param {{ show?: (field: string, value: any) => any, label?: (field: string) => string }} [how]
+ * One field’s notice: what the other page stored, and Use theirs, which puts that in the field and starts it from
+ * there, so Save leaves it as stored. Focus goes to the field, as the button leaves.
+ * @param {Form} form @param {string} k @param {any} v @param {string} text @param {How} how
  */
-export function followStored(lines, form, { show = (_k, v) => v, label = (k) => k } = {}) {
+function notice(form, k, v, text, how) {
+  const words = h('span', { id: `other-page-${form.key}-${k}`.replace(/[^\w-]/g, '-') }, text);
+  const take = () => {
+    form.start[k] = v;
+    delete form.typed[k];
+    form.set(k, v);
+    form.lines?.();
+    how.control?.(k)?.focus();
+  };
+  return h('div.other-page-row', words, ' ', h('button.btn.sm', { type: 'button', 'aria-describedby': words.id, onclick: take }, 'Use theirs'));
+}
+
+/**
+ * Keeps the form’s lines current as the page hears of changes and the person edits: each line under its field
+ * (otherPageLine), and the one for '*' with a row for each field with no line of its own, by label. The fields keep
+ * what they show until the person takes the other value. A line is drawn again only when what it says changes, so a
+ * button in it keeps focus. @param {HTMLElement[]} lines  the form’s lines; they stop once the first leaves the page
+ * @param {Form} form @param {How} [how]
+ */
+export function followStored(lines, form, how = {}) {
+  const { show = (_k, v) => v, label = (k) => k } = how;
   const own = new Set(lines.map((el) => el.dataset.otherPage));
   const paint = () => {
     const now = form.stored();
-    const changed = new Map(now ? othersChanged(form, now) : []);
-    const said = (/** @type {string} */ k, /** @type {string} */ name) => {
-      const v = plain(show(k, changed.get(k)));
-      return v ? `changed ${name} to “${v}”` : `cleared ${name}`;
-    };
+    const changed = now ? othersChanged(form, now) : [];
     for (const el of lines) {
       const k = /** @type {string} */ (el.dataset.otherPage);
-      const rest = k === '*' ? [...changed.keys()].filter((f) => !own.has(f)) : [];
-      const text =
-        k === '*'
-          ? rest.length && `Another page ${rest.map((f) => said(f, label(f))).join(', ')}. Save keeps that unless you edit them here.`
-          : changed.has(k) && `Another page ${said(k, 'this')}. Save keeps that unless you edit it here.`;
-      el.textContent = text || '';
-      el.hidden = !text;
+      const mine = changed.filter(([f]) => (k === '*' ? !own.has(f) : f === k));
+      const said = JSON.stringify(mine);
+      if (el.dataset.said === said) continue;
+      el.dataset.said = said;
+      el.replaceChildren(
+        ...mine.map(([f, v]) => {
+          const shown = plain(show(f, v));
+          const name = k === '*' ? label(f) : 'this';
+          const what = shown ? `changed ${name} to “${shown}”` : `cleared ${name}`;
+          return notice(form, f, v, `Another page ${what}. Save puts yours in its place.`, how);
+        }),
+      );
+      el.hidden = !mine.length;
     }
   };
   paint();
   form.lines = paint;
-  const off = client.on(() => (lines[0]?.isConnected ? paint() : off()));
+  const edits = /** @type {const} */ (['input', 'change', 'click']);
+  const stop = () => {
+    off();
+    for (const e of edits) document.removeEventListener(e, edited);
+  };
+  const edited = () => (lines[0]?.isConnected ? paint() : stop());
+  const off = client.on(edited);
+  for (const e of edits) document.addEventListener(e, edited);
 }

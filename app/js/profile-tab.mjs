@@ -174,6 +174,7 @@ export function profile(_paint, setFoot) {
   followStored(
     all.map(([, f]) => f.line),
     form,
+    { control: (k) => fields[/** @type {keyof typeof fields} */ (k)]?.control ?? null },
   );
   setFoot(h('span.grow'), h('button.btn.send', { type: 'button', id: 'pf-save', onclick: () => save(form, fields.name.el) }, 'Save profile'));
   return [...all.map(([, f]) => f.el), told(person.profile)];

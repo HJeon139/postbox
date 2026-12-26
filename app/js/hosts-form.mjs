@@ -68,6 +68,12 @@ export const patchParts = (patch) => {
   };
 };
 
+/** A field’s control, by its id in the editor (hosts-editor.mjs). @param {string} id  the host’s @param {string} k */
+const fieldId = (id, k) => {
+  if (k.startsWith(FOLDER)) return `ho-${id}-pf-${k.slice(FOLDER.length)}`;
+  return `ho-${id}-${(k.startsWith(SETTING) ? k.slice(SETTING.length) : k).replace('.', '-')}`;
+};
+
 /** What the editor’s line calls a field. @param {string} k */
 const label = (k) => {
   if (k === 'name') return 'SSH destination';
@@ -87,6 +93,6 @@ export const shownValue = (_k, v) => {
 export function otherPageNote(d, id) {
   const line = otherPageLine('*');
   line.id = `ho-${id}-other`;
-  followStored([line], d.form, { show: shownValue, label });
+  followStored([line], d.form, { show: shownValue, label, control: (k) => document.getElementById(fieldId(id, k)) });
   return line;
 }

@@ -106,7 +106,7 @@ function roomForm(
   };
   form.alive = () => title.isConnected;
   form.stored = () => (S().threads[t.id] ? { title: S().threads[t.id].title } : null);
-  followStored([line], form);
+  followStored([line], form, { control: () => title });
   // Opened on this room from the room itself (its Manage button, /rename), Save goes back there; from the list, to the list.
   const save = () => saveRoom(form, at.direct ? sheets.close : back, !at.direct);
   setFoot(
