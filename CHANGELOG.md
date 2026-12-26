@@ -2,6 +2,29 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.0 (2026-12-26)
+
+### Features
+
+- **review:** read a review's picture as an earlier revision showed it
+
+### Fixes
+
+- **lint:** flag a history note followed by “to” unless a file's name follows it
+- **review:** an ask for an earlier revision's pictures isn't evicted
+- **review:** say what to do when an earlier revision's file is no longer kept
+- **lint:** fail a new long comment even when another got shorter
+- **lint:** find a note of where code came from anywhere in a sentence
+- **review:** keep an earlier revision's pictures apart, and name only reads that give one
+- **review:** a tidy that waited on the store leaves a copy a turn now holds
+- **review:** a picture named as unchanged, asked for again, still comes
+- **review:** the earlier-revision ask reads the session as held writes leave it
+- **review:** name the read that returns a picture left out, and the next turn once
+- **tools:** read_message says again to report a pending check rather than wait
+- **review:** a read's turn holds the copy it gives by path, so opening it needs no card
+- **review:** keep what a reviewer had when a read asks for a picture again
+- **review:** record files-given for a picture named with a file its turn may open
+
 ## 5.86.0 (2026-12-26)
 
 ### Features
