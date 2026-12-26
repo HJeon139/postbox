@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.3 (2026-12-26)
+
+### Fixes
+
+- **uat:** count a job left on a host, or by an agent’s own command, as one that wakes its agent
+- **uat:** wait for a background job that will wake its agent before a run moves on
+- **claude:** keep the job of a command moved to the background after it printed something
+
 ## 5.87.2 (2026-12-26)
 
 ### Fixes
