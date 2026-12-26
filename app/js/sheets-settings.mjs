@@ -8,18 +8,29 @@ import { api, client, pageConfig, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { onChangeWhileAlive } from './held-weakly.mjs';
 import { quotaDetails } from './quota-details.mjs';
+import { switchSaved } from './switch-save.mjs';
+
+/** By setting, the seq of the newest answer put into S().settings. @type {Map<string, number>} */
+const folded = new Map();
 
 /**
- * Saves a settings patch and folds the server’s answer into S().settings unless the response carries a seq the stream
- * has already moved past (an answer held behind a commit carries no seq), so a repaint before a late settings event
- * shows what was saved and a slow numbered response never overwrites a newer event (#2725).
+ * Saves a settings patch and folds the server’s answer into S().settings unless the response carries a seq the stream,
+ * or a newer answer for the same setting, has already moved past (an answer held behind a commit carries no seq), so a
+ * repaint before a late settings event shows what was saved, and an older answer with a seq never overwrites a newer
+ * one (#2725; #2794, item 6). Such an answer is stale, so what a field falls back to doesn’t move back either.
  * @param {Record<string, unknown>} patch
  */
 const saveSetting = (patch) =>
   api('/api/settings', patch, 'PUT').then((saved) => {
-    const stale = typeof saved?.seq === 'number' && client.seq > saved.seq;
+    const seq = typeof saved?.seq === 'number' ? saved.seq : null;
+    const older = seq !== null && Object.keys(patch).every((k) => seq < (folded.get(k) ?? 0));
+    const stale = seq !== null && (client.seq > seq || older);
     if (!stale && saved && typeof saved === 'object') {
-      for (const k of Object.keys(patch)) if (Object.hasOwn(saved, k)) S().settings[k] = saved[k];
+      for (const k of Object.keys(patch)) {
+        if (!Object.hasOwn(saved, k) || (seq !== null && seq < (folded.get(k) ?? 0))) continue;
+        S().settings[k] = saved[k];
+        if (seq !== null) folded.set(k, seq);
+      }
     }
     return { saved, stale };
   });
@@ -34,6 +45,12 @@ const showAppearance = () => {
   for (const b of document.querySelectorAll('[data-theme-choice]')) b.setAttribute('aria-checked', String(b.getAttribute('data-theme-choice') === pref));
   document.getElementById('set-suggestions')?.setAttribute('aria-checked', String(S().settings.suggestions !== false));
 };
+
+/**
+ * Saves one of Appearance’s controls as it’s turned. Refused, the controls go back to what’s stored, and a toast says
+ * why (switch-save.mjs). @param {Record<string, unknown>} patch @param {string} title
+ */
+const saveAppearance = (patch, title) => switchSaved(saveSetting(patch).then(showAppearance), { putBack: showAppearance, title });
 
 /** Appearance: light or dark, and suggestions. It follows saves and settings events in place, without a repaint. */
 export const appearance = () => {
@@ -53,7 +70,7 @@ export const appearance = () => {
           role: 'radio',
           'aria-checked': String(pref === v),
           dataset: { themeChoice: v },
-          onclick: () => saveSetting({ theme: v }).then(showAppearance),
+          onclick: () => void saveAppearance({ theme: v }, 'Couldn’t change the mode'),
         },
         l,
       ),
@@ -77,7 +94,7 @@ const suggestionsField = () =>
     label: 'Suggest my next reply',
     help: 'Now and then, when an agent or the stand-in has said something you’d likely answer, your empty message box shows a short reply in your words. Click it, or press →, to use it; it sends only when you press Enter.',
     on: S().settings.suggestions !== false,
-    onToggle: (on) => void saveSetting({ suggestions: on }).then(showAppearance),
+    onToggle: (on) => void saveAppearance({ suggestions: on }, 'Couldn’t change “Suggest my next reply”'),
   });
 
 const shownAtOnce = () => String(S().settings.helpersAtOnce ?? HELPERS_AT_ONCE);

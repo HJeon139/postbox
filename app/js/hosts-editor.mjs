@@ -11,6 +11,7 @@ import { editorValues, otherPageNote } from './hosts-form.mjs';
 import { checkField, showError } from './hosts-parts.mjs';
 import { GROUPS, PROGRAMS_HELP } from './hosts-settings.mjs';
 import { shortField } from './hosts-short.mjs';
+import { switchSaved } from './switch-save.mjs';
 
 /** The toggle’s key, in its id and in the editor’s errors. */
 const KEEP_UPDATED = 'keepUpdated';
@@ -35,6 +36,7 @@ export const openEditor = (p, host, focus) => {
 /** The editor, under the host’s status. @param {Panel} p @param {any} host */
 export const editor = (p, host) => {
   const id = host.id;
+  editors.set(id, new WeakRef(p));
   /** @type {Ed} */
   const ed = { p, host, d: /** @type {NonNullable<Panel['draft']>} */ (p.draft), fid: (key) => `ho-${id}-${key.replace('.', '-')}` };
   return h(
@@ -105,20 +107,43 @@ const keepUpdatedField = (ed) =>
   });
 
 /**
- * Saves the consent through PUT /api/hosts/:id/keep-updated. When that fails, the toggle goes back and says why under
- * it, as the editor’s other fields do.
+ * By host id, the Hosts tab that last drew the host’s editor. Settings closed and opened again draws a new tab, so a
+ * save’s answer finds the host’s editor open now there once the tab it was sent from no longer has it open. Held
+ * weakly, so a closed tab isn’t kept (#866).
+ * @type {Map<string, WeakRef<Panel>>}
+ */
+const editors = new Map();
+
+/**
+ * The tab with the host’s editor open on the page now: the one the save was sent from while it still has it open,
+ * since a save’s answer acts on the form it was sent from (#2794), else the tab that last drew it, if that has.
+ * @param {Panel} from @param {string} id
+ */
+const editorOpen = (from, id) => [from, editors.get(id)?.deref()].find((p) => p?.editing === id && p.root.isConnected) ?? null;
+
+/**
+ * Saves the consent through PUT /api/hosts/:id/keep-updated. Refused, or its answer lost, the host’s toggle goes back
+ * to what the page holds as stored, and what happened shows under it while the host’s editor is open, in the tab it
+ * was turned in, else in the tab that last drew it (editorOpen), else in a toast naming the host (switch-save.mjs).
  * @param {Ed} ed @param {boolean} on
  */
 const saveKeepUpdated = (ed, on) => {
-  const { p, host, fid } = ed;
+  const { host, fid } = ed;
   const said = (/** @type {string} */ text) => {
+    const p = editorOpen(ed.p, host.id);
+    if (!p) return false;
     p.errors[KEEP_UPDATED] = text;
     showError(document.getElementById(`${fid(KEEP_UPDATED)}-err`), text);
+    return true;
   };
   said('');
-  api(`/api/hosts/${host.id}/keep-updated`, { on }, 'PUT').catch((e) => {
-    document.getElementById(fid(KEEP_UPDATED))?.setAttribute('aria-checked', String(!on));
-    said([e.message, e.next].filter(Boolean).join(' '));
+  void switchSaved(api(`/api/hosts/${host.id}/keep-updated`, { on }, 'PUT'), {
+    putBack: () => {
+      const p = editorOpen(ed.p, host.id);
+      if (p) syncKeepUpdated(p, host.id);
+    },
+    title: `Couldn’t change “Keep Postbox up to date” on ${S().hosts[host.id]?.name ?? host.name}`,
+    said,
   });
 };
 

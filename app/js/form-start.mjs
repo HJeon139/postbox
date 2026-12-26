@@ -249,6 +249,17 @@ function notice(form, k, v, text, how) {
 }
 
 /**
+ * Each form’s lines on the page, by the first of them, with what paints them. One listener on the stream, and one for
+ * each kind of edit, paint them all, so a form drawn again adds none, and a save that ends leaves the stream as it
+ * found it (#2794, item 1). A form no longer on the page is dropped at the next change, as it’s drawn before it’s put
+ * on the page.
+ * @type {Map<HTMLElement, () => void>}
+ */
+const following = new Map();
+/** Whether the listeners are on: they are from the first form with lines. */
+let listening = false;
+
+/**
  * Keeps the form’s lines current as the page hears of changes and the person edits: each line under its field
  * (otherPageLine), and the one for '*' with a row for each field with no line of its own, by label. The fields keep
  * what they show until the person takes the other value. A line is drawn again only when what it says changes, so a
@@ -280,12 +291,23 @@ export function followStored(lines, form, how = {}) {
   };
   paint();
   form.lines = paint;
-  const edits = /** @type {const} */ (['input', 'change', 'click']);
-  const stop = () => {
-    off();
-    for (const e of edits) document.removeEventListener(e, edited);
+  if (lines[0]) following.set(lines[0], paint);
+  if (listening) return;
+  listening = true;
+  // One form’s lines that throw are reported, as the stream reports a listener’s, and don’t stop the others’.
+  const again = () => {
+    for (const [first, repaint] of following) {
+      if (!first.isConnected) {
+        following.delete(first);
+        continue;
+      }
+      try {
+        repaint();
+      } catch (e) {
+        console.error('A Settings form couldn’t draw its lines again:', e);
+      }
+    }
   };
-  const edited = () => (lines[0]?.isConnected ? paint() : stop());
-  const off = client.on(edited);
-  for (const e of edits) document.addEventListener(e, edited);
+  client.on(again);
+  for (const e of ['input', 'change', 'click']) document.addEventListener(e, again);
 }

@@ -1,7 +1,8 @@
 // The host editor’s Save and Cancel (app/js/hosts-editor.mjs): Save checks every field as the server does, says which
-// need a change, and then saves what the person changed since the editor opened (hosts-form.mjs): the host, then each
-// changed project folder. Its answer closes the editor it was sent from only while that editor is still open with
-// nothing changed since, and shows a refusal there while it’s open; Cancel closes it.
+// need a change, and then saves the fields the person changed since the editor opened and those a save not yet
+// answered sent (form-start.mjs, hosts-form.mjs): the host, then each project folder among them. Its answer closes the
+// editor it was sent from only while that editor is still open with nothing changed since, and shows a refusal there
+// while it’s open, moving focus only when focus is in it; Cancel closes it.
 
 import { checkDestination, checkHostPath, checkHostSettings } from '/shared/remote-settings.mjs';
 import { api, client, S } from './client.mjs';
@@ -28,19 +29,31 @@ let saves = 0;
 /** @type {Map<string, number>} */
 const lastSaved = new Map();
 
-/** @param {Panel} p */
-export const closeEditor = (p) => {
+/** @param {Panel} p @param {boolean} [focus]  whether focus goes to the host’s Edit, as it does when the person closes it */
+export const closeEditor = (p, focus = true) => {
   const id = p.editing;
   p.editing = null;
   p.draft = null;
   p.paint();
-  if (id) document.getElementById(`ho-${id}-edit`)?.focus();
+  if (id && focus) document.getElementById(`ho-${id}-edit`)?.focus();
+};
+
+/**
+ * Whether focus is in the host’s editor: a field of it, or its Save or Cancel under the sheet. A save’s answer moves
+ * focus only from there, never from where the person went meanwhile (#2794).
+ * @param {string} id
+ */
+const focusIn = (id) => {
+  const at = document.activeElement;
+  if (!(at instanceof HTMLElement)) return false;
+  return at.id === `ho-${id}-save` || at.id === `ho-${id}-cancel` || at.closest('.ho-editor')?.closest('.ho-card')?.getAttribute('data-host') === id;
 };
 
 /** The editor’s actions, pinned under the sheet so they’re in view however long the settings are (#1735). @param {Panel} p @param {any} host */
 export const editorActions = (p, host) => {
   // A save of this host on its way holds its Save in the editor it was sent from until its answer, and in another of
-  // its editors until the stream brings what it sent; another host’s stays on.
+  // its editors until the stream brings what it sent; another host’s stays on. It holds with aria-disabled, as
+  // press-once.mjs does, so focus can rest on it and stays as it turns on.
   const s = sending.get(host.id);
   const saving = Boolean(s && (p.draft === s.from || !s.landed));
   return [
@@ -48,7 +61,14 @@ export const editorActions = (p, host) => {
     h('span.grow'),
     h(
       'button.btn.send',
-      { type: 'button', id: `ho-${host.id}-save`, disabled: saving, onclick: () => save(p, S().hosts[host.id] ?? host) },
+      {
+        type: 'button',
+        id: `ho-${host.id}-save`,
+        'aria-disabled': saving ? 'true' : null,
+        onclick: (/** @type {MouseEvent} */ e) => {
+          if (/** @type {HTMLElement} */ (e.currentTarget).getAttribute('aria-disabled') !== 'true') void save(p, S().hosts[host.id] ?? host);
+        },
+      },
       saving ? 'Saving…' : 'Save',
     ),
   ];
@@ -140,10 +160,13 @@ const save = async (p, host) => {
     sent(host, mine);
     toast({ title: `Saved ${validDest.value}` });
     // What the person changed while it was on its way stays, in the editor still open.
-    if (open() && !moved) closeEditor(p);
+    if (open() && !moved) closeEditor(p, focusIn(host.id));
   } catch (e) {
+    // A later save of the host was sent after this one: the refusal says it’s about this one, not the latest.
+    const later = sending.get(host.id) !== mine;
     sent(host, mine);
-    refused(p, open(), host, [e.message, e.next].filter(Boolean).join(' '), e.reopened);
+    const why = [e.message, e.next].filter(Boolean).join(' ');
+    refused(p, open(), host, later ? `The earlier save, not your latest one: ${why}` : why, e.reopened, later);
   }
 };
 
@@ -160,9 +183,9 @@ const sent = (host, mine) => {
  * @param {string} id
  */
 const saveOn = (id) => {
-  const b = /** @type {HTMLButtonElement | null} */ (document.getElementById(`ho-${id}-save`));
-  if (!b?.disabled) return;
-  b.disabled = false;
+  const b = document.getElementById(`ho-${id}-save`);
+  if (b?.getAttribute('aria-disabled') !== 'true') return;
+  b.removeAttribute('aria-disabled');
   b.textContent = 'Save';
 };
 
@@ -221,41 +244,47 @@ const holds = (have, want) =>
     ? Object.entries(want).every(([k, v]) => holds(have?.[k], v))
     : JSON.stringify(have) === JSON.stringify(want);
 
+/** By entry, kind:id, the seq of the newest answer put into the page’s state. @type {Map<string, number>} */
+const folded = new Map();
+
 /**
- * Puts a save’s answer into the page’s state, unless the stream has already moved past it. An answer with its event’s
- * seq goes in while the stream hasn’t brought that event yet, so an older change that lands first doesn’t hide what
- * was saved, and a later change, rename, removal or reload stays (#2766). One held behind a commit has no seq: it goes
- * in only while the page still holds the very entry the save was sent for (#2725).
+ * Puts a save’s answer into the page’s state, unless the stream, or a newer answer for the entry, has moved past it.
+ * An answer with its event’s seq goes in while the stream hasn’t brought that event and no answer with a later seq
+ * went in for the entry (#2766; #2794, item 6). One held behind a commit has no seq: it goes in only while the page
+ * still holds the very entry the save was sent for (#2725).
  * @param {'hosts' | 'projects'} kind @param {any} was  the entry as the save was sent @param {any} answer
  */
 const fold = (kind, was, answer) => {
   if (!answer?.id) return;
   const { seq, ...entry } = answer;
-  const fresh = typeof seq === 'number' ? client.seq < seq : Boolean(was) && S()[kind][answer.id] === was;
-  if (fresh) S()[kind][answer.id] = entry;
+  const key = `${kind}:${answer.id}`;
+  const fresh = typeof seq === 'number' ? client.seq < seq && seq > (folded.get(key) ?? 0) : Boolean(was) && S()[kind][answer.id] === was;
+  if (!fresh) return;
+  S()[kind][answer.id] = entry;
+  if (typeof seq === 'number') folded.set(key, seq);
 };
 
 /**
  * A save refused, or lost on the way: under the editor it was sent from while that’s still open; otherwise under the
  * host’s editor opened with the values it sent, which put back each one still showing what was sent and name it
- * (form-start.mjs), while no other save of the host is on its way from it; otherwise in a toast that names the host,
- * so it shows in no other host’s editor and isn’t lost with a tab left (#2766).
+ * (form-start.mjs), unless a later save of the host was sent, whose own refusal may show there; otherwise in a toast
+ * naming the host, never in another host’s editor (#2766).
  * @param {Panel} p @param {boolean} open  whether that editor is still open @param {any} host @param {string} why
  * @param {{ form: import('./form-start.mjs').Form, put: [string, any][] } | null | undefined} reopened
+ * @param {boolean} later  whether a later save of the host was sent
  */
-const refused = (p, open, host, why, reopened) => {
+const refused = (p, open, host, why, reopened, later) => {
   if (open) {
+    const had = focusIn(host.id);
     p.formError = why;
     p.paint();
-    document.getElementById(`ho-${host.id}-save`)?.focus();
+    if (had) document.getElementById(`ho-${host.id}-save`)?.focus();
     return;
   }
-  if (reopened?.form.refused && !sending.has(host.id))
-    return reopened.form.refused(
-      notSaved(
-        why,
-        reopened.put.map(([k, v]) => shownValue(k, v)),
-      ),
-    );
-  toast({ title: `Couldn’t save ${host.name}`, text: why, level: 'blocking' });
+  const text = notSaved(
+    why,
+    (reopened?.put ?? []).map(([k, v]) => shownValue(k, v)),
+  );
+  if (reopened?.form.refused && !later) return reopened.form.refused(text);
+  toast({ title: `Couldn’t save ${host.name}`, text, level: 'blocking' });
 };
