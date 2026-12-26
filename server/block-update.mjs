@@ -39,12 +39,15 @@ export function answerDelivered(apps, threadId, message) {
  * @returns {Answer | Promise<Answer>}  a review’s once its comments are stored
  */
 export function updateBlock(apps, sessionId, { block }, at, given = {}) {
-  const kind = updateKind(block);
+  // Judged as the agent sent it: a review’s files came off the block in blockFiles (#2746).
+  const kind = updateKind(given.files ? { ...block, files: given.files } : block);
   if (kind === 'withdraw') return withdraw(apps, sessionId, block, at);
   if (kind === 'outcome') return recordOutcome(apps, sessionId, block, at);
   const { block: sent, names } = takeRequired(block);
   const { block: whole, entries, wrong } = takeEntries(sent);
-  const v = kind === 'threads' ? null : validateSent(whole, { imageOrigins: apps.config.imageOrigins });
+  // Threads or files alone change a review as it is, so there’s no whole block to check.
+  const partial = kind === 'threads' || kind === 'files';
+  const v = partial ? null : validateSent(whole, { imageOrigins: apps.config.imageOrigins });
   if (v && !v.ok) return { ok: false, message: updateRefused(v.errors, block) };
   const { threadId, se } = at;
   const id = String(whole.id ?? '');
@@ -56,8 +59,7 @@ export function updateBlock(apps, sessionId, { block }, at, given = {}) {
   if (as !== sessionId && names !== null)
     return { ok: false, message: `Only @${found.handle}, which showed ${id}, decides who must approve it. Send the update without required.` };
   const { type } = found.block;
-  if (kind === 'threads' && type !== 'review')
-    return { ok: false, message: `threads is for a review; ${id} is ${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type}.` };
+  if (partial && type !== 'review') return { ok: false, message: `${kind} is for a review; ${id} is ${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type}.` };
   if (whole.type !== undefined && type !== whole.type) return { ok: false, message: 'An update can’t change a block’s type.' };
   // Any other update asks again, so it reopens a block you already answered. Not over an answer the agent hasn’t
   // read (#123): the person would see it vanish, and the agent would never learn what it erased.

@@ -6,7 +6,7 @@
 import { shownBlock, updatedBlock } from './block-json-schema.mjs';
 
 /** Every field the block schemas name, in any type or in an update. */
-const FIELDS = new Set([shownBlock({}), updatedBlock()].flatMap((schema) => schema.anyOf.flatMap((t) => Object.keys(t.properties ?? {}))));
+const FIELDS = new Set([shownBlock({}), updatedBlock({})].flatMap((schema) => schema.anyOf.flatMap((t) => Object.keys(t.properties ?? {}))));
 
 /** What the tool says it didn’t do. */
 const NOT_DONE = { show_block: 'The block wasn’t shown.', update_block: 'The update wasn’t applied.' };

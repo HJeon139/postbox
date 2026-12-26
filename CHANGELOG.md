@@ -2,6 +2,48 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.6 (2026-12-26)
+
+### Fixes
+
+- **app:** end a touch's press TAP_MS after its last finger lifts, not its first
+- **app:** keep a press held when Space or a mouse goes down soon after a touch with no click
+- **app:** keep a second press held when the last touch had no click
+- **app:** name the press's new callers, and the file drawMath is in
+- **app:** end a touch's press at its tap's click, not as the finger lifts
+- **app:** wait for a press's end only for a picture whose size it holds
+- **app:** lay the page out once per press, however many pictures load
+- **app:** show and time a picture that comes into view under a press once the press ends
+- **app:** hold a loading picture's and a diagram's height while a press is down
+
+## 5.87.5 (2026-12-26)
+
+### Fixes
+
+- **blocks:** drop a review's previous text on a revision of its files alone
+- **blocks:** offer a review's id and files alone in update_block's schema
+- **blocks:** place a skipped file where a review names it on files alone
+- **blocks:** drop a review's outcome when its files alone ask again
+- **blocks:** let update_block change a review's files by its id alone
+
+## 5.87.4 (2026-12-26)
+
+### Fixes
+
+- **tools:** let a run that passed exit 0 when its heavy slot is gone at release
+- **tools:** stop a leftover heavy-slot waiter file from holding up a free slot
+- **tools:** count the heavy-slot waiters ahead before looking at the slots
+- **heavy-lock:** drop the dangling colon when nothing is held, and document the order
+- **heavy-lock:** give the slot to the run that has waited longest
+
+## 5.87.3 (2026-12-26)
+
+### Fixes
+
+- **uat:** count a job left on a host, or by an agent’s own command, as one that wakes its agent
+- **uat:** wait for a background job that will wake its agent before a run moves on
+- **claude:** keep the job of a command moved to the background after it printed something
+
 ## 5.87.2 (2026-12-26)
 
 ### Fixes
