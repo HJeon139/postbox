@@ -128,13 +128,17 @@ const hostForm = (app, fake) => ({
   /** @param {Locator} s @param {string} f @param {any} ctx */
   input: (s, f, ctx) => {
     if (f === 'folder') return s.locator(`#ho-${ctx.a}-pf-${ctx.pid}`);
+    if (f === 'short') return s.getByRole('textbox', { name: 'Short name', exact: true });
     if (f === 'helpersAtOnce') return s.getByRole('spinbutton', { name: 'Temporary agents at work at once', exact: true });
     return s.getByRole('textbox', { name: 'Node’s path', exact: true });
   },
   save: (/** @type {Locator} */ s) => s.getByRole('button', { name: 'Save', exact: true }).click(),
   /** @param {string} f @param {any} ctx */
-  stored: (f, ctx) =>
-    f === 'folder' ? (app.store.state.projects[ctx.pid].hostFolders?.[ctx.a] ?? '') : String(app.store.state.hosts[ctx.a].settings?.[f] ?? ''),
+  stored: (f, ctx) => {
+    if (f === 'folder') return app.store.state.projects[ctx.pid].hostFolders?.[ctx.a] ?? '';
+    if (f === 'short') return app.store.state.hosts[ctx.a].short ?? '';
+    return String(app.store.state.hosts[ctx.a].settings?.[f] ?? '');
+  },
   /** @param {string} f @param {string} v @param {any} ctx */
   theirs: (f, v, ctx) => {
     if (f === 'folder') {
@@ -142,6 +146,7 @@ const hostForm = (app, fake) => ({
       return app.store.emit('project', { ...pr, hostFolders: { ...pr.hostFolders, [ctx.a]: v } });
     }
     const host = app.store.state.hosts[ctx.a];
+    if (f === 'short') return app.store.emit('host', { ...host, short: v });
     app.store.emit('host', { ...host, settings: { ...host.settings, [f]: f === 'helpersAtOnce' ? Number(v) : v } });
   },
   url: '**/api/hosts/*',
@@ -167,6 +172,7 @@ export const typedBy = (form, f, who) => {
   if (form === 'host' && f === 'helpersAtOnce') return /** @type {Record<string, string>} */ ({ A: '11', B: '12', C: '13' })[who];
   if (form === 'host' && f === 'nodePath') return `/opt/${who}/bin/node`;
   if (form === 'host' && f === 'folder') return `/srv/${who}`;
+  if (form === 'host' && f === 'short') return `s${who.toLowerCase()}`;
   if (form === 'project') return `https://example.com/${who}.git`;
   return `${f}-${who}`;
 };

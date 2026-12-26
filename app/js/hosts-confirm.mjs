@@ -20,6 +20,44 @@ const installFailed = (e) =>
     ),
   );
 
+/**
+ * Holds a confirm’s action while its step is on its way, however long it takes: with aria-disabled, as press-once.mjs
+ * holds a pressed control, never `disabled`, so focus stays on it. Says whether it wasn’t held already.
+ * @param {HTMLElement} go @param {string} text  what it says meanwhile
+ */
+const hold = (go, text) => {
+  if (go.getAttribute('aria-disabled') === 'true') return false;
+  go.setAttribute('aria-disabled', 'true');
+  go.textContent = text;
+  return true;
+};
+
+/** Turns a confirm’s action on again, saying what it does now. @param {HTMLElement} go @param {string} text */
+const free = (go, text) => {
+  go.removeAttribute('aria-disabled');
+  go.textContent = text;
+};
+
+/**
+ * A step’s refusal after its confirm was closed, Escape while it was on its way: a toast naming the host, as #2794’s
+ * rule puts a refusal whose form has gone. @param {string} title @param {any} e
+ */
+const refusedClosed = (title, e) => toast({ title, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' });
+
+/** Focuses the list’s +, where the next host is added: the place left once a host’s card has gone. */
+const focusNew = () => document.getElementById('ho-new')?.focus();
+
+/**
+ * After a step succeeds: closes its confirm if it’s still open, which puts focus back on what opened it. Closed
+ * before, with Escape, focus stays where the person put it, unless it fell to the page, what opened the confirm gone
+ * with the host’s card. @param {HTMLElement} go @param {() => void} close
+ */
+const doneWith = (go, close) => {
+  if (go.isConnected) close();
+  const at = document.activeElement;
+  if (!at || at === document.body) focusNew();
+};
+
 /** The install confirm’s Install, which installs and says how it went. @param {any} host @param {HTMLElement} result @param {() => void} close */
 function installGo(host, result, close) {
   const go = h(
@@ -28,20 +66,19 @@ function installGo(host, result, close) {
       type: 'button',
       id: 'ho-install-go',
       onclick: async () => {
-        go.disabled = true;
-        go.textContent = 'Installing…';
+        if (!hold(go, 'Installing…')) return;
         fill(result);
         try {
           const r = await api(`/api/hosts/${host.id}/install`, {});
-          close();
+          doneWith(go, close);
           toast({
             title: r.installed === false ? `This Postbox was already on ${host.name}` : `Installed Postbox on ${host.name}`,
             text: 'Postbox connects when an agent’s turn there needs it.',
           });
         } catch (e) {
+          if (!go.isConnected) return refusedClosed(`Couldn’t install Postbox on ${host.name}`, e);
           fill(result, installFailed(e));
-          go.disabled = false;
-          go.textContent = 'Install again';
+          free(go, 'Install again');
         }
       },
     },
@@ -92,7 +129,7 @@ export const confirmTakeover = (host) => {
       onclick: () =>
         api(`/api/hosts/${host.id}/retry`, { takeover: true })
           .then(() => {
-            dlg.close();
+            doneWith(go, dlg.close);
             say(`Taking over ${host.name}`);
           })
           .catch((e) => toast({ title: `Couldn’t take over ${host.name}`, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' })),
@@ -145,19 +182,19 @@ function removeGo(host, status, { noToken, label }, close) {
       // It names the host, whose name may be long: it wraps rather than run off a narrow window.
       style: { whiteSpace: 'normal', overflowWrap: 'anywhere', height: 'auto', minHeight: '32px', paddingBlock: '6px' },
       onclick: async () => {
-        go.disabled = true;
-        go.textContent = noToken ? 'Removing…' : `Removing Postbox from ${host.name}…`;
+        if (!hold(go, noToken ? 'Removing…' : `Removing Postbox from ${host.name}…`)) return;
         fill(status);
         try {
           const r = await api(`/api/hosts/${host.id}`, undefined, 'DELETE');
-          close();
-          // Its card, and the Remove… focus would go back to, are gone.
-          document.getElementById('ho-new')?.focus(); // the list’s +, where the next host is added
+          const open = go.isConnected;
+          doneWith(go, close);
+          // Its card, and the Remove… focus went back to, go with the host.
+          if (open) focusNew();
           toast({ title: `Removed ${host.name}`, text: r.stopped ? `Stopped ${plural(r.stopped, 'turn')} there first.` : '' });
         } catch (e) {
+          if (!go.isConnected) return refusedClosed(`Couldn’t remove ${host.name}`, e);
           fill(status, removeFailed(e));
-          go.disabled = false;
-          go.textContent = 'Try again';
+          free(go, 'Try again');
         }
       },
     },
