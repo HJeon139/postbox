@@ -13,17 +13,17 @@
 export const READ_TOOLS = new Set(['read_conversation', 'read_message', 'search_conversation', 'list_assets', 'read_asset', 'search_assets', 'read_app']);
 
 /**
- * Postbox’s tools that look rather than answer: the reads, and view_app, which shows the agent an app as the person sees
- * it and changes nothing. Words written before a look were written before the agent knew what it showed, so they don’t
- * answer the person (ending-reaction.mjs, owesAnswer).
+ * Postbox’s tools that look rather than answer: the reads; view_app, which shows the agent an app as the person sees it
+ * and changes nothing; and ask_advisor, whose advice the answer may follow. Words written before a look were written
+ * before the agent knew what it showed, so they don’t answer the person (ending-reaction.mjs, owesAnswer).
  */
-export const LOOKS = new Set([...READ_TOOLS, 'view_app']);
+export const LOOKS = new Set([...READ_TOOLS, 'view_app', 'ask_advisor']);
 
 /**
  * Postbox’s tools that answer no one: they look, ask, or keep something for later (a wake, a term). A turn that called
  * nothing else still owes its reply.
  */
-export const NO_ANSWER = new Set([...LOOKS, 'permission_prompt', 'schedule_wake', 'cancel_wake', 'define_term', 'ask_advisor']);
+export const NO_ANSWER = new Set([...LOOKS, 'permission_prompt', 'schedule_wake', 'cancel_wake', 'define_term']);
 
 /**
  * Whether a call to one of Postbox’s tools is work its turn has to report: it acted, and did more than react. The one

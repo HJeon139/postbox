@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { noteAnswer } from '../server/empty-reply.mjs';
 import { owesAnswer, wroteWords } from '../server/ending-reaction.mjs';
-import { isOwnWork } from '../server/tool-gate.mjs';
+import { isOwnWork, LOOKS } from '../server/tool-gate.mjs';
+import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 
 const ASKED = { id: 'q' };
 const TOOK = [{ source: 'person', itemId: 'q' }];
@@ -28,4 +29,24 @@ test('#2752: a turn that only viewed an app still owes the person its answer', (
 test('#2752: a line before view_app isn’t the answer, and words after it are', () => {
   assert.equal(owesAnswer(turnOf('Let me look at the chart.', 'view_app'), ASKED, TOOK), true);
   assert.equal(owesAnswer(turnOf('view_app', 'The bars are green.'), ASKED, TOOK), false);
+});
+
+test('#2752: a line before ask_advisor isn’t the answer: the answer comes from the advice', () => {
+  assert.equal(owesAnswer(turnOf('Let me get a second opinion.', 'ask_advisor'), ASKED, TOOK), true);
+  assert.equal(owesAnswer(turnOf('ask_advisor', 'Use the second layout.'), ASKED, TOOK), false);
+});
+
+/** Postbox’s tools that look rather than answer, by what they do: they read, list, search or view, or ask an advisor. */
+const looksByName = TOOL_DEFS.map((t) => t.name).filter((name) => /^(read|list|search|view)_/.test(name) || name === 'ask_advisor');
+
+test('#2752: every tool that looks rather than answers resets the words before it, and none answers the person', () => {
+  assert.ok(looksByName.length >= 9, `found ${looksByName.length}: ${looksByName.join(', ')}`);
+  for (const name of looksByName) {
+    assert.ok(LOOKS.has(name), `${name} is a look`);
+    assert.equal(isOwnWork(name), false, `${name} is no work to report`);
+    assert.equal(owesAnswer(turnOf(name), ASKED, TOOK), true, `${name} alone isn’t the answer`);
+    assert.equal(owesAnswer(turnOf('A line first.', name), ASKED, TOOK), true, `a line before ${name} isn’t the answer`);
+    assert.equal(owesAnswer(turnOf(name, 'The answer.'), ASKED, TOOK), false, `words after ${name} are`);
+  }
+  for (const name of LOOKS) assert.ok(looksByName.includes(name), `${name} in LOOKS is a tool Postbox offers`);
 });
