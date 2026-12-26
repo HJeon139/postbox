@@ -11,7 +11,7 @@ import { toast } from './ui.mjs';
 
 /**
  * A field of the tab: it stops at its bound as you type (`max`, from PROFILE), so a save never cuts what you see. Under
- * it, a line says when another page changed it (form-start.mjs). @returns {{ el: HTMLElement, control: HTMLInputElement, line: HTMLElement }}
+ * it, a line says when another page changed it too (form-start.mjs). @returns {{ el: HTMLElement, control: HTMLInputElement, line: HTMLElement }}
  */
 const field = (
   /** @type {string} */ key,
@@ -129,7 +129,8 @@ export function profile(_paint, setFoot) {
   // Until they first save, the Name field holds the one their account gave, which is theirs to change or clear. It
   // starts from nothing stored, so Save sends it, as its help says. Once they have saved, it holds what they saved: a
   // name they emptied stays empty. A record kept because they sent a message (`unsaved`, server/people.mjs) isn’t a save.
-  const kept = Boolean(sentOf('profile')) || (Boolean(S().people?.[person.id]) && !person.unsaved);
+  const saved = () => Boolean(S().people?.[person.id]) && !me()?.unsaved;
+  const kept = Boolean(sentOf('profile')) || saved();
   const { start } = form;
   const fields = {
     name: field('name', 'pf-name', 'Name', kept ? start.name : person.name, nameHelp(person, kept), { max: PROFILE.name }),
@@ -167,6 +168,8 @@ export function profile(_paint, setFoot) {
   const all = Object.entries(fields);
   form.values = () => Object.fromEntries(all.map(([k, f]) => [k, f.control.value]));
   form.set = (k, v) => {
+    // A first save refused: nothing is saved still, so the Name goes back to the one their account gave.
+    if (k === 'name' && !saved()) v = person.name;
     fields[/** @type {keyof typeof fields} */ (k)].control.value = v;
   };
   form.alive = () => fields.name.control.isConnected;

@@ -241,6 +241,36 @@ test('#2794 a keep-up-to-date toggle refused after Settings opened again shows u
   await expect.soft(page.locator('#toasts .toast').filter({ hasText: 'Refused for this test.' }), 'not in a toast').toHaveCount(0);
 });
 
+// The toggle’s refusal went to the Hosts tab that last drew the host’s editor, so a second Settings sheet, opened over
+// the first from ⌘K and closed after it drew the same host’s editor, took it: the refusal fell to a toast and the
+// toggle the person turned stayed on. It goes to the editor it was sent from while that’s still open, as on `main`.
+test('#2794 a keep-up-to-date toggle refused after a second Settings sheet drew the host’s editor shows under the toggle turned', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  const a = freshHost(app, fake, A);
+  fake.set(a, { state: 'disconnected', keepUpdated: false });
+  const sheets = page.getByRole('dialog', { name: 'Settings' });
+  const lower = await openHosts(page, app);
+  await lower.getByRole('button', { name: `Edit settings for ${A}` }).click();
+  const put = await holdAnswers(page, `**/api/hosts/${a}/keep-updated`, (r) => r.method() === 'PUT', { refuse: REFUSAL });
+  const toggle = lower.getByRole('region', { name: A, exact: true }).getByRole('checkbox', { name: 'Keep Postbox up to date on this host' });
+  await toggle.click();
+  await put.fetched;
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.locator('.dialog.palette input').fill('Settings');
+  await page.keyboard.press('Enter');
+  await expect(sheets, 'a second Settings sheet opens over the first').toHaveCount(2);
+  const upper = sheets.nth(1);
+  await upper.getByRole('tab', { name: 'Hosts' }).click();
+  await upper.getByRole('button', { name: `Edit settings for ${A}` }).click();
+  await expect(upper.getByRole('region', { name: A, exact: true }).getByRole('checkbox', { name: 'Keep Postbox up to date on this host' })).toBeVisible();
+  await upper.getByRole('button', { name: 'Close' }).click();
+  await expect(sheets, 'the first sheet stays, with the host’s editor open').toHaveCount(1);
+  put.release();
+  await expect(lower.locator(`#ho-${a}-keepUpdated-err`), 'the refusal shows under the toggle turned').toHaveText('Refused for this test.');
+  await expect.soft(toggle, 'which goes back to what’s stored: off').toHaveAttribute('aria-checked', 'false');
+  await expect.soft(page.locator('#toasts .toast').filter({ hasText: 'Refused for this test.' }), 'not in a toast').toHaveCount(0);
+});
+
 // A host’s answer moved focus to Save (refused) or Edit (accepted) wherever focus was. It moves focus only when
 // focus is in that editor, as a persona’s and a room’s do: here the person has gone to the tab list meanwhile.
 for (const [what, refuse] of /** @type {const} */ ([

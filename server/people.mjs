@@ -70,7 +70,7 @@ export class People {
    */
   saveProfile(person, sent) {
     const fields = profileOf(sent);
-    const { unsaved: _, ...kept } = this.store.state.people[person.id] ?? { ...person, createdAt: Date.now() };
+    const { unsaved: _, ...kept } = this.store.pending.person(person.id) ?? { ...person, createdAt: Date.now() };
     const profile = { ...kept.profile };
     for (const key of Object.keys(/** @type {object} */ (sent))) delete profile[key];
     const saved = { ...kept, profile: { ...profile, ...fields } };
