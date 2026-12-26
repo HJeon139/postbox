@@ -1,7 +1,7 @@
 // #2814: each kind of answer (words, a progress block, another block, an app, a review), before or after a look, with
 // an ending reaction or without one, to the person’s question and to their statement. Only words after the last look,
 // and anything shown but a progress block, answer: a progress block says work is under way, so the answer is text
-// written with it (designs/rooms-at-scale.md, “A turn that ends on a reaction”). Run alone, it prints the table.
+// written with it (designs/rooms-at-scale.md, “A turn that ends on a reaction”). With WINDOW_TABLE=1, it prints the table.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
