@@ -9,7 +9,7 @@ import { GONE_TOOLS } from '../../shared/mcp-tools.mjs';
 import { REMOTE_LIMITS, takenOverText, toolRoute } from '../../shared/remote-protocol.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
 import { AgentFileError, stageFiles } from '../agent-files.mjs';
-import { noteAnswer } from '../empty-reply.mjs';
+import { notedTools } from '../empty-reply.mjs';
 import { pictureInfo } from '../media-check.mjs';
 import { keptIfShown } from '../review-files.mjs';
 import { isSkipCode } from '../review-skips.mjs';
@@ -145,11 +145,11 @@ function refuseEnded(rts, link, se, m) {
  {Promise<{ ok: boolean, text: string, closed?: boolean, asksNoOne?: boolean, wakes?: boolean, left?: string, saves?: boolean, images?: { name: string, mimeType: string, data: string }[] }>} */
 
 async function applyTool(rts, live, m) {
-  // The asset tools and view_app are their own modules’, beside the runtime’s tools and recorded as they are, as
-  // server/mcp.mjs adds them (#417); the asset tools take text only here, since a path names a file on the host.
+  // The asset tools and view_app are their own modules’, beside the runtime’s tools and noted and recorded as they are,
+  // as server/mcp.mjs adds them (#417); the asset tools take text only here, since a path names a file on the host.
   const own = { ...rts.rt.assets.tools(live.sessionId, live.rt, { onHost: true }), view_app: (a) => viewApp(rts.rt, live.sessionId, a, ON_HOST) };
   // A read returns a review’s pictures as images only where the daemon and the calling shim both carry them (#2581).
-  const tools = { ...rts.rt.toolsFor(live.sessionId, live.rt, { hostImages: m.images === true }), ...recordedTools(rts.rt, live.rt, own) };
+  const tools = { ...rts.rt.toolsFor(live.sessionId, live.rt, { hostImages: m.images === true }), ...recordedTools(rts.rt, live.rt, notedTools(live.rt, own)) };
   if (Object.hasOwn(GONE_TOOLS, m.name)) return { ok: false, text: GONE_TOOLS[m.name] };
   if (!Object.hasOwn(tools, m.name)) return { ok: false, text: `There’s no tool called “${m.name}”.` };
   // The one write gate, as for a local turn's call (server/tool-gate.mjs): while the store is closed, a write is refused.
@@ -164,7 +164,6 @@ async function applyTool(rts, live, m) {
     // The turn may have been stopped, or the store closed, while its files were stored.
     const late = () => (live.rt.closed ? STOPPED_TEXT : closedTo(rts.rt, m.name));
     const r = await keptIfShown(app, (given) => (late() ? { ok: false, message: late() } : tools[m.name](app.args, given)));
-    noteAnswer(live.rt, m.name, r);
     return {
       ok: !(r.ok === false && !r.waiting),
       asksNoOne: r.asksNoOne === true,

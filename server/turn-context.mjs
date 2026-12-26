@@ -11,7 +11,7 @@ import { addDirsOf, rulesOf } from './child-grants.mjs';
 import { headroomFor } from './child-headroom.mjs';
 import { picksFor } from './child-pick.mjs';
 import { freePlaces, placesText } from './child-queue.mjs';
-import { noteSubagentEnd, stepGoesOn, toldOfWork } from './ending-reaction.mjs';
+import { noteSubagentEnd, stepGoesOn, wroteWords } from './ending-reaction.mjs';
 import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
@@ -206,7 +206,7 @@ function replyWords(rt, se0, turn, live) {
       if (!delta) return;
       const id = wordsSegment(rt, turn, se0);
       turn.said += delta;
-      if (delta.trim()) toldOfWork(turn);
+      if (delta.trim()) wroteWords(turn);
       turn.partWords[id] = (turn.partWords[id] ?? 0) + delta.length;
       liveText(rt, turn, id, delta); // held for its window, then stored (server/live-text.mjs)
       if (rt.store.pending.session(turn.sessionId)?.state !== 'gen') liveUpdate(rt, turn, { state: 'gen', currentStep: 'Writing a reply' });
