@@ -84,10 +84,19 @@ export function pressEnds(ended) {
   let tap = 0;
   /** What this press heard go down: a lift it never heard holds it HOLD_MS at most, and no later press. */
   const down = new Set();
+  /** @type {Set<number>} */
+  const touches = new Set();
+  const drop = (/** @type {unknown} */ k) => {
+    if (down.delete(k) && !down.size) {
+      clearTimeout(tap);
+      tap = window.setTimeout(end, 0);
+    }
+  };
   const end = () => {
     hold?.abort();
     hold = null;
     down.clear();
+    touches.clear();
     clearTimeout(bound);
     clearTimeout(tap);
     ended();
@@ -107,6 +116,10 @@ export function pressEnds(ended) {
     down: () => hold !== null,
     /** @param {Event} e  the pointerdown, mousedown or Space’s keydown that starts a press */
     start(e) {
+      if (e instanceof PointerEvent && e.pointerType === 'touch') {
+        if (e.isPrimary) for (const id of touches) down.delete(id);
+        touches.add(e.pointerId);
+      }
       // It’s down, so a lifted touch’s timer mustn’t end it.
       clearTimeout(tap);
       // Nothing else is down, even when a touch lifted with no click within TAP_MS: its own HOLD_MS.
@@ -121,6 +134,7 @@ export function pressEnds(ended) {
       // A mouse press may come as mouse events alone, with no pointer events, as in Firefox with touch emulated.
       for (const type of ['pointerup', 'pointercancel', 'mouseup']) window.addEventListener(type, lift, opts);
       window.addEventListener('keyup', (e) => e.key === ' ' && lift(e), opts);
+      window.addEventListener('blur', (e) => e.target === window && drop(' '), opts);
     },
   };
 }
