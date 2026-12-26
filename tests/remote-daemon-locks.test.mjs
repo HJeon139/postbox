@@ -141,10 +141,14 @@ test('host attach judges the start lock by its owner: a live one is waited for h
       assert.equal(await run(-1), 0, `broken at once: ${text}`);
       assert.deepEqual(readdirSync(dirname(p.lock)), [], 'nothing set aside is left');
     }
-    // One with no record yet, as one just made, is waited for while it’s fresh.
+    // One with no record, which no attach or install leaves (each places its lock whole, #2812), is waited for while
+    // it’s fresh; an empty one is replaced at once, as rename(2) replaces an empty folder.
     clock = Date.now();
     held(null);
+    writeFileSync(`${p.lock}/stray`, '');
     assert.equal(await run(2), 2);
+    held(null);
+    assert.equal(await run(-1), 0, 'an empty one is replaced at once');
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

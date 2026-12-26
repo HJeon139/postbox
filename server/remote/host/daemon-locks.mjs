@@ -5,7 +5,7 @@
 import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DIR_MODE, FILE_MODE } from '../../../shared/remote-protocol.mjs';
-import { dropBreak, holdBreak, lockStale } from './daemon-break.mjs';
+import { dropBreak, holdBreak, lockStale, placeLock } from './daemon-break.mjs';
 import { BREAK_STALE_MS, EXIT, PID_BREAK_STALE_MS } from './daemon-constants.mjs';
 import { LOCK_OWNER } from './proc.mjs';
 
@@ -26,31 +26,16 @@ export function ownerRecord(proc) {
 }
 
 /**
- * Takes the start lock, a folder in ~/.postbox-remote/locks, with `me` as its owner record: true if it’s taken. One
- * that’s held is broken if it’s stale (lockStale), and taken at once; one that isn’t is waited for (the caller tries
- * again), whether an attach or an install (install.mjs) holds it.
+ * Takes the start lock, a folder in ~/.postbox-remote/locks, with `me` as its owner record: true if it’s taken. It’s
+ * placed whole, record and all (placeLock). One that’s held is broken if it’s stale (lockStale), and taken at once;
+ * one that isn’t is waited for (the caller tries again), whether an attach or an install (install.mjs) holds it.
  * @param {string} lock @param {string} me @param {() => number} now @param {LockProc} proc
  */
 export function takeLock(lock, me, now, proc) {
   mkdirSync(dirname(lock), { recursive: true, mode: DIR_MODE });
   for (let tries = 0; tries < 2; tries++) {
-    try {
-      mkdirSync(lock, { mode: DIR_MODE });
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      if (lockStale(lock, now, proc) && breakLock(lock, me, now, proc)) continue;
-      return false;
-    }
-    // Written beside it and renamed in, so a reader never sees half a record.
-    const tmp = `${lock}/.${LOCK_OWNER}.${process.pid}`;
-    try {
-      writeFileSync(tmp, me, { mode: FILE_MODE });
-      renameSync(tmp, `${lock}/${LOCK_OWNER}`);
-    } catch (e) {
-      rmSync(lock, { recursive: true, force: true });
-      throw e;
-    }
-    return true;
+    if (placeLock(lock, me)) return true;
+    if (!(lockStale(lock, now, proc) && breakLock(lock, me, now, proc))) return false;
   }
   return false;
 }

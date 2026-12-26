@@ -35,10 +35,10 @@ export const RUNNER_START_POLL_MS = 50;
 /** How long an attach waits for the serve it started to answer. */
 export const SERVE_START_MS = 10_000;
 /**
- * A start lock with no owner record yet is one an attach or install has just made, and is held for this long; one
- * still without a record after it is from one that died between making it and writing its record, and is broken. A
- * lock with a record is judged by its owner alone. An attach waits for a held lock for up to SERVE_START_MS more than
- * this. The install script’s own grace (find’s -mmin +1) counts whole minutes, so it’s a minute, and cleanup’s is this.
+ * A start lock with no owner record, which no attach or install of this version leaves (each places it whole, #2812),
+ * is held for this long all the same, then broken. A lock with a record is judged by its owner alone. An attach waits
+ * for a held lock for up to SERVE_START_MS more than this. The install script’s own grace (find’s -mmin +1) counts
+ * whole minutes, so it’s a minute, and cleanup’s, for older versions’ locks, is this.
  */
 export const LOCK_STALE_MS = 3 * SERVE_START_MS;
 /**
