@@ -30,7 +30,18 @@ export function mayUse(rt, se, execution, message, { summarizeTo }) {
  * @param {any} rt @param {any} se @param {any} execution @param {any} message @param {{ summarizeTo: string|null }} o
  */
 export function enters(rt, se, execution, message, { summarizeTo }) {
-  if (!execution.outlived || execution.refused || execution.held.length || rt.turns.has(se.id) || typeof execution.control.admit !== 'function') return false;
+  return !execution.held.length && fits(rt, se, execution, message, { summarizeTo });
+}
+
+/** Whether the message that has waited longest for the process would enter it now. @param {any} rt @param {any} se @param {any} execution */
+export function heldEnters(rt, se, execution) {
+  const [next] = execution.held;
+  return Boolean(next) && fits(rt, se, execution, next.message, next);
+}
+
+/** enters(), whatever waits ahead. @param {any} rt @param {any} se @param {any} execution @param {any} message @param {{ summarizeTo: string|null }} o */
+function fits(rt, se, execution, message, { summarizeTo }) {
+  if (!execution.outlived || execution.refused || rt.turns.has(se.id) || typeof execution.control.admit !== 'function') return false;
   if (!mayUse(rt, se, execution, message, { summarizeTo })) return false;
   return execution.control.admit(rt.s.sessions[se.id] ?? se, message, probeContext(rt, se, execution, message)) !== null;
 }
@@ -55,10 +66,11 @@ export function probeContext(rt, se, execution, message = { kind: 'user', text: 
  * The live process turned the message away at the write: it was never taken, and goes back (putBack). The process
  * takes no message from then on (`refused`, which enters() reads): the check and the write disagreed about it, so
  * admitting the message again would only write and refuse it again, in a loop (found in review of #2172).
+ * Not when a job’s report came between the two: the check says no then as well, until the report is given (#2790).
  * @param {any} execution
  */
 export function refusedAtWrite(execution) {
-  if (execution) execution.refused = true;
+  if (execution && !execution.control.reporting?.()) execution.refused = true;
   return Object.assign(new Error('Claude Code’s running process could no longer take the message.'), { name: 'AbortError', notTaken: true });
 }
 

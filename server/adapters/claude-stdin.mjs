@@ -145,7 +145,7 @@ function heldLimit(ceiling, end) {
  * end the loop: with stream-json input the CLI exits instead of waiting for it (2.1.339).
  * @param {import('node:stream').Writable} stdin @param {string} text @param {((err?: unknown) => void) | undefined} written
  * @param {{ ceiling?: number, end?: () => unknown, pictures?: any[] }} [o]  the limit (waitCeiling), what ends it there, its pictures
- * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, looping: boolean }, wrote: () => void, owed: () => number }}  clear: stops the count, once the process has exited; holding: what keeps it open besides jobs; wrote: a message was written in; owed: reports of ended tasks the CLI hasn’t started yet
+ * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, looping: boolean }, wrote: () => void, owed: () => number, reporting: () => boolean }}  clear: stops the count, at the exit; holding: what keeps it open besides jobs; wrote: a message was written in; owed, reporting: as reportsOwed’s
  */
 export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {}, pictures = [] } = {}) {
   stdin.write(userLine(text, { pictures }), written);
@@ -202,7 +202,7 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {}, p
     idle = false;
     clear();
   };
-  return Object.assign(read, { clear, holding, wrote, owed: () => reports.owed() });
+  return Object.assign(read, { clear, holding, wrote, owed: () => reports.owed(), reporting: reports.reporting });
 }
 
 /**

@@ -57,10 +57,18 @@ test('#1975 a slash command waits for the exit: the CLI runs it as the prompt of
   await waits(() => {}, { kind: 'user', text: '/compact', slash: true });
 });
 
-test('#1975 a message whose turn would resume another Claude Code session waits for the exit', { timeout: 15_000 }, async () => {
-  await waits((r) =>
-    arrange.setSession(r.rt, r.se.id, { backendState: { ...(r.store.state.sessions[r.se.id].backendState ?? {}), claudeSessionId: 'another-session' } }),
-  );
+test('#1975 a message whose turn would resume another Claude Code session waits', { timeout: 15_000 }, async () => {
+  const r = await idleProcess();
+  const own = r.store.state.sessions[r.se.id].backendState;
+  arrange.setSession(r.rt, r.se.id, { backendState: { ...own, claudeSessionId: 'another-session' } });
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
+  await sleep(30);
+  assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
+  assert.equal(r.rt.turns.has(r.se.id), false, 'no turn began');
+  // The process’s next turn saves its own session back, the one the message would resume now, so it enters (#2790).
+  r.go();
+  await until(() => lines(r.spawned[0]).length === 2, 'it entered');
+  assert.equal(r.store.state.sessions[r.se.id].backendState.claudeSessionId, own.claudeSessionId);
 });
 
 test('#1975 a model change waits for the exit', { timeout: 15_000 }, async () => {
