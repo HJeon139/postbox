@@ -1,6 +1,6 @@
 // What #2794 leaves of a host’s save after #2784 (#2766): a save whose request never ends, Save’s state while one is
-// on its way, a refusal that would change a field the person didn’t touch, a refusal after a later save succeeded, and
-// an older answer arriving after a newer one. These fail until #2794’s fixes land, after #2784 merges.
+// on its way, a refusal after a later save succeeded, and an older answer arriving after a newer one. A refusal that
+// would change a field the person didn’t touch is in settings-kept-2794.spec.mjs.
 
 import { expect, test } from '@playwright/test';
 import { holdAnswers } from './hold-answers.mjs';
@@ -121,31 +121,6 @@ test('#2794 a host’s Save that waits for a save stays focusable, and turns on 
   await expect(save, 'once the save lands, Save is on').not.toHaveAttribute('aria-disabled', 'true');
   await expect(save, 'with focus still on it').toBeFocused();
   patch.release();
-});
-
-// Item 3, as the owner decided: a field the person didn’t touch keeps the value they were shown, and the editor says
-// another page changed it, so the draft doesn’t change by itself and saving doesn’t undo the other change unsaid.
-test('#2794 a refusal keeps a field the person didn’t touch as shown, and says another page changed it', async ({ page }) => {
-  allowPageError(page, /status of 409/);
-  const a = freshHost(app, fake, A);
-  otherPageSets(a, { nodePath: '/usr/local/bin/node' });
-  fake.set(a, { state: 'disconnected' });
-  const settings = await openHosts(page, app);
-  await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
-  await atOnce(page).fill('12');
-  await atOnce(page).press('Tab');
-  const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { refuse: REFUSAL });
-  await settings.getByRole('button', { name: 'Save', exact: true }).click();
-  await patch.fetched;
-  await reopen(settings);
-  const node = card(page, A).getByRole('textbox', { name: 'Node’s path', exact: true });
-  await expect(node, 'the editor opened again shows the stored path').toHaveValue('/usr/local/bin/node');
-  otherPageSets(a, { nodePath: '/opt/other/bin/node' });
-  await synced(page, app);
-  patch.release();
-  await expect(page.locator(`#ho-${a}-form-err`), 'the refusal shows in the editor').toContainText('Refused for this test.');
-  await expect.soft(node, 'the untouched path stays as shown').toHaveValue('/usr/local/bin/node');
-  await expect.soft(card(page, A), 'and the editor says another page changed it').toContainText(/another page/i);
 });
 
 // Item 4: a refusal of the first save that lands after a second save of the same host succeeded is shown, and says
