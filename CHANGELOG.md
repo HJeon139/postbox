@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.4 (2026-12-26)
+
+### Fixes
+
+- **tools:** let a run that passed exit 0 when its heavy slot is gone at release
+- **tools:** stop a leftover heavy-slot waiter file from holding up a free slot
+- **tools:** count the heavy-slot waiters ahead before looking at the slots
+- **heavy-lock:** drop the dangling colon when nothing is held, and document the order
+- **heavy-lock:** give the slot to the run that has waited longest
+
 ## 5.87.3 (2026-12-26)
 
 ### Fixes
