@@ -1,6 +1,6 @@
 // The start lock and daemon.pid (#120; designs/architecture/remote-hosts.md, “Locks on the host”): the folder an attach
-// or install holds while it starts a daemon or replaces a version’s folder, the file a daemon holds for its life, and
-// the break locks that let one stale lock be removed at a time.
+// or install holds while it starts a daemon or replaces a version’s folder, and the file a daemon holds for its life.
+// The break locks that let one stale lock be removed at a time are daemon-break.mjs’s.
 
 import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';

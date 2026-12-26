@@ -3,7 +3,7 @@
 // break. No network; nothing touches the real home folder.
 
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { bootId } from '../../server/remote/host/proc.mjs';
@@ -65,3 +65,46 @@ test('an install passes a dead break lock set aside that can’t be removed, and
     rmSync(m.root, { recursive: true, force: true });
   }
 });
+
+/** Puts an `mv` first on the install’s PATH that runs `sh` once, just before it moves `from` to a name with `to` in it. */
+function beforeMove(/** @type {ReturnType<typeof machines>} */ m, /** @type {string} */ from, /** @type {string} */ to, /** @type {string} */ sh) {
+  const bin = join(m.root, 'bin');
+  mkdirSync(bin);
+  const once = join(m.root, 'moved');
+  const body = `if [ "$1" = "${from}" ] && [ ! -e "${once}" ]; then case $2 in *${to}*) : > "${once}"; ${sh};; esac; fi`;
+  writeFileSync(join(bin, 'mv'), `#!/bin/sh\n${body}\nexec /bin/mv "$@"\n`, { mode: 0o755 });
+  m.env.PATH = `${bin}:${m.env.PATH}`;
+  return once;
+}
+
+for (const at of ['breaks a stale one', 'drops its own'])
+  test(`an install that sets a live breaker’s break lock aside as it ${at} leaves it there`, { skip: SKIP }, () => {
+    const m = machines();
+    try {
+      const { tar } = bundle({ version: VERSION });
+      const lock = hostPaths(m.home, VERSION).lock;
+      const brk = `${lock}.break`;
+      const dead = JSON.stringify({ pid: deadPid(), bootId: bootId(), startTime: 1 });
+      const breaking = at === 'breaks a stale one';
+      for (const dir of breaking ? [lock, brk] : [lock]) {
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        writeFileSync(join(dir, 'owner'), dead);
+      }
+      const live = join(m.root, 'live');
+      writeFileSync(live, liveRecord());
+      // Another breaker moved what the install judged, and a live one took the name, just before the install’s own mv.
+      const once = beforeMove(m, brk, '.gone.', `/bin/mv "${brk}" "${brk}.gone.4321"; mkdir "${brk}"; cp "${live}" "${brk}/owner"`);
+      const r = installOnce(m, tar);
+      assert.ok(existsSync(once), 'the order was forced');
+      assert.equal(r.status, breaking ? 75 : 0, r.stderr);
+      const left = readdirSync(dirname(lock)).filter((n) => n.includes('.break'));
+      assert.deepEqual(
+        left.map((n) => readFileSync(join(dirname(lock), n, 'owner'), 'utf8')),
+        [liveRecord()],
+        'the live breaker’s record is there, and no other',
+      );
+      assert.notEqual(left[0], basename(brk), 'set aside, never put back');
+    } finally {
+      rmSync(m.root, { recursive: true, force: true });
+    }
+  });

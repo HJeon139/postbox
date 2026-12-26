@@ -94,12 +94,13 @@ test('a breaker and two takers: while X has a live breaker’s lock set aside, a
     assert.equal(zTook, false, 'Z didn’t take the start lock while Y was removing it');
     assert.equal(read(join(r.lock, 'owner')), rec(900), 'the start lock is still the one Y is removing');
     assert.deepEqual(r.breakers(), [rec(920)], 'Y’s break lock is still there, and nobody else’s');
+    assert.equal(existsSync(r.brk), false, 'and stays aside: nobody puts it back');
   } finally {
     r.done();
   }
 });
 
-test('two breakers and a live holder: both found the same dead lock stale before Y took the name, and neither moves Y’s off it for good', () => {
+test('two breakers and a live holder: both found the same dead lock stale before Y took the name, and neither takes the start lock or removes Y’s break lock', () => {
   const r = room();
   try {
     hold(r.brk, 901);
@@ -161,6 +162,18 @@ test('a breaker that died after setting a stale break lock aside leaves nothing 
     assert.equal(takeLock(r.lock, rec(910), Date.now, r.proc()), true);
     dropLock(r.lock, rec(910));
     assert.deepEqual(readdirSync(r.root), [], 'the dead lock set aside went with the break');
+  } finally {
+    r.done();
+  }
+});
+
+test('a breaker passes its own break lock set aside, left by an earlier try, and drops it with this one', () => {
+  const r = room();
+  try {
+    hold(`${r.brk}.gone.4321`, 910);
+    r.live.add(910);
+    assert.equal(takeLock(r.lock, rec(910), Date.now, r.proc()), true);
+    assert.deepEqual(readdirSync(r.root), ['start.lock'], 'neither break lock is left');
   } finally {
     r.done();
   }
