@@ -20,7 +20,7 @@ import { GONE_TOOLS, TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { namedImageParts } from '../shared/remote-protocol-parts.mjs';
 import { withCheck } from './app-check-wait.mjs';
 import { offersBring } from './bring.mjs';
-import { noteAnswer } from './empty-reply.mjs';
+import { notedTools } from './empty-reply.mjs';
 import { BETWEEN_TURNS, callerOf } from './mcp-caller.mjs';
 import { asksByPrompt, NOT_YOUR_PROMPT, permission } from './permission-prompt.mjs';
 import { keptIfShown } from './review-files.mjs';
@@ -80,7 +80,7 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
       if (gated) return gated.refused ? fail(-32001, gated.refused) : reply(gated.result);
       if (closedTo(rt, name)) return reply({ content: [{ type: 'text', text: closedTo(rt, name) }], isError: true }); // tool-gate.mjs
       const turn = rt.turns.get(sessionId) ?? null;
-      const tools = { ...rt.toolsFor(sessionId, turn), ...recordedTools(rt, turn, ownTools(rt, sessionId, turn)) };
+      const tools = { ...rt.toolsFor(sessionId, turn), ...recordedTools(rt, turn, notedTools(turn, ownTools(rt, sessionId, turn))) };
       if (name === 'permission_prompt') return reply(asksByPrompt(rt, sessionId) ? await permission(rt, sessionId, args, closeOrSignal) : NOT_YOUR_PROMPT);
       if (Object.hasOwn(GONE_TOOLS, name)) return reply({ content: [{ type: 'text', text: GONE_TOOLS[name] }], isError: true });
       if (!(name in tools) || !TOOL_DEFS.some((t) => t.name === name)) return fail(-32602, `There’s no tool called “${name}”.`);
@@ -93,7 +93,6 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
         // Reading its files takes a while (#2219): the turn may have been stopped, or the store closed, since the call came.
         const late = () => refusedNow(rt, sessionId, turnToken, name);
         const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given)), closeOrSignal, turn);
-        noteAnswer(rt.turns.get(sessionId) ?? null, name, r);
         return reply(await answerOf(rt, sessionId, { name, r, turn }));
       } catch (e) {
         if (e instanceof AgentFileError) return reply({ content: [{ type: 'text', text: e.message }], isError: true });
