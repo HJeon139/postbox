@@ -102,3 +102,27 @@ export async function openHeld(app, page, kind, long, under = 0) {
     },
   };
 }
+
+/**
+ * A press that can come within TAP_MS of a touch with no click, and how it goes down and up.
+ * @typedef {import('@playwright/test').Page} Page @typedef {import('@playwright/test').CDPSession} Touch
+ * @type {{ name: string, down: (page: Page, touch: Touch, at: { x: number, y: number }) => Promise<void>,
+ *   up: (page: Page, touch: Touch) => Promise<void> }[]}
+ */
+export const PRESSES = [
+  {
+    name: 'a second touch',
+    down: (_page, touch, at) => touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] }).then(() => {}),
+    up: (_page, touch) => touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }).then(() => {}),
+  },
+  // Space sends no pointer event: it’s down from its keydown to the keyup it clicks on.
+  { name: 'Space', down: (page) => page.keyboard.down(' '), up: (page) => page.keyboard.up(' ') },
+  {
+    name: 'a mouse press',
+    down: async (page, _touch, at) => {
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+    },
+    up: (page) => page.mouse.up(),
+  },
+];
