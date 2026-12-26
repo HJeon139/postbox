@@ -87,8 +87,9 @@ export const INSTALL_SCRIPT = `
   held() { for a in "$lk".break.gone.*; do [ -d "$a" ] || continue; mine "$a" && continue; gone "$a" || return 0; rm -rf "$a" || true; done; return 1; };
   place() { q=$1.new.$$; rm -rf "$q"; [ -e "$1" ] && return 1; if mkdir "$q" && printf "%s\\n" "$me" > "$q/${LOCK_OWNER}" && mv "$q" "$1" 2>/dev/null && mine "$1"; then return 0; fi; rm -rf "$q" "$1/\${q##*/}"; return 1; };
   takeb() { place "$lk.break" || return 1; held || return 0; dropb; return 1; };
-  unb() { g=$lk.break.gone.$$; dead "$lk.break" || return 0; if [ -e "$g" ]; then gone "$g" || return 0; rm -rf "$g" || true; fi; mv "$lk.break" "$g" 2>/dev/null || return 0; if gone "$g"; then rm -rf "$g" || true; fi; };
-  dropb() { g=$lk.break.gone.$$.f; if [ -e "$g" ] && gone "$g"; then rm -rf "$g" || true; fi; if [ -e "$g" ]; then :; elif mine "$lk.break"; then mv "$lk.break" "$g" 2>/dev/null || true; fi; for a in "$lk".break.gone.*; do if [ -d "$a" ] && mine "$a"; then rm -rf "$a"; fi; done; };
+  rnd() { dd if=/dev/urandom bs=8 count=1 2>/dev/null | cksum | tr -dc 0-9; };
+  unb() { g=$lk.break.gone.$$.$(rnd); dead "$lk.break" || return 0; [ -e "$g" ] && return 0; mv "$lk.break" "$g" 2>/dev/null || return 0; if gone "$g"; then rm -rf "$g" || true; fi; };
+  dropb() { g=$lk.break.gone.$$.$(rnd); if [ -e "$g" ]; then :; elif mine "$lk.break"; then mv "$lk.break" "$g" 2>/dev/null || true; fi; for a in "$lk".break.gone.*; do if [ -d "$a" ] && mine "$a"; then rm -rf "$a"; fi; done; };
   clean() { cd /; rm -rf "$t"; if [ -n "$h" ]; then drop "$lk"; fi; if [ -n "$hb" ]; then dropb; fi; };
   trap clean EXIT;
   mkdir -p "$r";

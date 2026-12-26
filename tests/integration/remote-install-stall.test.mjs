@@ -85,3 +85,39 @@ test('an install breaks a dead start lock past a break lock set aside with no re
     rmSync(m.root, { recursive: true, force: true });
   }
 });
+
+test('an install that drops its break lock twice, the first time moving a live breaker’s aside, leaves none of its own', { skip: SKIP }, () => {
+  const m = machines();
+  try {
+    const { tar } = bundle({ version: VERSION });
+    const lock = hostPaths(m.home, VERSION).lock;
+    const brk = `${lock}.break`;
+    mkdirSync(lock, { recursive: true, mode: 0o700 });
+    writeFileSync(join(lock, 'owner'), JSON.stringify({ pid: deadPid(), bootId: bootId(), startTime: 1 }));
+    // A live breaker’s lock set aside: the install takes the name, finds it, and drops its own.
+    mkdirSync(`${brk}.gone.0`, { mode: 0o700 });
+    writeFileSync(join(`${brk}.gone.0`, 'owner'), liveRecord());
+    // Just before that first drop’s mv, another breaker moves the install’s lock aside and a live one takes the name.
+    const bin = join(m.root, 'bin');
+    mkdirSync(bin);
+    const once = join(m.root, 'moved');
+    const live = join(m.root, 'live');
+    writeFileSync(live, liveRecord());
+    const swap = `/bin/mv "${brk}" "${brk}.gone.1"; /bin/mkdir "${brk}"; cp "${live}" "${brk}/owner"`;
+    const body = `if [ "$1" = "${brk}" ] && [ ! -e "${once}" ]; then case $2 in *.gone.*) : > "${once}"; ${swap};; esac; fi`;
+    writeFileSync(join(bin, 'mv'), `#!/bin/sh\n${body}\nexec /bin/mv "$@"\n`, { mode: 0o755 });
+    m.env.PATH = `${bin}:${m.env.PATH}`;
+    const r = installOnce(m, tar);
+    assert.ok(existsSync(once), 'the order was forced');
+    assert.equal(r.status, 75, r.stderr);
+    const left = readdirSync(dirname(lock)).filter((n) => n.includes('.break'));
+    assert.deepEqual(
+      left.map((n) => readFileSync(join(dirname(lock), n, 'owner'), 'utf8')),
+      [liveRecord(), liveRecord()],
+      `only the live breakers’ locks are left (${left.join(', ')})`,
+    );
+    assert.equal(existsSync(brk), false, 'and nothing at the name');
+  } finally {
+    rmSync(m.root, { recursive: true, force: true });
+  }
+});
