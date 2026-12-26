@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.16 (2026-12-26)
+
+### Fixes
+
+- **claude:** a message whose process dies as its turn begins starts one of its own
+- **agents:** pace reads old figures by their reset, and nearly used up follows the pace
+- **claude:** let a held message in once the report it waited for has come
+- **agents:** the picker paces each harness's quota to be about used up as it resets
+
 ## 5.87.15 (2026-12-26)
 
 ### Fixes
