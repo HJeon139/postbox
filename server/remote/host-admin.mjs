@@ -42,7 +42,7 @@ export function addHost(hosts, { name, short, settings } = {}) {
 /**
  * Renames a host, changes its short name, or changes some of its settings; settings not given keep their values. A
  * change to one the daemon enforces (HOST_ENFORCED) reaches a connected host at once: its link opens a new session,
- * whose hello sends it.
+ * whose hello sends it. Answers with the host, and its event’s seq when the store numbered it (numbered).
  * @param {import('./host-service.mjs').Hosts} hosts @param {string} id @param {{ name?: unknown, short?: unknown, settings?: unknown }} patch
  */
 export function updateHost(hosts, id, { name, short, settings } = {}) {
@@ -63,14 +63,14 @@ export function updateHost(hosts, id, { name, short, settings } = {}) {
   // The name the old destination gave itself (host-machine.mjs) isn’t the new one’s: it goes until that one says its own.
   const { machine: _gave, refused: _no, ...unnamed } = /** @type {{ machine?: string, refused?: string }} */ (kept);
   const next = { ...(dest === h.name ? kept : unnamed), name: dest, settings: checked(checkHostSettings(settings ?? {}, h.settings)) };
-  hosts.store.emit('host', next);
+  const ev = hosts.store.emit('host', next);
   const enforced = HOST_ENFORCED.some((k) => JSON.stringify(h.settings?.[k]) !== JSON.stringify(next.settings?.[k]));
   // Renamed: the manager drops the old link now, if nothing needs it, and the next use dials the new destination.
   if (dest !== h.name)
     hosts.manager?.refresh(id).catch((/** @type {any} */ e) => console.error(`Postbox couldn’t close its link to ${h.name}: ${e?.message ?? e}`));
   else if (enforced && hosts.manager?.status(id)?.state === 'connected')
     hosts.manager.refresh(id).catch((/** @type {any} */ e) => console.error(`Postbox couldn’t send ${dest} its new settings: ${e?.message ?? e}`));
-  return next;
+  return numbered(next, ev);
 }
 
 /**
@@ -178,7 +178,8 @@ async function leaveHost(hosts, h, id) {
 
 /**
  * Sets a project’s folder on a host, an absolute path there; null clears it, and its agents work in
- * ~/postbox-work/agent.<persona id> on that host instead (#1921) (the design, “The adapters stay”).
+ * ~/postbox-work/agent.<persona id> on that host instead (#1921) (the design, “The adapters stay”). Answers with the
+ * project, and its event’s seq when the store numbered it (numbered).
  * @param {import('./host-service.mjs').Hosts} hosts @param {string} projectId @param {string} hostId @param {unknown} folder
  */
 export function setProjectHostFolder(hosts, projectId, hostId, folder) {
@@ -188,8 +189,16 @@ export function setProjectHostFolder(hosts, projectId, hostId, folder) {
   const { [hostId]: _old, ...rest } = p.hostFolders ?? {};
   const hostFolders = folder === null ? rest : { ...rest, [hostId]: checked(checkHostPath(folder, `The project’s folder on ${h.name}`)) };
   const next = { ...p, hostFolders };
-  hosts.store.emit('project', next);
-  return next;
+  return numbered(next, hosts.store.emit('project', next));
+}
+
+/**
+ * What a save answers: what it saved, and the seq of the event that carries it, omitted while the event is held behind
+ * a commit. A page folds the answer in only while its stream hasn’t yet passed that seq, as PUT /api/settings does
+ * (#2725, #2766). @param {any} saved @param {any} ev  what store.emit returned
+ */
+function numbered(saved, ev) {
+  return typeof ev?.seq === 'number' ? { ...saved, seq: ev.seq } : saved;
 }
 
 /**

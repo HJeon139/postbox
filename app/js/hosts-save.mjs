@@ -2,7 +2,7 @@
 // need a change, and then saves the host and each changed project folder; either closes the editor.
 
 import { checkDestination, checkHostPath, checkHostSettings } from '/shared/remote-settings.mjs';
-import { api, S } from './client.mjs';
+import { api, client, S } from './client.mjs';
 import { h, plural } from './dom.mjs';
 import { FIELDS, parse } from './hosts-settings.mjs';
 import { shortPatch } from './hosts-short.mjs';
@@ -105,20 +105,31 @@ const save = async (p, host) => {
 };
 
 /**
- * Saves the host, then each project’s folder that changed. The stream brings these too. Each answer is folded in only
- * while the page still holds the entry it sent the save for, so reopening before a late event shows what was saved,
- * and an entry the stream removed or changed mid-save stays as the stream left it (#2725).
+ * Saves the host, then each project’s folder that changed. The stream brings these too; each answer is folded in as
+ * well (fold), so reopening before a late event shows what was saved.
  * @param {any} host @param {Record<string, any>} patch @param {[string, string | null][]} folders
  */
 const send = async (host, patch, folders) => {
   const hostWas = S().hosts[host.id];
-  const saved = await api(`/api/hosts/${host.id}`, patch, 'PATCH');
-  if (saved?.id && hostWas && S().hosts[saved.id] === hostWas) S().hosts[saved.id] = saved;
+  fold('hosts', hostWas, await api(`/api/hosts/${host.id}`, patch, 'PATCH'));
   for (const [pid, folder] of folders) {
     const projectWas = S().projects[pid];
-    const project = await api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT');
-    if (project?.id && projectWas && S().projects[project.id] === projectWas) S().projects[project.id] = project;
+    fold('projects', projectWas, await api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT'));
   }
+};
+
+/**
+ * Puts a save’s answer into the page’s state, unless the stream has already moved past it. An answer with its event’s
+ * seq goes in while the stream hasn’t brought that event yet, so an older change that lands first doesn’t hide what
+ * was saved, and a later change, rename, removal or reload stays (#2766). One held behind a commit has no seq: it goes
+ * in only while the page still holds the very entry the save was sent for (#2725).
+ * @param {'hosts' | 'projects'} kind @param {any} was  the entry as the save was sent @param {any} answer
+ */
+const fold = (kind, was, answer) => {
+  if (!answer?.id) return;
+  const { seq, ...entry } = answer;
+  const fresh = typeof seq === 'number' ? client.seq < seq : Boolean(was) && S()[kind][answer.id] === was;
+  if (fresh) S()[kind][answer.id] = entry;
 };
 
 /**
