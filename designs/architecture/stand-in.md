@@ -177,7 +177,7 @@ intent.md says what only the person decides: merging to `main`, a product or arc
 ## On or off, per room
 
 - **Off by default.** It acts in the person’s place and spends a paid answer for each wait; the person turns it on for the rooms they leave running.
-- **A switch in the room’s Manage form,** “Stand in for me after an hour away”, saved on the conversation as `standIn: true` through `PATCH /api/threads/:id`. A side or topic thread follows its conversation’s.
+- **A switch in the room’s Manage form,** “Stand in for me after an hour away”, saved on the conversation as `standIn: true` through `PATCH /api/threads/:id`. With the form open, it shows what another page turns it to. A side or topic thread follows its conversation’s.
 - **Turning it off** stops the next ask. An ask under way finishes, and its decision is dropped before it is carried out.
 - **Not on a hosted Postbox,** for now: the switch is refused there, and no room is looked at.
 
