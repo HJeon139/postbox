@@ -1,9 +1,9 @@
-// Holds what would replace or move a control until a press ends, 3 seconds at most (HOLD_MS, dom.mjs): a press that
-// ends on a new node isn’t a click. Its callers: apps.mjs, a frame’s height outside a review and its mount after
-// another app’s check (#2705); thread.mjs, an item drawn again for its app’s check, a server event or a term
-// (#2705, #2726); reactions.mjs, reaction buttons (#2726); md-enhance.mjs, a diagram’s height, press-pictures.mjs,
-// a loading picture’s size, and md-slow-time.mjs, showing an SVG (#2727). Streaming words and a running
-// reply’s steps don’t wait (live-press.mjs). A press in an app’s frame isn’t heard.
+// Holds what would replace or move a control until a press ends, HOLD_MS at most (dom.mjs): a press that ends on a
+// new node isn’t a click. Callers: apps.mjs, a frame’s height outside a review, its mount after another app’s check
+// (#2705); thread.mjs, an app’s item for its check, an item redrawn for a server event, a reply’s words for a term
+// (#2705, #2726); reactions.mjs, reaction buttons (#2726); md-enhance.mjs, a diagram’s height; press-pictures.mjs, a
+// loading picture’s size; md-slow-time.mjs, showing an SVG (#2727). Streaming words and a running reply’s steps
+// don’t wait (live-press.mjs). A press in an app’s frame isn’t heard.
 
 import { pressEnds, spaceStartsPress } from './dom.mjs';
 
