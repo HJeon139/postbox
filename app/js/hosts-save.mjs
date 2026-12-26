@@ -122,8 +122,8 @@ const save = async (p, host) => {
 };
 
 /**
- * A save of the host answered: its Save is on again. In the host’s editor on the page it’s turned on where it is, so
- * what the person is typing there, and the control with focus, stay as they are.
+ * A save of the host done, answered or heard on the stream: its Save is on again. In the host’s editor on the page
+ * it’s turned on where it is, so what the person is typing there, and the control with focus, stay as they are.
  * @param {any} host
  */
 const sent = (host) => {
@@ -136,17 +136,50 @@ const sent = (host) => {
 
 /**
  * Saves the host, then each project’s folder that changed. The stream brings these too; each answer is folded in as
- * well (fold), so reopening before a late event shows what was saved.
+ * well (fold), so reopening before a late event shows what was saved. Each step goes on once the stream has brought
+ * what it sent, if its answer hasn’t come by then, so an answer that never comes doesn’t hold the host’s Save until
+ * the page is loaded again (#2766).
  * @param {any} host @param {Record<string, any>} patch @param {[string, string | null][]} folders
  */
 const send = async (host, patch, folders) => {
   const hostWas = S().hosts[host.id];
-  fold('hosts', hostWas, await api(`/api/hosts/${host.id}`, patch, 'PATCH'));
+  const name = patch.name ?? host.name;
+  const hostIn = () => {
+    const now = S().hosts[host.id];
+    return Boolean(now) && now.name === name && (patch.short === undefined || (now.short ?? '') === patch.short) && holds(now.settings, patch.settings);
+  };
+  fold('hosts', hostWas, await heard(api(`/api/hosts/${host.id}`, patch, 'PATCH'), hostIn));
   for (const [pid, folder] of folders) {
     const projectWas = S().projects[pid];
-    fold('projects', projectWas, await api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT'));
+    const folderIn = () => (S().projects[pid]?.hostFolders?.[host.id] ?? null) === folder;
+    fold('projects', projectWas, await heard(api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT'), folderIn));
   }
 };
+
+/**
+ * A request’s answer, or none once a change the stream brings leaves the page holding what the request sent: the
+ * server has done it, whether or not its answer ever comes.
+ * @param {Promise<any>} request @param {() => boolean} landed  whether the page holds what the request sent
+ */
+const heard = (request, landed) =>
+  new Promise((resolve, reject) => {
+    const off = client.on(() => landed() && finish(undefined));
+    /** @param {any} answer */
+    const finish = (answer) => {
+      off();
+      resolve(answer);
+    };
+    request.then(finish, (e) => {
+      off();
+      reject(e);
+    });
+  });
+
+/** Whether a stored setting is the one sent; keepAlive may hold more than was sent. @param {any} have @param {any} want @returns {boolean} */
+const holds = (have, want) =>
+  want && typeof want === 'object' && !Array.isArray(want)
+    ? Object.entries(want).every(([k, v]) => holds(have?.[k], v))
+    : JSON.stringify(have) === JSON.stringify(want);
 
 /**
  * Puts a save’s answer into the page’s state, unless the stream has already moved past it. An answer with its event’s

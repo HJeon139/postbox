@@ -51,20 +51,23 @@ async function typeIn(page, name) {
 
 /**
  * Two hosts. Saves 12 on alpha, with whatever `change` does to its editor first, and holds the answer back (or, with
- * fail, drops the connection on release). Then opens `next`’s editor (beta’s, or alpha’s again after Cancel) and
- * starts typing 7 there.
- * @param {Page} page @param {{ change?: (settings: import('@playwright/test').Locator) => Promise<void>, fail?: boolean, next?: string }} [o]
+ * fail, drops the connection on release), and the hosts’ events, since a save is done once either is in. Then opens
+ * `next`’s editor (beta’s, or alpha’s again after Cancel) and starts typing 7 there.
+ * @param {Page} page @param {{ change?: (settings: import('@playwright/test').Locator) => Promise<void>, fail?: boolean, next?: string, events?: boolean }} [o]
+ *   events: let the hosts’ events in
  */
-async function saveThenEdit(page, { change, fail = false, next = B } = {}) {
+async function saveThenEdit(page, { change, fail = false, next = B, events = false } = {}) {
   const a = freshHost(app, fake, A);
   const b = app.rt.addHost({ name: B }).id;
   fake.set(a, { state: 'disconnected' });
   fake.set(b, { state: 'disconnected' });
+  await holdStreamEvents(page);
   const settings = await openHosts(page, app);
   await edit(settings, A);
   await atOnce(page, A).fill('12');
   await atOnce(page, A).press('Tab');
   await change?.(settings);
+  if (!events) await holdEvent(page, 'host');
   const answer = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { fail });
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
   await answer.fetched;
@@ -135,6 +138,45 @@ for (const [how, leave] of Object.entries(AGAIN)) {
   });
 }
 
+/** Ways out of the Hosts tab and back while a save’s answer never comes. */
+const BACK = {
+  'the Hosts tab left and opened again': AGAIN['with the Hosts tab left and opened again'],
+  'Settings closed and opened again': async (/** @type {import('@playwright/test').Locator} */ settings) => {
+    await settings.getByRole('button', { name: 'Close' }).click();
+    await expect(settings).toBeHidden();
+    await settings.page().evaluate(() => import('/app/js/sheets.mjs').then((m) => m.openSettings('hosts')));
+  },
+};
+
+for (const [how, leave] of Object.entries(BACK)) {
+  test(`#2766 a host’s save whose answer never comes, once its event is in, doesn’t hold its Save after ${how}`, async ({ page }) => {
+    const a = freshHost(app, fake, A);
+    const pid = Object.keys(app.store.state.projects)[0];
+    const folder = page.locator(`#ho-${a}-pf-${pid}`);
+    fake.set(a, { state: 'disconnected' });
+    const settings = await openHosts(page, app);
+    await edit(settings, A);
+    await atOnce(page, A).fill('12');
+    await folder.fill('/srv/late');
+    let patches = 0;
+    const answer = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH' && patches++ === 0);
+    await settings.getByRole('button', { name: 'Save', exact: true }).click();
+    await answer.fetched;
+    await synced(page, app);
+    await leave(settings);
+    await edit(settings, A);
+    await expect.soft(atOnce(page, A), 'the editor shows the 12 saved').toHaveValue('12');
+    await expect.soft(folder, 'and the project’s folder, saved once the host’s event was in').toHaveValue('/srv/late');
+    await expect(page.locator(`#ho-${a}-save`), 'its Save is on, though the answer hasn’t come').toBeEnabled();
+    await atOnce(page, A).fill('9');
+    await atOnce(page, A).press('Tab');
+    await page.locator(`#ho-${a}-save`).click();
+    await expect(atOnce(page, A), 'saving there closes the editor').toBeHidden();
+    expect(app.store.state.hosts[a].settings.helpersAtOnce, 'the 9 saved there').toBe(9);
+    expect(app.store.state.projects[pid].hostFolders[a], 'the first save’s folder stays').toBe('/srv/late');
+  });
+}
+
 test('#2766 a host’s save landing while its editor is open again turns its Save on, and focus stays on Cancel', async ({ page }) => {
   const a = freshHost(app, fake, A);
   fake.set(a, { state: 'disconnected' });
@@ -198,7 +240,7 @@ test('#2766 another host saved while the first host’s answer is held back clos
 });
 
 test('#2766 a host removed by another page while its answer is held back leaves the other host’s editor alone', async ({ page }) => {
-  const { a, answer, here } = await saveThenEdit(page);
+  const { a, answer, here } = await saveThenEdit(page, { events: true });
   app.store.emit('host', { id: a, removed: true });
   await synced(page, app);
   await expect(card(page, B), 'only beta is left').toBeVisible();
