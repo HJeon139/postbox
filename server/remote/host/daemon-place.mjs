@@ -24,15 +24,20 @@ const KEPT = 200;
 
 /** @param {Daemon} d @param {Conn} c @param {any} m */
 export function place(d, c, m) {
+  // A read is safe to do twice, and keeping its answers would push out those of the asks that aren’t.
+  if (m.do === 'observe') return void answerOf(d, m).then((a) => send(c, 'placed', { id: m.id, ...a }));
   let answer = d.placed.get(m.id);
   if (!answer) {
-    answer = run(d, m).catch((e) => ({ why: cutText(String(e?.message ?? e), REMOTE_LIMITS.messageChars) || 'git gave no reason' }));
+    answer = answerOf(d, m);
     d.placed.set(m.id, answer);
     const oldest = d.placed.keys().next().value;
     if (d.placed.size > KEPT && oldest !== undefined) d.placed.delete(oldest);
   }
   void answer.then((a) => send(c, 'placed', { id: m.id, ...a }));
 }
+
+/** What `run` gives, or why it couldn’t. @param {Daemon} d @param {any} m */
+const answerOf = (d, m) => run(d, m).catch((e) => ({ why: cutText(String(e?.message ?? e), REMOTE_LIMITS.messageChars) || 'git gave no reason' }));
 
 /** @param {Daemon} d @param {any} m @returns {Promise<Record<string, unknown>>} */
 async function run(d, m) {
