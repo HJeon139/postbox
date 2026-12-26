@@ -87,10 +87,10 @@ function touchesDown() {
 /**
  * When a press ends: just after the click it ends in, which the browser dispatches after a mouse’s pointerup, a tap’s
  * mouseup and Space’s keyup; just after a pointercancel; TAP_MS after a touch’s last finger lifts with no click; or
- * HOLD_MS after it began, whichever comes first. start() begins watching; called again while one is down, for another
- * press its caller heard, it stops a lifted touch’s TAP_MS timer from ending that press. ended() runs once it all ends.
- * One press watch serves the panels’ repaints (heldPaint), a running reply’s live refill (live-press.mjs, #1616), and
- * what after-press.mjs holds (#2705, #2726, #2727).
+ * HOLD_MS after it began, whichever comes first. start() begins watching; called for another press while one is down,
+ * it stops a lifted touch’s timer from ending that one. ended() runs at the end. One press watch serves the panels’
+ * repaints (heldPaint), a running reply’s live refill (live-press.mjs, #1616), and what after-press.mjs holds (#2705,
+ * #2726, #2727).
  * @param {() => void} ended
  */
 export function pressEnds(ended) {
