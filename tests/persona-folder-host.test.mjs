@@ -243,3 +243,19 @@ test('#2794 a move that doesn’t send the folder checks the stored one for wher
   store.emit('persona', { ...store.state.personas[p.id], folder: '/srv/b' });
   assert.equal(rt.updatePersona(p.id, { remote: { hostId: host.id } }).folder, '/srv/b');
 });
+
+test('#2794 a change from the mock to a real backend here checks the folder the mock kept unchecked', () => {
+  const { store, rt, host } = setup();
+  const p = rt.createPersona({ handle: 'alpha', backend: 'claude-code', remote: { hostId: host.id }, folder: '~/work' });
+  // Another page moves it to the mock on this computer: the mock has no folder field, so its folder isn’t checked.
+  assert.equal(rt.updatePersona(p.id, { remote: null, backend: 'mock' }).folder, '~/work');
+  assert.equal(rt.updatePersona(p.id, { description: 'on the mock' }).folder, '~/work', 'a change that leaves it on the mock isn’t checked');
+  // A page that opened its form before that changes its backend alone: the folder is checked for this computer.
+  assert.throws(() => rt.updatePersona(p.id, { backend: 'claude-code', model: 'sonnet' }), refusal(RELATIVE));
+  const kept = store.state.personas[p.id];
+  assert.deepEqual([kept.backend, kept.remote ?? null, kept.folder], ['mock', null, '~/work'], 'a refused change stores nothing');
+  // With a full path, or the folder sent with it, it goes.
+  assert.equal(rt.updatePersona(p.id, { backend: 'claude-code', folder: '/srv/a' }).folder, '/srv/a');
+  store.emit('persona', { ...store.state.personas[p.id], backend: 'mock', model: 'mock', folder: '/srv/b' });
+  assert.equal(rt.updatePersona(p.id, { backend: 'claude-code' }).folder, '/srv/b');
+});

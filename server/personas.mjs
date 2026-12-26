@@ -190,9 +190,11 @@ export class Personas {
     patch = this.placement.placedPatch(id, p, patch);
     // Its folder is checked for where it runs once the change is made (#990). A move checks the folder it already has
     // when none is sent, as when its sheet sent it (#2794): one kept for a host is a path here once it comes back. The
-    // mock’s sheet has no folder, so a move to it is checked only hosted, where every move is.
+    // mock’s sheet has no folder, so a move to it is checked only hosted, where every move is. Off the mock to a real
+    // backend, the folder the mock kept unchecked is checked too, or each turn here would be refused (storedFolder).
     const moved = patch.remote !== undefined && (this.hosted || (patch.backend ?? p.backend) !== 'mock');
-    if (patch.folder !== undefined || moved)
+    const offMock = p.backend === 'mock' && patch.backend !== undefined && patch.backend !== 'mock';
+    if (patch.folder !== undefined || moved || offMock)
       patch = {
         ...patch,
         folder: placedFolder(patch.folder === undefined ? p.folder : patch.folder, patch.remote === undefined ? p.remote : patch.remote, this.hosted),

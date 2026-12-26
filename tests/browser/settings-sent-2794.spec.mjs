@@ -4,8 +4,11 @@
 // was on its way.
 
 import { expect, test } from '@playwright/test';
+import { AGY_CAPABILITIES, AGY_DEFAULT_MODEL } from '../../server/adapters/antigravity-cli.mjs';
+import { CLAUDE_CODE_CAPABILITIES } from '../../server/adapters/claude-code.mjs';
+import * as arrange from '../arrange.mjs';
 import { startHosts } from './hosts.mjs';
-import { failOnPageErrors, synced } from './postbox.mjs';
+import { allowPageError, failOnPageErrors, synced } from './postbox.mjs';
 import { forms, me, openOn, typedBy, writesOf } from './settings-forms.mjs';
 
 /** @type {any} */
@@ -107,6 +110,29 @@ test('#2794 persona: moving it to another host doesn’t send the folder it open
     [made.id, hosts[1]],
   );
   expect(bodies).toEqual([{ remote: { hostId: hosts[1] } }]);
+});
+
+test('#2794 persona: a backend changed here after another page moved it to the mock is refused for the folder its host kept', async ({ page }) => {
+  arrange.withAdapter(app.rt, { name: 'claude-code', capabilities: CLAUDE_CODE_CAPABILITIES, deliver: async () => {} });
+  arrange.withAdapter(app.rt, { name: 'antigravity-cli', capabilities: { ...AGY_CAPABILITIES, models: [AGY_DEFAULT_MODEL] }, deliver: async () => {} });
+  const host = app.rt.addHost({ name: 'kept.example.com' }).id;
+  fake.set(host, { state: 'connected', backends: ['claude-code', 'antigravity-cli'] });
+  const made = app.rt.createPersona({ handle: `mk-${Date.now()}` });
+  app.store.emit('persona', { ...app.store.state.personas[made.id], backend: 'claude-code', model: 'sonnet', remote: { hostId: host }, folder: '~/work' });
+  const s = await openOn(app, page, 'personas', made.id);
+  const backend = s.getByLabel('Backend', { exact: true });
+  await expect(backend).toHaveValue('claude-code');
+  // Another page moves it to the mock on this computer, which checks no folder; this page then picks Antigravity.
+  app.rt.updatePersona(made.id, { backend: 'mock', remote: null });
+  await synced(page, app);
+  await backend.selectOption('antigravity-cli');
+  allowPageError(page, /422/);
+  const sent = writesOf(page);
+  await s.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText(/Write the folder’s full path, starting with \//), 'the refusal says what to do').toBeVisible();
+  expect(sent.map(([, , b]) => b.backend)).toEqual(['antigravity-cli']);
+  const p = app.store.state.personas[made.id];
+  expect([p.backend, p.remote ?? null, p.folder], 'nothing stored: no real backend here with a folder it would refuse').toEqual(['mock', null, '~/work']);
 });
 
 test('#2794 profile: Profile opened again while a save hangs doesn’t send that save’s field again over another page’s later change', async ({ page }) => {
