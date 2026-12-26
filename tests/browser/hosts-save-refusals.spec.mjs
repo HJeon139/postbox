@@ -44,12 +44,17 @@ const otherPageSets = (id, n) => {
   app.store.emit('host', { ...host, settings: { ...host.settings, helpersAtOnce: n } });
 };
 
-test('#2794 a folder-only save whose host PATCH is dropped shows the failure in its editor, and saves no folder', async ({ page }) => {
+// A folder-only save sends the host nothing (#2794), so the request dropped is the folder’s own.
+test('#2794 a folder-only save whose request is dropped shows the failure in its editor, and saves no folder', async ({ page }) => {
   allowPageError(page, /ERR_CONNECTION_RESET/);
   const { a, pid, settings, folder } = await editing(page);
   await folder.fill('/srv/folder-only');
   await folder.press('Tab');
-  const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { fail: true });
+  let patches = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') patches++;
+  });
+  const patch = await holdAnswers(page, `**/api/projects/${pid}/hosts/${a}/folder`, (r) => r.method() === 'PUT', { fail: true });
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
   await patch.fetched;
   app.rt.addHost({ name: 'beta.example.com' });
@@ -58,7 +63,8 @@ test('#2794 a folder-only save whose host PATCH is dropped shows the failure in 
   await expect(page.locator(`#ho-${a}-form-err`), 'the failure shows in the editor').toContainText('offline');
   await expect.soft(folder, 'which stays open, with the folder typed').toHaveValue('/srv/folder-only');
   await expect.soft(page.getByRole('status').filter({ hasText: `Saved ${A}` }), 'and nothing says it was saved').toHaveCount(0);
-  expect(app.store.state.projects[pid].hostFolders?.[a], 'the folder isn’t sent after the host’s save failed').toBeUndefined();
+  expect.soft(patches, 'the host is sent nothing').toBe(0);
+  expect(app.store.state.projects[pid].hostFolders?.[a], 'the folder isn’t saved').toBeUndefined();
 });
 
 test('#2794 our refusal shows in the editor though another page set the same value meanwhile', async ({ page }) => {
@@ -126,7 +132,8 @@ test('#2794 a refusal keeps what was typed in the editor opened again since, and
   await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
   await folder.fill('/srv/typed');
   patch.release();
-  await expect(page.locator(`#ho-${a}-form-err`), 'the refusal shows in the editor opened again').toHaveText('Refused for this test.');
+  // It names the value it put back, as the lead decided on #2794.
+  await expect(page.locator(`#ho-${a}-form-err`), 'the refusal shows in the editor opened again').toHaveText('12 wasn’t saved: Refused for this test.');
   await expect.soft(folder, 'which keeps the folder typed there').toHaveValue('/srv/typed');
   await expect.soft(folder, 'with focus').toBeFocused();
   await expect.soft(atOnce(page), 'and shows the stored value in place of the refused 12').toHaveValue(stored);
@@ -145,7 +152,9 @@ test('#2794 a refused new name goes back to the stored one in the editor opened 
   await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
   await expect.soft(dest, 'the editor opened again shows the name being saved').toHaveValue('renamed.example.com');
   patch.release();
-  await expect(page.locator(`#ho-${a}-form-err`), 'the refusal shows in the editor opened again').toHaveText('Refused for this test.');
+  await expect(page.locator(`#ho-${a}-form-err`), 'the refusal shows in the editor opened again').toHaveText(
+    'renamed.example.com wasn’t saved: Refused for this test.',
+  );
   await expect(dest, 'which shows the stored name, not the refused one').toHaveValue(A);
 });
 

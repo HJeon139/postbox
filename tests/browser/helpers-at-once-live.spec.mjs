@@ -201,6 +201,8 @@ test('#2725 a delete that lands before the Save answer doesn’t bring the host 
     await route.fulfill({ response });
   });
 
+  // A change to save: with none, Save sends nothing (#2794).
+  await settings.getByRole('spinbutton', { name: LABEL, exact: true }).fill('12');
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
   await fetched;
   app.store.emit('host', { id, removed: true });

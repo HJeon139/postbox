@@ -254,12 +254,13 @@ test('#2794 a refusal keeps a field the person didn’t touch as shown, and says
   await expect.soft(card(page, A), 'and the editor says another page changed it').toContainText(ANOTHER);
 });
 
-// The same rule for a value the refused save sent: it stays as shown, with the refusal, rather than going back to the
-// stored one by itself. This replaces #2766’s “a refused duration goes back to the stored one in the editor opened
-// again” (settings-saves-kept.spec.mjs), which the fix removes.
-test('#2794 a refused value stays as shown in the editor opened again, with the refusal', async ({ page }) => {
+// A value the refused save sent, in the editor opened again: it goes back to the stored one, as #2766’s “a refused
+// duration goes back to the stored one in the editor opened again” has it, and the refusal names the value that
+// wasn’t saved, so nothing the person entered is lost from sight (the lead’s call on #2794).
+test('#2794 a refused value goes back to the stored one in the editor opened again, and the refusal names it', async ({ page }) => {
   allowPageError(page, /status of 409/);
   const { a, settings } = await editing(page);
+  const stored = await atOnce(page).inputValue();
   await atOnce(page).fill('12');
   const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { refuse: REFUSAL });
   await save(settings).click();
@@ -268,6 +269,6 @@ test('#2794 a refused value stays as shown in the editor opened again, with the 
   await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
   await expect(atOnce(page), 'the editor opened again shows what’s being saved').toHaveValue('12');
   patch.release();
-  await expect(page.locator(`#ho-${a}-form-err`), 'the refusal shows in the editor').toContainText('Refused for this test.');
-  await expect(atOnce(page), 'the refused 12 stays as shown').toHaveValue('12');
+  await expect(page.locator(`#ho-${a}-form-err`), 'the refusal names the 12').toHaveText('12 wasn’t saved: Refused for this test.');
+  await expect(atOnce(page), 'the refused 12 goes back to the stored value').toHaveValue(stored);
 });

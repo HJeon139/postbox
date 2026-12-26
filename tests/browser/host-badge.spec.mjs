@@ -84,9 +84,14 @@ test('#1052 Save with nothing changed keeps a short name stored before the check
   await page.evaluate(() => import('/app/js/sheets.mjs').then((m) => m.openSettings('hosts')));
   await page.locator(`#ho-${host.id}-edit`).click();
   await expect(page.getByLabel('Short name')).toHaveValue('🖥️');
+  // With nothing changed, Save sends nothing and closes the editor (#2794).
+  let patches = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') patches++;
+  });
   await page.locator(`#ho-${host.id}-save`).click();
-  await expect(page.getByText(`Saved ${DEST}`), 'it saves').toBeVisible();
-  await expect(page.locator(`#ho-${host.id}-save`), 'and the editor closes').toHaveCount(0);
+  await expect(page.locator(`#ho-${host.id}-save`), 'the editor closes').toHaveCount(0);
+  expect.soft(patches, 'having sent nothing').toBe(0);
   expect(started.app.store.state.hosts[host.id].short, 'the name is kept').toBe('🖥️');
   const { short: _old, ...rest } = started.app.store.state.hosts[host.id];
   started.app.store.emit('host', rest);
