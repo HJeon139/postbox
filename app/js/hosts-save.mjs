@@ -1,8 +1,8 @@
 // The host editor’s Save and Cancel (app/js/hosts-editor.mjs): Save checks every field as the server does, says which
-// need a change, and then saves what the person changed since the editor opened (hosts-form.mjs): the host, then each
-// changed project folder. Its answer closes the editor it was sent from only while that editor is still open with
-// nothing changed since, and shows a refusal there while it’s open, moving focus only when focus is in it; Cancel
-// closes it.
+// need a change, and then saves the fields the person changed since the editor opened and those a save not yet
+// answered sent (form-start.mjs, hosts-form.mjs): the host, then each project folder among them. Its answer closes the
+// editor it was sent from only while that editor is still open with nothing changed since, and shows a refusal there
+// while it’s open, moving focus only when focus is in it; Cancel closes it.
 
 import { checkDestination, checkHostPath, checkHostSettings } from '/shared/remote-settings.mjs';
 import { api, client, S } from './client.mjs';
