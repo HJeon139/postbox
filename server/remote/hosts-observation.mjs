@@ -35,6 +35,7 @@ export function commitObserver(hosts) {
     const signal = AbortSignal.timeout(WAIT_MS);
     for (const group of groups.values()) {
       if (signal.aborted) break;
+      if (Date.now() - (silent.get(group[0].host.id) ?? -QUIET_MS) < QUIET_MS) continue; // it failed for a folder before this one
       if (!(await observeGroup(hosts, group, states, { until, signal }))) silent.set(group[0].host.id, Date.now());
     }
     return states;

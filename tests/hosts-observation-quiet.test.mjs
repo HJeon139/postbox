@@ -16,4 +16,7 @@ test('#718 a host that didn’t answer isn’t asked again at once, and its comm
   assert.deepEqual(await observe([commit]), { c1: { pushed: null } });
   assert.deepEqual(await observe([commit]), { c1: { pushed: null } });
   assert.equal(asked, 1);
+  asked = 0;
+  await commitObserver(/** @type {any} */ (hosts))([commit, { ...commit, id: 'c2', cwd: '/work/other' }]);
+  assert.equal(asked, 1, 'nor for its other folders in the same read');
 });
