@@ -6,6 +6,7 @@ import { h } from './dom.mjs';
 import { heard } from './go-when-there.mjs';
 import { barAction, barSign, formHead, listHead, pickList } from './manage-list.mjs';
 import { confirmDeleteProject, deleteProjectButton, LAST } from './project-delete.mjs';
+import { sending, sentValues } from './sent-values.mjs';
 import { toast } from './ui.mjs';
 
 /** What a project of a hosted Postbox shows where a local one shows its folder: it has none on the server. */
@@ -90,9 +91,14 @@ function newProject(setFoot, back) {
  */
 function editProject(p, setFoot, back) {
   const id = `pj-push-${p.id}`;
-  const input = h('input.input.mono', { id, value: p.pushUrl ?? '', placeholder: 'https://github.com/owner/name.git', 'aria-describedby': `${id}-help` });
+  const input = h('input.input.mono', {
+    id,
+    value: sentValues(p.id) ?? p.pushUrl ?? '',
+    placeholder: 'https://github.com/owner/name.git',
+    'aria-describedby': `${id}-help`,
+  });
   const save = () =>
-    api(`/api/projects/${p.id}/push-url`, { url: input.value }, 'PUT')
+    sending(p.id, input.value, api(`/api/projects/${p.id}/push-url`, { url: input.value }, 'PUT'))
       .then(() => {
         toast({ title: input.value.trim() ? `Pushes you ask for go to ${input.value.trim()}` : 'Pushes you ask for ask you first' });
         back();

@@ -61,11 +61,14 @@ export const add = (p) => {
     document.getElementById('ho-add')?.focus();
     return;
   }
+  // Its answer goes on from this form only while it’s still open: a host’s editor opened since stays (#2766).
+  const form = document.getElementById('ho-add');
   api('/api/hosts', { name: r.value })
     .then((made) => {
-      p.addName = '';
-      p.addError = '';
       toast({ title: `Added ${made.name}`, text: 'Install Postbox there before an agent runs on it.' });
+      if (p.addName.trim() === r.value) p.addName = '';
+      if (!form?.isConnected) return;
+      p.addError = '';
       p.added = made.id;
       p.adding = false;
       p.paint();
@@ -74,6 +77,7 @@ export const add = (p) => {
       focusAdded(p);
     })
     .catch((e) => {
+      if (!form?.isConnected) return void toast({ title: `Couldn’t add ${r.value}`, text: e.message, level: 'blocking' });
       p.addError = e.message;
       p.paint();
       document.getElementById('ho-add')?.focus();

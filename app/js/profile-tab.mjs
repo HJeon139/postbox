@@ -5,6 +5,7 @@ import { PROFILE } from '/shared/limits.mjs';
 import { ALIAS_KINDS, aboutThePerson } from '/shared/profile.mjs';
 import { api, client, S } from './client.mjs';
 import { h } from './dom.mjs';
+import { sending, sentValues } from './sent-values.mjs';
 import { otherPerson } from './speaker-line.mjs';
 import { toast } from './ui.mjs';
 
@@ -107,36 +108,35 @@ export function people() {
 export function profile(paint, setFoot) {
   const person = me();
   if (!person) return [h('p', 'Postbox doesn’t know who you are yet. Reload the page.')];
-  const saved = person.profile ?? {};
+  const unanswered = sentValues('profile');
+  const saved = unanswered ?? person.profile ?? {};
   // Until they first save, the Name field holds the one their account gave, which is theirs to change or clear. Once
   // they have saved, it holds what they saved: a name they emptied stays empty, and doesn’t come back on the next save.
   // A record kept because they sent a message (`unsaved`, server/people.mjs) isn’t a save.
-  const kept = Boolean(S().people?.[person.id]) && !person.unsaved;
+  const kept = Boolean(unanswered) || (Boolean(S().people?.[person.id]) && !person.unsaved);
   const unsaved = kept ? '' : ` It starts as “${person.name}”, from your computer’s account, and agents aren’t told it until you save.`;
   const value = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ (document.getElementById(id)).value;
-  const save = () =>
-    api(
-      '/api/me',
-      {
-        profile: {
-          name: value('pf-name'),
-          aliases: aliasesOf(value('pf-aliases')),
-          pronouns: value('pf-pronouns'),
-          timezone: value('pf-tz'),
-          preferences: value('pf-prefs'),
-        },
-      },
-      'PUT',
-    )
+  const save = () => {
+    const profile = {
+      name: value('pf-name'),
+      aliases: aliasesOf(value('pf-aliases')),
+      pronouns: value('pf-pronouns'),
+      timezone: value('pf-tz'),
+      preferences: value('pf-prefs'),
+    };
+    return sending('profile', profile, api('/api/me', { profile }, 'PUT'))
       .then((kept) => {
         // The page hears of it on the stream too; this is so the tab and the top bar show it at once.
         S().people[kept.id] = kept;
         const icon = document.getElementById('me-icon');
         if (icon) icon.dataset.initials = initials();
         toast({ title: 'Profile saved', text: 'Agents read it from their next turn.' });
+        // On Profile come back to, which isn’t repainted, only what agents are told changes.
+        document.getElementById('pf-told')?.parentElement?.replaceWith(told(kept.profile));
         paint();
       })
       .catch((e) => toast({ title: 'Couldn’t save your profile', text: e.message, level: 'blocking' }));
+  };
   setFoot(h('span.grow'), h('button.btn.send', { type: 'button', id: 'pf-save', onclick: save }, 'Save profile'));
   return [
     field('pf-name', 'Name', kept ? (saved.name ?? '') : person.name, `How agents address you.${unsaved}`, { max: PROFILE.name }),
@@ -155,6 +155,6 @@ export function profile(paint, setFoot) {
     field('pf-pronouns', 'Pronouns', saved.pronouns ?? '', 'How agents refer to you when they write about you to others. Used as given, never guessed.', {
       max: PROFILE.pronouns,
     }),
-    told(saved),
+    told(person.profile),
   ];
 }
