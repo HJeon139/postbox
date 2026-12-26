@@ -1,6 +1,6 @@
-// What #2794 leaves of a host’s save after #2784 (#2766): a save whose request never ends, Save’s state while one is
-// on its way, a refusal after a later save succeeded, and an older answer arriving after a newer one. A refusal that
-// would change a field the person didn’t touch is in settings-kept-2794.spec.mjs.
+// What #2794 leaves of a host’s save after #2784 (#2766), past what loses the person’s work (settings-kept-2794.spec.mjs):
+// a save whose request never ends, Save’s state while one is on its way, a refusal after a later save succeeded, an
+// older answer arriving after a newer one, and a keep-up-to-date toggle refused after the person moved to another host.
 
 import { expect, test } from '@playwright/test';
 import { holdAnswers } from './hold-answers.mjs';
@@ -21,6 +21,7 @@ test.afterAll(async () => {
 failOnPageErrors(test);
 
 const A = 'alpha.example.com';
+const B = 'beta.example.com';
 const LABEL = 'Temporary agents at work at once';
 const REFUSAL = { status: 409, json: { error: 'Refused for this test.' } };
 
@@ -30,6 +31,9 @@ const REFUSAL = { status: 409, json: { error: 'Refused for this test.' } };
 const atOnce = (page) => card(page, A).getByRole('spinbutton', { name: LABEL, exact: true });
 /** The host’s Save. @param {Page} page @param {string} a */
 const saveOf = (page, a) => page.locator(`#ho-${a}-save`);
+
+/** How many listeners the page’s stream has. @param {Page} page */
+const listeners = (page) => page.evaluate(() => import('/app/js/client.mjs').then(({ client }) => client.listeners.size));
 
 /** Another page’s change to the host’s settings. @param {string} id @param {Record<string, unknown>} change */
 const otherPageSets = (id, change) => {
@@ -94,11 +98,13 @@ test('#2794 a host’s save whose request neither arrives nor fails ends with a 
   test.setTimeout(60_000);
   const { a, settings } = await typed(page);
   const patch = await holdAnswers(page, `**/api/hosts/${a}`, (r) => r.method() === 'PATCH', { fail: true });
+  const before = await listeners(page);
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
   await patch.fetched;
   await expect(page.locator(`#ho-${a}-form-err`), 'the editor says the save got no answer, within 20 s').toBeVisible({ timeout: 20_000 });
   await expect.soft(saveOf(page, a), 'and its Save is on again').toHaveText('Save');
   await expect.soft(atOnce(page), 'with the 12 typed').toHaveValue('12');
+  expect.soft(await listeners(page), 'and the save’s listener on the stream is gone').toBe(before);
 });
 
 // Item 2: Save waits with aria-disabled, as press-once.mjs’s controls do, never `disabled`: it stays in the tab order,
@@ -177,4 +183,32 @@ test('#2794 an older save’s answer arriving after a newer one’s doesn’t pu
   await releaseEvent(page, 'host');
   await synced(page, app);
   expect(await shown(), 'as the events do').toBe(9);
+});
+
+// The keep-up-to-date toggle saves as it’s turned. Its refusal went under the toggle of the editor it came from, by id,
+// so with another host’s editor open by then it showed nowhere, and stayed in the tab’s errors for the next editor.
+test('#2794 a keep-up-to-date toggle refused after moving to another host’s editor says so, naming the host', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  const a = freshHost(app, fake, A);
+  const b = app.rt.addHost({ name: B }).id;
+  fake.set(a, { state: 'disconnected' });
+  fake.set(b, { state: 'disconnected' });
+  const settings = await openHosts(page, app);
+  await settings.getByRole('option').filter({ hasText: A }).click();
+  await settings.getByRole('button', { name: `Edit settings for ${A}` }).click();
+  const put = await holdAnswers(page, `**/api/hosts/${a}/keep-updated`, (r) => r.method() === 'PUT', { refuse: REFUSAL });
+  await card(page, A).getByRole('checkbox', { name: 'Keep Postbox up to date on this host' }).click();
+  await put.fetched;
+  await settings.getByRole('button', { name: 'Cancel' }).click();
+  await settings.getByRole('option').filter({ hasText: B }).click();
+  await settings.getByRole('button', { name: `Edit settings for ${B}` }).click();
+  const bToggle = card(page, B).getByRole('checkbox', { name: 'Keep Postbox up to date on this host' });
+  await expect(bToggle).toBeVisible();
+  put.release();
+  await expect(
+    page.getByRole('alert').filter({ hasText: A }).filter({ hasText: 'Refused for this test.' }),
+    'the refusal shows, naming the host',
+  ).toBeVisible();
+  await expect.soft(page.locator(`#ho-${b}-keepUpdated-err`), 'and not under the other host’s toggle').toBeHidden();
+  expect(app.store.state.hostStatus?.[a]?.keepUpdated, 'nothing was saved').not.toBe(true);
 });
