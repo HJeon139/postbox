@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.14 (2026-12-26)
+
+### Fixes
+
+- **remote:** drop a breaker's own break lock when a lock set aside can't be removed
+- **remote:** keep a live breaker's break lock when breaking a stale one on a host
+- **remote:** settle a held line lost in a drop only on the line or on in.jsonl's caught-up
+
 ## 5.87.13 (2026-12-26)
 
 ### Fixes
