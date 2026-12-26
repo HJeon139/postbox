@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.10 (2026-12-26)
+
+### Fixes
+
+- **app:** give a long app its full height when a resize puts the cap a pixel from the held one
+- **app:** stop asking an app put at the cap for its height once its window is the cap
+- **app:** measure a review app put back at the cap only once its frame is there
+- **app:** measure a review app again only once its held height is applied
+- **app:** hold a review app's new height while a press is down
+- **app:** wait again for an app check that starts while a press holds an app's mount
+
 ## 5.87.9 (2026-12-26)
 
 ### Fixes
