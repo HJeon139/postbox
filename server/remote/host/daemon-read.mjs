@@ -15,18 +15,20 @@ export async function read(d, c, m) {
   const log = m.log ?? 'out';
   if (!(await needTurn(d, c, m.turn, 'read', log))) return;
   const path = d.p.turn(m.turn, log === 'in' ? TURN_FILES.in : TURN_FILES.out);
-  // Logs Postbox acked whole are gone once the turn ended: from 0 or their end, it hears only `ended`.
-  const gone = await d.cleanup.deletedSize(m.turn);
-  if (gone !== null && (m.from === 0 || m.from === gone)) {
-    follow(d, c, m.turn, log, m.from, true, true);
-    return;
+  const valid = await atLineStart(path, m.from);
+  if (valid === null) {
+    // Cleanup records only out.jsonl’s size. A cleared in.jsonl has nothing more at any saved offset (#2811).
+    const gone = await d.cleanup.deletedSize(m.turn);
+    if (gone !== null && (log === 'in' || m.from === gone)) {
+      follow(d, c, m.turn, log, m.from, true, true);
+      return;
+    }
   }
-  if (!(await atLineStart(path, m.from)))
-    return fail(c, 'bad-offset', `${m.from} isn’t 0, the start of a line or the end of ${m.turn}’s ${log} log.`, 'read', m.turn, { log });
+  if (!valid) return fail(c, 'bad-offset', `${m.from} isn’t 0, the start of a line or the end of ${m.turn}’s ${log} log.`, 'read', m.turn, { log });
   follow(d, c, m.turn, log, m.from, false, true);
 }
 
-/** Whether an offset is 0, just past a \n, or the file’s size. @param {string} path @param {number} from */
+/** Whether an offset is 0, just past a \n, or the file’s size. Null for a missing log at a nonzero offset. @param {string} path @param {number} from */
 async function atLineStart(path, from) {
   if (from === 0) return true;
   let fh;
@@ -39,7 +41,7 @@ async function atLineStart(path, from) {
     await fh.read(b, 0, 1, from - 1);
     return b[0] === 10;
   } catch (e) {
-    if (e.code === 'ENOENT') return false;
+    if (e.code === 'ENOENT') return null;
     throw e;
   } finally {
     await fh?.close();
