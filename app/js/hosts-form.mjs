@@ -45,8 +45,13 @@ export function editorValues(p, host) {
   const d = { name: '', short: '', v: {}, folders: {}, form };
   for (const [k, v] of Object.entries(form.start)) setField(d, k, v);
   form.values = () => fieldsOf(d);
-  form.set = (k, v) => setField(d, k, v);
   form.alive = () => p.draft === d && p.root.isConnected;
+  // The editor is drawn from its values, so a field set here shows once it’s drawn again.
+  form.set = (k, v) => {
+    setField(d, k, v);
+    if (form.alive()) p.paint();
+  };
+  form.stored = () => (S().hosts?.[host.id] ? storedFields(S().hosts[host.id]) : null);
   form.refused = (text) => {
     p.formError = text;
     p.paint();
@@ -61,6 +66,12 @@ export const patchParts = (patch) => {
     settings: keys.filter((k) => k.startsWith(SETTING)).map((k) => k.slice(SETTING.length)),
     folders: keys.filter((k) => k.startsWith(FOLDER)).map((k) => k.slice(FOLDER.length)),
   };
+};
+
+/** A field’s control, by its id in the editor (hosts-editor.mjs). @param {string} id  the host’s @param {string} k */
+const fieldId = (id, k) => {
+  if (k.startsWith(FOLDER)) return `ho-${id}-pf-${k.slice(FOLDER.length)}`;
+  return `ho-${id}-${(k.startsWith(SETTING) ? k.slice(SETTING.length) : k).replace('.', '-')}`;
 };
 
 /** What the editor’s line calls a field. @param {string} k */
@@ -82,6 +93,6 @@ export const shownValue = (_k, v) => {
 export function otherPageNote(d, id) {
   const line = otherPageLine('*');
   line.id = `ho-${id}-other`;
-  followStored([line], d.form, () => (S().hosts?.[id] ? storedFields(S().hosts[id]) : null), { show: shownValue, label });
+  followStored([line], d.form, { show: shownValue, label, control: (k) => document.getElementById(fieldId(id, k)) });
   return line;
 }

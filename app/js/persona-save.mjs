@@ -5,7 +5,7 @@
 import { codexDefault } from '/shared/agent-facts.mjs';
 import { setupChoice } from '/shared/claude-setup.mjs';
 import { api, pageConfig, S } from './client.mjs';
-import { followStored, notSaved, openForm, otherPageLine, saveChanges, toSend } from './form-start.mjs';
+import { followStored, notSaved, openForm, otherPageLine, sameSet, saveChanges, toSend } from './form-start.mjs';
 import { saveRefused } from './sheets-place.mjs';
 import { toast } from './ui.mjs';
 
@@ -57,8 +57,8 @@ export const personaValues = (desc, ins, tools, run) => ({
 /** The persona as the form shows and sends it. @param {any} p */
 const shownPersona = (p) => personaValues(p.description ?? '', p.instructions ?? '', new Set(p.tools ?? []), runOf(p));
 
-/** The persona’s form opened, from the persona as stored. @param {any} p */
-export const openPersona = (p) => openForm(p.id, shownPersona(p));
+/** The persona’s form opened, from the persona as stored. Its lists compare as sets. @param {any} p */
+export const openPersona = (p) => Object.assign(openForm(p.id, shownPersona(p)), { same: sameSet });
 
 /** What the line for the fields with none of their own calls each. @type {Record<string, string>} */
 const LABELS = {
@@ -75,6 +75,34 @@ const LABELS = {
   mcpOff: 'MCP servers turned off',
   skillsOff: 'Skills turned off',
 };
+
+/** The id of each run field’s control, as backendFields draws it in this form (idp 'pe'). @type {Record<string, string>} */
+const IDS = {
+  backend: 'pe-b',
+  remote: 'pe-where',
+  model: 'pe-m',
+  effort: 'pe-e',
+  contextWindow: 'pe-cw',
+  folder: 'pe-f',
+  usesHostSetup: 'pe-setup',
+  canPublish: 'pe-publish',
+  mcpOff: 'pe-mcp-0',
+  skillsOff: 'pe-skill-0',
+};
+
+/**
+ * Where Use theirs puts focus for a field in the line for the rest: its control, the first of a list, or Backend when
+ * the value taken leaves the field out of the form. @param {HTMLElement} runBox @param {string} k
+ * @returns {HTMLElement | null}
+ */
+function runControl(runBox, k) {
+  /** @type {HTMLElement | null | undefined} */
+  let el;
+  if (k === 'tools') el = runBox.parentElement?.querySelector('.chip[aria-pressed]');
+  else if (k === 'permissionMode') el = runBox.querySelector('[role="radiogroup"] [aria-checked="true"]');
+  else el = document.getElementById(IDS[k] ?? '');
+  return el ?? document.getElementById(IDS.backend);
+}
 
 /** A value as the line says it. @param {string} k @param {any} v */
 const shown = (k, v) => {
@@ -108,21 +136,11 @@ export function followPersona(form, { desc, ins, tools, run, paintRun, runBox })
     }
   };
   const lines = { description: otherPageLine('description'), instructions: otherPageLine('instructions'), rest: otherPageLine('*') };
-  const stored = () => (S().personas[form.key] ? shownPersona(S().personas[form.key]) : null);
-  followStored(Object.values(lines), form, stored, { show: shown, label: (k) => LABELS[k] ?? k });
+  form.stored = () => (S().personas[form.key] ? shownPersona(S().personas[form.key]) : null);
+  /** @type {Record<string, HTMLElement>} */
+  const own = { description: desc, instructions: ins };
+  followStored(Object.values(lines), form, { show: shown, label: (k) => LABELS[k] ?? k, control: (k) => own[k] ?? runControl(runBox, k) });
   return lines;
-}
-
-/**
- * What Save sends: the fields that changed. Where it runs gives its folder its meaning, so a change of backend or
- * host sends the folder with it, and the server checks it for where it will run, as it did before #2794.
- * @param {import('./form-start.mjs').Form} form
- */
-function personaPatch(form) {
-  const patch = toSend(form);
-  const now = form.values();
-  if ((Object.hasOwn(patch, 'backend') || Object.hasOwn(patch, 'remote')) && Object.hasOwn(now, 'folder')) patch.folder = now.folder;
-  return patch;
 }
 
 /**
@@ -132,7 +150,8 @@ function personaPatch(form) {
  * @param {{ p: any, back: () => void, run: any, paintRun: () => void, runBox: HTMLElement }} opts
  */
 export function savePersona(form, { p, back, run, paintRun, runBox }) {
-  const patch = personaPatch(form);
+  // A move sends no folder the person didn’t change: the server checks the stored one for where it goes.
+  const patch = toSend(form);
   if (!Object.keys(patch).length) return void back();
   return saveChanges(form, patch, () => api(`/api/personas/${form.key}`, patch, 'PATCH'))
     .then(({ moved }) => {

@@ -9,21 +9,23 @@ import { h } from './dom.mjs';
 
 /** @typedef {Record<string, any>} Fields */
 /**
- * A form on an item (key): the stored value each field started from (start), and what its tab gives it once drawn:
- * its values now, a way to set one field, whether it’s still on the page, and where it shows a refusal, if it does.
- * @typedef {{ key: string, start: Fields, values: () => Fields, set: (field: string, value: any) => void, alive: () => boolean,
- *   refused?: (text: string) => void }} Form
+ * A form on an item (key): the stored value each field started from (start), the text a save sent where the server
+ * stored it in its own form (typed), which reads as unchanged too, and what its tab gives it: its values, a way to
+ * set one, whether it’s on the page, the item as the page holds it now (null once gone), how it compares two values
+ * of a field, where it shows a refusal, if it does, and a way to draw its lines again.
+ * @typedef {{ key: string, start: Fields, typed: Fields, values: () => Fields, set: (field: string, value: any) => void, alive: () => boolean,
+ *   stored: () => Fields | null, same: (a: any, b: any) => boolean, refused?: (text: string) => void, lines?: () => void }} Form
  */
 /**
- * A save on its way: what it sent, where its form started from, and the forms opened on the item meanwhile, which
- * start from what it sent.
- * @typedef {{ sent: Fields, start: Fields, opened: Form[] }} Saving
+ * A save on its way: the form it was sent from, what it sent, where that form started from, and the forms opened on
+ * the item meanwhile, which start from what it sent.
+ * @typedef {{ form: Form, sent: Fields, start: Fields, opened: Form[] }} Saving
  */
 
 /** The latest save of each item still on its way, by key. It’s the page’s, since Settings closed and opened again draws its forms anew. @type {Map<string, Saving>} */
 const saving = new Map();
 
-/** Two values of a field are the same when their JSON is: a host’s duration is { n, unit }, a persona’s tools a list. */
+/** Two values of a field are the same when their JSON is: a host’s duration is { n, unit }. */
 export const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
@@ -35,74 +37,93 @@ export const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringi
 export function openForm(key, stored) {
   const s = saving.get(key);
   /** @type {Form} */
-  const form = { key, start: { ...stored, ...s?.sent }, values: () => ({}), set: () => {}, alive: () => false };
+  const form = { key, start: { ...stored, ...s?.sent }, typed: {}, values: () => ({}), set: () => {}, alive: () => false, stored: () => null, same };
   s?.opened.push(form);
   return form;
 }
 
+/** Two values the same as sets where they’re lists, as a persona’s tools are: one turned off and on again is no change. @param {any} a @param {any} b */
+export const sameSet = (a, b) => same(Array.isArray(a) ? [...a].sort() : a, Array.isArray(b) ? [...b].sort() : b);
+
 /** What a save of the item on its way sent, if one is. @param {string} key @returns {Fields | undefined} */
 export const sentOf = (key) => saving.get(key)?.sent;
 
+/** Whether a field’s value is where the form started, or the text its last save sent there. @param {Form} form @param {string} k @param {any} v */
+const unchanged = (form, k, v) => form.same(v, form.start[k]) || (Object.hasOwn(form.typed, k) && form.same(v, form.typed[k]));
+
 /** The fields whose value differs from where the form started. @param {Form} form @returns {Fields} */
-const changes = (form) => Object.fromEntries(Object.entries(form.values()).filter(([k, v]) => !same(v, form.start[k])));
+const changes = (form) => Object.fromEntries(Object.entries(form.values()).filter(([k, v]) => !unchanged(form, k, v)));
 
 /**
  * What Save sends: the fields whose value differs from where the form started. In a form opened again while a save
  * of the item is still on its way, each field that save sent and the form still shows goes too: a later save stands
- * for the earlier one, whose answer may never come, and a host’s skips the folders it hadn’t sent yet (#2766).
- * @param {Form} form @returns {Fields}
+ * for the earlier one, whose answer may never come, and a host’s skips the folders it hadn’t sent yet (#2766). One
+ * another page stored something else in since, neither that save’s value nor the one before it, is theirs: untouched
+ * here, it isn’t sent. @param {Form} form @returns {Fields}
  */
 export function toSend(form) {
   const patch = changes(form);
   const s = saving.get(form.key);
   if (!s?.opened.includes(form)) return patch;
   const now = form.values();
-  for (const [k, v] of Object.entries(s.sent)) if (Object.hasOwn(now, k) && same(now[k], v) && same(form.start[k], v)) patch[k] = v;
+  const stored = form.stored();
+  const theirs = (/** @type {string} */ k) => stored && Object.hasOwn(stored, k) && !form.same(stored[k], s.sent[k]) && !form.same(stored[k], s.start[k]);
+  for (const [k, v] of Object.entries(s.sent)) if (Object.hasOwn(now, k) && form.same(now[k], v) && form.same(form.start[k], v) && !theirs(k)) patch[k] = v;
   return patch;
 }
 
 /**
- * Sends a form’s changes with request. Accepted, the fields sent start from what was sent; refused, from where they did
- * before. The answer says whether anything in the form changed since the save was sent (moved): only a form with
+ * Sends a form’s changes with request. Accepted, the fields sent start from what the server stored, as kept gives it
+ * from the answer, else from what was sent; refused, from where they did before. The answer says whether anything in the form changed since the save was sent (moved): only a form with
  * nothing new may close. A refusal also puts back each form opened again from this save (putBack), and the error
  * carries what it put back in the one on the page (reopened).
  * @template T @param {Form} form @param {Fields} patch @param {(patch: Fields) => Promise<T>} request
+ * @param {(answer: T) => Fields} [kept]  the item the answer holds, as the form shows it
  * @returns {Promise<{ answer: T, moved: boolean }>}
  */
-export async function saveChanges(form, patch, request) {
+export async function saveChanges(form, patch, request, kept) {
   /** @type {Saving} */
-  const mine = { sent: patch, start: { ...form.start }, opened: [] };
+  const mine = { form, sent: patch, start: { ...form.start }, opened: [] };
   saving.set(form.key, mine);
   try {
     const answer = await request(patch);
-    Object.assign(form.start, patch);
+    const stored = kept?.(answer);
+    for (const [k, v] of Object.entries(patch)) {
+      form.start[k] = stored && Object.hasOwn(stored, k) ? stored[k] : v;
+      if (form.same(form.start[k], v)) delete form.typed[k];
+      else form.typed[k] = v;
+    }
     return { answer, moved: Object.keys(changes(form)).length > 0 };
   } catch (e) {
     throw Object.assign(/** @type {any} */ (e) ?? {}, { reopened: putBack(mine) });
   } finally {
     if (saving.get(form.key) === mine) saving.delete(form.key);
+    for (const f of [form, ...mine.opened]) f.lines?.();
   }
 }
 
 /**
- * A refused save, in each form opened again from it that’s still on the page: each field it sent starts from before
- * it again, and one that still shows what was sent goes back to that, as the lead decided on #2794. What the person
- * typed there since stays. @param {Saving} mine
+ * A refused or lost save, in each form opened again from it that’s on the page with no save of its own on its way
+ * (that one stands for it): each field it sent starts from what’s stored now, and one still showing what was sent
+ * goes back to that, as the lead decided on #2794. A sent value that’s stored (it landed) stays, unnamed. What the
+ * person typed since stays. @param {Saving} mine
  * @returns {{ form: Form, put: [string, any][] } | null}  the form on the page, and each field put back with the value that wasn’t saved
  */
 function putBack(mine) {
   /** @type {{ form: Form, put: [string, any][] } | null} */
   let shown = null;
   for (const form of mine.opened) {
-    if (!form.alive()) continue;
+    if (!form.alive() || saving.get(form.key)?.form === form) continue;
     /** @type {[string, any][]} */
     const put = [];
     const now = form.values();
+    const stored = form.stored();
     for (const [k, v] of Object.entries(mine.sent)) {
-      if (!same(form.start[k], v)) continue;
-      form.start[k] = mine.start[k];
-      if (!same(now[k], v)) continue;
-      form.set(k, mine.start[k]);
+      if (!form.same(form.start[k], v)) continue;
+      const back = stored && Object.hasOwn(stored, k) ? stored[k] : mine.start[k];
+      form.start[k] = back;
+      if (form.same(back, v) || !form.same(now[k], v)) continue;
+      form.set(k, back);
       put.push([k, v]);
     }
     shown = { form, put };
@@ -121,19 +142,21 @@ export function notSaved(why, values) {
 }
 
 /**
- * The fields another page stored something else in since the form started from them, with what’s stored now. A save
- * of the item on its way, this form’s or another’s on this page, is this page’s own: its value, or the one before it,
- * isn’t another page’s. @param {Form} form @param {Fields} stored @returns {[string, any][]}
+ * The fields the person changed that another page stored something else in since the form started from them, with
+ * what’s stored now. Only those are at stake: a field the person didn’t touch isn’t sent (#2794). A field a save of
+ * the item on its way sent is this page’s own until its answer, as the stream may bring it as the server stored it.
+ * @param {Form} form @param {Fields} stored @returns {[string, any][]}
  */
-export function othersChanged(form, stored) {
+function othersChanged(form, stored) {
   const s = saving.get(form.key);
-  return Object.entries(stored).filter(
-    ([k, v]) => Object.hasOwn(form.start, k) && !same(v, form.start[k]) && !(s && Object.hasOwn(s.sent, k) && (same(v, s.sent[k]) || same(v, s.start[k]))),
-  );
+  const now = form.values();
+  const theirs = (/** @type {string} */ k, /** @type {any} */ v) =>
+    Object.hasOwn(form.start, k) && Object.hasOwn(now, k) && !form.same(v, form.start[k]) && !(s && Object.hasOwn(s.sent, k));
+  return Object.entries(stored).filter(([k, v]) => theirs(k, v) && !unchanged(form, k, now[k]) && !form.same(v, now[k]));
 }
 
-/** The line under a field another page changed, empty while none did. @param {string} field */
-export const otherPageLine = (field) => h('span.help.other-page', { dataset: { otherPage: field }, hidden: true });
+/** The line under a field the person changed that another page changed too, empty while none is. @param {string} field */
+export const otherPageLine = (field) => h('div.help.other-page', { dataset: { otherPage: field }, hidden: true });
 
 /** A value as a line says it: on one line, and cut short when long. @param {any} v */
 const plain = (v) => {
@@ -144,51 +167,77 @@ const plain = (v) => {
   return line.length > 120 ? `${line.slice(0, 119)}…` : line;
 };
 
+/** @typedef {{ show?: (field: string, value: any) => any, label?: (field: string) => string, control?: (field: string) => HTMLElement | null }} How */
+
 /**
- * Each form’s lines on the page, by the first of them, with what paints them. One listener on the stream paints them
- * all, so a form drawn again adds none, and a save that ends leaves the stream as it found it (#2794, item 1). A form
- * no longer on the page is dropped at the next change, as it’s drawn before it’s put on the page.
+ * One field’s notice: what the other page stored, and Use theirs, which puts that in the field and starts it from
+ * there, so Save leaves it as stored. Focus goes to the field, as the button leaves.
+ * @param {Form} form @param {string} k @param {any} v @param {string} text @param {How} how
+ */
+function notice(form, k, v, text, how) {
+  const words = h('span', { id: `other-page-${form.key}-${k}`.replace(/[^\w-]/g, '-') }, text);
+  const take = () => {
+    form.start[k] = v;
+    delete form.typed[k];
+    form.set(k, v);
+    form.lines?.();
+    how.control?.(k)?.focus();
+  };
+  return h('div.other-page-row', words, ' ', h('button.btn.sm', { type: 'button', 'aria-describedby': words.id, onclick: take }, 'Use theirs'));
+}
+
+/**
+ * Each form’s lines on the page, by the first of them, with what paints them. One listener on the stream, and one for
+ * each kind of edit, paint them all, so a form drawn again adds none, and a save that ends leaves the stream as it
+ * found it (#2794, item 1). A form no longer on the page is dropped at the next change, as it’s drawn before it’s put
+ * on the page.
  * @type {Map<HTMLElement, () => void>}
  */
 const following = new Map();
-/** Whether the one listener is on the stream: it is from the first form with lines. */
+/** Whether the listeners are on: they are from the first form with lines. */
 let listening = false;
 
 /**
- * Keeps the form’s lines current as the page hears of changes: each line under its field (otherPageLine), and the one
- * for '*' listing, by label, the fields with no line of their own. The fields keep what they show.
- * @param {HTMLElement[]} lines  the form’s lines; they stop once the first leaves the page
- * @param {Form} form @param {() => Fields | null} stored  the item as the page holds it now, as the form shows it
- * @param {{ show?: (field: string, value: any) => any, label?: (field: string) => string }} [how]
+ * Keeps the form’s lines current as the page hears of changes and the person edits: each line under its field
+ * (otherPageLine), and the one for '*' with a row for each field with no line of its own, by label. The fields keep
+ * what they show until the person takes the other value. A line is drawn again only when what it says changes, so a
+ * button in it keeps focus. @param {HTMLElement[]} lines  the form’s lines; they stop once the first leaves the page
+ * @param {Form} form @param {How} [how]
  */
-export function followStored(lines, form, stored, { show = (_k, v) => v, label = (k) => k } = {}) {
+export function followStored(lines, form, how = {}) {
+  const { show = (_k, v) => v, label = (k) => k } = how;
   const own = new Set(lines.map((el) => el.dataset.otherPage));
   const paint = () => {
-    const now = stored();
-    const changed = new Map(now ? othersChanged(form, now) : []);
-    const said = (/** @type {string} */ k, /** @type {string} */ name) => {
-      const v = plain(show(k, changed.get(k)));
-      return v ? `changed ${name} to “${v}”` : `cleared ${name}`;
-    };
+    const now = form.stored();
+    const changed = now ? othersChanged(form, now) : [];
     for (const el of lines) {
       const k = /** @type {string} */ (el.dataset.otherPage);
-      const rest = k === '*' ? [...changed.keys()].filter((f) => !own.has(f)) : [];
-      const text =
-        k === '*'
-          ? rest.length && `Another page ${rest.map((f) => said(f, label(f))).join(', ')}. Save keeps that unless you edit them here.`
-          : changed.has(k) && `Another page ${said(k, 'this')}. Save keeps that unless you edit it here.`;
-      el.textContent = text || '';
-      el.hidden = !text;
+      const mine = changed.filter(([f]) => (k === '*' ? !own.has(f) : f === k));
+      const said = JSON.stringify(mine);
+      if (el.dataset.said === said) continue;
+      el.dataset.said = said;
+      el.replaceChildren(
+        ...mine.map(([f, v]) => {
+          const shown = plain(show(f, v));
+          const name = k === '*' ? label(f) : 'this';
+          const what = shown ? `changed ${name} to “${shown}”` : `cleared ${name}`;
+          return notice(form, f, v, `Another page ${what}. Save puts yours in its place.`, how);
+        }),
+      );
+      el.hidden = !mine.length;
     }
   };
   paint();
+  form.lines = paint;
   if (lines[0]) following.set(lines[0], paint);
   if (listening) return;
   listening = true;
-  client.on(() => {
-    for (const [first, again] of following) {
-      if (first.isConnected) again();
+  const again = () => {
+    for (const [first, repaint] of following) {
+      if (first.isConnected) repaint();
       else following.delete(first);
     }
-  });
+  };
+  client.on(again);
+  for (const e of ['input', 'change', 'click']) document.addEventListener(e, again);
 }
