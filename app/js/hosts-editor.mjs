@@ -108,27 +108,28 @@ const keepUpdatedField = (ed) =>
 
 /**
  * By host id, the Hosts tab that last drew the host’s editor. Settings closed and opened again draws a new tab, so a
- * save’s answer finds the host’s editor open now there, not in the tab it was sent from.
+ * save’s answer finds the host’s editor open now there once the tab it was sent from no longer has it open.
  * @type {Map<string, Panel>}
  */
 const editors = new Map();
 
-/** The tab with the host’s editor open on the page now, if one has. @param {string} id */
-const editorOpen = (id) => {
-  const p = editors.get(id);
-  return p?.editing === id && p.root.isConnected ? p : null;
-};
+/**
+ * The tab with the host’s editor open on the page now: the one the save was sent from while it still has it open,
+ * since a save’s answer acts on the form it was sent from (#2794), else the tab that last drew it, if that has.
+ * @param {Panel} from @param {string} id
+ */
+const editorOpen = (from, id) => [from, editors.get(id)].find((p) => p?.editing === id && p.root.isConnected) ?? null;
 
 /**
  * Saves the consent through PUT /api/hosts/:id/keep-updated. Refused, the host’s toggle goes back to what’s stored,
- * and the refusal shows under it while the host’s editor is open, in whichever tab has it open now, as the editor’s
- * other fields’ do, else in a toast naming the host (switch-save.mjs).
+ * and the refusal shows under it while the host’s editor is open, in the tab it was turned in, else in whichever tab
+ * has it open now, as the editor’s other fields’ do, else in a toast naming the host (switch-save.mjs).
  * @param {Ed} ed @param {boolean} on
  */
 const saveKeepUpdated = (ed, on) => {
   const { host, fid } = ed;
   const said = (/** @type {string} */ text) => {
-    const p = editorOpen(host.id);
+    const p = editorOpen(ed.p, host.id);
     if (!p) return false;
     p.errors[KEEP_UPDATED] = text;
     showError(document.getElementById(`${fid(KEEP_UPDATED)}-err`), text);
@@ -137,7 +138,7 @@ const saveKeepUpdated = (ed, on) => {
   said('');
   void switchSaved(api(`/api/hosts/${host.id}/keep-updated`, { on }, 'PUT'), {
     putBack: () => {
-      const p = editorOpen(host.id);
+      const p = editorOpen(ed.p, host.id);
       if (p) syncKeepUpdated(p, host.id);
     },
     title: `Couldn’t change “Keep Postbox up to date” on ${S().hosts[host.id]?.name ?? host.name}`,
