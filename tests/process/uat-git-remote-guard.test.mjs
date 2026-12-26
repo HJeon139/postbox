@@ -90,7 +90,7 @@ describe('the run checks its guard before any turn', () => {
     const r = run();
     const paths = { streams: join(r.dir, 'streams'), kiroStreams: '', agyStreams: '', codexStreams: '' };
     const scenario = { seed: 'git-remote', skills: 'on' };
-    const env = { ...process.env, ...runEnv({ gate: { env: {} }, paths, scenario, dir: r.dir, faults: null }) };
+    const env = runEnv({ gate: { env: {} }, paths, scenario, dir: r.dir, faults: null });
     assert.doesNotThrow(() => preflightRemote(r.workspace, r.dir, env));
     assert.equal(env.GIT_CONFIG_GLOBAL, join(r.dir, 'gitconfig'));
   });
