@@ -73,3 +73,34 @@ test('an app put back at the cap off screen, and a resize that makes the cap the
   assert.equal(at.asks, asks, 'not asked again for a window that won’t change');
   assert.equal(g.height(), 800, 'it keeps the height it had, as on main');
 });
+
+// The cap moves while a press holds the window: the app reports the same window again, and `there` decides.
+function heldAtCap() {
+  const { at, g, resize } = heldRoom(500);
+  g.reported({ height: 500, window: 500 });
+  at.held = true;
+  g.reported({ height: 5000, window: 500 });
+  return { at, g, resize };
+}
+
+test('a long app held under a press, and a resize that puts the cap 1 or 2 px from the window it has, gets its full height', () => {
+  for (const cap of [498, 499, 501, 502]) {
+    const { at, g, resize } = heldAtCap();
+    resize(cap);
+    const { asks } = at;
+    g.reported({ height: 5000, window: 500 });
+    assert.equal(at.asks, asks, `the cap at ${cap}: not asked again for a window that won’t change`);
+    assert.equal(g.height(), 5000, `the cap at ${cap}`);
+  }
+});
+
+test('a long app held under a press, and a resize that puts the cap 3 to 59 px from the window it has, is asked again', () => {
+  for (const cap of [441, 460, 497, 503, 540, 559]) {
+    const { at, g, resize } = heldAtCap();
+    resize(cap);
+    const { asks } = at;
+    g.reported({ height: 5000, window: 500 });
+    assert.equal(at.asks, asks + 1, `the cap at ${cap}: asked again once its frame gets there`);
+    assert.equal(g.height(), cap, `the cap at ${cap}: it stays at the cap until then`);
+  }
+});
