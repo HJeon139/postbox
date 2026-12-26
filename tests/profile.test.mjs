@@ -84,7 +84,8 @@ test('an edit reaches the next turn, and clearing a field takes it out', async (
   const text = await turn(room, '@alpha again');
   assert.match(text, /- Name: Robin Q\./);
   assert.doesNotMatch(text, /Pronouns/);
-  save(room.rt, {});
+  // Only the fields sent change (#2794): the name sent empty clears the last one.
+  save(room.rt, { name: '' });
   assert.doesNotMatch(await turn(room, '@alpha once more'), /About the person/);
 });
 
@@ -170,13 +171,16 @@ test('PUT /api/me saves the profile of whoever is asking, refuses a bad one whol
   // Who it is comes from the provider: an id or a name in the body is someone else’s to no effect.
   const forged = await put({ id: 'pe_other', personId: 'pe_other', name: 'Mallory', profile: { name: 'Robin' } });
   assert.deepEqual([forged.json.id, forged.json.name, Object.keys(app.rt.s.people)], [me.id, 'Robin Example', [me.id]]);
+  // Only the fields sent change (#2794): the name alone leaves the preferences and aliases saved before.
+  const kept = { name: 'Robin', preferences: 'Short replies.', aliases: [{ kind: 'github', value: 'robin-example' }] };
+  assert.deepEqual(app.rt.s.people[me.id].profile, kept);
   // Refused whole, saying why, and what was kept stays.
   const refused = await put({ profile: { name: 'Robin', admin: true } });
   assert.deepEqual([refused.status, refused.json.error], [422, 'A profile has no “admin”. It has a name, pronouns, a time zone, preferences and aliases.']);
-  assert.deepEqual(app.rt.s.people[me.id].profile, { name: 'Robin' });
+  assert.deepEqual(app.rt.s.people[me.id].profile, kept);
   // Without the page’s token it is no one’s to write (#74).
   assert.equal((await call({ method: 'PUT', path: '/api/me', body: { profile: { name: 'Mallory' } } })).status, 403);
-  assert.deepEqual(app.rt.s.people[me.id].profile, { name: 'Robin' });
+  assert.deepEqual(app.rt.s.people[me.id].profile, kept);
 });
 
 test('every backend is given the note as the turn has it: one function words a turn’s input for all four, here and on a host', async () => {

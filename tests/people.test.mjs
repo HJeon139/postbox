@@ -95,8 +95,8 @@ test('what a person saves is what agents are told, the sender still reads “The
     (e) => e.status === 422,
   );
   assert.deepEqual(people.known(ROBIN).profile, { name: 'Robin', pronouns: 'they/them' });
-  // Cleared, agents are told nothing again, and the default is still theirs to see.
-  people.saveProfile(person, {});
+  // Cleared, each field sent empty, agents are told nothing again, and the default is still theirs to see.
+  people.saveProfile(person, { name: '', pronouns: '' });
   assert.doesNotMatch(await turn(room, '@alpha again'), /About the pe/);
   assert.equal(people.known(ROBIN).name, 'Robin Example');
 });
@@ -157,4 +157,17 @@ test('#1742 two records already kept under two accounts: the first kept is the l
   assert.equal(people.of(local).id, older.id);
   assert.notEqual(newer.id, older.id);
   assert.notEqual(people.of(local).id, elsewhere.id);
+});
+
+test('#2794 a profile save changes only the fields it sends: one sent empty is cleared, and one not sent stays as stored', () => {
+  const { rt } = setup();
+  const people = new People({ store: rt.store });
+  people.saveProfile(people.of(ROBIN), { name: 'Robin', pronouns: 'she/her', timezone: 'Europe/Paris' });
+  // Another page saved the pronouns since this page’s tab opened: its save of the name alone leaves them.
+  people.saveProfile(people.of(ROBIN), { pronouns: 'they/them' });
+  const saved = people.saveProfile(people.of(ROBIN), { name: 'Robin E.', timezone: '' });
+  assert.deepEqual(saved.profile, { name: 'Robin E.', pronouns: 'they/them' });
+  assert.deepEqual(people.known(ROBIN).profile, { name: 'Robin E.', pronouns: 'they/them' });
+  // Nothing sent changes nothing.
+  assert.deepEqual(people.saveProfile(people.of(ROBIN), {}).profile, { name: 'Robin E.', pronouns: 'they/them' });
 });

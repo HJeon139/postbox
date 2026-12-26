@@ -209,3 +209,23 @@ test('hosted, a conversation’s or project’s folder saved before is ignored t
   start(true);
   assert.equal(store.state.seq, before + 3, 'a later hosted start writes nothing');
 });
+
+test('#2794 a persona change is checked against the stored values of the fields it doesn’t send: where it runs, its backend and its folder', () => {
+  const { store, rt, host } = setup();
+  const p = rt.createPersona({ handle: 'alpha', backend: 'claude-code', remote: { hostId: host.id }, folder: 'server' });
+  // Its words alone: the stored host, backend and folder stand, the folder unchecked for its host as before.
+  const words = rt.updatePersona(p.id, { description: 'changed' });
+  assert.deepEqual([words.remote, words.backend, words.folder], [{ hostId: host.id }, 'claude-code', 'server']);
+  // A folder alone is checked for where the agent runs as stored: on its host, kept as written; here, refused.
+  assert.equal(rt.updatePersona(p.id, { folder: 'elsewhere' }).folder, 'elsewhere');
+  const here = rt.createPersona({ handle: 'beta', backend: 'claude-code', folder: '/srv/b' });
+  assert.throws(() => rt.updatePersona(here.id, { folder: 'relative' }), refusal(RELATIVE));
+  assert.equal(store.state.personas[here.id].folder, '/srv/b');
+  // A move alone is checked with the stored backend, and a backend alone with the stored host: the mock runs on none.
+  const onlyHere = (/** @type {any} */ e) => e.status === 422 && /“mock” runs only on this computer/.test(e.message);
+  const mock = rt.createPersona({ handle: 'gamma', backend: 'mock' });
+  assert.throws(() => rt.updatePersona(mock.id, { remote: { hostId: host.id } }), onlyHere);
+  assert.equal(store.state.personas[mock.id].remote ?? null, null);
+  assert.throws(() => rt.updatePersona(p.id, { backend: 'mock' }), onlyHere);
+  assert.equal(store.state.personas[p.id].backend, 'claude-code');
+});
