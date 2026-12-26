@@ -5,7 +5,7 @@
 import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DIR_MODE, FILE_MODE } from '../../../shared/remote-protocol.mjs';
-import { holdBreak, lockStale } from './daemon-break.mjs';
+import { dropBreak, holdBreak, lockStale } from './daemon-break.mjs';
 import { BREAK_STALE_MS, EXIT, PID_BREAK_STALE_MS } from './daemon-constants.mjs';
 import { LOCK_OWNER } from './proc.mjs';
 
@@ -78,14 +78,14 @@ function breakLock(lock, me, now, proc) {
   } catch {
     return false;
   } finally {
-    dropLock(brk, me);
+    dropBreak(brk, me);
   }
 }
 
 /**
- * Drops the start lock (or a break lock), only while its owner record is still `me`: one broken and taken by another
- * (say, after this process was suspended past a check) is theirs, and stays. Renamed aside first, so it’s never seen
- * without a record.
+ * Drops the start lock, only while its owner record is still `me`: one broken and taken by another (say, after this
+ * process was suspended past a check) is theirs, and stays. Renamed aside first, so it’s never seen without a record.
+ * A break lock is dropped with dropBreak.
  * @param {string} lock @param {string} me
  */
 export function dropLock(lock, me) {
@@ -197,7 +197,7 @@ function breakDaemonLock(file, text, seen, proc) {
     }
   } catch {
   } finally {
-    dropLock(brk, text);
+    dropBreak(brk, text);
   }
   return 'broken';
 }

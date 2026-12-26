@@ -1,7 +1,9 @@
 // The break locks (designs/architecture/remote-hosts.md, “Locks on the host”): `<start lock>.break` and
 // daemon.pid.break, each held for one stale lock’s removal, and how a held lock is judged stale.
 
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { DIR_MODE, FILE_MODE } from '../../../shared/remote-protocol.mjs';
 import { LOCK_STALE_MS } from './daemon-constants.mjs';
 import { LOCK_OWNER, lockOwnerLive, parseLockOwner } from './proc.mjs';
@@ -29,41 +31,106 @@ export function lockStale(lock, now, proc, grace = LOCK_STALE_MS) {
 
 /**
  * Takes a break lock (`<start lock>.break`, daemon.pid.break), held for one stale lock’s removal. A held one is broken
- * once its breaker is gone or its record is garbled, or once it has had no record that can be read for `grace`, never
- * while its breaker lives (designs/architecture/remote-hosts.md, “Locks on the host”). True if it’s taken; throws if it
- * can’t be made at all.
+ * only once it’s stale (lockStale): set aside under a name of its own and judged again there, then removed if stale.
+ * A live one, taken meanwhile, stays aside and still holds the lock, so one that takes the name lets go if another’s
+ * is aside (heldAside). Nothing is put back (designs/architecture/remote-hosts.md, “Locks on the host”). True if it’s
+ * taken; throws if it can’t be made at all.
  * @param {string} brk @param {string} me @param {() => number} now @param {LockProc} proc @param {number} grace
  */
 export function holdBreak(brk, me, now, proc, grace) {
-  const take = () => {
-    const tmp = `${brk}.new.${process.pid}`;
+  if (!placeBreak(brk, me)) {
+    if (!lockStale(brk, now, proc, grace)) return false;
+    const aside = setAside(brk);
+    if (aside && !lockStale(aside, now, proc, grace)) return false;
+    if (aside) rmSync(aside, { recursive: true, force: true });
+    if (!placeBreak(brk, me)) return false;
+  }
+  if (!heldAside(brk, me, now, proc, grace)) return true;
+  dropBreak(brk, me);
+  return false;
+}
+
+/**
+ * Drops a break lock taken with `me`, wherever it is: at its name, or set aside by a breaker that found the lock there
+ * stale a moment before this one took it. The one at its name is set aside first, as a breaker would: if another’s was
+ * there by then, it stays aside, theirs, and only ours is removed.
+ * @param {string} brk @param {string} me
+ */
+export function dropBreak(brk, me) {
+  if (owner(brk) === me) setAside(brk);
+  for (const aside of asides(brk)) if (owner(aside) === me) rmSync(aside, { recursive: true, force: true });
+}
+
+/**
+ * Makes the break lock whole beside its name, with its record, and renames it in, which fails while one is there, so
+ * it’s never seen without a record: true if it’s placed.
+ * @param {string} brk @param {string} me
+ */
+function placeBreak(brk, me) {
+  const tmp = `${brk}.new.${process.pid}`;
+  rmSync(tmp, { recursive: true, force: true });
+  try {
+    mkdirSync(tmp, { mode: DIR_MODE });
+    writeFileSync(`${tmp}/${LOCK_OWNER}`, me, { mode: FILE_MODE });
+    renameSync(tmp, brk);
+    return true;
+  } catch (e) {
+    if (e.code === 'EEXIST' || e.code === 'ENOTEMPTY') return false;
+    throw e;
+  } finally {
     rmSync(tmp, { recursive: true, force: true });
-    try {
-      mkdirSync(tmp, { mode: DIR_MODE });
-      writeFileSync(`${tmp}/${LOCK_OWNER}`, me, { mode: FILE_MODE });
-      renameSync(tmp, brk);
-      return true;
-    } catch (e) {
-      if (e.code === 'EEXIST' || e.code === 'ENOTEMPTY') return false;
-      throw e;
-    } finally {
-      rmSync(tmp, { recursive: true, force: true });
-    }
-  };
-  if (take()) return true;
-  if (!lockStale(brk, now, proc, grace)) return false;
-  const aside = `${brk}.gone.${process.pid}`;
-  rmSync(aside, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Sets the break lock aside under a name of its own: that name, or null if it was gone. Nothing but this rename ever
+ * writes to that name, so what’s aside stays as it was judged until it’s removed.
+ * @param {string} brk
+ */
+function setAside(brk) {
+  const aside = `${brk}.gone.${randomUUID()}`;
   try {
     renameSync(brk, aside);
+    return aside;
   } catch {
-    return false;
+    // Gone meanwhile: dropped by its breaker, or set aside by another.
+    return null;
   }
-  if (!lockStale(aside, now, proc, grace)) {
-    try {
-      renameSync(aside, brk);
-    } catch {}
+}
+
+/**
+ * Whether a break lock set aside holds another’s live record, so the lock is still theirs. Stale ones are removed: one
+ * aside never changes, so it stays stale.
+ * @param {string} brk @param {string} me @param {() => number} now @param {LockProc} proc @param {number} grace
+ */
+function heldAside(brk, me, now, proc, grace) {
+  for (const aside of asides(brk)) {
+    if (owner(aside) === me) continue;
+    if (!lockStale(aside, now, proc, grace)) return true;
+    rmSync(aside, { recursive: true, force: true });
   }
-  rmSync(aside, { recursive: true, force: true });
-  return take();
+  return false;
+}
+
+/** The break locks set aside, by a breaker here or the install script (`<brk>.gone.*`). @param {string} brk */
+function asides(brk) {
+  const [dir, prefix] = [dirname(brk), `${basename(brk)}.gone.`];
+  try {
+    return readdirSync(dir)
+      .filter((n) => n.startsWith(prefix))
+      .map((n) => join(dir, n));
+  } catch {
+    // Its folder is gone, and every lock in it.
+    return [];
+  }
+}
+
+/** A lock’s owner record, or null if it has none that can be read. @param {string} lock */
+function owner(lock) {
+  try {
+    return readFileSync(`${lock}/${LOCK_OWNER}`, 'utf8');
+  } catch {
+    // None yet, or gone: either way not one this process holds.
+    return null;
+  }
 }
