@@ -145,8 +145,11 @@ const save = async (p, host) => {
     // What the person changed while it was on its way stays, in the editor still open.
     if (open() && !moved) closeEditor(p);
   } catch (e) {
+    // A later save of the host was sent after this one: the refusal says it’s about this one, not the latest.
+    const later = sending.get(host.id) !== mine;
     sent(host, mine);
-    refused(p, open(), host, [e.message, e.next].filter(Boolean).join(' '), e.reopened);
+    const why = [e.message, e.next].filter(Boolean).join(' ');
+    refused(p, open(), host, later ? `The earlier save, not your latest one: ${why}` : why, e.reopened);
   }
 };
 
