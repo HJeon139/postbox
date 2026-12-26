@@ -11,6 +11,7 @@ import { argsNow, sameProcess, withoutAllowed } from './claude-admit.mjs';
 import { quietTools } from './claude-code-args.mjs';
 import { movedSubagents } from './claude-moved-subagents.mjs';
 import { nudges } from './claude-nudge.mjs';
+import { byCli, isEcho } from './claude-reports-owed.mjs';
 import { exitFailure, sessionTooLarge } from './claude-result.mjs';
 import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper } from './claude-stream.mjs';
@@ -151,8 +152,7 @@ class LiveTurns {
     // what the turn took as accepted (background-processes.md, “When a message counts as delivered”).
     // Each replay answers the oldest line still owed one, in the order they were written. The CLI replays lines of its
     // own too, a job’s report or a subagent’s hand-back, which answer none (#2785).
-    const echo = e?.type === 'user' && e.isReplay === true && e.parent_tool_use_id == null && !['task-notification', 'peer'].includes(e.origin?.kind);
-    const owed = echo ? this.current?.owed.shift() : undefined;
+    const owed = isEcho(e) ? this.current?.owed.shift() : undefined;
     if (owed && this.current) {
       if (owed.own) this.current.accepted = true;
       this.current.ctx.live?.accepted?.(owed.entries);
@@ -251,6 +251,8 @@ class LiveTurns {
     // Postbox is ending the process (Stop, the limit): a result it still sends doesn’t end its turn as done, and the
     // exit settles it, as a stopped turn settles on main.
     if (this.live.retiring()) return;
+    // Nor does the result of a turn the CLI ran ahead of this one’s message (claude-stdin.mjs, holdStdin; #2787).
+    if (byCli(e) && this.current.owed.some((l) => l.own)) return;
     // The first turn ends at its result only if the process runs on past it (stdin still open); once it has, every
     // turn the CLI starts ends at its own result, even after stdin has closed, since the CLI may start another.
     // A save narrowed its grant during this first turn, before it listed work, and asked nothing (narrow-save.mjs): it
