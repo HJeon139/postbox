@@ -225,18 +225,24 @@ const holds = (have, want) =>
     ? Object.entries(want).every(([k, v]) => holds(have?.[k], v))
     : JSON.stringify(have) === JSON.stringify(want);
 
+/** By entry, kind:id, the seq of the newest answer put into the page’s state. @type {Map<string, number>} */
+const folded = new Map();
+
 /**
- * Puts a save’s answer into the page’s state, unless the stream has already moved past it. An answer with its event’s
- * seq goes in while the stream hasn’t brought that event yet, so an older change that lands first doesn’t hide what
- * was saved, and a later change, rename, removal or reload stays (#2766). One held behind a commit has no seq: it goes
- * in only while the page still holds the very entry the save was sent for (#2725).
+ * Puts a save’s answer into the page’s state, unless the stream, or a newer answer for the entry, has moved past it.
+ * An answer with its event’s seq goes in while the stream hasn’t brought that event and no answer with a later seq
+ * went in for the entry (#2766; #2794, item 6). One held behind a commit has no seq: it goes in only while the page
+ * still holds the very entry the save was sent for (#2725).
  * @param {'hosts' | 'projects'} kind @param {any} was  the entry as the save was sent @param {any} answer
  */
 const fold = (kind, was, answer) => {
   if (!answer?.id) return;
   const { seq, ...entry } = answer;
-  const fresh = typeof seq === 'number' ? client.seq < seq : Boolean(was) && S()[kind][answer.id] === was;
-  if (fresh) S()[kind][answer.id] = entry;
+  const key = `${kind}:${answer.id}`;
+  const fresh = typeof seq === 'number' ? client.seq < seq && seq > (folded.get(key) ?? 0) : Boolean(was) && S()[kind][answer.id] === was;
+  if (!fresh) return;
+  S()[kind][answer.id] = entry;
+  if (typeof seq === 'number') folded.set(key, seq);
 };
 
 /**
