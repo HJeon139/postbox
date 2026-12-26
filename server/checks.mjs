@@ -11,6 +11,7 @@
 
 import { mapCodeSpans } from '../shared/code-spans.mjs';
 import { lintTerms, numberedTerms } from './lint.mjs';
+import { PICTURE_CODES, pictureLint } from './visual-checks.mjs';
 
 /** @typedef {{ kind: string, [k: string]: any }} Scope */
 /** @typedef {{ code: string, message: string, scope: Scope }} Problem */
@@ -86,9 +87,12 @@ export function formatLint(message, { folded = false } = {}) {
     parts.push(`${which} in your reply can’t be read (it starts “${String(excerpt ?? '').split('\n')[0]}”):\n${lines(ps)}`);
   }
   if (diagrams.length) todo.push('Reply with a corrected version of each diagram, briefly, so the person can read it.');
-  const reply = of('reply').filter((p) => !SHOULD_BE_BLOCK.has(p.code));
+  const reply = of('reply').filter((p) => !SHOULD_BE_BLOCK.has(p.code) && !PICTURE_CODES.has(p.code));
   if (reply.length) parts.push(`In your reply:\n${lines(reply)}`);
   if (reply.length) todo.push('If the person needs the part it affected, reply with a corrected version, briefly.');
+  const picture = pictureLint(problems);
+  parts.push(...picture.parts);
+  todo.push(...picture.todo);
   const shape = of('reply').filter((p) => SHOULD_BE_BLOCK.has(p.code));
   if (shape.length) parts.push(`Your reply should have been a block:\n${lines(shape)}`);
   const maybeAgents = shape.some((p) => MAYBE_AGENTS.has(p.code));
@@ -111,11 +115,12 @@ export function formatLint(message, { folded = false } = {}) {
 
 /**
  * Whether a lint turn asks for a reply: a corrected diagram, or a corrected part of the reply. Otherwise it asks the
- * agent to end without writing, and Claude Code lets it (claude-code-args.mjs, quietTools; #2519).
+ * agent to end without writing, and Claude Code lets it (claude-code-args.mjs, quietTools; #2519). A reply that told in
+ * words what a picture should show is fixed with tools, a picture and amend_message (visual-checks.mjs), so it asks none.
  * @param {{ problems?: Problem[] }} message
  */
 export const lintWantsReply = (message) =>
-  (message.problems ?? []).some((p) => p.scope.kind === 'diagram' || (p.scope.kind === 'reply' && !SHOULD_BE_BLOCK.has(p.code)));
+  (message.problems ?? []).some((p) => p.scope.kind === 'diagram' || (p.scope.kind === 'reply' && !SHOULD_BE_BLOCK.has(p.code) && !PICTURE_CODES.has(p.code)));
 
 // What a reply that should have been a block holds (#63). Each costs a lint turn, so they’re conservative: they look
 // at how the reply ends, where options and questions are left for the person, and skip a turn that showed the block.

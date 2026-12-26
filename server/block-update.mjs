@@ -14,6 +14,7 @@ import { echoedId } from './helpers.mjs';
 import { ownedAuthors } from './review-authors.mjs';
 import { takeRequired } from './review-required.mjs';
 import { updateReview } from './review-updated.mjs';
+import { textDiagramRefusal } from './visual-checks.mjs';
 
 /**
  * An answer is read once its event starts one of the agent’s turns (#123). While the agent works, the event waits
@@ -49,6 +50,9 @@ export function updateBlock(apps, sessionId, { block }, at, given = {}) {
   const partial = kind === 'threads' || kind === 'files';
   const v = partial ? null : validateSent(whole, { imageOrigins: apps.config.imageOrigins });
   if (v && !v.ok) return { ok: false, message: updateRefused(v.errors, block) };
+  // As show_block refuses one (block-show.mjs): a code block or Markdown draft drawn in text.
+  const drawn = v ? textDiagramRefusal(v.block) : null;
+  if (drawn) return { ok: false, message: drawn.replace('The block wasn’t shown', 'The block wasn’t updated') };
   const { threadId, se } = at;
   const id = String(whole.id ?? '');
   // A temporary agent’s update may be to a review of the agent that started it, and is made as that agent (#2417).

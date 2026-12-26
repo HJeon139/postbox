@@ -18,6 +18,7 @@ import { standsText } from './review-stands.mjs';
 import { nextTurn } from './review-turns.mjs';
 import { newId } from './store.mjs';
 import { wokeOf } from './turn-marks.mjs';
+import { textDiagramRefusal } from './visual-checks.mjs';
 
 /** @typedef {import('./agent-files.mjs').AppFile} AppFile */
 
@@ -29,15 +30,9 @@ import { wokeOf } from './turn-marks.mjs';
  *   data files Postbox read for show_app (#54), or a review’s files with the copies made of them (#780) and those it skipped (#2219); held is set once an item takes them (keptIfShown)
  */
 export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, tools }, { block }, given = {}) {
-  // An outcome reports what came of an answer (#94). On a new block it would show under whatever the person
-  // answers, even Cancel, so it’s refused here and only taken by update_block once the block is answered.
-  if (block && typeof block === 'object' && Object.hasOwn(block, 'outcome'))
-    return { ok: false, message: OUTCOME_LATER(String(block.id ?? 'this block'), 'The block wasn’t shown.') };
+  const asSent = refusedAsSent(block, se().handle);
+  if (asSent) return { ok: false, message: asSent };
   // An app’s intent is never why it’s refused (#995): trimmed and cut as show_app does.
-  // A new review’s comments are its agent’s (#1143, #1208): only the person’s answer writes one in their name, and
-  // review_block one in another agent’s.
-  const other = block?.type === 'review' ? otherAuthor(block, se().handle) : null;
-  if (other !== null) return { ok: false, message: otherAuthorText(other, se().handle) };
   const saidIntent = block?.type === 'app' ? block.intent : undefined;
   block = withAppIntent(block);
   const { block: sent, names } = takeRequired(block);
@@ -81,6 +76,24 @@ export function showBlock(apps, sessionId, { turn, se, threadId, endSegment, too
   return v.ok
     ? { ok: true, message: `Shown block ${v.block.id}.${stands}` }
     : { ok: false, message: `This Postbox can’t read that block, so the person sees its fallback text: ${v.errors.join(' ')}` };
+}
+
+/**
+ * What show_block refuses as the agent sent it, before the catalog checks it, or null. @param {any} block
+ * @param {string} handle  the showing agent’s
+ */
+function refusedAsSent(block, handle) {
+  // An outcome reports what came of an answer (#94). On a new block it would show under whatever the person
+  // answers, even Cancel, so it’s refused here and only taken by update_block once the block is answered.
+  if (block && typeof block === 'object' && Object.hasOwn(block, 'outcome')) return OUTCOME_LATER(String(block.id ?? 'this block'), 'The block wasn’t shown.');
+  // A diagram drawn in text, in a code block or a Markdown draft, has no reply after it to send back: refused with
+  // how to draw it (designs/architecture/diagram-legibility.md, “Show, don’t tell”).
+  const drawn = textDiagramRefusal(block);
+  if (drawn) return drawn;
+  // A new review’s comments are its agent’s (#1143, #1208): only the person’s answer writes one in their name, and
+  // review_block one in another agent’s.
+  const other = block?.type === 'review' ? otherAuthor(block, handle) : null;
+  return other === null ? null : otherAuthorText(other, handle);
 }
 
 /**
