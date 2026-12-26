@@ -93,7 +93,8 @@ for (const at of ['breaks a stale one', 'drops its own'])
       const live = join(m.root, 'live');
       writeFileSync(live, liveRecord());
       // Another breaker moved what the install judged, and a live one took the name, just before the install’s own mv.
-      const once = beforeMove(m, brk, '.gone.', `/bin/mv "${brk}" "${brk}.gone.4321"; mkdir "${brk}"; cp "${live}" "${brk}/owner"`);
+      // The one moved is .gone.0, before any PID’s: held stops at the first live one, so what sorts after it is left.
+      const once = beforeMove(m, brk, '.gone.', `/bin/mv "${brk}" "${brk}.gone.0"; mkdir "${brk}"; cp "${live}" "${brk}/owner"`);
       const r = installOnce(m, tar);
       assert.ok(existsSync(once), 'the order was forced');
       assert.equal(r.status, breaking ? 75 : 0, r.stderr);
