@@ -6,6 +6,7 @@ import { smallModel } from './child-small.mjs';
 import { holdsStarter } from './child-stay.mjs';
 import { stoppedBy } from './entry-starts.mjs';
 import { backTo } from './reply-back.mjs';
+import { finalWords } from './reply-segment.mjs';
 
 /** One private judgment at a time per runtime. @type {WeakMap<object, Promise<void>>} */
 const asking = new WeakMap();
@@ -60,7 +61,7 @@ export function question(items, commit, turn, author) {
     'personWaived: do the person’s own words in personRequests say this work needs no review? The person being away, or the author judging a review unnecessary, is not a waiver.',
     'otherChecked: does someone other than the author say, after the commit, that they read or tested this final commit? Asking for a check, telling the person to ask someone, or offering to arrange one is not a check, and neither are the author’s own tests.',
     'fixAfterReview: did another agent, not the person and not the author, review this work before the commit and raise something the commit fixes?',
-    JSON.stringify({ author, personRequests, context, sha, message, size, reply: excerpt(turn.said, 1600) }),
+    JSON.stringify({ author, personRequests, context, sha, message, size, reply: excerpt(finalWords(turn), 1600) }),
   ].join('\n');
 }
 

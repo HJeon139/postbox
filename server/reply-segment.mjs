@@ -52,6 +52,8 @@ export function wordsSegment(rt, turn, se0) {
   const boundary = turn.wordsIn !== open || turn.stepAfterWords;
   if (open && boundary && rt.store.pending.items(turn.threadId).at(-1)?.id !== open) rt.closeSegment(turn);
   const id = replySegment(rt, turn, se0);
+  if (turn.callBefore) turn.finalFrom = turn.said.length;
+  turn.callBefore = false;
   if (id !== open) moveUnplaced(rt, turn, id);
   turn.unplaced = [];
   // The part these words went to: its next words follow them there, until a step comes between.
@@ -59,6 +61,17 @@ export function wordsSegment(rt, turn, se0) {
   turn.stepAfterWords = false;
   return id;
 }
+
+/** A tool call of the agent’s own: the reply’s next words start its final words. @param {any} turn */
+export function callMade(turn) {
+  turn.callBefore = true;
+}
+
+/**
+ * What the agent wrote after its last tool call that words followed: the whole reply when none did. A call after the
+ * last words, such as a reaction, leaves them as they are. @param {any} turn
+ */
+export const finalWords = (turn) => turn.said.slice(turn.finalFrom ?? 0);
 
 /**
  * The words a reply’s next text adds, or '' while they wait. Words that are only white space start no part: a turn

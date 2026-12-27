@@ -16,7 +16,7 @@ import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
 import { wakeForLostWork, wakeForUncommittedWork } from './live-wakes.mjs';
-import { blankWaits, placeStep, replySegment, startsReply, stepTaken, wordsSegment } from './reply-segment.mjs';
+import { blankWaits, callMade, placeStep, replySegment, startsReply, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
 import { standInOn } from './stand-in.mjs';
 import { askedFor } from './standing-ask.mjs';
@@ -131,6 +131,7 @@ function workCallbacks(rt, turn, live) {
       noteSubagentEnd(turn, u);
       if (commandStarted(turn, u) && live()) tellRunning(rt, turn);
       if (live()) recordScheduledTool(rt, turn, u, false);
+      if (live() && !u.who) callMade(turn);
     },
   };
 }
