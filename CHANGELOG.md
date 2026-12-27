@@ -2,6 +2,18 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.19 (2026-12-27)
+
+### Fixes
+
+- **remote:** keep a set-aside break lock whose record can't be read
+- **remote:** name the install script's set-aside break locks afresh each time
+- **remote:** let a break lock set aside with no record hold nothing
+- **remote:** place the start lock whole, with its record, on a remote host
+- **remote:** finish a completed turn after its acknowledged logs are cleared
+- **remote:** name the log in read errors before deciding to retry a held line
+- **remote:** advance the input offset before releasing the next held line
+
 ## 5.87.18 (2026-12-27)
 
 ### Fixes
