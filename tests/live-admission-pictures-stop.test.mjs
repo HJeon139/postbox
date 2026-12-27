@@ -145,3 +145,27 @@ test('#2819 a picture read that fails, with no Stop, still writes the ask into t
     hold.restore();
   }
 });
+
+test('#2819 a Stop during the read, after the reviewer’s process has exited and its record gone, signals nothing', { timeout: 30_000 }, async () => {
+  const hold = holdRead(1);
+  try {
+    const r = await pictureRoom({ 'chart.png': png(40, 30) }, { before: hold.before });
+    await hold.ready;
+    // Its background job ends and the process exits on its own while the ask’s turn still reads its picture.
+    r.go();
+    await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'the process exited and its record went');
+    assert.equal(r.rt.turns.has(r.se.id), true, 'the ask’s turn still reads its picture');
+    // Its group ID now names another process, a stand-in that records whether it was ended.
+    const other = { pid: r.children[0].pid, ended: false, emit() {} };
+    r.children[0] = other;
+    r.rt.stop(r.se.id, { by: 'you' });
+    hold.restore();
+    await until(() => !r.rt.turns.has(r.se.id) && !r.rt.exiting.has(r.se.id), 'the stopped turn has ended');
+    await sleep(50);
+    assert.deepEqual(r.killed, [], 'nothing was signaled');
+    assert.equal(other.ended, false, 'the process that took its group ID runs on');
+    assert.equal(lines(r.spawned[0]).length, 1, 'the ask was never written');
+  } finally {
+    hold.restore();
+  }
+});

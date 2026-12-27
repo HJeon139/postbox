@@ -244,7 +244,7 @@ function processOf(rt, se, turn, message, { adapter, hostId }) {
     joinProcess(turn, execution);
   }
   // A Stop before the write, as its pictures are read, reaches the process it joined (#2819).
-  const early = into ? stopUntilWritten(into, turn.abort.signal) : undefined;
+  const early = into ? stopUntilWritten(rt, se.id, into, turn.abort.signal) : undefined;
   return { live, into, execution, early };
 }
 

@@ -38,8 +38,8 @@ export const KINDS = {
   'kept-jobs.mjs': [['stopJob:rt.turns.get', 'stopJob:running.executionOf'], 'process control: a job’s own Stop reaches the process'],
   'lint-delivery.mjs': [['lint:running.all'], 'every live turn, by id'],
   'live-admit.mjs': [
-    ['<top>:rt.turns.has', 'putBack:running.executionOf'],
-    'admission: a message enters only an idle process with no turn in it, and one it never took waits for it again',
+    ['<top>:rt.turns.has', 'putBack:running.executionOf', 'stopUntilWritten:running.executionOf'],
+    'admission: a message enters only an idle process with no turn in it, and one it never took waits for it again; process control: a Stop before the write reaches only the process still live',
   ],
   'live-buffer.mjs': [['liveSnapshots:running.all', 'watchStored:running.turnOf'], 'identity: live progress for active turns'],
   'live-process.mjs': [

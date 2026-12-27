@@ -31,7 +31,7 @@ export async function pictureRoom(figures, { before } = {}) {
   stores.push(store);
   let go = () => {};
   const resume = new Promise((r) => (go = () => r(undefined)));
-  const { rt, spawned, killed } = runtimeOn(store, [RECORDING, 'block'], { pauseAfter: 12, resume });
+  const { rt, spawned, killed, children } = runtimeOn(store, [RECORDING, 'block'], { pauseAfter: 12, resume });
   const steps = /** @type {((ctx: any) => Promise<void>)[]} */ ([]);
   rt.adapters.register({
     name: 'mock',
@@ -72,5 +72,5 @@ export async function pictureRoom(figures, { before } = {}) {
   );
   rt.sendMessage(t.id, { text: '@alpha show it' });
   await shown;
-  return { rt, store, t, se, sa, spawned, killed, go: () => go() };
+  return { rt, store, t, se, sa, spawned, killed, children, go: () => go() };
 }

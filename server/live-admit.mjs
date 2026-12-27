@@ -80,10 +80,13 @@ export function refusedAtWrite(execution) {
  * A turn’s Stop from the moment it joins the live process until its message is written (writeInto), which attaches
  * the turn’s own: a Stop while the message is made, as its review pictures are read, ends the process with the jobs
  * it keeps, as one after the write does (#2819). The process retires at the Stop, so admit refuses the write.
- * @param {any} execution @param {AbortSignal} signal
+ * Only while it is still the session’s live process: its exit removes its record (processGone), and its group ID may
+ * name another process by then (found in review of #2837).
+ * @param {any} rt @param {string} sessionId @param {any} execution @param {AbortSignal} signal
  */
-export function stopUntilWritten(execution, signal) {
+export function stopUntilWritten(rt, sessionId, execution, signal) {
   return stopOnAbort(signal, () => {
+    if (rt.running.executionOf(sessionId) !== execution) return Promise.resolve({ gone: Promise.resolve() });
     const keep = Array.isArray(signal.reason?.keepJobs) ? signal.reason.keepJobs : [];
     return Promise.resolve(execution.control.stop?.(keep));
   });
