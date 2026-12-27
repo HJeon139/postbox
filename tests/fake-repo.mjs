@@ -8,14 +8,8 @@ import { Ledger } from '../server/ledger.mjs';
 import { Store } from '../server/store.mjs';
 import { diffCount } from '../shared/diff.mjs';
 
-/** The read-only commands, answered from the repository's state: stdout, or null where git would fail. */
-function answersFor(st) {
-  const { root, fs, commits, refs } = st;
-  const head = () => refs.get(st.branch) ?? null;
-  const tree = (sha) => commits.get(sha)?.tree ?? new Map();
-  const rels = () => new Map([...fs].filter(([p]) => p.startsWith(`${root}/`)).map(([p, b]) => [relative(root, p), b]));
-  const changed = (a, b) => [...new Set([...a.keys(), ...b.keys()])].filter((p) => !a.get(p)?.equals(b.get(p) ?? Buffer.alloc(0)) || !b.has(p)).sort();
-  const lines = (a, b, p) => diffCount(a.get(p)?.toString() ?? '', b.get(p)?.toString() ?? '');
+/** `<tips> --not <had>` as git walks it, newest first. */
+function history(commits) {
   const ancestors = (sha) => {
     const out = [];
     for (let s = sha; s; s = commits.get(s)?.parent ?? null) out.push(s);
@@ -28,6 +22,18 @@ function answersFor(st) {
     const tips = a.slice(0, cut).filter((x) => !x.startsWith('-'));
     return [...new Set(tips.flatMap(ancestors))].filter((s) => !not.has(s));
   };
+  return reachable;
+}
+
+/** The read-only commands, answered from the repository's state: stdout, or null where git would fail. */
+function answersFor(st) {
+  const { root, fs, commits, refs } = st;
+  const head = () => refs.get(st.branch) ?? null;
+  const tree = (sha) => commits.get(sha)?.tree ?? new Map();
+  const rels = () => new Map([...fs].filter(([p]) => p.startsWith(`${root}/`)).map(([p, b]) => [relative(root, p), b]));
+  const changed = (a, b) => [...new Set([...a.keys(), ...b.keys()])].filter((p) => !a.get(p)?.equals(b.get(p) ?? Buffer.alloc(0)) || !b.has(p)).sort();
+  const lines = (a, b, p) => diffCount(a.get(p)?.toString() ?? '', b.get(p)?.toString() ?? '');
+  const reachable = history(commits);
   /** @type {Record<string, (args: string[]) => string | null>} */
   return {
     'rev-parse': (a) => (a[0] === '--show-toplevel' ? `${root}\n` : head() ? `${head()}\n` : null),
