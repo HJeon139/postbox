@@ -180,13 +180,9 @@ function placeFiles(apps, where, itemId, given) {
 // What a block holds that the person never sees: changing it alone doesn’t ask again (#286).
 const UNSEEN = new Set(['fallback', 'version']);
 /**
- * What makes a review’s next revision (#2214, designs/review-experience.md, “Revisions don’t move the person”): its
- * content, or for an app review the app it reviews. Its files count too, and a new code of an app review’s app, read
- * apart (reviewFiles). Anything else (its threads, a reply, a resolve, a reopen or the agent’s own new thread, its
- * title, format, language or filename) is written in place, in every state of the review: only a revision clears a
- * verdict or opens a closed one, so one sent back unchanged asks no one (the owner, 12 December 2026: “Yes, only
- * changes”; #286 asked again). An app review shown before #2214 has no code recorded, so its first update records it as
- * a revision.
+ * What makes a review’s next revision: its content, or for an app review the app it reviews. Its files and its app’s new
+ * code count too, read apart (reviewFiles). Anything else is written in place (designs/review-experience.md, “Revisions
+ * don’t move the person”).
  */
 const REVISES = new Set(['content', 'appId']);
 

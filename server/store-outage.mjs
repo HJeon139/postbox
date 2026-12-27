@@ -1,20 +1,5 @@
-// Turns while the store can’t be written (#508’s storage design, “When a write fails (ST-3)”;
-// designs/architecture/store.md, “The 1b invariants”, I1 and I3). When writes close (a write or fsync
-// of the log failed, server/store-retry.mjs), Postbox:
-// - stops every running turn at once, in memory: its agent is told to stop, saying why, and nothing more it says is
-//   taken. What the stop writes (its reply marked stopped by the store, its steps settled, the session idle) waits
-//   until writes reopen, as does what the turn’s exit writes, because an emit made while the store is closed reaches
-//   memory and the page but not the disk, and Retry’s reload discards it;
-// - starts no turn: a turn that would start (a wake, a queued message, a scheduled wake) waits, in order, and starts
-//   once writes reopen. Your own messages can’t be posted meanwhile (the router refuses the write with the cause), so
-//   only what Postbox itself would start waits here;
-// - keeps a backend’s session id, the latest per session, and saves it once writes reopen, before any turn that
-//   waited, so the next turn resumes that session.
-// Reopening is Retry (server/store-retry.mjs): the store installs the recovered state and tells its status listeners,
-// and only then does what waited run, so no reconciled work starts before the durability barrier has passed (I3);
-// on Linux that barrier proves only that no new writeback error occurred (storage-design 6.6). What waited is the work
-// the reload doesn’t recreate: an entry owned by a timer is dropped at the reload, whose re-arm is its one owner (S1).
-// A restart while the store is closed starts again from what the disk holds, as any restart does.
+// Turns while the store can’t be written (designs/architecture/store.md, “Turns while writes are closed”): running turns
+// stop in memory, none starts, and what waited runs only once Retry has reopened writes.
 
 import { toolsDownLost } from './adapters/tools-down.mjs';
 import { stopIdleProcess } from './live-stop.mjs';
@@ -71,11 +56,8 @@ export function watchStore(rt) {
 
 /**
  * A session the recovered state shows mid-turn, with no turn running and no stop still to record, is reset as a
- * restart resets it (server/index.mjs). It happens when a second outage hit while what waited was being drained: the
- * stop’s own records were written into memory only and lost (the integrator’s re-review of #598, outage-in-drain).
- * A session whose stop record is still held keeps it: it runs once writes reopen. The exit isn’t enough to tell: the
- * drain may already have run the record, whose writes the second outage lost, while the exit still waits (gpt’s read
- * of #598 at 355a09e4). A session whose process is still exiting reads as stopping, and its exit ends it.
+ * restart resets it (server/index.mjs): a second outage during the drain lost its stop’s records
+ * (designs/architecture/store.md, “Turns while writes are closed”).
  * @param {Runtime} rt
  */
 export function settleOrphanTurns(rt) {
@@ -115,12 +97,8 @@ export function gated(rt, fn, { owner } = {}) {
 }
 
 /**
- * Whether the reload drops a held wake message, decided by the recovered state (S1): its held copy has no right to
- * deliver. The re-arm recreates every schedule the recovered state holds, pending or running (rearmWakes), so it owns
- * an automatic wake whose schedule is there; one whose schedule is gone or finished is dropped because it must not
- * deliver at all. A manual Retry took its schedule from the timer (prepareScheduledRetry): the re-arm owns it while
- * that schedule is there, and when it is gone the held message is the only owner, and the person’s own action, so it
- * stays (gpt’s and critic’s reads of #598 at e0a1a4a3). @param {Runtime} rt @param {any} message
+ * Whether the reload drops a held wake message, decided by the recovered state: the re-arm owns it, or it must not
+ * deliver (designs/architecture/store.md, “Turns while writes are closed”). @param {Runtime} rt @param {any} message
  */
 function dropsAtReload(rt, message) {
   const id = message?.scheduledWakeId;

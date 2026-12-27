@@ -20,12 +20,8 @@ export function runsOn(backend, parent, model, small = null, ran = null) {
 }
 
 /**
- * The model a child on its parent’s harness names, to run as its parent does (#2493). A parent on Codex’s default names
- * none, and runs what Codex chose for its thread, which a resumed thread keeps; the child’s new thread would be given
- * Codex’s default again, which can be another route: a model ID its provider runs only through an inference profile,
- * where the parent’s thread ran the profile. So the child names the model its parent’s turn reported, the route that
- * answered. A parent that names its model, that hasn’t reported one, or whose report may have been cut, is copied as it is:
- * a cut ends at MODEL_CHARS, or one short of it when the cut would split a surrogate pair (shared/text-parts.mjs, partEnd).
+ * The model a child on its parent’s harness names: for a parent on Codex’s default, the route its turn reported
+ * (designs/architecture/child-sessions.md, “On its parent’s harness”).
  * @param {any} parent @param {string | null} ran
  */
 const sameRoute = (parent, ran) => (ran && ran.length < MODEL_CHARS - 1 && codexDefault(parent.backend, parent.model) ? ran : parent.model);

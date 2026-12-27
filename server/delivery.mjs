@@ -1,21 +1,6 @@
 // Delivery (designs/architecture/services.md, “Delivery and Turns, built as the inbox”): each agent’s inbox in each
-// conversation, as stored entries. An entry is one message for one agent, stored when the message it comes from is
-// final (designs/rooms-at-scale.md, “What an entry is”). Nothing is held, merged or dropped: the sender’s newer posts
-// are named on what a turn takes (“posted since”, derived then: posted-since.mjs, #1044), and only the person’s Stop and
-// delete end one unread.
-//
-// Its invariants:
-// - a send with a retry id already stored makes no second entry (#1138); one entry per final item and recipient is
-//   its senders’ rule, such as the item.final listener’s, not something send can check;
-// - a take is stored when the turn starts, so a restart knows what the turn held, and a lost turn’s entries reopen
-//   once, as a resend (#466);
-// - entry.waiting is raised only for an agent that can start a turn now: not busy in Running, its session not failed,
-//   not held at the chain cap, and with a waiting entry that isn’t a notice;
-// - an entry whose message has a file still uploading is neither woken for nor taken until the file arrives or fails
-//   (#2064, server/arriving-uploads.mjs), whose end wakes its agent.
-//
-// Depends on Store, Bus and Running. Until Turns is a service, the composition root listens to entry.waiting and starts
-// the turn through today’s deliver, and the chain cap is a predicate the root binds (`chainHeld`).
+// conversation, as stored entries, with the invariants that section lists. An entry is one message for one agent,
+// stored when the message it comes from is final (designs/rooms-at-scale.md, “What an entry is”).
 
 import { alone, onReview, takenWithAlone } from './entry-groups.mjs';
 import { heldBack } from './entry-held.mjs';
@@ -32,15 +17,11 @@ export { SOURCES };
 /** @typedef {'waiting'|'taken'|'delivered'|'failed'|'stopped'} EntryState */
 /**
  * An entry as stored, in the shape server/turn-input.mjs reads: `itemId` or `text`, never both; `from` the sender’s
- * handle without its @, or “you” for the person, and absent for Postbox. `takenBy` is the turn that took it, and
- * `retryId` what a retried send carries (#1138). `woken`, on an entry the person’s Retry reopened, is whom its failed
- * turn’s reply already handed work to, so the turn that takes it doesn’t again (#485). `bounce`, on a mention, is a reply
- * that went back on its own to the agent that woke its writer (reply-back.mjs): a turn only such replies woke may end
- * quietly (#1543, empty-reply.mjs). `message` is what today’s deliver is given for a review, until Turns
- * builds a turn’s input from entries (step 3). The take derives newer posts after `postCursor`. An entry stored before #1044 carries its earlier `postedSince` list.
- * `acceptedAt`, on a taken entry, is when its backend confirmed it has the message (a Claude Code process’s replay of it):
- * it stays `taken` until its turn settles, and every way back to `waiting` clears it, so it belongs to one take
- * (designs/architecture/background-processes.md, “When a message counts as delivered”).
+ * handle without its @, or “you” for the person, and absent for Postbox. `takenBy` is the turn that took it. `message`
+ * is what today’s deliver is given for a review, until Turns builds a turn’s input from entries. An entry stored before
+ * #1044 carries its earlier `postedSince` list. `retryId` and `woken`: designs/architecture/services.md, “Delivery and
+ * Turns, built as the inbox”; `bounce`: designs/rooms-at-scale.md, “A reply that names no one”; `acceptedAt`:
+ * designs/architecture/background-processes.md, “When a message counts as delivered”.
  * @typedef {{ id: string, sessionId: string, threadId: string, source: string, itemId?: string, text?: string,
  *   message?: any, from?: string, at: number, seq: number, state: EntryState, takenBy: string|null, resend: boolean,
  *   postCursor?: import('./posted-since.mjs').Position, postedSince?: string[], retryId?: string, woken?: string[], bounce?: boolean,
@@ -88,17 +69,13 @@ export class Delivery {
   }
 
   /**
-   * Stores one entry for one agent, and raises entry.waiting if the agent can start a turn from it. An entry with an
-   * item keeps no copy of its text; one without keeps its own text (a check’s findings, an event, a notice). Until Turns
-   * builds a turn’s input from entries, `message` is what today’s deliver is given for it.
-   * `wake: false` stores it without raising entry.waiting: the end of the turn that wrote its item raises it, once that
-   * turn has written what its failed reply says (designs/architecture/services.md, “The end of a turn”).
-   * `at` is when it arrived, now unless it waited somewhere first, as a stored queue’s row did (#1423).
+   * Stores one entry for one agent, and raises entry.waiting if the agent can start a turn from it. `wake: false` stores it without raising entry.waiting: the end of the turn that wrote
+   * its item raises it (designs/architecture/services.md, “The end of a turn”). `at` is when it arrived, if it waited
+   * somewhere first (#1423).
    * @param {{ sessionId: string, threadId: string, source: string, itemId?: string, text?: string, message?: any,
    *   from?: string, retryId?: string, at?: number, bounce?: boolean, about?: any }} e  `bounce`: a reply going back (Entry); `about`, what a notice is about
-   * `carry` is a message kept in memory for the turn that takes the entry, and never stored: what an app sent, which
-   * stays out of the public inbox (#1425). A restart loses it, as it lost a message held for a busy agent before.
-   * `after` is a turn still at work on what the entry is about: no turn starts from it until that one ends (StartsAfter).
+   * `carry` rides with the entry in memory only, never stored (#1425). `after` is a turn still at work on what the entry
+   * is about, which no turn from it starts before (StartsAfter).
    * @param {{ wake?: boolean, carry?: any, after?: any }} [opts]
    * @returns {Entry}
    */
@@ -210,12 +187,10 @@ export class Delivery {
   }
 
   /**
-   * A turn starts and takes the waiting entries of one thread, that of the oldest waiting entry that can start one, with
-   * the notices waiting to ride it, in order, up to `budget` characters (designs/rooms-at-scale.md, “The budget”). That
-   * oldest entry, the lead, is always taken: one larger than the budget still reaches a turn, and a notice before it
-   * can’t crowd it out. The rest wait for the next turn, so nothing is dropped. Each taken entry records the turn.
-   * `threadId` names the thread when the turn already has one: one the queue started for the person’s message there
-   * takes that thread’s entries with it. Each is given, and sized, with its sender’s posts since (Taken).
+   * A turn starts and takes the waiting entries of one thread, the oldest’s, with the notices waiting to ride it, up to
+   * `budget` characters (designs/rooms-at-scale.md, “The budget”). `threadId` names the thread when the turn already
+   * has one, such as the person’s message the queue started it for. Each is given, and sized, with its sender’s posts
+   * since (Taken).
    * @param {string} sessionId @param {string} turnId @param {number} [budget] @param {string} [threadId]
    * @returns {Taken[]}
    */
