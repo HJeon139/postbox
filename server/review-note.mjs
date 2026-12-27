@@ -85,18 +85,24 @@ export function noteFor(text, commit) {
 }
 
 /** The private notes the agent was given and hasn’t reported on to the person since. @param {any[]} inbox */
-const owedNotes = (inbox) => inbox.filter((e) => e.source === 'check' && e.retryId?.startsWith('review-note:') && e.state !== 'waiting' && !e.reported);
-
-/** Whether the agent owes the person a report since a note: until then, a reaction doesn’t end its turn (reactions.mjs). @param {any[]} inbox */
-export const owesNoteReport = (inbox) => owedNotes(inbox).length > 0;
+const owedNotes = (inbox) =>
+  inbox.filter((e) => e.source === 'check' && e.retryId?.startsWith('review-note:') && (e.state === 'taken' || e.state === 'delivered') && !e.reported);
 
 /**
- * Once a turn’s replies went back (reply-back.mjs): words posted that named no agent and went back to none are the
- * report a note asked for. A failed or stopped turn isn’t one. @param {any} rt @param {any} turn @param {any} se
+ * The report a note asks for: words the turn posted after its last step and its last look (ending-reaction.mjs), naming
+ * no agent. The person sees every posted reply, one that also goes back to the reviewer included. @param {any} turn
  */
+const reportWritten = (turn) => !!turn?.toldSinceLook && !turn.untold && !turn.named;
+
+/**
+ * Whether the agent still owes the person a report since a note, with none written yet this turn: until then, a
+ * reaction doesn’t end its turn (reactions.mjs). @param {any[]} inbox @param {any} turn
+ */
+export const owesNoteReport = (inbox, turn) => owedNotes(inbox).length > 0 && !reportWritten(turn);
+
+/** At a turn’s end: its report settles the agent’s notes. A failed or stopped turn isn’t one. @param {any} rt @param {any} turn @param {any} se */
 export function noteReported(rt, turn, se) {
-  if (turn.endErr || turn.abort.signal.aborted || turn.endedOnReaction || !turn.said?.trim() || turn.named) return;
-  if (rt.store.pending.turnItems(turn.threadId, turn.id).some((/** @type {any} */ x) => x.wentBack?.length)) return;
+  if (turn.endErr || turn.abort.signal.aborted || !reportWritten(turn)) return;
   for (const e of owedNotes(rt.delivery.inbox(se.id))) rt.delivery.patch(e, { reported: true });
 }
 

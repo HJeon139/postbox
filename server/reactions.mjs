@@ -65,7 +65,8 @@ function asksToWake(turn, it, se) {
  * it ends the turn (`end`, ending-reaction.mjs): then one the agent made before stays.
  * @param {import('./threads.mjs').Threads} threads @param {any} se  the agent @param {{ id?: unknown, emoji?: unknown, end?: unknown }} args
  * @param {any} [turn]  the turn that made the call, or null @param {readonly any[]} [took]  the entries that turn took
- * @param {boolean} [noteOwed]  the agent owes the person a report since a private note (review-note.mjs, owesNoteReport)
+ * @param {boolean} [noteOwed]  the agent owes the person a report since a private note, and hasn’t written it this turn
+ *   (review-note.mjs, owesNoteReport)
  */
 export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, took = [], noteOwed = false) {
   const key = String(id ?? '').trim();
@@ -94,8 +95,8 @@ export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, too
         message: `You reacted ${emoji} to ${what}. What you write next is posted: if you’ve answered it already (a progress block isn’t an answer), or it asks nothing of you, write nothing.`,
       };
     }
-    // A turn the person’s message started is held only for their answer, as above.
-    if (ends && noteOwed && !took.some((e) => e.source === 'person'))
+    // A reaction to the person’s own message the turn took is held only for their answer, as above.
+    if (ends && noteOwed && !took.some((e) => e.source === 'person' && e.itemId === it.id))
       return {
         ok: true,
         held: true,

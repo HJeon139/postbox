@@ -21,6 +21,21 @@ const reactThenReport = (f, told) => async (/** @type {any} */ c) => {
   c.text(REPORT);
 };
 
+const noteOf = (f) => f.rt.delivery.inbox(f.alpha.id).find((e) => e.source === 'check');
+
+/** The note goes out, alpha asks beta, and beta answers “ready to merge”; then alpha’s turn runs `last`. */
+async function toReady(f, last) {
+  f.adapter.next.push(
+    ready,
+    async (c) => c.text('@beta please rerun your cases on abcdef1.'),
+    async (c) => c.text('Reran the cases on abcdef1, the final commit: ready to merge.'),
+    last,
+  );
+  f.send();
+  await settle(f.rt);
+  assert.equal(f.asks.length, 1, 'the note went out once');
+}
+
 async function run(f, ...steps) {
   f.adapter.next.push(...steps);
   await settle(f.rt);
@@ -29,18 +44,10 @@ async function run(f, ...steps) {
 test('the order from the rooms: note, ask beta, beta answers, ✅ with end, then the report, which is posted', async () => {
   const f = room();
   const told = [];
-  f.adapter.next.push(
-    ready,
-    async (c) => c.text('@beta please rerun your cases on abcdef1.'),
-    async (c) => c.text('Reran the cases on abcdef1, the final commit: ready to merge.'),
-    reactThenReport(f, told),
-  );
-  f.send();
-  await settle(f.rt);
-  assert.equal(f.asks.length, 1, 'the note went out once');
+  await toReady(f, reactThenReport(f, told));
   assert.match(told[0], HELD);
   assert.equal(lastFrom(f, 'alpha').text, REPORT);
-  assert.ok(f.rt.delivery.inbox(f.alpha.id).find((e) => e.source === 'check').reported);
+  assert.ok(noteOf(f).reported);
   // Reported, so the next ending reaction ends the turn as before.
   await run(f, async (c) => c.text('@alpha thanks, merging it.'), reactThenReport(f, told));
   f.rt.sendMessage(f.t.id, { text: '@beta anything left?' });
@@ -64,6 +71,7 @@ test('a restart between the note and the ✅ still holds the turn for the report
     await settle(again.rt);
     assert.match(told[0], HELD);
     assert.equal(lastFrom(again, 'alpha').text, REPORT);
+    assert.ok(noteOf(again).reported, 'a report that also goes back to beta still reached the person');
   } finally {
     await again.store.close();
   }
@@ -79,4 +87,59 @@ test('an agent that got no note still ends its turn on a reaction', async () => 
   await settle(f.rt);
   assert.match(told[0], ENDS);
   assert.notEqual(lastFrom(f, 'alpha').text, REPORT);
+});
+
+test('a report written before the ending reaction is the report: the reaction ends the turn', async () => {
+  const f = room();
+  const told = [];
+  await toReady(f, async (c) => {
+    c.text(REPORT);
+    told.push(c.tools.react({ id: lastFrom(f, 'beta').id, emoji: '✅', end: true }).message);
+    c.text('I reacted and am not replying.');
+  });
+  assert.match(told[0], ENDS);
+  assert.equal(lastFrom(f, 'alpha').text, REPORT);
+  assert.ok(noteOf(f).reported);
+});
+
+test('a line before a look isn’t the report: the reaction after the look is held', async () => {
+  const f = room();
+  const told = [];
+  await toReady(f, async (c) => {
+    c.text('Let me read what beta found.');
+    c.tools.read_message({ id: lastFrom(f, 'beta').id });
+    told.push(c.tools.react({ id: lastFrom(f, 'beta').id, emoji: '✅', end: true }).message);
+    c.text(REPORT);
+  });
+  assert.match(told[0], HELD);
+  assert.ok(lastFrom(f, 'alpha').text.endsWith(REPORT), 'the report after the held reaction is posted');
+});
+
+test('with the person’s message and beta’s answer in one turn, a reaction to beta’s is held for the report', async () => {
+  const f = room();
+  f.adapter.next.push(
+    ready,
+    async (c) => c.text('@beta please rerun your cases on abcdef1.'),
+    async (c) => c.text('ok'),
+    async () => {},
+  );
+  f.send();
+  await settle(f.rt);
+  const asked = f.rt.sendMessage(f.t.id, { text: '@beta anything else?' });
+  await settle(f.rt);
+  const answer = f.store.items(f.t.id).findLast((x) => x.kind === 'agent' && x.handle === 'beta');
+  const person = f.store.items(f.t.id).findLast((x) => x.kind === 'user');
+  assert.ok(asked && answer && person);
+  const send = (e) => f.rt.delivery.send({ sessionId: f.alpha.id, threadId: f.t.id, ...e }, { wake: false });
+  send({ source: 'person', itemId: person.id, from: 'you' });
+  send({ source: 'mention', itemId: answer.id, from: 'beta' });
+  const told = [];
+  f.adapter.next.push(async (c) => {
+    told.push(c.tools.react({ id: answer.id, emoji: '✅', end: true }).message);
+    c.text(REPORT);
+  });
+  f.rt.delivery.wake(f.alpha.id);
+  await settle(f.rt);
+  assert.match(told[0], HELD);
+  assert.equal(lastFrom(f, 'alpha').text, REPORT);
 });

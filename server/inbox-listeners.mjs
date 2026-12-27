@@ -92,7 +92,7 @@ function lastOfAll(rt) {
   listenParentWord(rt);
   // A review send that stopped partway before Postbox started is let go 10 minutes after its last part came (#2217).
   rearmStalls(rt);
-  // Once its replies went back: words that reached the person settle a private note’s report (#2824).
+  // Words the turn posted that name no agent settle a private note’s report (#2824).
   rt.bus.on('turn.ended', ({ turn, se }) => noteReported(rt, turn, se));
 }
 
