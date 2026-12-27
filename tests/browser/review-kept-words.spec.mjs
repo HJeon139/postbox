@@ -64,12 +64,22 @@ for (const where of ['Preview', 'Lines', 'full screen', 'the panel'])
         await update();
         await synced(page, room.app);
         await page.mouse.up();
+        // The update’s redraw waits for the press to end (after-press.mjs, #2726), so it lands just after the click
+        // and draws the thread anew: the press’s result is read from that drawing, never from the one it replaces.
+        await drawn();
       };
       let was = text;
+      let updates = 0;
       const update = async () => {
+        updates++;
         if (lands === 'a comment') return await say([{ threadId: 'critic-2', text: 'And another.' }]);
         await r.reviseTo(`${was}\n\nMore.`, was);
         was = `${was}\n\nMore.`;
+      };
+      /** What only the update’s own drawing shows: critic’s thread on line 3 with its new reply, or the new revision. */
+      const drawn = async () => {
+        if (lands === 'a comment') return await expect(lineOf(r, 'critic-2').locator('.rv-count')).toHaveText(updates === 1 ? '1 reply' : `${updates} replies`);
+        await expect(r.block.locator('.rv-revision')).toContainText(`Revision ${updates + 1}`);
       };
       await held(lineOf(r, 'critic-1'), update);
       await expect(lineOf(r, 'critic-1')).toHaveAttribute('aria-expanded', 'true');
