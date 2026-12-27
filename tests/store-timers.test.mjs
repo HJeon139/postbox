@@ -95,6 +95,7 @@ const PLACED = {
   'remote/turns-snapshot.mjs': 1, // flushes conversation snapshots to hosts: reads
   'remote/turns.mjs': 5, // tick: stops a hung host turn (the outage’s stop ended the turns); a sign-in resume’s start is held
   'remote/turns-stops.mjs': 1, // a wait: no store
+  'remote/turns-take-back.mjs': 1, // a turn’s bound on its wait for a stop the host confirms: no store
   'remote/wake.mjs': 2, // an injected setInterval that reconnects hosts after sleep: no store
   'runtime-close.mjs': 1, // the shutdown’s bound on its wait for the work ledger’s records: before the store closes
   'scheduled-wakes.mjs': 1, // armWake: cleared and re-armed at Retry; the start is held
