@@ -294,7 +294,9 @@ function nestedToo(rt, sessionId, answer, jobs) {
 function idleStop(rt, se, jobs, end) {
   if (!rt.running.executionOf(se.id)?.outlived || rt.store.pending.persona(se.personaId)?.child) return { stopped: stopWaiting(rt, se, end) };
   const running = processJobs(rt, se.id);
-  if (running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, { idleAfter: lastTurnId(rt, se.id) });
+  // A process being retired has no last turn to name, so its question couldn’t be held to it: it stops as with no jobs (#2846).
+  const after = lastTurnId(rt, se.id);
+  if (after && running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, { idleAfter: after });
   stopWaiting(rt, se);
   return { stopped: stopIdleProcess(rt, se.id, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' }) };
 }

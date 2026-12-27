@@ -112,3 +112,16 @@ test('#2846 the idle Stop’s question answered while its process is still idle 
   assert.deepEqual(r.answer('keep'), { stopped: true });
   assert.ok(r.execution.retiring, 'the process is retiring');
 });
+
+test('#2846 the idle Stop of a process being retired, its job still running, asks nothing', { timeout: 20_000 }, async () => {
+  const r = await askedIdle(thenTurn(50));
+  r.rt.sessions.update(r.se.id, { stopAsk: null });
+  // Retired, as Send now, the run clock or an outage retires it: it has no last turn to name, so a question about it
+  // couldn’t be held to it, and an answer that came after a new turn started would stop that turn.
+  r.rt.running.retire(r.se.id);
+  const answer = r.rt.requestStop(r.se.id, {});
+  assert.equal(answer.ask, undefined, 'no question');
+  assert.deepEqual(answer, { stopped: false }, 'as a plain Stop does there');
+  assert.equal(r.store.pending.session(r.se.id).stopAsk, null);
+  assert.deepEqual(r.killed, [], 'no process got a signal');
+});
