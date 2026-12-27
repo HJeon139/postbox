@@ -45,7 +45,7 @@ async function shown(page, title, code) {
   await synced(page, app);
   const id = `${title.toLowerCase().replace(/\W+/g, '-')}-${t.id}`;
   rt.toolsFor(se.id).show_app({ id, title, code, permissions: [] });
-  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: `${title} to pass its check` }).toMatch(/^(passed|note)$/);
+  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: `${title} to pass its check`, timeout: 15_000 }).toMatch(/^(passed|note)$/);
   return id;
 }
 

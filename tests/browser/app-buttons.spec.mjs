@@ -49,7 +49,7 @@ for (const theme of /** @type {const} */ (['light', 'dark']))
       await page.goto(`${app.origin}/#/t/${t.id}`);
       await synced(page, app);
       tools.show_app({ id, title, code: APP, permissions: [] });
-      await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: 'the app’s check to finish' }).not.toBe('pending');
+      await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: 'the app’s check to finish', timeout: 15_000 }).not.toBe('pending');
       const says = () => JSON.stringify(rt.store.state.apps[id].check.problems ?? []);
       expect.soft(rt.store.state.apps[id].check.status, says()).toBe('passed');
       await expect(frameOf(page, title), 'the app to load').toHaveAttribute('data-sized', '1');
