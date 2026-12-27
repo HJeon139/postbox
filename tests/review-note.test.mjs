@@ -63,6 +63,7 @@ test('a fix after review gets the note however small git counts it', async () =>
 for (const [why, answer, request] of [
   ['the person waived review', verdict({ personWaived: true }), '@alpha Skip the review.'],
   ['there are further steps', verdict({ moreToCome: true })],
+  ['the person put off further steps of this work', verdict({ stepsLater: true })],
   ['another agent checked the final commit', verdict({ otherChecked: true })],
   ['the reply hands nothing over', verdict({ handsOver: false })],
   ['the answer is unreadable', 'yes'],

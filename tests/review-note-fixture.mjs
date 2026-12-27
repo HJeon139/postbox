@@ -10,7 +10,8 @@ import { fakeGit, memIo } from './work-replay.mjs';
 
 export const SHA = 'abcdef1'.padEnd(40, '2');
 /** The small model's answer, by name: an unchecked fix after review handed over, unless `o` says otherwise. @param {Record<string, boolean>} [o] */
-export const verdict = (o = {}) => JSON.stringify({ handsOver: true, moreToCome: false, personWaived: false, otherChecked: false, fixAfterReview: true, ...o });
+export const verdict = (o = {}) =>
+  JSON.stringify({ handsOver: true, moreToCome: false, stepsLater: false, personWaived: false, otherChecked: false, fixAfterReview: true, ...o });
 export const FIX = verdict();
 
 /** What `git show` says of SHA: a one-line change, for a room whose commit size is known. */
