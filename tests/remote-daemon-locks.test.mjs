@@ -142,7 +142,9 @@ test('host attach judges the start lock by its owner: a live one is waited for h
       assert.deepEqual(readdirSync(dirname(p.lock)), [], 'nothing set aside is left');
     }
     // One with no record, which no attach or install leaves (each places its lock whole, #2812), is waited for while
-    // it’s fresh; an empty one is replaced at once, as rename(2) replaces an empty folder.
+    // it’s fresh; an empty one is replaced at once, as rename(2) replaces an empty folder. An older development build
+    // with the same version number makes it empty first, so both can hold it: accepted, since released versions never
+    // share a number and Postbox runs its own version’s daemon.
     clock = Date.now();
     held(null);
     writeFileSync(`${p.lock}/stray`, '');

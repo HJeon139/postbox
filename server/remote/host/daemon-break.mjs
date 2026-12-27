@@ -80,9 +80,10 @@ function removeOwn(brk, aside) {
 }
 
 /**
- * Makes a start lock or break lock whole beside its name, with its record, and renames it in, which fails while one is
- * there, so it’s never seen without a record (#2812): true if it’s placed; throws if it can’t be made at all. A taker
- * stalled before the rename holds nothing yet, so no other can find its lock without a record and break it.
+ * Makes a start lock or break lock whole beside its name, with its record, and renames it in, which fails while one
+ * with anything in it is there (rename(2) replaces an empty folder), so it’s never seen without a record (#2812): true
+ * if it’s placed; throws if it can’t be made at all. A taker stalled before the rename holds nothing yet, so no other
+ * can find its lock without a record and break it.
  * @param {string} lock @param {string} me
  */
 export function placeLock(lock, me) {
