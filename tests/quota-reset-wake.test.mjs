@@ -179,7 +179,7 @@ test('a refusal with no time waits for the reset its harness had just reported, 
   stopTimers(f.rt);
 });
 
-test('an undated refusal takes the latest reset of the windows used up, and none when one of them doesn’t say or has reset', async () => {
+test('an undated refusal takes the latest reset of the windows used up, the soonest ahead when one doesn’t say, none when all have reset', async () => {
   const hour = 3_600_000;
   const at = Date.now() + hour;
   for (const [says, windows, until] of /** @type {[string, any[], number | null][]} */ ([
@@ -192,12 +192,12 @@ test('an undated refusal takes the latest reset of the windows used up, and none
       at + hour,
     ],
     [
-      'one that doesn’t say',
+      'one that doesn’t say: the reset there is, as an estimate',
       [
         { name: '5 h', used: 1, resetsAt: at },
         { name: '7 d', used: 1 },
       ],
-      null,
+      at,
     ],
     ['one that has reset', [{ name: '5 h', used: 1, resetsAt: 1 }], null],
     [
