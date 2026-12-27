@@ -134,7 +134,7 @@ const remoteOnly = (/** @type {string} */ prefix) => {
   const work = join(realpathSync(mkdtempSync(join(tmpdir(), prefix))), 'work');
   git(tmpdir(), 'init', '-q', '-b', 'main', work);
   git(work, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base');
-  const sha = git(work, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'topic');
+  const sha = git(work, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'topic');
   git(work, 'update-ref', 'refs/remotes/origin/topic', sha);
   return { work, sha };
 };
@@ -225,4 +225,21 @@ test('#2823 a commit whose object goes between the batch’s reads is unknown, n
   };
   const states = await observeCommits(vanishing, '/work', [sha]);
   assert.deepEqual(states.get(sha), { pushed: null, worktree: '/work' });
+});
+
+test('#2852 a local commit on a detached HEAD whose description names refs/remotes/ reads unpushed, as on main', async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'obs-detached-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const work = join(root, 'work');
+  git(root, 'init', '-q', '--bare', 'bare');
+  git(root, 'init', '-q', '-b', 'main', work);
+  git(work, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'start');
+  // A remote named refs and its branch remotes/foo make git describe the detached HEAD as “detached from refs/remotes/foo”.
+  git(work, 'remote', 'add', 'refs', '../bare');
+  git(work, 'push', '-q', 'refs', 'HEAD:refs/heads/remotes/foo');
+  git(work, 'switch', '-q', '--detach', 'refs/remotes/refs/remotes/foo');
+  git(work, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'local');
+  const sha = git(work, 'rev-parse', 'HEAD');
+  assert.equal((await observeCommit(runGit, work, sha)).pushed, false);
+  assert.equal((await observeCommits(runGit, work, [sha])).get(sha)?.pushed, false);
 });

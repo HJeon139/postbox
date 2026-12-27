@@ -36,7 +36,11 @@ export async function observeCommit(git, worktree, sha) {
   // it calls pushed is walked to the remote tips it named: the walk fails on a missing parent, and lists nothing for a
   // commit a tip holds, though its branch is deleted meanwhile. One line at most, so a long history never outgrows
   // git’s output, and `--` so a file named like the ID isn’t taken for it.
-  const tips = held.filter((line) => line.includes(' refs/remotes/')).map((line) => line.split(' ')[0]);
+  // A ref field, not anywhere in the line: a detached HEAD’s description can hold the words refs/remotes/.
+  const tips = held
+    .map((line) => line.split(' '))
+    .filter(([, ref]) => ref?.startsWith('refs/remotes/'))
+    .map(([tip]) => tip);
   const walk = tips.length ? await git(worktree, ['rev-list', '--max-count=1', commit, '--not', ...tips, '--'], opts) : null;
   if (walk && walk.code !== 0) return unknown;
   const pushed = tips.length > 0 && !walk?.stdout.trim();
