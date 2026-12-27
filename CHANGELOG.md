@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.21 (2026-12-27)
+
+### Fixes
+
+- **claude:** stop only the live process still registered at an early stop
+- **claude:** end the live process on a stop while its turn reads pictures
+
 ## 5.87.20 (2026-12-27)
 
 ### Fixes
