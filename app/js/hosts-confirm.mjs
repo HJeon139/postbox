@@ -6,7 +6,7 @@ import { api, S } from './client.mjs';
 import { fill, h, icon, plural } from './dom.mjs';
 import { heard } from './go-when-there.mjs';
 import { withCode } from './hosts-parts.mjs';
-import { closeWhenGone, doneWith, focusNew, refusedClosed } from './hosts-step.mjs';
+import { closedIfGone, closeWhenGone, doneWith, focusNew, refusedClosed } from './hosts-step.mjs';
 import { HOLD_MS } from './press-once.mjs';
 import { ended, free, hold, waitForStep } from './step-hold.mjs';
 import { openDialog, say, toast } from './ui.mjs';
@@ -44,6 +44,8 @@ function installGo(host, result, close) {
           });
         } catch (e) {
           ended(host.id);
+          // Heard gone while it was on its way: nothing is left to install on, or to try again.
+          if (closedIfGone(host.id, go, close)) return;
           if (!go.isConnected) return refusedClosed(`Couldn’t install Postbox on ${host.name}`, e);
           fill(result, installFailed(e));
           free(go, 'Install again');
@@ -105,6 +107,7 @@ export const confirmTakeover = (host) => {
           })
           .catch((e) => {
             ended(host.id);
+            if (closedIfGone(host.id, go, dlg.close)) return;
             free(go, 'Take over');
             toast({ title: `Couldn’t take over ${host.name}`, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' });
           });
@@ -174,6 +177,8 @@ function removeGo(host, status, { noToken, label }, close) {
           ended(host.id);
         } catch (e) {
           ended(host.id);
+          // Heard gone while it was on its way, by another page or by its own removal whose answer was lost.
+          if (closedIfGone(host.id, go, close)) return;
           if (!go.isConnected) return refusedClosed(`Couldn’t remove ${host.name}`, e);
           fill(status, removeFailed(e));
           free(go, 'Try again');

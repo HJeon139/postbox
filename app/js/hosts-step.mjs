@@ -26,16 +26,25 @@ export const doneWith = (go, close) => {
 };
 
 /**
+ * Closes a host’s confirm if the page has heard its host gone, as after a step, and says whether it had: its action
+ * would send a step for a host that’s gone (#2843). @param {string} id @param {HTMLElement} go @param {() => void} close
+ */
+export const closedIfGone = (id, go, close) => {
+  if (S().hosts?.[id]) return false;
+  doneWith(go, close);
+  return true;
+};
+
+/**
  * Closes a host’s confirm once the page hears the host has gone, removed by another page while it was open (#2843), so
- * its action never sends a step for a host that’s gone. Focus goes as after a step. Gives what stops it, for onClose.
+ * its action never sends a step for a host that’s gone. Gives what stops it, for onClose.
  * @param {string} id @param {HTMLElement} go @param {() => void} close
  */
 export const closeWhenGone = (id, go, close) => {
   const off = client.on(() => {
-    // Its own removal on its way is heard before its answer, which closes it.
-    if (S().hosts?.[id] || started(id, go)) return;
+    // Its own step on its way is heard before its answer, which closes it, refused too (closedIfGone).
+    if (started(id, go) || !closedIfGone(id, go, close)) return;
     off();
-    doneWith(go, close);
   });
   return off;
 };

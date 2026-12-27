@@ -1,7 +1,7 @@
 // A host’s confirms and card once the host has gone (#2843, case 3): a confirm left open while another page removes
-// the host closes once the page hears it, so it sends nothing. A removal holds the host’s step until the page hears
-// the host go: before, the old card’s Retry now was on in between, and sent a retry that failed with 404. Also the
-// answer lost, the host removed, added again and removed again, and an ordinary Remove, as before.
+// the host closes once the page hears it, and so does one whose own step is then refused or lost. A removal holds the
+// host’s step until the page hears the host go: before, the old card’s Retry now sent a retry that failed with 404.
+// Also the answer lost, the host removed and added again, and an ordinary Remove.
 
 import { expect, test } from '@playwright/test';
 import { failure } from '../../server/remote/ssh.mjs';
@@ -132,6 +132,75 @@ test('#2843 case 3, events late: Remove pressed before the page hears another pa
   await expect(confirm, 'the confirm closes once the host’s removal is heard').toBeHidden();
   expect(await writesSent(page, REMOVES), 'the one press').toBe(1);
 });
+
+test('#2843 case 3, two pages: both remove the host, the second’s 404 answered after it hears the first’s: its confirm closes, and Try again isn’t left on', async ({
+  page,
+  context,
+}) => {
+  const { id } = await start(page, (id) => arrange(id, 'remove'));
+  const other = await context.newPage();
+  await countWrites(other);
+  await holdStreamEvents(other);
+  await openHosts(other, app);
+  const a = await openConfirm(page, REMOVE);
+  const b = await openConfirm(other, REMOVE);
+  // The second page’s press leaves before it hears the first’s removal, and its answer comes after it does.
+  await holdEvent(other, 'host');
+  let n = 0;
+  const stepB = await holdAnswers(other, '**/api/hosts/*', (r) => r.method() === 'DELETE' && n++ === 0);
+  await a.go.click();
+  await expect(said(page, `Removed ${NAME}`)).toBeVisible();
+  expect(app.store.state.hosts[id]).toBeUndefined();
+  await b.go.click();
+  await stepB.fetched;
+  await releaseEvent(other, 'host');
+  await expect(card(other, NAME), 'its card goes').toHaveCount(0);
+  stepB.release();
+  await expect(b.confirm, 'it closes: its host is gone').toBeHidden({ timeout: 3000 });
+  expect(await writesSent(other, REMOVES), 'one press on each page').toBe(1);
+  await other.close();
+});
+
+test('#2843 case 3: Install refused after the page hears another page removed the host: its confirm closes, and Install again isn’t left on', async ({
+  page,
+}) => {
+  allowPageError(page, /status of/);
+  const { id } = await start(page, (id) => arrange(id, 'install'));
+  fake.installError = failure('unreachable', NAME);
+  const { confirm, go } = await openConfirm(page, CONFIRMS[1]);
+  const step = await holdAnswers(page, '**/api/hosts/*/install', (r) => r.method() === 'POST');
+  await go.click();
+  await step.fetched;
+  app.store.emit('host', { id, removed: true });
+  await synced(page, app);
+  await expect(card(page, NAME)).toHaveCount(0);
+  await expect(confirm, 'its own step on its way keeps it open').toBeVisible();
+  step.release();
+  await expect(confirm, 'it closes: its host is gone').toBeHidden({ timeout: 3000 });
+  await expect(failed(page), 'nothing failed for a host that’s gone').toHaveCount(0);
+});
+
+for (const c of CONFIRMS) {
+  test(`#2843 case 3: the ${c.kind} confirm’s step on its way, the page hears another page removed the host, then the answer is lost: the confirm closes`, async ({
+    page,
+  }) => {
+    allowPageError(page, /ERR_CONNECTION_RESET|Failed to fetch|net::/);
+    const { id } = await start(page, (id) => arrange(id, c.kind));
+    const { confirm, go } = await openConfirm(page, c);
+    let n = 0;
+    const step = await holdAnswers(page, '**/api/hosts/**', (r) => r.method() !== 'GET' && n++ === 0, { fail: true });
+    await go.click();
+    await step.fetched;
+    app.store.emit('host', { id, removed: true });
+    await synced(page, app);
+    await expect(card(page, NAME)).toHaveCount(0);
+    await expect(confirm, 'its own step on its way keeps it open').toBeVisible();
+    step.release();
+    await expect(confirm, 'it closes: its host is gone').toBeHidden({ timeout: 3000 });
+    expect(await writesSent(page, STEPS), 'the one press').toBe(1);
+    await expect(failed(page), 'nothing failed for a host that’s gone').toHaveCount(0);
+  });
+}
 
 test('#2843 case 3, lost: Remove lost before the server had it: it says so, and Try again removes the host', async ({ page }) => {
   allowPageError(page, /ERR_CONNECTION_RESET|Failed to fetch|net::/);
