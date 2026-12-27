@@ -2,7 +2,7 @@
 // (tests/process/work-local-only*.test.mjs, #718, #2823): a ledger that records each command’s commits, a repository with
 // a bare origin, and Work’s flags read a few days later.
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,8 +39,10 @@ export function ledgerAt(folder) {
     const turn = turnIn(where);
     ledger.toolUse(turn, { id, name: 'Bash', input: { command: line } });
     await ledger.idle();
-    sh(where, line);
-    ledger.toolResult(turn, { id, text: '', vcsCwd: null, result: { stdout: '', stderr: '', interrupted: false } });
+    // The command’s own output, as the tool returns it: a push’s branch is read from what git printed.
+    const r = spawnSync('/bin/sh', ['-c', line], { cwd: where, encoding: 'utf8', timeout: 10000 });
+    if (r.status !== 0) throw new Error(`${line}: ${r.stderr}`);
+    ledger.toolResult(turn, { id, text: '', vcsCwd: null, result: { stdout: r.stdout, stderr: r.stderr, interrupted: false } });
     await ledger.idle();
   };
   const end = async () => {
@@ -56,6 +58,14 @@ export async function repository() {
   sh(dir, 'git init -q --bare ../remote-$(basename $PWD).git && git init -q . && git remote add origin ../remote-$(basename $PWD).git');
   sh(dir, 'echo one > a.txt && git add a.txt && git commit -q -m Start && git push -q origin main');
   return dir;
+}
+
+/** The remote squash-merges branch into main and deletes it, and the repository at dir fetches with --prune. */
+export function mergeAndDelete(dir, branch) {
+  const merger = `${dir}-merger`;
+  sh(dir, `git clone -q ../remote-$(basename $PWD).git ${merger}`);
+  sh(merger, `git merge -q --squash origin/${branch} && git commit -qm Squash && git push -q origin main && git push -q origin --delete ${branch}`);
+  sh(dir, 'git fetch -q --prune origin');
 }
 
 /** Work’s flag on each recorded commit, by its message, read three days on. */
