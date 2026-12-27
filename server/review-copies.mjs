@@ -1,9 +1,5 @@
-// A review’s files on disk (#2219, designs/architecture/review-media.md, “Where files live”), from the copy a call makes to
-// its removal. A call copies each file into reviews/staged/, where nothing names it. Before the step that writes the
-// event naming them, each is renamed to reviews/<thread id>/<item id>.files/<copy id>, and that folder synced, off the
-// server’s thread (#2602). So an item never names a file that isn’t whole. What a crash leaves in reviews/staged/, or in
-// the folder of a show whose item was never written, is rubbish, removed at the next start; what it leaves beside a
-// review’s other copies goes at that review’s next update.
+// A review’s files on disk (#2219, designs/architecture/review-media.md, “Where files live”), from the copy a call makes
+// to its removal, so an item never names a file that isn’t whole.
 
 import { randomBytes } from 'node:crypto';
 import { renameSync } from 'node:fs';
