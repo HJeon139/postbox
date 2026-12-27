@@ -2,7 +2,7 @@
 // commands run read-only, without git’s optional locks, so an agent’s own git never waits on Postbox (runGit,
 // remote/host/git-run.mjs). server/ledger.mjs’s Ledger keeps a method that delegates to each function here.
 
-import { dirname, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { OBJECT_ID } from '../shared/remote-protocol-observation.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { lasting } from '../shared/work.mjs';
@@ -20,22 +20,34 @@ export const clip = (s, n) => {
 const GIT_FILES = 300;
 
 /**
+ * The repository a folder’s checkout belongs to (Git’s common folder), which all its worktrees share with their branches,
+ * or null. A host’s folder isn’t here, so it has none.
+ */
+async function repositoryOf(ledger, turn, cwd) {
+  if (!cwd || turn.work.host) return null;
+  const r = await ledger.git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  const repo = r.stdout.replace(/\n$/, '');
+  return r.code === 0 && isAbsolute(repo) ? repo : null;
+}
+
+/**
  * One `push` entry for each push a command made (#978), on the first branch it sent to, else namedBranch: the one
- * Claude Code’s gitOperation or the commit named. O(pushes).
+ * Claude Code’s gitOperation or the commit named, with its repository. O(pushes).
  * @param {import('../shared/git-push.mjs').Push[]} pushes
  */
-export function recordPushes(ledger, turn, cmdId, pushes, namedBranch, cwd) {
+export async function recordPushes(ledger, turn, cmdId, pushes, namedBranch, cwd) {
+  const repo = pushes.length ? await repositoryOf(ledger, turn, cwd) : null;
   for (const p of pushes) {
     const branch = p.branch || namedBranch;
     const remote = p.remote ? clip(p.remote, 300) : null;
-    const entry = { kind: 'push', id: newId('wp'), commandId: cmdId, branch: clip(branch, 200), remote, refs: p.refs.slice(0, 20), cwd };
+    const entry = { kind: 'push', id: newId('wp'), commandId: cmdId, branch: clip(branch, 200), remote, refs: p.refs.slice(0, 20), cwd, ...(repo ? { repo } : {}) };
     ledger.add(turn.work.convId, ledger.base(turn, entry));
   }
 }
 
 /** The pushes git reported as sent by a command that then failed or was stopped: no others, and no named branch. */
 export function recordLandedPushes(ledger, turn, cmdId, pushes, cwd) {
-  recordPushes(
+  return recordPushes(
     ledger,
     turn,
     cmdId,
@@ -57,7 +69,8 @@ export async function recordCommit(ledger, turn, cmdId, { sha, branch }, cwd, me
   // A host’s repository isn’t here (#120): its files and lines stay unknown, rather than asking git here about that path.
   if (!cwd || w.host) return;
   const worktree = await gitWorktree(ledger.git, cwd);
-  if (worktree) ledger.patch(w.convId, entry.id, { worktree });
+  const repo = worktree && (await repositoryOf(ledger, turn, worktree));
+  if (worktree) ledger.patch(w.convId, entry.id, { worktree, ...(repo ? { repo } : {}) });
   const r = await ledger.git(cwd, ['show', '--no-color', '--no-renames', '--numstat', '--format=%H%x1f%s', sha]);
   if (r.code !== 0) return;
   const [head, ...rest] = r.stdout.split('\n');

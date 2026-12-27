@@ -20,27 +20,49 @@ process.env.GIT_CONFIG_NOSYSTEM = '1';
 const sh = (cwd, line) => execFileSync('/bin/sh', ['-c', line], { cwd, stdio: 'pipe', timeout: 10000 }).toString();
 const DAYS_3 = 3 * 24 * 60 * 60 * 1000;
 
-/** A ledger whose one turn runs each command in folder, recording what it committed. */
+/** A ledger whose agent runs each command in folder, or another it names, in one turn per folder, recording what it committed. */
 function ledgerAt(folder) {
   const store = new Store(null);
   const ledger = new Ledger({ store, home });
   store.emit('thread', { id: 'th_dev', kind: 'thread', projectId: 'p1', members: [] });
-  const turn = { id: 'turn_dev', threadId: 'th_dev', startedAt: Date.now() };
-  ledger.startTurn(turn, { se: { id: 'se_dev', handle: 'dev' }, folder, projectFolder: folder });
+  /** @type {Map<string, any>} */ const turns = new Map();
+  const turnIn = (where) => {
+    if (!turns.has(where)) {
+      const turn = { id: `turn_dev_${turns.size}`, threadId: 'th_dev', startedAt: Date.now() };
+      ledger.startTurn(turn, { se: { id: 'se_dev', handle: 'dev' }, folder: where, projectFolder: where });
+      turns.set(where, turn);
+    }
+    return turns.get(where);
+  };
   let n = 0;
-  const run = async (line) => {
+  const run = async (line, where = folder) => {
     const id = `tu_${++n}`;
+    const turn = turnIn(where);
     ledger.toolUse(turn, { id, name: 'Bash', input: { command: line } });
     await ledger.idle();
-    sh(folder, line);
+    sh(where, line);
     ledger.toolResult(turn, { id, text: '', vcsCwd: null, result: { stdout: '', stderr: '', interrupted: false } });
     await ledger.idle();
   };
   const end = async () => {
-    await ledger.endTurn(turn, { status: 'done' });
+    for (const turn of turns.values()) await ledger.endTurn(turn, { status: 'done' });
     await ledger.idle();
   };
   return { store, ledger, run, end };
+}
+
+/** A repository with a bare origin that has main. */
+async function repository() {
+  const dir = await mkdtemp(join(home, 'repo-'));
+  sh(dir, 'git init -q --bare ../remote-$(basename $PWD).git && git init -q . && git remote add origin ../remote-$(basename $PWD).git');
+  sh(dir, 'echo one > a.txt && git add a.txt && git commit -q -m Start && git push -q origin main');
+  return dir;
+}
+
+/** Work’s flag on each recorded commit, by its message, read three days on. */
+async function flagsOf(store, ledger) {
+  const answer = await workDetail(store, 'th_dev', new URLSearchParams({ detail: 'vcs', limit: '50' }), () => ledger.gitState('th_dev'), Date.now() + DAYS_3);
+  return Object.fromEntries(answer.pages.vcs.rows.filter((row) => row.kind === 'commit').map((row) => [row.message, row.localOnly]));
 }
 
 test('#718 old unpushed work stays flagged once it leaves its branch, unless a newer commit took its place', async () => {
@@ -83,4 +105,29 @@ test('#718 a later detached commit never takes an earlier detached one’s place
   assert.deepEqual(flags, { X: true, Y: true }, 'X is on no branch, and Y on keepy is other work, not X rewritten');
   const counted = recordedBranches(store.state.work.th_dev, await ledger.gitState('th_dev'), later).reduce((sum, row) => sum + row.oldLocalOnly, 0);
   assert.equal(counted, 2, 'read_worktrees counts both');
+});
+
+test('#2823 a same-named branch in another clone never takes an old unpushed commit’s place, nor does its push', async () => {
+  const dir = await repository();
+  const clone = `${dir}-clone`;
+  sh(dir, `git clone -q ../remote-$(basename $PWD).git ${clone}`);
+  const { store, ledger, run, end } = ledgerAt(dir);
+  await run('git checkout -qb topic && echo old >> a.txt && git commit -qam Old');
+  await run('git checkout -q main && git branch -qD topic');
+  await run('git checkout -qb topic && echo new >> a.txt && git commit -qam New && git push -q origin topic', clone);
+  await run('git checkout -qb other && echo amended >> a.txt && git commit -qam Two');
+  await run('git commit -q --amend -m "Two again"');
+  await end();
+  assert.deepEqual(await flagsOf(store, ledger), { Old: true, New: false, Two: false, 'Two again': true }, 'Old is still the only copy of its work');
+});
+
+test('#2823 worktrees of one repository share their branches, so a newer commit on one in another worktree takes the old one’s place', async () => {
+  const dir = await repository();
+  const { store, ledger, run, end } = ledgerAt(dir);
+  await run('git checkout -qb topic && echo old >> a.txt && git commit -qam Old');
+  await run('git checkout -q main');
+  await run(`git worktree add -q ${dir}-wt topic`);
+  await run('git commit -q --amend -m Rewritten', `${dir}-wt`);
+  await end();
+  assert.deepEqual(await flagsOf(store, ledger), { Old: false, Rewritten: true });
 });

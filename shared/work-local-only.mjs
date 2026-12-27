@@ -26,29 +26,36 @@ export function commitStatus(commit, git, now = Date.now()) {
 /**
  * The recorded commits that aren’t work left on this computer, though git finds them on no remote now: one that left its
  * named branch for a newer one there (amended, rebased, squashed), and one whose branch was pushed after it was made (merged,
- * and its branch deleted). A commit that left with nothing newer in its place is work that could be lost.
+ * and its branch deleted). A commit that left with nothing newer in its place is work that could be lost. A branch matches
+ * only in the same repository, whose worktrees share it; a push with no folder (one Postbox made) matches it anywhere.
  * @param {any[]} entries @param {any} [git] @returns {Set<string>}
  */
 export function settledIds(entries, git) {
-  const branchOf = (/** @type {any} */ e) => JSON.stringify([e.handle, e.host?.id, e.branch]);
+  const branchOf = (/** @type {any} */ e, /** @type {string | null} */ place) => JSON.stringify([e.handle, e.host?.id, place, e.branch]);
   /** @type {Map<string, number>} */ const kept = new Map();
   /** @type {Map<string, number>} */ const sent = new Map();
   const sentBy = new Set();
+  /** @type {{ c: any, key: string, left: boolean }[]} */ const commits = [];
   for (const e of entries) {
-    const key = branchOf(e);
     if (e.kind === 'push' && e.branch) {
+      const key = branchOf(e, e.repo ?? e.cwd ?? null);
       sent.set(key, Math.max(sent.get(key) ?? 0, e.at ?? 0));
       sentBy.add(JSON.stringify([key, e.commandId]));
-    } else if (e.kind === 'commit' && !commitStatus(e, git).left) kept.set(key, Math.max(kept.get(key) ?? 0, e.at ?? 0));
+    } else if (e.kind === 'commit') {
+      const status = commitStatus(e, git);
+      const key = branchOf(e, e.repo ?? status.worktree ?? e.cwd ?? null);
+      commits.push({ c: e, key, left: status.left });
+      if (!status.left) kept.set(key, Math.max(kept.get(key) ?? 0, e.at ?? 0));
+    }
   }
-  const settled = (/** @type {any} */ c) => {
-    const key = branchOf(c);
+  const settled = (/** @type {{ c: any, key: string, left: boolean }} */ { c, key, left }) => {
     const at = c.at ?? 0;
-    if ((sent.get(key) ?? -1) >= at || sentBy.has(JSON.stringify([key, c.commandId]))) return true;
+    const sentAt = Math.max(sent.get(key) ?? -1, sent.size ? (sent.get(branchOf(c, null)) ?? -1) : -1);
+    if (sentAt >= at || sentBy.has(JSON.stringify([key, c.commandId]))) return true;
     // Detached heads share the empty branch name, so a later detached commit is other work, never this one rewritten.
-    return Boolean(c.branch) && commitStatus(c, git).left && (kept.get(key) ?? -1) >= at;
+    return Boolean(c.branch) && left && (kept.get(key) ?? -1) >= at;
   };
-  return new Set(entries.filter((e) => e.kind === 'commit' && settled(e)).map((e) => e.id));
+  return new Set(commits.filter(settled).map(({ c }) => c.id));
 }
 
 /** The room’s recorded branches, grouped by agent, host and Git’s checkout root. @param {any[]} entries */
