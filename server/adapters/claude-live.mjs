@@ -1,10 +1,6 @@
-// A Claude Code process that outlives its turn (#1975, slice 2; designs/508/1975-live-process.md, part 2a). When the
-// CLI’s `result` comes and stdin stays open (claude-stdin.mjs: work is listed, or a /loop wakeup is pending), the turn
-// ends there, at its result, and the process runs on. From then each turn the CLI starts itself, for a job’s end, a
-// Monitor event or a wakeup, becomes a Postbox turn from its `init` (the runtime’s ctx.live.open) with a mapper of its
-// own, and ends at its own result, or at the process’s exit if that comes first. A job’s end reaches the turn that
-// started it, however many turns later; the jobs still running at the exit are settled there (the runtime’s
-// turnExited). A backend or a turn without ctx.live never gets here.
+// A Claude Code process that outlives its turn: the turn ends at its result, the process runs on, and each turn the CLI
+// starts itself gets a mapper of its own (designs/508/1975-live-process.md, “The adapter’s side”). A backend or a turn
+// without ctx.live never gets here.
 
 import { readRules } from './attached-files.mjs';
 import { argsNow, sameProcess, withoutAllowed } from './claude-admit.mjs';
@@ -37,13 +33,8 @@ export function mapperFor(ctx, persona = ctx.persona) {
 
 /**
  * A turn’s end at its result, with its process still running: what it saves for the next turn and its checkpoint, as
- * runEnd does at an exit, and its error if the result is one.
- *
- * A session too large to go on (#674) can’t be started over here, as deliver() does at an exit, without ending the
- * process and the agent’s work in it. So it’s forgotten, with a fresh start owed (`sizeLimitStart`, which deliver()
- * reads), and a message Postbox wrote in goes back to the inbox (notTaken): it waits for the exit, since the session
- * no longer matches, and starts over in a process of its own, once. A turn the CLI started itself fails, as it would.
- * Every later turn in the process runs that same session, so none saves it back (`forgotten`).
+ * runEnd does at an exit, and its error if the result is one. A session too large to go on is forgotten, not started
+ * over (designs/architecture/background-processes.md, “A session that grows too large at a result”).
  * @param {any} ctx @param {any} mapper @param {{ written: boolean, forgotten: boolean }} o @returns {Error | null}
  */
 function endAtResult(ctx, mapper, { written, forgotten }) {
@@ -164,12 +155,8 @@ class LiveTurns {
   }
 
   /**
-   * A task ended. A job outlives the turn that started it: its end reaches that turn’s mapper, the only one that knows
-   * the job and records its end (harness-events.mjs, tool_end), through a ctx.job that’s taken after the turn ends too.
-   * An ended turn is kept only while it still owns a task, so a long /loop or Monitor keeps a bounded set (#2182). A
-   * task whose start was missed reaches every turn kept, and the running one; but the turn that started it owned
-   * nothing, so it wasn’t kept, and its job reads running until expireStaleJobs ends it (or the process’s exit settles
-   * it). Every recording so far sends each task’s task_started.
+   * A task ended, and its end goes to the turn that started it
+   * (designs/architecture/background-processes.md, “A job’s end reaches the turn that started it”).
    * @param {any} e
    */
   ended(e) {

@@ -1,10 +1,6 @@
-// #1975, slice 2 (designs/508/1975-live-process.md, “Every reader of the live-turn map, between turns”): once a Claude
-// Code process outlives its turn, the live-turn map has no entry between turns while a process still runs. Every
-// reader of it was given a kind, which says what it does then. A new reader must say which kind it is: this test lists
-// read sites by enclosing function and expression, through `.turns`, `.executions`, Running’s readers (including
-// `this.live.*`, `this.midTurn`, multiline and optional calls), `for … of` loops, `Object.values/keys/entries`, and
-// local aliases, and fails when any site is added, removed, or moved between functions (swapping one read for another
-// of the same expression in the same function still passes).
+// Every reader of the live-turn map has a kind, which says what it does between turns, while a Claude Code process
+// outlives its turn (#1975, designs/508/1975-live-process.md, “Every reader of the live-turn map, between turns”). A new
+// read site, or one moved between functions, fails until its row says which kind it is.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';

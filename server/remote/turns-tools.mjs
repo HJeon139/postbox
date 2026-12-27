@@ -56,12 +56,9 @@ export async function onTool(rts, hostId, m) {
     rts.applying.delete(k);
   }
   // Refused by the write gate: nothing ran, and nothing is kept or told, which would be a write the closed store holds
-  // only in memory. An outage stops every turn as the store closes (server/store-outage.mjs), so its calls are refused
-  // as stopped above; the gate is for a turn still running while the store is closed, which no path makes today. An
-  // asked call's agent waits for this reply, so it hears the refusal. A queued call's agent already heard “sent”, once the
-  // daemon took it, and the daemon only logs Postbox’s refusal, so it gets no reply: unanswered, it is sent again at the next hello.
-  // Queued, its agent heard “sent” from the shim once the daemon took it; a review’s files make it an ask instead
-  // (toolRoute, #780).
+  // only in memory. An asked call’s agent waits for this reply, so it hears the refusal. A queued call’s agent already
+  // heard “sent” once the daemon took it, and the daemon only logs Postbox’s refusal, so it gets no reply: unanswered,
+  // it is sent again at the next hello. A review’s files make a call an ask, not queued (toolRoute, #780).
   const queued = toolRoute(m.name, m.args) === 'queue';
   if (r.closed) return queued ? undefined : void send(link, 'reply', { turn: m.turn, id: m.id, ok: false, text: r.text });
   // An urgent note for the agent comes first, as on the laptop (server/mcp.mjs, #229), in an answer it waits for: a

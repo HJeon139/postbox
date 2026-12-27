@@ -14,6 +14,58 @@ Each adapter declares what its harness can do in `capabilities` (resume, permiss
 
 **In Auto, the harness’s own auto mode decides.** Claude Code’s classifier, Codex’s `auto_review`, and agy’s `--mode auto`, which runs commands in its terminal sandbox and reviews one that would leave it ([Google’s modes page](https://antigravity.google/docs/cli/modes)). Postbox keeps no auto policy of its own beside them and doesn’t police their permissions (the owner, 18 December 2026). For Antigravity, its PreToolUse hook answers `allow`, which hands a call to agy’s “normal permission checks”, `deny` only for an edit of Postbox’s own files, and on a host, `auto_approve` for Postbox’s own tools ([Google’s hooks page](https://antigravity.google/docs/hooks); `server/remote/host/agy-auto.mjs`, #2502). Headless, agy refuses what it would ask about ([Google’s headless page](https://antigravity.google/docs/cli/headless)), and where its Auto isn’t available, it runs its default mode.
 
+## The adapter interface
+
+**Decision.** An adapter runs one turn at a time for a session: Postbox calls `deliver(session, message, ctx)` with the message the agent answers and a turn context, the adapter streams what its harness does through that context, and it resolves when the turn ends ([`server/adapters/adapter.mjs`](../../server/adapters/adapter.mjs) holds the types). It throws, or rejects, to fail the turn, and the person sees the failure with Retry. Everything else, blocks, apps, glossary terms and wakes, goes through the UI tools, which a real agent reaches over MCP and the mock through `ctx.tools`.
+
+**The messages a turn answers.** Each has a `kind`:
+
+| Kind | Fields | What it is |
+|---|---|---|
+| `user` | `text, attachments?` | The person wrote to the agent |
+| `event` | `event: { blockId, revision?, action, values }, blockItemId?` | The person acted in a block or an app. `revision`: the one they answered; `blockItemId`: Postbox’s own id for the block’s item |
+| `agent` | `from, text` | Another agent woke this one |
+| `wake` | `note` | A wake the agent scheduled ([`server/scheduled-wakes.mjs`](../../server/scheduled-wakes.mjs)) |
+| `app-check` | `appId, problems` | An app it wrote failed its check ([`server/apps.mjs`](../../server/apps.mjs)) |
+| `lint` | `problems, undefinedTerms, diagrams` | Its reply failed the reply checks ([`server/checks.mjs`](../../server/checks.mjs)) |
+| `notice` | `text` | Something Postbox wants it to know |
+
+**The turn context.** [`server/turn-context.mjs`](../../server/turn-context.mjs) builds it, and `server/turn-reports.mjs` holds the reports. What an adapter reads: `signal`, aborted when the person presses Stop, so the adapter stops promptly; `mcpUrl`, where a real agent reaches the UI tools; `state` and `saveState`, what the adapter keeps for the session, such as its own session id; and `readFiles`, the stored paths of the message’s attachments, which the agent may read and only read (`server/adapters/attached-files.mjs`), empty on a host. Beside the harness-event contract below, an adapter reports straight to the context:
+- `text(delta)`, `activity({ id, label, state, ms })` and `status({ state?, ctx?, subagents?, currentStep? })`, where `state` is `think`, `gen` or `tool`, and `ctx` the share of the context used;
+- `compaction({ kept?, total?, summary })`, with `kept` and `total` only when its harness counts them (Codex doesn’t, #425);
+- `quota({ status, windows, seenAt? })`, read in “Quota: each backend’s usage, in the composer”;
+- `sources([{ title, authors, year, url, note }])`, the current reply’s citations;
+- `reported({ mcpServers?, model?, effort? })`, what the backend said of the run: the MCP servers that loaded, the model that answered, and the effort the turn started with.
+
+**A turn on a host** (#120) gets `ctx.remote` (`RemoteContext` in `adapter.mjs`), filled in by [`server/remote/turns-start.mjs`](../../server/remote/turns-start.mjs), and never uses `ctx.mcpUrl`. It holds the link to the host, the daemon’s latest welcome, the host’s settings, the folder it works in there, Postbox’s package version, which names the host’s code folder and so the shim’s path (never the welcome’s `version`, the protocol’s), the message’s attachments, which every start carries ([`server/remote/attachments.mjs`](../../server/remote/attachments.mjs)), and the rules the person always allowed for this persona on this host ([`server/host-rules.mjs`](../../server/host-rules.mjs)), which Claude Code gets as allow rules in `--settings`.
+- **The runtime owns host turn IDs.** `turn` is the one this `deliver` runs as, saved with the session before the adapter starts, so the runtime can send the snapshot before `start` and attach after a restart. An adapter that needs a second host turn in one `deliver`, a resume whose session the host lost or a fork point it can’t find, awaits `nextTurn()`, which saves the new one before it returns. It spawns through `remoteSpawn` ([`server/remote/process.mjs`](../../server/remote/process.mjs)) with that ID and makes none of its own; `checkRemoteContext` refuses a context without them.
+- Claude Code, Kiro, Codex and Antigravity also take `attach: { turn }`, the turn to pick up after a restart in place of `turn`, and Claude Code alone `resumeInterrupted`. The message names the attachments’ copies on the host by `attachmentPaths` ([`server/adapters/remote-turn.mjs`](../../server/adapters/remote-turn.mjs)), never `ctx.pathOf`.
+
+**Capabilities.** An adapter declares what its harness can’t do in `capabilities` (#117), and the runtime and the page read that, never the backend’s name. The page gets every adapter’s in `/api/state` (`config.backends`). Left out, a field means what Claude Code does, which declares only `images`, `promptImages`, `skills`, `liveProcess` and `remote`.
+
+| Capability | What it says |
+|---|---|
+| `permissions: 'none'` | It doesn’t read Claude Code’s permission rules or MCP config, so the panel and the persona sheet hide them |
+| `models: [ids]` | The models it offers, the last its harness listed, suggested in the model field. `listModels()` asks the harness again ([`server/model-lists.mjs`](../../server/model-lists.mjs)), and `tryModel(model, on)`, which `server/backends.mjs` gives it, runs one short turn for the field’s “Try it” |
+| `tools: 'none'` | Its CLI can’t turn a tool off for one agent (#143), so the Tools help says what Postbox does instead |
+| `isolation: false` | It always loads your own setup, so the sheet has no Isolated switch (#143) |
+| `images: true` | Its agent sees an image in a tool’s result, so `view_app` sends the picture; any other gets the path of the copy it saved (#95) |
+| `skills: true` or `'postbox'` | It loads Postbox’s skills and yours, or only Postbox’s, and the sheet lists those to turn off for one agent (#207; agent-setup.md) |
+| `promptTool: false` | It never asks through Postbox’s `permission_prompt`, so MCP doesn’t list that tool and refuses a call to it at once (#220; permissions.md) |
+| `promptHook: true` | Its prompts come from Postbox’s own hook, by the id of the call its stream showed, and its card is the adapter’s `promptCard(call, args)`; with no `promptCard`, every prompt is refused (#907; permissions.md) |
+| `liveProcess: true` | Its process on this computer can outlive its turn, kept as an execution with its MCP token (#1975) |
+| `promptImages: 'parts'` or `'paths'` | It takes a review’s pictures as image parts of the turn’s message, or as files it opens with the message; with neither, the message names their files to open (#2581, `server/adapters/turn-pictures.mjs`) |
+| `remote: { stdin, env, server, work, backgroundTasks?, signInError }` | How it runs on a host, where the daemon starts its process (remote-hosts.md). `work` is its sign of work while quiet, so a quiet turn isn’t taken for a hung one; `backgroundTasks`, the `system` event that lists its open background tasks, so a turn waiting on one isn’t hung until `QUIET.backgroundMax` (#847); `signInError`, the stream fields that mean the host’s sign-in ran out, so the turn shows Sign-in needed. Left out, it can’t run on a host, as the mock can’t |
+
+An adapter may also have `refuses(line, state, handle)`: why a command (`/name args`) can’t run now, asked before it’s posted ([`server/agent-commands.mjs`](../../server/agent-commands.mjs)), and answered with a 422, as Codex refuses `/compact` with no conversation (#425).
+
+## Kiro’s custom agent
+
+**Decision** (#117). `kiro-cli chat` has no flag for an MCP server, a system prompt or a deny rule, so all three go in a custom agent Postbox writes for each turn (Kiro’s configuration reference, kiro.dev/docs/custom-agents/configuration-reference): the guide as its `prompt`, Postbox’s server in its `mcpServers`, and the persona’s permissions as `permissions.rules` (`kiroRules`). The file goes in the `agents` folder of the Kiro home the turn runs with, under a name of its own, and is removed when the turn ends: each turn’s file holds its session’s MCP URL, so two conversations with the same agent never read each other’s. How the files left by a crash are swept is in [backends.md](../backends.md), “The Kiro CLI”.
+- **The v3 engine** (`--agent-engine v3`), because it is the one that honors `permissions.rules`. Checked with kiro-cli 2.33.1: on v3 a shell deny rule held even with `--trust-all-tools`, and the shell tool wasn’t offered at all; v2 ignored the rule and ran the command, and refused Postbox’s own tools in a headless run without `allowedTools`.
+- **The message is the last argument, after `--`,** so one that starts with a dash isn’t read as a flag (`kiroArgs` in [`server/adapters/kiro-cli.mjs`](../../server/adapters/kiro-cli.mjs)). On a host it goes on stdin instead, from a file, with `--no-interactive`, and on this computer too once it’s too long for one argument, through a pipe (#362).
+- **Resume** is `--resume-id`, which streams only the new turn. A session Kiro no longer has starts over, once.
+
 ## The harness-event contract
 
 **Decision.** Every adapter tells Postbox what its harness did in a turn one way: it reads its harness’s own stream and calls `event()` with the contract’s kinds, in its harness’s order ([`server/harness-events.mjs`](../../server/harness-events.mjs)): text, thinking, tool calls, their results and output, background work ending, refusals, a subagent’s id, context use, progress, status, the end of a message, compactions and the turn’s end. From these Postbox builds what it shows and keeps of the harness’s stream: the reply’s text, each step and its label, the work ledger’s calls, background jobs, the subagents on the ring, the glimpse and the ring’s state. So a behavior fixed there is fixed for every backend, and a new backend maps its stream and gets the rest. Adapters also call the turn context directly for what no event of their harness carries, such as a status line of their own (Antigravity’s, Codex’s), a step of their own (Antigravity’s error as its turn ends, a worktree commit or a worktree that couldn’t be made, Postbox’s tools not loading), an error to show as a step (Kiro’s), a job left over from an earlier turn (Antigravity’s) and the jobs a Stop kept (Claude Code’s). [`server/turn-context.mjs`](../../server/turn-context.mjs) builds that context, and `server/adapters/adapter.mjs` lists most of its calls.

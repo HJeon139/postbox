@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.24 (2026-12-27)
+
+### Fixes
+
+- **stop:** the stop question's row answers the newer of its two copies
+- **stop:** a refused idle answer clears its question as written, not as published
+- **stop:** a retiring process's idle stop asks no question without a last turn
+- **stop:** the stop question's row answers the question asked last
+- **stop:** the idle stop's question acts only while its process is still idle
+
 ## 5.87.23 (2026-12-27)
 
 ### Fixes

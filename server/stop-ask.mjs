@@ -22,12 +22,15 @@ function jobsNow(rt, id) {
 
 /**
  * Stop asks first about its running jobs, counting those of the agents nested under it, which its answer reaches too
- * (#2594). @param {any} rt @param {any} se @param {number} own @param {string | null} turnId
+ * (#2594). What it asks about, which its answer carries back: the running turn (turnId), or with none, the process
+ * running on past its last turn (idleAfter, that turn’s id), so the answer stops nothing once a turn has run in it since (#2846).
+ * @param {any} rt @param {any} se @param {number} own @param {{ turnId: string } | { idleAfter: string }} about
  */
-export function askAboutJobs(rt, se, own, turnId) {
+export function askAboutJobs(rt, se, own, about) {
   const nested = nestedJobs(rt, se.id, (id) => jobsNow(rt, id));
-  const ask = { jobs: own + nested, text: stopAskText(se.handle, own, nested), turnId };
-  rt.sessions.update(se.id, { stopAsk: { ...ask, at: Date.now() } });
+  // `at` goes back with the answer too: the page answers the newer of this and its copy of the session, whose event may land later (#2846).
+  const ask = { jobs: own + nested, text: stopAskText(se.handle, own, nested), turnId: null, ...about, at: Date.now() };
+  rt.sessions.update(se.id, { stopAsk: ask });
   return { ask };
 }
 

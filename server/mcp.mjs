@@ -1,20 +1,7 @@
-// The MCP server: Postbox’s UI tools over JSON-RPC 2.0 (MCP’s Streamable HTTP transport, JSON responses).
-// One endpoint serves every backend. A Claude Code session connects to
-//   POST <origin>/mcp?session=<postbox session id>&turn=<the turn’s token>
-// and gets show_block, update_block, review_block, show_app, update_app, retire_app, define_term, amend_message, react, propose_agent, schedule_wake,
-// cancel_wake, open_topic, bring_to_conversation (in side and topic threads), read_conversation, search_conversation,
-// read_message, ask_for_tool, and the asset tools (server/asset-tools.mjs).
-// Every tool returns at once; when you answer a block, your answer reaches the agent later as a new message
-// carrying { blockId, action, values }. The tools’ definitions are in shared/mcp-tools.mjs, which the shim on a
-// remote host serves too (#120); their handlers are here.
-//
-// One tool is the exception: permission_prompt is what Claude Code calls (--permission-prompt-tool) before
-// a risky tool call in “ask” mode, and it waits for your answer on a card in the conversation.
-//
-// Each turn Postbox starts gets its own token in the URL. A tool call needs the token of the session’s running turn:
-// one from a turn you stopped whose process hadn’t exited yet is refused, and nothing of it reaches the conversation
-// (#126). So is a call with no token (#54): the session id alone let any process on this computer act as that agent,
-// and agents posted large apps to /mcp from scripts, outside the tool calls you see. A large app goes by codePath.
+// The MCP server: Postbox’s UI tools over JSON-RPC 2.0 (MCP’s Streamable HTTP transport, JSON responses), one endpoint
+// for every backend (designs/backends.md, “MCP”). The tools’ definitions are in shared/mcp-tools.mjs; their handlers are
+// here. A call needs the token of the session’s running turn, so a stopped turn’s process can’t post (#126) and a script
+// that knows a session id can’t act as that agent (#54).
 
 import { GONE_TOOLS, TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { namedImageParts } from '../shared/remote-protocol-parts.mjs';

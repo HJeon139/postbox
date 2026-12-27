@@ -1,6 +1,6 @@
 // Codex’s approvals on the host (#120): the requests the app-server writes to out.jsonl, read while a held Codex
-// turn runs, declined on the held stdin at permissionWaitMax, and the answers in in.jsonl that settle them. broker.mjs’s
-// header says why in.jsonl is what says Codex got an answer.
+// turn runs, declined on the held stdin at permissionWaitMax, and the answers in in.jsonl that settle them
+// (designs/architecture/remote-protocol.md, “`in.jsonl` is what says Codex got an answer”).
 
 import { promises as fsp } from 'node:fs';
 import { isSubagentTurn, runningCommands } from '../../../shared/codex-turns.mjs';

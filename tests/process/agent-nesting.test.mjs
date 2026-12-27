@@ -120,7 +120,9 @@ test('so does one on an agent whose turn has ended but whose process runs on wit
   const job = { id: 'j1', sessionId: planner.id, turnId: 'turn_gone', state: 'running', command: 'sleep 100' };
   r.rt.sessions.update(planner.id, { jobs: [job] });
   const executionOf = r.rt.running.executionOf.bind(r.rt.running);
-  r.rt.running.executionOf = (/** @type {string} */ id) => (id === planner.id ? { outlived: true, control: {} } : executionOf(id));
+  // Its last turn stands for the process, as a real one’s does (prompt-asker.mjs, joinProcess): the question names it (#2846).
+  const ranOn = { outlived: true, control: {}, asker: { id: 'turn_gone', sessionId: planner.id } };
+  r.rt.running.executionOf = (/** @type {string} */ id) => (id === planner.id ? ranOn : executionOf(id));
   assert.ok(r.rt.requestStop(planner.id, {}).ask, 'Stop asks about the job first');
   await sleep(60);
   assert.ok(!seen.stopped, 'and the agent nested under it is still at work');

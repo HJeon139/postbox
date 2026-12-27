@@ -1,33 +1,8 @@
-// The Claude Code backend: each turn runs the claude CLI you’re already signed in to, in print mode with
-// stream-json output, and resumes the same Claude Code session next turn. Postbox never sees a key or a
-// token: the CLI uses your own sign-in.
-//
-//   claude -p --output-format stream-json --include-partial-messages --verbose
-//          --thinking-display summarized --forward-subagent-text
-//          --model <persona model>  --effort <persona effort>  --session-id <uuid> | --resume <uuid>
-//          --mcp-config '{ postbox: { type: http, url: <ctx.mcpUrl>, alwaysLoad, timeout: 25 h } }'  [--strict-mcp-config (Isolated)]
-//          --append-system-prompt <guide>  --allowedTools mcp__postbox [rules allowed once after a refusal]
-//          --setting-sources user,project,local | project,local (Isolated)
-//          --settings '{"outputStyle":"default", "deniedMcpServers": [servers the persona turned off],
-//                       "permissions": { "ask": [writes outside Postbox (all but bypass), the conversation’s] }}'
-//          --disallowedTools <tools that publish outside Postbox (unless the persona can publish), the tools of
-//                            unticked Tools, and tools that act outside Postbox (unless it allows them)>
-//          --permission-mode auto | manual | acceptEdits | bypassPermissions
-//          --permission-prompt-tool mcp__postbox__permission_prompt   (all but bypass: what auto can’t decide comes here)
-//          --input-format stream-json --replay-user-messages   (not on a host: claude-stdin.mjs)
-//
-// Your own setup (skills, commands, plugins, permission rules, MCP servers and claude.ai connectors) loads as in
-// your terminal, with Postbox’s server added, except the output style, the servers the persona turned off, and
-// the tools that publish outside Postbox: see server/adapters/setup.mjs. An Isolated persona gets
-// --strict-mcp-config, so only Postbox’s server loads (#59).
-// The turn’s message goes in on stdin, as one stream-json user message, and stdin stays open until the CLI has sent its
-// result with no self-paced /loop wakeup pending (server/adapters/claude-stdin.mjs, #1975). The CLI runs in its own process
-// group: Stop sends it SIGINT, then SIGKILL if it doesn’t exit, and to every tool shell it started
-// (server/adapters/process-group.mjs, #126).
-// POSTBOX_CLAUDE_RECORD=<folder> saves each turn’s raw stream there, for test fixtures.
-//
-// On a remote host (#120, ctx.remote), the same arguments run there through the host’s daemon: see
-// server/adapters/claude-code-remote.mjs for how a remote turn differs.
+// The Claude Code backend: each turn runs the claude CLI you’re already signed in to, in print mode with stream-json,
+// and resumes the thread’s Claude Code session next turn. Postbox never sees a key or a token: the CLI uses your own
+// sign-in. claude-code-args.mjs builds its arguments, which designs/architecture/agent-setup.md explains;
+// claude-stdin.mjs holds its stdin open (#1975), process-group.mjs stops its group (#126), and claude-code-remote.mjs
+// holds what only a host needs (#120). POSTBOX_CLAUDE_RECORD=<folder> saves each turn’s raw stream, for test fixtures.
 
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
