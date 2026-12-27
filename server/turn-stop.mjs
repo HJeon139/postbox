@@ -10,6 +10,7 @@ import { leaveStopped } from './child-stopped.mjs';
 import { runningProgress, settleJobs } from './job-records.mjs';
 import { endLiveProcess, processJobs, releaseHeld, STOP_WATCHDOG_MS, stopIdleProcess } from './live-stop.mjs';
 import * as queue from './message-queue.mjs';
+import { askerOf } from './prompt-asker.mjs';
 import { clockStopConfirmed } from './run-clock.mjs';
 import { dropScheduledWake } from './scheduled-wakes.mjs';
 import { dropWakes } from './side-threads.mjs';
@@ -254,18 +255,21 @@ export function turnExited(rt, turn) {
  * subagent: End on that subagent’s row instead (#229), which tells the agent to stop it.
  * end: End on an idle staying temporary agent’s row, which ends it (child-stay.mjs); no other Stop does.
  * @param {any} rt  the runtime
- * @param {string} sessionId @param {{ jobs?: 'stop' | 'keep' | null, turnId?: string | null, subagent?: string | null, end?: boolean }} [choice]
+ * @param {string} sessionId
+ * @param {{ jobs?: 'stop' | 'keep' | null, turnId?: string | null, idleAfter?: string | null, subagent?: string | null, end?: boolean }} [choice]
  */
-export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagent = null, end = false } = {}) {
+export function requestStop(rt, sessionId, { jobs = null, turnId = null, idleAfter = null, subagent = null, end = false } = {}) {
   if (subagent) return endSubagent(rt, sessionId, String(subagent));
   const se = rt.session(sessionId);
   const turn = rt.turns.get(sessionId);
   // Before the idle Stop: with its turn ended, an answer stops nothing that runs now, its process included (#2838).
   if (turnId && turnId !== turn?.id) return { stopped: false, ended: true };
+  // The idle Stop’s answer names its process’s last turn: it stops nothing once another turn has started there (#2846).
+  if (idleAfter && (turn || lastTurnId(rt, sessionId) !== idleAfter)) return idleAskEnded(rt, se, idleAfter);
   if (!turn) return nestedToo(rt, sessionId, idleStop(rt, se, jobs, end), jobs);
   // A remote turn’s jobs stop with it (#120), so there’s nothing to ask.
   const running = turn.remote ? [] : jobsOf(rt, sessionId, turn);
-  if (running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, turn.id);
+  if (running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, { turnId: turn.id });
   stopNested(rt, sessionId, jobs); // the room agents nested under it, with the person’s answer about jobs (#2594)
   const stopped = rt.stop(sessionId, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' });
   // The person pressed Stop on this turn, where a stop by 'you' also covers those made on their behalf (a parent closing
@@ -288,9 +292,24 @@ function nestedToo(rt, sessionId, answer, jobs) {
 function idleStop(rt, se, jobs, end) {
   if (!rt.running.executionOf(se.id)?.outlived || rt.store.pending.persona(se.personaId)?.child) return { stopped: stopWaiting(rt, se, end) };
   const running = processJobs(rt, se.id);
-  if (running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, null);
+  // A process being retired has no last turn to name, so its question couldn’t be held to it: it answers as a plain Stop does (#2846).
+  const after = lastTurnId(rt, se.id);
+  if (after && running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, { idleAfter: after });
   stopWaiting(rt, se);
   return { stopped: stopIdleProcess(rt, se.id, { jobs: jobs === 'keep' ? 'keep' : 'stop', by: 'you' }) };
+}
+
+/** The last turn of the process that runs on past it, which the idle Stop asks about. @param {any} rt @param {string} sessionId */
+const lastTurnId = (rt, sessionId) => askerOf(rt, sessionId)?.id ?? null;
+
+/**
+ * The idle Stop’s answer once a turn has run in its process since, or the process has gone: it stops nothing, and the
+ * question it answered goes, as an answer’s does (#2846). Read as written: a newer question held behind a commit stays.
+ * @param {any} rt @param {any} se @param {string} idleAfter
+ */
+function idleAskEnded(rt, se, idleAfter) {
+  if (rt.store.pending.session(se.id)?.stopAsk?.idleAfter === idleAfter) rt.sessions.update(se.id, { stopAsk: null });
+  return { stopped: false, ended: true };
 }
 
 /** You chose not to stop after all: the ask goes away, and the agent carries on. */

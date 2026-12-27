@@ -1441,6 +1441,8 @@ export function mountComposer(threadId, { side = false } = {}) {
     if (hostOf(se)) return S().projects[thread()?.projectId]?.folder || null;
     return p?.folder || S().projects[thread()?.projectId]?.folder || null;
   }
+  /** The later of the session’s question and the one this page’s Stop got back, by when each was asked. */
+  const newerAsk = (shared, own) => (shared && (!own || shared.at > own.at) ? shared : own);
   /** Stop found background jobs running: the ask shows above the composer, and its first choice takes focus. */
   function askStop(se, ask) {
     asked.set(se.id, ask);
@@ -1460,9 +1462,13 @@ export function mountComposer(threadId, { side = false } = {}) {
       (action.isConnected ? action : ta).focus();
     };
     const choose = (jobs) => {
+      // The question asked last, read now: the row stays while the agent is busy, and a later Stop, on this page or
+      // another, may have asked about a newer turn since it was built (#2846). This page’s own Stop wins unless the
+      // session’s copy is newer, since that copy’s event may still be on its way.
+      const now = newerAsk(S().sessions[se.id]?.stopAsk, asked.get(se.id)) ?? ask;
       asked.delete(se.id);
-      stopSession(se, jobs, ask?.turnId ?? null)
-        .then((r) => say(stoppedSaid(se, r, jobs, one)))
+      stopSession(se, jobs, now?.turnId ?? null, false, now?.idleAfter ?? null)
+        .then((r) => say(stoppedSaid(se, r, jobs, (now?.jobs ?? 1) === 1)))
         .catch((e) => toast({ title: `Couldn’t stop ${se.handle}`, text: e.message, level: 'blocking' }))
         .finally(done);
     };
