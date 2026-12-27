@@ -40,3 +40,9 @@ test('a subagent’s call doesn’t cut the author’s words', async () => {
   });
   assert.ok(f.asks[0].prompt.includes('Both parts are done.'));
 });
+
+test('a waiver counts the person saying another agent needn’t review it', async () => {
+  const f = room();
+  await f.finish();
+  assert.match(f.asks[0].prompt, /personWaived: [^\n]*needs no review, or that another agent needn’t review it\?/);
+});
