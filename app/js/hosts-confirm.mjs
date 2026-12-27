@@ -5,7 +5,8 @@
 import { api, S } from './client.mjs';
 import { fill, h, icon, plural } from './dom.mjs';
 import { withCode } from './hosts-parts.mjs';
-import { doneWith, ended, focusNew, free, hold, refusedClosed, waitForStep } from './hosts-step.mjs';
+import { doneWith, focusNew, refusedClosed } from './hosts-step.mjs';
+import { ended, free, hold, waitForStep } from './step-hold.mjs';
 import { openDialog, say, toast } from './ui.mjs';
 
 /** Why an install failed, and what to do next. @param {any} e */

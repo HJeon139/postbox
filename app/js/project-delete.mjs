@@ -4,6 +4,7 @@
 import { api, headerOf, S, threadsOf } from './client.mjs';
 import { h, plural } from './dom.mjs';
 import { heard } from './go-when-there.mjs';
+import { ended, hold, waitForStep } from './step-hold.mjs';
 import { navigate, openDialog, route, say, toast } from './ui.mjs';
 
 export const LAST = 'This is the only project, and Postbox opens on one. Add another project, then delete this one.';
@@ -29,37 +30,46 @@ export function deleteProjectButton(p, paint) {
   );
 }
 
+/** How each project’s delete confirm that’s open closes, by the project’s id: one at a time, since it’s modal. @type {Map<string, () => void>} */
+const shown = new Map();
+
+/** Closes the project’s delete confirm, the one open now, whichever opened it. @param {string} id */
+const closeShown = (id) => shown.get(id)?.();
+
 /** @param {any} p  the project @param {() => void} paint  draws the tab again, after the delete or a failure */
 export function confirmDeleteProject(p, paint) {
-  const go = deleteGo(p, paint, () => dlg.close());
   const dlg = openDialog({
     title: `Delete the project “${p.name}”?`,
     sub: p.folder ?? '',
     role: 'alertdialog',
     body: whatGoes(p),
-    foot: [h('button.btn', { type: 'button', onclick: () => dlg.close() }, 'Cancel'), go],
+    foot: [h('button.btn', { type: 'button', onclick: () => dlg.close() }, 'Cancel'), deleteGo(p, paint)],
+    onClose: () => shown.get(p.id) === dlg.close && shown.delete(p.id),
   });
+  shown.set(p.id, dlg.close);
 }
 
 /**
  * The confirm’s Delete project, which deletes once. While the delete is on its way it waits with aria-disabled, as
- * press-once.mjs holds a pressed control, never `disabled`, so focus stays on it (#2808). Its answer closes the
- * confirm only while it’s still open: closed with Escape meanwhile, focus stays where the person put it.
- * @param {any} p @param {() => void} paint @param {() => void} close
+ * press-once.mjs holds a pressed control, never `disabled`, so focus stays on it (#2808). The hold is the project’s,
+ * not the button’s (#2835): one delete per project, so a confirm of it opened again meanwhile, after Escape or with
+ * Settings opened again, draws its Delete project held until the delete is answered. The answer closes the project’s
+ * confirm that’s open, whichever: closed with Escape meanwhile, focus stays where the person put it.
+ * @param {any} p @param {() => void} paint
  */
-function deleteGo(p, paint, close) {
-  const closeOpen = () => go.isConnected && close();
+function deleteGo(p, paint) {
+  const step = `project:${p.id}`;
   const go = h(
     'button.btn.danger',
     {
       type: 'button',
       onclick: () => {
-        // One delete: a second press would ask for a project already gone, and report that as a failure.
-        if (go.getAttribute('aria-disabled') === 'true') return;
-        go.setAttribute('aria-disabled', 'true');
+        // One delete: a second would ask for a project already gone, and report that as a failure.
+        if (!hold(step, go, 'Delete project')) return;
         return api(`/api/projects/${p.id}`, null, 'DELETE')
           .then(async () => {
-            closeOpen();
+            ended(step);
+            closeShown(p.id);
             // Once the page has heard it’s gone, so the page under Settings doesn’t open a conversation of it.
             await heard(() => !S().projects[p.id]);
             // A conversation of it left when it went (main.mjs); the project’s own page leaves here.
@@ -68,7 +78,8 @@ function deleteGo(p, paint, close) {
             say(`Deleted the project “${p.name}”`);
           })
           .catch((e) => {
-            closeOpen();
+            ended(step);
+            closeShown(p.id);
             // Some of its conversations may be gone already: the tab shows what’s left.
             paint();
             toast({ title: 'Couldn’t delete the project', text: e.message, level: 'blocking' });
@@ -77,7 +88,7 @@ function deleteGo(p, paint, close) {
     },
     'Delete project',
   );
-  return go;
+  return waitForStep(step, go);
 }
 
 /** What deleting a project erases and what it keeps, as deleting a conversation lists them. @param {any} p */
