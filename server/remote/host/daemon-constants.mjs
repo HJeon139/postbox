@@ -67,33 +67,46 @@ export const READ_CHUNK = 64 * 1024;
  */
 export const SCAN_CONCURRENCY = 16;
 
-// Conn’s images (#2581): it takes a reply’s pictures (`features`); featuresKnown: whether its `features` came, or its
-// first other message said none will (daemon-hello.mjs, featuresKnown).
+// runner.mjs’s and proc.mjs’s functions, injectable so tests run without processes: LaunchRunner, AskRunner, Proc and
+// WriteRunner.
 /**
- * runner.mjs’s and proc.mjs’s functions, injectable so tests run without processes.
  * @typedef {(o: { node: string, turn: string, paths: ReturnType<typeof import('../../../shared/remote-protocol.mjs').hostPaths>, scope: 'auto' | 'setsid', spawn: any, logind?: any })
  *   => { pid: number, scoped: boolean, lingerOff: boolean } | Promise<{ pid: number, scoped: boolean, lingerOff: boolean }>} LaunchRunner
  *   scoped: the runner went into a systemd user scope; lingerOff: logind says lingering is off for this user
- * @typedef {(socketPath: string, turn: string, o: { timeoutMs: number, token: string }) => Promise<boolean>} AskRunner
+ */
+/** @typedef {(socketPath: string, turn: string, o: { timeoutMs: number, token: string }) => Promise<boolean>} AskRunner */
+/**
  * @typedef {{ sameProcess: (r: import('../../../shared/remote-protocol.mjs').RunnerRecord) => boolean | Promise<boolean>, bootId: () => string | null,
  *   jobGroups: (pgid: number, jobs: { id: string, command: string }[]) => import('./proc-jobs.mjs').Job[] | null,
  *   groupsLeft: (groups: import('./proc-jobs.mjs').JobGroup[]) => import('./proc-jobs.mjs').JobGroup[] | null,
  *   toolGroups: (pgid: number) => import('./proc.mjs').ToolGroup[] | null,
  *   liveGroups: (groups: import('./proc.mjs').ToolGroup[]) => import('./proc.mjs').ToolGroup[] | Promise<import('./proc.mjs').ToolGroup[]> }} Proc
+ */
+/**
  * @typedef {(o: { socketPath: string, turn: string, line: string, token: string }) => Promise<number>} WriteRunner
  *   sends one held-stdin line to a runner and resolves with in.jsonl’s size after it
- * @typedef {{ setTimeout: (fn: () => void, ms: number) => any, clearTimeout: (t: any) => void }} Timers
- * @typedef {{ write: (s: string) => boolean, end: () => void, once?: (e: 'drain', fn: () => void) => any }} Output
+ */
+/** @typedef {{ setTimeout: (fn: () => void, ms: number) => any, clearTimeout: (t: any) => void }} Timers */
+/** @typedef {{ write: (s: string) => boolean, end: () => void, once?: (e: 'drain', fn: () => void) => any }} Output */
+// Conn’s images (#2581): it takes a reply’s pictures (`features`); featuresKnown: whether its `features` came, or its
+// first other message said none will (daemon-hello.mjs, featuresKnown).
+/**
  * @typedef {{ id: number, output: Output, ready: boolean, closed: boolean, follows: Map<string, Follower>,
  *   queue: Promise<void>, close: (reason?: 'replaced' | 'relayed' | 'taken-over') => void, instance?: string | null, images?: boolean, featuresKnown?: boolean }} Conn
  *   instance: the Postbox its hello named, once it’s the driver (daemon-hello.mjs)
- * @typedef {{ stop: () => void, poke: () => void }} Follower
+ */
+/** @typedef {{ stop: () => void, poke: () => void }} Follower */
+/**
  * @typedef {{ since: number, checked: number, look: number, pid: number, over: boolean, killedAt: number | null, unkilled: boolean }} Silence
  *   a runner’s silence: since its first miss, on the daemon’s monotonic clock (mono), on look number `look`; checked: when its process was
  *   last found there, on mono, which stands for PROCESS_CHECK_MS; over once it has lasted
  *   RUNNER_SILENT_MAX_MS, when its process is killed (killedAt, on mono); unkilled once it’s still there KILL_WAIT_MS later
+ */
+/**
  * @typedef {{ turn: string, harness: string, state: 'running' | 'ended' | 'interrupted', size: number,
  *   exit: import('../../../shared/remote-protocol.mjs').ExitRecord | null, unkilled?: true }} TurnFound
+ */
+/**
  * @typedef {{ hello?: (send: (type: string, body: Record<string, unknown>) => void) => void | Promise<void>,
  *   message?: (msg: any, reply: { send: (type: string, body: Record<string, unknown>) => void, fail: (code: string, text: string) => void }) => boolean | Promise<boolean>,
  *   load?: (turns: TurnFound[]) => Promise<void>, starting?: (turn: string, instance?: string | null) => Promise<void>, started?: (turn: string) => unknown,
@@ -103,8 +116,8 @@ export const SCAN_CONCURRENCY = 16;
  *   snapshot-items, answer and reply (remove is the daemon’s own: cleanup.mjs), and returns false for one it doesn’t
  *   take; load replays the turn folders at start; starting and started bracket a turn’s runner launch; stopping comes
  *   first in a Stop (and in the cap’s and remove’s); checkWrite before a held-stdin line goes.
- * @typedef {(conn: { first: string, write: (s: string) => boolean, end: () => void }) => { line: (text: string) => void, close: () => void }} ShimSeam
  */
+/** @typedef {(conn: { first: string, write: (s: string) => boolean, end: () => void }) => { line: (text: string) => void, close: () => void }} ShimSeam */
 
 /**
  * createDaemon’s options (its JSDoc says what each is for).
@@ -150,4 +163,7 @@ export const SCAN_CONCURRENCY = 16;
  *   placed: Map<string, Promise<Record<string, unknown>>>,
  *   cleanup: ReturnType<typeof import('./cleanup.mjs').createCleanup>, brk: Broker, shimSeam: ShimSeam | undefined,
  *   relays: Set<import('./relay.mjs').Relay>, relayed: Map<string, import('./relay.mjs').Relay> }} Daemon
+ * lint-allow comment-length: the daemon’s state, whose notes keep its guards: stoppedFirst, a start after a stop
+ * refused, in memory only; removing, after which nothing new starts; and signIns timed on mono, so welcomes close
+ * together ask once.
  */

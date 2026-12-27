@@ -1,11 +1,5 @@
-// Child agents (#1614; designs/architecture/child-sessions.md): an agent hands one task to a temporary agent that Postbox
-// runs as it runs any other, in a session and a worktree of its own. It is in the room under a temporary name, so anyone
-// can @-mention it, and it goes as soon as its task is done: its result wakes its parent, once, however it ended.
-//
-// A child is a member of the conversation with a persona record of its own, marked `child`, which no list of personas
-// shows. So mentions, turns, Stop, cards and deletion reach it as they reach any agent. Its task runs in the thread of
-// the message its parent started it from, with its siblings’, so their work stays out of the conversation. Its parent
-// may name where the work lives instead, with `thread` (#2575; homeOf).
+// Child agents (designs/architecture/child-sessions.md): start_agent hands one task to a temporary agent that Postbox
+// runs as it runs any other, in a session and a worktree of its own, and its result wakes its parent once.
 
 import { inHostsCopy } from './adapters/hosts-copy.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
@@ -46,9 +40,8 @@ function whyNot(persona, turn) {
 /**
  * start_agent: a temporary agent for one task, which starts on it at once. It answers as soon as the child has its
  * worktree; its result comes later, as an entry in the caller’s inbox (child-close.mjs).
- * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, tasks?: string[], model?: string, harness?: string, here?: boolean, message?: string, agent?: string, thread?: string, computer?: string, stay?: boolean }} args  here: in its parent’s folder
- *   itself, where what git ignores is too, such as installed packages; message: one that waits for its parent, to answer in its place;
- *   agent: a room agent, or itself, whose instructions, harness and model it starts with (child-copy.mjs)
+ * @param {any} rt @param {string} sessionId @param {any} turn @param {{ task?: string, tasks?: string[], model?: string, harness?: string, here?: boolean, message?: string, agent?: string, thread?: string, computer?: string, stay?: boolean }} args
+ *   as start_agent’s schema says them (shared/mcp-tools-agents.mjs)
  * @param {{ byPostbox?: boolean, batch?: { id: string, index: number, tasks: number } | null }} [by]  byPostbox: Postbox starts it for an agent that
  *   went on working (busy-handover.mjs), and may answer the person’s message, which still reaches the agent; batch: one of
  *   several started together, whose parent hears once (child-batch.mjs)

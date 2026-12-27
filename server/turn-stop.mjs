@@ -30,8 +30,14 @@ export { stopTurns } from './shutdown-turns.mjs';
  */
 const STOPPED_BY = new Set(['you', 'shutdown', 'hung', 'clock', 'pause']);
 /**
+ * How a turn is stopped. jobs: what happens to the background jobs the turn started (#129): 'stop' them with it, or
+ * 'keep' them running, each with its own Stop; a remote turn’s Stop is always a plain stop, since the daemon stops the
+ * whole turn (#120). by: who stopped it, with no default (designs/architecture/services.md, “Every stop names its
+ * `by`”); 'hung' is a remote turn with no output for its host’s stallTimeout, with why: what the person sees. sendNow:
+ * your message with Send now stopped it, which its reply says (#215, #249). narrowed: for a permission taken away
+ * (narrow-save.mjs).
  * @typedef {{ silent?: boolean, jobs?: 'stop' | 'keep', by: 'you' | 'shutdown' | 'hung' | 'clock' | 'pause', why?: string,
- *   sendNow?: boolean, narrowed?: boolean }} StopOptions  narrowed: for a permission taken away (narrow-save.mjs)
+ *   sendNow?: boolean, narrowed?: boolean }} StopOptions
  */
 
 /** What a waiting permission is told, by who stopped the turn: the person, or a run clock (server/run-clock.mjs). */
@@ -75,16 +81,8 @@ const endsChildren = ({ sendNow, narrowed, by }) => !sendNow && !narrowed && by 
 /**
  * Stop ends this agent’s turn and its subagents. Agents it woke keep running. Its process gets SIGINT, then SIGKILL,
  * and the session shows as stopping until it has exited: its next turn waits for that (#126).
- * jobs: what happens to the background jobs the turn started (#129): 'stop' them with it, or 'keep' them running,
- * each with its own Stop.
- * by: 'shutdown' when Postbox stops it as it shuts down, which the agent hears in those words; 'hung' when a remote
- * turn had no output for its host’s stallTimeout (#120), with why: what the person sees. sendNow: your message
- * with Send now stopped it, which its reply says, as it says when you kept its jobs running (#215, #249).
- * A remote turn’s Stop is always a plain stop: the daemon stops the whole turn, so no job is kept (#120).
  * @param {any} rt  the runtime
  * @param {string} sessionId
- * by has no default (#1987): a stop by the person ('you') marks the turn so its cards stay quiet (#1928), so every
- * caller says who stopped it, and one that doesn’t is refused before anything happens.
  * @param {StopOptions} opts
  */
 export function stop(rt, sessionId, opts) {

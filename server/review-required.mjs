@@ -140,10 +140,8 @@ export function reviewAt(rt, conversationId, itemId) {
 
 /**
  * An agent leaves the conversation, before it’s stopped, so no author is told to ask it again: it comes off each other
- * review’s list, and whoever is next is asked. The last agent on a list stays on it, marked gone, so the review waits on
- * its author, not on the person (#2545), and so does one whose request for changes stands (#2554). Gone says only that
- * nobody asks it any more: it has left once its removal succeeds, which marks it `left` (reviewerLeft), and only then
- * does who can have the review read again hear of it.
+ * review’s list, or stays marked gone where it was the last or its request for changes stands (designs/review-state.md,
+ * “Naming them”, leaveReviews).
  * @param {any} rt @param {string} conversationId @param {any} se
  */
 export function leaveReviews(rt, conversationId, se) {
@@ -258,11 +256,8 @@ function authorHears(rt, where, it, author, from) {
 
 /**
  * Tells the agent that started a review’s author, which has left or is leaving, that the review’s last required agent
- * left, in either order, since nobody else can show it again (#2545). It starts the starter’s turn, as an agent that
- * left with work unfinished does (child-close.mjs), so an idle one reads it now; but a starter the person just stopped,
- * whose temporary agents are closing with it, reads it at its next turn, as it reads that they were stopped. A starter
- * that won’t have a next turn, as it’s closing or has gone, hands it on up (handoffOf); with no agent left above, the
- * person reads it in the review’s thread, as with an author no agent started.
+ * left, in either order, since nobody else can show it again; one that won’t have a next turn hands it on up
+ * (designs/review-state.md, “Naming them”, #2545).
  * @param {any} rt @param {string} where @param {any} it @param {string} reviewer  the handle that left @param {any} author  its session, while still here
  */
 function tellStarter(rt, where, it, reviewer, author) {

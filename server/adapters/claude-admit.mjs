@@ -1,9 +1,5 @@
-// Which message may enter a Claude Code process that outlived its turn (#1975, slice 2, part 2b; designs/508/
-// 1975-live-process.md, “Which message enters a live process”): one whose turn, started now, would be the same process.
-// Its arguments, built as deliver() builds them for the message now, with the process’s token in the MCP URL, must equal
-// the process’s own, leaving out the flags that name the Claude Code session: `--session-id <id>` at the start and
-// `--resume <id>` after it describe the same process, not a grant. The guide is one of the arguments
-// (`--append-system-prompt`), so a changed guide waits for the exit too, as the owner decided on 10 December 2026, UTC.
+// Which message may enter a Claude Code process that outlived its turn: one whose turn, started now, would be the same
+// process (designs/508/1975-live-process.md, “Which message enters a live process”).
 
 import { runArgs } from './claude-code-args.mjs';
 import { attachmentPaths } from './claude-code-remote.mjs';
