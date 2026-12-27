@@ -60,26 +60,73 @@ test('#718 a partial clone isn’t made to fetch a commit it lacks: its state is
   assert.throws(present, { status: 1 }, 'the commit wasn’t fetched into the clone');
 });
 
-test('#718 a walk git refuses leaves the commit’s state unknown, not “left”', async () => {
+test('#718 a branch read or a walk git refuses leaves the commit’s state unknown, not “left”', async () => {
   const sha = 'a'.repeat(40);
   const refuses = async (/** @type {string} */ _cwd, /** @type {string[]} */ args) =>
-    args[0] === 'rev-list' ? { code: 128, stdout: '', stderr: 'fatal: revision walk setup failed' } : { code: 0, stdout: `${sha}\n`, stderr: '' };
+    args[0] === 'branch' ? { code: 129, stdout: '', stderr: 'error: no such commit' } : { code: 0, stdout: `${sha}\n`, stderr: '' };
   assert.deepEqual(await observeCommit(/** @type {any} */ (refuses), '/work', sha), { pushed: null, worktree: '/work' });
   assert.deepEqual(await observeCommit(/** @type {any} */ (refuses), '/work', sha.slice(0, 7)), { pushed: null, worktree: '/work' });
+  const walkFails = async (/** @type {string} */ _cwd, /** @type {string[]} */ args) =>
+    args[0] === 'rev-list'
+      ? { code: 128, stdout: '', stderr: 'fatal: Failed to traverse parents' }
+      : { code: 0, stdout: 'refs/remotes/origin/main\n', stderr: '' };
+  assert.deepEqual(await observeCommit(/** @type {any} */ (walkFails), '/work', sha), { pushed: null, worktree: '/work' });
 });
 
-test('#718 a whole pushed commit ID is read with one git command, and a short one is made whole first', async () => {
+test('#2852 a commit read alone costs main’s one git command, a short ID one more, and only a pushed one is walked', async () => {
   const sha = 'b'.repeat(40);
   /** @type {string[][]} */ const asked = [];
-  const answers = async (/** @type {string} */ _cwd, /** @type {string[]} */ args) => {
+  const answering = (/** @type {string} */ refs) => async (/** @type {string} */ _cwd, /** @type {string[]} */ args) => {
     asked.push(args);
-    return { code: 0, stdout: args[0] === 'rev-list' ? '' : `${sha}\n`, stderr: '' };
+    // The branches that hold it, nothing from a walk, and the whole ID from rev-parse.
+    const stdout = { branch: refs, 'rev-list': '' }[args[0]] ?? `${sha}\n`;
+    return { code: 0, stdout, stderr: '' };
   };
-  assert.deepEqual(await observeCommit(/** @type {any} */ (answers), '/work', sha), { pushed: true, worktree: '/work' });
-  assert.equal(asked.map((args) => args[0]).join(' '), 'rev-list');
-  asked.length = 0;
-  assert.deepEqual(await observeCommit(/** @type {any} */ (answers), '/work', sha.slice(0, 9)), { pushed: true, worktree: '/work' });
-  assert.equal(asked.map((args) => args[0]).join(' '), 'rev-parse rev-list');
+  const read = async (/** @type {string} */ refs, /** @type {string} */ id) => {
+    asked.length = 0;
+    const state = await observeCommit(/** @type {any} */ (answering(refs)), '/work', id);
+    return [state.pushed, asked.map((args) => args[0]).join(' ')];
+  };
+  assert.deepEqual(await read('refs/heads/main\n', sha), [false, 'branch']);
+  assert.deepEqual(await read('', sha.slice(0, 9)), [false, 'rev-parse branch']);
+  assert.deepEqual(await read('refs/remotes/origin/main\n', sha), [true, 'branch rev-list']);
+});
+
+test('#2852 an unpushed commit whose walk outgrows git’s output reads unpushed, alone and in a batch, as on main', async () => {
+  const sha = 'c'.repeat(40);
+  // runGit’s answer once rev-list prints past its 16 MiB buffer, as a long history on no remote does.
+  const long = async (/** @type {string} */ _cwd, /** @type {string[]} */ args) => {
+    if (args[0] === 'branch') return { code: 0, stdout: 'refs/heads/main\n', stderr: '' };
+    if (args.includes('--no-walk')) return { code: 0, stdout: `${sha}\n`, stderr: '' };
+    if (args.includes('--branches')) return { code: 0, stdout: '', stderr: '' };
+    return { code: 1, stdout: sha, stderr: '' };
+  };
+  assert.deepEqual(await observeCommit(/** @type {any} */ (long), '/work', sha), { pushed: false, worktree: '/work' });
+  assert.deepEqual(Object.fromEntries(await observeCommits(/** @type {any} */ (long), '/work', [sha])), { [sha]: { pushed: false, worktree: '/work' } });
+});
+
+test('#2852 a batch whose walks fail costs a git command a commit, and one more a broken one, in any order', async () => {
+  const shas = Array.from({ length: 16 }, (_, i) => i.toString(16).repeat(40));
+  // A commit whose parent is gone fails every walk that reaches it, and branch --contains names a remote for it.
+  const calls = async (/** @type {string[]} */ broken) => {
+    let n = 0;
+    const git = async (/** @type {string} */ _cwd, /** @type {string[]} */ args) => {
+      n++;
+      const hit = args.some((a) => broken.includes(a) || broken.some((b) => a === `--contains=${b}`));
+      if (args[0] === 'branch') return { code: 0, stdout: hit ? 'refs/remotes/origin/main\n' : 'refs/heads/topic\n', stderr: '' };
+      if (args.includes('--no-walk')) return { code: 0, stdout: `${shas.join('\n')}\n`, stderr: '' };
+      return hit ? { code: 128, stdout: '', stderr: 'fatal: Failed to traverse parents' } : { code: 0, stdout: `${args[1]}\n`, stderr: '' };
+    };
+    const states = await observeCommits(/** @type {any} */ (git), '/work', shas);
+    assert.deepEqual(
+      broken.map((sha) => states.get(sha)?.pushed),
+      broken.map(() => null),
+    );
+    return n;
+  };
+  const grouped = await calls(shas.slice(0, 8));
+  const interleaved = await calls(shas.filter((_, i) => i % 2));
+  assert.deepEqual([grouped, interleaved], [3 + 16 + 8, 3 + 16 + 8]);
 });
 
 test('#2823 many commits are read with three git commands, and each answer is the one observeCommit gives', async (t) => {

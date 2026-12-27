@@ -133,6 +133,19 @@ test('#2852 a left commit whose parent was pruned reads as unknown, not pushed, 
   assert.deepEqual(await flagsOf(store, ledger), { Parent: false, Left: false, Topic: true, Sent: false });
 });
 
+test('#2852 a SHA-256 commit on no remote reads unpushed through the ledger, and by the 40 characters a host records', async () => {
+  const dir = await mkdtemp(join(home, 'repo-'));
+  sh(dir, 'git init -q --object-format=sha256 . && git config core.abbrev 40');
+  const { store, ledger, run, end } = ledgerAt(dir);
+  await run('git commit --allow-empty -m OnlyHere');
+  await end();
+  const commit = store.state.work.th_dev.find((e) => e.kind === 'commit');
+  assert.equal((await ledger.gitState('th_dev')).commits[commit.id].pushed, false);
+  // A host records the ID git commit printed: with core.abbrev 40, 40 of its 64 characters.
+  const printed = sh(dir, 'git commit --allow-empty -m Printed').match(/ ([0-9a-f]{40})\]/)[1];
+  assert.deepEqual(await observeCommit(runGit, dir, printed), { pushed: false, worktree: dir });
+});
+
 test('#2823 Work’s first read asks git a few times for a checkout, not once a recorded commit', async () => {
   const dir = await repository();
   sh(dir, 'c=$(git rev-parse HEAD); for i in $(seq 40); do c=$(git commit-tree HEAD^{tree} -p $c -m "c$i"); done; git update-ref refs/heads/main $c');
