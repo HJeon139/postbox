@@ -1,5 +1,5 @@
-// The data folder Postbox opens at start, moved out of server/index.mjs: the media folder agents copy images to, the
-// store, the attachments’ blob folder, and the asset folder’s pass at load (#516 S3).
+// The data folder Postbox opens at start: the media folder agents copy images to, the store, the attachments’ blob
+// folder, and the asset folder’s pass at load (#516 S3).
 
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';

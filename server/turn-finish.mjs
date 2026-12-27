@@ -1,7 +1,7 @@
 // A turn's end: what it leaves on its replies and the session, and a failed reply with its Retry. Each other
 // concern's step listens to the signals it raises, in order (designs/architecture/services.md, “The end of a turn”;
-// server/turn-end-listeners.mjs, then server/inbox-listeners.mjs). Moved from server/runtime.mjs (#1236). Named for
-// finishing a turn: turn-end-work.mjs is only its work ledger's end.
+// server/turn-end-listeners.mjs, then server/inbox-listeners.mjs). Named for finishing a turn: turn-end-work.mjs is only
+// its work ledger’s end.
 
 import { whileRunning } from './adapters/exit-how.mjs';
 import { failsToParent } from './child-waits.mjs';

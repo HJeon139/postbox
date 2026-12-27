@@ -1,5 +1,4 @@
-// The checks on a persona’s setup that its create and update share (#57, #59, #60), moved out of server/runtime.mjs
-// under the file-length rule.
+// The checks on a persona’s setup that its create and update share (#57, #59, #60).
 
 import { LEAN } from '../shared/claude-setup.mjs';
 import { MAX_CODEX_CONTEXT_WINDOW, MIN_CODEX_CONTEXT_WINDOW } from '../shared/codex-context.mjs';

@@ -1,5 +1,5 @@
 // Files Postbox serves from its folders by a request’s path, which can’t leave them, through links either: its own
-// folders’ static files, and the data folder’s media. safeJoin, mediaFile, TYPES and file moved from server/index.mjs.
+// folders’ static files, and the data folder’s media.
 
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';

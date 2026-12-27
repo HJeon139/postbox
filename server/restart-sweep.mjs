@@ -111,7 +111,7 @@ function foldCutOff(rt) {
 
 /**
  * A reply still streaming when the server stopped never ended: it reads as stopped, and one with no words of its own
- * says what its turn held (turn-held.mjs). Moved from server/index.mjs. @param {any} rt
+ * says what its turn held (turn-held.mjs). @param {any} rt
  */
 export function stopStreaming(rt) {
   for (const [threadId, list] of Object.entries(rt.store.state.items))

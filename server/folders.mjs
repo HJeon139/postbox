@@ -1,4 +1,4 @@
-// A project’s folder as the folder picker lists it (GET /api/projects/:id/files), moved from server/index.mjs’s start.
+// A project’s folder as the folder picker lists it (GET /api/projects/:id/files).
 // A file’s name is the person’s, as it is on disk, so it isn’t refused; the picker shows it as `shown`, with each
 // character that would hide or reorder it marked, and attaches it by its real `path` (#1052).
 

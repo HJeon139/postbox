@@ -1,5 +1,5 @@
-// The store.pending reads of server/remote/, by file and function, with the reason each read decides a write: moved out
-// of tests/store-held-pending-sites.mjs, which had reached its length limit, and spread back into its PENDING.
+// The store.pending reads of server/remote/, by file and function, with the reason each read decides a write, spread
+// into tests/store-held-pending-sites.mjs’s PENDING.
 
 /** store.pending reads in server/remote/. */
 export const REMOTE_PENDING = {
