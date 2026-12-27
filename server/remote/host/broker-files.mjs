@@ -39,7 +39,7 @@ async function openedInside(fh, root, real) {
 
 /**
  * Reads a file the agent named, in its folder on the host, followed through links so a link can’t reach outside it.
- * server/runtime.mjs’s agentFile, with one folder. The agent can change its folder while this runs, so the path is
+ * server/agent-files.mjs’s agentFile, with one folder. The agent can change its folder while this runs, so the path is
  * checked, then the file opened is checked again (openedInside), and what’s read comes from that open file.
  * @param {string} folder @param {unknown} path @param {number} max @param {string} what
  * @param {{ beforeOpen?: (real: string) => unknown }} [hooks]  for tests: beforeOpen runs between the check and the open
@@ -85,7 +85,7 @@ async function folderFile(folder, path, max, what, hooks = {}) {
 }
 
 /**
- * show_app’s and update_app’s codePath and files, read from the agent’s folder: server/runtime.mjs’s appFiles, except
+ * show_app’s and update_app’s codePath and files, read from the agent’s folder: server/agent-files.mjs’s appFiles, except
  * that the files go in the call as base64 for Postbox to store.
  * @param {string} folder @param {Record<string, any>} args @param {{ beforeOpen?: (real: string) => unknown }} [hooks]  for tests
  * @returns {Promise<Prepared>}
