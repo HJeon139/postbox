@@ -193,7 +193,7 @@ test('#2843 change and back: a host removed, added again under the same name and
   const again = app.rt.addHost({ name: NAME }).id;
   arrange(again, 'remove');
   await synced(page, app);
-  await page.getByRole('option', { name: new RegExp(NAME) }).click();
+  await page.getByRole('option', { name: NAME }).click();
   await expect(card(page, NAME)).toBeVisible();
   const { confirm, go } = await openConfirm(page, REMOVE);
   await expect(go, 'on').not.toHaveAttribute('aria-disabled', 'true');
