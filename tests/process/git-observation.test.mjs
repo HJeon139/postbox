@@ -126,3 +126,15 @@ test('#2823 many commits are read with three git commands, and each answer is th
   await observeCommits(/** @type {any} */ (counted), work, [pushed, merged, local, amended, detached]);
   assert.equal(asked.length, 3, 'three reads for the batch, none a commit');
 });
+
+test('#2823 a commit whose object goes between the batch’s reads is unknown, never pushed', async () => {
+  const sha = 'a'.repeat(40);
+  // Git as it answers once the object is pruned just after the read that found it.
+  const vanishing = async (/** @type {string} */ _cwd, /** @type {string[]} */ args) => {
+    if (args.includes('--no-walk')) return { code: 0, stdout: `${sha}\n`, stderr: '' };
+    if (args.includes('--ignore-missing')) return { code: 0, stdout: '', stderr: '' };
+    return { code: 128, stdout: '', stderr: `fatal: bad object ${sha}` };
+  };
+  const states = await observeCommits(vanishing, '/work', [sha]);
+  assert.deepEqual(states.get(sha), { pushed: null, worktree: '/work' });
+});
