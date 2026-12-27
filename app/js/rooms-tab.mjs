@@ -127,6 +127,7 @@ function roomForm(
   const members = membersList(t, paint, at, sheets);
   return [
     ...formHead('All rooms', back, t.title),
+    goneLine(t.id, t.title),
     h('div.field', h('label.label', { for: 'rm-title' }, 'Title'), title, line),
     listHead('Members', members.bar),
     members.list,
@@ -189,6 +190,28 @@ function standInField(t) {
   });
   onChangeWhileAlive(/** @type {HTMLElement} */ (field.firstElementChild), followStandIn(t.id, t.standIn === true));
   return field;
+}
+
+/**
+ * What the form says once the page hears its room was deleted elsewhere, by another page or an agent, while it’s open
+ * (#2808): nothing in it can be saved. An alert, so a screen reader says it as it appears.
+ * @param {string} threadId @param {string} title
+ */
+function goneLine(threadId, title) {
+  const line = h('p.err', { role: 'alert', hidden: true });
+  onChangeWhileAlive(line, sayGone(threadId, title));
+  return line;
+}
+
+/** Shows the line once the room is gone. Made apart from the line, so it holds it only weakly. @param {string} threadId @param {string} title */
+function sayGone(threadId, title) {
+  return (/** @type {HTMLElement} */ live, /** @type {any} */ _change, /** @type {() => void} */ off) => {
+    if (!live.isConnected) return off();
+    if (S().threads[threadId]) return;
+    off();
+    live.textContent = `“${title}” was deleted elsewhere, so nothing here can be saved. Go back to All rooms.`;
+    live.hidden = false;
+  };
 }
 
 /**
