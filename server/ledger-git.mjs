@@ -161,7 +161,9 @@ async function localCommits(ledger, commits, byRoot) {
     const another = c.worktree && (c.worktree !== observed || (c.repo && repos.get(observed) !== c.repo));
     const root = another ? null : observed;
     if (root && !byRoot.has(root)) byRoot.set(root, []);
-    const where = root ?? c.repo;
+    if (!root && c.repo && !repos.has(c.repo)) repos.set(c.repo, await repositoryAt(ledger, c.repo));
+    // A repository that’s gone too is asked about once, not once for each commit it held.
+    const where = root ?? (c.repo && repos.get(c.repo) === c.repo ? c.repo : null);
     if (!where) {
       out[c.id] = { pushed: null, ...(c.worktree ? { worktree: c.worktree } : {}) };
       continue;

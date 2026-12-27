@@ -143,3 +143,37 @@ test('#2823 Work’s first read asks git a few times for a checkout, not once a 
   assert.deepEqual([states.filter((s) => s.pushed === true).length, states.filter((s) => s.pushed === false).length], [20, 20]);
   assert.ok(calls < 10, `${calls} git commands for 40 commits`);
 });
+
+test('#2823 commits whose repository is gone, or no longer has them, are read with a few git commands, and stay unknown', async () => {
+  const dir = await repository();
+  for (const repo of [join(home, 'gone', '.git'), join(dir, '.git')]) {
+    const store = new Store(null);
+    let calls = 0;
+    const counted = (...a) => {
+      calls++;
+      return runGit(...a);
+    };
+    const ledger = new Ledger({ store, home, git: counted });
+    store.emit('thread', { id: 'th_dev', kind: 'thread', projectId: 'p1', members: [] });
+    const worktree = join(home, 'removed');
+    for (let i = 0; i < 40; i++) {
+      const sha = i.toString(16).padStart(40, 'a');
+      ledger.add('th_dev', {
+        kind: 'commit',
+        id: `wk_${i}`,
+        turnId: 't',
+        threadId: 'th_dev',
+        handle: 'dev',
+        at: 1,
+        sha,
+        branch: 'b',
+        worktree,
+        repo,
+        files: [],
+      });
+    }
+    const states = Object.values((await ledger.gitState('th_dev')).commits);
+    assert.equal(states.filter((s) => s.pushed === null).length, 40);
+    assert.ok(calls < 10, `${calls} git commands for 40 commits`);
+  }
+});
