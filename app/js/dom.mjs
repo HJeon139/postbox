@@ -70,8 +70,8 @@ function pressed(e) {
 }
 
 /**
- * Hears what lifts a press until signal aborts: lift for a pointer, a mouse or Space, and drop for what the window’s
- * blur takes, Space, whose keyup then goes elsewhere.
+ * Hears what lifts a press until signal aborts: lift for a pointer, a mouse or Space, and for a mouse’s or a pen’s
+ * menu, and drop for what the window’s blur takes, Space, whose keyup then goes elsewhere.
  * @param {AbortSignal} signal  @param {(e: Event) => void} lift  @param {(k: unknown) => void} drop
  */
 function listenForLifts(signal, lift, drop) {
@@ -79,6 +79,8 @@ function listenForLifts(signal, lift, drop) {
   // A mouse press may come as mouse events alone, with no pointer events, as in Firefox with touch emulated.
   for (const type of ['pointerup', 'pointercancel', 'mouseup']) window.addEventListener(type, lift, opts);
   window.addEventListener('keyup', (e) => e.key === ' ' && lift(e), opts);
+  // A menu can take the lift, and no click follows it, so a mouse or a pen lifts at its menu (#2803).
+  window.addEventListener('contextmenu', (e) => !(e instanceof PointerEvent && e.pointerType === 'touch') && lift(e), opts);
   window.addEventListener('blur', (e) => e.target === window && drop(' '), opts);
 }
 
