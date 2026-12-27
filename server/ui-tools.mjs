@@ -23,6 +23,7 @@ import { askForTool } from './tool-ask.mjs';
 import { orderedTools } from './tool-order.mjs';
 import { openTopic } from './topic-open.mjs';
 import { wokeOf } from './turn-marks.mjs';
+import { readWorktrees } from './work-registry.mjs';
 
 /** @typedef {import('./agent-files.mjs').AppFile} AppFile */
 
@@ -72,6 +73,7 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
     stop_agent: (args) => stopAgent(rt, sessionId, args),
     ask_advisor: (args) => askAdvisor(rt, sessionId, turn, args),
     bring_to_conversation: (args = {}) => bringToConversation(rt, sessionId, turn, args),
+    read_worktrees: (args) => readWorktrees(rt.work, threadId(), args),
     read_conversation(args = {}) {
       try {
         return { ok: true, message: rt.memory.readConversation(se(), args) };

@@ -13,6 +13,7 @@ import { closePlace, dropPlace, openPlace } from './child-place.mjs';
 import { turnEnv } from './daemon-login.mjs';
 import { move } from './daemon-move.mjs';
 import { send } from './daemon-reply.mjs';
+import { gitWorktree, observeCommit } from './git-observation.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { dropRecord } from './session-record.mjs';
 
@@ -23,15 +24,20 @@ const KEPT = 200;
 
 /** @param {Daemon} d @param {Conn} c @param {any} m */
 export function place(d, c, m) {
+  // A read is safe to do twice, and keeping its answers would push out those of the asks that aren’t.
+  if (m.do === 'observe') return void answerOf(d, m).then((a) => send(c, 'placed', { id: m.id, ...a }));
   let answer = d.placed.get(m.id);
   if (!answer) {
-    answer = run(d, m).catch((e) => ({ why: cutText(String(e?.message ?? e), REMOTE_LIMITS.messageChars) || 'git gave no reason' }));
+    answer = answerOf(d, m);
     d.placed.set(m.id, answer);
     const oldest = d.placed.keys().next().value;
     if (d.placed.size > KEPT && oldest !== undefined) d.placed.delete(oldest);
   }
   void answer.then((a) => send(c, 'placed', { id: m.id, ...a }));
 }
+
+/** What `run` gives, or why it couldn’t. @param {Daemon} d @param {any} m */
+const answerOf = (d, m) => run(d, m).catch((e) => ({ why: cutText(String(e?.message ?? e), REMOTE_LIMITS.messageChars) || 'git gave no reason' }));
 
 /** @param {Daemon} d @param {any} m @returns {Promise<Record<string, unknown>>} */
 async function run(d, m) {
@@ -40,6 +46,7 @@ async function run(d, m) {
   const env = turnEnv(d, {});
   /** @type {import('./child-place.mjs').Git} */
   const git = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o, env: { ...env, ...o?.env } });
+  if (m.do === 'observe') return observe(git, m);
   if (m.do === 'open') return { place: await openPlace({ folder: m.folder, dir: `${root}/${m.name}`, branch: m.branch, git }) };
   if (m.do === 'forget-kept') {
     await dropKeptIn(`${root}/kept`, m.conversation);
@@ -60,4 +67,17 @@ async function run(d, m) {
   if (m.do === 'close') return { left: await closePlace(m.place, { message: m.message, git }) };
   await dropPlace(m.place, { git });
   return {};
+}
+
+/** @param {import('./child-place.mjs').Git} git @param {{ folder: string, commits: string[] }} m */
+async function observe(git, m) {
+  const worktree = await gitWorktree(git, m.folder);
+  if (!worktree) return {};
+  const commits = await Promise.all(
+    m.commits.map(async (sha) => {
+      const { pushed, left } = await observeCommit(git, worktree, sha);
+      return { pushed, ...(left ? { left } : {}) };
+    }),
+  );
+  return { observation: { worktree, commits } };
 }

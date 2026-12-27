@@ -10,12 +10,21 @@
  * (scheduled-wakes.mjs); calling it isn’t an answer (empty-reply.mjs); and a host’s repeat of it runs it again rather
  * than being answered from a kept, cut copy (remote/turns-tools.mjs). A new read tool joins it here, and only here.
  */
-export const READ_TOOLS = new Set(['read_conversation', 'read_message', 'search_conversation', 'list_assets', 'read_asset', 'search_assets', 'read_app']);
+export const READ_TOOLS = new Set([
+  'read_conversation',
+  'read_message',
+  'search_conversation',
+  'list_assets',
+  'read_asset',
+  'search_assets',
+  'read_app',
+  'read_worktrees',
+]);
 
 /**
  * Postbox’s tools that look rather than answer: the reads; view_app, which shows the agent a picture of an app as the
- * person sees it; and ask_advisor, whose advice the answer may follow. Words and progress blocks written before a look
- * were written before the agent knew what it showed, so they don’t answer the person (ending-reaction.mjs, owesAnswer).
+ * person sees it; and ask_advisor, whose advice the answer may follow. Words written before a look were written before
+ * the agent knew what it showed, so they don’t answer the person (ending-reaction.mjs, owesAnswer).
  * A view_app that shows the person a card instead acts (answersNoOne).
  */
 export const LOOKS = new Set([...READ_TOOLS, 'view_app', 'ask_advisor']);

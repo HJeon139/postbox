@@ -45,12 +45,28 @@ function askOnce(/** @type {any} */ l, /** @type {any} */ body, /** @type {numbe
   });
 }
 
+// A read can stop waiting for a welcome while the host manager finishes its own connection attempt.
+async function welcome(hosts, hostId, signal) {
+  if (!signal) return hosts.ensureWelcome(hostId);
+  signal.throwIfAborted();
+  let abort;
+  const stopped = new Promise((_, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+  try {
+    return await Promise.race([stopped, hosts.ensureWelcome(hostId, { signal })]);
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}
+
 /**
  * Throws with the reason when the host couldn’t do it or be reached in time.
  * @param {any} hosts  the host manager @param {string} hostId @param {Record<string, unknown>} what  place’s fields but its id
- * @param {{ waitMs?: number, againMs?: number }} [o] @returns {Promise<any>}  the `placed`
+ * @param {{ waitMs?: number, againMs?: number, signal?: AbortSignal }} [o] @returns {Promise<any>}  the `placed`
  */
-export async function askPlace(hosts, hostId, what, { waitMs = PLACE_WAIT_MS, againMs = AGAIN_MS } = {}) {
+export async function askPlace(hosts, hostId, what, { waitMs = PLACE_WAIT_MS, againMs = AGAIN_MS, signal } = {}) {
   const body = { id: randomUUID(), ...what };
   const until = Date.now() + waitMs;
   const why = Symbol('a temporary agent’s folder');
@@ -58,7 +74,8 @@ export async function askPlace(hosts, hostId, what, { waitMs = PLACE_WAIT_MS, ag
   try {
     for (let lost = 'the host didn’t answer in time'; ; ) {
       try {
-        await hosts.ensureWelcome(hostId);
+        await welcome(hosts, hostId, signal);
+        signal?.throwIfAborted();
         const answer = await askOnce(hosts.link(hostId), body, Math.max(1, until - Date.now()));
         if (answer?.why) throw Object.assign(new Error(answer.why), { final: true });
         if (answer) return answer;

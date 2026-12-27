@@ -1,11 +1,10 @@
-// #2781: a progress block shown before a look stops counting as the answer to the person’s question, as words written
-// before a look already do (#2752). It tells of the turn’s steps, written before the agent knew what the look showed.
-// Any other block, and a progress block shown after the last look, still answers.
+// #2781, #2814: a progress block never counts as the answer to the person’s message, shown or updated, before or after
+// a look. It says work is under way; the answer is text written with it. Any other block still answers.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { handleMcp } from '../server/mcp.mjs';
-import { ANSWER, ENDS, HELD, personAsks, QUESTION, said } from './ending-reaction-asked-fixture.mjs';
+import { ANSWER, ENDS, failed, HELD, personAsks, QUESTION, said } from './ending-reaction-asked-fixture.mjs';
 import { rig, running, settled, until } from './remote-turns-helpers.mjs';
 
 /** A progress block, its one step in `state`. */
@@ -64,15 +63,30 @@ test('#2781: the same through Postbox’s MCP server, where each call is noted o
   assert.deepEqual(said(f, 'alpha'), [ANSWER]);
 });
 
-test('#2781: a progress block shown after the last look counts, as words after it do, so the reaction ends the turn', async () => {
+test('#2814: a progress block shown, a look, the block marked done, an ending reaction: the answer after it is posted once', async () => {
   const { f, answers } = await personAsks(QUESTION, async (c, id) => {
+    assert.equal(c.tools.show_block(progress('running')).ok, true);
     c.tools.read_message({ id });
-    c.tools.show_block(progress('done'));
+    assert.equal(c.tools.update_block(progress('done')).ok, true);
     c.tools.react({ id, emoji: '✅', end: true });
-    c.text('I reacted and am not replying.');
+    c.text(ANSWER);
   });
-  assert.match(answers[0], ENDS);
-  assert.deepEqual(said(f, 'alpha'), []);
+  assert.match(answers[0], HELD);
+  assert.deepEqual(said(f, 'alpha'), [ANSWER]);
+  assert.deepEqual(failed(f), []);
+});
+
+test('#2814: nor is a progress block shown after the last look, or in a turn that never looked', async () => {
+  for (const look of [true, false]) {
+    const { f, answers } = await personAsks(QUESTION, async (c, id) => {
+      if (look) c.tools.read_message({ id });
+      c.tools.show_block(progress('done'));
+      c.tools.react({ id, emoji: '✅', end: true });
+      c.text(ANSWER);
+    });
+    assert.match(answers[0], HELD, `look: ${look}`);
+    assert.deepEqual(said(f, 'alpha'), [ANSWER], `look: ${look}`);
+  }
 });
 
 test('#2781: any other block shown before a look is still the answer, so the reaction ends the turn', async () => {

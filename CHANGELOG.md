@@ -2,6 +2,27 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.17 (2026-12-26)
+
+### Fixes
+
+- **work:** flag an old detached commit though a later detached one stays on a branch
+- **work:** try a failing host once per read of Work
+- **work:** keep observe answers out of the daemon’s kept place answers
+- **work:** keep the cache of pushed commits for Work’s reads
+- **work:** flag old unpushed work that left its branch again
+- **work:** flag neither a rewritten commit nor a pushed one with its branch deleted
+- **work:** don’t make each Work read wait on a host that didn’t answer
+- **work:** keep read_worktrees within the tool list and guide budgets
+- **work:** observe recorded commits in their worktrees
+- **work:** expose the room worktree registry
+- **reactions:** a progress block never counts as the answer to the person
+- **hosts:** a confirm done after Escape catches focus that fell to the page
+- **hosts:** send a short name put back after a lost save
+- **hosts:** a confirm's step that succeeds after Escape leaves focus alone
+- **hosts:** the Hosts confirms' Install and Remove wait with aria-disabled
+- **settings:** a room's stand-in switch shows what another page turned it to
+
 ## 5.87.16 (2026-12-26)
 
 ### Fixes
