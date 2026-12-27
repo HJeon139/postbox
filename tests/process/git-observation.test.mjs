@@ -89,7 +89,9 @@ test('#2852 a commit read alone costs main’s one git command, a short ID one m
   };
   assert.deepEqual(await read(`${sha} refs/heads/main\n`, sha), [false, 'branch']);
   assert.deepEqual(await read('', sha.slice(0, 9)), [false, 'rev-parse branch']);
-  assert.deepEqual(await read(`${sha} refs/remotes/origin/main\n`, sha), [true, 'branch rev-list']);
+  // To one tip, however many hold it: thousands would outgrow a command line.
+  assert.deepEqual(await read(`${sha} refs/remotes/origin/main\n${'d'.repeat(40)} refs/remotes/origin/topic\n`, sha), [true, 'branch rev-list']);
+  assert.deepEqual(asked[1], ['rev-list', '--max-count=1', sha, '--not', sha, '--']);
 });
 
 test('#2852 an unpushed commit whose walk outgrows git’s output reads unpushed, alone and in a batch, as on main', async () => {

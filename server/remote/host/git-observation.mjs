@@ -33,17 +33,13 @@ export async function observeCommit(git, worktree, sha) {
   if (refs.code !== 0) return unknown;
   const held = refs.stdout.split('\n').filter(Boolean);
   // `branch --contains` names main and origin/main for a commit whose parent is gone, and exits 0 (#2852). So a commit
-  // it calls pushed is walked to the remote tips it named: the walk fails on a missing parent, and lists nothing for a
-  // commit a tip holds, though its branch is deleted meanwhile. One line at most, so a long history never outgrows
-  // git’s output, and `--` so a file named like the ID isn’t taken for it.
-  // A ref field, not anywhere in the line: a detached HEAD’s description can hold the words refs/remotes/.
-  const tips = held
-    .map((line) => line.split(' '))
-    .filter(([, ref]) => ref?.startsWith('refs/remotes/'))
-    .map(([tip]) => tip);
-  const walk = tips.length ? await git(worktree, ['rev-list', '--max-count=1', commit, '--not', ...tips, '--'], opts) : null;
+  // it calls pushed is walked to one remote tip it named, enough since each holds the commit: the walk fails on a
+  // missing parent, and prints nothing for a commit the tip holds, though its branch is deleted meanwhile. `--`, so a
+  // file named like the ID isn’t taken for it. The ref field is read: a detached HEAD’s text can hold refs/remotes/.
+  const tip = held.map((line) => line.split(' ')).find(([, ref]) => ref?.startsWith('refs/remotes/'))?.[0];
+  const walk = tip ? await git(worktree, ['rev-list', '--max-count=1', commit, '--not', tip, '--'], opts) : null;
   if (walk && walk.code !== 0) return unknown;
-  const pushed = tips.length > 0 && !walk?.stdout.trim();
+  const pushed = walk !== null && !walk.stdout.trim();
   // Left a branch only when no ref holds it: a pushed commit whose local branch was deleted is still on its remote one.
   return { pushed, worktree, ...(held.length ? {} : { left: true }) };
 }
@@ -59,10 +55,10 @@ const BATCH = 500;
 const unwalkable = new Map();
 
 /**
- * Many commits’ states in one checkout, with three git reads a batch whose walks succeed rather than one or two a commit, so a Work read
- * doesn’t grow by a process per recorded commit. Git’s answer is the same as `observeCommit`’s: pushed when a remote
- * branch holds it, left when no branch nor a detached head does, unknown when its object isn’t there. A short ID, a
- * commit of a batch whose read failed, or one git couldn’t walk before, is asked alone.
+ * Many commits’ states in one checkout, with three git reads a batch whose walks succeed rather than one or two a
+ * commit, so a Work read doesn’t grow by a process per recorded commit. Git’s answer is the same as `observeCommit`’s:
+ * pushed when a remote branch holds it, left when no branch nor a detached head does, unknown when its object isn’t
+ * there. A short ID, a commit of a batch whose read failed, or one git couldn’t walk before, is asked alone.
  * @param {typeof import('./git-run.mjs').runGit} git @param {string} worktree @param {string[]} shas
  * @returns {Promise<Map<string, CommitState>>}
  */
