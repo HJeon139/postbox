@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { after, test } from 'node:test';
 import { Ledger } from '../../server/ledger.mjs';
 import { Store } from '../../server/store.mjs';
@@ -130,4 +130,22 @@ test('#2823 worktrees of one repository share their branches, so a newer commit 
   await run('git commit -q --amend -m Rewritten', `${dir}-wt`);
   await end();
   assert.deepEqual(await flagsOf(store, ledger), { Old: false, Rewritten: true });
+});
+
+test('#2823 a removed worktree’s commits are read in its repository, so its unpushed branch stays flagged', async () => {
+  const dir = await repository();
+  const wt = `${dir}-wt`;
+  const { store, ledger, run, end } = ledgerAt(dir);
+  await run(`git worktree add -q -b kept ${wt} main && git worktree add -q -b dropped ${wt}-2 main && git worktree add -q -b sent ${wt}-3 main`);
+  await run('echo kept >> a.txt && git commit -qam Kept', wt);
+  await run('echo dropped >> a.txt && git commit -qam Dropped', `${wt}-2`);
+  await run('echo sent >> a.txt && git commit -qam Sent && git push -q origin sent', `${wt}-3`);
+  await run(`git worktree remove ${wt} && git worktree remove ${wt}-2 && git branch -qD dropped && git worktree remove ${wt}-3`);
+  await end();
+  assert.deepEqual(await flagsOf(store, ledger), { Kept: true, Dropped: true, Sent: false });
+  const git = await ledger.gitState('th_dev');
+  const byMessage = Object.fromEntries(store.state.work.th_dev.filter((e) => e.kind === 'commit').map((e) => [e.message, git.commits[e.id]]));
+  assert.equal(byMessage.Kept.pushed, false);
+  assert.ok(byMessage.Kept.worktree.endsWith(`${basename(dir)}-wt`), 'its worktree is still the one it was made in');
+  assert.equal(byMessage.Sent.pushed, true);
 });

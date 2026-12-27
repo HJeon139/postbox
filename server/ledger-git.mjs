@@ -129,6 +129,16 @@ async function commitState(ledger, root, sha) {
 }
 
 /**
+ * A commit whose checkout is gone or holds another, as a removed worktree’s: its repository still has its branches, so
+ * it’s read there when recorded (#2823). Otherwise its state is unknown.
+ */
+async function checkoutGone(ledger, c) {
+  const worktree = c.worktree ? { worktree: c.worktree } : {};
+  if (!c.repo) return { pushed: null, ...worktree };
+  return { ...(await commitState(ledger, c.repo, c.sha)), ...worktree };
+}
+
+/**
  * Where each file and commit stands now: { files: { [id]: { state, commit?, untracked? } }, commits: { [id]: { pushed, left?, worktree? } },
  * repos: [{ root, branch, upstream }] }. state is uncommitted, committed, pushed, unchanged, ignored or none (not in git).
  */
@@ -156,7 +166,7 @@ export async function gitState(ledger, convId) {
     const observed = roots.get(cwd);
     const root = c.worktree && c.worktree !== observed ? null : observed;
     if (root && !byRoot.has(root)) byRoot.set(root, []);
-    out.commits[c.id] = root ? await commitState(ledger, root, c.sha) : { pushed: null, ...(c.worktree ? { worktree: c.worktree } : {}) };
+    out.commits[c.id] = root ? await commitState(ledger, root, c.sha) : await checkoutGone(ledger, c);
   }
   Object.assign(out.commits, await ledger.remoteCommits(commits.filter((c) => c.host)));
   for (const [root, list] of byRoot) {
