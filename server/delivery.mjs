@@ -69,9 +69,10 @@ export class Delivery {
   }
 
   /**
-   * Stores one entry for one agent, and raises entry.waiting if the agent can start a turn from it. `wake: false` stores it without raising entry.waiting: the end of the turn that wrote
-   * its item raises it (designs/architecture/services.md, “The end of a turn”). `at` is when it arrived, if it waited
-   * somewhere first (#1423).
+   * Stores one entry for one agent, and raises entry.waiting if the agent can start a turn from it. `wake: false`
+   * stores it without raising entry.waiting: the end of the turn that wrote its item raises it
+   * (designs/architecture/services.md, “The end of a turn”). `at` is when it arrived, if it waited somewhere first
+   * (#1423).
    * @param {{ sessionId: string, threadId: string, source: string, itemId?: string, text?: string, message?: any,
    *   from?: string, retryId?: string, at?: number, bounce?: boolean, about?: any }} e  `bounce`: a reply going back (Entry); `about`, what a notice is about
    * `carry` rides with the entry in memory only, never stored (#1425). `after` is a turn still at work on what the entry

@@ -1,7 +1,8 @@
 // Claude Code’s stdin, held open (#1975): the turn’s message goes in as one stream-json user message, and stdin stays
 // open past the CLI’s `result` while its work runs, until the close rule in
-// designs/architecture/background-processes.md, “When a result lists nothing still running”. Only the latest `background_tasks_changed` snapshot decides: the other
-// task events can be missed or reordered, and closing early killed a subagent’s own background command (2.1.339).
+// designs/architecture/background-processes.md, “When a result lists nothing still running”. Only the latest
+// `background_tasks_changed` snapshot decides: the other task events can be missed or reordered, and closing early
+// killed a subagent’s own background command (2.1.339).
 // Not on a host: the daemon takes the message as a file there, until held-open stdin is proven on a host.
 
 import { reportsOwed, turnStart } from './claude-reports-owed.mjs';
