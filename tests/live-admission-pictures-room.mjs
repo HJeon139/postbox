@@ -18,8 +18,11 @@ after(() => Promise.all(stores.map((s) => s.close())));
 /** An SVG a review takes, which no model takes as an image (why: kind). */
 export const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30"/></svg>');
 
-/** @param {Record<string, Buffer>} figures */
-export async function pictureRoom(figures) {
+/**
+ * @param {Record<string, Buffer>} figures
+ * @param {{ before?: (r: { rt: any, se: any }) => void }} [o]  before: runs once coder’s process runs on, before alpha shows the review
+ */
+export async function pictureRoom(figures, { before } = {}) {
   const root = tempDir('pb-live-pictures-');
   const folder = join(root, 'work');
   await mkdir(join(folder, 'figs'), { recursive: true });
@@ -28,7 +31,7 @@ export async function pictureRoom(figures) {
   stores.push(store);
   let go = () => {};
   const resume = new Promise((r) => (go = () => r(undefined)));
-  const { rt, spawned } = runtimeOn(store, [RECORDING, 'block'], { pauseAfter: 12, resume });
+  const { rt, spawned, killed } = runtimeOn(store, [RECORDING, 'block'], { pauseAfter: 12, resume });
   const steps = /** @type {((ctx: any) => Promise<void>)[]} */ ([]);
   rt.adapters.register({
     name: 'mock',
@@ -46,6 +49,7 @@ export async function pictureRoom(figures) {
   const sa = arrange.sessionsIn(rt, t.id).find((s) => s.handle === 'alpha');
   rt.sendMessage(t.id, { text: '@coder run the job in the background' });
   await until(() => rt.running.executionOf(se.id)?.outlived === true && spawned[0]?.paused, 'the first turn ended with its process running on');
+  before?.({ rt, se });
   const names = Object.keys(figures);
   const shown = new Promise((ok, fail) =>
     steps.push(async (c) => {
@@ -68,5 +72,5 @@ export async function pictureRoom(figures) {
   );
   rt.sendMessage(t.id, { text: '@alpha show it' });
   await shown;
-  return { rt, store, t, se, sa, spawned, go: () => go() };
+  return { rt, store, t, se, sa, spawned, killed, go: () => go() };
 }

@@ -7,7 +7,7 @@ import { workFolder } from './adapters/folder.mjs';
 import { toolsDownNote } from './adapters/tools-down.mjs';
 import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
-import { enters, mayUse, putBack, refusedAtWrite, writeInto } from './live-admit.mjs';
+import { enters, mayUse, putBack, refusedAtWrite, stopUntilWritten, writeInto } from './live-admit.mjs';
 import { liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
 import { joinProcess } from './prompt-asker.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
@@ -227,7 +227,7 @@ const readsOf = (rt, turn, message) => attachedFiles(message, (/** @type {any} *
 
 /**
  * The live process the turn runs in, if any, which it joins now: the session’s idle one it’s written into (`into`), or
- * one it opens.
+ * one it opens. `early` is its Stop until the write (stopUntilWritten).
  * @param {any} rt @param {any} se @param {any} turn @param {any} message @param {{ adapter: any, hostId: string|null }} how
  */
 function processOf(rt, se, turn, message, { adapter, hostId }) {
@@ -243,7 +243,9 @@ function processOf(rt, se, turn, message, { adapter, hostId }) {
     turn.token = execution.token;
     joinProcess(turn, execution);
   }
-  return { live, into, execution };
+  // A Stop before the write, as its pictures are read, reaches the process it joined (#2819).
+  const early = into ? stopUntilWritten(into, turn.abort.signal) : undefined;
+  return { live, into, execution, early };
 }
 
 /**
@@ -252,7 +254,7 @@ function processOf(rt, se, turn, message, { adapter, hostId }) {
  * @param {{ adapter: any, persona: any, hostId: string|null }} how
  */
 function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
-  const { live, into, execution } = processOf(rt, se, turn, message, { adapter, hostId });
+  const { live, into, execution, early } = processOf(rt, se, turn, message, { adapter, hostId });
   // With the turn’s last raw lines, which each adapter’s recorder keeps (recorderFor), for an empty reply (#485).
   // And the files its agent may read (readsOf): a host turn reads its own copies of them.
   const base = adapterContext(rt, se, turn);
@@ -269,7 +271,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     // names its host turn and goes to the host, and the clock hears when the host confirms it (#1526).
     if (turn.clockStops) queueMicrotask(() => rt.runClock?.stopHeld(turn));
     if (live && !into) throw refusedAtWrite(live);
-    if (into) return writeInto(into, rt.s.sessions[turn.sessionId], sent, ctx);
+    if (into) return writeInto(into, rt.s.sessions[turn.sessionId], sent, ctx, early);
     const run = adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
     return hostId ? rt.remote.withCalls(se.id, run) : run;
   });
