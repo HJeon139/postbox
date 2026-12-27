@@ -1,8 +1,7 @@
-// A project’s delete holds its step until the page has heard the project go (#2843, cases 1 and 2), not only until
-// the DELETE answers: in between, its row is still in Settings, and a confirm of it opened again sent a second DELETE,
-// which answered 404 and said “Couldn’t delete the project”. And Settings opened again in that window drew the row,
-// which stayed once the removal was heard, and whose − threw. Also the same window with the delete lost, the project
-// deleted and made again under the same name, and an ordinary delete, which behaves as before.
+// A project’s delete holds its step until the page has heard the project go (#2843, cases 1 and 2): before, a confirm
+// opened again in between sent a second DELETE, which failed with 404, and Settings opened again drew the row, which
+// stayed and whose − threw. Also the delete lost, the project made again under the same name, an ordinary delete, and
+// another page’s delete redrawing the list without losing a press.
 
 import { expect, test } from '@playwright/test';
 import { countWrites, writesSent } from './count-writes.mjs';
@@ -199,4 +198,35 @@ test('#2843 an ordinary delete: one press, the confirm closes, it says so, and t
   expect(app.store.state.projects[id]).toBeUndefined();
   expect(await deletes(id)).toBe(1);
   await expect(failed(page)).toHaveCount(0);
+});
+
+test('#2843 another page deletes a project while focus is on no control in Settings: one mouse press on a tab still opens it', async ({ page }) => {
+  made('Another one');
+  const id = made('Gone while idle');
+  const { settings } = await start(page, { held: false });
+  // A press on the title leaves focus on the page, outside every control.
+  await settings.getByRole('heading', { name: 'Settings' }).click();
+  app.rt.store.emit('remove', { kind: 'project', id });
+  await synced(page, app);
+  const hosts = settings.getByRole('tab', { name: 'Hosts' });
+  await hosts.click();
+  await expect(hosts, 'one press opens the tab').toHaveAttribute('aria-selected', 'true', { timeout: 2000 });
+});
+
+test('#2843 another page deletes a project while the mouse is down on Edit: the press still opens its form', async ({ page }) => {
+  const kept = 'Pressed one';
+  made(kept);
+  const id = made('Gone mid press');
+  const { settings, row } = await start(page, { held: false });
+  await row(kept).click();
+  const box = await settings.getByRole('button', { name: `Edit ${kept}` }).boundingBox();
+  if (!box) throw new Error('Edit isn’t on the page');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  app.rt.store.emit('remove', { kind: 'project', id });
+  await synced(page, app);
+  await page.mouse.up();
+  await expect(settings.getByRole('button', { name: 'All projects' }), 'one press opens its form').toBeVisible({ timeout: 2000 });
+  await settings.getByRole('button', { name: 'All projects' }).click();
+  await expect(row('Gone mid press'), 'the gone row goes once the press is over').toHaveCount(0);
 });
