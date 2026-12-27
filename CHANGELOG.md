@@ -2,6 +2,24 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.23 (2026-12-27)
+
+### Fixes
+
+- **app:** only an uncanceled right-button menu ends a mouse's or pen's press
+- **work:** a commit whose object goes during a batched read is unknown, not pushed
+- **remote:** the stopped codex turn's note says when the next message asks the host again
+- **remote:** a codex turn resumes once more when its own left-over ended just after codex refused
+- **remote:** a codex turn refused again after its take-back names the turn that holds the thread
+- **app:** a mouse or a pen press ends as its menu opens
+- **remote:** the next codex turn takes its thread back from its own left-over turn
+- **work:** ask once about a recorded repository that is gone or lacks the commits
+- **work:** read a commit in its repository when a new one took its worktree's path
+- **work:** match a branch by repository only when both entries recorded one
+- **work:** read a checkout's recorded commits together, not one git process each
+- **work:** read a removed worktree's commits in its repository
+- **work:** match a commit's place on its branch by repository, not branch name alone
+
 ## 5.87.22 (2026-12-27)
 
 ### Fixes
