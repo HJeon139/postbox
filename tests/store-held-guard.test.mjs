@@ -85,7 +85,7 @@ const DIRECT = {
 
 /** Ledger.entries() and entry(), which read store.pending.work. */
 const LEDGER = {
-  'ledger-commands.mjs': ['turnEnded', 'commandSeen', 'compare', 'newCommits', 'newCommits', 'leftBranch'], // commands and commits the turn is recording
+  'ledger-commands.mjs': ['turnEnded', 'commandSeen', 'compare', 'newCommits', 'newCommits', 'leftBranch', 'leftUnreached'], // commands and commits the turn is recording
   'ledger-remote.mjs': ['hostEdit'], // a host edit the turn is recording
   'ledger-answers.mjs': ['restore'], // restore reads back the entry it just patched
   // entry() itself reads the store’s pending work entry (#2083), placed with the store’s pending reads.
