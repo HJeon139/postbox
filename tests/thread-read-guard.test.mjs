@@ -75,6 +75,7 @@ const NO_READER = {
   // The person’s Remove or edit of a queued message they see: the session that holds it
   'entry-queue.mjs': ['holderOf'],
   'remote/turns-snapshot.mjs': ['inConversation'], // which host turns a change marks dirty: the snapshot leaves the process
+  'review-note.mjs': ['reviewNote'], // only the published conversation goes to the one-shot model (#2824)
   'runtime.mjs': ['resolveProposal'], // the person’s Create on a proposal card they see: the agent joins its conversation
   'send-message.mjs': ['threadRefs'], // a prompt for a later turn: the threads the person’s message links to
   'standing-ask.mjs': ['askedFor', 'askedFor'], // the prompt for a later turn: the conversation’s, and its topic thread’s; and whose inboxes to read

@@ -44,6 +44,7 @@ test('a substantial unchecked handoff also gets a check, even without a prior re
     c.text('You can deploy it.');
   });
   assert.equal(f.adapter.calls.length, 2);
+  assert.doesNotMatch(f.adapter.calls[1].message.text, /last fix|review’s cases/);
 });
 
 for (const [why, verdict, request] of [

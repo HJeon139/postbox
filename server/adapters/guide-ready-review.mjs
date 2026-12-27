@@ -1,7 +1,7 @@
 // What an agent does before it hands a change over as finished (#2652; designs/architecture/child-sessions.md, “An
 // independent review before a change is called ready”): one review of the whole change by an agent that didn’t write it,
 // on another harness where one can be named, and a report of what that review read and found. The private check
-// after a turn is separate (../review-note.mjs).
+// after a turn is separate (../review-note.mjs). This follows the hand-off section in guide.mjs, turnFacts.
 
 import { startsAgents } from './guide-hand-off.mjs';
 
