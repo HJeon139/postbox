@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, test } from 'node:test';
 import { Ledger } from '../../server/ledger.mjs';
+import { runGit } from '../../server/remote/host/git-run.mjs';
 import { Store } from '../../server/store.mjs';
 import { workDetail } from '../../server/work-detail.mjs';
 import { recordedBranches } from '../../shared/work-local-only.mjs';
@@ -148,4 +149,36 @@ test('#2823 a removed worktree’s commits are read in its repository, so its un
   assert.equal(byMessage.Kept.pushed, false);
   assert.ok(byMessage.Kept.worktree.endsWith(`${basename(dir)}-wt`), 'its worktree is still the one it was made in');
   assert.equal(byMessage.Sent.pushed, true);
+});
+
+test('#2823 Work’s first read asks git a few times for a checkout, not once a recorded commit', async () => {
+  const dir = await repository();
+  sh(dir, 'c=$(git rev-parse HEAD); for i in $(seq 40); do c=$(git commit-tree HEAD^{tree} -p $c -m "c$i"); done; git update-ref refs/heads/main $c');
+  sh(dir, 'git push -q origin HEAD~20:refs/heads/main');
+  const store = new Store(null);
+  let calls = 0;
+  const counted = (...a) => {
+    calls++;
+    return runGit(...a);
+  };
+  const ledger = new Ledger({ store, home, git: counted });
+  store.emit('thread', { id: 'th_dev', kind: 'thread', projectId: 'p1', members: [] });
+  for (const [i, sha] of sh(dir, 'git rev-list --max-count=40 main').trim().split('\n').entries())
+    ledger.add('th_dev', {
+      kind: 'commit',
+      id: `wk_${i}`,
+      turnId: 't',
+      threadId: 'th_dev',
+      handle: 'dev',
+      at: 1,
+      sha,
+      branch: 'main',
+      cwd: dir,
+      message: `c${i}`,
+      files: [],
+    });
+  const git = await ledger.gitState('th_dev');
+  const states = Object.values(git.commits);
+  assert.deepEqual([states.filter((s) => s.pushed === true).length, states.filter((s) => s.pushed === false).length], [20, 20]);
+  assert.ok(calls < 10, `${calls} git commands for 40 commits`);
 });

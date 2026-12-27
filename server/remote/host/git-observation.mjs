@@ -32,3 +32,37 @@ export async function observeCommit(git, worktree, sha) {
   // Left a branch only when no ref holds it: a pushed commit whose local branch was deleted is still on its remote one.
   return { pushed, worktree, ...(names.length ? {} : { left: true }) };
 }
+
+/** How many commits one batch of `observeCommits` names on git’s command line. */
+const BATCH = 500;
+
+/**
+ * Many commits’ states in one checkout, with three git reads a batch rather than one or two a commit, so a Work read
+ * doesn’t grow by a process per recorded commit. Git’s answer is the same as `observeCommit`’s: pushed when a remote
+ * branch holds it, left when no branch nor a detached head does. A commit the batch can’t answer for is asked alone.
+ * @param {typeof import('./git-run.mjs').runGit} git @param {string} worktree @param {string[]} shas
+ * @returns {Promise<Map<string, CommitState>>}
+ */
+export async function observeCommits(git, worktree, shas) {
+  /** @type {Map<string, CommitState>} */ const states = new Map();
+  const whole = [...new Set(shas.filter((sha) => WHOLE_ID.test(sha)))];
+  const opts = { env: { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' }, timeoutMs: 10_000 };
+  for (let i = 0; i < whole.length; i += BATCH) {
+    const batch = whole.slice(i, i + BATCH);
+    const list = async (/** @type {string[]} */ args) => {
+      const r = await git(worktree, ['rev-list', '--ignore-missing', ...args], opts);
+      return r.code === 0 ? new Set(r.stdout.split('\n')) : null;
+    };
+    const [found, unpushed, unheld] = await Promise.all([
+      list(['--no-walk', ...batch]),
+      list([...batch, '--not', '--remotes']),
+      list([...batch, '--not', '--branches', '--remotes', 'HEAD']),
+    ]);
+    if (!found || !unpushed || !unheld) continue;
+    for (const sha of batch) {
+      if (found.has(sha)) states.set(sha, { pushed: !unpushed.has(sha), worktree, ...(unheld.has(sha) ? { left: true } : {}) });
+    }
+  }
+  for (const sha of shas) if (!states.has(sha)) states.set(sha, await observeCommit(git, worktree, sha));
+  return states;
+}

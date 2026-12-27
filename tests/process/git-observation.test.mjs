@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { observeCommit } from '../../server/remote/host/git-observation.mjs';
+import { observeCommit, observeCommits } from '../../server/remote/host/git-observation.mjs';
 import { runGit } from '../../server/remote/host/git-run.mjs';
 import { commitStatus, settledIds } from '../../shared/work-local-only.mjs';
 
@@ -80,4 +80,49 @@ test('#718 a whole commit ID is read with one git command, and a short one is ma
   asked.length = 0;
   assert.deepEqual(await observeCommit(/** @type {any} */ (answers), '/work', sha.slice(0, 9)), { pushed: true, worktree: '/work' });
   assert.equal(asked.map((args) => args[0]).join(' '), 'rev-parse branch');
+});
+
+test('#2823 many commits are read with three git commands, and each answer is the one observeCommit gives', async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'obs-many-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const [remote, work] = [join(root, 'remote.git'), join(root, 'work')];
+  git(root, 'init', '-q', '--bare', remote);
+  git(root, 'init', '-q', '-b', 'main', work);
+  const commit = (/** @type {string} */ m) => {
+    git(work, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', m);
+    return git(work, 'rev-parse', 'HEAD');
+  };
+  git(work, 'remote', 'add', 'origin', remote);
+  const pushed = commit('pushed');
+  git(work, 'push', '-q', 'origin', 'main');
+  git(work, 'checkout', '-q', '-b', 'merged');
+  const merged = commit('merged, its local branch deleted');
+  git(work, 'push', '-q', 'origin', 'merged');
+  git(work, 'checkout', '-q', '-b', 'topic', 'main');
+  const local = commit('local');
+  const amended = commit('amended away');
+  git(work, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '--amend', '-m', 'amended');
+  git(work, 'branch', '-q', '-D', 'merged');
+  git(work, 'checkout', '-q', '--detach');
+  const detached = commit('on the detached head');
+  const shas = [pushed, merged, local, amended, detached, 'c'.repeat(40), local.slice(0, 9)];
+  const each = Object.fromEntries(await Promise.all(shas.map(async (sha) => [sha, await observeCommit(runGit, work, sha)])));
+  assert.deepEqual(Object.fromEntries(await observeCommits(runGit, work, shas)), each);
+  assert.deepEqual(
+    [pushed, merged, local, amended, detached].map((sha) => [each[sha].pushed, Boolean(each[sha].left)]),
+    [
+      [true, false],
+      [true, false],
+      [false, false],
+      [false, true],
+      [false, false],
+    ],
+  );
+  /** @type {string[][]} */ const asked = [];
+  const counted = (/** @type {string} */ cwd, /** @type {string[]} */ args, /** @type {any} */ opts) => {
+    asked.push(args);
+    return runGit(cwd, args, opts);
+  };
+  await observeCommits(/** @type {any} */ (counted), work, [pushed, merged, local, amended, detached]);
+  assert.equal(asked.length, 3, 'three reads for the batch, none a commit');
 });

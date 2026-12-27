@@ -6,7 +6,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { OBJECT_ID } from '../shared/remote-protocol-observation.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { lasting } from '../shared/work.mjs';
-import { gitWorktree, observeCommit } from './remote/host/git-observation.mjs';
+import { gitWorktree, observeCommits } from './remote/host/git-observation.mjs';
 import { runGit } from './remote/host/git-run.mjs';
 import { newId } from './store.mjs';
 
@@ -40,7 +40,16 @@ export async function recordPushes(ledger, turn, cmdId, pushes, namedBranch, cwd
   for (const p of pushes) {
     const branch = p.branch || namedBranch;
     const remote = p.remote ? clip(p.remote, 300) : null;
-    const entry = { kind: 'push', id: newId('wp'), commandId: cmdId, branch: clip(branch, 200), remote, refs: p.refs.slice(0, 20), cwd, ...(repo ? { repo } : {}) };
+    const entry = {
+      kind: 'push',
+      id: newId('wp'),
+      commandId: cmdId,
+      branch: clip(branch, 200),
+      remote,
+      refs: p.refs.slice(0, 20),
+      cwd,
+      ...(repo ? { repo } : {}),
+    };
     ledger.add(turn.work.convId, ledger.base(turn, entry));
   }
 }
@@ -119,23 +128,52 @@ export async function pushed(ledger, root, sha) {
   return yes;
 }
 
-/** A commit’s state. One seen on a remote isn’t asked about again: its branch there is often deleted once it’s merged. */
-async function commitState(ledger, root, sha) {
-  const key = `${root}:${sha}`;
-  if (ledger.pushedCache.has(key)) return { pushed: true, worktree: root };
-  const state = await observeCommit(ledger.git, root, sha);
-  if (state.pushed) ledger.pushedCache.add(key);
-  return state;
+/**
+ * The states of commits in one checkout or repository. One seen on a remote isn’t asked about again: its branch there
+ * is often deleted once it’s merged. The rest are asked together (#2823).
+ * @param {any} ledger @param {string} root @param {string[]} shas @returns {Promise<(sha: string) => any>} each one’s state
+ */
+async function commitStates(ledger, root, shas) {
+  const asked = shas.filter((sha) => !ledger.pushedCache.has(`${root}:${sha}`));
+  const states = await observeCommits(ledger.git, root, asked);
+  for (const [sha, state] of states) if (state.pushed) ledger.pushedCache.add(`${root}:${sha}`);
+  const known = { pushed: true, worktree: root };
+  return (/** @type {string} */ sha) => states.get(sha) ?? known;
 }
 
 /**
- * A commit whose checkout is gone or holds another, as a removed worktree’s: its repository still has its branches, so
- * it’s read there when recorded (#2823). Otherwise its state is unknown.
+ * Each local commit’s state, read in its checkout. One whose checkout is gone or holds another, as a removed worktree’s,
+ * is read in the repository it recorded, which keeps the worktree’s branches (#2823); without one, its state is unknown.
+ * @param {any} ledger @param {any[]} commits @param {Map<string, any[]>} byRoot the checkouts whose files are read too
  */
-async function checkoutGone(ledger, c) {
-  const worktree = c.worktree ? { worktree: c.worktree } : {};
-  if (!c.repo) return { pushed: null, ...worktree };
-  return { ...(await commitState(ledger, c.repo, c.sha)), ...worktree };
+async function localCommits(ledger, commits, byRoot) {
+  /** @type {Record<string, any>} */ const out = {};
+  const roots = new Map();
+  /** @type {Map<string, any[]>} */ const asked = new Map();
+  for (const c of commits) {
+    const cwd = c.worktree ?? c.cwd;
+    if (cwd && !roots.has(cwd)) roots.set(cwd, await gitWorktree(ledger.git, cwd));
+    const observed = roots.get(cwd);
+    const root = c.worktree && c.worktree !== observed ? null : observed;
+    if (root && !byRoot.has(root)) byRoot.set(root, []);
+    const where = root ?? c.repo;
+    if (!where) {
+      out[c.id] = { pushed: null, ...(c.worktree ? { worktree: c.worktree } : {}) };
+      continue;
+    }
+    const list = asked.get(where) ?? [];
+    if (!list.length) asked.set(where, list);
+    list.push(c);
+  }
+  for (const [where, list] of asked) {
+    const states = await commitStates(
+      ledger,
+      where,
+      list.map((c) => c.sha),
+    );
+    for (const c of list) out[c.id] = c.worktree ? { ...states(c.sha), worktree: c.worktree } : states(c.sha);
+  }
+  return out;
 }
 
 /**
@@ -158,16 +196,14 @@ export async function gitState(ledger, convId) {
     if (!root) out.files[f.id] = { state: 'none' };
     else (byRoot.get(root) ?? byRoot.set(root, []).get(root)).push(f);
   }
-  const roots = new Map();
-  for (const c of commits) {
-    if (c.host) continue;
-    const cwd = c.worktree ?? c.cwd;
-    if (cwd && !roots.has(cwd)) roots.set(cwd, await gitWorktree(ledger.git, cwd));
-    const observed = roots.get(cwd);
-    const root = c.worktree && c.worktree !== observed ? null : observed;
-    if (root && !byRoot.has(root)) byRoot.set(root, []);
-    out.commits[c.id] = root ? await commitState(ledger, root, c.sha) : await checkoutGone(ledger, c);
-  }
+  Object.assign(
+    out.commits,
+    await localCommits(
+      ledger,
+      commits.filter((c) => !c.host),
+      byRoot,
+    ),
+  );
   Object.assign(out.commits, await ledger.remoteCommits(commits.filter((c) => c.host)));
   for (const [root, list] of byRoot) {
     const st = await ledger.git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all']);
