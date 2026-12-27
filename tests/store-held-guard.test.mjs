@@ -1,22 +1,7 @@
-// Where server code reads items, work, apps and schedules, and which of the two reads it uses (#601, designs/508/601-held-view.md).
-// The published reads (store.items(), item(), and store.state directly) show only what was applied. The
-// pending reads (store.pending, and the ledger's entries(), which uses it) show what is held behind a commit too. The
-// rule: a reader whose result decides a write the turn or a sweep makes reads pending; a reader whose result leaves
-// the process (the page, a read tool, a prompt, an HTTP answer), or a write the person aims at one item they can see,
-// reads published. A person’s answer to a card reads both: the card as they saw it, published, and as written, pending,
-// to refuse a second answer held behind a commit (#2003). Every site is placed here by file and enclosing function, so
-// a new reader of either kind fails until it is placed (the integrator's review of #611: a guard of pending sites alone
-// let a new published reader through).
-// Production commits are placed too: a commit in front of held emits that touches these lists makes a pending read
-// inexact (§5). Lines the formatter split (`rt.store\n  .items(`) are joined before matching. Forms it can't follow
-// fail outright: destructuring `pending`, `items`, `work`, `apps` or `schedules` out of the store or the state, reaching them by a
-// string key, binding the store, its pending reads or the ledger to a local, and calling items(), item()
-// or work() on anything but the store or its pending reads (the integrator's second review of #611: `const st =
-// rt.store; st.items(t)` passed), or through call, apply or bind. Optional chaining is read as a plain member. The guard
-// reads source text, not the program, so a form it doesn't match passes, and review reads for it: an optional call
-// (`rt.store?.items?.(t)`), an optional bracket (`rt.store?.["items"](t)`) and `Reflect.apply(rt.store.items, …)` are three. It reads every .mjs, .js and .cjs file under server/ except the store's own and server/remote/host/,
-// the host daemon, which has no store. Sessions have a pending read by id, for their writes and a delivery's wait
-// (#796's class), and so do schedules (#623).
+// Where server code reads items, work, apps and schedules, and which of the two reads it uses (#601,
+// designs/architecture/store.md, “The pending read”): every site is placed here by file and enclosing function, so a new
+// reader of either kind fails until it is placed. It reads source text, not the program: the forms it can’t follow, and
+// those it misses, are listed there, under “The guard”.
 // Threads follow the same rule for their writes (#796): tests/thread-write-guard.test.mjs places them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -116,7 +101,8 @@ const COMMITS = {
   'file-orphans.mjs': ['sweep'], // the released hashes a load deleted: fileReleases only (#2230)
   'assets.mjs': ['writeAsset'], // an asset version: assets, assetRooms and assetReleases only, none of items, work or apps (#516 S3)
   // turn.archive (#305): touches work and items. During it a pending read still shows the moved turn; what the pending
-  // readers decide on, the kept entries and the newest turns, isn’t moved (server/store-held.mjs, T-16).
+  // readers decide on, the kept entries and the newest turns, isn’t moved (designs/architecture/store.md, “The pending
+  // read”; designs/305-archive-turns.md, “T-16”).
   'work-archive.mjs': ['commitTurn'],
 };
 

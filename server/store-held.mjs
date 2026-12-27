@@ -1,23 +1,6 @@
-// The pending read (#601, designs/508/601-held-view.md): a list as memory will hold it once the emits held behind a commit
-// are released. An emit made while a commit is queued or in flight is held, not numbered, applied or broadcast until
-// the commit settles (server/store.mjs; storage-design.md §6.3), and every held emit is released onto memory in order,
-// whether the commit resolves or fails (store-commit.mjs, store-retry.mjs). The published state (store.state,
-// store.items()) is what the page, the stream, the read tools and every other reader see (design.md, “visible to
-// anything … only after its sync”; T-31). The pending read is for in-process code whose decision would be wrong on a
-// list that held writes have superseded, each call site placed in tests/store-held-guard.test.mjs.
-//
-// It applies held emits without the commit in front of them, whose events don’t exist until the writer runs its
-// builder, so it is exact only while no commit touches the list read. One does: the archive pass’s turn.archive (#305,
-// server/work-archive.mjs), placed in the guard beside these readers. While it is in flight, a pending read still shows
-// the turn’s moved entries and full activity, with held emits on top, and a held work.patch for a moved entry is
-// dropped at the release (designs/305-archive-turns.md, “One pass”). What the pending readers decide on, the kept
-// entries and the newest turns, isn’t moved, so it reads the same before, during and after (T-16). A pending item has
-// no position yet (B1 assigns n at the release), so no pending reader may depend on one.
-//
-// A view is kept per list, and per collection, and grows as emits are held: while a commit is stuck in its fsync, a
-// streaming reply holds an item.text per chunk and readers run per chunk, so each held event is applied once, not once
-// per read. It is
-// rebuilt when the state changes (record()), and dropped when nothing is held.
+// The pending read (#601, designs/architecture/store.md, “The pending read”): a list as memory will hold it once the emits
+// held behind a commit are released, for in-process code whose decision would be wrong on a superseded list. Each call
+// site is placed in tests/store-held-guard.test.mjs.
 
 import { itemOf, noteReplaced, positionOf, turnItemsOf } from '../shared/item-index.mjs';
 import { markedItemsOf } from '../shared/marked-items.mjs';
@@ -178,11 +161,8 @@ export function pendingReads(store) {
 }
 
 /**
- * An agent’s run clock as memory will hold it once what is held is released (shared/run-clock.mjs): its held events
- * applied in order to a copy, by the reducer, so a clock started, paused or expired behind a held commit holds and
- * times its agent at once (#1526). Only the run clock’s own code reads it, and only with POSTBOX_RUN_CLOCK=1, so no
- * index of held events names clocks: a read walks what is held. Delivery.ready asks on every wake while a commit is
- * held, so each such wake walks the held log once; that’s fine for a timed UAT room, whose held log is short.
+ * An agent’s run clock as memory will hold it once what is held is released (shared/run-clock.mjs), so a clock changed
+ * behind a held commit holds its agent at once (designs/architecture/run-clock.md, “Behind a held commit”).
  * @param {import('./store.mjs').Store} store @param {string} sessionId @returns {Entry|null}
  */
 function pendingClock(store, sessionId) {
@@ -268,9 +248,7 @@ function collectionView(store, coll) {
 /**
  * One entry of a list as memory will hold it once what is held is released, in O(1) (#712b): an item of a thread, or a
  * work entry of a conversation (#2083). It reads the view's own entries, which the index keeps exact as held events
- * apply, rather than its frozen copy, which is new after each held event and costs the whole list to make. And only
- * while a held event touches this list: its view outlives its own held events while another list's are still held,
- * and read then it missed what was published since its last read (an entry added, a command's end).
+ * apply, rather than its frozen copy, which is new after each held event and costs the whole list to make.
  * @param {import('./store.mjs').Store} store @param {PendingList} list @param {string} key @param {string} id
  */
 function pendingEntry(store, list, key, id) {

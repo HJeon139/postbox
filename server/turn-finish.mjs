@@ -90,13 +90,9 @@ function settleReplies(rt, turn, err) {
 }
 
 /**
- * The session failed, and needs the person, who hears it at once. Out of quota, it doesn’t need them, who can’t act on
- * it before the reset (#442): its row says so, its reply without an alert, and the backend’s one notice. Failed for its
- * provider (#1713), it doesn’t either while it tries again on its own, as the person could do no more than Retry. Once
- * its tries run out it needs them as any failed turn does, the owner’s decision, as nothing else starts it again; the
- * agents waiting on it hear so too (turn-transient.mjs). A scheduled wake’s turn the network took, whose schedule goes
- * again on its own, doesn’t need them either: its row says when it retries (wake-retry.mjs). Once its retries run out,
- * or for any other failure, it needs them as any failed turn does.
+ * The session failed, and needs the person, who hears it at once, unless it’s out of quota or retrying on its own,
+ * which the person can’t act on (designs/rooms-at-scale.md, “Which state an agent shows”). Once its retries run out,
+ * it needs them as any failed turn does.
  * @param {any} rt @param {any} se @param {any} turn
  * @param {{ target: string, message: string, failure: any, transient: any, wake: { scheduleId: string, at: number } | null }} why
  */

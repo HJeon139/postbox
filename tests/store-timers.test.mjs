@@ -1,21 +1,6 @@
-// Every timer and deferred callback in server/ is placed (designs/architecture/store.md, “The 1b invariants”, I1; the
-// integrator’s reviews of #598, rule 14): a callback that writes to the store or kills a process does nothing while
-// writes are closed, and a timer in rt.timers is re-armed from the recovered state at Retry (server/store-outage.mjs).
-// What this checks, and what it doesn’t:
-// - it counts, per file, every mention of setTimeout, setInterval, setImmediate, queueMicrotask, process.nextTick,
-//   AbortSignal.timeout and an injected setTimer, with comments removed, against PLACED, whose rows give each file’s
-//   behavior while closed; a new call, or an alias bound to one of them, fails it;
-// - it fails a file that names the timers module in any import or require (`timers`, `node:timers`, either’s
-//   `/promises`), whose timers it couldn’t count;
-// - it reads every .mjs, .js and .cjs file under server/ except server/remote/host/, the host daemon: a new file there
-//   is not counted, and is reviewed as the daemon’s;
-// - it doesn’t see a timer reached by a computed name (globalThis['set' + 'Timeout']), one inside a dependency, or a
-//   child process’s own `timeout` option, which kills the child and writes nothing (the integrator’s re-review of #598);
-// - it checks that each file whose row says gated still carries the rule somewhere in its source, one regex per file,
-//   so a removed gate beside another in the same file passes here: the behavior specs (store-outage-*) catch that;
-// - a call through an alias is counted once, where the alias is bound, not at each call; an injected timer is counted
-//   at each mention (its parameter, its default and its calls), so a count is a fingerprint of the file, not of calls.
-// server/remote/host is the host daemon, another process with no store; the Store’s own files are listed in STORE_OWN.
+// Every timer and deferred callback in server/ is placed, with what it does while writes are closed
+// (designs/architecture/store.md, “Turns while writes are closed”, and “The 1b invariants”, I1). What this checks, and
+// what it can’t see, is listed there.
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';

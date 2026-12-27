@@ -1,5 +1,5 @@
 // The broker after a daemon restart (#120): each turn folder’s tools.jsonl and prompts.jsonl replayed, so everything
-// waiting for Postbox is waiting again. broker.mjs’s header says what each record means.
+// waiting for Postbox is waiting again (designs/architecture/remote-protocol.md, “The daemon’s broker”).
 
 import { promises as fsp } from 'node:fs';
 import { RELAY_PREFIX, REMOTE_LIMITS, TOOL_ROUTES, TURN_FILES, validateMessage } from '../../../shared/remote-protocol.mjs';

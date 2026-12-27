@@ -83,8 +83,9 @@ export const codexModelOf = (persona) => {
 
 export function codexConfigArgs(mcpUrl) {
   // Codex's -c overrides are TOML expressions. JSON string quoting is valid TOML basic-string quoting. Codex cuts an MCP
-  // tool call at 60 seconds unless tool_timeout_sec says otherwise (codex-remote.mjs), and ask_advisor waits up to
-  // ADVISOR_MS for its answer: Postbox’s own limit should end it, with a reason, not Codex’s.
+  // tool call at 60 seconds unless tool_timeout_sec says otherwise (designs/architecture/remote-protocol.md,
+  // “Prompts and tool calls”), and ask_advisor waits up to ADVISOR_MS for its answer: Postbox’s own limit should end it,
+  // with a reason, not Codex’s.
   return [
     '-c',
     `mcp_servers.${POSTBOX_SERVER}.url=${JSON.stringify(mcpUrl)}`,
