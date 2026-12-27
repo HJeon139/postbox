@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.25 (2026-12-27)
+
+### Fixes
+
+- **settings:** close a host's confirm whose step fails once its host is gone
+- **settings:** redraw the project list at once, and never under a press
+- **settings:** close a gone host's confirm, and hold its removal until heard
+- **settings:** drop a deleted project's row from Settings opened meanwhile
+- **settings:** hold a project's delete until the page hears it go
+
 ## 5.87.24 (2026-12-27)
 
 ### Fixes
