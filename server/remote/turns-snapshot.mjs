@@ -1,13 +1,6 @@
-// The conversation snapshot a remote turn’s host keeps (#120, server/remote/turns.mjs): it goes before the adapter’s
-// `start`, so the reading tools on the host never find it missing, again in full at each welcome, and as
-// snapshot-items while the turn runs. What snapshot-items can’t say goes in full then too: a moved item, and a change
-// to the list of the conversation’s threads. While the link has no session nothing is built or kept: the welcome’s
-// snapshot has it all (#2083).
-//
-// What changes while the turn runs gathers for SNAPSHOT_FLUSH_MS, and then waits for the link to empty (#2086): a
-// snapshot is up to REMOTE_LIMITS.lineBytes, and the link holds what ssh hasn’t taken yet on the heap, so one sent each
-// second over a link that takes less than that grew the heap until Postbox ran out. Each says how the conversation is
-// when it’s built, so waiting loses nothing: the next one sent has every change since.
+// The conversation snapshot a remote turn’s host keeps (#120, server/remote/turns.mjs). When it goes, in full or as
+// snapshot-items, and why it waits for the link to empty: designs/architecture/remote-hosts.md, “Postbox and the
+// daemon”.
 
 import { READING } from '../../shared/limits.mjs';
 import { encodedBytes, REMOTE_LIMITS } from '../../shared/remote-protocol.mjs';

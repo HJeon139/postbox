@@ -37,6 +37,7 @@ const defaultProc = { ...procFacts, groupsLeft, jobGroups };
  *   long a runner has been silent (daemon-running.mjs); now is the wall clock, for everything else. connectRelay: opens
  *   a relay’s connection to an older version’s socket (relay.mjs, #759); relayCheckMs: how often a relay looks whether
  *   its turns still run; relayWelcomeMs: how long the older daemon has to welcome one.
+ * lint-allow comment-length: createDaemon’s options, one note of interface for each its name can’t explain.
  */
 export function createDaemon(opts) {
   const { broker, shim, ...o } = withDefaults(opts);

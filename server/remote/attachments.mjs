@@ -1,10 +1,8 @@
-// A message’s attachments on a turn that runs on a remote host (#120). The agent there can’t read a path on this
-// computer, so each file goes to the host with the turn’s start (start.attachments), and the message points the agent
-// at its copy in the host turn’s folder, `attachments/<name>` (server/adapters/remote-turn.mjs’s attachmentPaths). A
-// second host turn in the same deliver carries them again, to its own folder. The runtime reads them here before
-// anything is asked of the host (server/remote/turns-start.mjs’s prepare), so a message over one of the protocol’s
-// limits (REMOTE_LIMITS.attachments, attachmentBytes, attachmentsBytes) is refused before the turn starts, saying
-// which: a file is never dropped on the way.
+// A message’s attachments on a turn that runs on a remote host (#120): each file goes with the turn’s start, and the
+// message names its copy in the host turn’s folder (designs/architecture/adapters.md, “The adapter interface”). The
+// runtime reads them here before anything is asked of the host, so a message over one of the protocol’s limits
+// (REMOTE_LIMITS.attachments, attachmentBytes, attachmentsBytes) is refused before the turn starts, saying which: a
+// file is never dropped on the way.
 
 import { readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';

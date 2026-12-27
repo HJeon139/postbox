@@ -1,5 +1,6 @@
 // The broker’s files in a turn folder (#120): tools.jsonl and prompts.jsonl appended in order, start.json and the
-// exit record read, and whether a turn’s shim may call. broker.mjs’s header says what’s written down when.
+// exit record read, and whether a turn’s shim may call. What’s written down when:
+// designs/architecture/remote-protocol.md, “Nothing is acknowledged before it’s written down”.
 
 import { promises as fsp } from 'node:fs';
 import { FILE_MODE, TURN_FILES, validateStartRecord } from '../../../shared/remote-protocol.mjs';

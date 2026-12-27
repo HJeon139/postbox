@@ -25,17 +25,15 @@ export const key = (turn, id) => `${turn} ${id}`;
  * @typedef {{ turn: string, id: string, name: string, route: 'queue' | 'ask' | 'read', args: Record<string, any> | null, replied: boolean,
  *   owner?: string | null, result?: { ok: boolean, text: string }, saved?: Promise<string>, replying?: Promise<string>, offline?: boolean,
  *   bytes?: number, arrived?: number, timer?: any, images?: boolean }} Tool
- *   owner: the calling shim’s ShimConn owner, the only one its result goes to (#908), null as a prompt’s is, and
- *   undefined for a record an older daemon wrote, which the first shim to send it again takes; saved: settles once the call is written down, with ''
- *   or why it couldn’t be (a prompt’s likewise); replying: a reply being written down, likewise (a prompt’s
- *   answering); bytes: its tool message’s encoded size, while it waits
+ *   owner: the calling shim’s ShimConn owner, the only one its result goes to (takes); saved: settles once the call is
+ *   written down, with '' or why it couldn’t be (a prompt’s likewise); replying: a reply being written down, likewise
+ *   (a prompt’s answering); bytes: its tool message’s encoded size, while it waits
  * @typedef {{ turn: string, id: string, entry: string, request: Record<string, any>, answer: Record<string, any> | null,
  *   over: boolean, at: number, owner?: string | null, asked: Set<ShimConn>, replayed?: boolean, saved?: Promise<string>,
  *   answering?: Promise<string> }} Prompt
- *   entry: the daemon’s own ID for the prompt’s record (broker-prompts.mjs); at: when it was asked; owner: the asking
- *   shim’s ShimConn owner; null for a record of a shim that sent no key (before #908), which no shim can take;
- *   undefined for a record an older daemon wrote, which the first shim to send it again takes; asked: the connections that sent it, the only ones its answer goes to;
- *   replayed: read back from prompts.jsonl at start, and no shim has sent it again since
+ *   entry: the daemon’s own ID for the prompt’s record (broker-prompts.mjs); at: when it was asked; owner: as a Tool’s;
+ *   asked: the connections that sent it, the only ones its answer goes to; replayed: read back from prompts.jsonl at
+ *   start, and no shim has sent it again since
  * @typedef {{ turn: string, id: string, at: number, reason: 'expired' | typeof CANCELED }} Expiry
  * @typedef {{ turn: string | null, owner: string, closed: boolean, images?: boolean, send: (type: string, body: Record<string, unknown>) => void }} ShimConn
  *   owner: the SHA-256 of the key the shim sent in its hello, the same across its reconnects; a hello with none is
@@ -60,6 +58,7 @@ export const key = (turn, id) => `${turn} ${id}`;
  *   toPostbox: sends to the attached Postbox, false if none is; interrupted: the daemon found the turn’s runner isn’t
  *   the one runner.json names; writeStdin: one line for a turn’s held stdin, through its runner
  * @typedef {ReturnType<typeof brokerState>} Broker
+ * lint-allow comment-length: the broker’s eleven types, one note of interface for each field its name can’t explain.
  */
 
 /**
@@ -141,13 +140,9 @@ export function brokerState({
 }
 
 /**
- * Whether a call or a prompt is this connection’s shim’s, by its key (#353, #908): any client with a turn’s token can
- * name its id, so another key’s, or a keyless shim’s (null), is refused; one no shim owns yet (a record an older daemon
- * wrote) is taken by the first shim to send its id, with any request, since the owner is checked before the request is
- * compared (broker-prompts.mjs): for such an old prompt, a bystander can take it and the real shim’s resend is then
- * refused, which only denies. A call’s take is written down (broker-tools.mjs’s answerResend), so a
- * restart doesn’t leave it for anyone again; a prompt’s deliberately isn’t: it lasts at most permissionWaitMax, and
- * after a restart the first shim to send it again, or end it, takes it again.
+ * Whether a call or a prompt is this connection’s shim’s, by its key (#353, #908): another key’s, or a keyless shim’s
+ * record (null), is refused, and one no shim owns yet (undefined) is taken (designs/architecture/remote-protocol.md,
+ * “A record an older daemon wrote has no owner”).
  * @param {Tool | Prompt} r @param {ShimConn} c
  */
 export function takes(r, c) {

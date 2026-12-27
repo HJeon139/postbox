@@ -104,6 +104,7 @@ export const SCAN_CONCURRENCY = 16;
  *   take; load replays the turn folders at start; starting and started bracket a turn’s runner launch; stopping comes
  *   first in a Stop (and in the cap’s and remove’s); checkWrite before a held-stdin line goes.
  * @typedef {(conn: { first: string, write: (s: string) => boolean, end: () => void }) => { line: (text: string) => void, close: () => void }} ShimSeam
+ * lint-allow comment-length: the daemon’s twelve types, one note of interface for each field its name can’t explain.
  */
 
 /**
@@ -150,4 +151,5 @@ export const SCAN_CONCURRENCY = 16;
  *   placed: Map<string, Promise<Record<string, unknown>>>,
  *   cleanup: ReturnType<typeof import('./cleanup.mjs').createCleanup>, brk: Broker, shimSeam: ShimSeam | undefined,
  *   relays: Set<import('./relay.mjs').Relay>, relayed: Map<string, import('./relay.mjs').Relay> }} Daemon
+ * lint-allow comment-length: the daemon’s state, one line of interface for each field its name can’t explain.
  */

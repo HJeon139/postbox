@@ -1,6 +1,6 @@
 // The broker’s snapshot (#120): what Postbox sent of the conversation (`snapshot`, then `snapshot-items`), kept in
 // snapshot.json in the turn folder, or in memory until `start` makes the folder, for the reading tools
-// (broker-reading.mjs). broker.mjs’s header says how its threads and items are ordered.
+// (broker-reading.mjs), in the laptop’s order (designs/architecture/remote-protocol.md, “The snapshot’s order”).
 
 import { REMOTE_LIMITS, TURN_FILES } from '../../../shared/remote-protocol.mjs';
 import { exists, writeAtomic } from './broker-records.mjs';

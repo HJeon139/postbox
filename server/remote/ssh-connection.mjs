@@ -56,6 +56,7 @@ const EXIT_GRACE = 1000;
  *   version: Postbox’s package version, which names the code folder on the host. token: the daemon’s (see the top of
  *   ssh.mjs). instance: this Postbox’s name for itself (hosts-status.mjs, instanceOf). takeover: replace another Postbox
  *   that drives the daemon. spawn, program and the timers are for tests.
+ * lint-allow comment-length: createSshConnection’s three events and its options, one line of interface each.
  */
 export function createSshConnection({
   destination,

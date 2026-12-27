@@ -1,6 +1,6 @@
 // Files in the agent’s folder on the host (#120): show_app’s and update_app’s codePath and files, and a review block’s
-// images (#780), which Postbox can’t read, read by the daemon’s broker before the call crosses. broker.mjs’s header says why each file is checked
-// twice.
+// images (#780), which Postbox can’t read, read by the daemon’s broker before the call crosses. Why each file is
+// checked twice: designs/architecture/remote-protocol.md, “The agent’s files are read on the host”.
 
 import { constants as fsConstants, promises as fsp } from 'node:fs';
 import { basename, resolve, sep } from 'node:path';
