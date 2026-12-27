@@ -30,6 +30,7 @@ const PUBLISHED = {
   'remote/turns-snapshot.mjs': ['readable'], // the snapshot sent to a host: it leaves the process
   'memory-service.mjs': ['reviewRead'], // which thread a review read_message names is in, as the agent sees it (#2217)
   'review-copies.mjs': ['clearUnnamed'], // the items as loaded, at a start, before any call can place a copy (#2602)
+  'review-note.mjs': ['recentItems'], // only published messages go to the one-shot model (#2824)
   'review-files.mjs': ['findReviewFile'], // a review’s image, as an HTTP answer to the page (#780)
   'review-picture-reads.mjs': ['movedNote'], // a review’s pictures, for a read tool: has it changed since its text was read (#2581)
   'review-route.mjs': ['servedReview'], // that it’s a review the page has, as an HTTP answer to it (#2217)
@@ -84,12 +85,14 @@ const DIRECT = {
 
 /** Ledger.entries() and entry(), which read store.pending.work. */
 const LEDGER = {
-  'ledger-commands.mjs': ['turnEnded', 'commandSeen', 'compare', 'newCommits', 'newCommits', 'leftBranch'], // commands and commits the turn is recording
+  'ledger-commands.mjs': ['turnEnded', 'commandSeen', 'compare', 'newCommits', 'newCommits', 'leftBranch', 'leftUnreached'], // commands and commits the turn is recording
   'ledger-remote.mjs': ['hostEdit'], // a host edit the turn is recording
   'ledger-answers.mjs': ['restore'], // restore reads back the entry it just patched
   // entry() itself reads the store’s pending work entry (#2083), placed with the store’s pending reads.
   'ledger.mjs': ['commandEnded', 'commandEnded', 'taskEnded', 'jobUpdate', 'recordChange'], // entries the ledger patches as the turn goes
   'ledger-end.mjs': ['writeEnd', 'writeEnd', 'writeEnd'], // the turn’s entry and its commands’, patched at its end
+  'review-note.mjs': ['reviewNote'], // the last commit the turn recorded, after its Git reads (#2824)
+  'review-note-size.mjs': ['countedLines'], // every commit the turn recorded, after its Git reads, for the note’s size (#2824)
   'turn-end-work.mjs': ['workLine'], // the turn’s line of its work
   'thread-summary.mjs': ['summarizeThread'], // the summary’s cost, patched on its entry
   'write-intent.mjs': ['madeBy', 'judged'], // the PRs this conversation made, and the judge’s cost

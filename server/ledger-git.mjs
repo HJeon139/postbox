@@ -76,13 +76,33 @@ export async function recordCommit(ledger, turn, cmdId, { sha, branch }, cwd, me
     w.convId,
     ledger.base(turn, { kind: 'commit', id: newId('wk'), commandId: cmdId, sha, branch, cwd, message: clip(message, 300), files: [], added: 0, deleted: 0 }),
   );
+  // Every commit the turn made, in the order recorded: the review note names the last and counts them all (#2824).
+  (w.commits ??= []).push(entry.id);
   // A host’s repository isn’t here (#120): its files and lines stay unknown, rather than asking git here about that path.
   if (!cwd || w.host) return;
   const worktree = await gitWorktree(ledger.git, cwd);
   const repo = worktree && (await repositoryOf(ledger, turn, worktree));
   if (worktree) ledger.patch(w.convId, entry.id, { worktree, ...(repo ? { repo } : {}) });
-  const r = await ledger.git(cwd, ['show', '--no-color', '--no-renames', '--numstat', '--format=%H%x1f%s', sha]);
-  if (r.code !== 0) return;
+  const read = await readCommit(ledger.git, cwd, sha);
+  if (!read) return;
+  ledger.patch(w.convId, entry.id, {
+    sha: read.sha,
+    message: clip(read.subject || message, 300),
+    files: read.files.slice(0, 500),
+    added: read.added,
+    deleted: read.deleted,
+  });
+}
+
+/**
+ * A commit as `git show --numstat` gives it: its full name, subject, files, and lines added and deleted, a binary file
+ * counting none. Null when git can’t read it in that folder.
+ * @param {(cwd: string, args: string[]) => Promise<{ code: number|null, stdout: string }>} git @param {string} cwd @param {string} sha
+ */
+export async function readCommit(git, cwd, sha) {
+  if (!OBJECT_ID.test(sha)) return null;
+  const r = await git(cwd, ['show', '--no-color', '--no-renames', '--numstat', '--format=%H%x1f%s', sha]);
+  if (r.code !== 0) return null;
   const [head, ...rest] = r.stdout.split('\n');
   const [full, subject] = head.split('\x1f');
   const files = rest
@@ -94,13 +114,13 @@ export async function recordCommit(ledger, turn, cmdId, { sha, branch }, cwd, me
       deleted: m?.[2] === '-' ? 0 : Number(m?.[2]),
       binary: m?.[1] === '-',
     }));
-  ledger.patch(w.convId, entry.id, {
+  return {
     sha: /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(full) ? full : sha,
-    message: clip(subject || message, 300),
-    files: files.slice(0, 500),
+    subject,
+    files,
     added: files.reduce((n, f) => n + f.added, 0),
     deleted: files.reduce((n, f) => n + f.deleted, 0),
-  });
+  };
 }
 
 /** The repository a folder is in (its top folder), or null. A folder with none is asked again after a minute. */

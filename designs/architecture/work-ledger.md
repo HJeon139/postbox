@@ -35,7 +35,7 @@ flowchart LR
 - **What isn't:**
   - A commit the command’s start already had.
   - One a remote branch has, as after a pull or a rebase onto it, unless the command pushed.
-- **Commits that left:** a commit HEAD no longer has, nor any branch (amended, reset or rebased away), is marked as left.
+- **Commits that left:** a commit HEAD no longer has, nor any branch (amended, reset or rebased away), is marked as left. That includes one a command made and then left in the same command, such as `git commit … && git commit --amend …`: its output named it, so it was recorded, though HEAD never had it as a command started.
 - **A new repository:** in a folder that became one during the command (`git init`), its commits are recorded.
 - **Overlaps:** a commit made while commands overlapped in one repository is recorded under each of them, each in its own conversation, marked as overlapping.
 - **Where it compares:** always in the repository the command’s start was read in. Claude Code’s own folder for git (`vcsCwd`) can be left over from an earlier command, so it doesn’t count here.

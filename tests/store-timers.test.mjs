@@ -33,6 +33,7 @@ const PLACED = {
   'checks-wake.mjs': 1, // armChecks: a checks wake's read once a minute (#2520), skipped while the store is closed; in rt.timers, re-armed with its wake at Retry
   'stall-wakes.mjs': 1, // watchStalls: a look once a minute for a stalled room (#1746), skipped while the store is closed
   'stand-in-ask.mjs': 1, // gives up a stand-in’s ask that took too long (#2590): no store
+  'review-note.mjs': 1, // ends the one-shot question only. A closed store prevents delivery (#2824).
   'suggestions.mjs': 1, // gives up a suggestion’s ask that took too long (#2604): no store
   'child-pick.mjs': 1, // gives up the picker’s ask that took too long, and the helper starts as with no pick (#2697): no store
   'stand-in.mjs': 1, // watchStandIn: a look once a minute for a room stuck on the person (#2590), skipped while the store is closed

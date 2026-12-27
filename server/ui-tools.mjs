@@ -13,6 +13,7 @@ import { stopAgent } from './child-close.mjs';
 import { startAgent } from './children.mjs';
 import { notedTools } from './empty-reply.mjs';
 import { reactTool } from './reactions.mjs';
+import { owesNoteReport } from './review-note.mjs';
 import { withReviewPictures } from './review-picture-reads.mjs';
 import { picturesReceived } from './review-picture-verdict.mjs';
 import { cancelWake, scheduleWakeTool } from './schedule-tools.mjs';
@@ -62,7 +63,7 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
     define_term: (args) => defineTerm(rt, { turn, se, threadId }, args),
     // A reaction answers: a turn that ends an exchange with one owes no reply (#1523), from any backend (notedTools).
     // What the turn took tells whether it owes the person an answer first (ending-reaction.mjs, owesAnswer).
-    react: (args) => reactTool(rt.threads, se(), args, turn, turn ? rt.delivery.takenBy(sessionId, turn.id) : []),
+    react: (args) => reactTool(rt.threads, se(), args, turn, turn ? rt.delivery.takenBy(sessionId, turn.id) : [], owesNoteReport(rt, se(), turn)),
     amend_message: (args) => amendMessage(rt, sessionId, args),
     propose_agent: (args) => proposeAgent(rt, sessionId, { turn, se, threadId, endSegment }, args),
     schedule_wake: (args) => scheduleWakeTool(rt, sessionId, args),

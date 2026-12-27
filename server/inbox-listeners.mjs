@@ -13,6 +13,7 @@ import { listenParentWord } from './parent-word.mjs';
 import { markAsks, readAsks } from './person-mentions.mjs';
 import { settleTaken } from './remote/turns-origin.mjs';
 import { markReacted, planBack, replyBack } from './reply-back.mjs';
+import { noteReported } from './review-note.mjs';
 import { rearmStalls } from './review-stall.mjs';
 import { checkAsks } from './review-turns.mjs';
 import { entriesFirst } from './turns.mjs';
@@ -91,6 +92,8 @@ function lastOfAll(rt) {
   listenParentWord(rt);
   // A review send that stopped partway before Postbox started is let go 10 minutes after its last part came (#2217).
   rearmStalls(rt);
+  // Words the turn posted that name no agent settle a private note’s report (#2824).
+  rt.bus.on('turn.ended', ({ turn, se }) => noteReported(rt, turn, se));
 }
 
 /**
