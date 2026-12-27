@@ -50,7 +50,27 @@ export function projectsTab(paint, setFoot, at) {
       r && barAction('Edit', r.name, () => open(r.key, `pj-push-${r.key}`), { id: `pj-edit-${r.key}` }),
     ],
   });
+  followRemovals(list, paint);
   return [listHead('Projects', bar, { pinned: true }), list];
+}
+
+/**
+ * Draws the list again once a project in it has gone, as the page hears it, while the list is on the page: Settings
+ * opened after a delete’s answer and before the page heard it drew the project’s row, which stayed, with a − for a
+ * project the page no longer has (#2843). With a confirm open over Settings, such as the project’s own delete, it waits
+ * for focus to come back to Settings, on the control that opened the confirm, so the repaint keeps focus near it.
+ * @param {HTMLElement} list @param {() => void} paint
+ */
+function followRemovals(list, paint) {
+  const shown = Object.keys(S().projects);
+  const off = client.on(() => {
+    if (!list.isConnected) return off();
+    if (shown.every((id) => S().projects[id])) return;
+    off();
+    const sheet = list.closest('[role="dialog"]') ?? list;
+    if (sheet.contains(document.activeElement)) return paint();
+    sheet.addEventListener('focusin', () => list.isConnected && paint(), { once: true });
+  });
 }
 
 /** @param {(...actions: any[]) => null} setFoot @param {() => void} back */

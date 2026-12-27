@@ -125,6 +125,47 @@ test('#2843 case 1, lost: Delete project lost before the server had it: the conf
   expect(await deletes(id), 'the lost one and the next').toBe(2);
 });
 
+test('#2843 case 2: Settings closed and opened again before the removal is heard: the row it draws goes once it’s heard, and nothing throws', async ({
+  page,
+}) => {
+  const name = 'Reopened late';
+  const id = made(name);
+  const { deletes, settings, openSettings, row, confirm, openConfirm } = await start(page);
+  const step = await press(page, await openConfirm(name));
+  step.release();
+  await expect(confirm(name)).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await openSettings();
+  await expect(row(name), 'drawn from what the page has heard').toBeVisible();
+  await row(name).click();
+  await releaseEvent(page, 'remove');
+  await expect(page.locator('#live')).toHaveText(`Deleted the project “${name}”`);
+  await expect(row(name), 'its row goes from the Settings open now').toHaveCount(0);
+  await expect(settings.getByRole('button', { name: `Delete project ${name}…` }), 'and its −').toHaveCount(0);
+  await expect(failed(page), 'nothing failed').toHaveCount(0);
+  expect(await deletes(id)).toBe(1);
+});
+
+test('#2843 case 2, lost: Settings closed and opened again after a lost delete: the row stays, and its − opens a confirm that deletes', async ({ page }) => {
+  allowPageError(page, /ERR_CONNECTION_RESET|Failed to fetch|net::/);
+  const name = 'Reopened lost';
+  const id = made(name);
+  const { deletes, settings, openSettings, row, openConfirm } = await start(page, { held: false });
+  const step = await press(page, await openConfirm(name), { fail: true });
+  step.release();
+  await expect(failed(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await openSettings();
+  const next = await openConfirm(name);
+  await expect(next, 'on').not.toHaveAttribute('aria-disabled', 'true');
+  await next.click();
+  await expect(page.locator('#live')).toHaveText(`Deleted the project “${name}”`);
+  await expect(row(name)).toHaveCount(0);
+  expect(await deletes(id)).toBe(2);
+});
+
 test('#2843 change and back: a project deleted, made again under the same name and deleted too: one delete each, and nothing fails', async ({ page }) => {
   const name = 'Same name';
   const first = made(name);
