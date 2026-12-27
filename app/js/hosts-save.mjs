@@ -17,8 +17,8 @@ import { toast } from './ui.mjs';
 
 /**
  * Each host’s save on its way, by host id: the editor’s own values it was sent from (from), and whether its first
- * step is stored, as its event or its answer says (landed). It’s the page’s, not one Hosts tab’s, since the tab left and opened again meanwhile
- * is drawn anew, and its editor too waits for the save (#2766).
+ * step is stored, as its event or its answer says (landed). It’s the page’s, not one Hosts tab’s, since the tab left
+ * and opened again meanwhile is drawn anew, and its editor too waits for the save (#2766).
  * @typedef {{ from: Draft, landed: boolean }} Sending
  * @type {Map<string, Sending>}
  */
