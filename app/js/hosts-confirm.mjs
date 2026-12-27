@@ -4,8 +4,10 @@
 
 import { api, S } from './client.mjs';
 import { fill, h, icon, plural } from './dom.mjs';
+import { heard } from './go-when-there.mjs';
 import { withCode } from './hosts-parts.mjs';
-import { doneWith, focusNew, refusedClosed } from './hosts-step.mjs';
+import { closeWhenGone, doneWith, focusNew, refusedClosed } from './hosts-step.mjs';
+import { HOLD_MS } from './press-once.mjs';
 import { ended, free, hold, waitForStep } from './step-hold.mjs';
 import { openDialog, say, toast } from './ui.mjs';
 
@@ -82,6 +84,7 @@ export const confirmInstall = async (host) => {
     ],
     foot: [h('button.btn', { type: 'button', onclick: () => dlg.close() }, 'Cancel'), go],
     initialFocus: () => go,
+    onClose: closeWhenGone(host.id, go, () => dlg.close()),
   });
 };
 
@@ -127,6 +130,7 @@ export const confirmTakeover = (host) => {
     ],
     foot: [h('button.btn', { type: 'button', onclick: () => dlg.close() }, 'Cancel'), go],
     initialFocus: () => go,
+    onClose: closeWhenGone(host.id, go, () => dlg.close()),
   });
 };
 
@@ -160,12 +164,14 @@ function removeGo(host, status, { noToken, label }, close) {
         fill(status);
         try {
           const r = await api(`/api/hosts/${host.id}`, undefined, 'DELETE');
-          ended(host.id);
           const open = go.isConnected;
           doneWith(go, close);
           // Its card, and the Remove… focus went back to, go with the host.
           if (open) focusNew();
           toast({ title: `Removed ${host.name}`, text: r.stopped ? `Stopped ${plural(r.stopped, 'turn')} there first.` : '' });
+          // Its card stays until the page hears the host go, so the step does too: a retry from it would find it gone.
+          await heard(() => !S().hosts?.[host.id], HOLD_MS);
+          ended(host.id);
         } catch (e) {
           ended(host.id);
           if (!go.isConnected) return refusedClosed(`Couldn’t remove ${host.name}`, e);
@@ -254,5 +260,6 @@ export const confirmRemove = (host) => {
     foot: [cancel, go],
     // Cancel first, as for anything that deletes.
     initialFocus: () => cancel,
+    onClose: closeWhenGone(host.id, go, () => dlg.close()),
   });
 };

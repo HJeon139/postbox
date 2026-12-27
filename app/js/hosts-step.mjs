@@ -1,6 +1,8 @@
 // A host’s step from the Hosts tab’s confirms (app/js/hosts-confirm.mjs): Install, Remove or Take over, and where focus
 // and a refusal go once it ends. Its hold, one step per host at a time, is app/js/step-hold.mjs’s.
 
+import { client, S } from './client.mjs';
+import { started } from './step-hold.mjs';
 import { toast } from './ui.mjs';
 
 /**
@@ -21,4 +23,19 @@ export const doneWith = (go, close) => {
   if (go.isConnected) close();
   const at = document.activeElement;
   if (!at || at === document.body) focusNew();
+};
+
+/**
+ * Closes a host’s confirm once the page hears the host has gone, removed by another page while it was open (#2843), so
+ * its action never sends a step for a host that’s gone. Focus goes as after a step. Gives what stops it, for onClose.
+ * @param {string} id @param {HTMLElement} go @param {() => void} close
+ */
+export const closeWhenGone = (id, go, close) => {
+  const off = client.on(() => {
+    // Its own removal on its way is heard before its answer, which closes it.
+    if (S().hosts?.[id] || started(id, go)) return;
+    off();
+    doneWith(go, close);
+  });
+  return off;
 };
