@@ -1,6 +1,6 @@
 // The broker’s tool calls (#120): a shim’s call answered by its route (TOOL_ROUTES), from the snapshot, or written
-// down and sent to Postbox once it’s checked and its files are read as the laptop would; and Postbox’s reply to it.
-// broker.mjs’s header says what’s written down when.
+// down and sent to Postbox once it’s checked and its files are read as the laptop would; and Postbox’s reply to it
+// (designs/architecture/remote-protocol.md, “Nothing is acknowledged before it’s written down”).
 
 import { hostBlockRefusal } from '../../../shared/block-updates.mjs';
 import { validateBlock } from '../../../shared/catalog.mjs';

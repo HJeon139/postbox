@@ -1,10 +1,6 @@
-// The Codex backend on a remote host (#120, ctx.remote; designs/architecture/remote-hosts.md “Remote hosts”). The app-server runs on that
-// host through its daemon (server/remote/process.mjs), in ctx.remote.folder, with the shim as Postbox’s server. With
-// ctx.remote.attach, Postbox has restarted and the turn is already running there: it’s replayed from out.jsonl and
-// rebuilt from both logs (createCodexRebuild), and the message isn’t sent again. The host turn is the runtime’s
-// (ctx.remote.turn), or the attached one: one deliver is one host turn. Its start carries the message’s attachments,
-// and turn/start’s input names their copies in the turn’s folder there (remote-turn.mjs’s attachmentPaths).
-// server/adapters/codex.mjs runs the turn; this module holds what only a host needs.
+// The Codex backend on a remote host (#120): what only a host needs, while server/adapters/codex.mjs runs the turn
+// through the host’s daemon. How it runs there: designs/architecture/remote-hosts.md,
+// “Each adapter says how it runs remotely”, and how a restart attaches to it, “Postbox restarts”.
 
 import { isSubagentTurn } from '../../shared/codex-turns.mjs';
 import { codexPromptId } from '../remote/host/broker.mjs';
@@ -44,19 +40,8 @@ export const CODEX_CAPABILITIES = Object.freeze({
 });
 
 /**
- * For a turn on a host (#120): Postbox’s server is the stdio shim there, `command` with `args`, never the laptop’s URL.
- * The values are TOML: “The `value` portion is parsed as TOML” (codex-rs/utils/cli/src/config_override.rs, `-c`’s
- * help, whose examples include `-c 'sandbox_permissions=["disk-full-read-access"]'`), and `args` is an
- * `array<string>` (Codex’s configuration reference, `mcp_servers.<id>.args`). A JSON array of strings is a TOML inline
- * array of basic strings, as a JSON string is a TOML basic string.
- *
- * A shim call can wait on Postbox (a dropped link, say) until the host’s permissionWaitMax, when the daemon gives up on
- * it, so Codex’s own limit on the call comes an hour later, as Claude Code’s shim `timeout` does: else the agent would
- * get Codex’s timeout instead of the daemon’s answer. Codex cuts every MCP tool call at 60 seconds unless
- * `tool_timeout_sec` says otherwise: “Override the default 60s per-tool timeout for an MCP server”, a `number` of
- * seconds (Codex’s configuration reference, `mcp_servers.<id>.tool_timeout_sec`; codex-rs/config/src/mcp_types.rs reads
- * it as an f64 of seconds, which a TOML integer is too). The laptop’s HTTP server gets none: Codex has no
- * permission_prompt (CODEX_CAPABILITIES.permissions), and Postbox’s other tools answer at once.
+ * For a turn on a host (#120): Postbox’s server is the stdio shim there, `command` with `args`, never the laptop’s URL,
+ * with a limit past the host’s wait (designs/architecture/remote-protocol.md, “A shim call’s limit in the harness”).
  * @param {string} command @param {string[]} args @param {number} waitMax  the host’s permissionWaitMax, in milliseconds
  */
 export function codexRemoteConfigArgs(command, args, waitMax) {
@@ -99,13 +84,10 @@ export function stopUnreachedError(ms, turn) {
 }
 
 /**
- * Stops a Codex turn’s app-server as the turn ends (process-group.mjs’s stopTurn). On a host that never says it has
- * ended, the stop has gone again at its deadline and at each reconnect from then on, and `told` hears stopUnreachedError:
- * the runtime’s hook (stop-unreached.mjs) puts it on the reply of a turn the person stopped, and returns true. Any other
- * turn ends as it did, Codex’s answer or error in hand or stopped by Postbox, and the server log says the stop went
- * unconfirmed (#2081): failing a completed one would show a reply that arrived as failed, and its Retry would send the
- * answered message again. The turn never fails here: a stopped turn has already ended, and its failure would be lost
- * (turn-finish.mjs, endTurn). An interrupted one never gets here: its app-server has exited.
+ * Stops a Codex turn’s app-server as the turn ends (process-group.mjs’s stopTurn). A stop the host never confirms is
+ * told to a turn the person stopped (stop-unreached.mjs). Any other turn ends as it did, and the server log says so
+ * (#2081): failing a completed turn would show its reply as failed, and its Retry would send the answered message
+ * again.
  * @param {any} child @param {Parameters<typeof stopTurn>[1] & { told?: (err: Error) => boolean }} opts
  */
 export async function stopApp(child, { told, ...opts }) {
