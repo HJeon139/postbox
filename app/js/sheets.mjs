@@ -43,6 +43,7 @@ import { SHEET_MODES, seg } from './sheet-permissions.mjs';
 import { placeField } from './sheets-place.mjs';
 import { appearance, connect } from './sheets-settings.mjs';
 import { skillsField } from './skills-field.mjs';
+import { deleteThread } from './thread-delete.mjs';
 import { keepFocus, navigate, openDialog, say, toast } from './ui.mjs';
 
 export { capsOf, EFFORT_NAMES, MCP_SCOPE, MCP_STATUS, modeHelp, modelsFor };
@@ -633,7 +634,7 @@ export function confirmDeleteThread(threadId, deleted = () => {}) {
         {
           type: 'button',
           onclick: () =>
-            api(`/api/threads/${threadId}`, null, 'DELETE')
+            deleteThread(threadId)
               .then(async () => {
                 dlg.close();
                 deleted();

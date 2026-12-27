@@ -10,6 +10,7 @@ import { checkField } from './hosts-parts.mjs';
 import { barAction, barSign, formHead, listHead, pickList, sectionHead } from './manage-list.mjs';
 import { agentsIn, membersList } from './room-members.mjs';
 import { switchSaved } from './switch-save.mjs';
+import { deleteFromHere } from './thread-delete.mjs';
 import { navigate, route, toast } from './ui.mjs';
 
 const rooms = () =>
@@ -194,7 +195,8 @@ function standInField(t) {
 
 /**
  * What the form says once the page hears its room was deleted elsewhere, by another page or an agent, while it’s open
- * (#2808): nothing in it can be saved. An alert, so a screen reader says it as it appears.
+ * (#2808): nothing in it can be saved. An alert, so a screen reader says it as it appears. Deleted from this page, the
+ * room may be heard gone before the delete’s answer: the line waits for it, and says so only if it was refused.
  * @param {string} threadId @param {string} title
  */
 function goneLine(threadId, title) {
@@ -209,8 +211,14 @@ function sayGone(threadId, title) {
     if (!live.isConnected) return off();
     if (S().threads[threadId]) return;
     off();
-    live.textContent = `“${title}” was deleted elsewhere, so nothing here can be saved. Go back to All rooms.`;
-    live.hidden = false;
+    const say = () => {
+      if (!live.isConnected) return;
+      live.textContent = `“${title}” was deleted elsewhere, so nothing here can be saved. Go back to All rooms.`;
+      live.hidden = false;
+    };
+    const own = deleteFromHere(threadId);
+    if (own) own.catch(say);
+    else say();
   };
 }
 
