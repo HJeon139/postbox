@@ -143,3 +143,59 @@ test('with the person’s message and beta’s answer in one turn, a reaction to
   assert.match(told[0], HELD);
   assert.equal(lastFrom(f, 'alpha').text, REPORT);
 });
+
+test('a line before a step and a progress block isn’t the report: the reaction after them is held', async () => {
+  const f = room();
+  const told = [];
+  await toReady(f, async (c) => {
+    c.text('Let me rerun the tests.');
+    c.activity({ id: 'run-1', label: 'npm test', state: 'running' });
+    c.activity({ id: 'run-1', label: 'npm test', state: 'done' });
+    const body = 'Tests rerun on abcdef1.';
+    c.tools.show_block({ block: { version: 1, id: 'p1', type: 'progress', steps: [{ id: 's', label: body, state: 'done' }], fallback: body } });
+    told.push(c.tools.react({ id: lastFrom(f, 'beta').id, emoji: '✅', end: true }).message);
+    c.text(REPORT);
+  });
+  assert.match(told[0], HELD);
+  assert.ok(lastFrom(f, 'alpha').text.endsWith(REPORT));
+  assert.ok(noteOf(f).reported);
+});
+
+test('a report that @-mentions the reviewer is held at the reaction and doesn’t settle the note; one without the @ does', async () => {
+  const f = room();
+  const told = [];
+  await toReady(f, async (c) => {
+    c.text('Final commit abcdef1: @beta reran the cases.');
+    // A harness reports the call before Postbox answers it; the scripted adapter doesn’t on its own.
+    c.toolUse({ id: 'react-1', name: 'mcp__postbox__react', input: {} });
+    told.push(c.tools.react({ id: lastFrom(f, 'beta').id, emoji: '✅', end: true }).message);
+    c.tools.read_message({ id: lastFrom(f, 'beta').id });
+    c.text(REPORT);
+  });
+  assert.match(told[0], HELD);
+  assert.match(told[0], /without @/);
+  assert.ok(noteOf(f).reported, 'the report after it, naming no agent, settles the note');
+});
+
+test('a report before a reaction to the person’s own question settles the note', async () => {
+  const f = room();
+  const told = [];
+  f.adapter.next.push(
+    ready,
+    async (c) => c.text('@beta please rerun your cases on abcdef1.'),
+    async (c) => c.text('ok'),
+    async () => {},
+  );
+  f.send();
+  await settle(f.rt);
+  assert.ok(!noteOf(f).reported);
+  f.adapter.next.push(async (c) => {
+    c.text(REPORT);
+    const asked = f.store.items(f.t.id).findLast((x) => x.kind === 'user');
+    told.push(c.tools.react({ id: asked.id, emoji: '✅', end: true }).message);
+  });
+  f.rt.sendMessage(f.t.id, { text: '@alpha where does it stand?' });
+  await settle(f.rt);
+  assert.match(told[0], ENDS);
+  assert.ok(noteOf(f).reported);
+});

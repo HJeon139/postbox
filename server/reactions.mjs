@@ -100,7 +100,7 @@ export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, too
       return {
         ok: true,
         held: true,
-        message: `You reacted ${emoji} to ${what}. You haven’t reported to the person since the private note on your commit, so what you write next is posted: report the final commit and who checked it.`,
+        message: `You reacted ${emoji} to ${what}. You haven’t reported to the person since the private note on your commit, so what you write next is posted: report the final commit and who checked it, naming them without @.`,
       };
     if (ends) return { ok: true, ends, message: `You reacted ${emoji} to ${what}. Your turn ends here: what you write now isn’t posted.` };
     if (r.on && asksToWake(turn, it, se))

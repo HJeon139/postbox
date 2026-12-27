@@ -39,6 +39,7 @@ export function answerHeld(turn, id) {
 export function wroteWords(turn) {
   toldOfWork(turn);
   turn.toldSinceLook = true;
+  turn.saidSinceStep = true;
 }
 
 /**
@@ -58,6 +59,7 @@ export function actedThroughPostbox(turn, progress) {
  */
 export function readThroughPostbox(turn) {
   turn.toldSinceLook = false;
+  turn.saidSinceStep = false;
 }
 
 /** The turn told of its work: in words, or through a tool of Postbox’s that acts (tool-gate.mjs, isOwnWork). @param {any} turn */
@@ -86,7 +88,10 @@ export function noteEnding(turn, name, r) {
 export function stepGoesOn(turn, { who, kind, postbox }) {
   if (who || kind === 'thought' || kind === 'said') return;
   turn.endedOnReaction = false;
-  if (!postbox) turn.untold = true;
+  if (postbox) return;
+  turn.untold = true;
+  // Words before a step of its own are from the middle of the work, not its report (review-note.mjs).
+  turn.saidSinceStep = false;
 }
 
 /**

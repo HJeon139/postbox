@@ -7,6 +7,7 @@ import { holdsStarter } from './child-stay.mjs';
 import { stoppedBy } from './entry-starts.mjs';
 import { backTo } from './reply-back.mjs';
 import { finalWords } from './reply-segment.mjs';
+import { mentionedIn } from './room-mentions.mjs';
 
 /** One private judgment at a time per runtime. @type {WeakMap<object, Promise<void>>} */
 const asking = new WeakMap();
@@ -89,20 +90,25 @@ const owedNotes = (inbox) =>
   inbox.filter((e) => e.source === 'check' && e.retryId?.startsWith('review-note:') && (e.state === 'taken' || e.state === 'delivered') && !e.reported);
 
 /**
- * The report a note asks for: words the turn posted after its last step and its last look (ending-reaction.mjs), naming
- * no agent. The person sees every posted reply, one that also goes back to the reviewer included. @param {any} turn
+ * The report a note asks for: words posted after the turn’s last step and look (ending-reaction.mjs) that @-mention no
+ * other agent. The person sees every posted reply, one that also goes back to the reviewer included.
+ * @param {any} rt @param {any} se @param {any} turn
  */
-const reportWritten = (turn) => !!turn?.toldSinceLook && !turn.untold && !turn.named;
+function reportWritten(rt, se, turn) {
+  if (!turn?.saidSinceStep) return false;
+  const { handles } = mentionedIn(rt, se.threadId, finalWords(turn));
+  return !handles.some((h) => h.toLowerCase() !== se.handle.toLowerCase());
+}
 
 /**
  * Whether the agent still owes the person a report since a note, with none written yet this turn: until then, a
- * reaction doesn’t end its turn (reactions.mjs). @param {any[]} inbox @param {any} turn
+ * reaction doesn’t end its turn (reactions.mjs). @param {any} rt @param {any} se @param {any} turn
  */
-export const owesNoteReport = (inbox, turn) => owedNotes(inbox).length > 0 && !reportWritten(turn);
+export const owesNoteReport = (rt, se, turn) => owedNotes(rt.delivery.inbox(se.id)).length > 0 && !reportWritten(rt, se, turn);
 
 /** At a turn’s end: its report settles the agent’s notes. A failed or stopped turn isn’t one. @param {any} rt @param {any} turn @param {any} se */
 export function noteReported(rt, turn, se) {
-  if (turn.endErr || turn.abort.signal.aborted || !reportWritten(turn)) return;
+  if (turn.endErr || turn.abort.signal.aborted || !reportWritten(rt, se, turn)) return;
   for (const e of owedNotes(rt.delivery.inbox(se.id))) rt.delivery.patch(e, { reported: true });
 }
 
