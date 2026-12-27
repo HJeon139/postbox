@@ -156,20 +156,26 @@ test('#2194 a retry scheduled for a room no longer held does not fire', async ({
 test('#2194 closing the Work pane while a retry read is in flight starts no new retry', async ({ page }) => {
   allowPageError(page, /502|Failed to load resource/, { times: 2 });
   await page.clock.install();
+  await countLoads(page);
   let overviewCalls = 0;
+  let releaseFirst;
   let releaseRetry;
   await page.route(`**/api/threads/${convId}/work?**`, async (route) => {
     const query = new URL(route.request().url()).searchParams;
     if (!query.has('overview')) return route.continue();
     overviewCalls++;
+    if (overviewCalls === 1) await new Promise((resolve) => (releaseFirst = resolve));
     if (overviewCalls === 2) await new Promise((resolve) => (releaseRetry = resolve));
     await route.fulfill({ status: 502, json: { error: 'Work temporarily unavailable' } });
   });
   await page.goto(`${app.origin}/#/t/${convId}?work`);
-  await expect.poll(() => overviewCalls).toBe(1);
-  // Advance to the 500 ms retry and hold its request in flight, then close the pane and let it fail.
-  await page.clock.runFor(500);
-  await expect.poll(() => overviewCalls).toBe(2);
+  await expect.poll(() => Boolean(releaseFirst)).toBe(true);
+  // Paused before the first read fails, as in the first case, so its retry can’t run before the first look (#2829).
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+  releaseFirst();
+  expect(overviewCalls).toBe(1);
+  // Run to the 500 ms retry and hold its request in flight, then close the pane and let it fail.
+  await runRetries(page, () => overviewCalls, [500], 'overviewLoads');
   await page.getByRole('button', { name: 'Close Work' }).click();
   // The page has the failed answer before its clock runs: a late one would start its retry after the check.
   const failed = page.waitForResponse((r) => r.status() === 502);
