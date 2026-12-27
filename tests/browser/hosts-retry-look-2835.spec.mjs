@@ -61,6 +61,13 @@ async function keepCard(page, retry) {
   await retry.evaluate((el) => Object.assign(window, { drawnBefore: el }));
 }
 
+/**
+ * Stops the page’s time before a press, so press-once’s 1 s wait for the stream can’t end while the spec looks: only
+ * what runFor runs passes. 5 s ahead, so a slow runner never asks the clock to go back, and short of the Hosts tab’s own
+ * redraw each 30 s (hosts.mjs). @param {Page} page
+ */
+const stopTime = async (page) => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000);
+
 /** Whether `retry` is still the one keepCard marked. @param {Locator} retry */
 const sameRetry = (retry) => retry.evaluate((el) => el === /** @type {any} */ (window).drawnBefore);
 
@@ -89,12 +96,11 @@ for (const label of LABELS)
     const { retry } = await start(page, label);
     await expect(retry).toHaveText(label);
     await keepCard(page, retry);
+    await stopTime(page);
     let n = 0;
     const step = await holdAnswers(page, '**/api/hosts/*/retry', (r) => r.method() === 'POST' && n++ === 0);
     expect(await enter(page, retry)).toBe(1);
     await step.fetched;
-    // Time stands still, so press-once’s 1 s wait for the stream can’t end the window; only say()’s 30 ms runs.
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10));
     step.release();
     await expect
       .poll(async () => {
@@ -156,12 +162,11 @@ test('#2835 Remove started once Retry now is answered, before its change is hear
   const { retry } = await start(page, 'Retry now');
   await expect(retry).toHaveText('Retry now');
   await keepCard(page, retry);
+  await stopTime(page);
   let retries = 0;
   const answered = await holdAnswers(page, '**/api/hosts/*/retry', (r) => r.method() === 'POST' && retries++ === 0);
   expect(await enter(page, retry)).toBe(1);
   await answered.fetched;
-  // Time stands still from here, so press-once still holds Retry now as the removal starts.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10));
   answered.release();
   await expect
     .poll(async () => {
