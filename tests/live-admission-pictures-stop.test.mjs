@@ -169,3 +169,36 @@ test('#2819 a Stop during the read, after the reviewer’s process has exited an
     hold.restore();
   }
 });
+
+test('#2819 a Stop during the read hands the process the jobs the person keeps', { timeout: 30_000 }, async () => {
+  const hold = holdRead(1);
+  try {
+    const r = await pictureRoom({ 'chart.png': png(40, 30) }, { before: hold.before });
+    await hold.ready;
+    const { control } = r.rt.running.executionOf(r.se.id);
+    const stop = control.stop;
+    /** @type {any[][]} */
+    const kept = [];
+    control.stop = (/** @type {any[]} */ keep) => {
+      kept.push(keep);
+      return stop(keep);
+    };
+    r.rt.stop(r.se.id, { by: 'you', jobs: 'keep' });
+    hold.restore();
+    await endedByStop(r);
+    assert.equal(kept.length, 1, 'one stop reached the process');
+    assert.equal(kept[0].length, 1, 'with its background job kept');
+    assert.ok(kept[0][0].id && kept[0][0].command, 'named by its ID and command');
+  } finally {
+    hold.restore();
+  }
+});
+
+test('#2819 a Stop after the ask is written signals the process once', { timeout: 30_000 }, async () => {
+  const r = await pictureRoom({ 'chart.png': png(40, 30) });
+  await until(() => lines(r.spawned[0]).length === 2, 'the ask was written into the running process');
+  r.rt.stop(r.se.id, { by: 'you' });
+  await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'the process is gone');
+  await sleep(50);
+  assert.equal(r.killed.length, 1, 'one signal');
+});
