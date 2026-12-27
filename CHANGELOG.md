@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.20 (2026-12-27)
+
+### Fixes
+
+- **settings:** never say a room deleted from its own form was deleted elsewhere
+- **settings:** say a room is gone when it's deleted with its form open
+- **hosts:** turn on Save in a host editor opened again once the host step is stored
+- **settings:** move Appearance's controls and keep-up-to-date only when what's stored changes
+- **settings:** hold Delete project with aria-disabled, and close only a confirm still open
+- **hosts:** hold one step per host, whichever confirm or press starts it
+
 ## 5.87.19 (2026-12-27)
 
 ### Fixes
