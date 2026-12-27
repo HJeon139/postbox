@@ -1461,7 +1461,7 @@ export function mountComposer(threadId, { side = false } = {}) {
     };
     const choose = (jobs) => {
       asked.delete(se.id);
-      stopSession(se, jobs, ask?.turnId ?? null)
+      stopSession(se, jobs, ask?.turnId ?? null, false, ask?.idleAfter ?? null)
         .then((r) => say(stoppedSaid(se, r, jobs, one)))
         .catch((e) => toast({ title: `Couldn’t stop ${se.handle}`, text: e.message, level: 'blocking' }))
         .finally(done);
