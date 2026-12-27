@@ -26,7 +26,7 @@ import { exitHow, withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { formatMessage, turnGuide } from './guide.mjs';
 import { COMPACT } from './no-compaction.mjs';
-import { listProcesses } from './process-group.mjs';
+import { listProcesses, REMOTE_STOP_MS } from './process-group.mjs';
 import { AUTO_MODEL, POSTBOX_SERVER, recorderFor } from './setup.mjs';
 import { stderrTail } from './stderr-tail.mjs';
 import { inCheckoutData } from './steering.mjs';
@@ -157,18 +157,19 @@ async function answerRequest(ctx, host, send, msg) {
  * Opens the turn’s Codex thread (a fork at the saved point, a resume, or a new one), saves it, and starts the turn.
  * Returns turn/start’s answer, and the model it runs: the one it named, else the one Codex opened the thread with.
  * @param {any} ctx @param {(method: string, params?: any) => Promise<any>} request @param {(payload: any) => void} send
- * @param {string} cwd @param {any} session @param {any} message @param {NodeJS.Platform} platform
+ * @param {string} cwd @param {any} session @param {any} message @param {{ platform: NodeJS.Platform, takeBackMs: number }} how
+ *   takeBackMs: how long a resume another process holds waits for the holder’s stop (codex-writer.mjs)
  */
-async function startTurn(ctx, request, send, cwd, session, message, platform) {
+async function startTurn(ctx, request, send, cwd, session, message, how) {
   try {
-    return await openAndStart(ctx, request, send, cwd, session, message, platform);
+    return await openAndStart(ctx, request, send, cwd, session, message, how);
   } catch (e) {
     throw codexSaid(e); // a request Codex refused, as the person reads it
   }
 }
 
 /** The turn’s requests, from initialize to turn/start or thread/compact/start. Same params as startTurn. */
-async function openAndStart(ctx, request, send, cwd, session, message, platform) {
+async function openAndStart(ctx, request, send, cwd, session, message, { platform, takeBackMs }) {
   await request('initialize', { clientInfo: { name: 'postbox', title: 'Postbox', version: '0.2.0' } });
   send({ method: 'initialized', params: {} });
   const permissions = codexPermissions(ctx.persona, cwd);
@@ -180,7 +181,7 @@ async function openAndStart(ctx, request, send, cwd, session, message, platform)
   const sourceThreadId = threadOf(ctx.state);
   const compact = compacts(message);
   if (compact && !sourceThreadId) throw new Error('There’s nothing to compact yet: this agent has no Codex conversation.');
-  const { opened, fresh } = await openCodexThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig, compact }).catch((e) => {
+  const { opened, fresh } = await openCodexThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig, compact, takeBackMs }).catch((e) => {
     throw codexRefusal(ctx, e);
   });
   const id = opened?.thread?.id ?? (fresh ? null : sourceThreadId);
@@ -238,8 +239,8 @@ export class CodexAdapter {
     remoteStopMs,
   } = {}) {
     this.bin = bin;
-    this.platform = platform;
     this.stops = { kill, list, remoteMs: remoteStopMs };
+    this.how = { platform, takeBackMs: remoteStopMs ?? REMOTE_STOP_MS };
     this.workRoot = workRoot;
     this.spawn = spawnImpl;
     this.capabilities = { ...CODEX_CAPABILITIES, models: [...new Set([...models, AUTO_MODEL])] };
@@ -401,7 +402,7 @@ export class CodexAdapter {
         };
         return await pickUp(host, ctx, { ended, exited: () => exited, resume, answer, fail });
       }
-      const startup = await startUntilEnd(remote, ended, startTurn(ctx, request, send, cwd, session, message, this.platform));
+      const startup = await startUntilEnd(remote, ended, startTurn(ctx, request, send, cwd, session, message, this.how));
       if (!startup) return;
       const { started, model } = startup;
       activeTurnId = started?.turn?.id ?? activeTurnId;

@@ -106,7 +106,7 @@ export function stopConfirmed(rts, turn, unkilled = false) {
   // A stop with no session has no clock to tell.
   if (rts.rt.runClock && s.sessionId) clockStopConfirmed(rts.rt, s.sessionId, turn, rts.now(), unkilled ? 'unkilled' : undefined);
   releaseHost(rts, s.hostId);
-  for (const w of s.waiters) w();
+  for (const w of s.waiters) w(unkilled);
   // A deleted persona’s memory there waits for its turns there to end (#1680).
   for (const heard of rts.stopsEnded) heard(s.hostId);
 }

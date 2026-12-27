@@ -105,6 +105,10 @@ export function createFakeDaemon(opts = {}) {
       set lines(lines) {
         d.lines = lines;
       },
+      /** How a turn stopped from now on ends, as opts.stopExit. @param {{ code: number | null, signal: string | null } | null} how */
+      set stopExit(how) {
+        d.stopExit = how;
+      },
       jobsKept: d.jobsKept,
       jobsEnded: d.jobsEnded,
       // The answers and replies Postbox sent it, and each signInCheck a `check` ran, as the argv its connection’s hello

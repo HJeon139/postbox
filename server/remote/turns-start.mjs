@@ -23,6 +23,7 @@ import { abortError, keptReplies, OFFSET_SAVE_MS, remoteOf, updateRemote, whyLin
 import { warnSignIn } from './turns-signin.mjs';
 import { sendSnapshot } from './turns-snapshot.mjs';
 import { askStop } from './turns-stops.mjs';
+import { takeBack } from './turns-take-back.mjs';
 
 /** @typedef {import('./turns.mjs').RemoteTurns} RemoteTurns */
 /** @typedef {import('./turns-shared.mjs').Live} Live */
@@ -108,7 +109,7 @@ export async function prepare(rts, turn, ctx, message) {
     settings: { ...defaultHostSettings(), ...host.settings },
     folder,
     version,
-    nextTurn: async () => allocate(rts, live, folder),
+    ...runtimeCalls(rts, live, folder, ctx.signal),
     // As server/mcp.mjs lists bring_to_conversation only for such a turn, so does the shim (shimArgs).
     bring: offersBring(rt, turn),
     // As server/mcp.mjs offers permission_prompt only to a backend that asks through it, so does the shim (shimArgs).
@@ -128,6 +129,19 @@ export async function prepare(rts, turn, ctx, message) {
   if (!resume) return message;
   const line = whyLine(resume.why, host.name);
   return message.slash === true ? message : { ...message, context: [line, ...(message.context ?? [])] };
+}
+
+/**
+ * What the adapter calls back into the runtime with: a second host turn for this deliver (nextTurn), and a thread its
+ * harness says another process still writes, taken back from the agent’s own earlier turn there (takeBack, #2081).
+ * @param {RemoteTurns} rts @param {Live} live @param {string} folder @param {AbortSignal} signal  the turn’s
+ */
+function runtimeCalls(rts, live, folder, signal) {
+  return {
+    nextTurn: async () => allocate(rts, live, folder),
+    /** @param {(state: any) => boolean} holds @param {number} waitMs */
+    takeBack: (holds, waitMs) => takeBack(rts, live, holds, waitMs, signal),
+  };
 }
 
 /**

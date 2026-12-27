@@ -52,7 +52,7 @@ export const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: '2
  * confirmed, so a welcome that doesn’t list it decides nothing. personaId: kept because deleting a persona deletes its
  * sessions first (#1680). kept: its session is gone, so it waits in its host’s `hostStops` (#1796). resent: it
  * went again once its host hadn’t confirmed it in time (#2081).
- * @typedef {{ sessionId: string | null, hostId: string, waiters: (() => void)[], unconfirmed: boolean, personaId?: string, kept?: boolean,
+ * @typedef {{ sessionId: string | null, hostId: string, waiters: ((unkilled?: boolean) => void)[], unconfirmed: boolean, personaId?: string, kept?: boolean,
  *   at: number, byPerson: boolean, resent: boolean }} Stop
  */
 

@@ -124,8 +124,11 @@
  * A turn’s remote context (#120), as the runtime passes it in ctx.remote.
  * @typedef {{ link: any, welcome: any, settings: Record<string, any>, folder: string, version: string,
  *   turn?: string, nextTurn: () => Promise<string>, attach?: { turn: string }, resumeInterrupted?: boolean, bring?: boolean,
- *   asksByPrompt?: boolean, attachments?: import('../remote/attachments.mjs').RemoteAttachment[], allow?: string[], resent?: boolean }} RemoteContext
+ *   asksByPrompt?: boolean, attachments?: import('../remote/attachments.mjs').RemoteAttachment[], allow?: string[], resent?: boolean,
+ *   takeBack?: (holds: (state: any) => boolean, waitMs: number) => Promise<{ taken: true } | { taken: false, why: string }> }} RemoteContext
  *   asksByPrompt: false for a backend that doesn’t ask through permission_prompt (server/permission-prompt.mjs)
+ *   takeBack: a thread the harness says another process still writes, taken back from this agent’s own earlier turn
+ *   there that Postbox is stopping, or why not (server/remote/turns-take-back.mjs, #2081)
  */
 
 /**
