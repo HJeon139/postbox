@@ -226,11 +226,11 @@ async function readAgain(rt, se, turn, message) {
 const readsOf = (rt, turn, message) => attachedFiles(message, (/** @type {any} */ a) => rt.assets.attachmentPath(turn.threadId, a));
 
 /**
- * The adapter runs the turn; it ends through endTurn, and its exit lets the session’s next turn start.
- * @param {any} rt @param {any} se @param {any} turn @param {any} message
- * @param {{ adapter: any, persona: any, hostId: string|null }} how
+ * The live process the turn runs in, if any, which it joins now: the session’s idle one it’s written into (`into`), or
+ * one it opens.
+ * @param {any} rt @param {any} se @param {any} turn @param {any} message @param {{ adapter: any, hostId: string|null }} how
  */
-function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
+function processOf(rt, se, turn, message, { adapter, hostId }) {
   // A process that can outlive its turn holds the token, and the turn holds the process’s, before anything reads it for
   // the turn’s MCP URL (designs/508/1975-live-process.md).
   // A message admitted into the session’s idle live process runs there (live-admit.mjs); any other opens its own.
@@ -243,6 +243,16 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     turn.token = execution.token;
     joinProcess(turn, execution);
   }
+  return { live, into, execution };
+}
+
+/**
+ * The adapter runs the turn; it ends through endTurn, and its exit lets the session’s next turn start.
+ * @param {any} rt @param {any} se @param {any} turn @param {any} message
+ * @param {{ adapter: any, persona: any, hostId: string|null }} how
+ */
+function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
+  const { live, into, execution } = processOf(rt, se, turn, message, { adapter, hostId });
   // With the turn’s last raw lines, which each adapter’s recorder keeps (recorderFor), for an empty reply (#485).
   // And the files its agent may read (readsOf): a host turn reads its own copies of them.
   const base = adapterContext(rt, se, turn);
