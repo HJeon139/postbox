@@ -243,3 +243,47 @@ test('#2852 a local commit on a detached HEAD whose description names refs/remot
   assert.equal((await observeCommit(runGit, work, sha)).pushed, false);
   assert.equal((await observeCommits(runGit, work, [sha])).get(sha)?.pushed, false);
 });
+
+test('#2852 a commit git can’t walk is asked alone on the next read, so the rest still read in one batch', async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'obs-unwalkable-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const work = join(root, 'work');
+  const id = ['-c', 'user.name=t', '-c', 'user.email=t@example.com'];
+  git(root, 'init', '-q', '--bare', 'bare');
+  git(root, 'init', '-q', '-b', 'main', work);
+  git(work, ...id, 'commit', '-q', '--allow-empty', '-m', 'base');
+  git(work, 'remote', 'add', 'origin', '../bare');
+  git(work, 'push', '-q', 'origin', 'main');
+  git(work, 'checkout', '-q', '--detach');
+  git(work, ...id, 'commit', '-q', '--allow-empty', '-m', 'parent');
+  const parent = git(work, 'rev-parse', 'HEAD');
+  git(work, ...id, 'commit', '-q', '--allow-empty', '-m', 'left');
+  const left = git(work, 'rev-parse', 'HEAD');
+  git(work, 'checkout', '-q', 'main');
+  const healthy = [];
+  for (let i = 0; i < 10; i++) {
+    git(work, ...id, 'commit', '-q', '--allow-empty', '-m', `h${i}`);
+    healthy.push(git(work, 'rev-parse', 'HEAD'));
+  }
+  // The parent goes as a prune takes it, while the left commit’s own object stays.
+  rmSync(join(work, '.git', 'objects', parent.slice(0, 2), parent.slice(2)));
+  let calls = 0;
+  const counted = (/** @type {any[]} */ ...a) => {
+    calls++;
+    return runGit(...a);
+  };
+  const read = async () => {
+    calls = 0;
+    const states = await observeCommits(counted, work, [left, ...healthy]);
+    return { calls, left: states.get(left)?.pushed, healthy: healthy.map((sha) => states.get(sha)?.pushed) };
+  };
+  const first = await read();
+  const second = await read();
+  assert.equal(first.left, null);
+  assert.equal(second.left, null);
+  assert.deepEqual(
+    second.healthy,
+    healthy.map(() => false),
+  );
+  assert.ok(second.calls <= 5, `${second.calls} git commands on the second read: one batch of three, and the left commit alone`);
+});
