@@ -19,8 +19,6 @@ export const count = (n) => n.toLocaleString('en-US');
 /** A call’s or prompt’s identity: (turn, id). @param {string} turn @param {string} id */
 export const key = (turn, id) => `${turn} ${id}`;
 
-// BrokerOptions’ driverImages (#2581): whether the driving Postbox takes a reply’s pictures, undefined until its
-// `features` are known, which a call that may carry pictures waits for (broker-pictures.mjs, sendTool).
 /**
  * @typedef {{ turn: string, id: string, name: string, route: 'queue' | 'ask' | 'read', args: Record<string, any> | null, replied: boolean,
  *   owner?: string | null, result?: { ok: boolean, text: string }, saved?: Promise<string>, replying?: Promise<string>, offline?: boolean,
@@ -28,18 +26,24 @@ export const key = (turn, id) => `${turn} ${id}`;
  *   owner: the calling shim’s ShimConn owner, the only one its result goes to (takes); saved: settles once the call is
  *   written down, with '' or why it couldn’t be (a prompt’s likewise); replying: a reply being written down, likewise
  *   (a prompt’s answering); bytes: its tool message’s encoded size, while it waits
+ */
+/**
  * @typedef {{ turn: string, id: string, entry: string, request: Record<string, any>, answer: Record<string, any> | null,
  *   over: boolean, at: number, owner?: string | null, asked: Set<ShimConn>, replayed?: boolean, saved?: Promise<string>,
  *   answering?: Promise<string> }} Prompt
  *   entry: the daemon’s own ID for the prompt’s record (broker-prompts.mjs); at: when it was asked; owner: as a Tool’s;
  *   asked: the connections that sent it, the only ones its answer goes to; replayed: read back from prompts.jsonl at
  *   start, and no shim has sent it again since
- * @typedef {{ turn: string, id: string, at: number, reason: 'expired' | typeof CANCELED }} Expiry
+ */
+/** @typedef {{ turn: string, id: string, at: number, reason: 'expired' | typeof CANCELED }} Expiry */
+/**
  * @typedef {{ turn: string | null, owner: string, closed: boolean, images?: boolean, send: (type: string, body: Record<string, unknown>) => void }} ShimConn
  *   owner: the SHA-256 of the key the shim sent in its hello, the same across its reconnects; a hello with none is
  *   refused (#908)
- * @typedef {{ pos: number, rest: Buffer, skipping: boolean }} LogPos
- * @typedef {{ rpcId: unknown, method: string, id: string | null, seen: number }} CodexRequest
+ */
+/** @typedef {{ pos: number, rest: Buffer, skipping: boolean }} LogPos */
+/** @typedef {{ rpcId: unknown, method: string, id: string | null, seen: number }} CodexRequest */
+/**
  * @typedef {{ turn: string, out: LogPos, in: LogPos, requests: Map<string, CodexRequest>, pending: Map<string, CodexRequest>,
  *   answering: Map<string, 'write' | 'decline'>, settled: Set<string>, declined: Set<string>, tried: Set<string>,
  *   timer: any, busy: boolean, completed: { id: string | undefined, at: number } | null, stopped: boolean,
@@ -47,8 +51,12 @@ export const key = (turn, id) => `${turn} ${id}`;
  *   by JSON-RPC ID as JSON: requests, every approval request seen; pending, those still unanswered; answering, a
  *   Postbox write or the daemon’s decline on its way to the held stdin; settled, answered in in.jsonl or by a line
  *   that went; declined, by the daemon; tried, those Postbox wrote (or tried to) through this daemon
- * @typedef {{ setTimeout: (fn: () => void, ms: number) => any, clearTimeout: (t: any) => void }} Timers
- * @typedef {import('./broker-reading.mjs').Snapshot} Snapshot
+ */
+/** @typedef {{ setTimeout: (fn: () => void, ms: number) => any, clearTimeout: (t: any) => void }} Timers */
+/** @typedef {import('./broker-reading.mjs').Snapshot} Snapshot */
+// BrokerOptions’ driverImages (#2581): whether the driving Postbox takes a reply’s pictures, undefined until its
+// `features` are known, which a call that may carry pictures waits for (broker-pictures.mjs, sendTool).
+/**
  * @typedef {{ paths: ReturnType<typeof import('../../../shared/remote-protocol.mjs').hostPaths>, now?: () => number, io?: { appendFile: Function, readFile: Function, stat: Function }, timers?: Timers,
  *   log?: (line: string) => void, settings?: () => Record<string, any>,
  *   toPostbox: (type: string, body: Record<string, unknown>) => boolean, attached: () => boolean, driverInstance?: () => string | null, driverImages?: () => boolean | undefined,
@@ -57,9 +65,8 @@ export const key = (turn, id) => `${turn} ${id}`;
  *   queueLimits?: { calls: number, bytes: number, recordBytes: number } }} BrokerOptions
  *   toPostbox: sends to the attached Postbox, false if none is; interrupted: the daemon found the turn’s runner isn’t
  *   the one runner.json names; writeStdin: one line for a turn’s held stdin, through its runner
- * @typedef {ReturnType<typeof brokerState>} Broker
- * lint-allow comment-length: the broker’s eleven types, one note of interface for each field its name can’t explain.
  */
+/** @typedef {ReturnType<typeof brokerState>} Broker */
 
 /**
  * The broker’s state, with the daemon’s options and their defaults. Everything it needs from the daemon is passed in,

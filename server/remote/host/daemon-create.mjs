@@ -31,13 +31,10 @@ const defaultProc = { ...procFacts, groupsLeft, jobGroups };
  * PassThrough streams and a temp home.
  * @param {DaemonOpts} opts
  *   logind: runner.mjs’s logindFacts, asked at each hello for the lingering warning and passed to launchRunner.
- *   uid: this user’s, which the token file must be owned by (-1 where there are no user IDs). onRemoved: `remove` has
- *   deleted ~/.postbox-remote and said `removed`, so the daemon exits. env: the daemon’s environment, which each runner
- *   inherits (read at each start, for KIRO_HOME). mono: a monotonic clock, which setting the time doesn’t move, for how
- *   long a runner has been silent (daemon-running.mjs); now is the wall clock, for everything else. connectRelay: opens
- *   a relay’s connection to an older version’s socket (relay.mjs, #759); relayCheckMs: how often a relay looks whether
- *   its turns still run; relayWelcomeMs: how long the older daemon has to welcome one.
- * lint-allow comment-length: createDaemon’s options, one note of interface for each its name can’t explain.
+ *   uid: this user’s, which the token file must be owned by (-1 where there are no user IDs). env: the daemon’s
+ *   environment, which each runner inherits (read at each start, for KIRO_HOME). mono: a monotonic clock, which setting
+ *   the time doesn’t move, for how long a runner has been silent (daemon-running.mjs); now is the wall clock, for
+ *   everything else.
  */
 export function createDaemon(opts) {
   const { broker, shim, ...o } = withDefaults(opts);
