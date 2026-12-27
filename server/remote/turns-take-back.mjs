@@ -16,7 +16,8 @@ const NAMED = 3;
 /**
  * Takes a thread back for a live turn: each of its own session’s host turns there that Postbox is stopping and whose
  * session’s saved state `holds` says has the thread is asked to stop again, and waited for, at most waitMs. Taken once
- * the host confirms each ended; otherwise `why` says which turn holds the thread and why it wasn’t taken back.
+ * the host confirms each ended, or, with no holder known, if one ended during this turn (`live.stopEnded`), as Codex
+ * may have refused before that. Otherwise `why` says which turn holds the thread and why it wasn’t taken back.
  * @param {RemoteTurns} rts @param {Live} live @param {(state: any) => boolean} holds  over a session’s backendState
  * @param {number} waitMs @param {AbortSignal} [signal]  the turn’s: a Stop ends the wait
  * @returns {Promise<{ taken: true } | { taken: false, why: string }>}
@@ -24,7 +25,7 @@ const NAMED = 3;
 export async function takeBack(rts, live, holds, waitMs, signal) {
   const holders = knownHolders(rts, live, holds);
   const own = holders.filter((h) => h.state === 'stopping' && h.se.id === live.sessionId);
-  if (!own.length) return { taken: false, why: heldBy(rts, live, holders) };
+  if (!own.length) return !holders.length && live.stopEnded ? { taken: true } : { taken: false, why: heldBy(rts, live, holders) };
   const ends = await Promise.all(own.map((h) => stopAgain(rts, h.turn, waitMs, signal)));
   const i = ends.findIndex((end) => end !== 'ended');
   if (i === -1) return { taken: true };

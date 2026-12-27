@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
 import { CodexAdapter } from '../server/adapters/codex.mjs';
+import { sendStop } from '../server/remote/turns-stops.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
@@ -236,4 +237,32 @@ test('#2081: Codex refuses the thread again after the take-back, as another turn
   assert.equal(resumes.length, 3, 'no third resume of the refused turn: only the other turn’s');
   assert.ok(!r.d.stops.includes(running), 'the turn that holds it was never stopped');
   assert.equal(a.se().remoteTurn.state, 'running');
+});
+
+test('#2081: the left-over’s end is confirmed after Codex refused the thread and before the refusal is read: the turn resumes once more, and runs', async (t) => {
+  // The first resume’s answer is held back while the left-over still writes the thread, as Codex refused it then.
+  const resumes = [];
+  const played = (/** @type {any} */ req) => (req.method === 'thread/resume' && resumes.push(req) === 1 ? [] : null);
+  const r = room(t, { played });
+  const a = r.agent('far');
+  const left = await leftOver(r, a);
+  const log = console.error;
+  console.error = () => {};
+  t.after(() => {
+    console.error = log;
+  });
+  const before = a.replies().length;
+  r.rt.sendMessage(a.thread.id, { text: 'Again.' });
+  await until(() => resumes.length === 1, 'the first resume');
+  const next = starts(r.d).at(-1).turn;
+  // The stop goes again, as at a welcome, and this time the host confirms it.
+  r.d.stopExit = KILLED;
+  sendStop(r.rt.remote, left);
+  await until(() => !r.rt.remote.stopping.has(left), 'the left-over’s confirmed end');
+  const error = { code: -32600, message: 'thread thr_postbox_1 already has an active writer' };
+  r.d.append(next, JSON.stringify({ id: resumes[0].id, error }));
+  await until(() => a.replies().length > before && !['streaming', 'queued'].includes(a.replies().at(-1).status), 'the turn’s end');
+  assert.equal(a.replies().at(-1).status, 'done', a.replies().at(-1).error ?? '');
+  assert.equal(resumes.length, 2, 'one resume more, and no other');
+  assert.deepEqual(new Set(r.d.stops), new Set([left, next]), 'only the agent’s own turns were stopped');
 });

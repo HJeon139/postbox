@@ -105,6 +105,9 @@ export function stopConfirmed(rts, turn, unkilled = false) {
   // whose runner outlived its kill may still be working, so its timed run is void, as for a CLI here (#1526).
   // A stop with no session has no clock to tell.
   if (rts.rt.runClock && s.sessionId) clockStopConfirmed(rts.rt, s.sessionId, turn, rts.now(), unkilled ? 'unkilled' : undefined);
+  // The session’s turn there resumes once more if Codex refused it the thread before this one ended (#2081).
+  const live = s.sessionId ? rts.live.get(s.sessionId) : null;
+  if (live?.hostId === s.hostId && !unkilled) live.stopEnded = true;
   releaseHost(rts, s.hostId);
   for (const w of s.waiters) w(unkilled);
   // A deleted persona’s memory there waits for its turns there to end (#1680).
