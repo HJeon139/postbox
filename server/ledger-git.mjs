@@ -19,15 +19,16 @@ export const clip = (s, n) => {
 /** Git’s state is asked for at most this many files per view; the rest show as uncommitted. */
 const GIT_FILES = 300;
 
-/**
- * The repository a folder’s checkout belongs to (Git’s common folder), which all its worktrees share with their branches,
- * or null. A host’s folder isn’t here, so it has none.
- */
-async function repositoryOf(ledger, turn, cwd) {
-  if (!cwd || turn.work.host) return null;
+/** The repository a folder’s checkout belongs to (Git’s common folder), which all its worktrees share with their branches, or null. */
+async function repositoryAt(ledger, cwd) {
   const r = await ledger.git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
   const repo = r.stdout.replace(/\n$/, '');
   return r.code === 0 && isAbsolute(repo) ? repo : null;
+}
+
+/** The repository of a turn’s folder. A host’s folder isn’t here, so it has none. */
+async function repositoryOf(ledger, turn, cwd) {
+  return cwd && !turn.work.host ? repositoryAt(ledger, cwd) : null;
 }
 
 /**
@@ -143,18 +144,22 @@ async function commitStates(ledger, root, shas) {
 
 /**
  * Each local commit’s state, read in its checkout. One whose checkout is gone or holds another, as a removed worktree’s,
- * is read in the repository it recorded, which keeps the worktree’s branches (#2823); without one, its state is unknown.
+ * a moved one’s, or a new repository made at its path, is read in the repository it recorded, which keeps the worktree’s
+ * branches (#2823); without one, its state is unknown.
  * @param {any} ledger @param {any[]} commits @param {Map<string, any[]>} byRoot the checkouts whose files are read too
  */
 async function localCommits(ledger, commits, byRoot) {
   /** @type {Record<string, any>} */ const out = {};
   const roots = new Map();
+  const repos = new Map();
   /** @type {Map<string, any[]>} */ const asked = new Map();
   for (const c of commits) {
     const cwd = c.worktree ?? c.cwd;
     if (cwd && !roots.has(cwd)) roots.set(cwd, await gitWorktree(ledger.git, cwd));
     const observed = roots.get(cwd);
-    const root = c.worktree && c.worktree !== observed ? null : observed;
+    if (c.repo && observed && !repos.has(observed)) repos.set(observed, await repositoryAt(ledger, observed));
+    const another = c.worktree && (c.worktree !== observed || (c.repo && repos.get(observed) !== c.repo));
+    const root = another ? null : observed;
     if (root && !byRoot.has(root)) byRoot.set(root, []);
     const where = root ?? c.repo;
     if (!where) {

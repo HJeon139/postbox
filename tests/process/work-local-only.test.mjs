@@ -97,6 +97,21 @@ test('#2823 a removed worktree’s commits are read in its repository, so its un
   assert.equal(byMessage.Sent.pushed, true);
 });
 
+test('#2823 a removed worktree’s commit is read in its repository, though a new repository took the worktree’s path', async () => {
+  const dir = await repository();
+  const wt = `${dir}-wt`;
+  const { store, ledger, run, end } = ledgerAt(dir);
+  await run(`git worktree add -q -b kept ${wt} main`);
+  await run('echo kept >> a.txt && git commit -qam Kept', wt);
+  await run(`git worktree remove ${wt}`);
+  await end();
+  sh(dir, `git init -q ${wt} && cd ${wt} && echo x > x && git add x && git commit -qm Other`);
+  const git = await ledger.gitState('th_dev');
+  const kept = store.state.work.th_dev.find((e) => e.kind === 'commit' && e.message === 'Kept');
+  assert.equal(git.commits[kept.id].pushed, false, 'the repository still holds its branch, kept, which is on no remote');
+  assert.deepEqual(await flagsOf(store, ledger), { Kept: true });
+});
+
 test('#2823 Work’s first read asks git a few times for a checkout, not once a recorded commit', async () => {
   const dir = await repository();
   sh(dir, 'c=$(git rev-parse HEAD); for i in $(seq 40); do c=$(git commit-tree HEAD^{tree} -p $c -m "c$i"); done; git update-ref refs/heads/main $c');
