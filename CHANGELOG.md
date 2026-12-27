@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.22 (2026-12-27)
+
+### Fixes
+
+- **stop:** an answer to stop's ask stops nothing once its turn has ended
+- **hosts:** retry and reconnect look held exactly while a press sends nothing
+- **hosts:** Retry now and Reconnect take the host's step hold
+- **settings:** one delete per project, whichever of its confirms is pressed
+
 ## 5.87.21 (2026-12-27)
 
 ### Fixes
