@@ -84,6 +84,22 @@ export function noteFor(text, commit) {
   return `The ${what} on ${commit.sha} lacks an independent check. Before handing it over, ask an agent that didn’t write the ${what} to read it and ${check} on the final commit. Then report that commit and the result. If no one can be asked, say so in your report. Keep this note private.`;
 }
 
+/** The private notes the agent was given and hasn’t reported on to the person since. @param {any[]} inbox */
+const owedNotes = (inbox) => inbox.filter((e) => e.source === 'check' && e.retryId?.startsWith('review-note:') && e.state !== 'waiting' && !e.reported);
+
+/** Whether the agent owes the person a report since a note: until then, a reaction doesn’t end its turn (reactions.mjs). @param {any[]} inbox */
+export const owesNoteReport = (inbox) => owedNotes(inbox).length > 0;
+
+/**
+ * Once a turn’s replies went back (reply-back.mjs): words posted that named no agent and went back to none are the
+ * report a note asked for. A failed or stopped turn isn’t one. @param {any} rt @param {any} turn @param {any} se
+ */
+export function noteReported(rt, turn, se) {
+  if (turn.endErr || turn.abort.signal.aborted || turn.endedOnReaction || !turn.said?.trim() || turn.named) return;
+  if (rt.store.pending.turnItems(turn.threadId, turn.id).some((/** @type {any} */ x) => x.wentBack?.length)) return;
+  for (const e of owedNotes(rt.delivery.inbox(se.id))) rt.delivery.patch(e, { reported: true });
+}
+
 /** @param {any} rt @param {any} turn @param {any} se @param {string} last */
 export async function reviewNote(rt, turn, se, last) {
   if (turn.endErr || turn.abort.signal.aborted || !turn.work || !turn.said?.trim()) return;
