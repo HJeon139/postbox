@@ -5,6 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { liveHooks, waitingOnProcess } from '../../server/live-process.mjs';
 import * as arrange from '../arrange.mjs';
+import { holdEvent, holdStreamEvents, releaseEvent } from './hold-threads.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
@@ -84,5 +85,30 @@ test('#2846 on another page, the idle question’s row answers the question aske
   expect(await stopItToo(other, se.id), 'the other page’s row answers the new question').toEqual({ jobs: 'stop', turnId });
   await expect.poll(() => turnRuns(se.id), { message: 'the answer stops the new turn' }).toBe(false);
   await other.close();
+  opened?.settle(undefined);
+});
+
+test('#2846 the row clicked before the second Stop’s session event lands answers that Stop’s question', async ({ page }) => {
+  const { rt } = app;
+  await holdStreamEvents(page);
+  const { t, se, newTurn } = idleWithJob('early');
+  await page.goto(`${app.origin}/#/t/${t.id}`);
+  await synced(page, app);
+  await stopButton(page, 'early').click();
+  await expect(page.locator('.stop-ask')).toHaveText(/Stop it too\?/);
+  await synced(page, app);
+  const opened = newTurn();
+  const turnId = rt.turns.get(se.id).id;
+  await synced(page, app);
+  // Stop again, on the new turn, with its session event late, as a busy computer can make it.
+  await holdEvent(page, 'session.patch');
+  const answered = page.waitForResponse((r) => r.url().endsWith(`/api/sessions/${se.id}/stop`));
+  await stopButton(page, 'early').click();
+  await answered;
+  const held = await page.evaluate((id) => import('/app/js/client.mjs').then(({ S }) => S().sessions[id]?.stopAsk?.idleAfter), se.id);
+  expect(held, 'the page’s copy of the session still holds the idle question').toBe('turn_early');
+  expect(await stopItToo(page, se.id), 'the row answers the question this page’s Stop just got').toEqual({ jobs: 'stop', turnId });
+  await releaseEvent(page, 'session.patch');
+  await expect.poll(() => turnRuns(se.id), { message: 'the person’s answer stops the new turn' }).toBe(false);
   opened?.settle(undefined);
 });

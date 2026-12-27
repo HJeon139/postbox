@@ -28,8 +28,9 @@ function jobsNow(rt, id) {
  */
 export function askAboutJobs(rt, se, own, about) {
   const nested = nestedJobs(rt, se.id, (id) => jobsNow(rt, id));
-  const ask = { jobs: own + nested, text: stopAskText(se.handle, own, nested), turnId: null, ...about };
-  rt.sessions.update(se.id, { stopAsk: { ...ask, at: Date.now() } });
+  // `at` goes back with the answer too: the page answers the newer of this and its copy of the session, whose event may land later (#2846).
+  const ask = { jobs: own + nested, text: stopAskText(se.handle, own, nested), turnId: null, ...about, at: Date.now() };
+  rt.sessions.update(se.id, { stopAsk: ask });
   return { ask };
 }
 
