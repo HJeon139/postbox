@@ -43,7 +43,7 @@ export async function observeCommit(git, worktree, sha) {
 const BATCH = 500;
 
 /**
- * Many commits’ states in one checkout, with at most three git reads a batch rather than one or two a commit, so a Work read
+ * Many commits’ states in one checkout, with three git reads a batch whose walks succeed rather than one or two a commit, so a Work read
  * doesn’t grow by a process per recorded commit. Git’s answer is the same as `observeCommit`’s: pushed when a remote
  * branch holds it, left when no branch nor a detached head does, unknown when its object isn’t there. A short ID, or a
  * commit of a batch whose read failed, is asked alone.
