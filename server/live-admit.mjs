@@ -5,6 +5,7 @@
 // only it knows (enters).
 
 import { attachedFiles } from './adapters/attached-files.mjs';
+import { stopOnAbort } from './adapters/process-group.mjs';
 import { hostOf } from './remote/placement.mjs';
 import { arrival } from './turn-batch.mjs';
 import { adapterContext } from './turn-context.mjs';
@@ -76,12 +77,30 @@ export function refusedAtWrite(execution) {
 }
 
 /**
+ * A turn’s Stop from the moment it joins the live process until its message is written (writeInto), which attaches
+ * the turn’s own: a Stop while the message is made, as its review pictures are read, ends the process with the jobs
+ * it keeps, as one after the write does (#2819). The process retires at the Stop, so admit refuses the write.
+ * Only while it is still the session’s live process: its exit removes its record (processGone), and its group ID may
+ * name another process by then (found in review of #2837).
+ * @param {any} rt @param {string} sessionId @param {any} execution @param {AbortSignal} signal
+ */
+export function stopUntilWritten(rt, sessionId, execution, signal) {
+  return stopOnAbort(signal, () => {
+    if (rt.running.executionOf(sessionId) !== execution) return Promise.resolve({ gone: Promise.resolve() });
+    const keep = Array.isArray(signal.reason?.keepJobs) ? signal.reason.keepJobs : [];
+    return Promise.resolve(execution.control.stop?.(keep));
+  });
+}
+
+/**
  * Starts a begun turn in the live process: its message is written in, and what’s returned settles at the turn’s
  * result, as deliver() does. A process that turned it away since enters() asked ends the turn quietly, and its message
- * goes back, never taken (putBack).
- * @param {any} execution @param {any} session @param {any} message @param {any} ctx @returns {Promise<unknown>}
+ * goes back, never taken (putBack). `early` is the turn’s Stop until now (stopUntilWritten), which the write’s replaces.
+ * @param {any} execution @param {any} session @param {any} message @param {any} ctx @param {{ off: () => void }} [early]
+ * @returns {Promise<unknown>}
  */
-export function writeInto(execution, session, message, ctx) {
+export function writeInto(execution, session, message, ctx, early) {
+  early?.off();
   const start = execution.control.admit?.(session, message, ctx);
   if (!start) return Promise.reject(refusedAtWrite(execution));
   return start();
