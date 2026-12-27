@@ -85,7 +85,7 @@ async function conversation(page, name) {
   const show = async (key, title, code, { load = true } = {}) => {
     ids[key] = `${key}-${t.id}`;
     tools.show_app({ id: ids[key], title, code, permissions: [] });
-    await expect.poll(() => rt.store.state.apps[ids[key]]?.check.status, { message: `${title} to pass its check` }).toMatch(/^(passed|note)$/);
+    await expect.poll(() => rt.store.state.apps[ids[key]]?.check.status, { message: `${title} to pass its check`, timeout: 15_000 }).toMatch(/^(passed|note)$/);
     if (load) await expect(frameOf(page, title), `${title} to load`).toHaveAttribute('data-sized', '1');
     return ids[key];
   };

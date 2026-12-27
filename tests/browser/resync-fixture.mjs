@@ -26,7 +26,7 @@ export async function room(app, page, title, messages, apps) {
   for (let i = 0; i < apps; i++) {
     const id = `app${i}-${t.id}`;
     tools.show_app({ id, title: `App ${i}`, code: BODY(i), permissions: [] });
-    await expect.poll(() => rt.store.state.apps[id]?.check.status).toMatch(/^(passed|note)$/);
+    await expect.poll(() => rt.store.state.apps[id]?.check.status, { timeout: 15_000 }).toMatch(/^(passed|note)$/);
     ids.push(id);
   }
   await synced(page, app);

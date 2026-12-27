@@ -373,7 +373,7 @@ export class Ledger {
     if (commit) await this.recordCommit(turn, cmdId, commit, cwd, facts.commit?.message ?? '');
     // A push Claude Code reported that the command line doesn’t show is the one push, as it says nothing of what it sent.
     const reported = facts.pushes.length === 0 && op?.push ? [{ remote: null, refs: [], branch: '' }] : [];
-    recordPushes(this, turn, cmdId, [...facts.pushes, ...reported], op?.push?.branch ?? commit?.branch ?? '', cwd);
+    await recordPushes(this, turn, cmdId, [...facts.pushes, ...reported], op?.push?.branch ?? commit?.branch ?? '', cwd);
     for (const x of facts.external)
       this.add(
         w.convId,

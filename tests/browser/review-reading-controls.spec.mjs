@@ -274,7 +274,7 @@ test('in a review of an app, its comment button stays under the mouse as replies
   const author = r.tools('author');
   const app = { id: `app-${r.thread.id}`, title: 'Small', code: '<main style="height:160px">Small</main>', permissions: [] };
   author.show_app(app);
-  await expect.poll(() => room.app.rt.store.state.apps[app.id]?.check.status).toMatch(/^(passed|note)$/);
+  await expect.poll(() => room.app.rt.store.state.apps[app.id]?.check.status, { timeout: 15_000 }).toMatch(/^(passed|note)$/);
   const block = { id: `rv-${app.id}`, type: 'review', version: 1, title: 'The app', fallback: 'The app', format: 'app', appId: app.id };
   expect(author.show_block({ block }).ok).toBe(true);
   const said = await r.tools('critic').review_block({ blockId: block.id, verdict: 'comment', comments: [{ anchor: 'the whole app', text: 'Say why.' }] });

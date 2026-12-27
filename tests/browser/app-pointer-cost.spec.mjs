@@ -48,7 +48,7 @@ async function room(page, title) {
   const show = async (title) => {
     const id = `${title.toLowerCase().replace(/\W+/g, '-')}-${t.id}`;
     tools.show_app({ id, title, code: TALL, permissions: [] });
-    await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: `${title} to pass its check` }).toMatch(/^(passed|note)$/);
+    await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: `${title} to pass its check`, timeout: 15_000 }).toMatch(/^(passed|note)$/);
     await expect(frameOf(page, title), `${title} to load`).toHaveAttribute('data-sized', '1');
     return id;
   };

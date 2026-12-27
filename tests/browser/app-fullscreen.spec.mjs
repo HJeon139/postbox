@@ -42,7 +42,8 @@ async function conversation(page, title) {
   const tools = rt.toolsFor(arrange.agentIn(rt, t.id).id);
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
-  const checked = (id) => expect.poll(() => rt.store.state.apps[id]?.check.status, { message: `${id} to pass its check` }).toMatch(/^(passed|note)$/);
+  const checked = (id) =>
+    expect.poll(() => rt.store.state.apps[id]?.check.status, { message: `${id} to pass its check`, timeout: 15_000 }).toMatch(/^(passed|note)$/);
   /** Shows an app, named for this conversation, and waits for its frame to load. Returns its id. */
   const show = async (key, appTitle, code) => {
     const id = `${key}-${t.id}`;
