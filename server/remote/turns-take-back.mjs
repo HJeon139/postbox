@@ -1,8 +1,8 @@
 // An agent’s next turn on a host finds its thread still held by an earlier turn there, as Codex’s “already has an
 // active writer” (#2081; designs/architecture/remote-hosts.md, “Turn states”, its “Taking a thread back”). The turn
 // takes the thread back only from a host turn Postbox started for this agent in this conversation and is already
-// stopping, by asking the daemon for that turn’s stop again: the daemon signals only the runner it recorded for that
-// turn. Any other holder is named, and never stopped.
+// stopping, by asking the daemon for that turn’s stop again: the daemon signals the runner’s process group, and the
+// tool shells it recorded for that turn. Any other holder is named, and never stopped.
 
 import { remoteOf } from './turns-shared.mjs';
 import { sendStop } from './turns-stops.mjs';
