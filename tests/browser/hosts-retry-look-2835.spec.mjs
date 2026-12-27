@@ -149,3 +149,38 @@ for (const s of STEPS)
       await expect(retry, 'focus stays on it').toBeFocused();
       expect(await enter(page, retry), 'and a press sends').toBe(1);
     });
+
+test('#2835 Remove started once Retry now is answered, before its change is heard: it stays held until the removal is answered', async ({ page }) => {
+  allowPageError(page, /status of 409/);
+  await page.clock.install();
+  const { retry } = await start(page, 'Retry now');
+  await expect(retry).toHaveText('Retry now');
+  await keepCard(page, retry);
+  let retries = 0;
+  const answered = await holdAnswers(page, '**/api/hosts/*/retry', (r) => r.method() === 'POST' && retries++ === 0);
+  expect(await enter(page, retry)).toBe(1);
+  await answered.fetched;
+  // Time stands still from here, so press-once still holds Retry now as the removal starts.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10));
+  answered.release();
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(40);
+      return page.locator('#live').textContent();
+    })
+    .toBe(`Connecting to ${NAME}`);
+  let removals = 0;
+  const removal = await holdAnswers(page, '**/api/hosts/*', (r) => r.method() === 'DELETE' && removals++ === 0, { refuse: REFUSAL });
+  await page.getByRole('button', { name: `Remove ${NAME}`, exact: true }).click();
+  await page.locator('#ho-remove-go').click();
+  await removal.fetched;
+  await expect(retry, 'press-once still holds it').toHaveAttribute('aria-busy', 'true');
+  await page.clock.resume();
+  await expect(retry, 'press-once let it go').not.toHaveAttribute('aria-busy', 'true');
+  expect(await sameRetry(retry), 'the same Retry now, not drawn again').toBe(true);
+  await looksHeld(retry, 'held while the removal is on its way');
+  await expect(retry, 'saying what’s on its way').toHaveText(`Removing Postbox from ${NAME}…`);
+  removal.release();
+  await looksOn(retry, 'on once it’s answered');
+  await expect(retry).toHaveText('Retry now');
+});
