@@ -19,7 +19,7 @@ const NAMED = 3;
  * the host confirms each ended, or, with no holder known, if one ended during this turn (`live.stopEnded`), as Codex
  * may have refused before that. Otherwise `why` says which turn holds the thread and why it wasn’t taken back.
  * @param {RemoteTurns} rts @param {Live} live @param {(state: any) => boolean} holds  over a session’s backendState
- * @param {number} waitMs @param {AbortSignal} [signal]  the turn’s: a Stop ends the wait
+ * @param {number} waitMs @param {AbortSignal} [signal]  the turn’s: its abort ends the wait
  * @returns {Promise<{ taken: true } | { taken: false, why: string }>}
  */
 export async function takeBack(rts, live, holds, waitMs, signal) {
@@ -59,7 +59,8 @@ function knownHolders(rts, live, holds) {
 
 /**
  * Sends a stop Postbox is already waiting on again, and settles with how it went: `ended` once the host confirms it,
- * `unkilled` if its runner outlived the kill, `waiting` at waitMs or a Stop.
+ * `unkilled` if its runner outlived the kill, `waiting` at waitMs or once the turn’s signal aborts: a Stop, or Postbox
+ * stopping the turn, as when its conversation is deleted or its host removed.
  * @param {RemoteTurns} rts @param {string} turn @param {number} waitMs @param {AbortSignal} [signal]
  * @returns {Promise<'ended' | 'unkilled' | 'waiting'>}
  */
