@@ -1,6 +1,6 @@
 // What a turn's adapter is given (adapterContext): the turn's settings and permissions, and the callbacks through which
-// it reports its words, steps, status, compactions, model and sources as the turn runs. Moved from
-// server/runtime.mjs (#1236), where it was turnContext; turn-run.mjs's runTurn calls it.
+// it reports its words, steps, status, compactions, model and sources as the turn runs.
+// turn-run.mjs’s runTurn calls it.
 
 import { cutText } from '../shared/text-parts.mjs';
 import { startsAgents } from './adapters/guide-hand-off.mjs';

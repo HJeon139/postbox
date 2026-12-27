@@ -1,5 +1,5 @@
 // Where server code reads store.pending, by file and function, with the reason each read decides a write: the pending
-// sites tests/store-held-guard.test.mjs places. Moved out of that file, which had reached its length limit.
+// sites tests/store-held-guard.test.mjs places.
 
 import { CHILD_PENDING } from './store-held-pending-children.mjs';
 import { DELETE_PENDING } from './store-held-pending-deletes.mjs';

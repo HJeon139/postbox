@@ -1,4 +1,4 @@
-// A file a person attached, served by its id (/api/files/:id): moved from server/index.mjs’s routes as it was.
+// A file a person attached, served by its id (/api/files/:id).
 
 import { INLINE_TYPES } from './blobs.mjs';
 import { httpError } from './helpers.mjs';

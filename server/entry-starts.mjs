@@ -1,5 +1,5 @@
-// Whether an entry waiting in an agent’s inbox may start its turn, by how the agent is. Moved out of Delivery, which holds
-// the inbox (server/delivery.mjs).
+// Whether an entry waiting in an agent’s inbox may start its turn, by how the agent is. Delivery, which holds the inbox
+// (server/delivery.mjs), asks it.
 
 import { failedForYou } from '../shared/needs.mjs';
 

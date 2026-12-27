@@ -1,7 +1,6 @@
 // The UI tools an agent calls during a turn, the same set MCP exposes (server/mcp.mjs): each tool’s handler, bound to
 // the session it acts for and the turn it acts in, recorded as a step of that turn (recordedTools). Most handlers
-// delegate to the module that owns their block, app, wake or read. Moved out of server/runtime.mjs; Runtime keeps
-// toolsFor, which delegates here.
+// delegate to the module that owns their block, app, wake or read. Runtime’s toolsFor delegates here.
 
 import { termKey } from '../shared/term-key.mjs';
 import { cutText } from '../shared/text-parts.mjs';

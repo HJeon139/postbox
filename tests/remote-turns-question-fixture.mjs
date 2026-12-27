@@ -1,7 +1,7 @@
-// The recorded AskUserQuestion prompts and the helpers the #1059 host-question tests share, moved from
-// tests/remote-turns-question.test.mjs unchanged. The prompts are recorded (fixtures/claude-code/ask-user-question-prompts.json,
-// Claude Code 2.1.319, #521). The call’s stream line is the recorded turn’s first tool call with AskUserQuestion in it,
-// as tests/ask-question-cli.test.mjs builds it: no stream recorded on a host has this call.
+// The recorded AskUserQuestion prompts and the helpers the #1059 host-question tests share. The prompts are recorded
+// (fixtures/claude-code/ask-user-question-prompts.json, Claude Code 2.1.319, #521). The call’s stream line is the
+// recorded turn’s first tool call with AskUserQuestion in it, as tests/ask-question-cli.test.mjs builds it: no stream
+// recorded on a host has this call.
 
 import { readFileSync } from 'node:fs';
 import { fixtureLines } from './fake-daemon.mjs';

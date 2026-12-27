@@ -1,6 +1,6 @@
 # Remote hosts
 
-Part of [the architecture](../architecture.md). How an agent’s turns run on another machine: the daemon, its protocol, the shim, turn states and the security of the link. Setting up a host, and what the person sees, is in [designs/remote-hosts.md](../remote-hosts.md); the live checklist is [tests/uat/remote-hosts.md](../../tests/uat/remote-hosts.md).
+Part of [the architecture](../architecture.md). How an agent’s turns run on another machine: the daemon, its protocol, the shim, turn states and the security of the link. Its child, [remote-protocol.md](remote-protocol.md), holds the protocol’s contract: the JSON lines each side speaks, their versions and tokens, and the layout of a turn’s folder on the host. Setting up a host, and what the person sees, is in [designs/remote-hosts.md](../remote-hosts.md); the live checklist is [tests/uat/remote-hosts.md](../../tests/uat/remote-hosts.md).
 
 **Status:** built, for [#120](https://github.com/HJeon139/postbox/issues/120), and run end to end with only `ssh` replaced (“What the tests show”, below). What only a real host can show is in “Still to confirm”. It condenses [the design](https://github.com/HJeon139/postbox/issues/120#issuecomment-6371251024), corrected by [the check against the official docs](https://github.com/HJeon139/postbox/issues/120#issuecomment-6371712349), and rests on [probes on real hosts](https://github.com/HJeon139/postbox/issues/120#issuecomment-6368886246). Where a number is still being measured, “Still to confirm” below says so.
 
@@ -108,7 +108,7 @@ Each `host attach`, install and `host serve` is a process of its own, so one dae
 
 ## Postbox and the daemon
 
-Postbox and the daemon speak JSON lines over the SSH channel’s stdio. No socket is forwarded and no port opened on either machine.
+Postbox and the daemon speak JSON lines over the SSH channel’s stdio. No socket is forwarded and no port opened on either machine. How each message is framed, versioned and checked is in [remote-protocol.md](remote-protocol.md).
 
 | From Postbox | Does |
 |---|---|

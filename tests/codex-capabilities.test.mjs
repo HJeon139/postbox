@@ -1,4 +1,4 @@
-// The Codex backend’s capabilities, moved out of tests/codex.test.mjs, which is at its length ceiling.
+// The Codex backend’s capabilities.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

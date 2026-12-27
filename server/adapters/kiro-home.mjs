@@ -1,4 +1,4 @@
-// The Kiro home a turn runs with, moved from kiro-cli.mjs unchanged.
+// The Kiro home a turn runs with.
 
 import { homedir } from 'node:os';
 import { join } from 'node:path';

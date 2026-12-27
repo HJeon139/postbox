@@ -1,5 +1,4 @@
-// What the Antigravity CLI backend can do, as adapter.mjs’s capabilities say, moved out of antigravity-cli.mjs under
-// the file-length rule. antigravity-cli.mjs re-exports it.
+// What the Antigravity CLI backend can do, as adapter.mjs’s capabilities say. antigravity-cli.mjs re-exports it.
 
 import { AGY_DEFAULT_MODEL } from '../../shared/agent-facts.mjs';
 import { HOOK_PROMPTS } from '../remote/host/agy-hook.mjs';

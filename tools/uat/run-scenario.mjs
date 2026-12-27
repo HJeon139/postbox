@@ -1,7 +1,6 @@
-// The scenario a run plays, from its options (moved out of tools/uat-run.mjs, which is at its length ceiling): its file
-// read and parsed, cut to the phases --phases names (tools/uat/phases.mjs), host mode applied, and the run refused
-// before anything starts when it would need --compat or --release, or names a trigger that doesn’t exist in a phase
-// it plays.
+// The scenario a run plays, from its options: its file read and parsed, cut to the phases --phases names
+// (tools/uat/phases.mjs), host mode applied, and the run refused before anything starts when it would need --compat or
+// --release, or names a trigger that doesn’t exist in a phase it plays.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

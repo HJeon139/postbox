@@ -1,5 +1,5 @@
 // ── The Agents section, the Work ledger and the right pane (#105, #132, #146) ──────────────────────────────
-// Moved out of tools/uat/room-checks.mjs, which spreads them into its CHECKS.
+// tools/uat/room-checks.mjs spreads them into its CHECKS.
 
 import { chosenText, ranDiffers, switchesOf } from './switch-facts.mjs';
 

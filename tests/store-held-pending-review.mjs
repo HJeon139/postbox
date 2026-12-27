@@ -1,5 +1,5 @@
-// The store.pending reads of server/review-*.mjs, by file and function, with the reason each read decides a write: moved out
-// of tests/store-held-pending-sites.mjs, at its length limit, and spread back into its PENDING.
+// The store.pending reads of server/review-*.mjs, by file and function, with the reason each read decides a write,
+// spread into tests/store-held-pending-sites.mjs’s PENDING.
 
 /** store.pending reads in a review’s own modules. */
 export const REVIEW_PENDING = {

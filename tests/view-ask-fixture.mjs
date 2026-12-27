@@ -1,6 +1,5 @@
 // The fixture for #1927’s view-card tests (tests/view-ask-waiters.test.mjs): agents in a conversation, each with an app
-// of its own, a browser that isn’t downloaded yet, and what each agent was told. Moved out of that file, which had
-// reached its length limit.
+// of its own, a browser that isn’t downloaded yet, and what each agent was told.
 
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';

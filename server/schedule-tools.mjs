@@ -1,8 +1,7 @@
-// schedule_wake and cancel_wake (#458), the tools. schedule_wake asks to be woken later; moved from server/runtime.mjs,
-// whose toolsFor calls it, to keep runtime.mjs under its ceiling. cancel_wake: an agent cancels a wake it scheduled with
-// schedule_wake, which gave it the wake's id, once it has finished the work the wake was for. It reaches only that
-// session's own pending wakes, and cancels as the person's Cancel does (Runtime.cancelSchedule): the schedule line reads
-// canceled, and no turn starts.
+// schedule_wake and cancel_wake (#458), the tools. schedule_wake asks to be woken later. cancel_wake: an agent cancels a
+// wake it scheduled with schedule_wake, which gave it the wake’s id, once it has finished the work the wake was for. It
+// reaches only that session’s own pending wakes, and cancels as the person’s Cancel does (Runtime.cancelSchedule): the
+// schedule line reads canceled, and no turn starts.
 
 import { PENDING_WAKES } from '../shared/limits.mjs';
 import { checksName, checksOf, sinceFor } from './checks-wake.mjs';
