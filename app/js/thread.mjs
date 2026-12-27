@@ -1460,9 +1460,12 @@ export function mountComposer(threadId, { side = false } = {}) {
       (action.isConnected ? action : ta).focus();
     };
     const choose = (jobs) => {
+      // The question asked last, read now: the row stays while the agent is busy, and a later Stop, on this page or
+      // another, may have asked about a newer turn since it was built (#2846).
+      const now = S().sessions[se.id]?.stopAsk ?? asked.get(se.id) ?? ask;
       asked.delete(se.id);
-      stopSession(se, jobs, ask?.turnId ?? null, false, ask?.idleAfter ?? null)
-        .then((r) => say(stoppedSaid(se, r, jobs, one)))
+      stopSession(se, jobs, now?.turnId ?? null, false, now?.idleAfter ?? null)
+        .then((r) => say(stoppedSaid(se, r, jobs, (now?.jobs ?? 1) === 1)))
         .catch((e) => toast({ title: `Couldn’t stop ${se.handle}`, text: e.message, level: 'blocking' }))
         .finally(done);
     };
