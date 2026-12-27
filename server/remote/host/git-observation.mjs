@@ -25,18 +25,23 @@ export async function observeCommit(git, worktree, sha) {
   if (id && id.code !== 0) return unknown;
   const commit = id ? id.stdout.trim() : sha;
   if (!WHOLE_ID.test(commit) || !commit.startsWith(sha)) return unknown;
-  const refs = await git(worktree, ['branch', '-a', `--contains=${commit}`, '--no-color', '--no-column', '--sort=refname', '--format=%(refname)'], opts);
+  const refs = await git(
+    worktree,
+    ['branch', '-a', `--contains=${commit}`, '--no-color', '--no-column', '--sort=refname', '--format=%(objectname) %(refname)'],
+    opts,
+  );
   if (refs.code !== 0) return unknown;
-  const names = refs.stdout.split('\n').filter(Boolean);
+  const held = refs.stdout.split('\n').filter(Boolean);
   // `branch --contains` names main and origin/main for a commit whose parent is gone, and exits 0 (#2852). So a commit
-  // it calls pushed is walked to the remotes too: the walk fails on a missing parent, and lists nothing for a commit a
-  // remote holds. One line at most, so a long history never outgrows git’s output.
-  const remote = names.some((ref) => ref.startsWith('refs/remotes/'));
-  const walk = remote ? await git(worktree, ['rev-list', '--max-count=1', commit, '--not', '--remotes'], opts) : null;
+  // it calls pushed is walked to the remote tips it named: the walk fails on a missing parent, and lists nothing for a
+  // commit a tip holds, though its branch is deleted meanwhile. One line at most, so a long history never outgrows
+  // git’s output, and `--` so a file named like the ID isn’t taken for it.
+  const tips = held.filter((line) => line.includes(' refs/remotes/')).map((line) => line.split(' ')[0]);
+  const walk = tips.length ? await git(worktree, ['rev-list', '--max-count=1', commit, '--not', ...tips, '--'], opts) : null;
   if (walk && walk.code !== 0) return unknown;
-  const pushed = remote && !walk?.stdout.trim();
+  const pushed = tips.length > 0 && !walk?.stdout.trim();
   // Left a branch only when no ref holds it: a pushed commit whose local branch was deleted is still on its remote one.
-  return { pushed, worktree, ...(names.length ? {} : { left: true }) };
+  return { pushed, worktree, ...(held.length ? {} : { left: true }) };
 }
 
 /** How many commits one batch of `observeCommits` names on git’s command line. */

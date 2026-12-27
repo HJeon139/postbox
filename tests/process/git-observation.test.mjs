@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -69,7 +69,7 @@ test('#718 a branch read or a walk git refuses leaves the commit’s state unkno
   const walkFails = async (/** @type {string} */ _cwd, /** @type {string[]} */ args) =>
     args[0] === 'rev-list'
       ? { code: 128, stdout: '', stderr: 'fatal: Failed to traverse parents' }
-      : { code: 0, stdout: 'refs/remotes/origin/main\n', stderr: '' };
+      : { code: 0, stdout: `${'d'.repeat(40)} refs/remotes/origin/main\n`, stderr: '' };
   assert.deepEqual(await observeCommit(/** @type {any} */ (walkFails), '/work', sha), { pushed: null, worktree: '/work' });
 });
 
@@ -87,16 +87,16 @@ test('#2852 a commit read alone costs main’s one git command, a short ID one m
     const state = await observeCommit(/** @type {any} */ (answering(refs)), '/work', id);
     return [state.pushed, asked.map((args) => args[0]).join(' ')];
   };
-  assert.deepEqual(await read('refs/heads/main\n', sha), [false, 'branch']);
+  assert.deepEqual(await read(`${sha} refs/heads/main\n`, sha), [false, 'branch']);
   assert.deepEqual(await read('', sha.slice(0, 9)), [false, 'rev-parse branch']);
-  assert.deepEqual(await read('refs/remotes/origin/main\n', sha), [true, 'branch rev-list']);
+  assert.deepEqual(await read(`${sha} refs/remotes/origin/main\n`, sha), [true, 'branch rev-list']);
 });
 
 test('#2852 an unpushed commit whose walk outgrows git’s output reads unpushed, alone and in a batch, as on main', async () => {
   const sha = 'c'.repeat(40);
   // runGit’s answer once rev-list prints past its 16 MiB buffer, as a long history on no remote does.
   const long = async (/** @type {string} */ _cwd, /** @type {string[]} */ args) => {
-    if (args[0] === 'branch') return { code: 0, stdout: 'refs/heads/main\n', stderr: '' };
+    if (args[0] === 'branch') return { code: 0, stdout: `${sha} refs/heads/main\n`, stderr: '' };
     if (args.includes('--no-walk')) return { code: 0, stdout: `${sha}\n`, stderr: '' };
     if (args.includes('--branches')) return { code: 0, stdout: '', stderr: '' };
     return { code: 1, stdout: sha, stderr: '' };
@@ -113,7 +113,7 @@ test('#2852 a batch whose walks fail costs a git command a commit, and one more 
     const git = async (/** @type {string} */ _cwd, /** @type {string[]} */ args) => {
       n++;
       const hit = args.some((a) => broken.includes(a) || broken.some((b) => a === `--contains=${b}`));
-      if (args[0] === 'branch') return { code: 0, stdout: hit ? 'refs/remotes/origin/main\n' : 'refs/heads/topic\n', stderr: '' };
+      if (args[0] === 'branch') return { code: 0, stdout: `${'d'.repeat(40)} ${hit ? 'refs/remotes/origin/main' : 'refs/heads/topic'}\n`, stderr: '' };
       if (args.includes('--no-walk')) return { code: 0, stdout: `${shas.join('\n')}\n`, stderr: '' };
       return hit ? { code: 128, stdout: '', stderr: 'fatal: Failed to traverse parents' } : { code: 0, stdout: `${args[1]}\n`, stderr: '' };
     };
@@ -127,6 +127,35 @@ test('#2852 a batch whose walks fail costs a git command a commit, and one more 
   const grouped = await calls(shas.slice(0, 8));
   const interleaved = await calls(shas.filter((_, i) => i % 2));
   assert.deepEqual([grouped, interleaved], [3 + 16 + 8, 3 + 16 + 8]);
+});
+
+/** A repository whose second commit only a remote-tracking branch holds. */
+const remoteOnly = (/** @type {string} */ prefix) => {
+  const work = join(realpathSync(mkdtempSync(join(tmpdir(), prefix))), 'work');
+  git(tmpdir(), 'init', '-q', '-b', 'main', work);
+  git(work, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'base');
+  const sha = git(work, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'topic');
+  git(work, 'update-ref', 'refs/remotes/origin/topic', sha);
+  return { work, sha };
+};
+
+test('#2852 a pushed commit stays pushed when a file in its checkout is named like its ID', async (t) => {
+  const { work, sha } = remoteOnly('obs-named-');
+  t.after(() => rmSync(join(work, '..'), { recursive: true, force: true }));
+  writeFileSync(join(work, sha), 'an artifact');
+  assert.deepEqual(await observeCommit(runGit, work, sha), { pushed: true, worktree: work });
+  assert.deepEqual(Object.fromEntries(await observeCommits(runGit, work, [sha])), { [sha]: { pushed: true, worktree: work } });
+});
+
+test('#2852 a pushed commit whose remote branch is deleted while it’s read still reads pushed, as on main', async (t) => {
+  const { work, sha } = remoteOnly('obs-race-');
+  t.after(() => rmSync(join(work, '..'), { recursive: true, force: true }));
+  const deleting = async (/** @type {string} */ cwd, /** @type {string[]} */ args, /** @type {any} */ opts) => {
+    const r = await runGit(cwd, args, opts);
+    if (args[0] === 'branch') git(work, 'update-ref', '-d', 'refs/remotes/origin/topic');
+    return r;
+  };
+  assert.deepEqual(await observeCommit(/** @type {any} */ (deleting), work, sha), { pushed: true, worktree: work });
 });
 
 test('#2823 many commits are read with three git commands, and each answer is the one observeCommit gives', async (t) => {
