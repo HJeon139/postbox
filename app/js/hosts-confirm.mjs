@@ -5,7 +5,7 @@
 import { api, S } from './client.mjs';
 import { fill, h, icon, plural } from './dom.mjs';
 import { withCode } from './hosts-parts.mjs';
-import { doneWith, focusNew, free, hold, refusedClosed } from './hosts-step.mjs';
+import { doneWith, ended, focusNew, free, hold, refusedClosed, waitForStep } from './hosts-step.mjs';
 import { openDialog, say, toast } from './ui.mjs';
 
 /** Why an install failed, and what to do next. @param {any} e */
@@ -29,16 +29,18 @@ function installGo(host, result, close) {
       type: 'button',
       id: 'ho-install-go',
       onclick: async () => {
-        if (!hold(go, 'Installing…')) return;
+        if (!hold(host.id, go, 'Installing…')) return;
         fill(result);
         try {
           const r = await api(`/api/hosts/${host.id}/install`, {});
+          ended(host.id);
           doneWith(go, close);
           toast({
             title: r.installed === false ? `This Postbox was already on ${host.name}` : `Installed Postbox on ${host.name}`,
             text: 'Postbox connects when an agent’s turn there needs it.',
           });
         } catch (e) {
+          ended(host.id);
           if (!go.isConnected) return refusedClosed(`Couldn’t install Postbox on ${host.name}`, e);
           fill(result, installFailed(e));
           free(go, 'Install again');
@@ -47,7 +49,7 @@ function installGo(host, result, close) {
     },
     'Install',
   );
-  return go;
+  return waitForStep(host.id, go);
 }
 
 /** Installing writes on both computers, so it says what it writes, in describeInstall’s words, then installs. @param {any} host */
@@ -89,16 +91,24 @@ export const confirmTakeover = (host) => {
     {
       type: 'button',
       id: 'ho-takeover-go',
-      onclick: () =>
+      onclick: () => {
+        if (!hold(host.id, go, 'Taking over…')) return;
         api(`/api/hosts/${host.id}/retry`, { takeover: true })
           .then(() => {
+            ended(host.id);
             doneWith(go, dlg.close);
             say(`Taking over ${host.name}`);
           })
-          .catch((e) => toast({ title: `Couldn’t take over ${host.name}`, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' })),
+          .catch((e) => {
+            ended(host.id);
+            free(go, 'Take over');
+            toast({ title: `Couldn’t take over ${host.name}`, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' });
+          });
+      },
     },
     'Take over',
   );
+  waitForStep(host.id, go);
   const dlg = openDialog({
     title: `Take over ${host.name}?`,
     role: 'alertdialog',
@@ -145,16 +155,18 @@ function removeGo(host, status, { noToken, label }, close) {
       // It names the host, whose name may be long: it wraps rather than run off a narrow window.
       style: { whiteSpace: 'normal', overflowWrap: 'anywhere', height: 'auto', minHeight: '32px', paddingBlock: '6px' },
       onclick: async () => {
-        if (!hold(go, noToken ? 'Removing…' : `Removing Postbox from ${host.name}…`)) return;
+        if (!hold(host.id, go, noToken ? 'Removing…' : `Removing Postbox from ${host.name}…`)) return;
         fill(status);
         try {
           const r = await api(`/api/hosts/${host.id}`, undefined, 'DELETE');
+          ended(host.id);
           const open = go.isConnected;
           doneWith(go, close);
           // Its card, and the Remove… focus went back to, go with the host.
           if (open) focusNew();
           toast({ title: `Removed ${host.name}`, text: r.stopped ? `Stopped ${plural(r.stopped, 'turn')} there first.` : '' });
         } catch (e) {
+          ended(host.id);
           if (!go.isConnected) return refusedClosed(`Couldn’t remove ${host.name}`, e);
           fill(status, removeFailed(e));
           free(go, 'Try again');
@@ -164,7 +176,7 @@ function removeGo(host, status, { noToken, label }, close) {
     icon('trash', 'i-sm'),
     label,
   );
-  return go;
+  return waitForStep(host.id, go);
 }
 
 /**
