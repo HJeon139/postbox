@@ -33,7 +33,7 @@ export const pauseFunction = (limitS = TEST_PAUSE_LIMIT_S) =>
  * The install script, joined into one line. $1 is the version, which installCommand checks. Exit codes are install.mjs’s
  * SCRIPT_EXITS, and 75 (`busy` or `starting`); any other failure exits as set -e does, with the command’s own message
  * on stderr. `same` appends an x to each file it compares, since $(…) drops trailing new lines. What it refuses, when
- * it exits 75, when it replaces a version, how it holds the start lock, and what `takeb` and its last check do about
+ * it exits 75, when it replaces a version, how it holds the start lock, and what `place` and its last check do about
  * mv putting a folder inside one that’s there already: designs/architecture/remote-hosts.md, “Installing the host
  * code” and “Locks on the host”.
  */
@@ -81,12 +81,15 @@ export const INSTALL_SCRIPT = `
   me="{\\"pid\\":$$,\\"bootId\\":\\"$(cat /proc/sys/kernel/random/boot_id)\\",\\"startTime\\":$1}"; };
   self;
   dead() { if [ -f "$1/${LOCK_OWNER}" ]; then if live "$1/${LOCK_OWNER}"; then return 1; fi; return 0; fi; [ -n "$(find "$1" -prune -mmin +1 2>/dev/null)" ]; };
-  mine() { [ "$(cat "$1/${LOCK_OWNER}" 2>/dev/null)" = "$me" ] || [ -e "$1/.${LOCK_OWNER}.$$" ]; };
+  gone() { [ -f "$1/${LOCK_OWNER}" ] || return 0; dead "$1"; };
+  mine() { [ "$(cat "$1/${LOCK_OWNER}" 2>/dev/null)" = "$me" ]; };
   drop() { if mine "$1"; then rm -rf "$1.free.$$"; mv "$1" "$1.free.$$" && rm -rf "$1.free.$$" || true; fi; };
-  held() { for a in "$lk".break.gone.*; do [ -d "$a" ] || continue; mine "$a" && continue; dead "$a" || return 0; rm -rf "$a"; done; return 1; };
-  takeb() { q=$lk.break.new.$$; rm -rf "$q"; if mkdir "$q" && printf "%s\\n" "$me" > "$q/${LOCK_OWNER}" && mv "$q" "$lk.break" 2>/dev/null && mine "$lk.break"; then held || return 0; dropb; return 1; fi; rm -rf "$q" "$lk.break/\${q##*/}"; return 1; };
-  unb() { g=$lk.break.gone.$$; dead "$lk.break" || return 0; if [ -e "$g" ]; then dead "$g" || return 0; rm -rf "$g"; fi; mv "$lk.break" "$g" 2>/dev/null || return 0; if dead "$g"; then rm -rf "$g"; fi; };
-  dropb() { g=$lk.break.gone.$$.f; if [ -e "$g" ] && dead "$g"; then rm -rf "$g"; fi; if [ -e "$g" ]; then :; elif mine "$lk.break"; then mv "$lk.break" "$g" 2>/dev/null || true; fi; for a in "$lk".break.gone.*; do if [ -d "$a" ] && mine "$a"; then rm -rf "$a"; fi; done; };
+  held() { for a in "$lk".break.gone.*; do [ -d "$a" ] || continue; mine "$a" && continue; gone "$a" || return 0; rm -rf "$a" || true; done; return 1; };
+  place() { q=$1.new.$$; rm -rf "$q"; [ -e "$1" ] && return 1; if mkdir "$q" && printf "%s\\n" "$me" > "$q/${LOCK_OWNER}" && mv "$q" "$1" 2>/dev/null && mine "$1"; then return 0; fi; rm -rf "$q" "$1/\${q##*/}"; return 1; };
+  takeb() { place "$lk.break" || return 1; held || return 0; dropb; return 1; };
+  rnd() { dd if=/dev/urandom bs=8 count=1 2>/dev/null | cksum | tr -dc 0-9; };
+  unb() { g=$lk.break.gone.$$.$(rnd); dead "$lk.break" || return 0; [ -e "$g" ] && return 0; mv "$lk.break" "$g" 2>/dev/null || return 0; if gone "$g"; then rm -rf "$g" || true; fi; };
+  dropb() { g=$lk.break.gone.$$.$(rnd); if [ -e "$g" ]; then :; elif mine "$lk.break"; then mv "$lk.break" "$g" 2>/dev/null || true; fi; for a in "$lk".break.gone.*; do if [ -d "$a" ] && mine "$a"; then rm -rf "$a"; fi; done; };
   clean() { cd /; rm -rf "$t"; if [ -n "$h" ]; then drop "$lk"; fi; if [ -n "$hb" ]; then dropb; fi; };
   trap clean EXIT;
   mkdir -p "$r";
@@ -116,17 +119,15 @@ export const INSTALL_SCRIPT = `
   pause "\${POSTBOX_INSTALL_TEST_WAIT:-}" paused;
   mkdir -p "$r/locks";
   chmod 700 "$r/locks";
-  if mkdir "$lk" 2>/dev/null; then :;
+  if place "$lk"; then :;
   elif dead "$lk" && { takeb || { unb; takeb; }; }; then
   hb=1;
   if dead "$lk"; then pause "\${POSTBOX_INSTALL_TEST_BREAK:-}" breaking; mv "$lk" "$lk.stale.$$" 2>/dev/null || true; rm -rf "$lk.stale.$$"; fi;
   dropb;
   hb="";
-  mkdir "$lk" 2>/dev/null || starting;
+  place "$lk" || starting;
   else starting; fi;
   h=1;
-  printf "%s\\n" "$me" > "$lk/.${LOCK_OWNER}.$$";
-  mv -f "$lk/.${LOCK_OWNER}.$$" "$lk/${LOCK_OWNER}";
   pause "\${POSTBOX_INSTALL_TEST_HOLD:-}" held;
   if [ -e "$d" ]; then
   if live "$d/daemon.pid"; then busy; fi;

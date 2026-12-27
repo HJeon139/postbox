@@ -12,6 +12,7 @@ import {
   id,
   int,
   isObj,
+  LOGS,
   list,
   obj,
   oneOf,
@@ -256,13 +257,18 @@ export function checkDecision(v, at) {
 }
 
 /**
- * { code, message, re?, turn?, id? }: re is the type of the message it answers, turn the turn it’s about, and id the
+ * { code, message, re?, turn?, id?, persona?, log? }: re is the type of the message it answers, turn the turn it’s about, and id the
  * prompt or tool call it names, within that turn: an `re: 'prompt-expired'` error names the prompt whose end the daemon
  * couldn’t record, so Postbox ends exactly that card.
  */
-export function checkError(m) {
+export function checkError(m, { readLogs = false } = {}) {
   return (
-    fields(m, 'error', ['code', 'message'], ['re', 'turn', 'id', 'persona']) ||
+    fields(m, 'error', ['code', 'message'], ['re', 'turn', 'id', 'persona', 'log']) ||
+    opt(m.log, (v) =>
+      readLogs && m.re === 'read' && m.turn !== undefined
+        ? oneOf(v, 'error.log', LOGS)
+        : 'error.log names the log a read was for, so it comes with re: read and a turn on the channel to Postbox.',
+    ) ||
     oneOf(m.code, 'error.code', ERROR_CODES) ||
     str(m.message, 'error.message', REMOTE_LIMITS.messageChars, 1) ||
     opt(m.re, (v) => (typeof v === 'string' && /^[a-z][a-z-]{0,31}$/.test(v) ? '' : 'error.re must be the type of the message it answers.')) ||

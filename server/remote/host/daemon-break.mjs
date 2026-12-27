@@ -1,5 +1,6 @@
 // The break locks (designs/architecture/remote-hosts.md, “Locks on the host”): `<start lock>.break` and
-// daemon.pid.break, each held for one stale lock’s removal, and how a held lock is judged stale.
+// daemon.pid.break, each held for one stale lock’s removal, how a held lock is judged stale, and how a start lock or
+// break lock is placed whole.
 
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -38,12 +39,12 @@ export function lockStale(lock, now, proc, grace = LOCK_STALE_MS) {
  * @param {string} brk @param {string} me @param {() => number} now @param {LockProc} proc @param {number} grace
  */
 export function holdBreak(brk, me, now, proc, grace) {
-  if (!placeBreak(brk, me)) {
+  if (!placeLock(brk, me)) {
     if (!lockStale(brk, now, proc, grace)) return false;
     const aside = setAside(brk);
-    if (aside && !lockStale(aside, now, proc, grace)) return false;
+    if (aside && !asideStale(aside, now, proc, grace)) return false;
     if (aside) removeStale(aside);
-    if (!placeBreak(brk, me)) return false;
+    if (!placeLock(brk, me)) return false;
   }
   if (!heldAside(brk, me, now, proc, grace)) return true;
   dropBreak(brk, me);
@@ -79,17 +80,19 @@ function removeOwn(brk, aside) {
 }
 
 /**
- * Makes the break lock whole beside its name, with its record, and renames it in, which fails while one is there, so
- * it’s never seen without a record: true if it’s placed.
- * @param {string} brk @param {string} me
+ * Makes a start lock or break lock whole beside its name, with its record, and renames it in, which fails while one
+ * with anything in it is there (rename(2) replaces an empty folder), so it’s never seen without a record (#2812): true
+ * if it’s placed; throws if it can’t be made at all. A taker stalled before the rename holds nothing yet, so no other
+ * can find its lock without a record and break it.
+ * @param {string} lock @param {string} me
  */
-function placeBreak(brk, me) {
-  const tmp = `${brk}.new.${process.pid}`;
+export function placeLock(lock, me) {
+  const tmp = `${lock}.new.${process.pid}`;
   rmSync(tmp, { recursive: true, force: true });
   try {
     mkdirSync(tmp, { mode: DIR_MODE });
     writeFileSync(`${tmp}/${LOCK_OWNER}`, me, { mode: FILE_MODE });
-    renameSync(tmp, brk);
+    renameSync(tmp, lock);
     return true;
   } catch (e) {
     if (e.code === 'EEXIST' || e.code === 'ENOTEMPTY') return false;
@@ -123,10 +126,30 @@ function setAside(brk) {
 function heldAside(brk, me, now, proc, grace) {
   for (const aside of asides(brk)) {
     if (owner(aside) === me) continue;
-    if (!lockStale(aside, now, proc, grace)) return true;
+    if (!asideStale(aside, now, proc, grace)) return true;
     removeStale(aside);
   }
   return false;
+}
+
+/**
+ * Whether a break lock set aside holds nothing: it’s stale (lockStale), or it has no record. Every break lock is placed
+ * with its record and set aside whole, so one aside without a record is one a remover was killed partway through
+ * removing (#2812), not one being made. A record that’s there but can’t be read is judged by lockStale, by its age.
+ * @param {string} aside @param {() => number} now @param {LockProc} proc @param {number} grace
+ */
+function asideStale(aside, now, proc, grace) {
+  return noRecord(aside) || lockStale(aside, now, proc, grace);
+}
+
+/** Whether a lock has no owner record at all: not one that’s there but can’t be read. @param {string} lock */
+function noRecord(lock) {
+  try {
+    statSync(`${lock}/${LOCK_OWNER}`);
+    return false;
+  } catch (e) {
+    return e.code === 'ENOENT';
+  }
 }
 
 /**

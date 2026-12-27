@@ -72,10 +72,13 @@ export function apply(p, m) {
 export function applyIn(p, m) {
   const c = p.checking;
   // Only the line itself decides here: another writer’s line, even one ending where it would, proves nothing (#2703).
-  if (c && m.offset >= c.base && !m.cut && m.text === c.line) p.settle(true);
-  if (m.offset < p.inNext) return;
-  p.inNext = m.next;
-  if (!m.cut) p.emit('stdin-line', { offset: m.offset, next: m.next, text: m.text });
+  const found = c && m.offset >= c.base && !m.cut && m.text === c.line;
+  if (m.offset >= p.inNext) {
+    p.inNext = m.next;
+    if (!m.cut) p.emit('stdin-line', { offset: m.offset, next: m.next, text: m.text });
+  }
+  // The next write takes its base from inNext. A replay can settle the same look without another event (#2811).
+  if (found && p.checking === c) p.settle(true);
 }
 
 /** The lost line was found in in.jsonl, or found missing and is sent again. @param {boolean} arrived @param {RemoteProcess} p */
@@ -90,14 +93,14 @@ export function settle(p, arrived) {
   p.pump();
 }
 
-/** @param {RemoteProcess} p @param {{ code: string, message: string, re?: string }} m */
+/** @param {RemoteProcess} p @param {{ code: string, message: string, re?: string, log?: 'in' | 'out' }} m */
 export function onDaemonError(p, m) {
   if (m.re === 'start') {
     if (m.code === 'turn-exists' && p.startResent) return p.onStarted();
     return p.fail(Object.assign(new Error(m.message), { code: m.code }));
   }
-  // in.jsonl no longer reaches where the lost line would start (as when an ended turn’s logs are deleted): it isn’t there.
-  if (m.re === 'read' && m.code === 'bad-offset' && p.checking) return p.settle(false);
+  // Only in.jsonl’s bad offset settles a look. An older daemon’s unnamed error could be out.jsonl’s (#2811).
+  if (m.re === 'read' && m.log === 'in' && m.code === 'bad-offset' && p.checking) return p.settle(false);
   if (m.re === 'read') return p.fail(Object.assign(new Error(m.message), { code: m.code }));
   if (m.re === 'write') {
     p.note(`A line for the agent’s stdin wasn’t written on the host: ${m.message}`);
