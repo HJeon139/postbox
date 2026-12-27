@@ -49,9 +49,9 @@ const pin =
  * core.worktree is refused, and onRefuse hears why. Returns whether it committed in the project’s repository.
  * @param {string} cwd @param {{ id?: string, handle: string }} persona
  * @param {{ id?: string, folder?: string|null } | null | undefined} project @param {string} workRoot
- * @param {{ git?: Git, log?: (line: string) => void, onRefuse?: (r: { where: string, why: string }) => void }} [o]
+ * @param {{ git?: Git, log?: (line: string) => void, onCommit?: (sha: string) => void, onRefuse?: (r: { where: string, why: string }) => void }} [o]
  */
-export async function commitTurn(cwd, persona, project, workRoot, { git = defaultGit, log = (l) => console.error(l), onRefuse } = {}) {
+export async function commitTurn(cwd, persona, project, workRoot, { git = defaultGit, log = (l) => console.error(l), onRefuse, onCommit } = {}) {
   if (!project?.folder || sharedFolder(cwd, project, workRoot)) return false;
   const refuse = (/** @type {string} */ why, where = cwd) => {
     log(`Postbox didn’t commit @${persona.handle}’s work in ${where}: ${why}, so it stays uncommitted.`);
@@ -71,7 +71,7 @@ export async function commitTurn(cwd, persona, project, workRoot, { git = defaul
     if ('why' in done) refuse(done.why, sub.top);
     subs.set(link.path, await movedOn(pin(git, sub), link.sha));
   }
-  const done = await commitIn(git, place, { ...turn, theirs: repo, subs });
+  const done = await commitIn(git, place, { ...turn, theirs: repo, subs, onCommit });
   return 'why' in done ? refuse(done.why) : done.committed;
 }
 
@@ -81,13 +81,13 @@ export async function commitTurn(cwd, persona, project, workRoot, { git = defaul
  * Tells each once for the same refusal, and again only when the folder or reason changes, or once nothing is refused in
  * between (committed or cleaned up). Marks the step `postbox: true` so it doesn’t count as the agent’s own work (#1591).
  * @param {string} cwd
- * @param {{ persona: { id?: string, handle: string }, project?: { id?: string, folder?: string|null } | null, state?: Record<string, any>, saveState?: (patch: Record<string, any>) => void, activity?: (step: any) => void, uncommittedWork?: (refused: { where: string, why: string }[], o: { branch: string }) => void }} ctx
+ * @param {{ persona: { id?: string, handle: string }, project?: { id?: string, folder?: string|null } | null, state?: Record<string, any>, saveState?: (patch: Record<string, any>) => void, activity?: (step: any) => void, committedWork?: (sha: string) => void, uncommittedWork?: (refused: { where: string, why: string }[], o: { branch: string }) => void }} ctx
  * @param {string} workRoot @param {{ git?: Git, log?: (line: string) => void }} [o]
  */
 export async function commitTurnAndReport(cwd, ctx, workRoot, o = {}) {
   /** @type {{ where: string, why: string }[]} */
   const refused = [];
-  const committed = await commitTurn(cwd, ctx.persona, ctx.project, workRoot, { ...o, onRefuse: (r) => refused.push(r) });
+  const committed = await commitTurn(cwd, ctx.persona, ctx.project, workRoot, { ...o, onCommit: ctx.committedWork, onRefuse: (r) => refused.push(r) });
   if (!refused.length) {
     if (ctx.state?.uncommittedRefused) {
       ctx.saveState?.({ uncommittedRefused: null });
@@ -126,7 +126,7 @@ async function movedOn(g, named) {
 }
 
 /**
- * @typedef {{ branch: string, handle: string, theirs: string, subs?: Map<string, string|null>, nested?: boolean }} Turn
+ * @typedef {{ branch: string, handle: string, theirs: string, subs?: Map<string, string|null>, nested?: boolean, onCommit?: (sha: string) => void }} Turn
  *   theirs: the person’s checkout of the same repository; subs: the submodules already committed (commitTurn);
  *   nested: it’s a submodule’s worktree
  */
@@ -156,7 +156,7 @@ async function commitIn(git, place, turn) {
  * @param {Git} git @param {Place} place @param {string} index @param {Turn} turn
  * @returns {Promise<{ committed: boolean } | { why: string }>}
  */
-async function commitFrom(git, place, index, { branch, handle, theirs, subs = new Map(), nested = false }) {
+async function commitFrom(git, place, index, { branch, handle, theirs, subs = new Map(), nested = false, onCommit }) {
   const g = pin(git, place, index);
   if (await namesAnotherFolder(g, nested)) return { why: 'its worktree’s record names another folder to work in' };
   // Every untracked file, whatever status.showUntrackedFiles says, or a turn that only made files commits nothing.
@@ -192,7 +192,7 @@ async function commitFrom(git, place, index, { branch, handle, theirs, subs = ne
   // A repository made in the worktree after the status, which the add took as a gitlink (#1844).
   const after = await gitlinks(g);
   if (!after || after.some((l) => !links.some((k) => k.path === l.path))) return { why: 'it holds a repository of its own' };
-  return record(g, handle, branch);
+  return record(g, handle, branch, onCommit);
 }
 
 /** Why git’s command failed, for the log: its last line of errors. @param {{ code: number, stderr: string }} r */
@@ -216,10 +216,10 @@ async function stage(g, links, turned) {
  * commit’s index is the worktree’s (agent-index-copy.mjs, #1932). From the old tip to the new
  * one only, so a commit the agent made meanwhile is never overwritten.
  * @param {(args: string[], env?: Record<string, string>) => ReturnType<Git>} g  git pinned to the worktree
- * @param {string} handle @param {string} branch
+ * @param {string} handle @param {string} branch @param {Turn['onCommit']} onCommit
  * @returns {Promise<import('../remote/host/agent-index-copy.mjs').Made>}
  */
-async function record(g, handle, branch) {
+async function record(g, handle, branch, onCommit) {
   // The agent as author and Postbox as committer, through git’s environment, which outranks the repository’s config and
   // any GIT_AUTHOR_* or GIT_COMMITTER_* Postbox itself runs with (the integrator’s review of #2026). Unsigned: signing
   // would run gpg.program, a program from the repository’s or the person’s config, and could wait on a passphrase.
@@ -246,7 +246,9 @@ async function record(g, handle, branch) {
     land: async () => {
       // An empty old value: the branch must not exist yet, for a first commit.
       const moved = await g(['update-ref', '-m', message, `refs/heads/${branch}`, sha, SHA.test(tip) ? tip : '']);
-      return moved.code === 0 ? { committed: true } : refused(moved);
+      if (moved.code !== 0) return refused(moved);
+      onCommit?.(sha);
+      return { committed: true };
     },
   };
 }

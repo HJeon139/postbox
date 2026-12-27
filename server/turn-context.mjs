@@ -171,6 +171,10 @@ function turnHooks(rt, turn, live) {
     },
     /** Its CLI closed by itself with background work in it: the agent is woken and told (live-wakes.mjs). @param {{ names: string[], jobs: boolean }} lost */
     workLost: (lost) => wakeForLostWork(rt, turn, lost),
+    // The adapter committed after the agent’s last command. The private check needs the landed tip (#2824).
+    committedWork(/** @type {string} */ sha) {
+      if (live()) turn.autoCommit = { sha, at: Date.now() };
+    },
     /** Its worktree couldn’t be committed at the turn’s end: the agent is woken and told (live-wakes.mjs). */
     uncommittedWork: (refused, { branch }) => wakeForUncommittedWork(rt, turn, refused, branch),
     /** The background jobs this turn started that run under its CLI now: [{ id, command }]. */

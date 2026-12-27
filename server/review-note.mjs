@@ -58,8 +58,7 @@ export async function reviewNote(rt, turn, se, last) {
   if ((turn.backTo ?? backTo(rt.delivery.takenBy(se.id, turn.id))).length) return;
   try {
     await Promise.allSettled(turn.work.pending);
-    if (!turn.work.lastCommit) return;
-    const commit = rt.ledger.entry(turn.work.convId, turn.work.lastCommit);
+    const commit = turn.autoCommit ?? (turn.work.lastCommit && rt.ledger.entry(turn.work.convId, turn.work.lastCommit));
     if (!commit || commit.left || commit.overlap) return;
     const retryId = 'review-note:' + commit.sha;
     const persona = rt.personas.forSession(se, (/** @type {string} */ id) => rt.store.pending.persona(id));
