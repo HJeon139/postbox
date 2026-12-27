@@ -2,6 +2,27 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.27 (2026-12-27)
+
+### Fixes
+
+- **ledger:** mark left a commit its own command amended or rebased away
+- **agents:** size the review note by every commit of the turn
+- **agents:** send no review note for a size Postbox couldn't count
+- **agents:** read the review note's items back from the newest
+- **agents:** ask steps the person put off as a question of its own
+- **agents:** count a note's report only after the last step, by its own mentions
+- **agents:** read more to come and a put-off review from the person's own words
+- **agents:** count a note's report by the words after the last step, wherever they go
+- **agents:** hold an ending reaction until a review note's report reaches the person
+- **agents:** count "another agent needn't review it" as the person's waiver
+- **agents:** give the review note only the words after the last tool call
+- **agents:** ask the review note's questions by name, as yes or no
+- **agents:** show the review verdict choices in valid json quotes
+- **agents:** check handoffs by who gets the reply after a wake
+- **agents:** check the commit antigravity lands at the end of a turn
+- **agents:** privately prompt the author to get the final fix checked
+
 ## 5.87.26 (2026-12-27)
 
 ### Fixes
