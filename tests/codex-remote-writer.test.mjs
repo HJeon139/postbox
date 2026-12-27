@@ -23,9 +23,10 @@ const KILLED = { code: null, signal: 'SIGKILL' };
  * A runtime on one host whose Codex turns complete and whose stops never reach their app-server (stopExit: null), so
  * each turn’s app-server stays, holding its thread, until a test lets the daemon’s stop work (`d.stopExit = KILLED`).
  * Every agent’s thread is the fixture’s one thread. `lines` is what Codex says of each turn from now on: emptied, a
- * turn never completes. @param {import('node:test').TestContext} t @param {{ stopExit?: any }} [o]
+ * turn never completes. `played` answers a Codex request in its place, as codexOnHost’s does.
+ * @param {import('node:test').TestContext} t @param {{ stopExit?: any, played?: (req: any) => string[] | null }} [o]
  */
-function room(t, { stopExit = null } = {}) {
+function room(t, { stopExit = null, played = undefined } = {}) {
   const d = createFakeDaemon({ autoEnd: false, lines: [], stopExit });
   const hosts = fakeHosts(d);
   const f = forbidden();
@@ -42,7 +43,7 @@ function room(t, { stopExit = null } = {}) {
   store.emit('project', { id: 'p1', name: 'P', folder: '/tmp' });
   const host = rt.addHost({ name: HOST });
   const lines = RECORDED.slice(3);
-  const app = codexOnHost(d, { turnLines: lines, writer: true });
+  const app = codexOnHost(d, { turnLines: lines, writer: true, ...(played ? { played } : {}) });
   t.after(() => app.stop());
   /** A Codex agent on the host, in a conversation of its own, or one more conversation of `persona`. */
   const agent = (handle, persona = rt.createPersona({ handle, backend: 'codex', remote: { hostId: host.id } })) => {
@@ -198,4 +199,41 @@ test('#2081: with nothing left over, the next turn resumes the thread as before'
   const [one, two] = starts(r.d).map((s) => s.turn);
   assert.deepEqual(r.d.stops, [one, two], 'each turn’s own stop, once');
   assert.deepEqual(r.f.calls, []);
+});
+
+test('#2081: Codex refuses the thread again after the take-back, as another turn of the agent opened it meanwhile: that turn is named, and nothing is taken back twice', async (t) => {
+  // The take-back’s resume is held back until the agent’s turn in its other conversation has opened the thread.
+  const resumes = [];
+  const played = (/** @type {any} */ req) => (req.method === 'thread/resume' && resumes.push(req) === 2 ? [] : null);
+  const r = room(t, { stopExit: KILLED, played });
+  const a = r.agent('far');
+  assert.equal((await turn(r.rt, a, 'Say hello.')).status, 'done');
+  r.d.stopExit = null;
+  const b = r.agent('far-2', a.persona);
+  const left = await leftOver(r, b);
+  r.d.stopExit = KILLED;
+  const log = console.error;
+  console.error = () => {};
+  t.after(() => {
+    console.error = log;
+  });
+  const before = b.replies().length;
+  r.rt.sendMessage(b.thread.id, { text: 'Again.' });
+  await until(() => resumes.length === 2, 'the resume after the take-back');
+  const refused = starts(r.d).at(-1).turn;
+  assert.ok(r.d.turns.get(left).exit, 'the left-over was taken back');
+  r.lines.length = 0;
+  r.rt.sendMessage(a.thread.id, { text: 'Work.' });
+  await until(() => a.se().remoteTurn?.state === 'running' && r.app.writers.get('thr_postbox_1') === a.se().remoteTurn.turn, 'the other turn holds the thread');
+  const running = a.se().remoteTurn.turn;
+  const error = { code: -32600, message: 'thread thr_postbox_1 already has an active writer' };
+  r.d.append(refused, JSON.stringify({ id: resumes[1].id, error }));
+  await until(() => b.replies().length > before && !['streaming', 'queued'].includes(b.replies().at(-1).status), 'the refused turn’s end');
+  const reply = b.replies().at(-1);
+  assert.equal(reply.status, 'failed');
+  assert.ok(reply.error.includes(running), reply.error);
+  assert.match(reply.error, /still running/);
+  assert.equal(resumes.length, 3, 'no third resume of the refused turn: only the other turn’s');
+  assert.ok(!r.d.stops.includes(running), 'the turn that holds it was never stopped');
+  assert.equal(a.se().remoteTurn.state, 'running');
 });

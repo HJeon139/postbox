@@ -23,7 +23,7 @@ import { abortError, keptReplies, OFFSET_SAVE_MS, remoteOf, updateRemote, whyLin
 import { warnSignIn } from './turns-signin.mjs';
 import { sendSnapshot } from './turns-snapshot.mjs';
 import { askStop } from './turns-stops.mjs';
-import { takeBack } from './turns-take-back.mjs';
+import { holderOf, takeBack } from './turns-take-back.mjs';
 
 /** @typedef {import('./turns.mjs').RemoteTurns} RemoteTurns */
 /** @typedef {import('./turns-shared.mjs').Live} Live */
@@ -133,7 +133,8 @@ export async function prepare(rts, turn, ctx, message) {
 
 /**
  * What the adapter calls back into the runtime with: a second host turn for this deliver (nextTurn), and a thread its
- * harness says another process still writes, taken back from the agent’s own earlier turn there (takeBack, #2081).
+ * harness says another process still writes, taken back from the agent’s own earlier turn there (takeBack, #2081),
+ * and which turn holds it when Codex refuses it again after that (heldBy).
  * @param {RemoteTurns} rts @param {Live} live @param {string} folder @param {AbortSignal} signal  the turn’s
  */
 function runtimeCalls(rts, live, folder, signal) {
@@ -141,6 +142,8 @@ function runtimeCalls(rts, live, folder, signal) {
     nextTurn: async () => allocate(rts, live, folder),
     /** @param {(state: any) => boolean} holds @param {number} waitMs */
     takeBack: (holds, waitMs) => takeBack(rts, live, holds, waitMs, signal),
+    /** @param {(state: any) => boolean} holds */
+    heldBy: (holds) => holderOf(rts, live, holds),
   };
 }
 

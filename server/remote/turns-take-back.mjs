@@ -32,6 +32,12 @@ export async function takeBack(rts, live, holds, waitMs, signal) {
 }
 
 /**
+ * Which turn holds a thread Codex refused again after it was taken back, as heldBy says it: nothing is stopped.
+ * @param {RemoteTurns} rts @param {Live} live @param {(state: any) => boolean} holds  over a session’s backendState
+ */
+export const holderOf = (rts, live, holds) => heldBy(rts, live, knownHolders(rts, live, holds));
+
+/**
  * The host turns on this live turn’s host that Postbox knows, besides its own, whose session’s saved state has the
  * thread: those it’s stopping, those running, and those being attached again after a restart.
  * @param {RemoteTurns} rts @param {Live} live @param {(state: any) => boolean} holds @returns {Holder[]}
