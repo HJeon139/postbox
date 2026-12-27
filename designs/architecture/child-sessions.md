@@ -265,9 +265,11 @@ A child isn’t told any of this: the work was given to it. What it is told mid-
 
 **What it costs each turn.** 1,100 characters with another harness to name and 954 with only its own (244 and 212 tokens by tiktoken’s `o200k_base`; no other vendor’s tokenizer was run). It says the bar and the list rule once each, and leaves to the hand-off section what that already says: to end the turn, and that the result wakes the agent.
 
-**It’s steering, not a gate.** Postbox checks none of it, and it adds no setting, card, limit or approval (intent.md, principle 8; [developing.md](../developing.md), “Design habits”). It names no harness and no model: the agent chooses, by headroom where its turn lists it ([#2634](https://github.com/HJeon139/postbox/issues/2634)).
+**A private reminder after a commit.** In 18 test rooms, two rewrites of the guide left agents handing over fixes nobody else had checked ([#2824](https://github.com/HJeon139/postbox/issues/2824)). The guide stays the same. After a successful reply to the person, `server/review-note.mjs` uses the last commit Work recorded for that turn. The agent must have someone it can ask or be able to start a temporary agent. An outstanding request to a teammate or a temporary agent still at work rules out another ask.
 
-**Not measured yet.** No run with real agents has shown whether agents do it, or what it costs. What would show it: in a room on Claude, GPT and Gemini, the share of pull requests labeled ready with such a review on record, before and after, the defects the integrator finds in them, and the turns, tokens and minutes each review adds before “ready”.
+Only then does Postbox ask a small model on that harness one question, as for suggestions. If the harness lists no small model, it spends nothing on a larger one. It gets the commit summary and excerpts of the request, nearby replies, review verdicts and the report. It judges whether the author is handing over finished work and whether someone else checked the final fix. The person can waive the check. A minute’s reread still suffices for a small change until a review leads to a fix, however small. Further work planned, a missing capability, a failed ask or an unreadable answer all leave the agent alone.
+
+For an unchecked handoff, a private `check` entry asks the author to get another agent to read the fix and rerun the review’s cases on the final commit, then report that commit. A newer message takes precedence. The entry’s retry ID keeps the same commit from getting a second note in the room, even after restart. Nothing blocks delivery of the original reply or adds a message, card or approval for the person.
 
 ### Not built: catching the harness’s own subagent tool
 
