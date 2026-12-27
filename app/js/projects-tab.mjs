@@ -1,6 +1,7 @@
 // The main menu’s Projects (#1735): the list of projects, each with its folder, where its pushes go and its actions,
 // and a form for one at a time: a new project, or the repository a project pushes to.
 
+import { afterPress } from './after-press.mjs';
 import { api, client, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { followStored, notSaved, openForm, otherPageLine, saveChanges, toSend } from './form-start.mjs';
@@ -50,7 +51,29 @@ export function projectsTab(paint, setFoot, at) {
       r && barAction('Edit', r.name, () => open(r.key, `pj-push-${r.key}`), { id: `pj-edit-${r.key}` }),
     ],
   });
+  followRemovals(list, paint);
   return [listHead('Projects', bar, { pinned: true }), list];
+}
+
+/**
+ * Draws the list again once a project in it has gone, as the page hears it: Settings opened after a delete’s answer and
+ * before the page heard it drew the project’s row, with a − for a project the page no longer has (#2843). With a
+ * confirm open over Settings, it waits for focus to come back to Settings, on the confirm’s opener, so focus stays near
+ * it. Never under a press: one that ends on a control the repaint put in place of the pressed one isn’t a click.
+ * @param {HTMLElement} list @param {() => void} paint
+ */
+function followRemovals(list, paint) {
+  const shown = Object.keys(S().projects);
+  const repaint = () => afterPress(list, () => list.isConnected && paint());
+  const off = client.on(() => {
+    if (!list.isConnected) return off();
+    if (shown.every((id) => S().projects[id])) return;
+    off();
+    const sheet = list.closest('.backdrop');
+    const top = [...document.querySelectorAll('body > .backdrop')].at(-1);
+    if (sheet && top !== sheet) sheet.addEventListener('focusin', repaint, { once: true });
+    else repaint();
+  });
 }
 
 /** @param {(...actions: any[]) => null} setFoot @param {() => void} back */

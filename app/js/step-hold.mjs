@@ -78,6 +78,9 @@ export const ended = (key) => {
   }
 };
 
+/** Whether this control started the step on its thing that’s on its way. @param {string} key @param {HTMLElement} el */
+export const started = (key, el) => steps.get(key)?.go === el;
+
 /** Turns a confirm’s action on again, saying what it does now. @param {HTMLElement} go @param {string} text */
 export const free = (go, text) => {
   go.textContent = text;
