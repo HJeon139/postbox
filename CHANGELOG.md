@@ -2,6 +2,17 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.26 (2026-12-27)
+
+### Fixes
+
+- **work:** walk a pushed commit to one remote tip, not every one that holds it
+- **work:** leave a commit git can't walk out of the next batch, and ask it alone
+- **work:** read a remote tip from the ref field, not anywhere in branch's line
+- **work:** walk a pushed commit to the remote tips branch --contains named, after a --
+- **work:** walk only a commit branch --contains calls pushed, and read the rest as main does
+- **work:** a commit whose history git can't walk reads as unknown, not pushed
+
 ## 5.87.25 (2026-12-27)
 
 ### Fixes
