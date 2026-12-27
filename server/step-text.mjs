@@ -1,6 +1,6 @@
 // What a step keeps of its call: its input in one line and the end of what it returned, each bounded by STEP_TEXT.
 // The core builds them (server/harness-tools.mjs) and the runtime bounds every step with the same functions
-// (server/runtime.mjs, a turn’s activity), so a cut is made, and marked, in one place.
+// (server/turn-context.mjs, adapterContext’s activity), so a cut is made, and marked, in one place.
 
 import { STEP_TEXT } from '../shared/limits.mjs';
 import { cutText, tailText } from '../shared/text-parts.mjs';
