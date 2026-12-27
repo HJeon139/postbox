@@ -303,10 +303,7 @@ const retryButton = (host, label) => {
             () => say(`Connecting to ${host.name}`),
             (e) => toast({ title: `Couldn’t connect to ${host.name}`, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' }),
           )
-          .finally(() => {
-            ended(host.id);
-            b.removeAttribute('aria-disabled');
-          });
+          .finally(() => ended(host.id));
       },
     },
     icon('retry', 'i-sm'),
