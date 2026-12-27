@@ -1,14 +1,7 @@
-// Claude Code’s stdin, held open (#1975, its reference design’s first step; designs/architecture/background-processes.md,
-// “The first step”): the turn’s message goes in as one stream-json user message, and stdin stays open past the CLI’s
-// `result` while its work runs. It closes at the first `result` after which the latest `background_tasks_changed`
-// snapshot lists no task and no waiting id (a subagent’s own tasks included), no self-paced /loop wakeup is pending, and
-// no report of an ended task is still owed (reportsOwed), and never before the message’s own. Only the snapshot decides: `task_started` and the rest can be missed or
-// reordered, and closing early killed a subagent’s own background command (2.1.339). The turn still ends when the
-// process exits, as on `main`, where the CLI waits for its work with stdin closed.
-// With stdin open, the CLI’s own idle ceiling never starts, so Postbox keeps the same limit itself, never on top of it
-// (“The limit on a process held open past its result”): heldLimit below.
-// A fixed-interval /loop (a recurring cron, CronCreate) isn’t covered: the recorded stop says it outlives the stop call,
-// and none was recorded. Neither is a CLI that sends no `result` and waits on stdin, which none checked here did.
+// Claude Code’s stdin, held open (#1975): the turn’s message goes in as one stream-json user message, and stdin stays
+// open past the CLI’s `result` while its work runs, until the close rule in
+// designs/architecture/background-processes.md, “When a result lists nothing still running”. Only the latest `background_tasks_changed` snapshot decides: the other
+// task events can be missed or reordered, and closing early killed a subagent’s own background command (2.1.339).
 // Not on a host: the daemon takes the message as a file there, until held-open stdin is proven on a host.
 
 import { reportsOwed, turnStart } from './claude-reports-owed.mjs';
@@ -44,15 +37,9 @@ export function userLine(text, { priority, pictures = [] } = {}) {
 }
 
 /**
- * A self-paced /loop the agent runs, as the stream marks it (designs/architecture/background-processes.md, “Pending
- * /loop wakeups”; 2.1.339 lists a pending wakeup in no task snapshot). A wakeup is pending only once the result of the
- * agent’s own `ScheduleWakeup` call says it was scheduled (`tool_use_result.scheduledFor` above 0, recorded in
- * loop-held); a call that failed, was denied or scheduled nothing leaves none. A subagent’s call (a result with a
- * `parent_tool_use_id`) doesn’t count. The loop ends at a result that says it stopped, or at the result of a wakeup’s
- * own turn (a `command_lifecycle` start with `wakeup_source: "loop_wakeup"`) that scheduled no new wakeup. Returns what
- * reads each event, and whether a wakeup is still pending once it has. If a CLI update changes the result’s shape, no
- * wakeup reads as pending and stdin closes at the result, ending the loop where the room can see it, rather than holding
- * a turn that blocks the agent’s queue.
+ * A self-paced /loop the agent runs, as the stream marks it, and whether a wakeup is still pending
+ * (designs/architecture/background-processes.md, “Pending `/loop` wakeups”). If a CLI update changes the result’s
+ * shape, no wakeup reads as pending and stdin closes at the result, ending the loop where the room can see it.
  */
 function loopState() {
   const calls = new Set();
@@ -111,13 +98,9 @@ export const REPORT_GRACE_MS = 10_000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
- * Postbox’s copy of the CLI’s limit on a held-open process. Like the CLI’s, it counts only idle waiting: after a result,
- * and not while a turn the CLI started itself runs, from its `init` to its `result`. It counts from the last result or
- * snapshot change, so it is never shorter than the CLI’s own wait would be, and runs only while work is listed: never
- * while a shell task is listed (the CLI’s exemption, read wide, since the snapshot doesn’t say whose a command is) or a
- * /loop wakeup is pending, and not at all for `0`. When it runs out, `end` ends the process and what it runs, as the CLI
- * does at its ceiling, rather than closing stdin, which would start the CLI’s own wait on top. The same timer counts the
- * report grace (REPORT_GRACE_MS), whose end closes stdin.
+ * Postbox’s copy of the CLI’s limit on a held-open process, which ends the process rather than closing stdin
+ * (designs/architecture/background-processes.md, “The limit on a process held open past its result”). The same timer
+ * counts the report grace (REPORT_GRACE_MS), whose end closes stdin.
  * @param {number} ceiling @param {() => unknown} end
  */
 function heldLimit(ceiling, end) {

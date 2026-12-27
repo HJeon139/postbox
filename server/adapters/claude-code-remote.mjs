@@ -1,21 +1,6 @@
-// The Claude Code backend on a remote host (#120, ctx.remote; designs/architecture/remote-hosts.md “Remote hosts”): the same arguments run
-// there through the host’s daemon (server/remote/process.mjs), with these differences:
-// - Postbox’s server is the host’s stdio shim: { type: stdio, command: <host node>, args: [<shim.mjs>, <turn>],
-//   timeout: the host’s permissionWaitMax plus an hour, alwaysLoad }, passed on every turn, resumes too (C1, C6).
-// - The message’s attachments go with every start, and the message names their copies in that host turn’s folder.
-// - The working folder is the host folder, and no --add-dir: the conversation’s added folders are on this computer, so
-//   the agent guide says they aren’t there. The session lives in the host’s ~/.claude/projects.
-// - The host’s claude must be 2.1.187 or later (C3), and 2.1.259 or later with the host’s denyPrompts on, which passes
-//   --permission-prompts none instead of --permission-prompt-tool (D2). A resume after an interrupted turn sets
-//   CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1, so the cut-off turn goes on (D2). Every turn sets CLAUDE_CODE_TERMINAL_MCP_TOOLS
-//   to Postbox’s react, which the daemon adds to the host’s own list (#1712), and CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS
-//   to 0 (WAIT_CEILING_VAR, below). No other variable crosses.
-// - Stop goes through the daemon (process-group.mjs’s remote branch). Stop keeps no background job, and while the
-//   turn runs a job has no Stop of its own: the runtime offers neither, and a keep that reaches here is reported stopped.
-//   Jobs still running at the reply are another matter: the turn ends there and they run on (claude-host-jobs.mjs).
-// - After a Postbox restart, ctx.remote.attach names a turn already on the host: it’s read from the start into a fresh
-//   mapper (the reply is rebuilt whole), nothing is sent to it, and no fallback starts another.
-// server/adapters/claude-code.mjs runs the turn; this module holds what only a host needs.
+// The Claude Code backend on a remote host (#120): what only a host needs, while server/adapters/claude-code.mjs runs
+// the turn through the host’s daemon. How it runs there: designs/architecture/remote-hosts.md, “Each adapter says how
+// it runs remotely”; its shim’s timeout: the same doc, “Claude Code: the per-server `timeout` is the mechanism”.
 
 import { claudeMissing, claudeVersionProblem } from '../../shared/claude-version-check.mjs';
 import { TERMINAL_TOOLS_VAR } from '../../shared/terminal-tools.mjs';
