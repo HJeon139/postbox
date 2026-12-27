@@ -31,6 +31,19 @@ addEventListener(
   true,
 );
 
+/** What runs once each control’s presses are no longer held, for afterPress. @type {WeakMap<HTMLElement, (() => void)[]>} */
+const onFree = new WeakMap();
+
+/**
+ * Calls fn once no press of b waits on its write, at once when none does: for a control a longer hold also dims
+ * (step-hold.mjs), which turns it on only once this one lets it go too, so it looks on exactly when a press sends.
+ * @param {HTMLElement} b @param {() => void} fn
+ */
+export function afterPress(b, fn) {
+  if (!waits.get(b)) return fn();
+  onFree.set(b, [...(onFree.get(b) ?? []), fn]);
+}
+
 /** How long a pressed control waits for the stream to bring its write’s change, once the write is answered. */
 const HEARD_MS = 1000;
 /**
@@ -85,9 +98,13 @@ export function holdPress(write, stream) {
     waits.set(b, left);
     if (left > 0) return;
     b.removeAttribute('aria-busy');
-    if (wasDisabled) return;
-    if (before === null) b.removeAttribute('aria-disabled');
-    else b.setAttribute('aria-disabled', before);
+    if (!wasDisabled) {
+      if (before === null) b.removeAttribute('aria-disabled');
+      else b.setAttribute('aria-disabled', before);
+    }
+    const then = onFree.get(b) ?? [];
+    onFree.delete(b);
+    for (const fn of then) fn();
   };
   const deadline = setTimeout(free, HOLD_MS);
   write.then(() => heardPast(stream, seq).then(free), free);

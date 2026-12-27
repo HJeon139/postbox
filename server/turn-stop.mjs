@@ -262,8 +262,9 @@ export function requestStop(rt, sessionId, { jobs = null, turnId = null, subagen
   if (subagent) return endSubagent(rt, sessionId, String(subagent));
   const se = rt.session(sessionId);
   const turn = rt.turns.get(sessionId);
+  // Before the idle Stop: with its turn ended, an answer stops nothing that runs now, its process included (#2838).
+  if (turnId && turnId !== turn?.id) return { stopped: false, ended: true };
   if (!turn) return nestedToo(rt, sessionId, idleStop(rt, se, jobs, end), jobs);
-  if (turnId && turnId !== turn.id) return { stopped: false, ended: true };
   // A remote turn’s jobs stop with it (#120), so there’s nothing to ask.
   const running = turn.remote ? [] : jobsOf(rt, sessionId, turn);
   if (running.length && jobs !== 'stop' && jobs !== 'keep') return askAboutJobs(rt, se, running.length, turn.id);

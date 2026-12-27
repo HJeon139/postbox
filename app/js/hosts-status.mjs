@@ -11,6 +11,7 @@ import { openEditor } from './hosts-editor.mjs';
 import { foundViaLogin, loginLookupView } from './hosts-login.mjs';
 import { command, commandsIn, withCode } from './hosts-parts.mjs';
 import { updateShown } from './keep-updated.mjs';
+import { ended, hold, waitForStep } from './step-hold.mjs';
 import { keepFocus, say, toast } from './ui.mjs';
 
 /** How each connection state reads; the text says it, never the color alone. */
@@ -284,21 +285,32 @@ const problemView = (host, p) =>
         ),
   );
 
-/** @param {any} host @param {string} label */
-const retryButton = (host, label) =>
-  h(
+/**
+ * Retry now or Reconnect, a step on the host (#2835): held while the host’s install, removal or takeover is on its
+ * way, saying what that step is doing, and those wait for it in turn, until it’s answered.
+ * @param {any} host @param {string} label
+ */
+const retryButton = (host, label) => {
+  const b = h(
     'button.btn.sm',
     {
       type: 'button',
       id: `ho-${host.id}-retry`,
-      onclick: () =>
+      onclick: () => {
+        if (!hold(host.id, b)) return;
         api(`/api/hosts/${host.id}/retry`, { takeover: false })
-          .then(() => say(`Connecting to ${host.name}`))
-          .catch((e) => toast({ title: `Couldn’t connect to ${host.name}`, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' })),
+          .then(
+            () => say(`Connecting to ${host.name}`),
+            (e) => toast({ title: `Couldn’t connect to ${host.name}`, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' }),
+          )
+          .finally(() => ended(host.id));
+      },
     },
     icon('retry', 'i-sm'),
     label,
   );
+  return waitForStep(host.id, b);
+};
 
 /** @param {any} host @param {string} label */
 const installButton = (host, label) => h('button.btn.sm.send', { type: 'button', id: `ho-${host.id}-install`, onclick: () => confirmInstall(host) }, label);
