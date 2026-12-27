@@ -12,43 +12,36 @@ import { STOP_PENDING } from './store-held-pending-stops.mjs';
 /** store.pending reads. */
 export const PENDING = {
   'net-fetch-line.mjs': ['lastReply'], // the agent’s last reply, which the fetch line patches: a write, so a held reply counts (#1482)
-  // The agent's next need when a card is answered, the released card whose turn it may read, and the card it notifies:
-  // each decides a write, so a card held behind a commit counts (#366). An offered card and the current need's card
-  // (takesNeed): their times, and whether the current one still waits, decide whether the offer takes the need (#711).
-  // keptBlock: the block a turn kept, in any of the agent's threads, which decides the need its end writes (#647).
-  // dismissFailed: whether the reply dismissed is the one the agent waits to try again, which ends that wait (#1713).
-  // threadsOf: the agent’s side and topic threads, whose cards decide its need, a topic opened behind a held commit too (#623).
-  // offerNeed and releaseNeed: the session whose need is offered or released, its need and state maybe set behind a
-  // held commit (#623). offerShown and stoppedNeed: the same, for a block shown mid-turn and a turn stopped (#1748),
-  // and stoppedNeed's block, maybe shown behind one; reviewNeed: the same, as a review comes to be the person’s turn (#2221).
   // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
   // update held behind one (#2003).
   'blocks.mjs': ['refusal', 'refuseStale', 'reviewSend', 'act', 'told'],
   'chain-stop.mjs': ['countWake'], // the chain’s count, maybe raised behind a held commit, that a review’s wake adds to (#2216)
+  // Each decides a write, so a card or a need held behind a commit counts.
   'card-needs.mjs': [
-    'threadsOf',
-    'keptBlock',
+    'threadsOf', // the agent’s side and topic threads, whose cards decide its need, a topic opened behind a held commit too (#623)
+    'keptBlock', // the block a turn kept, in any of the agent’s threads, which decides the need its end writes (#647)
     'keptTurns',
     'needAtStart',
-    'nextNeed',
-    'offerNeed',
-    'offerShown',
+    'nextNeed', // the agent’s next need when a card is answered, and the card it notifies (#366)
+    'offerNeed', // the session whose need is offered, its need and state maybe set behind a held commit (#623)
+    'offerShown', // the same, for a block shown mid-turn (#1748)
+    'stoppedNeed', // the same, for a turn stopped (#1748), and its block, maybe shown behind one
     'stoppedNeed',
-    'stoppedNeed',
-    'reviewNeed',
+    'reviewNeed', // the same, as a review comes to be the person’s turn (#2221)
+    'takesNeed', // an offered card and the current need’s card: their times, and whether the current one still waits (#711)
     'takesNeed',
-    'takesNeed',
+    'releaseNeed', // the session whose need is released (#623), and the released card, whose turn it may read (#366)
     'releaseNeed',
-    'releaseNeed',
-    'dismissFailed',
+    'dismissFailed', // whether the reply dismissed is the one the agent waits to try again, which ends that wait (#1713)
     'dismissFailed',
   ],
   // The project a session is attached into, maybe deleted behind a held commit (#119); the mirrored reply a terminal
   // line adds to, maybe held behind a commit; and the session attachClaudeSession just made, whose transcript mirror
   // starts following. A session already attached, and the session a poll follows, maybe made or deleted behind one (#623).
   'claude-mirror.mjs': ['attachClaudeSession', 'attachClaudeSession', 'mirror', 'pollMirror', 'pollMirror'],
-  // The session it starts a turn in, and the thread it answers in, maybe made or held behind a commit (#796); a Retry
-  // held behind a commit, before and after a kept message is read, so a second is refused (#2003).
+  // The session it starts a turn in, and the thread it answers in, maybe made or held behind a commit (#796): the last
+  // summary’s givenMentions and seenItem, and a notice, held, are seen, not given again or lost (#506). A Retry held
+  // behind a commit, before and after a kept message is read, so a second is refused (#2003).
   'turn-run.mjs': ['deliver', 'deliver', 'waitsBehind', 'turnMessage', 'turnMessage', 'retry', 'retry'], // turnMessage: the session whose queue is listed, as the inbox reads it (#2417); waitsBehind: the session a message is offered to a live process for, maybe made behind a held commit (live-admit.mjs)
   'restart-sweep.mjs': ['settleInterrupted', 'settleFixing', 'settleDeadNeeds', 'cardOf'], // settleInterrupted: a session that waited on a process past its turn, which no restart keeps (#1975). The rest: an app left fixing, settled by whether its app-check entry still runs, a sweep that writes back (#1664); the need's card: whether it still waits, and its time on a tie, decide the need kept (#366); a session whose need has nothing to act on, settled
   'app-check-wait.mjs': ['waitForCheck'], // whether a version’s check already settled before the reply’s wait started (#337)
@@ -82,7 +75,8 @@ export const PENDING = {
   // and an input’s entries’ items, their files and its thread, maybe written in the same held write (#1427); and
   // whether a review’s block is still answered when its entry starts the turn (#716), and a re-review’s (#2216);
   // and entrySize, Delivery's sizeOf: the item an entry points at as take decides what a turn holds, maybe added in the
-  // same held write
+  // same held write. lint-allow comment-length: one reason per placed read, which a one-line list can’t hold beside each
+  // name, and splitting it would change the code
   'turns.mjs': ['entrySize', 'inputOf', 'inputOf', 'readItem', 'summaryOf', 'messageOf', 'messageOf', 'messageOf', 'messageOf', 'personMessage'],
   'turn-service.mjs': ['retryEntries'], // whether the session a Retry wakes is still failed, maybe written behind a held commit (#1429)
   'queue-convert.mjs': ['convertOne', 'convertOne', 'notDelivered'], // the agents a stored queue's row waited for or came from, and the item an earlier conversion posted for it, read as the start's writes leave them (#1423)
@@ -166,13 +160,6 @@ export const PENDING = {
   // any of them maybe made behind a held commit. The constructor binds Checks' send, which reads the
   // session a lint turn's entry goes to when it names no thread.
   'runtime.mjs': ['constructor', 'createThread', 'resolveProposal', 'deletePersona'], // resolveProposal: the proposal as written, so a second answer finds the first held (#2003)
-  // The reply with the mention, a side line right after its add, and sweeps of hop cards; the conversation's hop count,
-  // the topic the wake answers in, and endChain's hops and queued wakes, each maybe held behind a commit (#796).
-  // A session's change and notice diff against the session a held change left (#796's class in sessions).
-  // A streamed chunk's state check, a compaction's number and a tool result's urgent notes read the session a held write
-  // left, so a stream holds one patch, not one per chunk, a held compaction counts, and a held note is given. A delivery reads its session pending too (runtime.mjs
-  // deliver, twice): the last summary's givenMentions and seenItem, and a notice, held, are seen, not given again or lost (#506). Whether a thread has a persona's session already
-  // reads its pending members and sessions, so a second mention behind a held commit finds the session the first made.
   // With run clocks on (#1526): every decision on a run clock (its route, its timer, a turn’s line, Delivery’s hold),
   // on the clock as held writes will leave it; the session its route names, which a held delete may have removed; and
   // the host stops its pause or expiry waits on, which the stop itself just wrote; and, as Postbox starts or Retry
@@ -192,26 +179,24 @@ export const PENDING = {
   ...QUOTA_PENDING,
   // The project a push repository is set on, maybe deleted behind a held commit, so the write doesn’t bring it back (#119).
   'projects.mjs': ['setPushUrl'],
-  // pendingIn: a thread's sessions, for a read that decides whether to make one; ensure: the agent it joins, which the
-  // same request may have just made; update and remove: the session they write; needAt: the need's item's time, maybe
-  // added behind a held commit (#1155); forgetReported: an agent’s sessions whose last report a backend switch drops
-  // (#1315); stampNeeds: the session it stamps; unarchive: what an older Postbox archived, the threads and sessions it
-  // rewrites as the store loads.
   // The turn’s last reply, which goes back to whom woke it (#1518), maybe settled behind a held commit; and the replies
   // that woke it, whose reactions decide whether it goes back at all (#1553), a reaction maybe behind a held commit too.
   // And the agent’s reply before it in the thread, whose mark says its turn only wrote (#1591), maybe behind one as well.
   // markReacted: the turn’s replies, which it marks with whom it only reacted to (#1974), maybe settled behind one too.
   'reply-back.mjs': ['planBack', 'wroteOnlyTo', 'reactedTo', 'markReacted'],
+  // pendingIn: a thread's sessions, for a read that decides whether to make one; ensure: the agent it joins, which the
+  // same request may have just made; update and remove: the session they write; needAt: the need's item's time, maybe
+  // added behind a held commit (#1155); forgetReported: an agent’s sessions whose last report a backend switch drops
+  // (#1315); stampNeeds: the session it stamps; unarchive: what an older Postbox archived, the threads and sessions it
+  // rewrites as the store loads.
   // needFor: the room’s last person, whom a need rings (#1742), maybe written behind a held commit, as the need’s item.
   'sessions.mjs': ['pendingIn', 'pendingIn', 'ensure', 'update', 'needAt', 'needFor', 'remove', 'forgetReported', 'stampNeeds', 'unarchive'],
   // A command’s item, maybe deleted behind a held commit, before its output or its end is written; and the agent and
   // project whose folder it runs in, maybe made or changed behind one (#1292).
   'shell-runs.mjs': ['commandFolder', 'commandFolder', 'commandOutput', 'endCommand'],
-  'subagent-end.mjs': ['endSubagent', 'withUrgent'], // an end asked behind a held commit, so it isn't asked twice (#623)
-  // Stop's stopped entries name the message each sender sent, maybe settled behind a held commit. A topic's conversation,
-  // which its session joins, and who answers in it, read as a topic opened behind a held commit leaves them (#1292).
-  // deletedFrom: whether an agent left the conversation, which decides who answers or writes a
-  // summary (#283), maybe behind a held commit.
+  // An end asked behind a held commit, so it isn’t asked twice (#623); withUrgent: a tool result’s urgent notes, read from
+  // the session a held write left, so a held note is given.
+  'subagent-end.mjs': ['endSubagent', 'withUrgent'],
   // A thread’s apps, removed in a sweep; and the threads’ members and sessions it erases, maybe made behind a held commit.
   // And each root, whose kept files go too (#2594).
   'thread-erase.mjs': ['eraseThreads', 'eraseThreads', 'eraseThreads', 'eraseThreads', 'eraseThreads'],
@@ -220,29 +205,25 @@ export const PENDING = {
   // threadLines: the threads told and the catch-ups read, maybe written behind a held commit, so none is told twice (#623).
   'thread-catch-up.mjs': ['threadHeader', 'threadTail', 'threadCatchUp', 'threadLines'],
   'thread-summary.mjs': ['settleThread'],
-  // Every write of a thread that exists starts from it (#796), and toWrite refuses one that doesn’t exist there. Then
-  // the turn’s own items, a move after a pending read, and the thread a topic reply count goes to, maybe opened or
-  // deleting behind a held commit (#796). A reply a patch settles, streaming as the patch before it left it, and that
-  // reply and its thread as item.final carries them, both maybe held (#1367). And the project a new conversation starts
-  // in, maybe deleted behind a held commit (#119).
-  // conversationToWrite: the conversation a write lands in, through a topic maybe opened behind a held commit (#623).
-  // glossaryFor: given the pending thread reader, each thread’s glossary as written, a term defined behind a held
-  // commit too, which decides the term problems a turn’s end writes (#1819).
-  // notify: whom the agent’s need is for as a notice is raised (#1742), written a moment before, maybe behind a held commit.
+  // Every write of a thread that exists starts from it (#796), and toWrite refuses one that doesn’t exist there.
   'threads.mjs': [
-    'create',
+    'create', // the project a new conversation starts in, maybe deleted behind a held commit (#119)
     'patch',
     'toWrite',
     'pending',
+    'addItem', // the thread a topic’s reply count goes to, and its replies, maybe opened or deleting behind a held commit (#796)
     'addItem',
-    'addItem',
+    // a reply a patch settles, streaming as the patch before it left it, and that reply and its thread as item.final
+    // carries them, both maybe held (#1367)
     'patchItem',
     'patchItem',
     'patchItem',
-    'bringForward',
-    'conversationToWrite',
+    'bringForward', // a move after a pending read (#796)
+    'conversationToWrite', // the conversation a write lands in, through a topic maybe opened behind a held commit (#623)
+    // given the pending thread reader, each thread’s glossary as written, a term defined behind a held commit too, which
+    // decides the term problems a turn’s end writes (#1819)
     'glossaryFor',
-    'notify',
+    'notify', // whom the agent’s need is for as a notice is raised (#1742), written a moment before, maybe behind a held commit
   ],
   // A finished turn’s checks: its lineage, through a topic maybe opened behind a held commit (#623), its own block and
   // the terms and apps it introduced, and the progress steps it stalls. roomTerms: the lineage’s items and apps, read
@@ -250,7 +231,9 @@ export const PENDING = {
   // endChecks: the diagrams reported before, maybe written behind a held commit (#623).
   // checkTurn's blocks shown: the turn's own items, through the turn index (#2113).
   'turn-checks.mjs': ['endChecks', 'checkTurn', 'checkTurn', 'checkTurn', 'roomTerms', 'roomTerms', 'stallSteps'],
-  'turn-context.mjs': ['text', 'compaction'], // a streamed chunk's state check and a compaction's number, from the session a held write left
+  // A streamed chunk’s state check and a compaction’s number, from the session a held write left, so a stream holds one
+  // patch, not one per chunk, and a held compaction counts.
+  'turn-context.mjs': ['text', 'compaction'],
   'turn-end-work.mjs': ['workLine'], // the turn’s own reply or block, to carry its line, maybe held behind a commit
   // a turn’s end: its session and its own items, maybe held behind a commit (#796, #623); settleReplies: the turn’s own
   // items, through the turn index (#2113), whose status and checkpoint it writes
