@@ -1,7 +1,9 @@
 // #2824: what the small model reads of the author’s turn and of the person’s words.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as arrange from './arrange.mjs';
 import { commit, room } from './review-note-fixture.mjs';
+import { settle } from './side-threads-fixture.mjs';
 
 const MIDWORK = 'Fixing a test fixture that pins the old text, then I’ll rerun the tests.';
 
@@ -59,4 +61,15 @@ test('more to come is the reply’s own; steps the person put off are a question
   assert.match(prompt, /stepsLater, personWaived/);
   assert.match(prompt, /personWaived: [^\n]*or that its review waits until later\?/);
   assert.match(prompt, /personWaived: [^\n]*asking for the next piece of other work[^\n]*is not a waiver\./);
+});
+
+test('a long room still gives the person’s request from before the newest 40 items, and the newest reply', async () => {
+  const f = room();
+  f.rt.sendMessage(f.t.id, { text: '@beta Keep the export column order.' });
+  await settle(f.rt);
+  for (let i = 0; i < 60; i++) arrange.post(f.rt, f.t.id, { kind: 'agent', sessionId: f.beta.id, handle: 'beta', text: `Note ${i}.` });
+  await f.finish();
+  const { prompt } = f.asks[0];
+  assert.ok(prompt.includes('Keep the export column order.'), 'an older request');
+  assert.ok(prompt.includes('Note 59.') && !prompt.includes('Note 10.'), 'only the newest replies');
 });

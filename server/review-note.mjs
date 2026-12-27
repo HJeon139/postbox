@@ -39,6 +39,24 @@ const KEYS = ['handsOver', 'moreToCome', 'stepsLater', 'personWaived', 'otherChe
 /** A change of at most this many lines, added and deleted, can be reread in a minute. Postbox counts them; the model doesn’t guess. */
 const TINY_LINES = 20;
 
+/**
+ * What question() reads, oldest first: the newest 40 items of the thread and its parents, and the person’s last four
+ * messages however far back. Read back from the newest, so a long room costs no more. @param {any} rt @param {string} threadId
+ */
+function recentItems(rt, threadId) {
+  const kept = [];
+  let requests = 0;
+  for (const id of rt.threads.lineage(threadId)) {
+    const items = rt.store.items(id);
+    for (let i = items.length - 1; i >= 0 && (kept.length < 40 || requests < 4); i--) {
+      const request = items[i].kind === 'user' && !!items[i].text;
+      if (kept.length < 40 || (request && requests < 4)) kept.push(items[i]);
+      if (request) requests++;
+    }
+  }
+  return kept.reverse();
+}
+
 /** @param {any[]} items @param {any} commit @param {any} turn @param {string} author */
 export function question(items, commit, turn, author) {
   const requests = items.filter((it) => it.kind === 'user' && it.text).slice(-4);
@@ -140,11 +158,7 @@ export async function reviewNote(rt, turn, se, last) {
       if (!current()) return;
       const model = await smallModel(rt, backend, persona);
       if (!model || !current()) return;
-      const items = rt.threads
-        .lineage(turn.threadId)
-        .reverse()
-        .flatMap((/** @type {string} */ id) => rt.store.items(id));
-      const prompt = question(items, commit, turn, se.handle);
+      const prompt = question(recentItems(rt, turn.threadId), commit, turn, se.handle);
       const { text } = await tries.ask(backend, persona.remote?.hostId ?? null, model, { prompt, effort: 'low' }, AbortSignal.timeout(120_000));
       const note = noteFor(text, commit);
       if (!note || !current()) return;
