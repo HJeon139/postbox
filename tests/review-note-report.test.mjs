@@ -199,3 +199,52 @@ test('a report before a reaction to the person’s own question settles the note
   assert.match(told[0], ENDS);
   assert.ok(noteOf(f).reported);
 });
+
+// A Stop closes the turn before its end is raised; an abort the adapter ends with, as when Postbox can’t save
+// (store-outage.mjs), reaches the end with the error, and a failed turn never does.
+for (const [how, end] of [
+  ['the person stopped', (f) => f.rt.stop(f.alpha.id, { by: 'you' })],
+  [
+    'ended on an abort',
+    () => {
+      throw Object.assign(new Error('Postbox couldn’t save.'), { name: 'AbortError' });
+    },
+  ],
+  [
+    'failed',
+    () => {
+      throw new Error('failed');
+    },
+  ],
+]) {
+  test(`a turn that ${how} isn’t the report, though its words were posted`, async () => {
+    const f = room();
+    await toReady(f, async (c) => {
+      c.text(REPORT);
+      end(f);
+    });
+    assert.ok(lastFrom(f, 'alpha').text.includes(REPORT));
+    assert.ok(!noteOf(f).reported);
+  });
+}
+
+test('a reaction to the person’s own question, answered by a card, isn’t held for the note', async () => {
+  const f = room();
+  const told = [];
+  f.adapter.next.push(
+    ready,
+    async (c) => c.text('@beta please rerun your cases on abcdef1.'),
+    async (c) => c.text('ok'),
+    async () => {},
+  );
+  f.send();
+  await settle(f.rt);
+  f.adapter.next.push(async (c) => {
+    const asked = f.store.items(f.t.id).findLast((x) => x.kind === 'user');
+    c.tools.show_block({ block: { version: 1, id: 'where', type: 'card', title: 'Where it stands', body: REPORT, fallback: REPORT } });
+    told.push(c.tools.react({ id: asked.id, emoji: '✅', end: true }).message);
+  });
+  f.rt.sendMessage(f.t.id, { text: '@alpha where does it stand?' });
+  await settle(f.rt);
+  assert.match(told[0], ENDS);
+});

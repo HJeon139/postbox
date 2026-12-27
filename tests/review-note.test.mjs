@@ -137,6 +137,20 @@ test('a failed turn and a turn the person stopped cost nothing', async () => {
   }
 });
 
+for (const mark of ['left', 'overlap']) {
+  test(`no question for a commit Work marked ${mark}`, async () => {
+    const f = room();
+    // The ledger’s own record of the commit, as a rebase (left) or another turn’s same commit (overlap) leaves it.
+    const entry = f.rt.ledger.entry.bind(f.rt.ledger);
+    f.rt.ledger.entry = (conv, id) => {
+      const e = entry(conv, id);
+      return e?.sha ? { ...e, [mark]: true } : e;
+    };
+    await f.finish();
+    assert.equal(f.asks.length, 0);
+  });
+}
+
 test('the inbox remembers the commit after restart and allows a later fix', async () => {
   const dir = tempDir('note-restart-');
   const f = room({ store: await new Store(dir).load() });
