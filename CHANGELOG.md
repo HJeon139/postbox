@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.18 (2026-12-27)
+
+### Fixes
+
+- **quota:** take no held mark on a refusal again after its reset
+- **quota:** let a confirmed reset beat an estimate, and estimate the soonest
+- **quota:** keep a reset still ahead when a refusal gives no time
+
 ## 5.87.17 (2026-12-26)
 
 ### Fixes
