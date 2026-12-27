@@ -1,11 +1,6 @@
-// Where a review stands, whose turn it is, and what a send changes (#2217, #2221, designs/review-state.md): the one file
-// that reads or writes inside an item’s `reviews`, for the server and the page. Each reviewer, the person included, is in
-// a state of their own on the revision on screen: nothing said, a verdict that stands, or comments alone. The review’s
+// Where a review stands, whose turn it is, and what a send changes (#2217, #2221, designs/review-state.md, “What’s
+// stored”): the one file that reads or writes inside an item’s `reviews`, for the server and the page. The review’s
 // state comes from its required reviewers’, worked out each time, so it can’t go out of step with them.
-//
-// An entry of `reviews` is { handle, personaId } or { person, personId }, with { verdict?, revision, threads, awaits }:
-// threads are those it spoke in or opened again, and awaits those its author still has to answer. Who a reviewer is, is
-// its persona’s id, or PERSON, so no function has a case for the person but where several people share it.
 
 import { ASKING } from './catalog.mjs';
 import { ADDRESSED, PERSON } from './review-comments.mjs';
@@ -111,12 +106,8 @@ function turnOfRecord(e, who) {
 }
 
 /**
- * Who must approve: its list, or the person; and the person from when they asked for changes. An agent that left the
- * conversation while on it is marked gone (listWithout, server/review-required.mjs). It counts while its request
- * for changes waits on the author (#2554), and no longer once that’s answered, or while its approval stands, kept only when
- * it was the last to leave: an approver that leaves others behind comes off, so their verdicts decide. With nobody else to
- * count, those that left stay, never asked, so the review waits on its author, who names another, rather than on the
- * person (#2545). @param {any} item @param {Map<string, any>} by
+ * Who must approve: its list, or the person; and the person from when they asked for changes. Which agents that left
+ * still count is designs/review-state.md’s, “Naming them”, requiredOf. @param {any} item @param {Map<string, any>} by
  */
 function requiredFrom(item, by) {
   const stands = (/** @type {any} */ e) => e?.stands === APPROVE || (e?.stands === CHANGES && turnOfRecord(e) === 'author');
@@ -328,10 +319,7 @@ export function answeredBy(item, threads) {
 
 /**
  * The reviews with what no function here reads any more left out, so they don’t grow with a review’s finished comments
- * (#2217): a plain comment its reviewer has said something after, and each thread that’s finished, a person’s too. Who
- * started a person’s thread is in the review’s journal, which gives it as each thread’s person, so another’s approval
- * still leaves one finished and opened again (othersThreads). An entry on a revision before the review’s now awaits
- * nothing it can still be asked: only the revision on screen has a turn. An entry from before awaits were kept stays whole.
+ * (designs/review-state.md, “What’s stored”, `folded`).
  * @param {any[] | undefined} reviews @param {(threadId: string) => boolean} isOpen @param {number} [revision]  the review’s now
  */
 export function folded(reviews, isOpen, revision = 1) {
