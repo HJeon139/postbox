@@ -1,8 +1,7 @@
 // A control that saves as it’s turned (#2794): Appearance’s mode and “Suggest my next reply”, a room’s stand-in and a
 // host’s keep-up-to-date. Each sends its one field. Refused, or its answer lost, it goes back to what the page holds
-// as stored, wherever the page shows it for the same item now, and says why: under it where it has a line for that,
-// else in a toast naming the item. Each follows the stream, which brings a save that landed with its answer lost
-// (designs/architecture/front-end.md, “What a Settings form started from”).
+// as stored, and says why: under it where it can, else in a toast naming the item. Each follows the stream, moving
+// only when the stored value changes (designs/architecture/front-end.md, “What a Settings form started from”).
 
 import { toast } from './ui.mjs';
 
@@ -26,3 +25,15 @@ export const switchSaved = (request, { putBack, title, said = () => false }) =>
     if (!said(why)) toast({ title, text: why, level: 'blocking' });
     return undefined;
   });
+
+/**
+ * Sets a control to the stored value (now) when that changed since the control last showed what’s stored
+ * (el.dataset.stored, set as it’s drawn), or when forced, as a refusal puts it back: another change heard while the
+ * person’s click is on its way leaves what the click shows (#2805, #2808).
+ * @param {HTMLElement | null | undefined} el @param {string} now @param {(el: HTMLElement) => void} set @param {boolean} [force]
+ */
+export const showStored = (el, now, set, force = false) => {
+  if (!el || (!force && el.dataset.stored === now)) return;
+  el.dataset.stored = now;
+  set(el);
+};

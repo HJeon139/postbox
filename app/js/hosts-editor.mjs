@@ -11,7 +11,7 @@ import { editorValues, otherPageNote } from './hosts-form.mjs';
 import { checkField, showError } from './hosts-parts.mjs';
 import { GROUPS, PROGRAMS_HELP } from './hosts-settings.mjs';
 import { shortField } from './hosts-short.mjs';
-import { switchSaved } from './switch-save.mjs';
+import { showStored, switchSaved } from './switch-save.mjs';
 
 /** The toggle’s key, in its id and in the editor’s errors. */
 const KEEP_UPDATED = 'keepUpdated';
@@ -96,15 +96,19 @@ const nameField = (ed) => {
  * status has it. It’s kept on this computer, not in the host’s settings, so it saves at once rather than with Save.
  * @param {Ed} ed
  */
-const keepUpdatedField = (ed) =>
-  checkField({
+const keepUpdatedField = (ed) => {
+  const on = S().hostStatus?.[ed.host.id]?.keepUpdated === true;
+  const field = checkField({
     id: ed.fid(KEEP_UPDATED),
     label: 'Keep Postbox up to date on this host',
     help: 'Install this Postbox’s version here when it’s missing, once per version.',
-    on: S().hostStatus?.[ed.host.id]?.keepUpdated === true,
-    onToggle: (on) => saveKeepUpdated(ed, on),
+    on,
+    onToggle: (next) => saveKeepUpdated(ed, next),
     err: ed.p.errors[KEEP_UPDATED] ?? '',
   });
+  /** @type {HTMLElement} */ (field.firstElementChild).dataset.stored = String(on);
+  return field;
+};
 
 /**
  * By host id, the Hosts tab that last drew the host’s editor. Settings closed and opened again draws a new tab, so a
@@ -140,7 +144,7 @@ const saveKeepUpdated = (ed, on) => {
   void switchSaved(api(`/api/hosts/${host.id}/keep-updated`, { on }, 'PUT'), {
     putBack: () => {
       const p = editorOpen(ed.p, host.id);
-      if (p) syncKeepUpdated(p, host.id);
+      if (p) syncKeepUpdated(p, host.id, true);
     },
     title: `Couldn’t change “Keep Postbox up to date” on ${S().hosts[host.id]?.name ?? host.name}`,
     said,
@@ -149,13 +153,15 @@ const saveKeepUpdated = (ed, on) => {
 
 /**
  * Sets the open editor’s toggle as the host’s status now has it, when the consent changed elsewhere: another page, or
- * the save it’s waiting on.
- * @param {Panel} p @param {string} id
+ * the save it’s waiting on. Only a change of the stored consent moves it (switch-save.mjs, showStored), so another
+ * change to the host, heard while the person’s click is on its way, doesn’t turn it back (#2808); a refusal puts it
+ * back whatever it shows (force).
+ * @param {Panel} p @param {string} id @param {boolean} [force]
  */
-export const syncKeepUpdated = (p, id) => {
+export const syncKeepUpdated = (p, id, force = false) => {
   if (p.editing !== id) return;
-  const on = S().hostStatus?.[id]?.keepUpdated === true;
-  document.getElementById(`ho-${id}-${KEEP_UPDATED}`)?.setAttribute('aria-checked', String(on));
+  const on = String(S().hostStatus?.[id]?.keepUpdated === true);
+  showStored(document.getElementById(`ho-${id}-${KEEP_UPDATED}`), on, (box) => box.setAttribute('aria-checked', on), force);
 };
 
 /** Each project’s folder on the host. @param {Ed} ed */
