@@ -84,15 +84,15 @@ export function interruptedError(text) {
 /**
  * A remote Codex turn the person stopped, whose host never said its app-server ended after the daemon’s stop
  * (#2081): it may still run there, holding the thread, so the agent’s next message would fail with “already has an
- * active writer”. The runtime keeps asking the host to stop it (turns-stops.mjs, askStop), the next turn asks again
- * before it opens the thread (codex-writer.mjs), and the stopped reply says this (stop-unreached.mjs). It names the
- * turn’s folder on the host, so the person can tell which app-server is this one.
+ * active writer”. The runtime keeps asking the host to stop it (turns-stops.mjs, askStop), a next turn Codex refuses
+ * that way asks once more (codex-writer.mjs), and the stopped reply says so (stop-unreached.mjs), naming the turn’s
+ * folder on the host, so the person can tell which app-server is this one.
  * @param {number} ms  how long the stop waited @param {string} turn  the host turn’s ID
  */
 export function stopUnreachedError(ms, turn) {
   return Object.assign(
     new Error(
-      `${Math.round(ms / 1000)} s after the Stop, the host hadn’t confirmed that Codex’s app-server there ended. It may still hold this agent’s Codex thread; its runner is in ~/.postbox-remote/turns/${turn}. Postbox asks the host again each time it reconnects, and the agent’s next message asks again before it opens the thread, rather than failing with “already has an active writer”.`,
+      `${Math.round(ms / 1000)} s after the Stop, the host hadn’t confirmed that Codex’s app-server there ended. It may still hold this agent’s Codex thread; its runner is in ~/.postbox-remote/turns/${turn}. Postbox asks the host again each time it reconnects. If Codex refuses the agent’s next message here with “already has an active writer”, that message asks the host again and waits for it to confirm, and fails, naming this folder, if it still doesn’t.`,
     ),
     { code: 'stop-unreached' },
   );
