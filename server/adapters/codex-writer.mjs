@@ -12,8 +12,8 @@ const heldThread = (error, threadId) => error?.message === `thread ${threadId} a
 /**
  * Resumes a thread, taking it back once when Codex says another process still writes it. Without takeBack (a turn on
  * this computer, where Stop waits for the app-server’s whole group to exit), Codex’s refusal stands. Refused again
- * after the take-back, another turn opened the thread meanwhile: it’s named (ctx.remote.heldBy), and nothing is taken
- * back a second time.
+ * after the take-back, the turn fails naming the holders Postbox knows (ctx.remote.heldBy), and nothing is taken back
+ * a second time.
  * @param {any} ctx @param {string} threadId @param {() => Promise<any>} resume @param {number} waitMs  how long a stop of the holder is waited for
  */
 export async function resumeTakingBack(ctx, threadId, resume, waitMs) {
