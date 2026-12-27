@@ -60,26 +60,26 @@ test('#718 a partial clone isn’t made to fetch a commit it lacks: its state is
   assert.throws(present, { status: 1 }, 'the commit wasn’t fetched into the clone');
 });
 
-test('#718 a branch read git refuses leaves the commit’s state unknown, not “left”', async () => {
+test('#718 a walk git refuses leaves the commit’s state unknown, not “left”', async () => {
   const sha = 'a'.repeat(40);
   const refuses = async (/** @type {string} */ _cwd, /** @type {string[]} */ args) =>
-    args[0] === 'branch' ? { code: 129, stdout: '', stderr: 'error: no such commit' } : { code: 0, stdout: `${sha}\n`, stderr: '' };
+    args[0] === 'rev-list' ? { code: 128, stdout: '', stderr: 'fatal: revision walk setup failed' } : { code: 0, stdout: `${sha}\n`, stderr: '' };
   assert.deepEqual(await observeCommit(/** @type {any} */ (refuses), '/work', sha), { pushed: null, worktree: '/work' });
   assert.deepEqual(await observeCommit(/** @type {any} */ (refuses), '/work', sha.slice(0, 7)), { pushed: null, worktree: '/work' });
 });
 
-test('#718 a whole commit ID is read with one git command, and a short one is made whole first', async () => {
+test('#718 a whole pushed commit ID is read with one git command, and a short one is made whole first', async () => {
   const sha = 'b'.repeat(40);
   /** @type {string[][]} */ const asked = [];
   const answers = async (/** @type {string} */ _cwd, /** @type {string[]} */ args) => {
     asked.push(args);
-    return { code: 0, stdout: args[0] === 'branch' ? 'refs/remotes/origin/main\n' : `${sha}\n`, stderr: '' };
+    return { code: 0, stdout: args[0] === 'rev-list' ? '' : `${sha}\n`, stderr: '' };
   };
   assert.deepEqual(await observeCommit(/** @type {any} */ (answers), '/work', sha), { pushed: true, worktree: '/work' });
-  assert.equal(asked.map((args) => args[0]).join(' '), 'branch');
+  assert.equal(asked.map((args) => args[0]).join(' '), 'rev-list');
   asked.length = 0;
   assert.deepEqual(await observeCommit(/** @type {any} */ (answers), '/work', sha.slice(0, 9)), { pushed: true, worktree: '/work' });
-  assert.equal(asked.map((args) => args[0]).join(' '), 'rev-parse branch');
+  assert.equal(asked.map((args) => args[0]).join(' '), 'rev-parse rev-list');
 });
 
 test('#2823 many commits are read with three git commands, and each answer is the one observeCommit gives', async (t) => {
@@ -125,6 +125,18 @@ test('#2823 many commits are read with three git commands, and each answer is th
   };
   await observeCommits(/** @type {any} */ (counted), work, [pushed, merged, local, amended, detached]);
   assert.equal(asked.length, 3, 'three reads for the batch, none a commit');
+});
+
+test('#2852 an unborn HEAD holds nothing, and doesn’t make a commit’s state unknown', async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'obs-unborn-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const work = join(root, 'work');
+  git(root, 'init', '-q', '-b', 'main', work);
+  git(work, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'on main');
+  const sha = git(work, 'rev-parse', 'HEAD');
+  git(work, 'symbolic-ref', 'HEAD', 'refs/heads/unborn');
+  assert.deepEqual(await observeCommit(runGit, work, sha), { pushed: false, worktree: work });
+  assert.deepEqual(Object.fromEntries(await observeCommits(runGit, work, [sha])), { [sha]: { pushed: false, worktree: work } });
 });
 
 test('#2823 a commit whose object goes between the batch’s reads is unknown, never pushed', async () => {
