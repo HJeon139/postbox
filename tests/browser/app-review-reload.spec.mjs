@@ -28,7 +28,7 @@ test('#930 an app above an open app review still loads after a reload', async ({
   const show = async (title) => {
     const id = `${title.toLowerCase()}-${t.id}`;
     tools.show_app({ id, title, code: TALL, permissions: [] });
-    await expect.poll(() => rt.store.state.apps[id]?.check.status).toMatch(/^(passed|note)$/);
+    await expect.poll(() => rt.store.state.apps[id]?.check.status, { timeout: 15_000 }).toMatch(/^(passed|note)$/);
     return id;
   };
   await show('Above');

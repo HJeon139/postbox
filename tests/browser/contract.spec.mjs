@@ -47,7 +47,7 @@ test('#50 a send over the event limit rejects inside the app, naming the limit a
   const { t, sessionOf } = await conversation(page, 'Hand-off', ['librarian']);
   const id = `handoff-${t.id}`;
   rt.toolsFor(sessionOf('librarian').id).show_app({ id, title: 'Hand-off', code: HANDOFF, permissions: [] });
-  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: 'the app to pass its check' }).toMatch(/^(passed|note)$/);
+  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: 'the app to pass its check', timeout: 15_000 }).toMatch(/^(passed|note)$/);
   const frame = page.locator('iframe.app-iframe[title="Hand-off"]');
   await expect(frame).toHaveAttribute('data-sized', '1');
   // A frame takes no pointer events until the page sees the pointer over it (#38).

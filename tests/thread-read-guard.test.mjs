@@ -29,6 +29,7 @@ const THREAD_READS = {
   // A host turn’s record and its continuation, checked against the threads at a resume: what reaches the host
   'remote/turns-origin.mjs': ['readOrigin', 'readWoke', 'continuing'],
   'remote/turns-start.mjs': ['prepare'], // the project folder a host turn runs in, sent to the host
+  'remote/turns-take-back.mjs': ['heldBy'], // the conversation a holder of the thread runs in, named in the turn’s error
   'review-copies.mjs': ['clearUnnamed'], // at a start, when the published state is the disk’s (#2602)
   'review-folders.mjs': ['settleErased'], // at load and Retry, when the published state is the disk’s (#2213)
   // A review’s own threads in its index, not the store’s: ids of comments’ threads (#2217)

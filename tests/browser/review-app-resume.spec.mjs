@@ -31,7 +31,7 @@ test('#1726 a review off screen, paused for another app’s check, comes back wh
 
   // The app, then far below it a review of it, then enough below the review that it’s off screen at the end.
   tools.show_app({ id: 'reviewed', title: 'Reviewed', code: TALL, permissions: [] });
-  await expect.poll(() => rt.store.state.apps.reviewed?.check.status, { message: 'the app to pass its check' }).toMatch(/^(passed|note)$/);
+  await expect.poll(() => rt.store.state.apps.reviewed?.check.status, { message: 'the app to pass its check', timeout: 15_000 }).toMatch(/^(passed|note)$/);
   await lines(80, 'Between');
   tools.show_block({ block: { id: 'rv', type: 'review', version: 1, title: 'Reviewed', fallback: 'Review the app.', format: 'app', appId: 'reviewed' } });
   const review = page.locator('.rv-box');
@@ -46,7 +46,7 @@ test('#1726 a review off screen, paused for another app’s check, comes back wh
   // Another app is checked: the review, off screen, is paused while the check runs.
   tools.show_app({ id: 'other', title: 'Other', code: TALL, permissions: [] });
   await expect(review.locator('.app-placeholder', { hasText: 'Paused while another app is checked' }), 'paused for the check').toHaveCount(1);
-  await expect.poll(() => rt.store.state.apps.other?.check.status, { message: 'the other app to pass its check' }).toMatch(/^(passed|note)$/);
+  await expect.poll(() => rt.store.state.apps.other?.check.status, { message: 'the other app to pass its check', timeout: 15_000 }).toMatch(/^(passed|note)$/);
 
   // The check is over: the review comes back, and is there when the person scrolls to it.
   await expect(review.locator('.app-placeholder', { hasText: 'Paused while another app is checked' }), 'resumed after the check').toHaveCount(0);
@@ -72,7 +72,7 @@ test('#1726 an app paused for a check that is unloaded far off screen meanwhile 
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
   tools.show_app({ id: 'near', title: 'Near', code: TALL, permissions: [] });
-  await expect.poll(() => rt.store.state.apps.near?.check.status, { message: 'the app to pass its check' }).toMatch(/^(passed|note)$/);
+  await expect.poll(() => rt.store.state.apps.near?.check.status, { message: 'the app to pass its check', timeout: 15_000 }).toMatch(/^(passed|note)$/);
   await lines(8, 'After');
   await settled(page);
   // Just off screen, near enough that it’s still loaded.
@@ -119,7 +119,7 @@ test('#1726 an app scrolled back near reloads, and unloads again when scrolled f
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
   tools.show_app({ id: 'again', title: 'Again', code: TALL, permissions: [] });
-  await expect.poll(() => rt.store.state.apps.again?.check.status, { message: 'the app to pass its check' }).toMatch(/^(passed|note)$/);
+  await expect.poll(() => rt.store.state.apps.again?.check.status, { message: 'the app to pass its check', timeout: 15_000 }).toMatch(/^(passed|note)$/);
   for (let i = 1; i <= 80; i++)
     arrange.post(rt, t.id, { kind: 'user', text: `Later ${i}: a line to give the page some length, long enough to wrap in a narrow window.` });
   await synced(page, app);

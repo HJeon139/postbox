@@ -2,11 +2,11 @@
 // commands run read-only, without git’s optional locks, so an agent’s own git never waits on Postbox (runGit,
 // remote/host/git-run.mjs). server/ledger.mjs’s Ledger keeps a method that delegates to each function here.
 
-import { dirname, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { OBJECT_ID } from '../shared/remote-protocol-observation.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { lasting } from '../shared/work.mjs';
-import { gitWorktree, observeCommit } from './remote/host/git-observation.mjs';
+import { gitWorktree, observeCommits } from './remote/host/git-observation.mjs';
 import { runGit } from './remote/host/git-run.mjs';
 import { newId } from './store.mjs';
 
@@ -19,23 +19,45 @@ export const clip = (s, n) => {
 /** Git’s state is asked for at most this many files per view; the rest show as uncommitted. */
 const GIT_FILES = 300;
 
+/** The repository a folder’s checkout belongs to (Git’s common folder), which all its worktrees share with their branches, or null. */
+async function repositoryAt(ledger, cwd) {
+  const r = await ledger.git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  const repo = r.stdout.replace(/\n$/, '');
+  return r.code === 0 && isAbsolute(repo) ? repo : null;
+}
+
+/** The repository of a turn’s folder. A host’s folder isn’t here, so it has none. */
+async function repositoryOf(ledger, turn, cwd) {
+  return cwd && !turn.work.host ? repositoryAt(ledger, cwd) : null;
+}
+
 /**
  * One `push` entry for each push a command made (#978), on the first branch it sent to, else namedBranch: the one
- * Claude Code’s gitOperation or the commit named. O(pushes).
+ * Claude Code’s gitOperation or the commit named, with its repository. O(pushes).
  * @param {import('../shared/git-push.mjs').Push[]} pushes
  */
-export function recordPushes(ledger, turn, cmdId, pushes, namedBranch, cwd) {
+export async function recordPushes(ledger, turn, cmdId, pushes, namedBranch, cwd) {
+  const repo = pushes.length ? await repositoryOf(ledger, turn, cwd) : null;
   for (const p of pushes) {
     const branch = p.branch || namedBranch;
     const remote = p.remote ? clip(p.remote, 300) : null;
-    const entry = { kind: 'push', id: newId('wp'), commandId: cmdId, branch: clip(branch, 200), remote, refs: p.refs.slice(0, 20), cwd };
+    const entry = {
+      kind: 'push',
+      id: newId('wp'),
+      commandId: cmdId,
+      branch: clip(branch, 200),
+      remote,
+      refs: p.refs.slice(0, 20),
+      cwd,
+      ...(repo ? { repo } : {}),
+    };
     ledger.add(turn.work.convId, ledger.base(turn, entry));
   }
 }
 
 /** The pushes git reported as sent by a command that then failed or was stopped: no others, and no named branch. */
 export function recordLandedPushes(ledger, turn, cmdId, pushes, cwd) {
-  recordPushes(
+  return recordPushes(
     ledger,
     turn,
     cmdId,
@@ -57,7 +79,8 @@ export async function recordCommit(ledger, turn, cmdId, { sha, branch }, cwd, me
   // A host’s repository isn’t here (#120): its files and lines stay unknown, rather than asking git here about that path.
   if (!cwd || w.host) return;
   const worktree = await gitWorktree(ledger.git, cwd);
-  if (worktree) ledger.patch(w.convId, entry.id, { worktree });
+  const repo = worktree && (await repositoryOf(ledger, turn, worktree));
+  if (worktree) ledger.patch(w.convId, entry.id, { worktree, ...(repo ? { repo } : {}) });
   const r = await ledger.git(cwd, ['show', '--no-color', '--no-renames', '--numstat', '--format=%H%x1f%s', sha]);
   if (r.code !== 0) return;
   const [head, ...rest] = r.stdout.split('\n');
@@ -106,13 +129,58 @@ export async function pushed(ledger, root, sha) {
   return yes;
 }
 
-/** A commit’s state. One seen on a remote isn’t asked about again: its branch there is often deleted once it’s merged. */
-async function commitState(ledger, root, sha) {
-  const key = `${root}:${sha}`;
-  if (ledger.pushedCache.has(key)) return { pushed: true, worktree: root };
-  const state = await observeCommit(ledger.git, root, sha);
-  if (state.pushed) ledger.pushedCache.add(key);
-  return state;
+/**
+ * The states of commits in one checkout or repository. One seen on a remote isn’t asked about again: its branch there
+ * is often deleted once it’s merged. The rest are asked together (#2823).
+ * @param {any} ledger @param {string} root @param {string[]} shas @returns {Promise<(sha: string) => any>} each one’s state
+ */
+async function commitStates(ledger, root, shas) {
+  const asked = shas.filter((sha) => !ledger.pushedCache.has(`${root}:${sha}`));
+  const states = await observeCommits(ledger.git, root, asked);
+  for (const [sha, state] of states) if (state.pushed) ledger.pushedCache.add(`${root}:${sha}`);
+  const known = { pushed: true, worktree: root };
+  return (/** @type {string} */ sha) => states.get(sha) ?? known;
+}
+
+/**
+ * Each local commit’s state, read in its checkout. One whose checkout is gone or holds another, as a removed worktree’s,
+ * a moved one’s, or a new repository made at its path, is read in the repository it recorded, which keeps the worktree’s
+ * branches (#2823); without one, its state is unknown.
+ * @param {any} ledger @param {any[]} commits @param {Map<string, any[]>} byRoot the checkouts whose files are read too
+ */
+async function localCommits(ledger, commits, byRoot) {
+  /** @type {Record<string, any>} */ const out = {};
+  const roots = new Map();
+  const repos = new Map();
+  /** @type {Map<string, any[]>} */ const asked = new Map();
+  for (const c of commits) {
+    const cwd = c.worktree ?? c.cwd;
+    if (cwd && !roots.has(cwd)) roots.set(cwd, await gitWorktree(ledger.git, cwd));
+    const observed = roots.get(cwd);
+    if (c.repo && observed && !repos.has(observed)) repos.set(observed, await repositoryAt(ledger, observed));
+    const another = c.worktree && (c.worktree !== observed || (c.repo && repos.get(observed) !== c.repo));
+    const root = another ? null : observed;
+    if (root && !byRoot.has(root)) byRoot.set(root, []);
+    if (!root && c.repo && !repos.has(c.repo)) repos.set(c.repo, await repositoryAt(ledger, c.repo));
+    // A repository that’s gone too is asked about once, not once for each commit it held.
+    const where = root ?? (c.repo && repos.get(c.repo) === c.repo ? c.repo : null);
+    if (!where) {
+      out[c.id] = { pushed: null, ...(c.worktree ? { worktree: c.worktree } : {}) };
+      continue;
+    }
+    const list = asked.get(where) ?? [];
+    if (!list.length) asked.set(where, list);
+    list.push(c);
+  }
+  for (const [where, list] of asked) {
+    const states = await commitStates(
+      ledger,
+      where,
+      list.map((c) => c.sha),
+    );
+    for (const c of list) out[c.id] = c.worktree ? { ...states(c.sha), worktree: c.worktree } : states(c.sha);
+  }
+  return out;
 }
 
 /**
@@ -135,16 +203,14 @@ export async function gitState(ledger, convId) {
     if (!root) out.files[f.id] = { state: 'none' };
     else (byRoot.get(root) ?? byRoot.set(root, []).get(root)).push(f);
   }
-  const roots = new Map();
-  for (const c of commits) {
-    if (c.host) continue;
-    const cwd = c.worktree ?? c.cwd;
-    if (cwd && !roots.has(cwd)) roots.set(cwd, await gitWorktree(ledger.git, cwd));
-    const observed = roots.get(cwd);
-    const root = c.worktree && c.worktree !== observed ? null : observed;
-    if (root && !byRoot.has(root)) byRoot.set(root, []);
-    out.commits[c.id] = root ? await commitState(ledger, root, c.sha) : { pushed: null, ...(c.worktree ? { worktree: c.worktree } : {}) };
-  }
+  Object.assign(
+    out.commits,
+    await localCommits(
+      ledger,
+      commits.filter((c) => !c.host),
+      byRoot,
+    ),
+  );
   Object.assign(out.commits, await ledger.remoteCommits(commits.filter((c) => c.host)));
   for (const [root, list] of byRoot) {
     const st = await ledger.git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all']);

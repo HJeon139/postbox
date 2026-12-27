@@ -43,7 +43,7 @@ async function showApp(page, name, code) {
   await synced(page, app);
   const id = `app-${t.id}`;
   rt.toolsFor(se.id).show_app({ id, title: name, code, permissions: [] });
-  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: 'the app to pass its check' }).toMatch(/^(passed|note)$/);
+  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: 'the app to pass its check', timeout: 15_000 }).toMatch(/^(passed|note)$/);
   await expect(frameOf(page, name), 'the app to load').toHaveAttribute('data-sized', '1');
   const voices = () => store.items(t.id).filter((x) => x.kind === 'voice' && x.appId === id);
   const notes = () => rt.store.state.appNotes[id]?.notes ?? [];

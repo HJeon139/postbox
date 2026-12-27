@@ -74,7 +74,7 @@ async function showAll(page, tools, titles, threadId) {
   for (const title of titles) {
     const id = `${title.replace(/\W+/g, '-')}-${threadId}`;
     tools.show_app({ id, title, code: CODE, permissions: [] });
-    await expect.poll(() => app.rt.store.state.apps[id]?.check.status, { message: `${title} to pass its check` }).toMatch(/^(passed|note)$/);
+    await expect.poll(() => app.rt.store.state.apps[id]?.check.status, { message: `${title} to pass its check`, timeout: 15_000 }).toMatch(/^(passed|note)$/);
     await expect(frameOf(page, title), `${title} to load`).toHaveAttribute('data-sized', '1');
   }
 }

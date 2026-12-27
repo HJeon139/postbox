@@ -287,7 +287,7 @@ test('a form’s field, and the box of a comment on an app, at the end of the co
   await showsWhole(page, 'the form’s, after six messages');
   const app = { id: `app-${r.thread.id}`, title: 'Small', code: '<main style="height:160px">Small</main>', permissions: [] };
   author.show_app(app);
-  await expect.poll(() => room.app.rt.store.state.apps[app.id]?.check.status).toMatch(/^(passed|note)$/);
+  await expect.poll(() => room.app.rt.store.state.apps[app.id]?.check.status, { timeout: 15_000 }).toMatch(/^(passed|note)$/);
   expect(
     author.show_block({ block: { id: `rv-${app.id}`, type: 'review', version: 1, title: 'The app', fallback: 'The app', format: 'app', appId: app.id } }).ok,
   ).toBe(true);

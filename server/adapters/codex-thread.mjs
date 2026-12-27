@@ -1,6 +1,7 @@
 import { cleanSaid } from '../../shared/text-parts.mjs';
 import { agentSkills } from './agent-plugin.mjs';
 import { deliverCodexGuide } from './codex-guide.mjs';
+import { resumeTakingBack } from './codex-writer.mjs';
 import { POSTBOX_SERVER } from './setup.mjs';
 import { POSTBOX_SKILLS, postboxSkillsOn } from './skill-config.mjs';
 import { toolsDown } from './tools-down.mjs';
@@ -66,10 +67,11 @@ export async function openCodexThread(ctx, request, open) {
 }
 
 /**
- * Starts, forks or resumes the thread, and says which (`kind`), for the guide it still needs.
+ * Starts, forks or resumes the thread, and says which (`kind`), for the guide it still needs. takeBackMs: how long a
+ * resume another process holds waits for its holder’s stop (codex-writer.mjs).
  * @returns {Promise<{ opened: any, fresh: boolean, kind: 'start' | 'resume' | 'fork' }>}
  */
-async function openThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig }) {
+async function openThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig, takeBackMs }) {
   await addPostboxSkills(request, { remote: ctx.remote, persona: ctx.persona });
   const start = () => request('thread/start', { cwd, ...(model ? { model } : {}), ...openConfig });
   if (fork?.turnId && sourceThreadId)
@@ -81,7 +83,9 @@ async function openThread(ctx, request, { sourceThreadId, fork, cwd, model, open
   if (!sourceThreadId) return { opened: await start(), fresh: false, kind: 'start' };
   try {
     // Without excludeTurns the answer holds the thread's whole history: past a host's 8 MiB line it never arrives (#1705).
-    return { opened: await request('thread/resume', { threadId: sourceThreadId, cwd, excludeTurns: true, ...openConfig }), fresh: false, kind: 'resume' };
+    const resume = () => request('thread/resume', { threadId: sourceThreadId, cwd, excludeTurns: true, ...openConfig });
+    // Another app-server on the host may still write it: taken back from the agent’s own earlier turn there (#2081).
+    return { opened: await resumeTakingBack(ctx, sourceThreadId, resume, takeBackMs), fresh: false, kind: 'resume' };
   } catch (error) {
     // -32600 is a generic invalid request, with no missing-rollout discriminator. Match the recorded text and exact
     // thread id deliberately: a broader regex would discard saved history on unrelated resume errors (#587).
