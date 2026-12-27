@@ -117,3 +117,12 @@ test('#2823 a host’s commit counts as pushed when its branch is pushed later, 
       assert.deepEqual(await flagsOf(store, ledger), { Old: false });
     });
 });
+
+test('#2823 a commit that recorded its repository counts as pushed by a later push that recorded none, as one Postbox made', async () => {
+  const dir = await repository();
+  const room = { dir, ...ledgerAt(dir) };
+  await room.run('git checkout -qb topic && echo old >> a.txt && git commit -qam Old');
+  await room.run('git push origin topic');
+  forget(room.store, (e) => e.kind === 'push');
+  assert.deepEqual(await oldAfterMerge(room), { flagged: false, pushed: false });
+});
