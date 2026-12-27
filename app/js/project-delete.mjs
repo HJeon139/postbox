@@ -4,6 +4,7 @@
 import { api, headerOf, S, threadsOf } from './client.mjs';
 import { h, plural } from './dom.mjs';
 import { heard } from './go-when-there.mjs';
+import { HOLD_MS } from './press-once.mjs';
 import { ended, hold, waitForStep } from './step-hold.mjs';
 import { navigate, openDialog, route, say, toast } from './ui.mjs';
 
@@ -53,8 +54,8 @@ export function confirmDeleteProject(p, paint) {
  * The confirm’s Delete project, which deletes once. While the delete is on its way it waits with aria-disabled, as
  * press-once.mjs holds a pressed control, never `disabled`, so focus stays on it (#2808). The hold is the project’s,
  * not the button’s (#2835): one delete per project, so a confirm of it opened again meanwhile, after Escape or with
- * Settings opened again, draws its Delete project held until the delete is answered. The answer closes the project’s
- * confirm that’s open, whichever: closed with Escape meanwhile, focus stays where the person put it.
+ * Settings opened again, draws its Delete project held until the delete is answered, and if it’s done, heard (#2843).
+ * The answer closes the project’s confirm that’s open, whichever: closed with Escape meanwhile, focus stays put.
  * @param {any} p @param {() => void} paint
  */
 function deleteGo(p, paint) {
@@ -68,10 +69,13 @@ function deleteGo(p, paint) {
         if (!hold(step, go, 'Delete project')) return;
         return api(`/api/projects/${p.id}`, null, 'DELETE')
           .then(async () => {
-            ended(step);
             closeShown(p.id);
-            // Once the page has heard it’s gone, so the page under Settings doesn’t open a conversation of it.
-            await heard(() => !S().projects[p.id]);
+            // Once the page has heard it’s gone, so the page under Settings doesn’t open a conversation of it. Its row
+            // stays until then, so the step does too: a delete sent again would find the project gone (#2843).
+            await heard(() => !S().projects[p.id], HOLD_MS);
+            // A confirm of it opened meanwhile closes with its row.
+            closeShown(p.id);
+            ended(step);
             // A conversation of it left when it went (main.mjs); the project’s own page leaves here.
             if (route().projectId === p.id) navigate('#/');
             paint();
