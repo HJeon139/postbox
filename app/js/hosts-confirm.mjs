@@ -5,6 +5,7 @@
 import { api, S } from './client.mjs';
 import { fill, h, icon, plural } from './dom.mjs';
 import { withCode } from './hosts-parts.mjs';
+import { doneWith, focusNew, free, hold, refusedClosed } from './hosts-step.mjs';
 import { openDialog, say, toast } from './ui.mjs';
 
 /** Why an install failed, and what to do next. @param {any} e */
@@ -19,44 +20,6 @@ const installFailed = (e) =>
       e.next ? h('p', { style: { margin: 0, overflowWrap: 'anywhere' } }, withCode(e.next)) : null,
     ),
   );
-
-/**
- * Holds a confirm’s action while its step is on its way, however long it takes: with aria-disabled, as press-once.mjs
- * holds a pressed control, never `disabled`, so focus stays on it. Says whether it wasn’t held already.
- * @param {HTMLElement} go @param {string} text  what it says meanwhile
- */
-const hold = (go, text) => {
-  if (go.getAttribute('aria-disabled') === 'true') return false;
-  go.setAttribute('aria-disabled', 'true');
-  go.textContent = text;
-  return true;
-};
-
-/** Turns a confirm’s action on again, saying what it does now. @param {HTMLElement} go @param {string} text */
-const free = (go, text) => {
-  go.removeAttribute('aria-disabled');
-  go.textContent = text;
-};
-
-/**
- * A step’s refusal after its confirm was closed, Escape while it was on its way: a toast naming the host, as #2794’s
- * rule puts a refusal whose form has gone. @param {string} title @param {any} e
- */
-const refusedClosed = (title, e) => toast({ title, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' });
-
-/** Focuses the list’s +, where the next host is added: the place left once a host’s card has gone. */
-const focusNew = () => document.getElementById('ho-new')?.focus();
-
-/**
- * After a step succeeds: closes its confirm if it’s still open, which puts focus back on what opened it. Closed
- * before, with Escape, focus stays where the person put it, unless it fell to the page, what opened the confirm gone
- * with the host’s card. @param {HTMLElement} go @param {() => void} close
- */
-const doneWith = (go, close) => {
-  if (go.isConnected) close();
-  const at = document.activeElement;
-  if (!at || at === document.body) focusNew();
-};
 
 /** The install confirm’s Install, which installs and says how it went. @param {any} host @param {HTMLElement} result @param {() => void} close */
 function installGo(host, result, close) {
