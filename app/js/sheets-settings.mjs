@@ -8,7 +8,7 @@ import { api, client, pageConfig, S } from './client.mjs';
 import { h } from './dom.mjs';
 import { onChangeWhileAlive } from './held-weakly.mjs';
 import { quotaDetails } from './quota-details.mjs';
-import { switchSaved } from './switch-save.mjs';
+import { showStored, switchSaved } from './switch-save.mjs';
 
 /** By setting, the seq of the newest answer put into S().settings. @type {Map<string, number>} */
 const folded = new Map();
@@ -36,28 +36,43 @@ const saveSetting = (patch) =>
   });
 
 /**
- * Sets Appearance’s controls, wherever Settings shows them now, to the saved settings. A save’s answer can land after
- * Settings was closed and opened again, so it finds the controls on the page rather than the ones it was sent from
- * (#2766).
+ * Sets Appearance’s controls, wherever Settings shows them now, to the saved settings, each only when its stored value
+ * changed since it last did (switch-save.mjs, showStored), so another setting’s event or answer heard while a click is
+ * on its way doesn’t show the old value (#2808). A save’s answer can land after Settings was closed and opened again,
+ * so it finds the controls on the page rather than the ones it was sent from (#2766). A refusal puts back the
+ * settings it sent (force), whatever they show.
+ * @param {string[]} [force]
  */
-const showAppearance = () => {
+const showAppearance = (force = []) => {
   const pref = S().settings.theme ?? 'system';
-  for (const b of document.querySelectorAll('[data-theme-choice]')) b.setAttribute('aria-checked', String(b.getAttribute('data-theme-choice') === pref));
-  document.getElementById('set-suggestions')?.setAttribute('aria-checked', String(S().settings.suggestions !== false));
+  showStored(
+    document.getElementById('set-mode'),
+    pref,
+    (modes) => {
+      for (const b of modes.querySelectorAll('[data-theme-choice]')) b.setAttribute('aria-checked', String(b.getAttribute('data-theme-choice') === pref));
+    },
+    force.includes('theme'),
+  );
+  const on = String(S().settings.suggestions !== false);
+  showStored(document.getElementById('set-suggestions'), on, (box) => box.setAttribute('aria-checked', on), force.includes('suggestions'));
 };
 
 /**
  * Saves one of Appearance’s controls as it’s turned. Refused, the controls go back to what’s stored, and a toast says
  * why (switch-save.mjs). @param {Record<string, unknown>} patch @param {string} title
  */
-const saveAppearance = (patch, title) => switchSaved(saveSetting(patch).then(showAppearance), { putBack: showAppearance, title });
+const saveAppearance = (patch, title) =>
+  switchSaved(
+    saveSetting(patch).then(() => showAppearance()),
+    { putBack: () => showAppearance(Object.keys(patch)), title },
+  );
 
 /** Appearance: light or dark, and suggestions. It follows saves and settings events in place, without a repaint. */
 export const appearance = () => {
   const pref = S().settings.theme ?? 'system';
   const modes = h(
     'div.seg',
-    { role: 'radiogroup', 'aria-label': 'Mode' },
+    { id: 'set-mode', role: 'radiogroup', 'aria-label': 'Mode', dataset: { stored: pref } },
     [
       ['system', 'System'],
       ['light', 'Light'],
@@ -88,14 +103,18 @@ export const appearance = () => {
 };
 
 /** Whether the composer suggests your next reply (#2604): on unless turned off. */
-const suggestionsField = () =>
-  checkField({
+const suggestionsField = () => {
+  const on = S().settings.suggestions !== false;
+  const field = checkField({
     id: 'set-suggestions',
     label: 'Suggest my next reply',
     help: 'Now and then, when an agent or the stand-in has said something you’d likely answer, your empty message box shows a short reply in your words. Click it, or press →, to use it; it sends only when you press Enter.',
-    on: S().settings.suggestions !== false,
-    onToggle: (on) => void saveAppearance({ suggestions: on }, 'Couldn’t change “Suggest my next reply”'),
+    on,
+    onToggle: (next) => void saveAppearance({ suggestions: next }, 'Couldn’t change “Suggest my next reply”'),
   });
+  /** @type {HTMLElement} */ (field.firstElementChild).dataset.stored = String(on);
+  return field;
+};
 
 const shownAtOnce = () => String(S().settings.helpersAtOnce ?? HELPERS_AT_ONCE);
 
