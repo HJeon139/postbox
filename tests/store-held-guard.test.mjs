@@ -102,7 +102,7 @@ const COMMITS = {
   'assets.mjs': ['writeAsset'], // an asset version: assets, assetRooms and assetReleases only, none of items, work or apps (#516 S3)
   // turn.archive (#305): touches work and items. During it a pending read still shows the moved turn; what the pending
   // readers decide on, the kept entries and the newest turns, isn’t moved (designs/architecture/store.md, “The pending
-  // read”, T-16).
+  // read”; designs/305-archive-turns.md, “T-16”).
   'work-archive.mjs': ['commitTurn'],
 };
 

@@ -70,14 +70,18 @@ export const PENDING = {
   // the mention a quiet turn didn’t answer, maybe posted in the same held write, quoted in its sender’s notice, and a
   // temporary sender’s parent, which hears in its place (#2531)
   'empty-reply.mjs': ['tellSenders', 'parentOf', 'parentOf'],
-  // the item an entry gives the turn whole, maybe settled in the same held write; the person’s message, posted at send
-  // and the thread a summary request summarizes, maybe opened behind a held commit, for where its reply posts (#1425)
-  // and an input’s entries’ items, their files and its thread, maybe written in the same held write (#1427); and
-  // whether a review’s block is still answered when its entry starts the turn (#716), and a re-review’s (#2216);
-  // and entrySize, Delivery's sizeOf: the item an entry points at as take decides what a turn holds, maybe added in the
-  // same held write. lint-allow comment-length: one reason per placed read, which a one-line list can’t hold beside each
-  // name, and splitting it would change the code
-  'turns.mjs': ['entrySize', 'inputOf', 'inputOf', 'readItem', 'summaryOf', 'messageOf', 'messageOf', 'messageOf', 'messageOf', 'personMessage'],
+  'turns.mjs': [
+    'entrySize', // Delivery’s sizeOf: the item an entry points at, as take decides what a turn holds, maybe added in the same held write
+    'inputOf', // the thread of an input’s lead entry, maybe written in the same held write (#1427)
+    'inputOf', // an input’s entries’ items, for who sent each and their files, maybe written in the same held write (#1427)
+    'readItem', // the item an entry gives the turn whole, maybe settled in the same held write
+    'summaryOf', // the thread a summary request summarizes, maybe opened behind a held commit, for where its reply posts (#1425)
+    'messageOf', // a Re-review’s review: its revision, and what its reviewer last reviewed (#2216)
+    'messageOf', // a review’s block as its entry starts the turn: whether it’s closed, where it stands, what changed since (#716)
+    'messageOf', // the review the person answered, which says where it stands when it names reviewers (#2221)
+    'messageOf', // a mention’s item as it is now, so a reply settled before its turn wrote the error reads it (#485)
+    'personMessage', // the person’s message, posted at send, with an edit made while it waited
+  ],
   'turn-service.mjs': ['retryEntries'], // whether the session a Retry wakes is still failed, maybe written behind a held commit (#1429)
   'queue-convert.mjs': ['convertOne', 'convertOne', 'notDelivered'], // the agents a stored queue's row waited for or came from, and the item an earlier conversion posted for it, read as the start's writes leave them (#1423)
   // A wake's schedule, maybe just scheduled, changed or removed behind a held commit: arming its timer, firing it,
@@ -211,8 +215,8 @@ export const PENDING = {
     'patch',
     'toWrite',
     'pending',
-    'addItem', // the thread a topic’s reply count goes to, and its replies, maybe opened or deleting behind a held commit (#796)
-    'addItem',
+    'addItem', // the thread a topic’s reply count goes to, maybe opened or deleting behind a held commit (#796)
+    'addItem', // the topic’s replies, the turn’s own items among them, counted as written, a reply held behind a commit too (#796)
     // a reply a patch settles, streaming as the patch before it left it, and that reply and its thread as item.final
     // carries them, both maybe held (#1367)
     'patchItem',
