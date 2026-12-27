@@ -76,7 +76,8 @@ export async function recordCommit(ledger, turn, cmdId, { sha, branch }, cwd, me
     w.convId,
     ledger.base(turn, { kind: 'commit', id: newId('wk'), commandId: cmdId, sha, branch, cwd, message: clip(message, 300), files: [], added: 0, deleted: 0 }),
   );
-  w.lastCommit = entry.id;
+  // Every commit the turn made, in the order recorded: the review note names the last and counts them all (#2824).
+  (w.commits ??= []).push(entry.id);
   // A host’s repository isn’t here (#120): its files and lines stay unknown, rather than asking git here about that path.
   if (!cwd || w.host) return;
   const worktree = await gitWorktree(ledger.git, cwd);

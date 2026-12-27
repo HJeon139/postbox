@@ -138,7 +138,7 @@ export async function reviewNote(rt, turn, se, last) {
   if ((turn.backTo ?? backTo(rt.delivery.takenBy(se.id, turn.id))).length) return;
   try {
     await Promise.allSettled(turn.work.pending);
-    const commit = turn.autoCommit ?? (turn.work.lastCommit && rt.ledger.entry(turn.work.convId, turn.work.lastCommit));
+    const commit = turn.autoCommit ?? (turn.work.commits?.length && rt.ledger.entry(turn.work.convId, turn.work.commits.at(-1)));
     if (!commit || commit.left || commit.overlap) return;
     const retryId = 'review-note:' + commit.sha;
     const persona = rt.personas.forSession(se, (/** @type {string} */ id) => rt.store.pending.persona(id));
@@ -160,7 +160,7 @@ export async function reviewNote(rt, turn, se, last) {
       if (!model || !current()) return;
       const prompt = question(recentItems(rt, turn.threadId), commit, turn, se.handle);
       const { text } = await tries.ask(backend, persona.remote?.hostId ?? null, model, { prompt, effort: 'low' }, AbortSignal.timeout(120_000));
-      const note = noteFor(text, commit, await countedLines(rt, turn, commit));
+      const note = noteFor(text, commit, await countedLines(rt, turn));
       if (!note || !current()) return;
       rt.delivery.send({
         sessionId: se.id,

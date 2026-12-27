@@ -1,5 +1,6 @@
 // What a turn committed, counted for the private review note (#2824, designs/architecture/child-sessions.md, “A
-// private reminder after a commit”). A size Postbox couldn’t count adds nothing.
+// private reminder after a commit”). A size Postbox couldn’t count adds nothing, so a total of uncounted and counted
+// commits is over 20 lines only when the counted ones are.
 import { readCommit } from './ledger-git.mjs';
 
 /** Lines added and deleted in a commit the ledger recorded: 0 when git couldn’t count them, as on a host. @param {any} c */
@@ -17,7 +18,19 @@ async function landedLines(rt, w, sha) {
   return read ? read.added + read.deleted : 0;
 }
 
-/** The lines Postbox counted in the turn’s commit. @param {any} rt @param {any} turn @param {any} commit */
-export async function countedLines(rt, turn, commit) {
-  return turn.autoCommit ? landedLines(rt, turn.work, commit.sha) : counted(commit);
+/**
+ * The lines Postbox counted in every commit the turn made: the ledger’s, then Antigravity’s at its end. One Work marked
+ * left (amended, reset or rebased away) is skipped: its lines aren’t on the branch, and a commit that replaced it is
+ * recorded too, so nothing counts twice. One marked overlap, found while other commands ran in the same repository, may
+ * not be this turn’s, so it counts as none.
+ * @param {any} rt @param {any} turn
+ */
+export async function countedLines(rt, turn) {
+  const w = turn.work;
+  let lines = 0;
+  for (const id of w.commits ?? []) {
+    const c = rt.ledger.entry(w.convId, id);
+    if (c && !c.left && !c.overlap) lines += counted(c);
+  }
+  return turn.autoCommit ? lines + (await landedLines(rt, w, turn.autoCommit.sha)) : lines;
 }
