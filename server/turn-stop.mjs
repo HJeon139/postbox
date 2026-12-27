@@ -306,10 +306,11 @@ const lastTurnId = (rt, sessionId) => askerOf(rt, sessionId)?.id ?? null;
 
 /**
  * The idle Stop’s answer once a turn has run in its process since, or the process has gone: it stops nothing, and the
- * question it answered goes, as an answer’s does (#2846). @param {any} rt @param {any} se @param {string} idleAfter
+ * question it answered goes, as an answer’s does (#2846). Read as written: a newer question held behind a commit stays.
+ * @param {any} rt @param {any} se @param {string} idleAfter
  */
 function idleAskEnded(rt, se, idleAfter) {
-  if (se.stopAsk?.idleAfter === idleAfter) rt.sessions.update(se.id, { stopAsk: null });
+  if (rt.store.pending.session(se.id)?.stopAsk?.idleAfter === idleAfter) rt.sessions.update(se.id, { stopAsk: null });
   return { stopped: false, ended: true };
 }
 
