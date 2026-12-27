@@ -173,8 +173,10 @@ test('host attach waits while an install holds the start lock, making nothing in
   const home = hostHome('pba-');
   try {
     const p = hostPaths(home, VERSION);
-    // The install’s lock, outside the version’s folder, which the install may be renaming.
+    // The install’s lock, outside the version’s folder, which the install may be renaming. It’s placed with its record,
+    // a live process’s PID alone, as the script writes it where there’s no /proc.
     mkdirSync(p.lock, { recursive: true, mode: 0o700 });
+    writeFileSync(`${p.lock}/owner`, JSON.stringify({ pid: process.pid }));
     let waits = 0;
     const { code, spawned } = await attachOnce(home, async () => {
       waits++;
