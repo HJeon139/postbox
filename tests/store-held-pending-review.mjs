@@ -6,8 +6,9 @@ export const REVIEW_PENDING = {
   // The open reviews of an app whose code changed, as written: each, its author and what its update leaves (#2221).
   'app-review.mjs': ['reviewsOf', 'reviewsOf', 'reviseReviews', 'reviseReviews', 'reviseReviews', 'reviseReviews'],
   'app-service.mjs': ['updateApp'], // the app whose reviews are read before it changes, maybe shown behind a held commit (#2217)
-  // The agent, its peers and the last message as written decide whether a private check can still follow (#2824).
-  'review-note.mjs': ['canAsk', 'reviewNote', 'reviewNote', 'reviewNote'],
+  // The agent, its peers and the last message as written decide whether a private check can still follow; the turn’s
+  // replies as written, with whom they just went back to, whether its report settles the note (#2824).
+  'review-note.mjs': ['canAsk', 'noteReported', 'reviewNote', 'reviewNote', 'reviewNote'],
   'review-comments.mjs': ['record', 'find'], // review_block writes the block’s threads, so it reads them as written: an author’s held reply stays (#2214); and the review it leaves, for its answer (#2221)
   'review-copies.mjs': ['placeAhead', 'place', 'place', 'tidy'], // the review’s files and its conversation as written: a copy a held write names isn’t removed (#2219), and none is placed ahead into a folder a delete set aside (#2602)
   // The session as held writes leave it: what a reviewer got, its asks and whether a turn for them waits, the records a
