@@ -16,8 +16,8 @@ import { toast } from './ui.mjs';
 /** @typedef {import('./hosts.mjs').Panel} Panel @typedef {import('./hosts.mjs').Draft} Draft */
 
 /**
- * Each host’s save on its way, by host id: the editor’s own values it was sent from (from), and whether the stream has
- * brought what it sent (landed). It’s the page’s, not one Hosts tab’s, since the tab left and opened again meanwhile
+ * Each host’s save on its way, by host id: the editor’s own values it was sent from (from), and whether its first
+ * step is stored, as its event or its answer says (landed). It’s the page’s, not one Hosts tab’s, since the tab left and opened again meanwhile
  * is drawn anew, and its editor too waits for the save (#2766).
  * @typedef {{ from: Draft, landed: boolean }} Sending
  * @type {Map<string, Sending>}
@@ -52,7 +52,7 @@ const focusIn = (id) => {
 /** The editor’s actions, pinned under the sheet so they’re in view however long the settings are (#1735). @param {Panel} p @param {any} host */
 export const editorActions = (p, host) => {
   // A save of this host on its way holds its Save in the editor it was sent from until its answer, and in another of
-  // its editors until the stream brings what it sent; another host’s stays on. It holds with aria-disabled, as
+  // its editors until its first step is stored (landed); another host’s stays on. It holds with aria-disabled, as
   // press-once.mjs does, so focus can rest on it and stays as it turns on.
   const s = sending.get(host.id);
   const saving = Boolean(s && (p.draft === s.from || !s.landed));
@@ -144,7 +144,7 @@ const save = async (p, host) => {
   const mine = { from: d, landed: false };
   sending.set(host.id, mine);
   p.paint();
-  // Once the stream brings what it sent, the host’s other editors may save again; the one it was sent from waits.
+  // Once its first step is stored, the host’s other editors may save again; the one it was sent from waits.
   const landed = () => {
     mine.landed = true;
     if (sending.get(host.id) === mine && !open()) saveOn(host.id);
@@ -192,8 +192,8 @@ const saveOn = (id) => {
 /**
  * Saves the host, then each project’s folder that changed, each once the step before it is answered: only a save’s own
  * answer says it was saved (#2794). The stream brings these too; each answer is folded in as well (fold), so reopening
- * before a late event shows what was saved. Once the stream brings what a step sent, landed() is called, so an answer
- * that never comes doesn’t hold the host’s Save in its other editors until the page is loaded again (#2766).
+ * before a late event shows what was saved. Once the stream or the answer brings what a step sent, landed() is called,
+ * so a later answer that never comes doesn’t hold the host’s Save in its other editors until a reload (#2766, #2808).
  * @param {any} host @param {Record<string, any>} patch @param {[string, string | null][]} folders @param {() => void} landed
  * @param {number} n  this save’s number @returns {Promise<any>}  the host as saved
  */
@@ -225,7 +225,8 @@ const send = async (host, patch, folders, landed, n) => {
 
 /**
  * A request’s answer. A change the stream brings first that leaves the page holding what the request sent calls
- * landed, once; it doesn’t end the request, since that change may be another page’s, and the answer a refusal.
+ * landed; it doesn’t end the request, since that change may be another page’s, and the answer a refusal. An answer
+ * that it was stored calls landed too, as its event may come later, or a later step never answer (#2808).
  * @param {Promise<any>} request @param {() => boolean} holds  whether the page holds what the request sent
  * @param {() => void} landed
  */
@@ -235,7 +236,12 @@ const heard = (request, holds, landed) => {
     off();
     landed();
   });
-  return request.finally(off);
+  return request
+    .then((answer) => {
+      landed();
+      return answer;
+    })
+    .finally(off);
 };
 
 /** Whether a stored setting is the one sent; keepAlive may hold more than was sent. @param {any} have @param {any} want @returns {boolean} */

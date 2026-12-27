@@ -31,42 +31,53 @@ export function deleteProjectButton(p, paint) {
 
 /** @param {any} p  the project @param {() => void} paint  draws the tab again, after the delete or a failure */
 export function confirmDeleteProject(p, paint) {
+  const go = deleteGo(p, paint, () => dlg.close());
   const dlg = openDialog({
     title: `Delete the project “${p.name}”?`,
     sub: p.folder ?? '',
     role: 'alertdialog',
     body: whatGoes(p),
-    foot: [
-      h('button.btn', { type: 'button', onclick: () => dlg.close() }, 'Cancel'),
-      h(
-        'button.btn.danger',
-        {
-          type: 'button',
-          onclick: (/** @type {MouseEvent} */ e) => {
-            // One delete: a second click would ask for a project already gone, and report that as a failure.
-            /** @type {HTMLButtonElement} */ (e.currentTarget).disabled = true;
-            return api(`/api/projects/${p.id}`, null, 'DELETE')
-              .then(async () => {
-                dlg.close();
-                // Once the page has heard it’s gone, so the page under Settings doesn’t open a conversation of it.
-                await heard(() => !S().projects[p.id]);
-                // A conversation of it left when it went (main.mjs); the project’s own page leaves here.
-                if (route().projectId === p.id) navigate('#/');
-                paint();
-                say(`Deleted the project “${p.name}”`);
-              })
-              .catch((e) => {
-                dlg.close();
-                // Some of its conversations may be gone already: the tab shows what’s left.
-                paint();
-                toast({ title: 'Couldn’t delete the project', text: e.message, level: 'blocking' });
-              });
-          },
-        },
-        'Delete project',
-      ),
-    ],
+    foot: [h('button.btn', { type: 'button', onclick: () => dlg.close() }, 'Cancel'), go],
   });
+}
+
+/**
+ * The confirm’s Delete project, which deletes once. While the delete is on its way it waits with aria-disabled, as
+ * press-once.mjs holds a pressed control, never `disabled`, so focus stays on it (#2808). Its answer closes the
+ * confirm only while it’s still open: closed with Escape meanwhile, focus stays where the person put it.
+ * @param {any} p @param {() => void} paint @param {() => void} close
+ */
+function deleteGo(p, paint, close) {
+  const closeOpen = () => go.isConnected && close();
+  const go = h(
+    'button.btn.danger',
+    {
+      type: 'button',
+      onclick: () => {
+        // One delete: a second press would ask for a project already gone, and report that as a failure.
+        if (go.getAttribute('aria-disabled') === 'true') return;
+        go.setAttribute('aria-disabled', 'true');
+        return api(`/api/projects/${p.id}`, null, 'DELETE')
+          .then(async () => {
+            closeOpen();
+            // Once the page has heard it’s gone, so the page under Settings doesn’t open a conversation of it.
+            await heard(() => !S().projects[p.id]);
+            // A conversation of it left when it went (main.mjs); the project’s own page leaves here.
+            if (route().projectId === p.id) navigate('#/');
+            paint();
+            say(`Deleted the project “${p.name}”`);
+          })
+          .catch((e) => {
+            closeOpen();
+            // Some of its conversations may be gone already: the tab shows what’s left.
+            paint();
+            toast({ title: 'Couldn’t delete the project', text: e.message, level: 'blocking' });
+          });
+      },
+    },
+    'Delete project',
+  );
+  return go;
 }
 
 /** What deleting a project erases and what it keeps, as deleting a conversation lists them. @param {any} p */
