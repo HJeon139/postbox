@@ -134,11 +134,21 @@ function heldAside(brk, me, now, proc, grace) {
 /**
  * Whether a break lock set aside holds nothing: it’s stale (lockStale), or it has no record. Every break lock is placed
  * with its record and set aside whole, so one aside without a record is one a remover was killed partway through
- * removing (#2812), not one being made.
+ * removing (#2812), not one being made. A record that’s there but can’t be read is judged by lockStale, by its age.
  * @param {string} aside @param {() => number} now @param {LockProc} proc @param {number} grace
  */
 function asideStale(aside, now, proc, grace) {
-  return owner(aside) === null || lockStale(aside, now, proc, grace);
+  return noRecord(aside) || lockStale(aside, now, proc, grace);
+}
+
+/** Whether a lock has no owner record at all: not one that’s there but can’t be read. @param {string} lock */
+function noRecord(lock) {
+  try {
+    statSync(`${lock}/${LOCK_OWNER}`);
+    return false;
+  } catch (e) {
+    return e.code === 'ENOENT';
+  }
 }
 
 /**
