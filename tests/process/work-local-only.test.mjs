@@ -6,6 +6,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { Ledger } from '../../server/ledger.mjs';
+import { observeCommit } from '../../server/remote/host/git-observation.mjs';
 import { runGit } from '../../server/remote/host/git-run.mjs';
 import { Store } from '../../server/store.mjs';
 import { workDetail } from '../../server/work-detail.mjs';
@@ -110,6 +111,39 @@ test('#2823 a removed worktree’s commit is read in its repository, though a ne
   const kept = store.state.work.th_dev.find((e) => e.kind === 'commit' && e.message === 'Kept');
   assert.equal(git.commits[kept.id].pushed, false, 'the repository still holds its branch, kept, which is on no remote');
   assert.deepEqual(await flagsOf(store, ledger), { Kept: true });
+});
+
+test('#2852 a left commit whose parent was pruned reads as unknown, not pushed, and the others in its read keep their state', async () => {
+  const dir = await repository();
+  const { store, ledger, run, end } = ledgerAt(dir);
+  await run('git checkout -q --detach && echo p >> a.txt && git commit -qam Parent && echo x >> a.txt && git commit -qam Left');
+  await run('git checkout -q main && git checkout -qb topic && echo t >> a.txt && git commit -qam Topic');
+  await run('git checkout -q main && echo s >> a.txt && git commit -qam Sent && git push -q origin main');
+  await end();
+  const commits = store.state.work.th_dev.filter((e) => e.kind === 'commit');
+  // The parent goes as a prune takes it, while the left commit’s own object stays.
+  const parent = commits.find((e) => e.message === 'Parent').sha;
+  sh(dir, `rm .git/objects/${parent.slice(0, 2)}/${parent.slice(2)}`);
+  const git = await ledger.gitState('th_dev');
+  const states = Object.fromEntries(commits.map((e) => [e.message, git.commits[e.id]]));
+  assert.deepEqual(Object.fromEntries(Object.entries(states).map(([k, s]) => [k, s.pushed])), { Parent: null, Left: null, Topic: false, Sent: true });
+  assert.equal(states.Left.left, undefined, 'git can’t say whether a branch holds it');
+  const left = commits.find((e) => e.message === 'Left').sha;
+  assert.deepEqual(await observeCommit(runGit, dir, left), { pushed: null, worktree: dir }, 'asked alone, as a host asks');
+  assert.deepEqual(await flagsOf(store, ledger), { Parent: false, Left: false, Topic: true, Sent: false });
+});
+
+test('#2852 a SHA-256 commit on no remote reads unpushed through the ledger, and by the 40 characters a host records', async () => {
+  const dir = await mkdtemp(join(home, 'repo-'));
+  sh(dir, 'git init -q --object-format=sha256 . && git config core.abbrev 40');
+  const { store, ledger, run, end } = ledgerAt(dir);
+  await run('git commit --allow-empty -m OnlyHere');
+  await end();
+  const commit = store.state.work.th_dev.find((e) => e.kind === 'commit');
+  assert.equal((await ledger.gitState('th_dev')).commits[commit.id].pushed, false);
+  // A host records the ID git commit printed: with core.abbrev 40, 40 of its 64 characters.
+  const printed = sh(dir, 'git commit --allow-empty -m Printed').match(/ ([0-9a-f]{40})\]/)[1];
+  assert.deepEqual(await observeCommit(runGit, dir, printed), { pushed: false, worktree: dir });
 });
 
 test('#2823 Work’s first read asks git a few times for a checkout, not once a recorded commit', async () => {
