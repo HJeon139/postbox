@@ -17,7 +17,7 @@ const replyOf = (target) => (target instanceof Element ? /** @type {HTMLElement 
 
 // The press is over, after its click: each reply it held is let go, and refills if it’s still on the page. A reply that
 // went meanwhile (its turn ended and it was drawn whole, or the room changed) is let go too, so nothing keeps it. A
-// press whose lift the page never hears lets go at the bound; a right-click’s lets go as its menu opens.
+// press whose lift the page never hears lets go at the bound, or as a right button’s menu opens uncanceled.
 const press = pressEnds(() => {
   const nodes = [...held];
   held.clear();

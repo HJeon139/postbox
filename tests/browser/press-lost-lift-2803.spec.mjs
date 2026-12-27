@@ -4,7 +4,7 @@
 
 import { expect, test } from '@playwright/test';
 import { KINDS, openHeld } from './load-press-fixture.mjs';
-import { failOnPageErrors, PHONE, startPostbox } from './postbox.mjs';
+import { failOnPageErrors, frames, PHONE, startPostbox } from './postbox.mjs';
 
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
@@ -118,3 +118,60 @@ for (const lost of Object.keys(LOST))
       expect(clicked, 'no click lost').toBe(true);
       expect(held.hold, 'let go soon after the touch’s own lift, not at the menu’s press’s HOLD_MS').toBeLessThan(1000);
     });
+
+/**
+ * A contextmenu that ends no press, while an input is down on Monday and its picture lands: a touch’s long-press that
+ * comes as a plain MouseEvent (as in Safari and Firefox), a right-click whose menu the page cancels while the left
+ * button is down, and the keyboard’s menu key (button -1) while a mouse is down. Each still holds the press until its
+ * own lift, and that lift clicks Monday.
+ * @typedef {{ page: import('@playwright/test').Page, touch: import('@playwright/test').CDPSession, at: { x: number, y: number }, monday: import('@playwright/test').Locator }} Ctx
+ * @type {Record<string, { cancel?: boolean, down: (c: Ctx) => Promise<unknown>, menu: (c: Ctx) => Promise<unknown>, up: (c: Ctx) => Promise<unknown> }>}
+ */
+const KEPT = {
+  'a touch’s long-press menu as a MouseEvent': {
+    down: ({ touch, at }) => touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] }),
+    menu: ({ monday }) => monday.evaluate((n) => n.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }))),
+    up: ({ touch }) => touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+  },
+  'a right-click’s menu the page cancels': {
+    cancel: true,
+    down: async ({ page, at }) => {
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+    },
+    menu: ({ page }) => page.mouse.down({ button: 'right' }),
+    up: async ({ page }) => {
+      await page.mouse.up();
+      await page.mouse.up({ button: 'right' });
+    },
+  },
+  'the menu key': {
+    down: async ({ page, at }) => {
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+    },
+    menu: ({ page }) => page.keyboard.press('ContextMenu'),
+    up: ({ page }) => page.mouse.up(),
+  },
+};
+
+for (const [name, c] of Object.entries(KEPT))
+  test(`375 px: ${name} keeps the press down on Monday until its own lift, which clicks it`, async ({ page }) => {
+    if (c.cancel) await page.addInitScript(() => addEventListener('contextmenu', (e) => e.preventDefault()));
+    await page.addInitScript(() => addEventListener('contextmenu', () => /** @type {any} */ ((window.menu = true)), true));
+    const { monday, release } = await openHeld(app, page, KINDS[0], false);
+    const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await monday.boundingBox());
+    const ctx = { page, touch: await page.context().newCDPSession(page), at: { x: box.x + box.width / 2, y: box.y + box.height / 2 }, monday };
+
+    await c.down(ctx);
+    await release();
+    await c.menu(ctx);
+    // A press the menu ends has ended two tasks after it, since the menu lifts in one and the lift ends it in the next.
+    await page.evaluate(() => new Promise((r) => setTimeout(() => setTimeout(r))));
+    await frames(page);
+    expect(await page.evaluate(() => /** @type {any} */ (window).menu === true), 'the page heard the menu').toBe(true);
+    expect(await KINDS[0].shown(page), 'held through the menu while its input is down').toBe(false);
+    await c.up(ctx);
+    await expect(monday, 'its own lift clicks Monday').toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => KINDS[0].shown(page), { message: 'let go after the lift' }).toBe(true);
+  });

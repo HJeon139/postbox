@@ -70,17 +70,23 @@ function pressed(e) {
 }
 
 /**
- * Hears what lifts a press until signal aborts: lift for a pointer, a mouse or Space, and for a mouse’s or a pen’s
- * menu, and drop for what the window’s blur takes, Space, whose keyup then goes elsewhere.
+ * Hears what lifts a press until signal aborts: lift for a pointer, a mouse or Space, and for a right button’s menu
+ * that nothing canceled, and drop for what the window’s blur takes, Space, whose keyup then goes elsewhere.
  * @param {AbortSignal} signal  @param {(e: Event) => void} lift  @param {(k: unknown) => void} drop
+ * @param {Set<unknown>} down  what the press has down, by pressed()
  */
-function listenForLifts(signal, lift, drop) {
+function listenForLifts(signal, lift, drop, down) {
   const opts = { capture: true, signal };
   // A mouse press may come as mouse events alone, with no pointer events, as in Firefox with touch emulated.
   for (const type of ['pointerup', 'pointercancel', 'mouseup']) window.addEventListener(type, lift, opts);
   window.addEventListener('keyup', (e) => e.key === ' ' && lift(e), opts);
-  // A menu can take the lift, and no click follows it, so a mouse or a pen lifts at its menu (#2803).
-  window.addEventListener('contextmenu', (e) => !(e instanceof PointerEvent && e.pointerType === 'touch') && lift(e), opts);
+  // A right button’s menu (a mouse’s, or a pen’s barrel button’s) can take the lift, and no click follows it, so a mouse
+  // or pen this press has down (by its mousedown, which a touch sends only as it lifts) lifts as the menu opens. Heard
+  // as it bubbles to the window, last, so a menu the page canceled keeps the press (#2803). Not a touch’s long-press,
+  // the menu key (button -1) or Ctrl+click (button 0).
+  const menu = (/** @type {MouseEvent} */ e) =>
+    e.button === 2 && down.has('mouse') && !e.defaultPrevented && !(e instanceof PointerEvent && e.pointerType === 'touch') && lift(e);
+  window.addEventListener('contextmenu', menu, { signal });
   window.addEventListener('blur', (e) => e.target === window && drop(' '), opts);
 }
 
@@ -99,8 +105,8 @@ export function pressEnds(ended) {
   let tap = 0;
   /**
    * What this press heard go down, which a touch’s lift waits for. One whose lift it never hears holds it until a
-   * mouse, a pen or Space lifts, HOLD_MS at most; a new gesture’s first touch forgets its touches, and the window’s
-   * blur forgets Space.
+   * mouse, a pen or Space lifts, or a right button’s menu nothing canceled opens for a mouse or pen in it, HOLD_MS at
+   * most; a new gesture’s first touch forgets its touches, and the window’s blur forgets Space.
    */
   const down = new Set();
   /** @type {Set<number>} */
@@ -149,7 +155,7 @@ export function pressEnds(ended) {
       down.add(pressed(e));
       if (hold) return;
       hold = new AbortController();
-      listenForLifts(hold.signal, lift, drop);
+      listenForLifts(hold.signal, lift, drop, down);
     },
   };
 }
