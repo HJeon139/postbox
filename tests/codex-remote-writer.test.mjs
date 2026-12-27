@@ -25,9 +25,10 @@ const KILLED = { code: null, signal: 'SIGKILL' };
  * each turn’s app-server stays, holding its thread, until a test lets the daemon’s stop work (`d.stopExit = KILLED`).
  * Every agent’s thread is the fixture’s one thread. `lines` is what Codex says of each turn from now on: emptied, a
  * turn never completes. `played` answers a Codex request in its place, as codexOnHost’s does.
- * @param {import('node:test').TestContext} t @param {{ stopExit?: any, played?: (req: any) => string[] | null }} [o]
+ * @param {import('node:test').TestContext} t @param {{ stopExit?: any, played?: (req: any) => string[] | null, stopMs?: number }} [o]
+ *   stopMs: how long a stop, and a take-back’s, waits for the host
  */
-function room(t, { stopExit = null, played = undefined } = {}) {
+function room(t, { stopExit = null, played = undefined, stopMs = 100 } = {}) {
   const d = createFakeDaemon({ autoEnd: false, lines: [], stopExit });
   const hosts = fakeHosts(d);
   const f = forbidden();
@@ -37,7 +38,7 @@ function room(t, { stopExit = null, played = undefined } = {}) {
     store,
     adapters: new AdapterRegistry()
       .register(new ClaudeCodeAdapter({ bin: 'claude', ...own }))
-      .register(new CodexAdapter({ bin: 'codex', ...own, remoteStopMs: 100 }), { here: false }),
+      .register(new CodexAdapter({ bin: 'codex', ...own, remoteStopMs: stopMs }), { here: false }),
     config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0, build: { version: VERSION } },
     hosts,
   });
@@ -265,4 +266,19 @@ test('#2081: the left-over’s end is confirmed after Codex refused the thread a
   assert.equal(a.replies().at(-1).status, 'done', a.replies().at(-1).error ?? '');
   assert.equal(resumes.length, 2, 'one resume more, and no other');
   assert.deepEqual(new Set(r.d.stops), new Set([left, next]), 'only the agent’s own turns were stopped');
+});
+
+test('#2081: a left-over whose process outlives its kill isn’t taken back: the turn fails saying so', async (t) => {
+  const r = room(t, { stopMs: 1000 });
+  const a = r.agent('far');
+  const left = await leftOver(r, a);
+  const stopsBefore = r.d.stops.length;
+  const next = turn(r.rt, a, 'Again.');
+  await until(() => r.d.stops.slice(stopsBefore).includes(left), 'the take-back’s stop of the left-over turn');
+  r.d.stopExit = KILLED; // the refused turn’s own app-server ends as usual
+  r.d.interrupt(left, { unkilled: true });
+  const reply = await next;
+  assert.equal(reply.status, 'failed');
+  assert.match(reply.error, /didn’t end when it was killed/);
+  assert.ok(reply.error.includes(`~/.postbox-remote/turns/${left}`), reply.error);
 });
