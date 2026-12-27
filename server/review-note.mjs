@@ -7,6 +7,7 @@ import { holdsStarter } from './child-stay.mjs';
 import { stoppedBy } from './entry-starts.mjs';
 import { backTo } from './reply-back.mjs';
 import { finalWords } from './reply-segment.mjs';
+import { countedLines } from './review-note-size.mjs';
 import { mentionedIn } from './room-mentions.mjs';
 
 /** One private judgment at a time per runtime. @type {WeakMap<object, Promise<void>>} */
@@ -87,17 +88,16 @@ export function question(items, commit, turn, author) {
 
 /**
  * The note an answer calls for, or none. One that isn’t a JSON object with a true or false for each key throws.
- * @param {string | undefined} text @param {{ sha: string, added?: number, deleted?: number }} commit
+ * @param {string | undefined} text @param {{ sha: string }} commit @param {number} lines what Postbox counted (review-note-size.mjs)
  */
-export function noteFor(text, commit) {
+export function noteFor(text, commit, lines) {
   const raw = text?.trim() ?? '';
   const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n```$/i.exec(raw);
   const answer = JSON.parse(fenced?.[1] ?? raw);
   if (!answer || typeof answer !== 'object' || KEYS.some((k) => typeof answer[k] !== 'boolean')) throw new Error('The answer isn’t one the note can read.');
   if (!answer.handsOver || answer.moreToCome || answer.stepsLater || answer.personWaived || answer.otherChecked) return;
-  const lines = (commit.added ?? 0) + (commit.deleted ?? 0);
-  // A size git couldn’t read isn’t tiny.
-  if (!answer.fixAfterReview && lines > 0 && lines <= TINY_LINES) return;
+  // Without a review before it, only a change Postbox counted at over TINY_LINES gets the note: an uncounted size is silent.
+  if (!answer.fixAfterReview && lines <= TINY_LINES) return;
   const fix = answer.fixAfterReview;
   const what = fix ? 'last fix' : 'change';
   const check = fix ? 'rerun the review’s cases' : 'run the relevant checks';
@@ -160,7 +160,7 @@ export async function reviewNote(rt, turn, se, last) {
       if (!model || !current()) return;
       const prompt = question(recentItems(rt, turn.threadId), commit, turn, se.handle);
       const { text } = await tries.ask(backend, persona.remote?.hostId ?? null, model, { prompt, effort: 'low' }, AbortSignal.timeout(120_000));
-      const note = noteFor(text, commit);
+      const note = noteFor(text, commit, await countedLines(rt, turn, commit));
       if (!note || !current()) return;
       rt.delivery.send({
         sessionId: se.id,

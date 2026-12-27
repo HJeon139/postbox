@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { holdChildren } from '../server/child-close.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
-import { commit, FIX, ONE_LINE, ready, room, SHA, verdict } from './review-note-fixture.mjs';
+import { commit, counted, FIX, ONE_LINE, ready, room, SHA, verdict } from './review-note-fixture.mjs';
 import { settle } from './side-threads-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -38,7 +38,7 @@ test('a tiny fix after review gets a private check turn on the last commit, with
 });
 
 test('a substantial unchecked handoff also gets a check, even without a prior review', async () => {
-  const f = room({ answer: async () => verdict({ fixAfterReview: false }) });
+  const f = room({ answer: async () => verdict({ fixAfterReview: false }), git: [counted(SHA, 30)] });
   await f.finish(async (c) => {
     commit(c);
     c.text('You can deploy it.');

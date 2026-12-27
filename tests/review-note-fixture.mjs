@@ -16,6 +16,8 @@ export const FIX = verdict();
 
 /** What `git show` says of SHA: a one-line change, for a room whose commit size is known. */
 export const ONE_LINE = [[/show .*abcdef1/, { stdout: `${'abcdef1'.padEnd(40, '2')}\x1frepaired\n\n1\t1\tREADME.md\n` }]];
+/** What `git show` says of another commit: `added` lines added to one file. @param {string} sha @param {number} added */
+export const counted = (sha, added) => [new RegExp(`show .*${sha}`), { stdout: `${sha}\x1fwork\n\n${added}\t0\tREADME.md\n` }];
 
 export function room({ store = new Store(null), alone = false, backend = 'mock', answer = async () => FIX, git = [] } = {}) {
   const adapter = new ScriptedAdapter();
