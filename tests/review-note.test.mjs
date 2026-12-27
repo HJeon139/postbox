@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { holdChildren } from '../server/child-close.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
-import { commit, FIX, ready, room, SHA } from './review-note-fixture.mjs';
+import { commit, FIX, ONE_LINE, ready, room, SHA, verdict } from './review-note-fixture.mjs';
 import { settle } from './side-threads-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -38,7 +38,7 @@ test('a tiny fix after review gets a private check turn on the last commit, with
 });
 
 test('a substantial unchecked handoff also gets a check, even without a prior review', async () => {
-  const f = room({ answer: async () => '["finished","unchecked","change"]' });
+  const f = room({ answer: async () => verdict({ fixAfterReview: false }) });
   await f.finish(async (c) => {
     commit(c);
     c.text('You can deploy it.');
@@ -47,22 +47,35 @@ test('a substantial unchecked handoff also gets a check, even without a prior re
   assert.doesNotMatch(f.adapter.calls[1].message.text, /last fix|review’s cases/);
 });
 
-for (const [why, verdict, request] of [
-  ['the person waived review', '["finished","waived","fix"]', '@alpha Skip the review.'],
-  ['there are further steps', '["more","unchecked","fix"]'],
-  ['a one-minute change had no prior review', '["finished","unchecked","small"]'],
-  ['another agent checked the final commit', '["finished","checked","fix"]'],
-  ['a check is pending in the report', '["finished","pending","fix"]'],
+test('no note for a change git counts as a minute’s reread, with no review before it', async () => {
+  const f = room({ answer: async () => verdict({ fixAfterReview: false }), git: ONE_LINE });
+  await f.finish();
+  assert.equal(f.asks.length, 1);
+  assert.equal(f.adapter.calls.length, 1);
+});
+
+test('a fix after review gets the note however small git counts it', async () => {
+  const f = room({ git: ONE_LINE });
+  await f.finish();
+  assert.match(f.adapter.calls[1].message.text, /last fix/);
+});
+
+for (const [why, answer, request] of [
+  ['the person waived review', verdict({ personWaived: true }), '@alpha Skip the review.'],
+  ['there are further steps', verdict({ moreToCome: true })],
+  ['another agent checked the final commit', verdict({ otherChecked: true })],
+  ['the reply hands nothing over', verdict({ handsOver: false })],
   ['the answer is unreadable', 'yes'],
-  ['the answer is incomplete', '["finished","unchecked"]'],
+  ['the answer is incomplete', '{"handsOver":true,"fixAfterReview":false}'],
+  ['the answer is the old list of words', '["finished","unchecked","fix"]'],
   ['the answer has extra prose', FIX + ' yes'],
   ['the model failed', null],
 ]) {
   test('no note when ' + why, async () => {
     const f = room({
       answer: async () => {
-        if (!verdict) throw new Error('offline');
-        return verdict;
+        if (!answer) throw new Error('offline');
+        return answer;
       },
     });
     await f.finish(ready, request);

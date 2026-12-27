@@ -6,7 +6,7 @@ import { branchFor } from '../server/adapters/agent-worktree.mjs';
 import { commitTurnAndReport } from '../server/adapters/agent-worktree-commit.mjs';
 import { holdChildren } from '../server/child-close.mjs';
 import * as arrange from './arrange.mjs';
-import { commit, FIX, ready, room, SHA } from './review-note-fixture.mjs';
+import { commit, FIX, ready, room, SHA, verdict } from './review-note-fixture.mjs';
 import { settle } from './side-threads-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 import { fakeGit } from './work-replay.mjs';
@@ -23,7 +23,7 @@ for (const source of ['result', 'scheduled']) {
 }
 
 test('the judge sees the person’s earlier waiver alongside the latest instruction', async () => {
-  const f = room({ answer: async () => '["finished","waived","fix"]' });
+  const f = room({ answer: async () => verdict({ personWaived: true }) });
   arrange.post(f.rt, f.t.id, { kind: 'user', text: 'No review is needed for this task.' });
   await f.finish();
   assert.match(f.asks[0].prompt, /No review is needed for this task.*Finish the change/s);

@@ -9,9 +9,14 @@ import { tempDir } from './temp-dirs.mjs';
 import { fakeGit, memIo } from './work-replay.mjs';
 
 export const SHA = 'abcdef1'.padEnd(40, '2');
-export const FIX = '["finished","unchecked","fix"]';
+/** The small model's answer, by name: an unchecked fix after review handed over, unless `o` says otherwise. @param {Record<string, boolean>} [o] */
+export const verdict = (o = {}) => JSON.stringify({ handsOver: true, moreToCome: false, personWaived: false, otherChecked: false, fixAfterReview: true, ...o });
+export const FIX = verdict();
 
-export function room({ store = new Store(null), alone = false, backend = 'mock', answer = async () => FIX } = {}) {
+/** What `git show` says of SHA: a one-line change, for a room whose commit size is known. */
+export const ONE_LINE = [[/show .*abcdef1/, { stdout: `${'abcdef1'.padEnd(40, '2')}\x1frepaired\n\n1\t1\tREADME.md\n` }]];
+
+export function room({ store = new Store(null), alone = false, backend = 'mock', answer = async () => FIX, git = [] } = {}) {
   const adapter = new ScriptedAdapter();
   adapter.name = backend;
   adapter.tryModel = async () => '';
@@ -26,7 +31,7 @@ export function room({ store = new Store(null), alone = false, backend = 'mock',
       },
     },
   };
-  const ledger = new Ledger({ store, io: memIo(), git: fakeGit([]), now: Date.now });
+  const ledger = new Ledger({ store, io: memIo(), git: fakeGit(git), now: Date.now });
   const rt = new Runtime({ store, adapters, ledger, config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 } });
   adapter.rt = rt;
   let t = Object.values(store.state.threads)[0];
