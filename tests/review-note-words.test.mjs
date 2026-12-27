@@ -44,5 +44,15 @@ test('a subagent’s call doesn’t cut the author’s words', async () => {
 test('a waiver counts the person saying another agent needn’t review it', async () => {
   const f = room();
   await f.finish();
-  assert.match(f.asks[0].prompt, /personWaived: [^\n]*needs no review, or that another agent needn’t review it\?/);
+  assert.match(f.asks[0].prompt, /personWaived: [^\n]*needs no review, that another agent needn’t review it,/);
+});
+
+test('more to come counts the person’s own words that the commit is one step, and a review put off waives it for now', async () => {
+  const f = room();
+  await f.finish();
+  const { prompt } = f.asks[0];
+  assert.match(prompt, /moreToCome: does the reply, or the person’s own words in personRequests, say this commit is one step of work that goes on/);
+  assert.match(prompt, /moreToCome: [^\n]*A later plan for other work doesn’t count\./);
+  assert.match(prompt, /personWaived: [^\n]*or that its review waits until later\?/);
+  assert.match(prompt, /personWaived: [^\n]*asking for the next piece of other work[^\n]*is not a waiver\./);
 });
