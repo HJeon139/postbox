@@ -5,6 +5,7 @@
 
 import { REACTIONS } from '../shared/reactions.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { askedAnswer } from './asked-report.mjs';
 import { answerHeld, owesAnswer, owesReport } from './ending-reaction.mjs';
 import { httpError } from './helpers.mjs';
 
@@ -65,10 +66,10 @@ function asksToWake(turn, it, se) {
  * it ends the turn (`end`, ending-reaction.mjs): then one the agent made before stays.
  * @param {import('./threads.mjs').Threads} threads @param {any} se  the agent @param {{ id?: unknown, emoji?: unknown, end?: unknown }} args
  * @param {any} [turn]  the turn that made the call, or null @param {readonly any[]} [took]  the entries that turn took
- * @param {boolean} [noteOwed]  the agent owes the person a report since a private note, and hasn’t written it this turn
- *   (review-note.mjs, owesNoteReport)
+ * @param {boolean} [noteOwed]  the agent owes the person a private note’s report (review-note.mjs, owesNoteReport)
+ * @param {(e: any) => void} [reportAsked]  marks an answer once held (asked-report.mjs)
  */
-export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, took = [], noteOwed = false) {
+export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, took = [], noteOwed = false, reportAsked = () => {}) {
   const key = String(id ?? '').trim();
   if (!key) return { ok: false, message: 'Name the item: react { id, emoji }, with an id from read_conversation, or a block’s id.' };
   const found = threads.conversationThreads(se.threadId).flatMap((th) =>
@@ -102,6 +103,15 @@ export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, too
         held: true,
         message: `You reacted ${emoji} to ${what}. You haven’t reported to the person since the private note on your commit, so what you write next is posted: report the final commit and who checked it, naming them without @.`,
       };
+    const asked = ends ? askedAnswer(turn, it, took) : undefined;
+    if (asked) {
+      reportAsked(asked);
+      return {
+        ok: true,
+        held: true,
+        message: `You reacted ${emoji} to ${what}. If the person is still owed a report on what you asked ${it.handle} for, write it now: it will be posted. If not, react again with end: true and write nothing.`,
+      };
+    }
     if (ends) return { ok: true, ends, message: `You reacted ${emoji} to ${what}. Your turn ends here: what you write now isn’t posted.` };
     if (r.on && asksToWake(turn, it, se))
       return {

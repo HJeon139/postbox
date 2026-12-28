@@ -42,7 +42,8 @@ const TINY_LINES = 20;
 
 /**
  * What question() reads, oldest first: the newest 40 items of the thread and its parents, and the person’s last four
- * messages however far back. Read back from the newest, so a long room costs no more. @param {any} rt @param {string} threadId
+ * messages however far back. Read back from the newest, it stops once it has both, so a long room costs no more unless
+ * the person wrote fewer than four messages there: then it reads every item. @param {any} rt @param {string} threadId
  */
 function recentItems(rt, threadId) {
   const kept = [];
