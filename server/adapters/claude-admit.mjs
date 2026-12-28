@@ -1,9 +1,10 @@
 // Which message may enter a Claude Code process that outlived its turn: one whose turn, started now, would be the same
 // process (designs/508/1975-live-process.md, “Which message enters a live process”).
 
-import { runArgs } from './claude-code-args.mjs';
+import { quietTools, runArgs } from './claude-code-args.mjs';
 import { attachmentPaths } from './claude-code-remote.mjs';
 import { STREAM_INPUT_ARGS } from './claude-stdin.mjs';
+import { folderOf } from './folder.mjs';
 import { formatMessage, turnGuide } from './guide.mjs';
 import { folderGrantsOf } from './hosts-copy.mjs';
 import { personaGuideUpdate } from './persona-guide.mjs';
@@ -92,3 +93,38 @@ export function sameProcess(a, b) {
   const y = sessionless(b);
   return x.length === y.length && x.every((v, i) => v === y[i]);
 }
+
+/**
+ * What a turn for `message` would write into the process now, if a process started for it now would be this one: its
+ * arguments, prompt and guide; or null, and the message waits for the process to exit. `started` is what the process
+ * started with (claude-live.mjs), and `running` the Claude Code session its init named.
+ * @param {any} started @param {string | null} running @param {any} session @param {any} message @param {any} ctx
+ * @returns {{ args: string[], prompt: string, guide: string } | null}
+ */
+export function admitted(started, running, session, message, ctx) {
+  // Its own Claude Code session only: a turn that would resume another, or fork, starts a process of its own.
+  if (!running || ctx.state.claudeSessionId !== running) return null;
+  // Its own folder only: a turn that would run in another folder starts a process of its own.
+  if (folderOf(ctx.persona, ctx.project, started.workRoot) !== started.cwd) return null;
+  // A process started with rules allowed once takes no later message (#2156): they were for that turn only.
+  if (started.allowedOnce) return null;
+  // Nor one whose environment lets a turn end with no text after a tool this message’s turn may not end on (#2519): a
+  // user’s turn in a no-reply lint turn’s process would end after define_term with no reply. A lint turn enters a
+  // user turn’s process, and may be re-prompted for a line there, rather than wait for its background work.
+  const quiet = quietTools(message);
+  if (started.quiet.some((/** @type {string} */ t) => !quiet.includes(t))) return null;
+  const now = argsNow({ ...started, session, message, ctx });
+  return sameProcess(now.args, withoutAllowed(started.args, started.scoped)) ? now : null;
+}
+
+/**
+ * The arguments the process started with, and those a turn would start with for each context: whether a save narrows.
+ * @param {any} started  what the process started with (claude-live.mjs)
+ */
+export const grantOf =
+  (started) =>
+  (/** @type {any} */ session, /** @type {any[]} */ ...ctxs) => ({
+    // Without its first turn’s own rules, which no later turn has (allowed once, and each attachment’s Read).
+    now: withoutAllowed(started.args, started.scoped),
+    next: ctxs.map((ctx) => argsNow({ ...started, session, message: { kind: 'user', text: '' }, ctx }).args),
+  });

@@ -3,8 +3,7 @@
 // without ctx.live never gets here.
 
 import { readRules } from './attached-files.mjs';
-import { argsNow, sameProcess, withoutAllowed } from './claude-admit.mjs';
-import { quietTools } from './claude-code-args.mjs';
+import { admitted, grantOf } from './claude-admit.mjs';
 import { movedSubagents } from './claude-moved-subagents.mjs';
 import { nudges } from './claude-nudge.mjs';
 import { byCli, isEcho } from './claude-reports-owed.mjs';
@@ -13,7 +12,6 @@ import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper } from './claude-stream.mjs';
 import { callsBetween } from './claude-subagent-work.mjs';
 import { windowFor } from './context-usage.mjs';
-import { folderOf } from './folder.mjs';
 import { saveGuideRevision } from './persona-guide.mjs';
 import { stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceWritten } from './prompt-sent.mjs';
@@ -117,12 +115,7 @@ class LiveTurns {
     this.live?.control?.({
       free: () => this.moved.free(),
       holding: () => ({ ...this.stdinRead.holding(), owed: this.stdinRead.owed?.() ?? 0 }),
-      // The arguments the process started with, and those a turn would start with for each context: whether a save narrows.
-      grant: (/** @type {any} */ session, /** @type {any[]} */ ...ctxs) => ({
-        // Without its first turn’s own rules, which no later turn has (allowed once, and each attachment’s Read).
-        now: withoutAllowed(this.started.args, this.started.scoped),
-        next: ctxs.map((ctx) => argsNow({ ...this.started, session, message: { kind: 'user', text: '' }, ctx }).args),
-      }),
+      grant: grantOf(this.started),
     });
   }
 
@@ -193,19 +186,9 @@ class LiveTurns {
     // credited with that turn’s init, and its own turn would open as one the CLI started (found in review of #2172).
     // Nor while a turn of the CLI’s own runs that no Postbox turn follows (live.open gave none): it would join that one.
     if (this.stdinRead.reporting()) return null;
-    // Its own Claude Code session only: a turn that would resume another, or fork, starts a process of its own.
-    if (!this.session || ctx.state.claudeSessionId !== this.session) return null;
-    // Its own folder only: a turn that would run in another folder starts a process of its own.
-    if (folderOf(ctx.persona, ctx.project, this.started.workRoot) !== this.started.cwd) return null;
-    // A process started with rules allowed once takes no later message (#2156): they were for that turn only.
-    if (this.started.allowedOnce) return null;
-    // Nor one whose environment lets a turn end with no text after a tool this message’s turn may not end on (#2519): a
-    // user’s turn in a no-reply lint turn’s process would end after define_term with no reply. A lint turn enters a
-    // user turn’s process, and may be re-prompted for a line there, rather than wait for its background work.
-    const quiet = quietTools(message);
-    if (this.started.quiet.some((t) => !quiet.includes(t))) return null;
-    const { args, prompt, guide } = argsNow({ ...this.started, session, message, ctx });
-    if (!sameProcess(args, withoutAllowed(this.started.args, this.started.scoped))) return null;
+    const now = admitted(this.started, this.session, session, message, ctx);
+    if (!now) return null;
+    const { prompt, guide } = now;
     return () =>
       new Promise((resolve, reject) => {
         const mapper = mapperFor(ctx);
