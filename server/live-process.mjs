@@ -1,8 +1,8 @@
 // The runtime’s side of a Claude Code process that outlives its turn (#1975; designs/508/1975-live-process.md, “The
 // execution”): a turn the CLI starts in it is a Postbox turn from its `init` to its own `result`, unless cliTurn turns it
-// down (Postbox closing, the process retiring, a turn already running, a run clock holding the agent, a store that
-// can’t be written, or its session deleted). The process’s exit settles their jobs (turnExited) and releases what
-// waited.
+// down (Postbox closing, the process retiring, a run clock holding the agent, a store that can’t be written, or its
+// session deleted). One that starts while a Postbox turn holds the agent opens once that turn ends (afterTurnIn). The
+// process’s exit settles their jobs (turnExited) and releases what waited.
 
 import { workFolder } from './adapters/folder.mjs';
 import { effortOf, modelOf } from './adapters/setup.mjs';
@@ -33,7 +33,8 @@ export function liveHooks(rt, turn, execution, how) {
       const started = { backend: p.backend, model: modelOf(p), effort: effortOf(p), contextWindow: p.contextWindow ?? null };
       rt.sessions.update(turn.sessionId, { liveProcess: started });
     },
-    /** The CLI started a turn of its own: a Postbox turn for it, or null if none can start (Postbox closing). */
+    /** The CLI started a turn of its own: a Postbox turn for it, null if none can start (Postbox closing), or 'busy'
+     * while a Postbox turn holds the agent, until afterTurnIn. */
     open: () => cliTurn(rt, turn, execution, how),
     /** What reaches the process with no turn running: Stop with the person’s jobs choice, and one job’s Stop. */
     control: (/** @type {any} */ c) => Object.assign(execution.control, c),
@@ -69,14 +70,17 @@ export function liveHooks(rt, turn, execution, how) {
  * token, ending at its own result. It asked for nothing, so it moves nothing on and needs no reply: it shows in the
  * room only if it posts (background-processes.md, “What the room shows of a turn the CLI starts itself”).
  * @param {any} rt @param {any} first @param {any} execution @param {{ adapter: any, persona: any }} how
- * @returns {{ ctx: any, settle: (err: any) => void } | null}
+ * @returns {{ ctx: any, settle: (err: any) => void } | null | 'busy'}
  */
 function cliTurn(rt, first, execution, { adapter, persona }) {
   // A run clock that holds the agent (paused, or past its budget) starts none of its turns, the CLI’s included.
   // Nor one while the store can’t be written: what it posted, a reload would discard (#1975; the outage stops the process).
-  if (rt.closing || execution.retiring || rt.turns.has(first.sessionId) || rt.runClock?.holds(first.sessionId) || !rt.store.writable) return null;
+  if (rt.closing || execution.retiring || rt.runClock?.holds(first.sessionId) || !rt.store.writable) return null;
   const se = rt.store.pending.session(first.sessionId) ?? rt.session(first.sessionId);
   if (!se) return null;
+  // A Postbox turn holds the agent: begun for a message not written into the process yet, or ended at its result and
+  // not yet closed. The CLI’s turn opens when that one ends (afterTurnIn), so what it says isn’t lost (#2791).
+  if (rt.turns.has(first.sessionId)) return 'busy';
   const turn = newTurn(se, { kind: 'cli', text: '' }, persona, { where: first.threadId, slash: false, summarizeTo: null, asked: null });
   turn.token = execution.token;
   // Claude Code opens it to report what came of a background job, so an ending reaction doesn’t end it first (#2517,
@@ -99,6 +103,16 @@ function cliTurn(rt, first, execution, { adapter, persona }) {
       letHeldIn(rt, first.sessionId, execution);
     },
   };
+}
+
+/**
+ * A Postbox turn that held the agent ended, in this process or kept out of it: a turn the CLI started meanwhile opens
+ * now, before anything that waited enters (#2791), and the agent reads as waitingOnProcess says.
+ * @param {any} rt @param {string} sessionId @param {any} execution
+ */
+export function afterTurnIn(rt, sessionId, execution) {
+  execution.control.resume?.();
+  waitingOnProcess(rt, sessionId, execution);
 }
 
 /**
