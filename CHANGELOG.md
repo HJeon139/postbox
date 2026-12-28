@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.28 (2026-12-28)
+
+### Fixes
+
+- **reactions:** hold an ending reaction once for an answer to an ask made for the person
+
 ## 5.87.27 (2026-12-27)
 
 ### Fixes
