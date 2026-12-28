@@ -68,6 +68,8 @@ export class Delivery {
     this.leaving = new Set();
     /** @type {Map<string, Set<string>>} agents stopped or leaving, and the temporary agents they started that still close with them (server/child-close.mjs, stopChildren) */
     this.stopping = new Map();
+    /** @type {Set<string>} replies no turn takes until Work has recorded the commit their line names (server/review-fix-line.mjs) */
+    this.readingFix = new Set();
   }
 
   /**

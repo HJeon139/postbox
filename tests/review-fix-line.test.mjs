@@ -191,3 +191,66 @@ test('no second line about a commit a reply in the reviewer’s inbox already na
   f.rt.delivery.patch(e, { fixCommit: SHA2 });
   assert.equal(fixCommit(f.rt, turn, f.beta), null);
 });
+
+const SHA3 = 'abcdef3'.padEnd(40, '4');
+
+/** A room whose git finds a commit no output names (`git commit -q`) by reads after its command ends, which take time. */
+function quietCommit() {
+  const git = [
+    [/rev-parse --show-toplevel/, { stdout: '/repo\n' }],
+    [/for-each-ref/, { stdout: `* ${SHA2} refs/heads/topic\n` }],
+  ];
+  const f = room({ git });
+  const answer = f.rt.ledger.git;
+  f.rt.ledger.git = async (cwd, args) => {
+    if (args[0] === 'log') await sleep(20);
+    return answer(cwd, args);
+  };
+  /** alpha commits SHA2, then SHA3 quietly, and reports without @-mentioning beta. */
+  const twoCommits = async (c) => {
+    commit(c, SHA2);
+    c.toolUse({ id: 'quiet', name: 'Bash', input: { command: 'git commit -qam plural' } });
+    await f.rt.ledger.idle();
+    git.unshift([/for-each-ref/, { stdout: `* ${SHA3} refs/heads/topic\n` }], [/ log --reverse/, { stdout: `${SHA3} ${Math.ceil(Date.now() / 1000)}\n` }]);
+    c.toolResult({ id: 'quiet', text: '', result: { stdout: '', stderr: '' } });
+    c.text('Fixed the plural in two commits. beta hasn’t checked them.');
+  };
+  return { f, twoCommits };
+}
+
+test('the line names the turn’s last commit when Work records it only after the turn ends', async () => {
+  const { f, twoCommits } = quietCommit();
+  f.adapter.next.push(...toFinding(twoCommits), async (c) => c.text('Noted.'));
+  f.send(ASK);
+  await settle(f.rt);
+  await f.rt.ledger.idle();
+  await settle(f.rt);
+  assert.equal(f.adapter.calls[3]?.handle, 'beta');
+  assert.deepEqual([linesFor(f, SHA2).length, linesFor(f, SHA3).length], [0, 1], 'the line names the last commit');
+  assert.ok(read(f.adapter.calls[3]).includes(`${SHA3} after your answer`));
+});
+
+test('a reviewer whose turn ends while Work still reads the author’s commits takes the reply only with its line', async () => {
+  const { f, twoCommits } = quietCommit();
+  const busy = held();
+  f.adapter.next.push(
+    ...toFinding(async (c) => {
+      f.rt.sendMessage(f.t.id, { text: '@beta Look at the build when you can.' });
+      while (!f.rt.running.turnOf(f.beta.id)) await sleep(5);
+      await twoCommits(c);
+    }),
+    busy.step,
+    async (c) => c.text('Checked abcdef3: the plural is right.'),
+  );
+  f.send(ASK);
+  while (!f.rt.delivery.waiting(f.beta.id).some((e) => e.bounce)) await sleep(1);
+  busy.release();
+  await settle(f.rt);
+  await f.rt.ledger.idle();
+  await settle(f.rt);
+  assert.deepEqual(
+    f.adapter.calls.slice(0, 5).map((x) => x.handle),
+    ['alpha', 'beta', 'alpha', 'beta', 'beta'],
+  );
+  assert.ok(read(f.adapter.calls[4]).includes(`${SHA3} after your answer`), 'the turn on the reply has the line');
+});

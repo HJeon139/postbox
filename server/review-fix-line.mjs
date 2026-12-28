@@ -27,17 +27,28 @@ export function fixCommit(rt, turn, reviewer) {
 }
 
 /**
- * The reply went into the reviewer’s inbox without waking it: its entry gets the commit, if there is one, and then the
- * reviewer is woken. @param {any} rt @param {any} turn  the author’s @param {string} handle @param {string} itemId  the reply
+ * The reply went into the reviewer’s inbox without waking it. No turn takes it until Work has recorded the author’s turn,
+ * since a commit no output names is found by git reads after the turn ends; then its entry gets the last commit, if
+ * there is one, and the reviewer is woken once. @param {any} rt @param {any} turn  the author’s @param {string} handle
+ * @param {string} itemId  the reply
  */
-export function carryLine(rt, turn, handle, itemId) {
+export async function carryLine(rt, turn, handle, itemId) {
   const conv = rt.threads.conversationToWrite(turn.threadId);
   const reviewer = rt.sessions.pendingIn(conv).find((/** @type {any} */ x) => x.handle === handle && !x.retiredFork);
   if (!reviewer) return;
   const entry = rt.delivery.waiting(reviewer.id).findLast((/** @type {any} */ e) => e.itemId === itemId && e.bounce);
-  const sha = entry && fixCommit(rt, turn, reviewer);
-  if (sha) rt.delivery.patch(entry, { fixCommit: sha });
-  rt.delivery.wake(reviewer.id);
+  if (entry) rt.delivery.readingFix.add(entry.id);
+  try {
+    await Promise.allSettled(turn.work?.pending ?? []);
+    const waiting = entry && rt.delivery.waiting(reviewer.id).find((/** @type {any} */ e) => e.id === entry.id);
+    const sha = waiting && fixCommit(rt, turn, reviewer);
+    if (sha) rt.delivery.patch(waiting, { fixCommit: sha });
+  } catch {
+    if (!rt.closing) console.error('Postbox couldn’t add the line about a fix to a reply going back.');
+  } finally {
+    if (entry) rt.delivery.readingFix.delete(entry.id);
+    rt.delivery.wake(reviewer.id);
+  }
 }
 
 /**

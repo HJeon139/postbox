@@ -60,7 +60,7 @@ export function replyBack(rt, turn, se, plan) {
     // The turn took this agent’s answer: the reply wakes it once its entry has the line about a fix, if there is one (#2869).
     const answered = tookAnswer(rt, turn, se, h);
     const r = rt.agentWake(se.id, h, reply.text, { replyIn, fromTurnId: turn.id, itemId: reply.id, prose: true, bounce: true, wake: !answered });
-    if (r.ok && answered) carryLine(rt, turn, h, reply.id);
+    if (r.ok && answered) void carryLine(rt, turn, h, reply.id);
     // Only one that went: a bounce held on an add card may never go, and the card shows it.
     if (r.ok) went.push(h);
     else if (!r.waiting) rt.sessions.tell(se.id, `Your reply didn’t go back to @${h}: ${r.message}`);
