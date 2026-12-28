@@ -3,52 +3,14 @@
 // ask is never written. Each read is held at the open of its picture’s file, so the Stop lands inside it, with no sleep.
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
-import { pictureRoom } from './live-admission-pictures-room.mjs';
+import { holdRead, pictureRoom } from './live-admission-pictures-room.mjs';
 import { lines } from './live-admission-room.mjs';
 import { sleep, until } from './live-process-room.mjs';
 import { png } from './png.mjs';
 
 /** Three pictures of different bytes, so each has a copy of its own to read. */
 const THREE = { 'a.png': png(40, 30), 'b.png': png(41, 30), 'c.png': png(42, 30) };
-
-/**
- * Holds the nth open of a review’s picture file (under its `.files` folder) in coder’s turn, or fails it.
- * @param {number} nth @param {{ fail?: boolean }} [o]
- */
-function holdRead(nth, { fail = false } = {}) {
-  /** @type {any} */
-  let room = null;
-  let n = 0;
-  /** @type {() => void} */
-  let entered = () => {};
-  /** @type {() => void} */
-  let release = () => {};
-  const ready = new Promise((r) => (entered = () => r(undefined)));
-  const gate = new Promise((r) => (release = () => r(undefined)));
-  const real = fs.promises.open;
-  // @ts-expect-error a stand-in that holds one read of the ask’s turn
-  fs.promises.open = async (/** @type {any} */ p, /** @type {any[]} */ ...args) => {
-    if (room?.rt.turns.has(room.se.id) && String(p).includes('.files/') && ++n === nth) {
-      entered();
-      if (fail) throw Object.assign(new Error('held read failed'), { code: 'EIO' });
-      await gate;
-    }
-    return real(p, ...args);
-  };
-  syncBuiltinESMExports();
-  return {
-    before: (/** @type {any} */ r) => (room = r),
-    ready,
-    restore: () => {
-      release();
-      fs.promises.open = real;
-      syncBuiltinESMExports();
-    },
-  };
-}
 
 /** The Stop reached the process: it was signaled, its record went at its exit (not the 15 s watchdog), and the ask was never written. @param {any} r */
 async function endedByStop(r) {
@@ -146,14 +108,16 @@ test('#2819 a picture read that fails, with no Stop, still writes the ask into t
   }
 });
 
-test('#2819 a Stop during the read, after the reviewer’s process has exited and its record gone, signals nothing', { timeout: 30_000 }, async () => {
+test('#2819 a Stop during the read, after the reviewer’s process has exited, signals nothing', { timeout: 30_000 }, async () => {
   const hold = holdRead(1);
   try {
     const r = await pictureRoom({ 'chart.png': png(40, 30) }, { before: hold.before });
     await hold.ready;
-    // Its background job ends and the process exits on its own while the ask’s turn still reads its picture.
+    // Its background job ends and the process exits on its own while the ask’s turn still reads its picture. Its record
+    // stays until the turns the CLI ran meanwhile are read, once the ask’s turn ends (#2791).
+    const closed = new Promise((ok) => r.children[0].once('close', ok));
     r.go();
-    await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'the process exited and its record went');
+    await closed;
     assert.equal(r.rt.turns.has(r.se.id), true, 'the ask’s turn still reads its picture');
     // Its group ID now names another process, a stand-in that records whether it was ended.
     const other = { pid: r.children[0].pid, ended: false, emit() {} };
@@ -165,6 +129,7 @@ test('#2819 a Stop during the read, after the reviewer’s process has exited an
     assert.deepEqual(r.killed, [], 'nothing was signaled');
     assert.equal(other.ended, false, 'the process that took its group ID runs on');
     assert.equal(lines(r.spawned[0]).length, 1, 'the ask was never written');
+    assert.equal(r.rt.running.executionOf(r.se.id), undefined, 'the process’s record went');
   } finally {
     hold.restore();
   }

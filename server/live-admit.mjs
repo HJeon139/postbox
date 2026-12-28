@@ -7,6 +7,7 @@
 import { attachedFiles } from './adapters/attached-files.mjs';
 import { stopOnAbort } from './adapters/process-group.mjs';
 import { hostOf } from './remote/placement.mjs';
+import { takenBack } from './store-outage.mjs';
 import { arrival } from './turn-batch.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { newTurn } from './turn-new.mjs';
@@ -77,11 +78,10 @@ export function refusedAtWrite(execution) {
 }
 
 /**
- * A turn’s Stop from the moment it joins the live process until its message is written (writeInto), which attaches
- * the turn’s own: a Stop while the message is made, as its review pictures are read, ends the process with the jobs
- * it keeps, as one after the write does (#2819). The process retires at the Stop, so admit refuses the write.
- * Only while it is still the session’s live process: its exit removes its record (processGone), and its group ID may
- * name another process by then (found in review of #2837).
+ * A turn’s Stop from the moment it joins the live process until its message is written (writeInto): a Stop while
+ * the message is made, as its review pictures are read, ends the process with the jobs it keeps (#2819), and admit
+ * then refuses the write. Its group ID may name another process once it has exited (#2837), so this acts only while
+ * the record is the session’s, and a record a waiting turn of the CLI’s keeps signals nothing (stopWith, claude-live.mjs).
  * @param {any} rt @param {string} sessionId @param {any} execution @param {AbortSignal} signal
  */
 export function stopUntilWritten(rt, sessionId, execution, signal) {
@@ -108,12 +108,14 @@ export function writeInto(execution, session, message, ctx, early) {
 
 /**
  * A turn whose message its live process never took (it refused it at the write, ended before taking it, or found its
- * session too large): the message goes back to where it waited, never taken and not a resend. Inbox entries reopen
+ * session too large): the message goes back to where it waited, never taken and not a resend, with what the turn
+ * took from its session (takenBack), since its AbortError keeps endTurn from giving that back. Inbox entries reopen
  * (Delivery.untake); a message that came another way, such as a Retry with no entries or one a run clock held, waits
  * for the process’s exit, or starts again at once when the process has gone.
  * @param {any} rt @param {string} sessionId @param {any} turn
  */
 export function putBack(rt, sessionId, turn) {
+  takenBack(rt, sessionId, turn);
   if (rt.delivery.untake(sessionId, turn.id) > 0) return;
   const asked = turn.asked;
   if (!asked?.message) return;

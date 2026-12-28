@@ -2,7 +2,9 @@
 // (live-admission-room.mjs’s recording), and @alpha, on a stand-in backend, then shows a review of these figures that
 // requires coder. The ask enters coder’s idle process, as any message whose turn would be the same process does.
 
+import fs from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { after } from 'node:test';
 import { handleMcp } from '../server/mcp.mjs';
@@ -73,4 +75,40 @@ export async function pictureRoom(figures, { before } = {}) {
   rt.sendMessage(t.id, { text: '@alpha show it' });
   await shown;
   return { rt, store, t, se, sa, spawned, killed, children, go: () => go() };
+}
+
+/**
+ * Holds the nth open of a review’s picture file (under its `.files` folder) in coder’s turn, or fails it.
+ * @param {number} nth @param {{ fail?: boolean }} [o]
+ */
+export function holdRead(nth, { fail = false } = {}) {
+  /** @type {any} */
+  let room = null;
+  let n = 0;
+  /** @type {() => void} */
+  let entered = () => {};
+  /** @type {() => void} */
+  let release = () => {};
+  const ready = new Promise((r) => (entered = () => r(undefined)));
+  const gate = new Promise((r) => (release = () => r(undefined)));
+  const real = fs.promises.open;
+  // @ts-expect-error a stand-in that holds one read of the ask’s turn
+  fs.promises.open = async (/** @type {any} */ p, /** @type {any[]} */ ...args) => {
+    if (room?.rt.turns.has(room.se.id) && String(p).includes('.files/') && ++n === nth) {
+      entered();
+      if (fail) throw Object.assign(new Error('held read failed'), { code: 'EIO' });
+      await gate;
+    }
+    return real(p, ...args);
+  };
+  syncBuiltinESMExports();
+  return {
+    before: (/** @type {any} */ r) => (room = r),
+    ready,
+    restore: () => {
+      release();
+      fs.promises.open = real;
+      syncBuiltinESMExports();
+    },
+  };
 }

@@ -3,17 +3,16 @@
 // without ctx.live never gets here.
 
 import { readRules } from './attached-files.mjs';
-import { argsNow, sameProcess, withoutAllowed } from './claude-admit.mjs';
-import { quietTools } from './claude-code-args.mjs';
+import { admitted, grantOf } from './claude-admit.mjs';
+import { endAtResult, notTaken } from './claude-live-end.mjs';
 import { movedSubagents } from './claude-moved-subagents.mjs';
 import { nudges } from './claude-nudge.mjs';
-import { byCli, isEcho } from './claude-reports-owed.mjs';
+import { byCli, isEcho, turnStart } from './claude-reports-owed.mjs';
 import { exitFailure, sessionTooLarge } from './claude-result.mjs';
 import { userLine } from './claude-stdin.mjs';
 import { createStreamMapper } from './claude-stream.mjs';
 import { callsBetween } from './claude-subagent-work.mjs';
 import { windowFor } from './context-usage.mjs';
-import { folderOf } from './folder.mjs';
 import { saveGuideRevision } from './persona-guide.mjs';
 import { stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceWritten } from './prompt-sent.mjs';
@@ -29,26 +28,6 @@ export function mapperFor(ctx, persona = ctx.persona) {
   const mapper = createStreamMapper(ctx, { contextWindow: ctx.state.contextWindow ?? windowFor(persona.model), effort: effortOf(persona) });
   ctx.subagentNames?.((/** @type {any} */ ids) => mapper.who(ids));
   return mapper;
-}
-
-/**
- * A turn’s end at its result, with its process still running: what it saves for the next turn and its checkpoint, as
- * runEnd does at an exit, and its error if the result is one. A session too large to go on is forgotten, not started
- * over (designs/architecture/background-processes.md, “A session that grows too large at a result”).
- * @param {any} ctx @param {any} mapper @param {{ written: boolean, forgotten: boolean }} o @returns {Error | null}
- */
-function endAtResult(ctx, mapper, { written, forgotten }) {
-  const tooLarge = sessionTooLarge(mapper.result, '');
-  if (tooLarge || forgotten) {
-    ctx.saveState({ ...mapper.endState, claudeSessionId: null, fork: null, forkFrom: null, sizeLimitStart: true });
-    if (written && tooLarge)
-      return Object.assign(new Error('Claude Code’s session grew too large to take the message.'), { name: 'AbortError', notTaken: true });
-    return exitFailure(mapper, 0, '');
-  }
-  ctx.saveState({ ...mapper.endState, ...(mapper.sessionId ? { fork: null } : {}) });
-  const current = mapper.sessionId ?? ctx.state.claudeSessionId;
-  if (mapper.lastUuid && current) ctx.checkpoint?.({ claudeSessionId: current, uuid: mapper.lastUuid });
-  return exitFailure(mapper, 0, '');
 }
 
 /**
@@ -87,6 +66,11 @@ class LiveTurns {
     this.writing = null;
     /** @type {LiveTurn | null} */
     this.current = { ctx: first.ctx, mapper: first.mapper, settle: first.end, owed: [{ own: true }] };
+    /** @type {any[] | null} the events, from its init on, of a turn the CLI started while a Postbox turn still held the
+     * agent (begun but not yet written in, or ended at its result but not yet closed): read once that turn ends (resume) */
+    this.waiting = null;
+    /** @type {{ code: number | null, stderr: string } | null} how the process closed while a turn of the CLI’s waited */
+    this.closedWith = null;
     this.outlived = false;
     /** Whether a turn found the process’s session too large to go on (#674): no later turn saves it back (endAtResult). */
     this.forgotten = false;
@@ -107,8 +91,8 @@ class LiveTurns {
       can: () => !child.stdin.writableEnded && !this.live?.retiring(),
     });
     if (this.live) this.nudges.offer(first.ctx);
-    /** Ends the process and what it runs, keeping these jobs. @param {any[]} keep */
-    this.stopWith = (keep) => stopTurn(child, { keep, exited, ...procs, unkilled: first.ctx.unkilled });
+    /** Ends the process and what it runs, keeping these jobs; nothing once it has closed (gone). @param {any[]} keep */
+    this.stopWith = (keep) => (this.closedWith ? gone : stopTurn(child, { keep, exited, ...procs, unkilled: first.ctx.unkilled }));
     /** @param {any} e */
     this.read = (e) => this.readEvent(e);
     // From the spawn, not only once the first turn has ended: a save while the first turn runs with work listed asks too
@@ -117,26 +101,41 @@ class LiveTurns {
     this.live?.control?.({
       free: () => this.moved.free(),
       holding: () => ({ ...this.stdinRead.holding(), owed: this.stdinRead.owed?.() ?? 0 }),
-      // The arguments the process started with, and those a turn would start with for each context: whether a save narrows.
-      grant: (/** @type {any} */ session, /** @type {any[]} */ ...ctxs) => ({
-        // Without its first turn’s own rules, which no later turn has (allowed once, and each attachment’s Read).
-        now: withoutAllowed(this.started.args, this.started.scoped),
-        next: ctxs.map((ctx) => argsNow({ ...this.started, session, message: { kind: 'user', text: '' }, ctx }).args),
-      }),
+      grant: grantOf(this.started),
     });
   }
 
   /** @param {any} e */
   push(e) {
     // A turn starts at a top-level init, the one rule the stdin rule reads too (claude-stdin.mjs, turnStart).
-    const init = e?.type === 'system' && e.subtype === 'init' && e.parent_tool_use_id == null;
-    if (init && typeof e.session_id === 'string') this.session = e.session_id;
-    // The next turn after a write is the written message’s (its init comes before its replay, as recorded in
-    // delivery-routes’ scenarioa-prime runs); any other turn the CLI starts with no turn open is its own.
-    if (init && !this.current && this.writing) {
-      this.current = this.writing;
-      this.writing = null;
-    } else if (init && !this.current && this.outlived) this.open();
+    if (turnStart(e) && typeof e.session_id === 'string') this.session = e.session_id;
+    // A turn of the CLI’s own that can’t open while a Postbox turn holds the agent waits for that turn’s end, and what
+    // it says waits with it (#2791).
+    if (!this.waiting && turnStart(e) && !this.current && this.start() === 'busy') this.waiting = [];
+    if (this.waiting) this.waiting.push(e);
+    // Meanwhile a background subagent’s calls are still what its permission prompt is checked against, as between turns.
+    if (this.waiting) callsBetween(this.live, e);
+    if (!this.waiting) this.route(e);
+    this.moved.read(e);
+    this.nudges.read(e);
+  }
+
+  /**
+   * The turn a top-level init starts. The next turn after a write is the written message’s (its init comes before its
+   * replay, as recorded in delivery-routes’ scenarioa-prime runs); any other turn the CLI starts with no turn open is its
+   * own: 'busy' while a Postbox turn still holds the agent (open).
+   */
+  start() {
+    if (!this.writing) return this.outlived ? this.open() : undefined;
+    this.current = this.writing;
+    this.writing = null;
+  }
+
+  /** Gives the event to the turn that runs, in the stream’s order, a turn that waited too (resume). @param {any} e */
+  route(e) {
+    // A task belongs to the turn it started in, which hears its end, read in order so a task that starts and ends in a
+    // turn that waited is let go (designs/architecture/background-processes.md, “A job’s end reaches the turn that
+    // started it”).
     if (e?.type === 'system' && e.subtype === 'task_started' && typeof e.task_id === 'string' && this.current) this.owner.set(e.task_id, this.current.mapper);
     if (e?.type === 'system' && e.subtype === 'task_notification') this.ended(e);
     // The CLI echoes each message it takes (--replay-user-messages): the proof the turn’s message reached it, which marks
@@ -150,8 +149,25 @@ class LiveTurns {
     }
     if (this.current) this.current.mapper.push(e);
     else if (this.outlived) callsBetween(this.live, e);
-    this.moved.read(e);
-    this.nudges.read(e);
+  }
+
+  /**
+   * The Postbox turn that held the agent has ended: the turns the CLI started meanwhile open now, in order, each read as
+   * it came and ended at its own result, before any message enters (admit), and then a close that waited for them.
+   */
+  resume() {
+    const waiting = this.waiting;
+    while (waiting?.length) {
+      const [e] = waiting;
+      if (turnStart(e) && !this.current && this.start() === 'busy') return; // another holds the agent: they wait on
+      waiting.shift();
+      this.route(e);
+      this.endAt(e);
+    }
+    this.waiting = null;
+    const closed = this.closedWith;
+    this.closedWith = null;
+    if (closed) this.close(closed.code, closed.stderr);
   }
 
   /**
@@ -168,9 +184,10 @@ class LiveTurns {
     this.earlier = this.earlier.filter((m) => owners.has(m));
   }
 
-  /** A turn the CLI started itself, from its init, with a mapper of its own and its own Stop. */
+  /** A turn the CLI started itself, from its init, with a mapper of its own and its own Stop; 'busy' if it must wait. */
   open() {
     const opened = this.live.open();
+    if (opened === 'busy') return 'busy';
     if (!opened) return;
     const mapper = mapperFor(opened.ctx, this.firstCtx.persona);
     const keep = () => (Array.isArray(opened.ctx.signal.reason?.keepJobs) ? opened.ctx.signal.reason.keepJobs : []);
@@ -187,25 +204,16 @@ class LiveTurns {
    * and the message waits for the process to exit. @param {any} session @param {any} message @param {any} ctx
    */
   admit(session, message, ctx) {
-    // A process that died has no stdin to write to, though it was never ended: `writable` covers both.
-    if (this.current || this.writing || !this.outlived || this.live.retiring() || !this.child.stdin.writable) return null;
+    // A process that died has no stdin to write to, though it was never ended: `writable` covers both. A turn of the
+    // CLI’s that waits to open (resume) comes first, as a report owed does below.
+    if (this.current || this.writing || this.waiting || !this.outlived || this.live.retiring() || !this.child.stdin.writable) return null;
     // A report the CLI owes for an ended task comes first, as a turn of its own: written now, the message would be
     // credited with that turn’s init, and its own turn would open as one the CLI started (found in review of #2172).
     // Nor while a turn of the CLI’s own runs that no Postbox turn follows (live.open gave none): it would join that one.
     if (this.stdinRead.reporting()) return null;
-    // Its own Claude Code session only: a turn that would resume another, or fork, starts a process of its own.
-    if (!this.session || ctx.state.claudeSessionId !== this.session) return null;
-    // Its own folder only: a turn that would run in another folder starts a process of its own.
-    if (folderOf(ctx.persona, ctx.project, this.started.workRoot) !== this.started.cwd) return null;
-    // A process started with rules allowed once takes no later message (#2156): they were for that turn only.
-    if (this.started.allowedOnce) return null;
-    // Nor one whose environment lets a turn end with no text after a tool this message’s turn may not end on (#2519): a
-    // user’s turn in a no-reply lint turn’s process would end after define_term with no reply. A lint turn enters a
-    // user turn’s process, and may be re-prompted for a line there, rather than wait for its background work.
-    const quiet = quietTools(message);
-    if (this.started.quiet.some((t) => !quiet.includes(t))) return null;
-    const { args, prompt, guide } = argsNow({ ...this.started, session, message, ctx });
-    if (!sameProcess(args, withoutAllowed(this.started.args, this.started.scoped))) return null;
+    const now = admitted(this.started, this.session, session, message, ctx);
+    if (!now) return null;
+    const { prompt, guide } = now;
     return () =>
       new Promise((resolve, reject) => {
         const mapper = mapperFor(ctx);
@@ -236,6 +244,11 @@ class LiveTurns {
     this.stdinRead(e);
     // A report owed, or given, between turns changes whether a message can enter (admit): the runtime reads it again.
     if (this.outlived && !this.current && this.stdinRead.reporting?.() !== reporting) this.live?.changed?.();
+    if (!this.waiting) this.endAt(e);
+  }
+
+  /** A turn ends at its result, by these rules. @param {any} e */
+  endAt(e) {
     if (e?.type !== 'result' || !this.current || !this.live) return;
     // Postbox is ending the process (Stop, the limit): a result it still sends doesn’t end its turn as done, and the
     // exit settles it, as a stopped turn settles on main.
@@ -274,9 +287,11 @@ class LiveTurns {
     const stop = (/** @type {any[]} */ keep) => this.stopKeeping(keep);
     this.live.control({
       stop,
-      stopJob: (/** @type {any} */ job) => stopJobUnder(this.child, job, this.procs),
+      stopJob: (/** @type {any} */ job) => (this.closedWith ? Promise.resolve(null) : stopJobUnder(this.child, job, this.procs)),
       admit: (/** @type {any} */ session, /** @type {any} */ message, /** @type {any} */ ctx) => this.admit(session, message, ctx),
-      reporting: () => this.stdinRead.reporting(),
+      // A turn of the CLI’s that waits to open (resume) reports too: a message refused meanwhile goes back to wait for it.
+      reporting: () => this.stdinRead.reporting() || this.waiting !== null,
+      resume: () => this.resume(),
     });
   }
 
@@ -287,6 +302,11 @@ class LiveTurns {
    */
   close(code, stderr) {
     if (!this.outlived) return false;
+    // A turn of the CLI’s that waits to open is read first, and the process’s record stays until then (resume).
+    if (this.waiting) {
+      this.closedWith = { code, stderr };
+      return true;
+    }
     // A message written that the CLI never started: its turn fails, and what it took reopens (turnFailed).
     const written = this.writing;
     this.writing = null;
@@ -312,8 +332,11 @@ class LiveTurns {
   }
 }
 
-/** A written message the process ended before taking. */
-const notTaken = () => Object.assign(new Error('Claude Code ended before it took the message.'), { name: 'AbortError', notTaken: true });
+/**
+ * A Stop of a process that has closed, while a turn of the CLI’s waits to be read (resume): its record stays until
+ * then, but its group ID may name another process by now, so nothing is signaled (found in review of #2837).
+ */
+const gone = Promise.resolve({ kept: [], gone: Promise.resolve() });
 
 /**
  * The process’s turns, as LiveTurns routes them.
