@@ -4,6 +4,7 @@
 
 import { readRules } from './attached-files.mjs';
 import { admitted, grantOf } from './claude-admit.mjs';
+import { endAtResult, notTaken } from './claude-live-end.mjs';
 import { movedSubagents } from './claude-moved-subagents.mjs';
 import { nudges } from './claude-nudge.mjs';
 import { byCli, isEcho } from './claude-reports-owed.mjs';
@@ -27,26 +28,6 @@ export function mapperFor(ctx, persona = ctx.persona) {
   const mapper = createStreamMapper(ctx, { contextWindow: ctx.state.contextWindow ?? windowFor(persona.model), effort: effortOf(persona) });
   ctx.subagentNames?.((/** @type {any} */ ids) => mapper.who(ids));
   return mapper;
-}
-
-/**
- * A turn’s end at its result, with its process still running: what it saves for the next turn and its checkpoint, as
- * runEnd does at an exit, and its error if the result is one. A session too large to go on is forgotten, not started
- * over (designs/architecture/background-processes.md, “A session that grows too large at a result”).
- * @param {any} ctx @param {any} mapper @param {{ written: boolean, forgotten: boolean }} o @returns {Error | null}
- */
-function endAtResult(ctx, mapper, { written, forgotten }) {
-  const tooLarge = sessionTooLarge(mapper.result, '');
-  if (tooLarge || forgotten) {
-    ctx.saveState({ ...mapper.endState, claudeSessionId: null, fork: null, forkFrom: null, sizeLimitStart: true });
-    if (written && tooLarge)
-      return Object.assign(new Error('Claude Code’s session grew too large to take the message.'), { name: 'AbortError', notTaken: true });
-    return exitFailure(mapper, 0, '');
-  }
-  ctx.saveState({ ...mapper.endState, ...(mapper.sessionId ? { fork: null } : {}) });
-  const current = mapper.sessionId ?? ctx.state.claudeSessionId;
-  if (mapper.lastUuid && current) ctx.checkpoint?.({ claudeSessionId: current, uuid: mapper.lastUuid });
-  return exitFailure(mapper, 0, '');
 }
 
 /**
@@ -294,9 +275,6 @@ class LiveTurns {
     return true;
   }
 }
-
-/** A written message the process ended before taking. */
-const notTaken = () => Object.assign(new Error('Claude Code ended before it took the message.'), { name: 'AbortError', notTaken: true });
 
 /**
  * The process’s turns, as LiveTurns routes them.
