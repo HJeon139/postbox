@@ -198,6 +198,16 @@ test('#2791 a task that starts and ends inside a waiting turn of the CLI’s is 
   assert.equal(w.turns.earlier.length, 0, 'and no ended turn is kept for one');
 });
 
+test('#2791 a waiting turn of the CLI’s waits on, with all it said, while another Postbox turn holds the agent', () => {
+  const w = waitingTurns();
+  w.play([init, ...MONITOR, result]);
+  w.turns.resume(); // the turn that held the agent ended, and a queued message’s turn holds it now
+  assert.equal(w.turns.waiting?.length, 5, 'nothing it said is dropped');
+  w.resume();
+  assert.deepEqual(w.jobs, [['b8cg1m6u6', 'running']]);
+  assert.equal(w.turns.waiting, null);
+});
+
 // Its group ID may name another process once it has closed, so a job’s own Stop finds nothing to signal, while a turn of
 // the CLI’s waits and keeps its record (designs/architecture/background-processes.md, “One that starts while a Postbox
 // turn holds the agent”). The listing still shows the job’s tool shell under that group, as `ps` would for the process
