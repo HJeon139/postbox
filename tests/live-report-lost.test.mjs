@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { seenCall } from '../server/turn-work.mjs';
+import * as arrange from './arrange.mjs';
 import { fixture } from './claude-stdin-fixture.mjs';
 import { holdRead, pictureRoom } from './live-admission-pictures-room.mjs';
 import { idleProcess, lines, RECORDING } from './live-admission-room.mjs';
@@ -106,6 +107,29 @@ test(
     }
   },
 );
+
+test('#2791 a review ask turned away while a report turn waits keeps the notice it took, and its message carries it when it enters', T, async () => {
+  const hold = holdRead(1);
+  try {
+    const r = await pictureRoom(
+      { 'chart.png': png(40, 30) },
+      {
+        before: (room) => {
+          hold.before(room);
+          arrange.tell(room.rt, room.se.id, 'Your message to bo was delivered.');
+        },
+      },
+    );
+    await hold.ready;
+    await feed(r, [...played(20, 22), running('b9'), ...played(23, 25)]);
+    hold.restore();
+    await until(() => lines(r.spawned[0]).length === 2, 'the ask was written into the process after the report');
+    assert.match(lines(r.spawned[0])[1], /Your message to bo was delivered\./, 'the ask’s message carries the notice');
+    assert.deepEqual(r.store.state.sessions[r.se.id].context ?? [], [], 'and it was taken once, by that message');
+  } finally {
+    hold.restore();
+  }
+});
 
 test('#2791 a report turn that waits for a review ask’s picture read is posted even when the process exits first', T, async () => {
   const hold = holdRead(1);
