@@ -8,7 +8,7 @@ import { toolsDownNote } from './adapters/tools-down.mjs';
 import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { enters, mayUse, putBack, refusedAtWrite, stopUntilWritten, writeInto } from './live-admit.mjs';
-import { liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
+import { afterTurnIn, liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
 import { joinProcess } from './prompt-asker.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
 import { picturesDue, withTurnPictures } from './review-pictures.mjs';
@@ -290,7 +290,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     if (execution) noteLastReply(rt, turn, execution); // the first turn’s, or a message written in (2b)
     // Its process runs on, or the one it couldn’t enter, which its message waits for now (live-process.mjs).
     const process = execution ?? rt.running.executionOf(se.id);
-    if (process) waitingOnProcess(rt, se.id, process);
+    if (process) afterTurnIn(rt, se.id, process);
   };
   run.then(() => ended(null), ended);
   // The chain’s count resets once the chain ends (#541). While the store can’t be written, that write waits behind the
