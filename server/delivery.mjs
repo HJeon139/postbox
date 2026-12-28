@@ -22,11 +22,12 @@ export { SOURCES };
  * #1044 carries its earlier `postedSince` list. `retryId` and `woken`: designs/architecture/services.md, “Delivery and
  * Turns, built as the inbox”; `bounce`: designs/rooms-at-scale.md, “A reply that names no one”; `acceptedAt`:
  * designs/architecture/background-processes.md, “When a message counts as delivered”; `reported`:
- * review-note.mjs.
+ * review-note.mjs; `forPerson`, `answersAsk`, `reportAsked`: asked-report.mjs.
  * @typedef {{ id: string, sessionId: string, threadId: string, source: string, itemId?: string, text?: string,
  *   message?: any, from?: string, at: number, seq: number, state: EntryState, takenBy: string|null, resend: boolean,
  *   postCursor?: import('./posted-since.mjs').Position, postedSince?: string[], retryId?: string, woken?: string[], bounce?: boolean,
- *   acceptedAt?: number | null, shutdownTurn?: string | null, reported?: boolean }} Entry
+ *   acceptedAt?: number | null, shutdownTurn?: string | null, reported?: boolean,
+ *   forPerson?: boolean, answersAsk?: boolean, reportAsked?: boolean }} Entry
  */
 /**
  * An entry as a take gives it to its turn: with the ids of its sender’s posts in its thread since its message, as they
@@ -72,16 +73,16 @@ export class Delivery {
   /**
    * Stores one entry for one agent, and raises entry.waiting if the agent can start a turn from it. `wake: false`
    * stores it without raising entry.waiting: the end of the turn that wrote its item raises it
-   * (designs/architecture/services.md, “The end of a turn”). `at` is when it arrived, if it waited somewhere first
-   * (#1423).
+   * (designs/architecture/services.md, “The end of a turn”). `at`: when it arrived, if it waited first (#1423).
    * @param {{ sessionId: string, threadId: string, source: string, itemId?: string, text?: string, message?: any,
-   *   from?: string, retryId?: string, at?: number, bounce?: boolean, about?: any }} e  `bounce`: a reply going back (Entry); `about`, what a notice is about
+   *   from?: string, retryId?: string, at?: number, bounce?: boolean, about?: any, asked?: { forPerson?: boolean, answersAsk?: boolean } }} e
+   *   `bounce`: a reply going back (Entry); `about`, what a notice is about; `asked`: asked-report.mjs
    * `carry` rides with the entry in memory only, never stored (#1425). `after` is a turn still at work on what the entry
    * is about, which no turn from it starts before (StartsAfter).
    * @param {{ wake?: boolean, carry?: any, after?: any }} [opts]
    * @returns {Entry}
    */
-  send({ sessionId, threadId, source, itemId, text, message, from, retryId, at, bounce = false, about }, { wake = true, carry, after } = {}) {
+  send({ sessionId, threadId, source, itemId, text, message, from, retryId, at, bounce = false, about, asked }, { wake = true, carry, after } = {}) {
     if (!SOURCES.includes(source)) throw new Error(`An entry’s source is one of ${SOURCES.join(', ')}, not “${source}”.`);
     if ((itemId === undefined) === (text === undefined)) throw new Error('An entry has an item or its own text, and not both.');
     const se = this.store.pending.session(sessionId);
@@ -109,6 +110,7 @@ export class Delivery {
       ...(bounce ? { bounce: true } : {}),
       // What a notice is about, when Postbox reads it back (the person’s unread resolve of a review’s thread, #2215).
       ...(about === undefined ? {} : { about }),
+      ...asked,
     };
     this.store.emit('entry.add', { sessionId, entry });
     if (carry !== undefined) this.carried.set(entry.id, carry);
