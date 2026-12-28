@@ -115,8 +115,6 @@ class LiveTurns {
     if (this.waiting) this.waiting.push(e);
     // Meanwhile a background subagent’s calls are still what its permission prompt is checked against, as between turns.
     if (this.waiting) callsBetween(this.live, e);
-    if (e?.type === 'system' && e.subtype === 'task_started' && typeof e.task_id === 'string' && this.current) this.owner.set(e.task_id, this.current.mapper);
-    if (e?.type === 'system' && e.subtype === 'task_notification') this.ended(e);
     if (!this.waiting) this.route(e);
     this.moved.read(e);
     this.nudges.read(e);
@@ -133,8 +131,13 @@ class LiveTurns {
     this.writing = null;
   }
 
-  /** Gives the event to the turn that runs. @param {any} e */
+  /** Gives the event to the turn that runs, in the stream’s order, a turn that waited too (resume). @param {any} e */
   route(e) {
+    // A task belongs to the turn it started in, which hears its end, read in order so a task that starts and ends in a
+    // turn that waited is let go (designs/architecture/background-processes.md, “A job’s end reaches the turn that
+    // started it”).
+    if (e?.type === 'system' && e.subtype === 'task_started' && typeof e.task_id === 'string' && this.current) this.owner.set(e.task_id, this.current.mapper);
+    if (e?.type === 'system' && e.subtype === 'task_notification') this.ended(e);
     // The CLI echoes each message it takes (--replay-user-messages): the proof the turn’s message reached it, which marks
     // what the turn took as accepted (background-processes.md, “When a message counts as delivered”).
     // Each replay answers the oldest line still owed one, in the order they were written. The CLI replays lines of its

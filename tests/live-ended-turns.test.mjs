@@ -113,3 +113,81 @@ test('#2182 with two ended turns each owning a task, a task’s end reaches its 
   assert.deepEqual(heard, [['A'], ['B']]);
   assert.equal(turns.earlier.length, 0);
 });
+
+// A turn the CLI starts while a Postbox turn holds the agent waits, and is read once that turn ends (resume, #2791):
+// a task it starts is still its own, and the task’s end reaches it, read in the stream’s order. The turn starts the
+// recording’s Monitor (its call, line 58, task_started, 63, and result, 64), which ends at 133; the inits and results
+// around it are hand-built as above, and live.open answers 'busy' until the turn that held the agent has ended.
+const MONITOR = [STREAM[57], STREAM[62], STREAM[63]];
+const MONITOR_ENDS = STREAM[132];
+const init = { type: 'system', subtype: 'init', session_id: 's1', parent_tool_use_id: null };
+const result = { type: 'result', subtype: 'success', is_error: false, result: 'ok' };
+
+/** A process whose first turn has ended, and whose next turn of the CLI’s own waits until resume(). */
+function waitingTurns() {
+  const jobs = /** @type {[string, string][]} */ ([]);
+  const first = /** @type {any} */ (fakeCtx());
+  first.checkpoint = () => {};
+  first.job = () => {};
+  let busy = true;
+  first.live = {
+    outlives: () => {},
+    open: () => {
+      if (busy) return 'busy';
+      const ctx = Object.assign(/** @type {any} */ (fakeCtx()), { checkpoint: () => {}, live: first.live });
+      ctx.job = (/** @type {any} */ j) => jobs.push([j.id, j.state]);
+      return { ctx, settle: () => {} };
+    },
+    control: () => {},
+    retiring: () => false,
+    exited: () => {},
+  };
+  const read = Object.assign(() => {}, { holding: () => ({ subagents: 0, looping: false }), wrote: () => {} });
+  const turns = /** @type {any} */ (
+    liveTurns(
+      { ctx: first, mapper: mapperFor(first), end: () => {} },
+      { child: { stdin: { writableEnded: false } }, read, exited: Promise.resolve(), procs: {} },
+    )
+  );
+  const play = (/** @type {any[]} */ events) => {
+    for (const e of events) {
+      turns.push(e);
+      turns.read(e);
+    }
+  };
+  play([init, result]); // the first turn ends, its process running on
+  return {
+    turns,
+    play,
+    jobs,
+    /** The turn that held the agent ends: the waiting one opens and is read. */
+    resume: () => {
+      busy = false;
+      turns.resume();
+    },
+  };
+}
+
+test('#2791 a task that a waiting turn of the CLI’s starts reaches that turn when it ends, after the turn has been read', () => {
+  const w = waitingTurns();
+  w.play([init, ...MONITOR, result]);
+  assert.equal(w.turns.waiting?.length, 5, 'the turn waits');
+  w.resume();
+  w.play([MONITOR_ENDS]);
+  assert.deepEqual(w.jobs, [
+    ['b8cg1m6u6', 'running'],
+    ['b8cg1m6u6', 'done'],
+  ]);
+});
+
+test('#2791 a task that starts and ends inside a waiting turn of the CLI’s is no longer held once that turn is read', () => {
+  const w = waitingTurns();
+  w.play([init, ...MONITOR, MONITOR_ENDS, result]);
+  w.resume();
+  assert.deepEqual(w.jobs, [
+    ['b8cg1m6u6', 'running'],
+    ['b8cg1m6u6', 'done'],
+  ]);
+  assert.equal(w.turns.owner.size, 0, 'no task is listed as running');
+  assert.equal(w.turns.earlier.length, 0, 'and no ended turn is kept for one');
+});
