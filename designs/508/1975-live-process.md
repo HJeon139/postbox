@@ -20,6 +20,7 @@ stateDiagram-v2
   Idle --> InTurn: init (a turn the CLI starts itself)
   Idle --> Held: init while a Postbox turn holds the agent (#2791)
   Held --> InTurn: that turn ends, and the held turn is read
+  Held --> Held: a queued message’s turn starts before the held turn is read, and it waits for that turn’s end too
   Idle --> Closing: a result after which nothing is listed and no wakeup is pending
   Closing --> [*]: exit
   InTurn --> Retiring: Stop, Retry, removal, the limit, a store outage, shutdown, a confirmed narrowing save (#2156)
