@@ -4,11 +4,17 @@
 // costs no more in a long room.
 
 /**
- * The marks for the entry a wake makes, set as it’s sent: `forPerson` when the waking turn took the person’s message,
- * or an answer to such an ask (a second round of the same check), so what it asks is for them; `answersAsk` when that
- * turn took a `forPerson` ask from the agent it now wakes, so this answers it. A turn that took an answer and asks
- * nobody ends the chain. What a turn took keeps its `takenBy` once delivered, so a reply that goes back as its turn
- * ends still finds it.
+ * Whether an entry asks for the person: their message, an answer to such an ask (a second round of the same check), or
+ * the private note that asks for a check of a final commit (#2868), which the person is owed a report on. Postbox’s
+ * other checks, such as a formatting warning, ask for no one. @param {any} e
+ */
+const forThePerson = (e) => e.source === 'person' || e.answersAsk || (e.source === 'check' && e.retryId?.startsWith('review-note:'));
+
+/**
+ * The marks for the entry a wake makes, set as it’s sent: `forPerson` when the waking turn took an entry for the person
+ * (forThePerson), so what it asks is for them; `answersAsk` when that turn took a `forPerson` ask from the agent it now
+ * wakes, so this answers it. A turn that took an answer and asks nobody ends the chain. What a turn took keeps its
+ * `takenBy` once delivered, so a reply that goes back as its turn ends still finds it.
  * @param {any} rt @param {string} fromSessionId @param {string | undefined} fromTurnId @param {string} handle  without @
  */
 export function askMarks(rt, fromSessionId, fromTurnId, handle) {
@@ -16,7 +22,7 @@ export function askMarks(rt, fromSessionId, fromTurnId, handle) {
   const took = rt.delivery.inbox(fromSessionId).filter((/** @type {any} */ e) => e.takenBy === fromTurnId);
   const to = handle.toLowerCase();
   return {
-    ...(took.some((/** @type {any} */ e) => e.source === 'person' || e.answersAsk) ? { forPerson: true } : {}),
+    ...(took.some(forThePerson) ? { forPerson: true } : {}),
     ...(took.some((/** @type {any} */ e) => e.forPerson && e.from?.toLowerCase() === to) ? { answersAsk: true } : {}),
   };
 }
