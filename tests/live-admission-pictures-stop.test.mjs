@@ -3,52 +3,14 @@
 // ask is never written. Each read is held at the open of its picture’s file, so the Stop lands inside it, with no sleep.
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
-import { pictureRoom } from './live-admission-pictures-room.mjs';
+import { holdRead, pictureRoom } from './live-admission-pictures-room.mjs';
 import { lines } from './live-admission-room.mjs';
 import { sleep, until } from './live-process-room.mjs';
 import { png } from './png.mjs';
 
 /** Three pictures of different bytes, so each has a copy of its own to read. */
 const THREE = { 'a.png': png(40, 30), 'b.png': png(41, 30), 'c.png': png(42, 30) };
-
-/**
- * Holds the nth open of a review’s picture file (under its `.files` folder) in coder’s turn, or fails it.
- * @param {number} nth @param {{ fail?: boolean }} [o]
- */
-function holdRead(nth, { fail = false } = {}) {
-  /** @type {any} */
-  let room = null;
-  let n = 0;
-  /** @type {() => void} */
-  let entered = () => {};
-  /** @type {() => void} */
-  let release = () => {};
-  const ready = new Promise((r) => (entered = () => r(undefined)));
-  const gate = new Promise((r) => (release = () => r(undefined)));
-  const real = fs.promises.open;
-  // @ts-expect-error a stand-in that holds one read of the ask’s turn
-  fs.promises.open = async (/** @type {any} */ p, /** @type {any[]} */ ...args) => {
-    if (room?.rt.turns.has(room.se.id) && String(p).includes('.files/') && ++n === nth) {
-      entered();
-      if (fail) throw Object.assign(new Error('held read failed'), { code: 'EIO' });
-      await gate;
-    }
-    return real(p, ...args);
-  };
-  syncBuiltinESMExports();
-  return {
-    before: (/** @type {any} */ r) => (room = r),
-    ready,
-    restore: () => {
-      release();
-      fs.promises.open = real;
-      syncBuiltinESMExports();
-    },
-  };
-}
 
 /** The Stop reached the process: it was signaled, its record went at its exit (not the 15 s watchdog), and the ask was never written. @param {any} r */
 async function endedByStop(r) {
