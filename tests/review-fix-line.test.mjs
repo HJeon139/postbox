@@ -4,8 +4,10 @@
 // the reviewer’s own turn, which the reply already starts, carries one line about the commit.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fixCommit, fixLine } from '../server/review-fix-line.mjs';
+import { messageOf } from '../server/turns.mjs';
 import { commit, room, SHA } from './review-note-fixture.mjs';
-import { settle } from './side-threads-fixture.mjs';
+import { held, settle, sleep } from './side-threads-fixture.mjs';
 
 const SHA2 = 'abcdef2'.padEnd(40, '3');
 const ASK = '@alpha Fix the summary, and have beta check the final commit before you report to me.';
@@ -14,8 +16,8 @@ const ASKED = /still owed a report/;
 
 const from = (f, handle) => f.store.items(f.t.id).filter((x) => x.kind === 'agent' && x.handle === handle && x.text);
 const lastFrom = (f, handle) => from(f, handle).at(-1);
-/** The lines Postbox gave beta about alpha’s commits: notices that name the commit, in any of beta’s turns. */
-const linesFor = (f, sha) => f.rt.delivery.inbox(f.beta.id).filter((e) => e.source === 'notice' && e.text.includes(sha));
+/** The entries in beta’s inbox whose line names alpha’s commit, in any of beta’s turns. */
+const linesFor = (f, sha) => f.rt.delivery.inbox(f.beta.id).filter((e) => e.fixCommit === sha);
 /** What a turn read, as one string. @param {any} call */
 const read = (call) => JSON.stringify(call.message);
 
@@ -56,9 +58,11 @@ test('the room’s order: the fix on the reviewer’s answer rides the reviewer�
   );
   const lines = linesFor(f, SHA2);
   assert.equal(lines.length, 1, 'one line about the fix');
-  assert.match(lines[0].text, /alpha committed .* after your answer/);
-  assert.match(lines[0].text, /end: true/);
+  assert.ok(lines[0].bounce && lines[0].from === 'alpha', 'on the reply that went back');
+  assert.match(fixLine(lines[0]), /alpha committed .* after your answer/);
+  assert.match(fixLine(lines[0]), /react to alpha’s reply with end: true/);
   assert.ok(read(f.adapter.calls[3]).includes(SHA2), 'beta’s turn on the reply was given the line');
+  assert.match(messageOf(f.rt, { ...lines[0], postedSince: [] }).text, /alpha committed .* after your answer/, 'and so is a batch of other kinds');
   assert.equal(f.asks.length, 0, 'no small-model question');
   assert.ok(!f.rt.delivery.inbox(f.alpha.id).some((e) => e.source === 'check'), 'no note to alpha');
   assert.match(told[0], ASKED, 'beta’s answer reaches alpha as an answer to the person’s ask');
@@ -135,4 +139,55 @@ test('no line when the answer the turn took wasn’t to an ask for the person', 
   await settle(f.rt);
   assert.equal(f.adapter.calls[3]?.handle, 'beta');
   assert.equal(linesFor(f, SHA2).length, 0);
+});
+
+test('the line comes in the turn that takes the reply, when the reviewer has an older message waiting elsewhere', async () => {
+  // beta is busy with the person’s message in the conversation, and another waits behind it there, when alpha’s reply
+  // goes back to beta in the topic: the turn that takes the waiting message mustn’t take the line without the reply.
+  const f = room();
+  const root = f.rt.threads.addItem(f.t.id, { kind: 'agent', sessionId: f.alpha.id, handle: 'alpha', text: 'The summary.', status: 'done' });
+  f.rt.toolsFor(f.alpha.id).open_topic({ itemId: root.id });
+  const topic = Object.values(f.store.pending.threads()).find((x) => x.kind === 'topic');
+  const busy = held();
+  f.adapter.next.push(
+    ...toFinding(async (c) => {
+      f.rt.sendMessage(f.t.id, { text: '@beta Look at the build when you can.' });
+      while (!f.rt.running.turnOf(f.beta.id)) await sleep(5);
+      f.rt.sendMessage(f.t.id, { text: '@beta And the docs after that.' });
+      await fixAndReport(c);
+    }),
+    busy.step,
+    async (c) => c.text('The docs read well.'),
+    async (c) => c.text('Checked abcdef2: the plural is right.'),
+  );
+  f.rt.sendMessage(topic.id, { text: ASK });
+  while (!f.rt.delivery.waiting(f.beta.id).some((e) => e.bounce)) await sleep(5);
+  busy.release();
+  await settle(f.rt);
+  assert.deepEqual(
+    f.adapter.calls.slice(0, 6).map((x) => x.handle),
+    ['alpha', 'beta', 'alpha', 'beta', 'beta', 'beta'],
+  );
+  const [docs, reply] = f.adapter.calls.slice(4).map(read);
+  assert.ok(docs.includes('And the docs after that') && !docs.includes('after your answer'), 'the turn on the person’s message has no line');
+  assert.ok(reply.includes('Fixed the plural in abcdef2') && reply.includes(`${SHA2} after your answer`), 'the turn on the reply has the line');
+});
+
+/** alpha’s turn `tu_fix`, which took `from`’s entry, marked as an answer to its ask for the person, and committed SHA2. */
+function tookFrom(f, from) {
+  const e = f.rt.delivery.send(
+    { sessionId: f.alpha.id, threadId: f.t.id, source: 'mention', text: 'Checked.', from, asked: { answersAsk: true } },
+    { wake: false },
+  );
+  f.rt.delivery.patch(e, { state: 'taken', takenBy: 'tu_fix' });
+  return { id: 'tu_fix', threadId: f.t.id, autoCommit: { sha: SHA2 } };
+}
+
+test('no second line about a commit a reply in the reviewer’s inbox already names, as a replayed turn’s end would add', () => {
+  const f = room();
+  const turn = tookFrom(f, 'beta');
+  assert.equal(fixCommit(f.rt, turn, f.beta), SHA2);
+  const e = f.rt.delivery.send({ sessionId: f.beta.id, threadId: f.t.id, source: 'mention', text: 'Fixed.', from: 'alpha', bounce: true }, { wake: false });
+  f.rt.delivery.patch(e, { fixCommit: SHA2 });
+  assert.equal(fixCommit(f.rt, turn, f.beta), null);
 });

@@ -22,12 +22,12 @@ export { SOURCES };
  * #1044 carries its earlier `postedSince` list. `retryId` and `woken`: designs/architecture/services.md, “Delivery and
  * Turns, built as the inbox”; `bounce`: designs/rooms-at-scale.md, “A reply that names no one”; `acceptedAt`:
  * designs/architecture/background-processes.md, “When a message counts as delivered”; `reported`:
- * review-note.mjs; `forPerson`, `answersAsk`, `reportAsked`: asked-report.mjs.
+ * review-note.mjs; `forPerson`, `answersAsk`, `reportAsked`: asked-report.mjs; `fixCommit`: review-fix-line.mjs.
  * @typedef {{ id: string, sessionId: string, threadId: string, source: string, itemId?: string, text?: string,
  *   message?: any, from?: string, at: number, seq: number, state: EntryState, takenBy: string|null, resend: boolean,
  *   postCursor?: import('./posted-since.mjs').Position, postedSince?: string[], retryId?: string, woken?: string[], bounce?: boolean,
  *   acceptedAt?: number | null, shutdownTurn?: string | null, reported?: boolean,
- *   forPerson?: boolean, answersAsk?: boolean, reportAsked?: boolean }} Entry
+ *   forPerson?: boolean, answersAsk?: boolean, reportAsked?: boolean, fixCommit?: string }} Entry
  */
 /**
  * An entry as a take gives it to its turn: with the ids of its sender’s posts in its thread since its message, as they

@@ -7,6 +7,7 @@ import { READING, TURN_INPUT } from '../shared/limits.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
 import { givenBefore } from './entry-resend.mjs';
 import { backTo } from './reply-back.mjs';
+import { fixLine } from './review-fix-line.mjs';
 
 /**
  * An inbox entry, as the design’s entry table gives it.
@@ -76,7 +77,7 @@ export function entryLine(e, read, person = () => 'The person') {
   const again = givenBefore(e) ? ', sent again in case it didn’t reach you' : '';
   // Without the sender’s handle: a second line that named it would wake it when an agent copies the entry.
   const since = e.postedSince?.length ? `\n(The same sender posted since: ${e.postedSince.map((id) => `[${id}]`).join(', ')})` : '';
-  return `[${e.itemId ?? e.id}] ${sender(e, person)}${SOURCE_NOTE[e.source] ?? ''}, ${when(e.at)}${again}: ${entryText(e, read)}${e.toAll ?? ''}${since}`;
+  return `[${e.itemId ?? e.id}] ${sender(e, person)}${SOURCE_NOTE[e.source] ?? ''}, ${when(e.at)}${again}: ${entryText(e, read)}${e.toAll ?? ''}${since}${fixLine(e)}`;
 }
 
 /**

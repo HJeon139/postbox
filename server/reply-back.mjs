@@ -2,7 +2,7 @@
 // @-mentions started, whose replies @-mention no one, goes back to the agents whose mentions woke it, until a reaction
 // (#1553) or a second words-only reply in a row (#1591) ends the exchange. Neither holds a wake an @-mention asks for.
 
-import { fixLine, sendLine } from './review-fix-line.mjs';
+import { carryLine, tookAnswer } from './review-fix-line.mjs';
 
 /**
  * Whom a turn that took these entries goes back to when its replies @-mention no one: the agents whose mentions it
@@ -48,7 +48,7 @@ export function planBack(rt, turn, se, took) {
  * The reply goes back to whom planBack decided, through agentWake, so the chain’s loop guard counts it and stops it at
  * the cap (#1623). The reply keeps whom it went to now (`wentBack`), which the transcript shows under it. One that
  * didn’t go, and isn’t held on an add card, tells its agent why in one line, as a mention that woke no one does. One
- * with a fix made on its agent’s answer carries a line about it into that agent’s turn (review-fix-line.mjs).
+ * with a fix made on its agent’s answer carries a line about it on its own entry (review-fix-line.mjs).
  * @param {any} rt @param {any} turn @param {any} se @param {{ reply: any, to: string[] } | null} plan
  */
 export function replyBack(rt, turn, se, plan) {
@@ -57,10 +57,10 @@ export function replyBack(rt, turn, se, plan) {
   const replyIn = turn.threadId !== se.threadId ? turn.threadId : null;
   const went = [];
   for (const h of to) {
-    // A fix made on this agent’s answer: the reply wakes it only once the line about the fix is beside it (#2869).
-    const line = fixLine(rt, turn, se, h);
-    const r = rt.agentWake(se.id, h, reply.text, { replyIn, fromTurnId: turn.id, itemId: reply.id, prose: true, bounce: true, wake: !line });
-    if (r.ok && line) sendLine(rt, turn, h, line);
+    // The turn took this agent’s answer: the reply wakes it once its entry has the line about a fix, if there is one (#2869).
+    const answered = tookAnswer(rt, turn, se, h);
+    const r = rt.agentWake(se.id, h, reply.text, { replyIn, fromTurnId: turn.id, itemId: reply.id, prose: true, bounce: true, wake: !answered });
+    if (r.ok && answered) carryLine(rt, turn, h, reply.id);
     // Only one that went: a bounce held on an add card may never go, and the card shows it.
     if (r.ok) went.push(h);
     else if (!r.waiting) rt.sessions.tell(se.id, `Your reply didn’t go back to @${h}: ${r.message}`);

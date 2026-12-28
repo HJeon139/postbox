@@ -1,35 +1,50 @@
-// A fix made on a reviewer’s answer gets that reviewer’s look (#2869; designs/architecture/child-sessions.md, “A private
-// reminder after a commit”). The private note (review-note.mjs) never looks at a reply that goes back to an agent, so
-// the reviewer’s own turn, which that reply starts anyway, carries one line about the commit. No model is asked, no
-// turn is added, and nothing reaches the person.
+// A fix made on a reviewer’s answer gets that reviewer’s look (#2869; designs/architecture/child-sessions.md, “A fix
+// made on the reviewer’s answer”). The private note (review-note.mjs) never looks at a reply that goes back to an agent,
+// so the reply going back to the reviewer, which starts its turn anyway, carries one line about the commit on its own
+// entry, and no turn takes one without the other. No model is asked, no turn is added, and nothing reaches the person.
 
 /**
- * The line a reply going back to `handle` carries, or null: the turn took that agent’s answer to an ask for the person
- * (`answersAsk`, asked-report.mjs) and made a commit Work kept on the branch, read as the turn ends. A commit Work
- * marked left behind, or found beside other commands (`overlap`), may not be this turn’s fix, so it gets none.
- * @param {any} rt @param {any} turn @param {any} se  the author @param {string} handle  the reviewer, without @
- * @returns {{ text: string, retryId: string } | null}
+ * Whether the author’s turn took `handle`’s answer to an ask for the person (`answersAsk`, asked-report.mjs).
+ * @param {any} rt @param {any} turn @param {any} se  the author @param {string} handle  without @
  */
-export function fixLine(rt, turn, se, handle) {
+export function tookAnswer(rt, turn, se, handle) {
   const to = handle.toLowerCase();
-  const took = rt.delivery.inbox(se.id).filter((/** @type {any} */ e) => e.takenBy === turn.id);
-  if (!took.some((/** @type {any} */ e) => e.answersAsk && e.from?.toLowerCase() === to)) return null;
+  return rt.delivery.inbox(se.id).some((/** @type {any} */ e) => e.takenBy === turn.id && e.answersAsk && e.from?.toLowerCase() === to);
+}
+
+/**
+ * The commit the line names, or null: the last Work recorded for the turn, or the one Postbox committed at its end. A
+ * commit Work marked left behind, or found beside other commands (`overlap`), may not be this turn’s fix, so it gets
+ * none, and so does one an entry in the reviewer’s inbox already names: one line for each commit.
+ * @param {any} rt @param {any} turn  the author’s @param {any} reviewer  its session @returns {string | null}
+ */
+export function fixCommit(rt, turn, reviewer) {
   const w = turn.work;
   const commit = turn.autoCommit ?? (w?.commits?.length ? rt.ledger.entry(w.convId, w.commits.at(-1)) : null);
   if (!commit?.sha || commit.left || commit.overlap) return null;
-  const text = `${se.handle} committed ${commit.sha} after your answer. If you checked this work and haven’t checked that commit, read what changed, rerun your cases on it and answer. Otherwise react to its reply with end: true.`;
-  return { text, retryId: `review-fix:${commit.sha}` };
+  if (rt.delivery.inbox(reviewer.id).some((/** @type {any} */ e) => e.fixCommit === commit.sha)) return null;
+  return commit.sha;
 }
 
 /**
- * The line goes into the reviewer’s inbox beside the reply that went back without waking it, then the reviewer is woken,
- * so the turn that takes the reply takes the line with it. Its retry ID keeps a second line about the same commit out.
- * @param {any} rt @param {any} turn  the author’s @param {string} handle @param {{ text: string, retryId: string }} line
+ * The reply went into the reviewer’s inbox without waking it: its entry gets the commit, if there is one, and then the
+ * reviewer is woken. @param {any} rt @param {any} turn  the author’s @param {string} handle @param {string} itemId  the reply
  */
-export function sendLine(rt, turn, handle, line) {
+export function carryLine(rt, turn, handle, itemId) {
   const conv = rt.threads.conversationToWrite(turn.threadId);
   const reviewer = rt.sessions.pendingIn(conv).find((/** @type {any} */ x) => x.handle === handle && !x.retiredFork);
   if (!reviewer) return;
-  rt.delivery.send({ sessionId: reviewer.id, threadId: turn.threadId, source: 'notice', text: line.text, retryId: line.retryId }, { wake: false });
+  const entry = rt.delivery.waiting(reviewer.id).findLast((/** @type {any} */ e) => e.itemId === itemId && e.bounce);
+  const sha = entry && fixCommit(rt, turn, reviewer);
+  if (sha) rt.delivery.patch(entry, { fixCommit: sha });
   rt.delivery.wake(reviewer.id);
 }
+
+/**
+ * The line the reviewer’s turn reads under the reply that carries it. It names the author without @, since a copy of
+ * the line would wake the author. @param {{ from?: string, fixCommit?: string }} e  the reply’s entry
+ */
+export const fixLine = (e) =>
+  e.fixCommit
+    ? `\n[Postbox] ${e.from} committed ${e.fixCommit} after your answer. If you checked this work and haven’t checked that commit, read what changed, rerun your cases on it and answer. Otherwise react to ${e.from}’s reply with end: true.`
+    : '';

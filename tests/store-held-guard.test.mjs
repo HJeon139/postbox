@@ -93,7 +93,7 @@ const LEDGER = {
   'ledger-end.mjs': ['writeEnd', 'writeEnd', 'writeEnd'], // the turn’s entry and its commands’, patched at its end
   'review-note.mjs': ['reviewNote'], // the last commit the turn recorded, after its Git reads (#2824)
   'review-note-size.mjs': ['countedLines'], // every commit the turn recorded, after its Git reads, for the note’s size (#2824)
-  'review-fix-line.mjs': ['fixLine'], // the last commit the turn recorded, as it ends, for the reviewer’s line (#2869)
+  'review-fix-line.mjs': ['fixCommit'], // the last commit the turn recorded, as it ends, for the reviewer’s line (#2869)
   'turn-end-work.mjs': ['workLine'], // the turn’s line of its work
   'thread-summary.mjs': ['summarizeThread'], // the summary’s cost, patched on its entry
   'write-intent.mjs': ['madeBy', 'judged'], // the PRs this conversation made, and the judge’s cost
