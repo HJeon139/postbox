@@ -5,6 +5,7 @@
 
 import { HOP_LIMIT } from '../shared/limits.mjs';
 import { endFixes } from './apps.mjs';
+import { askMarks } from './asked-report.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { isChild, noCard } from './child-asks.mjs';
 import { joinConversation } from './conversation-join.mjs';
@@ -90,7 +91,8 @@ export function agentWake(
   // The woken agent answers from its session in the conversation (#110): the message is an entry in its inbox there,
   // which starts its turn now, or once its turn ends (designs/rooms-at-scale.md, “Delivery”).
   const waits = rt.running.busy(target.id);
-  const entry = { sessionId: target.id, threadId: at, source: 'mention', itemId: it.id, from: from.handle, ...(retryId ? { retryId } : {}), bounce };
+  const asked = askMarks(rt, from.id, fromTurnId, p.handle);
+  const entry = { sessionId: target.id, threadId: at, source: 'mention', itemId: it.id, from: from.handle, ...(retryId ? { retryId } : {}), bounce, asked };
   rt.delivery.send(entry, { wake });
   // itemId: the message the wake went out as, so a turn’s further mentions reuse it rather than post it again.
   return { ok: true, itemId: it.id, message: waits ? `Woke @${p.handle}: it’s busy, so it answers when its current turn ends.` : `Woke @${p.handle}.` };

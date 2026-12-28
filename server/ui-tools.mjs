@@ -25,6 +25,24 @@ import { openTopic } from './topic-open.mjs';
 import { wokeOf } from './turn-marks.mjs';
 import { readWorktrees } from './work-registry.mjs';
 
+/**
+ * The react tool, with what decides whether its ending reaction is held: what the turn took, a private note’s report
+ * still owed, and an answer to ask about once (asked-report.mjs). The turn keeps which rule held it last, `asked` or
+ * `other`, so no turn is held by two rules in a row; a subagent’s reaction (noteSubagentEnd) isn’t its parent’s.
+ * @param {any} rt @param {any} se @param {any} turn @param {any} args
+ */
+function react(rt, se, turn, args) {
+  const took = turn ? rt.delivery.takenBy(se.id, turn.id) : [];
+  let asked = false;
+  const reportAsked = (/** @type {any} */ e) => {
+    asked = true;
+    rt.delivery.patch(e, { reportAsked: true });
+  };
+  const r = reactTool(rt.threads, se, args, turn, took, owesNoteReport(rt, se, turn), reportAsked);
+  if (r.held && turn && !turn.subagentEnds) turn.reactionHeld = asked ? 'asked' : 'other';
+  return r;
+}
+
 /** @typedef {import('./agent-files.mjs').AppFile} AppFile */
 
 /**
@@ -63,7 +81,7 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
     define_term: (args) => defineTerm(rt, { turn, se, threadId }, args),
     // A reaction answers: a turn that ends an exchange with one owes no reply (#1523), from any backend (notedTools).
     // What the turn took tells whether it owes the person an answer first (ending-reaction.mjs, owesAnswer).
-    react: (args) => reactTool(rt.threads, se(), args, turn, turn ? rt.delivery.takenBy(sessionId, turn.id) : [], owesNoteReport(rt, se(), turn)),
+    react: (args) => react(rt, se(), turn, args),
     amend_message: (args) => amendMessage(rt, sessionId, args),
     propose_agent: (args) => proposeAgent(rt, sessionId, { turn, se, threadId, endSegment }, args),
     schedule_wake: (args) => scheduleWakeTool(rt, sessionId, args),
