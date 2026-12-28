@@ -123,8 +123,13 @@ const MONITOR_ENDS = STREAM[132];
 const init = { type: 'system', subtype: 'init', session_id: 's1', parent_tool_use_id: null };
 const result = { type: 'result', subtype: 'success', is_error: false, result: 'ok' };
 
-/** A process whose first turn has ended, and whose next turn of the CLI’s own waits until resume(). */
-function waitingTurns() {
+/**
+ * A process whose first turn has ended, and whose next turn of the CLI’s own waits until resume(). `procs`: how its
+ * process groups are listed and signaled; `control`: what it registers with the runtime.
+ * @param {{ pid?: number, procs?: any }} [o]
+ */
+function waitingTurns({ pid, procs = {} } = {}) {
+  const control = /** @type {any} */ ({});
   const jobs = /** @type {[string, string][]} */ ([]);
   const first = /** @type {any} */ (fakeCtx());
   first.checkpoint = () => {};
@@ -138,7 +143,7 @@ function waitingTurns() {
       ctx.job = (/** @type {any} */ j) => jobs.push([j.id, j.state]);
       return { ctx, settle: () => {} };
     },
-    control: () => {},
+    control: (/** @type {any} */ c) => Object.assign(control, c),
     retiring: () => false,
     exited: () => {},
   };
@@ -146,7 +151,7 @@ function waitingTurns() {
   const turns = /** @type {any} */ (
     liveTurns(
       { ctx: first, mapper: mapperFor(first), end: () => {} },
-      { child: { stdin: { writableEnded: false } }, read, exited: Promise.resolve(), procs: {} },
+      { child: { pid, stdin: { writableEnded: false } }, read, exited: Promise.resolve(), procs },
     )
   );
   const play = (/** @type {any[]} */ events) => {
@@ -160,6 +165,7 @@ function waitingTurns() {
     turns,
     play,
     jobs,
+    control,
     /** The turn that held the agent ends: the waiting one opens and is read. */
     resume: () => {
       busy = false;
@@ -190,4 +196,25 @@ test('#2791 a task that starts and ends inside a waiting turn of the CLI’s is 
   ]);
   assert.equal(w.turns.owner.size, 0, 'no task is listed as running');
   assert.equal(w.turns.earlier.length, 0, 'and no ended turn is kept for one');
+});
+
+// Its group ID may name another process once it has closed, so a job’s own Stop finds nothing to signal, while a turn of
+// the CLI’s waits and keeps its record (designs/architecture/background-processes.md, “One that starts while a Postbox
+// turn holds the agent”). The listing still shows the job’s tool shell under that group, as `ps` would for the process
+// that took it.
+test('#2791 a job’s Stop after the process closed, while a turn of the CLI’s waits, signals nothing', async () => {
+  const signals = /** @type {any[]} */ ([]);
+  const procs = {
+    kill: (/** @type {number} */ id, /** @type {any} */ sig) => signals.push([id, sig]),
+    list: async () => [
+      { pid: 4242, ppid: 1, pgid: 4242, command: 'claude' },
+      { pid: 4300, ppid: 4242, pgid: 4300, command: "/bin/zsh -c 'eval 'sleep 5' < /dev/null && pwd -P'" },
+    ],
+    graceMs: 1,
+  };
+  const w = waitingTurns({ pid: 4242, procs });
+  w.play([init, ...MONITOR]);
+  assert.equal(w.turns.close(0, ''), true, 'the record stays for the waiting turn');
+  assert.equal(await w.control.stopJob({ id: 'b8cg1m6u6', command: 'sleep 5' }), null, 'nothing found to stop');
+  assert.deepEqual(signals, [], 'and nothing signaled');
 });

@@ -78,11 +78,10 @@ export function refusedAtWrite(execution) {
 }
 
 /**
- * A turn’s Stop from the moment it joins the live process until its message is written (writeInto), which attaches
- * the turn’s own: a Stop while the message is made, as its review pictures are read, ends the process with the jobs
- * it keeps, as one after the write does (#2819). The process retires at the Stop, so admit refuses the write.
- * Only while it is still the session’s live process: its exit removes its record (processGone), and its group ID may
- * name another process by then (found in review of #2837).
+ * A turn’s Stop from the moment it joins the live process until its message is written (writeInto): a Stop while
+ * the message is made, as its review pictures are read, ends the process with the jobs it keeps (#2819), and admit
+ * then refuses the write. Its group ID may name another process once it has exited (#2837), so this acts only while
+ * the record is the session’s, and a record a waiting turn of the CLI’s keeps signals nothing (stopWith, claude-live.mjs).
  * @param {any} rt @param {string} sessionId @param {any} execution @param {AbortSignal} signal
  */
 export function stopUntilWritten(rt, sessionId, execution, signal) {
