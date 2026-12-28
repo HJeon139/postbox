@@ -3,7 +3,7 @@
 // held once, and the agent decides whether the person is still owed a report.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { askedAnswer } from '../server/asked-report.mjs';
+import { askedAnswer, askMarks } from '../server/asked-report.mjs';
 import { settle, setup, sleep } from './side-threads-fixture.mjs';
 
 const REPORT = 'Final commit abcdef1: beta reran the cases on it and they pass. Ready to merge.';
@@ -68,18 +68,20 @@ test('an exchange only agents started is never held', async () => {
   const f = setup();
   const told = [];
   f.adapter.next.push(
+    async (c) => c.text('@beta please check the export on the final commit.'),
     async (c) => c.text('Checked the export: all cases pass.'),
     async (c) => {
       told.push(c.tools.react({ id: lastFrom(f, 'beta').id, emoji: '✅', end: true }).message);
       c.text('I reacted and am not replying.');
     },
   );
-  // Alpha asks beta from no turn the person started, as a scheduled wake’s turn would.
-  f.rt.agentWake(f.alpha.id, 'beta', 'Please check the export on the final commit.');
+  // Alpha asks beta in a turn its own scheduled wake started, so nothing it asks is for the person.
+  const message = { kind: 'notice', text: 'Check the export.' };
+  f.rt.delivery.send({ sessionId: f.alpha.id, threadId: f.t.id, source: 'scheduled', text: message.text, message });
   await settle(f.rt);
   assert.deepEqual(
     f.adapter.calls.map((x) => x.handle),
-    ['beta', 'alpha'],
+    ['alpha', 'beta', 'alpha'],
   );
   assert.match(told[0], /Your turn ends here/);
   assert.equal(said(f, 'alpha').length, 1, 'only alpha’s ask is posted: nothing after its reaction');
@@ -222,4 +224,11 @@ test('each answer is asked about once: an “I’m on it” asked about leaves i
   assert.equal(askedAnswer({ said: 'Already reported.' }, it, [answer]), undefined, 'words were posted');
   assert.equal(askedAnswer({ said: '', reactionHeld: 'asked' }, it, [answer]), answer, 'held for another answer');
   assert.equal(askedAnswer({ said: '', reactionHeld: 'other' }, it, [answer]), undefined, 'held by another rule');
+});
+
+test('only the agent that asked is answered: a third agent the answer’s turn wakes gets no mark', () => {
+  const took = [{ source: 'mention', from: 'alpha', takenBy: 't1', forPerson: true }];
+  const rt = { delivery: { inbox: () => took } };
+  assert.deepEqual(askMarks(rt, 's1', 't1', 'Alpha'), { answersAsk: true });
+  assert.deepEqual(askMarks(rt, 's1', 't1', 'gamma'), {});
 });
