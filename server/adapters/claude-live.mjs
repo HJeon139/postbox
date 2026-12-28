@@ -113,6 +113,8 @@ class LiveTurns {
     // it says waits with it (#2791).
     if (!this.waiting && turnStart(e) && !this.current && this.start() === 'busy') this.waiting = [];
     if (this.waiting) this.waiting.push(e);
+    // Meanwhile a background subagent’s calls are still what its permission prompt is checked against, as between turns.
+    if (this.waiting) callsBetween(this.live, e);
     if (e?.type === 'system' && e.subtype === 'task_started' && typeof e.task_id === 'string' && this.current) this.owner.set(e.task_id, this.current.mapper);
     if (e?.type === 'system' && e.subtype === 'task_notification') this.ended(e);
     if (!this.waiting) this.route(e);

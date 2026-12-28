@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { seenCall } from '../server/turn-work.mjs';
 import { fixture } from './claude-stdin-fixture.mjs';
 import { holdRead, pictureRoom } from './live-admission-pictures-room.mjs';
 import { idleProcess, lines, RECORDING } from './live-admission-room.mjs';
@@ -117,6 +118,27 @@ test('#2791 a report turn that waits for a review ask’s picture read is posted
     assert.ok(r.rt.running.executionOf(r.se.id), 'the process’s record waits for the report to be read');
     hold.restore();
     await until(() => r.spawned.length === 2 && /chart\.png/.test(r.spawned[1].stdin), 'the ask started a process of its own');
+    await until(() => !r.rt.turns.has(r.se.id), 'its turn ended');
+    postedOnce(r, [REPORT, /Tea or coffee\? Pick one above/]);
+  } finally {
+    hold.restore();
+  }
+});
+
+test('#2791 a background subagent’s call in a report turn that waits is seen at once, for its permission prompt', T, async () => {
+  const hold = holdRead(1);
+  try {
+    const r = await pictureRoom({ 'chart.png': png(40, 30) }, { before: hold.before });
+    await hold.ready;
+    // background-subagent (2.1.296), line 34: a background subagent’s Bash call.
+    const call = fixture('background-subagent')[33];
+    await feed(r, [...played(20, 23), call]);
+    const asker = r.rt.running.executionOf(r.se.id)?.asker;
+    assert.ok(seenCall(asker, call.message.content[0].id), 'its permission prompt finds the call while the turn waits');
+    hold.restore();
+    await feed(r, played(24, 25));
+    await exits(r);
+    await until(() => r.spawned.length === 2, 'the ask started a process of its own');
     await until(() => !r.rt.turns.has(r.se.id), 'its turn ended');
     postedOnce(r, [REPORT, /Tea or coffee\? Pick one above/]);
   } finally {
