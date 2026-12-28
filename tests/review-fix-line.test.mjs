@@ -4,7 +4,7 @@
 // the reviewer’s own turn, which the reply already starts, carries one line about the commit.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fixCommit, fixLine } from '../server/review-fix-line.mjs';
+import { fixCommit, fixLine, tookAnswer } from '../server/review-fix-line.mjs';
 import { messageOf } from '../server/turns.mjs';
 import { commit, room, SHA } from './review-note-fixture.mjs';
 import { held, settle, sleep } from './side-threads-fixture.mjs';
@@ -183,6 +183,16 @@ function tookFrom(f, from) {
   return { id: 'tu_fix', threadId: f.t.id, autoCommit: { sha: SHA2 } };
 }
 
+test('the line goes to the reviewer whose answer the turn took', () => {
+  const f = room();
+  assert.equal(tookAnswer(f.rt, tookFrom(f, 'beta'), f.alpha, 'beta'), true);
+});
+
+test('no line for a reviewer whose answer the turn didn’t take, when it took another agent’s', () => {
+  const f = room();
+  assert.equal(tookAnswer(f.rt, tookFrom(f, 'gamma'), f.alpha, 'beta'), false);
+});
+
 test('no second line about a commit a reply in the reviewer’s inbox already names, as a replayed turn’s end would add', () => {
   const f = room();
   const turn = tookFrom(f, 'beta');
@@ -253,4 +263,19 @@ test('a reviewer whose turn ends while Work still reads the author’s commits t
     ['alpha', 'beta', 'alpha', 'beta', 'beta'],
   );
   assert.ok(read(f.adapter.calls[4]).includes(`${SHA3} after your answer`), 'the turn on the reply has the line');
+});
+
+test('a commit the adapter made at the turn’s end gets the line', async () => {
+  const f = room();
+  f.adapter.next.push(
+    ...toFinding(async (c) => {
+      c.committedWork(SHA2);
+      c.text('Fixed the plural in abcdef2. beta hasn’t checked that commit.');
+    }),
+    async (c) => c.text('Noted.'),
+  );
+  f.send(ASK);
+  await settle(f.rt);
+  assert.equal(linesFor(f, SHA2).length, 1);
+  assert.ok(read(f.adapter.calls[3]).includes(`${SHA2} after your answer`));
 });
