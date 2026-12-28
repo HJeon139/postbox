@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.30 (2026-12-28)
+
+### Fixes
+
+- **reply-back:** log a failed wake of the reviewer instead of leaving it unhandled
+- **reply-back:** the line about a fix names the turn's last commit work records
+- **reply-back:** the line about a fix rides the reply's own entry
+- **reply-back:** a fix made on the reviewer's answer carries a line into its turn
+- **asked-report:** a turn that took a final-commit note asks for the person
+
 ## 5.87.29 (2026-12-28)
 
 ### Fixes
