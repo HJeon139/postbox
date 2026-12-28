@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.29 (2026-12-28)
+
+### Fixes
+
+- **live:** give back what a turn took when its live process never takes its message
+- **claude:** record a task a waiting cli turn starts, so its end reaches that turn
+- **claude:** show a waiting report turn's subagent calls to the permission check at once
+- **claude:** post a report turn the cli starts while a postbox turn holds the agent
+
 ## 5.87.28 (2026-12-28)
 
 ### Fixes
