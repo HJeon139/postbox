@@ -47,7 +47,16 @@ export async function carryLine(rt, turn, handle, itemId) {
     if (!rt.closing) console.error('Postbox couldn’t add the line about a fix to a reply going back.');
   } finally {
     if (entry) rt.delivery.readingFix.delete(entry.id);
-    rt.delivery.wake(reviewer.id);
+    wakeReviewer(rt, reviewer.id);
+  }
+}
+
+/** Wakes the reviewer once the line is settled. Run from a call no one awaits, so a throw is logged, not left unhandled. @param {any} rt @param {string} id */
+function wakeReviewer(rt, id) {
+  try {
+    rt.delivery.wake(id);
+  } catch {
+    if (!rt.closing) console.error('Postbox couldn’t start the reviewer’s turn for a reply going back.');
   }
 }
 
