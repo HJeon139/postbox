@@ -2,6 +2,14 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.31 (2026-12-29)
+
+### Fixes
+
+- **needs:** keep the pane's width on a jump, and don't skip an ask
+- **needs:** leave the left panel showing when a jump opens the pane
+- **needs:** keep the thread open when you go to an ask in its conversation
+
 ## 5.87.30 (2026-12-28)
 
 ### Fixes
