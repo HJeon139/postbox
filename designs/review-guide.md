@@ -83,6 +83,11 @@ Most rounds after the first were spent on the fixes, not on the original diff. O
 - How: When a Playwright locator assertion such as `toBeAttached` misses, it takes an accessibility snapshot of the page, on every retry. In a large room that lays out every item the transcript skips, which holds the page back from the very event the spec waits for. A spec that waits on a large page waits with `page.waitForFunction`, polled each frame, as `newestShown()` in `tests/browser/postbox.mjs` does.
 - Found in #2048: a wait in a 1,000-item room failed every run on main with the CPU slowed, and the reply it waited for arrived in under half a second once the wait didn’t snapshot.
 
+**Does anything move that the person didn’t ask to?**
+
+- How: For each scroll, focus move, navigation, panel or menu that opens or closes, and change of layout, name the click or key press that asked for it, and say why showing what they asked for needs it. If you can’t, it blocks approval. Then have a message, a revision, a comment and a reconnect arrive while the person reads, types a comment and has text selected: nothing under them may move (developing.md, “Design habits”, 14).
+- Caught in #2871, by the owner. Going to what needs you closed the thread and the left panel they had open, though both had room.
+
 ### Waits and waste
 
 **Does it make anyone wait, or spend tokens or time for nothing?**
