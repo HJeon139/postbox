@@ -15,11 +15,10 @@ import { mountFor } from './window-live.mjs';
 
 const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
 
-/** Where the page is: the thread on screen (the side panel’s when it’s open) and its conversation. */
+/** The conversation on screen, or null. */
 function here() {
   const r = route();
-  if (r.view !== 'thread') return { at: null, conv: null };
-  return { at: r.sideId ?? r.threadId, conv: conversationOf(S(), r.threadId) };
+  return r.view === 'thread' ? conversationOf(S(), r.threadId) : null;
 }
 
 /**
@@ -160,7 +159,7 @@ export function focusAddressed() {
   const r = route();
   if (r.view !== 'thread' || addressed?.conv !== r.threadId) addressed = null;
   if (r.view !== 'thread' || !r.item) return;
-  const thread = /** @type {string | null} */ (r.sideId) ?? r.threadId;
+  const thread = /** @type {string | null} */ (r.inRoom ? null : r.sideId) ?? r.threadId;
   const key = `${thread}?m=${r.item}`;
   if (addressed?.key === key) return;
   addressed = { conv: /** @type {string} */ (r.threadId), key };
@@ -182,15 +181,14 @@ export function goToNeeds(se) {
  * took you, it moves on to the next one, oldest first, so every agent that needs you comes up in turn.
  */
 export function nextNeedsYou() {
-  const at = here();
   const all = needsOrder(S(), liveSessions(), null, meId());
   if (!all.length) {
     toast({ title: 'Nothing needs you right now' });
     return;
   }
   const previous = last;
-  const i = previous && previous.where === at.at ? all.findIndex((se) => se.id === previous.sessionId) : -1;
-  goToNeeds(i >= 0 ? all[(i + 1) % all.length] : needsOrder(S(), all, at.conv, meId())[0]);
+  const i = previous && showing(previous.where) ? all.findIndex((se) => se.id === previous.sessionId) : -1;
+  goToNeeds(i >= 0 ? all[(i + 1) % all.length] : needsOrder(S(), all, here(), meId())[0]);
 }
 
 // One listener for every ring, ahead of what it’s in: a ring in a rail row’s link goes to the ask instead of the
