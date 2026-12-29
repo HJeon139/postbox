@@ -15,6 +15,11 @@ Plain ES modules in `app/js/`, no framework and no build (designs/architecture/f
 - Amber (`--accent`) is the only interaction color. Status colors are for rings and state only (designs/intent.md, “Visual language”).
 - Every animation eases in, eases out, then rests. Respect `prefers-reduced-motion`: motion stops, and the glyph, the color and the words still carry the state.
 
+## Nothing moves unasked
+
+- Scroll, move focus, switch the thread or page, or open and close a panel only for the person’s own click or key press, and only as far as showing what they asked for needs (designs/developing.md, “Design habits”, 14).
+- What arrives by itself (a message, a revision, a comment, a reconnect) never moves what they read, type in, have selected or point at, above all in a review. Test it arriving while they read and while they comment, as `tests/browser/review-reading.spec.mjs` does.
+
 ## Accessibility and keyboard
 
 The target is WCAG 2.1 AA, with no axe violations in any demo scene (designs/engineering-practices.md, “Accessibility (axe)”).
