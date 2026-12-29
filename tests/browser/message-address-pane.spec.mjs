@@ -169,7 +169,10 @@ test('#168 going to a message in the conversation with another thread full scree
     },
     [items[5].id, t.id],
   );
-  await expect(page, 'the thread’s full view goes; Work and its item stay').toHaveURL(new RegExp(`#/t/${t.id}\\?work&at=as_open&m=${items[5].id}$`));
+  await expect(page, 'the thread goes back to the pane; Work and its item stay').toHaveURL(
+    new RegExp(`#/t/${t.id}/side/${topic}\\?work&at=as_open&m=${items[5].id}&in=room$`),
+  );
+  expect(await uncovered(page, items[5].id), 'nothing covers the message').toBe(true);
 });
 
 /** Only this session needs you, so ⌃J goes to its ask, not to one an earlier test left waiting. */

@@ -9,17 +9,17 @@ import { itemIn, liveSessions, S } from './client.mjs';
 import { meId, needsMe } from './needs-mine.mjs';
 import { reach } from './open-threads.mjs';
 import { messagePane } from './pane-route.mjs';
+import { keepRail } from './pane-width.mjs';
 import { navigate, paneHref, route, toast } from './ui.mjs';
 import { jumpTo } from './view-jump.mjs';
 import { mountFor } from './window-live.mjs';
 
 const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
 
-/** Where the page is: the thread on screen (the side panel’s when it’s open) and its conversation. */
+/** The conversation on screen, or null. */
 function here() {
   const r = route();
-  if (r.view !== 'thread') return { at: null, conv: null };
-  return { at: r.sideId ?? r.threadId, conv: conversationOf(S(), r.threadId) };
+  return r.view === 'thread' ? conversationOf(S(), r.threadId) : null;
 }
 
 /**
@@ -130,7 +130,11 @@ let addressed = null;
  */
 function goToAddress(itemId, threadId) {
   const conv = conversationOf(S(), threadId);
-  const to = paneHref(conv, { ...messagePane(route(), conv, threadId === conv ? null : threadId), item: itemId });
+  const beside = messagePane(route(), conv, threadId === conv ? null : threadId);
+  const to = paneHref(conv, { ...beside, item: itemId });
+  const r = route();
+  // Only a jump that opens the pane: one already open keeps its width, and the room it can be dragged to.
+  if ((beside.side || beside.work) && !(r.view === 'thread' && (r.sideId || r.work))) keepRail();
   // The address is this one’s: focusAddressed, as it comes in, doesn’t go to it a second time.
   addressed = { conv, key: `${threadId}?m=${itemId}` };
   navigate(to);
@@ -160,20 +164,21 @@ export function focusAddressed() {
   const r = route();
   if (r.view !== 'thread' || addressed?.conv !== r.threadId) addressed = null;
   if (r.view !== 'thread' || !r.item) return;
-  const thread = /** @type {string | null} */ (r.sideId) ?? r.threadId;
+  const thread = /** @type {string | null} */ (r.inRoom ? null : r.sideId) ?? r.threadId;
   const key = `${thread}?m=${r.item}`;
   if (addressed?.key === key) return;
   addressed = { conv: /** @type {string} */ (r.threadId), key };
   void landOn(r.item, thread);
 }
 
-/** @type {{ sessionId: string, where: string } | null} */
+/** @type {{ sessionId: string, conv: string, side: string | null } | null} the agent last gone to, and the place it opened */
 let last = null;
 /** Goes to what an agent needs: its ask’s thread, then the ask itself. */
 export function goToNeeds(se) {
   if (!needsMe(se)) return;
   const where = whereNeeds(S(), se);
-  last = { sessionId: se.id, where };
+  const conv = conversationOf(S(), where);
+  last = { sessionId: se.id, conv, side: messagePane(route(), conv, where === conv ? null : where).side ?? null };
   void goToAddress(se.needs.itemId, where);
 }
 
@@ -182,15 +187,16 @@ export function goToNeeds(se) {
  * took you, it moves on to the next one, oldest first, so every agent that needs you comes up in turn.
  */
 export function nextNeedsYou() {
-  const at = here();
   const all = needsOrder(S(), liveSessions(), null, meId());
   if (!all.length) {
     toast({ title: 'Nothing needs you right now' });
     return;
   }
   const previous = last;
-  const i = previous && previous.where === at.at ? all.findIndex((se) => se.id === previous.sessionId) : -1;
-  goToNeeds(i >= 0 ? all[(i + 1) % all.length] : needsOrder(S(), all, at.conv, meId())[0]);
+  const r = route();
+  const there = r.view === 'thread' && r.threadId === previous?.conv && r.sideId === previous?.side;
+  const i = previous && there ? all.findIndex((se) => se.id === previous.sessionId) : -1;
+  goToNeeds(i >= 0 ? all[(i + 1) % all.length] : needsOrder(S(), all, here(), meId())[0]);
 }
 
 // One listener for every ring, ahead of what it’s in: a ring in a rail row’s link goes to the ask instead of the

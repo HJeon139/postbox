@@ -41,7 +41,8 @@ export function canonical(r, current = null) {
   // An address to a message opens its thread beside the conversation, never one remembered, and the Work left open
   // there, as messagePane says (#168).
   if (r.item) {
-    // One that comes in with Work, made in a wider window, leaves it out where Work would cover the message (#197).
+    // One made in a wider window leaves out what would cover the message here: a thread it isn’t in (#2871), or Work (#197).
+    if (r.sideId && r.inRoom && !besideFits()) return paneHref(r.threadId, { item: r.item });
     if (r.work && !besideFits()) return paneHref(r.threadId, { side: r.sideId, full: r.full === 'thread' ? r.full : null, item: r.item });
     if (r.work || !messagePane(current ?? {}, r.threadId, r.sideId ?? null).work) return null;
     return paneHref(r.threadId, { ...r, side: r.sideId, work: true, item: r.item });
@@ -57,15 +58,18 @@ export function canonical(r, current = null) {
 
 /**
  * Decides what opens beside an addressed message for both goToAddress (needs-nav.mjs) and canonical (#168;
- * designs/architecture/front-end.md, “The right pane”). Drops Work when it would cover the message (#197), and keeps
- * full screen only for the message’s own thread.
+ * designs/architecture/front-end.md, “The right pane”). A message in the conversation on screen keeps the thread open
+ * beside it (`inRoom`, #2871). Drops that thread, and Work, when it would cover the message (#197), and keeps full screen
+ * only for the message’s own thread.
  * @param {any} r  the route on screen @param {string} conv  the message’s conversation @param {string | null} side  its thread, if not the conversation
  */
 export function messagePane(r, conv, side) {
   const here = r.view === 'thread' && r.threadId === conv;
   const work = besideFits() && (here ? !!r.work : workRemembered(conv));
+  const beside = here && !side && besideFits() ? r.sideId : null;
   return {
-    side,
+    side: side ?? beside,
+    inRoom: !!beside,
     work,
     turn: here && work ? r.turn : null,
     full: here && r.full === 'thread' && r.sideId === side ? r.full : null,
