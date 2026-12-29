@@ -3,7 +3,7 @@
 // then going full screen (pane.mjs), persisting the chosen width in localStorage.
 
 import { h } from './dom.mjs';
-import { railHidden, setRailAuto } from './rail-collapse.mjs';
+import { railHidden, railShown, setRailAuto } from './rail-collapse.mjs';
 
 /** The conversation column’s narrowest, with its padding (designs/architecture/front-end.md, “Room for the conversation”). */
 export const COL_MIN = 640;
@@ -133,6 +133,11 @@ function asideToasts(width) {
  * here, not in one pane: the view is drawn again as agents join and leave, and the rail hid itself each time (#2406).
  */
 let keep = false;
+
+/** A jump is about to open the pane: a rail that shows stays, where both fit, and the pane takes what’s left (#2871). */
+export function keepRail() {
+  if (railShown()) keep = true;
+}
 
 /**
  * Keeps the pane’s width to the rule as the window and the rail change. onCramped runs when the pane starts or stops

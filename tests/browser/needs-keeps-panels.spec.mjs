@@ -1,5 +1,5 @@
-// #2871: going to what needs you leaves the thread you had open beside the conversation
-// (designs/architecture/front-end.md, “The right pane”).
+// #2871: going to what needs you leaves the panels you had open: the thread beside the conversation, and the left panel
+// where it and the pane both fit (designs/architecture/front-end.md, “The right pane” and “Room for the conversation”).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -102,3 +102,23 @@ test('#2871 where the thread has no room beside the conversation, going to the a
   await synced(page, app);
   await expect.poll(() => uncovered(page, ask), { message: 'the message in view, with nothing over it' }).toBe(true);
 });
+
+for (const [where, elsewhere] of /** @type {const} */ ([
+  ['this conversation', false],
+  ['another conversation', true],
+]))
+  test(`#2871 going to an ask in a thread of ${where} leaves the left panel showing where both fit`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const room = longRoom(app, `Panels, ask in a thread of ${where}`);
+    const topic = threadIn(room, -1);
+    const from = elsewhere ? longRoom(app, 'Panels, from elsewhere') : room;
+    onlyNeed([{ se: room.se, itemId: topic.reply.id, threadId: topic.id }]);
+    await page.goto(`${app.origin}/#/t/${from.t.id}`);
+    await synced(page, app);
+    await expect(rail(page)).toHaveAttribute('aria-pressed', 'true');
+    await next(page);
+    await expect.poll(() => landed(page, topic.reply.id), { message: 'on the ask' }).toBe('landed');
+    await expect(rail(page)).toHaveAttribute('aria-pressed', 'true');
+    const main = await page.locator('.app > .main').boundingBox();
+    expect(main?.width, 'the conversation keeps its narrowest').toBeGreaterThanOrEqual(640);
+  });

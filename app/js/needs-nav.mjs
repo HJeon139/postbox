@@ -9,6 +9,7 @@ import { itemIn, liveSessions, S } from './client.mjs';
 import { meId, needsMe } from './needs-mine.mjs';
 import { reach } from './open-threads.mjs';
 import { messagePane } from './pane-route.mjs';
+import { keepRail } from './pane-width.mjs';
 import { navigate, paneHref, route, toast } from './ui.mjs';
 import { jumpTo } from './view-jump.mjs';
 import { mountFor } from './window-live.mjs';
@@ -129,7 +130,9 @@ let addressed = null;
  */
 function goToAddress(itemId, threadId) {
   const conv = conversationOf(S(), threadId);
-  const to = paneHref(conv, { ...messagePane(route(), conv, threadId === conv ? null : threadId), item: itemId });
+  const beside = messagePane(route(), conv, threadId === conv ? null : threadId);
+  const to = paneHref(conv, { ...beside, item: itemId });
+  if (location.hash !== to && (beside.side || beside.work)) keepRail();
   // The address is this one’s: focusAddressed, as it comes in, doesn’t go to it a second time.
   addressed = { conv, key: `${threadId}?m=${itemId}` };
   navigate(to);
