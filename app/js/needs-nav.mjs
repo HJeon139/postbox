@@ -132,7 +132,9 @@ function goToAddress(itemId, threadId) {
   const conv = conversationOf(S(), threadId);
   const beside = messagePane(route(), conv, threadId === conv ? null : threadId);
   const to = paneHref(conv, { ...beside, item: itemId });
-  if (location.hash !== to && (beside.side || beside.work)) keepRail();
+  const r = route();
+  // Only a jump that opens the pane: one already open keeps its width, and the room it can be dragged to.
+  if ((beside.side || beside.work) && !(r.view === 'thread' && (r.sideId || r.work))) keepRail();
   // The address is this one’s: focusAddressed, as it comes in, doesn’t go to it a second time.
   addressed = { conv, key: `${threadId}?m=${itemId}` };
   navigate(to);
@@ -169,13 +171,14 @@ export function focusAddressed() {
   void landOn(r.item, thread);
 }
 
-/** @type {{ sessionId: string, where: string } | null} */
+/** @type {{ sessionId: string, conv: string, side: string | null } | null} the agent last gone to, and the place it opened */
 let last = null;
 /** Goes to what an agent needs: its ask’s thread, then the ask itself. */
 export function goToNeeds(se) {
   if (!needsMe(se)) return;
   const where = whereNeeds(S(), se);
-  last = { sessionId: se.id, where };
+  const conv = conversationOf(S(), where);
+  last = { sessionId: se.id, conv, side: messagePane(route(), conv, where === conv ? null : where).side ?? null };
   void goToAddress(se.needs.itemId, where);
 }
 
@@ -190,7 +193,9 @@ export function nextNeedsYou() {
     return;
   }
   const previous = last;
-  const i = previous && showing(previous.where) ? all.findIndex((se) => se.id === previous.sessionId) : -1;
+  const r = route();
+  const there = r.view === 'thread' && r.threadId === previous?.conv && r.sideId === previous?.side;
+  const i = previous && there ? all.findIndex((se) => se.id === previous.sessionId) : -1;
   goToNeeds(i >= 0 ? all[(i + 1) % all.length] : needsOrder(S(), all, here(), meId())[0]);
 }
 

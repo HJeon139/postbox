@@ -103,6 +103,39 @@ test('#2871 where the thread has no room beside the conversation, going to the a
   await expect.poll(() => uncovered(page, ask), { message: 'the message in view, with nothing over it' }).toBe(true);
 });
 
+test('#2871 a thread opened by hand since doesn’t make the next press skip the ask', async ({ page }) => {
+  const room = longRoom(app, 'Panels, a thread since');
+  const topic = threadIn(room, -1);
+  const other = longRoom(app, 'Panels, another room');
+  onlyNeed([
+    { se: room.se, itemId: room.items[5].id },
+    { se: other.se, itemId: other.items[7].id },
+  ]);
+  await page.goto(`${app.origin}/#/t/${room.t.id}`);
+  await synced(page, app);
+  await next(page);
+  await expect.poll(() => landed(page, room.items[5].id), { message: 'on the ask' }).toBe('landed');
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, `#/t/${room.t.id}/side/${topic.id}`);
+  await expect(thread(page)).toBeVisible();
+  await next(page);
+  await expect(page, 'back to this room’s ask').toHaveURL(new RegExp(`#/t/${room.t.id}/side/${topic.id}\\?m=${room.items[5].id}&in=room$`));
+});
+
+test('#2871 a jump with a thread already open leaves the pane as wide as it could be dragged', async ({ page }) => {
+  const room = longRoom(app, 'Panels, pane width');
+  const topic = threadIn(room, -1);
+  onlyNeed([{ se: room.se, itemId: room.items[5].id }]);
+  await page.goto(`${app.origin}/#/t/${room.t.id}/side/${topic.id}`);
+  await synced(page, app);
+  const most = () => page.getByRole('separator', { name: 'Resize the pane' }).getAttribute('aria-valuemax');
+  const before = await most();
+  await next(page);
+  await expect.poll(() => landed(page, room.items[5].id), { message: 'on the ask' }).toBe('landed');
+  expect(await most()).toBe(before);
+});
+
 for (const [where, elsewhere] of /** @type {const} */ ([
   ['this conversation', false],
   ['another conversation', true],
