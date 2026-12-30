@@ -200,10 +200,10 @@ const agentEnvFile = (p) =>
   ].join('\n');
 
 /**
- * The guard, checked under the run’s own environment: origin is the run’s remote, git there is
+ * The guard, checked on what the run’s agents get of its environment: origin is the run’s remote, git there is
  * refused an https remote, and gh in a shell like the agent’s (the person’s login shell, then CLAUDE_ENV_FILE) is the
  * fake. Throws, so the run stops, when any of it doesn’t hold.
- * @param {string} workspace @param {string} dir @param {Record<string, string|undefined>} env  the run’s environment
+ * @param {string} workspace @param {string} dir @param {Record<string, string|undefined>} env  what the run’s agents get
  */
 export function preflightRemote(workspace, dir, env) {
   const p = remotePaths(dir);
