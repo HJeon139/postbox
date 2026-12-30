@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { watchGiveUp } from '../server/adapters/agy-give-up.mjs';
+import { giveUpError, watchGiveUp } from '../server/adapters/agy-give-up.mjs';
 import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
 import { bounded, fakeCtx, GIVE_UP, INIT, RESULT, RETRY, SAY, USER, write } from './agy-give-up-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
@@ -125,7 +125,7 @@ for (const exitCode of [1, 0]) {
       () => h.close(exitCode),
     );
     assert.ok(err, `a truncated reply stopped by SIGINT (exit ${exitCode}) must fail`);
-    assert.match(err.message, /couldn’t reach the network or the model: interrupted/);
+    assert.match(err.message, /couldn’t reach the network or the model and stopped responding\. Retry/);
   });
 }
 
@@ -182,4 +182,9 @@ test('#2880 watchGiveUp pauses while a remote child is disconnected and resumes 
   w.cancel();
   assert.equal(conn.listenerCount('state'), 0, 'listeners removed on cancel');
   assert.equal(child.listenerCount('caught-up'), 0);
+});
+
+test('#2880 agy’s “interrupted”, written as Postbox stops it, isn’t given as the reason; any other error is', () => {
+  assert.equal(giveUpError({ error: 'interrupted' }), giveUpError(null));
+  assert.match(giveUpError({ error: 'request failed' }), /the model: request failed$/);
 });

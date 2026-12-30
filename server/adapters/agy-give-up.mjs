@@ -24,12 +24,13 @@ export function isGiveUpStep(event) {
 
 /**
  * The failure message when Postbox stops an agy turn that hung after giving up. Uses the result’s error if agy wrote
- * one as it exited, and otherwise says the network or the model couldn’t be reached.
+ * one that says why as it exited, and otherwise says the network or the model couldn’t be reached.
  * @param {{ error?: unknown } | null | undefined} finished
  */
 export function giveUpError(finished) {
   const why = cleanSaid(String(finished?.error ?? ''), 400);
-  if (why) return `Antigravity couldn’t reach the network or the model: ${why}`;
+  // “interrupted” is agy’s word for Postbox’s own stop, so it says nothing of why.
+  if (why && why !== 'interrupted') return `Antigravity couldn’t reach the network or the model: ${why}`;
   return 'Antigravity couldn’t reach the network or the model and stopped responding. Retry the turn once the connection is back.';
 }
 
