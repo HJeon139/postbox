@@ -257,7 +257,7 @@ export function viewedNote(item, b, past, ctx) {
   const kept = past.text === null && b.format !== 'app' ? why : '';
   const back = () => void open(item, revisionOf(item, b), revisionOf(item, b), ctx);
   return h(
-    'div.app-note',
+    'div.app-note.rv-older',
     { role: 'status' },
     icon('clock'),
     h(

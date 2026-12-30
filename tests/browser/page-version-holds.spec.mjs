@@ -39,6 +39,46 @@ const HOLDS = {
       await page.keyboard.press('Control+Enter');
     },
   },
+  '29 an older revision open in a review': {
+    blocks: [REVIEW],
+    hold: async (page, r) => {
+      await r.tools.update_block({ block: { version: 1, fallback: 'A block', ...REVIEW, content: 'One.\nTwo, revised.\nThree.' } });
+      await synced(page, app);
+      await r.block.locator('.rv-revision').click();
+      await page
+        .getByRole('menu', { name: 'Revisions' })
+        .getByRole('menuitem', { name: /^Revision 1\b/ })
+        .click();
+      await expect(r.block.getByRole('button', { name: 'Back to revision 2', exact: true })).toBeVisible();
+    },
+    free: (_page, r) => r.block.getByRole('button', { name: 'Back to revision 2', exact: true }).click(),
+  },
+  '29 a comment thread open in a review': {
+    blocks: [REVIEW],
+    hold: async (page, r) => {
+      await r.block.getByRole('radio', { name: 'Lines' }).click();
+      await r.block.getByRole('button', { name: 'Comment on line 1', exact: true }).click();
+      await page.keyboard.type('Why?');
+      await page.keyboard.press('Control+Enter');
+      await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
+      // What they just sent is open.
+      await expect(r.block.locator('.rv-one')).toHaveAttribute('aria-expanded', 'true');
+    },
+    free: (_page, r) => r.block.locator('.rv-one').click(),
+  },
+  '29 text selected in a review': {
+    blocks: [REVIEW],
+    hold: (_page, r) => r.block.locator('.rv-preview p').first().selectText(),
+    free: (page) => page.evaluate(() => getSelection()?.removeAllRanges()),
+  },
+  '29 a comment box open in a review, with nothing in it yet': {
+    blocks: [REVIEW],
+    hold: async (_page, r) => {
+      await r.block.getByRole('radio', { name: 'Lines' }).click();
+      await r.block.getByRole('button', { name: 'Comment on line 1', exact: true }).click();
+    },
+    free: (page) => page.keyboard.press('Escape'),
+  },
   '6 a draft comment’s edit': {
     blocks: [REVIEW],
     hold: async (page, r) => {
@@ -61,7 +101,11 @@ const HOLDS = {
       await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
       await r.block.getByRole('button', { name: /^Edit your sent comment/ }).click();
     },
-    free: (_page, r) => r.block.getByRole('button', { name: 'Cancel', exact: true }).click(),
+    // Its thread stays open, which holds the page too (row 29).
+    free: async (_page, r) => {
+      await r.block.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await r.block.locator('.rv-one').click();
+    },
   },
   '6 a verdict chosen with no comment': {
     blocks: [REVIEW],
