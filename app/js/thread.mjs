@@ -52,6 +52,7 @@ import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs
 import { backInPlace, hasFull, redrawnFull } from './review-full.mjs';
 import { findMark, noteOf } from './review-mark.mjs';
 import { versionOf } from './review-marks.mjs';
+import { keepSelected } from './review-selection.mjs';
 import { ringFor } from './ring.mjs';
 import { boilerplateDesc, confirmDelete, openAttachSession, openFolderPicker, openNewAgent, openRename, openSettings } from './sheets.mjs';
 import { sideActive, sideLine, sideSig } from './side-line.mjs';
@@ -270,11 +271,13 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     if (ch.type === 'load' || (ch.type === 'range' && ch.data.threadId === threadId)) {
       moved = false;
       const back = holdFocus();
+      const select = keepSelected(el);
       // Rebuilt around where you are now, or the item the range was loaded to go to (Home), with the item that has focus.
       all(ch.data?.anchor ?? view.keep()?.anchor?.key ?? null, focusedItem(el));
       // Placed short of the newest item to go to one, the view holds it rather than following the end.
       view.rebuilt(more(threadId, 'after') ? (ch.data?.anchor ?? null) : null);
       back();
+      select();
       return;
     }
     const d = ch.data;

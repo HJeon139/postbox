@@ -10,14 +10,14 @@ A tab stays open for days, and a new Postbox starts under it. The page then load
 
 ## Decision
 
-**The page loads itself again when the server runs another build than its own,** at the first moment nothing of the person’s would be lost. It says nothing about it: no notice, card or button. Someone looking at the page sees it draw again, so it waits until they’ve been still for a while, or have gone to another tab.
+**The page loads itself again when the server runs another build than its own,** at the first moment nothing of the person’s would be lost, and no review they’re in the middle of would move under them. It says nothing about it: no notice, card or button. Someone looking at the page sees it draw again, so it waits until they’ve been still for a while, or have gone to another tab.
 
 - **Its own build** is stamped on the page’s HTML as the server sends it (`data-build`, the version and the commit). The first state it loads isn’t enough: the HTML, the modules and the state are separate requests, and an update can come between them.
 - **It looks when it loads a state,** which it does each time the server starts (`resync`, `app/js/client.mjs`), and before it draws that state. If it can’t go then, it draws it, and looks again each second.
 - **It asks before it goes.** It fetches `/` first, and goes only if that answers with the new build’s stamp. A server that’s still starting, a sign-in that has run out, or no answer leave the page as it is.
 - **Once for each start of the server** in a tab, kept by the state’s `epoch`, so a page from a cache, or two servers answering in turn, can’t make it loop. Storage that’s refused means it doesn’t go.
 
-**It waits for what a load loses, and for nothing else.** That was tested, not read from the code:
+**It waits for what a load loses, and for a review someone is in the middle of (row 29), and for nothing else.** That was tested, not read from the code:
 
 | Kept over a load | Lost |
 |---|---|
@@ -80,5 +80,8 @@ An alternative was to carry all of it in storage and wait for nothing. Another v
 | 26 | They picked an agent’s command and haven’t sent it | waits |
 | 27 | An app’s state is on its way, or was refused and the app is still on the page | waits |
 | 28 | A review’s draft isn’t in the browser any more, or never was | waits |
+| 29 | A review on the page has an older revision open, a comment thread open, an empty comment box open, or some of its text selected | waits, however long. In another conversation, it doesn’t count |
 
-**Accepted:** comments opened on a review fold, as at any load, and one shown at an older revision is back on the current one. An agent’s app loses what it keeps only in itself if the person isn’t in it: the page can’t see inside one. Words left for good in a box or a form keep the old page for as long as they’re there.
+**Row 29 is the owner’s** (30 December 2026, [#2872](https://github.com/HJeon139/postbox/issues/2872)): someone reading a review is still for 30 seconds, and a load put them back on the newest revision, with their threads closed. A tab left that way keeps the old page until they close those, or go to another conversation.
+
+**Accepted:** in a review that isn’t on the page, comments opened on it fold, as at any load, and one shown at an older revision is back on the current one. An agent’s app loses what it keeps only in itself if the person isn’t in it: the page can’t see inside one. Words left for good in a box or a form keep the old page for as long as they’re there.

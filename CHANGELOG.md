@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.34 (2026-12-30)
+
+### Fixes
+
+- **view:** round the view's own scrolls to a whole pixel
+
 ## 5.87.33 (2026-12-30)
 
 ### Fixes
