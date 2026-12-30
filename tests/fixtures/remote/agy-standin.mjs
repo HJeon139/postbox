@@ -123,9 +123,12 @@ await call('initialize', {});
 trace({ ev: 'mcp', tools: /** @type {any} */ (await call('tools/list', {})).result.tools.map((/** @type {any} */ t) => t.name) });
 // The message says what to do, one word each: `remember:<word>`, `recall`, `block` (show_block through the server),
 // `touch:<file>` (a routine command), `run:<file>` (the same through `sh -c`, which isn’t routine), `gate` (writes
-// until `go` is in the trace folder) and `quota` (ends as the turn out of quota that tests/agy-quota-stderr.test.mjs
-// records did: a result whose status is ERROR, and the quota on stderr).
-for (const word of said.match(/\b(?:remember:\w+|recall|block|(?:touch|run):[\w.-]+|quota|gate)(?=\s|$)/g) ?? []) {
+// until `go` is in the trace folder), `quota` (ends as the turn out of quota that tests/agy-quota-stderr.test.mjs
+// records did: a result whose status is ERROR, and the quota on stderr), and #2880’s network give-up endings
+// (`giveup-hang`, `giveup-hang-silent`, `giveup-exit`, `slow-retry`, `giveup-continue`, `giveup-continue-late`).
+for (const word of said.match(
+  /\b(?:remember:\w+|recall|block|(?:touch|run):[\w.-]+|quota|gate|giveup-hang-silent|giveup-hang|giveup-exit|slow-retry|giveup-continue-late|giveup-continue)(?=\s|$)/g,
+) ?? []) {
   const [what, arg] = word.split(':');
   if (what === 'remember') {
     kept.word = arg;
@@ -138,6 +141,51 @@ for (const word of said.match(/\b(?:remember:\w+|recall|block|(?:touch|run):[\w.
       `a line of its own\nAGY_ERROR: ${JSON.stringify({ short_error: `RESOURCE_EXHAUSTED (code 429): ${error}`, status: 'RESOURCE_EXHAUSTED', error_code: 429 })}\n`,
     );
     process.exit(3);
+  } else if (what === 'giveup-hang' || what === 'giveup-hang-silent') {
+    step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message', duration_seconds: 0 });
+    step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message' });
+    trace({ ev: what });
+    if (what === 'giveup-hang-silent') {
+      process.removeAllListeners('SIGINT');
+      process.on('SIGINT', () => {
+        trace({ ev: 'sigint' });
+        process.exit(130);
+      });
+    } else {
+      process.removeAllListeners('SIGINT');
+      process.on('SIGINT', () => {
+        trace({ ev: 'sigint' });
+        result({ status: 'ERROR', response: '', error: 'agent executor error: request failed' });
+        process.exit(1);
+      });
+    }
+    await new Promise(() => {});
+  } else if (what === 'giveup-exit') {
+    step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message', duration_seconds: 0 });
+    step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message' });
+    writeFileSync(file, JSON.stringify(kept));
+    result({ status: 'ERROR', response: '', error: 'agent executor error: gave up' });
+    mcp?.stdin.end();
+    trace({ ev: 'end' });
+    process.exit(1);
+  } else if (what === 'slow-retry') {
+    step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message', duration_seconds: 0 });
+    await new Promise((r) => setTimeout(r, 450));
+    step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message', duration_seconds: 0 });
+    await new Promise((r) => setTimeout(r, 450));
+    say('Recovered on host. ');
+  } else if (what === 'giveup-continue') {
+    // At once: a pause here races the test's short wait on a busy computer. The quiet that must not count comes after.
+    step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message' });
+    say('Continued on host. ');
+    await new Promise((r) => setTimeout(r, 450));
+  } else if (what === 'giveup-continue-late') {
+    step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message', duration_seconds: 0 });
+    step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message' });
+    trace({ ev: 'giveup-continue-late' });
+    await new Promise((r) => setTimeout(r, 350));
+    say('Continued while disconnected. ');
+    trace({ ev: 'continued-late' });
   } else if (what === 'recall') say(`The word is ${kept.word}. `);
   else if (what === 'block') {
     const block = { id: 'pick', type: 'choice', version: 1, title: 'Pick', fallback: 'Pick one', prompt: 'Which?', options: [{ id: 'a', label: 'A' }] };

@@ -9,6 +9,7 @@ import { test } from 'node:test';
 /** file → number of timer mentions (SITE), each file placed in the timers table (the 1b PR body). */
 const PLACED = {
   'adapters/agy-cli-probes.mjs': 1, // kills a CLI probe: no store
+  'adapters/agy-give-up.mjs': 4, // stops a hung agy after it gives up (#2880): a store outage aborts the turn, which clears it; Stop writes nothing to the store
   'adapters/agy-subagents.mjs': 1, // reads a subagent’s log while its turn runs, and stops at its end: no store
   'adapters/agy-usage.mjs': 1, // kills a CLI probe: no store
   'adapters/codex-late.mjs': 1, // lets go of a command that outlasts its turn (#2412): a store outage stops the turn, which clears it
