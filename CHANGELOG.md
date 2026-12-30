@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.37 (2026-12-30)
+
+### Fixes
+
+- **agy:** don't give agy's “interrupted” as why a hung turn failed
+- **agy:** mark give-up stop only when signal reaches a live process
+- **agy:** pause give-up wait across host reconnects and preserve completed turns
+- **agy:** end hung turns after agy gives up on retries
+
 ## 5.87.36 (2026-12-30)
 
 ### Fixes
