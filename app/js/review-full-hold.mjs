@@ -5,6 +5,7 @@
 import { onPointerMoved, pointer } from './pointer-rest.mjs';
 import { holdsFocus, isField, onItsWay, readFrom, shows } from './reading-rule.mjs';
 import { findMark, noteOf } from './review-mark.mjs';
+import { scrollByWhole } from './view-geometry.mjs';
 import { fullOwner } from './view-jump.mjs';
 
 /**
@@ -86,7 +87,7 @@ function put(o) {
   if (o.held && !o.held.n.getClientRects().length) o.held = null;
   if (o.held) {
     const by = topOf(o.held.n) - o.held.at;
-    if (Math.abs(by) >= 1) box.scrollTop += by;
+    if (Math.abs(by) >= 1) scrollByWhole(box, by);
     o.own = box.scrollTop;
     if (lost) o.held.note = noteOf(o.held.n, sightIn(box));
   }
@@ -129,7 +130,7 @@ function hold(box) {
       keep(o, el);
     },
     back(el, top) {
-      box.scrollTop += topOf(el) - top;
+      scrollByWhole(box, topOf(el) - top);
       o.own = box.scrollTop;
       o.pinned = true;
       // In sight or not, as in the conversation: what was held before can be what went.

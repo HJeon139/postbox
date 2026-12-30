@@ -5,7 +5,7 @@
 import { pointer } from './pointer-rest.mjs';
 import { holdsFocus, isField, onItsWay, readFrom, shows } from './reading-rule.mjs';
 import { inSight } from './view-box.mjs';
-import { atEnd, box, skipped, viewTop } from './view-geometry.mjs';
+import { atEnd, box, scrollByWhole, skipped, viewTop } from './view-geometry.mjs';
 import { heard } from './view-heard.mjs';
 
 /** @typedef {import('./view-state.mjs').View} View */
@@ -248,7 +248,7 @@ export function holdNode(v, { n, at, item }, s) {
   const d = n.getBoundingClientRect().top - at;
   // Where it was: nothing moved, so nothing more to read (#572).
   if (Math.abs(d) < 1) return renoted(v);
-  s.scrollTop += d;
+  scrollByWhole(s, d);
   v.lastTop = s.scrollTop;
   const off = n.getBoundingClientRect().top - at;
   if (!v.hold || (Math.abs(off) >= 1 && !v.hold.near)) {

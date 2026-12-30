@@ -150,8 +150,8 @@ export async function synced(page, app, timeout = SYNCED_TIMEOUT) {
 const allowed = new WeakMap();
 
 /**
- * Lets a test’s page log an error the test causes on purpose, such as a request it expects the server to refuse: as
- * many times as the test says, and no more.
+ * Lets a test’s page log an error, or throw an exception, that the test causes on purpose, such as a request it
+ * expects the server to refuse, or that its browser raises of its own: as many times as the test says, and no more.
  * @param {import('@playwright/test').Page} page  @param {RegExp} pattern  @param {{ times?: number }} [options]
  */
 export function allowPageError(page, pattern, { times = 1 } = {}) {
@@ -187,7 +187,9 @@ export function failOnPageErrors(test) {
   let errors = [];
   test.beforeEach(({ page }) => {
     errors = [];
-    page.on('pageerror', (e) => errors.push(`exception: ${e.message}`));
+    page.on('pageerror', (e) => {
+      if (!expected(page, e.message)) errors.push(`exception: ${e.message}`);
+    });
     page.on('console', (m) => {
       if (m.type() === 'error' && !expected(page, m.text())) errors.push(`console.error: ${m.text()}`);
     });
