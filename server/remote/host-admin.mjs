@@ -8,6 +8,7 @@ import { HOST_ENFORCED } from '../../shared/remote-protocol.mjs';
 import { checkDestination, checkHostPath, checkHostSettings } from '../../shared/remote-settings.mjs';
 import { httpError } from '../helpers.mjs';
 import { newId } from '../store.mjs';
+import { takenBesides } from './host-machine.mjs';
 
 /**
  * How long removing a host waits for the turns it stopped there to end before it drops the link (#120): the daemon’s
@@ -34,7 +35,8 @@ function hostNamed(hosts, name, except) {
 export function addHost(hosts, { name, short, settings } = {}) {
   const dest = checked(checkDestination(name));
   if (hostNamed(hosts, dest)) throw httpError(409, `${dest} is already a host.`);
-  const h = { id: newId('ho'), name: dest, ...shortOf(short), settings: checked(checkHostSettings(settings)), createdAt: Date.now() };
+  const id = newId('ho');
+  const h = { id, name: dest, ...shortOf(hosts, id, short), settings: checked(checkHostSettings(settings)), createdAt: Date.now() };
   hosts.store.emit('host', h);
   return h;
 }
@@ -59,7 +61,7 @@ export function updateHost(hosts, id, { name, short, settings } = {}) {
   const { short: _was, ...rest } = h;
   // A short name not in the patch is kept as stored, unchecked: one kept before #1052’s check refused hidden
   // characters (🖥️, ❤️) would otherwise block every change to its host. The badge doesn’t show it (badgeOf).
-  const kept = short === undefined ? h : { ...rest, ...shortOf(short) };
+  const kept = short === undefined ? h : { ...rest, ...shortOf(hosts, id, short) };
   // The name the old destination gave itself (host-machine.mjs) isn’t the new one’s: it goes until that one says its own.
   const { machine: _gave, refused: _no, ...unnamed } = /** @type {{ machine?: string, refused?: string }} */ (kept);
   const next = { ...(dest === h.name ? kept : unnamed), name: dest, settings: checked(checkHostSettings(settings ?? {}, h.settings)) };
@@ -203,11 +205,13 @@ function numbered(saved, ev) {
 
 /**
  * A host’s short name as it’s kept: { short } once it has one, nothing when it has none or it was cleared, so its badge
- * is made from its destination (shared/host-badge.mjs). @param {unknown} v
+ * is made from its destination (shared/host-badge.mjs). One another computer goes by is refused, so no two share a
+ * name (#2876). @param {import('./host-service.mjs').Hosts} hosts @param {string} id @param {unknown} v
  */
-function shortOf(v) {
+function shortOf(hosts, id, v) {
   if (v === undefined || v === null) return {};
   const s = checked(checkShortName(v));
+  if (s && takenBesides(hosts, id).has(s.toLowerCase())) throw httpError(409, `Another computer already goes by ${s}. Give this host another short name.`);
   return s ? { short: s } : {};
 }
 
