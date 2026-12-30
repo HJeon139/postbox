@@ -4,8 +4,8 @@
 import { toolsDownLost } from './adapters/tools-down.mjs';
 import { stopIdleProcess } from './live-stop.mjs';
 import { settledNeed } from './restart-sweep.mjs';
-import { picturesSettled } from './review-picture-asks.mjs';
 import { picturesBack, picturesForgotten, startsOver } from './review-picture-record.mjs';
+import { picturesSettled } from './review-picture-settle.mjs';
 import { rearmWakes } from './scheduled-wakes.mjs';
 import { recordStopped } from './stop-record.mjs';
 import { whenWritable } from './store-wait.mjs';

@@ -8,9 +8,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
-import { followUp, pendingDropped } from '../server/review-picture-asks.mjs';
+import { followUp } from '../server/review-picture-asks.mjs';
 import { picturesOf } from '../server/review-picture-files.mjs';
 import { recordPatch } from '../server/review-picture-record.mjs';
+import { pendingDropped } from '../server/review-picture-settle.mjs';
 import { editWhileTaken, forgotten, hostRead } from './review-pictures-asks-room.mjs';
 import { holdOpen, room, sized } from './review-pictures-room.mjs';
 

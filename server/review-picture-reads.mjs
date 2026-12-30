@@ -5,10 +5,11 @@
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
 import { picturesFollowLine } from '../shared/remote-protocol-parts.mjs';
 
-import { leftLines, picturesAgain, picturesAt, UNKEPT } from './adapters/turn-pictures.mjs';
+import { leftLines, picturesAgain, picturesAt, showAgain, UNKEPT } from './adapters/turn-pictures.mjs';
 import { READ_ITEM } from './read-message.mjs';
 import { askPictures, turnLives } from './review-picture-asks.mjs';
-import { carriable, comesAgain, fitWithin, grantTo, mayOpen, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
+import { carriable, comesAgain, fitWithin, picturesOf, verifiedBytes, verifiedFile } from './review-picture-files.mjs';
+import { grantTo, mayOpen } from './review-picture-grants.mjs';
 import { gotOf, picturesRead, scopeOf, sessionOf } from './review-picture-had.mjs';
 import { askPast, atRevision } from './review-picture-past.mjs';
 import { deliveredOf, missingOf, readNoted, recordOf } from './review-picture-record.mjs';
@@ -59,8 +60,9 @@ function earlierRead(rt, se, turn, at, { version, pictures }, answer, o) {
   const { it, lost } = atRevision(at.item, version);
   const all = picturesOf(rt.assets, at.threadId, it);
   const head = `This text is revision ${now}’s: version gives an earlier revision’s pictures, not its text.`;
+  const own = at.item.sessionId === se.id;
   const unkept = (/** @type {string[]} */ names) =>
-    names.length ? ` Revision ${version}’s ${names.join(', ')} can’t be had again, as ${UNKEPT}; ask its author to show it again if you need it.` : '';
+    names.length ? ` Revision ${version}’s ${names.join(', ')} can’t be had again, as ${UNKEPT}; ${showAgain(names, { own })}` : '';
   if (!pictures) {
     const names = all.map((p) => p.name);
     const shown = names.length

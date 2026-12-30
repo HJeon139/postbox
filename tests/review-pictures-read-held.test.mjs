@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { grantedRead } from '../server/review-picture-files.mjs';
+import { grantedRead } from '../server/review-picture-grants.mjs';
 import { png } from './png.mjs';
 import { room } from './review-pictures-room.mjs';
 
@@ -63,7 +63,7 @@ test('#2731 a link put where a held copy was isn’t read without a card', async
 test('#2731 a tidy that waited on the store leaves a copy a turn was let open meanwhile', async () => {
   const { writeFile } = await import('node:fs/promises');
   const { existsSync } = await import('node:fs');
-  const { tidyTyped } = await import('../server/review-picture-files.mjs');
+  const { tidyTyped } = await import('../server/review-picture-grants.mjs');
   const f = await room({ 'plan.svg': SVG }, undefined, { author: 'gamma' });
   await writeFile(join(f.root, 'work', 'figs', 'plan.svg'), Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>'));
   await f.edit('![plan.svg](figs/plan.svg)\nRevised.', ['plan.svg']);

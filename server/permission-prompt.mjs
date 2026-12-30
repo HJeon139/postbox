@@ -5,7 +5,7 @@ import { adapterOf } from './adapters/adapter.mjs';
 import { describePermission } from './adapters/claude-stream.mjs';
 import { askerOf } from './prompt-asker.mjs';
 import { claimPrompt, REFUSED } from './prompt-claim.mjs';
-import { grantedRead } from './review-picture-files.mjs';
+import { grantedRead } from './review-picture-grants.mjs';
 
 function toAbortSignal(closeOrSignal) {
   if (!closeOrSignal) return null;

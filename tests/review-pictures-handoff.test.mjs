@@ -8,8 +8,9 @@ import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { pictureParts } from '../server/adapters/turn-pictures.mjs';
-import { followUp, pendingDropped } from '../server/review-picture-asks.mjs';
+import { followUp } from '../server/review-picture-asks.mjs';
 import { recordPatch } from '../server/review-picture-record.mjs';
+import { pendingDropped } from '../server/review-picture-settle.mjs';
 import { editWhileTaken, FILES, forgotten, hostRead } from './review-pictures-asks-room.mjs';
 import { room, sized } from './review-pictures-room.mjs';
 

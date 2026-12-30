@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import fs, { chmodSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
-import { fitWithin, grantTo, picturesOf, verifiedBytes, verifiedSync } from '../server/review-picture-files.mjs';
+import { fitWithin, picturesOf, verifiedBytes, verifiedSync } from '../server/review-picture-files.mjs';
+import { grantTo } from '../server/review-picture-grants.mjs';
 import { room } from './review-pictures-room.mjs';
 
 /** Puts a file with the same bytes and mode at the copy’s name, as another writer could. @param {string} path */

@@ -9,7 +9,7 @@ import { shutdownStopped } from './entry-resend.mjs';
 import { endLiveProcess } from './live-stop.mjs';
 import { wakeAfterCrash } from './live-wakes.mjs';
 import { forgetAsk } from './person-mentions.mjs';
-import { pendingDropped } from './review-picture-asks.mjs';
+import { pendingDropped } from './review-picture-settle.mjs';
 import { heldOfCutOff } from './turn-held.mjs';
 import { foldSteps } from './turn-steps.mjs';
 
