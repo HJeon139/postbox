@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.36 (2026-12-30)
+
+### Fixes
+
+- **hosts:** a host's short name holds its whole hostname, and never another computer's name
+
 ## 5.87.35 (2026-12-30)
 
 ### Fixes
