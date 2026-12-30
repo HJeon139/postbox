@@ -572,14 +572,35 @@ export class AntigravityCliAdapter {
       if (host) host.send(child, prompt);
       else recordOnceSpawned(ctx, child, { guide, text: prompt });
       const c = child;
+      let childExited = false;
+      let stoppedByGiveUp = false;
       const exited = new Promise((r) => {
-        c.once('exit', r);
-        c.once('close', r);
-        c.once('error', r);
+        const done = () => {
+          childExited = true;
+          r(undefined);
+        };
+        c.once('exit', done);
+        c.once('close', done);
+        c.once('error', done);
       });
+      const kill = (/** @type {number} */ pid, /** @type {NodeJS.Signals | 0} */ sig) => {
+        const live = sig !== 0 && giveUp.triggered && !childExited;
+        const res = this.kill(pid, sig);
+        if (live) stoppedByGiveUp = true;
+        return res;
+      };
       // SIGINT to the group, then SIGKILL after the grace period (process-group.mjs), as for the other CLIs.
-      const stop = stopOnAbort(ctx.signal, () => stopTurn(c, { exited, kill: this.kill, list: this.list, unkilled: ctx.unkilled }));
-      const giveUp = watchGiveUp({ waitMs: this.giveUpWaitMs, signal: ctx.signal, child: c, onGiveUp: () => stop.now() });
+      const stop = stopOnAbort(ctx.signal, () => stopTurn(c, { exited, kill, list: this.list, unkilled: ctx.unkilled }));
+      const giveUp = watchGiveUp({
+        waitMs: this.giveUpWaitMs,
+        signal: ctx.signal,
+        child: c,
+        onGiveUp: () => {
+          if (childExited) return;
+          if (c.remote || !Number.isInteger(c.pid) || c.pid < 2) stoppedByGiveUp = true;
+          stop.now();
+        },
+      });
       child.on('error', (e) => {
         giveUp.cancel();
         reject(agyStartError(e, prompt, this.bin));
@@ -620,9 +641,8 @@ export class AntigravityCliAdapter {
         if (mapper.missingSession) return resolve({ missingSession: true });
         if (mapper.model) ctx.saveState({ model: mapper.model });
         if (ctx.signal.aborted) return resolve({});
-        if (giveUp.triggered) {
-          if (mapper.finished?.status === 'SUCCESS' || (code === 0 && mapper.finished && !mapper.error))
-            return resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
+        if (stoppedByGiveUp) {
+          if (mapper.finished?.status === 'SUCCESS') return resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
           return reject(withQuota(new Error(giveUpError(mapper.finished)), mapper.quota ?? quotaIn(stderr(), Date.now())));
         }
         if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota ?? quotaIn(stderr(), Date.now())));

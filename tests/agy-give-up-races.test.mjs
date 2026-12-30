@@ -102,30 +102,32 @@ test('#2880 completed reply with accepted ERROR finishes during slow ps before S
   );
 });
 
-test('#2880 partial reply interrupted by SIGINT with nonzero exit and ERROR still fails the turn', async () => {
-  const h = gatedListHarness({
-    giveUpWaitMs: 25,
-    onSpawn({ child, close }) {
-      write(child, INIT, USER, GIVE_UP(1));
-      child.on('group-signal', (_target, sig) => {
-        if (sig === 'SIGINT') {
-          write(child, SAY(2, 'Half a reply'), RESULT({ status: 'ERROR', response: 'Half a reply', error: 'interrupted' }));
-          close(1);
-        }
-      });
-    },
+for (const exitCode of [1, 0]) {
+  test(`#2880 partial reply interrupted by SIGINT with exit ${exitCode} and ERROR still fails the turn`, async () => {
+    const h = gatedListHarness({
+      giveUpWaitMs: 25,
+      onSpawn({ child, close }) {
+        write(child, INIT, USER, GIVE_UP(1));
+        child.on('group-signal', (_target, sig) => {
+          if (sig === 'SIGINT') {
+            write(child, SAY(2, 'Half a reply'), RESULT({ status: 'ERROR', response: 'Half a reply', error: 'interrupted' }));
+            close(exitCode);
+          }
+        });
+      },
+    });
+    const err = await bounded(
+      h.adapter.deliver({}, { kind: 'user', text: 'hi' }, fakeCtx()).then(
+        () => null,
+        (e) => e,
+      ),
+      4000,
+      () => h.close(exitCode),
+    );
+    assert.ok(err, `a truncated reply stopped by SIGINT (exit ${exitCode}) must fail`);
+    assert.match(err.message, /couldn’t reach the network or the model: interrupted/);
   });
-  const err = await bounded(
-    h.adapter.deliver({}, { kind: 'user', text: 'hi' }, fakeCtx()).then(
-      () => null,
-      (e) => e,
-    ),
-    4000,
-    () => h.close(1),
-  );
-  assert.ok(err, 'a truncated reply stopped by SIGINT must fail');
-  assert.match(err.message, /couldn’t reach the network or the model: interrupted/);
-});
+}
 
 test('#2880 watchGiveUp pauses while a remote child is disconnected and resumes only after out caught-up', () => {
   const conn = Object.assign(new EventEmitter(), { connected: true });
