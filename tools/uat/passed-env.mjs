@@ -2,7 +2,7 @@
 // nobody thought to name stays out (designs/architecture/security-boundaries.md, “What a UAT run’s agents inherit”).
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { NO_TOKEN } from './git-remote.mjs';
 
@@ -52,6 +52,7 @@ function inSettings(scenario, env) {
   if (!existsSync(file)) return [];
   let set;
   try {
+    if (!statSync(file).isFile()) throw new Error('not a file'); // reading a named pipe would wait for a writer
     set = JSON.parse(readFileSync(file, 'utf8')).env ?? {};
   } catch {
     throw new Error(

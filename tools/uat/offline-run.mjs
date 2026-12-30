@@ -62,7 +62,7 @@ const WAYS_OUT = {
 
 /**
  * Tries each way out from a login shell under the launcher, and throws if one works or the shell never ran.
- * @param {Record<string, string|undefined>} env  the run’s @param {string} workspace
+ * @param {Record<string, string|undefined>} env  what the run’s agents get @param {string} workspace
  * @param {typeof spawnSync} [spawn]
  */
 export function preflightOutside(env, workspace, spawn = spawnSync) {

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { agentEnv } from '../../shared/agent-env.mjs';
@@ -112,6 +112,61 @@ test('#2748 a credential in the person’s Claude Code settings stops the run, a
   assert.doesNotThrow(() => preflightRun({ seed: null }, workspace, dir, env));
 });
 
+test('#2878 a provider’s credential in the settings is excused by its own switch and no other, and none for its prefix', () => {
+  const { env, workspace, dir, home } = run();
+  mkdirSync(join(home, '.claude'));
+  const check = (more) => {
+    writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ env: more }));
+    preflightRun({ seed: null }, workspace, dir, env);
+  };
+  const providers = { BEDROCK: 'AWS_SECRET_ACCESS_KEY', VERTEX: 'GOOGLE_APPLICATION_CREDENTIALS', FOUNDRY: 'ANTHROPIC_FOUNDRY_API_KEY' };
+  for (const on of Object.keys(providers)) {
+    for (const [provider, name] of Object.entries(providers)) {
+      const set = () => check({ [`CLAUDE_CODE_USE_${on}`]: '1', [name]: 'made-up' });
+      if (on === provider) assert.doesNotThrow(set, name);
+      else assert.throws(set, new RegExp(`settings give every agent ${name}, which`), `${name} with ${on} on`);
+    }
+  }
+  assert.throws(() => check({ ANTHROPIC_MADE_UP_TOKEN: 'made-up' }), /settings give every agent ANTHROPIC_MADE_UP_TOKEN, which/);
+});
+
+test('#2878 settings that are a named pipe stop the run at once, not waited on', () => {
+  const config = tempDir('postbox-uat-credentials-pipe-');
+  const { env, workspace, dir } = run({}, { CLAUDE_CONFIG_DIR: config });
+  assert.equal(spawnSync('mkfifo', [join(config, 'settings.json')], { timeout: 5000 }).status, 0);
+  // In a process of its own, since a read that waits can only be stopped from outside.
+  const guard = new URL('../../tools/uat/github-guard.mjs', import.meta.url).href;
+  const script = `import { preflightRun } from ${JSON.stringify(guard)};
+try { preflightRun({ seed: null }, ${JSON.stringify(workspace)}, ${JSON.stringify(dir)}, process.env); } catch (e) { console.log(e.message); }`;
+  const out = spawnSync(process.execPath, ['--input-type=module', '-e', script], { env, encoding: 'utf8', timeout: 15_000, killSignal: 'SIGKILL' });
+  assert.equal(out.signal, null, 'it waited on the pipe');
+  assert.match(out.stdout, /settings\.json couldn’t be read as JSON/);
+});
+
+test('#2878 every shell of the checks before a run gets what an agent gets, with none of Postbox’s recording variables', () => {
+  for (const [scenario, shells] of [
+    [{}, 2],
+    [{ seed: 'git-remote' }, 2],
+    ...(process.platform === 'darwin' ? [[{ outside: 'none' }, 3]] : []), // its sandbox is macOS’s
+  ]) {
+    const { env, workspace, dir } = run(scenario);
+    const seen = join(dir, 'shells');
+    const shell = join(dir, 'shell');
+    // Notes how many recording variables it was given, and answers the check of the ways out without trying any.
+    writeFileSync(
+      shell,
+      `#!/bin/sh
+echo "shell $(env | grep -c '^POSTBOX_.*_RECORD=')" >> '${seen}'
+case "$2" in *'echo tried') echo tried ;; *) exec /bin/sh "$@" ;; esac
+`,
+    );
+    chmodSync(shell, 0o755);
+    assert.ok(env.POSTBOX_UAT_RECORD, 'Postbox has them');
+    preflightRun({ seed: null, ...scenario }, workspace, dir, { ...env, SHELL: shell });
+    assert.equal(readFileSync(seen, 'utf8'), 'shell 0\n'.repeat(shells), JSON.stringify(scenario));
+  }
+});
+
 test('#2748 the live harness checks’ own process drops what a run withholds, and keeps what it needs', () => {
   const env = { PATH: '/bin', CODEX_HOME: '/c', SOME_SERVICE_TOKEN: 'made-up', SSH_AUTH_SOCK: SOCKET, GITHUB_TOKEN: 'made-up' };
   guardHere(env, '/r');
@@ -135,7 +190,16 @@ test('#2748 settings that can’t be read as JSON stop the run, naming the file,
 
 test('#2748 a profile that skips its export as the message says passes, and an agent’s shell then has none', () => {
   const { env, workspace, dir, home } = run();
-  writeFileSync(join(home, '.profile'), '[ -n "$POSTBOX_RUN_CLOCK" ] || export AWS_SECRET_ACCESS_KEY=made-up\n');
+  writeFileSync(join(home, '.profile'), 'export AWS_SECRET_ACCESS_KEY=made-up\n');
+  let named = '';
+  assert.throws(
+    () => preflightRun({ seed: null }, workspace, dir, env),
+    (e) => {
+      named = /skip that there when (\w+) is set/.exec(e.message)?.[1] ?? '';
+      return named !== '';
+    },
+  );
+  writeFileSync(join(home, '.profile'), `[ -n "$${named}" ] || export AWS_SECRET_ACCESS_KEY=made-up\n`);
   assert.doesNotThrow(() => preflightRun({ seed: null }, workspace, dir, env));
   assert.equal(inShell(agentEnv(env), 'AWS_SECRET_ACCESS_KEY'), '');
   // Postbox takes its recording variables out of what an agent gets, so the check’s shell has none either.
