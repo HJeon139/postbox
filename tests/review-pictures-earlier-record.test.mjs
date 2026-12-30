@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mapHeld, picturesForgotten } from '../server/review-picture-record.mjs';
-import { recordOf, revisedRoom } from './review-pictures-revised-room.mjs';
+import { recordOf, revisedRoom, textOf } from './review-pictures-revised-room.mjs';
 
 /** A backend that opens only the files its turn named at its start. */
 const FILES = { promptImages: 'files', images: false };
@@ -102,6 +102,56 @@ test('#2731 a record that owes an earlier revision’s pictures isn’t evicted,
     await f.mcp(c, f.sb, 'read_message', { id: 'viz', version: 1, pictures: ['chart.png'] });
     const now = f.rt.store.pending.session(f.sb.id).reviewPictures;
     assert.deepEqual([now.it_gone.past, now[f.item().id].past.names], [undefined, ['chart.png']]);
+    f.adapter.queue('beta', async (/** @type {any} */ c2) => c2.text('Received.'));
+    c.text('Asked.');
+  });
+  await f.idle();
+});
+
+test('#2877 past 20 asks for earlier revisions, a session’s oldest lapse, and the read that asked says which', async () => {
+  const { withinPastAsks } = await import('../server/review-picture-record.mjs');
+  const asked = (/** @type {number} */ at) => ({ revision: 2, scope: 's', names: [], past: { revision: 1, names: ['chart.png'], wakes: 0, at } });
+  const many = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`it_${i}`, asked(i + 1)]));
+  const out = withinPastAsks(/** @type {any} */ ({ ...many, it_idle: { revision: 1, scope: 's', names: ['x'] } }), 3, 'it_0');
+  assert.deepEqual(
+    out.lapsed.map((l) => l.id),
+    ['it_1', 'it_2'],
+    'the oldest, never the one just asked',
+  );
+  assert.deepEqual(
+    Object.entries(out.records).map(([id, r]) => [id, Boolean(r.past)]),
+    [
+      ['it_0', true],
+      ['it_1', false],
+      ['it_2', false],
+      ['it_3', true],
+      ['it_4', true],
+      ['it_idle', false],
+    ],
+  );
+  assert.deepEqual(withinPastAsks(/** @type {any} */ (many), 5, 'it_0').lapsed, [], 'none within the limit');
+
+  // Through a read: 20 asks stand for other items of the conversation, and this read’s is the 21st.
+  const f = await revisedRoom(FILES);
+  for (let i = 0; i < 12; i++) await f.during('alpha');
+  const others = f.rt.store
+    .items(f.t.id)
+    .filter((/** @type {any} */ i) => i.id !== f.item().id)
+    .slice(0, 20);
+  assert.equal(others.length, 20);
+  f.rt.sessions.update(f.sb.id, (/** @type {any} */ s) => ({
+    reviewPictures: { ...s.reviewPictures, ...Object.fromEntries(others.map((/** @type {any} */ o, i) => [o.id, asked(i + 1)])) },
+  }));
+  await f.during('beta', async (/** @type {any} */ c) => {
+    const text = textOf(await f.mcp(c, f.sb, 'read_message', { id: 'viz', version: 1, pictures: ['chart.png'] }));
+    assert.match(
+      text,
+      new RegExp(
+        `Postbox let your oldest ask for an earlier revision’s pictures lapse, as more than 20 waited: read_message \\{ id: "${others[0].id}", version: 1, pictures: \\["chart\\.png"\\] \\} asks again\\.`,
+      ),
+    );
+    const now = f.rt.store.pending.session(f.sb.id).reviewPictures;
+    assert.deepEqual([now[others[0].id].past, now[others[1].id].past?.at, now[f.item().id].past.names], [undefined, 2, ['chart.png']]);
     f.adapter.queue('beta', async (/** @type {any} */ c2) => c2.text('Received.'));
     c.text('Asked.');
   });

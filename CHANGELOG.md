@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.33 (2026-12-30)
+
+### Fixes
+
+- **review:** say what to do about a file no longer kept, in words that fit the reader
+- **review:** a session's asks for earlier revisions lapse past 20, as its other asks do
+
 ## 5.87.32 (2026-12-30)
 
 ### Fixes

@@ -3,10 +3,10 @@
 // agent’s next turn where its own answer can’t carry one.
 
 import { picturesAt } from './adapters/turn-pictures.mjs';
-import { FOLLOW_UPS, keyAfter, turnLives } from './review-picture-asks.mjs';
+import { ASKS, FOLLOW_UPS, keyAfter, turnLives } from './review-picture-asks.mjs';
 import { comesAgain, fitWithin, picturesOf } from './review-picture-files.mjs';
 import { scopeOf, sessionOf } from './review-picture-had.mjs';
-import { recordOf, recordPatch, withoutGonePast } from './review-picture-record.mjs';
+import { recordOf, recordPatch, withinPastAsks, withoutGonePast } from './review-picture-record.mjs';
 import { reviewAt } from './review-required.mjs';
 
 /** @typedef {import('./review-picture-record.mjs').PictureRecord} PictureRecord */
@@ -83,21 +83,38 @@ export function askPast(rt, se, turn, { live, revision }, names, asked) {
   if (!rt.store.writable)
     return `Postbox can’t save an ask for these just now, as it can’t write its store: ${list}. ${again} once it can asks for them again.`;
   let wrote = false;
+  /** @type {{ id: string, past: import('./review-picture-record.mjs').PastAsk }[]} */
+  let lapsed = [];
   rt.sessions.update(se.id, (/** @type {any} */ now) => {
     const patch = recordPatch(now, live.id, live.revision ?? 1, scopeOf(rt, se), (r) => {
       const same = r.past?.revision === revision ? r.past : null;
       return { ...r, past: { revision, names: [...new Set([...(same?.names ?? []), ...names])], wakes: same?.wakes ?? 0, at: Date.now() } };
     });
     wrote = patch !== null;
-    // An ask this session left for a review that’s gone since goes now, as nothing else settles it.
-    return patch ? { reviewPictures: withoutGonePast(patch.reviewPictures, (id) => !reviewAt(rt, se.threadId, id)) } : {};
+    if (!patch) return {};
+    // An ask this session left for a review that’s gone since goes now, as nothing else settles it; and past ASKS of
+    // them, its oldest lapse, as its asks for the current revision do (lapseAsks).
+    const kept = withinPastAsks(
+      withoutGonePast(patch.reviewPictures, (id) => !reviewAt(rt, se.threadId, id)),
+      ASKS,
+      live.id,
+    );
+    lapsed = kept.lapsed;
+    return { reviewPictures: kept.records };
   });
   if (!wrote) return `The review changed while this read ran, so Postbox asked for none of these: ${list}. ${again} asks for them again.`;
   asked.saves = true;
-  return followPast(rt, se.id, live.id)
+  const said = followPast(rt, se.id, live.id)
     ? `Postbox sends these with your next turn’s message, which starts once this turn ends: ${list}.`
     : `Postbox starts no turn for these just now; your next turn’s message carries them, whatever starts it: ${list}.`;
+  return lapsed.length ? `${said}\n${lapsedLine(lapsed)}` : said;
 }
+
+/** What a read says of the asks for earlier revisions it let lapse, with the read that asks for each again. @param {{ id: string, past: import('./review-picture-record.mjs').PastAsk }[]} lapsed */
+const lapsedLine = (lapsed) =>
+  `Postbox let your oldest ${lapsed.length === 1 ? 'ask' : 'asks'} for an earlier revision’s pictures lapse, as more than ${ASKS} waited: ${lapsed
+    .map((l) => picturesAt(l.id, l.past.revision, l.past.names))
+    .join(', ')} ${lapsed.length === 1 ? 'asks' : 'ask'} again.`;
 
 /**
  * The earlier revisions’ pictures a session’s reads asked for, each review as that revision showed it.

@@ -121,13 +121,27 @@ export function picturesNote(message, pathOf) {
 /** Why a file of an earlier revision can’t be had: a review keeps only the newest it replaced (REVIEW_IMAGES.reviewPastFiles). */
 export const UNKEPT = `a review keeps only the ${REVIEW_IMAGES.reviewPastFiles} files it replaced last`;
 
+/**
+ * What a reader does about files of an earlier revision the review no longer keeps: its author shows them again, so
+ * anyone else asks its author. @param {string[]} names @param {{ own?: boolean }} [o]  own: the reader is the review’s author
+ */
+export const showAgain = (names, { own = false } = {}) => {
+  const them = names.length > 1 ? 'them' : 'it';
+  return `${own ? 'show' : 'ask its author to show'} ${them} again if you need ${them}.`;
+};
+
 /** The read that gives these pictures as an earlier revision of a review showed them. @param {string} id @param {number} revision @param {string[]} names */
 export const picturesAt = (id, revision, names) => `read_message { id: "${id}", version: ${revision}, pictures: ${JSON.stringify(names)} }`;
+
+/** A sentence with its first letter a capital. @param {string} s */
+const capital = (s) => `${s[0].toUpperCase()}${s.slice(1)}`;
 
 /** What a turn says of the pictures of an earlier revision a read asked for that the review no longer keeps. @param {{ itemId: string, revision: number, lost?: string[] }} t */
 const unkeptLines = (t) =>
   t.lost?.length
-    ? [`[Postbox] No longer kept, as ${UNKEPT}: ${t.lost.join(', ')} of revision ${t.revision} of review ${t.itemId}, which your read_message asked for.`]
+    ? [
+        `[Postbox] No longer kept, as ${UNKEPT}: ${t.lost.join(', ')} of revision ${t.revision} of review ${t.itemId}, which your read_message asked for. ${capital(showAgain(t.lost))}`,
+      ]
     : [];
 
 /**
@@ -169,7 +183,7 @@ function headOf(t, came, as) {
     : `the pictures of revision ${t.revision} of review ${t.itemId}, which you’re asked to review`;
   if (!came.length) return `[Postbox] None of ${what} came with this message.`;
   const names = came.map((p) => p.name).join(', ');
-  const What = `${what[0].toUpperCase()}${what.slice(1)}`;
+  const What = capital(what);
   if (as === 'files')
     return `[Postbox] ${What} come with this message: ${names}. Postbox can’t show them to you with it, so open each with your file tool before you judge it:`;
   return `[Postbox] ${What} come with this message: ${names}. Each follows its name after the text; judge each by what it shows:`;

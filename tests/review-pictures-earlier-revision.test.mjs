@@ -118,7 +118,7 @@ async function svgRoom(capabilities) {
 }
 
 test('#2731 an earlier revision’s SVG comes by its copy’s path, which the turn holds: its Read needs no card, and nothing else does', async () => {
-  const { grantedRead } = await import('../server/review-picture-files.mjs');
+  const { grantedRead } = await import('../server/review-picture-grants.mjs');
   const { readFile } = await import('node:fs/promises');
   const f = await svgRoom();
   /** @type {string} */
@@ -155,7 +155,7 @@ test('#2731 an earlier revision’s SVG comes by its copy’s path, which the tu
 });
 
 test('#2731 on a host, an earlier revision’s SVG has no route: the read gives no path, and holds nothing', async () => {
-  const { grantedRead } = await import('../server/review-picture-files.mjs');
+  const { grantedRead } = await import('../server/review-picture-grants.mjs');
   const f = await svgRoom();
   await f.during('beta', async (/** @type {any} */ c) => {
     const { wire, turn } = await hostRead(f, f.sb, { version: 1, pictures: ['plan.svg'] }, true);

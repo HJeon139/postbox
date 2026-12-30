@@ -1,13 +1,13 @@
 // A turn’s start checks each typed copy of a review’s pictures once, and only where it needs one (#2581,
 // server/review-pictures.mjs, withTurnPictures): a copy is reused only as Postbox wrote it, and one a running turn lets
-// its agent open stays until that turn ends (server/review-picture-files.mjs, granted, tidyTyped).
+// its agent open stays until that turn ends (server/review-picture-grants.mjs, granted, tidyTyped).
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { tidyTyped } from '../server/review-picture-files.mjs';
+import { tidyTyped } from '../server/review-picture-grants.mjs';
 import { room, sized } from './review-pictures-room.mjs';
 
 /** Longer than a copy takes to settle before its check is kept (review-picture-bytes.mjs, SETTLED_MS). */

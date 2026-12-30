@@ -3,18 +3,16 @@
 // designs/architecture/review-pictures.md, “Turns”, “Reads” and “The record”. Here a turn’s pictures are fitted
 // (turnPictures) and handed to its adapter (withTurnPictures).
 
-import { stat } from 'node:fs/promises';
-import { REVIEW_PICTURES } from '../shared/limits.mjs';
-import { REMOTE_LIMITS } from '../shared/remote-protocol.mjs';
 import { owes } from '../shared/review-states.mjs';
-import { formatMessage } from './adapters/guide.mjs';
 import { pathsAtHandoff, pictureParts } from './adapters/turn-pictures.mjs';
 import { askAgain, followKey } from './review-picture-asks.mjs';
 import { earlierOf } from './review-picture-earlier.mjs';
-import { carriable, comesAgain, copiesOf, fitWithin, grantTo, mayOpen, picturesOf } from './review-picture-files.mjs';
+import { carriable, comesAgain, copiesOf, fitWithin, picturesOf } from './review-picture-files.mjs';
+import { grantTo, mayOpen } from './review-picture-grants.mjs';
 import { gotOf, scopeOf, sessionOf } from './review-picture-had.mjs';
 import { fitPast, pastDue } from './review-picture-past.mjs';
 import { openAsk, recordOf, recordPatch } from './review-picture-record.mjs';
+import { roomFor } from './review-picture-room.mjs';
 import { openReviewsIn, reviewAt } from './review-required.mjs';
 
 /** @typedef {import('./review-picture-files.mjs').Picture} Picture */
@@ -116,37 +114,6 @@ function inOrder(rt, se, turn, due) {
     return d.asked ? 1 : 2;
   };
   return [...due].sort((a, b) => rank(a) - rank(b) || started.indexOf(a.it.id) - started.indexOf(b.it.id) || b.at - a.at);
-}
-
-/** What a host turn’s message line holds beside its pictures, past the prompt’s text: their captions, the line’s JSON. */
-const LINE_MARGIN = 64 * 1024;
-
-/**
- * What a turn may carry of pictures: REVIEW_PICTURES, and on a host what its start can still carry. Pictures that go as
- * parts of the message go in its one stdin file (REMOTE_LIMITS.fileBytes), as base64, beside the prompt; the others go
- * in the turn’s folder beside the person’s own files (server/remote/attachments.mjs).
- * @param {any} message @param {(a: any) => string | null} pathOf @param {{ remote: boolean, as: PicturesAs }} o
- */
-async function roomFor(message, pathOf, { remote, as }) {
-  if (!remote) return { count: REVIEW_PICTURES.count, bytes: REVIEW_PICTURES.bytes };
-  if (as === 'parts') {
-    const text = Buffer.byteLength(JSON.stringify(formatMessage(message, pathOf))) + LINE_MARGIN;
-    return { count: REVIEW_PICTURES.count, bytes: Math.max(0, Math.min(REVIEW_PICTURES.bytes, Math.floor(((REMOTE_LIMITS.fileBytes - text) * 3) / 4))) };
-  }
-  const files = (Array.isArray(message?.attachments) ? message.attachments : []).map((a) => pathOf(a)).filter(Boolean);
-  const sizes = await Promise.all(
-    files.map((f) =>
-      stat(/** @type {string} */ (f)).then(
-        (s) => s.size,
-        () => 0,
-      ),
-    ),
-  );
-  const used = sizes.reduce((a, b) => a + b, 0);
-  return {
-    count: Math.max(0, Math.min(REVIEW_PICTURES.count, REMOTE_LIMITS.attachments - files.length)),
-    bytes: Math.max(0, Math.min(REVIEW_PICTURES.bytes, REMOTE_LIMITS.attachmentsBytes - used)),
-  };
 }
 
 /** Whether a turn’s message is the prompt as it is, which carries no picture: a command, an attach or a summary. @param {any} turn @param {any} message */
