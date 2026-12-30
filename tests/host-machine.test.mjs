@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import { hostname } from 'node:os';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
-import { computerOf, computers } from '../server/child-computer.mjs';
+import { computerOf, computers, ownName } from '../server/child-computer.mjs';
 import { keepMachine } from '../server/remote/host-machine.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
@@ -229,4 +229,28 @@ test('#2716 a name once refused is the host’s again after it says another, and
   assert.equal('refused' in rt.s.hosts[c.id], false, 'another machine was refused nothing');
   welcomes(c.id, 'ubuntu');
   assert.equal(names()[3], 'ubuntu');
+});
+
+test('#2876 a short name another computer goes by is refused, so no two computers share a name', () => {
+  const { rt, welcomes, names } = withHosts();
+  const a = rt.addHost({ name: 'ubuntu@203.0.113.240' });
+  const b = rt.addHost({ name: 'ubuntu@203.0.113.241' });
+  welcomes(a.id, 'buildfarm-west-2');
+  welcomes(b.id, 'buildfarm-west-2');
+  for (const taken of ['Buildfarm-West-2', ownName(), 'removed'])
+    assert.throws(
+      () => rt.updateHost(b.id, { short: taken }),
+      (e) => e.status === 409 && e.message.includes(taken),
+      taken,
+    );
+  assert.throws(
+    () => rt.addHost({ name: 'me@203.0.113.9', short: 'buildfarm-west-2' }),
+    (e) => e.status === 409,
+  );
+  rt.updateHost(a.id, { name: 'ubuntu@203.0.113.250' });
+  rt.updateHost(b.id, { short: 'buildfarm-west-2' });
+  assert.equal(names()[2], 'buildfarm-west-2', 'once it’s free, the person types the whole name');
+  rt.updateHost(a.id, { short: 'gpu' });
+  rt.updateHost(a.id, { short: 'gpu', settings: {} });
+  assert.equal(rt.s.hosts[a.id].short, 'gpu', 'a host keeps its own short name');
 });
