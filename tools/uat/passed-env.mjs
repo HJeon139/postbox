@@ -80,7 +80,7 @@ export function preflightCredentials(scenario, env, workspace) {
   const held = [...out.matchAll(/^holds (\w+)$/gm)].map(([, name]) => name).filter((name) => CREDENTIAL.test(name) && !passes(scenario, name));
   if (held.length)
     throw new Error(
-      `The agent’s shell has ${held.sort().join(', ')}, which a run keeps from its agents, so the run stops before any agent turn. Your login profile sets ${held.length === 1 ? 'it' : 'them'}: skip that there when POSTBOX_RUN_CLOCK is set, which only a run’s shells have.`,
+      `The agent’s shell has ${held.sort().join(', ')}, which a run keeps from its agents, so the run stops before any agent turn. Your login profile sets ${held.length === 1 ? 'it' : 'them'}: skip that there when POSTBOX_RUN is set, which only a run’s shells have.`,
     );
   const set = inSettings(scenario, env);
   if (set.length)

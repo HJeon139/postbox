@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { agentEnv } from '../../shared/agent-env.mjs';
 import { CREDENTIALS_GUARDED, guardEnv, LFS_GUARDED, NO_TOKEN, preflightRemote, remotePaths, tearDownRemote, UNREACHABLE } from './git-remote.mjs';
+import { withoutTheRuns } from './offline-launcher.mjs';
 import { preflightOutside } from './offline-run.mjs';
 import { passedEnv, preflightCredentials } from './passed-env.mjs';
 
@@ -74,8 +75,10 @@ function preflightNoGithub(env, workspace) {
  * @param {string} dir @param {Record<string, string|undefined>} given  Postbox’s environment
  */
 export function preflightRun(scenario, workspace, dir, given) {
-  const env = agentEnv(given);
-  if (scenario.outside === 'none') preflightOutside(env, workspace);
+  const passed = agentEnv(given);
+  if (scenario.outside === 'none') preflightOutside(passed, workspace);
+  // The launcher takes the run’s own settings out as well, so its agents’ shells have none for a profile to test.
+  const env = scenario.outside === 'none' ? withoutTheRuns(passed) : passed;
   try {
     preflightCredentials(scenario, env, workspace);
     if (scenario.seed === 'git-remote') preflightRemote(workspace, dir, env);

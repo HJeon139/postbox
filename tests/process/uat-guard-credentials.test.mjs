@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { agentEnv } from '../../shared/agent-env.mjs';
 import { guardHere, preflightRun } from '../../tools/uat/github-guard.mjs';
+import { proxyEnv } from '../../tools/uat/offline-launcher.mjs';
 import { PASSED } from '../../tools/uat/passed-env.mjs';
 import { startPostbox } from '../../tools/uat/postbox.mjs';
 import { checkedEnv, runEnv } from '../../tools/uat/run-env.mjs';
@@ -32,6 +33,15 @@ function run(scenario = {}, more = {}) {
 /** A variable in an agent’s shell, which reads its profile and then, as Claude Code’s does, the run’s env file. */
 const inShell = (env, name) =>
   spawnSync('/bin/sh', ['-lc', `[ -n "$CLAUDE_ENV_FILE" ] && . "$CLAUDE_ENV_FILE"; printf %s "$${name}"`], { env, encoding: 'utf8', timeout: 20_000 }).stdout;
+
+/** The variable the check’s message says a login profile should test, from the message itself. */
+function toldToTest(check) {
+  try {
+    check();
+  } catch (e) {
+    return /skip that there when (\w+) is set/.exec(e.message)?.[1];
+  }
+}
 
 test('#2748 an agent’s shell has no ssh agent, in a run with a host too, where Postbox keeps it', () => {
   const plain = run({}, { SSH_AUTH_SOCK: SOCKET });
@@ -191,20 +201,31 @@ test('#2748 settings that can’t be read as JSON stop the run, naming the file,
 test('#2748 a profile that skips its export as the message says passes, and an agent’s shell then has none', () => {
   const { env, workspace, dir, home } = run();
   writeFileSync(join(home, '.profile'), 'export AWS_SECRET_ACCESS_KEY=made-up\n');
-  let named = '';
-  assert.throws(
-    () => preflightRun({ seed: null }, workspace, dir, env),
-    (e) => {
-      named = /skip that there when (\w+) is set/.exec(e.message)?.[1] ?? '';
-      return named !== '';
-    },
-  );
+  const named = toldToTest(() => preflightRun({ seed: null }, workspace, dir, env));
   writeFileSync(join(home, '.profile'), `[ -n "$${named}" ] || export AWS_SECRET_ACCESS_KEY=made-up\n`);
   assert.doesNotThrow(() => preflightRun({ seed: null }, workspace, dir, env));
   assert.equal(inShell(agentEnv(env), 'AWS_SECRET_ACCESS_KEY'), '');
   // Postbox takes its recording variables out of what an agent gets, so the check’s shell has none either.
   writeFileSync(join(home, '.profile'), '[ -n "$POSTBOX_UAT_RECORD" ] || export AWS_SECRET_ACCESS_KEY=made-up\n');
   assert.throws(() => preflightRun({ seed: null }, workspace, dir, env), /AWS_SECRET_ACCESS_KEY/);
+});
+
+test('#2878 the variable the message names is one an agent’s shell has in a run that reaches nothing outside too', () => {
+  const { env, workspace, dir, home } = run({ outside: 'none' });
+  // The ways out aren’t tried again here: a shell that answers that check, and is the person’s for the others.
+  const shell = join(dir, 'shell');
+  writeFileSync(shell, `#!/bin/sh\ncase "$2" in *'echo tried') echo tried ;; *) exec /bin/sh "$@" ;; esac\n`);
+  chmodSync(shell, 0o755);
+  const check = () => preflightRun({ seed: null, outside: 'none' }, workspace, dir, { ...env, SHELL: shell });
+  writeFileSync(join(home, '.profile'), 'export AWS_SECRET_ACCESS_KEY=made-up\n');
+  const named = toldToTest(() => preflightRun({ seed: null }, workspace, dir, env));
+  writeFileSync(join(home, '.profile'), `[ -n "$${named}" ] || export AWS_SECRET_ACCESS_KEY=made-up\n`);
+  assert.equal(inShell(proxyEnv(agentEnv(env), 9), 'AWS_SECRET_ACCESS_KEY'), '');
+  if (process.platform !== 'darwin') return; // the sandbox the check starts is macOS’s
+  assert.doesNotThrow(check);
+  // One the launcher takes out is no use there, and the check says so.
+  writeFileSync(join(home, '.profile'), '[ -n "$POSTBOX_RUN_CLOCK" ] || export AWS_SECRET_ACCESS_KEY=made-up\n');
+  assert.throws(check, /has AWS_SECRET_ACCESS_KEY, which a run keeps from its agents/);
 });
 
 test('#2748 a shell that doesn’t say what it holds stops the run', () => {
