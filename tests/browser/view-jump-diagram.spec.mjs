@@ -5,7 +5,7 @@
 // center. The rest of the jumps: view-jump.spec.mjs.
 
 import { expect, test } from '@playwright/test';
-import { failOnPageErrors, startPostbox, wholeRoom } from './postbox.mjs';
+import { allowPageError, failOnPageErrors, startPostbox, wholeRoom } from './postbox.mjs';
 import { COUNT, jump, landed, openRoom, placed, where } from './view-jump-fixture.mjs';
 import { bigRoom } from './view-skipped-fixture.mjs';
 
@@ -25,7 +25,12 @@ test.afterAll(async () => app?.stop());
 failOnPageErrors(test);
 // Every item mounted, the window off: this spec is of the whole-room path (postbox.mjs, wholeRoom).
 wholeRoom(test);
-test.beforeEach(() => test.setTimeout(120_000));
+test.beforeEach(({ page, browserName }) => {
+  test.setTimeout(120_000);
+  // WebKit lays out the skipped items that come near the view inside its own ResizeObserver step, so the view's
+  // observer on the transcript hears the new height a frame late, and WebKit reports a loop no script of the page made.
+  if (browserName === 'webkit') allowPageError(page, /^ResizeObserver loop completed with undelivered notifications\.$/);
+});
 
 for (const block of /** @type {const} */ (['start', 'center'])) {
   test(`a jump to an item with a diagram, to its ${block}, lands there once it and its diagram have drawn`, async ({ page }) => {

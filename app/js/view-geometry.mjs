@@ -7,6 +7,12 @@
 export const box = (/** @type {View} */ v) => (v.inPanel ? v.el.parentElement : document.scrollingElement);
 export const viewTop = (/** @type {View} */ v, /** @type {Element} */ s) => (v.inPanel ? s.getBoundingClientRect().top : 0);
 export const gapOf = (/** @type {Element} */ s) => s.scrollHeight - s.scrollTop - s.clientHeight;
+/**
+ * Scrolls s by px, to the nearest whole pixel. Chromium rounds a scroll aimed at a fraction; WebKit drops the fraction,
+ * so a jump and the hold after it each lost up to a pixel there, the same way (view-jump.spec.mjs).
+ * @param {Element} s @param {number} px
+ */
+export const scrollByWhole = (s, px) => void (s.scrollTop = Math.round(s.scrollTop + px));
 // At the bottom, give or take a pixel of rounding.
 export const atEnd = (/** @type {Element} */ s) => gapOf(s) <= 2;
 // The anchor is the message across the middle of the view, where you read, not the first one in view: that one
@@ -108,7 +114,7 @@ export function carry(v, px) {
   const s = box(v);
   if (!s) return;
   const was = s.scrollTop;
-  s.scrollTop += px;
+  scrollByWhole(s, px);
   // Following the end, or pinned by a jump, the view is where something other than you put it, and the anchor is kept
   // whatever moved: as heldBy has it, a jump’s own scrolls among them (window-w3.spec.mjs, Alt+↑ as the range grows).
   if (v.stuck || v.pinned) v.lastTop = s.scrollTop;
