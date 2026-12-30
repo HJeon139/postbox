@@ -6,8 +6,8 @@
 
 import { hasControl, hasInvisible } from './invisible.mjs';
 
-/** The most characters a short name the person gives a host has. */
-export const SHORT_MAX = 8;
+/** The most characters a short name the person gives a host has: a DNS label’s, so a whole hostname fits (#2876). */
+export const SHORT_MAX = 63;
 
 /**
  * Whether a short name holds a control character, a lone surrogate, or one that shows as nothing or reorders text,

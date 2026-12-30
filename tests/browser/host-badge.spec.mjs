@@ -4,7 +4,7 @@
 // it isn’t Connected; and the whole name and line stay in the badge’s tooltip and in what a screen reader hears.
 
 import { expect, test } from '@playwright/test';
-import { failOnPageErrors, synced } from './postbox.mjs';
+import { allowPageError, failOnPageErrors, synced } from './postbox.mjs';
 import { axe, startRemote } from './remote-hosts.mjs';
 
 const DEST = 'me@buildfarm-west-2.corp.example.com';
@@ -65,9 +65,14 @@ test('a short name set in the host’s settings becomes its badge, and clearing 
 
   await page.evaluate(() => import('/app/js/sheets.mjs').then((m) => m.openSettings('hosts')));
   await page.locator(`#ho-${host.id}-edit`).click();
-  await page.getByLabel('Short name').fill('much too long');
+  await page.getByLabel('Short name').fill('x'.repeat(64));
   await page.locator(`#ho-${host.id}-save`).click();
-  await expect(page.locator(`#ho-${host.id}-short-err`), 'a name past 8 characters is refused, under its field').toHaveText(/the most is 8/);
+  await expect(page.locator(`#ho-${host.id}-short-err`), 'a name past 63 characters is refused, under its field').toHaveText(/the most is 63/);
+  allowPageError(page, /status of 409/); // the browser logs the refused save itself
+  await page.getByLabel('Short name').fill('removed');
+  await page.locator(`#ho-${host.id}-save`).click();
+  await expect(page.getByText('Another computer already goes by removed.'), 'a name another computer goes by is refused').toBeVisible();
+  expect('short' in started.app.store.state.hosts[host.id]).toBe(true);
   await page.getByLabel('Short name').fill('');
   await page.locator(`#ho-${host.id}-save`).click();
   await expect.poll(() => 'short' in started.app.store.state.hosts[host.id]).toBe(false);

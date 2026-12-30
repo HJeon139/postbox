@@ -71,8 +71,10 @@ test('#2716 a host’s own name is the first label of what it says, whole and in
 test('a short name is trimmed, at most SHORT_MAX characters, and an empty one clears it', () => {
   assert.deepEqual(checkShortName('  gpu  '), { ok: true, value: 'gpu' });
   assert.deepEqual(checkShortName(''), { ok: true, value: '' });
-  assert.equal(checkShortName('x'.repeat(SHORT_MAX)).ok, true, 'the alias keeps its own limit');
-  assert.equal(checkShortName('ninechars').ok, false);
+  assert.equal(SHORT_MAX, 63, 'a whole hostname’s first label fits (#2876)');
+  assert.equal(checkShortName('buildfarm-west-2').ok, true);
+  assert.equal(checkShortName('x'.repeat(SHORT_MAX)).ok, true);
+  assert.equal(checkShortName('x'.repeat(SHORT_MAX + 1)).ok, false);
   assert.equal(checkShortName('a\nb').ok, false);
   assert.equal(checkShortName('gpu\u202E').ok, false, 'a right-to-left override');
   assert.equal(checkShortName('g\u200Bpu').ok, false, 'a zero width space');
@@ -92,8 +94,8 @@ test('the runtime keeps a host’s short name, keeps it through other changes, a
   rt.updateHost(h.id, { settings: { forwardAgent: true } });
   assert.equal(rt.s.hosts[h.id].short, 'gpu', 'a change to its settings keeps it');
   assert.throws(
-    () => rt.updateHost(h.id, { short: 'too-long-name' }),
-    (e) => e.status === 422 && /the most is 8/.test(e.message),
+    () => rt.updateHost(h.id, { short: 'x'.repeat(64) }),
+    (e) => e.status === 422 && /the most is 63/.test(e.message),
   );
   rt.updateHost(h.id, { short: '' });
   assert.equal('short' in rt.s.hosts[h.id], false, 'an empty one clears it');

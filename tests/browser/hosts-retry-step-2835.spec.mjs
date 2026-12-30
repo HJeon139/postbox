@@ -148,6 +148,8 @@ for (const [c, label] of /** @type {const} */ ([
     await holdStreamEvents(page);
     const { id, retry } = await start(page);
     arrange(id, c);
+    // Reconnecting, the card offers Retry now already: gone, the page has heard what was arranged, so the one below is new.
+    await expect(retry).toBeHidden();
     await holdEvent(page, 'host');
     const first = await openConfirm(page, c);
     // A removal refused, so the host and its card stay.
