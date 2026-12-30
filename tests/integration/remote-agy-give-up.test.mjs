@@ -105,18 +105,21 @@ test('#2880 host: agy gives up and exits, keeps retrying slowly, or continues af
   }),
 );
 
+/** The give-up wait where a test cuts the link inside it: long enough to cut in time on a busy computer. */
+const CUT_WAIT_MS = 1000;
+
 test('#2880 host: a continuing turn stays alive across a disconnect past giveUpWaitMs and finishes after reconnect', TEST, () =>
   onMachines({}, async (m, postboxes) => {
-    const p = await gemini(m, postboxes, 250);
+    const p = await gemini(m, postboxes, CUT_WAIT_MS);
     const s = await started(m, p, 'Please giveup-continue-late');
     await heard(m, s.run.pid, 'giveup-continue-late');
     // Wait until the give-up marker has crossed to Postbox, then cut the transport for longer than giveUpWaitMs.
     await until(() => m.sessions.flatMap((x) => x.got).some((g) => g.type === 'line' && g.text?.includes('"error_message"')), 'give-up line to cross');
     const link = m.sessions.filter((x) => x.attach).at(-1);
-    m.delay = 700;
+    m.delay = 2 * CUT_WAIT_MS;
     assert.ok(signalGroupId(/** @type {number} */ (link?.child.pid), 'SIGKILL', process.kill));
     await until(() => arrange.hostStatus(p.rt, p.host.id).state !== 'connected', 'the link to see the drop');
-    // Stand-in continues and finishes while the link is down, past the 250 ms giveUpWaitMs.
+    // Stand-in continues and finishes while the link is down, past giveUpWaitMs.
     await heard(m, s.run.pid, 'continued-late', 5000);
     await heard(m, s.run.pid, 'end', 5000);
     await settled(p);
@@ -132,16 +135,16 @@ test('#2880 host: a continuing turn stays alive across a disconnect past giveUpW
 
 test('#2880 host: a genuine hang across a disconnect is stopped after reconnect and caught-up', TEST, () =>
   onMachines({}, async (m, postboxes) => {
-    const p = await gemini(m, postboxes, 250);
+    const p = await gemini(m, postboxes, CUT_WAIT_MS);
     const s = await started(m, p, 'Please giveup-hang');
     await heard(m, s.run.pid, 'giveup-hang');
     const shim = (await heard(m, s.run.pid, 'shim')).pid;
     await until(() => m.sessions.flatMap((x) => x.got).some((g) => g.type === 'line' && g.text?.includes('"error_message"')), 'give-up line to cross');
     const link = m.sessions.filter((x) => x.attach).at(-1);
-    m.delay = 700;
+    m.delay = 2 * CUT_WAIT_MS;
     assert.ok(signalGroupId(/** @type {number} */ (link?.child.pid), 'SIGKILL', process.kill));
     await until(() => arrange.hostStatus(p.rt, p.host.id).state !== 'connected', 'the link to see the drop');
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 1.3 * CUT_WAIT_MS));
     assert.equal(sentOf(m, 'stop').length, 0, 'no stop queued while disconnected');
     await until(() => arrange.hostStatus(p.rt, p.host.id).state === 'connected', 'the link to reconnect', 20_000);
     await heard(m, s.run.pid, 'sigint', 5000);

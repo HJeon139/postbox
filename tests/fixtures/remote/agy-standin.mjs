@@ -175,8 +175,8 @@ for (const word of said.match(
     await new Promise((r) => setTimeout(r, 450));
     say('Recovered on host. ');
   } else if (what === 'giveup-continue') {
+    // At once: a pause here races the test's short wait on a busy computer. The quiet that must not count comes after.
     step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message' });
-    await new Promise((r) => setTimeout(r, 60));
     say('Continued on host. ');
     await new Promise((r) => setTimeout(r, 450));
   } else if (what === 'giveup-continue-late') {
