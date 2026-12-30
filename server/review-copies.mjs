@@ -9,7 +9,7 @@ import { AgentFileError } from './agent-files.mjs';
 import { roomCheck } from './disk-room.mjs';
 import { writeDraft } from './file-draft.mjs';
 import { madeFolder, madeFolders, REVIEWS, reviewFolder, syncFolder, syncFolderSoon } from './review-folders.mjs';
-import { tidyTyped } from './review-picture-files.mjs';
+import { tidyTyped } from './review-picture-grants.mjs';
 
 /**
  * A file to copy: its length, its bytes from the start, as often as they’re asked for, and whether it’s still what it was.

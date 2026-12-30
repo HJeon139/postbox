@@ -11,7 +11,7 @@ import { liveEnd, storedStep } from './live-buffer.mjs';
 import { modelStopMessage } from './model-stop-message.mjs';
 import { keepCut } from './quota-again.mjs';
 import { tellOut } from './quota-teammates.mjs';
-import { picturesSettled } from './review-picture-asks.mjs';
+import { picturesSettled } from './review-picture-settle.mjs';
 import { gated, neverReached, takenBack } from './store-outage.mjs';
 import { heldBy } from './turn-held.mjs';
 import { askedOf, replyMarks } from './turn-marks.mjs';
@@ -50,7 +50,7 @@ export function endTurn(rt, turn, err) {
   // error: one that ended with no reply ran, and its agent had what it took (#1171, #1904).
   const neverRan = Boolean(err) && neverReached(rt, turn, err);
   // It reached its agent: the review pictures it carried are no longer pending, unless its host turn may still be
-  // attached, whose attached turn settles them (review-picture-asks.mjs, picturesSettled, #2581).
+  // attached, whose attached turn settles them (review-picture-settle.mjs, picturesSettled, #2581).
   if (!neverRan) gated(rt, () => picturesSettled(rt, se.id, turn));
   // A turn that ends with no reply is never posted as an empty message (#485, empty-reply.mjs): it fails, saying so.
   if (!err && endedWithoutReply(turn, items)) err = emptyReply(rt, se, turn);

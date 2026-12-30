@@ -84,7 +84,7 @@ export function startProxy(refused) {
  * one room (#2310), which the run’s checks then took for its agents’ work.
  */
 const THE_RUNS = /^POSTBOX_(UAT_\w+|\w+_RECORD|\w+_BIN|RUN_CLOCK|CHAIN_LIMIT)$/;
-const withoutTheRuns = (/** @type {NodeJS.ProcessEnv} */ env) => Object.fromEntries(Object.entries(env).filter(([name]) => !THE_RUNS.test(name)));
+export const withoutTheRuns = (/** @type {NodeJS.ProcessEnv} */ env) => Object.fromEntries(Object.entries(env).filter(([name]) => !THE_RUNS.test(name)));
 
 /** The CLI’s environment, with the proxy for everything but this computer. @param {NodeJS.ProcessEnv} env @param {number} port */
 export function proxyEnv(env, port) {
