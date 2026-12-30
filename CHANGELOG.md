@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.32 (2026-12-30)
+
+### Fixes
+
+- **uat:** name a variable every run’s agents have for a login profile to test
+- **uat:** stop a run at once on settings that aren’t a file, and pin the guard’s untested rules
+
 ## 5.87.31 (2026-12-29)
 
 ### Fixes
