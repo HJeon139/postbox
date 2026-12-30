@@ -4,6 +4,7 @@
 
 import { h } from './dom.mjs';
 import { saveDetails } from './rerender-state.mjs';
+import { scrollByWhole } from './view-geometry.mjs';
 import { CEILING, MARGIN } from './window-limits.mjs';
 
 /** Sets a spacer to stand in for items [a, b). @param {any} w the window @param {HTMLElement} spacer @param {number} a @param {number} b */
@@ -316,6 +317,6 @@ export function leap(w) {
   // The items drew at their real heights, not the estimates the spacers stood in with, so the view goes where you were.
   const node = w.nodes.get(w.entry.ids[i]);
   if (atEnd) box.scrollTop = box.scrollHeight;
-  else if (node) box.scrollTop += node.getBoundingClientRect().top - mid;
+  else if (node) scrollByWhole(box, node.getBoundingClientRect().top - mid);
   return true;
 }
