@@ -2,7 +2,7 @@
 // nobody thought to name stays out (designs/architecture/security-boundaries.md, “What a UAT run’s agents inherit”).
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { NO_TOKEN } from './git-remote.mjs';
 
@@ -52,6 +52,7 @@ function inSettings(scenario, env) {
   if (!existsSync(file)) return [];
   let set;
   try {
+    if (!statSync(file).isFile()) throw new Error('not a file'); // reading a named pipe would wait for a writer
     set = JSON.parse(readFileSync(file, 'utf8')).env ?? {};
   } catch {
     throw new Error(
@@ -79,7 +80,7 @@ export function preflightCredentials(scenario, env, workspace) {
   const held = [...out.matchAll(/^holds (\w+)$/gm)].map(([, name]) => name).filter((name) => CREDENTIAL.test(name) && !passes(scenario, name));
   if (held.length)
     throw new Error(
-      `The agent’s shell has ${held.sort().join(', ')}, which a run keeps from its agents, so the run stops before any agent turn. Your login profile sets ${held.length === 1 ? 'it' : 'them'}: skip that there when POSTBOX_RUN_CLOCK is set, which only a run’s shells have.`,
+      `The agent’s shell has ${held.sort().join(', ')}, which a run keeps from its agents, so the run stops before any agent turn. Your login profile sets ${held.length === 1 ? 'it' : 'them'}: skip that there when POSTBOX_RUN is set, which only a run’s shells have.`,
     );
   const set = inSettings(scenario, env);
   if (set.length)
