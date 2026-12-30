@@ -125,9 +125,9 @@ trace({ ev: 'mcp', tools: /** @type {any} */ (await call('tools/list', {})).resu
 // `touch:<file>` (a routine command), `run:<file>` (the same through `sh -c`, which isn’t routine), `gate` (writes
 // until `go` is in the trace folder), `quota` (ends as the turn out of quota that tests/agy-quota-stderr.test.mjs
 // records did: a result whose status is ERROR, and the quota on stderr), and #2880’s network give-up endings
-// (`giveup-hang`, `giveup-hang-silent`, `giveup-exit`, `slow-retry`, `giveup-continue`).
+// (`giveup-hang`, `giveup-hang-silent`, `giveup-exit`, `slow-retry`, `giveup-continue`, `giveup-continue-late`).
 for (const word of said.match(
-  /\b(?:remember:\w+|recall|block|(?:touch|run):[\w.-]+|quota|gate|giveup-hang-silent|giveup-hang|giveup-exit|slow-retry|giveup-continue)(?=\s|$)/g,
+  /\b(?:remember:\w+|recall|block|(?:touch|run):[\w.-]+|quota|gate|giveup-hang-silent|giveup-hang|giveup-exit|slow-retry|giveup-continue-late|giveup-continue)(?=\s|$)/g,
 ) ?? []) {
   const [what, arg] = word.split(':');
   if (what === 'remember') {
@@ -179,6 +179,13 @@ for (const word of said.match(
     await new Promise((r) => setTimeout(r, 60));
     say('Continued on host. ');
     await new Promise((r) => setTimeout(r, 450));
+  } else if (what === 'giveup-continue-late') {
+    step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message', duration_seconds: 0 });
+    step({ step_index: kept.step++, state: 'DONE', step_type: 'error_message' });
+    trace({ ev: 'giveup-continue-late' });
+    await new Promise((r) => setTimeout(r, 350));
+    say('Continued while disconnected. ');
+    trace({ ev: 'continued-late' });
   } else if (what === 'recall') say(`The word is ${kept.word}. `);
   else if (what === 'block') {
     const block = { id: 'pick', type: 'choice', version: 1, title: 'Pick', fallback: 'Pick one', prompt: 'Which?', options: [{ id: 'a', label: 'A' }] };

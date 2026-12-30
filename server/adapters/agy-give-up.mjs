@@ -34,14 +34,39 @@ export function giveUpError(finished) {
 }
 
 /**
+ * Tracks a remote child’s connection state so the give-up wait pauses while disconnected and resumes only after
+ * out.jsonl’s `caught-up` confirms the backlog was read. Returns an unhook function.
+ * @param {any} child @param {{ pause: () => void, resume: () => void }} ctl
+ */
+function watchRemote(child, { pause, resume }) {
+  if (!child?.remote) return () => {};
+  const conn = child.conn;
+  const onState = (/** @type {string} */ s) => {
+    if (s !== 'open') pause();
+  };
+  const onCaughtUp = (/** @type {{ log?: string }} */ m) => {
+    if (m?.log === 'out' && conn?.connected !== false) resume();
+  };
+  conn?.on?.('state', onState);
+  child.on?.('caught-up', onCaughtUp);
+  return () => {
+    conn?.off?.('state', onState);
+    child.off?.('caught-up', onCaughtUp);
+  };
+}
+
+/**
  * Watches one agy run’s parsed stream events. A give-up step arms the timer; any other stream event, a Stop abort,
- * or cancel() disarms it. Once the timer fires, `triggered` stays true so finish() knows Postbox stopped the run.
- * @param {{ waitMs?: number, onGiveUp: () => void, signal?: AbortSignal | null,
+ * or cancel() disarms it. For a remote child, the timer stays paused while disconnected and until out.jsonl’s
+ * `caught-up` arrives, so a continuing turn isn’t stopped before its backlog is read.
+ * @param {{ waitMs?: number, onGiveUp: () => void, signal?: AbortSignal | null, child?: any,
  *   setTimer?: typeof setTimeout, clearTimer?: typeof clearTimeout }} opts
  */
-export function watchGiveUp({ waitMs = GIVE_UP_WAIT_MS, onGiveUp, signal = null, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function watchGiveUp({ waitMs = GIVE_UP_WAIT_MS, onGiveUp, signal = null, child = null, setTimer = setTimeout, clearTimer = clearTimeout }) {
   /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;
+  let pending = false;
+  let paused = Boolean(child?.remote);
   let triggered = false;
   let closed = Boolean(signal?.aborted);
   const clear = () => {
@@ -49,9 +74,32 @@ export function watchGiveUp({ waitMs = GIVE_UP_WAIT_MS, onGiveUp, signal = null,
     clearTimer(timer);
     timer = null;
   };
+  const arm = () => {
+    clear();
+    if (closed || triggered || paused || !pending) return;
+    timer = setTimer(() => {
+      timer = null;
+      if (closed || triggered || paused || !pending) return;
+      if (child?.remote && child.conn?.connected === false) return pause();
+      triggered = true;
+      onGiveUp();
+    }, waitMs);
+    timer?.unref?.();
+  };
+  const pause = () => {
+    paused = true;
+    clear();
+  };
+  const resume = () => {
+    paused = false;
+    arm();
+  };
+  const unhookRemote = closed ? () => {} : watchRemote(child, { pause, resume });
   const cancel = () => {
     closed = true;
+    pending = false;
     clear();
+    unhookRemote();
     signal?.removeEventListener('abort', cancel);
   };
   if (!closed) signal?.addEventListener('abort', cancel, { once: true });
@@ -62,14 +110,8 @@ export function watchGiveUp({ waitMs = GIVE_UP_WAIT_MS, onGiveUp, signal = null,
     saw(event) {
       if (closed || triggered) return;
       clear();
-      if (!isGiveUpStep(event)) return;
-      timer = setTimer(() => {
-        timer = null;
-        if (closed || triggered) return;
-        triggered = true;
-        onGiveUp();
-      }, waitMs);
-      timer?.unref?.();
+      pending = isGiveUpStep(event);
+      if (pending) arm();
     },
     cancel,
   };

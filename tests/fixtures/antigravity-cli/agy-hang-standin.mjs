@@ -11,6 +11,7 @@ const say = (/** @type {object} */ e) => process.stdout.write(`${JSON.stringify(
 const prompt = process.argv.join('\n');
 const mode = [...prompt.matchAll(/mode:([\w-]+)/g)].at(-1)?.[1] ?? 'hang-no-result';
 const pidFile = [...prompt.matchAll(/pidfile:([^\s]+)/g)].at(-1)?.[1] ?? null;
+const groupsFile = [...prompt.matchAll(/groupsfile:([^\s]+)/g)].at(-1)?.[1] ?? null;
 
 say({ event: 'init', conversation_id: CID, init: { model: 'gemini-4-hydrogen-medium', cwd: process.cwd(), tools: [] } });
 say({ event: 'step_update', step_update: { conversation_id: CID, step_index: 0, state: 'DONE', step_type: 'user_input' } });
@@ -41,6 +42,7 @@ if (mode === 'hang-with-result') {
   setInterval(() => {}, 60_000);
 } else if (mode === 'hang-with-leftover') {
   // Runs a command through recordGroup that leaves a detached background process, then gives up and hangs.
+  if (groupsFile && process.env.POSTBOX_AGY_GROUPS) writeFileSync(groupsFile, process.env.POSTBOX_AGY_GROUPS);
   const cmd = pidFile ? `nohup sleep 300 > /dev/null 2>&1 & echo $! > '${pidFile}'` : 'nohup sleep 300 > /dev/null 2>&1 &';
   const tool = (state, more = {}) =>
     say({

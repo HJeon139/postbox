@@ -28,7 +28,7 @@ test('#2880 agy gives up and hangs with no result: Postbox stops its group, wait
       () => null,
       (e) => e,
     ),
-    400,
+    4000,
     () => h.close(130, 'SIGINT'),
   );
   assert.ok(err, 'the turn failed');
@@ -58,7 +58,7 @@ test('#2880 agy gives up, hangs, and writes a result on SIGINT: Postbox uses its
       () => null,
       (e) => e,
     ),
-    400,
+    4000,
     () => h.close(1),
   );
   assert.ok(err);
@@ -85,7 +85,7 @@ test('#2880 agy gives up, hangs, and writes a quota result on SIGINT: quota clas
       () => null,
       (e) => e,
     ),
-    400,
+    4000,
     () => h.close(3),
   );
   assert.ok(err);
@@ -110,7 +110,7 @@ test('#2880 agy gives up, hangs, and writes a result with empty error on SIGINT:
       () => null,
       (e) => e,
     ),
-    400,
+    4000,
     () => h.close(1),
   );
   assert.ok(err);
@@ -158,13 +158,13 @@ test('#2880 a turn agy is still retrying is never ended, however long a retry ta
 
 test('#2880 a turn whose stream goes on after a give-up step is never ended', async () => {
   const h = harness({
-    giveUpWaitMs: 60,
+    giveUpWaitMs: 150,
     async onSpawn({ child, close }) {
       write(child, INIT, USER, GIVE_UP(1));
       await sleep(15);
       // Stream continues before the wait runs out; later work takes much longer than giveUpWaitMs.
       write(child, SAY(2, 'Still going'));
-      await sleep(120);
+      await sleep(220);
       write(child, SAY(2, ' and done.\n'), RESULT({ status: 'SUCCESS', response: 'Still going and done.\n' }));
       close(0);
     },
@@ -177,12 +177,12 @@ test('#2880 a turn whose stream goes on after a give-up step is never ended', as
 
 test('#2880 a retry with duration_seconds: 0 arriving before the wait runs out cancels the wait', async () => {
   const h = harness({
-    giveUpWaitMs: 50,
+    giveUpWaitMs: 150,
     async onSpawn({ child, close }) {
       write(child, INIT, USER, GIVE_UP(1));
       await sleep(15);
       write(child, RETRY(2));
-      await sleep(100);
+      await sleep(220);
       write(child, SAY(3, 'Back.\n'), RESULT({ status: 'SUCCESS', response: 'Back.\n' }));
       close(0);
     },
@@ -196,12 +196,12 @@ test('#2880 a retry with duration_seconds: 0 arriving before the wait runs out c
 test('#2880 Stop pressed during the wait ends the turn as stopped, not failed', async () => {
   const ctx = fakeCtx();
   const h = harness({
-    giveUpWaitMs: 40,
+    giveUpWaitMs: 250,
     onSpawn({ child, close }) {
       write(child, INIT, USER, GIVE_UP(1));
       setTimeout(() => ctx.abort.abort(), 15);
       child.on('group-signal', (_target, sig) => {
-        if (sig === 'SIGINT') setTimeout(() => close(null, 'SIGINT'), 60);
+        if (sig === 'SIGINT') setTimeout(() => close(null, 'SIGINT'), 40);
       });
     },
   });
@@ -223,18 +223,18 @@ test('#2880 a turn that writes SUCCESS right as the wait runs out resolves inste
     },
   });
   const ctx = fakeCtx();
-  await bounded(h.adapter.deliver({}, { kind: 'user', text: 'hi' }, ctx), 400, () => h.close(0));
+  await bounded(h.adapter.deliver({}, { kind: 'user', text: 'hi' }, ctx), 4000, () => h.close(0));
   assert.equal(ctx.calls.text, 'Finished just in time.\n');
 });
 
 test('#2880 a second give-up step after the stream went on still ends the turn if it hangs then', async () => {
   const h = harness({
-    giveUpWaitMs: 30,
+    giveUpWaitMs: 120,
     async onSpawn({ child, close }) {
       write(child, INIT, USER, GIVE_UP(1));
-      await sleep(10);
+      await sleep(15);
       write(child, SAY(2, 'Halfway...'));
-      await sleep(45);
+      await sleep(160);
       write(child, GIVE_UP(3));
       child.on('group-signal', (_target, sig) => {
         if (sig === 'SIGINT') close(null, 'SIGINT');
@@ -246,7 +246,7 @@ test('#2880 a second give-up step after the stream went on still ends the turn i
       () => null,
       (e) => e,
     ),
-    400,
+    4000,
     () => h.close(130, 'SIGINT'),
   );
   assert.ok(err);

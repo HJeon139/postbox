@@ -7,6 +7,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { AntigravityCliAdapter } from '../../server/adapters/antigravity-cli.mjs';
 import { Store } from '../../server/store.mjs';
+import { signalGroupId } from '../../shared/signal-group.mjs';
+import * as arrange from '../arrange.mjs';
 import { FIXTURES, gone, until } from './host.mjs';
 import { onMachines, TEST } from './remote-pipeline-machines.mjs';
 import { heard, postbox, replies, replyText, sentOf, settled, started } from './remote-pipeline-postbox.mjs';
@@ -100,5 +102,56 @@ test('#2880 host: agy gives up and exits, keeps retrying slowly, or continues af
     await settled(p);
     assert.match(replyText(p), /Continued on host\./);
     assert.equal(sentOf(m, 'stop').length, 0, 'no stop sent when stream continues');
+  }),
+);
+
+test('#2880 host: a continuing turn stays alive across a disconnect past giveUpWaitMs and finishes after reconnect', TEST, () =>
+  onMachines({}, async (m, postboxes) => {
+    const p = await gemini(m, postboxes, 250);
+    const s = await started(m, p, 'Please giveup-continue-late');
+    await heard(m, s.run.pid, 'giveup-continue-late');
+    // Wait until the give-up marker has crossed to Postbox, then cut the transport for longer than giveUpWaitMs.
+    await until(() => m.sessions.flatMap((x) => x.got).some((g) => g.type === 'line' && g.text?.includes('"error_message"')), 'give-up line to cross');
+    const link = m.sessions.filter((x) => x.attach).at(-1);
+    m.delay = 700;
+    assert.ok(signalGroupId(/** @type {number} */ (link?.child.pid), 'SIGKILL', process.kill));
+    await until(() => arrange.hostStatus(p.rt, p.host.id).state !== 'connected', 'the link to see the drop');
+    // Stand-in continues and finishes while the link is down, past the 250 ms giveUpWaitMs.
+    await heard(m, s.run.pid, 'continued-late', 5000);
+    await heard(m, s.run.pid, 'end', 5000);
+    await settled(p);
+    assert.equal(p.se().remoteTurn.state, 'done');
+    assert.equal(sentOf(m, 'stop').length, 0, 'no automatic stop sent before backlog was read');
+    assert.match(replyText(p), /Continued while disconnected\./);
+    assert.equal(
+      replies(p).some((i) => i.status === 'failed'),
+      false,
+    );
+  }),
+);
+
+test('#2880 host: a genuine hang across a disconnect is stopped after reconnect and caught-up', TEST, () =>
+  onMachines({}, async (m, postboxes) => {
+    const p = await gemini(m, postboxes, 250);
+    const s = await started(m, p, 'Please giveup-hang');
+    await heard(m, s.run.pid, 'giveup-hang');
+    const shim = (await heard(m, s.run.pid, 'shim')).pid;
+    await until(() => m.sessions.flatMap((x) => x.got).some((g) => g.type === 'line' && g.text?.includes('"error_message"')), 'give-up line to cross');
+    const link = m.sessions.filter((x) => x.attach).at(-1);
+    m.delay = 700;
+    assert.ok(signalGroupId(/** @type {number} */ (link?.child.pid), 'SIGKILL', process.kill));
+    await until(() => arrange.hostStatus(p.rt, p.host.id).state !== 'connected', 'the link to see the drop');
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(sentOf(m, 'stop').length, 0, 'no stop queued while disconnected');
+    await until(() => arrange.hostStatus(p.rt, p.host.id).state === 'connected', 'the link to reconnect', 20_000);
+    await heard(m, s.run.pid, 'sigint', 5000);
+    await settled(p);
+    await until(() => [s.runner, s.run.pid, shim].every(gone), 'the turn’s processes to exit on the host', 15_000);
+    const failed = replies(p).findLast((i) => i.status === 'failed');
+    assert.ok(failed);
+    assert.match(failed.error, /agent executor error: request failed/);
+    const reconnected = m.sessions.filter((x) => x.attach).at(-1);
+    const types = (reconnected?.sent ?? []).map((x) => x.type);
+    assert.ok(types.indexOf('read') !== -1 && types.indexOf('read') < types.indexOf('stop'), 'read ran before stop after reconnect');
   }),
 );

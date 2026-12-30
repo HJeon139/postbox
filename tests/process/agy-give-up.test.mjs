@@ -2,12 +2,13 @@
 // waits for its group to exit, keeps tracked leftovers visible, and leaves no hung process behind.
 
 import assert from 'node:assert/strict';
-import { chmodSync, readdirSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { AdapterRegistry } from '../../server/adapters/adapter.mjs';
+import { commandLeftovers } from '../../server/adapters/agy-leftovers.mjs';
 import { AntigravityCliAdapter } from '../../server/adapters/antigravity-cli.mjs';
 import { Runtime } from '../../server/runtime.mjs';
 import { Store } from '../../server/store.mjs';
@@ -99,26 +100,28 @@ test('#2880 real process: hung agy that writes a result on SIGINT uses its error
 });
 
 test('#2880 real process: hung agy after a command left a background process still tracks the leftover job and cleans up its temp folder', async () => {
-  const before = new Set(readdirSync(tmpdir()).filter((n) => n.startsWith('postbox-agy-')));
   const r = room(120);
   const pidFile = join(r.dir, 'left.pid');
+  const groupsFile = join(r.dir, 'groups.dir');
+  // A concurrent turn’s own commandLeftovers folder stays in tmpdir while this test runs.
+  const other = commandLeftovers({ job() {} }, { list: async () => [] });
   try {
-    const it = await r.run(`mode:hang-with-leftover pidfile:${pidFile}`, 6000);
+    const it = await r.run(`mode:hang-with-leftover pidfile:${pidFile} groupsfile:${groupsFile}`, 6000);
     assert.equal(it?.status, 'failed');
     assert.match(it.error, /couldn’t reach the network or the model/);
     const leftPid = Number(readFileSync(pidFile, 'utf8'));
     started.add(leftPid);
+    const groupsDir = readFileSync(groupsFile, 'utf8').trim();
+    assert.ok(groupsDir.startsWith(tmpdir()) && groupsDir !== other.env.POSTBOX_AGY_GROUPS, 'received its own groups folder');
     assert.equal(alive(leftPid), true, 'detached command process stays tracked as a kept job');
     assert.equal(r.se().jobs.length, 1);
     assert.equal(r.se().jobs[0].kept, true);
-    assert.deepEqual(
-      readdirSync(tmpdir()).filter((n) => n.startsWith('postbox-agy-') && !before.has(n)),
-      [],
-      'postbox-agy-* temp folder removed',
-    );
+    assert.equal(existsSync(groupsDir), false, 'this stand-in’s postbox-agy-* temp folder was removed');
+    assert.equal(existsSync(other.env.POSTBOX_AGY_GROUPS), true, 'concurrent turn’s folder was left untouched');
     await r.rt.stopJob(r.se().id, r.se().jobs[0].id);
     await waitFor(() => !alive(leftPid), 'kept job to end', 8000);
   } finally {
+    await other.over();
     await r.rt.stopTurns({ graceMs: 100 });
     await r.store.close();
   }

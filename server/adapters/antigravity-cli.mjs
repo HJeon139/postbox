@@ -579,7 +579,7 @@ export class AntigravityCliAdapter {
       });
       // SIGINT to the group, then SIGKILL after the grace period (process-group.mjs), as for the other CLIs.
       const stop = stopOnAbort(ctx.signal, () => stopTurn(c, { exited, kill: this.kill, list: this.list, unkilled: ctx.unkilled }));
-      const giveUp = watchGiveUp({ waitMs: this.giveUpWaitMs, signal: ctx.signal, onGiveUp: () => stop.now() });
+      const giveUp = watchGiveUp({ waitMs: this.giveUpWaitMs, signal: ctx.signal, child: c, onGiveUp: () => stop.now() });
       child.on('error', (e) => {
         giveUp.cancel();
         reject(agyStartError(e, prompt, this.bin));
@@ -621,7 +621,8 @@ export class AntigravityCliAdapter {
         if (mapper.model) ctx.saveState({ model: mapper.model });
         if (ctx.signal.aborted) return resolve({});
         if (giveUp.triggered) {
-          if (mapper.finished?.status === 'SUCCESS') return resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
+          if (mapper.finished?.status === 'SUCCESS' || (code === 0 && mapper.finished && !mapper.error))
+            return resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
           return reject(withQuota(new Error(giveUpError(mapper.finished)), mapper.quota ?? quotaIn(stderr(), Date.now())));
         }
         if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota ?? quotaIn(stderr(), Date.now())));

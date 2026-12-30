@@ -58,7 +58,7 @@ export function harness({ giveUpWaitMs = 40, onSpawn, pid = 4242 }) {
   /** @type {any} */
   let child;
   const close = (code, signalCode = null) => {
-    if (!alive) return;
+    if (!alive || !child) return;
     alive = false;
     child.signalCode = signalCode;
     child.stdout.end();
