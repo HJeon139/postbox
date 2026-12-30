@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { rename, symlink } from 'node:fs/promises';
 import { test } from 'node:test';
-import { grantedRead, mayOpen } from '../server/review-picture-files.mjs';
+import { grantedRead, mayOpen } from '../server/review-picture-grants.mjs';
 import { room } from './review-pictures-room.mjs';
 
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30"/></svg>');

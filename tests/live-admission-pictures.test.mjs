@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { renameSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { handleMcp } from '../server/mcp.mjs';
-import * as files from '../server/review-picture-files.mjs';
+import * as files from '../server/review-picture-grants.mjs';
 import { seeCall } from '../server/turn-work.mjs';
 import { pictureRoom, SVG } from './live-admission-pictures-room.mjs';
 import { lines } from './live-admission-room.mjs';

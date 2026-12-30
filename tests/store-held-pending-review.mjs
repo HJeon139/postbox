@@ -18,7 +18,7 @@ export const REVIEW_PENDING = {
   'review-picture-asks.mjs': ['sessionNow'],
   'review-picture-settle.mjs': ['pendingDropped'],
   'review-picture-record.mjs': ['followUpOwed', 'picturesReattached', 'picturesBack'],
-  'review-picture-files.mjs': ['tidyTyped'], // the review as written: a typed copy a held write names isn’t removed (#2581)
+  'review-picture-grants.mjs': ['tidyTyped'], // the review as written: a typed copy a held write names isn’t removed (#2581)
   'message-attachments.mjs': ['reviewPicturePath'], // the review as written: a review picture’s path is one of the files it shows (#2581)
   'review-change.mjs': ['write'], // the review as it’s written over, for what a change leaves as it is (#2217)
   'review-updated.mjs': ['updateReview'], // the review as a temporary agent’s update is written, which may name it as a reviewer meanwhile (#2417)
