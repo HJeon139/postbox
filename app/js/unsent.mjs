@@ -1,5 +1,5 @@
-// What of the person’s a load of the page would lose now (designs/architecture/page-version.md, “Rows”), so the page
-// doesn’t load itself over it. Words a load keeps don’t count, such as a composer’s, unless the browser didn’t keep them.
+// What of the person’s a load of the page would lose now, or move in a review they’re in the middle of
+// (designs/architecture/page-version.md, “Rows”), so the page doesn’t load itself over it. Words a load keeps don’t count, such as a composer’s, unless the browser didn’t keep them.
 
 import { unsavedApps } from './app-state-save.mjs';
 import { drafts, startedAs, wordsIn } from './block-drafts.mjs';
@@ -63,6 +63,15 @@ const asks = (id) => Object.values(client.headers).some((header) => header?.asks
 /** Whether a block’s draft holds something unsent. @param {string} id @param {any} d */
 const blockHolds = (id, d) => (Array.isArray(d.comments) ? reviewHolds(id, d) : wordsIn(d) !== startedAs(id) && asks(id));
 
+/** What a person has open in a review, which a load would close: an older revision, a comment thread, a comment box. */
+const IN_REVIEW = ['.rv-older', '.rv-one[aria-expanded="true"]', '.reply textarea'].map((part) => `.rv-wide ${part}`).join();
+/** Whether the person is in the middle of a review on the page: something in it is open, or its text is selected. */
+function reviewing() {
+  const picked = getSelection();
+  const ends = picked && !picked.isCollapsed ? [picked.anchorNode, picked.focusNode] : [];
+  return ends.some((at) => at?.parentElement?.closest('.rv-wide')) || document.querySelector(IN_REVIEW) !== null;
+}
+
 /** Whether the page’s own media plays. */
 const plays = () => [...document.querySelectorAll('video, audio')].some((m) => !(/** @type {HTMLMediaElement} */ (m).paused));
 /** Whether the person is in an agent’s app, which the page can’t see into. */
@@ -72,10 +81,10 @@ const inApp = () => document.hasFocus() && document.activeElement instanceof HTM
 // An upload still going counts after its message is sent too (#2064): a load would stop it, and the file wouldn’t arrive.
 const unkept = () => unkeptComposer() || unkeptFiles() || uploadsGoing() || unkeptMessages() || linesOnTheirWay() || unsavedApps();
 
-/** Whether a load now would lose something of the person’s. Where the browser refuses to say what it keeps, it would. */
+/** Whether a load now would lose something of the person’s, or move a review under them. Where the browser refuses to say what it keeps, it would. */
 export function unsent() {
   try {
-    if (document.querySelector(`${OPEN}, ${SAID_ONCE}`) || inApp() || plays()) return true;
+    if (document.querySelector(`${OPEN}, ${SAID_ONCE}`) || inApp() || plays() || reviewing()) return true;
     return typedField() || unkept() || [...drafts].some(([id, d]) => blockHolds(id, d));
   } catch {
     return true;
