@@ -182,6 +182,21 @@ export function recordPatch(now, itemId, revision, scope, fn) {
   return { reviewPictures: kept({ ...rest, [itemId]: fn(base) }) };
 }
 
+/**
+ * The records with at most `most` asks for an earlier revision (review-picture-past.mjs, askPast): past them the oldest
+ * lapse, by when each was asked, never the one just asked (keep), and are given back so the reader is told. They’d
+ * otherwise never go, as a record that owes one isn’t evicted. @param {Record<string, PictureRecord>} records
+ * @param {number} most @param {string} keep
+ * @returns {{ records: Record<string, PictureRecord>, lapsed: { id: string, past: PastAsk }[] }}
+ */
+export function withinPastAsks(records, most, keep) {
+  const asking = Object.keys(records).filter((id) => records[id]?.past?.names.length);
+  const oldest = asking.filter((id) => id !== keep).sort((a, b) => (records[a].past?.at ?? 0) - (records[b].past?.at ?? 0));
+  const drop = oldest.slice(0, Math.max(0, asking.length - most));
+  const lapsed = drop.map((id) => ({ id, past: /** @type {PastAsk} */ (records[id].past) }));
+  return { records: withoutGonePast(records, (id) => drop.includes(id)), lapsed };
+}
+
 /** A record’s ask for an earlier revision’s pictures, which a record started over keeps: that revision is as it was. @param {PictureRecord | null} r */
 const pastOf = (r) => (r?.past ? { past: r.past } : {});
 
