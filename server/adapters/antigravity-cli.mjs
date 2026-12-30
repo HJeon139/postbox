@@ -27,6 +27,7 @@ import { boundAgyWalk } from './agy-boundary.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
 import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
 import { exitError, quotaIn, resetIn } from './agy-errors.mjs';
+import { GIVE_UP_WAIT_MS, giveUpError, watchGiveUp } from './agy-give-up.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
 import { commandLeftovers } from './agy-leftovers.mjs';
 import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
@@ -401,7 +402,7 @@ export class AntigravityCliAdapter {
   /**
    * @param {{ bin?: string, workRoot: string, models?: string[], version?: string|null, hookScript?: string, hookProbe?: typeof probeAgyHook, settingsFile?: string,
    *           spawnImpl?: typeof spawn, env?: NodeJS.ProcessEnv, kill?: typeof process.kill, listProcesses?: typeof listProcesses,
-   *           usage?: ReturnType<typeof import('./agy-usage.mjs').usageProbe> | null, git?: import('./agent-worktree.mjs').Git }} opts
+   *           usage?: ReturnType<typeof import('./agy-usage.mjs').usageProbe> | null, git?: import('./agent-worktree.mjs').Git, giveUpWaitMs?: number }} opts
    *   models: a list to offer before agy is asked (server/model-lists.mjs); settingsFile: your agy settings; usage: how
    *   it asks agy for its quota, for the composer’s line (#1466), which server/backends.mjs passes; git: how it runs git to
    *   make an agent’s worktree (agent-worktree.mjs)
@@ -420,10 +421,12 @@ export class AntigravityCliAdapter {
     listProcesses: list = listProcesses,
     usage = null,
     git,
+    giveUpWaitMs = GIVE_UP_WAIT_MS,
   }) {
     this.usage = usage;
     this.kill = kill;
     this.list = list;
+    this.giveUpWaitMs = giveUpWaitMs;
     this.capabilities = { ...AGY_CAPABILITIES, ...(models.length ? { models } : {}) };
     this.version = version;
     this.hookScript = hookScript;
@@ -569,14 +572,39 @@ export class AntigravityCliAdapter {
       if (host) host.send(child, prompt);
       else recordOnceSpawned(ctx, child, { guide, text: prompt });
       const c = child;
+      let childExited = false;
+      let stoppedByGiveUp = false;
       const exited = new Promise((r) => {
-        c.once('exit', r);
-        c.once('close', r);
-        c.once('error', r);
+        const done = () => {
+          childExited = true;
+          r(undefined);
+        };
+        c.once('exit', done);
+        c.once('close', done);
+        c.once('error', done);
       });
+      const kill = (/** @type {number} */ pid, /** @type {NodeJS.Signals | 0} */ sig) => {
+        const live = sig !== 0 && giveUp.triggered && !childExited;
+        const res = this.kill(pid, sig);
+        if (live) stoppedByGiveUp = true;
+        return res;
+      };
       // SIGINT to the group, then SIGKILL after the grace period (process-group.mjs), as for the other CLIs.
-      const stop = stopOnAbort(ctx.signal, () => stopTurn(c, { exited, kill: this.kill, list: this.list, unkilled: ctx.unkilled }));
-      child.on('error', (e) => reject(agyStartError(e, prompt, this.bin)));
+      const stop = stopOnAbort(ctx.signal, () => stopTurn(c, { exited, kill, list: this.list, unkilled: ctx.unkilled }));
+      const giveUp = watchGiveUp({
+        waitMs: this.giveUpWaitMs,
+        signal: ctx.signal,
+        child: c,
+        onGiveUp: () => {
+          if (childExited) return;
+          if (c.remote || !Number.isInteger(c.pid) || c.pid < 2) stoppedByGiveUp = true;
+          stop.now();
+        },
+      });
+      child.on('error', (e) => {
+        giveUp.cancel();
+        reject(agyStartError(e, prompt, this.bin));
+      });
       const stderr = stderrTail(child);
       const record = recorderFor(ctx, this.env.POSTBOX_AGY_RECORD);
       createInterface({ input: child.stdout }).on('line', (line) => {
@@ -595,7 +623,11 @@ export class AntigravityCliAdapter {
           console.error(`Postbox couldn’t read an Antigravity CLI event: ${err.message}`);
         }
         // agy started a new conversation in place of the one asked for: stop it, and start over with a note.
-        if (mapper.missingSession) return stop.now();
+        if (mapper.missingSession) {
+          giveUp.cancel();
+          return stop.now();
+        }
+        giveUp.saw(e);
         // Saved as soon as it’s known, so a turn you stop still resumes next time.
         if (mapper.sessionId && mapper.sessionId !== ctx.state.agySessionId) {
           ctx.state.agySessionId = mapper.sessionId;
@@ -603,17 +635,25 @@ export class AntigravityCliAdapter {
         }
       });
       const finish = (code) => {
+        giveUp.cancel();
         stop.off();
         mapper.close();
         if (mapper.missingSession) return resolve({ missingSession: true });
         if (mapper.model) ctx.saveState({ model: mapper.model });
         if (ctx.signal.aborted) return resolve({});
+        if (stoppedByGiveUp) {
+          if (mapper.finished?.status === 'SUCCESS') return resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
+          return reject(withQuota(new Error(giveUpError(mapper.finished)), mapper.quota ?? quotaIn(stderr(), Date.now())));
+        }
         if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota ?? quotaIn(stderr(), Date.now())));
         if (code !== 0 || !mapper.finished) return reject(withSignal(new Error(exitError(code, stderr(), child.signalCode)), child.signalCode));
         resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
       };
       // A stopped turn ends once agy's whole group has exited, so the next turn can’t resume beside it (#126).
-      child.on('close', (code) => stop.settle(() => (left ? left.over().then(() => finish(code)) : finish(code))));
+      child.on('close', (code) => {
+        giveUp.cancel();
+        stop.settle(() => (left ? left.over().then(() => finish(code)) : finish(code)));
+      });
     });
   }
 }
