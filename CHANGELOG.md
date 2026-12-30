@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.35 (2026-12-30)
+
+### Fixes
+
+- **page:** don't load over a review someone is in the middle of
+- **review:** keep selected words selected as updates land
+
 ## 5.87.34 (2026-12-30)
 
 ### Fixes
