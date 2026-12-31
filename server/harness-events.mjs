@@ -24,6 +24,7 @@ export const KINDS = Object.freeze([
   'tool_output',
   'tool_end',
   'refused',
+  'refusal_reworded',
   'task',
   'context',
   'quota',
@@ -143,6 +144,12 @@ export class HarnessEvents {
     } else this.tools.end(e.id, e.isError === true, e.isError ? (e.text ?? '') : '', { ms: e.ms, output: e.text });
     this.ctx.toolResult?.({ id: e.id, isError: e.isError === true, text: e.text ?? '', result: e.result ?? null, vcsCwd: e.vcsCwd ?? null });
     if (!e.parent) this.status({ state: 'think', currentStep: 'Thinking' });
+  }
+
+  /** A refusal its harness worded again, once it knew more: the denied step says so now. @param {any} e */
+  on_refusal_reworded(e) {
+    const t = this.st.tools.get(e.id);
+    if (t?.done && this.st.denied.has(e.id)) this.ctx.activity(this.tools.stepOf(e.id, t, 'denied', { detail: String(e.detail) }));
   }
 
   /** @param {string} id @param {any} t @param {string} reason */

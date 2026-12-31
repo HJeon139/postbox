@@ -50,15 +50,27 @@ export const refusalFollowUp = (label) =>
   `[Postbox] Antigravity refused your last call (${clip(label, 120)}) and ended your turn before you replied. Nobody was asked: Postbox runs you headless. In a sentence, tell the person which call was refused, that your permission mode in Postbox didn’t allow it, and that Run everything would, then carry on without it. Don’t try it again another way.`;
 
 // A refused step says what the mode refuses and what would allow it: when agy runs without the PreToolUse hook (#370),
-// and in Auto, where agy’s own auto mode decides (#2502).
+// and in Auto, where Postbox can’t tell which mode agy ran in (#2502, #2889).
 const MODE_REFUSES = {
   ask: 'In Ask me, it refuses every edit and command it would ask about.',
-  auto: 'In Auto, agy’s own auto mode would have asked you about it, or your account doesn’t offer auto mode.',
   acceptEdits: 'In Accept edits, it refuses every command it would ask about.',
 };
-/** @param {string | undefined} mode the persona’s permission mode */
-export const refusalOf = (mode = 'auto') =>
-  `Antigravity asks before this, and can’t ask you from Postbox, so it was refused. ${MODE_REFUSES[/** @type {keyof typeof MODE_REFUSES} */ (mode)] ?? MODE_REFUSES.auto} Run everything allows it.`;
+const ASKS = 'Antigravity asks before this, and can’t ask you from Postbox, so it was refused.';
+// Auto was asked for. agy falls back from it when it can’t use it (shared/agy-fell-back.mjs), and says so on stderr; without that line
+// Postbox can’t tell which mode agy ran in, so it names no cause.
+const AUTO_UNKNOWN =
+  'Antigravity refused this call in the mode it ran in, and can’t ask you from Postbox. Postbox asked agy for Auto, but can’t tell which mode it ran in. Run everything allows it.';
+const autoFellBack = (/** @type {string} */ line) =>
+  `Antigravity refused this call, and can’t ask you from Postbox. Auto was asked for, but agy ran in its default mode. It said: “${clip(line, 120)}” Run everything allows it.`;
+
+/**
+ * @param {string | undefined} mode the persona’s permission mode
+ * @param {string | null} [fellBack] the line where agy said it couldn’t use Auto, with its cause: the account, or the computer (#2888)
+ */
+export const refusalOf = (mode = 'auto', fellBack = null) => {
+  if (mode === 'ask' || mode === 'acceptEdits') return `${ASKS} ${MODE_REFUSES[mode]} Run everything allows it.`;
+  return fellBack ? autoFellBack(fellBack) : AUTO_UNKNOWN;
+};
 
 /**
  * Why agy couldn’t start, for the person. agy takes a prompt only as --print=…, one argument, and how long that can be
