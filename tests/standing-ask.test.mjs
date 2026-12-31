@@ -245,7 +245,7 @@ test('every backend’s turn is given it: each passes what its context holds to 
     'antigravity-cli.mjs',
     'claude-admit.mjs',
     'claude-code.mjs',
-    'codex.mjs',
+    'codex-start.mjs',
     'kiro-cli.mjs',
   ]);
   for (const { file, passes } of calls) assert.match(passes, /\.\.\.ctx|asked: ctx\.asked/, file);
