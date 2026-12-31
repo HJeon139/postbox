@@ -47,8 +47,18 @@ function replay(name, stderr) {
 
 /** What the parent’s result adds for a child whose turn recorded these steps. @param {any[]} recorded */
 function added(recorded) {
-  const rt = { store: { pending: { items: () => [{ kind: 'agent', sessionId: 'se_c', turnId: 't1', activity: { steps: recorded } }] } } };
-  return refusedLast(rt, { id: 'se_c' }, { topicId: 'th_c' });
+  return said({ th_c: [{ turnId: 't1', activity: { steps: recorded } }] }, 't1');
+}
+
+/**
+ * The same, from each thread’s replies and the turn the child had last.
+ * @param {Record<string, any[]>} threads @param {string} lastTurnId
+ */
+function said(threads, lastTurnId) {
+  const turnItems = (/** @type {string} */ id, /** @type {string} */ turnId) =>
+    threads[id].filter((i) => i.turnId === turnId).map((i) => ({ kind: 'agent', sessionId: 'se_c', ...i }));
+  const rt = { store: { pending: { turnItems } }, threads: { conversationThreads: () => Object.keys(threads) } };
+  return refusedLast(rt, { id: 'se_c', threadId: 'th_c', lastTurnId });
 }
 
 test('the parent’s result names the refused last step and the refusal’s detail, from a recorded stream', () => {
@@ -68,16 +78,28 @@ test('a step that wasn’t refused, or one a later step followed, adds nothing',
 });
 
 test('a refusal an earlier turn ended on isn’t how its last turn ended', () => {
-  const item = (/** @type {string} */ turnId, /** @type {any[]} */ steps) => ({ kind: 'agent', sessionId: 'se_c', turnId, activity: { steps } });
-  const rt = { store: { pending: { items: () => [item('t1', [{ label: 'Ran ls', state: 'denied' }]), item('t2', [])] } } };
-  assert.equal(refusedLast(rt, { id: 'se_c' }, { topicId: 'th_c' }), '');
+  const refused = { turnId: 't1', activity: { steps: [{ label: 'Ran ls', state: 'denied' }] } };
+  assert.equal(said({ th_c: [refused, { turnId: 't2', activity: { steps: [] } }] }, 't2'), '');
+  // Its last turn can be in another thread of the conversation, where the person @-mentioned it.
+  const read = { turnId: 't2', activity: { steps: [{ label: 'Read a', state: 'done' }] } };
+  assert.equal(said({ th_c: [refused], th_main: [read] }, 't2'), '');
+  assert.match(said({ th_c: [{ ...read, turnId: 't0' }], th_main: [refused] }, 't1'), /ended at a refused step: “Ran ls”/);
+});
+
+test('a note on how agy’s turn ended, or a thought, after the refused step doesn’t hide it', () => {
+  assert.match(added(replay('retried-then-refused', '')), /ended at a refused step: “Ran find \. -maxdepth 4”/);
+  assert.match(added(replay('error-after-refusal', '')), /ended at a refused step: “Read package\.json”/);
+  assert.match(
+    added([
+      { label: 'Ran ls', state: 'denied' },
+      { label: 'Hm', state: 'done', kind: 'thought' },
+    ]),
+    /“Ran ls”/,
+  );
 });
 
 test('a turn that failed for another reason, or that was stopped, didn’t end at the step refused before it', () => {
-  const ended = (/** @type {any} */ how) => {
-    const item = { kind: 'agent', sessionId: 'se_c', turnId: 't1', activity: { steps: [{ label: 'Ran ls', state: 'denied' }] }, ...how };
-    return refusedLast({ store: { pending: { items: () => [item] } } }, { id: 'se_c' }, { topicId: 'th_c' });
-  };
+  const ended = (/** @type {any} */ how) => said({ th_c: [{ turnId: 't1', activity: { steps: [{ label: 'Ran ls', state: 'denied' }] }, ...how }] }, 't1');
   assert.equal(ended({ status: 'failed', error: 'The model isn’t available.' }), '');
   assert.equal(ended({ status: 'stopped' }), '');
   // One that ended with no reply failed for that alone, and keeps its raw ending (server/empty-reply.mjs).
@@ -135,7 +157,8 @@ test('closing the agent sends its parent the refused step in its result', async 
     sent.push(e);
     return send(e);
   };
-  await closeChild(s.rt, author, s.store.pending.persona(author.personaId), 'done');
+  s.store.emit('session.patch', { id: author.id, patch: { lastTurnId: 'tr1' } });
+  await closeChild(s.rt, s.store.pending.session(author.id), s.store.pending.persona(author.personaId), 'done');
   const result = sent.find((e) => e.sessionId === lead.id && e.from === author.handle);
   assert.match(
     result?.text ?? '',
@@ -148,13 +171,13 @@ test('a staying agent’s first result carries the refused step too', () => {
   /** @type {any[]} */
   const sent = [];
   const persona = { id: 'pe_1', child: { by: 'se_parent', stay: true, topicId: 'th_c', replyTo: 'th_1' } };
-  const se = { id: 'se_1', handle: 'snowy-pond', personaId: persona.id, threadId: 'th_1' };
+  const se = { id: 'se_1', handle: 'snowy-pond', personaId: persona.id, threadId: 'th_1', lastTurnId: 't1' };
   const item = { kind: 'agent', sessionId: se.id, turnId: 't1', activity: { steps: replay('auto-unavailable', '') } };
   const rt = {
-    store: { pending: { session: () => ({ personaId: 'pe_x' }), persona: () => ({}), item: () => null, items: () => [item] } },
+    store: { pending: { session: () => ({ personaId: 'pe_x' }), persona: () => ({}), item: () => null, turnItems: () => [item] } },
     personas: { markChild: (/** @type {string} */ _id, /** @type {any} */ patch) => Object.assign(persona.child, patch) },
     delivery: { send: (/** @type {any} */ e) => sent.push(e) },
-    threads: { conversationToWrite: () => 'th_1', patchItem: () => {} },
+    threads: { conversationToWrite: () => 'th_1', conversationThreads: () => ['th_1'], patchItem: () => {} },
   };
   stays(/** @type {any} */ (rt), se, persona, false, () => ({ said: '' }));
   assert.match(sent[0].text, /It said nothing\.\n\nIts turn ended at a refused step: “Ran echo hi > out\.txt”/);

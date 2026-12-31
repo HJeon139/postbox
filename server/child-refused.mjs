@@ -3,19 +3,24 @@
 
 import { clip } from './helpers.mjs';
 
+/** The steps the Antigravity adapter adds as a turn ends, about the turn: not something the agent did after the refusal. */
+const NOTES = new Set(['agy-retried', 'agy-error']);
+
 /**
  * The child’s last step when it was refused and its turn ended there, as a line for the parent; '' otherwise. A turn that
  * was stopped, or that failed for another reason, didn’t end at it: only an empty reply’s failure keeps a raw ending
- * (empty-reply.mjs).
- * @param {any} rt @param {any} se @param {any} child
+ * (empty-reply.mjs). Its last turn alone counts, in whichever thread of the conversation that ran.
+ * @param {any} rt @param {any} se
  */
-export function refusedLast(rt, se, child) {
-  const own = rt.store.pending.items(child.topicId).filter((/** @type {any} */ i) => i.kind === 'agent' && i.sessionId === se.id);
-  // Its last turn’s steps: a refusal an earlier turn ended on isn’t how this one ended.
+export function refusedLast(rt, se) {
+  const own = rt.threads
+    .conversationThreads(se.threadId)
+    .flatMap((/** @type {string} */ id) => (se.lastTurnId ? rt.store.pending.turnItems(id, se.lastTurnId) : []))
+    .filter((/** @type {any} */ i) => i.kind === 'agent' && i.sessionId === se.id);
   const end = own.at(-1);
   if (end?.status === 'stopped' || (end?.error && !end.rawEnding)) return '';
-  const last = end?.turnId;
-  const step = own.findLast((/** @type {any} */ i) => i.turnId === last && i.activity?.steps?.length)?.activity.steps.at(-1);
+  const steps = own.findLast((/** @type {any} */ i) => i.activity?.steps?.length)?.activity.steps ?? [];
+  const step = steps.findLast((/** @type {any} */ s) => s.kind !== 'thought' && !NOTES.has(s.id));
   if (step?.state !== 'denied') return '';
   const detail = step.detail ? ` ${clip(step.detail, 400)}` : '';
   return `\n\nIts turn ended at a refused step: “${clip(step.label, 120)}”.${detail}`;

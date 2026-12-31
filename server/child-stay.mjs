@@ -93,7 +93,7 @@ function firstResult(rt, se, persona, said) {
   const { child } = persona;
   const now = Date.now();
   rt.personas.markChild(persona.id, { resulted: now, idleSince: now });
-  const words = said ? `\n\nWhat it said:\n\n${said}` : `\n\nIt said nothing.${refusedLast(rt, se, child)}`;
+  const words = said ? `\n\nWhat it said:\n\n${said}` : `\n\nIt said nothing.${refusedLast(rt, se)}`;
   const folder = child.place ? folderText(child.place, child.back) : '';
   const withStarter = Boolean(rt.store.pending.persona(rt.store.pending.session(child.by)?.personaId)?.child);
   const text = `${se.handle} finished the task you gave it, and stays in the room: @-mention it for more. ${KEEP} It leaves by itself ${withStarter ? 'when you leave, or ' : ''}after a day with no turn.${words}${folder}`;
