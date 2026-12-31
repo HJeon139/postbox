@@ -4,7 +4,7 @@ An agent whose background job is still running takes new messages right away. Th
 
 How, in one of two ways. Where a harness is shown to take a new message while its background work runs, its process stays alive and gets the message: that’s live input, and it comes first, for Claude Code on this computer. Where that isn’t proven, the turn ends when the model has replied, the job runs on, and its end wakes the agent that started it, once. Agents start background work their harness’s own way, with `run_in_background`, `&`, `nohup` or `tmux`, and Postbox adds no tool for it.
 
-**Where it stands:** for [#1614](https://github.com/HJeon139/postbox/issues/1614). The first step, live input for Claude Code on this computer, is built ([#2128](https://github.com/HJeon139/postbox/pull/2128), [#2158](https://github.com/HJeon139/postbox/pull/2158), [#2160](https://github.com/HJeon139/postbox/pull/2160), [#2165](https://github.com/HJeon139/postbox/pull/2165), [#2166](https://github.com/HJeon139/postbox/pull/2166), [#2172](https://github.com/HJeon139/postbox/pull/2172), [#2173](https://github.com/HJeon139/postbox/pull/2173)), except its third slice, a message during a turn ([#1975](https://github.com/HJeon139/postbox/issues/1975)). The second, Claude Code on a host, is built too: the turn ends at its reply and its shell jobs run on there (“Hosts”). An Antigravity agent on this computer is told to run a long command with `nohup` and a redirect, whose end wakes it (“The guide and intent.md”). On every other backend an agent is held as “The problem” lists. The first step’s design was decided on 8 December 2026, after review by the team’s agents and the owner’s approval, and the reference design is on [#1975](https://github.com/HJeon139/postbox/issues/1975#issuecomment-7528622216). **What’s next:** runs of the `longcheck` scenario with and without the guide’s new section (“The guide and intent.md”), then step 3, Kiro and Antigravity.
+**Where it stands:** for [#1614](https://github.com/HJeon139/postbox/issues/1614). The first step, live input for Claude Code on this computer, is built ([#2128](https://github.com/HJeon139/postbox/pull/2128), [#2158](https://github.com/HJeon139/postbox/pull/2158), [#2160](https://github.com/HJeon139/postbox/pull/2160), [#2165](https://github.com/HJeon139/postbox/pull/2165), [#2166](https://github.com/HJeon139/postbox/pull/2166), [#2172](https://github.com/HJeon139/postbox/pull/2172), [#2173](https://github.com/HJeon139/postbox/pull/2173)), except its third slice, a message during a turn ([#1975](https://github.com/HJeon139/postbox/issues/1975)). The second, Claude Code on a host, is built too: the turn ends at its reply and its shell jobs run on there (“Hosts”). An Antigravity agent on this computer is told to run a long command with `nohup` and a redirect, whose end wakes it (“The guide and intent.md”). A Codex agent on this computer runs a long command in one of Codex’s background terminals: its app-server lives on for it, takes new messages meanwhile, and the command’s end wakes the agent (“Codex”). On every other backend an agent is held as “The problem” lists. The first step’s design was decided on 8 December 2026, after review by the team’s agents and the owner’s approval, and the reference design is on [#1975](https://github.com/HJeon139/postbox/issues/1975#issuecomment-7528622216). **What’s next:** runs of the `longcheck` scenario with and without the guide’s new section (“The guide and intent.md”), then step 3, Kiro and Antigravity.
 
 **How this document got here:**
 - An earlier draft added four Postbox tools and a launcher. On [#1615](https://github.com/HJeon139/postbox/pull/1615) the owner directed that Postbox integrate with each harness instead, because agents use their harness’s own way and fumble Postbox-specific mechanisms.
@@ -23,7 +23,7 @@ Except for Claude Code on this computer since the first step, Postbox ends a tur
 | Claude Code, on a host | Nothing behind shell jobs, since the second step. Before it, the same wait, on the host; a background subagent or a Monitor still holds it | Before the second step, and behind a subagent or a Monitor since, 2 h. Then the turn is stopped as hung (#847, `server/remote/turns-background.mjs`) |
 | Kiro and Antigravity, this computer | An unredirected `cmd &` holds the CLI’s pipes, so `close` comes only when `cmd` ends | The job’s whole run. No bound |
 | Kiro, on a host | Not verified. The host’s runner ends the harness at `exit`, not `close` (`server/remote/host/runner-turn.mjs`), so the held-`close` wait probably doesn’t exist there | Not verified. A quiet turn on a host with no running step is stopped as hung after the host’s `stallTimeout`, 15 minutes by default (`shared/remote-settings.mjs`, `server/remote/turns-resume.mjs`) |
-| Codex | Nothing: the turn ends at the reply. But Postbox kills the turn’s process group then (`stopTurn` in `server/adapters/codex.mjs`), so background work dies, and the guide tells Codex agents to wait in the foreground (`TURN_ENDS` in `server/adapters/guide.mjs`) | The command’s whole run, as a foreground call |
+| Codex | Nothing: the turn ends at the reply. Before step 4, Postbox killed the turn’s process group then, so background work died, and the guide told Codex agents to wait in the foreground. It still does on a host and for a temporary agent (`server/adapters/guide-turn-ends.mjs`) | The command’s whole run, as a foreground call |
 
 The evidence:
 - **Measured with the real CLI in #1614:** a Claude Code reply with no background command exited at 7.6 s. The same reply after `sleep 90` with `run_in_background` exited at 98.2 s.
@@ -341,10 +341,10 @@ Each step is its own change, with its own checks, and lands in this order. The o
 | 1 | Claude Code, this computer | Live input | Today’s wait | None | No wait after a reply |
 | 2 | Claude Code on a host | Ending the turn at the reply, kept by the daemon. Live input isn’t proven on a host: the daemon has no channel that sends input to a running harness (`tests/fixtures/delivery-routes.md`, the backend table) | Today’s wait | 2 h (#847) | Free behind shell jobs. A subagent or a Monitor: at most 2 h |
 | 3 | Kiro and Antigravity, here and on a host | Ending the turn at the CLI’s exit | Today’s wait for an unredirected `cmd &`. A redirected job already frees the agent. Its end wakes an Antigravity agent on this computer, which is told to run long commands that way (“The guide and intent.md”); it wakes no other | None on this computer. Not verified on a host: see “The problem” | Free at the reply, with a wake |
-| 4 | Codex, here and on a host | Keeping background work at the turn’s end | No message waits behind a background job, since none survives the turn: the guide says to run the command in the foreground, and a message waits for that call | The command’s run | Background work is kept, with a wake |
+| 4 | Codex. Built on this computer (“Codex”), not on a host | Live input: the app-server lives on while one of its background terminals runs | On a host, no message waits behind a background job, since none survives the turn: the guide says to run the command in the foreground, and a message waits for that call | On a host, the command’s run | Background work is kept, with a wake |
 | 5 | Live input for a backend above that ends its turn at the reply, once it’s proven there | Live input | The two waits in “When a turn still waits” | 2 h | No wait after a reply |
 
-Kiro, Codex and Antigravity run on hosts (`server/adapters/adapter.mjs`, the `remote` capability). Each gets its step on a host in the same change as on this computer.
+Kiro, Codex and Antigravity run on hosts (`server/adapters/adapter.mjs`, the `remote` capability). Kiro and Antigravity get their step on a host in the same change as on this computer. Codex’s on a host is still to come.
 
 ### Hosts
 
@@ -359,7 +359,7 @@ Built for Claude Code. Before it, a turn on a host waited up to 2 h.
 - **A job has a Stop of its own** once its turn has ended, asked again until the host says the job is gone. Deleting the agent’s session stops its jobs, where the host is connected; removing Postbox from the host stops every job it kept, and a host with one can’t be renamed.
 - **Not built: Send now on a host keeps no jobs.** It interrupts a turn before its reply, and stops the turn’s jobs with it, as Stop does.
 - **Kiro’s step on a host runs in the daemon:** it reads the runner’s group after the harness’s `exit`, and again 1 s later, as “Kiro and Antigravity” says.
-- **Codex’s step on a host runs in the daemon too:** the signals by pid, each checked against its start time, as “Codex” says.
+- **Codex’s step on a host** isn’t designed: there the daemon stops the app-server at the turn’s end, and nothing sends a later message to a running one.
 
 ```mermaid
 sequenceDiagram
@@ -416,23 +416,29 @@ The live check, per CLI, still to run for Kiro: at a normal end, does the CLI ex
 
 ### Codex
 
-**Overtaken by the checks of 31 December 2026 (“The problem”), and not built.** The plan below keeps children that `&` left behind, and Codex leaves none: it stops them as their shell exits. Its own background terminals outlive the turn for as long as the app-server lives, so live input fits Codex: Postbox keeps the app-server while a terminal runs, starts the next message’s turn in it, and wakes the agent once at the terminal’s `item/completed`, since Codex starts no turn itself. The process would hold its token between turns, as Claude Code’s does, so it’s reviewed as a security change. On a host it isn’t checked.
+Codex has live input on this computer (`server/adapters/codex-live.mjs`), by the checks of 31 December 2026 (“The problem”). What a command leaves behind with `&` or `nohup` is lost, since Codex stops it as the command returns. A command run as itself goes on in one of Codex’s background terminals for as long as the app-server lives.
+- **At the turn’s end,** each command of that turn still running becomes a job, and the app-server lives on. With none running it’s stopped, as before.
+- **A new message** starts a turn on the same thread in the running app-server, at once. It must be the process the message would start itself: the same thread, folder, app-server arguments, guide, model, effort, permissions and skills. Otherwise it waits for the process to exit, as for Claude Code.
+- **The job’s end** wakes the agent once, with its exit code and the end of its output. Codex reports the end only to its client and starts no turn, so Postbox’s wake says it. Once no job and no turn is left, the app-server is stopped, and the next turn starts when its whole group has gone.
+- **A command that ends while the model writes the turn’s last answer** isn’t running at the turn’s end, and the model never heard that it ended: Codex says so only at its next request. Its end wakes the agent too (`server/adapters/codex-unheard.mjs`). One that fails at once needs nothing: the call that started it returns the error.
+- **Its token** for Postbox’s tools is good while it lives, as Claude Code’s is, with no time limit of its own: as long as a command runs. Between turns a read runs and a write is refused (`server/mcp-caller.mjs`). An approval Codex asks for between turns is refused. What ends the token, from the moment Postbox decides to end the process:
+  - the last command’s end, with no turn running;
+  - a Stop, whether it ends the jobs or keeps them; a job’s own Stop ends it only as that was the last job;
+  - a save that narrows what the agent may do, once the person confirms it;
+  - the agent’s removal;
+  - Postbox’s shutdown, which waits up to 4 s for the process to exit, and leaves a wake for after the start.
 
-The plan before those checks: Codex’s turn already ends at the reply, so no message waits. What’s missing is the job: Postbox stops the app-server’s whole group at each turn’s end, so an agent that wants a long command to finish has to hold its turn open for it.
-- **At the turn’s end the app-server is still alive,** so its group holds two kinds of member, and the parent tells them apart:
-  - **Background:** a member whose parent is init or the subreaper, and whose start time falls inside the turn. Its shell exited and left it running, which is what `cmd &` and `nohup cmd &` do. A fake harness running `/bin/sh -c 'node -e … & echo $!'` showed the shell living 4.7 to 4.9 ms and its child’s parent becoming pid 1, in the group the shell had (during #1615’s review). It’s kept, with its descendants.
-  - **Everything else:** the app-server, its helpers and any call still running. It’s stopped, as on `main`.
-- **A group that holds a kept member can’t take a group signal,** so each other member is signaled by its own pid: SIGINT, then SIGKILL after `GRACE_MS` to whatever a fresh read of the group still shows, kept members and their descendants spared. Before each pid signal Postbox reads that pid’s start time again and skips one that changed, since a reused pid is the risk of signaling by pid. The local `ps` read (`listProcesses`) gains `lstart` for this.
-- **A group with no background member** gets the group signal `main` sends.
-- **The wake** is the one in “Ending the turn at the reply”. `TURN_ENDS` goes from Codex’s guide in the same change.
-
-Its live check: does the app-server end a turn while a backgrounded child runs, and what does it do to that child? Is a backgrounded child still in the app-server’s group, with init as its parent? Does a turn with no background command keep nothing?
+  A crash of Postbox ends it too: tokens are only in memory, and the app-server ends as its input closes, with its command (seen on macOS).
+- **Stop** ends the app-server and its jobs, or keeps the jobs the person keeps. A job’s own Stop reaches only its group. Codex’s shell is replaced by a simple command, so `ps` may not show the job’s wording. What tells its group apart is that each command leads a session, which Codex’s helper and its MCP servers don’t (`server/adapters/job-shells.mjs`). With several jobs whose words `ps` doesn’t show, a job’s own Stop says it can’t find the process rather than guess.
+- **A kept job with no redirect** has lost the app-server that read its output, so it may end at its next print. The guide says to send the output to a file.
+- **A subagent of an earlier turn** goes on in the app-server too (seen with codex-cli 0.179.0). What it says while a later turn runs isn’t that turn’s, so it’s left out. It doesn’t keep the app-server up, and its end wakes no one.
+- **A temporary agent’s turn** still waits for its commands (`server/adapters/codex-late.mjs`), since it leaves at its result.
 
 ### Live input on the other backends
 
 The first step’s design is the native fix on any harness that can take a message while its background work runs: nothing is stopped, subagents and Monitors are covered, the harness reports each task’s end itself, and no wake from Postbox is needed.
 
-designs/508/delivery-routes.md, “Model turns and a live backend execution (A′)”, names the state `background-wait`; its “Caller sweep: one lifetime used for two facts” makes it “eligible only through proven live input”. So a backend gets it only with a passing run of its own after a result. Today that’s the Claude Code CLI on this computer alone: Codex’s `turn/steer` is recorded only at a turn’s start, Kiro and Antigravity have no input route recorded, and every route on a host is unverified (`tests/fixtures/delivery-routes.md`, the backend table). Where it’s proven and built for a backend:
+designs/508/delivery-routes.md, “Model turns and a live backend execution (A′)”, names the state `background-wait`; its “Caller sweep: one lifetime used for two facts” makes it “eligible only through proven live input”. So a backend gets it only with a passing run of its own after a result. Today that’s Claude Code and Codex on this computer: Kiro and Antigravity have no input route recorded, and every route on a host is unverified (`tests/fixtures/delivery-routes.md`, the backend table). Where it’s proven and built for a backend:
 - the backend takes live input in place of ending the turn at the reply;
 - the waits in “When a turn still waits” go, for that backend;
 - the 2 h bound on a host’s waiting turn goes, for Claude Code there.
@@ -449,7 +455,8 @@ Stopping a job:
 
 ## The guide and intent.md
 
-- **A backend whose step has landed** is told that background work is fine, since it’s woken when it ends. It’s true under both fixes: with live input the harness starts the turn that reports the job, and otherwise Postbox sends the wake. For Codex it replaces `TURN_ENDS`.
+- **A backend whose step has landed** is told that background work is fine, since it’s woken when it ends. It’s true under both fixes: with live input the harness starts the turn that reports the job, and otherwise Postbox sends the wake.
+- **Codex on this computer** is told in its system prompt (`server/adapters/guide-turn-ends.mjs`) to start a command of over a minute plainly, with its output in `.postbox-output/`, as Antigravity’s goes, and a short yield time, and to end its turn. No run with a real model has shown yet that agents follow it.
 - **Claude Code on this computer** is told in two places (`server/adapters/guide.mjs`), which its adapter asks for with `jobsWake`:
   - `LONG_COMMANDS`, a section of the system prompt: start a long command with `run_in_background` and no `&` or `nohup` in it, don’t wait for it in the turn, and say what’s running and what’s left to do before ending the turn. The turn its end starts took no one’s message, so its reply goes back to no one (`server/reply-back.mjs`), and the agent is told to @mention whoever waits for the result.
   - `JOBS_WAKE`, a sentence in each turn’s message in a room. The line before it said nothing wakes an agent to do what it left for later, which was no longer true. It also reaches a conversation whose system prompt Claude Code recorded before the section existed. An agent alone in such a conversation is told only after a compaction.
@@ -508,7 +515,7 @@ Ending the turn at the reply:
 Each later step adds its own, on the same pattern:
 - **Hosts:** a fake daemon through a kept stop, a disconnect, an exit while away and a reconnect, a restart, and an old daemon’s welcome, which keeps the wait (`tests/remote-turns-jobs.test.mjs`); the daemon itself (`tests/remote-daemon-jobs.test.mjs`); and the process groups with real processes (`tests/process/remote-host-jobs.test.mjs`).
 - **Kiro and Antigravity:** a fake harness in both stdio layouts. With `cmd` unredirected, the turn ends at `exit`, the job keeps writing, isn’t killed by SIGPIPE, and wakes its agent once. A CLI that exits without its terminal event fails the turn after 2 s with the reply read so far. A helper gone at the second read wakes no one.
-- **Codex:** a mixed group, where the background member survives and a foreground child stops, each signaled by its own pid. A child started during the grace period is reaped. A reused pid is skipped.
+- **Codex:** a recorded app-server session through a room (`tests/codex-live.test.mjs`): the turn’s end, a message meanwhile, the wake, a command that ended unheard, each kind of Stop, the agent’s removal, a shutdown, a crash, and a changed setting. The process groups are tested from a recorded `ps` (`tests/job-shells.test.mjs`).
 
 ## Later, not part of #1614
 

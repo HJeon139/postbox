@@ -7,7 +7,7 @@ import { wakeAfterShutdown } from './live-wakes.mjs';
 /**
  * When Postbox shuts down: every turn’s CLI runs in its own process group, and so do the jobs Postbox kept running,
  * so they’d outlive it. Each is stopped, jobs too, and this waits for the kept jobs to go, up to 5 s
- * (kept-jobs.mjs), then for the turns’ processes to exit, up to graceMs.
+ * (kept-jobs.mjs), then for the turns’ processes, and those between turns, to exit, up to graceMs.
  * @param {any} rt  the runtime
  * @param {{ graceMs?: number }} [opts]
  */
@@ -47,7 +47,9 @@ export async function stopTurns(rt, { graceMs = 4000 } = {}) {
   const late = new Promise((r) => {
     timer = setTimeout(r, graceMs);
   });
-  await Promise.race([Promise.all([...rt.exiting.values()].map((x) => x.turn.exited)), late]);
+  // A process between turns too: what it runs may be stopped only as it exits (stopTurn), and would outlive Postbox.
+  const idle = [...rt.running.executions.keys()].map((id) => rt.running.processExit(id));
+  await Promise.race([Promise.all([...[...rt.exiting.values()].map((x) => x.turn.exited), ...idle]), late]);
   clearTimeout(timer);
   // A deleted agent’s memory waits for its stopped turn to exit (#1797). Postbox waits no longer, so its forget starts
   // now, unawaited: a turn that never exits would otherwise keep that memory on disk for good.

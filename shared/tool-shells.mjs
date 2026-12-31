@@ -21,13 +21,13 @@ const bare = (command) => {
 };
 
 /**
- * Whether a tool shell runs this command: what it evals is the command, give or take a leading `cd <dir> &&` and
+ * Whether a tool shell runs this command: what it evals, or its `-c` argument, is the command, give or take a leading `cd <dir> &&` and
  * whitespace. No looser: a job that matches no shell is kept with all of them, but one that matches the wrong shell
  * leaves its own to be killed as a foreground call.
  * @param {{ command: string }} shell @param {string} command
  */
 export function runsCommand(shell, command) {
-  const ran = evalOf(shell.command);
+  const ran = evalOf(shell.command) ?? /^(?:\S*\/)?(?:ba|z|da|k)?sh -l?c ([\s\S]+)$/.exec(shell.command)?.[1] ?? null; // Codex’s: `/bin/zsh -lc <command>`
   const want = bare(command);
   return ran !== null && want !== '' && bare(ran) === want;
 }

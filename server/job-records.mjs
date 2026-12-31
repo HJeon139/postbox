@@ -3,6 +3,7 @@
 // server/kept-jobs.mjs. Each exported function here takes the runtime first.
 
 import { cutText } from '../shared/text-parts.mjs';
+import { tailOf } from './child-command.mjs';
 import { recheckChild } from './child-recheck.mjs';
 import { clipText } from './helpers.mjs';
 import { keptGroupsOf } from './kept-jobs.mjs';
@@ -129,7 +130,7 @@ export function recordJob(rt, turn, j) {
   }
   if (typeof j.state === 'string' && j.state !== 'running') {
     const lost = turn.keepJobs.has(id) && !old.kept;
-    endJob(rt, se.id, id, old.stopping || lost ? 'stopped' : j.state, lost ? KEEP_LOST : null);
+    endJob(rt, se.id, id, old.stopping || lost ? 'stopped' : j.state, lost ? KEEP_LOST : null, { wake: j.wake ?? null });
   }
 }
 
@@ -137,9 +138,10 @@ export function recordJob(rt, turn, j) {
  * A job ended: it leaves the session’s list, and its step shows how.
  * @param {any} rt  the runtime
  * @param {string} sessionId @param {string} jobId @param {string} state @param {string|null} [detail]
- * @param {{ by?: 'you' | null, tell?: boolean }} [opts]  tell: false when the agent hears it another way, or is gone
+ * @param {{ by?: 'you' | null, tell?: boolean, wake?: Ended | null }} [opts]  tell: false when the agent hears it another
+ *   way, or is gone; wake: how it ended, when its harness starts no turn to report it (Codex), so its agent is woken with it
  */
-export function endJob(rt, sessionId, jobId, state, detail = null, { by = null, tell = true } = {}) {
+export function endJob(rt, sessionId, jobId, state, detail = null, { by = null, tell = true, wake = null } = {}) {
   // Pending, so a job ended or kept behind a held commit is seen (#957).
   const se = rt.store.pending.session(sessionId);
   const job = se?.jobs?.find((j) => j.id === jobId);
@@ -161,7 +163,7 @@ export function endJob(rt, sessionId, jobId, state, detail = null, { by = null, 
   // A job its turn left running held a child that failed: it closes now, as its end starts no turn for it (#2548).
   recheckChild(rt, sessionId);
   // One its own command left ended by itself: the agent is woken once, as a check (#1614). The person’s Stop wakes no one.
-  if (job.left && tell && state === 'done') wakeAtEnd(rt, se, job);
+  if (wake ? state !== 'stopped' : job.left && tell && state === 'done') wakeAtEnd(rt, se, job, wake);
   // A job Postbox kept running ended after its CLI had gone, so the agent hears it on its next turn.
   else if (job.kept && tell)
     rt.sessions.tell(
@@ -235,9 +237,14 @@ export function expireStaleJobs(rt) {
   }
 }
 
-/** Wakes a job’s agent once at its end, as a host’s job does (remote/turns-jobs.mjs). @param {any} rt @param {any} se  as endJob read it @param {any} job */
-function wakeAtEnd(rt, se, job) {
+/** @typedef {{ exitCode: number | null, output: string }} Ended */
+/** A job’s exit code and the end of what it printed. @param {Ended} ended */
+const howEnded = ({ exitCode, output }) =>
+  `\n\nExit code: ${exitCode ?? 'unknown'}${output.trim() ? `\n\nThe end of its output:\n\n${tailOf(output.trimEnd())}` : ''}`;
+
+/** Wakes a job’s agent once at its end, as a host’s job does (remote/turns-jobs.mjs). @param {any} rt @param {any} se  as endJob read it @param {any} job @param {Ended | null} ended */
+function wakeAtEnd(rt, se, job, ended) {
   if (se.retiredFork) return;
-  const text = `Your background job ${job.id} (\`${clipText(job.command, 200)}\`) has ended.${job.outputFile ? ` Its output is in ${job.outputFile}.` : ''} Check what it did, and finish what you left for when it ended.`;
+  const text = `Your background job ${job.id} (\`${clipText(job.command, 200)}\`) has ended.${job.outputFile ? ` Its output is in ${job.outputFile}.` : ''} Check what it did, and finish what you left for when it ended.${ended ? howEnded(ended) : ''}`;
   rt.delivery.send({ sessionId: se.id, threadId: job.threadId, source: 'check', text: 'Background job ended', message: { kind: 'notice', text } });
 }

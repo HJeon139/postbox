@@ -61,7 +61,7 @@ const chose = (/** @type {any} */ t, /** @type {import('./switch-facts.mjs').Swi
 const EFFORT_WORDS = { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max' };
 /**
  * What the row must name for the model: the family (“Sonnet 5.5”), or the id. On Codex’s default, the model Codex
- * reported for the turn (server/adapters/codex.mjs, startTurn), and false when it reported none of its own, since a
+ * reported for the turn (server/adapters/codex-start.mjs, startTurn), and false when it reported none of its own, since a
  * row on “Codex’s default” then never got it. Null when any will do: Kiro’s router names no model.
  * @param {{ backend: string, model: string }} t @param {import('./switch-facts.mjs').Switch} s
  * @returns {string|null|false}

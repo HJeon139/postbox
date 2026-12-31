@@ -16,6 +16,7 @@ import { askedText } from '../standing-ask.mjs';
 import { handOffFor, longCommand } from './guide-hand-off.mjs';
 import { readyReviewFor } from './guide-ready-review.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
+import { turnEnds } from './guide-turn-ends.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
 import { bodyWithPictures, withPictureLines } from './turn-pictures.mjs';
 
@@ -38,7 +39,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
     persona.description ? `Your role: ${persona.description}` : '',
     persona.instructions ? `The person’s instructions for you:\n${persona.instructions}` : '',
     setup ? SETUP_CHECK : '',
-    codex ? TURN_ENDS : '',
+    codex ? turnEnds(jobsWake === 'terminal') : '',
     codex ? CODEX_WRITING : '',
     jobsWake === true ? LONG_COMMANDS : '',
     guideText(),
@@ -129,8 +130,9 @@ const EVERYONE = ' @all wakes every agent here: write it only when each of them 
  * The exception to carryOn’s “nothing wakes you”, for an agent whose background work does. It’s in each turn’s message,
  * so it also reaches a conversation whose system prompt was recorded before LONG_COMMANDS was in it.
  */
-const JOBS_WAKE = (/** @type {true | 'nohup'} */ how) =>
-  ` The exception is a command you started ${how === 'nohup' ? 'in the background with nohup, as below' : 'with run_in_background'}: its end wakes you, so end your turn rather than wait for it, then @mention any agent waiting for the result.`;
+const STARTED = { nohup: 'you started in the background with nohup, as below', terminal: 'you left running, as “When your turn ends” says' };
+const JOBS_WAKE = (/** @type {true | keyof typeof STARTED} */ how) =>
+  ` The exception is a command ${how === true ? 'you started with run_in_background' : STARTED[how]}: its end wakes you, so end your turn rather than wait for it, then @mention any agent waiting for the result.`;
 
 /**
  * A team finishes while the person is away (intent.md, “Purpose”). Rooms stopped short of it in two ways
@@ -197,16 +199,6 @@ const SETUP_CHECK = `## Before blaming the setup
 Your own model calls work, so don’t ask the person to change their setup or credentials on a hunch. Compare the failing command with a working one that changes one thing; rerun it yourself only if it just reads or checks something, and otherwise ask first. If you can’t confirm the cause, say it’s a guess and what you compared.`;
 
 /**
- * Work left for later is work nobody does: an agent ended turns with “results will follow”, and nothing woke it when
- * they did. Postbox wakes an agent only for a message, a mention or a wake it scheduled (intent.md, “Attention and
- * wakes”), so the agent is told to finish, or to schedule its own wake. Only Codex agents are told: the habit was
- * Codex’s, and on Codex the turn’s process group stops when the turn completes (adapters/codex.mjs).
- */
-const TURN_ENDS = `## When your turn ends
-
-Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. To wait for a pull request’s checks, call schedule_wake with checks: you’re woken once, when they end. Once they’ve passed, call it again to wait for the pull request’s review: a review or a label change wakes you. If you must wait for anything else to end, give the wait to a temporary agent. Otherwise call schedule_wake only to come back at a time, with a note to yourself, not to look again and again whether something has ended.`;
-
-/**
  * Agents that weren’t told their background work wakes them kept their turns open for it, with `sleep` in a loop until
  * it ended, and every message to them waited (#1614). Some also put `( … ) &` inside a background call, so Claude Code
  * reported the wrapper’s end and the agent polled for the rest. Only for an agent this is true of: a Claude Code
@@ -222,7 +214,7 @@ Don’t wait for it in your turn, with sleep, a loop or a call that blocks until
  * Codex agents wrote less and less Markdown over a long room, and their hand-offs ran words together
  * (“reviewstillP1”): in one room, 56% of a Codex agent’s long messages had any structure against 97–100% for the
  * other agents, and 11 of its hand-offs were garbled. Codex’s own prompt says it “may” format and to use lists
- * sparingly, so this says what Postbox shows and wants. Codex only, like TURN_ENDS above.
+ * sparingly, so this says what Postbox shows and wants. Codex only, like turnEnds.
  */
 const CODEX_WRITING = `## How you write here
 

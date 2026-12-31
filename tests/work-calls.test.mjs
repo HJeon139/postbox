@@ -158,6 +158,7 @@ test('a command Codex wraps in a login shell is shown as the agent wrote it, in 
     .map((e) => [e.params.item.command, e.params.item.commandActions[0].command]);
   assert.equal(commands.length, 3);
   for (const [ran, asked] of commands) assert.equal(unwrapShell(ran), asked);
+  assert.equal(unwrapShell('/bin/zsh -lc ./j.sh'), './j.sh', 'one plain word, which Codex doesn’t quote');
   assert.equal(unwrapShell('git status'), 'git status', 'a command with no wrapper is kept as it is');
 });
 

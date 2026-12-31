@@ -1,4 +1,4 @@
-// Whether a message enters a Claude Code process that outlived its turn (#1975; designs/508/1975-live-process.md,
+// Whether a message enters an agent’s process that outlived its turn (#1975; designs/508/1975-live-process.md,
 // “Which message enters a live process”). The runtime asks before the message’s turn begins, so a message that can’t
 // enter waits with nothing begun: for the exit, or, one kept out only by a job’s report, until that has come
 // (letHeldIn, live-process.mjs). The adapter decides from the arguments (claude-admit.mjs), and the runtime adds what
@@ -74,7 +74,7 @@ export function probeContext(rt, se, execution, message = { kind: 'user', text: 
  */
 export function refusedAtWrite(execution) {
   if (execution && !execution.control.reporting?.()) execution.refused = true;
-  return Object.assign(new Error('Claude Code’s running process could no longer take the message.'), { name: 'AbortError', notTaken: true });
+  return Object.assign(new Error('The agent’s running process could no longer take the message.'), { name: 'AbortError', notTaken: true });
 }
 
 /**

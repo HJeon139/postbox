@@ -896,9 +896,11 @@
     "37": "her",
     "38": "on"
   },
+  "codex-app-server/background-terminal.jsonl": { "7": "reply 2", "14": "\n\nreply 3" },
   "codex-app-server/compact.jsonl": {
     "9": "OK"
   },
+  "codex-app-server/ended-unheard.jsonl": { "9": "reply 2" },
   "codex-app-server/fail-before-output.jsonl": {},
   "codex-app-server/late-command.jsonl": {
     "2": "I’ll run the command once and stop as soon as the tool reports it’s still running.",

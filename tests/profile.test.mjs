@@ -201,5 +201,7 @@ test('every backend is given the note as the turn has it: one function words a t
   const adapters = readdirSync(dir).filter((f) => f.endsWith('.mjs') && /\basync deliver\(/.test(readFileSync(new URL(f, dir), 'utf8')));
   const real = adapters.filter((f) => f !== 'mock.mjs');
   assert.deepEqual(real.sort(), ['antigravity-cli.mjs', 'claude-code.mjs', 'codex.mjs', 'kiro-cli.mjs'], 'a new adapter: check it here, and it joins the list');
-  for (const f of real) assert.match(readFileSync(new URL(f, dir), 'utf8'), /\bformatMessage\(/, `${f} words its prompt with formatMessage`);
+  // Codex’s words it where a turn starts, for a new app-server and a running one.
+  const words = (/** @type {string} */ f) => (f === 'codex.mjs' ? 'codex-start.mjs' : f);
+  for (const f of real) assert.match(readFileSync(new URL(words(f), dir), 'utf8'), /\bformatMessage\(/, `${f} words its prompt with formatMessage`);
 });
