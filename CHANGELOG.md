@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.40 (2026-12-31)
+
+### Fixes
+
+- **agy:** wake on a command that fails at once, and keep its output out of git
+- **agy:** tell agents to run long commands in the background
+
 ## 5.87.39 (2026-12-31)
 
 ### Fixes
