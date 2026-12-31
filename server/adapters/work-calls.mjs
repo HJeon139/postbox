@@ -16,6 +16,7 @@ export function unwrapShell(command) {
   const m = /^(?:\S*\/)?(?:ba|z)?sh -lc ([\s\S]+)$/.exec(s);
   if (!m) return s;
   const arg = m[1];
+  if (/^[^\s'"\\]+$/.test(arg)) return arg; // one plain word, which Codex doesn’t quote (recorded: /bin/zsh -lc ./j.sh)
   if (/^'[\s\S]*'$/.test(arg)) return arg.slice(1, -1).replaceAll(`'\\''`, `'`);
   if (/^"[\s\S]*"$/.test(arg)) return arg.slice(1, -1).replace(/\\(["\\$`])/g, '$1');
   return s;
