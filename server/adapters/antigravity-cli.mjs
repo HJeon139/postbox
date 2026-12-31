@@ -31,7 +31,7 @@ import { rewordRefusals } from './agy-fell-back.mjs';
 import { GIVE_UP_WAIT_MS, giveUpError, watchGiveUp } from './agy-give-up.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
 import { commandLeftovers, leftoversWake } from './agy-leftovers.mjs';
-import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
+import { agyPlugin, agySkillFiles, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
 import { agyStartError, approvalNote, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
 import { deliverOnHost } from './agy-remote.mjs';
@@ -133,7 +133,7 @@ export function agyRules({ persona, guide, schemas = null, hooked = false, place
   return `${[guide, schemas ? toolsNote(schemas) : '', approval, limits, place].filter(Boolean).join('\n\n')}\n`;
 }
 
-export { agyPlugin, excludeFile, excludePlugin, PLUGIN_DIR, refusalFollowUp, stepId };
+export { agyPlugin, excludePlugin, PLUGIN_DIR, refusalFollowUp, stepId };
 
 // A conversation agy no longer has: since 1.5.20 it says so and exits before any init (recorded:
 // tests/agy-conversation-gone.test.mjs), where it used to start a new one under another id.

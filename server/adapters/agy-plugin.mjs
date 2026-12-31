@@ -2,12 +2,12 @@
 // git status.
 
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import { isRepository } from '../../shared/git-repository.mjs';
+import { dirname, join } from 'node:path';
 import { HOOK_TIMEOUT_S } from '../remote/host/agy-hook.mjs';
 import { agyHooksJson } from '../remote/host/agy-hook-check.mjs';
 import { agentSkillFiles } from './agent-plugin.mjs';
 import { configHash, dropPlugin, notePlugin, PLUGIN_DIR, removePluginFolder, writeRefusal } from './agy-plugin-record.mjs';
+import { excludeFile } from './git-exclude.mjs';
 import { POSTBOX_SERVER } from './setup.mjs';
 import { postboxSkillsOn } from './skill-config.mjs';
 
@@ -75,27 +75,6 @@ export const agySkillFiles = (persona) => agentSkillFiles(postboxSkillsOn(person
 // Where the plugin goes in the agent’s folder: defined beside the record of where it was written, and kept here for
 // those that import it from this module.
 export { PLUGIN_DIR };
-
-/**
- * The repository’s exclude file for a folder, or null outside a git repository. Read from the files, without git:
- * the nearest .git above the folder is the repository’s folder, or, in a worktree or a submodule, a file that names
- * it (“gitdir: …”). A marker folder git passes over is passed over here too (shared/git-repository.mjs, #319). A
- * worktree shares its main repository’s exclude file, which its commondir names.
- */
-export async function excludeFile(cwd) {
-  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
-    const git = join(dir, '.git');
-    const pointer = await readFile(git, 'utf8').catch((e) => (e?.code === 'EISDIR' ? '' : null));
-    if (pointer === '' && isRepository(git)) return join(git, 'info', 'exclude');
-    const gitdir = pointer === null ? null : /^gitdir:\s*(.+)$/m.exec(pointer)?.[1]?.trim();
-    if (gitdir) {
-      const own = resolve(dir, gitdir);
-      const common = (await readFile(join(own, 'commondir'), 'utf8').catch(() => '')).trim();
-      return join(common ? resolve(own, common) : own, 'info', 'exclude');
-    }
-    if (dirname(dir) === dir) return null;
-  }
-}
 
 /** Adds the plugin folder to the repository’s exclude file, once, so it never shows in git status. */
 export async function excludePlugin(cwd) {

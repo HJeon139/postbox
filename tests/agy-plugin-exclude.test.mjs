@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { excludeFile, excludePlugin } from '../server/adapters/agy-plugin.mjs';
+import { excludePlugin } from '../server/adapters/agy-plugin.mjs';
+import { excludeFile } from '../server/adapters/git-exclude.mjs';
 import { gitRepositoryAt } from './git-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
