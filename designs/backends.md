@@ -81,8 +81,8 @@ flowchart TD
 
 **Tokens in Work ([#2890](https://github.com/HJeon139/postbox/issues/2890)).** Each turn’s tokens go to the work ledger in one shape: input read apart from the cache, output, cache reads and cache writes. Until #2890, only Claude Code reported them, so Work’s totals left out every Codex and Antigravity turn ([`server/adapters/turn-tokens.mjs`](../server/adapters/turn-tokens.mjs)).
 - **Claude Code:** each result’s usage.
-- **Codex:** `thread/tokenUsage/updated`. Its thread total counts the thread’s earlier turns, so a turn’s figure is the total now less the total before its first request. Its input counts include the cached ones, which are taken out. A subagent’s thread isn’t counted.
-- **Antigravity:** the sum of the turn’s steps as they finish, so a turn that ends with no result still has a figure, then the result’s usage, the whole turn’s. agy writes no cache of its own. A subagent’s model calls, read from agy’s log for its ring, aren’t counted.
+- **Codex:** `thread/tokenUsage/updated`. Its thread total counts the thread’s earlier turns, so a turn’s figure is the total now less the total before its first request. A resumed thread says its total again before the turn starts, which is that total before. Its input counts include the cached ones, which are taken out. A subagent’s thread isn’t counted.
+- **Antigravity:** the sum of the turn’s steps as they finish. The result’s usage isn’t used: it counts the conversation’s earlier turns too. agy writes no cache of its own. A subagent’s model calls, read from agy’s log for its ring, aren’t counted.
 - **Kiro:** nothing. Its stream gives a breakdown of the context, not what a turn spent.
 
 **A context window, for any model.** It “should continue to work even with newer model names” (the owner, 16 December 2026). So the harness’s own report wins, and until it comes the window is assumed from the model’s family, never from its version: a new model needs nothing added ([`server/adapters/context-usage.mjs`](../server/adapters/context-usage.mjs)).

@@ -272,7 +272,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
     if (s?.usage) {
       st.stepUsage = true;
       context(s.usage);
-      ctx.usage?.({ key: spentKey, tokens: spent.step(key(s), s.usage) }); // Work’s count of the turn’s tokens (#2890)
+      ctx.usage?.({ key: spentKey, tokens: spent(key(s), s.usage) }); // Work’s count of the turn’s tokens (#2890)
     }
     switch (s?.step_type) {
       case 'agent_response': {
@@ -364,9 +364,8 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
           }
           st.finished = r;
           deniedAfter(r.denied_actions, st, ctx, emit);
-          // The result’s usage is the whole turn’s total: the context only when no step reported its own.
+          // The result’s usage is the whole conversation’s total: the context only when no step reported its own.
           if (r.usage && !st.stepUsage) context(r.usage);
-          if (r.usage) ctx.usage?.({ key: spentKey, tokens: spent.result(r.usage) });
           emit({ kind: 'turn_end', isError: r.status !== 'SUCCESS' && !(st.went && !st.stuck) });
           const error = r.status === 'SUCCESS' ? null : String(r.error || r.status || 'no reason given');
           // agy can end each later turn of a conversation with the last one’s error again (#335).

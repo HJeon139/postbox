@@ -50,13 +50,14 @@ test('#2890 a later Codex request adds to the turn, and a thread’s earlier tur
       },
     },
   });
+  m.push({ method: 'turn/started', params: { turn: { id: 'turn-2' } } });
   m.push(req(5000, 1000)); // the thread had 4,000 before this turn
   m.push(req(8000, 3000));
   m.push(req(8000, 3000)); // the same reading again adds nothing
   assert.deepEqual([...usage.values()], [{ input: 2000, output: 400, cacheRead: 2000, cacheWrite: 0 }]);
 });
 
-test('#2890 an Antigravity turn reports its steps’ tokens as it goes, then its result’s total', () => {
+test('#2890 an Antigravity turn reports its steps’ tokens as it goes, and its result adds nothing', () => {
   const { ctx, usage } = ctxOf();
   const m = createAgyMapper(ctx, { now: () => 1000 });
   const all = lines('antigravity-cli/ledger-edits.jsonl');
@@ -72,4 +73,30 @@ test('#2890 an Antigravity turn’s cached reads are counted apart from its inpu
   const m = createAgyMapper(ctx, { now: () => 1000 });
   for (const e of lines('antigravity-cli/subagent.jsonl')) m.push(e);
   assert.deepEqual([...usage.values()], [{ input: 44475, output: 2316, cacheRead: 45479, cacheWrite: 0 }]);
+});
+
+test('#2890 a resumed Codex thread says its total again before the turn: none of it is this turn’s', () => {
+  const { ctx, usage } = ctxOf();
+  const m = createCodexMapper(ctx);
+  const all = lines('codex-app-server/compact-resume.jsonl').filter((x) => x.method);
+  const started = all.findIndex((x) => x.method === 'turn/started');
+  for (const l of all.slice(0, started)) m.push(l);
+  assert.deepEqual([...usage.values()], [], 'nothing before the turn starts');
+  for (const l of all.slice(started)) m.push(l);
+  const [t] = usage.values();
+  assert.equal(t.input + t.cacheRead, 60002 - 39965, 'its one request');
+});
+
+test('#2890 a later Antigravity turn doesn’t count the earlier ones its result’s usage includes', () => {
+  const { ctx, usage } = ctxOf();
+  const m = createAgyMapper(ctx, { now: () => 1000 });
+  const step = { input_tokens: 2199, output_tokens: 281, thinking_tokens: 118, cache_read_tokens: 18934, total_tokens: 2480 };
+  m.push({ event: 'init', init: { conversation_id: 'c1' } });
+  m.push({
+    event: 'step_update',
+    step_update: { conversation_id: 'c1', step_index: 5, state: 'DONE', step_type: 'agent_response', text: 'Done.', usage: step },
+  });
+  const whole = { input_tokens: 22017, output_tokens: 981, thinking_tokens: 818, cache_read_tokens: 18934, total_tokens: 22998 };
+  m.push({ event: 'result', result: { status: 'SUCCESS', response: 'Done.', usage: whole } });
+  assert.deepEqual([...usage.values()], [{ input: 2199, output: 281, cacheRead: 18934, cacheWrite: 0 }]);
 });

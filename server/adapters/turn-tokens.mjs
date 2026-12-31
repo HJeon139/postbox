@@ -26,39 +26,41 @@ const plus = (a, b, sign = 1) => ({
 /**
  * A Codex turn’s tokens: the thread’s total now, less its total before the turn’s first request (that reading’s total
  * less its last request), since the thread’s total counts its earlier turns too. Returns what the turn has spent so far.
- * @returns {(tokenUsage: any) => Record<string, number> | null}
+ * A thread resumed says its total again before the turn starts: that’s what came before, and none of it is the turn’s.
+ * @returns {(tokenUsage: any, started: boolean) => Record<string, number> | null}
  */
 export function codexTurnTokens() {
   /** @type {Record<string, number> | null} */
   let before = null;
-  return (tokenUsage) => {
+  return (tokenUsage, started) => {
     if (!tokenUsage?.total) return null;
     const total = codexCounts(tokenUsage.total);
+    if (!started) {
+      before = total;
+      return null;
+    }
     before ??= plus(total, codexCounts(tokenUsage.last ?? tokenUsage.total), -1);
     return plus(total, before, -1);
   };
 }
 
 /**
- * Antigravity’s counts, from a step’s or the result’s usage. Its input_tokens leave out the cached ones, and it writes
+ * Antigravity’s counts, from a step’s usage. Its input_tokens leave out the cached ones, and it writes
  * no cache of its own. @param {any} u
  */
 const agyCounts = (u) => ({ input: n(u?.input_tokens), output: n(u?.output_tokens), cacheRead: n(u?.cache_read_tokens), cacheWrite: 0 });
 
 /**
- * An Antigravity turn’s tokens: the sum of its steps’ so far, each counted once whatever updates it gets, so a turn that
- * ends with no result still has them; the result’s usage, the whole turn’s, replaces the sum.
- * @returns {{ step: (key: string, usage: any) => Record<string, number>, result: (usage: any) => Record<string, number> }}
+ * An Antigravity turn’s tokens: the sum of its steps’ so far, each counted once whatever updates it gets. Not the
+ * result’s usage, which counts the conversation’s earlier turns too.
+ * @returns {(key: string, usage: any) => Record<string, number>}
  */
 export function agyTurnTokens() {
   /** @type {Map<string, Record<string, number>>} */
   const steps = new Map();
   const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  return {
-    step(key, usage) {
-      steps.set(key, agyCounts(usage));
-      return [...steps.values()].reduce((a, b) => plus(a, b), zero);
-    },
-    result: agyCounts,
+  return (key, usage) => {
+    steps.set(key, agyCounts(usage));
+    return [...steps.values()].reduce((a, b) => plus(a, b), zero);
   };
 }
