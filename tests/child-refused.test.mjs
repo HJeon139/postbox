@@ -10,7 +10,7 @@ import { refusedLast } from '../server/child-refused.mjs';
 import { stays } from '../server/child-stay.mjs';
 import { agyErrorLine } from '../server/remote/host/agy-error-line.mjs';
 import { FELL_BACK } from '../shared/agy-fell-back.mjs';
-import { hostPaths, TURN_FILES } from '../shared/remote-protocol.mjs';
+import { hostPaths, message, TURN_FILES } from '../shared/remote-protocol.mjs';
 import { ledRoom } from './review-left-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -148,12 +148,20 @@ test('a refusal agy reports as a tool error is worded again too', () => {
   assert.match(step.detail, /went on in its default mode/);
 });
 
-test('a quota line goes whole and last beside the fall-back line, so the laptop’s kept end of stderr holds it', async () => {
-  const p = hostPaths(tempDir('pb-agy-fell-'), '0.10.0');
-  mkdirSync(p.turn('t1'), { recursive: true });
-  writeFileSync(p.turn('t1', TURN_FILES.start), JSON.stringify({ harness: 'antigravity-cli' }));
-  const quota = `AGY_ERROR: {"status":"RESOURCE_EXHAUSTED","message":"${'q'.repeat(1900)}"}`;
-  writeFileSync(p.turn('t1', TURN_FILES.err), `${STDERR}${quota}\n`);
-  const sent = String(await agyErrorLine(/** @type {any} */ ({ p }), 't1'));
-  assert.ok(`${sent}\n`.slice(-4000).endsWith(`${quota}\n`) && sent.startsWith('Print mode'));
+test('the field sent with a turn’s end is within the protocol’s limit, and a quota line that can’t share it goes alone, whole', async () => {
+  for (const [n, together] of [
+    [1900, false],
+    [1500, true],
+  ]) {
+    const p = hostPaths(tempDir('pb-agy-fell-'), '0.10.0');
+    mkdirSync(p.turn('t1'), { recursive: true });
+    writeFileSync(p.turn('t1', TURN_FILES.start), JSON.stringify({ harness: 'antigravity-cli' }));
+    const quota = `AGY_ERROR: {"status":"RESOURCE_EXHAUSTED","message":"${'q'.repeat(n)}"}`;
+    writeFileSync(p.turn('t1', TURN_FILES.err), `${STDERR}${quota}\n`);
+    const error = String(await agyErrorLine(/** @type {any} */ ({ p }), 't1'));
+    assert.equal(error.endsWith(quota), true, 'the quota line is whole and last');
+    assert.equal(error.includes('Print mode'), together);
+    // What the daemon builds with it (daemon-follow.mjs): refused if it were over the limit.
+    assert.doesNotThrow(() => message('daemon-to-postbox', 'ended', { turn: 't1', exit: { code: 0, signal: null, at: 1 }, size: 1, error }));
+  }
 });
