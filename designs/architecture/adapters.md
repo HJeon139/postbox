@@ -96,6 +96,7 @@ Each kind is a method of `HarnessEvents` (`on_<kind>`), and `KINDS` lists them. 
 | `tool_output` | `id, text` | A running call’s latest output, such as a command’s |
 | `tool_end` | `id?, job?, status, summary?, outputFile?` | A call that went on in the background ended |
 | `refused` | `id, tool, input?, agentId?, reason?, reasonType?, fromResult?` | The harness refused a call itself |
+| `refusal_reworded` | `id, detail` | A denied step’s refusal, worded again once more is known: agy’s stderr said it fell back from Auto (#2889) |
 | `task` | `task, id` | A subagent’s own id (a refusal’s `agentId`), for the call that started it |
 | `context` | `percent`, or `tokens, window?, parent` | How much context the last request used: the agent’s as a share of its window, a subagent’s as its tokens, with its model’s window when the harness or the model says it |
 | `quota` | `status, windows` | The backend’s quota usage, each window with its `name`, `used` and `resetsAt`, kept for the composer (#442, “Quota: each backend’s usage, in the composer”) |

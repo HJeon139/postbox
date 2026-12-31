@@ -181,10 +181,10 @@ async function close(rt, se, persona, how, why) {
     const { said, saidId } = lastWords(rt, se, child);
     turnAway(rt, se, child);
     const state = ['quiet', 'ended', 'left', 'withStarter'].includes(how) ? 'stopped' : how;
-    const words = said ? `\n\nWhat it said last:\n\n${said}` : `\n\nIt said nothing.${refusedLast(rt, se, child)}`;
+    const words = said ? `\n\nWhat it said last:\n\n${said}` : '\n\nIt said nothing.';
     // One that waited for a place and never started says so (child-queue.mjs).
     const head = `${HOW[/** @type {Exclude<How, 'quiet'>} */ (how)]?.(se.handle, why) ?? ''}${child.queued ? never(atOnceFor(rt, persona)) : ''}`;
-    const rest = `${work}${stillOwed(rt, child)}`;
+    const rest = `${said ? '' : refusedLast(rt, se, child)}${work}${stillOwed(rt, child)}`;
     const result = () => `${head}${words}${rest}`;
     // One of several its parent started together is told of with the rest, once the last has ended (child-batch.mjs).
     const told =

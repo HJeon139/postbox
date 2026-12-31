@@ -4,6 +4,8 @@
 import { cutText } from '../../shared/text-parts.mjs';
 import { promptTooLong } from './arg-prompt.mjs';
 
+export { FELL_BACK } from '../../shared/agy-fell-back.mjs';
+
 export const clip = (s, n) => {
   const t = String(s ?? '')
     .replace(/\s+/g, ' ')
@@ -50,25 +52,27 @@ export const refusalFollowUp = (label) =>
   `[Postbox] Antigravity refused your last call (${clip(label, 120)}) and ended your turn before you replied. Nobody was asked: Postbox runs you headless. In a sentence, tell the person which call was refused, that your permission mode in Postbox didn’t allow it, and that Run everything would, then carry on without it. Don’t try it again another way.`;
 
 // A refused step says what the mode refuses and what would allow it: when agy runs without the PreToolUse hook (#370),
-// and in Auto, where agy’s own auto mode decides (#2502).
+// and in Auto, where Postbox can’t tell which mode agy ran in (#2502, #2889).
 const MODE_REFUSES = {
   ask: 'In Ask me, it refuses every edit and command it would ask about.',
-  auto: 'Postbox asked agy for Auto, but can’t tell which mode agy ran in: it refused the call in that mode.',
   acceptEdits: 'In Accept edits, it refuses every command it would ask about.',
 };
-// agy’s stderr says so when it can’t run Auto (read from its kept tail, so a line pushed out of it reads as unknown), as on a host that restricts unprivileged user namespaces (#2888).
-export const FELL_BACK = /--mode auto is unavailable[^\n]*continuing in the default mode/i;
-const FELL_BACK_WHY =
-  'Antigravity asks before this, and can’t ask you from Postbox, so it was refused. Auto was asked for, but agy couldn’t use it on this computer and went on in its default mode (see agy’s output for why, such as a sandbox the host doesn’t allow: #2888). Run everything allows it.';
+const ASKS = 'Antigravity asks before this, and can’t ask you from Postbox, so it was refused.';
+// Auto was asked for. agy falls back from it when it can’t use it (FELL_BACK), and says so on stderr; without that line
+// Postbox can’t tell which mode agy ran in, so it names no cause.
+const AUTO_UNKNOWN =
+  'Antigravity refused this call in the mode it ran in, and can’t ask you from Postbox. Postbox asked agy for Auto, but can’t tell which mode it ran in. Run everything allows it.';
+const AUTO_FELL_BACK =
+  'Antigravity refused this call, and can’t ask you from Postbox. Auto was asked for, but agy couldn’t use it on this computer and went on in its default mode (agy’s output says why, such as a sandbox the host doesn’t allow: #2888). Run everything allows it.';
 
 /**
  * @param {string | undefined} mode the persona’s permission mode
  * @param {boolean} [fellBack] agy said it couldn’t use Auto and went on in its default mode (FELL_BACK)
  */
-export const refusalOf = (mode = 'auto', fellBack = false) =>
-  fellBack && mode === 'auto'
-    ? FELL_BACK_WHY
-    : `Antigravity asks before this, and can’t ask you from Postbox, so it was refused. ${MODE_REFUSES[/** @type {keyof typeof MODE_REFUSES} */ (mode)] ?? MODE_REFUSES.auto} Run everything allows it.`;
+export const refusalOf = (mode = 'auto', fellBack = false) => {
+  if (mode === 'ask' || mode === 'acceptEdits') return `${ASKS} ${MODE_REFUSES[mode]} Run everything allows it.`;
+  return fellBack ? AUTO_FELL_BACK : AUTO_UNKNOWN;
+};
 
 /**
  * Why agy couldn’t start, for the person. agy takes a prompt only as --print=…, one argument, and how long that can be
