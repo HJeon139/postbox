@@ -56,7 +56,7 @@ const MODE_REFUSES = {
   auto: 'Postbox asked agy for Auto, but can’t tell which mode agy ran in: it refused the call in that mode.',
   acceptEdits: 'In Accept edits, it refuses every command it would ask about.',
 };
-// agy’s stderr says so when it can’t run Auto, as on a host that restricts unprivileged user namespaces (#2888).
+// agy’s stderr says so when it can’t run Auto (read from its kept tail, so a line pushed out of it reads as unknown), as on a host that restricts unprivileged user namespaces (#2888).
 export const FELL_BACK = /--mode auto is unavailable[^\n]*continuing in the default mode/i;
 const FELL_BACK_WHY =
   'Antigravity asks before this, and can’t ask you from Postbox, so it was refused. Auto was asked for, but agy couldn’t use it on this computer and went on in its default mode (see agy’s output for why, such as a sandbox the host doesn’t allow: #2888). Run everything allows it.';

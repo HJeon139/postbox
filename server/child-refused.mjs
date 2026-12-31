@@ -9,7 +9,9 @@ import { clip } from './helpers.mjs';
  */
 export function refusedLast(rt, se, child) {
   const own = rt.store.pending.items(child.topicId).filter((/** @type {any} */ i) => i.kind === 'agent' && i.sessionId === se.id);
-  const step = own.findLast((/** @type {any} */ i) => i.activity?.steps?.length)?.activity.steps.at(-1);
+  // Its last turn’s steps: a refusal an earlier turn ended on isn’t how this one ended.
+  const last = own.at(-1)?.turnId;
+  const step = own.findLast((/** @type {any} */ i) => i.turnId === last && i.activity?.steps?.length)?.activity.steps.at(-1);
   if (step?.state !== 'denied') return '';
   const detail = step.detail ? ` ${clip(step.detail, 400)}` : '';
   return `\n\nIts turn ended at a refused step: “${clip(step.label, 120)}”.${detail}`;
