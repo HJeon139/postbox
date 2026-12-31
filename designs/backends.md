@@ -79,6 +79,12 @@ flowchart TD
 
 **Subagents (#2301).** Every backend’s subagents are read as its agent’s, never as the agent: each is a step of its own with a ring, and its end ends only itself. Claude Code marks their events with the call that started them. Codex sends each as a thread on its agent’s stream, and their turns name the agent’s as their root ([`server/adapters/codex-subagents.mjs`](../server/adapters/codex-subagents.mjs), [`shared/codex-turns.mjs`](../shared/codex-turns.mjs)). Antigravity’s stream says only that one started, so Postbox reads the log it names, in agy’s own folder, once a second while one works ([`server/adapters/agy-subagents.mjs`](../server/adapters/agy-subagents.mjs)). A subagent’s ring says its tokens, in place of a percentage, and is full at its model’s window when the harness or the model says it, else at 1,000,000.
 
+**Tokens in Work ([#2890](https://github.com/HJeon139/postbox/issues/2890)).** Each turn’s tokens go to the work ledger in one shape: input read apart from the cache, output, cache reads and cache writes. Until #2890, only Claude Code reported them, so Work’s totals left out every Codex and Antigravity turn ([`server/adapters/turn-tokens.mjs`](../server/adapters/turn-tokens.mjs)).
+- **Claude Code:** each result’s usage.
+- **Codex:** `thread/tokenUsage/updated`. Its thread total counts the thread’s earlier turns, so a turn’s figure is the total now less the total before its first request. A resumed thread says its total again before the turn starts, which is that total before. Its input counts include the cached ones, which are taken out. A subagent’s thread isn’t counted.
+- **Antigravity:** the sum of the turn’s steps as they finish. The result’s usage isn’t used: it counts the conversation’s earlier turns too. agy writes no cache of its own. A subagent’s model calls, read from agy’s log for its ring, aren’t counted.
+- **Kiro:** nothing. Its stream gives a breakdown of the context, not what a turn spent.
+
 **A context window, for any model.** It “should continue to work even with newer model names” (the owner, 16 December 2026). So the harness’s own report wins, and until it comes the window is assumed from the model’s family, never from its version: a new model needs nothing added ([`server/adapters/context-usage.mjs`](../server/adapters/context-usage.mjs)).
 
 | Harness | What it reports | Until then, or without it |
