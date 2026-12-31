@@ -8,6 +8,7 @@ import { codexMcpApprovalConfig } from './codex-mcp-policy.mjs';
 import { CODEX_TOOL_RULES, networkOn } from './codex-network.mjs';
 import { attachmentPaths } from './codex-remote.mjs';
 import { codexOpenConfig, codexRefusal, codexSaid, openCodexThread } from './codex-thread.mjs';
+import { excludeOutput } from './git-exclude.mjs';
 import { formatMessage, turnGuide } from './guide.mjs';
 import { COMPACT } from './no-compaction.mjs';
 import { AUTO_MODEL } from './setup.mjs';
@@ -73,6 +74,7 @@ async function openAndStart(ctx, request, send, cwd, session, message, { platfor
   await request('initialize', { clientInfo: { name: 'postbox', title: 'Postbox', version: '0.2.0' } });
   send({ method: 'initialized', params: {} });
   const mcpConfig = await codexMcpApprovalConfig(request, ctx.persona?.permissionMode);
+  if (wakes) await excludeOutput(cwd).catch(() => false); // where its guide sends a long command’s output
   const turned = codexTurned(ctx, session, message, wakes);
   const openConfig = codexOpenConfig(turned.guide, mcpConfig);
   const model = codexModelOf(ctx.persona);

@@ -150,3 +150,9 @@ A new turn in an app-server whose earlier turn left a command running, for #1614
 The stand-in model ran a 9-second script with `exec_command` and `yield_time_ms: 1000`, then replied, so the first turn completed with it running. A second `turn/start` on the thread completed while it ran. Its `item/completed` came at 9 s, with its exit code and output, and no turn running; Codex started none itself.
 
 The file keeps the two `turn/start` answers, the turns’ starts and ends, their items and the command’s output. Thread, turn and item ids are replaced, and the temp folder with `/work`.
+
+## `ended-unheard.jsonl`
+
+A command that ends after its call returned and before its turn does, for #1614, recorded as `background-terminal.jsonl` was. The stand-in model ran `sleep 3; echo it-failed; exit 4` with `yield_time_ms: 1000`, and its next answer, the turn’s last, took 4 s. The command ended meanwhile, with exit code 4. The model was told “running” before that answer, and “exited; poll to collect” only at the next turn’s first request.
+
+It keeps the `turn/start` answer, the turn’s start and end, its items, the command’s output and the token counts (`thread/tokenUsage/updated`), which Codex sent as each next request went out and after the last answer. IDs and the temp folder are replaced as in `background-terminal.jsonl`.

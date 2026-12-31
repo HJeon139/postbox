@@ -3,118 +3,14 @@
 // tests/fixtures/codex-app-server/background-terminal.jsonl.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { AdapterRegistry } from '../server/adapters/adapter.mjs';
-import { CodexAdapter } from '../server/adapters/codex.mjs';
 import { codexTurned } from '../server/adapters/codex-start.mjs';
+import { unheardCommands } from '../server/adapters/codex-unheard.mjs';
+import { callerOf } from '../server/mcp-caller.mjs';
 import { updatePersonaGuarded } from '../server/narrow-save.mjs';
-import { Runtime } from '../server/runtime.mjs';
-import { Store } from '../server/store.mjs';
-import * as arrange from './arrange.mjs';
-import { fakeAppServer } from './codex-fixture.mjs';
+import { stopTurns } from '../server/shutdown-turns.mjs';
+import { JOB, JOB_END, leftRunning, room, SECOND, UNHEARD } from './codex-live-room.mjs';
 import { sleep, until } from './live-process-room.mjs';
-import { tempDir } from './temp-dirs.mjs';
-
-const LINES = readFileSync(new URL('fixtures/codex-app-server/background-terminal.jsonl', import.meta.url), 'utf8')
-  .trim()
-  .split('\n');
-const NOTES = LINES.filter((l) => JSON.parse(l).method);
-const [FIRST_END, SECOND_END] = NOTES.flatMap((l, i) => (JSON.parse(l).method === 'turn/completed' ? [i + 1] : []));
-const FIRST = NOTES.slice(0, FIRST_END);
-const SECOND = NOTES.slice(FIRST_END, SECOND_END);
-const JOB_END = NOTES.slice(SECOND_END);
-const JOB = 'exec-1';
-
-/**
- * App-servers for the room: the first plays the recording’s turns, the second turn only as far as its start when
- * `secondWaits`, and later ones answer at once. The command’s shell is process 700, in a group of its own.
- * @param {boolean} secondWaits
- */
-function appServers(secondWaits) {
-  const servers = /** @type {any[]} */ ([]);
-  const killed = /** @type {any[]} */ ([]);
-  const spawnImpl = () => {
-    const seen = /** @type {any[]} */ ([]);
-    const first = servers.length === 0;
-    let turns = 0;
-    const child = /** @type {any} */ (
-      fakeAppServer(seen, {
-        hold: first,
-        beforeStarted: (/** @type {any} */ c, /** @type {() => void} */ answer) => {
-          answer();
-          if (!first) return;
-          const play = [FIRST, secondWaits ? SECOND.slice(0, 1) : SECOND][turns++] ?? [];
-          for (const l of play) c.stdout.write(`${l}\n`);
-        },
-      })
-    );
-    child.pid = 515_100 + servers.length; // made up, and never signalled for real (kill below)
-    child.say = (/** @type {string[]} */ lines) => child.stdout.write(`${lines.join('\n')}\n`);
-    child.seen = seen;
-    servers.push(child);
-    return child;
-  };
-  const kill = (/** @type {number} */ pid, /** @type {string | number} */ sig) => {
-    const child = servers.find((c) => c.pid === Math.abs(pid));
-    if (sig === 0) {
-      if (!child || (child.ended && !child.lingers)) throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
-      return true;
-    }
-    killed.push([pid, sig]);
-    if (child && !child.ended) {
-      child.ended = true;
-      setImmediate(() => {
-        child.stdin.destroy();
-        child.emit('exit', null, sig);
-        child.emit('close', null, sig);
-      });
-    }
-    return true;
-  };
-  const listProcesses = async () =>
-    servers[0] && !servers[0].ended
-      ? [
-          { pid: servers[0].pid, ppid: 1, pgid: servers[0].pid, command: 'codex app-server' },
-          { pid: 700, ppid: servers[0].pid, pgid: 700, command: '/bin/sh ./j.sh', leads: true },
-        ]
-      : [{ pid: 700, ppid: 1, pgid: 700, command: '/bin/sh ./j.sh', leads: true }];
-  return { servers, killed, spawnImpl: /** @type {any} */ (spawnImpl), kill: /** @type {any} */ (kill), listProcesses };
-}
-
-/** A room with @gpt on Codex, on those app-servers. @param {{ secondWaits?: boolean }} [o] */
-function room({ secondWaits = false } = {}) {
-  const { servers, killed, spawnImpl, kill, listProcesses } = appServers(secondWaits);
-  const store = new Store(null);
-  const adapter = new CodexAdapter({
-    workRoot: tempDir('pb-codex-live-'),
-    spawnImpl: /** @type {any} */ (spawnImpl),
-    kill: /** @type {any} */ (kill),
-    listProcesses,
-  });
-  const rt = new Runtime({
-    store,
-    signalProcess: kill,
-    listProcesses,
-    adapters: new AdapterRegistry().register(adapter),
-    config: { origin: 'http://127.0.0.1:1', imageOrigins: [], lintSettleMs: 0 },
-  });
-  store.emit('project', { id: 'p1', name: 'P', folder: tempDir('pb-codex-live-project-') });
-  const persona = rt.createPersona({ handle: 'gpt', backend: 'codex', tools: ['shell', 'web.fetch'] });
-  const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [persona.id] });
-  const [se] = arrange.sessionsIn(rt, t.id);
-  const now = () => store.state.sessions[se.id];
-  const starts = (/** @type {any} */ c) => c.seen.filter((/** @type {any} */ m) => m.method === 'turn/start');
-  return { rt, store, persona, t, se, servers, killed, now, starts };
-}
-
-/** The room once its first turn has ended with its command running. @param {Parameters<typeof room>[0]} [o] */
-async function leftRunning(o) {
-  const r = room(o);
-  r.rt.sendMessage(r.t.id, { text: '@gpt run ./j.sh in the background' });
-  await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && !r.rt.turns.has(r.se.id), 'the first turn ended, its app-server running on');
-  return r;
-}
 
 test('#1614 a Codex turn ends with its command running as a job, and the agent is free', async () => {
   const r = await leftRunning();
@@ -251,10 +147,60 @@ test('#1614 turning Web off asks first, naming the running command, and confirme
   assert.deepEqual(r.killed[0], [-r.servers[0].pid, 'SIGINT']);
 });
 
+test('#1614 a command that ends while the model writes its last answer, unheard, still wakes the agent once', async () => {
+  const r = room({ opening: UNHEARD });
+  r.rt.sendMessage(r.t.id, { text: '@gpt run it in the background' });
+  await until(() => r.servers.length === 2 && r.starts(r.servers[1]).length === 1, 'the wake started a turn');
+  const text = r.starts(r.servers[1])[0].params.input[0].text;
+  assert.match(text, /Your background job exec-1 \(`sleep 3; echo it-failed; exit 4`\) has ended\./);
+  assert.match(text, /Exit code: 4\n\nThe end of its output:\n\nit-failed/);
+  await until(() => !r.rt.turns.has(r.se.id) && !r.rt.running.executionOf(r.se.id), 'that turn ended');
+  await sleep(20);
+  assert.equal(r.servers.length, 2, 'once');
+  assert.deepEqual(r.now().jobs, []);
+});
+
+test('#1614 a command whose end the model heard of in the turn wakes no one', () => {
+  const unheard = unheardCommands();
+  const at = UNHEARD.findIndex((l) => JSON.parse(l).params.item?.id === JOB && JSON.parse(l).method === 'item/completed');
+  const counted = UNHEARD.find((l) => JSON.parse(l).method === 'thread/tokenUsage/updated') ?? '';
+  // One more request went out after its end, as after a second command: Codex tells the model there.
+  for (const l of [...UNHEARD.slice(0, at + 1), counted, ...UNHEARD.slice(at + 1)]) unheard.read(JSON.parse(l));
+  assert.deepEqual(unheard.take('turn-1'), []);
+});
+
+test('#1614 removing the agent ends the app-server and its command, and its token is refused at once', async () => {
+  const r = await leftRunning();
+  const { token } = r.rt.running.executionOf(r.se.id);
+  assert.ok(callerOf(r.rt, r.se.id, token), 'good between turns');
+  r.rt.deletePersona(r.persona.id);
+  assert.equal(callerOf(r.rt, r.se.id, token), null);
+  await until(() => !r.rt.running.executionOf(r.se.id), 'it exited');
+  assert.deepEqual(r.killed[0], [-r.servers[0].pid, 'SIGINT']);
+  assert.ok(
+    r.killed.some(([pid]) => pid === -700),
+    'its command too',
+  );
+  assert.equal(r.servers.length, 1, 'no wake');
+});
+
+test('#1614 a shutdown ends the app-server and its command, refuses its token, and leaves one wake for after the start', async () => {
+  const r = await leftRunning();
+  const { token } = r.rt.running.executionOf(r.se.id);
+  await stopTurns(r.rt, { graceMs: 200 });
+  assert.equal(callerOf(r.rt, r.se.id, token), null);
+  assert.ok(r.killed.some(([pid]) => pid === -700));
+  const wakes = r.rt.delivery.inbox(r.se.id).filter((/** @type {any} */ e) => e.state === 'waiting');
+  assert.equal(wakes.length, 1);
+  assert.match(wakes[0].message.text, /Postbox shut down while your background work ran/);
+  assert.equal(r.servers.length, 1, 'and starts nothing now');
+});
+
 test('#1614 the guide says a command left running wakes the agent only where it does', () => {
   const ctx = { persona: { handle: 'gpt', backend: 'codex', tools: ['shell'] }, handles: ['gpt', 'dev'], room: [{ handle: 'dev' }] };
   const here = codexTurned(ctx, null, { kind: 'user', text: 'hi' }, true);
   assert.match(here.guide, /its end wakes you once, with its exit code/);
+  assert.match(here.guide, /`mkdir -p \.postbox-output; <command> > \.postbox-output\/<name>\.txt 2>&1`/);
   assert.match(here.message.facts, /The exception is a command you left running/);
   assert.doesNotMatch(here.message.facts, /use here: true and model: "small"/);
   const there = codexTurned(ctx, null, { kind: 'user', text: 'hi' }, false);

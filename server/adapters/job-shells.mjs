@@ -23,8 +23,8 @@ function matched(shells, jobs, runs) {
 /** A job’s group is the tool shell that runs its command. @param {Proc[]} shells @param {{ id: string, command: string }[]} jobs */
 export const shellsOf = (shells, jobs) => matched(shells, jobs, runsCommand);
 
-/** A command without its redirections, which its shell applies and ps doesn’t show. @param {string} command */
-const words = (command) => command.replace(/\s*(?:\d*|&)(?:>>?|<)\s*(?:&\d|\S+)/g, '').trim();
+/** The last command of a line, which replaces its shell, without its redirections, which ps doesn’t show. @param {string} command */
+const words = (command) => (command.split(/;|&&/).at(-1) ?? '').replace(/\s*(?:\d*|&)(?:>>?|<)\s*(?:&\d|\S+)/g, '').trim();
 
 /**
  * Codex’s: its shell is replaced by a simple command, so ps shows what that runs as (recorded with codex-cli 0.179.0:

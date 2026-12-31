@@ -13,10 +13,12 @@ import { codexError } from './codex-mapper.mjs';
 import { codexModelOf, codexPermissions, codexTurned, reportStarted, startInThread } from './codex-start.mjs';
 import { steer } from './codex-steer.mjs';
 import { codexSaid, SAID_MAX } from './codex-thread.mjs';
+import { unheardCommands } from './codex-unheard.mjs';
 import { folderOf } from './folder.mjs';
 import { stopJobUnder, stopOnAbort } from './process-group.mjs';
 import { effortOf } from './setup.mjs';
 import { postboxSkillsOn } from './skill-config.mjs';
+import { unwrapShell } from './work-calls.mjs';
 
 /** Whether a turn’s app-server may outlive it. @param {any} ctx */
 export const mayOutlive = (ctx) => Boolean(ctx.live) && !ctx.remote && !ctx.lateCommands;
@@ -56,6 +58,7 @@ class CodexLive {
     this.p = process;
     this.live = ctx.live;
     this.commands = runningCommands();
+    this.unheard = unheardCommands();
     /** @type {Map<string, { command: string, ctx: any }>} the commands a turn ended with still running, by item */
     this.jobs = new Map();
     this.outlived = false;
@@ -85,6 +88,7 @@ class CodexLive {
   read(msg) {
     if (!this.on) return false;
     this.commands.read(msg);
+    this.unheard.read(msg);
     const { item, itemId, turn } = msg.params ?? {};
     const job = this.jobs.get(item?.id ?? itemId);
     if (job) {
@@ -100,11 +104,19 @@ class CodexLive {
     return true;
   }
 
-  /** A turn ends with these still running: each is a job of its own now. @param {any} ctx @param {any} mapper @param {string} turnId */
+  /**
+   * A turn ends with these still running: each is a job of its own now. One that ended without the model hearing of it
+   * was a job that has ended, so its agent is woken. @param {any} ctx @param {any} mapper @param {string} turnId
+   */
   leave(ctx, mapper, turnId) {
     for (const item of this.commands.of(turnId)) {
       this.jobs.set(item.id, { command: item.command, ctx });
       mapper.background(item.id);
+    }
+    for (const item of this.unheard.take(turnId)) {
+      const command = unwrapShell(item.command);
+      ctx.job?.({ id: item.id, toolUseId: item.id, label: command, command, state: 'running' });
+      this.ended(item, { ctx });
     }
   }
 

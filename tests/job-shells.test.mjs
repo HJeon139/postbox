@@ -9,6 +9,7 @@ import { parsePs, shellGroups, stopJobUnder, stopTurn } from '../server/adapters
 const PS = parsePs(readFileSync(new URL('fixtures/codex-app-server/background-ps.txt', import.meta.url), 'utf8'), true);
 const CLI = 515_100;
 const JOB = { id: 'exec-1', command: './j.sh > job.log 2>&1' };
+const GUIDED = { id: 'exec-1', command: 'mkdir -p .postbox-output; ./j.sh > .postbox-output/check.txt 2>&1' };
 const own = (/** @type {number} */ pid, /** @type {string} */ command) => ({ pid, ppid: CLI, pgid: pid, command, leads: true });
 
 test('#1614 Codex’s command is found by what ps shows of it, never its helper or an MCP server', () => {
@@ -20,6 +21,8 @@ test('#1614 Codex’s command is found by what ps shows of it, never its helper 
   const { found, others } = codexShellsOf(shells, [JOB]);
   assert.equal(found[0].shell?.pgid, 700);
   assert.deepEqual(others, []);
+  const two = [...shells, own(710, 'node other.mjs')]; // so not found as the only one left
+  assert.equal(codexShellsOf(two, [GUIDED]).found[0].shell?.pgid, 700, 'started as the guide says');
 });
 
 test('#1614 of two Codex commands, each is found by its words, and one whose words ps doesn’t show is the one left', () => {

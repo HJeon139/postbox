@@ -420,7 +420,15 @@ Codex has live input on this computer (`server/adapters/codex-live.mjs`), by the
 - **At the turn’s end,** each command of that turn still running becomes a job, and the app-server lives on. With none running it’s stopped, as before.
 - **A new message** starts a turn on the same thread in the running app-server, at once. It must be the process the message would start itself: the same thread, folder, app-server arguments, guide, model, effort, permissions and skills. Otherwise it waits for the process to exit, as for Claude Code.
 - **The job’s end** wakes the agent once, with its exit code and the end of its output. Codex reports the end only to its client and starts no turn, so Postbox’s wake says it. Once no job and no turn is left, the app-server is stopped, and the next turn starts when its whole group has gone.
-- **Its token** for Postbox’s tools is good while it lives, as Claude Code’s is: between turns a read runs and a write is refused, and from the moment Postbox decides to end the process the token is no one’s (`server/mcp-caller.mjs`). An approval Codex asks for between turns is refused.
+- **A command that ends while the model writes the turn’s last answer** isn’t running at the turn’s end, and the model never heard that it ended: Codex says so only at its next request. Its end wakes the agent too (`server/adapters/codex-unheard.mjs`). One that fails at once needs nothing: the call that started it returns the error.
+- **Its token** for Postbox’s tools is good while it lives, as Claude Code’s is, with no time limit of its own: as long as a command runs. Between turns a read runs and a write is refused (`server/mcp-caller.mjs`). An approval Codex asks for between turns is refused. What ends the token, from the moment Postbox decides to end the process:
+  - the last command’s end, with no turn running;
+  - a Stop, whether it ends the jobs or keeps them; a job’s own Stop ends it only as that was the last job;
+  - a save that narrows what the agent may do, once the person confirms it;
+  - the agent’s removal;
+  - Postbox’s shutdown, which waits up to 4 s for the process to exit, and leaves a wake for after the start.
+
+  A crash of Postbox ends it too: tokens are only in memory, and the app-server ends as its input closes, with its command (seen on macOS).
 - **Stop** ends the app-server and its jobs, or keeps the jobs the person keeps. A job’s own Stop reaches only its group. Codex’s shell is replaced by a simple command, so `ps` may not show the job’s wording. What tells its group apart is that each command leads a session, which Codex’s helper and its MCP servers don’t (`server/adapters/job-shells.mjs`). With several jobs whose words `ps` doesn’t show, a job’s own Stop says it can’t find the process rather than guess.
 - **A kept job with no redirect** has lost the app-server that read its output, so it may end at its next print. The guide says to send the output to a file.
 - **A temporary agent’s turn** still waits for its commands (`server/adapters/codex-late.mjs`), since it leaves at its result.
@@ -447,7 +455,7 @@ Stopping a job:
 ## The guide and intent.md
 
 - **A backend whose step has landed** is told that background work is fine, since it’s woken when it ends. It’s true under both fixes: with live input the harness starts the turn that reports the job, and otherwise Postbox sends the wake.
-- **Codex on this computer** is told in its system prompt (`server/adapters/guide-turn-ends.mjs`) to start a command of over a minute plainly, with its output in a file and a short yield time, and to end its turn. No run with a real model has shown yet that agents follow it.
+- **Codex on this computer** is told in its system prompt (`server/adapters/guide-turn-ends.mjs`) to start a command of over a minute plainly, with its output in `.postbox-output/`, as Antigravity’s goes, and a short yield time, and to end its turn. No run with a real model has shown yet that agents follow it.
 - **Claude Code on this computer** is told in two places (`server/adapters/guide.mjs`), which its adapter asks for with `jobsWake`:
   - `LONG_COMMANDS`, a section of the system prompt: start a long command with `run_in_background` and no `&` or `nohup` in it, don’t wait for it in the turn, and say what’s running and what’s left to do before ending the turn. The turn its end starts took no one’s message, so its reply goes back to no one (`server/reply-back.mjs`), and the agent is told to @mention whoever waits for the result.
   - `JOBS_WAKE`, a sentence in each turn’s message in a room. The line before it said nothing wakes an agent to do what it left for later, which was no longer true. It also reaches a conversation whose system prompt Claude Code recorded before the section existed. An agent alone in such a conversation is told only after a compaction.
@@ -506,7 +514,7 @@ Ending the turn at the reply:
 Each later step adds its own, on the same pattern:
 - **Hosts:** a fake daemon through a kept stop, a disconnect, an exit while away and a reconnect, a restart, and an old daemon’s welcome, which keeps the wait (`tests/remote-turns-jobs.test.mjs`); the daemon itself (`tests/remote-daemon-jobs.test.mjs`); and the process groups with real processes (`tests/process/remote-host-jobs.test.mjs`).
 - **Kiro and Antigravity:** a fake harness in both stdio layouts. With `cmd` unredirected, the turn ends at `exit`, the job keeps writing, isn’t killed by SIGPIPE, and wakes its agent once. A CLI that exits without its terminal event fails the turn after 2 s with the reply read so far. A helper gone at the second read wakes no one.
-- **Codex:** a recorded app-server session through a room (`tests/codex-live.test.mjs`): the turn’s end, a message meanwhile, the wake, each kind of Stop, a crash, and a changed setting. The process groups are tested from a recorded `ps` (`tests/job-shells.test.mjs`).
+- **Codex:** a recorded app-server session through a room (`tests/codex-live.test.mjs`): the turn’s end, a message meanwhile, the wake, a command that ended unheard, each kind of Stop, the agent’s removal, a shutdown, a crash, and a changed setting. The process groups are tested from a recorded `ps` (`tests/job-shells.test.mjs`).
 
 ## Later, not part of #1614
 

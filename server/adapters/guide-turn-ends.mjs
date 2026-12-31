@@ -3,6 +3,8 @@
 // agent ended turns with “results will follow”, and nothing woke it when they did. Only Codex agents are told: the habit
 // was Codex’s.
 
+import { OUTPUT_DIR } from './git-exclude.mjs';
+
 const CHECKS =
   'To wait for a pull request’s checks, call schedule_wake with checks: you’re woken once, when they end. Once they’ve passed, call it again to wait for the pull request’s review: a review or a label change wakes you.';
 
@@ -13,7 +15,7 @@ const STOPS = `Postbox wakes you again only for a message, a mention or a wake y
  * Where a command left in one of Codex’s background terminals runs on, and its end wakes the agent (codex-live.mjs). One
  * started with `&` or nohup is lost: Codex stops what a command leaves behind as the command returns.
  */
-const RUNS_ON = `Postbox wakes you again for a message, a mention, a wake you scheduled, or the end of a command you left running. Messages to you wait while you work, so don’t hold your turn open for a command that may take over a minute, such as a full test run or a build. Start it plainly with its output in a file, \`<command> > <file> 2>&1\`, and a short yield time, never with & or nohup, which lose it. When the call returns with it still running, end your turn, saying what’s running: it runs on, and its end wakes you once, with its exit code. Then read the file, and report what it shows. Don’t poll it, and don’t report a result you haven’t read. ${CHECKS}`;
+const RUNS_ON = `Postbox wakes you again for a message, a mention, a wake you scheduled, or the end of a command you left running. Messages to you wait while you work, so don’t hold your turn open for a command that may take over a minute, such as a full test run or a build. Start it plainly from your folder, with a short yield time: \`mkdir -p ${OUTPUT_DIR}; <command> > ${OUTPUT_DIR}/<name>.txt 2>&1\`. Never use & or nohup, which lose it, or another folder, which git doesn’t leave out of your commits. When the call returns with it still running, end your turn, saying what’s running: it runs on, and its end wakes you once, with its exit code. Then read the file, and report what it shows. Don’t poll it, and don’t report a result you haven’t read. ${CHECKS}`;
 
 /** @param {boolean} runsOn  whether a command the turn leaves running goes on, and wakes its agent */
 export const turnEnds = (runsOn) => `## When your turn ends
