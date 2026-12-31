@@ -32,7 +32,7 @@ import { agyHookVars } from './agy-hook-env.mjs';
 import { commandLeftovers } from './agy-leftovers.mjs';
 import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
-import { agyStartError, approvalNote, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
+import { agyStartError, approvalNote, FELL_BACK, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
 import { deliverOnHost } from './agy-remote.mjs';
 import { repeatsLastError } from './agy-repeated-error.mjs';
 import { AGY_SERVER, ALLOW_POSTBOX, agySettingsFile, allowPostbox } from './agy-settings.mjs';
@@ -153,24 +153,25 @@ const deniedAfter = (/** @type {unknown} */ actions, /** @type {any} */ st, /** 
     if (!t) continue;
     t.state = 'denied';
     if (t === [...st.tools.values()].at(-1) && !st.textSinceTool) st.refusedLast = t.label;
-    emit({ kind: 'tool_result', id: t.id, isError: true, refused: refusalOf(ctx.persona?.permissionMode), ms: t.ms });
+    emit({ kind: 'tool_result', id: t.id, isError: true, refused: refusalOf(ctx.persona?.permissionMode, st.fellBack()), ms: t.ms });
   }
 };
 
 /**
  * Why agy refused a call that ended in ERROR, or '' when it wasn’t a refusal: headless, it can’t ask (refusalOf); a
  * PreToolUse hook denied it; or it refused one of Postbox’s own tools, whose allow rule in your settings is missing.
- * @param {string} why @param {boolean} refused @param {boolean} quiet @param {string|undefined} mode
+ * @param {string} why @param {boolean} refused @param {boolean} quiet @param {string|undefined} mode @param {boolean} fellBack
  */
-function refusalReason(why, refused, quiet, mode) {
+function refusalReason(why, refused, quiet, mode, fellBack) {
   if (refused && quiet) return `Antigravity refused Postbox’s own tool. Add "${ALLOW_POSTBOX}" to permissions.allow in your agy settings.`;
-  if (refused) return refusalOf(mode);
+  if (refused) return refusalOf(mode, fellBack);
   const hookWhy = /^.*denied by (?:pre-tool|PreToolUse) hook:\s*(.*)$/is.exec(why)?.[1];
   return hookWhy === undefined ? '' : firstSentence(hookWhy || why, 300);
 }
 
 /** What the mapper keeps of a turn as its stream goes by. */
-const startState = (/** @type {number|null} */ contextWindow, /** @type {boolean} */ wrote) => ({
+const startState = (/** @type {number|null} */ contextWindow, /** @type {boolean} */ wrote, /** @type {() => boolean} */ fellBack) => ({
+  fellBack, // whether agy said it ran in its default mode, not Auto: read when a refusal is worded
   sessionId: /** @type {string|null} */ (null),
   model: /** @type {string|null} */ (null),
   contextWindow,
@@ -197,12 +198,13 @@ const startState = (/** @type {number|null} */ contextWindow, /** @type {boolean
  * the model and the tools), then step_update for each step (user_input, system_message, agent_response with its
  * text_delta, tool with its state: ACTIVE, DONE or ERROR), then result. Pure apart from the ctx calls, so recorded
  * streams can test it.
- * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, io?: { brain?: string | null, everyMs?: number } }} [opts]
+ * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, io?: { brain?: string | null, everyMs?: number }, fellBack?: () => boolean }} [opts]
  *   resumed: the conversation the turn asked for, if any; wrote: the reply already has text (a follow-up run);
+ *   fellBack: whether agy’s stderr says it couldn’t use Auto (FELL_BACK);
  */
-export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = null, wrote = false, io = {} } = {}) {
+export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = null, wrote = false, io = {}, fellBack = () => false } = {}) {
   const emit = new HarnessEvents(ctx, { now, wrote }).event;
-  const st = startState(agyWindowFor(ctx?.persona?.model), wrote);
+  const st = startState(agyWindowFor(ctx?.persona?.model), wrote, fellBack);
   const context = (/** @type {any} */ usage) => {
     const pct = usage ? agyContextPercent(usage, st.contextWindow) : null;
     if (pct !== null) emit({ kind: 'context', percent: pct });
@@ -246,7 +248,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
     const failed = s.state === 'ERROR';
     const why = failed ? String(s.tool_info?.error?.message ?? '') : '';
     const refused = failed && REFUSED.test(why);
-    const reason = failed ? refusalReason(why, refused, t.quiet, ctx.persona?.permissionMode) : '';
+    const reason = failed ? refusalReason(why, refused, t.quiet, ctx.persona?.permissionMode, st.fellBack()) : '';
     t.ms = typeof s.duration_seconds === 'number' ? Math.round(s.duration_seconds * 1000) : 0;
     t.state = reason ? 'denied' : 'done';
     if (failed && !reason) t.state = 'failed';
@@ -556,7 +558,9 @@ export class AntigravityCliAdapter {
     const model = agyModel(persona, this.capabilities.models);
     const effort = agyEffort(model, effortOf(persona));
     const args = agyArgs({ persona, model, effort, sessionId, prompt, addDirs, hookConfirmed, stdin: Boolean(host) });
-    const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, io: host ? { brain: null } : {} });
+    let errText = () => '';
+    const fellBack = () => FELL_BACK.test(errText());
+    const mapper = createAgyMapper(ctx, { effort, resumed: sessionId, wrote, io: host ? { brain: null } : {}, fellBack });
     const hookVars = agyHookVars({ mcpUrl: ctx.mcpUrl, persona, cwd, addDirs, reads });
     const left = hookConfirmed && !host ? commandLeftovers(ctx, { list: this.list }) : null; // what its commands leave running
     const env = agentEnv(hookConfirmed ? { ...this.env, ...hookVars, ...left?.env } : this.env);
@@ -606,6 +610,7 @@ export class AntigravityCliAdapter {
         reject(agyStartError(e, prompt, this.bin));
       });
       const stderr = stderrTail(child);
+      errText = stderr;
       const record = recorderFor(ctx, this.env.POSTBOX_AGY_RECORD);
       createInterface({ input: child.stdout }).on('line', (line) => {
         if (!line.trim()) return;

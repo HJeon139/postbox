@@ -53,12 +53,22 @@ export const refusalFollowUp = (label) =>
 // and in Auto, where agy’s own auto mode decides (#2502).
 const MODE_REFUSES = {
   ask: 'In Ask me, it refuses every edit and command it would ask about.',
-  auto: 'In Auto, agy’s own auto mode would have asked you about it, or your account doesn’t offer auto mode.',
+  auto: 'Postbox asked agy for Auto, but can’t tell which mode agy ran in: it refused the call in that mode.',
   acceptEdits: 'In Accept edits, it refuses every command it would ask about.',
 };
-/** @param {string | undefined} mode the persona’s permission mode */
-export const refusalOf = (mode = 'auto') =>
-  `Antigravity asks before this, and can’t ask you from Postbox, so it was refused. ${MODE_REFUSES[/** @type {keyof typeof MODE_REFUSES} */ (mode)] ?? MODE_REFUSES.auto} Run everything allows it.`;
+// agy’s stderr says so when it can’t run Auto, as on a host that restricts unprivileged user namespaces (#2888).
+export const FELL_BACK = /--mode auto is unavailable[^\n]*continuing in the default mode/i;
+const FELL_BACK_WHY =
+  'Antigravity asks before this, and can’t ask you from Postbox, so it was refused. Auto was asked for, but agy couldn’t use it on this computer and went on in its default mode (see agy’s output for why, such as a sandbox the host doesn’t allow: #2888). Run everything allows it.';
+
+/**
+ * @param {string | undefined} mode the persona’s permission mode
+ * @param {boolean} [fellBack] agy said it couldn’t use Auto and went on in its default mode (FELL_BACK)
+ */
+export const refusalOf = (mode = 'auto', fellBack = false) =>
+  fellBack && mode === 'auto'
+    ? FELL_BACK_WHY
+    : `Antigravity asks before this, and can’t ask you from Postbox, so it was refused. ${MODE_REFUSES[/** @type {keyof typeof MODE_REFUSES} */ (mode)] ?? MODE_REFUSES.auto} Run everything allows it.`;
 
 /**
  * Why agy couldn’t start, for the person. agy takes a prompt only as --print=…, one argument, and how long that can be

@@ -1,0 +1,16 @@
+// What a temporary agent’s parent hears when the child’s turn ended at a refused step and it said nothing (#2889): the
+// step and the refusal’s detail, which Postbox recorded on the step, so the parent needn’t read the host’s log.
+
+import { clip } from './helpers.mjs';
+
+/**
+ * The child’s last step when it was refused and nothing came after it, as a line for the parent; '' otherwise.
+ * @param {any} rt @param {any} se @param {any} child
+ */
+export function refusedLast(rt, se, child) {
+  const own = rt.store.pending.items(child.topicId).filter((/** @type {any} */ i) => i.kind === 'agent' && i.sessionId === se.id);
+  const step = own.findLast((/** @type {any} */ i) => i.activity?.steps?.length)?.activity.steps.at(-1);
+  if (step?.state !== 'denied') return '';
+  const detail = step.detail ? ` ${clip(step.detail, 400)}` : '';
+  return `\n\nIts turn ended at a refused step: “${clip(step.label, 120)}”.${detail}`;
+}
