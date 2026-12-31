@@ -7,7 +7,7 @@ import { OUTPUT_DIR } from './git-exclude.mjs';
 /** The harnesses whose agents can start a temporary one (children.mjs). */
 const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
 
-/** @typedef {boolean | 'nohup'} JobsWake  whether, and how, the end of an agent’s background work wakes it (agentGuide) */
+/** @typedef {boolean | 'nohup' | 'terminal'} JobsWake  whether, and how, the end of an agent’s background work wakes it (agentGuide) */
 /** @typedef {{ command: keyof typeof LONG_COMMAND, headroom?: string, picks?: boolean, places?: string }} HandOff */
 
 /** How to wait for a pull request’s checks where a background command isn’t the way. */

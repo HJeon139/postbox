@@ -4,7 +4,7 @@
 
 import { execFile } from 'node:child_process';
 import { signalGroupId } from '../../shared/signal-group.mjs';
-import { runsCommand } from '../../shared/tool-shells.mjs';
+import { shellsOf } from './job-shells.mjs';
 
 /** Stop’s grace period between SIGINT and SIGKILL. */
 export const GRACE_MS = 3000;
@@ -16,17 +16,19 @@ export const GRACE_MS = 3000;
 export const REMOTE_STOP_MS = 20_000;
 
 /**
- * @typedef {{ pid: number, ppid: number, pgid: number, command: string }} Proc
+ * @typedef {{ pid: number, ppid: number, pgid: number, command: string, leads?: boolean }} Proc  leads: it leads a session (setsid)
  * @typedef {(pid: number, signal: NodeJS.Signals | 0) => any} KillFn
  */
 
-/** Parses `ps -o pid=,ppid=,pgid=,command=` output. */
-export function parsePs(text) {
+/** Parses `ps -o pid=,ppid=,pgid=,command=` output, or with `stat=` before the command. @param {string} text @param {boolean} [stat] */
+export function parsePs(text, stat = false) {
   /** @type {Proc[]} */
   const out = [];
   for (const line of String(text).split('\n')) {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s(.*)$/.exec(line);
-    if (m) out.push({ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), command: m[4] });
+    if (!m) continue;
+    const [, state, command] = (stat && /^\s*(\S+)\s(.*)$/.exec(m[4])) || [null, null, m[4]];
+    out.push({ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), command, ...(state && { leads: state.includes('s') }) });
   }
   return out;
 }
@@ -44,8 +46,8 @@ export function listProcesses() {
   };
   return new Promise((resolve) => {
     try {
-      execFile('ps', ['axww', '-o', 'pid=,ppid=,pgid=,command='], { timeout: 2000, maxBuffer: 16 * 1024 * 1024 }, (err, out) =>
-        resolve(err ? failed(err) : parsePs(String(out))),
+      execFile('ps', ['axww', '-o', 'pid=,ppid=,pgid=,stat=,command='], { timeout: 2000, maxBuffer: 16 * 1024 * 1024 }, (err, out) =>
+        resolve(err ? failed(err) : parsePs(String(out), true)),
       );
     } catch (e) {
       resolve(failed(e));
@@ -102,27 +104,25 @@ export function signalPgid(pgid, signal, kill = process.kill) {
  * it kept and `gone`, which resolves once the CLI’s whole group has exited, or 5 s after the grace period (unkilled).
  * @param {any} child  the CLI, as spawned (detached)
  * @param {{ keep?: { id: string, command: string }[], exited: Promise<any>, graceMs?: number, pollMs?: number, kill?: KillFn,
- *           list?: () => Promise<Proc[]>, unkilled?: () => void, remoteMs?: number, unreached?: () => void }} opts
+ *           list?: () => Promise<Proc[]>, find?: typeof shellsOf, unkilled?: () => void, remoteMs?: number, unreached?: () => void }} opts
  *   exited: resolves when the spawned process has exited; unkilled: called when it gives up on a group that outlived
  *   SIGKILL, which may still be working; remoteMs and unreached: a remote turn’s deadline, and what hears it passed (stopRemote)
  * @returns {Promise<{ kept: { id: string, pgid: number, groups: KeptGroup[] }[], gone: Promise<void> }>}
  */
-export async function stopTurn(child, { keep = [], exited, graceMs = GRACE_MS, pollMs = 100, kill = process.kill, list = listProcesses, unkilled, ...o }) {
+export async function stopTurn(
+  child,
+  { keep = [], exited, graceMs = GRACE_MS, pollMs = 100, kill = process.kill, list = listProcesses, find = shellsOf, unkilled, ...o },
+) {
   if (child?.remote) return stopRemote(child, o);
   const pid = child?.pid;
   const shells = pid ? shellGroups(await list().catch(() => []), pid) : [];
   /** @type {{ id: string, pgid: number, groups: KeptGroup[] }[]} */
   const kept = [];
   if (keep.length) {
-    const used = new Set();
-    const found = keep.map((j) => {
-      const s = shells.find((x) => !used.has(x.pgid) && runsCommand(x, j.command));
-      if (s) used.add(s.pgid);
-      return { id: j.id, shell: s ?? null };
-    });
+    const { found, others: unmatched } = find(shells, keep);
     /** @param {Proc} s @returns {KeptGroup} */
     const group = (s) => ({ pgid: s.pgid, command: s.command });
-    const rest = shells.filter((s) => !used.has(s.pgid)).map(group);
+    const rest = unmatched.map(group);
     for (const f of found) {
       if (f.shell) kept.push({ id: f.id, pgid: f.shell.pgid, groups: [group(f.shell)] });
       else if (rest.length) kept.push({ id: f.id, pgid: rest[0].pgid, groups: rest });
@@ -203,12 +203,12 @@ export function stopOnAbort(signal, start) {
  * on a host (#120, designs/architecture/remote-hosts.md, “A background job’s own Stop”), and like null it’s falsy, so a
  * caller that only checks for a group still refuses.
  * @param {any} child @param {{ command: string }} job
- * @param {{ kill?: KillFn, list?: () => Promise<Proc[]>, graceMs?: number }} [opts]
+ * @param {{ kill?: KillFn, list?: () => Promise<Proc[]>, find?: typeof shellsOf, graceMs?: number }} [opts]
  */
-export async function stopJobUnder(child, job, { kill = process.kill, list = listProcesses, graceMs = GRACE_MS } = {}) {
+export async function stopJobUnder(child, job, { kill = process.kill, list = listProcesses, find = shellsOf, graceMs = GRACE_MS } = {}) {
   if (child?.remote) return false;
   if (!child?.pid) return null;
-  const shell = shellGroups(await list().catch(() => []), child.pid).find((s) => runsCommand(s, job.command));
+  const { shell } = find(shellGroups(await list().catch(() => []), child.pid), [{ id: '', command: job.command }]).found[0];
   if (!shell) return null;
   stopPgid(shell.pgid, { kill, graceMs });
   return shell.pgid;

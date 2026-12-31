@@ -8,6 +8,8 @@ test('Codex reports the capabilities its app-server implements, and that it load
   assert.deepEqual(CODEX_CAPABILITIES, {
     resume: true,
     fork: true,
+    // A command its turn leaves running keeps its app-server up, on this computer (#1614).
+    liveProcess: true,
     permissions: 'none',
     tools: 'none',
     isolation: false,

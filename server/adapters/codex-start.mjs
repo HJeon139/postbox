@@ -57,7 +57,7 @@ export const compacts = (message) => Boolean(message?.slash) && COMPACT.test(Str
  * Opens the turn’s Codex thread (a fork at the saved point, a resume, or a new one), saves it, and starts the turn.
  * Returns turn/start’s answer, and the model it runs: the one it named, else the one Codex opened the thread with.
  * @param {any} ctx @param {(method: string, params?: any) => Promise<any>} request @param {(payload: any) => void} send
- * @param {string} cwd @param {any} session @param {any} message @param {{ platform: NodeJS.Platform, takeBackMs: number }} how
+ * @param {string} cwd @param {any} session @param {any} message @param {{ platform: NodeJS.Platform, takeBackMs: number, wakes?: boolean }} how
  *   takeBackMs: how long a resume another process holds waits for the holder’s stop (codex-writer.mjs)
  */
 export async function startTurn(ctx, request, send, cwd, session, message, how) {
@@ -69,13 +69,12 @@ export async function startTurn(ctx, request, send, cwd, session, message, how) 
 }
 
 /** The turn’s requests, from initialize to turn/start or thread/compact/start. Same params as startTurn. */
-async function openAndStart(ctx, request, send, cwd, session, message, { platform, takeBackMs }) {
+async function openAndStart(ctx, request, send, cwd, session, message, { platform, takeBackMs, wakes = false }) {
   await request('initialize', { clientInfo: { name: 'postbox', title: 'Postbox', version: '0.2.0' } });
   send({ method: 'initialized', params: {} });
-  const permissions = codexPermissions(ctx.persona, cwd);
   const mcpConfig = await codexMcpApprovalConfig(request, ctx.persona?.permissionMode);
-  const { guide, message: turnMessage } = turnGuide(message, { ...ctx, session, brief: session?.brief, toolRules: CODEX_TOOL_RULES });
-  const openConfig = codexOpenConfig(guide, mcpConfig);
+  const turned = codexTurned(ctx, session, message, wakes);
+  const openConfig = codexOpenConfig(turned.guide, mcpConfig);
   const model = codexModelOf(ctx.persona);
   const fork = ctx.state.fork ?? ctx.state.forkFrom;
   const sourceThreadId = threadOf(ctx.state);
@@ -90,7 +89,30 @@ async function openAndStart(ctx, request, send, cwd, session, message, { platfor
   ctx.saveState({ codexThreadId: id, fork: null, forkFrom: null, ...(compact ? { codexBrowserGuide: null } : {}) });
   // /compact is Codex’s own compaction of the thread, not a prompt (#425): it runs as a turn of its own.
   if (compact) return { started: await request('thread/compact/start', { threadId: id }), model: model ?? opened?.model ?? null };
-  const { message: input, rememberGuide } = codexStartMessage(ctx, turnMessage, { id, fresh, platform, permissions });
+  const { started, model: named } = await startInThread(ctx, request, { id, fresh, cwd, platform, turned });
+  // A persona on Codex’s default names none: the model Codex opened the thread with is the one that runs (#1315).
+  return { started, model: named ?? opened?.model ?? null };
+}
+
+/**
+ * A turn’s guide and message. wakes: the end of a command it leaves running wakes its agent (codex-live.mjs).
+ * @param {any} ctx @param {any} session @param {any} message @param {boolean} wakes
+ */
+export function codexTurned(ctx, session, message, wakes) {
+  const jobsWake = wakes ? 'terminal' : false;
+  const turned = turnGuide(message, { ...ctx, session, brief: session?.brief, toolRules: CODEX_TOOL_RULES, jobsWake });
+  return turned;
+}
+
+/**
+ * Starts a turn on a thread the app-server has open. Returns turn/start’s answer, and the model it named, or null.
+ * @param {any} ctx @param {(method: string, params?: any) => Promise<any>} request
+ * @param {{ id: string, fresh: boolean, cwd: string, platform: NodeJS.Platform, turned: { guide: string, message: any } }} o
+ */
+export async function startInThread(ctx, request, { id, fresh, cwd, platform, turned: { guide, message } }) {
+  const permissions = codexPermissions(ctx.persona, cwd);
+  const model = codexModelOf(ctx.persona);
+  const { message: input, rememberGuide } = codexStartMessage(ctx, message, { id, fresh, platform, permissions });
   const pathOf = attachmentPaths(ctx, ctx.remote?.turn);
   const inputText = formatMessage(input, pathOf);
   const started = await request('turn/start', {
@@ -103,8 +125,7 @@ async function openAndStart(ctx, request, send, cwd, session, message, { platfor
   });
   rememberGuide();
   ctx.prompt?.({ guide, text: inputText }); // turn/start accepted it (server/turn-prompt.mjs, #1528)
-  // A persona on Codex’s default names none: the model Codex opened the thread with is the one that runs (#1315).
-  return { started, model: model ?? opened?.model ?? null };
+  return { started, model };
 }
 
 export function startUntilEnd(remote, ended, starting) {

@@ -24,4 +24,4 @@ export function endAtResult(ctx, mapper, { written, forgotten }) {
 }
 
 /** A written message the process ended before taking. */
-export const notTaken = () => Object.assign(new Error('Claude Code ended before it took the message.'), { name: 'AbortError', notTaken: true });
+export const notTaken = () => Object.assign(new Error('The agent’s process ended before it took the message.'), { name: 'AbortError', notTaken: true });

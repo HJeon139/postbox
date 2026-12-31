@@ -13,7 +13,7 @@ const WHY = Object.freeze({
   shutdown: 'Postbox shut down while your background work ran, and stopped it.',
   crash: (/** @type {boolean} */ jobs) =>
     `Postbox stopped without shutting down while your background work ran.${jobs ? ' It may still be running, but Postbox no longer follows it.' : ''}`,
-  died: 'Claude Code ended by itself while your background work ran, so that work is lost.',
+  died: (/** @type {boolean} */ _jobs, by = 'Claude Code') => `${by} ended by itself while your background work ran, so that work is lost.`,
   quiet: `Your background work on the host said nothing for ${QUIET.backgroundMax / 3_600_000} hours, so Postbox stopped it.`,
   limit: () =>
     `Your background work ran for ${minutes(waitCeiling(process.env))} after your last turn with nothing new to report, so Postbox stopped it, as Claude Code stops background work it has waited on that long.`,
@@ -47,9 +47,9 @@ function minutes(ms) {
  * nothing was stopped. `wake: false` when Postbox is closing or starting: Delivery’s start wakes it then. A job the
  * person kept isn’t in `jobs` (processJobs leaves kept ones out), so it isn’t named as stopped.
  * @param {any} rt @param {string} sessionId @param {any[]} jobs @param {keyof typeof WHY} why
- * @param {{ wake?: boolean, held?: Held | null }} [o]
+ * @param {{ wake?: boolean, held?: Held | null, by?: string }} [o]  by: the harness that ended by itself
  */
-export function wakeForStoppedJobs(rt, sessionId, jobs, why, { wake = true, held = null } = {}) {
+export function wakeForStoppedJobs(rt, sessionId, jobs, why, { wake = true, held = null, by = undefined } = {}) {
   const se = rt.store.pending.session(sessionId);
   const lines = [
     ...jobs.map((j) => `- ${j.id}: ${clipText(String(j.label ?? 'Background job'), 200)} (\`${clipText(String(j.command ?? ''), 200)}\`)`),
@@ -68,7 +68,7 @@ export function wakeForStoppedJobs(rt, sessionId, jobs, why, { wake = true, held
   // work has ended, as the crash ended its process.
   const next = why === 'crash' && !jobs.length ? 'That work has ended. Start it again if it’s still needed.' : NEXT[why];
   // With no job to name, the crash ended that work with its process: no “may still be running” before “has ended”.
-  const text = `${typeof reason === 'function' ? reason(jobs.length > 0) : reason} ${why === 'crash' ? 'What it followed' : 'What it stopped'}:\n${lines.join('\n')}\n${next}`;
+  const text = `${typeof reason === 'function' ? reason(jobs.length > 0, by) : reason} ${why === 'crash' ? 'What it followed' : 'What it stopped'}:\n${lines.join('\n')}\n${next}`;
   const message = { kind: 'notice', text, stoppedJobs: jobs.map((j) => j.id) };
   const threadId = jobs[0]?.threadId ?? se.threadId;
   return rt.delivery.send({ sessionId, threadId, source: 'check', text: 'Background work stopped', message }, { wake });
@@ -77,10 +77,10 @@ export function wakeForStoppedJobs(rt, sessionId, jobs, why, { wake = true, held
 /**
  * A turn’s Claude Code process closed by itself with background work in it: a crash, or a subagent the CLI stopped.
  * @param {any} rt @param {any} turn  the process’s first
- * @param {{ names: string[], jobs: boolean }} lost  its subagents and Monitors, and whether its commands went with it
+ * @param {{ names: string[], jobs: boolean, by?: string }} lost  its subagents and Monitors, and whether its commands went with it
  */
-export function wakeForLostWork(rt, turn, { names, jobs }) {
-  wakeForStoppedJobs(rt, turn.sessionId, jobs ? processJobs(rt, turn.sessionId) : [], 'died', { held: { names } });
+export function wakeForLostWork(rt, turn, { names, jobs, by }) {
+  wakeForStoppedJobs(rt, turn.sessionId, jobs ? processJobs(rt, turn.sessionId) : [], 'died', { held: { names }, by });
 }
 
 /**

@@ -8,7 +8,7 @@ import { cutText } from '../shared/text-parts.mjs';
 const OUTPUT_MAX = 8_000;
 
 /** The end of a text, from a whole line where there is one. @param {string} text */
-function tailOf(text) {
+export function tailOf(text) {
   if (text.length <= OUTPUT_MAX) return text;
   const tail = text.slice(-OUTPUT_MAX);
   return `[…]\n${tail.slice(tail.indexOf('\n') + 1)}`;

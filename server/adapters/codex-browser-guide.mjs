@@ -37,6 +37,7 @@ export function codexTurnMapper(ctx, lines) {
       if (msg.method === 'item/completed' && msg.params?.item?.type === 'contextCompaction' && !mapper.ofSubagent(msg.params.threadId)) compacted = true;
       return mapper.push(msg);
     },
+    background: mapper.background,
     /** @param {() => Promise<{ gone: Promise<unknown> }>} [stop] */
     async close(stop) {
       lines.close();

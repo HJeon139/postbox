@@ -28,6 +28,8 @@ export const CODEX_REMOTE = Object.freeze({ stdin: 'held', env: Object.freeze([]
 export const CODEX_CAPABILITIES = Object.freeze({
   resume: true,
   fork: true,
+  // A command its turn leaves running keeps its app-server up, on this computer (codex-live.mjs).
+  liveProcess: true,
   permissions: 'none',
   tools: 'none',
   isolation: false,

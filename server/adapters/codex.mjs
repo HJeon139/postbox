@@ -13,6 +13,7 @@ import { LOCK as DATA_FOLDER_LOCK } from '../home.mjs';
 import { codexApproval } from './codex-approval.mjs';
 import { codexTurnMapper } from './codex-browser-guide.mjs';
 import { lateCommands } from './codex-late.mjs';
+import { codexLive, endOf, mayOutlive, turnLines } from './codex-live.mjs';
 import { codexError, errorText } from './codex-mapper.mjs';
 import { postboxMcpApprovalArgs } from './codex-mcp-policy.mjs';
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
@@ -24,6 +25,7 @@ import { steer } from './codex-steer.mjs';
 import { failOnCutAnswer, SAID_MAX } from './codex-thread.mjs';
 import { exitHow, withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
+import { codexShellsOf } from './job-shells.mjs';
 import { listProcesses, REMOTE_STOP_MS } from './process-group.mjs';
 import { AUTO_MODEL, POSTBOX_SERVER, recorderFor } from './setup.mjs';
 import { stderrTail } from './stderr-tail.mjs';
@@ -103,6 +105,7 @@ export function codexSteeringArgs(folder, dataDir) {
  */
 async function answerRequest(ctx, host, send, msg) {
   let reply;
+  if (!ctx) return send({ id: msg.id, error: { code: -32601, message: 'No turn is running to ask in.' } });
   const asking = host ? host.asking(ctx, msg.id) : ctx;
   try {
     reply = { id: msg.id, result: await codexApproval(asking, msg) };
@@ -110,6 +113,12 @@ async function answerRequest(ctx, host, send, msg) {
     reply = { id: msg.id, error: { code: -32601, message: error.message } };
   }
   if (!host?.answered(msg.id)) send(reply);
+}
+
+/** Why the app-server couldn’t start, or a host’s can’t be reached. @param {any} child @param {any} e */
+function startError(child, e) {
+  if (e.code === 'ENOENT') return new Error('Codex CLI is not installed or not on PATH. Install it, or set POSTBOX_CODEX_BIN.');
+  return new Error(child.remote ? `Codex on the host stopped being reachable: ${e.message}` : `Codex app-server could not start: ${e.message}`);
 }
 
 export class CodexAdapter {
@@ -133,7 +142,7 @@ export class CodexAdapter {
     remoteStopMs,
   } = {}) {
     this.bin = bin;
-    this.stops = { kill, list, remoteMs: remoteStopMs };
+    this.stops = { kill, list, find: codexShellsOf, remoteMs: remoteStopMs };
     this.how = { platform, takeBackMs: remoteStopMs ?? REMOTE_STOP_MS };
     this.workRoot = workRoot;
     this.spawn = spawnImpl;
@@ -210,17 +219,21 @@ export class CodexAdapter {
         pending.set(id, { resolve, reject, method });
         send({ id, method, params });
       });
-    const mapper = codexTurnMapper(ctx, rl);
+    const mapper = codexTurnMapper(ctx, turnLines());
     const fail = (err) => {
       for (const x of pending.values()) x.reject(err);
       pending.clear();
     };
-    const answer = (msg) => answerRequest(ctx, host, send, msg);
+    const stop = (keep = [], o = {}) => stopApp(child, { ...this.stops, keep, exited: exitedP, unkilled: ctx.unkilled, ...o });
+    const live = codexLive(ctx, {
+      ...{ child, request, send, mapper, stop, cwd, session, message, workRoot: this.workRoot, platform: this.how.platform, procs: this.stops },
+      argsFor: (/** @type {any} */ c) => appServerArgs(c, cwd, this.workRoot),
+    });
+    const answer = (msg) => answerRequest(live.asking(), host, send, msg);
     const late = lateCommands(ctx, (msg) => {
       const result = mapper.push(msg);
       if (result?.completed) {
-        const err =
-          result.status === 'completed' ? undefined : codexError(why(`Codex turn ${result.status ?? 'did not complete'}`, reported ?? result.reason), result);
+        const err = endOf(result, reported);
         if (err) fail(err);
         finish(err);
       } else if (result?.error) {
@@ -246,7 +259,7 @@ export class CodexAdapter {
       }
       if (host?.rebuilding && msg.id != null) return; // a response to the Postbox before the restart
       if (msg.method === 'turn/started' && !isSubagentTurn(msg.params)) activeTurnId = msg.params?.turn?.id ?? activeTurnId;
-      late.read(msg);
+      if (!live.read(msg)) late.read(msg);
     };
     rl.on('line', (line) => {
       if (host?.rebuilding) host.replay(line, onLine, fail);
@@ -255,13 +268,7 @@ export class CodexAdapter {
     failOnCutAnswer(child, pending, fail, () => !activeTurnId);
     child.on('error', (e) => {
       if (child.remote) endError ??= e;
-      const err = new Error(
-        /** @type {any} */ (e).code === 'ENOENT'
-          ? 'Codex CLI is not installed or not on PATH. Install it, or set POSTBOX_CODEX_BIN.'
-          : child.remote
-            ? `Codex on the host stopped being reachable: ${e.message}`
-            : `Codex app-server could not start: ${e.message}`,
-      );
+      const err = startError(child, e);
       fail(err);
       if (!child.remote) finish(err); // a remote turn ends at its close, which comes next and fails it with endError
     });
@@ -274,6 +281,7 @@ export class CodexAdapter {
       const err = endError ?? withSignal(new Error(why(code !== 0 ? how : 'Codex app-server exited before the turn completed')), child.signalCode);
       fail(err);
       finish(err);
+      live.closed(err);
     });
     // Stop asks Codex to interrupt the turn; the app-server itself is stopped as the turn ends, below.
     const onAbort = () => {
@@ -296,7 +304,7 @@ export class CodexAdapter {
         };
         return await pickUp(host, ctx, { ended, exited: () => exited, resume, answer, fail });
       }
-      const startup = await startUntilEnd(remote, ended, startTurn(ctx, request, send, cwd, session, message, this.how));
+      const startup = await startUntilEnd(remote, ended, startTurn(ctx, request, send, cwd, session, message, { ...this.how, wakes: mayOutlive(ctx) }));
       if (!startup) return;
       const { started, model } = startup;
       activeTurnId = started?.turn?.id ?? activeTurnId;
@@ -308,7 +316,9 @@ export class CodexAdapter {
       late.close();
       // The turn ends once the app-server's whole group has exited: SIGINT, then SIGKILL. Until then the session reads stopping,
       // so the next turn can't resume this Codex thread beside a process still running it (#126); a host that never says so is told to the turn (#2081).
-      await mapper.close(exited ? undefined : () => stopApp(child, { ...this.stops, exited: exitedP, unkilled: ctx.unkilled, told: ctx.stopUnreached }));
+      const runsOn = !exited && live.outlives();
+      if (!runsOn) rl.close();
+      await mapper.close(exited || runsOn ? undefined : () => stop([], { told: ctx.stopUnreached }));
     }
   }
 }

@@ -223,5 +223,7 @@ export function createCodexMapper(ctx, io = {}) {
   const end = messages.end;
   if (ctx.signal instanceof EventTarget) ctx.signal.addEventListener('abort', end, { once: true }); // a turn’s; a test’s context may have none
   io.lines?.on('close', end);
-  return { push, end, ofSubagent: subagents.has };
+  // A command its turn ends with still running goes on as a background job of the same id (codex-live.mjs).
+  const background = (/** @type {string} */ id) => emit({ kind: 'tool_result', id, background: { job: id, named: true } });
+  return { push, end, background, ofSubagent: subagents.has };
 }
