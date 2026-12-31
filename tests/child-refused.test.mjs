@@ -97,7 +97,7 @@ test('on a host, the fall-back line at the start of agy’s log is sent with its
   writeFileSync(p.turn('t1', TURN_FILES.start), JSON.stringify({ harness: 'antigravity-cli' }));
   writeFileSync(p.turn('t1', TURN_FILES.err), `${STDERR}${'x'.repeat(200_000)}\nAGY_ERROR: {"status":"X"}\n`);
   const sent = await agyErrorLine(/** @type {any} */ ({ p }), 't1');
-  assert.equal(sent, `AGY_ERROR: {"status":"X"}\n${STDERR.trim()}`);
+  assert.equal(sent, `${STDERR.trim()}\nAGY_ERROR: {"status":"X"}`);
   // What the laptop does with it: the stderr its adapter reads, so the refusal is worded again.
   const step = replay('auto-unavailable', `${sent}\n`).find((s) => s.state === 'denied');
   assert.match(step.detail, /went on in its default mode/);
@@ -141,4 +141,19 @@ test('a staying agent’s first result carries the refused step too', () => {
   };
   stays(/** @type {any} */ (rt), se, persona, false, () => ({ said: '' }));
   assert.match(sent[0].text, /It said nothing\.\n\nIts turn ended at a refused step: “Ran echo hi > out\.txt”/);
+});
+
+test('a refusal agy reports as a tool error is worded again too', () => {
+  const step = replay('refused', STDERR).find((s) => s.state === 'denied');
+  assert.match(step.detail, /went on in its default mode/);
+});
+
+test('a quota line goes whole and last beside the fall-back line, so the laptop’s kept end of stderr holds it', async () => {
+  const p = hostPaths(tempDir('pb-agy-fell-'), '0.10.0');
+  mkdirSync(p.turn('t1'), { recursive: true });
+  writeFileSync(p.turn('t1', TURN_FILES.start), JSON.stringify({ harness: 'antigravity-cli' }));
+  const quota = `AGY_ERROR: {"status":"RESOURCE_EXHAUSTED","message":"${'q'.repeat(1900)}"}`;
+  writeFileSync(p.turn('t1', TURN_FILES.err), `${STDERR}${quota}\n`);
+  const sent = String(await agyErrorLine(/** @type {any} */ ({ p }), 't1'));
+  assert.ok(`${sent}\n`.slice(-4000).endsWith(`${quota}\n`) && sent.startsWith('Print mode'));
 });

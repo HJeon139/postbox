@@ -251,6 +251,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
     const reason = failed ? refusalReason(why, refused, t.quiet, ctx.persona?.permissionMode) : '';
     t.ms = typeof s.duration_seconds === 'number' ? Math.round(s.duration_seconds * 1000) : 0;
     t.state = reason ? 'denied' : 'done';
+    if (refused && !t.quiet) t.headless = true; // worded again if agy fell back from Auto (rewordRefusals)
     if (failed && !reason) t.state = 'failed';
     t.output = s.tool_info?.output !== undefined;
     const r = agyResult(t.id, s, failed);

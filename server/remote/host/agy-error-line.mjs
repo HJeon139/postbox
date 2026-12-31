@@ -8,6 +8,9 @@ import { fellBackLine } from '../../../shared/agy-fell-back.mjs';
 import { REMOTE_LIMITS, TURN_FILES } from '../../../shared/remote-protocol.mjs';
 import { readJson } from './cleanup-files.mjs';
 
+/** The longest fall-back line sent: agy’s is about 130 characters. */
+const FELL_MAX = 1000;
+
 /** How much of the log’s end is looked at: agy writes the line as it exits. */
 const TAIL_BYTES = 64 * 1024;
 
@@ -29,9 +32,11 @@ export async function agyErrorLine(d, turn) {
     };
     const error = (await part(Math.max(0, size - TAIL_BYTES))).split('\n').findLast((l) => /^AGY_ERROR: \{.*\}\s*$/.test(l));
     const fell = fellBackLine(await part(0));
-    const lines = [error, fell].filter((l) => l && l.length <= REMOTE_LIMITS.messageChars);
-    const text = lines.join('\n');
-    return text && text.length <= REMOTE_LIMITS.messageChars ? text : null;
+    // The fall-back line first, and each short enough that both fit in the end of stderr the laptop keeps
+    // (server/adapters/stderr-tail.mjs, 4000 characters): the quota line, which decides when the agent tries again, is last.
+    const short = (/** @type {string | null | undefined} */ l, /** @type {number} */ max) => (l && l.length <= max ? l : null);
+    const text = [short(fell, FELL_MAX), short(error, REMOTE_LIMITS.messageChars)].filter(Boolean).join('\n');
+    return text || null;
   } catch {
     return null; // the turn’s end goes without it
   } finally {
