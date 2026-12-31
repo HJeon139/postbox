@@ -9,7 +9,9 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { AdapterRegistry } from '../../server/adapters/adapter.mjs';
+import { ownFolderFor } from '../../server/adapters/agent-own-folder.mjs';
 import { AntigravityCliAdapter } from '../../server/adapters/antigravity-cli.mjs';
+import { turnFacts } from '../../server/adapters/guide.mjs';
 import { endLeft } from '../../server/kept-jobs.mjs';
 import { Runtime } from '../../server/runtime.mjs';
 import { Store } from '../../server/store.mjs';
@@ -50,15 +52,15 @@ function room(permissionMode = 'auto') {
   const t = rt.createThread({ projectId: 'p1', title: 'T', personaIds: [gem.id] });
   const se = () => /** @type {any} */ (Object.values(store.state.sessions)[0]);
   const note = join(dir, 'pid');
-  const say = async (/** @type {string} */ command) => {
-    rt.sendMessage(t.id, { text: `run: ${command}` });
+  const say = async (/** @type {string} */ command, late = 0) => {
+    rt.sendMessage(t.id, { text: `late:${late}\nrun: ${command}` });
     await until(() => rt.turns.size, 'its turn');
     await until(() => !rt.turns.size && !rt.exiting.size, 'its turn to end');
     const pid = existsSync(note) ? Number(readFileSync(note, 'utf8')) : null;
     if (pid) started.add(pid);
     return pid;
   };
-  return { rt, store, gem, t, se, say, left: `nohup sleep 300 > /dev/null 2>&1 & echo $! > '${note}'` };
+  return { rt, store, gem, t, se, say, dir, folder, left: `nohup sleep 300 > /dev/null 2>&1 & echo $! > '${note}'` };
 }
 
 test('what a command left running is a job you can see, the agent hears of it, and it ends when the agent is deleted', async () => {
@@ -116,6 +118,25 @@ test('what a command left wakes its agent once when it ends, and its Stop wakes 
   assert.equal(JSON.stringify(s.store.state).includes('Background job ended'), false, 'a job the person stopped wakes no one');
   await r.store.close();
   await s.store.close();
+});
+
+test('#1614 a long command started as the guide says wakes its agent though it fails at once, with its output kept', { timeout: 30_000 }, async () => {
+  const facts = turnFacts({ persona: { handle: 'gem', backend: 'antigravity-cli', tools: ['shell'] }, handles: ['gem'], jobsWake: 'nohup' });
+  const form = /`(mkdir [^`]*nohup [^`]*)`/.exec(facts)?.[1] ?? '';
+  const r = room();
+  // agy may say the command ended a while after its shell did, when a mistyped one has long ended.
+  await r.say(form.replace('<command>', 'no-such-command-here').replace('<name>', 'check'), 250);
+  assert.equal(r.se().jobs?.length, 1, 'Postbox saw it');
+  await until(() => !r.rt.turns.size, 'its turn to end');
+  await until(() => {
+    void r.rt.pollKept();
+    return saysEnded(r);
+  }, 'its end to wake the agent');
+  assert.match(
+    readFileSync(join(ownFolderFor(join(r.dir, 'work'), { id: 'p1', folder: r.folder }, r.gem), '.postbox-output', 'check.txt'), 'utf8'),
+    /not found[\s\S]*exit 127/,
+  );
+  await r.store.close();
 });
 
 /** The notes a job’s end left for the agent’s next turn. @param {any} r @param {string} id */

@@ -11,7 +11,8 @@ import { AntigravityCliAdapter } from '../server/adapters/antigravity-cli.mjs';
 import { agentGuide, turnFacts } from '../server/adapters/guide.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
-const BACKGROUND = /start it in the background with its output in a file: `nohup sh -c '<command>; echo "exit \$\?"' > <file> 2>&1 &`/;
+const BACKGROUND =
+  /start it in the background from your folder: `mkdir -p \.postbox-output; nohup sh -c '<command>; echo "exit \$\?"; sleep 5' > \.postbox-output\/<name>\.txt 2>&1 &`/;
 const TO_A_HELPER = /use here: true and model: "small"/;
 
 /** The message one turn of `persona` gives agy, whose hook checks out as `hookProbe` says. */
@@ -61,7 +62,7 @@ test('#1614 an Antigravity agent whose hook is confirmed runs a long command in 
   const message = await messageOf();
   assert.match(message, BACKGROUND);
   assert.match(message, /Its end wakes you once, so end your turn/);
-  assert.match(message, /a plain & is stopped as your command returns/);
+  assert.match(message, /without nohup and the file it’s stopped as your command returns, without the sleep nothing wakes you when it fails at once/);
   assert.match(message, /To wait for a pull request’s checks, call schedule_wake with checks instead/);
   assert.match(message, /since nothing wakes you to do it\. The exception is a command you started in the background with nohup, as below: its end wakes you,/);
   assert.doesNotMatch(message, TO_A_HELPER);

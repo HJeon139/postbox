@@ -28,7 +28,7 @@ flowchart TD
     C -->|no| L[Kept, and the log says why]
     C -->|yes| D{Anything only the folder or its record holds?}
     D -->|yes| L
-    D -->|no, or only installed packages or Postbox’s plugin| F{Agent and project still gone?}
+    D -->|no, or only installed packages, command output or Postbox’s plugin| F{Agent and project still gone?}
     F -->|no| K
     F -->|yes| G[git worktree remove, never forced]
     G -->|refused| L
@@ -37,7 +37,7 @@ flowchart TD
 
 - **Commits aren’t lost with the folder,** since every branch stays in your repository, merged or not. A branch is a few bytes, and git’s own test before it deletes one compares it with where it was pushed, not with your work. So only a worktree on the branch Postbox made for that agent goes, and not one whose own log names a commit no branch, tag or branch’s log has, or that has refs of its own (`refs/worktree`, `refs/bisect`, `refs/rewritten`).
 - **Half-done work keeps it:** a merge, rebase, `git am`, cherry-pick, revert or bisect can hold changes that are only in git’s record of the worktree, which goes with it. So can an autostash, the rest of a range of picks and a `git notes merge`. Where the repository keeps its refs in a reftable, Postbox can’t tell, so the worktree stays.
-- **A file git ignores keeps it,** such as a `.env` or a local database: git would delete it without a word. Two kinds don’t. One is a `node_modules` folder, or a link of that name, at any depth. The other is the plugin Postbox writes for a turn, while it’s the one Postbox noted and nothing else is beside it.
+- **A file git ignores keeps it,** such as a `.env` or a local database: git would delete it without a word. Three kinds don’t. One is what an agent’s long command wrote in `.postbox-output/`, where its guide sends it. Another is a `node_modules` folder, or a link of that name, at any depth. The last is the plugin Postbox writes for a turn, while it’s the one Postbox noted and nothing else is beside it.
 - **A repository inside it keeps it,** at any depth, installed packages included, and so do submodules. Git says nothing of one in a folder it tracks or ignores.
 - **What git can’t answer keeps it:** a repository that moved, a file git was told not to look at (`--skip-worktree`), files a filter such as Git LFS changes as they’re committed, a command that fails.
 - **No link is followed** to a project’s folder or a worktree.

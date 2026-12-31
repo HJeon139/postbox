@@ -2,6 +2,8 @@
 // What an agent that can start a temporary one reads each turn about handing it work over a minute. turnFacts
 // (guide.mjs) puts it in each turn’s message.
 
+import { OUTPUT_DIR } from './git-exclude.mjs';
+
 /** The harnesses whose agents can start a temporary one (children.mjs). */
 const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
 
@@ -19,7 +21,7 @@ const CHECKS =
 const LONG_COMMAND = Object.freeze({
   '': '',
   helper: ` For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task.${CHECKS}`,
-  nohup: ` Run a command yourself, such as a full test run or a build: start it in the background with its output in a file: \`nohup sh -c '<command>; echo "exit $?"' > <file> 2>&1 &\`. Its end wakes you once, so end your turn, saying what’s running, and read the file when you’re woken. It needs both nohup and the file: a plain & is stopped as your command returns.${CHECKS}`,
+  nohup: ` Run a command yourself, such as a full test run or a build: start it in the background from your folder: \`mkdir -p ${OUTPUT_DIR}; nohup sh -c '<command>; echo "exit $?"; sleep 5' > ${OUTPUT_DIR}/<name>.txt 2>&1 &\`. Its end wakes you once, so end your turn, saying what’s running, and read the file when you’re woken. Keep every part of it: without nohup and the file it’s stopped as your command returns, without the sleep nothing wakes you when it fails at once, and git leaves only that folder out of your commits.${CHECKS}`,
 });
 
 /** What an agent does with a long command, by how its background work wakes it and whether it has a shell. @param {JobsWake} jobsWake @param {boolean} shell */

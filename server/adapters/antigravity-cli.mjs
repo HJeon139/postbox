@@ -43,6 +43,7 @@ import { agyContextPercent, agyContextTokens, agyWindowFor } from './context-usa
 import { withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { FolderQueue } from './folder-queue.mjs';
+import { excludeOutput } from './git-exclude.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
 import { refuseAgyTurn } from './hosts-copy.mjs';
 import { noCompaction } from './no-compaction.mjs';
@@ -516,7 +517,7 @@ export class AntigravityCliAdapter {
       const plugin = join(cwd, PLUGIN_DIR);
       if (!this.excluded.has(cwd)) {
         this.excluded.add(cwd);
-        await excludePlugin(cwd).catch(() => false);
+        for (const exclude of [excludePlugin, excludeOutput]) await exclude(cwd).catch(() => false);
         await boundAgyWalk(cwd, dirname(this.workRoot)).catch(() => false); // the clone’s AGENTS.md stays out (#319)
       }
       const hookCommand = useHook ? agyHookCommand(this.hookScript) : null;
