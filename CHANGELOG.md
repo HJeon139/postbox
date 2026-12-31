@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.38 (2026-12-31)
+
+### Fixes
+
+- **work:** count only a resumed turn's own tokens on Codex and Antigravity
+- **work:** count Codex and Antigravity turns' tokens
+
 ## 5.87.37 (2026-12-30)
 
 ### Fixes
