@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.88.0 (2026-12-31)
+
+### Features
+
+- **codex:** keep an agent free while its background command runs
+
+### Fixes
+
+- **codex:** keep an earlier turn's subagent out of a later turn's reply
+- **codex:** wake on a command that ends unheard, and keep its output out of git
+- **server:** wait at shutdown for a process between turns to exit
+- **codex:** show a one-word command without its shell wrapper
+
 ## 5.87.40 (2026-12-31)
 
 ### Fixes
