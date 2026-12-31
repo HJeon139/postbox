@@ -8,6 +8,7 @@ import { codexSubagents } from './codex-subagents.mjs';
 import { codexContextPercent } from './context-usage.mjs';
 import { codexQuota, emitQuota } from './quota-windows.mjs';
 import { effortOf } from './setup.mjs';
+import { codexTurnTokens } from './turn-tokens.mjs';
 
 export const codexEffortOf = (persona) => (effortOf(persona) === 'max' ? 'xhigh' : effortOf(persona));
 
@@ -124,15 +125,17 @@ function failureMarks() {
  * The turn’s own notifications: its context, its start and end, its quota, and an error. Returns how the turn ended,
  * or null while it goes on.
  * @param {any} ctx @param {(e: any) => void} emit @param {string | undefined} method @param {any} p
- * @param {{ seen: { contextWindow: number | null }, marks: ReturnType<typeof failureMarks> }} state
+ * @param {{ seen: { contextWindow: number | null }, marks: ReturnType<typeof failureMarks>, spent: (u: any) => any, key: string }} state
  * @returns {any}
  */
-function turnNotice(ctx, emit, method, p, { seen, marks }) {
+function turnNotice(ctx, emit, method, p, { seen, marks, spent, key }) {
   switch (method) {
     case 'thread/tokenUsage/updated': {
       const u = p.tokenUsage ?? p.token_usage;
       const last = u?.last ?? u?.total ?? {};
       const contextWindow = u?.modelContextWindow ?? u?.model_context_window ?? null;
+      const tokens = spent(u);
+      if (tokens) ctx.usage?.({ key, tokens }); // Work’s count of the turn’s tokens (#2890)
       if (typeof contextWindow === 'number' && Number.isFinite(contextWindow) && contextWindow > 0) {
         const rounded = Math.round(contextWindow);
         if (rounded !== seen.contextWindow) {
@@ -183,6 +186,9 @@ export function createCodexMapper(ctx, io = {}) {
   const messages = messageStream(emit);
   const seen = { contextWindow: null };
   const marks = failureMarks();
+  // This process’s tokens, under a key of its own: a turn can run more than one process (claude-stream.mjs).
+  const spent = codexTurnTokens();
+  const key = Math.random().toString(36).slice(2);
   const subagents = codexSubagents(emit, io);
   const push = (msg) => {
     const p = msg?.params ?? {};
@@ -210,7 +216,7 @@ export function createCodexMapper(ctx, io = {}) {
         if (p.itemId) emit({ kind: 'tool_output', id: p.itemId, text: String(p.delta ?? '') });
         return null;
       default:
-        return turnNotice(ctx, emit, msg?.method, p, { seen, marks });
+        return turnNotice(ctx, emit, msg?.method, p, { seen, marks, spent, key });
     }
   };
   const end = messages.end;

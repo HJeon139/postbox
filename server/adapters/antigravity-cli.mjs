@@ -49,6 +49,7 @@ import { listProcesses, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceSpawned } from './prompt-sent.mjs';
 import { DEFAULT_MODEL, EFFORT_LEVELS, effortOf, modelOf, recorderFor, setupOf, TOOL_WORDS, toolsOff } from './setup.mjs';
 import { stderrTail } from './stderr-tail.mjs';
+import { agyTurnTokens } from './turn-tokens.mjs';
 import { agyResult } from './work-calls.mjs';
 
 export { agyModelIds as modelIds } from '../../shared/model-ids.mjs';
@@ -212,6 +213,8 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
   if (!st.contextWindow) emit({ kind: 'context', percent: null });
   const subagents = agySubagents(emit, { windowOf: agyWindowFor, ...io });
   const key = (/** @type {any} */ s) => `${s.conversation_id ?? ''}:${s.step_index}`;
+  const spent = agyTurnTokens();
+  const spentKey = Math.random().toString(36).slice(2); // this process’s, as claude-stream.mjs keys its own
   const startTool = (/** @type {any} */ s) => {
     const tool = toolOf(s);
     const name = nameOf(tool);
@@ -269,6 +272,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
     if (s?.usage) {
       st.stepUsage = true;
       context(s.usage);
+      ctx.usage?.({ key: spentKey, tokens: spent.step(key(s), s.usage) }); // Work’s count of the turn’s tokens (#2890)
     }
     switch (s?.step_type) {
       case 'agent_response': {
@@ -362,6 +366,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
           deniedAfter(r.denied_actions, st, ctx, emit);
           // The result’s usage is the whole turn’s total: the context only when no step reported its own.
           if (r.usage && !st.stepUsage) context(r.usage);
+          if (r.usage) ctx.usage?.({ key: spentKey, tokens: spent.result(r.usage) });
           emit({ kind: 'turn_end', isError: r.status !== 'SUCCESS' && !(st.went && !st.stuck) });
           const error = r.status === 'SUCCESS' ? null : String(r.error || r.status || 'no reason given');
           // agy can end each later turn of a conversation with the last one’s error again (#335).
