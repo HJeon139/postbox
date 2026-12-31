@@ -86,6 +86,16 @@ test('a refusal an earlier turn ended on isn’t how its last turn ended', () =>
   assert.match(said({ th_c: [{ ...read, turnId: 't0' }], th_main: [refused] }, 't1'), /ended at a refused step: “Ran ls”/);
 });
 
+test('a turn that answered after the refusal, in any thread, didn’t end at it', () => {
+  const steps = [{ label: 'Ran ls', state: 'denied' }];
+  assert.equal(said({ th_c: [], th_main: [{ turnId: 't2', text: 'I couldn’t run ls; here’s my answer.', activity: { steps } }] }, 't2'), '');
+});
+
+test('the command and the cause keep their underscores', () => {
+  const text = added([{ label: 'Ran ./run_all_tests.sh', state: 'denied', detail: 'kernel.apparmor_restrict_unprivileged_userns = 1' }]);
+  assert.match(text, /“Ran \.\/run_all_tests\.sh”\. kernel\.apparmor_restrict_unprivileged_userns = 1/);
+});
+
 test('a note on how agy’s turn ended, or a thought, after the refused step doesn’t hide it', () => {
   assert.match(added(replay('retried-then-refused', '')), /ended at a refused step: “Ran find \. -maxdepth 4”/);
   assert.match(added(replay('error-after-refusal', '')), /ended at a refused step: “Read package\.json”/);
