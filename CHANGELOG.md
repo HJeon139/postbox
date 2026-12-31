@@ -2,6 +2,20 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.87.39 (2026-12-31)
+
+### Fixes
+
+- **agents:** keep a refused command's underscores, and skip a refusal answered after
+- **agy:** give the cause agy gave when it can't use Auto
+- **agents:** find the refused step in the helper's last turn, past the adapter's own notes
+- **agy:** know a fall back from Auto by the words agy writes to stderr
+- **agents:** don't blame a refused step for a stop or another failure
+- **agy:** keep a host's quota line whole within the protocol's limit
+- **agy:** reword refusals agy reports as errors, and keep the quota line last on a host
+- **agy:** word an Auto fall back from the host's log, and tell the parent in every result
+- **agy:** tell a temporary agent's parent when its turn ended at a refused step
+
 ## 5.87.38 (2026-12-31)
 
 ### Fixes
