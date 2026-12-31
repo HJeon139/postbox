@@ -431,6 +431,7 @@ Codex has live input on this computer (`server/adapters/codex-live.mjs`), by the
   A crash of Postbox ends it too: tokens are only in memory, and the app-server ends as its input closes, with its command (seen on macOS).
 - **Stop** ends the app-server and its jobs, or keeps the jobs the person keeps. A job’s own Stop reaches only its group. Codex’s shell is replaced by a simple command, so `ps` may not show the job’s wording. What tells its group apart is that each command leads a session, which Codex’s helper and its MCP servers don’t (`server/adapters/job-shells.mjs`). With several jobs whose words `ps` doesn’t show, a job’s own Stop says it can’t find the process rather than guess.
 - **A kept job with no redirect** has lost the app-server that read its output, so it may end at its next print. The guide says to send the output to a file.
+- **A subagent of an earlier turn** goes on in the app-server too (seen with codex-cli 0.179.0). What it says while a later turn runs isn’t that turn’s, so it’s left out. It doesn’t keep the app-server up, and its end wakes no one.
 - **A temporary agent’s turn** still waits for its commands (`server/adapters/codex-late.mjs`), since it leaves at its result.
 
 ### Live input on the other backends

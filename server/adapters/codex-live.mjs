@@ -61,6 +61,8 @@ class CodexLive {
     this.unheard = unheardCommands();
     /** @type {Map<string, { command: string, ctx: any }>} the commands a turn ended with still running, by item */
     this.jobs = new Map();
+    /** @type {Map<string, string>} the turn each subagent’s thread works for */
+    this.roots = new Map();
     this.outlived = false;
     this.ending = false;
     /** @type {Promise<any>} */
@@ -89,7 +91,8 @@ class CodexLive {
     if (!this.on) return false;
     this.commands.read(msg);
     this.unheard.read(msg);
-    const { item, itemId, turn } = msg.params ?? {};
+    const { item, itemId, turn, threadId } = msg.params ?? {};
+    if (msg.method === 'turn/started' && isSubagentTurn(msg.params)) this.roots.set(threadId, turn.rootTurnId);
     const job = this.jobs.get(item?.id ?? itemId);
     if (job) {
       if (msg.method === 'item/completed') this.ended(item, job);
@@ -100,7 +103,9 @@ class CodexLive {
       if (over && turn?.status === 'completed' && !this.first.signal.aborted) this.leave(this.first, this.p.mapper, turn.id);
       return false;
     }
-    if (this.current) this.push(this.current, msg, over);
+    // A subagent an earlier turn left working says nothing in this one: its words would read as the agent’s own.
+    const root = this.roots.get(threadId);
+    if (this.current && (!root || root === this.current.turnId)) this.push(this.current, msg, over);
     return true;
   }
 

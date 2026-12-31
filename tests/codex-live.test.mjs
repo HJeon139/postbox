@@ -9,7 +9,7 @@ import { unheardCommands } from '../server/adapters/codex-unheard.mjs';
 import { callerOf } from '../server/mcp-caller.mjs';
 import { updatePersonaGuarded } from '../server/narrow-save.mjs';
 import { stopTurns } from '../server/shutdown-turns.mjs';
-import { JOB, JOB_END, leftRunning, room, SECOND, UNHEARD } from './codex-live-room.mjs';
+import { FIRST, JOB, JOB_END, leftRunning, room, SECOND, UNHEARD } from './codex-live-room.mjs';
 import { sleep, until } from './live-process-room.mjs';
 
 test('#1614 a Codex turn ends with its command running as a job, and the agent is free', async () => {
@@ -63,6 +63,22 @@ test('#1614 a command that ends during a later turn wakes the agent after it, an
   r.servers[0].say(SECOND.slice(1));
   await until(() => r.servers.length === 2 && r.starts(r.servers[1]).length === 1, 'then it’s woken');
   assert.deepEqual(r.killed[0], [-r.servers[0].pid, 'SIGINT']);
+});
+
+test('#1614 a subagent the first turn left working says nothing in a later turn, and doesn’t end it', async () => {
+  const threadId = 'subagent-thread';
+  const root = JSON.parse(FIRST.at(-1) ?? '{}').params.turn.id;
+  const turn = { id: 'subagent-turn', rootTurnId: root, status: 'completed' };
+  const line = (/** @type {string} */ method, /** @type {any} */ params) => JSON.stringify({ method, params: { threadId, ...params } });
+  const r = await leftRunning({ secondWaits: true, opening: [...FIRST.slice(0, -1), line('turn/started', { turn }), FIRST.at(-1) ?? ''] });
+  r.rt.sendMessage(r.t.id, { text: '@gpt a question' });
+  await until(() => r.starts(r.servers[0]).length === 2, 'the second turn runs');
+  await sleep(10);
+  const item = { id: 'subagent-message', type: 'agentMessage', text: 'from the subagent' };
+  r.servers[0].say([line('item/completed', { turnId: turn.id, item }), line('turn/completed', { turn }), ...SECOND.slice(1)]);
+  await until(() => !r.rt.turns.has(r.se.id), 'the second turn ended');
+  const said = r.store.state.items[r.t.id].filter((/** @type {any} */ i) => i.kind === 'agent').map((/** @type {any} */ i) => i.text);
+  assert.deepEqual(said, ['reply 2', 'reply 3']);
 });
 
 test('#1614 a message an app-server started now would run differently for waits, and starts its own once the command ends', async () => {
