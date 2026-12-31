@@ -71,6 +71,18 @@ test('a refusal an earlier turn ended on isn’t how its last turn ended', () =>
   assert.equal(refusedLast(rt, { id: 'se_c' }, { topicId: 'th_c' }), '');
 });
 
+test('a turn that failed for another reason, or that was stopped, didn’t end at the step refused before it', () => {
+  const ended = (/** @type {any} */ how) => {
+    const item = { kind: 'agent', sessionId: 'se_c', turnId: 't1', activity: { steps: [{ label: 'Ran ls', state: 'denied' }] }, ...how };
+    return refusedLast({ store: { pending: { items: () => [item] } } }, { id: 'se_c' }, { topicId: 'th_c' });
+  };
+  assert.equal(ended({ status: 'failed', error: 'The model isn’t available.' }), '');
+  assert.equal(ended({ status: 'stopped' }), '');
+  // One that ended with no reply failed for that alone, and keeps its raw ending (server/empty-reply.mjs).
+  const empty = { status: 'failed', error: '@gem’s turn ended without a reply.', rawEnding: { backend: 'antigravity-cli', lines: [] } };
+  assert.match(ended(empty), /ended at a refused step: “Ran ls”/);
+});
+
 test('a fall back from Auto says so, and points at the host’s problem', () => {
   const step = replay('auto-unavailable', STDERR).find((s) => s.state === 'denied');
   assert.match(step.detail, /Auto was asked for, but agy couldn’t use it on this computer and went on in its default mode/);
