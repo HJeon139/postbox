@@ -14,7 +14,9 @@ import { hostPaths, message, TURN_FILES } from '../shared/remote-protocol.mjs';
 import { ledRoom } from './review-left-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
-const STDERR = 'Print mode: --mode auto is unavailable (AppArmor restricts unprivileged user namespaces), continuing in the default mode\n';
+// The wording agy 1.6.6 has for stderr, taken from its program. Its own log file words the same event as FELL_BACK_LOG.
+const STDERR = 'warning: --mode auto is not available: AppArmor restricts unprivileged user namespaces; continuing in the default mode.\n';
+const FELL_BACK_LOG = 'Print mode: --mode auto is unavailable (AppArmor restricts unprivileged user namespaces), continuing in the default mode\n';
 
 /**
  * A recorded agy stream replayed for an Auto persona, then the turn’s end given the stderr agy kept. Returns the steps
@@ -100,6 +102,9 @@ test('a refusal with no known cause says the mode agy ran in, and guesses no cau
 
 test('agy’s own line about falling back from Auto is what says so', () => {
   assert.ok(FELL_BACK.test(STDERR));
+  assert.ok(FELL_BACK.test(FELL_BACK_LOG));
+  // Recorded on stderr (agy 1.6.6).
+  assert.ok(FELL_BACK.test('warning: --mode auto is not available for this account; continuing in the default mode.\n'));
   assert.ok(!FELL_BACK.test('Print mode: using --mode auto\n'));
 });
 
@@ -172,7 +177,7 @@ test('the field sent with a turn’s end is within the protocol’s limit, and a
     writeFileSync(p.turn('t1', TURN_FILES.err), `${STDERR}${quota}\n`);
     const error = String(await agyErrorLine(/** @type {any} */ ({ p }), 't1'));
     assert.equal(error.endsWith(quota), true, 'the quota line is whole and last');
-    assert.equal(error.includes('Print mode'), together);
+    assert.equal(error.includes('--mode auto'), together);
     // What the daemon builds with it (daemon-follow.mjs): refused if it were over the limit.
     assert.doesNotThrow(() => message('daemon-to-postbox', 'ended', { turn: 't1', exit: { code: 0, signal: null, at: 1 }, size: 1, error }));
   }
