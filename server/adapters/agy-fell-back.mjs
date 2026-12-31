@@ -11,10 +11,11 @@ import { refusalOf } from './agy-refusals.mjs';
  */
 export function rewordRefusals(st, ctx, emit, stderr) {
   const mode = ctx.persona?.permissionMode ?? 'auto';
-  if (mode !== 'auto' || !fellBackLine(stderr)) return;
+  const line = mode === 'auto' ? fellBackLine(stderr) : null;
+  if (!line) return;
   for (const t of st.tools.values())
     if (t.headless && !t.reworded) {
       t.reworded = true;
-      emit({ kind: 'refusal_reworded', id: t.id, detail: refusalOf(mode, true) });
+      emit({ kind: 'refusal_reworded', id: t.id, detail: refusalOf(mode, line) });
     }
 }

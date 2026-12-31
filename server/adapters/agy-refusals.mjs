@@ -4,8 +4,6 @@
 import { cutText } from '../../shared/text-parts.mjs';
 import { promptTooLong } from './arg-prompt.mjs';
 
-export { FELL_BACK } from '../../shared/agy-fell-back.mjs';
-
 export const clip = (s, n) => {
   const t = String(s ?? '')
     .replace(/\s+/g, ' ')
@@ -58,20 +56,20 @@ const MODE_REFUSES = {
   acceptEdits: 'In Accept edits, it refuses every command it would ask about.',
 };
 const ASKS = 'Antigravity asks before this, and can’t ask you from Postbox, so it was refused.';
-// Auto was asked for. agy falls back from it when it can’t use it (FELL_BACK), and says so on stderr; without that line
+// Auto was asked for. agy falls back from it when it can’t use it (shared/agy-fell-back.mjs), and says so on stderr; without that line
 // Postbox can’t tell which mode agy ran in, so it names no cause.
 const AUTO_UNKNOWN =
   'Antigravity refused this call in the mode it ran in, and can’t ask you from Postbox. Postbox asked agy for Auto, but can’t tell which mode it ran in. Run everything allows it.';
-const AUTO_FELL_BACK =
-  'Antigravity refused this call, and can’t ask you from Postbox. Auto was asked for, but agy couldn’t use it on this computer and went on in its default mode (agy’s output says why, such as a sandbox the host doesn’t allow: #2888). Run everything allows it.';
+const autoFellBack = (/** @type {string} */ line) =>
+  `Antigravity refused this call, and can’t ask you from Postbox. Auto was asked for, but agy ran in its default mode. It said: “${clip(line, 120)}” Run everything allows it.`;
 
 /**
  * @param {string | undefined} mode the persona’s permission mode
- * @param {boolean} [fellBack] agy said it couldn’t use Auto and went on in its default mode (FELL_BACK)
+ * @param {string | null} [fellBack] the line where agy said it couldn’t use Auto, with its cause: the account, or the computer (#2888)
  */
-export const refusalOf = (mode = 'auto', fellBack = false) => {
+export const refusalOf = (mode = 'auto', fellBack = null) => {
   if (mode === 'ask' || mode === 'acceptEdits') return `${ASKS} ${MODE_REFUSES[mode]} Run everything allows it.`;
-  return fellBack ? AUTO_FELL_BACK : AUTO_UNKNOWN;
+  return fellBack ? autoFellBack(fellBack) : AUTO_UNKNOWN;
 };
 
 /**

@@ -107,12 +107,20 @@ test('a turn that failed for another reason, or that was stopped, didn’t end a
   assert.match(ended(empty), /ended at a refused step: “Ran ls”/);
 });
 
-test('a fall back from Auto says so, and points at the host’s problem', () => {
+test('a fall back from Auto says so, and gives the cause agy gave', () => {
   const step = replay('auto-unavailable', STDERR).find((s) => s.state === 'denied');
-  assert.match(step.detail, /Auto was asked for, but agy couldn’t use it on this computer and went on in its default mode/);
-  assert.match(step.detail, /#2888/);
+  assert.match(step.detail, /Auto was asked for, but agy ran in its default mode\. It said: “.*AppArmor restricts unprivileged user namespaces/);
   assert.doesNotMatch(step.detail, /account doesn’t offer|would have asked/);
-  assert.match(added(replay('auto-unavailable', STDERR)), /went on in its default mode/);
+  assert.match(added(replay('auto-unavailable', STDERR)), /ran in its default mode/);
+});
+
+test('a fall back for the account’s sake doesn’t blame the computer, and a long cause is cut', () => {
+  const detail = (/** @type {string} */ line) => replay('auto-unavailable', line).find((s) => s.state === 'denied').detail;
+  const account = detail('warning: --mode auto is not available for this account; continuing in the default mode.\n');
+  assert.match(account, /It said: “.*not available for this account/);
+  assert.doesNotMatch(account, /computer|sandbox/);
+  const long = detail(`warning: --mode auto is not available: ${'x'.repeat(900)}; continuing in the default mode.\n`);
+  assert.ok(long.length < 400, 'the parent’s result holds it whole (child-refused.mjs)');
 });
 
 test('a refusal with no known cause says the mode agy ran in, and guesses no cause', () => {
@@ -139,7 +147,7 @@ test('on a host, the fall-back line at the start of agy’s log is sent with its
   assert.equal(sent, `${STDERR.trim()}\nAGY_ERROR: {"status":"X"}`);
   // What the laptop does with it: the stderr its adapter reads, so the refusal is worded again.
   const step = replay('auto-unavailable', `${sent}\n`).find((s) => s.state === 'denied');
-  assert.match(step.detail, /went on in its default mode/);
+  assert.match(step.detail, /ran in its default mode/);
 });
 
 test('closing the agent sends its parent the refused step in its result', async () => {
@@ -185,7 +193,7 @@ test('a staying agent’s first result carries the refused step too', () => {
 
 test('a refusal agy reports as a tool error is worded again too', () => {
   const step = replay('refused', STDERR).find((s) => s.state === 'denied');
-  assert.match(step.detail, /went on in its default mode/);
+  assert.match(step.detail, /ran in its default mode/);
 });
 
 test('the field sent with a turn’s end is within the protocol’s limit, and a quota line that can’t share it goes alone, whole', async () => {
