@@ -226,7 +226,8 @@ export const POSTBOX_CHANNELS = {
       int(m.size, 'caught-up.size', 0, Number.MAX_SAFE_INTEGER),
     /** { turn, exit, size, unkilled?, error? }: after the turn’s last line; exit is null for an interrupted turn. unkilled: its
      * runner hung past the silence ceiling and its process was still there after its SIGKILL, so it may still run (#872). error:
-     * the line agy wrote for programs as the turn failed (agy-error-line.mjs); nothing else of its stderr crosses. */
+     * the line agy wrote for programs as the turn failed, and the one saying it couldn’t use Auto, which a turn that went
+     * well can have too (agy-error-line.mjs); nothing else of its stderr crosses. */
     ended: (m) =>
       fields(m, 'ended', ['turn', 'exit', 'size'], ['unkilled', 'error']) ||
       turnId(m.turn, 'ended.turn') ||

@@ -27,6 +27,7 @@ import { boundAgyWalk } from './agy-boundary.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
 import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
 import { exitError, quotaIn, resetIn } from './agy-errors.mjs';
+import { rewordRefusals } from './agy-fell-back.mjs';
 import { GIVE_UP_WAIT_MS, giveUpError, watchGiveUp } from './agy-give-up.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
 import { commandLeftovers } from './agy-leftovers.mjs';
@@ -155,6 +156,7 @@ const deniedAfter = (/** @type {unknown} */ actions, /** @type {any} */ st, /** 
     t.state = 'denied';
     if (t === [...st.tools.values()].at(-1) && !st.textSinceTool) st.refusedLast = t.label;
     emit({ kind: 'tool_result', id: t.id, isError: true, refused: refusalOf(ctx.persona?.permissionMode), ms: t.ms });
+    t.headless = true; // worded again if agy fell back from Auto (rewordRefusals)
   }
 };
 
@@ -198,7 +200,7 @@ const startState = (/** @type {number|null} */ contextWindow, /** @type {boolean
  * the model and the tools), then step_update for each step (user_input, system_message, agent_response with its
  * text_delta, tool with its state: ACTIVE, DONE or ERROR), then result. Pure apart from the ctx calls, so recorded
  * streams can test it.
- * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, io?: { brain?: string | null, everyMs?: number } }} [opts]
+ * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, io?: { brain?: string | null, everyMs?: number }, }} [opts]
  *   resumed: the conversation the turn asked for, if any; wrote: the reply already has text (a follow-up run);
  */
 export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = null, wrote = false, io = {} } = {}) {
@@ -252,6 +254,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
     const reason = failed ? refusalReason(why, refused, t.quiet, ctx.persona?.permissionMode) : '';
     t.ms = typeof s.duration_seconds === 'number' ? Math.round(s.duration_seconds * 1000) : 0;
     t.state = reason ? 'denied' : 'done';
+    if (refused && !t.quiet) t.headless = true; // worded again if agy fell back from Auto (rewordRefusals)
     if (failed && !reason) t.state = 'failed';
     t.output = s.tool_info?.output !== undefined;
     const r = agyResult(t.id, s, failed);
@@ -302,6 +305,8 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
   return {
     /** Stops reading what its subagents do, once agy has exited. */
     close: subagents.close,
+    /** The refusals worded again once agy’s stderr is known to say it fell back from Auto (agy-fell-back.mjs). @param {string} stderr */
+    rewordRefusals: (stderr) => rewordRefusals(st, ctx, emit, stderr),
     get sessionId() {
       return st.sessionId;
     },
@@ -642,6 +647,7 @@ export class AntigravityCliAdapter {
         giveUp.cancel();
         stop.off();
         mapper.close();
+        mapper.rewordRefusals(stderr());
         if (mapper.missingSession) return resolve({ missingSession: true });
         if (mapper.model) ctx.saveState({ model: mapper.model });
         if (ctx.signal.aborted) return resolve({});

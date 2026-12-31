@@ -48,6 +48,8 @@ export const CHILD_PENDING = {
   'child-gone.mjs': ['mentionsGone'], // who has left the conversation, maybe written behind a held commit
   // Which conversations are there, so a start keeps the kept files of one made behind a held commit (child-kept.mjs, #2594).
   'child-kept.mjs': ['sweepKept'],
+  // The child’s last step in its own thread, which its closing result names when it was refused (#2889): just written by its turn’s end.
+  'child-refused.mjs': ['refusedLast'],
   'child-handed.mjs': ['toHand', 'senderOf', 'taskWith', 'stillOwed', 'answered', 'answeredPerson'],
   // Whether a message to a temporary agent is its parent’s: its session and record may be new behind a held commit.
   'child-parent.mjs': ['fromParent', 'fromParent'],
