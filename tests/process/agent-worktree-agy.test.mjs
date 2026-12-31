@@ -4,13 +4,14 @@
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { commitTurn } from '../../server/adapters/agent-worktree-commit.mjs';
 import { PLUGIN_DIR } from '../../server/adapters/agy-plugin.mjs';
 import { AntigravityCliAdapter } from '../../server/adapters/antigravity-cli.mjs';
+import { OUTPUT_DIR } from '../../server/adapters/git-exclude.mjs';
 import { git, home, project } from './agent-worktree-fixture.mjs';
 
 /** A fake agy spawn that records the rules file and read list, and writes `writes` if set. */
@@ -19,7 +20,10 @@ function fakeAgySpawn({ rules, reads, writes }) {
     const file = join(opts.cwd, PLUGIN_DIR, 'rules', 'AGENTS.md');
     rules.push(existsSync(file) ? readFileSync(file, 'utf8') : '');
     reads.push(JSON.parse(opts.env?.POSTBOX_AGY_READS ?? '[]'));
-    if (writes) writeFileSync(join(opts.cwd, writes), 'the agent’s work\n');
+    if (writes) {
+      mkdirSync(dirname(join(opts.cwd, writes)), { recursive: true });
+      writeFileSync(join(opts.cwd, writes), 'the agent’s work\n');
+    }
     const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill: () => true });
     setImmediate(() => {
       child.stdout.end(`${JSON.stringify({ type: 'result', result: 'ok', session_id: 'c1' })}\n`);
@@ -149,6 +153,19 @@ test('#1709 what a turn leaves in an agent’s worktree is committed on its bran
   assert.equal(git(p.folder, ['show', 'postbox/pr_committed-gem-pe_a:notes.md']), 'the agent’s work\n', 'on its branch');
   assert.equal(git(p.folder, ['status', '--porcelain']), '', 'the project’s folder is as it was');
   assert.ok(!existsSync(join(p.folder, 'notes.md')));
+});
+
+test('#1614 what a long command writes, where the guide says, is never committed, and the agent’s own work still is', async () => {
+  const { project: p, workRoot } = await project('output');
+  const agy = agyOver(p, workRoot, 'output', { writes: `${OUTPUT_DIR}/full-check.txt` });
+  const dir = await agy.folder();
+  const before = git(dir, ['rev-parse', 'HEAD']);
+  await agy.turn('Run the check.');
+  assert.ok(existsSync(join(dir, OUTPUT_DIR, 'full-check.txt')), 'it stays for the agent to read');
+  assert.equal(git(dir, ['rev-parse', 'HEAD']), before, 'and makes no commit');
+  writeFileSync(join(dir, 'notes.md'), 'mine\n');
+  await agy.turn('Run it again.');
+  assert.deepEqual(git(dir, ['show', '--name-only', '--format=', 'HEAD']).trim().split('\n'), ['notes.md']);
 });
 
 test('#1709 a turn that changed nothing in its worktree makes no commit', async () => {

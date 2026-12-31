@@ -1,5 +1,5 @@
-// This module removes the worktrees of deleted agents and projects, only when nothing in them but installed packages
-// and Postbox’s own plugin would be lost (#2230): designs/architecture/disk.md, “Agents’ worktrees”. Git removes each,
+// This module removes the worktrees of deleted agents and projects, only when nothing in them but installed packages,
+// what a long command wrote and Postbox’s own plugin would be lost (#2230): designs/architecture/disk.md, “Agents’ worktrees”. Git removes each,
 // never forced. Where git keeps the worktree’s record is written to <worktree>.removing before git starts, since a
 // removal cut off partway reads as changes nobody committed.
 
@@ -15,6 +15,7 @@ import { folderName } from './agent-own-folder.mjs';
 import { worktreesRootFor } from './agent-worktree.mjs';
 import { inProgress } from './agent-worktree-commit.mjs';
 import { isOurPlugin, PLUGIN_DIR } from './agy-plugin-record.mjs';
+import { OUTPUT_DIR } from './git-exclude.mjs';
 
 /** @typedef {(args: string[], at?: { cwd: string, env?: Record<string, string> }) => Promise<{ code: number, stdout: string, stderr: string }>} Run */
 
@@ -80,6 +81,7 @@ async function filesKept(git, { dir, workRoot, part }) {
     if (part && code === ' D') continue;
     if (code !== '!!') return 'it has changes that aren’t committed';
     if (path.endsWith(`${PLUGIN_DIR}/`) && (await isOurPlugin(workRoot, join(dir, path)))) continue;
+    if (path.endsWith(`${OUTPUT_DIR}/`)) continue; // what a long command of the agent’s wrote
     if (!(await isPackages(dir, path))) return `it holds ${path}, which git doesn’t keep`;
   }
   return null;

@@ -6,9 +6,18 @@ import { mkdtempSync } from 'node:fs';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { groupsShell } from '../remote/host/agy-group.mjs';
 import { stepId } from '../remote/host/agy-step.mjs';
 
 /** @typedef {import('./process-group.mjs').Proc} Proc */
+
+/**
+ * How the end of a command its turn left running wakes the agent, with Postbox’s hook in place: 'nohup' (JobsWake,
+ * guide-hand-off.mjs), or false where its group isn’t written down, for one with no shell, and for a temporary
+ * agent, whose jobs end as it leaves.
+ * @param {any} persona @param {NodeJS.ProcessEnv} env  agy’s
+ */
+export const leftoversWake = (persona, env) => (!persona.child && persona.tools?.includes('shell') !== false && groupsShell(env) ? 'nohup' : false);
 
 /**
  * Follows one run’s commands. env: what the hook needs to have their groups written down.

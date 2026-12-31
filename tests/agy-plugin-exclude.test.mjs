@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { excludeFile, excludePlugin } from '../server/adapters/agy-plugin.mjs';
+import { excludePlugin } from '../server/adapters/agy-plugin.mjs';
+import { excludeFile, excludeOutput } from '../server/adapters/git-exclude.mjs';
 import { gitRepositoryAt } from './git-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -30,4 +31,12 @@ test('a worktree’s plugin is excluded in its main repository’s exclude file'
   mkdirSync(join(root, 'wt'));
   writeFileSync(join(root, 'wt', '.git'), `gitdir: ${join(root, 'main', '.git', 'worktrees', 'wt')}\n`);
   assert.equal(await excludeFile(join(root, 'wt')), join(root, 'main', '.git', 'info', 'exclude'));
+});
+
+test('#1614 two agents of a repository that start at once each keep their line in its exclude file', async () => {
+  const repo = tempDir('pb-agy-both-');
+  gitRepositoryAt(repo);
+  await Promise.all([excludePlugin(repo), excludeOutput(repo), excludePlugin(repo), excludeOutput(repo)]);
+  const lines = readFileSync(join(repo, '.git', 'info', 'exclude'), 'utf8').split('\n');
+  assert.deepEqual(lines.filter((l) => /^\./.test(l)).sort(), ['.agents/plugins/postbox/', '.postbox-output/']);
 });
