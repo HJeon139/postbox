@@ -9,6 +9,9 @@ import { stepId } from './agy-step.mjs';
 /** The shells whose words these are. In another, the command runs as it was written, and what it leaves isn’t found. */
 const SHELLS = /^(?:ba|z|da|k)?sh$/;
 
+/** Whether the shell agy runs commands in, from its environment, is one whose group is written down. @param {NodeJS.ProcessEnv} env */
+export const groupsShell = (env) => SHELLS.test((env.SHELL ?? '/bin/sh').split('/').at(-1) ?? '');
+
 const quoted = (/** @type {string} */ s) => `'${s.replaceAll("'", "'\\''")}'`;
 
 /**
@@ -18,9 +21,8 @@ const quoted = (/** @type {string} */ s) => `'${s.replaceAll("'", "'\\''")}'`;
 export function recordGroup(out, event, env) {
   const dir = env.POSTBOX_AGY_GROUPS ?? '';
   const args = { ...event?.toolCall?.args, ...out.overwrite };
-  const shell = (env.SHELL ?? '/bin/sh').split('/').at(-1) ?? '';
   if (out.decision !== 'allow' || event?.toolCall?.name !== 'run_command' || typeof args.CommandLine !== 'string') return out;
-  if (!isAbsolute(dir) || !SHELLS.test(shell)) return out;
+  if (!isAbsolute(dir) || !groupsShell(env)) return out;
   const step = stepId({ conversation_id: event.conversationId, step_index: event.stepIdx });
   if (!/^agy-[0-9a-f]{8}-\d+$/.test(step)) return out;
   return { ...out, overwrite: { ...args, CommandLine: `{ echo $$ > ${quoted(join(dir, step))}; } 2>/dev/null\n${args.CommandLine}` } };

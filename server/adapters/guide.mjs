@@ -13,7 +13,7 @@ import { rereviewText } from '../review-rereview.mjs';
 import { givenOf, moreOf, partsLine, picturesLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
-import { handOffFor } from './guide-hand-off.mjs';
+import { handOffFor, longCommand } from './guide-hand-off.mjs';
 import { readyReviewFor } from './guide-ready-review.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
@@ -24,13 +24,12 @@ import { bodyWithPictures, withPictureLines } from './turn-pictures.mjs';
 export const FRESH_START_TEXT = 'Your earlier conversation in this thread couldn’t be loaded, so this is a fresh start.';
 
 /**
- * The system prompt Postbox appends for an agent: only what is fixed for a persona version, who it is, its instructions
- * and how to use Postbox (#515). Claude Code records the system prompt on a conversation’s first request and keeps it
- * on --resume until a compaction, so anything that changes during a room goes in each turn’s message instead
- * (turnFacts), and the prompt cache stays warm.
- * @param {{ persona: any, session?: { backend?: string }|null, setup?: boolean, jobsWake?: boolean }} who  setup: false leaves out how to
+ * The system prompt Postbox appends for an agent: only what is fixed for a persona version (#515). Claude Code keeps it
+ * on --resume until a compaction, so what changes during a room goes in each turn’s message (turnFacts), and the prompt
+ * cache stays warm.
+ * @param {{ persona: any, session?: { backend?: string }|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake }} who  setup: false leaves out how to
  *   check a setup (#131), for a backend whose rules file has no room for it (agy)
- * jobsWake: the end of the agent’s background work starts a turn of its own (#1614), which its adapter knows
+ * jobsWake: how the end of the agent’s background work wakes it (#1614). 'nohup' (agy) is said by turnFacts, not here
  */
 export function agentGuide({ persona, session, setup = true, jobsWake = false }) {
   const codex = setup && (persona?.backend ?? session?.backend) === 'codex';
@@ -41,7 +40,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
     setup ? SETUP_CHECK : '',
     codex ? TURN_ENDS : '',
     codex ? CODEX_WRITING : '',
-    jobsWake ? LONG_COMMANDS : '',
+    jobsWake === true ? LONG_COMMANDS : '',
     guideText(),
   ]
     .filter(Boolean)
@@ -57,7 +56,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * room: the other agents here, with roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean, headroom?: string, running?: string, places?: string, picks?: boolean }} who  setup: false leaves out
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean }} who  setup: false leaves out
  *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
  *           each harness’s quota (../child-headroom.mjs); places: free places
  */
@@ -92,7 +91,7 @@ export function turnFacts({
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
     room.length && commits ? SHARED_STASH : '',
-    handOffFor(persona, { command: !jobsWake && !off.includes('shell'), headroom, places, picks }),
+    handOffFor(persona, { command: longCommand(jobsWake, !off.includes('shell')), headroom, places, picks }),
     running,
     offText(off),
     readyReviewFor(persona, { headroom, changes: commits }),
@@ -130,8 +129,8 @@ const EVERYONE = ' @all wakes every agent here: write it only when each of them 
  * The exception to carryOn’s “nothing wakes you”, for an agent whose background work does. It’s in each turn’s message,
  * so it also reaches a conversation whose system prompt was recorded before LONG_COMMANDS was in it.
  */
-const JOBS_WAKE =
-  ' The exception is a command you started with run_in_background: its end wakes you, so end your turn rather than wait for it, then @mention any agent waiting for the result.';
+const JOBS_WAKE = (/** @type {true | 'nohup'} */ how) =>
+  ` The exception is a command you started ${how === 'nohup' ? 'in the background with nohup, as below' : 'with run_in_background'}: its end wakes you, so end your turn rather than wait for it, then @mention any agent waiting for the result.`;
 
 /**
  * A team finishes while the person is away (intent.md, “Purpose”). Rooms stopped short of it in two ways
@@ -139,8 +138,8 @@ const JOBS_WAKE =
  * stopped on a package another team had to install, with the answer already worked out.
  */
 const carryOn = (
-  /** @type {boolean} */ jobsWake,
-) => `The person may be away until the work is done, so finish it between you. When something needs agreeing, signing off or reviewing, an agent here does that: ask it, settle what it raises, and carry on. Make the open choices yourselves, and say in your report what you chose and why. Ask the person only for what is theirs alone, such as a decision they or the project keep for them, or something that can’t be undone, and do everything else meanwhile. Do what you can now in this turn: one that ends on what you’ll do next stops there, since nothing wakes you to do it.${jobsWake ? JOBS_WAKE : ''}
+  /** @type {import('./guide-hand-off.mjs').JobsWake} */ jobsWake,
+) => `The person may be away until the work is done, so finish it between you. When something needs agreeing, signing off or reviewing, an agent here does that: ask it, settle what it raises, and carry on. Make the open choices yourselves, and say in your report what you chose and why. Ask the person only for what is theirs alone, such as a decision they or the project keep for them, or something that can’t be undone, and do everything else meanwhile. Do what you can now in this turn: one that ends on what you’ll do next stops there, since nothing wakes you to do it.${jobsWake ? JOBS_WAKE(jobsWake) : ''}
 
 A cause outside this room (another team’s code, a missing package, a service that’s down) is still yours to solve: work around it in what you can change, check the result, and report what you did and what should change there. Work isn’t finished by naming who else should do it, and you write to people outside only when the person asks.`;
 
@@ -151,7 +150,7 @@ A cause outside this room (another team’s code, a missing package, a service t
  * Agents acted on the person’s message to another agent when they read it in their catch-up, so the catch-up is
  * named as context, and a message to another agent as that agent’s.
  * @param {{ handle: string, role: string, stopped?: string }[]} room  stopped: why one can’t work now (entry-starts.mjs, stoppedBy)
- * @param {{ all?: boolean, jobsWake?: boolean }} [opts]  all: whether @all names the room’s agents (#2261), which an
+ * @param {{ all?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake }} [opts]  all: whether @all names the room’s agents (#2261), which an
  *   agent of that name takes from it; jobsWake: as agentGuide’s
  */
 export function roomText(room, { all = true, jobsWake = false } = {}) {

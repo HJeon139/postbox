@@ -30,7 +30,7 @@ import { exitError, quotaIn, resetIn } from './agy-errors.mjs';
 import { rewordRefusals } from './agy-fell-back.mjs';
 import { GIVE_UP_WAIT_MS, giveUpError, watchGiveUp } from './agy-give-up.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
-import { commandLeftovers } from './agy-leftovers.mjs';
+import { commandLeftovers, leftoversWake } from './agy-leftovers.mjs';
 import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
 import { agyStartError, approvalNote, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
@@ -487,8 +487,13 @@ export class AntigravityCliAdapter {
         `Postbox couldn’t read ${this.settingsFile}, so Antigravity will refuse Postbox’s tools. Add "${ALLOW_POSTBOX}" to permissions.allow there.`,
       );
     // agyRules carries tool guidance, and its 12,000-character rules file has no room for #131’s sections.
-    const { guide, message: turnMessage } = turnGuide(message, { ...ctx, persona, brief: session?.brief, toolRules: null, setup: false });
-    const prompt = formatMessage(turnMessage, ctx.pathOf);
+    // With the hook confirmed, the end of a command it left running wakes it (agy-leftovers.mjs), so it’s told so.
+    const given = (/** @type {boolean} */ hooked) => {
+      const jobsWake = hooked && leftoversWake(persona, this.env);
+      const facts = turnGuide(message, { ...ctx, persona, brief: session?.brief, toolRules: null, setup: false, jobsWake });
+      return { guide: facts.guide, prompt: formatMessage(facts.message, ctx.pathOf) };
+    };
+    const { guide } = given(false); // the same either way: only the message says it
     const useHook = agySupportsHooks(this.version) && agyHookWanted(persona);
     const place = worktreeNote(cwd, persona, ctx.project, this.workRoot) || besideNote(cwd, ctx.project, this.workRoot, at.why);
     // Not without the hook, where agy refuses the reads it promises and has no room; Run everything refuses nothing.
@@ -520,6 +525,7 @@ export class AntigravityCliAdapter {
       const confirmed = async () =>
         Boolean(useHook && (await confirmAgyHook({ version: this.version, pluginDir: plugin, script: this.hookScript, probe: this.hookProbe })));
       const hookConfirmed = await confirmed();
+      const { prompt } = given(hookConfirmed);
       // A hook that didn’t check out isn’t passed, so agy refuses what it would ask about: the rules say so, not “a card”.
       const unhooked = written && useHook && !hookConfirmed && !agyBypassWebOff(persona);
       if (unhooked) await writeFile(join(plugin, 'rules', 'AGENTS.md'), rulesWith(false));
