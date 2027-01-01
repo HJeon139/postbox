@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.89.7 (2027-01-01)
+
+### Fixes
+
+- **reviews:** keep picture copies while reads and turns use them
+
 ## 5.89.6 (2027-01-01)
 
 ### Fixes
