@@ -226,20 +226,37 @@ test('#2903 pictures that can’t be read start no turn after turn: the room goe
   assert.deepEqual(open(f), ['chart.png'], 'its next turn, whatever starts it, tries again');
 });
 
-test('#2903 a picture whose file goes as each turn is sent starts one more turn, though another had no room beside it', async () => {
-  const f = await roomOf({ 'a.png': sized(1_400_000, 1), 'b.png': sized(1_400_000, 2) });
+/**
+ * What each turn carried once alpha read these reviews and its next turns lost some pictures as they were sent: all, or
+ * those named. @param {any} f @param {string[]} ids @param {string[]} [lost]
+ */
+async function losing(f, ids, lost) {
   const before = f.turnsOf('alpha').length;
   await f.during('alpha', async (/** @type {any} */ c) => {
-    await hostRead(f);
-    for (let i = 0; i < 12; i++)
+    for (const id of ids) await hostRead(f, f.sa, { id });
+    for (let i = 0; i < 20; i++)
       f.adapter.queue('alpha', async (/** @type {any} */ next) => {
         const batch = f.turnsOf('alpha').at(-1).message.pictures;
-        for (const g of batch?.given ?? []) missed(batch, g);
-        next.text('None came.');
+        for (const g of batch?.given ?? []) if (!lost || lost.includes(g.name)) missed(batch, g);
+        next.text('Looked.');
       });
     c.text('Read.');
   });
-  await turnsUpTo(f, before + 12);
-  assert.deepEqual(f.turnsOf('alpha').slice(before).map(names), [[], ['a.png'], ['a.png']], 'the one that read, and two that tried');
-  assert.deepEqual(open(f), ['a.png', 'b.png'], 'the ask stands');
+  await turnsUpTo(f, before + 20);
+  return f.turnsOf('alpha').slice(before).map(names);
+}
+const BIG = { 'a.png': sized(1_400_000, 1), 'b.png': sized(1_400_000, 2) }; // one turn has room for one of them
+
+test('#2903 pictures lost each time they’re sent start no more turns once none is lost for the first time, in one review or two', async () => {
+  const one = await roomOf(BIG);
+  assert.deepEqual(await losing(one, ['viz']), [[], ['a.png'], ['b.png'], ['a.png']]);
+  assert.deepEqual(open(one), ['a.png', 'b.png'], 'the ask stands');
+  const two = await roomOf(BIG, { perReview: 1 });
+  assert.deepEqual(await losing(two, ['viz', 'viz-2']), [[], ['a.png'], ['b.png'], ['a.png']]);
+});
+
+test('#2903 a picture lost each time it’s sent keeps no other waiting', async () => {
+  const f = await roomOf(BIG);
+  assert.deepEqual(await losing(f, ['viz'], ['a.png']), [[], ['a.png'], ['b.png'], ['a.png']]);
+  assert.deepEqual(open(f), ['a.png'], 'only the one that was lost is owed');
 });

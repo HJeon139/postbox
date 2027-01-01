@@ -45,7 +45,7 @@ export async function turnsUpTo(f, n) {
 
 /**
  * A read_message from a host turn of se’s, as onTool answers a host’s call, whose daemon carries no pictures: its text.
- * @param {any} f @param {any} [se] @param {{ wire?: any[] }} [o]  wire: what was sent, each message
+ * @param {any} f @param {any} [se] @param {{ wire?: any[], id?: string }} [o]  wire: what was sent, each message; id: the review
  */
 export async function hostRead(f, se = f.sa, o = {}) {
   /** @type {any} */
@@ -57,7 +57,7 @@ export async function hostRead(f, se = f.sa, o = {}) {
     return true;
   };
   const rts = { rt: f.rt, needed: new Map([['h1', { link: { send } }]]), applying: new Set(), byTurn: new Map([['ht', { sessionId: se.id, rt }]]) };
-  await onTool(/** @type {any} */ (rts), 'h1', { turn: 'ht', id: `c${++calls}`, name: 'read_message', args: { id: 'viz' } });
+  await onTool(/** @type {any} */ (rts), 'h1', { turn: 'ht', id: `c${++calls}`, name: 'read_message', args: { id: o.id ?? 'viz' } });
   assert.equal(wire.ok, true, wire.text);
   assert.equal(wire.images, undefined);
   return /** @type {string} */ (wire.text);
