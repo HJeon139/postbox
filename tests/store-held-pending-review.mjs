@@ -18,6 +18,7 @@ export const REVIEW_PENDING = {
   'review-pictures.mjs': ['handedOff'],
   'review-picture-asks.mjs': ['sessionNow'],
   'review-picture-settle.mjs': ['pendingDropped'],
+  'review-picture-named.mjs': ['namedOnly'], // whether the reader’s next turn carries the pictures, as a read this tick may have asked (#2931)
   'review-picture-record.mjs': ['followUpOwed', 'picturesReattached', 'picturesBack'],
   'review-picture-grants.mjs': ['tidyTyped'], // the review as written: a typed copy a held write names isn’t removed (#2581)
   'message-attachments.mjs': ['reviewPicturePath'], // the review as written: a review picture’s path is one of the files it shows (#2581)
