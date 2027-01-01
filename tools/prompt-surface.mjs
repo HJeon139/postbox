@@ -4,7 +4,8 @@
 //
 //   node tools/prompt-surface.mjs <folder>
 
-import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agyRules } from '../server/adapters/antigravity-cli.mjs';
@@ -66,14 +67,21 @@ function markdownUnder(dir, names) {
   return out;
 }
 
-export function render(out) {
-  if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} isn’t empty. Give an empty or new folder.`);
-  mkdirSync(join(out, 'scan', 'personas'), { recursive: true });
-  mkdirSync(join(out, 'agents'), { recursive: true });
-  const write = (rel, text) => writeFileSync(join(out, rel), `${text.trim()}\n`);
-  const agent = { handle: 'agent', tools: Object.keys(TOOL_RULES) };
-  const guide = agentGuide({ persona: agent, jobsWake: true });
-  write('scan/guide.md', guide);
+/** Runs `fn` with a temporary directory laid out as a git repository, removed when done. @param {(repo: string) => void} fn */
+function withGitRepo(fn) {
+  const repo = mkdtempSync(join(tmpdir(), 'pb-surface-repo-'));
+  try {
+    mkdirSync(join(repo, '.git', 'objects'), { recursive: true });
+    mkdirSync(join(repo, '.git', 'refs'), { recursive: true });
+    writeFileSync(join(repo, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+    fn(repo);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+}
+
+/** Renders the turn-facts variants under `scan/`: default, and a shell agent in a repository with and without headroom. */
+function renderTurnFacts(write) {
   // What changes during a room goes in each turn’s message, not the system prompt (#515).
   write(
     'scan/turn-facts.md',
@@ -85,6 +93,35 @@ export function render(out) {
       jobsWake: true,
     }),
   );
+  withGitRepo((repo) => {
+    const repoAgent = {
+      persona: { handle: 'agent', backend: 'claude-code', tools: ['shell'] },
+      handles: ['agent', 'reviewer'],
+      room: [{ handle: 'reviewer', role: 'Reviews' }],
+      project: { name: 'P', folder: repo },
+      brief: 'You were asked in.',
+      jobsWake: true,
+    };
+    write('scan/turn-facts-repo.md', turnFacts(repoAgent));
+    write(
+      'scan/turn-facts-repo-headroom.md',
+      turnFacts({
+        ...repoAgent,
+        headroom: '- Claude Code: 5 h 40% used, resets in 3 h (read 5 min ago)\n- Codex: no usage reading',
+      }),
+    );
+  });
+}
+
+export function render(out) {
+  if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} isn’t empty. Give an empty or new folder.`);
+  mkdirSync(join(out, 'scan', 'personas'), { recursive: true });
+  mkdirSync(join(out, 'agents'), { recursive: true });
+  const write = (rel, text) => writeFileSync(join(out, rel), `${text.trim()}\n`);
+  const agent = { handle: 'agent', tools: Object.keys(TOOL_RULES) };
+  const guide = agentGuide({ persona: agent, jobsWake: true });
+  write('scan/guide.md', guide);
+  renderTurnFacts(write);
   write(
     'scan/queued-messages.md',
     formatMessage({
