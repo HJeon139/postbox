@@ -164,14 +164,23 @@ export async function writeJournal(io, path, bytes, at, isNew) {
     const made = isNew ? madeFolders(folder) : [];
     await withFile(io, path, constants.O_RDWR | (isNew ? constants.O_CREAT : 0), async (file, size) => {
       if (size < at && bytes[0] !== NEWLINE) throw new Error('it was cut short while Postbox ran');
-      await writeAll(file, bytes, 'A review’s journal', at);
-      await file.sync();
+      // The file has its name once it’s open, so its folders sync beside it, not after: a slow disk holds the answer for
+      // one sync, not one each. Every one ends before the event that names the bytes, off the server’s thread (#2602).
+      const names = isNew ? [...new Set([...made, dirname(folder), dirname(dirname(folder)), folder])] : [];
+      await allEnded([writeAll(file, bytes, 'A review’s journal', at).then(() => file.sync()), ...names.map(syncFolderSoon)]);
     });
-    // Off the server’s thread, as the file’s own sync is (#2602).
-    if (isNew) for (const named of new Set([...made, dirname(folder), dirname(dirname(folder)), folder])) await syncFolderSoon(named);
   } catch (e) {
     throw failed('write', e);
   }
+}
+
+/**
+ * Waits for every one to end, then throws the first failure, so none is still under way when the change is refused and
+ * the next one starts. @param {Promise<unknown>[]} all
+ */
+async function allEnded(all) {
+  const failure = (await Promise.allSettled(all)).find((r) => r.status === 'rejected');
+  if (failure) throw failure.reason;
 }
 
 /** Reads these lines back, in the order asked. @param {Io} io @param {string} path @param {Span[]} spans @returns {Promise<any[]>} */

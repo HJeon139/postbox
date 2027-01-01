@@ -26,7 +26,7 @@ flowchart LR
   X -->|"any other page, its words from the journal"| T
 ```
 
-A change’s answer waits until its journal line is synced, so an answer shown as done can’t be lost in a crash, though a slow disk holds it (the owner’s decision on #2602). The sync is awaited in the review’s queue, never on the server’s thread.
+A change’s answer waits until its journal line is synced, so an answer shown as done can’t be lost in a crash, though a slow disk holds it (the owner’s decision on #2602). The sync is awaited in the review’s queue, never on the server’s thread, and the review’s next change waits its turn behind it.
 
 ### The journal
 
@@ -76,7 +76,7 @@ sequenceDiagram
 1. **One queue.** Every change of a review’s threads takes its turn in it: the tools, and the person’s answer, correction and status. Each is decided on the result of the one before. What else writes the item, as a dismissal or an answer being read, takes no turn: a change whose item was written meanwhile is decided again ([`review-move.md`](review-move.md), “A change”).
 2. **Check** that the store is writable and not closing, and note its epoch, new at each load and Retry (`server/store-recover.mjs`).
 3. **Decide** from the index and `store.pending.item`. A `review_block` with a part that can’t be made is refused whole. An `update_block` leaves that thread’s entry out and says so, so a revision is never lost for one bad entry ([`intent.md`](../intent.md), “Function first”).
-4. **Write** the lines at `size` and `fsync`; for a new file, every folder down to it too, at each try until one lands, since an earlier try may have made them and not synced them.
+4. **Write** the lines at `size` and `fsync`; for a new file, every folder down to it too, at each try until one lands, since an earlier try may have made them and not synced them. The folders sync beside the file, not after it, since its name is in its folder once it’s open, so a slow disk holds a first comment for about one sync, not four (`tests/review-answer-wait.test.mjs`). The change waits for every sync to end before its event, or before it’s refused when one fails.
 5. **In one tick,** repeat the check, and that the item is there. Then emit, apply and send. If the check fails, nothing is emitted, and the sender is told.
 
 **It emits; it doesn’t commit.** `store.pending` sees held emits, never a commit in flight (`server/store-held.mjs`). On the real store, a turn that started while the person’s second send was a commit overwrote that send. So a comment is as durable as a chat message: a power cut can take the last few, and never half of one.
