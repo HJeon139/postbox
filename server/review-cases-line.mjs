@@ -6,7 +6,8 @@
 /**
  * The mark for an ask one agent makes of another, as its entry is sent: the newest commit in the conversation’s Work
  * that the asked agent didn’t make. An entry in its inbox that already names it gets no second line, so there is one
- * line for each commit. Postbox can’t tell a review from another ask, so the line says “if”.
+ * line for each commit. Postbox can’t tell a review from another ask, so the line says “if”. An answer to an ask isn’t
+ * one, and its sender leaves the mark out (side-threads.mjs).
  * @param {any} rt @param {string} threadId  where the ask is @param {any} asked  the asked agent’s session
  * @returns {{ casesFor?: string }}
  */

@@ -88,6 +88,29 @@ test('a reply that goes back on its own carries no line, though its agent made a
   assert.doesNotMatch(read(turnsOf(f, 'alpha').at(-1)), LINE);
 });
 
+test('an answer that names the agent that asked carries no line, and that agent’s next ask does', async () => {
+  const f = room();
+  f.adapter.next.push(
+    async (c) => c.text('@beta please write the changelog entry.'),
+    async (c) => {
+      commit(c);
+      c.text('@alpha the entry is in abcdef1.');
+    },
+    async (c) => {
+      commit(c, SHA2);
+      c.text('I shortened it in abcdef2. @beta please review that.');
+    },
+    async (c) => c.text('Approved.'),
+  );
+  f.send();
+  await settle(f.rt);
+  const answer = f.rt.delivery.inbox(f.alpha.id).find((e) => e.answersAsk && !e.bounce);
+  assert.ok(answer, 'beta’s answer is an entry of its own');
+  assert.equal(answer.casesFor, undefined);
+  assert.ok(!turnsOf(f, 'alpha').some((x) => LINE.test(read(x))));
+  assert.match(read(turnsOf(f, 'beta')[1]), LINE);
+});
+
 test('no line with no commit, with one the asked agent made itself, or with one left behind', async () => {
   const none = room();
   none.adapter.next.push(async (c) => c.text('@beta what do you think of the plan?'));
