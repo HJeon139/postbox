@@ -42,6 +42,8 @@ test('an image update_block from a host is checked for https, and its origin is 
     assert.equal((await s.call('c1', 'update_block', { block: { ...image, src: 'https://upload.wikimedia.org/a.png' } })).ok, true);
     const plain = await s.call('c2', 'update_block', { block: { ...image, src: 'http://upload.wikimedia.org/a.png' } });
     assert.match(plain.text, /^The update was invalid and wasn’t applied: src must be an https address/);
+    const file = await s.call('c3', 'show_block', { block: { ...image, src: 'cover.png' } });
+    assert.match(file.text, /src must be an https address[^\n]*review block’s files/, 'a picture in its folder has a way to be shown (#2929)');
     assert.deepEqual(
       k.sent.map((m) => m.id),
       ['c1'],

@@ -201,7 +201,7 @@ export const SCHEMAS = {
       const schemes = LOCAL_HTTP.test(b.src) ? ['http:'] : ['https:'];
       // A host doesn’t know Postbox’s list of origins, so it checks the scheme, and Postbox the origin (#854).
       if (opts.origins === 'later') {
-        if (!isSafeUrl(b.src, { schemes })) errs.push('src must be an https address.');
+        if (!isSafeUrl(b.src, { schemes })) errs.push('src must be an https address. To show a picture from your folder, send it in a review block’s files.');
         return;
       }
       // No list allows no origin: a caller that forgets the list refuses an image rather than passing any.

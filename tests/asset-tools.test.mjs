@@ -80,7 +80,10 @@ test('#516 S3b: path reads a file in the agent’s folders, and one outside them
   assert.match((await A.write_asset({ name: 'x.md', path: join(elsewhere, 'secret.md') })).message, /outside your folders/);
   const onHost = await as(alpha, null, { onHost: true }).write_asset({ name: 'y.md', path: 'report.md' });
   assert.equal(onHost.ok, false);
-  assert.match(onHost.message, /On a remote host, write_asset takes text/);
+  assert.match(onHost.message, /On a remote host, write_asset takes text, not path/);
+  // It can show a picture another way, so the refusal says how, not that Postbox can’t read the file (#2929).
+  assert.match(onHost.message, /picture[^.]*review block’s files/);
+  assert.doesNotMatch(onHost.message, /can’t read/);
 });
 
 test('#516 S3b: a long text is read in parts by following each “reads on” line, and a write between parts doesn’t change them', async (ctx) => {
