@@ -111,8 +111,8 @@ function lookAt(rt, c, family, now, after) {
   );
   if (!wait) return null;
   const base = { conversation: c.id, threadId: wait.threadId, wait: wait.kind, itemId: wait.item.id, agent: wait.se.handle, waitedMs: now - wait.since };
-  const held = heldBy(c, word(), wait);
-  take(rt, c, wait, word().at, !held);
+  const held = heldBy(word(), wait);
+  take(rt, c, wait);
   if (held) {
     record(rt, { ...base, at: now, outcome: 'held', why: held });
     return null;
@@ -125,34 +125,27 @@ function lookAt(rt, c, family, now, after) {
     .finally(() => set.delete(c.id));
 }
 
-/** The most decisions in a row the stand-in makes in a room before the person speaks there again. */
-export const RUN_MAX = 3;
-
 /** Whether a wait was taken already: its item as it is now, or for a stop or a quiet end, the room’s quiet stretch. @param {any} c @param {any} w */
 const taken = (c, w) => (w.kind === 'stop' || w.kind === 'end' ? c.standInQuiet === w.since : w.item.standInStamp === stampOf(w.item));
 
 /**
- * Marks a wait taken, so it’s never asked about again, and counts a decision in the room’s run since the person’s word.
- * @param {any} rt @param {any} c @param {import('./stand-in-waits.mjs').Wait} w @param {number} wordAt @param {boolean} asks
+ * Marks a wait taken, so it’s never asked about again.
+ * @param {any} rt @param {any} c @param {import('./stand-in-waits.mjs').Wait} w
  */
-function take(rt, c, w, wordAt, asks) {
+function take(rt, c, w) {
   if (w.kind === 'stop' || w.kind === 'end') rt.threads.patch(c.id, { standInQuiet: w.since });
   else rt.threads.patchItem(w.threadId, w.item.id, { standInStamp: stampOf(w.item) });
-  if (!asks) return;
-  const run = c.standInRun?.since === wordAt ? c.standInRun.n : 0;
-  rt.threads.patch(c.id, { standInRun: { since: wordAt, n: run + 1 } });
 }
 
 /**
- * Why a wait is held by facts that need no judgment, or null: no word of the person’s to judge, a Stop they gave the agent, or as many decisions in
- * a row as the stand-in makes without them. Whether what they said holds it is the model’s to judge (stand-in-ask.mjs).
- * @param {any} c @param {import('./stand-in-waits.mjs').Word} word @param {import('./stand-in-waits.mjs').Wait} wait
+ * Why a wait is held by facts that need no judgment, or null: no word of the person’s to judge, or a Stop they
+ * gave the agent. Whether what they said holds it is the model’s to judge (stand-in-ask.mjs).
+ * @param {import('./stand-in-waits.mjs').Word} word @param {import('./stand-in-waits.mjs').Wait} wait
  */
-function heldBy(c, word, wait) {
+function heldBy(word, wait) {
   // With no word of theirs to read, whether they hold the work can’t be judged: it’s held, never guessed.
   if (!word.at) return `the person’s words weren’t found in the room’s last ${STAND_IN_LOOKBACK} items`;
   if (stoppedByPerson(wait.se)) return 'the person stopped this agent';
-  if (c.standInRun?.since === word.at && c.standInRun.n >= RUN_MAX) return `the stand-in made ${RUN_MAX} decisions in a row without the person`;
   return null;
 }
 
