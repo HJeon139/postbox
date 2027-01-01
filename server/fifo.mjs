@@ -34,6 +34,11 @@ export class Fifo {
     return item;
   }
 
+  /** Takes the last element back, as a run that was refused whole does. */
+  pop() {
+    return this.length ? this.#items.pop() : undefined;
+  }
+
   *[Symbol.iterator]() {
     for (let i = this.#head; i < this.#items.length; i++) yield this.#items[i];
   }

@@ -11,7 +11,7 @@ import { EVENTS, STREAM } from '../shared/state.mjs';
 import { eventMadeAt } from './lag-log.mjs';
 import { liveSnapshots } from './live-buffer.mjs';
 import { liveSent } from './live-sent.mjs';
-import { publicFrame, publicHeaderFrame, publicLive, publicLiveFrame } from './public-state.mjs';
+import { publicFrame, publicHeaderFrame, publicLive, publicLiveFrame, publicStatus } from './public-state.mjs';
 import { onLive } from './store-live.mjs';
 import { REJECTED } from './store-reject.mjs';
 import { threadHeaders } from './thread-headers.mjs';
@@ -47,11 +47,10 @@ class LiveStreamSet extends Set {
 }
 
 /** Forwards store status and reload signals to every open stream. */
-function bindStoreSignals(store, streams, deliver, headers) {
-  // The store’s status, unnumbered, each time writes close or reopen, a Retry starts or ends, or a warning changes
-  // (#508’s storage design, “When a write fails (ST-3)”): the page shows one status line from it.
+function bindStoreSignals(store, streams, deliver, headers, running) {
+  // The page’s status, unnumbered, when the store’s health changes or Postbox starts finishing for an update.
   store.onStatus((status) => {
-    const frame = `event: ${STREAM.status}\ndata: ${JSON.stringify(status)}\n\n`;
+    const frame = `event: ${STREAM.status}\ndata: ${JSON.stringify(publicStatus(status, running.finishing))}\n\n`;
     for (const res of streams) deliver(res, frame);
   });
   // Retry installs a new epoch: every open stream is told to load the state again.
@@ -67,7 +66,7 @@ function bindStoreSignals(store, streams, deliver, headers) {
  * @param {import('./store.mjs').Store} store
  * @param {typeof EVENTS | undefined} table  the event table (EVENTS when undefined), which a spec replaces to show a
  *   private type
- * @param {{ now?: () => number, running: { all: () => any[] }, lagLog?: { recordLiveEvent: (e: { delayMs: number, type?: string }) => void } | null }} options  the running turns, whose live state a stream
+ * @param {{ now?: () => number, running: { all: () => any[], finishing?: boolean }, lagLog?: { recordLiveEvent: (e: { delayMs: number, type?: string }) => void } | null }} options  the running turns, whose live state a stream
  *   is sent when it connects; and the clock UNREAD_MS is measured on, which a test sets
  * @returns {{
  *   streams: Set<import('node:http').ServerResponse>,
@@ -90,7 +89,7 @@ export function liveStreams(store, table, { now = Date.now, running, lagLog = nu
   store.subscribe(eventSender({ store, streams, deliver, headers, events, openOf, sent, now, lagLog }));
   // A running turn’s live frames (designs/architecture/live-progress.md), in order with the events (server/store-live.mjs).
   onLive(store, liveSender({ store, streams, deliver, events, openOf, sent, now, lagLog }));
-  bindStoreSignals(store, streams, deliver, headers);
+  bindStoreSignals(store, streams, deliver, headers, running);
   const keepAlive = setInterval(() => {
     for (const res of streams) deliver(res, ': keep-alive\n\n');
   }, 15000);
@@ -103,9 +102,8 @@ export function liveStreams(store, table, { now = Date.now, running, lagLog = nu
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     // The epoch, then the store’s status, so a page that connects or reconnects while writes are closed sees it even
     // though it missed the frame that closed them (critic’s finding on 1b).
-    res.write(
-      `retry: 1500\n\nevent: ${STREAM.epoch}\ndata: ${JSON.stringify(store.epoch)}\n\nevent: ${STREAM.status}\ndata: ${JSON.stringify(store.status)}\n\n`,
-    );
+    const status = publicStatus(store.status, running.finishing);
+    res.write(`retry: 1500\n\nevent: ${STREAM.epoch}\ndata: ${JSON.stringify(store.epoch)}\n\nevent: ${STREAM.status}\ndata: ${JSON.stringify(status)}\n\n`);
     const backlog = lost ? null : store.since(since);
     // Too far behind, or on a lost timeline: the browser refetches the whole state, then resumes from its seq.
     if (backlog === null) res.write(`event: ${STREAM.resync}\ndata: {}\n\n`);

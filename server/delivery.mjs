@@ -3,7 +3,7 @@
 // stored when the message it comes from is final (designs/rooms-at-scale.md, “What an entry is”).
 
 import { alone, onReview, takenWithAlone } from './entry-groups.mjs';
-import { heldBack } from './entry-held.mjs';
+import { heldBack, untilHeard } from './entry-held.mjs';
 import { afterLoss, atStart, REOPENED } from './entry-resend.mjs';
 import { SOURCES } from './entry-sources.mjs';
 import { dropSpent } from './entry-spent.mjs';
@@ -70,6 +70,8 @@ export class Delivery {
     this.stopping = new Map();
     /** @type {Set<string>} replies no turn takes until Work has recorded the commit their line names (server/review-fix-line.mjs) */
     this.readingFix = new Set();
+    /** @type {Map<string, Promise<void>>} entries no turn takes until the event log holds them, with when it does (entry-held.mjs, untilHeard) */
+    this.unheard = new Map();
   }
 
   /**
@@ -114,10 +116,11 @@ export class Delivery {
       ...(about === undefined ? {} : { about }),
       ...asked,
     };
-    this.store.emit('entry.add', { sessionId, entry });
+    const added = this.store.emit('entry.add', { sessionId, entry });
     if (carry !== undefined) this.carried.set(entry.id, carry);
     if (after) this.after.hold(entry, after);
-    if (wake) this.wake(sessionId);
+    const unheard = untilHeard(this, entry, added, wake);
+    if (wake && !unheard) this.wake(sessionId);
     return entry;
   }
 
@@ -147,11 +150,11 @@ export class Delivery {
   /**
    * Whether the agent can start a turn from its entries now: free in Running, its session there and not failed, its run
    * clock, with run clocks on, not holding it (paused, expired or ended), and with a waiting entry that isn’t a notice and
-   * isn’t held at the chain cap.
+   * isn’t held at the chain cap. None can while Postbox finishes (#2898): the next start wakes them.
    * @param {string} sessionId
    */
   ready(sessionId) {
-    return !this.running.busy(sessionId) && this.wantsTurn(sessionId);
+    return !this.running.finishing && !this.running.busy(sessionId) && this.wantsTurn(sessionId);
   }
 
   /** Whether an entry waiting for the agent would start a turn if none ran. @param {string} sessionId */

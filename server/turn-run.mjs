@@ -9,6 +9,7 @@ import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { enters, mayUse, putBack, refusedAtWrite, stopUntilWritten, writeInto } from './live-admit.mjs';
 import { afterTurnIn, liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
+import { withAttachedPictures } from './message-pictures.mjs';
 import { joinProcess } from './prompt-asker.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
 import { picturesDue, withTurnPictures } from './review-pictures.mjs';
@@ -183,9 +184,10 @@ function turnMessage(rt, se, message, where, slash) {
   // way (tools-changed.mjs).
   const reload = rt.placement.registeredAdapter(rt.persona(se.personaId))?.toolsReload;
   if (!slash) message = withToolsChanged(se, message, reload, (patch) => saveBackendState(rt, sessionId, patch));
-  // Problems the checks found in its last reply, still waiting to go as a lint turn, come with this turn instead, as
-  // message.lint: fixes it owes, placed with the request rather than in the background.
-  if (message.kind !== 'lint' && !slash) message = rt.checks.foldLint(sessionId, message);
+  // Problems the checks found in its last replies that no lint turn has taken yet come with this turn instead, as
+  // message.lint: fixes it owes, placed with the request rather than in the background. Undefined terms alone wait for
+  // a turn in their own thread, whose glossary define_term writes (#2519).
+  if (message.kind !== 'lint' && !slash) message = rt.checks.foldLint(sessionId, where, message);
   // What else waits for it, last (#2417).
   const queue = slash ? '' : waitingText(rt, rt.store.pending.session(sessionId) ?? se);
   if (queue) message = { ...message, context: [...(message.context ?? []), queue] };
@@ -265,6 +267,8 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     if (!adapter) refuseUnregistered(se, persona);
     if (!hostId) rt.placement.refuseHere(se, persona);
     if (isRereview(message)) ctx.plain = plainOf(turn, (message = await readAgain(rt, se, turn, message)));
+    const attached = withAttachedPictures(rt, turn, message, ctx.pathOf, { adapter, hostId });
+    if (attached !== message) message = await attached;
     if (picturesDue(rt, se, turn, message, hostId)) message = await withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId, live: Boolean(into) });
     const sent = hostId ? await rt.remote.prepare(turn, ctx, message) : message;
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop

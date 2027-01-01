@@ -71,7 +71,12 @@ test('#1709 an agent in its own worktree is told its worktree, its branch and th
   // It reaches the rules file agy reads, after the guide, and with the real guide, a note naming long folders, and
   // the hook’s notes, the whole file still fits agy’s 12,000 characters (tests/agy-rules-hook.test.mjs).
   // A project folder of 120 characters, and ids as long as Postbox makes them.
-  const long = worktreeNote(wt, { id: 'pe_Aaaa1111', handle: 'researcher-two' }, { id: 'pr_AbCd1234', folder: `/${'p'.repeat(119)}` }, workRoot);
+  const long = worktreeNote(
+    wt,
+    { id: 'pe_Aaaa1111', handle: 'researcher-two', permissionMode: 'auto' },
+    { id: 'pr_AbCd1234', folder: `/${'p'.repeat(119)}` },
+    workRoot,
+  );
   const agent = { id: 'pe_Aaaa1111', handle: 'gemini', permissionMode: 'auto', tools: [] };
   const guide = agentGuide({ persona: agent, handles: ['gemini', 'critic'], toolRules: null, setup: false });
   const rules = agyRules({ persona: agent, guide, place: long, schemas: '/Users/someone/.gemini/antigravity-cli/mcp/postbox_postbox', hooked: true });
@@ -108,4 +113,15 @@ test('#1709 the note comes after the persona’s limits, so a long project path 
   assert.ok(limits > 0, 'the persona has limits to keep');
   assert.ok(rules.indexOf('## Where you work') > limits, 'the note comes after them');
   assert.ok(rules.trimEnd().endsWith(note.trimEnd()), 'and last');
+});
+
+// #2914: in Auto, a turn’s first git command in a worktree can fail with “not a git repository” (41 of 377 recorded
+// agy turns); run again, it worked in 33 of 42. Four agents read `.git` instead, agy refused it, and their turns ended.
+test('in Auto, an agent in its own worktree is told to run git again rather than read .git', () => {
+  const { workRoot, project, wt } = layout();
+  const line = 'If git says “not a git repository”, run it again, and don’t read `.git`: Antigravity refuses that.';
+  const auto = worktreeNote(wt, { id: 'pe_a', handle: 'a', permissionMode: 'auto' }, project, workRoot);
+  assert.ok(auto.endsWith(` ${line}`), auto);
+  // Only Auto runs commands in agy’s sandbox (designs/backends.md, “How it asks”), and every recorded case ran in Auto.
+  assert.ok(!worktreeNote(wt, { id: 'pe_a', handle: 'a', permissionMode: 'ask' }, project, workRoot).includes('.git'));
 });

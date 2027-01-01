@@ -67,11 +67,15 @@ export async function drawnNow(page, room) {
 /** Opens every thread, whole. @param {Locator} block */
 export async function openAll(block) {
   await openThreads(block);
-  // As no press had been, as openThreads’ are.
-  await block.evaluate((b) => {
-    for (const more of b.querySelectorAll('[data-part^="more:"]')) /** @type {HTMLElement} */ (more).click();
-    /** @type {HTMLElement | null} */ (document.activeElement)?.blur();
-  });
+  // On the block that’s on the page, and as no press had been, as openThreads’ are.
+  const unfold = () =>
+    block.evaluate((b) => {
+      if (!b.isConnected) return false;
+      for (const more of b.querySelectorAll('[data-part^="more:"]')) /** @type {HTMLElement} */ (more).click();
+      /** @type {HTMLElement | null} */ (document.activeElement)?.blur();
+      return true;
+    });
+  await expect.poll(unfold, { message: 'the folded replies to show' }).toBe(true);
   await settled(block.page());
 }
 

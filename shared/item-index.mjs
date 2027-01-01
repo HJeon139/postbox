@@ -13,9 +13,11 @@ import { placeSorted } from './sorted-positions.mjs';
 const INDEX = new WeakMap();
 let rebuilds = 0;
 let builds = 0;
+let indexed = 0;
 
 /** Indexes positions from..to-1, keeping an id's earlier place while that place still holds it, as find() would. */
 function indexRange(/** @type {readonly any[]} */ list, /** @type {ListIndex} */ ix, from, to) {
+  indexed += Math.max(0, to - from);
   for (let p = from; p < to; p++) {
     const id = list[p]?.id;
     const earlier = ix.at.get(id);
@@ -80,6 +82,11 @@ export function rebuildCount() {
 /** How many lists have been indexed from scratch, each O(n): once per list, so a read path that indexes a new copy each time shows here (tests read it). */
 export function buildCount() {
   return builds;
+}
+
+/** How many positions have been indexed in all, so a read whose cost grows with a list’s length shows here (tests read it). */
+export function indexedCount() {
+  return indexed;
 }
 
 // A second index on the same lists: each turn's positions, so a turn's own items are found without reading the thread

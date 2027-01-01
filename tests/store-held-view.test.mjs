@@ -6,7 +6,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildCount } from '../shared/item-index.mjs';
+import { Store } from '../server/store.mjs';
+import { heardOnceSynced } from '../server/store-synced.mjs';
+import { indexedCount } from '../shared/item-index.mjs';
 import { heldStore } from './stop-reply-fixture.mjs';
 
 /** A store on disk with one thread of two items, durable, then a commit held in its fsync: emits from now on are held. */
@@ -71,12 +73,12 @@ test('#712b: reading one item while writes are held indexes the thread once, not
   const { store, done } = await holding();
   store.emit('item.add', { threadId: 't1', item: { id: 'r', kind: 'agent', text: '', status: 'streaming' } });
   store.pending.item('t1', 'r');
-  const before = buildCount();
+  const before = indexedCount();
   for (let k = 0; k < 50; k++) {
     store.emit('item.text', { threadId: 't1', id: 'r', text: 'x' });
     assert.equal(store.pending.item('t1', 'r')?.text.length, k + 1);
   }
-  assert.equal(buildCount() - before, 0, 'each held chunk would index a new frozen copy if pending.item read it');
+  assert.ok(indexedCount() - before <= 50, 'at most the one entry each chunk names: each would index a new frozen copy if pending.item read it');
   await done();
 });
 
@@ -249,4 +251,25 @@ test('a pending thread read during a release, then a held put, then a later rele
   await done();
   off();
   assert.deepEqual(later, [2], 'the read on t2’s release has the put held behind it');
+});
+
+test('#2602 reading one item of a long thread while an emit on it is held indexes no copy of the thread', async () => {
+  const store = new Store(null);
+  for (let i = 0; i < 1_000; i++) store.emit('item.add', { threadId: 't1', item: { id: `x${i}`, kind: 'agent', text: `${i}` } });
+  assert.equal(store.pending.item('t1', 'x0')?.text, '0', 'the published thread is indexed once, as it grows');
+  const before = indexedCount();
+  heardOnceSynced(store, () => {
+    store.emit('item.patch', { threadId: 't1', id: 'x5', patch: { text: 'held' } });
+    store.emit('item.move', { threadId: 't1', id: 'x7', stub: { id: 'x7-stub', kind: 'stub' }, patch: { moved: true } });
+  });
+  assert.deepEqual(
+    ['x5', 'x6', 'x7', 'x7-stub'].map((id) => store.pending.item('t1', id)?.text ?? store.pending.item('t1', id)?.kind),
+    ['held', '6', '7', 'stub'],
+  );
+  assert.equal(store.pending.item('t1', 'x7')?.moved, true);
+  assert.ok(
+    indexedCount() - before < 100,
+    `${indexedCount() - before} positions indexed: each answer to a review, held for its sync, would index its conversation again`,
+  );
+  await store.flush();
 });

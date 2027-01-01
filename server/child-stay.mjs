@@ -3,7 +3,7 @@
 // and worktree, for whoever @-mentions it. It leaves when its starter ends it with stop_agent, the person ends or removes
 // it while it’s idle, it has had no turn for a day, or its starter leaves. A stop of its starter leaves it in the room.
 
-import { refusedLast } from './child-refused.mjs';
+import { refusedStep } from './child-refused.mjs';
 import { whenWritable } from './store-wait.mjs';
 
 /** How long a staying child may go without a turn before it leaves (the owner, 23 December 2026). */
@@ -93,7 +93,7 @@ function firstResult(rt, se, persona, said) {
   const { child } = persona;
   const now = Date.now();
   rt.personas.markChild(persona.id, { resulted: now, idleSince: now });
-  const words = said ? `\n\nWhat it said:\n\n${said}` : `\n\nIt said nothing.${refusedLast(rt, se)}`;
+  const words = said ? `\n\nWhat it said:\n\n${said}` : `\n\nIt said nothing.${refusedStep(rt, se)}`;
   const folder = child.place ? folderText(child.place, child.back) : '';
   const withStarter = Boolean(rt.store.pending.persona(rt.store.pending.session(child.by)?.personaId)?.child);
   const text = `${se.handle} finished the task you gave it, and stays in the room: @-mention it for more. ${KEEP} It leaves by itself ${withStarter ? 'when you leave, or ' : ''}after a day with no turn.${words}${folder}`;

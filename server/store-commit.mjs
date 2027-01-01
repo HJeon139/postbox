@@ -8,6 +8,7 @@ import { releaseLive } from './store-live.mjs';
 import { opRecord, refuseReserved, rejectedError } from './store-reject.mjs';
 import { RunLines, sameRun } from './store-run.mjs';
 import { snapshotNow, syncDir } from './store-snapshot.mjs';
+import { dropSynced } from './store-synced.mjs';
 
 /** The segment the log is being appended to, opened once. @param {import('./store.mjs').Store} store */
 async function handle(store) {
@@ -182,12 +183,41 @@ async function writeCommits(store, gen) {
   }
 }
 
+/**
+ * Writes the held emits at the head of the queue that are heard only once synced (server/store-synced.mjs): numbered,
+ * their line written and synced, then applied and heard in order. When that fails they’re dropped, never applied.
+ * @param {import('./store.mjs').Store} store @param {number} gen
+ */
+async function writeSynced(store, gen) {
+  let n = 0;
+  while (store.queue[n]?.synced) n++;
+  const jobs = takeHead(store, n);
+  const events = jobs.map((job) => store.sequence(JSON.parse(job.json)));
+  const out = new RunLines();
+  for (const [i, ev] of events.entries()) out.add(JSON.stringify(ev), jobs[i].run);
+  try {
+    if (store.dir) await append(store, out.text(), gen, true, events.at(-1).seq);
+  } catch (e) {
+    if (e.code === 'ERELOADED')
+      for (const job of jobs) job.synced.reject(e); // the reload dropped what was held
+    else {
+      store.ahead -= events.length; // given back before fail() numbers the emits held behind these
+      for (let i = 0; i < jobs.length; i++) dropSynced(store);
+      fail(store, e);
+      for (const job of jobs) job.synced.reject(store.cause);
+    }
+    return;
+  }
+  for (const [i, job] of jobs.entries()) store.release(job, events[i]);
+  for (const job of jobs) job.synced.resolve();
+}
+
 /** Writes the lines at the head of the queue, releasing held emits (numbered and applied now) in their order. */
 async function writeLines(store, gen) {
   const out = new RunLines();
   let through = 0;
   let n = 0;
-  while (store.queue[n]?.line !== undefined || store.queue[n]?.held || store.queue[n]?.live) n++;
+  while ((store.queue[n]?.line !== undefined || store.queue[n]?.held || store.queue[n]?.live) && !store.queue[n].synced) n++;
   // A job a release’s listener queues meanwhile goes behind these, and the loop’s next pass takes it.
   for (const job of takeHead(store, n)) {
     if (job.live) releaseLive(store, job);
@@ -222,6 +252,7 @@ export async function run(store, gen) {
   while (store.queue.length && store.generation === gen && (store.writable || store.reconciling)) {
     const job = store.queue[0];
     if (job.commit) await writeCommits(store, gen);
+    else if (job.synced) await writeSynced(store, gen);
     else if (job.line !== undefined || job.held || job.live) await writeLines(store, gen);
     else if (job.flush) {
       store.queue.shift();

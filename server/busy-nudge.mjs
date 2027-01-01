@@ -25,8 +25,14 @@ function whoWaits(waiting) {
 }
 
 /** @param {any[]} waiting */
-const words = (waiting) =>
-  `[Postbox] ${whoWaits(waiting)} wrote to you and can’t be answered until this turn ends. Unless you’ll be done within a minute, start no more of this work yourself: call Postbox’s start_agent tool with what’s left to do and what you’ve found so far, then end your turn, saying what’s under way. Its result comes back to you. Don’t give it to a subagent of your own: one can be stopped as your turn ends.`;
+const words = (waiting) => {
+  // Say the message waits whole and arrives on its own so a busy agent doesn’t ask the person to send it again (#2916).
+  const arrives =
+    waiting.length === 1
+      ? 'Their message waits in full and arrives by itself once this turn ends, so don’t ask for it again.'
+      : 'Their messages wait in full and arrive by themselves once this turn ends, so don’t ask for them again.';
+  return `[Postbox] ${whoWaits(waiting)} wrote to you. ${arrives} Unless you’ll finish within a minute, hand off what’s left and your findings with Postbox’s start_agent tool (its result wakes you), then end your turn saying what’s under way. Don’t use a subagent: ending your turn can stop it.`;
+};
 
 /** Says it, if the turn has run for long, someone waits, and no card of its own holds it. @param {any} rt @param {string} sessionId */
 function tell(rt, sessionId) {

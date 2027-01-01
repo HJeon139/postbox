@@ -1,15 +1,19 @@
 // The store of a review’s threads and comments (#2217): one append-only journal a review, and an index in memory made
 // from it on the first use after a load. Every change of a review takes its turn in one queue, and one event names its
 // lines by raising the size its item keeps, so a change is whole or absent. The event is emitted, not committed, so the
-// next change is always decided on this one (designs/architecture/review-threads.md, “A write”).
+// next change is always decided on this one; the person’s answer’s, and one decided on it, is heard only once the
+// event log is synced through it (designs/architecture/review-threads.md, “A write”).
 
 import { linesOf } from './review-convert.mjs';
 import { reviewFolder } from './review-folders.mjs';
 import { ReviewIndex } from './review-index.mjs';
 import { journalRows, readJournal, readSpans, writeJournal } from './review-journal.mjs';
+import { keptSince } from './review-kept-runs.mjs';
 import { memoryFiles } from './review-memory.mjs';
 import { commentOf, partOf, touchedBy } from './review-part.mjs';
 import { inlineReview } from './review-person.mjs';
+import { wholeReview } from './review-whole.mjs';
+import { heardOnceSynced, syncedHeard } from './store-synced.mjs';
 
 /**
  * @typedef {import('./review-index.mjs').Line} Line
@@ -25,8 +29,8 @@ import { inlineReview } from './review-person.mjs';
 /**
  * What a change writes. Its patch is of the item’s other keys, and sent() runs once it’s in, in the same tick. Instead of
  * both, write() makes the event itself, given what to put in it (Named), and answers whether it made one, or AGAIN. revision: the
- * review’s number once this is in, when the change makes it a new one.
- * @typedef {{ lines: Line[], revision?: number, patch?: Record<string, any>, sent?: () => void, write?: (named: Named) => boolean | typeof AGAIN }} Decision
+ * review’s number once this is in, when the change makes it a new one. synced: heard only once the log holds it.
+ * @typedef {{ lines: Line[], revision?: number, patch?: Record<string, any>, sent?: () => void, write?: (named: Named) => boolean | typeof AGAIN, synced?: boolean }} Decision
  * @typedef {{ review?: any, journal?: { from: number | null, size: number, threads: any[] } }} Named  review: the item’s new key, or
  *   none for a change of no comment; journal: what goes beside the patch, for a page that has the review whole
  */
@@ -36,6 +40,9 @@ import { inlineReview } from './review-person.mjs';
  */
 
 const NONE = Buffer.alloc(0);
+const UNHEARD = Symbol('unheard');
+/** Whether an event is one of this review’s item’s own. @param {string} threadId @param {string} itemId */
+const isItem = (threadId, itemId) => (/** @type {any} */ ev) => ev.data?.threadId === threadId && ev.data?.id === itemId;
 /** Its item was written while the change was, or what else it was decided on changed: it’s decided again. */
 export const AGAIN = Symbol('again');
 
@@ -66,11 +73,17 @@ export class ReviewStore {
    * @returns {Promise<[from: number, to: number] | null>}  the bytes its lines fill; rejects, with nothing changed, when it’s refused
    */
   change(threadId, itemId, decide) {
-    return this.#queued(threadId, itemId, async () => {
+    const heard = { done: Promise.resolve() };
+    const changed = this.#queued(threadId, itemId, async () => {
       for (;;) {
-        const done = await this.#change(threadId, itemId, decide);
+        const done = await this.#change(threadId, itemId, decide, heard);
         if (done !== AGAIN) return done;
       }
+    });
+    // A synced change is answered once its events are heard; the next is decided on them meanwhile, as store.pending has them.
+    return changed.then(async (bytes) => {
+      await heard.done;
+      return bytes;
     });
   }
 
@@ -103,21 +116,28 @@ export class ReviewStore {
 
   /**
    * Reads a review, after the changes before it: one under way has lines in the index that aren’t named yet. A Retry
-   * meanwhile may have put other words where they were, so it’s read again.
+   * meanwhile may have put other words where they were, so it’s read again. One held for the log’s sync is waited for.
    * @template T @param {string} threadId @param {string} itemId @param {(book: Book) => Promise<T>} use @returns {Promise<T>}
    */
-  read(threadId, itemId, use) {
-    return this.#queued(threadId, itemId, async () => {
-      for (;;) {
-        const { epoch } = this.store;
-        try {
-          const got = await use(await this.#book(threadId, itemId));
-          if (this.store.epoch === epoch) return got;
-        } catch (e) {
-          if (this.store.epoch === epoch) throw e;
+  async read(threadId, itemId, use) {
+    // What’s been heard, never words the event log may still refuse: after the person’s answer’s sync (#2602).
+    const unheard = () => syncedHeard(this.store, isItem(threadId, itemId));
+    for (;;) {
+      await Promise.allSettled(unheard());
+      const got = await this.#queued(threadId, itemId, async () => {
+        for (;;) {
+          const { epoch } = this.store;
+          if (unheard().length) return UNHEARD;
+          try {
+            const got = await use(await this.#book(threadId, itemId));
+            if (this.store.epoch === epoch) return got;
+          } catch (e) {
+            if (this.store.epoch === epoch) throw e;
+          }
         }
-      }
-    });
+      });
+      if (got !== UNHEARD) return got;
+    }
   }
 
   /**
@@ -135,36 +155,30 @@ export class ReviewStore {
     });
   }
 
-  /**
-   * Every comment of a review by its thread, and what each revision kept, in one pass over the journal: read one by one,
-   * a long review’s take many times as long. @param {Book} book
-   */
-  async all({ index, path, moving }) {
-    /** @type {Map<string, any[]>} */
-    const comments = new Map();
-    /** @type {Map<number, Run[]>} */
-    const kept = new Map();
-    const take = (/** @type {any} */ line) => {
-      if (line.k === 'r') kept.set(line.r, line.kept);
-      if (line.k !== 'c' || !index.threads.has(line.t)) return;
-      const of = comments.get(line.t) ?? [];
-      comments.set(line.t, of);
-      of.push(commentOf(line));
-    };
-    if (moving.length) for (const row of moving.toString().trimEnd().split('\n')) take(JSON.parse(row));
-    else await readJournal(this.io, path, index.size, take);
-    return { comments, kept };
+  /** Every comment of a review by its thread, and what each revision kept (server/review-whole.mjs). @param {Book} book */
+  all(book) {
+    return wholeReview(this.io, book);
   }
 
-  /** @param {string} threadId @param {string} itemId @param {(review: Review) => Decision | null | Promise<Decision | null>} decide @returns {Promise<[number, number] | null | typeof AGAIN>} */
-  async #change(threadId, itemId, decide) {
+  /**
+   * @param {string} threadId @param {string} itemId @param {(review: Review) => Decision | null | Promise<Decision | null>} decide
+   * @param {{ done: Promise<void> }} heard  set to when a synced change’s events are heard @returns {Promise<[number, number] | null | typeof AGAIN>}
+   */
+  async #change(threadId, itemId, decide, heard) {
     const { store } = this;
     const { epoch } = store;
     this.#mustTake(epoch, threadId, itemId);
     const before = { ...store.pending.item(threadId, itemId) };
     const book = await this.#book(threadId, itemId).catch(nothingChanged);
     const decision = await decide({ ...book, words: (of) => book.words(of).catch(nothingChanged) });
-    if (!decision) return null;
+    const itemIs = isItem(threadId, itemId);
+    // One that writes nothing was decided on what’s held for its sync, such as a part that’s in: it’s answered once that’s
+    // heard, and refused with it (#2602).
+    if (!decision) {
+      const waits = syncedHeard(store, itemIs);
+      if (waits.length) heard.done = Promise.all(waits).then(() => {});
+      return null;
+    }
     const { lines } = decision;
     this.#mustTake(epoch, threadId, itemId); // the store may have closed meanwhile, and then nothing is written
     const { index } = book;
@@ -176,7 +190,11 @@ export class ReviewStore {
       this.#mustTake(epoch, threadId, itemId);
       const journal = { from: before.review?.size ?? null, size: index.size, threads: touchedBy(index, lines) };
       const same = sameItem(before, store.pending.item(threadId, itemId));
-      const wrote = same ? this.#event(threadId, itemId, decision, part ? { review: part, journal } : {}) : AGAIN;
+      const event = () => (same ? this.#event(threadId, itemId, decision, part ? { review: part, journal } : {}) : AGAIN);
+      // Decided on an answer not yet heard, it names that answer’s bytes and words: heard with it, or dropped with it.
+      const synced = decision.synced || syncedHeard(store, itemIs).length > 0;
+      const [wrote, done] = synced ? heardOnceSynced(store, event) : [event(), heard.done];
+      heard.done = done;
       if (names && wrote === true) this.#indexes.set(keyOf(threadId, itemId), Promise.resolve(index));
       else if (names) book.forget();
       if (wrote === AGAIN) return AGAIN;
@@ -243,7 +261,7 @@ export class ReviewStore {
       moving,
       forget,
       words: async (of) => (await spans(of)).map(commentOf),
-      keptSince: (after, to = item.revision ?? 1) => keptSince(index, spans, after, to),
+      keptSince: (after, to = item.revision ?? 1) => keptSince(index, (of) => spans(of).catch(nothingChanged), after, to),
     };
   }
 
@@ -288,27 +306,6 @@ async function inlineIndex(item) {
   const rows = journalRows(lines, 0);
   index.append(lines, rows, 0);
   return { index: Object.assign(index, { isNew: true }), moving: Buffer.concat(rows) };
-}
-
-/** What each revision after one kept, up to another. @param {ReviewIndex} index @param {(of: Span[]) => Promise<any[]>} spans @param {number} after @param {number} to @returns {Promise<Run[][] | null>} */
-async function keptSince(index, spans, after, to) {
-  const of = [];
-  for (let r = after + 1; r <= to; r++) of.push(index.revisions.get(r));
-  const lines = await spans(of.filter((span) => span !== undefined)).catch(nothingChanged);
-  return allKept(
-    of.map((span) => span && lines.shift().kept),
-    index.lost,
-  );
-}
-
-/**
- * What revisions kept, in order, given what their lines say. One with no line changed no text, as an app’s new code doesn’t
- * (app-review.mjs), so it kept all of it; but in a journal that lost lines, nobody can say which, so it’s null.
- * @param {(Run[] | undefined)[]} said @param {number} lost @returns {Run[][] | null}
- */
-export function allKept(said, lost) {
-  if (lost && said.includes(undefined)) return null;
-  return said.map((runs) => runs ?? [[1, 1, Number.MAX_SAFE_INTEGER]]);
 }
 
 /** Whether an item is as it was: each key’s value is another once it’s written. @param {any} before @param {any} now */

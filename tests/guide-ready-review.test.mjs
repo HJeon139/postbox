@@ -27,7 +27,7 @@ const factsOf = (persona, more = {}) =>
 test('#2652 each harness that can start a temporary agent on another is told to get an independent review there', () => {
   for (const backend of HARNESSES) assert.ok(factsOf({ backend }).includes(READY_REVIEW), backend);
   assert.match(READY_REVIEW, /on another harness: a teammate here, or start_agent with harness set, chosen by the headroom this turn lists/);
-  assert.match(READY_REVIEW, /if none of those can run one now, leave harness out and say so/);
+  assert.match(READY_REVIEW, /if none of the others can run one now, leave harness out and say so/);
   assert.match(READY_REVIEW, /Then report who reviewed and on which harness, what it read, and each finding with what you did/);
 });
 
@@ -54,6 +54,13 @@ test('#2652 an agent with no change to hand over isn’t told: no shell, or a pr
   assert.ok(!factsOf({ backend: 'codex', tools: [] }).includes(TITLE), 'its shell is off');
   assert.ok(!factsOf({ backend: 'codex' }, { project: { name: 'P', folder: tempDir('ready-review-plain-') } }).includes(TITLE), 'no repository');
   assert.ok(!factsOf({ backend: 'codex' }, { project: { name: 'P' } }).includes(TITLE), 'no folder');
+  // Hosted Postbox keeps no project folder on the server, and an agent’s own folder isn’t checked without one.
+  assert.ok(
+    !factsOf({ backend: 'codex', remote: { hostId: 'h1' } }, { project: { name: 'P', hostFolders: { h1: project.folder } } }).includes(TITLE),
+    'hosted',
+  );
+  assert.ok(!factsOf({ backend: 'codex', folder: project.folder }, { project: { name: 'P' } }).includes(TITLE), 'agent folder without project folder');
+  assert.ok(!factsOf({ backend: 'codex', folder: project.folder }, { project: null }).includes(TITLE), 'agent folder with no project');
 });
 
 test('#2652 a temporary agent isn’t told, nor an agent whose harness can start none', () => {
@@ -70,29 +77,29 @@ test('#2652 it is wanted for work handed over as finished, and not for a change 
   }
 });
 
-test('#2652 the reviewer starts from the change and the issue’s rules, reads each file whole and searches for what pointed at it', () => {
+test('#2652 the author asks the reviewer to start from the change and the issue’s rules, read each file whole and search for what pointed at it', () => {
   for (const text of BOTH) {
     assert.match(text, /from an agent that didn’t write it/);
     assert.match(text, /Give it the change and the issue’s rules, not your summary\./);
-    assert.match(text, /It reads each changed file whole, not only the diff, searches the tree for what still points at anything removed or renamed/);
+    assert.match(text, /Ask it to read each changed file whole, not only the diff, search the tree for what still points at anything removed or renamed/);
   }
 });
 
 // The same room, on reviews that did list every file: three changes they passed were sent back by the integrator. Two
 // fixes did what their issue said and made an ordinary case worse than main, and a move of comments into the design docs
 // carried three sentences that were false against the code.
-test('#2652 the reviewer asks what the change does beside its claim: the nearest ordinary cases, and each added or moved claim', () => {
+test('#2652 the author asks the reviewer what the change does beside its claim: the nearest ordinary cases, and each added or moved claim', () => {
   for (const text of BOTH) {
-    assert.match(text, /compares the nearest ordinary cases with the base/);
-    assert.match(text, /checks each claim the change adds or moves against the code/);
+    assert.match(text, /compare the nearest ordinary cases with the base/);
+    assert.match(text, /check each claim the change adds or moves against the code/);
   }
 });
 
 // The first room to read the text (25 December 2026): a teammate that had read the diffs’ hunks, not the changed files, and
 // run none of the new tests wrote “reading every changed file on each PR”, and the lead labeled three changes ready on it.
-test('#2652 a review counts only by its list of the files it read and what it ran, which the author checks', () => {
+test('#2652 a review counts only by its list of the files it read and what it ran, which the author asks for and checks', () => {
   for (const text of BOTH) {
-    assert.match(text, /and lists each file with what it found and what it ran\./);
+    assert.match(text, /and list each file with what it found and what it ran\./);
     assert.match(text, /Count a review, a teammate’s too, only by that list, checked against the change’s files\./);
   }
 });

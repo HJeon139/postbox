@@ -1,4 +1,4 @@
-// #2889: a temporary agent whose turn ended at a refused step, with nothing said, tells its parent which step and why
+// #2889: a temporary agent whose turn ended after a refused step, with nothing said, tells its parent which step and why
 // (server/child-refused.mjs); and the refusal doesn’t name a cause Postbox can’t know (server/adapters/agy-refusals.mjs).
 
 import assert from 'node:assert/strict';
@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createAgyMapper } from '../server/adapters/antigravity-cli.mjs';
 import { closeChild } from '../server/child-close.mjs';
-import { refusedLast } from '../server/child-refused.mjs';
+import { refusedStep } from '../server/child-refused.mjs';
 import { stays } from '../server/child-stay.mjs';
 import { agyErrorLine } from '../server/remote/host/agy-error-line.mjs';
 import { FELL_BACK } from '../shared/agy-fell-back.mjs';
@@ -58,23 +58,29 @@ function said(threads, lastTurnId) {
   const turnItems = (/** @type {string} */ id, /** @type {string} */ turnId) =>
     threads[id].filter((i) => i.turnId === turnId).map((i) => ({ kind: 'agent', sessionId: 'se_c', ...i }));
   const rt = { store: { pending: { turnItems } }, threads: { conversationThreads: () => Object.keys(threads) } };
-  return refusedLast(rt, { id: 'se_c', threadId: 'th_c', lastTurnId });
+  return refusedStep(rt, { id: 'se_c', threadId: 'th_c', lastTurnId });
 }
 
 test('the parent’s result names the refused last step and the refusal’s detail, from a recorded stream', () => {
   const text = added(replay('auto-unavailable', ''));
-  assert.match(text, /^\n\nIts turn ended at a refused step: “Ran echo hi > out\.txt”\. Antigravity refused this call in the mode it ran in/);
+  assert.match(text, /^\n\nIts turn ended after a refused step: “Ran echo hi > out\.txt”\. Antigravity refused this call in the mode it ran in/);
 });
 
-test('a step that wasn’t refused, or one a later step followed, adds nothing', () => {
+test('a turn with no step refused adds nothing', () => {
   assert.equal(added([{ label: 'Ran ls', state: 'done' }]), '');
-  assert.equal(
-    added([
-      { label: 'Ran ls', state: 'denied', detail: 'no' },
-      { label: 'Read a', state: 'done' },
-    ]),
-    '',
-  );
+  assert.equal(added([{ label: 'Read a', state: 'failed', detail: 'file does not exist' }]), '');
+});
+
+// #2914: agy ran the rest of the model’s calls after the refused one, so the refusal wasn’t the last step.
+test('the parent hears of a refused read and the missing file read after it, from a recorded stream', () => {
+  const text = added(replay('refused-git-then-missing', ''));
+  assert.match(text, /^\n\nIts turn ended after a refused step: “Read \.git”\. Antigravity refused this call in the mode it ran in/);
+  assert.match(text, /\n\nAfter it, “Read run\.sh” \(file_path: \/work\/olive-wren\/casetables\/2791c\/run\.sh\) failed: file does not exist\.$/);
+  const later = [
+    { label: 'Ran ls', state: 'denied', detail: 'no' },
+    { label: 'Read a', state: 'done' },
+  ];
+  assert.match(added(later), /refused step: “Ran ls”\. no$/);
 });
 
 test('a refusal an earlier turn ended on isn’t how its last turn ended', () => {
@@ -83,7 +89,7 @@ test('a refusal an earlier turn ended on isn’t how its last turn ended', () =>
   // Its last turn can be in another thread of the conversation, where the person @-mentioned it.
   const read = { turnId: 't2', activity: { steps: [{ label: 'Read a', state: 'done' }] } };
   assert.equal(said({ th_c: [refused], th_main: [read] }, 't2'), '');
-  assert.match(said({ th_c: [{ ...read, turnId: 't0' }], th_main: [refused] }, 't1'), /ended at a refused step: “Ran ls”/);
+  assert.match(said({ th_c: [{ ...read, turnId: 't0' }], th_main: [refused] }, 't1'), /ended after a refused step: “Ran ls”/);
 });
 
 test('a turn that answered after the refusal, in any thread, didn’t end at it', () => {
@@ -97,8 +103,8 @@ test('the command and the cause keep their underscores', () => {
 });
 
 test('a note on how agy’s turn ended, or a thought, after the refused step doesn’t hide it', () => {
-  assert.match(added(replay('retried-then-refused', '')), /ended at a refused step: “Ran find \. -maxdepth 4”/);
-  assert.match(added(replay('error-after-refusal', '')), /ended at a refused step: “Read package\.json”/);
+  assert.match(added(replay('retried-then-refused', '')), /ended after a refused step: “Ran find \. -maxdepth 4”/);
+  assert.match(added(replay('error-after-refusal', '')), /ended after a refused step: “Read package\.json”/);
   assert.match(
     added([
       { label: 'Ran ls', state: 'denied' },
@@ -114,7 +120,7 @@ test('a turn that failed for another reason, or that was stopped, didn’t end a
   assert.equal(ended({ status: 'stopped' }), '');
   // One that ended with no reply failed for that alone, and keeps its raw ending (server/empty-reply.mjs).
   const empty = { status: 'failed', error: '@gem’s turn ended without a reply.', rawEnding: { backend: 'antigravity-cli', lines: [] } };
-  assert.match(ended(empty), /ended at a refused step: “Ran ls”/);
+  assert.match(ended(empty), /ended after a refused step: “Ran ls”/);
 });
 
 test('a fall back from Auto says so, and gives the cause agy gave', () => {
@@ -180,7 +186,7 @@ test('closing the agent sends its parent the refused step in its result', async 
   const result = sent.find((e) => e.sessionId === lead.id && e.from === author.handle);
   assert.match(
     result?.text ?? '',
-    /It said nothing\.\n\nIts turn ended at a refused step: “Ran echo hi > out\.txt”\. Antigravity refused this call, .*default mode/,
+    /It said nothing\.\n\nIts turn ended after a refused step: “Ran echo hi > out\.txt”\. Antigravity refused this call, .*default mode/,
   );
   await s.done();
 });
@@ -198,7 +204,7 @@ test('a staying agent’s first result carries the refused step too', () => {
     threads: { conversationToWrite: () => 'th_1', conversationThreads: () => ['th_1'], patchItem: () => {} },
   };
   stays(/** @type {any} */ (rt), se, persona, false, () => ({ said: '' }));
-  assert.match(sent[0].text, /It said nothing\.\n\nIts turn ended at a refused step: “Ran echo hi > out\.txt”/);
+  assert.match(sent[0].text, /It said nothing\.\n\nIts turn ended after a refused step: “Ran echo hi > out\.txt”/);
 });
 
 test('a refusal agy reports as a tool error is worded again too', () => {

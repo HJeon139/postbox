@@ -34,6 +34,12 @@ The record keeps nothing of an earlier revision’s pictures as had, so they nev
 
 An agent’s verdict keeps `pictures` on its entry (the owner’s decision of 24 December 2026; [review-state.md](../review-state.md)): `received` when it had every picture of that revision as an image, an unchanged one from an earlier revision included; `files-given` when it had them all but some only as files to open, which Postbox can’t see it open: Kiro’s and Antigravity’s turns, a read that gives paths, and on any backend here an SVG or a picture past what a model takes, which its turn names with a path it may open (#2731: recorded as `not-received`, it told authors that a reviewer who had opened the file may not have looked); `not-received` when it lacked any, one only named with no file to open included, as on a host or with no size recorded; and `none` with no pictures. It never holds a verdict.
 
+## When cleanup can remove a copy
+
+An update can remove a typed copy while the review still keeps the original. A read or turn holds each copy from before its first check through the last use of its path, including while another picture is being fitted. If removal already started, the reader waits for it to finish, then checks or rebuilds the copy from the original. Cleanup runs again for a copy it skipped once its last user leaves ([#2933](https://github.com/HJeon139/postbox/issues/2933), [the forced order](../../tests/review-pictures-cleanup.test.mjs)).
+
+Keeping a copy gives no Read permission. A read releases its holds when it finishes, even on error. A turn releases them after making image parts or handing paths to the turn’s grants. Files still to be sent to a host stay until the turn exits, with no local grant ([`holdCopies` and `keepUntilExit`](../../server/review-picture-grants.mjs)).
+
 ## Failures
 
 A copy is written read-only through a temporary file and a rename, so a kill leaves the old copy or none. One that couldn’t be read or written just now (a full disk, a file gone) is `unread`: it stays due, and the next turn or read tries again; an error with no file system code is logged too. One whose size the review never recorded is `undecodable`, named once. A Stop during a fit asks for nothing.

@@ -27,16 +27,20 @@ function reportedInTurn(e) {
 
 /**
  * The tasks the agent stopped itself with TaskStop (by `task_id`, or `shell_id`, its older name), which the CLI never
- * reports; one stopped another way it does.
+ * reports; one stopped another way it does. A background agent is the exception: the CLI reports it however it stopped,
+ * its notification saying who stopped it, so TaskStop pays for none (#2791).
  * Returns what reads each event, telling the task it shows stopped by the agent.
  */
 function stoppedByAgent() {
   const asked = new Set();
+  const agents = new Set();
   return (/** @type {any} */ e) => {
     for (const c of e?.type === 'assistant' ? (e.message?.content ?? []) : [])
       if (c?.type === 'tool_use' && c.name === 'TaskStop') asked.add(c.input?.task_id ?? c.input?.shell_id);
+    const tasks = e?.type === 'system' && e.subtype === 'background_tasks_changed' ? (e.tasks ?? []) : [e];
+    for (const t of tasks) if (t?.task_type === 'local_agent') agents.add(t.task_id);
     const stopped = e?.type === 'system' && e.subtype === 'task_notification' && e.status === 'stopped';
-    return stopped && asked.has(e.task_id) ? e.task_id : undefined;
+    return stopped && asked.has(e.task_id) && !agents.has(e.task_id) ? e.task_id : undefined;
   };
 }
 

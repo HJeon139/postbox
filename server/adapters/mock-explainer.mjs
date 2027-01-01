@@ -42,6 +42,12 @@ export async function explainer(a, text) {
     key: 'context-compaction',
     definition: 'Summarizing an agent’s older context so a long run fits its context window. Postbox shows each compaction as a divider you can expand.',
   });
+  // Defined in the turn that coins it: a lint turn of only undefined terms waits for the agent’s next turn (#2519).
+  a.t.define_term({
+    term: 'observation budget',
+    key: 'observation-budget',
+    definition: 'A cap on how many tool observations an agent keeps in full before summarizing older ones, so long runs don’t fill the context window.',
+  });
   await a.say(`### Step 1 · The loop
 ReAct [1] interleaves **thoughts** (free-text reasoning) with **actions** (tool calls) and **observations** (what the tool returned). Each observation feeds the next thought, so the plan can change halfway through.
 
