@@ -5,22 +5,22 @@
 // killed a subagent’s own background command (2.1.339).
 // Not on a host: the daemon takes the message as a file there, until held-open stdin is proven on a host.
 
+import { showsParts } from './attached-pictures.mjs';
 import { reportsOwed, turnStart } from './claude-reports-owed.mjs';
 import { subagentCalls } from './claude-subagent-work.mjs';
 import { monitorTasks, snapshotOf } from './claude-tasks.mjs';
-import { showsPictures } from './turn-pictures.mjs';
 
 /** What the CLI needs to read stream-json on stdin, and to echo each message it accepts on stdout. */
 export const STREAM_INPUT_ARGS = Object.freeze(['--input-format', 'stream-json', '--replay-user-messages']);
 
 /**
- * The input a turn’s CLI reads: stream-json here, and on a host plain text, unless the message carries a review’s
- * pictures (turn-pictures.mjs, #2581), which go as image parts of one stream-json line, the whole of its stdin file.
+ * The input a turn’s CLI reads: stream-json here, and on a host plain text, unless the message carries
+ * pictures (attached-pictures.mjs, #2581, #2896), which go as image parts of one stream-json line, the whole of its stdin file.
  * Both the flags and how promptIn writes stdin follow this, so they never disagree, even when a picture’s file is gone
  * by the time it’s read: the line then has the text alone.
  * @param {unknown} remote  the turn’s host turn, or null here @param {any} message
  */
-export const streamInput = (remote, message) => !remote || showsPictures(message);
+export const streamInput = (remote, message) => !remote || showsParts(message);
 
 /** The flags for that input. @param {unknown} remote @param {any} message */
 export const inputArgs = (remote, message) => (streamInput(remote, message) ? STREAM_INPUT_ARGS : []);
@@ -28,7 +28,7 @@ export const inputArgs = (remote, message) => (streamInput(remote, message) ? ST
 /**
  * One stream-json user message with `text`, as a line. `priority: "next"` has the CLI read it at its next tool
  * boundary in a running turn (delivery-routes.md, “The routes chosen”); `"now"`, which interrupts, is never sent.
- * `pictures`: content parts after the text, a review’s pictures (turn-pictures.mjs, #2581).
+ * `pictures`: content parts after the text, the person’s pictures and a review’s (attached-pictures.mjs, #2581, #2896).
  * @param {string} text @param {{ priority?: 'next', pictures?: any[] }} [o]
  */
 export function userLine(text, { priority, pictures = [] } = {}) {
@@ -47,7 +47,7 @@ function loopState() {
   let looping = false;
   let wakeupTurn = false;
   let scheduled = false;
-  return (/** @type {any} */ e) => {
+  const read = (/** @type {any} */ e) => {
     if (e?.type === 'command_lifecycle' && e.state === 'started' && e.wakeup_source === 'loop_wakeup') {
       wakeupTurn = true;
       scheduled = false;
@@ -71,6 +71,8 @@ function loopState() {
     }
     return looping;
   };
+  /** woke: whether the turn that runs is a wakeup’s. */
+  return Object.assign(read, { woke: () => wakeupTurn });
 }
 
 /** The CLI’s idle ceiling for background work once stdin is closed, by default (headless docs, “Background tasks at exit”). */
@@ -124,12 +126,21 @@ function heldLimit(ceiling, end) {
 }
 
 /**
+ * What holds the process open now, besides job records: the background subagents and waiting ids the last snapshot lists,
+ * and a pending /loop wakeup. What a wake names when Postbox ends the process (live-wakes.mjs).
+ * @param {{ ids: string[], shells: string[] }} listed @param {boolean} looping @param {boolean} woke  a wakeup’s turn runs
+ */
+function holds(listed, looping, woke) {
+  return { subagents: listed.ids.length - listed.shells.length, ids: listed.ids.filter((id) => !listed.shells.includes(id)), looping, woke };
+}
+
+/**
  * Writes `text` to the CLI’s stdin as one user message, and keeps stdin open by the rule above. Returns what reads each
  * parsed stdout event. `written` is the write’s callback (prompt-sent.mjs). A /loop wakeup pending at the close would
  * end the loop: with stream-json input the CLI exits instead of waiting for it (2.1.339).
  * @param {import('node:stream').Writable} stdin @param {string} text @param {((err?: unknown) => void) | undefined} written
  * @param {{ ceiling?: number, end?: () => unknown, pictures?: any[] }} [o]  the limit (waitCeiling), what ends it there, its pictures
- * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, looping: boolean }, wrote: () => void, owed: () => number, reporting: () => boolean }}  clear: stops the count, at the exit; holding: what keeps it open besides jobs; wrote: a message was written in; owed, reporting: as reportsOwed’s
+ * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, ids?: string[], looping: boolean, woke?: boolean }, wrote: () => void, owed: () => number, reporting: () => boolean }}  clear: stops the count, at the exit; holding: what keeps it open besides jobs; wrote: a message was written in; owed, reporting: as reportsOwed’s
  */
 export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {}, pictures = [] } = {}) {
   stdin.write(userLine(text, { pictures }), written);
@@ -177,9 +188,7 @@ export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {}, p
     limit.restart(waiting() && listed.working && !exempt() && !subagents.busy());
     grace.restart(waiting() && !listed.working && reports.owed() > 0);
   };
-  // What holds the process open now, besides job records: the background subagents and waiting ids the last snapshot
-  // lists, and a pending /loop wakeup. What a wake names when Postbox ends the process (live-wakes.mjs).
-  const holding = () => ({ subagents: listed.ids.length - listed.shells.length, looping });
+  const holding = () => holds(listed, looping, pending.woke());
   // A message written into the process (claude-live.mjs, admit): the CLI works on it, so nothing counts as idle.
   const wrote = () => {
     reports.wrote();

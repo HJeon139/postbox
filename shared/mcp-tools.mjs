@@ -230,7 +230,7 @@ export const TOOL_DEFS = [
   },
   {
     name: 'read_message',
-    description: `Read a message or block of this conversation or its side or topic threads, in full: a message’s whole text, or a block’s whole content with its comments, the person’s answer and a review’s pictures. Your history and read_conversation cut items at ${count(READING.item)} characters (your history, one that @-mentions you at ${count(READING.mention)}), say what they kept and give the id. For an app, also its code in parts, its version and recorded browser check, which stays pending without an open browser, as reading doesn’t run it; version reads an older one’s code. Say passed only for that version’s recorded pass, and report pending as unverified rather than waiting: an author’s summary isn’t this check. Returns up to ${count(READING.part)} characters and how to read on.`,
+    description: `Read a message or block of this conversation or its side or topic threads, in full: a message’s whole text and pictures, or a block’s whole content with its comments, the person’s answer and a review’s pictures. Your history and read_conversation cut items at ${count(READING.item)} characters (your history, one that @-mentions you at ${count(READING.mention)}), say what they kept and give the id. For an app, also its code in parts, its version and recorded browser check, which stays pending without an open browser, as reading doesn’t run it; version reads an older one’s code. Say passed only for that version’s recorded pass, and report pending as unverified rather than waiting: an author’s summary isn’t this check. Returns up to ${count(READING.part)} characters and how to read on.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -244,7 +244,7 @@ export const TOOL_DEFS = [
           type: 'string',
           description: 'For a review, the page to read, as a page before it gave it. Without it, the first.',
         },
-        pictures: { type: 'array', items: { type: 'string' }, description: 'A review’s pictures to give again, by name.' },
+        pictures: { type: 'array', items: { type: 'string' }, description: 'Pictures to give again, by name.' },
       },
       required: ['id'],
     },

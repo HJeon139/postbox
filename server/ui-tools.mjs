@@ -12,9 +12,10 @@ import { isChild, noCard } from './child-asks.mjs';
 import { stopAgent } from './child-close.mjs';
 import { startAgent } from './children.mjs';
 import { notedTools } from './empty-reply.mjs';
+import { subagentsReaction } from './ending-reaction.mjs';
+import { withReadPictures } from './message-pictures.mjs';
 import { reactTool } from './reactions.mjs';
 import { owesNoteReport } from './review-note.mjs';
-import { withReviewPictures } from './review-picture-reads.mjs';
 import { picturesReceived } from './review-picture-verdict.mjs';
 import { cancelWake, scheduleWakeTool } from './schedule-tools.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
@@ -28,18 +29,20 @@ import { readWorktrees } from './work-registry.mjs';
 /**
  * The react tool, with what decides whether its ending reaction is held: what the turn took, a private note’s report
  * still owed, and an answer to ask about once (asked-report.mjs). The turn keeps which rule held it last, `asked` or
- * `other`, so no turn is held by two rules in a row; a subagent’s reaction (noteSubagentEnd) isn’t its parent’s.
- * @param {any} rt @param {any} se @param {any} turn @param {any} args
+ * `other`, so no turn is held by two rules in a row; a subagent’s reaction (subagentsReaction) isn’t its parent’s. One
+ * known as a subagent’s, by its call (mcp-call-by.mjs), is held for nothing of its parent’s.
+ * @param {any} rt @param {any} se @param {any} turn @param {any} args @param {import('./mcp-call-by.mjs').CallBy} [by]
  */
-function react(rt, se, turn, args) {
+function react(rt, se, turn, args, by = null) {
+  if (by === 'subagent') return reactTool(rt.threads, se, args);
   const took = turn ? rt.delivery.takenBy(se.id, turn.id) : [];
   let asked = false;
   const reportAsked = (/** @type {any} */ e) => {
     asked = true;
     rt.delivery.patch(e, { reportAsked: true });
   };
-  const r = reactTool(rt.threads, se, args, turn, took, owesNoteReport(rt, se, turn), reportAsked);
-  if (r.held && turn && !turn.subagentEnds) turn.reactionHeld = asked ? 'asked' : 'other';
+  const r = reactTool(rt.threads, se, args, turn, { took, noteOwed: owesNoteReport(rt, se, turn), reportAsked, by });
+  if (r.held && turn && !subagentsReaction(turn, by)) turn.reactionHeld = asked ? 'asked' : 'other';
   return r;
 }
 
@@ -81,7 +84,7 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
     define_term: (args) => defineTerm(rt, { turn, se, threadId }, args),
     // A reaction answers: a turn that ends an exchange with one owes no reply (#1523), from any backend (notedTools).
     // What the turn took tells whether it owes the person an answer first (ending-reaction.mjs, owesAnswer).
-    react: (args) => react(rt, se(), turn, args),
+    react: (args, _given, by) => react(rt, se(), turn, args, by),
     amend_message: (args) => amendMessage(rt, sessionId, args),
     propose_agent: (args) => proposeAgent(rt, sessionId, { turn, se, threadId, endSegment }, args),
     schedule_wake: (args) => scheduleWakeTool(rt, sessionId, args),
@@ -100,8 +103,8 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
       }
     },
     read_message(args = {}) {
-      // A review’s pictures come back too, not only its Markdown’s names for them (#2581).
-      return withReviewPictures(rt, se(), turn, args, rt.memory.readMessage(se(), args), { hostImages });
+      // A review’s pictures come back too (#2581), and a message’s (#2896), not only their names.
+      return withReadPictures(rt, se(), turn, args, rt.memory.readMessage(se(), args), { hostImages });
     },
     search_conversation: (args = {}) => searchConversation(rt, se(), args),
     ask_for_tool(args = {}) {

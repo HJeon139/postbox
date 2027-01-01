@@ -116,7 +116,7 @@ export const POSTBOX_CHANNELS = {
       turnId(m.turn, 'answer.turn') ||
       id(m.prompt, 'answer.prompt') ||
       checkDecision(m.result, 'answer.result'),
-    /** { turn, id, ok, text, images? }: Postbox’s answer to the `tool` with that turn and ID; images, a review’s pictures (#2581). */
+    /** { turn, id, ok, text, images? }: Postbox’s answer to the `tool` with that turn and ID; images, the pictures a read_message or view_app gives (#2581, #2896). */
     reply: (m) =>
       fields(m, 'reply', ['turn', 'id', 'ok', 'text'], ['images']) ||
       turnId(m.turn, 'reply.turn') ||
@@ -152,7 +152,7 @@ export const POSTBOX_CHANNELS = {
     place: checkPlaceAsked,
     /**
      * { images? }: what this Postbox takes beyond what its hello’s version says, sent after each welcome: images, a
-     * `reply` with a review’s pictures (#2581). New without a version number: a daemon from before it refuses it as a
+     * `reply` with pictures (#2581, #2896). New without a version number: a daemon from before it refuses it as a
      * message it doesn’t carry, and never asks for what it names.
      */
     features: (m) => fields(m, 'features', [], ['images']) || opt(m.images, (v) => bool(v, 'features.images')),

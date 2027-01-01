@@ -7,6 +7,7 @@
 import { endFixes } from './apps.mjs';
 import { listenDropped } from './busy-handover.mjs';
 import { listenTasksOver } from './child-close.mjs';
+import { endCallerWaits } from './mcp-call-by.mjs';
 import { outlivesTurn } from './prompt-asker.mjs';
 import { reviewNote } from './review-note.mjs';
 import { settleScheduledWake } from './scheduled-wakes.mjs';
@@ -23,6 +24,8 @@ export function listenTurnEnd(rt) {
   // turn; the turn’s end decides those.
   // A background subagent’s waits on, with its process.
   bus.on('turn.ending', ({ turn }) => rt.turnService.asks.expirePermissions(turn.sessionId, undefined, {}, outlivesTurn));
+  // Its calls to Postbox that wait to learn which agent made them stop waiting (mcp-call-by.mjs).
+  bus.on('turn.ending', ({ turn }) => endCallerWaits(turn));
   // E, Delivery: a scheduled wake’s turn settles, with how its host said it ended. F, Work: the turn’s work ends.
   bus.on('turn.settled', ({ turn, err }) => settleScheduledWake(rt, turn, err));
   bus.on('turn.settled', ({ turn, err }) => rt.work.endWork(turn, endedAs(err)));

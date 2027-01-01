@@ -3,8 +3,8 @@
 // messages that led to it. Nothing new is stored: each ask reads them again, within fixed bounds.
 
 import { positionOf, turnItemsOf } from '../shared/item-index.mjs';
+import { markedBelow } from '../shared/marked-items.mjs';
 import { cutText } from '../shared/text-parts.mjs';
-import { isPersons, STAND_IN_LOOKBACK } from './stand-in-waits.mjs';
 
 /** The most examples an ask holds, how long each may be, and how many conversations of the project are read. */
 const EXAMPLES_MAX = 40;
@@ -27,8 +27,8 @@ function exampleOf(it) {
 }
 
 /**
- * The person’s past decisions, newest first: this conversation’s, then the project’s other conversations’, at most
- * STAND_IN_LOOKBACK items back in each. Published reads: they go into a prompt (tests/store-held-guard.test.mjs).
+ * The person’s past decisions, newest first: this conversation’s, then the project’s other conversations’, read from
+ * each thread’s index of the person’s words. Published reads: they go into a prompt (tests/store-held-guard.test.mjs).
  * @param {any} rt @param {any} conversation @param {string[]} own  the conversation’s threads @returns {string[]}
  */
 export function examplesFor(rt, conversation, own) {
@@ -44,13 +44,9 @@ export function examplesFor(rt, conversation, own) {
   return [...mine.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)), ...rest].slice(0, EXAMPLES_MAX).map(exampleOf);
 }
 
-/** The person’s own items in a thread, newest first, at most STAND_IN_LOOKBACK items back. @param {any[]} items */
+/** The person’s newest items in a thread, newest first, from its index, at most EXAMPLES_MAX. @param {readonly any[]} items */
 function personsIn(items) {
-  const out = [];
-  for (let i = items.length - 1, n = 0; i >= 0 && n < STAND_IN_LOOKBACK && out.length < EXAMPLES_MAX; i--, n++) {
-    if (isPersons(items[i])) out.push(items[i]);
-  }
-  return out;
+  return markedBelow(items, 'persons', items.length, 0, EXAMPLES_MAX).at.map((p) => items[p]);
 }
 
 /** When a thread’s newest item came. @param {any} rt @param {string} id */
