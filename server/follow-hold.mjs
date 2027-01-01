@@ -2,6 +2,7 @@
 // reviews and checks after a pull request is ready ask nothing of its agent. What’s held, and why, in
 // designs/architecture/background-processes.md, “A pull request stays watched”.
 
+import { quotaOut } from '../shared/agent-state.mjs';
 import { asksNothing } from './follow-review.mjs';
 
 /**
@@ -13,6 +14,12 @@ function passedAgain({ passed }, { checks, head, reviewed }) {
   if (!passed || !head || !checks?.length || checks.some((c) => c.bucket === 'fail' || c.bucket === 'cancel')) return false;
   return (head.oid === passed || head.base === passed) && Boolean(reviewed?.includes(passed));
 }
+
+/**
+ * Whether a wake is a follow whose agent is out of quota, so it watches on rather than queue news that may be long
+ * settled at the reset. @param {any} rt @param {any} sc
+ */
+export const waitsForQuota = (rt, sc) => Boolean(sc.checks.follow) && quotaOut(rt.store.pending.session(sc.sessionId));
 
 /**
  * Whether all a follow’s read found can wait. @param {any} rt @param {any} sc  the follow @param {any} got  the read

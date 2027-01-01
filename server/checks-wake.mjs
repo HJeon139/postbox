@@ -6,7 +6,7 @@
 import { INVISIBLE } from '../shared/invisible.mjs';
 import { cleanSaid, cutText } from '../shared/text-parts.mjs';
 import { readPr } from './checks-wake-gh.mjs';
-import { canWait } from './follow-hold.mjs';
+import { canWait, waitsForQuota } from './follow-hold.mjs';
 
 /** How often a wake’s checks are read. GitHub’s own `gh pr checks --watch` reads every 10 s; one agent’s wait needs less. */
 const POLL_MS = 60_000;
@@ -320,6 +320,12 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   const heardNow = (tells = false) => hear(heardKey(sc.sessionId, name), got, readAt, sc.checks, tells);
   let found = whatsNew(name, sc.checks, got);
   if (followOver(sc.checks, got, found)) return fire(rt, id);
+  if (found !== null && waitsForQuota(rt, sc)) {
+    if (!rt.store.pending.schedule(id)) return;
+    // Heard as if nothing was read, so a wait the agent sets itself once it’s back starts before this news, not after.
+    hear(heardKey(sc.sessionId, name), { checks: null, news: null }, readAt, sc.checks);
+    return armChecks(rt, sc, fire);
+  }
   if (found === null) {
     if (!unread.length || sc.checks.follow || tryAgain(id, unread)) {
       const latest = rt.store.pending.schedule(id);
