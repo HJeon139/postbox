@@ -2,6 +2,13 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.89.3 (2027-01-01)
+
+### Fixes
+
+- **agents:** show update wait for job and failed rows and check after reconnect
+- **agents:** explain why queued messages wait during an update
+
 ## 5.89.2 (2027-01-01)
 
 ### Fixes
