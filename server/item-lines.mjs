@@ -11,9 +11,9 @@ import { appCheckText } from './app-check-status.mjs';
 import { attachedText } from './attachment-lines.mjs';
 import { closedText } from './block-update.mjs';
 import { clipText, fenced } from './helpers.mjs';
+import { commandLine } from './ran-command-line.mjs';
 import { reviewText } from './review-text.mjs';
 
-const COMMAND_CONTEXT = 4000;
 const count = (n) => n.toLocaleString('en-US');
 /**
  * An item’s text cut to n characters for an agent’s history. A cut says how much was kept and gives the id
@@ -284,24 +284,6 @@ export function describeItem(memory, i, se, n, reader) {
     default:
       return null;
   }
-}
-
-/** A `!command` the person ran (#67), with its output, as describeItem gives it. */
-function commandLine(i) {
-  const out = String(i.text ?? '');
-  const tail = out.length > COMMAND_CONTEXT ? `…${out.slice(-COMMAND_CONTEXT)}` : out;
-  const ran = `The person ran \`${clipText(String(i.command), 500)}\` in ${i.cwd} (${commandEnd(i)}).`;
-  if (!tail.trim()) return `${ran} No output.`;
-  const which = i.cut || tail !== out ? ', the end of it' : '';
-  return `${ran} Output${which}:\n\`\`\`\n${tail}\n\`\`\``;
-}
-
-/** How a `!command` stands: still running, stopped, never started, or exited with its code or signal. */
-function commandEnd(i) {
-  if (i.status === 'running') return 'it’s still running';
-  if (i.status === 'stopped') return 'they stopped it';
-  if (i.error) return `it couldn’t start: ${i.error}`;
-  return `it exited with ${i.exitCode ?? i.signal}`;
 }
 
 /** What became of a child agent, by its line’s state (child-close.mjs). */
