@@ -63,7 +63,7 @@ export function leftLines(left, { per, of, again }) {
     ...route('kind', 'Not sent, as models take only PNG, JPEG, GIF and WebP'),
     ...(unread
       ? [
-          `Couldn’t be read just now: ${unread}${of}. ${again === NEXT_TURN ? `${NEXT_TURN} carries it.` : `${again} returns it, or your next turn’s message carries it.`}`,
+          `Couldn’t be read just now: ${unread}${of}. ${again === NEXT_TURN ? `${NEXT_TURN} carries it, whatever starts it; Postbox starts none for this.` : `${again} returns it, or your next turn’s message carries it.`}`,
         ]
       : []),
     ...(undecodable ? [`Couldn’t be read as a picture: ${undecodable}${of}. Ask its author for it in another format.`] : []),

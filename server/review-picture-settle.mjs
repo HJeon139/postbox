@@ -21,6 +21,14 @@ const filedBy = (mine, id, missing) => [
 ];
 
 /**
+ * Whether names a turn had no room for start another: not when all it lost as it was sent had gone that way before,
+ * as the next turn would fit the same ones first and lose them again (#2903).
+ * @param {Held[]} mine @param {string[]} owed @param {string[]} gone @param {string[]} [went]
+ */
+const moreToFit = (mine, owed, gone, went = []) =>
+  owed.some((n) => mine.some((h) => h.later?.includes(n))) && (!gone.length || gone.some((n) => !went.includes(n)));
+
+/**
  * The turn reached its agent (turn-finish.mjs, turn-stop.mjs): what it delivered of each review, named with why, or
  * named as had at an earlier revision is the agent’s, and an ask loses those names. A host turn that may still be
  * attached settles nothing yet (attachable). One still owing names starts the next turn, unwoken, when this one
@@ -61,6 +69,8 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
       );
       const gave = new Set([...names, ...filed, ...named.map((o) => o.name)]);
       const owed = (r.ask?.names ?? []).filter((n) => !gave.has(n));
+      const gone = owed.filter((n) => mine.some((h) => h.carried.includes(n) && !delivered.includes(n)));
+      const went = [...new Set([...(r.ask?.went ?? []), ...gone])];
       const { held: _, ask, named: _n, filed: _f, ...rest } = r;
       out[id] = {
         ...rest,
@@ -69,11 +79,10 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
         ...(named.length ? { named } : {}),
         ...(Object.keys(shas).length ? { shas } : {}),
         ...(held.length ? { held } : {}),
-        ...(ask ? { ask: { ...ask, names: owed } } : {}),
+        ...(ask ? { ask: { ...ask, names: owed, ...(went.length ? { went } : {}) } } : {}),
       };
       if (!mine.some((h) => h.asked)) continue;
-      const gone = owed.filter((n) => mine.some((h) => h.carried.includes(n) && !delivered.includes(n)));
-      const room = owed.some((n) => mine.some((h) => h.later?.includes(n)));
+      const room = moreToFit(mine, owed, gone, r.ask?.went);
       after.push({ itemId: id, revision: r.revision, next: owed.length > 0 && (delivered.length > 0 || room), gone });
     }
     return { reviewPictures: kept(out) };

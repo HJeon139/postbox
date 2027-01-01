@@ -225,3 +225,21 @@ test('#2903 pictures that can’t be read start no turn after turn: the room goe
   assert.deepEqual(f.turnsOf('alpha').slice(before).map(names), [[], []], 'the turn that read, and one that tried again');
   assert.deepEqual(open(f), ['chart.png'], 'its next turn, whatever starts it, tries again');
 });
+
+test('#2903 a picture whose file goes as each turn is sent starts one more turn, though another had no room beside it', async () => {
+  const f = await roomOf({ 'a.png': sized(1_400_000, 1), 'b.png': sized(1_400_000, 2) });
+  const before = f.turnsOf('alpha').length;
+  await f.during('alpha', async (/** @type {any} */ c) => {
+    await hostRead(f);
+    for (let i = 0; i < 12; i++)
+      f.adapter.queue('alpha', async (/** @type {any} */ next) => {
+        const batch = f.turnsOf('alpha').at(-1).message.pictures;
+        for (const g of batch?.given ?? []) missed(batch, g);
+        next.text('None came.');
+      });
+    c.text('Read.');
+  });
+  await turnsUpTo(f, before + 12);
+  assert.deepEqual(f.turnsOf('alpha').slice(before).map(names), [[], ['a.png'], ['a.png']], 'the one that read, and two that tried');
+  assert.deepEqual(open(f), ['a.png', 'b.png'], 'the ask stands');
+});
