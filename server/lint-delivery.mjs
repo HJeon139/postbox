@@ -1,6 +1,6 @@
 // When browser and server checks are delivered to an agent after its turn: the lint entry each agent turn gets, the
-// problems that join it until its lint turn goes, the problems a new turn takes in instead, and the one line a lint
-// turn that wrote nothing leaves. The lint entries and their timers are Checks’ (server/check-service.mjs,
+// problems that join it until its lint turn goes, the problems a new turn takes in instead (all a lint turn of only
+// undefined terms ever gets), and the one line a lint turn that wrote nothing leaves. The lint entries and their timers are Checks’ (server/check-service.mjs,
 // checks.lints), which calls each with itself, and a lint turn reaches its agent through Checks’ send port.
 
 import { formatLint, lintMessage } from './checks.mjs';
@@ -10,6 +10,12 @@ const LINT_SETTLE_MS = 1500;
 /** …and at most, while an app of the agent’s is still being checked. */
 const LINT_WAIT_MAX_MS = 12_000;
 
+/**
+ * Sends a turn’s lint turn once the browser has had a moment to report. One whose problems are all undefined terms
+ * isn’t worth a paid turn of its own (#2519): it stays ended and unsent, for the agent’s next turn to take (foldLint),
+ * unless a problem of another kind joins it later (lint).
+ * @param {any} checks @param {string} turnId
+ */
 export function sendLint(checks, turnId) {
   const entry = checks.lints.get(turnId);
   if (!entry || entry.sent || entry.timer) return;
@@ -36,6 +42,7 @@ export function sendLint(checks, turnId) {
           message: `No Postbox page was open to check ${app.title} v${app.current}. It will be checked when one opens.`,
           scope: { kind: 'app', id: app.id, title: app.title },
         });
+    if (entry.problems.every((p) => p.scope.kind === 'term')) return;
     entry.sent = true;
     const session = checks.store.state.sessions[entry.sessionId];
     if (session && !session.retiredFork) checks.send(entry.sessionId, lintMessage(entry.problems), { threadId: entry.threadId });
@@ -76,7 +83,7 @@ export function holdLint(checks, turnId) {
   };
 }
 
-/** The turn ended: its lint turn goes once the browser has had a moment to report. */
+/** The turn ended: its lint turn goes once the browser has had a moment to report, or waits for its next turn (sendLint). */
 export function endLint(checks, turn, problems) {
   const e = lintEntry(checks, turn.sessionId, turn.id);
   e.kind = turn.kind;
@@ -106,9 +113,9 @@ export function lint(checks, sessionId, turnId, problems) {
 }
 
 /**
- * Another turn starts before a lint turn went (the person wrote during the settle, say): the problems join that
- * turn, so a lint turn never lands after it, and later reports for the earlier turns are dropped, unless that turn
- * never reached its agent and gave them back (store-outage.mjs, takenBack; #1904).
+ * Another turn starts before a lint turn went (the person wrote during the settle, say, or it held only undefined
+ * terms): the problems join that turn, so a lint turn never lands after it, and later reports for the earlier turns
+ * are dropped, unless that turn never reached its agent and gave them back (store-outage.mjs, takenBack; #1904).
  */
 export function foldLint(checks, sessionId, message) {
   const problems = [];
