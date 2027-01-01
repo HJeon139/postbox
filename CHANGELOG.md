@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.89.1 (2027-01-01)
+
+### Fixes
+
+- **guide:** render repo turn facts in prompt scan and clarify review steering
+
 ## 5.89.0 (2027-01-01)
 
 ### Features
