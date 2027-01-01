@@ -3,6 +3,7 @@
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
+import { plainTurn } from './plain-turn.mjs';
 import { tempDir } from './temp-dirs.mjs';
 import { partsOf } from './turn-parts.mjs';
 
@@ -23,7 +24,7 @@ class ScriptedAdapter {
   async deliver(session, message, ctx) {
     this.calls.push({ sessionId: session.id, message, parts: partsOf(this.rt, session.id, message) });
     ctx.checkpoint?.({ turn: this.calls.length });
-    await (this.next.shift() ?? (async (c) => c.text('ok')))(ctx, message);
+    await (this.next.shift() ?? plainTurn(this.rt, session.id, message))(ctx, message);
   }
 }
 

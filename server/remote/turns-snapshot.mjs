@@ -101,7 +101,7 @@ export function onStoreEvent(rts, ev) {
     for (const live of rts.live.values()) if (inConversation(rts, live, d.threadId)) markDirty(rts, live.sessionId, null, null);
   } else if (ev.type === 'thread') {
     // A new thread changes the list, which snapshot-items can’t say either. Most writes of a thread leave the list as
-    // it is (each message and each reply writes one: its hops, its last speaker), so the flush looks (flushSnapshots).
+    // it is (each message and each reply writes one: its last speaker), so the flush looks (flushSnapshots).
     for (const live of rts.live.values()) if (inConversation(rts, live, d.id)) noteThread(rts, live.sessionId);
   }
 }

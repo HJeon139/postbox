@@ -178,10 +178,10 @@ test('a hosted Claude picture its message couldn’t carry is on the record befo
   await at.first.rt.stopTurns({ graceMs: 0 });
   await at.store.flush();
   const { next, reopened } = await reattached(at);
-  assert.deepEqual(named(at, starts(next.d)[2]), ['a.png'], 'the picture that didn’t go comes with the next turn');
+  assert.deepEqual(named(at, starts(next.d)[2]), ['b.png'], 'the other comes first');
   next.d.end(starts(next.d)[2].turn);
-  await until(() => starts(next.d).length === 4, 'the turn for b.png');
-  assert.deepEqual(named(at, starts(next.d)[3]), ['b.png']);
+  await until(() => starts(next.d).length === 4, 'the turn for a.png');
+  assert.deepEqual(named(at, starts(next.d)[3]), ['a.png'], 'then the picture that didn’t go');
   next.d.end(starts(next.d)[3].turn);
   await settled(next);
   await sleep(40);

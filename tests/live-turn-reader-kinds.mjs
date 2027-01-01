@@ -138,10 +138,7 @@ export const KINDS = {
     ['<top>:running.executions.keys', '<top>:running.executions.keys', '<top>:running.processExit', 'failed:[...rt.turns]'],
     'process control: the shutdown stops every turn, and every process that ran on past its last, and waits for them to exit',
   ],
-  'side-threads.mjs': [
-    ['<top>:rt.turns.get', '<top>:running.busy', 'agentWake:rt.turns.get', 'endChain:rt.turns.has', 'replyInOf:rt.turns.get'],
-    'identity and admission',
-  ],
+  'side-threads.mjs': [['<top>:rt.turns.get', '<top>:running.busy', 'agentWake:rt.turns.get', 'replyInOf:rt.turns.get'], 'identity and admission'],
   'store-outage.mjs': [
     [
       'dropOwned:rt.turns.values',

@@ -57,7 +57,6 @@ test('a turn Delivery doesn’t queue spends neither the review’s count nor th
   });
   assert.match(answer, /couldn’t queue a turn/);
   assert.equal(askOf(session(f), f.item().id).wakes, 0);
-  assert.deepEqual(session(f).pictureWakes ?? [], []);
 });
 
 test('a read whose turn is stopped while it checks the files returns none of them, and keeps nothing of them', async () => {

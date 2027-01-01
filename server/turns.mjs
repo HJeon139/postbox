@@ -10,7 +10,7 @@ import { lostEvent } from './app-entries.mjs';
 import { stillArriving } from './arriving-uploads.mjs';
 import { fromParent } from './child-parent.mjs';
 import { newerElsewhere } from './newer-waiting.mjs';
-import { reactedOnlyFrom, wroteOnlyTo } from './reply-back.mjs';
+import { reactedOnlyFrom } from './reply-back.mjs';
 import { fixLine } from './review-fix-line.mjs';
 import { rereviewMessage } from './review-rereview.mjs';
 import { sinceReview } from './review-since.mjs';
@@ -122,9 +122,8 @@ export function inputOf(rt, se, { entries, as }, where) {
   const person = (/** @type {any} */ e) => senderName(rt.s.people, itemOf(e)?.personId);
   // Whom it was woken by only from turns that reacted to its reply and did no work (#1974).
   const reacted = reactedOnlyFrom(entries, (e) => itemOf(e)?.reactedOnly, se.handle);
-  const wroteOnly = wroteOnlyTo(rt, se, where);
   const given = entries.map((e) => ({ ...e, toAll: toEveryAgent(itemOf(e)) }));
-  const text = turnInput({ entries: given, thread, read, person, tail, notes, root, wroteOnly, reacted, about });
+  const text = turnInput({ entries: given, thread, read, person, tail, notes, root, reacted, about });
   const attachments = entries.flatMap((e) => itemOf(e)?.attachments ?? []);
   // The threads the person’s messages link to, each with how to read it (threadRefs, #121), ride with it.
   const links = entries.flatMap((e) => (e.source === 'person' && e.itemId ? threadRefs(rt, e.threadId, read(e.itemId) ?? '') : []));

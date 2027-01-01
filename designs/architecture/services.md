@@ -62,7 +62,7 @@ designs/rooms-at-scale.md decides the end state of the most tangled code: the pe
 
 So this work doesn’t build interfaces around that machinery. Three concerns **wait**, in their current shape, behind the facade, until those decisions land:
 - **Asks and permissions:** `permission-*.mjs`, `permissions-panel`, `ask-question`, `tool-ask`, `prompt-claim`, `read-folders`, `write-guard`, `write-intent`, `host-rules`, `card-needs`, `blocks` (its `act()` dispatches the cards), `view-app/consent` and `view-app/view-app` (the download card). The app-send cards split from `apps.mjs` in step 9 were removed in #1488.
-- **Delivery:** `message-queue`, `send-message`, `turn-batch`, `mention-wakes`, `newer-waiting`, `side-threads`, `wake-cards`, `scheduled-wakes`, `chain-stop`, `topic-open`, `share-back`, `bring` and `agent-commands`.
+- **Delivery:** `message-queue`, `send-message`, `turn-batch`, `mention-wakes`, `newer-waiting`, `side-threads`, `wake-cards`, `scheduled-wakes`, `topic-open`, `share-back`, `bring` and `agent-commands`.
 - **Turns:** `deliver`, `turn-context`, `turn-stop`, `turn-finish`, the turn’s steps and marks, jobs and kept jobs, `claude-mirror`, `store-outage`, `restart-sweep`, and `remote/turns*.mjs`. Starting and ending a turn interleave delivery and needs at every step (see “The end of a turn”, below), so Turns is redone with the inbox, not before it.
 
 That is 55 modules. Waiting code keeps taking `rt`, and may call any service. The rule for everything redone before then: **a service never calls waiting code.** Where it does today, it raises a signal or calls a port, below, and the waiting code listens or answers.
@@ -186,8 +186,7 @@ flowchart LR
 **Delivery**
 - **Owns:**
   - each agent’s inbox in each conversation, as stored entries;
-  - scheduled wakes;
-  - the chain count (principle 6).
+  - scheduled wakes.
 
   An entry has:
   - its source: the person, a mention, a review, an answer, a scheduled wake, a command, a check, an event, or a notice;
@@ -226,13 +225,13 @@ flowchart LR
 - **Listens to:**
   - `item.final`: the item’s mentions become entries;
   - `turn.settled`: it settles the turn’s scheduled wake, before Work’s `endWork`, as step E does now;
-  - `turn.failed`: it settles what the turn took by why the turn failed, and counts the chain:
+  - `turn.failed`: it settles what the turn took by why the turn failed:
     - **Lost after the harness accepted it, and not a resend** (#466): the entries go back to waiting, marked as a resend. This loss doesn’t fail the session, so `entry.waiting` starts the one resend on its own. As built (#1429), one classifier (`server/harness-failure.mjs`) reads network loss and quota from marks each adapter puts on the error it throws, and `turn.failed` passes `lost` from it. The failed reply shows as retried, with a note, and the notification is info, since the person has nothing to act on (#1218’s rule). A scheduled wake’s turn isn’t lost this way: its schedule recovers it, with backoff, and with a recovery turn after a tool started. Delivery settles what the lost turn took before anything wakes the agent, so the resend goes ahead of a message that came after it. A turn that failed for quota leaves the session failed with `quota: { until }`, with no needs-you, since the person can’t act on it before the reset, and raises one info notice per quota (`server/turn-quota.mjs`); with no reset time, the notice says Postbox doesn’t know when. A quota is a backend’s account: keyed by the place that runs it, `backend@host` for a host, and shared by places signed in to the same account ([adapters.md](adapters.md), “One account, one bar”, #2484). Every agent on that quota is marked out of it, except that a host’s refusal marks only that host’s own agents (`holdsFor` in `server/turn-quota.mjs`), and only the person’s own action (a message, an answer, a command or an app’s event: `PERSON` in `server/entry-starts.mjs`) starts one before the reset. Its ring says “Out of quota” in the idle color, and isn’t a button to what it needs; a ring is that button only while the agent needs the person, and never at rest beside an earlier reply. The page repaints the ring and the row when the reset passes (`app/js/quota-reset.mjs`). A timer wakes the quota’s agents at the reset, armed again from the sessions after a restart. Only a turn on that quota that ends well clears the mark, on all of its agents; a turn that only starts clears nothing (#442).
     - **Lost again on its resend:** the entries are failed, and the session fails.
     - **Any other failure:** the entries are delivered, since the agent was given them, and the session fails. No turn follows until the person acts.
 
     Turns fails the session (step K), by the same rule; Delivery settles only the entries.
-  - `turn.ended`: it marks what the turn took as delivered, counts the chain, and raises `entry.waiting` if entries are left (step R). It is the last listener on `turn.ended`;
+  - `turn.ended`: it marks what the turn took as delivered, and raises `entry.waiting` if entries are left (step R). It is the last listener on `turn.ended`;
   - `turn.exited`: a stopped turn is gone, so `entry.waiting` is raised if the agent has entries;
   - `turn.attached`: a host turn awaiting attach attached, or the wait for it was given up, so `entry.waiting` is raised likewise;
   - `persona.updated`: it drains an agent moved off a host, as `drainMovedOff` does now.
@@ -439,13 +438,13 @@ flowchart TD
   I -->|failed| K[Turns: failed reply, notify; the session fails unless the turn was lost after the harness accepted it and wasn’t a resend]
   K --> L2[Turns: mark whom the failure woke, from entriesFrom]
   L2 --> J[turn.failed — Checks: its running steps fail, or stall if it goes on]
-  J --> L4[turn.failed — Delivery: settle what the turn took by why it failed, as a resend, failed or delivered; count the chain]
+  J --> L4[turn.failed — Delivery: settle what the turn took by why it failed, as a resend, failed or delivered]
   I -->|no: ok, or stopped by an AbortError| M[turn.ended — Apps: an app-check turn’s fix ends]
   M --> N[turn.ended — Asks: the next need, session state, unread and notification]
   N --> O[turn.ended — Checks: stalled steps, then lint or quiet lint]
   O --> P[turn.ended — Threads: a topic’s unread]
   P --> Q[turn.ended — Summaries: settle a topic or side thread]
-  Q --> R[turn.ended — Delivery: mark what the turn took delivered, count the chain, raise entry.waiting]
+  Q --> R[turn.ended — Delivery: mark what the turn took delivered, raise entry.waiting]
 ```
 
 So the signals are:
@@ -657,7 +656,7 @@ Each step is its own pull request, and is done when:
   - The three final items “Order inside this step” lists for step 2 to decide.
 - **In progress:** the inbox’s step 2, Delivery with stored entries.
   - **Built so far:**
-    - `server/delivery.mjs` is a class that `Runtime`’s constructor builds with the store, the bus, Running and a chain-cap predicate. Its interface tests are `tests/delivery.test.mjs`.
+    - `server/delivery.mjs` is a class that `Runtime`’s constructor builds with the store, the bus and Running. Its interface tests are `tests/delivery.test.mjs`.
     - Entries are stored as `entry.add` and `entry.patch` events in a public `inbox` key, per session, with a pending read like the items’, so an entry written behind a held commit is read back before its release. Deleting a session deletes its entries in the reducer.
     - `start()` runs after the queue’s drain on start-up.
   - **What it found:** a review’s entry keeps the event today’s `deliver` takes, in `message`, until Turns builds a turn’s input from entries. Delivery keeps nothing in memory, so a store Retry that installs the disk’s state needs no listener of its own.
@@ -670,7 +669,7 @@ Each step is its own pull request, and is done when:
   - **What the switch found:**
     - A reply’s part that settles during the end of its turn is final before that turn has written its error. Its entries are stored with `wake: false`, and `turn.ended` or `turn.failed` wakes their agents, so a failed reply’s entry reads its error.
     - Delivery needs the turn an item came from after Running has let it go: Running keeps each session’s last turn to leave (`turnFor`).
-    - The add-agent card stands in front of Delivery until Asks replaces it, so `chainHeld` stays unbound. Nothing is held at the chain cap since #1623: the wake past it is refused.
+    - The add-agent card stands in front of Delivery until Asks replaces it, and nothing limits a chain of wakes ([#2903](https://github.com/HJeon139/postbox/issues/2903)).
     - A host turn’s replay keys its mentions by the host turn and their order, as the retry id (#1138’s class).
     - Entries carry an arrival number, so they sort with the queue’s messages in the same millisecond (#733).
     - Stop closes a turn without `endTurn`, so it raises `turn.stopping` with `{ turn, by }`, and Delivery marks what the turn took as delivered. Every stop names its `by`, with no default: `stop()` refuses one that leaves it out, before anything happens, so a stop by Postbox can’t count as the person’s by accident (#1987; the typecheck can’t catch it, since callers hold `rt` untyped). A stop you make (`by: 'you'`: Stop, Send now, ending a run clock, deleting a session or conversation, removing a host) drops the need the turn’s own card made and marks the session’s `stoppedTurnId`, so that turn’s cards stay quiet after other answers and restarts. A run clock’s pause or budget (`'pause'`, `'clock'`) or a hung host turn (`'hung'`) leaves the card’s need, so it counts throughout instead of going quiet and ringing again. A store outage’s stop raises no `turn.stopping`, so it keeps the need too. Whatever need is left, the session settles to its state when the turn exits (`turnExited`), as at any turn’s end and at a restart, so the ring says what the top bar counts from the stop (#1928). A shutdown’s stop raises no `turn.stopping`, so Delivery doesn’t mark its entries delivered: the shutdown marks them with the turn it stopped, and the restart reopens them as they were (“On start”, #2644). A reply the person stopped hands its mentions to no one, as before.

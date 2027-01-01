@@ -55,7 +55,7 @@ And one more, at the room’s end:
 
 A need of any other kind is never the stand-in’s:
 - **`permission`, `toolask`, `viewask`:** each grants an agent something, a tool, a folder or a view. These are the person’s security decisions (designs/architecture/security-boundaries.md).
-- **`hop`:** a chain the loop guard stopped (`server/chain-stop.mjs`). Starting it again is what the guard is there to stop, and the owner wants nothing built around it (#1623).
+- **`hop`:** an add card. Only the person decides who is in the room.
 - **A `confirm` block,** and an AskUserQuestion card’s waiting call: a confirm stands before something destructive or costly (designs/intent.md, “Function first”), and stays the person’s.
 
 **An agent waiting on the person keeps no other wait from it.** A stop or a quiet end is looked for among the agents that don’t wait on the person, whatever the others wait on: a need the stand-in may take, or one only the person answers. Nor does an agent’s scheduled wake hold it off: the wait says when the agent wakes (`wakesInMinutes`), and the stand-in judges whether a nudge is needed. A scheduled wake’s line is dated when it wakes, so the quiet is measured without it, and it isn’t the room moving on while the stand-in is asked. In the burndown-2 room on 23–24 December 2026, one agent’s failed turn kept the stand-in out for 5.5 hours: a failure was no wait it could take, and the room line read “needs” for it, so no other agent’s quiet end was looked at. An agent polling a pull request on 90-minute wakes would have kept the line at “waiting” the same way. A failed turn was first left to the person, since Retry repeats a paid turn; the owner expects the stand-in to step in on it after the hour, as on any wait.
@@ -82,7 +82,7 @@ sequenceDiagram
 - **Once per leaf.** Postbox stamps the item it acted on, `standInStamp`, as the stall wake stamps a block: a card with its answer, a review with its revision and its number of entries (as PR #2587 stamps a review), a stall with its block’s steps, a quiet end with the reply. It never asks again about a leaf it stamped, whatever the stand-in decided, “leave it for the person” included. Each ask is a paid answer while the person may be away.
 - **One at a time per conversation,** the oldest wait first that the person hasn’t seen. A wait the person has seen, by speaking in the room since it began, stays theirs, a failed turn’s included, and the look goes on to the next one, so an old card they chose to leave doesn’t keep every newer one from the stand-in.
 - **One stop or quiet end per quiet stretch.** A room with several open progress blocks costs one ask for its stretch of quiet, not one for each block: Postbox keeps the stretch’s start on the conversation (`standInQuiet`).
-- **Three decisions in a row, then it holds** (`RUN_MAX`). After three decisions in a room with no word from the person between them, the next wait is held and recorded, until the person speaks there. A stand-in that messages an agent, whose reply an hour later is a new quiet end, can’t go round all night.
+- **No limit on decisions in a row.** What does hold it: the person’s words must be among the last 500 items of one of the room’s threads (`STAND_IN_LOOKBACK`), since it judges by them. Until 31 December 2026 it held the fourth until they spoke ([#2903](https://github.com/HJeon139/postbox/issues/2903)).
 - **The look runs once a minute,** in its own timer, as the stall wake’s, started as Postbox starts and cleared as it closes. A room with the stand-in off is skipped before anything is read.
 
 ## Never against the person’s word
@@ -100,7 +100,7 @@ The judgment is part of the stand-in’s one ask, so a wait costs one answer. It
 - **Missing, unknown, or `holds` or `narrows` without the person’s words:** held the same way, as “missing or unclear”. So is an ask that fails or times out, which carries out nothing. The stand-in never decides on a failed judgment.
 - **`narrows` or `none`:** the decision is checked and carried out as below, and the record keeps the judgment.
 
-What needs no judgment stays in code, before any ask: a Stop the person gave the agent, the person speaking in the room since the wait began or anywhere in Postbox within the hour, no word of theirs to judge, and three decisions in a row without them.
+What needs no judgment stays in code, before any ask: a Stop the person gave the agent, the person speaking in the room since the wait began or anywhere in Postbox within the hour, and no word of theirs to judge.
 
 ```mermaid
 flowchart TD
@@ -110,7 +110,7 @@ flowchart TD
   Done -->|yes| X
   Done -->|no| Back{Has the person spoken in the room since the wait began, or anywhere in Postbox within the hour?}
   Back -->|yes| X
-  Back -->|no| Stop{No word of theirs in the room to judge, a Stop they gave that agent, or three decisions in a row without them?}
+  Back -->|no| Stop{No word of theirs in the room to judge, or a Stop they gave that agent?}
   Stop -->|yes| R[Stamp the leaf, record “held”, ask no one]
   Stop -->|no| Ask[Ask the stand-in: judge the person’s intent, then decide]
   Ask --> Judged{Its judgment of what the person said}
@@ -231,7 +231,7 @@ Unit tests, with a scripted model answer and a scripted clock (`tests/stand-in*.
 - A message wakes the agent it’s for, past a failure it has worked since, and each agent its words name, but not one the person stopped or a retired fork; no failure is dismissed; its line and record name whom it woke and whom its words wait for. A retry Postbox refuses is recorded as refused, with no line.
 - A turn that failed an hour ago is retried once, and held when the person wrote since; one of its agent’s own wake that it has worked past since is a quiet end instead, and one that carried someone’s message is still retried; its words read by that turn and no other; one Retry can’t send again isn’t asked about; Retry, Dismiss or the person’s word during the ask or the retry’s send drops it; a failure it leaves, or a confirm only the person answers, keeps no other agent’s quiet end from it; nor does a scheduled wake, which the wait names, and a message on such a quiet end is sent.
 - The person’s intent, judged by the model: a hold, “don’t wait for me”, a narrowed ask, “ask me with a choice card”, a later cancel, a missing or unclear judgment, and a side thread’s word read first.
-- The facts in code: a Stop, the person speaking since the wait began, three decisions in a row, the stand-in’s own answers not counted as the person’s, a taken-back message, no word found, the person writing in another room, a paused run clock.
+- The facts in code: a Stop, the person speaking since the wait began, a fourth decision in a row that goes as the first did, the stand-in’s own answers not counted as the person’s, a taken-back message, no word found, the person writing in another room, a paused run clock.
 - Each check made again before acting drops the answer: the person back, a Stop, the switch off, the item changed, the need gone, the room moved on.
 - Once per leaf, a hold recorded once, one ask at a time per conversation, a thread’s switch refused, a hosted Postbox refused.
 

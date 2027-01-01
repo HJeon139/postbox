@@ -1,13 +1,10 @@
 // #1518: an agent @-mentioned with a question that answers without @-mentioning back left its asker asleep, and the
 // room’s work stopped. A turn only agents’ mentions started, whose replies @-mention no one, goes back to the agents
-// that woke it. #1523: every time, however many bounces came before; an agent ends the exchange with a reaction, or
-// with its second reply in a row that only writes (#1591), and the chain’s cap is the loop guard (#1623;
-// designs/intent.md, the agents-waking row).
+// that woke it. #1523: every time, however many bounces came before; an agent ends the exchange with a reaction,
+// and nothing else does (designs/intent.md, the agents-waking row).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HOP_LIMIT } from '../shared/limits.mjs';
-import * as arrange from './arrange.mjs';
 import { settle, setup } from './side-threads-fixture.mjs';
 
 /** Each turn the adapter ran, as “handle: what it was given”, in order. @param {any} f */
@@ -50,29 +47,27 @@ test('#1518 a reply that @-mentions no one goes back to the agent whose mention 
   assert.deepEqual(replyOf(f, 'It’s CHANGELOG.md, at the root.').wentBack, ['alpha']);
 });
 
-test('#1523, #1591 replies that name no one go back and forth, until an agent’s second in a row that only writes', async () => {
+test('#1523 replies that name no one go back and forth, however many only write, until an agent reacts', async () => {
   const f = setup();
   f.adapter.next.push(async (c) => c.text('@beta which file holds the changelog?'));
-  for (const text of ['It’s CHANGELOG.md.', 'Which section?', 'Under Unreleased.', 'Done, it’s there.']) f.adapter.next.push(async (c) => c.text(text));
+  for (const text of ['It’s CHANGELOG.md.', 'Which section?', 'Under Unreleased.', 'Thanks.', 'Any time.', 'Done, it’s there.'])
+    f.adapter.next.push(async (c) => c.text(text));
+  f.adapter.next.push(reacts(f));
   f.rt.sendMessage(f.t.id, { text: '@alpha find out where the changelog goes' });
   await quiet(f);
   assert.deepEqual(
     turns(f).map((x) => x.split(':')[0]),
-    ['alpha', 'beta', 'alpha', 'beta', 'alpha'],
+    ['alpha', 'beta', 'alpha', 'beta', 'alpha', 'beta', 'alpha', 'beta'],
   );
   assert.deepEqual(replyOf(f, 'It’s CHANGELOG.md.').wentBack, ['alpha']);
-  // The follow-up question and its answer are each an agent’s first reply that only writes, so both are delivered.
   assert.deepEqual(replyOf(f, 'Which section?').wentBack, ['beta']);
   assert.deepEqual(replyOf(f, 'Under Unreleased.').wentBack, ['alpha']);
-  // alpha’s second in a row posts, and wakes no one: no reaction was needed to end it.
-  assert.equal(replyOf(f, 'Done, it’s there.').wentBack, undefined);
-  assert.equal(f.rt.turns.size, 0, 'no one is woken');
-  // Each woken agent is told where its reply goes: after a bounce as before one, until its last reply only wrote.
-  assert.match(turnsOf(f, 'alpha')[1].message.text, /Your reply posts there and goes back to @beta\. @-mention another agent to hand off to them instead\./);
-  assert.match(
-    turnsOf(f, 'alpha')[2].message.text,
-    /Your reply posts there\. Your last reply to @beta only wrote, so this one goes back to @beta only if you do work this turn/,
-  );
+  // Until 31 December 2026 an agent’s second reply in a row that only wrote went back to no one (#1591).
+  assert.deepEqual(replyOf(f, 'Done, it’s there.').wentBack, ['beta']);
+  assert.equal(f.rt.turns.size, 0, 'beta’s reaction ended it');
+  // Each woken agent is told where its reply goes, in the same words every time.
+  for (const turn of turnsOf(f, 'alpha').slice(1))
+    assert.match(turn.message.text, /Your reply posts there and goes back to @beta\. @-mention another agent to hand off to them instead\./);
 });
 
 test('#1523 a reaction ends a chain where a reply would go on: after two bounces, a turn that only reacts wakes no one', async () => {
@@ -154,25 +149,6 @@ test('#1518 a mention in a quote, in code or in a copied line names no one, so t
   );
 });
 
-test('#1518, #1623 the chain’s cap counts the reply that goes back: at the cap it doesn’t go, with no card, and its agent is told', async () => {
-  const f = setup();
-  f.adapter.next.push(async (c) => c.text('@beta which file holds the changelog?'));
-  f.adapter.next.push(async (c) => c.text('It’s CHANGELOG.md.'));
-  f.rt.sendMessage(f.t.id, { text: '@alpha find out where the changelog goes' });
-  arrange.setThread(f.rt, f.t.id, { hops: HOP_LIMIT - 1 }); // alpha’s mention of beta is the last wake under the cap
-  await quiet(f);
-  assert.equal(turnsOf(f, 'alpha').length, 1, 'alpha isn’t woken past the cap');
-  assert.deepEqual(
-    f.store.items(f.t.id).filter((x) => x.kind === 'hop'),
-    [],
-    'no card',
-  );
-  assert.equal(f.store.items(f.t.id).filter((x) => x.variant === 'chain-stopped').length, 1, 'one line');
-  assert.equal(replyOf(f, 'It’s CHANGELOG.md.').wentBack, undefined);
-  const told = (f.store.state.sessions[f.beta.id].context ?? []).join(' | ');
-  assert.match(told, /Your reply didn’t go back to @alpha: agents in this conversation woke each other 1,000 times in a row/);
-});
-
 test('#1518 a turn that opens a topic naming an agent hands off, so its reply doesn’t go back', async () => {
   const f = setup();
   f.rt.ensureSession(f.t.id, f.c.id);
@@ -200,43 +176,6 @@ test('#1518 a turn the person started goes back to no one', async () => {
     ['beta'],
   );
   assert.ok(!f.store.items(f.t.id).some((x) => x.wentBack));
-});
-
-test('#1523, #1623 a thanks loop stops at the cap with one line, and the person’s next message starts it again', async () => {
-  // The demo’s @indexer thanked “@researcher” for each answer, and each thanks was answered: chaining goes on until
-  // an agent reacts instead, or the chain reaches the cap.
-  const f = setup();
-  f.adapter.next.push(async (c) => c.text('@beta which file holds the changelog?'));
-  for (const text of ['It’s CHANGELOG.md.', 'Thanks @beta, adding it there.', 'Glad to help.', 'Thanks @beta, again.', 'Glad to help, again.']) {
-    f.adapter.next.push(async (c) => c.text(text));
-  }
-  f.rt.sendMessage(f.t.id, { text: '@alpha find out where the changelog goes' });
-  arrange.setThread(f.rt, f.t.id, { hops: HOP_LIMIT - 4 }); // four wakes left under the cap
-  await quiet(f);
-  assert.deepEqual(
-    turns(f).map((x) => x.split(':')[0]),
-    ['alpha', 'beta', 'alpha', 'beta', 'alpha'],
-  );
-  assert.deepEqual(replyOf(f, 'Glad to help.').wentBack, ['alpha']);
-  assert.deepEqual(
-    f.store.items(f.t.id).filter((x) => x.kind === 'hop'),
-    [],
-    'the fifth wake didn’t go, and nothing waits for the person',
-  );
-  assert.equal(f.store.items(f.t.id).filter((x) => x.variant === 'chain-stopped').length, 1);
-  assert.equal(f.store.state.sessions[f.alpha.id].needs ?? null, null);
-  f.adapter.next.splice(0);
-  f.adapter.next.push(async (c) => c.text('@beta one last check.'));
-  f.adapter.next.push(reacts(f));
-  f.rt.sendMessage(f.t.id, { text: '@alpha go on' });
-  await quiet(f);
-  assert.deepEqual(
-    turns(f)
-      .map((x) => x.split(':')[0])
-      .slice(5),
-    ['alpha', 'beta'],
-    'your message starts the chain again',
-  );
 });
 
 test('#1518 a turn that reviews the asker’s block hands off by the review, so its reply doesn’t go back too', async () => {

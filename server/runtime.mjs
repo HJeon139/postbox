@@ -1,5 +1,5 @@
 // The runtime: sessions and turns, and the root that builds the services (Threads, Running, Placement). It decides
-// who replies, wakes agents, enforces the wake limit, queues messages sent mid-reply, handles Stop, tracks what "needs
+// who replies, wakes agents, queues messages sent mid-reply, handles Stop, tracks what "needs
 // you", and implements the UI tools that agents call (over MCP, or in-process for the mock).
 
 import { homedir } from 'node:os';
@@ -79,7 +79,6 @@ import { Work } from './work-service.mjs';
 
 export { AgentFileError } from './agent-files.mjs';
 export { httpError } from './helpers.mjs';
-export { HOP_LIMIT } from './side-threads.mjs';
 export { PERMISSION_MODES, readCapped };
 
 /** @typedef {import('./agent-files.mjs').AppFile} AppFile */
@@ -130,10 +129,9 @@ export class Runtime {
     // (#1135), and whether Postbox is shutting down (designs/architecture/services.md, “Running”).
     this.running = new Running();
     // Each agent's inbox in each conversation, as stored entries (designs/architecture/services.md, “Delivery and Turns,
-    // built as the inbox”). The chain cap stops a wake before it reaches the inbox (agentWake, #1623), so nothing it
-    // holds is past the cap. An entry's size is its text until Turns gives it as turn-input.mjs's entryLine (step 3).
+    // built as the inbox”).
     // What an entry takes of a turn’s budget: its line as the turn gives it (turn-input.mjs), cut at its own ceiling.
-    this.delivery = new Delivery({ store, bus: this.bus, running: this.running, chainHeld: () => false, sizeOf: entrySize(store) });
+    this.delivery = new Delivery({ store, bus: this.bus, running: this.running, sizeOf: entrySize(store) });
     // The person’s messages sent while their files upload, whose entries wait for the files (#2064).
     this.uploads = new ArrivingUploads({ store, threads: this.threads, delivery: this.delivery, gated: (fn) => gated(this, fn) });
     // Turns: the one way Postbox starts a turn, each start one of its steps (server/turn-service.mjs), reaching waiting code

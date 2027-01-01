@@ -63,6 +63,21 @@ function capRoom(after, { delivered = true } = {}) {
   return r.f;
 }
 
+/** Six replies by two agents, one after the other, with the person’s message after `cut` of them. */
+function exchange(cut = 0) {
+  const r = room();
+  for (let i = 0; i < 6; i++) {
+    if (cut && i === cut) r.add({ id: 'it_you', at: s(i), kind: 'user', text: 'Go on.' });
+    r.add({ id: `it_${i}`, at: s(i), kind: 'agent', handle: i % 2 ? 'critic' : 'developer', text: `Round ${i}.`, status: 'done' });
+  }
+  return r.f;
+}
+
+test('agents-went-on fires once agents answered each other six times in a row, and not when the person wrote between', () => {
+  assert.match(fires('agents-went-on', exchange())[0].evidence, /up to it_5, with no card/);
+  assert.deepEqual(fires('agents-went-on', exchange(3)), []);
+});
+
 test('mention-past-cap fires when a mention older than the catch-up’s 40 items reached its agent', () => {
   const out = fires('mention-past-cap', capRoom(41));
   assert.equal(out.length, 1);
@@ -176,7 +191,6 @@ test('each delivery trigger carries its requirements, and a phase’s coverage r
   const want = {
     'held-behind-card': ['AT-1'],
     'held-released': ['AT-1', 'AT-2'],
-    'chain-stopped': ['AT-5'],
     'mention-past-cap': ['DL-1', 'DL-5'],
     'edit-while-waiting': ['DL-7', 'AT-6'],
     'fail-before-output': ['DL-3'],

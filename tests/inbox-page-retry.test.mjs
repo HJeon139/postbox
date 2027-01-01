@@ -17,7 +17,7 @@ function rig() {
   const page = emptyState();
   store.subscribe((ev) => applyOnPage(page, ev.type, ev.data));
   store.emit('session', { id: 'se_b', handle: 'beta', personaId: 'p_beta', threadId: 'th_c', state: 'idle' });
-  const delivery = new Delivery({ store, bus: new Bus(), running: new Running(), chainHeld: () => false, sizeOf: () => 0 });
+  const delivery = new Delivery({ store, bus: new Bus(), running: new Running(), sizeOf: () => 0 });
   return { store, page, delivery };
 }
 

@@ -10,7 +10,6 @@ import { commentErrors, MAX_COMMENTS, startedBy, VERDICTS } from '../shared/revi
 import { withEntry } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { actedAsAuthor } from './block-changes.mjs';
-import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 import { changeReview, TURN_STOPPED } from './review-change.mjs';
 import { placeError } from './review-place.mjs';
 import { openedAgain, repliedIn } from './review-reopen.mjs';
@@ -112,14 +111,11 @@ function reviewed(apps, se, { it, rest, where, pictures: receipt }, asked) {
  * @param {{ it: any, where: string, patch: any, values: any, put: import('./review-change.mjs').Put }} review  patch: what it writes, its entry the last of reviews; values: what its author hears
  */
 function record(apps, se, { it, where, patch, values, put }) {
-  // Counted before it’s written: past the cap its author isn’t woken, so it can be sent again (taken).
-  if (countWake(apps, where) !== null) patch.reviews.at(-1).unheard = true;
-  const { unheard } = patch.reviews.at(-1);
   const next = nextTurn(apps, where, { ...it, ...patch });
   put({ ...patch, ...next.patch });
   settlePast(apps, { ...it, block: patch.block });
   const event = { blockId: it.block.id, revision: it.revision ?? 1, action: 'review', values, from: se.handle };
-  const heard = unheard ? `${it.handle} wasn’t woken for them: ${REVIEW_STOPPED}` : tellAuthor(apps, se.id, { it, where, from: se.handle, event });
+  const heard = tellAuthor(apps, se.id, { it, where, from: se.handle, event });
   apps.running.turnOf(se.id)?.reviewed.push({ itemId: it.id, revision: it.revision ?? 1 });
   next.ask();
   const stands = standsText(apps.store, apps.store.pending.item(where, it.id), se.handle);

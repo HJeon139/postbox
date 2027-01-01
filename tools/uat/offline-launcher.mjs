@@ -83,7 +83,7 @@ export function startProxy(refused) {
  * runs Postbox’s tests, and with these each test’s made-up agents recorded their streams among the run’s: 631 of them in
  * one room (#2310), which the run’s checks then took for its agents’ work.
  */
-const THE_RUNS = /^POSTBOX_(UAT_\w+|\w+_RECORD|\w+_BIN|RUN_CLOCK|CHAIN_LIMIT)$/;
+const THE_RUNS = /^POSTBOX_(UAT_\w+|\w+_RECORD|\w+_BIN|RUN_CLOCK)$/;
 export const withoutTheRuns = (/** @type {NodeJS.ProcessEnv} */ env) => Object.fromEntries(Object.entries(env).filter(([name]) => !THE_RUNS.test(name)));
 
 /** The CLI’s environment, with the proxy for everything but this computer. @param {NodeJS.ProcessEnv} env @param {number} port */

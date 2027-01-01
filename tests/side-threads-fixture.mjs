@@ -5,6 +5,7 @@ import { AdapterRegistry } from '../server/adapters/adapter.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { newId, Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { plainTurn } from './plain-turn.mjs';
 import { tempDir } from './temp-dirs.mjs';
 import { partsOf } from './turn-parts.mjs';
 
@@ -31,13 +32,9 @@ export class ScriptedAdapter {
     const step = this.next.shift() ?? this.unscripted(session, message);
     await step(ctx, message, session);
   }
-  /**
-   * A turn the test didn’t script says “ok”, or ends the exchange with a reaction when only replies that came back
-   * started it (arrange.cameBack). An adapter on a runtime of the test’s own has no rt here, and says “ok”.
-   */
+  /** A turn the test didn’t script. An adapter on a runtime of the test’s own has no rt here, and says “ok”. */
   unscripted(session, message) {
-    if (this.rt && arrange.cameBack(this.rt, session.id)) return async (c) => c.tools.react({ id: message.itemId, emoji: '👍' });
-    return async (c) => c.text('ok');
+    return this.rt ? plainTurn(this.rt, session.id, message) : async (c) => c.text('ok');
   }
 }
 

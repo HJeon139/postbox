@@ -4,7 +4,6 @@
 
 import { PERSON } from '../shared/review-comments.mjs';
 import { dueNow, isRequired, needOutlastsTurn, owes, reviewState } from '../shared/review-states.mjs';
-import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 
 /** An asked reviewer that hasn’t spoken: its ask is on its way or in hand, or it came to nothing. */
 const WAITS = 'waits';
@@ -28,7 +27,7 @@ export function nextTurn(apps, where, it, turn = null, { after } = {}) {
   // A review stored before `asked` was counts those due as asked: nobody is rung for an old one.
   const had = it.asked ?? Object.fromEntries(due.map((who) => [who, WAITS]));
   const kept = Object.fromEntries(Object.entries(had).filter(([who]) => due.includes(who)));
-  const agents = due.filter((who) => who !== PERSON && !Object.hasOwn(kept, who)).flatMap((who) => reviewerToAsk(apps, where, it, { who, author }));
+  const agents = due.filter((who) => who !== PERSON && !Object.hasOwn(kept, who)).flatMap((who) => reviewerToAsk(apps, where, { who, author }));
   const person = due.includes(PERSON) && !Object.hasOwn(kept, PERSON);
   const asked = { ...kept, ...Object.fromEntries(agents.map((se) => [se.personaId, WAITS])), ...(person ? { [PERSON]: WAITS } : {}) };
   const own = person && !it.required && turn?.id ? { turnId: turn.id } : {};
@@ -52,16 +51,13 @@ export function nextTurn(apps, where, it, turn = null, { after } = {}) {
 }
 
 /**
- * The session of an agent to ask, counted in the wake chain, or none: it’s gone, or the chain is at its cap, which its
- * author is told at its next turn. @param {any} apps @param {string} where @param {any} it @param {{ who: string, author: any }} r
+ * The session of an agent to ask, or none when it’s gone. @param {any} apps @param {string} where @param {{ who: string, author: any }} r
  */
-function reviewerToAsk(apps, where, it, { who, author }) {
+function reviewerToAsk(apps, where, { who, author }) {
   const here = apps.sessions.pendingIn(apps.threads.conversationToWrite(where));
   const se = here.find((/** @type {any} */ s) => s.personaId === who && !s.retiredFork);
   if (!se || !author) return [];
-  if (!countWake(apps, where)) return [se];
-  apps.sessions.tell(author.id, `${se.handle} wasn’t asked to review ${it.block.id}: ${REVIEW_STOPPED}`);
-  return [];
+  return [se];
 }
 
 /**
@@ -165,14 +161,13 @@ function tellNoReview(rt, where, it, { se, stopped }) {
 
 /**
  * Wakes a review’s author with what became of it that no verdict says: a reviewer that didn’t answer, or the last one it
- * waited on left, which leaves it accepted or waiting on its author to name another (#2545). At the chain’s cap it reads so at its next turn.
+ * waited on left, which leaves it accepted or waiting on its author to name another (#2545).
  * @param {any} rt @param {string} where @param {any} it @param {{ from: string, action: 'no_review' | 'left' }} r
  */
 export function tellAuthor(rt, where, it, { from, action }) {
   const author = authorOf(rt, it);
   if (!author) return;
   const event = { blockId: it.block.id, revision: it.revision ?? 1, action, from, ...(action === 'left' ? { accepted: reviewState(it) === 'accepted' } : {}) };
-  if (countWake(rt, where)) return void rt.sessions.tell(author.id, `${noReviewSays(event)} ${REVIEW_STOPPED}`);
   rt.delivery.send({ sessionId: author.id, threadId: where, source: 'review', itemId: it.id, from, message: { kind: 'event', event } });
 }
 

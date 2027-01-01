@@ -7,7 +7,6 @@ import { dismissFailed } from '../server/card-needs.mjs';
 import { withTransient } from '../server/harness-failure.mjs';
 import { settleInterrupted } from '../server/restart-sweep.mjs';
 import { Store } from '../server/store.mjs';
-import { HOP_LIMIT } from '../shared/limits.mjs';
 import { reviewState } from '../shared/review-states.mjs';
 import { heldTurns, room, WHY } from './review-required-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
@@ -183,20 +182,5 @@ test('only the author is told to ask again: the next reviewer, and another reade
   const r = await s.review('perf', 'approve');
   assert.match(r.message, /critic didn’t review it when asked\.$/);
   assert.match((await s.update({ title: 'b.md' })).message, /critic didn’t review it when asked: @-mention it to ask again\./);
-  await s.done();
-});
-
-test('3a.26 at the chain’s cap nobody is asked: the author is told, and the next change asks', async () => {
-  const s = room({ shown: false });
-  s.rt.threads.patch(s.t.id, { hops: HOP_LIMIT });
-  const r = s.show({ required: ['critic'] });
-  await s.settle();
-  assert.deepEqual([s.asks().critic, s.item().asked], [0, {}]);
-  assert.match(r.message, /critic wasn’t asked: the next change to the review asks\./);
-  assert.match(notices(s)[0], /critic wasn’t asked to review plan: agents in this conversation woke each other/);
-  s.rt.threads.patch(s.t.id, { hops: 0 });
-  await s.update({ title: 'b.md' });
-  await s.settle();
-  assert.equal(s.asks().critic, 1);
   await s.done();
 });
