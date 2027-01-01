@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.90.0 (2027-01-01)
+
+### Features
+
+- **quota:** name the pull requests an agent out of quota was watching
+
 ## 5.89.9 (2027-01-01)
 
 ### Fixes
