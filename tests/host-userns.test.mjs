@@ -126,6 +126,23 @@ test('a later bwrap on PATH with a grant does not cover the first one', async ()
   );
 });
 
+test('a trailing comment on an active namespace grant does not hide it', async () => {
+  const { options, files } = host([agy]);
+  files.set('/etc/apparmor.d/agy', '/opt/real/agy flags=(unconfined) {\n userns, # terminal sandbox\n}');
+  assert.deepEqual((await findPrograms(options)).problems, []);
+});
+
+test('hidden profiles and backup copies cannot clear a sandbox warning', async () => {
+  const { options, files } = host([agy]);
+  for (const name of ['.agy', 'agy~', 'agy.bak', 'agy.disabled', 'agy.dpkg-old']) {
+    files.set(`/etc/apparmor.d/${name}`, '/opt/real/agy flags=(unconfined) { userns, }');
+  }
+  assert.deepEqual(
+    (await findPrograms(options)).problems.map((p) => p.code),
+    ['userns-antigravity'],
+  );
+});
+
 test('unrelated, disabled, commented, stale or denying profiles cannot hide a restriction', async () => {
   const { options, files } = host([codex, agy, bundled]);
   files.set('/etc/apparmor.d/agy', '/opt/real/agy flags=(unconfined) {\n # userns,\n}');
