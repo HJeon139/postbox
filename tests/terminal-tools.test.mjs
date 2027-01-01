@@ -144,9 +144,10 @@ test('#1712: a turn on a host sends Postbox’s react as its terminal tools, by 
   );
 });
 
-// #2519: a lint turn that asks for no reply, such as one about “Step 2”, may end after any of Postbox’s tools. Without
-// this, Claude Code re-prompted it after define_term (“Your previous response had no visible output…”), so each lint
-// turn cost a second model request and posted “I defined Step 2 in the glossary” to the person’s conversation.
+// #2519: a lint turn that asks for no reply, such as one that asks to show a block and define “Step 2”, may end after
+// any of Postbox’s tools. Without this, Claude Code re-prompted it after define_term (“Your previous response had no
+// visible output…”), so each lint turn cost a second model request and posted “I defined Step 2 in the glossary” to
+// the person’s conversation.
 const termsLint = lintMessage([{ code: 'undefined-term', message: 'Step 2', scope: { kind: 'term', term: 'Step 2' } }]);
 const diagramLint = lintMessage([{ code: 'parse', message: 'It doesn’t parse.', scope: { kind: 'diagram', index: 0, excerpt: 'flowchart' } }]);
 const htmlLint = lintMessage([{ code: 'raw-html', message: 'It has raw HTML (<div>).', scope: { kind: 'reply' } }]);
