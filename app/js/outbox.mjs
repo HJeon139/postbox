@@ -6,6 +6,7 @@ import { putBack } from './draft-back.mjs';
 import { heard } from './go-when-there.mjs';
 import { beyondItem } from './item-ranges.mjs';
 import { dropUnsent, keepUnsent, takeUnsent } from './outbox-store.mjs';
+import { UPDATE_WAIT } from './queue-row-text.mjs';
 import { ask } from './requests.mjs';
 import { inOrder } from './send-chain.mjs';
 import { say, toast } from './ui.mjs';
@@ -114,7 +115,8 @@ export async function sendMessage(threadId, text, attachments = [], { sendNow = 
     dropUnsent(clientId);
     posted = r.item?.id ?? null;
     const uploads = r.item?.attachments?.some((/** @type {any} */ a) => a.upload === 'arriving');
-    if (r.queued) say(uploads ? 'Sent. The agent gets it once its files arrive.' : 'Queued. It sends when the agent finishes.');
+    if (r.queued && r.finishing) say(`Queued. ${UPDATE_WAIT}`);
+    else if (r.queued) say(uploads ? 'Sent. The agent gets it once its files arrive.' : 'Queued. It sends when the agent finishes.');
     retries = 0;
     return true;
   } catch (e) {

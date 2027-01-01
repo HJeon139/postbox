@@ -71,7 +71,8 @@ export function sendMessage(rt, threadId, { text = '', attachments = [], sendNow
     else rt.delivery.wake(e.sessionId);
   }
   const queued = entries.filter((e) => rt.delivery.waiting(e.sessionId).some((x) => x.id === e.id));
-  return queued.length ? { item, queued } : { item };
+  // The send can answer before the stream tells the page that Postbox is finishing.
+  return queued.length ? { item, queued, finishing: rt.running.finishing } : { item };
 }
 
 /** Send now stops what its agents are doing. @param {any} rt @param {{ se: any }[]} targets */

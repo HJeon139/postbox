@@ -9,7 +9,7 @@ import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf } from './agent-facts.mjs';
 import { everyMinute, hostBadge } from './agent-host.mjs';
 import { goFromRing, ringGoes } from './agent-latest.mjs';
-import { agentQueueButton } from './agent-queue.mjs';
+import { agentQueueButton, queuedFor } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
 import { childOf, childStop, nested, paintChild, stayWords } from './child-agents.mjs';
@@ -19,6 +19,7 @@ import { paintMark } from './harness-mark.mjs';
 import { agentsInThread } from './in-thread.mjs';
 import { needsAnother, needsMe } from './needs-mine.mjs';
 import { openAsksEl } from './open-asks.mjs';
+import { UPDATE_WAIT } from './queue-row-text.mjs';
 import { hostLine, hostOf, turnLine } from './remote.mjs';
 import { ringFor } from './ring.mjs';
 import { waitWords } from './room-line-view.mjs';
@@ -52,6 +53,7 @@ export function agentsSection(threadId) {
   paint();
   const off = client.on((ch) => {
     if (ch.type === 'session' && ch.data.threadId !== threadId && S().threads[ch.data.threadId]?.parentId !== threadId) return;
+    if (ch.type === 'store' || (client.store?.finishing && (ch.type === 'entry.add' || ch.type === 'entry.patch'))) return paint();
     if (['session', 'thread', 'persona', 'load', 'remove', 'host', 'host.status', 'schedule'].includes(ch.type) || ch.type.startsWith('clock.')) paint();
   });
   const stop = everyMinute(el, paint, off);
@@ -123,6 +125,15 @@ function agentRow(se, depth) {
   return n;
 }
 
+// A waiting message changes what “idle” says, but a child that stays idle still has End in place of Stop.
+function rowState(se) {
+  const current = agentState(se);
+  const words = stateWords(current);
+  const updating = current.state === 'idle' && client.store?.finishing && queuedFor(se.id) > 0;
+  const state = current.state === 'you' && needsAnother(se) ? 'waits on another person' : words;
+  return { words, state: updating ? UPDATE_WAIT : state, updating };
+}
+
 function paintRow(n, se, depth, fresh = false) {
   const f = factsOf(se);
   const rest = f.mock ? [] : [chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean);
@@ -132,10 +143,8 @@ function paintRow(n, se, depth, fresh = false) {
   const host = hostOf(se);
   const where = [hostLine(se), host?.short, host?.machine];
   const there = turnLine(se);
-  // What it needs of another person isn’t “you” to the one looking (#1742); every other state reads as it is.
-  const words = stateWords(agentState(se));
-  const state = words === 'needs you' && needsAnother(se) ? 'waits on another person' : words;
-  paintChild(n, se, depth, Boolean(stayWords(se, state)));
+  const { words, state, updating } = rowState(se);
+  paintChild(n, se, depth, Boolean(stayWords(se, words)));
   const backend = S().personas[se.personaId]?.backend;
   const harness = f.mock ? '' : BACKEND_NAMES[backend];
   const model = f.mock ? 'mock' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
@@ -165,7 +174,7 @@ function paintRow(n, se, depth, fresh = false) {
       h('b', se.handle),
       h('span.agent-model', childOf(se) ? model.replaceAll(' ', '\u00a0') : ` · ${model}`),
     ),
-    h('span.agent-state.sr-only', ` · ${state}`),
+    updating ? h('span.agent-state.sub.wait-line', state) : h('span.agent-state.sr-only', ` · ${state}`),
     harness ? h('span.sr-only', ` · ${[harness, ...(differs ? [] : rest)].join(' · ')}`) : null,
     differs ? h('span.sub', runs) : null,
     back ? h('span.sub', { 'aria-hidden': 'true' }, back) : null,

@@ -59,7 +59,7 @@ sequenceDiagram
 
 ## What the person sees while it finishes
 
-A message sent then shows in the room at once, and its agent’s queue button counts it. Nothing on the page says that Postbox is about to stop: the agent can read as idle with a message waiting, until the next start. The terminal says so, and names the agents still at work. The page then connects to the new build, loads itself once the person is still, and brings back the words they hadn’t sent (`tests/browser/finish-update.spec.mjs`).
+A message sent then shows in the room at once, and its agent’s queue button counts it. For an idle agent with a message waiting, the row explains that Postbox is updating and messages arrive after it restarts. Screen readers announce the same reason when Postbox queues the message ([#2917](https://github.com/HJeon139/postbox/issues/2917)). The terminal names the agents still at work. The page then connects to the new build, loads itself once the person is still, and brings back the words they hadn’t sent (`tests/browser/finish-update.spec.mjs`).
 
 ## Going back
 

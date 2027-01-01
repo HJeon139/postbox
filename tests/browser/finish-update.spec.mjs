@@ -38,18 +38,58 @@ async function room() {
   return { t, end: () => end() };
 }
 
-test('a message sent while it finishes waits in sight, and is answered after the update, with the words not sent still there', async ({ page }) => {
+async function openRoom(page) {
   const { t, end } = await room();
   await page.clock.install();
   await page.goto(`${old.origin}/#/t/${t.id}`);
   await synced(page, old);
+  const idle = arrange.agentIn(old.rt, t.id, 'idle');
+  return { t, end, state: page.locator(`#agent-row-${idle.id} .agent-state`) };
+}
+
+/** Give the page a quiet interval to load the new build, through the navigation it starts itself. */
+async function loadedBuild(page) {
+  await page.clock.fastForward(31_000).catch(() => {});
+  return page
+    .locator('html')
+    .getAttribute('data-build')
+    .catch(() => null);
+}
+
+test('a message sent while it finishes waits in sight, and is answered after the update, with the words not sent still there', async ({ page }) => {
+  const { t, end, state } = await openRoom(page);
   const composer = page.locator('#composer-input');
+  const live = page.locator('#live');
+  await test.step('a message queued behind a turn still says so', async () => {
+    await composer.fill('@worker one more thing');
+    await page.keyboard.press('Enter');
+    await expect(live).toHaveText('Queued. It sends when the agent finishes.');
+    await expect(page.getByRole('button', { name: '1 message queued for worker' })).toBeVisible();
+    await expect(state).toHaveText('· idle');
+  });
 
   const finished = finishTurns(old.rt, { everyMs: 20 });
   await composer.fill('@idle what is 12 times 12?');
   await page.keyboard.press('Enter');
   await synced(page, old);
   await expect(page.getByRole('button', { name: '1 message queued for idle' })).toBeVisible();
+  const wait = 'Postbox is updating. Messages arrive after it restarts.';
+  await test.step('the open page says why the message waits, in the row and out loud', async () => {
+    await expect.soft(live).toHaveText(`Queued. ${wait}`);
+    await expect.soft(state).toHaveText(wait);
+    await expect.soft(state).not.toHaveClass(/sr-only/);
+  });
+  await test.step('a page opened during the update shows the wait before the stream connects', async () => {
+    const { promise, resolve } = Promise.withResolvers();
+    await page.route('**/api/stream?**', async (route) => {
+      await promise;
+      await route.continue();
+    });
+    await page.reload();
+    await expect.soft(state).toHaveText(wait);
+    resolve();
+    await synced(page, old);
+  });
   await composer.fill('Half a thought');
   end();
   await finished;
@@ -58,20 +98,10 @@ test('a message sent while it finishes waits in sight, and is answered after the
 
   next = await start({ port: Number(new URL(old.origin).port), dataDir: join(old.root, 'data'), quiet: true, claudeHome: old.root });
   const { version } = /** @type {any} */ (next.rt.config).build;
-  await expect
-    .poll(
-      async () => {
-        await page.clock.fastForward(31_000).catch(() => {});
-        return page
-          .locator('html')
-          .getAttribute('data-build')
-          .catch(() => null);
-      },
-      { timeout: 15_000 },
-    )
-    .toContain(version);
+  await expect.poll(() => loadedBuild(page), { timeout: 15_000 }).toContain(version);
   await synced(page, next);
   await expect(composer).toHaveValue('Half a thought');
+  await expect(state).toHaveText('· idle');
   await expect(page.locator('#main')).toContainText('The work is done.');
   const answers = () =>
     next?.store
