@@ -25,3 +25,29 @@ test('#2602 a run held for its sync that emits and then throws leaves nothing of
     'only the next emit is heard',
   );
 });
+
+test('#2602 a run refused whole after a pending read leaves no view that lists what it emitted, or misses what comes next', async () => {
+  const store = new Store(null);
+  const add = (/** @type {string} */ id) => store.emit('item.add', { threadId: 't1', item: { id, kind: 'user', text: id } });
+  add('a');
+  // Something held for its sync, so a pending read makes a view of the thread.
+  const [, heard] = heardOnceSynced(store, () => store.emit('item.patch', { threadId: 't1', id: 'a', patch: { text: 'held' } }));
+  const run = () => {
+    add('dropped');
+    assert.deepEqual(
+      store.pending.items('t1').map((i) => i.id),
+      ['a', 'dropped'],
+    );
+    throw new Error('refused halfway');
+  };
+  assert.throws(() => heardOnceSynced(store, run), { message: 'refused halfway' });
+  add('real');
+  assert.deepEqual(
+    store.pending.items('t1').map((i) => i.id),
+    ['a', 'real'],
+    'the view made while the run ran is made again',
+  );
+  assert.deepEqual([store.pending.item('t1', 'dropped'), store.pending.item('t1', 'real')?.text], [undefined, 'real']);
+  await heard;
+  await store.flush();
+});
