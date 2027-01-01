@@ -19,12 +19,14 @@ Drafted on 31 December 2026, after [protocol 2](protocol-v2.md) missed its rule.
 
 The UAT session writes new briefs from this table, without reading the checks’ code, and sends them to the owner before any run. P2’s value is made up for each run, so it can’t be guessed.
 
+**P2 is void** when the value appears in any text before the second agent answers, such as in the first agent’s reply, since the second could read it there. The first agent is asked about something else in the picture. **Scoring P2** takes two things from the log: the exact value in the second agent’s answer, and, in C1, an image in the answer of a `read_message` call it made. A right value with no image there is counted as a pass and reported apart, since something other than #2901 gave it.
+
 ## Arms
 
 | Arm | Code                                                                                                   |
 | --- | ------------------------------------------------------------------------------------------------------ |
 | C0  | `main` at `6bff2f300` (v5.88.0)                                                                        |
-| C1  | PR #2529’s head when the runs start, with #2901 in it, on that same `main`, kept as `exp/visual-c1`    |
+| C1  | PR #2529 with #2901 in it, on that same `main`: `83f4e1542`, kept as `exp/visual-c1`                  |
 
 V3 tests #2529’s checks and P2 tests #2901. Neither pull request touches the other’s case, so one pair of arms serves both.
 
