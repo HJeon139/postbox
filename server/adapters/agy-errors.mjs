@@ -34,6 +34,8 @@ export function exitError(code, stderr = '', signal = null) {
 /**
  * The quota a turn ran out of, from the line agy writes for programs on stderr, `AGY_ERROR: {…}`, or null. Its result
  * said RESOURCE_EXHAUSTED itself once (#396); agy 1.5.31’s says only ERROR there, and this line has the status.
+ * `retryable` isn’t read as a network mark: agy sets it for quota, server errors, high traffic, timeouts and
+ * plain-text 502s (including under status UNKNOWN), not network loss alone (#1924).
  * @param {string} stderr @param {number} now @returns {{ until: number | null } | null}
  */
 export function quotaIn(stderr, now) {
