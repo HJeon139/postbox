@@ -24,7 +24,25 @@ export function picturesAmong(assets, threadId, list) {
     const path = assets.attachmentPath(threadId, a);
     return path ? [{ name: String(a.name ?? f.name), type: f.type, size: f.size, sha256: f.sha256, path }] : [];
   });
-  return found.filter((p, i) => found.findIndex((x) => x.sha256 === p.sha256) === i);
+  return named(found.filter((p, i) => found.findIndex((x) => x.sha256 === p.sha256) === i));
+}
+
+/** The longest name a picture goes by, under what a host’s reply takes of one (remote-protocol-parts.mjs, checkImages). */
+const NAME_MAX = 180;
+
+/**
+ * Each picture under a name no other of its message has, as a read is asked for them by name: pasted ones are often all
+ * image.png, and become image.png, image.png (2), and so on. @param {AttachedPicture[]} list
+ */
+function named(list) {
+  const taken = new Set();
+  return list.map((p) => {
+    const base = p.name.replace(/\s+/g, ' ').slice(0, NAME_MAX);
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
+    taken.add(name);
+    return { ...p, name };
+  });
 }
 
 /** Those that fit, in order, and the rest. @param {AttachedPicture[]} list @param {{ count: number, bytes: number }} room */
@@ -102,17 +120,19 @@ async function withMessagePictures(rt, se, turn, args, answer, { hostImages }) {
 }
 
 /**
- * What a read says of a message’s pictures, and the images it gives. @param {string} id @param {AttachedPicture[]} given @param {AttachedPicture[]} left
+ * What a read says of a message’s pictures, and the images it gives: one whose file can’t be read as it was stored, or
+ * that no model takes, is named for what it is. @param {string} id @param {AttachedPicture[]} given @param {AttachedPicture[]} left
  * @returns {Promise<[string[], any]>}
  */
 async function asImages(id, given, left) {
   const images = [];
-  const unread = [];
+  const gone = [];
+  const refused = [];
   for (const p of given) {
     const bytes = await verifiedBytes(p.path, p).catch(() => null);
     const mimeType = modelImageType(bytes);
     if (bytes && mimeType) images.push({ name: p.name, mimeType, data: bytes.toString('base64') });
-    else unread.push(p.name);
+    else (bytes ? refused : gone).push(p.name);
   }
   const later = left.filter((p) => p.size <= REVIEW_PICTURES.bytes).map((p) => p.name);
   const large = left.filter((p) => p.size > REVIEW_PICTURES.bytes).map((p) => p.name);
@@ -122,7 +142,10 @@ async function asImages(id, given, left) {
       ? [`[Postbox] Not here, past what one read carries: ${later.join(', ')}. read_message { id: "${id}", pictures: ${JSON.stringify(later)} } gives them.`]
       : []),
     ...(large.length ? [`[Postbox] Larger than any read carries: ${large.join(', ')}.`] : []),
-    ...(unread.length ? [`[Postbox] Not a picture a model can take, so still only a file: ${unread.join(', ')}.`] : []),
+    ...(refused.length ? [`[Postbox] Not a picture a model can take, so still only a file: ${refused.join(', ')}.`] : []),
+    ...(gone.length
+      ? [`[Postbox] These couldn’t be read from Postbox’s store: ${gone.join(', ')}. Ask the person to attach them again if you need them.`]
+      : []),
   ];
   return [lines, images.length ? { images } : {}];
 }

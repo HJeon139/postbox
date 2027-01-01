@@ -3,9 +3,11 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { messageParts } from '../server/adapters/attached-pictures.mjs';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
+import { withAttachedPictures } from '../server/message-pictures.mjs';
 import { onTool } from '../server/remote/turns-tools.mjs';
 import { roomFor } from '../server/review-picture-room.mjs';
 import { REVIEW_PICTURES } from '../shared/limits.mjs';
@@ -23,7 +25,7 @@ const imagesIn = (/** @type {any[]} */ parts) => parts.filter((p) => p.type === 
 /** Stores an upload and gives the attachment that names it. @param {any} f @param {string} name @param {Buffer} bytes @param {string} [type] */
 async function upload(f, name, bytes, type = 'image/png') {
   const { sha256 } = await f.rt.blobs.put(bytes);
-  const id = `fi_${name.replace(/\W/g, '_')}`;
+  const id = `fi_${sha256.slice(0, 12)}`;
   f.rt.store.emit('file', { id, name, type, size: bytes.length, sha256, at: 1 });
   return { kind: 'file', fileId: id, name, type };
 }
@@ -175,5 +177,75 @@ test('#2896 the line for an earlier message says how to see its picture, to an a
   });
   await reads({ promptImages: 'paths' }, async (f, item) => {
     assert.doesNotMatch(arrange.describeItem(f.rt, item, f.sb), /shows you/);
+  });
+});
+
+test('#2896 pictures that share a name each get one of their own, so a second read gives the one the first left out', async () => {
+  const f = await room(undefined, SEES);
+  const big = Math.floor(REVIEW_PICTURES.bytes * 0.45);
+  const attachments = [];
+  for (const grey of [0x20, 0x40, 0x60]) attachments.push(await upload(f, 'image.png', sized(big, grey)));
+  const item = arrange.post(f.rt, f.t.id, { kind: 'user', text: 'Three.', attachments });
+  const sent = new Set();
+  await f.during('beta', async (/** @type {any} */ c) => {
+    const first = contentOf(await f.mcp(c, f.sb, 'read_message', { id: item.id }));
+    assert.equal(imagesIn(first).length, 2);
+    assert.match(first[0].text, /each after its name: image\.png, image\.png \(2\)\./);
+    const pictures = JSON.parse(first[0].text.match(/pictures: (\[.*?\]) \} gives them/)[1]);
+    assert.deepEqual(pictures, ['image.png (3)']);
+    const second = contentOf(await f.mcp(c, f.sb, 'read_message', { id: item.id, pictures }));
+    for (const i of [...imagesIn(first), ...imagesIn(second)]) sent.add(i.data);
+    assert.doesNotMatch(second[0].text, /Not here/);
+  });
+  assert.equal(sent.size, 3, 'each of the three was given');
+});
+
+test('#2896 a name already taken by another picture isn’t given twice', async () => {
+  const { message } = await sentWith([
+    ['a.png', png(10, 10)],
+    ['a.png (2)', png(11, 10)],
+    ['a.png', png(12, 10)],
+  ]);
+  const names = message.attachedPictures.map((/** @type {any} */ p) => p.name);
+  assert.equal(new Set(names).size, 3, names.join(', '));
+});
+
+test('#2896 a later page of a long message gives no picture again', async () => {
+  await reads(SEES, async (_f, item, call) => {
+    assert.equal(imagesIn(contentOf(await call({ id: item.id, from: 1 }))).length, 0);
+  });
+});
+
+test('#2896 the same picture attached twice goes once, and a queued message’s goes with the turn that takes it', async () => {
+  const f = await room(undefined, SEES);
+  const [a, b] = [await upload(f, 'a.png', png(20, 20)), await upload(f, 'b.png', png(21, 20))];
+  const turn = { threadId: f.t.id };
+  const queued = { kind: 'user', text: 'First.', attachments: [a, a], messages: [{ kind: 'user', text: 'Then.', attachments: [b] }] };
+  const adapter = { capabilities: SEES };
+  const given = await withAttachedPictures(f.rt, turn, queued, () => null, { adapter, hostId: null });
+  assert.deepEqual(
+    given.attachedPictures.map((/** @type {any} */ p) => p.name),
+    ['a.png', 'b.png'],
+  );
+  for (const plain of [
+    { ...queued, slash: true },
+    { ...queued, attach: 'ht_1' },
+  ])
+    assert.equal(
+      withAttachedPictures(f.rt, turn, plain, () => null, { adapter, hostId: null }),
+      plain,
+      'a command or a replay carries none',
+    );
+});
+
+test('#2896 an upload that never arrived isn’t promised as a picture, and one whose file is gone is called that', async () => {
+  await reads(SEES, async (f, item, call) => {
+    const lost = arrange.post(f.rt, f.t.id, { kind: 'user', text: 'Lost.', attachments: [{ kind: 'file', name: 'lost.png', type: 'image/png' }] });
+    assert.doesNotMatch(arrange.describeItem(f.rt, lost, f.sb), /shows you/);
+    const { sha256 } = f.rt.store.state.files[item.attachments[0].fileId];
+    for (const path of [f.rt.assets.attachmentPath(f.t.id, item.attachments[0]), f.rt.blobs.pathOf(sha256)]) rmSync(path);
+    const [said] = contentOf(await call({ id: item.id }));
+    assert.match(said.text, /couldn’t be read from Postbox’s store: mock\.png/);
+    assert.doesNotMatch(said.text, /Not a picture/);
   });
 });

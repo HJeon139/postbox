@@ -194,7 +194,9 @@ function attachedText(memory, list, reader, id) {
  */
 function howToSee(memory, list, reader, { remote, id }) {
   const sees = reader && memory.placement?.adapters?.get(memory.personas.forSession(reader)?.backend)?.capabilities?.images === true;
-  const pictures = sees ? list.filter((a) => MODEL_IMAGE_TYPES.includes(a.type)).length : 0;
+  // By the upload Postbox stored: one that failed has none, and read_message has no picture of it to give.
+  const stored = (/** @type {any} */ a) => memory.store.state.files?.[a.fileId];
+  const pictures = sees ? list.filter((a) => stored(a)?.sha256 && MODEL_IMAGE_TYPES.includes(stored(a).type)).length : 0;
   const see = pictures ? ` read_message { id: "${id}" } shows you the ${pictures === 1 ? 'picture' : 'pictures'}.` : '';
   if (!remote || pictures === list.length) return see;
   return `${see} Your host can’t open ${pictures ? 'the other files' : 'attachments from earlier messages yet'}: ask the person to paste what you need.`;
