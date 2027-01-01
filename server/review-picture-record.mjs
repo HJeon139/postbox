@@ -20,8 +20,8 @@ const KEPT = 50;
  */
 /**
  * What a read asked for: the names still owed, the turns started for this revision (wakes; with the inbox’s keys, each
- * turn’s key is its own, review-picture-asks.mjs), when a read last asked (at), and those whose file was gone as a turn sent them
- * (went). @typedef {{ names: string[], wakes: number, at: number, went?: string[] }} Ask
+ * turn’s key is its own, review-picture-asks.mjs), when a read last asked (at), and those whose file was gone as a turn sent them,
+ * the last lost at the end (went). @typedef {{ names: string[], wakes: number, at: number, went?: string[] }} Ask
  */
 /** What a turn takes of an earlier revision of a review: as review-pictures.mjs’s Taken, marked past, with those the review no longer keeps (lost). @typedef {{ itemId: string, revision: number, carried: string[], omitted: { name: string, why: string }[], asked: true, past: true, lost?: string[] }} TakenPast */
 /** What a read asked for of an earlier revision, for the next turn (review-picture-past.mjs). @typedef {{ revision: number, names: string[], wakes: number, at: number }} PastAsk */

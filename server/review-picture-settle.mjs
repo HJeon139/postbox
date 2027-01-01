@@ -38,11 +38,11 @@ function leftBy(r, mine, owed, delivered) {
 
 /**
  * Whether a turn short of room starts another for the rest, judged over every review it carried for an ask, as they
- * share its room: it gave a picture, lost none as it was sent, or lost one for the first time. Each leaves fewer, so
- * pictures lost every time don’t start turns without end (#2903).
- * @param {{ got: boolean, gone: string[], fresh: boolean }[]} after
+ * share its room: it gave a picture, lost none as it was sent, asked for or not, or lost one asked for for the first
+ * time. Each leaves fewer, so pictures lost every time don’t start turns without end (#2903).
+ * @param {{ got: boolean, fresh: boolean }[]} after @param {Set<string>} missing
  */
-const wentOn = (after) => after.some((a) => a.got || a.fresh) || !after.some((a) => a.gone.length);
+const wentOn = (after, missing) => after.some((a) => a.got || a.fresh) || !missing.size;
 
 /**
  * The turn reached its agent (turn-finish.mjs, turn-stop.mjs): what it delivered of each review, named with why, or
@@ -86,7 +86,7 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
       const gave = new Set([...names, ...filed, ...named.map((o) => o.name)]);
       const owed = (r.ask?.names ?? []).filter((n) => !gave.has(n));
       const left = leftBy(r, mine, owed, delivered);
-      const went = [...new Set([...(r.ask?.went ?? []), ...left.gone])];
+      const went = [...(r.ask?.went ?? []).filter((n) => !left.gone.includes(n)), ...left.gone]; // the last lost, last
       const { held: _, ask, named: _n, filed: _f, ...rest } = r;
       out[id] = {
         ...rest,
@@ -102,7 +102,7 @@ export function picturesSettled(rt, sessionId, turn, { stopped = false } = {}) {
     }
     return { reviewPictures: kept(out) };
   });
-  const on = wentOn(after);
+  const on = wentOn(after, missing);
   for (const a of after) {
     supersededDropped(rt.delivery, sessionId, a.itemId);
     if (a.owing && (a.got || (a.short && on)) && !stopped) followUp(rt, sessionId, a.itemId, { wake: false });

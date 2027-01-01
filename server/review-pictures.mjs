@@ -215,8 +215,8 @@ async function fitOne(rt, se, out, { where, it: live }, room, { remote, checks }
   const again = AGAIN.get(out)?.get(it.id);
   const mine = again && (again.it.revision ?? 1) === it.revision ? again.names : [];
   const ask = openAsk(sessionOf(rt, se), it.id);
-  // One lost as a turn was sent goes after the rest, so it can’t keep them waiting.
-  const last = (/** @type {string} */ n) => Number(Boolean(ask?.went?.includes(n)));
+  // One lost as a turn was sent goes after the rest, the last lost at the end, so it can’t keep them waiting.
+  const last = (/** @type {string} */ n) => ask?.went?.indexOf(n) ?? -1;
   const owed = [...new Set([...(ask?.names ?? []), ...mine])].sort((a, b) => last(a) - last(b));
   const all = picturesOf(rt.assets, where, it).filter((p) => !got.has(p.name) || owed.includes(p.name));
   const list = [...owed.flatMap((n) => all.filter((p) => p.name === n)), ...all.filter((p) => !owed.includes(p.name))];
