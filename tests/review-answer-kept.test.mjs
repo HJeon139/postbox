@@ -54,9 +54,12 @@ test('#2215 with a commit held, an answer is read in the turn that brings it', a
   h.hold();
   const commit = h.store.commit([{ type: 'settings', data: { theme: 'system' } }]);
   await h.atSync;
-  await f.rt.act(f.t.id, it().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Cut this.' }] }, 1);
+  // Answered once the commit’s line and its own are synced (#2602): it’s held behind the commit till then.
+  const sent = f.rt.act(f.t.id, it().id, 'submit', { verdict: 'request_changes', comments: [{ line: 3, text: 'Cut this.' }] }, 1);
+  await held.until(() => it().answer, 'the answer held behind the commit');
   h.release();
   await commit;
+  await sent;
   await h.store.flush();
   await held.until(() => go, 'the answer’s turn');
   assert.equal(it().answer.read, true);

@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Status:** experimental, 31 December 2026 ([#2898](https://github.com/HJeon139/postbox/issues/2898)). `postbox --finish` and the two wakes below are built. Two rooms of real Claude Code agents, with an agent on a host among them, were updated with an earlier version of it on 1 January 2027 and lost nothing. A third room that day, on the version that merged, had two Codex jobs under way: each agent was told once after the restart that its job had stopped.
+**Status:** experimental, 31 December 2026 ([#2898](https://github.com/HJeon139/postbox/issues/2898)). `postbox --finish` and the two wakes below are built. Two rooms of real Claude Code agents, with an agent on a host among them, were updated with an earlier version of it on 1 January 2027 and lost nothing. In a [later live check that day](https://github.com/HJeon139/postbox/pull/2902), a Codex background job was under way during the update. Each affected agent was told once per restart that its command had stopped. Nothing was lost.
 
 ## Why
 
@@ -59,7 +59,7 @@ sequenceDiagram
 
 ## What the person sees while it finishes
 
-A message sent then shows in the room at once, and its agent’s queue button counts it. Nothing on the page says that Postbox is about to stop: the agent can read as idle with a message waiting, until the next start. The terminal says so, and names the agents still at work. The page then connects to the new build, loads itself once the person is still, and brings back the words they hadn’t sent (`tests/browser/finish-update.spec.mjs`).
+A message sent then shows in the room at once, and its agent’s queue button counts it. For an agent with no turn under way (idle, waiting on a job, or failed) that has a message waiting, the row explains that Postbox is updating and messages arrive after it restarts. Screen readers announce the same reason when Postbox queues the message ([#2917](https://github.com/HJeon139/postbox/issues/2917)). The terminal names the agents still at work. The page then connects to the new build, loads itself once the person is still, and brings back the words they hadn’t sent (`tests/browser/finish-update.spec.mjs`).
 
 ## Going back
 

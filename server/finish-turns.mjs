@@ -32,5 +32,6 @@ export function underWay(rt) {
  */
 export async function finishTurns(rt, { everyMs = LOOK_MS } = {}) {
   rt.running.finish();
+  rt.store.tellStatus(); // Open pages need the reason inboxes stopped draining, even before the next message.
   while (!rt.closing && underWay(rt).length) await new Promise((r) => setTimeout(r, everyMs));
 }

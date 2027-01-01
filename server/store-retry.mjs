@@ -7,14 +7,15 @@
 import { releaseLive } from './store-live.mjs';
 import { install, recover } from './store-recover.mjs';
 import { syncDir } from './store-snapshot.mjs';
+import { dropSynced } from './store-synced.mjs';
 
 const SNAPSHOT_BACKOFF_MS = 30_000; // after a failed snapshot, the first wait before another attempt
 const SNAPSHOT_BACKOFF_MAX_MS = 10 * 60_000; // the wait doubles up to this
 
 /**
  * Closes the store to commits on a write that failed (Q9): every queued commit, flush and snapshot is rejected with the
- * cause, held emits are released onto memory (applied and broadcast, not written), the loop ends, and the status
- * listeners hear. Nothing is written again until reload() reopens.
+ * cause, held emits are released onto memory (applied and broadcast, not written) and those heard only once synced
+ * are dropped, the loop ends, and the status listeners hear. Nothing is written again until reload() reopens.
  * @param {import('./store.mjs').Store} store @param {Error & { code?: string }} e
  */
 export function fail(store, e) {
@@ -30,10 +31,12 @@ export function fail(store, e) {
   for (const job of queue) {
     if (job.live)
       releaseLive(store, job); // heard in its turn, as it would have been
+    else if (job.synced)
+      dropSynced(store); // shown only once on the disk: never, now
     else if (job.held)
       store.release(job); // applied and broadcast on the memory the page reads, not written, like every emit from now on
     else if (job.commit) store.waitingCommits--;
-    (job.commit ?? job.flush ?? job.snapshot)?.reject(cause);
+    (job.commit ?? job.flush ?? job.snapshot ?? job.synced)?.reject(cause);
   }
   store.tellStatus();
 }

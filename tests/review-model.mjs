@@ -75,8 +75,13 @@ class Play extends ModelRoom {
   /** An agent’s, or with none, the person’s: one at a time, so what each did is read before the next. @param {string} [handle] */
   act(handle) {
     const done = this.acts.then(async () => {
+      // A change of the review waits for the person’s answer held behind the commit, and so for the commit (#2602): the
+      // disk takes it first, or the play, which waits for each act, would never let it go. The person’s next answer may be
+      // decided on the held one meanwhile: its reply joins those behind the commit, and the play goes on.
+      const behind = !handle && Boolean(this.held) && this.answering.length > 0 && this.pick([true, false]);
+      if (this.held && this.answering.length && !behind) await this.letGo();
       this.acting = true;
-      if (!handle) return this.personActs();
+      if (!handle) return this.personActs(behind);
       if (this.item().closed) return;
       if (handle !== 'author') await this.reviewerReviews(handle);
       else if (this.copy) await authorUpdates(this);
@@ -108,22 +113,29 @@ class Play extends ModelRoom {
     this.newer(before);
   }
 
-  async personActs() {
+  /** @param {boolean} [behind]  an answer decided on one held behind the commit, whose reply isn’t awaited */
+  async personActs(behind = false) {
     const it = this.item();
     const before = new Map(this.threads().map((/** @type {any} */ t) => [t.id, t.status]));
     const any = this.threads().length ? this.pick(this.threads()) : null;
     const verdict = this.pick(['comment', 'approve', 'request_changes']);
     const text = this.words1('you');
-    const how = this.pick(['sets', 'sets', 'comments', 'comments', 'replies', 'corrects', 'decides', 'writes', 'stops', 'sends now']);
+    const how = behind
+      ? this.pick(['comments', 'replies', 'decides'])
+      : this.pick(['sets', 'sets', 'comments', 'comments', 'replies', 'corrects', 'decides', 'writes', 'stops', 'sends now']);
     const submit = async (/** @type {any[]} */ comments) => {
       if (comments[0]) this.saying('you', text);
-      await this.rt.act(this.t.id, it.id, 'submit', { verdict, comments }, it.revision ?? 1);
-      if (comments[0]) this.says('you', comments[0], before);
-      this.newer(before);
+      const sent = this.rt.act(this.t.id, it.id, 'submit', { verdict, comments }, it.revision ?? 1).then(() => {
+        if (comments[0]) this.says('you', comments[0], before);
+        this.newer(before);
+      });
+      // Behind a held commit, its reply waits for the commit’s line and then its own (#2602): the room goes on, as the page does.
+      if (this.held) this.answering.push(sent.catch((e) => this.refused(e, text)));
+      else await sent;
     };
     const status = this.pick(['open', 'resolved']);
     const about = { sets: `${any?.id} ${status} (it was ${any?.status})`, replies: `in ${any?.id} (${any?.status}) ${text}`, comments: text, decides: verdict };
-    this.tell(`The person ${how} ${/** @type {any} */ (about)[how] ?? ''}`);
+    this.tell(`The person ${how} ${/** @type {any} */ (about)[how] ?? ''}${behind ? ', behind their answer held for the commit' : ''}`);
     try {
       if (how === 'sets' && any) await this.personSets(any.id, status);
       if (how === 'comments') await submit([{ line: 1 + this.r(this.lines().length), text }]);
@@ -134,11 +146,14 @@ class Play extends ModelRoom {
       if (how === 'stops') this.personStops(this.pick(HANDLES));
       if (how === 'sends now') this.personSendsNow();
     } catch (e) {
-      // A refusal the page would show. Anything else is a bug.
-      if (!(/** @type {any} */ (e.status ?? /** @type {any} */ (e).statusCode))) throw e;
-      this.said.delete(text);
-      this.tell(`  refused: ${/** @type {Error} */ (e).message.slice(0, 70)}`);
+      this.refused(e, text);
     }
+  }
+  /** A refusal the page would show. Anything else is a bug. @param {any} e @param {string} text  what was said */
+  refused(e, text) {
+    if (!(e.status ?? e.statusCode)) throw e;
+    this.said.delete(text);
+    this.tell(`  refused: ${/** @type {Error} */ (e).message.slice(0, 70)}`);
   }
   /** The last comment of theirs in a thread, said again in other words, after it. @param {string} text @param {Map<string, string>} before */
   async personCorrects(text, before) {

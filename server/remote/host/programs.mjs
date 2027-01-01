@@ -7,16 +7,17 @@
 
 import { execFile as nodeExecFile } from 'node:child_process';
 import { constants, promises as fsp } from 'node:fs';
-import { versionIn } from '../../../shared/cli-version.mjs';
 import { checkHostPath } from '../../../shared/remote-settings.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { GIT_FLOOR, gitVersionIn, meetsGitFloor } from './bundle-checks.mjs';
 import { mergePath } from './login-path.mjs';
+import { programVersion } from './program-version.mjs';
+import { usernsProblems } from './userns.mjs';
+
+export { VERSION_TIMEOUT_MS } from './program-version.mjs';
 
 /** The oldest Node a runner runs on (the design’s “Finding programs”). */
 export const NODE_MAJOR = 22;
-/** How long `--version` may take. A CLI’s first run can unpack itself, so it’s generous. */
-export const VERSION_TIMEOUT_MS = 10_000;
 /** welcome.harnesses[].looked holds at most this many (REMOTE_LIMITS.looked). */
 const LOOKED_MAX = 32;
 
@@ -86,7 +87,7 @@ export function compareVersions(a, b) {
  * Finds node and the harnesses.
  * @param {{ home: string, settings: Record<string, any>, env?: NodeJS.ProcessEnv, execFile?: ExecFile,
  *   isExecutable?: (path: string) => Promise<boolean>, listDir?: (dir: string) => Promise<string[]>,
- *   execPath?: string, nodeVersion?: string, loginPath?: string[] }} opts
+ *   execPath?: string, nodeVersion?: string, loginPath?: string[], userns?: import('./userns.mjs').UsernsProbe }} opts
  *   execPath and nodeVersion: the Node running the daemon, which runs the runners unless nodePath says otherwise.
  *   loginPath: the login shell’s PATH entries, looked in first, and on the PATH each `--version` runs with, since a
  *   CLI npm installed runs node from its PATH.
@@ -102,20 +103,12 @@ export async function findPrograms({
   execPath = process.execPath,
   nodeVersion = process.version,
   loginPath = [],
+  userns,
 }) {
   /** @type {Problem[]} */
   const problems = [];
   const runEnv = loginPath.length ? { ...env, PATH: mergePath(loginPath, env.PATH) } : env;
-  const version = (path) =>
-    new Promise((resolve) => {
-      try {
-        execFile(path, ['--version'], { timeout: VERSION_TIMEOUT_MS, maxBuffer: 64 * 1024, env: runEnv }, (err, stdout) =>
-          resolve(err ? { error: err.message } : { version: versionIn(String(stdout)) }),
-        );
-      } catch (e) {
-        resolve({ error: e.message });
-      }
-    });
+  const version = (path) => programVersion(execFile, runEnv, path);
 
   // Node: the configured one, else the one running this daemon.
   let node = { path: execPath, version: nodeVersion };
@@ -160,6 +153,8 @@ export async function findPrograms({
       return { name, path: null, version: null, looked, fromLogin: fromLogin() };
     }),
   );
+  const path = hostFolders((runEnv.PATH ?? '').split(':').filter((dir) => dir.startsWith('/')));
+  problems.push(...(await usernsProblems(harnesses, path, listDir, isExecutable, userns)));
   return { node, harnesses, problems: problems.slice(0, 32) };
 }
 

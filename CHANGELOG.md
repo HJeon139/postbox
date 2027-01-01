@@ -2,6 +2,45 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.89.4 (2027-01-01)
+
+### Fixes
+
+- **store:** read one held entry without copying and indexing its whole list
+- **review:** serve a review's page and read_message only what the event log has heard
+- **review:** answer a change that writes nothing once what it was decided on is heard
+- **review:** give an answer waiting for the log's sync once it's heard, not as a part
+- **review:** hold a review's change decided on an unheard answer with it
+- **review:** start no turn from the person's answer before the event log holds it
+- **store:** refuse whole a run held for its sync that throws after it emits
+- **review:** show the person's answer as done only once the event log holds it
+- **review:** sync a new journal's folders beside its file, not after it
+
+## 5.89.3 (2027-01-01)
+
+### Fixes
+
+- **agents:** show update wait for job and failed rows and check after reconnect
+- **agents:** explain why queued messages wait during an update
+
+## 5.89.2 (2027-01-01)
+
+### Fixes
+
+- **hosts:** recognize globbed apparmor profile attachments
+- **hosts:** let helpers start with existing apparmor profiles
+- **hosts:** name the shell for the apparmor instructions
+- **children:** name the destination when its sandbox check cannot connect
+- **hosts:** show local apparmor advice for restricted user namespaces
+- **children:** refuse helpers whose host blocks their sandbox
+- **host:** report linux sandbox restrictions during discovery
+
+## 5.89.1 (2027-01-01)
+
+### Fixes
+
+- **guide:** render repo turn facts in prompt scan and clarify review steering
+
 ## 5.89.0 (2027-01-01)
 
 ### Features
