@@ -58,7 +58,7 @@ export const KINDS = {
     ['<top>:rt.turns.has', '<top>:running.executionOf', 'watchIdleStop:rt.turns.has', 'watchIdleStop:running.executionOf'],
     'process control: the idle Stop and its watchdog',
   ],
-  'live-wakes.mjs': [['wakeAfterShutdown:running.executionOf'], 'process control: what held a process open, for the wake when Postbox ends it'],
+  'live-wakes.mjs': [['workAtShutdown:running.executionOf'], 'process control: what held a process open, for the wake when Postbox ends it'],
   'live-text.mjs': [['watchSettles:running.all'], 'identity: live reply text for active turns'],
   'mcp-caller.mjs': [['callerOf:rt.turns.get', 'callerOf:running.executionOf'], 'identity: whose call it is'],
   'mcp.mjs': [['offered:rt.turns.get', 'one:rt.turns.get'], 'identity'],
