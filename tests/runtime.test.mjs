@@ -880,13 +880,13 @@ test('#56: a topic thread uses its conversation’s terms, and its own definitio
   });
   rt.sendMessage(t.id, { text: 'plan it' });
   await settle(rt);
-  assert.equal(lints(adapter).length, 0);
+  assert.deepEqual(await termsAsked(rt, t.id, adapter), [], 'the term it defined isn’t asked for');
   const root = store.items(t.id).find((i) => i.kind === 'agent');
   const { threadId: topic } = rt.startTopic(t.id, root.id);
   adapter.next.push(async (c) => c.text('Step 2 looks right to me.'));
   rt.sendMessage(topic, { text: 'check it' });
   await settle(rt);
-  assert.equal(lints(adapter).length, 0, 'the parent’s term isn’t linted in the topic');
+  assert.deepEqual(await termsAsked(rt, topic, adapter), [], 'the parent’s term isn’t linted in the topic');
   assert.equal(arrange.glossaryFor(rt, topic)['step-2'].definition, 'Show matches as highlights.');
   const r = rt.toolsFor(adapter.calls.at(-1).sessionId, { threadId: topic }).define_term({ term: 'Step 2', definition: 'Quote the match instead.' });
   assert.match(r.message, /over the conversation’s definition/);
@@ -964,8 +964,9 @@ test('#58: only Postbox marks a step stalled', async () => {
 
 test('problems from a turn that failed don’t reach the agent', async () => {
   const { rt, store, t, adapter } = setup();
+  // An undefined term, raw HTML and a diagram the browser measures: each would reach a turn that ended well.
   adapter.next.push(async (c) => {
-    c.text('Step 5 broke.');
+    c.text('Step 5 broke.<br>\n\n```mermaid\ngraph LR\nA-->B\n```');
     throw new Error('boom');
   });
   rt.sendMessage(t.id, { text: 'go' });
@@ -973,7 +974,10 @@ test('problems from a turn that failed don’t reach the agent', async () => {
   const item = store.items(t.id).find((i) => i.kind === 'agent');
   assert.equal(item.status, 'failed');
   assert.equal(rt.diagramCheck(t.id, item.id, { src: 'graph LR\nA-->B', textPx: 7, width: 728 }).sent, false);
+  rt.sendMessage(t.id, { text: 'next' });
+  await settle(rt);
   assert.equal(lints(adapter).length, 0);
+  assert.equal(adapter.calls[1].message.lint, undefined, 'nor folded into the next turn');
 });
 
 test('#46: a diagram the browser couldn’t draw comes back to the agent once, with Mermaid’s message and line', async () => {
