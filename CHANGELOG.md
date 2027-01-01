@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.88.1 (2027-01-01)
+
+### Fixes
+
+- **claude:** keep a report owed for a background agent stopped with TaskStop
+
 ## 5.88.0 (2026-12-31)
 
 ### Features
