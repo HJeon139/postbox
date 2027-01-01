@@ -7,7 +7,7 @@ import { httpError } from './helpers.mjs';
 import { ask } from './stand-in-ask.mjs';
 import { listenAway, personAt } from './stand-in-away.mjs';
 import { record, recordTo } from './stand-in-record.mjs';
-import { STAND_IN_LOOKBACK, stoppedByPerson, waitsIn, wordOf } from './stand-in-waits.mjs';
+import { stoppedByPerson, waitsIn, wordOf } from './stand-in-waits.mjs';
 import { checkSuggestions, clearSuggestion } from './suggestions.mjs';
 
 /** How often Postbox looks for rooms stuck on the person. */
@@ -150,7 +150,7 @@ function take(rt, c, w, wordAt, asks) {
  */
 function heldBy(c, word, wait) {
   // With no word of theirs to read, whether they hold the work can’t be judged: it’s held, never guessed.
-  if (!word.at) return `the person’s words weren’t found in the room’s last ${STAND_IN_LOOKBACK} items`;
+  if (!word.at) return 'the person’s words weren’t found in the room';
   if (stoppedByPerson(wait.se)) return 'the person stopped this agent';
   if (c.standInRun?.since === word.at && c.standInRun.n >= RUN_MAX) return `the stand-in made ${RUN_MAX} decisions in a row without the person`;
   return null;
