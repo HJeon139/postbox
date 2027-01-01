@@ -748,8 +748,8 @@ export class Runtime {
     return armWake(this, sc);
   }
 
-  cancelSchedule(scheduleId) {
-    return cancelWakeSchedule(this, scheduleId);
+  cancelSchedule(scheduleId, status) {
+    return cancelWakeSchedule(this, scheduleId, status);
   }
 
   rearmSchedules() {

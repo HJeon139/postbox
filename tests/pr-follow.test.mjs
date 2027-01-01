@@ -107,6 +107,7 @@ test('an agent that waits on the pull request itself isn’t woken twice for one
   assert.equal(wait(f).ok, true);
   assert.equal(pending(f).length, 1, 'its own wait takes the follow’s place');
   assert.notEqual(pending(f)[0].id, follow.id);
+  assert.equal(line(f, follow).status, 'replaced', 'nobody canceled it');
   const label = { kind: 'labeled', at: iso(follow.checks.follow - 2000), label: 'ready' };
   await read(f, pending(f)[0], { checks, news: [label] });
   assert.equal(turns(f), 1, 'and keeps what the follow knew to be the agent’s own');

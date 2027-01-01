@@ -98,7 +98,7 @@ async function watched(page, title) {
   await synced(page, app);
   const line = page.locator(`#main [data-key="${follow().itemId}"]`);
   await expect(line).toContainText('is watching acme/web#12, and wakes at a review, a label change or new check results');
-  return { id: follow().id, line };
+  return { id: follow().id, line, se };
 }
 
 for (const width of [375, 1280])
@@ -110,6 +110,15 @@ for (const width of [375, 1280])
       await pollChecks(app.rt, id, arrange.fireWake, passed('MERGED'));
       await expect(line).toContainText('stopped watching acme/web#12: it was merged or closed, or a week passed');
       await expect(line.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+    });
+
+    test(`the agent’s own wait takes the watch’s place, and its line says so, not that it was canceled (${width} px)`, async ({ page }) => {
+      const { line, se } = await watched(page, `Replaced ${width}`);
+      expect(scheduleWakeTool(app.rt, se.id, { checks: 'acme/web#12' }, () => true).ok).toBe(true);
+      await expect(line).toContainText('stopped watching acme/web#12: its own wait took over');
+      await expect(line).not.toContainText('canceled');
+      await expect(line.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+      await expect(page.locator('#main').getByText('will wake itself when acme/web#12’s checks end')).toBeVisible();
     });
 
     test(`its Cancel ends the watch (${width} px)`, async ({ page }) => {
