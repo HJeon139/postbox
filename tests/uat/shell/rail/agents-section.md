@@ -20,9 +20,9 @@ The person needs to see what each agent runs with, from wherever they are. The c
   - its current step while it runs (“· Running npm test”), on this computer or a host;
   - “· out of quota until 4:00 PM”, or “· out of quota” when its harness gave no reset time (#442);
   - “· retrying at 4:00 PM”, while Postbox tries its failed turn again on its own: one its provider overloaded (#1713), or a scheduled wake’s turn the network took (#466);
+  - While Postbox finishes for an update and an agent with no turn under way (idle, waiting on a job, or failed) has a message queued (#2917), “Postbox is updating. Messages arrive after it restarts.” Screen readers announce the same words when Postbox queues the message.
   - “· failed”;
   - “· waiting on a job: Build the index”, while a background job it kept running after a Stop still runs;
-  - While Postbox finishes for an update and the idle agent has a message queued (#2917), “Postbox is updating. Messages arrive after it restarts.” Screen readers announce the same words when Postbox queues the message.
   - “· idle”.
 - An agent with blocks left open from earlier turns shows a quiet “1 open review” button under its row, which scrolls to the block and focuses it (#69).
 - A need rings one person (#1742): the one who last wrote in the room, or who made it. On your own computer that is you, so nothing changes. Where Postbox knows more than one person, an agent that waits on someone else reads “waits on another person”, its ring shows the state without the pulse, and it isn’t counted in the title, reached by ⌃J or raised as a toast for you. `npx playwright test tests/browser/needs-for.spec.mjs` checks it.
@@ -54,7 +54,7 @@ The person needs to see what each agent runs with, from wherever they are. The c
 12. Try to drag an agent’s row: nothing drags, and the heading has one button. Open it, nest an agent under another in Members, and close the menu: its row is indented under the other’s. Run `npx playwright test member-select agent-nesting` (`tests/browser/member-select.spec.mjs`, `tests/browser/agent-nesting.spec.mjs`).
 13. Run `npx playwright test child-stay` (`tests/browser/child-stay.spec.mjs`): a mock agent starts a temporary agent with `stay`, whose row says since when it’s idle, with End in place of Stop, and whose line says it stays for questions.
 14. Run `npx playwright test agents agent-state side-threads agents-add-remove` (`tests/browser/agents.spec.mjs`, `agent-state.spec.mjs`, `side-threads.spec.mjs` and `agents-add-remove.spec.mjs`).
-15. Run `npx playwright test tests/browser/finish-update.spec.mjs`. While one mock agent works and Postbox finishes for an update, the spec sends an idle agent a message. Its row and the screen reader explain the wait. The row still explains it after a reload. After the restart, the wait clears and the agent replies once.
+15. Run `npx playwright test tests/browser/finish-update.spec.mjs`. While one mock agent works and Postbox finishes for an update, the spec sends messages to idle, job and failed agents. Their rows and the screen reader explain the wait, before and after a reload and stream reconnect. After the restart, the wait clears and the idle agent replies once.
 
 **Pass if:** Each row shows its agent’s model, and its state as listed, by its ring and in words on hover; an idle agent’s ring goes to its latest message, and one that needs you to what it needs; an agent’s name opens its persona sheet, a change there reaches its next turn, a backend switch leaves no other backend’s model on its row, and `@handle /compact` and `/delete` act on that agent; the row works by keyboard and fits at 375 and 1280 px; an agent at work in a topic thread shows under its row with a Stop, and nothing else lists agents; each subagent at work shows under it with what it was asked and what it’s doing now, nested by who started it, with an End the agent obeys; and the checks pass.
 

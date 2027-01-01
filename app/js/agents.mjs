@@ -125,11 +125,15 @@ function agentRow(se, depth) {
   return n;
 }
 
-// A waiting message changes what “idle” says, but a child that stays idle still has End in place of Stop.
+/** States with no turn under way, whose queued message waits only while Postbox finishes an update (#2917). */
+const NO_TURN = new Set(['idle', 'job', 'failed']);
+
+// A waiting message changes what an idle, job or failed row says, while a child that stays idle keeps End in place of Stop.
 function rowState(se) {
   const current = agentState(se);
   const words = stateWords(current);
-  const updating = current.state === 'idle' && client.store?.finishing && queuedFor(se.id) > 0;
+  const updating = NO_TURN.has(current.state) && client.store?.finishing && queuedFor(se.id) > 0;
+  // What it needs of another person isn’t “you” to the one looking (#1742); every other state reads as it is.
   const state = current.state === 'you' && needsAnother(se) ? 'waits on another person' : words;
   return { words, state: updating ? UPDATE_WAIT : state, updating };
 }
@@ -151,7 +155,7 @@ function paintRow(n, se, depth, fresh = false) {
   const differs = !f.mock && Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
   const needs = needLine(se);
   // A temporary agent whose first turn waits for a place on its computer says so first (server/child-queue.mjs).
-  const waits = [childOf(se)?.queued ? 'Waits for a place' : '', stayWords(se, state), waitWords(se)].filter(Boolean).join(' · ');
+  const waits = [childOf(se)?.queued ? 'Waits for a place' : '', stayWords(se, words), waitWords(se)].filter(Boolean).join(' · ');
   // The ring shows the state; when a quota comes back is a time no ring can.
   const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
   const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits, Boolean(childOf(se))]); // a temporary agent made a room agent repaints
