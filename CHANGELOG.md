@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.89.5 (2027-01-01)
+
+### Fixes
+
+- **view:** label focused articles from visible children so Firefox names them
+
 ## 5.89.4 (2027-01-01)
 
 ### Fixes
