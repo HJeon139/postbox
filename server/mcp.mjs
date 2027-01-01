@@ -7,7 +7,7 @@ import { GONE_TOOLS, TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { namedImageParts } from '../shared/remote-protocol-parts.mjs';
 import { withCheck } from './app-check-wait.mjs';
 import { offersBring } from './bring.mjs';
-import { notedTools } from './empty-reply.mjs';
+import { noteAnswer, notedTools } from './empty-reply.mjs';
 import { BETWEEN_TURNS, callerOf } from './mcp-caller.mjs';
 import { asksByPrompt, NOT_YOUR_PROMPT, permission } from './permission-prompt.mjs';
 import { keptIfShown } from './review-files.mjs';
@@ -78,7 +78,7 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
             ? await rt.assets.appFiles(sessionId, args)
             : await rt.assets.blockFiles(sessionId, name, args, { threadId: turn?.threadId });
         // Reading its files takes a while (#2219): the turn may have been stopped, or the store closed, since the call came.
-        const late = () => refusedNow(rt, sessionId, turnToken, name);
+        const late = () => refusedLate(rt, { sessionId, turnToken, turn, name, args: app.args });
         const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given)), closeOrSignal, turn);
         return reply(await answerOf(rt, sessionId, { name, r, turn }));
       } catch (e) {
@@ -110,11 +110,19 @@ function gate(rt, sessionId, token, name) {
   return { result: { content: [{ type: 'text', text: BETWEEN_TURNS }], isError: true } };
 }
 
-/** The refusal of a call that may no longer write, as its tool’s answer, or null. @param {any} rt @param {string} sessionId @param {string | null} token @param {string} name */
-function refusedNow(rt, sessionId, token, name) {
-  const gated = gate(rt, sessionId, token, name);
+/**
+ * The refusal of a call that may no longer write, as its tool’s answer, or null. The tool didn’t run, so it’s noted
+ * here, as the tool would be (empty-reply.mjs, notedTools): the agent went on after any ending reaction (#2780).
+ * @param {any} rt
+ * @param {{ sessionId: string, turnToken: string | null, turn: any, name: string, args: any }} call
+ */
+function refusedLate(rt, { sessionId, turnToken, turn, name, args }) {
+  const gated = gate(rt, sessionId, turnToken, name);
   const message = gated?.refused ?? gated?.result?.content[0].text ?? closedTo(rt, name);
-  return message ? { ok: false, message } : null;
+  if (!message) return null;
+  const r = { ok: false, message };
+  noteAnswer(turn, name, r, args);
+  return r;
 }
 
 /**
