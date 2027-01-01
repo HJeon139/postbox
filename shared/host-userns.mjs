@@ -33,7 +33,7 @@ POSTBOX
 /**
  * Ubuntu 24.04 release notes, “Unprivileged user namespace restrictions”.
  * @param {unknown} code
- * @returns {{reason: string, command: string, broader: string} | null}
+ * @returns {{reason: string, command: string | null, broader: string | null} | null}
  */
 export function usernsAdvice(code) {
   if (code === 'userns-codex')
@@ -48,5 +48,15 @@ export function usernsAdvice(code) {
       command: profile('agy', 'Use the real agy binary. Check its path with realpath -e -- "$(command -v agy)".'),
       broader,
     };
+  if (code === 'userns-codex-uncertain' || code === 'userns-antigravity-uncertain') {
+    const codex = code === 'userns-codex-uncertain';
+    const effect = codex ? 'Codex commands in Ask, Accept edits and Auto may fail.' : 'Antigravity in Auto may fall back to its default mode.';
+    const program = codex ? 'bwrap' : 'agy';
+    return {
+      reason: `${effect} Postbox couldn’t verify that AppArmor allows unprivileged user namespaces for ${program}. Ask an administrator to check the active profile.`,
+      command: null,
+      broader: null,
+    };
+  }
   return null;
 }

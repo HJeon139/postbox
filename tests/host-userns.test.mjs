@@ -33,7 +33,7 @@ function host(programs = [codex, agy]) {
       platform: 'linux',
       async readFile(path) {
         reads.push(path);
-        if (!files.has(path)) throw new Error('unreadable');
+        if (files.get(path) == null) throw new Error('unreadable');
         return files.get(path);
       },
       async realpath(path) {
@@ -134,7 +134,7 @@ test('a trailing comment on an active namespace grant does not hide it', async (
 
 test('hidden profiles and backup copies cannot clear a sandbox warning', async () => {
   const { options, files } = host([agy]);
-  for (const name of ['.agy', 'agy~', 'agy.bak', 'agy.disabled', 'agy.dpkg-old']) {
+  for (const name of ['.agy', 'agy~', 'agy.bak', 'agy.disabled', 'agy.dpkg-old', 'agy.pacnew', 'agy.pacsave', 'agy.rpmnew', 'agy.orig']) {
     files.set(`/etc/apparmor.d/${name}`, '/opt/real/agy flags=(unconfined) { userns, }');
   }
   assert.deepEqual(
@@ -143,11 +143,10 @@ test('hidden profiles and backup copies cannot clear a sandbox warning', async (
   );
 });
 
-test('unrelated, disabled, commented, stale or denying profiles cannot hide a restriction', async () => {
+test('unrelated, disabled, commented or stale profiles cannot hide a restriction', async () => {
   const { options, files } = host([codex, agy, bundled]);
-  files.set('/etc/apparmor.d/agy', '/opt/real/agy flags=(unconfined) {\n # userns,\n}');
-  files.set('/etc/apparmor.d/old-bwrap', '/opt/old/codex-resources/bwrap flags=(unconfined) { userns, }');
-  files.set('/etc/apparmor.d/bwrap', `${bundled} flags=(unconfined) { deny userns, }`);
+  files.set('/etc/apparmor.d/agy', '# /opt/real/agy flags=(unconfined) { userns, }');
+  files.set('/etc/apparmor.d/old-bwrap', '/opt/old/@openai/codex-resources/bwrap flags=(unconfined) { userns, }');
   files.set('/etc/apparmor.d/other-agy', '/opt/tools/agy flags=(unconfined) { userns, }');
   files.set('/etc/apparmor.d/postbox-agy', '/opt/real/agy flags=(unconfined) { userns, }');
   files.set('/etc/apparmor.d/disable/postbox-agy', '');
@@ -180,4 +179,91 @@ test('only known codes select fixed advice with a narrow, non-overwriting profil
   }
   assert.match(usernsAdvice('userns-codex').command, /codex-resources\/bwrap/);
   assert.match(usernsAdvice('userns-antigravity').command, /agy/);
+});
+
+test('named profiles with local includes, other rules and any flags clear the corresponding warnings', async () => {
+  const { options, files, reads } = host([codex, agy, system]);
+  files.set(
+    '/etc/apparmor.d/site-policy',
+    `@{site} = /opt
+  profile bwrap /usr/bin/bwrap flags=(unconfined) {
+    userns,
+    include if exists <local/bwrap>
+  }
+  profile "terminal sandbox" "/opt/real/agy" flags=(attach_disconnected, mediate_deleted) {
+    include <abstractions/base>
+    /etc/{hosts,passwd} r, allow userns, network,
+  }`,
+  );
+  files.set('/etc/apparmor.d/unused', 'other policy');
+  assert.deepEqual((await findPrograms(options)).problems, []);
+  assert.deepEqual(reads, [restriction, '/etc/apparmor.d/site-policy']);
+});
+
+test('a denial, comment, nested profile or neighbor’s grant cannot clear the warning', async () => {
+  for (const body of [
+    'deny userns,',
+    'allow userns, audit deny userns,',
+    'deny\n userns,',
+    '# userns,\n',
+    'profile nested { userns, }',
+    'include if exists <local/bwrap>',
+    'file "/tmp/x, userns," r,',
+  ]) {
+    const { options, files } = host([codex, system]);
+    files.set('/etc/apparmor.d/bwrap', `profile sandbox ${system} { ${body} } profile other /other { allow userns, }`);
+    const [{ code, message }] = (await findPrograms(options)).problems;
+    assert.equal(code, 'userns-codex-uncertain', body);
+    assert.equal(message, usernsAdvice(code).reason);
+    assert.match(message, /Codex.*AppArmor/);
+    assert.doesNotMatch(message, /install|sudo|\/usr\/bin/);
+    assert.ok(!usernsAdvice(code).command);
+  }
+});
+
+test('a malformed attachment warns only for its program, and a grant on another copy still clears the warning', async () => {
+  const { options, files } = host([codex, system, bundled, agy]);
+  files.set('/etc/apparmor.d/bwrap', `profile sandbox ${system} unknown syntax { userns,`);
+  assert.deepEqual(
+    (await findPrograms(options)).problems.map((p) => p.code),
+    ['userns-codex-uncertain', 'userns-antigravity'],
+  );
+  files.set('/etc/apparmor.d/other', `${bundled} { userns, }`);
+  assert.deepEqual(
+    (await findPrograms(options)).problems.map((p) => p.code),
+    ['userns-antigravity'],
+  );
+});
+
+test('a file rule or a similar attachment path is not a profile for agy', async () => {
+  const { options, files } = host([agy]);
+  files.set('/etc/apparmor.d/agy', 'profile other /opt/real/agy2 { /opt/real/agy ix, userns, }');
+  assert.deepEqual(
+    (await findPrograms(options)).problems.map((p) => p.code),
+    ['userns-antigravity'],
+  );
+});
+
+test('unresolved attachments and unreadable or oversized agy policies are inconclusive', async () => {
+  for (const text of ['profile agy { userns, }', 'profile agy @{bin}/agy { allow userns, }', 'unknown /opt/real/agy { userns, }', ' '.repeat(131073), null]) {
+    const { options, files } = host([agy]);
+    files.set('/etc/apparmor.d/agy', text);
+    const [{ code, message }] = (await findPrograms(options)).problems;
+    assert.equal(code, 'userns-antigravity-uncertain');
+    assert.equal(message, usernsAdvice(code).reason);
+    assert.match(message, /Antigravity.*Auto.*AppArmor/);
+    assert.ok(!usernsAdvice(code).command);
+  }
+});
+
+test('profile discovery bounds reads, prioritizes named policies and warns if the search is incomplete', async () => {
+  const { options, files, reads } = host([agy, codex, system]);
+  for (let n = 0; n < 600; n++) files.set('/etc/apparmor.d/site-' + n, '');
+  files.set('/etc/apparmor.d/bwrap', `${system} { allow userns, }`);
+  assert.deepEqual(
+    (await findPrograms(options)).problems.map((p) => p.code),
+    ['userns-antigravity-uncertain'],
+  );
+  assert.equal(reads[1], '/etc/apparmor.d/bwrap');
+  assert.equal(reads.length, 513);
 });

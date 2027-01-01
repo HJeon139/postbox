@@ -19,10 +19,10 @@ failOnPageErrors(test);
 
 const NAME = 'build.example.com';
 
-/** @param {import('@playwright/test').Page} page */
-async function restrictedNamespaces(page) {
+/** @param {import('@playwright/test').Page} page @param {boolean} uncertain */
+async function restrictedNamespaces(page, uncertain) {
   const id = freshHost(app, fake, NAME);
-  const codes = ['userns-codex', 'userns-antigravity'];
+  const codes = uncertain ? ['userns-codex-uncertain', 'userns-antigravity-uncertain'] : ['userns-codex', 'userns-antigravity'];
   const welcome = {
     version: 2,
     harnesses: [
@@ -43,6 +43,11 @@ async function restrictedNamespaces(page) {
       const advice = usernsAdvice(code);
       await expect(problem).toBeVisible();
       expect(await problem.textContent()).not.toContain('remote-command');
+      if (uncertain) {
+        await expect(problem).toHaveText(advice.reason);
+        await expect(problem.locator('.ho-cmd, button')).toHaveCount(0);
+        continue;
+      }
       await expect(problem.locator('b, p, .ho-cmd code')).toHaveText([advice.reason, /you decide.*\/bin\/sh.*administrator/i, advice.command, advice.broader]);
       await expect(problem.locator('.ho-cmd code')).toHaveCSS('white-space', 'pre-wrap');
       // Capture the exact text without putting a privileged command on the person’s clipboard.
@@ -63,5 +68,6 @@ for (const { width, use } of SIZES)
   test.describe(`at ${width} px`, () => {
     test.use(use);
 
-    test('#2888 the host card copies only local AppArmor commands, even after disconnecting', ({ page }) => restrictedNamespaces(page));
+    test('#2888 the host card copies only local AppArmor commands, even after disconnecting', ({ page }) => restrictedNamespaces(page, false));
+    test('#2888 an uncertain profile shows local advice without a script', ({ page }) => restrictedNamespaces(page, true));
   });

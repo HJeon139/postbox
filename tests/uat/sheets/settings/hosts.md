@@ -33,9 +33,11 @@ Agents can run on another computer you reach with `ssh`. Its hosts are managed a
 
 ## A Linux host that restricts user namespaces
 
-Before starting a helper, pick a Linux host where AppArmor restricts user namespaces and neither sandbox has an exception (#2888). With both programs installed, look for Codex in Ask, Accept edits and Auto, and Antigravity in Auto. Copy each command into a text editor without running it. Disconnect the host and repeat.
+Before starting a helper, pick a Linux host where AppArmor restricts user namespaces and neither sandbox has an AppArmor profile (#2888). With both programs installed, look for Codex in Ask, Accept edits and Auto, and Antigravity in Auto. Copy each command into a text editor without running it. Disconnect the host and repeat.
 
-Pass if the same two warnings stay visible and each copied command asks for the trusted executable’s path. The card explains the system-wide option separately, after the narrower fix. Copying changes no host setting. `npx playwright test tests/browser/hosts-userns.spec.mjs` checks both connection states with a simulated host.
+Pass if the same two warnings stay visible and each copied command asks for the trusted executable’s path. The card explains the system-wide option separately, after the narrower fix. Copying changes no host setting.
+
+Check a host with AppArmor’s `bwrap-userns-restrict` attached to its system bwrap. The Codex warning should be gone. For an existing profile whose namespace permission comes only from an include, the card should still warn and suggest checking the active profile, with no installation command or Copy button. Disconnect and check again. `npx playwright test tests/browser/hosts-userns.spec.mjs` checks both connection states with a simulated host.
 
 ## How to check
 

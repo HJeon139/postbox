@@ -1,9 +1,11 @@
 // A host’s sandbox restriction reaches start_agent before any helper or worktree (#2888).
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { children } from '../server/child-grants.mjs';
 import { startAgent } from '../server/children.mjs';
+import { findPrograms } from '../server/remote/host/programs.mjs';
 import { usernsAdvice } from '../shared/host-userns.mjs';
 import { rig } from './remote-turns-helpers.mjs';
 import { tempDir } from './temp-dirs.mjs';
@@ -212,3 +214,48 @@ test('the AppArmor advice tells the agent to start /bin/sh on the host first', a
   assert.equal(answer.ok, false);
   assert.match(answer.message, /start.*\/bin\/sh.*host/i);
 });
+
+async function discover(hosts, profile) {
+  const name = 'bwrap-userns-restrict';
+  const programs = await findPrograms({
+    home: '/opt/test',
+    settings: {},
+    env: { PATH: '/usr/bin' },
+    isExecutable: async (path) => ['/usr/bin/codex', '/usr/bin/bwrap', '/usr/bin/agy', '/usr/bin/claude'].includes(path),
+    listDir: async (dir) => (dir === '/etc/apparmor.d' ? [name] : []),
+    execFile: (file, _args, _opts, cb) => cb(null, file === 'git' ? 'git version 2.56.1' : '1.6.6', ''),
+    userns: {
+      platform: 'linux',
+      realpath: async (path) => path,
+      readFile: async (path) => (path === '/etc/apparmor.d/' + name ? profile : '1'),
+    },
+  });
+  Object.assign(await hosts.ensureWelcome(), programs);
+  return programs.problems.map((p) => p.code);
+}
+
+test('a Codex Auto helper starts with AppArmor’s bwrap-userns-restrict profile', async (t) => {
+  const { hosts, start, sent, rt } = await room(t);
+  const profile = readFileSync(new URL('./fixtures/apparmor/bwrap-userns-restrict', import.meta.url), 'utf8');
+  const problems = await discover(hosts, profile);
+  const answer = await start({ task: 'Read', harness: 'codex', here: true });
+  assert.equal(answer.ok, true, answer.message);
+  assert.deepEqual(problems, ['userns-antigravity']);
+  assert.equal(sent.mock.callCount(), 1);
+  const [{ persona }] = children(rt);
+  assert.equal(persona.backend, 'codex');
+  assert.equal(persona.permissionMode, 'auto');
+});
+
+for (const harness of ['codex', 'antigravity-cli']) {
+  test(`an inconclusive profile leaves a warning but lets Auto start a helper on ${harness}`, async (t) => {
+    const { hosts, start, sent, rt } = await room(t);
+    const problems = await discover(hosts, '/usr/bin/bwrap { include <local/bwrap> }\n/usr/bin/agy { include <local/agy> }');
+    const answer = await start({ task: 'Read', harness, here: true });
+    assert.equal(answer.ok, true, answer.message);
+    assert.deepEqual(problems, ['userns-codex-uncertain', 'userns-antigravity-uncertain']);
+    assert.doesNotMatch(answer.message, /AppArmor|untrusted/);
+    assert.equal(sent.mock.callCount(), 1);
+    assert.equal(children(rt)[0].persona.backend, harness);
+  });
+}

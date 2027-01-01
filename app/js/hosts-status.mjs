@@ -272,6 +272,7 @@ const problemView = (host, p) => {
   // Only local advice may supply an administrator command, never the host’s message or paths.
   const advice = usernsAdvice(p.code);
   if (advice) {
+    if (!advice.command) return callout(explanation(advice.reason));
     const profile = command(advice.command);
     profile.style.whiteSpace = 'pre-wrap';
     return callout(
