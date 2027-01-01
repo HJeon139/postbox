@@ -2,8 +2,12 @@
 
 import { createMessageReader } from '../shared/remote-protocol.mjs';
 
-/** How long next() waits for a reply to a message: the daemon answers in a few ms, so 2 s runs out only when it’s broken. */
-export const REPLY_MS = 2000;
+/**
+ * How long next() waits for a reply to a message. The daemon answers in a few ms, but on a busy computer, with the remote
+ * test files run side by side, a reply took over 2 s. It waits for one that must come, so a long deadline costs time only
+ * when the daemon is broken.
+ */
+export const REPLY_MS = 10_000;
 
 /**
  * How long next('started') waits: before it says `started`, the daemon writes the turn folder and polls until the

@@ -94,10 +94,10 @@ test('#2213 a text that comes late doesn’t replace the revision picked since, 
 test('#2213 of two picks pressed by a screen reader, which sends no key or pointer, the newest opens', async ({ page }) => {
   const r = await room.open(page, 'Pressed', { revisions: 4 });
   const one = await slow(page, 1);
+  // dispatchEvent finds the element and presses it in one step, so a redraw can’t come in between (#2912).
   const pick = async (/** @type {number} */ n) => {
-    await menuOf(r).evaluate((b) => /** @type {HTMLElement} */ (b).click());
-    const row = page.getByRole('menuitem', { name: new RegExp(`^Revision ${n}\\b`) });
-    await row.evaluate((b) => /** @type {HTMLElement} */ (b).click());
+    await menuOf(r).dispatchEvent('click');
+    await page.getByRole('menuitem', { name: new RegExp(`^Revision ${n}\\b`) }).dispatchEvent('click');
   };
   await pick(1);
   await one.asked();
