@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.89.0 (2027-01-01)
+
+### Features
+
+- **cli:** let the turns under way end before Postbox stops, with postbox --finish
+
+### Fixes
+
+- **turns:** wake an agent after a shutdown for background work its message says nothing of
+
 ## 5.88.4 (2027-01-01)
 
 ### Fixes
