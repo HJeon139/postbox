@@ -11,6 +11,7 @@ import { journalRows, readJournal, readSpans, writeJournal } from './review-jour
 import { memoryFiles } from './review-memory.mjs';
 import { commentOf, partOf, touchedBy } from './review-part.mjs';
 import { inlineReview } from './review-person.mjs';
+import { wholeReview } from './review-whole.mjs';
 import { heardOnceSynced, heldForSync } from './store-synced.mjs';
 
 /**
@@ -143,25 +144,9 @@ export class ReviewStore {
     });
   }
 
-  /**
-   * Every comment of a review by its thread, and what each revision kept, in one pass over the journal: read one by one,
-   * a long review’s take many times as long. @param {Book} book
-   */
-  async all({ index, path, moving }) {
-    /** @type {Map<string, any[]>} */
-    const comments = new Map();
-    /** @type {Map<number, Run[]>} */
-    const kept = new Map();
-    const take = (/** @type {any} */ line) => {
-      if (line.k === 'r') kept.set(line.r, line.kept);
-      if (line.k !== 'c' || !index.threads.has(line.t)) return;
-      const of = comments.get(line.t) ?? [];
-      comments.set(line.t, of);
-      of.push(commentOf(line));
-    };
-    if (moving.length) for (const row of moving.toString().trimEnd().split('\n')) take(JSON.parse(row));
-    else await readJournal(this.io, path, index.size, take);
-    return { comments, kept };
+  /** Every comment of a review by its thread, and what each revision kept (server/review-whole.mjs). @param {Book} book */
+  all(book) {
+    return wholeReview(this.io, book);
   }
 
   /**
