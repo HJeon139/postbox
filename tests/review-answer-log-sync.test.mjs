@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { indexedCount } from '../shared/item-index.mjs';
 import { answered, closed, logSyncing, SYNC, sleep, syncedWhenShown } from './review-log-sync-fixture.mjs';
 
 test('#2602 an answer isn’t shown as done, on the page or in its reply, while the event log’s sync is pending', async () => {
@@ -112,5 +113,19 @@ test('#2602 another conversation’s message during an answer’s event log sync
   t.diagnostic(`the other conversation’s message was heard ${Math.round(theirs[0].at - at)} ms after it was sent, the log’s sync held 50 ms of it`);
   assert.ok(theirs[0].seq > Math.max(...s.heard.map((h) => h.seq)), 'numbered after the answer');
   assert.ok(theirs[0].saved < theirs[0].seq && saved < theirs[0].seq, 'heard without waiting for a sync of its own');
+  await closed(s);
+});
+
+test('#2602 an answer indexes no copy of its conversation, so what it costs doesn’t grow with the conversation', async () => {
+  const s = await answered();
+  for (let i = 0; i < 1_000; i++) s.store.emit('item.add', { threadId: s.t.id, item: { id: `x${i}`, kind: 'voice', text: 'Filler.' } });
+  await s.store.flush();
+  assert.equal(s.store.item(s.t.id, 'x999')?.text, 'Filler.', 'the published list is indexed as it grows, once');
+  const before = indexedCount();
+  await s.answer('And why then?');
+  assert.ok(
+    indexedCount() - before < 100,
+    `${indexedCount() - before} positions indexed: a read of the answer’s item while it waits for the log indexed a copy of the conversation`,
+  );
   await closed(s);
 });
