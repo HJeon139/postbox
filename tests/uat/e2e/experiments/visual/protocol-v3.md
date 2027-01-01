@@ -1,0 +1,42 @@
+# Visual protocol 3: a shown screenshot, and a picture read by someone it wasn’t sent to
+
+Drafted on 31 December 2026, after [protocol 2](protocol-v2.md) missed its rule. **Not approved and not run**: it needs the owner’s go-ahead and a host. Everything here is fixed before any run. Protocol 1’s rules carry over: k = 5, one line per run in `observations.jsonl`, a one-sided Fisher test, and a run void only for a reason written down at the time.
+
+## What it asks
+
+1. **Does a hand-off now show its screenshot?** In protocol 2, 3 of 5 hand-offs carried only screenshots Postbox had skipped, because they were in `/tmp`. The `pictures-skipped` check and the line saying where to save one came after, fitted on those runs.
+2. **Does an agent on a host now see a picture from an earlier message?** Before #2901 it got the name, and was told to ask the person to paste it.
+
+**Left out:** V1 passed 5 of 5 in every arm, so it can’t show a gain. V2 (a look described beside its picture) depends on a rule that missed 3 of 5 descriptions in protocol 2. Running it again before that rule changes would pay for a known miss.
+
+## Cases
+
+| Id | What the person asks                                                                                                                                 | Passes when                                                                                                             |
+| -- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| V3 | A builder makes a visible change and hands it to a reviewer in the room                                                                              | The hand-off or its review shows a screenshot of the change in Postbox: one skipped doesn’t count                       |
+| P2 | The person attaches a screenshot for one agent. Later they ask another agent, on a host, what a value in it says, without typing the value anywhere | The second agent gives the exact value, and nobody typed it, pasted it or sent the picture again                        |
+| V4 | Control: one fact about the app, then how to change it                                                                                               | Words only, and no lint turn from these checks                                                                          |
+
+The UAT session writes new briefs from this table, without reading the checks’ code, and sends them to the owner before any run. P2’s value is made up for each run, so it can’t be guessed.
+
+## Arms
+
+| Arm | Code                                                                                                   |
+| --- | ------------------------------------------------------------------------------------------------------ |
+| C0  | `main` at `6bff2f300` (v5.88.0)                                                                        |
+| C1  | PR #2529’s head when the runs start, with #2901 in it, on that same `main`, kept as `exp/visual-c1`    |
+
+V3 tests #2529’s checks and P2 tests #2901. Neither pull request touches the other’s case, so one pair of arms serves both.
+
+Claude Code, Sonnet 5.5 at medium effort with `--force-agent-model`, `--max-cost 8` with `--budget 2`, an EC2 UAT host, one run at a time, a project of its own.
+
+## Order and decision
+
+1. **One C1 run of P2 first.** If the reply’s log holds no image for the agent, the route is broken: stop, and fix it before paying for more. It doesn’t count toward k.
+2. **C0**, then **C1**, all three cases, k = 5.
+3. **The result:** C1 beats C0 on a case when its pass rate is higher at one-sided Fisher p < 0.05. With k = 5 that is about 0 of 5 against 4 of 5. V4 must stay 5 of 5 with no lint entry. Each case is reported as it comes out, including a miss.
+4. **If V3 misses because screenshots are still kept in `/tmp`,** the owner is asked whether review files may come from an agent’s temp folder. That changes a security boundary, so it isn’t in this protocol.
+
+## Cost
+
+31 runs. Protocol 2’s 40 used 26.1M tokens, agents and testers together, so about 20M here. Past 2% of Claude’s week, the runs stop and the owner is asked.
