@@ -2,6 +2,19 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.90.1 (2027-01-01)
+
+### Fixes
+
+- **review:** count every lost picture, and try the last lost one last
+- **review:** judge over the whole turn whether lost pictures start another
+- **review:** don’t say no turn is coming for an unread picture
+- **review:** stop after a picture is lost twice as its turn is sent
+- **review:** start no further turn for pictures that can’t be read
+- **agents:** remove every limit on agents that wake each other
+- **stand-in:** go on deciding for as long as the person is away
+- **review:** start a turn for every picture a read asked for
+
 ## 5.90.0 (2027-01-01)
 
 ### Features
