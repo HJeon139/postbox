@@ -144,6 +144,7 @@ Each is one line: the decision, why, and where its detail is.
 | [assets.md](architecture/assets.md) | Attachments, agents’ assets, their retention and their search |
 | [background-processes.md](architecture/background-processes.md) | Background work that outlives a turn: an agent with a job running takes messages right away, the job’s end wakes it, and the order the backends and hosts get that in (proposed, #1614) |
 | [front-end.md](architecture/front-end.md) | The page without a framework or build, the transcript window, and the right pane |
+| [live-update.md](architecture/live-update.md) | A running room moves to a new build: Postbox lets the turns under way end before it stops, what each kind of work goes through, and going back (experimental, #2898) |
 | [page-version.md](architecture/page-version.md) | A page open through an update loads itself again for the new build, once nothing of the person’s would be lost |
 | [walk-away-uat.md](architecture/walk-away-uat.md) | That a team finishes what the person asked for while they’re away: the rooms and checks that test it, the sandbox they run in, and what agents are told so they settle, solve and keep to the ask |
 | [adapters.md](architecture/adapters.md) | The four backends, the harness-event contract, the guide and the shared limits |

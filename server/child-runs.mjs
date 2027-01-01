@@ -6,7 +6,7 @@ import { codexHomeOf, codexTrustRefusal } from './child-codex-trust.mjs';
 import { computerOf } from './child-computer.mjs';
 import { copyOf } from './child-copy.mjs';
 import { narrowed } from './child-grants.mjs';
-import { cantRunOn } from './child-harness.mjs';
+import { cantRunOn, sandboxProblem, sandboxRefusal } from './child-harness.mjs';
 import { cantUse } from './child-model.mjs';
 import { pickFor, pickRefused } from './child-pick.mjs';
 import { childrenHere } from './child-places.mjs';
@@ -37,6 +37,8 @@ export async function runsWith(rt, se, parent, { agent, harness, model, computer
   const plain = String(harness || (copy ?? parent).backend); // as with no pick
   const runs = await runsOn(rt, on, picked ? picked.harness : plain, named ?? (picked?.size === 'small' ? 'small' : undefined));
   if (picked && 'no' in runs) {
+    // A new welcome can rule out the pick. The agent needs the advice before choosing an alternative.
+    if (sandboxRefusal(rt, picked.harness, where.at)) return runs;
     // The pick couldn’t see this refusal, such as a host’s copy of a folder: the helper starts as with no pick.
     const back = await runsOn(rt, on, plain, undefined);
     return 'no' in back ? back : { ...back, picked: pickRefused(picked.harness, String(runs.no).replace(/^No agent started\. /, '')) };
@@ -51,9 +53,19 @@ export async function runsWith(rt, se, parent, { agent, harness, model, computer
 async function cantStart(rt, { copy, where, parent, here }, backend, model) {
   const { at, moved } = where;
   const like = copy ?? parent;
+  if (moved && here === true) return `Only your own computer has your folder, so \`here\` can’t go with \`computer\` ${where.name}.`;
+  const child = copy ? { ...at, ...narrowed(parent, copy) } : at;
+  const hostId = at.remote?.hostId;
+  // A disconnected host keeps its old welcome. Check again before moving the parent’s folder there.
+  if (hostId && sandboxProblem(backend, child.permissionMode) && rt.hosts && rt.hosts.status(hostId)?.state !== 'connected') {
+    try {
+      await rt.hosts.ensureWelcome(hostId);
+    } catch {
+      return sandboxRefusal(rt, backend, child) ?? `Postbox couldn’t reach ${where.name} to check its sandbox. See Settings › Hosts for connection details.`;
+    }
+  }
   return (
-    (moved && here === true ? `Only your own computer has your folder, so \`here\` can’t go with \`computer\` ${where.name}.` : null) ??
-    cantRunOn(rt, backend, copy ? { ...at, ...narrowed(parent, copy) } : at, moved ? where.name : null) ??
+    cantRunOn(rt, backend, child, moved ? where.name : null) ??
     (await cantUse(rt, backend, { ...like, remote: at.remote }, model)) ??
     hostsCopyRefusal({ backend, hostsCopy: inHostsCopy(parent, at) }) ??
     (inHostsCopy(parent, at) && backend === 'codex' ? await codexTrustRefusal({ codexHome: codexHomeOf(), children: childrenHere(rt) }) : null)

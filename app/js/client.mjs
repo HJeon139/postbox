@@ -38,9 +38,9 @@ export const client = {
   loadsInstead: null,
   seq: 0,
   epoch: '',
-  // Whether the server can save changes, and why not (ST-3): { writable, cause: { code, message } | null, lost, warning,
-  // retrying, savedThrough }, from /api/state and then the stream’s `status` frames (app/js/store-line.mjs).
-  /** @type {{ writable: boolean, cause: { code?: string, message?: string } | null, warning?: string | null, retrying: boolean, savedThrough: number } | null} */
+  // Whether the server can save changes and whether it’s finishing for an update, from /api/state and then
+  // the stream’s `status` frames (store-line.mjs, agents.mjs).
+  /** @type {{ writable: boolean, cause: { code?: string, message?: string } | null, warning?: string | null, retrying: boolean, savedThrough: number, finishing?: boolean } | null} */
   store: null,
   connection: 'connecting',
   attempts: 0,

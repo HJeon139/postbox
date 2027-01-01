@@ -2,6 +2,50 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.89.3 (2027-01-01)
+
+### Fixes
+
+- **agents:** show update wait for job and failed rows and check after reconnect
+- **agents:** explain why queued messages wait during an update
+
+## 5.89.2 (2027-01-01)
+
+### Fixes
+
+- **hosts:** recognize globbed apparmor profile attachments
+- **hosts:** let helpers start with existing apparmor profiles
+- **hosts:** name the shell for the apparmor instructions
+- **children:** name the destination when its sandbox check cannot connect
+- **hosts:** show local apparmor advice for restricted user namespaces
+- **children:** refuse helpers whose host blocks their sandbox
+- **host:** report linux sandbox restrictions during discovery
+
+## 5.89.1 (2027-01-01)
+
+### Fixes
+
+- **guide:** render repo turn facts in prompt scan and clarify review steering
+
+## 5.89.0 (2027-01-01)
+
+### Features
+
+- **cli:** let the turns under way end before Postbox stops, with postbox --finish
+
+### Fixes
+
+- **turns:** wake an agent after a shutdown for background work its message says nothing of
+
+## 5.88.4 (2027-01-01)
+
+### Fixes
+
+- **demo:** the mock researcher defines “observation budget” in the turn that coins it
+- **checks:** tell no late check of a retired fork's turn
+- **checks:** fold held undefined terms only into a turn in their own thread
+- **checks:** fold a lint turn of only undefined terms into the agent’s next turn
+
 ## 5.88.3 (2027-01-01)
 
 ### Fixes

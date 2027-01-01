@@ -11,6 +11,7 @@ import { processJobs } from './live-stop.mjs';
 /** Why Postbox stopped the work, in the agent’s words; the limit’s says the wait it used. */
 const WHY = Object.freeze({
   shutdown: 'Postbox shut down while your background work ran, and stopped it.',
+  report: 'Postbox shut down before you had dealt with what your background work reported.',
   crash: (/** @type {boolean} */ jobs) =>
     `Postbox stopped without shutting down while your background work ran.${jobs ? ' It may still be running, but Postbox no longer follows it.' : ''}`,
   died: (/** @type {boolean} */ _jobs, by = 'Claude Code') => `${by} ended by itself while your background work ran, so that work is lost.`,
@@ -22,6 +23,7 @@ const WHY = Object.freeze({
 /** What the agent does next. After a crash a job may still run, so starting it again could run it twice. */
 const NEXT = Object.freeze({
   shutdown: 'Start it again if it’s still needed.',
+  report: 'Read what that work left and say what came of it, if you haven’t. Don’t run it again only for that.',
   crash: 'Check whether each job still runs, by its output or its process, before you start it again.',
   died: 'Check what it finished, and whether a command it left still runs, before you start it again.',
   quiet: 'Check what it finished before you start it again.',
@@ -37,9 +39,10 @@ function minutes(ms) {
 /**
  * What held the process open besides job records: the background subagents and waiting ids its last snapshot listed,
  * and a pending /loop wakeup (claude-stdin.mjs, holding). After a crash only that something did is known: the session
- * waited on background work (`unknown`).
+ * waited on background work (`unknown`). owed: the reports of ended work its CLI hadn’t given yet, a turn it had opened to
+ * give one among them.
  * names: the subagents and Monitors a closed process lost, as their agent described them.
- * @typedef {{ subagents?: number, looping?: boolean, unknown?: boolean, names?: string[] }} Held
+ * @typedef {{ subagents?: number, looping?: boolean, unknown?: boolean, owed?: number, names?: string[] }} Held
  */
 
 /**
@@ -56,6 +59,7 @@ export function wakeForStoppedJobs(rt, sessionId, jobs, why, { wake = true, held
     ...(held?.subagents ? [`- ${held.subagents === 1 ? 'a background subagent' : `${held.subagents} background subagents`}`] : []),
     ...(held?.names ?? []).map((name) => `- a background subagent or Monitor: ${clipText(name || 'not named', 200)}`),
     ...(held?.looping ? ['- your /loop’s next wakeup, so the loop has ended'] : []),
+    ...(held?.owed ? ['- your turn on what background work had reported'] : []),
     ...(held?.unknown && !jobs.length ? ['- background work with no job record, such as a background subagent or a /loop wakeup'] : []),
   ];
   // A retired fork takes no entries (Delivery.send refuses it), and a sweep must not stop at one.
@@ -84,12 +88,37 @@ export function wakeForLostWork(rt, turn, { names, jobs, by }) {
 }
 
 /**
- * At a clean shutdown, before a live process is stopped: its jobs, for the wake after the start.
- * @param {any} rt @param {string} sessionId
+ * What held the process open as the running turn’s message went in, and still does: an earlier turn’s work. None for the
+ * process’s first turn. @param {any} before @param {any} now @returns {Held}
  */
-export function wakeAfterShutdown(rt, sessionId) {
-  const held = rt.running.executionOf(sessionId)?.control.holding?.() ?? null;
-  return wakeForStoppedJobs(rt, sessionId, processJobs(rt, sessionId), 'shutdown', { wake: false, held });
+function fromEarlier(before, now) {
+  if (!before || !now) return {};
+  const still = (before.ids ?? []).filter((/** @type {string} */ id) => now.ids?.includes(id));
+  return { subagents: still.length, looping: before.looping && now.looping, owed: Math.min(before.owed ?? 0, now.owed ?? 0) };
+}
+
+/**
+ * At a clean shutdown, before an agent’s turn or its live process is stopped: the background work nothing given again after
+ * the start would tell it of (wakeAfterShutdown). A turn that took a message has it given again, which covers the work it
+ * started itself, and no other. A turn the CLI opened itself took none, so what it was to report is owed too (#2898),
+ * unless a /loop’s wakeup opened it.
+ * @param {any} rt @param {string} sessionId @param {any} [turn]  its running turn
+ */
+export function workAtShutdown(rt, sessionId, turn) {
+  const execution = rt.running.executionOf(sessionId);
+  const now = execution?.control.holding?.() ?? {};
+  const jobs = processJobs(rt, sessionId);
+  if (turn && turn.kind !== 'cli') return { jobs: jobs.filter((/** @type {any} */ j) => j.turnId !== turn.id), held: fromEarlier(execution?.before, now) };
+  return { jobs, held: turn && !now.woke ? { ...now, owed: Math.max(now.owed ?? 0, 1) } : now };
+}
+
+/**
+ * At a clean shutdown: one wake for after the start, naming what stopped (workAtShutdown).
+ * @param {any} rt @param {string} sessionId @param {{ jobs: any[], held: Held }} work
+ */
+export function wakeAfterShutdown(rt, sessionId, { jobs, held }) {
+  const ran = jobs.length || held.subagents || held.looping;
+  return wakeForStoppedJobs(rt, sessionId, jobs, ran ? 'shutdown' : 'report', { wake: false, held });
 }
 
 /**

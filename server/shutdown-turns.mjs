@@ -2,7 +2,7 @@
 // and re-exports this for Runtime’s stopTurns.
 
 import { stopIdleProcess } from './live-stop.mjs';
-import { wakeAfterShutdown } from './live-wakes.mjs';
+import { wakeAfterShutdown, workAtShutdown } from './live-wakes.mjs';
 
 /**
  * When Postbox shuts down: every turn’s CLI runs in its own process group, and so do the jobs Postbox kept running,
@@ -20,8 +20,11 @@ export async function stopTurns(rt, { graceMs = 4000 } = {}) {
   for (const [id, turn] of [...rt.turns]) {
     if (turn.remote) continue;
     try {
+      // Read before the stop settles it: the message given again after the start says nothing of it (#2898).
+      const work = workAtShutdown(rt, id, turn);
       rt.stop(id, { silent: true, by: 'shutdown' });
       keepResend(rt, id);
+      wakeAfterShutdown(rt, id, work);
     } catch (e) {
       failed(`the turn of session ${id}`, e);
     }
@@ -29,9 +32,9 @@ export async function stopTurns(rt, { graceMs = 4000 } = {}) {
   // A process that ran on past its last turn, with no turn now: it and its jobs stop too, or they’d outlive Postbox.
   for (const id of [...rt.running.executions.keys()]) {
     try {
-      // Its agent is idle, and nothing would start a turn after the restart: one wakes it there (live-wakes.mjs). Its
-      // jobs still read as running here, since the stop has only begun.
-      if (stopIdleProcess(rt, id, { by: 'shutdown' })) wakeAfterShutdown(rt, id);
+      // Its agent is idle, and nothing would start a turn after the restart: one wakes it there (live-wakes.mjs).
+      const work = workAtShutdown(rt, id);
+      if (stopIdleProcess(rt, id, { by: 'shutdown' })) wakeAfterShutdown(rt, id, work);
     } catch (e) {
       failed(`the background process of session ${id}`, e);
     }

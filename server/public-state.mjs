@@ -6,6 +6,14 @@
 import { LIVE } from '../shared/live-kinds.mjs';
 import { EVENTS, PUBLIC_STATE_KEYS, STREAM } from '../shared/state.mjs';
 
+/**
+ * The page’s status on load and on the stream. The update wait belongs to this process alone (#2917).
+ * @param {object} status @param {boolean} [finishing]
+ */
+export function publicStatus(status, finishing) {
+  return finishing ? { ...status, finishing: true } : status;
+}
+
 /** The state with only its public keys. Shallow: the values are the store’s own. @param {Record<string, any>} state */
 export function publicState(state) {
   return Object.fromEntries(PUBLIC_STATE_KEYS.filter((k) => Object.hasOwn(state, k)).map((k) => [k, state[k]]));
