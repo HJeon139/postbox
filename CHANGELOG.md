@@ -2,6 +2,12 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.89.9 (2027-01-01)
+
+### Fixes
+
+- **pr-follow:** say a watch its agent's own wait replaced wasn't canceled
+
 ## 5.89.8 (2027-01-01)
 
 ### Fixes
