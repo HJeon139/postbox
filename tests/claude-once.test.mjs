@@ -91,6 +91,25 @@ test('claudeOnce stops a CLI that doesn’t answer in time, and has no answer', 
   assert.deepEqual(cli.seen[0].child.killed, ['SIGTERM']);
 });
 
+test('claudeOnce answers once the CLI prints its result, whole, and stops one that then never exits', async (t) => {
+  const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), exitCode: null, signalCode: null });
+  const stopped = new Promise((resolve) => {
+    child.kill = (/** @type {string} */ signal) => {
+      resolve(signal);
+      setImmediate(() => child.emit('close', null));
+      return true;
+    };
+  });
+  const held = setInterval(() => {}, 1000); // as above: the call’s timer doesn’t hold the process open
+  t.after(() => clearInterval(held));
+  const out = JSON.stringify([{ type: 'system', subtype: 'init' }, RESULT]);
+  child.stdout.write(out.slice(0, 60));
+  setImmediate(() => child.stdout.write(out.slice(60)));
+  const answer = await claudeOnce('claude', 'p', { model: 'haiku', timeoutMs: 50, spawnImpl: /** @type {any} */ (() => child) });
+  assert.deepEqual(answer, { text: 'Offsets chosen over pages', costUsd: 0.0004 });
+  assert.equal(await stopped, 'SIGTERM', 'it isn’t left running');
+});
+
 test('claudeHere is Claude Code’s CLI only when Claude Code runs on this computer', () => {
   const registry = (/** @type {string[]} */ names, here = true) => ({ names: () => names, runsHere: () => here, get: () => ({ bin: '/bin/claude' }) });
   assert.equal(claudeHere(registry(['claude-code'])), '/bin/claude');

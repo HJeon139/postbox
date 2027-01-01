@@ -6,7 +6,7 @@
 import { OUTPUT_DIR } from './git-exclude.mjs';
 
 const CHECKS =
-  'To wait for a pull request’s checks, call schedule_wake with checks: you’re woken once, when they end. Once they’ve passed, call it again to wait for the pull request’s review: a review or a label change wakes you.';
+  'To wait for a pull request’s checks, call schedule_wake with checks: you’re woken once, when they end. Postbox goes on watching it after that turn, and wakes you at a review or a label change, with no further call.';
 
 /** Where the turn’s end stops what it left running: on a host, and for a temporary agent. */
 const STOPS = `Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. ${CHECKS} If you must wait for anything else to end, give the wait to a temporary agent.`;

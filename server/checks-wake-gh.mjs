@@ -8,19 +8,27 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
 const GH_TIMEOUT_MS = 30_000;
+/** The most gh may print: 50 reviews at GitHub’s longest text, 65,536 characters, are over Node’s default of 1 MiB. */
+const MAX_OUT = 16 * 1024 * 1024;
 
 /** gh’s arguments, as an array: a read of the checks and nothing else. @param {{ repo: string, number: number }} pr */
 export const ghChecksArgs = (pr) => ['pr', 'checks', String(pr.number), '--repo', pr.repo, '--json', 'name,bucket,completedAt'];
 
-/** GitHub’s query for a pull request’s reviews and labels added or removed since a time, each with when it happened. */
+/**
+ * GitHub’s query for a pull request’s reviews and labels added or removed since a time, each with when it happened, and
+ * for its head, the head’s first parent and the commits reviewed, which say whether checks ran on work already reviewed.
+ */
 const NEWS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $since: DateTime!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    state
     timelineItems(since: $since, first: 50, itemTypes: [PULL_REQUEST_REVIEW, LABELED_EVENT, UNLABELED_EVENT]) { nodes {
       __typename
-      ... on PullRequestReview { state submittedAt authorAssociation author { login } }
+      ... on PullRequestReview { state submittedAt authorAssociation author { login } body comments(first: 1) { totalCount } }
       ... on LabeledEvent { createdAt label { name } }
       ... on UnlabeledEvent { createdAt label { name } }
     } }
+    commits(last: 1) { nodes { commit { oid parents(first: 1) { totalCount nodes { oid } } } } }
+    reviews(last: 20) { nodes { authorAssociation commit { oid } } }
   } }
 }`;
 
@@ -41,22 +49,40 @@ export function ghNewsArgs(pr) {
  */
 const REVIEWERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
+/** A review’s own text, and how many comments on lines came with it, each only when there are any. @param {any} n */
+function wordsOf(n) {
+  const body = String(n.body ?? '').trim();
+  const inline = n.comments?.totalCount;
+  return { ...(body && { body }), ...(inline && { inline }) };
+}
+
 /**
  * What GitHub’s answer to that query holds, oldest first. A review still pending, so not yet submitted, isn’t news,
  * nor is one by someone outside REVIEWERS.
- * @param {any} answer @returns {{ kind: 'review' | 'labeled' | 'unlabeled', at: string, by?: string, state?: string, label?: string }[]}
+ * @param {any} answer @returns {{ kind: 'review' | 'labeled' | 'unlabeled', at: string, by?: string, state?: string, label?: string, body?: string, inline?: number }[]}
  */
 export function newsOf(answer) {
   const nodes = answer?.data?.repository?.pullRequest?.timelineItems?.nodes ?? [];
   return nodes.flatMap((n) => {
     if (n?.__typename === 'PullRequestReview')
       return n.submittedAt && REVIEWERS.has(n.authorAssociation)
-        ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state }]
+        ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state, ...wordsOf(n) }]
         : [];
     if (n?.__typename === 'LabeledEvent') return [{ kind: 'labeled', at: n.createdAt, label: n.label?.name ?? '' }];
     if (n?.__typename === 'UnlabeledEvent') return [{ kind: 'unlabeled', at: n.createdAt, label: n.label?.name ?? '' }];
     return [];
   });
+}
+
+/**
+ * A pull request’s head, with the commit a merge was made into as its base, and the commits REVIEWERS reviewed.
+ * @param {any} pr  GitHub’s answer @returns {{ head?: { oid: string, base?: string }, reviewed: string[] }}
+ */
+function commitsOf(pr) {
+  const last = pr?.commits?.nodes?.[0]?.commit;
+  const base = last?.parents?.totalCount > 1 && last.parents.nodes?.[0]?.oid;
+  const reviews = (pr?.reviews?.nodes ?? []).filter((/** @type {any} */ r) => REVIEWERS.has(r?.authorAssociation) && r.commit?.oid);
+  return { ...(last?.oid && { head: { oid: last.oid, ...(base && { base }) } }), reviewed: reviews.map((/** @type {any} */ r) => r.commit.oid) };
 }
 
 /** Runs the person’s gh, from a folder that’s no repository, so only the arguments say which. @param {string[]} args */
@@ -72,7 +98,7 @@ function runGh(args) {
   };
   return /** @type {Promise<{ err: Error | null, stdout: string, stderr: string }>} */ (
     new Promise((resolve) => {
-      execFile('gh', args, { env, cwd: tmpdir(), timeout: GH_TIMEOUT_MS }, (err, stdout, stderr) => resolve({ err, stdout, stderr }));
+      execFile('gh', args, { env, cwd: tmpdir(), timeout: GH_TIMEOUT_MS, maxBuffer: MAX_OUT }, (err, stdout, stderr) => resolve({ err, stdout, stderr }));
     })
   );
 }
@@ -97,7 +123,7 @@ export async function readChecks(pr, run = runGh) {
 }
 
 /**
- * Reads the news since the wake was scheduled. GitHub answers a pull request that doesn’t exist with errors, and a
+ * Reads the news since the wake was scheduled, whether the pull request is OPEN, CLOSED or MERGED, and its commits. GitHub answers a pull request that doesn’t exist with errors, and a
  * read gh exits from with an error fails, whatever JSON it wrote.
  * @param {{ repo: string, number: number, since: number }} pr @param {typeof runGh} [run]  gh, or a test’s stand-in
  */
@@ -111,7 +137,8 @@ export async function readNews(pr, run = runGh) {
   }
   if (answer?.errors?.length) throw new Error(String(answer.errors[0]?.message ?? 'GitHub answered with an error'));
   if (r.err) throw failed(r);
-  return newsOf(answer);
+  const pull = answer?.data?.repository?.pullRequest;
+  return { news: newsOf(answer), state: pull?.state, ...commitsOf(pull) };
 }
 
 /**
@@ -121,14 +148,19 @@ export async function readNews(pr, run = runGh) {
  * @param {{ repo: string, number: number, since?: number }} pr @param {typeof runGh} [run]  gh, or a test’s stand-in
  */
 export async function readPr(pr, run = runGh) {
-  const [checks, news] = await Promise.allSettled([readChecks(pr, run), pr.since ? readNews({ ...pr, since: pr.since }, run) : []]);
+  const [checks, news] = await Promise.allSettled([
+    readChecks(pr, run),
+    pr.since ? readNews({ ...pr, since: pr.since }, run) : { news: [], state: undefined, head: undefined, reviewed: undefined },
+  ]);
   /** @type {{ what: string, why: string }[]} */
   const unread = [];
   if (checks.status === 'rejected') unread.push({ what: 'checks', why: String(checks.reason?.message ?? checks.reason) });
   if (news.status === 'rejected') unread.push({ what: 'reviews and labels', why: String(news.reason?.message ?? news.reason) });
   return {
     checks: checks.status === 'fulfilled' ? checks.value : null,
-    news: news.status === 'fulfilled' ? news.value : null,
+    news: news.status === 'fulfilled' ? news.value.news : null,
+    ...(news.status === 'fulfilled' && news.value.state && { state: news.value.state }),
+    ...(news.status === 'fulfilled' && news.value.head && { head: news.value.head, reviewed: news.value.reviewed }),
     unread,
   };
 }
