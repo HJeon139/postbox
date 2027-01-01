@@ -15,6 +15,7 @@ export const ghChecksArgs = (pr) => ['pr', 'checks', String(pr.number), '--repo'
 /** GitHub’s query for a pull request’s reviews and labels added or removed since a time, each with when it happened. */
 const NEWS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $since: DateTime!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    state
     timelineItems(since: $since, first: 50, itemTypes: [PULL_REQUEST_REVIEW, LABELED_EVENT, UNLABELED_EVENT]) { nodes {
       __typename
       ... on PullRequestReview { state submittedAt authorAssociation author { login } }
@@ -97,7 +98,7 @@ export async function readChecks(pr, run = runGh) {
 }
 
 /**
- * Reads the news since the wake was scheduled. GitHub answers a pull request that doesn’t exist with errors, and a
+ * Reads the news since the wake was scheduled, and whether the pull request is OPEN, CLOSED or MERGED. GitHub answers a pull request that doesn’t exist with errors, and a
  * read gh exits from with an error fails, whatever JSON it wrote.
  * @param {{ repo: string, number: number, since: number }} pr @param {typeof runGh} [run]  gh, or a test’s stand-in
  */
@@ -111,7 +112,7 @@ export async function readNews(pr, run = runGh) {
   }
   if (answer?.errors?.length) throw new Error(String(answer.errors[0]?.message ?? 'GitHub answered with an error'));
   if (r.err) throw failed(r);
-  return newsOf(answer);
+  return { news: newsOf(answer), state: answer?.data?.repository?.pullRequest?.state };
 }
 
 /**
@@ -121,14 +122,15 @@ export async function readNews(pr, run = runGh) {
  * @param {{ repo: string, number: number, since?: number }} pr @param {typeof runGh} [run]  gh, or a test’s stand-in
  */
 export async function readPr(pr, run = runGh) {
-  const [checks, news] = await Promise.allSettled([readChecks(pr, run), pr.since ? readNews({ ...pr, since: pr.since }, run) : []]);
+  const [checks, news] = await Promise.allSettled([readChecks(pr, run), pr.since ? readNews({ ...pr, since: pr.since }, run) : { news: [], state: undefined }]);
   /** @type {{ what: string, why: string }[]} */
   const unread = [];
   if (checks.status === 'rejected') unread.push({ what: 'checks', why: String(checks.reason?.message ?? checks.reason) });
   if (news.status === 'rejected') unread.push({ what: 'reviews and labels', why: String(news.reason?.message ?? news.reason) });
   return {
     checks: checks.status === 'fulfilled' ? checks.value : null,
-    news: news.status === 'fulfilled' ? news.value : null,
+    news: news.status === 'fulfilled' ? news.value.news : null,
+    ...(news.status === 'fulfilled' && news.value.state && { state: news.value.state }),
     unread,
   };
 }

@@ -9,6 +9,8 @@ import { readPr } from './checks-wake-gh.mjs';
 
 /** How often a wake’s checks are read. GitHub’s own `gh pr checks --watch` reads every 10 s; one agent’s wait needs less. */
 const POLL_MS = 60_000;
+/** How often a follow reads (pr-follow.mjs): it may watch for days, and a review takes a person longer than this. */
+const FOLLOW_POLL_MS = 5 * 60_000;
 /** Reads in a row that gh can’t answer (a timeout, GitHub’s 5xx, a rate limit) before the wake gives up and fires. */
 const READ_TRIES = 3;
 /** What gh says of a pull request that doesn’t exist: reading again won’t change it. */
@@ -119,11 +121,15 @@ function withSeen(sc, checks) {
   return { ...sc, checks: { ...sc.checks, seen: statusesOf(checks) } };
 }
 
+/** When a piece of news starts to count: a label change, only from the end of the turn a follow comes after (#2900), since the agent sets labels in it. @param {any} pr @param {News[number]} n */
+const newsStart = (pr, n) => Math.max(pr.since ?? 0, n.kind === 'review' ? 0 : (pr.follow ?? pr.labelsSince ?? 0));
+
 /**
  * The news a read found that its wake’s agent wasn’t told: since the wake’s since, but for what an earlier wait
- * already told it in since’s second (told). @param {{ since?: number, told?: string[] }} pr @param {News | null} news
+ * already told it in since’s second (told).
+ * @param {{ since?: number, told?: string[], follow?: number, labelsSince?: number }} pr @param {News | null} news
  */
-const freshNews = (pr, news) => (news ?? []).filter((n) => Date.parse(n.at) >= (pr.since ?? 0) && !pr.told?.includes(newsKey(n)));
+const freshNews = (pr, news) => (news ?? []).filter((n) => Date.parse(n.at) >= newsStart(pr, n) && !pr.told?.includes(newsKey(n)));
 
 /**
  * What a read found that’s new since the wake was scheduled, in words, or null with nothing: its checks ending, and
@@ -177,8 +183,17 @@ const heardKey = (/** @type {string} */ sessionId, /** @type {string} */ name) =
  */
 export function sinceFor(sessionId, pr, now = Date.now()) {
   const k = heardKey(sessionId, checksName(pr));
-  const last = heard.get(k);
+  const from = heardSince(sessionId, pr, now);
   heard.delete(k);
+  return from;
+}
+
+/**
+ * What sinceFor answers, left for the agent’s own next call too.
+ * @param {string} sessionId @param {{ repo: string, number: number }} pr @param {number} [now] @returns {ReturnType<typeof sinceFor>}
+ */
+export function heardSince(sessionId, pr, now = Date.now()) {
+  const last = heard.get(heardKey(sessionId, checksName(pr)));
   const second = (/** @type {number | undefined} */ at) => Math.floor(Math.min(at ?? now, now) / 1000) * 1000;
   const since = second(last?.at);
   if (last === undefined) return { since, first: true };
@@ -222,6 +237,14 @@ function tryAgain(id, unread) {
   return tries < READ_TRIES && !unread.some((u) => NO_SUCH_PR.test(u.why));
 }
 
+/**
+ * Whether a follow has nothing left to watch, so it ends with no turn (fireScheduledWake): its pull request merged,
+ * closed with nothing new to say, or doesn’t exist.
+ * @param {any} pr @param {{ state?: string, unread?: { why: string }[] }} got @param {string | null} found
+ */
+const followOver = (pr, got, found) =>
+  Boolean(pr.follow) && (got.state === 'MERGED' || (found === null && (got.state === 'CLOSED' || Boolean(got.unread?.some((u) => NO_SUCH_PR.test(u.why))))));
+
 /** Clears the timer of one wake’s next read. @param {any} rt @param {string} id */
 function clearRead(rt, id) {
   clearTimeout(rt.timers.get(key(id)));
@@ -242,7 +265,8 @@ export function stopChecks(rt, id) {
 export function armChecks(rt, sc, fire) {
   if (!sc.checks) return;
   clearRead(rt, sc.id);
-  rt.timers.set(key(sc.id), setTimeout(() => pollChecks(rt, sc.id, fire), POLL_MS).unref());
+  const wait = sc.checks.follow ? FOLLOW_POLL_MS : POLL_MS;
+  rt.timers.set(key(sc.id), setTimeout(() => pollChecks(rt, sc.id, fire), wait).unref());
 }
 
 /**
@@ -260,7 +284,7 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   if (!rt.store.writable) return armChecks(rt, sc, fire);
   const name = checksName(sc.checks);
   const readAt = Date.now();
-  /** @type {{ checks: any[] | null, news: News | null, unread?: { what: string, why: string }[] }} */
+  /** @type {{ checks: any[] | null, news: News | null, state?: string, unread?: { what: string, why: string }[] }} */
   let got;
   try {
     got = await read(sc.checks);
@@ -272,8 +296,9 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   // Kept only while the wake still waits: one canceled, or fired by its time limit, while gh ran heard none of it.
   const heardNow = () => hear(heardKey(sc.sessionId, name), got, readAt, sc.checks);
   let found = whatsNew(name, sc.checks, got);
+  if (followOver(sc.checks, got, found)) return fire(rt, id);
   if (found === null) {
-    if (!unread.length || tryAgain(id, unread)) {
+    if (!unread.length || sc.checks.follow || tryAgain(id, unread)) {
       const latest = rt.store.pending.schedule(id);
       if (latest && !latest.running) heardNow();
       const seen = withSeen(latest, got.checks);
@@ -291,7 +316,7 @@ export async function pollChecks(rt, id, fire, read = readPr) {
   const at = Date.now();
   // A review or a label change is someone’s message, owed after a failed turn as a teammate’s is (worked-past.mjs).
   const news = freshNews(sc.checks, got.news).length > 0;
-  rt.store.emit('schedule', { ...now, at, note: [now.note, found].filter(Boolean).join(' '), ...(news && { news: true }) });
+  rt.store.emit('schedule', { ...now, at, note: [now.note, found].filter(Boolean).join(' '), found: true, ...(news && { news: true }) });
   if (now.itemId) rt.threads.patchItem(now.threadId, now.itemId, { at });
   fire(rt, id);
 }
