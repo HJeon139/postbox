@@ -184,6 +184,16 @@ test('#2519 a lint turn with another problem, still settling, folds into the age
   assert.equal(checks.lints.get('tu_1').sent, true, 'so no lint turn lands after it');
 });
 
+test('#2519 a problem reported for a retired fork’s held terms isn’t told, since no lint turn goes to it', () => {
+  const { store, checks, sent, runTimers } = rig();
+  endLint(checks, turn('tu_1'), [term('Step 2')]);
+  runTimers();
+  store.emit('session.patch', { id: 'se_1', patch: { retiredFork: true } });
+  assert.equal(checks.lint('se_1', 'tu_1', [DIAGRAM]), false, 'so a diagram check doesn’t mark it told');
+  runTimers();
+  assert.deepEqual(sent, []);
+});
+
 test('#2519 held lint turns keep no timer, and the oldest past the 200 kept are dropped', () => {
   const { checks, timers, runTimers } = rig();
   for (let i = 0; i < 201; i++) {

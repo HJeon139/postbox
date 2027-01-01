@@ -100,11 +100,13 @@ export function endLint(checks, turn, problems) {
 
 /**
  * Adds problems to the lint turn of the agent turn they came from. Returns whether the agent will hear of them:
- * not when they came from a lint turn, or when that turn’s lint turn has already gone.
+ * not when they came from a lint turn or a retired fork, or when that turn’s lint turn has already gone.
  * @param {string} sessionId  @param {string|null|undefined} turnId  @param {import('./checks.mjs').Problem[]} problems
  */
 export function lint(checks, sessionId, turnId, problems) {
-  if (!problems.length || !turnId || !checks.store.state.sessions[sessionId]) return false;
+  const session = checks.store.state.sessions[sessionId];
+  // A retired fork is sent no lint turn (sendLint), so nothing its checks find later is marked told.
+  if (!problems.length || !turnId || !session || session.retiredFork) return false;
   const live = checks.running.all().find((t) => t.id === turnId);
   // A turn that isn’t running and has no entry failed, was stopped, ran before a restart or is long gone: its
   // problems are dropped, so no lint turn lands about an old reply. A lint turn’s own problems are too.
