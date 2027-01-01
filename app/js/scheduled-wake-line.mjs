@@ -8,8 +8,10 @@ import { toast } from './ui.mjs';
 function wakeState(item) {
   if (item.status === 'canceled') return ' won’t wake itself (canceled)';
   if (item.retryStopped) return ' stopped retrying its scheduled wake after an hour of network errors; use Retry on its last failed reply';
+  if (item.status === 'ended') return ` stopped watching ${item.checks}: it was merged or closed, or a week passed`;
   if (item.status !== 'pending') return ` woke itself at ${timeOf(item.at)}`;
   if (item.retryAttempt) return ` will retry its scheduled wake at ${timeOf(item.at)} after a network error · attempt ${item.retryAttempt}`;
+  if (item.follow) return ` is watching ${item.checks}, and wakes at a review, a label change or new check results`;
   if (item.checks) return ` will wake itself when ${item.checks}’s checks end or it’s reviewed or relabeled, or at ${timeOf(item.at)}`;
   return ` will wake itself at ${timeOf(item.at)}`;
 }

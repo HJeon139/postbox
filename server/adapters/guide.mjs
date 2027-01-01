@@ -206,7 +206,7 @@ Your own model calls work, so don’t ask the person to change their setup or cr
  */
 const LONG_COMMANDS = `## Long commands
 
-Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, run \`sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>\` that way, rather than scheduling wakes to look: you’re woken once, when they end. Once they’ve passed, call schedule_wake with checks to wait for its review: a review or a label change wakes you.
+Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, call schedule_wake with checks, not a command that watches them: you’re woken once, when they end. Postbox goes on watching it after that turn, and wakes you at a review or a label change, with no further call.
 
 Don’t wait for it in your turn, with sleep, a loop or a call that blocks until it’s done: messages to you wait until your turn ends. Do what else you can now, then reply with what’s running and what you’ll do when it ends, and stop. When it wakes you, read its output and finish that work, and @mention any agent waiting for the result: that reply goes back to no one by itself. Never report a result you haven’t read.`;
 

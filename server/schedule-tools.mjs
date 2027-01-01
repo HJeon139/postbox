@@ -6,6 +6,7 @@
 import { checksName, checksOf, sinceFor } from './checks-wake.mjs';
 import { hasGh } from './checks-wake-gh.mjs';
 import { echoedId } from './helpers.mjs';
+import { takeOver } from './pr-follow.mjs';
 
 /** cancel_wake { id }, the tool, for the session rt.toolsFor made it for. @param {any} rt @param {string} sessionId @param {{ id?: unknown }} args */
 export function cancelWake(rt, sessionId, { id } = {}) {
@@ -57,14 +58,14 @@ export function scheduleWakeTool(rt, sessionId, { in_minutes, note, checks }, gh
   // since: what happened on the pull request before it isn’t news to this wake (#2643); checksSince, where the
   // checks start elsewhere, does that for the checks (#2714).
   const now = Date.now();
-  const from = pr && sinceFor(sessionId, pr, now);
+  const from = pr && { ...takeOver(rt, sessionId, pr), ...sinceFor(sessionId, pr, now) };
   const checksWait = pr ? { checks: { ...pr, ...from } } : {};
   const sc = rt.schedule(sessionId, { inMs: Math.round(minutes * 60000), note, ...checksWait });
   const until = new Date(sc.at).toISOString();
   if (pr)
     return {
       ok: true,
-      message: `You’ll be woken once, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. ${from?.first ? firstWait(from.checksSince ?? from.since, now) : LATER_WAIT} A review by the repository’s owner, a member of its organization or a collaborator, or a label change, does, from where your last wait on it left off, or else from now, even one you make. Postbox reads the pull request meanwhile and tells you of each of these, so you needn’t look for them yourself. Its id is ${sc.id}, for cancel_wake.`,
+      message: `You’ll be woken, with what it was, when ${checksName(pr)}’s checks end or it gets a review or a label change, or at ${until} if none comes. After that turn Postbox goes on watching it for you, with no further call, until it’s merged or closed, and wakes you at each of these. ${from?.first ? firstWait(from.checksSince ?? from.since, now) : LATER_WAIT} A review by the repository’s owner, a member of its organization or a collaborator, or a label change, does, from where your last wait on it left off, or else from now, even one you make. Postbox reads the pull request meanwhile and tells you of each of these, so you needn’t look for them yourself. Its id is ${sc.id}, for cancel_wake.`,
     };
   return { ok: true, message: `You’ll be woken at ${until}. Its id is ${sc.id}, for cancel_wake.` };
 }

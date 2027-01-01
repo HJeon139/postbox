@@ -1,9 +1,10 @@
 // Scheduled wake lifecycle: persistence, timers, cancellation, restart re-arming and network recovery (#458, #466).
 
 import { cutText } from '../shared/text-parts.mjs';
-import { armChecks, checksName, stopChecks } from './checks-wake.mjs';
+import { armChecks, checksName, heardSince, stopChecks } from './checks-wake.mjs';
 import { isNetworkFailure } from './harness-failure.mjs';
 import { httpError } from './helpers.mjs';
+import { followFor, isFollow } from './pr-follow.mjs';
 import { hostOf } from './remote/placement.mjs';
 import { ON_HOST } from './remote/turns-shared.mjs';
 import { newId } from './store.mjs';
@@ -31,7 +32,9 @@ export function scheduleWake(rt, sessionId, { inMs, note, checks }) {
   if (checks) sc.checks = checks;
   rt.store.emit('schedule', sc);
   const waits = checks ? { checks: checksName(checks) } : {};
-  const line = { kind: 'system', variant: 'schedule', scheduleId: sc.id, handle: se.handle, at, note: sc.note, status: 'pending', ...waits };
+  // A follow’s line is dated now: dated at its end, a week ahead, it would hide a stalled room from stall-wakes.mjs.
+  const shown = isFollow(sc) ? { at: Date.now(), follow: true } : { at };
+  const line = { kind: 'system', variant: 'schedule', scheduleId: sc.id, handle: se.handle, note: sc.note, status: 'pending', ...waits, ...shown };
   const it = rt.threads.addItem(se.threadId, line);
   sc.itemId = it.id;
   rt.store.emit('schedule', sc);
@@ -52,6 +55,13 @@ export function armWake(rt, sc) {
   armChecks(rt, current, fireScheduledWake);
 }
 
+/** What a fired checks wake keeps for its follow: the pull request, and where its news and checks start. @param {any} sc */
+function followed({ sessionId, checks }) {
+  const pr = { repo: checks.repo, number: checks.number };
+  const { first: _, ...from } = heardSince(sessionId, pr);
+  return { ...pr, ...from };
+}
+
 /** Fires one due wake. Exported so deterministic tests don’t wait for real time. @param {any} rt @param {string|any} schedule */
 export function fireScheduledWake(rt, schedule) {
   const id = typeof schedule === 'string' ? schedule : schedule?.id;
@@ -61,8 +71,10 @@ export function fireScheduledWake(rt, schedule) {
   // While writes are closed the whole fire waits, owned by its schedule: nothing goes into memory only, no start is
   // held, and if Retry reinstalls the state the re-arm is its one owner (S1).
   if (!rt.store.writable) return whenWritable(rt, () => fireScheduledWake(rt, id), { owner: id });
+  // A follow that found nothing ends with no turn: its time is up, or its pull request is done (#2900).
+  if (isFollow(sc) && !sc.found) return finishSchedule(rt, sc, 'ended');
   // Fired, a checks wake is read no more, so a retry after the network took its turn doesn’t read and add to its note.
-  const running = { ...sc, running: true, checks: undefined };
+  const running = { ...sc, running: true, checks: undefined, ...(sc.checks && { follows: followed(sc) }) };
   rt.store.emit('schedule', running);
   endWakeRetry(rt, sc);
   if (sc.itemId) rt.threads.patchItem(sc.threadId, sc.itemId, { status: 'running' });
@@ -154,7 +166,8 @@ export function settleScheduledWake(rt, turn, err) {
   if (!id) return;
   const sc = rt.store.pending.schedule(id);
   if (!sc) return;
-  if (!err || err.name === 'AbortError') return finishSchedule(rt, sc, err ? 'canceled' : 'done');
+  if (err?.name === 'AbortError') return finishSchedule(rt, sc, 'canceled');
+  if (!err) return finishAndFollow(rt, sc);
   // A host turn marked lost is still running there and RemoteTurns will attach it again: no second recovery is armed,
   // and the schedule stays running for the turn attached again, which carries the wake and settles it (#466).
   const r = rt.store.pending.session(turn.sessionId)?.remoteTurn;
@@ -163,7 +176,7 @@ export function settleScheduledWake(rt, turn, err) {
   // own start failed: the attach or the resume that comes once the host is back carries the wake (#466).
   const waits = ON_HOST.has(r?.state) || Boolean(r?.resume);
   if (waits && typeof sc.turnId === 'string' && r.rtTurn === sc.turnId && sc.turnId !== turn.id) return;
-  if (!isNetworkFailure(err)) return finishSchedule(rt, sc, 'done');
+  if (!isNetworkFailure(err)) return finishAndFollow(rt, sc);
   // With the tools the wake’s earlier turn started too, as a turn attached again may not report them again (#466).
   retryWake(rt, sc, turn, [...(sc.startedTools ?? []), ...(turn.scheduledTools ?? [])]);
 }
@@ -202,6 +215,13 @@ function retryWake(rt, sc, turn, started, why) {
       ...(next.recoveryNote ? { recoveryNote: next.recoveryNote } : {}),
     });
   armWake(rt, next);
+}
+
+/** Ends a wake whose turn ran, and goes on watching the pull request it waited on (#2900). @param {any} rt @param {any} sc */
+function finishAndFollow(rt, sc) {
+  finishSchedule(rt, sc, 'done');
+  const next = followFor(rt, sc);
+  if (next) scheduleWake(rt, sc.sessionId, next);
 }
 
 function finishSchedule(rt, sc, status, patch = {}) {

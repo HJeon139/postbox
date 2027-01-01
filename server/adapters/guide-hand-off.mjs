@@ -12,7 +12,7 @@ const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
 
 /** How to wait for a pull request’s checks where a background command isn’t the way. */
 const CHECKS =
-  ' To wait for a pull request’s checks, call schedule_wake with checks instead: Postbox wakes you once, when they end, and the wait costs nothing. Once they’ve passed, call it again to wait for a review or a label change.';
+  ' To wait for a pull request’s checks, call schedule_wake with checks instead: Postbox wakes you once, when they end, and the wait costs nothing. Postbox goes on watching it after that turn, and wakes you at a review or a label change, with no further call.';
 
 /**
  * What it does with a long command, which holds its turn in the foreground: gives it to a temporary agent ('helper'), or

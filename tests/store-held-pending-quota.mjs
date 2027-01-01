@@ -15,6 +15,9 @@ export const QUOTA_PENDING = {
   // is a temporary agent, whose room isn’t told; each maybe held behind a commit (#2653).
   'quota-teammates.mjs': ['underWay', 'askedSince', 'lastSpoke', 'tellOut', 'tellOut', 'tellBack'],
   'quota-cut.mjs': ['cutOffOf'], // which refused replies still wait to go again: not one retried or dismissed behind a held commit
+  // Whether a follow’s agent is out of quota, which decides whether its news is queued (#2900): read as published, a mark
+  // held behind a commit would be missed, and the news queued to wait for the reset, never checked again.
+  'follow-hold.mjs': ['waitsForQuota'],
   // The count of a provider’s failures in a row, which decides whether a turn tries again or stops; the wait and its
   // reply forgetWait clears, only if there is one; and whether a wait’s end, or a refused retry, still belongs to the
   // session’s wait, and whether the reply a refused retry names is still failed (retryRefused): each maybe held behind
