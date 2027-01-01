@@ -277,7 +277,7 @@ const problemView = (host, p) => {
     return callout(
       h('b', advice.reason),
       explanation(
-        `You decide whether to loosen this restriction. To install AppArmor profiles just for the affected programs, run this on ${host.name} with administrator rights.`,
+        `You decide whether to loosen this restriction. To install AppArmor profiles just for the affected programs, start /bin/sh on ${host.name} first, then run this script with administrator rights.`,
       ),
       profile,
       h('p.small.dim', { style: { margin: 0, overflowWrap: 'anywhere' } }, advice.broader),

@@ -205,3 +205,10 @@ test('a failed connection with no cached restriction names the destination and p
   assert.match(answer.message, /Settings › Hosts/);
   assert.equal(sent.mock.callCount(), 0);
 });
+
+test('the AppArmor advice tells the agent to start /bin/sh on the host first', async (t) => {
+  const { start } = await room(t);
+  const answer = await start({ task: 'Read', harness: 'codex' });
+  assert.equal(answer.ok, false);
+  assert.match(answer.message, /start.*\/bin\/sh.*host/i);
+});

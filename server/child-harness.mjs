@@ -76,7 +76,7 @@ export function sandboxRefusal(rt, backend, parent) {
     : 'No other harness is available there in the same permission mode. Continue what you can yourself.';
   return [
     advice.reason,
-    'Recommend this narrow fix to the person once in your message, with these commands to copy on the host. It loosens a security setting and needs administrator rights. Ask for the person’s explicit approval and wait for it before changing host security.',
+    'Recommend this narrow fix to the person once in your message, with the script below. Tell the person to start /bin/sh on the host first, then paste the script there. It loosens a security setting and needs administrator rights. Ask for the person’s explicit approval and wait for it before changing host security.',
     advice.command,
     next,
   ].join('\n\n');

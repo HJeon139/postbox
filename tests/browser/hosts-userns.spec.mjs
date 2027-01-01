@@ -43,7 +43,7 @@ async function restrictedNamespaces(page) {
       const advice = usernsAdvice(code);
       await expect(problem).toBeVisible();
       expect(await problem.textContent()).not.toContain('remote-command');
-      await expect(problem.locator('b, p, .ho-cmd code')).toHaveText([advice.reason, /you decide.*administrator/i, advice.command, advice.broader]);
+      await expect(problem.locator('b, p, .ho-cmd code')).toHaveText([advice.reason, /you decide.*\/bin\/sh.*administrator/i, advice.command, advice.broader]);
       await expect(problem.locator('.ho-cmd code')).toHaveCSS('white-space', 'pre-wrap');
       // Capture the exact text without putting a privileged command on the person’s clipboard.
       await page.evaluate(() => {
