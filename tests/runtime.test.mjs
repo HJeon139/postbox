@@ -707,6 +707,12 @@ test('the browser’s measurement reaches the agent only for an unflagged diagra
 // ── The lint pipeline ─────────────────────────────────────────────────────────────────
 
 const lints = (adapter) => adapter.calls.filter((c) => c.message.kind === 'lint');
+/** The undefined terms the agent’s next turn asks it to define, where a reply with no other problem leaves them (#2519). */
+const termsAsked = async (rt, threadId, adapter) => {
+  rt.sendMessage(threadId, { text: 'next' });
+  await settle(rt);
+  return (adapter.calls.at(-1).message.lint?.match(/^- .+$/gm) ?? []).map((l) => l.slice(2));
+};
 
 test('the problems of one turn, from the server and the browser, reach the agent as one lint turn', async () => {
   const { rt, store, t, adapter } = setup({ lintSettleMs: 40 });
@@ -739,7 +745,8 @@ test('the problems of one turn, from the server and the browser, reach the agent
 
 test('a lint turn isn’t linted, and one that only defines terms shows as a one-line note', async () => {
   const { rt, store, t, adapter } = setup();
-  adapter.next.push(async (c) => c.text('Step 2 and Step 3 come next.'));
+  // A problem besides the terms makes the lint turn go (#2519): here, options the person should pick from in a block.
+  adapter.next.push(async (c) => c.text('Step 2 and Step 3 come next. Pick one:\n- Step 2\n- Step 3'));
   adapter.next.push(async (c, m) => {
     for (const u of m.undefinedTerms) c.activity({ id: u.key, label: 'define_term', state: 'done' });
     for (const u of m.undefinedTerms) c.tools.define_term({ term: u.term, definition: 'A step.' });
@@ -756,7 +763,7 @@ test('a lint turn isn’t linted, and one that only defines terms shows as a one
 
 test('a lint turn that writes is a reply, marked so the browser’s checks skip it', async () => {
   const { rt, store, t, adapter } = setup();
-  adapter.next.push(async (c) => c.text('See Step 4.'));
+  adapter.next.push(async (c) => c.text('See Step 4.<br>'));
   adapter.next.push(async (c) => {
     c.activity({ id: 'd', label: 'define_term', state: 'done' });
     c.text('Defined it, and Step 9 too.');
@@ -787,6 +794,58 @@ test('a message during the settle takes the lint’s problems with it, and no li
   assert.ok(!(next.message.context ?? []).some((c) => /checked your last reply/.test(c)), 'and isn’t background');
 });
 
+test('#2519 a reply whose only problems are undefined terms costs no lint turn: the next turn asks for them', async () => {
+  const { rt, t, adapter } = setup({ lintSettleMs: 20 });
+  adapter.next.push(async (c) => c.text('Step 6 is done.'));
+  rt.sendMessage(t.id, { text: 'go' });
+  await settle(rt);
+  await sleep(60);
+  await settle(rt);
+  assert.equal(lints(adapter).length, 0);
+  assert.equal(adapter.calls.length, 1, 'no turn of its own');
+  rt.sendMessage(t.id, { text: 'and next?' });
+  await settle(rt);
+  assert.match(adapter.calls[1].message.lint, /^\[Postbox\] Postbox checked your last reply[\s\S]*- Step 6/);
+});
+
+test('#2519 held terms a turn took back when it never reached the agent go with the turn after it (#1904)', async () => {
+  const { rt, t, adapter } = setup();
+  adapter.next.push(async (c) => c.text('Step 6 is done.'));
+  adapter.next.push(async () => {
+    throw Object.assign(new Error('The model couldn’t be reached.'), { notReached: true });
+  });
+  rt.sendMessage(t.id, { text: 'go' });
+  await settle(rt);
+  rt.sendMessage(t.id, { text: 'and next?' });
+  await settle(rt);
+  rt.sendMessage(t.id, { text: 'once more' });
+  await settle(rt);
+  assert.equal(lints(adapter).length, 0);
+  assert.match(adapter.calls[1].message.lint, /- Step 6/, 'the turn that never reached it took them');
+  assert.match(adapter.calls[2].message.lint, /- Step 6/, 'and gave them back');
+});
+
+test('#2519 held terms wait for the agent’s next turn in their own thread, so the term joins that thread’s glossary', async () => {
+  const { rt, store, t, adapter } = setup();
+  adapter.next.push(async (c) => c.text('Step 3 is next.'));
+  rt.sendMessage(t.id, { text: 'plan it' });
+  await settle(rt);
+  const root = store.items(t.id).find((i) => i.kind === 'agent');
+  const { threadId: topic } = rt.startTopic(t.id, root.id);
+  rt.sendMessage(topic, { text: 'check it' });
+  await settle(rt);
+  assert.equal(adapter.calls.at(-1).message.lint, undefined, 'a turn in the topic doesn’t take the conversation’s terms');
+  adapter.next.push(async (c, m) => {
+    if (/- Step 3/.test(m.lint ?? '')) c.tools.define_term({ term: 'Step 3', definition: 'Ship it.' });
+    c.text('ok');
+  });
+  rt.sendMessage(t.id, { text: 'go on' });
+  await settle(rt);
+  assert.match(adapter.calls.at(-1).message.lint, /- Step 3/, 'the next turn in the conversation does');
+  assert.equal(arrange.glossaryFor(rt, t.id)['step-3']?.definition, 'Ship it.');
+  assert.equal(lints(adapter).length, 0);
+});
+
 test('#55: a numbered term the person introduced isn’t linted, and one the agent coined still is', async () => {
   const { rt, t, adapter } = setup();
   adapter.next.push(async (c) => {
@@ -795,10 +854,7 @@ test('#55: a numbered term the person introduced isn’t linted, and one the age
   });
   rt.sendMessage(t.id, { text: 'I think step 2 should show matched text as a highlight.' });
   await settle(rt);
-  assert.deepEqual(
-    lints(adapter)[0].message.undefinedTerms.map((u) => u.term),
-    ['Step 8'],
-  );
+  assert.deepEqual(await termsAsked(rt, t.id, adapter), ['Step 8']);
 });
 
 test('#55: a term the person used in the conversation or its parent isn’t linted', async () => {
@@ -813,10 +869,7 @@ test('#55: a term the person used in the conversation or its parent isn’t lint
   );
   rt.sendMessage(topic, { text: 'go on' });
   await settle(rt);
-  assert.deepEqual(
-    lints(adapter)[0].message.undefinedTerms.map((u) => u.term),
-    ['bridge entity'],
-  );
+  assert.deepEqual(await termsAsked(rt, topic, adapter), ['bridge entity']);
 });
 
 test('#56: a topic thread uses its conversation’s terms, and its own definition wins there', async () => {
@@ -827,13 +880,13 @@ test('#56: a topic thread uses its conversation’s terms, and its own definitio
   });
   rt.sendMessage(t.id, { text: 'plan it' });
   await settle(rt);
-  assert.equal(lints(adapter).length, 0);
+  assert.deepEqual(await termsAsked(rt, t.id, adapter), [], 'the term it defined isn’t asked for');
   const root = store.items(t.id).find((i) => i.kind === 'agent');
   const { threadId: topic } = rt.startTopic(t.id, root.id);
   adapter.next.push(async (c) => c.text('Step 2 looks right to me.'));
   rt.sendMessage(topic, { text: 'check it' });
   await settle(rt);
-  assert.equal(lints(adapter).length, 0, 'the parent’s term isn’t linted in the topic');
+  assert.deepEqual(await termsAsked(rt, topic, adapter), [], 'the parent’s term isn’t linted in the topic');
   assert.equal(arrange.glossaryFor(rt, topic)['step-2'].definition, 'Show matches as highlights.');
   const r = rt.toolsFor(adapter.calls.at(-1).sessionId, { threadId: topic }).define_term({ term: 'Step 2', definition: 'Quote the match instead.' });
   assert.match(r.message, /over the conversation’s definition/);
@@ -868,7 +921,7 @@ test('a report the reply doesn’t match, or about a turn this runtime never saw
 
 test('what a lint turn shows is never linted, so lint turns can’t chain', async () => {
   const { rt, t, adapter } = setup();
-  adapter.next.push(async (c) => c.text('Step 3 next.'));
+  adapter.next.push(async (c) => c.text('Step 3 next.<br>'));
   adapter.next.push(async (c) => c.tools.show_app({ id: 'fix', title: 'Fix', code: '<svg></svg>' }));
   rt.sendMessage(t.id, { text: 'go' });
   await settle(rt);
@@ -911,8 +964,9 @@ test('#58: only Postbox marks a step stalled', async () => {
 
 test('problems from a turn that failed don’t reach the agent', async () => {
   const { rt, store, t, adapter } = setup();
+  // An undefined term, raw HTML and a diagram the browser measures: each would reach a turn that ended well.
   adapter.next.push(async (c) => {
-    c.text('Step 5 broke.');
+    c.text('Step 5 broke.<br>\n\n```mermaid\ngraph LR\nA-->B\n```');
     throw new Error('boom');
   });
   rt.sendMessage(t.id, { text: 'go' });
@@ -920,7 +974,10 @@ test('problems from a turn that failed don’t reach the agent', async () => {
   const item = store.items(t.id).find((i) => i.kind === 'agent');
   assert.equal(item.status, 'failed');
   assert.equal(rt.diagramCheck(t.id, item.id, { src: 'graph LR\nA-->B', textPx: 7, width: 728 }).sent, false);
+  rt.sendMessage(t.id, { text: 'next' });
+  await settle(rt);
   assert.equal(lints(adapter).length, 0);
+  assert.equal(adapter.calls[1].message.lint, undefined, 'nor folded into the next turn');
 });
 
 test('#46: a diagram the browser couldn’t draw comes back to the agent once, with Mermaid’s message and line', async () => {

@@ -9,7 +9,7 @@ import { GONE_TOOLS } from '../../shared/mcp-tools.mjs';
 import { REMOTE_LIMITS, takenOverText, toolRoute } from '../../shared/remote-protocol.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
 import { AgentFileError, stageFiles } from '../agent-files.mjs';
-import { notedTools } from '../empty-reply.mjs';
+import { noteAnswer, notedTools } from '../empty-reply.mjs';
 import { pictureInfo } from '../media-check.mjs';
 import { keptIfShown } from '../review-files.mjs';
 import { isSkipCode } from '../review-skips.mjs';
@@ -17,6 +17,7 @@ import { recordedTools } from '../scheduled-wakes.mjs';
 import { withUrgent } from '../subagent-end.mjs';
 import { closedTo, READ_TOOLS, unsaved } from '../tool-gate.mjs';
 import { viewApp } from '../view-app/view-app.mjs';
+import { replayNote } from './host/broker-pictures.mjs';
 import { linkOf } from './turns-need.mjs';
 import { KEPT_REPLY_CHARS, keepReply, keptReplies, key, remoteOf, STOPPED_TEXT, send, sessionOfTurn, unowned } from './turns-shared.mjs';
 
@@ -30,8 +31,31 @@ import { KEPT_REPLY_CHARS, keepReply, keptReplies, key, remoteOf, STOPPED_TEXT, 
 const REPEATABLE = READ_TOOLS;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-/** view_app’s turn, for an agent on a host: it answers there before it would render or ask anything (#417). */
-const ON_HOST = { threadId: () => '', endSegment: () => {}, images: false };
+/**
+ * view_app for an agent on a host (#417, #2896): its picture goes with the reply’s images, as a review’s do, where the
+ * agent’s backend sees a tool’s images and the daemon and the calling shim both carry them.
+ * @param {RemoteTurns} rts @param {Live} live @param {boolean} carried @param {any} args
+ */
+async function viewOnHost(rts, live, carried, args) {
+  const turn = /** @type {any} */ (live.rt);
+  const seen = rts.rt.adapters.get(rts.rt.personas.forSession(rts.rt.session(live.sessionId))?.backend)?.capabilities?.images === true;
+  const endSegment = () => {
+    turn.segment = null;
+  };
+  const { image, ...r } = await viewApp(rts.rt, live.sessionId, args, { threadId: () => turn.threadId, endSegment, images: carried && seen, blind: !seen });
+  return image ? { ...r, images: [{ name: `${args?.appId}.png`, ...image }] } : r;
+}
+
+/**
+ * A reply’s text as its repeat gets it. A kept reply has no picture, so view_app’s says its own went only the first
+ * time, and how to take it again. @param {{ args: Record<string, any> }} m @param {string} text @param {{ name: string }[]} [images]
+ */
+function keptText(m, text, images) {
+  if (!images?.length) return cutText(text, KEPT_REPLY_CHARS);
+  const names = images.map((i) => i.name);
+  const note = replayNote(names, m.args?.appId, { again: true, app: true });
+  return `${cutText(text, KEPT_REPLY_CHARS - note.length - 2)}\n\n${note}`;
+}
 
 /**
  * A shim tool call: applied through the same tools the laptop’s MCP server uses, and answered with `reply`.
@@ -66,7 +90,7 @@ export async function onTool(rts, hostId, m) {
   const text = cutText(queued ? r.text : withUrgent(rts.rt, live.sessionId, r.text, live.rt), REMOTE_LIMITS.replyChars);
   // The reply is kept for the daemon’s repeats, which come after a hello until one is heard: a link that drops
   // before it lands mustn’t post a hand-off, or schedule a wake, twice (#439).
-  if (!REPEATABLE.has(m.name)) keepReply(rts, live.sessionId, { turn: m.turn, id: m.id, ok: r.ok, text: cutText(text, KEPT_REPLY_CHARS) });
+  if (!REPEATABLE.has(m.name)) keepReply(rts, live.sessionId, { turn: m.turn, id: m.id, ok: r.ok, text: keptText(m, text, r.images) });
   // A queued call’s agent already has its answer (the shim’s, once the daemon took it), so Postbox’s refusal goes to
   // it at its next turn instead; and so does an update of a review that asked the person nothing, whose answer it
   // would wait for (#2217).
@@ -79,9 +103,9 @@ export async function onTool(rts, hostId, m) {
   // What an update left out, whose agent read “sent” (designs/architecture/review-updates.md, “What the author is told”).
   else if (queued && r.left)
     rts.rt.sessions.tell(live.sessionId, `Your ${m.name} call from the host went through, but not all of it: ${cutText(r.left, 2000)}`);
-  // A review’s pictures from read_message, for a backend that sees a tool’s images (#2581): sent with the reply, never
-  // kept with it, since a read isn’t kept (REPEATABLE) and a repeat reads them again; and only to a daemon that said its
-  // shim takes them (the tool’s `images`), which an older one never does.
+  // The pictures of a read_message (#2581, #2896) or a view_app, for a backend that sees a tool’s images: sent with the
+  // reply, never kept with it. A repeated read reads them again (REPEATABLE), and a repeated view_app says they’re
+  // missing (keptText). Only to a daemon that said its shim takes them (the tool’s `images`), which an older one never does.
   const images = r.ok && !queued && m.images === true && r.images?.length ? r.images : undefined;
   return answerSaved(rts, link, m, { ok: r.ok, text: text || (r.ok ? 'Done.' : 'It failed.'), images, ...(r.saves ? { saves: true } : {}) });
 }
@@ -105,8 +129,8 @@ const wakeRefused = (rts, live, m, text) =>
  * can’t be, an asked call’s agent is told. A queued one gets no reply, as one the write gate refuses: the host drops a
  * call once it’s answered, so unanswered, it sends it again.
  * @param {RemoteTurns} rts @param {any} link @param {{ turn: string, id: string, name: string, args: Record<string, any> }} m
- * @param {{ ok: boolean, text: string, images?: { name: string, mimeType: string, data: string }[], saves?: boolean }} r  images: a review’s
- *   pictures (#2581); saves: a read that wrote what its answer promises (tool-gate.mjs)
+ * @param {{ ok: boolean, text: string, images?: { name: string, mimeType: string, data: string }[], saves?: boolean }} r  images: the
+ *   pictures of a read_message (#2581, #2896) or a view_app; saves: a read that wrote what its answer promises (tool-gate.mjs)
  */
 async function answerSaved(rts, link, m, { ok, text, images, saves }) {
   const lost = await unsaved(rts.rt, m.name, { saves });
@@ -144,8 +168,8 @@ function refuseEnded(rts, link, se, m) {
 async function applyTool(rts, live, m) {
   // The asset tools and view_app are their own modules’, beside the runtime’s tools and noted and recorded as they are,
   // as server/mcp.mjs adds them (#417); the asset tools take text only here, since a path names a file on the host.
-  const own = { ...rts.rt.assets.tools(live.sessionId, live.rt, { onHost: true }), view_app: (a) => viewApp(rts.rt, live.sessionId, a, ON_HOST) };
-  // A read returns a review’s pictures as images only where the daemon and the calling shim both carry them (#2581).
+  const own = { ...rts.rt.assets.tools(live.sessionId, live.rt, { onHost: true }), view_app: (a) => viewOnHost(rts, live, m.images === true, a) };
+  // A read returns a review’s or a message’s pictures as images only where the daemon and the calling shim both carry them (#2581, #2896).
   const tools = { ...rts.rt.toolsFor(live.sessionId, live.rt, { hostImages: m.images === true }), ...recordedTools(rts.rt, live.rt, notedTools(live.rt, own)) };
   if (Object.hasOwn(GONE_TOOLS, m.name)) return { ok: false, text: GONE_TOOLS[m.name] };
   if (!Object.hasOwn(tools, m.name)) return { ok: false, text: `There’s no tool called “${m.name}”.` };
@@ -158,22 +182,35 @@ async function applyTool(rts, live, m) {
       m.name === 'show_app' || m.name === 'update_app'
         ? await appFiles(rts, m.args)
         : await rts.rt.assets.blockFiles(live.sessionId, m.name, m.args, { threadId: live.rt.threadId, opens: hostFiles() });
-    // The turn may have been stopped, or the store closed, while its files were stored.
-    const late = () => (live.rt.closed ? STOPPED_TEXT : closedTo(rts.rt, m.name));
-    const r = await keptIfShown(app, (given) => (late() ? { ok: false, message: late() } : tools[m.name](app.args, given)));
+    const r = await keptIfShown(app, (given) => refusedLate(rts, live, m.name, app.args) ?? tools[m.name](app.args, given));
     return {
       ok: !(r.ok === false && !r.waiting),
       asksNoOne: r.asksNoOne === true,
       wakes: r.wakes === true,
       left: r.left,
       saves: r.saves === true,
-      // read_message’s pictures of a review (server/review-pictures.mjs, #2581), which answerSaved sends with the reply.
+      // read_message’s pictures (#2581, #2896) and view_app’s, which answerSaved sends with the reply.
       ...(Array.isArray(r.images) && r.images.length ? { images: r.images } : {}),
       text: r.results ? JSON.stringify(r.results) : String(r.message ?? ''),
     };
   } catch (e) {
     return { ok: false, text: String(e.userMessage ?? e.message) };
   }
+}
+
+/**
+ * The refusal of a call whose turn was stopped, or the store closed, while its files were stored, as its tool’s answer,
+ * or null. The tool didn’t run, so a call refused while its turn runs is noted here, as the tool would be: the agent
+ * went on after any ending reaction, as on the laptop (server/mcp.mjs, refusedLate, #2780).
+ * @param {RemoteTurns} rts @param {Live} live @param {string} name @param {Record<string, any>} args  what Postbox read for it
+ */
+function refusedLate(rts, live, name, args) {
+  if (live.rt.closed) return { ok: false, message: STOPPED_TEXT };
+  const closed = closedTo(rts.rt, name);
+  if (!closed) return null;
+  const r = { ok: false, message: closed };
+  noteAnswer(live.rt, name, r, args);
+  return r;
 }
 
 /**

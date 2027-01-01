@@ -65,11 +65,12 @@ function asksToWake(turn, it, se) {
  * included, by the item’s id (read_conversation gives each one’s) or a block’s id. Calling it again takes it back, unless
  * it ends the turn (`end`, ending-reaction.mjs): then one the agent made before stays.
  * @param {import('./threads.mjs').Threads} threads @param {any} se  the agent @param {{ id?: unknown, emoji?: unknown, end?: unknown }} args
- * @param {any} [turn]  the turn that made the call, or null @param {readonly any[]} [took]  the entries that turn took
- * @param {boolean} [noteOwed]  the agent owes the person a private note’s report (review-note.mjs, owesNoteReport)
- * @param {(e: any) => void} [reportAsked]  marks an answer once held (asked-report.mjs)
+ * @param {any} [turn]  the turn that made the call, or null
+ * @param {{ took?: readonly any[], noteOwed?: boolean, reportAsked?: (e: any) => void, by?: import('./mcp-call-by.mjs').CallBy }} [o]
+ * the entries that turn took; whether the agent owes a private note’s report (owesNoteReport); marking an answer once
+ * held (asked-report.mjs); who in the turn made the call
  */
-export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, took = [], noteOwed = false, reportAsked = () => {}) {
+export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, { took = [], noteOwed = false, reportAsked = () => {}, by = null } = {}) {
   const key = String(id ?? '').trim();
   if (!key) return { ok: false, message: 'Name the item: react { id, emoji }, with an id from read_conversation, or a block’s id.' };
   const found = threads.conversationThreads(se.threadId).flatMap((th) =>
@@ -89,7 +90,7 @@ export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, too
     if (ends && owesReport(turn))
       return { ok: true, held: true, message: `You reacted ${emoji} to ${what}. You haven’t said what you did this turn, so what you write next is posted.` };
     if (ends && owesAnswer(turn, it, took)) {
-      answerHeld(turn, it.id);
+      answerHeld(turn, it.id, by);
       return {
         ok: true,
         held: true,
@@ -103,7 +104,7 @@ export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, too
         held: true,
         message: `You reacted ${emoji} to ${what}. You haven’t reported to the person since the private note on your commit, so what you write next is posted: report the final commit and who checked it, naming them without @.`,
       };
-    const asked = ends ? askedAnswer(turn, it, took) : undefined;
+    const asked = ends ? askedAnswer(turn, it, took, by) : undefined;
     if (asked) {
       reportAsked(asked);
       return {

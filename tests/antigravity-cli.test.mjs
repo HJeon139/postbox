@@ -107,14 +107,23 @@ test('a recorded refused command: a denied step, worded for what happened; a glo
   assert.equal(m.error, null);
 });
 
-test('a turn agy ended at a refused call, with nothing said after it, is marked; one that went on isn’t', () => {
+test('a turn agy ended after a refused call, with nothing said after it, is marked; one that went on isn’t', () => {
   assert.equal(replay('refused').m.endedOnRefusal, 'Ran echo hi > out.txt');
-  // Refused only in the result’s denied_actions.
+  // Refused only in the result’s denied_actions; and so, with another recorded call after it, as in #2914’s streams.
   assert.equal(replay('auto-unavailable').m.endedOnRefusal, 'Ran echo hi > out.txt');
+  const [missing, end] = [fixture('refused-git-then-missing').slice(-3, -1), fixture('auto-unavailable')];
+  const m = createAgyMapper(fakeCtx(), { now: () => 1000 });
+  for (const e of [...end.slice(0, -1), ...missing, end.at(-1)]) m.push(e);
+  assert.equal(m.endedOnRefusal, 'Ran echo hi > out.txt');
   // Refused reads, then a model call agy retried: still the refusal that ended it.
   assert.equal(replay('error-after-refusal').m.endedOnRefusal, 'Read package.json');
+  // A refused read, then the rest of that reply’s calls, then an empty result (#2914): the refusal still ended it.
+  assert.equal(replay('refused-git-then-missing').m.endedOnRefusal, 'Read .git');
   for (const name of ['block', 'first', 'resume', 'error-after-reply']) assert.equal(replay(name).m.endedOnRefusal, null, name);
-  assert.match(refusalFollowUp('Ran ls -la'), /^\[Postbox\] Antigravity refused your last call \(Ran ls -la\).*Nobody was asked/);
+  assert.match(
+    refusalFollowUp('Ran ls -la'),
+    /^\[Postbox\] Antigravity refused a call \(Ran ls -la\), and your turn ended before you replied\..*Nobody was asked/,
+  );
 });
 
 test('a refusal only the result reports: auto mode unavailable, the step ended DONE, denied_actions says otherwise', () => {

@@ -5,22 +5,22 @@
 // killed a subagent’s own background command (2.1.339).
 // Not on a host: the daemon takes the message as a file there, until held-open stdin is proven on a host.
 
+import { showsParts } from './attached-pictures.mjs';
 import { reportsOwed, turnStart } from './claude-reports-owed.mjs';
 import { subagentCalls } from './claude-subagent-work.mjs';
 import { monitorTasks, snapshotOf } from './claude-tasks.mjs';
-import { showsPictures } from './turn-pictures.mjs';
 
 /** What the CLI needs to read stream-json on stdin, and to echo each message it accepts on stdout. */
 export const STREAM_INPUT_ARGS = Object.freeze(['--input-format', 'stream-json', '--replay-user-messages']);
 
 /**
- * The input a turn’s CLI reads: stream-json here, and on a host plain text, unless the message carries a review’s
- * pictures (turn-pictures.mjs, #2581), which go as image parts of one stream-json line, the whole of its stdin file.
+ * The input a turn’s CLI reads: stream-json here, and on a host plain text, unless the message carries
+ * pictures (attached-pictures.mjs, #2581, #2896), which go as image parts of one stream-json line, the whole of its stdin file.
  * Both the flags and how promptIn writes stdin follow this, so they never disagree, even when a picture’s file is gone
  * by the time it’s read: the line then has the text alone.
  * @param {unknown} remote  the turn’s host turn, or null here @param {any} message
  */
-export const streamInput = (remote, message) => !remote || showsPictures(message);
+export const streamInput = (remote, message) => !remote || showsParts(message);
 
 /** The flags for that input. @param {unknown} remote @param {any} message */
 export const inputArgs = (remote, message) => (streamInput(remote, message) ? STREAM_INPUT_ARGS : []);
@@ -28,7 +28,7 @@ export const inputArgs = (remote, message) => (streamInput(remote, message) ? ST
 /**
  * One stream-json user message with `text`, as a line. `priority: "next"` has the CLI read it at its next tool
  * boundary in a running turn (delivery-routes.md, “The routes chosen”); `"now"`, which interrupts, is never sent.
- * `pictures`: content parts after the text, a review’s pictures (turn-pictures.mjs, #2581).
+ * `pictures`: content parts after the text, the person’s pictures and a review’s (attached-pictures.mjs, #2581, #2896).
  * @param {string} text @param {{ priority?: 'next', pictures?: any[] }} [o]
  */
 export function userLine(text, { priority, pictures = [] } = {}) {

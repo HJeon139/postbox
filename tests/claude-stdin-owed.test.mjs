@@ -37,7 +37,7 @@ function onFakeClock(body) {
   }
 }
 
-test('#1975 background-stopped: a task the agent stopped itself closes stdin at the report grace after its result, not the limit', () =>
+test('#1975 background-stopped: a task the person’s interrupt stopped still owes its report, so the report grace closes stdin after its result, not the limit', () =>
   onFakeClock(() => {
     const lines = readFileSync(new URL('fixtures/claude-code/background-stopped.jsonl', import.meta.url), 'utf8')
       .trim()

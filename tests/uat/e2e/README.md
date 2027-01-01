@@ -521,6 +521,19 @@ node tools/uat-run.mjs --scenario p0 --host host-a.example.com --host-setting ho
 node tools/uat-run.mjs --scenario workroom --host host-a.example.com --host-setting host1.claudePath=/home/user/tools/bin/claude --host-setting host1.idleTimeout=1min --file no
 ```
 
+### A host on this computer
+
+A room you drive yourself can have an agent on a host with no other machine (#2897). `tools/host-here.mjs` makes one: Postbox’s real install, connection, daemon, runner and shim, in a folder of its own, with only `ssh` replaced. Give every test room one, so a change that breaks agents on hosts shows there. The runner’s `--host` can’t use it: it measures the host with `ss`, which macOS doesn’t have.
+1. Make it, in a new folder with a short path, such as `/tmp/room1-host`, since its sockets’ paths have a limit: `node tools/host-here.mjs /tmp/room1-host`.
+2. Start Postbox with the command it prints, which puts its `ssh` first on the `PATH`. Every restart needs the same `PATH`. Without it, a turn there fails with “Postbox couldn’t reach host-here.test”, and nothing else is reached. After a restart the host reads Disconnected until something there needs it, such as an agent’s next message, or a turn that was still running: that’s how every host works, not a fault.
+3. In Settings › Hosts, add `host-here.test`. In Edit, set Node’s path to the one it prints, and a short name such as `host-here`, or the agents list shows this computer’s own name. Save, then Install….
+4. Make an agent with Runs on set to that host. Leave its folder empty for an empty one of its own, or give it a clone of its own, never this computer’s copy of the project.
+5. To end, even after a failed run, remove the host in Settings › Hosts first: that’s what stops its daemon. Then stop Postbox and delete the folder.
+
+Claude Code, Codex and Antigravity run there with your own sign-in, where it already is: nothing is copied, and this host uses none of your ssh settings or keys. Kiro CLI doesn’t, since it reads Postbox’s agent file from its own home folder. Every other ssh destination goes to the real `ssh`.
+
+It can’t show Linux, its sandboxes, `/proc` or logind; a real network, its delays and its drops; ssh’s own sign-in and host keys; or a harness with a separate sign-in and usage limit. Agents there can also read this computer’s files, so a path that only exists here isn’t caught. A change to any of those still needs a real host.
+
 ## What keeps a run’s agents off GitHub
 
 A run’s agents read real conversations and do what they ask, and their shells inherit Postbox’s environment, so without a guard they’d have the person’s `gh` login, git credentials, ssh agent and every other credential the runner was started with. `--file no` stops only the runner’s filing, so it isn’t what keeps agents off GitHub. Every run gets this, unless its scenario says `- github: real` (`tools/uat/github-guard.mjs`):

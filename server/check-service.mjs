@@ -51,9 +51,12 @@ export class Checks {
     return lint(this, sessionId, turnId, problems);
   }
 
-  /** Another turn starts: the lint turns still settling join its message instead. @param {string} sessionId @param {any} message */
-  foldLint(sessionId, message) {
-    return foldLint(this, sessionId, message);
+  /**
+   * Another turn starts: the lint turns not yet sent join its message instead, those of only undefined terms from its
+   * own thread. @param {string} sessionId @param {string} threadId @param {any} message
+   */
+  foldLint(sessionId, threadId, message) {
+    return foldLint(this, sessionId, threadId, message);
   }
 
   // ── Stalled steps (#58, #98) ───────────────────────────────────────────────────────
