@@ -2,6 +2,8 @@
 // and what it points at, in the person’s words. An entry keeps no copy of its message, so a message’s words are its
 // item’s, and an answer is told from the card it answers: the queue fetches either when the page hasn’t loaded it.
 
+export const UPDATE_WAIT = 'Postbox is updating. Messages arrive after it restarts.';
+
 /** A block’s name, as the person saw it: its title, else the fallback every block has, else its id. @param {any} block */
 const blockName = (block) => `“${block?.title ?? block?.fallback ?? block?.id}”`;
 
