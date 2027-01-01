@@ -7,16 +7,16 @@
 
 import { execFile as nodeExecFile } from 'node:child_process';
 import { constants, promises as fsp } from 'node:fs';
-import { versionIn } from '../../../shared/cli-version.mjs';
 import { checkHostPath } from '../../../shared/remote-settings.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
 import { GIT_FLOOR, gitVersionIn, meetsGitFloor } from './bundle-checks.mjs';
 import { mergePath } from './login-path.mjs';
+import { programVersion } from './program-version.mjs';
+
+export { VERSION_TIMEOUT_MS } from './program-version.mjs';
 
 /** The oldest Node a runner runs on (the design’s “Finding programs”). */
 export const NODE_MAJOR = 22;
-/** How long `--version` may take. A CLI’s first run can unpack itself, so it’s generous. */
-export const VERSION_TIMEOUT_MS = 10_000;
 /** welcome.harnesses[].looked holds at most this many (REMOTE_LIMITS.looked). */
 const LOOKED_MAX = 32;
 
@@ -106,16 +106,7 @@ export async function findPrograms({
   /** @type {Problem[]} */
   const problems = [];
   const runEnv = loginPath.length ? { ...env, PATH: mergePath(loginPath, env.PATH) } : env;
-  const version = (path) =>
-    new Promise((resolve) => {
-      try {
-        execFile(path, ['--version'], { timeout: VERSION_TIMEOUT_MS, maxBuffer: 64 * 1024, env: runEnv }, (err, stdout) =>
-          resolve(err ? { error: err.message } : { version: versionIn(String(stdout)) }),
-        );
-      } catch (e) {
-        resolve({ error: e.message });
-      }
-    });
+  const version = (path) => programVersion(execFile, runEnv, path);
 
   // Node: the configured one, else the one running this daemon.
   let node = { path: execPath, version: nodeVersion };
