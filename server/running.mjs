@@ -47,6 +47,8 @@ export class Running {
       this.unblock = () => done(undefined);
     });
     this.shuttingDown = false;
+    /** Whether Postbox is finishing (finish): no agent starts a turn from its inbox */
+    this.finishing = false;
   }
 
   /** The session’s live turn, if one runs. @param {string} sessionId */
@@ -226,6 +228,11 @@ export class Running {
   /** The session’s turn on a host no longer waits: attached, given up, or its agent moved off that host. @param {string} sessionId */
   attached(sessionId) {
     this.awaiting.delete(sessionId);
+  }
+
+  /** Postbox stops once the turns under way have ended (server/finish-turns.mjs): what comes now waits for the next start. */
+  finish() {
+    this.finishing = true;
   }
 
   /** Postbox is shutting down (#126). */

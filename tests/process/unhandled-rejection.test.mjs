@@ -66,7 +66,7 @@ async function serve(t, preload = [], env = {}) {
 test('#510 an async timer callback that rejects is logged with its stack, and the server keeps answering', POSIX, async (t) => {
   const { server, log, port } = await serve(t, ['--import', join(ROOT, 'tests/process/reject-on-signal.mjs')]);
   await said(server, log, 'Postbox is running');
-  server.kill('SIGUSR2');
+  server.kill('SIGWINCH');
   await said(server, log, 'the #510 test’s rejection');
   // Its stack too, so the person can tell which callback it was.
   assert.match(log.out, /reject-on-signal\.mjs:\d+/);
