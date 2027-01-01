@@ -185,8 +185,8 @@ async function answerOf(rt, sessionId, { name, r, turn }) {
 }
 
 /**
- * A tool’s reply as MCP content: its text, and for a backend that sees images, the picture view_app took (#95) and a
- * review’s pictures from read_message, each after its name (#2581).
+ * A tool’s reply as MCP content: its text, and for a backend that sees images, the picture view_app took (#95) and the
+ * pictures read_message gives, a review’s (#2581) or a message’s (#2896), each after its name.
  */
 const contentOf = (text, r) => [
   { type: 'text', text },

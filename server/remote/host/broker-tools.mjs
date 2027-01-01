@@ -254,8 +254,10 @@ export async function onReply(b, m, reply) {
   // shim that sends the call again after the daemon restarts. One that can’t be written leaves the call waiting. Its
   // pictures (#2581) aren’t kept: the kept text says they came only once, and how to have them again.
   const names = (m.images ?? []).map((/** @type {any} */ i) => String(i.name));
-  const kept = names.length ? withoutPictures(m.text, names, t.args?.id, { again: true }) : m.text;
-  const plain = names.length ? withoutPictures(m.text, names, t.args?.id, { again: false }) : m.text;
+  const app = t.name === 'view_app';
+  const of = app ? t.args?.appId : t.args?.id;
+  const kept = names.length ? withoutPictures(m.text, names, of, { again: true, app }) : m.text;
+  const plain = names.length ? withoutPictures(m.text, names, of, { again: false, app }) : m.text;
   const release = claim(t);
   const why = await written(b, m.turn, 'tools', { op: 'reply', id: t.id, ok: m.ok, ...(t.route === 'ask' || t.route === 'read' ? { text: kept } : {}) }, true);
   release();

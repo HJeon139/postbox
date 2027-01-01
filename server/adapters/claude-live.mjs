@@ -3,6 +3,7 @@
 // without ctx.live never gets here.
 
 import { readRules } from './attached-files.mjs';
+import { messageParts } from './attached-pictures.mjs';
 import { admitted, grantOf } from './claude-admit.mjs';
 import { endAtResult, notTaken } from './claude-live-end.mjs';
 import { movedSubagents } from './claude-moved-subagents.mjs';
@@ -17,7 +18,6 @@ import { saveGuideRevision } from './persona-guide.mjs';
 import { stopJobUnder, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceWritten } from './prompt-sent.mjs';
 import { effortOf } from './setup.mjs';
-import { pictureParts } from './turn-pictures.mjs';
 
 /**
  * A turn’s mapper, as run() makes the first’s. `persona` is the one the process started with, for a turn the CLI starts
@@ -233,7 +233,7 @@ class LiveTurns {
         this.stdinRead.wrote();
         this.nudges.offer(ctx);
         // Recorded, in UAT recording mode, once the write succeeded, as the first turn’s is (prompt-sent.mjs, #1528).
-        this.child.stdin.write(userLine(prompt, { pictures: pictureParts(message) }), recordOnceWritten(ctx, this.child, { guide, text: prompt }));
+        this.child.stdin.write(userLine(prompt, { pictures: messageParts(message) }), recordOnceWritten(ctx, this.child, { guide, text: prompt }));
       });
   }
 

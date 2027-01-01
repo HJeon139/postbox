@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { claudeModels } from '../remote/host/harness-models.mjs';
+import { messageParts } from './attached-pictures.mjs';
 import { addDirsFor } from './claude-admit.mjs';
 import { findClaude } from './claude-bin.mjs';
 import { claudeEnv, quietTools, runArgs } from './claude-code-args.mjs';
@@ -27,7 +28,6 @@ import { listProcesses, stopJobUnder, stopOnAbort, stopTurn } from './process-gr
 import { recordOnceWritten } from './prompt-sent.mjs';
 import { effortOf, recorderFor } from './setup.mjs';
 import { stderrTail } from './stderr-tail.mjs';
-import { pictureParts } from './turn-pictures.mjs';
 
 export { claudeVersion, findClaude } from './claude-bin.mjs';
 export { claudeArgs } from './claude-code-args.mjs';
@@ -259,7 +259,7 @@ export class ClaudeCodeAdapter {
         ctx.live?.retire();
         return stopTurn(child, { exited, ...procs, unkilled: ctx.unkilled });
       };
-      const read = promptIn(child, prompt, written, { held: !remote, end: atLimit, pictures: pictureParts(message), stream: streamInput(remote, message) });
+      const read = promptIn(child, prompt, written, { held: !remote, end: atLimit, pictures: messageParts(message), stream: streamInput(remote, message) });
       const end = (/** @type {Error | null} */ err) => {
         finished = true;
         stop.off();
