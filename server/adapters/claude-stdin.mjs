@@ -28,7 +28,7 @@ export const inputArgs = (remote, message) => (streamInput(remote, message) ? ST
 /**
  * One stream-json user message with `text`, as a line. `priority: "next"` has the CLI read it at its next tool
  * boundary in a running turn (delivery-routes.md, “The routes chosen”); `"now"`, which interrupts, is never sent.
- * `pictures`: content parts after the text, a review’s pictures (turn-pictures.mjs, #2581).
+ * `pictures`: content parts after the text, the person’s pictures and a review’s (attached-pictures.mjs, #2581, #2896).
  * @param {string} text @param {{ priority?: 'next', pictures?: any[] }} [o]
  */
 export function userLine(text, { priority, pictures = [] } = {}) {

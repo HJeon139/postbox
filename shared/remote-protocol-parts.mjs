@@ -149,8 +149,8 @@ function canonical(s) {
 export const MODEL_IMAGE_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 /**
- * A review’s pictures as MCP content after a tool’s text, each after its name: one mapper for the laptop’s server
- * (server/mcp.mjs) and a host’s shim (shim-harness.mjs), so both give an agent the same parts (#2581).
+ * A tool’s pictures (a review’s, a message’s or an app’s) as MCP content after its text, each after its name:
+ * one mapper for the laptop’s server (server/mcp.mjs) and a host’s shim (shim-harness.mjs), so both give an agent the same parts (#2581).
  * @param {{ name: string, mimeType: string, data: string }[]} images
  */
 export const namedImageParts = (images) =>
