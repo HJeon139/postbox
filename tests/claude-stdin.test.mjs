@@ -55,7 +55,7 @@ const CLOSES = /** @type {const} */ ([
   ['ledger-edits', 348, 'the report turn that starts at 293, not 292'],
   ['background-subagent', 59, 'the report turn’s result: its init (47) came before the first turn’s result (58); 61 is an empty turn (num_turns 0)'],
   ['subagent-tree', 274, 'the two background subagents’ report turns; the foreground one (70) gets none'],
-  ['background-stopped', null, 'a task the agent stopped itself, which the CLI doesn’t report: the report grace closes it (claude-stdin-owed)'],
+  ['background-stopped', null, 'a task the person’s interrupt stopped, whose report the recording ends before: the report grace closes it (claude-stdin-owed)'],
   // A foreground subagent or tracked command sends task_notification too, and no turn reports it (critic’s review).
   ['denials', 229, 'a foreground subagent: at the result'],
   ['permission-subagent', 67, 'a foreground subagent: at the result'],
