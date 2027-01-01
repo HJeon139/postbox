@@ -477,12 +477,15 @@ stateDiagram-v2
     Waiting --> Turn: the checks end, a review or a label change
     Turn --> Watching: the turn ends
     Watching --> Turn: a review, a label change or new check results
+    Watching --> Watching: news that can wait, held for the agent’s next turn
     Watching --> Waiting: the agent waits on it itself
     Watching --> [*]: merged, closed, canceled, or a week passed
 ```
 
 - **What it is.** A schedule like the wait before it, marked `follow` with the time it started. Its news and checks start where the fired wait’s last read left off, so nothing between the two is lost. It reads every five minutes, since it may watch for days.
 - **What doesn’t wake the agent.** A label changed before the follow started, since the agent sets its own labels in that turn. A review in that time does wake it. So does nothing that `gh` can’t read: each would be a paid turn, for as long as GitHub or the network is down.
+- **What waits for the agent’s next turn** (`server/follow-hold.mjs`). In the first live room, 10 of 14 turns a follow started led to no work, so what asks nothing of the agent goes at the start of its next turn, whatever starts that. An agent’s own wait holds nothing.
+  - **Checks that passed again on reviewed work.** The agent was told that commit’s checks had passed, the team reviewed it, and the head is that commit or a merge into it, as when `main` is merged in before the pull request is. The commits say so, not who pushed: agents and the person may share one account. A failure starts a turn, and so does a first pass, even after a review, since the agent may have its ready label to set.
 - **How it ends.** With no turn, when the pull request merges, closes with nothing new to say, or doesn’t exist, or after a week. A merge wakes no one. The line in the room has a Cancel, as any wake’s has.
 - **Who has none.** A temporary agent, which would stay a week for it; an agent whose turn was stopped; and an agent that scheduled its own wait on the pull request, which takes the follow’s place, so one change wakes it once.
 - **What it must not hide.** A follow may never wake its agent, so a room with open work and only follows still counts as stalled: `wakeOf` in `shared/room-line.mjs` skips them, and the line is dated when it was added, not a week ahead. It doesn’t count toward the agent’s pending wakes.

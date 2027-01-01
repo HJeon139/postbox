@@ -12,7 +12,10 @@ const GH_TIMEOUT_MS = 30_000;
 /** gh’s arguments, as an array: a read of the checks and nothing else. @param {{ repo: string, number: number }} pr */
 export const ghChecksArgs = (pr) => ['pr', 'checks', String(pr.number), '--repo', pr.repo, '--json', 'name,bucket,completedAt'];
 
-/** GitHub’s query for a pull request’s reviews and labels added or removed since a time, each with when it happened. */
+/**
+ * GitHub’s query for a pull request’s reviews and labels added or removed since a time, each with when it happened, and
+ * for its head, the head’s first parent and the commits reviewed, which say whether checks ran on work already reviewed.
+ */
 const NEWS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $since: DateTime!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     state
@@ -22,6 +25,8 @@ const NEWS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $since
       ... on LabeledEvent { createdAt label { name } }
       ... on UnlabeledEvent { createdAt label { name } }
     } }
+    commits(last: 1) { nodes { commit { oid parents(first: 1) { totalCount nodes { oid } } } } }
+    reviews(last: 20) { nodes { authorAssociation commit { oid } } }
   } }
 }`;
 
@@ -58,6 +63,17 @@ export function newsOf(answer) {
     if (n?.__typename === 'UnlabeledEvent') return [{ kind: 'unlabeled', at: n.createdAt, label: n.label?.name ?? '' }];
     return [];
   });
+}
+
+/**
+ * A pull request’s head, with the commit a merge was made into as its base, and the commits REVIEWERS reviewed.
+ * @param {any} pr  GitHub’s answer @returns {{ head?: { oid: string, base?: string }, reviewed: string[] }}
+ */
+function commitsOf(pr) {
+  const last = pr?.commits?.nodes?.[0]?.commit;
+  const base = last?.parents?.totalCount > 1 && last.parents.nodes?.[0]?.oid;
+  const reviews = (pr?.reviews?.nodes ?? []).filter((/** @type {any} */ r) => REVIEWERS.has(r?.authorAssociation) && r.commit?.oid);
+  return { ...(last?.oid && { head: { oid: last.oid, ...(base && { base }) } }), reviewed: reviews.map((/** @type {any} */ r) => r.commit.oid) };
 }
 
 /** Runs the person’s gh, from a folder that’s no repository, so only the arguments say which. @param {string[]} args */
@@ -98,7 +114,7 @@ export async function readChecks(pr, run = runGh) {
 }
 
 /**
- * Reads the news since the wake was scheduled, and whether the pull request is OPEN, CLOSED or MERGED. GitHub answers a pull request that doesn’t exist with errors, and a
+ * Reads the news since the wake was scheduled, whether the pull request is OPEN, CLOSED or MERGED, and its commits. GitHub answers a pull request that doesn’t exist with errors, and a
  * read gh exits from with an error fails, whatever JSON it wrote.
  * @param {{ repo: string, number: number, since: number }} pr @param {typeof runGh} [run]  gh, or a test’s stand-in
  */
@@ -112,7 +128,8 @@ export async function readNews(pr, run = runGh) {
   }
   if (answer?.errors?.length) throw new Error(String(answer.errors[0]?.message ?? 'GitHub answered with an error'));
   if (r.err) throw failed(r);
-  return { news: newsOf(answer), state: answer?.data?.repository?.pullRequest?.state };
+  const pull = answer?.data?.repository?.pullRequest;
+  return { news: newsOf(answer), state: pull?.state, ...commitsOf(pull) };
 }
 
 /**
@@ -122,7 +139,10 @@ export async function readNews(pr, run = runGh) {
  * @param {{ repo: string, number: number, since?: number }} pr @param {typeof runGh} [run]  gh, or a test’s stand-in
  */
 export async function readPr(pr, run = runGh) {
-  const [checks, news] = await Promise.allSettled([readChecks(pr, run), pr.since ? readNews({ ...pr, since: pr.since }, run) : { news: [], state: undefined }]);
+  const [checks, news] = await Promise.allSettled([
+    readChecks(pr, run),
+    pr.since ? readNews({ ...pr, since: pr.since }, run) : { news: [], state: undefined, head: undefined, reviewed: undefined },
+  ]);
   /** @type {{ what: string, why: string }[]} */
   const unread = [];
   if (checks.status === 'rejected') unread.push({ what: 'checks', why: String(checks.reason?.message ?? checks.reason) });
@@ -131,6 +151,7 @@ export async function readPr(pr, run = runGh) {
     checks: checks.status === 'fulfilled' ? checks.value : null,
     news: news.status === 'fulfilled' ? news.value.news : null,
     ...(news.status === 'fulfilled' && news.value.state && { state: news.value.state }),
+    ...(news.status === 'fulfilled' && news.value.head && { head: news.value.head, reviewed: news.value.reviewed }),
     unread,
   };
 }

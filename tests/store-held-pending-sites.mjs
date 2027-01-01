@@ -91,7 +91,7 @@ export const PENDING = {
   'schedule-tools.mjs': ['cancelWake', 'scheduleWakeTool'],
   // A checks wake's schedule (#2520), before gh is run and again after, since a cancel or its limit firing meanwhile
   // decides whether it's written and fired; and to read again after a read gh couldn't answer, with the latest schedule.
-  'checks-wake.mjs': ['pollChecks', 'pollChecks', 'pollChecks'],
+  'checks-wake.mjs': ['pollChecks', 'pollChecks', 'pollChecks', 'pollChecks'],
   // A pull request watched after a wake's turn (#2900): the agent's own wait on it, maybe scheduled behind a held commit,
   // and whether its session is still there, decide whether a follow is scheduled or canceled.
   'pr-follow.mjs': ['waitsOn', 'followFor'],
