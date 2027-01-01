@@ -40,8 +40,8 @@ async function slowRoom() {
         control.running++;
         control.active[what]++;
         try {
-          await (control.pause ?? sleep(SYNC));
           if (control.fail?.(what)) throw eio(`the ${what}’s sync`);
+          await (control.pause ?? sleep(SYNC));
           await handle.sync();
           syncs.push({ what, from, to: performance.now() });
         } finally {
