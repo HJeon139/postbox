@@ -47,10 +47,18 @@ export function heardOf(store, ev) {
   return null;
 }
 
-/** Whether an emit that `is` picks is held until its line is synced. @param {import('./store.mjs').Store} store @param {(ev: any) => boolean} is */
-export function heldForSync(store, is) {
-  for (let i = 0; i < store.heldLog.length; i++) if (store.heldLog.at(i).synced && is(store.heldLog.at(i).held)) return true;
-  return false;
+/**
+ * When each emit that `is` picks and that’s held until its line is synced is heard, one promise each, which rejects when
+ * it’s dropped: none when none is held so. @param {import('./store.mjs').Store} store @param {(ev: any) => boolean} is
+ * @returns {Promise<void>[]}
+ */
+export function syncedHeard(store, is) {
+  const waits = [];
+  for (let i = 0; i < store.heldLog.length; i++) {
+    const job = store.heldLog.at(i);
+    if (job.synced && is(job.held)) waits.push(job.heard);
+  }
+  return waits;
 }
 
 /**

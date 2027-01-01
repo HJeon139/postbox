@@ -12,7 +12,7 @@ import { memoryFiles } from './review-memory.mjs';
 import { commentOf, partOf, touchedBy } from './review-part.mjs';
 import { inlineReview } from './review-person.mjs';
 import { wholeReview } from './review-whole.mjs';
-import { heardOnceSynced, heldForSync } from './store-synced.mjs';
+import { heardOnceSynced, syncedHeard } from './store-synced.mjs';
 
 /**
  * @typedef {import('./review-index.mjs').Line} Line
@@ -160,7 +160,14 @@ export class ReviewStore {
     const before = { ...store.pending.item(threadId, itemId) };
     const book = await this.#book(threadId, itemId).catch(nothingChanged);
     const decision = await decide({ ...book, words: (of) => book.words(of).catch(nothingChanged) });
-    if (!decision) return null;
+    const itemIs = (/** @type {any} */ ev) => ev.data?.threadId === threadId && ev.data?.id === itemId;
+    // One that writes nothing was decided on what’s held for its sync, such as a part that’s in: it’s answered once that’s
+    // heard, and refused with it (#2602).
+    if (!decision) {
+      const waits = syncedHeard(store, itemIs);
+      if (waits.length) heard.done = Promise.all(waits).then(() => {});
+      return null;
+    }
     const { lines } = decision;
     this.#mustTake(epoch, threadId, itemId); // the store may have closed meanwhile, and then nothing is written
     const { index } = book;
@@ -174,7 +181,7 @@ export class ReviewStore {
       const same = sameItem(before, store.pending.item(threadId, itemId));
       const event = () => (same ? this.#event(threadId, itemId, decision, part ? { review: part, journal } : {}) : AGAIN);
       // Decided on an answer not yet heard, it names that answer’s bytes and words: heard with it, or dropped with it.
-      const synced = decision.synced || heldForSync(store, (ev) => ev.data?.threadId === threadId && ev.data?.id === itemId);
+      const synced = decision.synced || syncedHeard(store, itemIs).length > 0;
       const [wrote, done] = synced ? heardOnceSynced(store, event) : [event(), heard.done];
       heard.done = done;
       if (names && wrote === true) this.#indexes.set(keyOf(threadId, itemId), Promise.resolve(index));
