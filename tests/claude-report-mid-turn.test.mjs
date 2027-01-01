@@ -97,6 +97,13 @@ test('#2785 only TaskStop is the agent’s stop, a report in a text block pays, 
   assert.equal(owedAfter(...two, report('b1')).owed, 1, 'the turn’s start paid for the first to end, which its line names');
 });
 
+// No recording has a subagent’s TaskStop (none of 44 recordings with a TaskStop), so this holds today’s rule, on the
+// assumption that the CLI skips a stopped command’s report whoever asked for the stop.
+test('#2791 a command a subagent stopped with TaskStop owes no report, as one its parent stopped', () => {
+  const bySubagent = { ...stops('b1'), parent_tool_use_id: 'toolu_agent' };
+  assert.deepEqual(owedAfter(init, listing('b1', 'b2'), bySubagent, ended('b1', 'stopped'), listing('b2'), result), { owed: 0, closed: false });
+});
+
 // background-subagent’s Agent call (17) and its task_started (21). On 2.1.339 the CLI writes a stopped agent’s
 // notification itself, “was stopped by Claude” among them, so TaskStop pays for a shell, not for an agent.
 const subagent = fixture('background-subagent');
