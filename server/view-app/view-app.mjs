@@ -5,6 +5,7 @@
 
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { REVIEW_PICTURES } from '../../shared/limits.mjs';
 import { REGION, regionError, regionText } from '../../shared/review-regions.mjs';
 import { appCheckText } from '../app-check-status.mjs';
 import { AppBrowser, clipWindow, DEFAULT_WINDOW } from './browser.mjs';
@@ -100,7 +101,7 @@ function captureMessage(id, app, win, region, slice, saved) {
  * The tool, for the session it acts for. Refuses an app outside the agent’s conversation, asks the person before the
  * first download, and says plainly when it can’t show anything.
  * @param {any} rt @param {string} sessionId @param {{ appId?: unknown, region?: unknown }} args
- * @param {{ threadId: () => string, endSegment: () => void, images: boolean }} ctx
+ * @param {{ threadId: () => string, endSegment: () => void, images: boolean }} ctx  images: its agent sees a tool’s, on a host through its daemon and shim too
  */
 export async function viewApp(rt, sessionId, { appId, region: rawRegion } = {}, ctx) {
   const se = rt.session(sessionId);
@@ -110,8 +111,24 @@ export async function viewApp(rt, sessionId, { appId, region: rawRegion } = {}, 
     return { ok: false, message: `There’s no app “${id}” in your conversation. Use the appId show_app returned.` };
   const parsed = parseRegion(rawRegion, app.current);
   if (!parsed.ok) return { ok: false, message: parsed.message };
-  const region = parsed.region;
-  if (rt.personas.forSession(se)?.remote?.hostId) return onHost(app);
+  if (!rt.personas.forSession(se)?.remote?.hostId) return picture(rt, sessionId, app, parsed.region, ctx);
+  if (!ctx.images) return onHost(app, 'view_app can’t send a picture to this agent: nothing between it and Postbox carries one in a tool’s answer.');
+  const r = await picture(rt, sessionId, app, parsed.region, ctx, { onHost: true });
+  if (r.ok === false) return onHost(app, r.message);
+  return tooLarge(r.image) ? onHost(app, 'The picture of this app is larger than a tool’s answer carries to another computer.') : r;
+}
+
+/** Whether a picture is past what a reply to a host carries (shared/remote-protocol-parts.mjs, checkImages). @param {{ data: string } | null | undefined} image */
+const tooLarge = (image) => Boolean(image && Buffer.byteLength(image.data, 'base64') > REVIEW_PICTURES.bytes);
+
+/**
+ * The app’s picture, once the person has allowed the browser that takes it, or why there’s none. Saved in the agent’s
+ * folder, but for an agent on a host, whose folder isn’t on this computer.
+ * @param {any} rt @param {string} sessionId @param {any} app @param {any} region
+ * @param {{ threadId: () => string, endSegment: () => void, images: boolean }} ctx @param {{ onHost?: boolean }} [o]
+ */
+async function picture(rt, sessionId, app, region, ctx, { onHost: away = false } = {}) {
+  const { id } = app;
   const view = viewOf(rt);
   const status = view.browser.status();
   if (status === 'no-package')
@@ -150,7 +167,7 @@ export async function viewApp(rt, sessionId, { appId, region: rawRegion } = {}, 
     return { ok: false, message: `Postbox couldn’t render ${id}: ${e.message} The pre-display check still stands.` };
   }
   const name = region ? `${id}-v${app.current}-region-${region.x}-${region.y}.png` : `${id}-v${app.current}.png`;
-  const saved = await save(rt, sessionId, name, png);
+  const saved = away ? null : await save(rt, sessionId, name, png);
   return {
     ok: true,
     message: captureMessage(id, app, win, region, slice, saved),
@@ -159,15 +176,14 @@ export async function viewApp(rt, sessionId, { appId, region: rawRegion } = {}, 
 }
 
 /**
- * An agent on a host gets no picture: a tool’s reply crosses to the host as text alone (shared/remote-protocol.mjs,
- * `reply`). It gets what Postbox knows without one, the current version and its browser check, and the call that
- * reads the code, so a reviewer there judges the app itself rather than its author’s summary or the person’s word (#417).
- * @param {any} app
+ * What an agent on a host gets when no picture comes: why, then what Postbox knows without one, the current version and
+ * its browser check, and the call that reads the code, so a reviewer there judges the app itself rather than its
+ * author’s summary or the person’s word (#417). @param {any} app @param {string} why
  */
-function onHost(app) {
+function onHost(app, why) {
   return {
     ok: false,
-    message: `view_app can’t send a picture to an agent on another computer yet. What Postbox knows of ${app.id} without one:\n${appCheckText(app)}\n\nread_message { id: "${app.id}" } gives its code, and read_message { id: "${app.id}", version } an earlier version’s.`,
+    message: `${why} What Postbox knows of ${app.id} without one:\n${appCheckText(app)}\n\nread_message { id: "${app.id}" } gives its code, and read_message { id: "${app.id}", version } an earlier version’s.`,
   };
 }
 

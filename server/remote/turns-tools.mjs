@@ -30,8 +30,20 @@ import { KEPT_REPLY_CHARS, keepReply, keptReplies, key, remoteOf, STOPPED_TEXT, 
 const REPEATABLE = READ_TOOLS;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-/** view_app’s turn, for an agent on a host: it answers there before it would render or ask anything (#417). */
-const ON_HOST = { threadId: () => '', endSegment: () => {}, images: false };
+/**
+ * view_app for an agent on a host (#417, #2896): its picture goes with the reply’s images, as a review’s do, where the
+ * agent’s backend sees a tool’s images and the daemon and the calling shim both carry them.
+ * @param {RemoteTurns} rts @param {Live} live @param {boolean} carried @param {any} args
+ */
+async function viewOnHost(rts, live, carried, args) {
+  const turn = /** @type {any} */ (live.rt);
+  const sees = rts.rt.adapters.get(rts.rt.personas.forSession(rts.rt.session(live.sessionId))?.backend)?.capabilities?.images === true;
+  const endSegment = () => {
+    turn.segment = null;
+  };
+  const { image, ...r } = await viewApp(rts.rt, live.sessionId, args, { threadId: () => turn.threadId, endSegment, images: carried && sees });
+  return image ? { ...r, images: [{ name: `${args?.appId}.png`, ...image }] } : r;
+}
 
 /**
  * A shim tool call: applied through the same tools the laptop’s MCP server uses, and answered with `reply`.
@@ -144,7 +156,7 @@ function refuseEnded(rts, link, se, m) {
 async function applyTool(rts, live, m) {
   // The asset tools and view_app are their own modules’, beside the runtime’s tools and noted and recorded as they are,
   // as server/mcp.mjs adds them (#417); the asset tools take text only here, since a path names a file on the host.
-  const own = { ...rts.rt.assets.tools(live.sessionId, live.rt, { onHost: true }), view_app: (a) => viewApp(rts.rt, live.sessionId, a, ON_HOST) };
+  const own = { ...rts.rt.assets.tools(live.sessionId, live.rt, { onHost: true }), view_app: (a) => viewOnHost(rts, live, m.images === true, a) };
   // A read returns a review’s pictures as images only where the daemon and the calling shim both carry them (#2581).
   const tools = { ...rts.rt.toolsFor(live.sessionId, live.rt, { hostImages: m.images === true }), ...recordedTools(rts.rt, live.rt, notedTools(live.rt, own)) };
   if (Object.hasOwn(GONE_TOOLS, m.name)) return { ok: false, text: GONE_TOOLS[m.name] };
@@ -167,7 +179,7 @@ async function applyTool(rts, live, m) {
       wakes: r.wakes === true,
       left: r.left,
       saves: r.saves === true,
-      // read_message’s pictures of a review (server/review-pictures.mjs, #2581), which answerSaved sends with the reply.
+      // read_message’s pictures (#2581, #2896) and view_app’s, which answerSaved sends with the reply.
       ...(Array.isArray(r.images) && r.images.length ? { images: r.images } : {}),
       text: r.results ? JSON.stringify(r.results) : String(r.message ?? ''),
     };

@@ -189,7 +189,7 @@ export const attachedPicturesLine = (names) => `[Postbox] The pictures attached 
 /** Either line, as the broker finds it. */
 export const PICTURES_FOLLOW = /^\[Postbox\] The pictures (?:of revision \d+|attached to this message) follow, each after its name: .*\.$/;
 /** The calls whose answer can carry pictures (#2581, #2896): only these wait for, and ask for, `images`. */
-export const PICTURE_TOOLS = new Set(['read_message']);
+export const PICTURE_TOOLS = new Set(['read_message', 'view_app']);
 
 /** `hello.settings`: only HOST_ENFORCED, each checked by remote-settings.mjs so the ranges and the path rule live in one place. */
 export function checkSettings(v) {
