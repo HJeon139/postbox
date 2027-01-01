@@ -234,13 +234,16 @@ function finishSchedule(rt, sc, status, patch = {}) {
   rt.bus.emit('schedule.ended', { sessionId: sc.sessionId });
 }
 
-/** Cancels one pending or running schedule. @param {any} rt @param {string} scheduleId */
-export function cancelWakeSchedule(rt, scheduleId) {
+/**
+ * Cancels one pending or running schedule. @param {any} rt @param {string} scheduleId
+ * @param {'canceled' | 'replaced'} [status]  what its line says: replaced, for a follow whose agent now waits itself (pr-follow.mjs)
+ */
+export function cancelWakeSchedule(rt, scheduleId, status = 'canceled') {
   const sc = rt.store.pending.schedule(scheduleId);
   if (!sc) throw httpError(404, 'That wake-up already happened or was canceled.');
   // A fire waiting in the inbox goes with it, as one held behind a turn did; one a turn took is that turn’s.
   leftOver(rt, sc, ['waiting']);
-  finishSchedule(rt, sc, 'canceled');
+  finishSchedule(rt, sc, status);
 }
 
 /**

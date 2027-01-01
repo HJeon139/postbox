@@ -37,6 +37,6 @@ export function followFor(rt, sc) {
 export function takeOver(rt, sessionId, pr) {
   const old = waitsOn(rt, sessionId, pr).find(isFollow);
   if (!old) return {};
-  rt.cancelSchedule(old.id);
+  rt.cancelSchedule(old.id, 'replaced');
   return { labelsSince: old.checks.follow };
 }
