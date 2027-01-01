@@ -1,10 +1,11 @@
-// A stand-in for `claude` on a remote host, for tests/integration/remote-pipeline.test.mjs (#120, V1). It replays
-// recorded Claude Code streams, speaks MCP to Postbox’s server over stdio, and writes tool_progress heartbeats while a
-// call waits. It writes its events, and every line it wrote to stdout, under POSTBOX_STANDIN_TRACE.
+// A stand-in for `claude` on a remote host, for tests/integration/remote-pipeline.test.mjs (#120, V1), and on either
+// computer for tests/integration/both-places.test.mjs (#2897). It replays recorded Claude Code streams, speaks MCP to
+// Postbox’s server as it was told to, over stdio or HTTP, and writes tool_progress heartbeats while a call waits. It
+// writes its events, and every line it wrote to stdout, under POSTBOX_STANDIN_TRACE.
 
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -48,15 +49,28 @@ const out = (line) => {
 // then permission_prompt for its Bash call; gate does the same, and once allowed the call “runs” until `go` appears in
 // the trace folder; deny plays permission-deny.jsonl, asking permission_prompt for its call. child calls start_agent
 // with a task that says “standin:edit”, and here does the same with here: true; edit, a temporary agent’s, changes
-// a.txt and adds b.txt. Those three, and any other turn, play model-effort.jsonl whole.
-const message = readFileSync(0, 'utf8');
+// a.txt and adds b.txt. calls makes the tool calls in the trace folder’s calls.json, in order, once. Those four, and
+// any other turn, play model-effort.jsonl whole.
+const message = await said();
 // A temporary agent’s message holds what the person said too, so its own scenario is looked for first; and its parent starts
 // it once, not again at its result.
-const named = /\bstandin:(edit)\b/.exec(message) ?? /\bstandin:(allow|gate|deny|child|here)\b/.exec(message);
+const named = /\bstandin:(edit|plain)\b/.exec(message) ?? /\bstandin:(allow|gate|deny|child|here|calls)\b/.exec(message);
 const scenario = !named || message.includes('the task you gave it') ? 'plain' : named[1];
 const at = argv.indexOf('--mcp-config');
 const server = at === -1 ? null : JSON.parse(argv[at + 1]).mcpServers?.postbox;
-trace('start', { pid: process.pid, ppid: process.ppid, argv, scenario, resumeInterrupted: process.env.CLAUDE_CODE_RESUME_INTERRUPTED_TURN ?? null, server });
+/** The .txt files the message names by path, as this process reads them. */
+const files = [...message.matchAll(/\/[^\s"')\]]+\.txt/g)].map(([path]) => ({ path, text: existsSync(path) ? readFileSync(path, 'utf8') : null }));
+trace('start', {
+  files,
+  pid: process.pid,
+  ppid: process.ppid,
+  argv,
+  scenario,
+  message,
+  cwd: process.cwd(),
+  resumeInterrupted: process.env.CLAUDE_CODE_RESUME_INTERRUPTED_TURN ?? null,
+  server,
+});
 
 let sessionId = '';
 // Stopped: the recorded result of a turn stopped with SIGINT, then the turn is over. Exit 1 is a guess, since that
@@ -67,6 +81,32 @@ process.on('SIGINT', () => {
   out(JSON.stringify({ ...stopped, session_id: sessionId || stopped.session_id }));
   process.exit(1);
 });
+
+/** The turn’s message: the whole of stdin, or, for stream-json, whose stdin stays open, its first line’s text. */
+async function said() {
+  if (!argv.includes('--input-format')) return readFileSync(0, 'utf8');
+  for await (const line of createInterface({ input: process.stdin })) return JSON.parse(line).message.content[0].text;
+  return '';
+}
+
+/** An MCP client over HTTP, as an agent on Postbox’s own computer has. @param {{ url: string }} s */
+function connectHttp(s) {
+  let ids = 0;
+  const post = (/** @type {object} */ m) =>
+    fetch(s.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', ...m }) });
+  return {
+    child: null,
+    /** @param {string} method @param {object} params @returns {Promise<any>} */
+    async request(method, params) {
+      const m = await (await post({ id: ++ids, method, params })).json();
+      if (m.error) throw new Error(m.error.message);
+      return m.result;
+    },
+    /** @param {string} method */
+    notify: (method) => void post({ method }),
+    close: async () => {},
+  };
+}
 
 /** An MCP client over the server’s stdio. @param {{ command: string, args?: string[], env?: Record<string, string> }} s */
 function connect(s) {
@@ -141,9 +181,15 @@ const gate = () =>
     }, 20);
   });
 
-const mcp = server ? connect(server) : null;
+/** The client for the server this turn was given, or none. */
+function client() {
+  if (!server) return null;
+  return server.type === 'http' ? connectHttp(server) : connect(server);
+}
+
+const mcp = client();
 if (mcp !== null) {
-  trace('shim', { pid: mcp.child.pid });
+  if (mcp.child) trace('shim', { pid: mcp.child.pid });
   const init = await mcp.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude-code', version: VERSION } });
   mcp.notify('notifications/initialized');
   const list = await mcp.request('tools/list', {});
@@ -157,12 +203,22 @@ if (mcp !== null && (scenario === 'child' || scenario === 'here')) {
   });
   trace('started', { text: r.content?.[0]?.text ?? null, isError: r.isError === true });
 }
+if (mcp !== null && TRACE && scenario === 'calls' && existsSync(join(TRACE, 'calls.json'))) {
+  const calls = JSON.parse(readFileSync(join(TRACE, 'calls.json'), 'utf8'));
+  rmSync(join(TRACE, 'calls.json'));
+  const answers = [];
+  for (const { name, args } of calls) {
+    const r = await mcp.request('tools/call', { name, arguments: args });
+    answers.push({ name, text: r.content?.[0]?.text ?? '', isError: r.isError === true });
+  }
+  trace('called', { answers });
+}
 if (scenario === 'edit') {
   trace('edit', { cwd: process.cwd(), had: readFileSync('a.txt', 'utf8'), message });
   appendFileSync('a.txt', 'three\n');
   appendFileSync('b.txt', 'new\n');
 }
-const plain = ['plain', 'child', 'here', 'edit'].includes(scenario);
+const plain = ['plain', 'child', 'here', 'edit', 'calls'].includes(scenario);
 const RECORDING = { deny: 'permission-deny', allow: 'permission-allow', gate: 'permission-allow' };
 // A temporary agent and its parent each keep the id they were started with, as two real sessions do, and a transcript
 // by it where Claude Code keeps one.
