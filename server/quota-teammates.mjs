@@ -4,6 +4,7 @@
 
 import { quotaOut } from '../shared/agent-state.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { checksName } from './checks-wake.mjs';
 import { children } from './child-grants.mjs';
 import { stoppedBy } from './entry-starts.mjs';
 import { mentionedIn } from './room-mentions.mjs';
@@ -35,6 +36,16 @@ function underWay(rt, se, took) {
     .filter(({ persona }) => persona.child.by === se.id)
     .map(({ se: child }) => `@${child.handle}${quotaOut(child) ? ' (out too)' : ''}`);
   return [...asked, ...(helpers.length ? [`- its helpers: ${helpers.join(', ')}`] : [])];
+}
+
+/**
+ * The pull requests the agent was watching: its own checks waits, Postbox’s watches after them (pr-follow.mjs), and one
+ * whose wake fired and whose turn was refused, which keeps it as `follows`. @param {any} rt @param {any} se
+ */
+function watchedPrs(rt, se) {
+  const prs = Object.values(rt.store.pending.schedules()).filter((sc) => sc.sessionId === se.id && (sc.checks ?? sc.follows));
+  const names = [...new Set(prs.map((sc) => checksName(sc.checks ?? sc.follows)))];
+  return names.length ? [`- pull requests it was watching: ${names.join(', ')}`] : [];
 }
 
 /**
@@ -115,8 +126,9 @@ function tellOne(rt, se, turn, quota, now) {
   const took = turn ? rt.delivery.takenBy(se.id, turn.id).filter((/** @type {any} */ e) => e.from && e.from !== se.handle) : [];
   const fromAgents = took.filter((/** @type {any} */ e) => e.from !== 'you');
   const asked = fromAgents.length ? [] : askedSince(rt, se, conv, now);
-  const had = underWay(rt, se, [...took, ...asked]);
-  if (!turn && !had.length) return;
+  const work = underWay(rt, se, [...took, ...asked]);
+  if (!turn && !work.length) return; // A watched pull request alone may ask nothing of anyone.
+  const had = [...work, ...watchedPrs(rt, se)];
   const when = quota.until ? ` until ${utc(quota.until)}` : ', and its harness didn’t say until when';
   const what = had.length ? ` What it had under way:\n${had.join('\n')}` : '';
   const text = `@${se.handle} is out of quota${when}.${what}\n\nWhoever can, take it over and say here which part you took, or say why it waits for @${se.handle}.`;
