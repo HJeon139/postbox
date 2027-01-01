@@ -38,6 +38,16 @@ export function heardOnceSynced(store, fn) {
 }
 
 /**
+ * When an emit is heard, if it’s held until its line is synced, or null: it rejects when it’s dropped. Read as it’s made,
+ * when it’s the last held. @param {import('./store.mjs').Store} store @param {any} ev  as emit() gave it
+ * @returns {Promise<void> | null}
+ */
+export function heardOf(store, ev) {
+  for (let i = store.heldLog.length - 1; i >= 0; i--) if (store.heldLog.at(i).held === ev) return store.heldLog.at(i).heard ?? null;
+  return null;
+}
+
+/**
  * Drops the first held emit, whose line wasn’t synced: it’s never applied or heard. Its caller is told why once the
  * store has the cause. @param {import('./store.mjs').Store} store
  */

@@ -75,7 +75,8 @@ export async function logRoom() {
     };
   };
   const review = () => store.pending.item(s.t.id, s.item().id).review;
-  return { ...s, dir, control, heard, answer, held, review, said: () => saidIn(s.rt, s.t.id, s.item().id) };
+  // turns: each agent’s turn as it began, which `heard` of the pages would hide.
+  return { ...s, turns: s.heard, dir, control, heard, answer, held, review, said: () => saidIn(s.rt, s.t.id, s.item().id) };
 }
 
 /** @typedef {Awaited<ReturnType<typeof logRoom>>} Room */
@@ -97,6 +98,14 @@ export async function answered() {
   await s.store.flush();
   s.heard.length = 0;
   Object.assign(s.control, { journal: SYNC, log: SYNC });
+  return s;
+}
+
+/** As answered(), with the author’s turn from that answer over, so the next answer is what would start its turn. */
+export async function idle() {
+  const s = await answered();
+  await s.done();
+  await s.store.flush();
   return s;
 }
 
