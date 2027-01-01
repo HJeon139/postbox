@@ -2,7 +2,7 @@
 // write_asset, rename_asset, delete_asset and restore_asset. server/mcp.mjs serves them beside the runtime’s tools, and
 // server/remote/turns-tools.mjs to an agent on a host. Every write goes through writeAsset (server/assets.mjs), the one
 // commit path; the reads answer from the published state, as every read tool does. An agent on a host gets them with
-// text only: a path there names a file on the host, which Postbox can’t read until S5 copies files.
+// text only: a path there names a file on the host, which write_asset doesn’t read until S5 copies files.
 
 import { ASSETS } from '../shared/limits.mjs';
 import { fenceFor, partOf } from '../shared/text-parts.mjs';
@@ -127,7 +127,9 @@ async function writeRequest(assets, sessionId, args, onHost) {
   if ((text === undefined) === (path === undefined)) return refused('write_asset takes text or path: one of them.');
   if (text !== undefined && typeof text !== 'string') return refused('text is the asset’s content, as a string.');
   if (path !== undefined && onHost)
-    return refused('On a remote host, write_asset takes text: Postbox can’t read a file on the host yet. Send the file’s content as text.');
+    return refused(
+      'On a remote host, write_asset takes text, not path: send a text file’s content as text. To show the person a picture, put it in a review block’s files and name it in the review’s content, as ![Chart](chart.png).',
+    );
   if (id !== undefined && name !== undefined) return refused('To change an asset’s name, use rename_asset { id, base, name }.');
   if (id === undefined && base !== undefined) return refused('A new asset has no base: name it, and leave base out. To write to an asset, give its id.');
   const problem = id === undefined ? null : argsProblem({ id, base });
