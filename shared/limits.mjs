@@ -307,6 +307,19 @@ export const PROMPT_CALL_WAIT_MS = 5_000;
 export const CALLER_WAIT_MS = 2_000;
 
 /**
+ * The longest tool_use id a call may name to be waited for (#2780): Claude Code’s are about 30 characters. The agent
+ * sends it, so a longer one names nothing, and Postbox keeps no wait for it.
+ */
+export const CALLER_ID_MAX = 200;
+
+/**
+ * How many calls of one turn may wait for their lines at once (#2780). A batch of JSON-RPC messages can make many calls
+ * at once, each of which would wait CALLER_WAIT_MS; past the bound, a call names nothing at once, as one that names none.
+ * The turn and its subagents make a few at a time.
+ */
+export const CALLER_WAITS_MAX = 16;
+
+/**
  * How long, at most, a host’s permission prompt waits for its turn’s stream to be read up to where the host has it, from
  * when the prompt first came; past it, it’s refused as one whose call never showed (designs/architecture/permissions.md,
  * “The hold”).

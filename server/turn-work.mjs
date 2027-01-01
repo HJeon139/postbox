@@ -114,11 +114,12 @@ export function whenSeen(turn, id, ms, signal = null, ready = null, readyEnd = n
 }
 
 /**
- * Waits up to `ms` for the stream to show the call with this id, as whenSeen does, for a call to one of Postbox’s own
- * tools that asks which agent made it (mcp-call-by.mjs). It holds no prompt open, so heldPrompts leaves it out.
- * @param {any} turn @param {string} id @param {number} ms @returns {Promise<SeenCall | null>}
+ * Waits up to `ms` for the stream to show the call with this id, or until `signal` aborts, as whenSeen does, for a call
+ * to one of Postbox’s own tools that asks which agent made it (mcp-call-by.mjs). It holds no prompt open, so heldPrompts
+ * leaves it out. @param {any} turn @param {string} id @param {number} ms @param {AbortSignal} signal
+ * @returns {Promise<SeenCall | null>}
  */
-export const whenCallSeen = (turn, id, ms) => watch(turn, id, ms, { prompt: false });
+export const whenCallSeen = (turn, id, ms, signal) => watch(turn, id, ms, { signal, prompt: false });
 
 /**
  * whenSeen’s wait. `prompt`: whether it’s a prompt’s, which heldPrompts counts.

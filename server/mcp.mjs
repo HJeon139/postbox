@@ -10,7 +10,7 @@ import { offersBring } from './bring.mjs';
 import { noteAnswer, notedTools } from './empty-reply.mjs';
 import { callBy } from './mcp-call-by.mjs';
 import { BETWEEN_TURNS, callerOf } from './mcp-caller.mjs';
-import { asksByPrompt, NOT_YOUR_PROMPT, permission } from './permission-prompt.mjs';
+import { asksByPrompt, NOT_YOUR_PROMPT, permission, toAbortSignal } from './permission-prompt.mjs';
 import { keptIfShown } from './review-files.mjs';
 import { AgentFileError } from './runtime.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
@@ -30,14 +30,16 @@ const PROTOCOL = '2025-06-18';
  * @param {AbortSignal|import('node:http').ServerResponse|null} [closeOrSignal]  aborted/closed when the HTTP client disconnects
  */
 export async function handleMcp(rt, sessionId, body, turnToken = null, closeOrSignal = null) {
+  // One signal for the request, however many calls a batch holds, so a batch adds one listener to the response.
+  const gone = toAbortSignal(closeOrSignal);
   if (Array.isArray(body)) {
-    const out = (await Promise.all(body.map((m) => one(rt, sessionId, m, turnToken, closeOrSignal)))).filter(Boolean);
+    const out = (await Promise.all(body.map((m) => one(rt, sessionId, m, turnToken, gone)))).filter(Boolean);
     return out.length ? out : null;
   }
-  return one(rt, sessionId, body, turnToken, closeOrSignal);
+  return one(rt, sessionId, body, turnToken, gone);
 }
 
-async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
+async function one(rt, sessionId, msg, turnToken, gone) {
   if (msg?.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
     return { jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32600, message: 'Not a JSON-RPC 2.0 request.' } };
   }
@@ -69,10 +71,13 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
       if (closedTo(rt, name)) return reply({ content: [{ type: 'text', text: closedTo(rt, name) }], isError: true }); // tool-gate.mjs
       const turn = rt.turns.get(sessionId) ?? null;
       const tools = { ...rt.toolsFor(sessionId, turn), ...recordedTools(rt, turn, notedTools(turn, ownTools(rt, sessionId, turn))) };
-      if (name === 'permission_prompt') return reply(asksByPrompt(rt, sessionId) ? await permission(rt, sessionId, args, closeOrSignal) : NOT_YOUR_PROMPT);
+      if (name === 'permission_prompt') return reply(asksByPrompt(rt, sessionId) ? await permission(rt, sessionId, args, gone) : NOT_YOUR_PROMPT);
       if (Object.hasOwn(GONE_TOOLS, name)) return reply({ content: [{ type: 'text', text: GONE_TOOLS[name] }], isError: true });
       if (!(name in tools) || !TOOL_DEFS.some((t) => t.name === name)) return fail(-32602, `There’s no tool called “${name}”.`);
-      const by = await callBy(turn, name, msg.params); // which agent in the turn made it, if it says (#2780)
+      // Which agent in the turn made it, if it says (#2780). A client that left while it waited to learn that made no call.
+      const goneBefore = gone?.aborted;
+      const by = await callBy(turn, name, msg.params, gone);
+      if (gone?.aborted && !goneBefore) return fail(-32001, 'The call’s connection closed before it ran, so Postbox didn’t run it.');
       try {
         // An app’s files (#54) and a review’s images (#780) may come from the agent’s folder, which Postbox reads itself.
         const app =
@@ -81,7 +86,7 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
             : await rt.assets.blockFiles(sessionId, name, args, { threadId: turn?.threadId });
         // Reading its files takes a while (#2219): the turn may have been stopped, or the store closed, since the call came.
         const late = () => refusedLate(rt, { sessionId, turnToken, turn, name, args: app.args, by });
-        const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given, by)), closeOrSignal, turn);
+        const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given, by)), gone, turn);
         return reply(await answerOf(rt, sessionId, { name, r, turn }));
       } catch (e) {
         if (e instanceof AgentFileError) return reply({ content: [{ type: 'text', text: e.message }], isError: true });
