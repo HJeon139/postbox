@@ -249,7 +249,10 @@ test('a focused item’s label points to visible descendants, not itself, and cl
   await page.keyboard.press('Alt+ArrowUp');
   await expect(replyEl).toBeFocused();
   expect(await focusLabel(page)).toMatchObject({ key: reply.id, id: '', selfRef: false, allVisibleDescendants: true });
-  await expect.poll(() => focusedName(page)).toContain('I verified the build.');
+  const replyTime = (await replyEl.locator('.ts').textContent()) ?? '';
+  await expect
+    .poll(() => focusedName(page))
+    .toBe(`researcher: Idle, 0% of context used researcher ${replyTime} I verified the build. Reactions Reply in thread Copy link`);
 
   // Moving focus removes temporary child ids while keeping pre-existing ones, and skips hidden children.
   await page.keyboard.press('Alt+ArrowUp');
@@ -269,7 +272,8 @@ test('a focused item’s label points to visible descendants, not itself, and cl
   await expect(compEl).not.toHaveAttribute('aria-labelledby', /./);
   await expect(compEl.locator(':scope > [id^="item-"]')).toHaveCount(0);
   expect(await focusLabel(page)).toMatchObject({ key: user.id, id: '', selfRef: false, allVisibleDescendants: true });
-  await expect.poll(() => focusedName(page)).toContain('Note: check the release log.');
+  const userTime = (await userEl.locator('.ts').textContent()) ?? '';
+  await expect.poll(() => focusedName(page)).toBe(`${userTime} You Note: check the release log. Reactions Reply in thread Copy link`);
 });
 
 test('a focused system line with direct text nodes is named without self-reference and clears on blur', async ({ page }) => {
