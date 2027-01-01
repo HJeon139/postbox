@@ -8,6 +8,7 @@ import { AdapterRegistry } from '../../server/adapters/adapter.mjs';
 import { folderOf } from '../../server/adapters/folder.mjs';
 import { Runtime } from '../../server/runtime.mjs';
 import { Store } from '../../server/store.mjs';
+import { plainTurn } from '../plain-turn.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 
 export const git = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
@@ -62,10 +63,10 @@ export function setup({ harnesses = {}, hosts } = {}) {
   const play = { planner: [], critic: [], child: [] };
   /** @type {{ who: string, c: any, m: any }[]} */
   const turns = [];
-  adapter.deliver = async (/** @type {any} */ _se, /** @type {any} */ m, /** @type {any} */ c) => {
+  adapter.deliver = async (/** @type {any} */ se, /** @type {any} */ m, /** @type {any} */ c) => {
     const who = c.persona.child ? 'child' : c.persona.handle;
     turns.push({ who, c, m });
-    await (play[who].shift() ?? (async () => c.text('Fine.')))(c, m);
+    await (play[who].shift() ?? plainTurn(rt, se.id, m, 'Fine.'))(c, m);
   };
   for (const a of standIns) a.deliver = adapter.deliver;
   const people = () => Object.values(store.state.sessions).map((/** @type {any} */ s) => s.handle);
