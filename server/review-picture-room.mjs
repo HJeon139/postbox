@@ -16,10 +16,15 @@ const LINE_MARGIN = 64 * 1024;
  * @param {any} message @param {(a: any) => string | null} pathOf @param {{ remote: boolean, as: 'parts' | 'paths' | 'files' }} o  as: how the backend takes them (review-pictures.mjs, PicturesAs)
  */
 export async function roomFor(message, pathOf, { remote, as }) {
-  if (!remote) return { count: REVIEW_PICTURES.count, bytes: REVIEW_PICTURES.bytes };
+  // The person’s own pictures go first as parts of the message (message-pictures.mjs), and take from both limits.
+  const own = /** @type {{ size: number }[]} */ (message?.attachedPictures ?? []);
+  const taken = own.reduce((n, p) => n + p.size, 0);
+  const count = Math.max(0, REVIEW_PICTURES.count - own.length);
+  const bytes = Math.max(0, REVIEW_PICTURES.bytes - taken);
+  if (!remote) return { count, bytes };
   if (as === 'parts') {
     const text = Buffer.byteLength(JSON.stringify(formatMessage(message, pathOf))) + LINE_MARGIN;
-    return { count: REVIEW_PICTURES.count, bytes: Math.max(0, Math.min(REVIEW_PICTURES.bytes, Math.floor(((REMOTE_LIMITS.fileBytes - text) * 3) / 4))) };
+    return { count, bytes: Math.max(0, Math.min(bytes, Math.floor(((REMOTE_LIMITS.fileBytes - text) * 3) / 4) - taken)) };
   }
   const files = (Array.isArray(message?.attachments) ? message.attachments : []).map((a) => pathOf(a)).filter(Boolean);
   const sizes = await Promise.all(
