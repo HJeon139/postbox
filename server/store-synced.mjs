@@ -47,6 +47,12 @@ export function heardOf(store, ev) {
   return null;
 }
 
+/** Whether an emit that `is` picks is held until its line is synced. @param {import('./store.mjs').Store} store @param {(ev: any) => boolean} is */
+export function heldForSync(store, is) {
+  for (let i = 0; i < store.heldLog.length; i++) if (store.heldLog.at(i).synced && is(store.heldLog.at(i).held)) return true;
+  return false;
+}
+
 /**
  * Drops the first held emit, whose line wasn’t synced: it’s never applied or heard. Its caller is told why once the
  * store has the cause. @param {import('./store.mjs').Store} store

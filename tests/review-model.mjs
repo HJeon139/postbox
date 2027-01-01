@@ -75,6 +75,9 @@ class Play extends ModelRoom {
   /** An agent’s, or with none, the person’s: one at a time, so what each did is read before the next. @param {string} [handle] */
   act(handle) {
     const done = this.acts.then(async () => {
+      // A change of the review waits for the person’s answer held behind the commit, and so for the commit (#2602): the
+      // disk takes it first, or the play, which waits for each act, would never let it go.
+      if (this.held && this.answering.length) await this.letGo();
       this.acting = true;
       if (!handle) return this.personActs();
       if (this.item().closed) return;

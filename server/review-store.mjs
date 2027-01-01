@@ -1,8 +1,8 @@
 // The store of a review’s threads and comments (#2217): one append-only journal a review, and an index in memory made
 // from it on the first use after a load. Every change of a review takes its turn in one queue, and one event names its
 // lines by raising the size its item keeps, so a change is whole or absent. The event is emitted, not committed, so the
-// next change is always decided on this one; the person’s answer’s is heard only once the event log is synced through
-// it (designs/architecture/review-threads.md, “A write”).
+// next change is always decided on this one; the person’s answer’s, and one decided on it, is heard only once the
+// event log is synced through it (designs/architecture/review-threads.md, “A write”).
 
 import { linesOf } from './review-convert.mjs';
 import { reviewFolder } from './review-folders.mjs';
@@ -11,7 +11,7 @@ import { journalRows, readJournal, readSpans, writeJournal } from './review-jour
 import { memoryFiles } from './review-memory.mjs';
 import { commentOf, partOf, touchedBy } from './review-part.mjs';
 import { inlineReview } from './review-person.mjs';
-import { heardOnceSynced } from './store-synced.mjs';
+import { heardOnceSynced, heldForSync } from './store-synced.mjs';
 
 /**
  * @typedef {import('./review-index.mjs').Line} Line
@@ -188,7 +188,9 @@ export class ReviewStore {
       const journal = { from: before.review?.size ?? null, size: index.size, threads: touchedBy(index, lines) };
       const same = sameItem(before, store.pending.item(threadId, itemId));
       const event = () => (same ? this.#event(threadId, itemId, decision, part ? { review: part, journal } : {}) : AGAIN);
-      const [wrote, done] = decision.synced ? heardOnceSynced(store, event) : [event(), heard.done];
+      // Decided on an answer not yet heard, it names that answer’s bytes and words: heard with it, or dropped with it.
+      const synced = decision.synced || heldForSync(store, (ev) => ev.data?.threadId === threadId && ev.data?.id === itemId);
+      const [wrote, done] = synced ? heardOnceSynced(store, event) : [event(), heard.done];
       heard.done = done;
       if (names && wrote === true) this.#indexes.set(keyOf(threadId, itemId), Promise.resolve(index));
       else if (names) book.forget();
