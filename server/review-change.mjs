@@ -19,8 +19,9 @@ export const isStopped = (turn) => Boolean(turn?.abort?.signal.aborted && !turn.
  * What a rule decides: what to answer with nothing written (says), or the threads as they’d be, with write(), which
  * makes the event through put and gives the answer. block: the review as a new revision has it, or none. still: whether
  * what the rule read besides the review is as it was, such as who is in the conversation; if not, it’s decided again.
- * person: the person whose send the change is, who started the threads it starts in their name (#2217).
- * @typedef {{ says: any } | { threads: any[], block?: any, still?: () => boolean, write: (put: Put) => any, person?: string | null }} Did
+ * person: the person whose send the change is, who started the threads it starts in their name (#2217). synced: heard
+ * only once the event log holds it (#2602).
+ * @typedef {{ says: any } | { threads: any[], block?: any, still?: () => boolean, write: (put: Put) => any, person?: string | null, synced?: boolean }} Did
  */
 /**
  * Writes a patch of the review’s item, as the rule has it, threads and all, in the one event of the change. how: what
@@ -51,7 +52,7 @@ export async function changeReview(apps, where, itemId, { names, may = () => nul
       answer = did.says;
       return null;
     }
-    const { threads, block, still = () => true, write, person = null } = did;
+    const { threads, block, still = () => true, write, person = null, synced = false } = did;
     // The text a revision replaces is on the disk before the tick that names it, which then waits on no sync (#2602).
     if (block) ahead.push(await keepTextAhead(apps.store, where, item));
     const lines = [
@@ -64,6 +65,7 @@ export async function changeReview(apps, where, itemId, { names, may = () => nul
     return {
       lines: inline ? [] : lines,
       revision: revision + (block ? 1 : 0),
+      synced,
       write(named) {
         const refused = may();
         if (refused) {

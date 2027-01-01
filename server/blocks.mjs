@@ -198,6 +198,8 @@ function submitReview(rt, threadId, itemId, answer) {
       return {
         threads: whole.block?.threads ?? it.block.threads ?? [],
         person: sender?.id ?? null,
+        // Shown as done, on the pages and in its reply, only once the event log holds it through a crash (#2602).
+        synced: true,
         write(put) {
           // Nothing can refuse it now: Postbox knows who sent a review before it’s drawn, so the others’ pages name them (#2221).
           sender?.keep();

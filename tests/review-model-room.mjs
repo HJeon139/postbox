@@ -31,6 +31,10 @@ export class ModelRoom {
     this.held = null;
     /** @type {Promise<any>} the act under way, which the next waits for */
     this.acts = Promise.resolve();
+    /** @type {Promise<void>[]} the person’s answers whose reply waits behind the held commit (#2602) */
+    this.answering = [];
+    /** @type {Promise<void> | null} the held commit let go, until it and the answers behind it land */
+    this.landing = null;
     this.acting = false;
     /** Whose newest turn began while an act was being stored, which may settle what it's for. @type {Set<string>} */
     this.raced = new Set();
@@ -120,6 +124,7 @@ export class ModelRoom {
   /** Every act, and every comment it stores, is over. */
   async stored() {
     await this.acts;
+    await Promise.all(this.answering.splice(0));
     await this.rt.apps.reviews.settled();
   }
   async close() {
@@ -135,12 +140,18 @@ export class ModelRoom {
     const until = new Promise((r) => (free = () => r(undefined)));
     this.held = { until, steps: 3, free, commit: this.store.commit([{ type: 'settings', data: { theme: 'system' } }]) };
   }
-  async letGo() {
-    const { free, commit } = this.held;
-    this.held = null;
-    free();
-    await commit;
-    this.tell('— the held commit lands');
+  /** Held until the answers behind it land too, so no second hold gates their sync meanwhile; a second call joins the first. */
+  letGo() {
+    this.landing ??= (async () => {
+      const { free, commit } = this.held;
+      free();
+      await commit;
+      await Promise.all(this.answering.splice(0));
+      this.held = null;
+      this.landing = null;
+      this.tell('— the held commit lands');
+    })();
+    return this.landing;
   }
   /** @param {any} _s @param {any} _m @param {any} _ctx  one turn: the model's */
   async turn(_s, _m, _ctx) {}

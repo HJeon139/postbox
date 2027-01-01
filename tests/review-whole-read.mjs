@@ -1,8 +1,8 @@
 // A review with all its comments, read through the store in one pass over its journal, after the changes before it: what
 // the move’s tests hold a moved review to. Postbox itself reads a review a page at a time (server/review-paged.mjs, #2217).
 
+import { allKept } from '../server/review-kept-runs.mjs';
 import { yieldTurn } from '../server/review-moves.mjs';
-import { allKept } from '../server/review-store.mjs';
 import { threadNow } from '../server/review-working.mjs';
 
 /** The most threads placed before others get a turn: each finished one looks for its text in the review’s. */

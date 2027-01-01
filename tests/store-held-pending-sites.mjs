@@ -59,6 +59,7 @@ export const PENDING = {
   'block-changes.mjs': ['shownBy', 'chainTo', 'starterOf', 'starterOf'],
   // (and askedAgain, the review as the update leaves it, for its answer); the starter a temporary agent's update is made as (#2417)
   'block-update.mjs': ['answerDelivered', 'updateBlock'],
+  'block-unread.mjs': ['unreadAnswer'], // the answer update_block’s refusal gives once it’s heard, as the next change reads it (#2602)
   'block-written.mjs': ['askedAgain'],
   'catch-up.mjs': ['moveMarkers'], // the conversation of a topic an item moved in, maybe opened behind a held commit, whose sessions' markers move (#1041)
   'delivery.mjs': ['send', 'sessionIds', 'inbox', 'wantsTurn', 'take', 'stopped'], // the sessions with inboxes, an inbox's entries and its session, maybe just made, decide each entry's next state and the wake (#796's class), as whether one is on a review does at a Stop (#2215)
