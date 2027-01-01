@@ -78,7 +78,15 @@ export class HeldLog extends Fifo {
   }
 
   shift() {
-    const job = super.shift();
+    return this.#untouch(super.shift());
+  }
+
+  pop() {
+    return this.#untouch(super.pop());
+  }
+
+  /** @param {any} job */
+  #untouch(job) {
     for (const name of job?.touches ?? []) {
       const n = (this.touched.get(name) ?? 0) - 1;
       if (n > 0) this.touched.set(name, n);

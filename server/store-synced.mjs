@@ -6,34 +6,48 @@
 
 /**
  * Runs fn with each emit it makes held until its line is synced. Gives what fn gives, and when they’re all heard: it
- * rejects, with none of them applied, when their line can’t be synced.
+ * rejects, with none of them applied, when their line can’t be synced. When fn throws, what it emitted is dropped.
  * @template T @param {import('./store.mjs').Store} store @param {() => T} fn @returns {[T, Promise<void>]}
  */
 export function heardOnceSynced(store, fn) {
   // Nothing held now would be written until a Retry, which drops it unheard: the caller checks writes are open first.
   if (!store.writable) throw store.cause;
-  /** @type {Promise<void>[]} */
-  const heard = [];
+  /** @type {any[]} */
+  const jobs = [];
   store.syncing = (job) => {
-    heard.push(
-      new Promise((resolve, reject) => {
-        job.synced = { resolve, reject };
-      }),
-    );
+    job.heard = new Promise((resolve, reject) => {
+      job.synced = { resolve, reject };
+    });
+    jobs.push(job);
   };
   try {
-    return [fn(), Promise.all(heard).then(() => {})];
+    const value = fn();
+    return [value, Promise.all(jobs.map((job) => job.heard)).then(() => {})];
+  } catch (e) {
+    // Refused whole, as a run that throws before it emits: none of it is written or heard. What it emitted is the last
+    // held, since nothing else emits while it runs.
+    for (const job of jobs.reverse()) {
+      store.queue.splice(store.queue.lastIndexOf(job), 1);
+      store.heldLog.pop();
+      dropped(store);
+    }
+    throw e;
   } finally {
     store.syncing = null;
   }
 }
 
 /**
- * Drops a held emit whose line wasn’t synced, the first that’s held: it’s never applied or heard. Its caller is told
- * why once the store has the cause. @param {import('./store.mjs').Store} store
+ * Drops the first held emit, whose line wasn’t synced: it’s never applied or heard. Its caller is told why once the
+ * store has the cause. @param {import('./store.mjs').Store} store
  */
 export function dropSynced(store) {
   store.heldLog.shift();
+  dropped(store);
+}
+
+/** What a held emit taken out of heldLog unapplied leaves to count. @param {import('./store.mjs').Store} store */
+function dropped(store) {
   store.held--;
   store.views.clear(); // a pending view may have been built with it
 }
