@@ -1,7 +1,8 @@
 // When browser and server checks are delivered to an agent after its turn: the lint entry each agent turn gets, the
-// problems that join it until its lint turn goes, the problems a new turn takes in instead (all a lint turn of only
-// undefined terms ever gets), and the one line a lint turn that wrote nothing leaves. The lint entries and their timers are Checks’ (server/check-service.mjs,
-// checks.lints), which calls each with itself, and a lint turn reaches its agent through Checks’ send port.
+// problems that join it until its lint turn goes, the problems a new turn takes in instead (where a lint turn of only
+// undefined terms waits, unsent, for the agent’s next turn in its thread), and the one line a lint turn that wrote
+// nothing leaves. The lint entries and their timers are Checks’ (server/check-service.mjs, checks.lints), which calls
+// each with itself, and a lint turn reaches its agent through Checks’ send port.
 
 import { formatLint, lintMessage } from './checks.mjs';
 
