@@ -16,7 +16,8 @@ const PROFILES = '/etc/apparmor.d';
 // Ignore quoted delimiters, comments and includes. Only complete rules in the profile itself count.
 /** @param {string} text */
 function* profiles(text) {
-  const tokens = /"(?:\\.|[^"\\\n])*"|#.*|\binclude\s+(?:if\s+exists\s+)?(?:<[^<>\n]+>|"[^"\n]+")|@\{[^{}\n]+\}[^\s",{}]*|[^\s#",{}]+|["{},]/g;
+  const tokens =
+    /"(?:\\.|[^"\\\n])*"|#.*|\binclude\s+(?:if\s+exists\s+)?(?:<[^<>\n]+>|"[^"\n]+")|@\{[^{}\n]+\}(?:[^\s#",{}]|\{[^{}\s"#]*\})*|[^\s#",{}]+(?:\{[^{}\s"#]*\}[^\s#",{}]*)*|["{},]/g;
   let depth = 0;
   let header = [];
   let rule = [];
@@ -47,6 +48,38 @@ function* profiles(text) {
   if (header.length) yield { header, grants: false };
 }
 
+/** Match an AppArmor attachment glob (*, **, ?, {a,b}) against path without regex backtracking.
+ * @param {string} glob @param {string} path @param {Set<number>} [from]
+ * @returns {Set<number>}
+ */
+function matchGlob(glob, path, from = new Set([0])) {
+  let at = from;
+  for (const [token] of glob.matchAll(/\*+|\?|\{[^{}]*\}|[^*?{]+|\{/g)) {
+    if (!at.size) break;
+    const next = new Set();
+    if (token === '?') {
+      for (const i of at) if (i < path.length && path[i] !== '/') next.add(i + 1);
+    } else if (token.startsWith('*')) {
+      const stop = token.length > 1 ? '' : '/';
+      for (const i of at) {
+        for (let j = i; j <= path.length; j++) {
+          if (next.has(j)) break;
+          next.add(j);
+          if (stop && path[j] === stop) break;
+        }
+      }
+    } else if (token.startsWith('{') && token.endsWith('}')) {
+      for (const part of token.slice(1, -1).split(',')) {
+        for (const j of matchGlob(part, path, at)) next.add(j);
+      }
+    } else {
+      for (const i of at) if (path.startsWith(token, i)) next.add(i + token.length);
+    }
+    at = next;
+  }
+  return at;
+}
+
 /** Only an exact attachment can clear the warning. An unclear profile still leaves the start to the harness.
  * @param {string[]} header @param {string} path
  */
@@ -56,7 +89,11 @@ function attachment(header, path) {
   if (index < 0) {
     const program = path.slice(path.lastIndexOf('/'));
     if (header[0] === 'profile' && header[1] === program.slice(1) && !header[2]?.includes('/')) return 'uncertain';
-    const pattern = header.some((word) => /[*?{]/.test(word) && word.replace(/"$/, '').endsWith(program));
+    const pattern = header.some((word) => {
+      const raw = word.startsWith('"') && word.endsWith('"') ? word.slice(1, -1) : word;
+      if (raw.includes('@{') && raw.endsWith(program)) return true;
+      return raw.startsWith('/') && /[*?{]/.test(raw) && matchGlob(raw, path).has(path.length);
+    });
     return pattern ? 'uncertain' : null;
   }
   if (index > 0 && (header[0] !== 'profile' || index > 2)) return 'uncertain';

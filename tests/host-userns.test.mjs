@@ -267,3 +267,28 @@ test('profile discovery bounds reads, prioritizes named policies and warns if th
   assert.equal(reads[1], '/etc/apparmor.d/bwrap');
   assert.equal(reads.length, 513);
 });
+
+test('an unquoted brace attachment warns as inconclusive instead of missing', async () => {
+  const { options, files } = host([codex, system]);
+  files.set('/etc/apparmor.d/bwrap', 'profile bwrap /usr/{bin,sbin}/bwrap { userns, }');
+  const codes = (await findPrograms(options)).problems.map((p) => p.code);
+  assert.deepEqual(codes, ['userns-codex-uncertain']);
+});
+
+test('matching attachment globs warn as inconclusive while unrelated globs stay missing', async () => {
+  for (const profile of [
+    'profile sb /usr/bin/bw* { userns, }',
+    'profile sb "/usr/bin/bw*" { userns, }',
+    'profile sb /usr/bin/bwr?p { userns, }',
+    'profile sb /usr/**/bwrap { userns, }',
+  ]) {
+    const { options, files } = host([codex, system]);
+    files.set('/etc/apparmor.d/site', profile);
+    const codes = (await findPrograms(options)).problems.map((p) => p.code);
+    assert.deepEqual(codes, ['userns-codex-uncertain'], profile);
+  }
+  const { options, files } = host([codex, system]);
+  files.set('/etc/apparmor.d/site', 'profile foo /usr/bin/foo* { userns, }\nprofile bar /usr/{sbin,local}/bwrap { userns, }');
+  const codes = (await findPrograms(options)).problems.map((p) => p.code);
+  assert.deepEqual(codes, ['userns-codex']);
+});
