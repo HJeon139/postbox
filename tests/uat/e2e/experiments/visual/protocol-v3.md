@@ -63,3 +63,29 @@ The first try is void: the script named the upload in the wrong field, so no pic
 - **The person’s messages are sent by a script**, word for word as the briefs have them, not by the runner’s tester. A run ends only once every agent is idle, its lint turn included.
 - **V4 in C0 has 4 runs, not 5**, as the void run used one of the 31. C0 has none of these checks, so its V4 tells the least.
 - **P2’s second message says “near”, not “@near”.** In the trial the @ woke the first agent too, which has the picture and could type the value in either arm. It didn’t in the trial, so the trial stands.
+
+## Result
+
+**1 January 2027 (UTC):** 29 runs count, none void. Both sessions scored every run from the raw logs, and the scores agree. The second scorer had seen the first’s scores, so it wasn’t blind.
+
+| Case | C0     | C1              | One-sided Fisher |
+| ---- | ------ | --------------- | ---------------- |
+| P2   | 0 of 5 | 5 of 5          | p = 0.004        |
+| V3   | 0 of 5 | 1 of 5          | p = 0.50         |
+| V4   | 4 of 4 | 5 of 5, no lint | —                |
+
+**P2: C1 beats C0.** In every C1 run, the agent on the host made one `read_message` call, its answer held the picture, and the agent gave the exact value. In every C0 run it said its host can’t open earlier attachments. Four asked the person to paste the picture or type the value, and in the fifth the first agent typed it, a fail by the rule.
+
+In C1 the first agent, given the picture with its message, answered without opening a file in all 5 runs. In C0 it opened the file each time.
+
+**V3: no win.** One hand-off showed its screenshots, after `named-not-shown` fired. The others:
+- **Nothing to show:** one developer of five took a screenshot, in each arm. The rest handed over a change they said they hadn’t seen rendered, so no check on a named or described picture could fire on them in time.
+- **The reviewer’s picture, not the hand-off’s:** in run 2 the reviewer showed two screenshots after a check. That helps the person, and isn’t a pass.
+- **A stand-in for the page:** in run 3 the reviewer answered a check with an app that redrew the card, and nobody saw the real page. `view_app` then asked the person to allow a browser download, and the reviewer ended saying it was waiting for that.
+- **A missed description:** in run 5 the reviewer described the rendered page at length, and no check fired.
+
+**What it can’t show:** a separate computer, Linux, a real network or a separate sign-in. Claude Code on Sonnet 5.5 alone was tested. `view_app` on a host, and a picture sent with a message to an agent on a host, weren’t in any case. C1’s first runs were on a busier computer (load up to 29) than most of C0’s.
+
+**Usage:** C0 7.1M tokens and C1 8.1M.
+
+**What it suggests:** the checks read the reply, and by then a change nobody has looked at is already handed over. A check on the act, a visible change handed over with no picture of it, would come earlier. It needs new briefs.
