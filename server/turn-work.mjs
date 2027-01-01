@@ -47,7 +47,7 @@ export function workEvents(work, turn, live) {
 
 /** @param {any} turn @returns {Map<string, SeenCall>} */
 const seenOf = (turn) => (turn.seenCalls ??= new Map());
-/** @param {any} turn @returns {Map<string, Set<() => void>>} */
+/** Each wait for a call’s line, marked by whether it’s a prompt’s. @param {any} turn @returns {Map<string, Set<(() => void) & { prompt?: boolean }>>} */
 const watchersOf = (turn) => (turn.callWatchers ??= new Map());
 
 /**
@@ -94,8 +94,11 @@ export function claimAhead(turn, id, by) {
   else if (call.state === 'open') Object.assign(call, { state: 'claimed', by });
 }
 
-/** How many prompts of this turn wait for their call’s line now, each in whenSeen. @param {any} turn */
-export const heldPrompts = (turn) => [...watchersOf(turn).values()].reduce((n, set) => n + set.size, 0);
+/**
+ * How many prompts of this turn wait for their call’s line now, each in whenSeen. A call to Postbox’s own tools that
+ * waits (whenCallSeen) isn’t a prompt. @param {any} turn
+ */
+export const heldPrompts = (turn) => [...watchersOf(turn).values()].reduce((n, set) => n + [...set].filter((w) => w.prompt).length, 0);
 
 /**
  * Waits up to `ms` for the stream to show the call with this id, or until `signal` aborts. Resolves to the call, or
@@ -107,6 +110,23 @@ export const heldPrompts = (turn) => [...watchersOf(turn).values()].reduce((n, s
  * @returns {Promise<SeenCall | null>}
  */
 export function whenSeen(turn, id, ms, signal = null, ready = null, readyEnd = null) {
+  return watch(turn, id, ms, { signal, ready, readyEnd, prompt: true });
+}
+
+/**
+ * Waits up to `ms` for the stream to show the call with this id, as whenSeen does, for a call to one of Postbox’s own
+ * tools that asks which agent made it (mcp-call-by.mjs). It holds no prompt open, so heldPrompts leaves it out.
+ * @param {any} turn @param {string} id @param {number} ms @returns {Promise<SeenCall | null>}
+ */
+export const whenCallSeen = (turn, id, ms) => watch(turn, id, ms, { prompt: false });
+
+/**
+ * whenSeen’s wait. `prompt`: whether it’s a prompt’s, which heldPrompts counts.
+ * @param {any} turn @param {string} id @param {number} ms
+ * @param {{ signal?: AbortSignal | null, ready?: Promise<unknown> | null, readyEnd?: Promise<unknown> | null, prompt: boolean }} o
+ * @returns {Promise<SeenCall | null>}
+ */
+function watch(turn, id, ms, { signal = null, ready = null, readyEnd = null, prompt }) {
   const now = seenCall(turn, id);
   if (now || signal?.aborted) return Promise.resolve(now);
   return new Promise((resolve) => {
@@ -137,6 +157,6 @@ export function whenSeen(turn, id, ms, signal = null, ready = null, readyEnd = n
       void readyEnd?.then(cut, cut);
     } else bound();
     signal?.addEventListener('abort', done, { once: true });
-    set.add(done);
+    set.add(Object.assign(done, { prompt }));
   });
 }

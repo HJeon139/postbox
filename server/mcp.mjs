@@ -8,6 +8,7 @@ import { namedImageParts } from '../shared/remote-protocol-parts.mjs';
 import { withCheck } from './app-check-wait.mjs';
 import { offersBring } from './bring.mjs';
 import { noteAnswer, notedTools } from './empty-reply.mjs';
+import { callBy } from './mcp-call-by.mjs';
 import { BETWEEN_TURNS, callerOf } from './mcp-caller.mjs';
 import { asksByPrompt, NOT_YOUR_PROMPT, permission } from './permission-prompt.mjs';
 import { keptIfShown } from './review-files.mjs';
@@ -71,6 +72,7 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
       if (name === 'permission_prompt') return reply(asksByPrompt(rt, sessionId) ? await permission(rt, sessionId, args, closeOrSignal) : NOT_YOUR_PROMPT);
       if (Object.hasOwn(GONE_TOOLS, name)) return reply({ content: [{ type: 'text', text: GONE_TOOLS[name] }], isError: true });
       if (!(name in tools) || !TOOL_DEFS.some((t) => t.name === name)) return fail(-32602, `There’s no tool called “${name}”.`);
+      const by = await callBy(turn, name, msg.params); // which agent in the turn made it, if it says (#2780)
       try {
         // An app’s files (#54) and a review’s images (#780) may come from the agent’s folder, which Postbox reads itself.
         const app =
@@ -78,8 +80,8 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
             ? await rt.assets.appFiles(sessionId, args)
             : await rt.assets.blockFiles(sessionId, name, args, { threadId: turn?.threadId });
         // Reading its files takes a while (#2219): the turn may have been stopped, or the store closed, since the call came.
-        const late = () => refusedLate(rt, { sessionId, turnToken, turn, name, args: app.args });
-        const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given)), closeOrSignal, turn);
+        const late = () => refusedLate(rt, { sessionId, turnToken, turn, name, args: app.args, by });
+        const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given, by)), closeOrSignal, turn);
         return reply(await answerOf(rt, sessionId, { name, r, turn }));
       } catch (e) {
         if (e instanceof AgentFileError) return reply({ content: [{ type: 'text', text: e.message }], isError: true });
@@ -114,14 +116,14 @@ function gate(rt, sessionId, token, name) {
  * The refusal of a call that may no longer write, as its tool’s answer, or null. The tool didn’t run, so it’s noted
  * here, as the tool would be (empty-reply.mjs, notedTools): the agent went on after any ending reaction (#2780).
  * @param {any} rt
- * @param {{ sessionId: string, turnToken: string | null, turn: any, name: string, args: any }} call
+ * @param {{ sessionId: string, turnToken: string | null, turn: any, name: string, args: any, by: import('./mcp-call-by.mjs').CallBy }} call
  */
-function refusedLate(rt, { sessionId, turnToken, turn, name, args }) {
+function refusedLate(rt, { sessionId, turnToken, turn, name, args, by }) {
   const gated = gate(rt, sessionId, turnToken, name);
   const message = gated?.refused ?? gated?.result?.content[0].text ?? closedTo(rt, name);
   if (!message) return null;
   const r = { ok: false, message };
-  noteAnswer(turn, name, r, args);
+  noteAnswer(turn, name, r, args, by);
   return r;
 }
 

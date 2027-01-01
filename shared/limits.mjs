@@ -300,6 +300,13 @@ export const REMOTE_READ_TIMEOUT_MS = 100_000;
 export const PROMPT_CALL_WAIT_MS = 5_000;
 
 /**
+ * How long a reaction or a look through Postbox’s MCP server waits for the stream to report the call its harness named
+ * (#2780, server/mcp-call-by.mjs), to learn which agent in the turn made it. The call and its line come by different
+ * pipes, as a prompt’s do. Past it, the call is judged as one that named none.
+ */
+export const CALLER_WAIT_MS = 2_000;
+
+/**
  * How long, at most, a host’s permission prompt waits for its turn’s stream to be read up to where the host has it, from
  * when the prompt first came; past it, it’s refused as one whose call never showed (designs/architecture/permissions.md,
  * “The hold”).
