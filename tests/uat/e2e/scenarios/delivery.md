@@ -3,18 +3,17 @@
 - persona: A maintainer coordinating three agents on a release, who writes short messages, sends a second one before the first is answered, and leaves cards waiting while doing something else. Changes their mind about a queued message and edits it.
 - agents: researcher, critic, developer
 - seed: big-room
-- chain-limit: 3
 - steps: 50
 - conversation: The release, in a long room
 
-All three agents start in a room seeded with about 1,000 items (`- seed: big-room`), so catch-up has to leave things out. The run’s Postbox allows three agent wakes in a chain since your last message (`- chain-limit: 3`): the fourth doesn’t go, and the room says so in one line, with no card (#1623). The run checks that every message addressed to an agent reaches it: held behind a card, buried past the catch-up cap, sent while the agent works, or resent after a turn that failed before any output. A repeat must say it’s a repeat. The fault launcher fails one chosen turn before any output; the phase that needs it turns it on.
+All three agents start in a room seeded with about 1,000 items (`- seed: big-room`), so catch-up has to leave things out. The run checks that every message addressed to an agent reaches it: held behind a card, buried past the catch-up cap, sent while the agent works, or resent after a turn that failed before any output. A repeat must say it’s a repeat. The fault launcher fails one chosen turn before any output; the phase that needs it turns it on.
 
-## Phase 1: A chain stops at its cap, with no card (A1)
+## Phase 1: A long exchange goes on (A1)
 
-- triggers: chain-stopped
+- triggers: agents-went-on
 - steps: 6
 
-Ask @critic and @developer to settle the version number between them, by mentioning each other until they agree, and in the same message ask @researcher and @critic to do the same for the changelog wording. The fourth agent wake since your message doesn’t go: the room says once that agents stopped waking each other, and no card asks you anything (#1623). Say what the conversation shows is waiting on you, then send a message that asks them to finish, and see that they start again.
+Ask @critic and @developer to settle the version number between them, by mentioning each other until they agree, and in the same message ask @researcher and @critic to do the same for the changelog wording. Nothing limits how often agents wake each other, so they go on without you: no card asks you anything, and no line says they stopped. Say what the conversation shows is waiting on you, and whether both pairs reached an answer.
 
 ## Phase 2: A mention past the catch-up cap (A2)
 

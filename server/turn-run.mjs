@@ -16,10 +16,8 @@ import { isRereview, withItsThreads } from './review-rereview.mjs';
 import { clockTurn } from './run-clock.mjs';
 import { holdForClock, refuseWhileHeld } from './run-clock-held.mjs';
 import { prepareScheduledRetry } from './scheduled-wakes.mjs';
-import { endChain } from './side-threads.mjs';
 import { newId } from './store.mjs';
 import { heldTurn, saveBackendState } from './store-outage.mjs';
-import { whenWritable } from './store-wait.mjs';
 import { notUrgent } from './subagent-end.mjs';
 import { withToolsChanged } from './tools-changed.mjs';
 import { arrival } from './turn-batch.mjs';
@@ -295,7 +293,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
   run.then(() => ended(null), ended);
   // The chain’s count resets once the chain ends (#541). While the store can’t be written, that write waits behind the
   // exit’s own (turnExited), which also waits, so it runs after the session has left exiting and sees the chain ended.
-  void turn.exited.then(() => turnExited(rt, turn)).then(() => whenWritable(rt, () => endChain(rt, turn.threadId)));
+  void turn.exited.then(() => turnExited(rt, turn));
 }
 
 /**

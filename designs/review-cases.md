@@ -254,7 +254,7 @@ Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing any
 | 7.4 | Postbox is killed just after a comment is stored | its author still hears it, or the comment isn’t there | New |
 | 7.5 | The author’s turn takes the person’s first send while the second is being stored | the second stands, unread, and the author hears it next | New |
 | 7.6 | A review is withdrawn, then updated with changed content | its open threads are back in the draft. Any other update leaves it closed | Ruling |
-| 7.7 | A stopped or capped reviewer’s re-review, after the move | asked again at the next update | Today |
+| 7.7 | A stopped reviewer’s re-review, after the move | asked again at the next update | Today |
 | 7.8 | The move is held behind a commit | every reader sees the old shape whole or the new: the ones in `tests/store-held-guard.test.mjs`, the page, and a host’s snapshot | Today |
 | 7.9 | A thread finishes | its text then is recorded, and it’s found under the revision it was started on | Ruling |
 | 7.10 | The conversation, or its topic thread, is erased, also with a change under way or a crash midway | the review’s files are gone | Design |
@@ -293,7 +293,7 @@ Built: [`architecture/review-move.md`](architecture/review-move.md). Nothing any
 | 7.43 | More than 20 comments land in one event | all are there, with no request | Design |
 | 7.44 | The person presses anything in a review that was redrawn since the page loaded | the page doesn’t move | Design |
 | 7.45 | The route’s answer comes after events that landed since it was asked | nothing of them is lost, and it isn’t asked again | Design |
-| 7.46 | An agent’s review is taken, and the chain’s cap stops its wake | it’s kept as unheard, and can be sent again | Design |
+| 7.46 | An agent’s review is taken, and its author is stopped before it hears it | it’s kept as unheard, and can be sent again | Today |
 | 7.47 | They follow the end of the conversation, and the rest of a review’s comments come in | it still follows the end, and their next turn of the wheel moves the view by its own amount | Design |
 | 7.48 | “Show 47 more replies” is pressed before they’re here | focus goes to “Loading comments”, then to the first of them as they come | Design |
 | 7.49 | The disk is full as this version first opens the folder, so it can’t say which data format it now holds | Postbox doesn’t start, and says why and what to do; nothing moved, so the older version still opens it with every comment | New |

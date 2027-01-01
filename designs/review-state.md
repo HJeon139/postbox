@@ -90,7 +90,7 @@ Asking everyone at every revision would cost up to 40 reviewer turns for 4 revie
 ### How they’re asked
 
 - **Naming an agent in `required` asks it,** with an entry of its own, Review asked, worded for a first look. Its author needs no @-mention, and the guide says not to add one. One turn takes however many wait. It’s spent only once that agent has a verdict on this revision or the review closes, and it counts in the conversation’s wake chain as a re-review does.
-- **A reviewer whose turn ends without a verdict or a comment on the review wakes its author, once, to say so.** The author can ask again with an @-mention, or withdraw the review. Postbox doesn’t ask the reviewer again by itself. So does one that was stopped, that failed, or that the chain’s cap kept from asking.
+- **A reviewer whose turn ends without a verdict or a comment on the review wakes its author, once, to say so.** The author can ask again with an @-mention, or withdraw the review. Postbox doesn’t ask the reviewer again by itself. So does one that was stopped or that failed.
 - **The person’s “needs you” stays until it’s answered, revised or closed,** for a review that names them in `required`. Today an asking block goes quiet once the person moves on to a later turn (#69). A last approval can come between the author’s turns, so one place raises the need and its notification, whatever turn is running. A review with no `required` keeps today’s rule.
 - **The author hears where the review stands** in the event it already gets for each verdict: “The review is accepted: critic and the person approved revision 7”, or who it still waits on.
 
@@ -209,7 +209,7 @@ flowchart LR
 ```
 
 1. `asked` becomes those in it who are still due, and whoever is asked now, in the write that moved the turn, before any entry is sent.
-2. An agent at the wake chain’s cap isn’t put in `asked`, so the next call asks again. The author is told at its next turn, as today, and the line says “critic wasn’t asked”.
+2. An agent that couldn’t be asked isn’t put in `asked`, so the next call asks again, and the line says “critic wasn’t asked”.
 3. An agent that can’t start a turn now, since its last one failed or it’s out of quota, is asked all the same. The ask waits in its inbox and starts once it recovers. The line and `standsText` say so, from its session, and nobody is woken for it: an author that revises five times would be woken five times for what it can’t help.
 4. A review with no `required` asks no agent. The person’s turn is today’s: the block is of the author’s turn whose call moved it (`turnId`), and `block.asking` is raised.
 
@@ -468,7 +468,7 @@ and in its reason: **“A way to distinguish if a review is blocking on the user
 
 | Approved | Here | Why |
 |---|---|---|
-| A stopped reviewer, or one the chain’s cap kept from asking, wakes its author | its author reads so at its next turn, and the line shows it | A Stop must leave the room stopped, as it does for a mention today. At the cap nothing can be woken |
+| A stopped reviewer wakes its author | its author reads so at its next turn, and the line shows it | A Stop must leave the room stopped, as it does for a mention today. |
 | Whose turn it is comes from the reviewer’s latest entry | from what’s left open of all its entries on this revision | A third comment hid the first two, and rang the person with their request unanswered. And “not yet” said in an addressed comment needs a word back: a new title passed the turn |
 | `revision` left out is refused if the review was revised since the turn started | refused on any revision but the first | An agent woken later could still approve text it never read |
 | An author can add a list until the person has given a verdict | until the person has sent anything | Else a comment of theirs could be passed by naming an agent instead |
@@ -477,7 +477,6 @@ and in its reason: **“A way to distinguish if a review is blocking on the user
 
 - **One author turn a verdict,** as today. Letting those that wait share one saved up to half the author’s turns in the scripts below, and broke “every comment is heard once” in `tests/review-model.mjs`, so it’s a change of its own.
 - **Removing an agent that asked for changes** no longer turns Rejected into Accepted: its request stands until its author answers it (row 3a.27a). A review closed as rejected goes on saying so. The person removes one, or it ends as a temporary agent.
-- **At the wake chain’s cap** the next change to the review asks, not the person’s next message. The line says “wasn’t asked”.
 - **“Waiting on you” is solid on a review with no list, too,** after it goes quiet: it does wait on you, and is in the agent’s “1 open review”. Only the ring stopped, as today.
 - **A review’s header scrolls away** on a long draft. The state isn’t said again in the controls, since each thing is said once.
 - **An agent’s approval settles whichever of its own comments are addressed as it lands,** even one addressed after it read them: `revision` doesn’t catch that, since addressing a comment isn’t a revision. The answer names the ones it resolved, so the agent can reopen one. The person’s approval settles only what their page showed (3a.36e).

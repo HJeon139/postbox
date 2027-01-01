@@ -31,7 +31,7 @@ function rig({ sizeOf = (/** @type {any} */ e) => (e.text ?? `[${e.itemId}]`).le
   running.begin({ sessionId: 'se_b' });
   const bus = new Bus();
   const threads = new Threads({ store, bus });
-  const delivery = new Delivery({ store, bus, running, chainHeld: () => false, sizeOf });
+  const delivery = new Delivery({ store, bus, running, sizeOf });
   /** Posts an item, an agent’s finished message from alpha unless `item` says otherwise. */
   const post = (/** @type {string} */ id, /** @type {any} */ item = {}, threadId = 'th_c') =>
     threads.addItem(threadId, { id, kind: 'agent', handle: 'alpha', text: id, status: 'done', ...item });

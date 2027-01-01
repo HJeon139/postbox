@@ -116,9 +116,9 @@ function handles(hs) {
  * @-mentions an agent. Nothing for any other turn. A turn only replies that came back woke is told how its exchange
  * ends (designs/rooms-at-scale.md, “A reply that names no one”). The person’s Retry still owes its reply
  * (empty-reply.mjs), which goes back.
- * @param {Entry[]} entries @param {string[]} wroteOnly  whom the agent’s last replies here, which only wrote, were for
+ * @param {Entry[]} entries
  */
-function replyGoes(entries, wroteOnly) {
+function replyGoes(entries) {
   const to = backTo(entries);
   if (!to.length) return '.';
   const goes = ` and goes back to ${handles(to)}. @-mention another agent to hand off to them instead.`;
@@ -128,13 +128,7 @@ function replyGoes(entries, wroteOnly) {
   // A Retry’s entries carry whom its failed reply woke, as retryMarks (turns.mjs) reads them.
   if (entries.some((e) => Array.isArray(e.woken))) return `${goes} ${react}`;
   const end = `${react} If you have nothing to add, react with end: true: your turn ends there, and what you write after it isn’t posted.`;
-  // Per exchange: only the agents its last reply in words went to. The others get this one as any reply.
-  const again = to.filter((h) => wroteOnly.includes(h));
-  if (!again.length) return `${goes} ${end}`;
-  const rest = to.filter((h) => !wroteOnly.includes(h));
-  const first = rest.length ? ` and goes back to ${handles(rest)}. @-mention another agent to hand off to them instead.` : '.';
-  const second = `Your last reply to ${handles(again)} only wrote, so this one goes back to ${handles(again)} only if you do work this turn (more than reading the room and reacting)`;
-  return `${first} ${second}: a second in a row to the same agent that only writes doesn’t wake it, so @-mention whoever must act on it or answer it. ${end}`;
+  return `${goes} ${end}`;
 }
 
 /**
@@ -148,9 +142,9 @@ function reactedLine(reacted) {
 }
 
 /** The first part: the entries, with where the reply posts and goes, and who only reacted. */
-function entriesPart({ entries, thread, read, person, wroteOnly, reacted }) {
+function entriesPart({ entries, thread, read, person, reacted }) {
   const n = entries.length;
-  const head = `[Postbox] ${count(n)} ${n === 1 ? 'message' : 'messages'} for you ${place(thread)}. Your reply posts there${replyGoes(entries, wroteOnly)}${reactedLine(reacted)}`;
+  const head = `[Postbox] ${count(n)} ${n === 1 ? 'message' : 'messages'} for you ${place(thread)}. Your reply posts there${replyGoes(entries)}${reactedLine(reacted)}`;
   return [head, ...entries.map((/** @type {Entry} */ e) => entryLine(e, read, person))].join('\n\n');
 }
 
@@ -185,17 +179,16 @@ function tailPart({ tail, notes, thread }) {
  * @param {string[]} [input.notes]  the tail’s newest lines: threads with something new, the person’s reactions
  * @param {string | null} [input.root]  the message a topic thread is about, on the agent’s first turn there
  * @param {string[]} [input.stopped]  ids of entries the person’s Stop kept from starting a turn
- * @param {string[]} [input.wroteOnly]  whom the agent’s last replies in the thread, which only wrote, were for (reply-back.mjs)
  * @param {string[]} [input.reacted]  who woke it only from turns that reacted to its reply and did no work (reply-back.mjs)
  * @param {(e: Entry) => string} [input.person]  who a person’s entry is from; “The person” with none given
  * @param {string | null} [input.about]  who the people say they are, as shared/profile.mjs’s aboutPeople words it; none while no one has saved a profile
  */
-export function turnInput({ entries, thread, read, person, tail = [], notes = [], root = null, stopped = [], wroteOnly = [], reacted = [], about = null }) {
+export function turnInput({ entries, thread, read, person, tail = [], notes = [], root = null, stopped = [], reacted = [], about = null }) {
   const halted = stopped.length
     ? `[Postbox] The person stopped you before a turn started from ${stopped.map((id) => `[${id}]`).join(', ')}. read_message reads one.`
     : null;
   // Who the person says they are (#558), after what the turn is for and apart from the room’s tail, which is cut to its newest.
-  return [root && `[Postbox] ${root}`, entriesPart({ entries, thread, read, person, wroteOnly, reacted }), halted, about, tailPart({ tail, notes, thread })]
+  return [root && `[Postbox] ${root}`, entriesPart({ entries, thread, read, person, reacted }), halted, about, tailPart({ tail, notes, thread })]
     .filter(Boolean)
     .join('\n\n');
 }

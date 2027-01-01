@@ -1,7 +1,6 @@
 // #623: on the wake path, reads of a conversation and its sessions that decide a write read what is held behind a
 // commit too (designs/508/601-held-view.md). An agent that joined while a commit was held wasn’t found by another
-// agent’s wake, which asked the person to add it though it was there; and the person’s message in a topic opened in
-// that window didn’t start the chain’s count again, since the topic’s conversation was looked up in the published state.
+// agent’s wake, which asked the person to add it though it was there.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -38,20 +37,6 @@ test('#623: an agent that joined behind a held commit is woken by another agent,
   );
   assert.equal(result.woke.ok, true, result.woke.message);
   assert.ok(!store.items(result.t.id).some((i) => i.kind === 'add' || i.variant === 'add'), 'no card asks to add it');
-  await store.close();
-});
-
-test('#623: the person’s message in a topic opened behind a held commit starts the chain’s count again', async () => {
-  const { result, store } = await whileHeld(
-    ({ rt, t }) => {
-      const item = rt.threads.addItem(t.id, { kind: 'user', text: 'The table', status: 'done' });
-      const topic = rt.startTopic(t.id, item.id);
-      rt.sendMessage(topic.threadId, { text: '@researcher is row 3 right?' });
-      return { t };
-    },
-    ({ rt, t }) => rt.threads.patch(t.id, { hops: 5 }),
-  );
-  assert.equal(store.state.threads[result.t.id].hops, 0);
   await store.close();
 });
 

@@ -12,7 +12,7 @@ import { Threads } from '../server/threads.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** Delivery over an empty store with two sessions, alpha and beta, in conversation th_c, and a record of entry.waiting. */
-function rig({ chainHeld = () => false } = {}) {
+function rig() {
   const store = new Store(null);
   for (const [id, handle] of [
     ['se_a', 'alpha'],
@@ -23,7 +23,7 @@ function rig({ chainHeld = () => false } = {}) {
   const running = new Running();
   const woke = [];
   bus.on('entry.waiting', ({ sessionId }) => woke.push(sessionId));
-  const delivery = new Delivery({ store, bus, running, chainHeld, sizeOf: (e) => (e.text ?? `[${e.itemId}]`).length });
+  const delivery = new Delivery({ store, bus, running, sizeOf: (e) => (e.text ?? `[${e.itemId}]`).length });
   return { store, bus, running, delivery, woke };
 }
 
@@ -62,13 +62,6 @@ test('an agent whose session failed starts no turn from its entries until the pe
   delivery.send(mention('it_1'));
   assert.deepEqual(woke, []);
   assert.equal(delivery.waiting('se_b').length, 1, 'the entry is kept, not dropped');
-});
-
-test('at the chain cap an entry still arrives, but starts no turn', () => {
-  const { delivery, woke } = rig({ chainHeld: (e) => e.source === 'mention' });
-  delivery.send(mention('it_1'));
-  assert.deepEqual(woke, []);
-  assert.equal(delivery.waiting('se_b').length, 1);
 });
 
 test('a notice starts no turn: it rides the next one', () => {
@@ -287,7 +280,7 @@ test('entries are stored as events, so a store reloaded from its log has them', 
   const dir = tempDir('pb-delivery-');
   const store = await new Store(dir).load();
   store.emit('session', { id: 'se_b', handle: 'beta', personaId: 'p_beta', threadId: 'th_c', state: 'idle' });
-  const delivery = new Delivery({ store, bus: new Bus(), running: new Running(), chainHeld: () => false, sizeOf: () => 0 });
+  const delivery = new Delivery({ store, bus: new Bus(), running: new Running(), sizeOf: () => 0 });
   delivery.send(mention('it_1'));
   await store.flush();
   await store.close();

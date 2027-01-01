@@ -1,9 +1,8 @@
 // The add card (#228): a wake of an agent the conversation doesn’t have waits for the person’s Allow on a card in the
 // conversation, and resolveHop settles it. One card waits at a time: a wake that needs another while it does is held on
-// it, and settled with it (#439). The chain’s cap refuses a wake with no card (chain-stop.mjs, #1623). Functions take
-// the Runtime first (designs/architecture/code-size.md, “What a move may change”).
+// it, and settled with it (#439). Functions take the Runtime first
+// (designs/architecture/code-size.md, “What a move may change”).
 
-import { HELD_WAKES } from '../shared/limits.mjs';
 import { firstMarked } from '../shared/marked-items.mjs';
 import { offerNeed, releaseNeed } from './card-needs.mjs';
 import { answeredAlready, clip, httpError } from './helpers.mjs';
@@ -80,11 +79,6 @@ const cardName = (c) =>
  */
 function holdOnCard(rt, card, parent, from, p, wake) {
   const held = card.held ?? [];
-  if (held.length >= HELD_WAKES)
-    return {
-      ok: false,
-      message: `Your message to @${p.handle} wasn’t sent: ${cardName(card)} is waiting for the person, with ${HELD_WAKES} messages already held on it. Send it again once they’ve answered.`,
-    };
   const { text, replyIn = null, fromTurnId = null, itemId = null, bounce = false } = wake;
   rt.threads.patchItem(parent.id, card.id, {
     held: [
@@ -122,7 +116,6 @@ export function resolveHop(rt, threadId, itemId, allow) {
   rt.threads.addItem(threadId, { kind: 'voice', text: voice });
   const from = rt.s.sessions[it.fromSessionId];
   releaseNeed(rt, from, itemId);
-  rt.threads.patch(threadId, { hops: 0 });
   // Added: it joins with a note on why, as an agent the person adds does, and the wake goes on (#228).
   const p = allow ? rt.personas.byHandle(it.to) : null;
   if (p) {
@@ -132,7 +125,6 @@ export function resolveHop(rt, threadId, itemId, allow) {
   // A request stored before #108 kept only the preview.
   if (allow)
     rt.agentWake(it.fromSessionId, it.to, it.text ?? it.reason, {
-      confirmed: true,
       replyIn: it.replyIn ?? null,
       fromTurnId: it.fromTurnId ?? null,
       itemId: it.itemId ?? null,
@@ -257,7 +249,7 @@ const CARD_GONE = 'Postbox no longer asks the person to continue a chain of wake
 
 /**
  * At startup, an open card whose agent is retired or gone closes (#693): a room from before the fix would hold every
- * wake on it. So does a wake-limit card from before #1623: nothing asks past the chain’s cap now (chain-stop.mjs), and
+ * wake on it. So does a wake-limit card from before #1623: nothing limits a chain of wakes now, and
  * the page shows one as a line with no buttons. O(items), once per start.
  */
 export function closeOrphanCards(rt) {

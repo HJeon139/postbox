@@ -27,7 +27,7 @@ test('#228, #1518: an agent in a topic thread that wakes another gets the answer
   await settle(rt);
   // The wake is @alpha’s reply in the topic thread, and @beta answers there from its session in the conversation.
   const wake = store.items(topic.id).find((i) => i.kind === 'agent' && i.text === '@beta your opinion?');
-  assert.deepEqual([wake.sessionId, wake.hop], [alpha.id, 1]);
+  assert.equal(wake.sessionId, alpha.id);
   const answer = adapter.calls.find((x) => x.sessionId === beta.id);
   assert.deepEqual([answer.thread, answer.parts[0].from, answer.message.itemId], [topic.id, '@alpha', wake.id]);
   assert.ok(store.items(topic.id).some((i) => i.kind === 'agent' && i.sessionId === beta.id && i.text === 'Looks fine.'));
@@ -120,28 +120,18 @@ test('#228: an agent approved from a proposal in a topic thread joins the conver
   assert.equal(alpha.threadId, t.id);
 });
 
-test('#228: your message in a topic thread starts the wake count again on the conversation, where wakes count', async () => {
-  const { store, rt, t, alpha, topic } = await withTopic();
-  // While beta answers, the chain runs (a chain that ends starts the count again by itself, #492).
-  rt.agentWake(alpha.id, 'beta', 'One.');
-  assert.equal(store.state.threads[t.id].hops, 1);
-  rt.sendMessage(topic.id, { text: '@alpha carry on' });
-  assert.equal(store.state.threads[t.id].hops, 0);
-  await settle(rt);
-});
-
 test('#228, #1518: an @-mention from a turn in a topic thread wakes the agent there, on that message, and its answer goes back to the waker there', async () => {
   const { store, rt, adapter, t, alpha, beta, topic } = await withTopic();
   adapter.next.push(async (c) => c.text('@beta your opinion on converter.py?'));
   adapter.next.push(async (c) => c.text('Looks fine.'));
   rt.sendMessage(topic.id, { text: '@alpha ask the reviewer' });
   await settle(rt);
-  // The mention is the wake: @alpha’s message carries its number in the chain, and no copy of it is posted. The answer
+  // The mention is the wake: @alpha’s own message, with no copy of it posted. The answer
   // went back to @alpha (#1518), which ended the exchange with a reaction (#1523).
   const said = store.items(topic.id).filter((i) => i.kind === 'agent' && i.sessionId === alpha.id);
   assert.deepEqual(
-    said.map((i) => [i.text, i.hop]),
-    [['@beta your opinion on converter.py?', 1]],
+    said.map((i) => i.text),
+    ['@beta your opinion on converter.py?'],
   );
   const answer = adapter.calls.find((x) => x.sessionId === beta.id);
   assert.deepEqual([answer.thread, answer.parts[0].from, answer.message.itemId], [topic.id, '@alpha', said[0].id]);

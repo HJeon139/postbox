@@ -19,7 +19,7 @@ async function takeBehindCommit(warm) {
   store.emit('session', { id: 'se_b', handle: 'beta', personaId: 'p_beta', threadId: 'th_c', state: 'idle' });
   const running = new Running();
   running.begin({ sessionId: 'se_b' });
-  const delivery = new Delivery({ store, bus: new Bus(), running, chainHeld: () => false, sizeOf: () => 0 });
+  const delivery = new Delivery({ store, bus: new Bus(), running, sizeOf: () => 0 });
   if (warm) assert.deepEqual(postedSince(store, mention('it_1')), []);
   await store.flush();
   h.hold();

@@ -27,9 +27,9 @@ test('#110, #1518: a wake runs in the agent’s own session, in the conversation
     false,
   );
   assert.deepEqual([adapter.calls.at(-1).sessionId, adapter.calls.at(-1).thread], [beta.id, t.id]);
-  // The wake is @alpha’s message in the conversation, with its number in the chain (#114).
+  // The wake is @alpha’s message in the conversation (#114).
   const wake = store.items(t.id).find((i) => i.kind === 'agent' && i.handle === 'alpha');
-  assert.deepEqual([wake.sessionId, wake.text, wake.hop], [alpha.id, 'Which editions did you use?', 1]);
+  assert.deepEqual([wake.sessionId, wake.text], [alpha.id, 'Which editions did you use?']);
   assert.equal(adapter.calls.at(-1).message.itemId, wake.id);
   // It works in its own thread, so the session says nowhere else (#121).
   assert.equal(store.state.sessions[beta.id].sideTurn, null);
@@ -132,7 +132,7 @@ test('#372: a turn still running in a side thread from before hands off in the c
     await settle(rt);
   }
   // Its replies stay in the side thread; the wakes, posted as @beta’s, and @alpha’s answers are in the conversation.
-  // Each is the first in its chain: @alpha’s answer went back to @beta (#1518), which ended it with a reaction (#1523).
+  // @alpha’s answer went back to @beta (#1518), which ended it with a reaction (#1523).
   assert.deepEqual(
     store
       .items(side.id)
@@ -144,11 +144,8 @@ test('#372: a turn still running in a side thread from before hands off in the c
     store
       .items(t.id)
       .filter((i) => i.kind === 'agent' && i.handle === 'beta')
-      .map((i) => [i.text, i.hop]),
-    [
-      ['@alpha the 1908 one, page 12.', 1],
-      ['@alpha and page 40.', 1],
-    ],
+      .map((i) => i.text),
+    ['@alpha the 1908 one, page 12.', '@alpha and page 40.'],
   );
   assert.deepEqual(
     adapter.calls.filter((c) => c.sessionId === alpha.id).map((c) => [c.thread, c.parts[0].text]),

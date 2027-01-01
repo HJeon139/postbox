@@ -1,6 +1,6 @@
 // A reply that goes back (#1518; designs/rooms-at-scale.md, “A reply that names no one”): a turn only other agents’
 // @-mentions started, whose replies @-mention no one, goes back to the agents whose mentions woke it, until a reaction
-// (#1553) or a second words-only reply in a row (#1591) ends the exchange. Neither holds a wake an @-mention asks for.
+// ends the exchange (#1553). No count of replies ends one, and nothing holds a wake an @-mention asks for.
 
 import { carryLine, tookAnswer } from './review-fix-line.mjs';
 
@@ -27,8 +27,6 @@ export function planBack(rt, turn, se, took) {
   // turn.named: a reply or an open_topic of this turn @-mentioned an agent, even one that couldn’t be woken, or it
   // reviewed an agent’s block, which hands off to its author.
   if (turn.endErr || turn.named || turn.summarizeTo) return null;
-  const wordsOnly = endedExchange(turn);
-  const had = wordsOnly ? wroteOnlyTo(rt, se, turn.threadId, turn.id) : [];
   const conv = rt.threads.conversationToWrite(turn.threadId);
   const here = (/** @type {string} */ h) => rt.sessions.pendingIn(conv).some((/** @type {any} */ x) => x.handle === h && !x.retiredFork);
   // A turn that took no entries carries whom it goes back to: a host turn continued under a new ID goes back as the turn
@@ -38,16 +36,12 @@ export function planBack(rt, turn, se, took) {
   if (!open.length) return null;
   // Text with words: a harness may stream only whitespace around a tool call, such as a reaction, which is no reply.
   const reply = rt.store.pending.turnItems(turn.threadId, turn.id).findLast((/** @type {any} */ x) => x.kind === 'agent' && x.text?.trim());
-  if (!reply) return null;
-  // Marked here, not when the reply goes: the agent’s next turn may start, and be told where its reply goes, before this one has gone.
-  if (wordsOnly) rt.threads.patchItem(turn.threadId, reply.id, { wordsOnly: open });
-  return { reply, to: open.filter((h) => !had.includes(h)) };
+  return reply ? { reply, to: open } : null;
 }
 
 /**
- * The reply goes back to whom planBack decided, through agentWake, so the chain’s loop guard counts it and stops it at
- * the cap (#1623). The reply keeps whom it went to now (`wentBack`), which the transcript shows under it. One that
- * didn’t go, and isn’t held on an add card, tells its agent why in one line, as a mention that woke no one does. One
+ * The reply goes back to whom planBack decided, through agentWake. The reply keeps whom it went to now (`wentBack`),
+ * which the transcript shows under it. One that didn’t go, and isn’t held on an add card, tells its agent why in one line, as a mention that woke no one does. One
  * with a fix made on its agent’s answer carries a line about it on its own entry (review-fix-line.mjs).
  * @param {any} rt @param {any} turn @param {any} se @param {{ reply: any, to: string[] } | null} plan
  */
@@ -66,27 +60,6 @@ export function replyBack(rt, turn, se, plan) {
     else if (!r.waiting) rt.sessions.tell(se.id, `Your reply didn’t go back to @${h}: ${r.message}`);
   }
   if (went.length) rt.threads.patchItem(turn.threadId, reply.id, { wentBack: went });
-}
-
-/**
- * The agents whose exchange with this one its next reply that only writes ends (#1591): those its last replies in the
- * thread were for, as far back as each came from a turn that only wrote. The count belongs to an exchange, not to the
- * agent (designs/rooms-at-scale.md, “A reply that names no one”). Read by the turn’s input too (turns.mjs), so what
- * the agent is told is what happens.
- * @param {any} rt @param {any} se @param {string} threadId @param {string | null} [turnId]  the turn whose replies don’t count
- * @returns {string[]}  handles, without @
- */
-export function wroteOnlyTo(rt, se, threadId, turnId = null) {
-  const items = rt.store.pending.items(threadId);
-  // Read back from the newest, to the agent’s last reply that did work: only the replies after it count (#2113).
-  const since = [];
-  for (let i = items.length - 1; i >= 0; i--) {
-    const x = items[i];
-    if (x.kind !== 'agent' || x.sessionId !== se.id || x.turnId === turnId || !x.text?.trim()) continue;
-    if (!Array.isArray(x.wordsOnly)) break;
-    since.push(x);
-  }
-  return [...new Set(since.reverse().flatMap((x) => x.wordsOnly))];
 }
 
 /**
@@ -146,9 +119,8 @@ export function reactedOnlyFrom(entries, marks, handle) {
 
 /**
  * Only replies that went back on their own woke it, and it had nothing to add (#1543): it took no step and acted
- * through none of Postbox’s tools, a reaction aside. Such a turn may end quietly (empty-reply.mjs), and its second
- * reply in a row to the same agent doesn’t go back to it (wroteOnlyTo). Retry and a host turn continued after it was
- * cut off still owe their reply (designs/rooms-at-scale.md, “A reply that names no one”).
+ * through none of Postbox’s tools, a reaction aside. Such a turn may end quietly (empty-reply.mjs). Retry and a host
+ * turn continued after it was cut off still owe their reply (designs/rooms-at-scale.md, “A reply that names no one”).
  * @param {any} turn
  */
 export const endedExchange = (turn) => !turn.asked?.message?.retry && !turn.origin && !turn.backTo && onlyBounces(turn) && didNoWork(turn);

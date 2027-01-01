@@ -1,5 +1,4 @@
-// #1553, #1591: agent-to-agent reply-back exchanges stop when a reaction or a second consecutive write-only reply ends
-// the exchange, rather than bouncing without end. The tests play truncated turns (`text` and `reactedToWaker`) from
+// #1553: agent-to-agent reply-back exchanges stop when a reaction ends the exchange. The tests play truncated turns (`text` and `reactedToWaker`) from
 // tests/fixtures/uat/bounce-loops-2026-11-21.json and, for #1712’s, ack-loops-2026-11-23.json, bounded by a 40-turn
 // limit in tests/bounce-loop-fixture.mjs.
 
@@ -21,22 +20,6 @@ test('#1553: Codex with Kiro, acknowledging with a reaction and words, stops onc
     .filter((i) => i.kind === 'agent' && i.text?.trim())
     .at(-1);
   assert.equal(last.wentBack, undefined, JSON.stringify(last));
-});
-
-test('#1591: two Claude agents that write “I’m not replying” instead of reacting end there, not at a limit', async () => {
-  // scifact from turn 7, where critic @-mentions researcher, then from turn 8 on neither agent reacts, and each says
-  // it isn’t replying, in a reply. Until #1591 each of those lines went back, to hop 333 in the run: now an agent’s
-  // second reply in a row from a turn that only a reply coming back woke, and that only writes, wakes no one.
-  const { rt, adapter, t } = room({ researcher: playsFrom('scifact', 'researcher', 8), critic: playsFrom('scifact', 'critic', 7) });
-  rt.sendMessage(t.id, { text: '@critic close the table exchange with researcher' });
-  await settle(rt);
-  assert.ok(!hitLimit(adapter), 'the exchange ended before the player’s limit');
-  // critic names researcher, researcher’s answer goes back (#1518), each says once more that it isn’t replying, and
-  // critic’s second such line ends it.
-  assert.deepEqual(
-    adapter.calls.map((c) => c.handle),
-    ['critic', 'researcher', 'critic', 'researcher', 'critic'],
-  );
 });
 
 test('#1553: control: a review that goes back by itself still reaches the agent that asked for it', async () => {

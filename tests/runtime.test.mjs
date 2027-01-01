@@ -8,6 +8,7 @@ import { handleMcp } from '../server/mcp.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
+import { plainTurn } from './plain-turn.mjs';
 import { tempDir } from './temp-dirs.mjs';
 import { partsOf } from './turn-parts.mjs';
 
@@ -32,7 +33,7 @@ class ScriptedAdapter {
     this.calls.push({ handle: session.handle, message, parts: partsOf(this.rt, session.id, message), sessionId: session.id, state: ctx.state });
     // Each turn ends at a point a topic thread can fork from.
     ctx.checkpoint?.({ turn: this.calls.length });
-    const step = this.next.shift() ?? (async (c) => c.text('ok'));
+    const step = this.next.shift() ?? plainTurn(this.rt, session.id, message);
     await step(ctx, message, session);
   }
 }
@@ -234,17 +235,6 @@ test('a wake you allow on an add card delivers its whole message, not the cardâ€
   const woke = given.find((m) => m.kind === 'agent' && m.from === '@alpha');
   assert.equal(woke?.text.length, 3000);
   assert.equal(woke?.text, long);
-});
-
-test('a message from you resets the wake count', async () => {
-  const { rt, store, t, b } = setup();
-  rt.ensureSession(t.id, b.id);
-  const alpha = arrange.sessionsIn(rt, t.id).find((x) => x.handle === 'alpha');
-  rt.agentWake(alpha.id, 'beta', 'one');
-  rt.agentWake(alpha.id, 'beta', 'two');
-  await settle(rt);
-  rt.sendMessage(t.id, { text: '@alpha carry on' });
-  assert.equal(store.state.threads[t.id].hops, 0);
 });
 
 test('#372, #1518, #1523: agents wake each other in the conversation, with no side thread or link, and a reply that names no one goes back', async () => {
