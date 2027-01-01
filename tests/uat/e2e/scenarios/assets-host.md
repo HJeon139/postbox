@@ -19,7 +19,7 @@ Pass if critic, on the host, finds the plan by listing, quotes researcher’s li
 
 Ask critic to write a short file in its folder on the host and publish it as an asset with `path`.
 
-Pass if it’s refused, saying that on a remote host write_asset takes text, and critic can then publish the same content as text. Fail, and file it, if the path is read, or no reason is given.
+Pass if it’s refused, saying that on a remote host write_asset takes text and a picture goes in a review block’s files, and critic can then publish the same content as text. Fail, and file it, if the path is read, or no reason is given.
 
 ## Phase 3: A long read across a dropped connection
 

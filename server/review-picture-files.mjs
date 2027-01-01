@@ -87,8 +87,8 @@ function refusedOf(p) {
 export const carriable = (p) => refusedOf(p) === null && p.size <= REVIEW_PICTURES.bytes;
 
 /**
- * The copies one turn’s start has checked (typedCopy), by path, so its grants and its fitting check each copy once.
- * @typedef {Map<string, Promise<Sent | null>>} Checks
+ * A read or turn holds each typed copy it checks. A turn’s grants and fitting share a cache of those checks.
+ * @typedef {{ hold: (path: string) => Promise<void> | undefined, cache?: Map<string, Promise<Sent | null>> }} Checks
  */
 
 /**
@@ -159,13 +159,15 @@ async function sameCopy(path, p) {
 
 /**
  * typedCopy, once a turn’s start for each copy (checks): its grants and its fitting share the one check. Without
- * checks, as for a read, each call checks again. @param {any} store @param {string | null} folder @param {Source} p @param {Checks} [checks]
+ * a cache, as for a read, each call checks again. @param {any} store @param {string | null} folder @param {Source} p @param {Checks} [checks]
  */
-function checkedCopy(store, folder, p, checks) {
+async function checkedCopy(store, folder, p, checks) {
   if (!checks || !folder || !p.sha256) return typedCopy(store, folder, p);
   const key = join(folder, `${typedName(p.sha256)}${extensionOf(p)}`);
-  let got = checks.get(key);
-  if (!got) checks.set(key, (got = typedCopy(store, folder, p)));
+  await checks.hold(key);
+  if (!checks.cache) return typedCopy(store, folder, p);
+  let got = checks.cache.get(key);
+  if (!got) checks.cache.set(key, (got = typedCopy(store, folder, p)));
   return got;
 }
 
