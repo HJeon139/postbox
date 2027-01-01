@@ -210,3 +210,18 @@ test('#2903 every reread of pictures a reader lost starts a turn with them, howe
   }
   assert.deepEqual(open(f), []);
 });
+
+test('#2903 pictures that can’t be read start no turn after turn: the room goes quiet, and the ask stands', async () => {
+  const f = await roomOf(undefined);
+  const before = f.turnsOf('alpha').length;
+  await f.during('alpha', async (/** @type {any} */ c) => {
+    for (const d of fs.readdirSync(f.root, { recursive: true, withFileTypes: true }))
+      if (d.isFile() && d.parentPath.includes('/data/reviews/')) fs.rmSync(`${d.parentPath}/${d.name}`);
+    await hostRead(f);
+    replies(f, 20);
+    c.text('Read.');
+  });
+  await turnsUpTo(f, before + 20);
+  assert.deepEqual(f.turnsOf('alpha').slice(before).map(names), [[], []], 'the turn that read, and one that tried again');
+  assert.deepEqual(open(f), ['chart.png'], 'its next turn, whatever starts it, tries again');
+});

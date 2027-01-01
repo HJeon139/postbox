@@ -223,7 +223,8 @@ async function fitOne(rt, se, out, { where, it: live }, room, { remote, checks }
   out.left.push(...left);
   // What it has of the review after this turn: the pictures given, and those named with all there is of them; one left
   // out for room comes with its next turn. One with none is noted too, so it isn’t looked at again until its next revision.
-  const later = left.filter((l) => comesAgain(l.why)).map((l) => l.name);
+  // Only what a fuller turn had no room for: one that couldn’t be read would start turn after turn with nothing in it.
+  const later = left.filter((l) => l.why === 'room').map((l) => l.name);
   // Those unchanged since an earlier revision aren’t sent again: the turn names them as given then, but for those owed.
   const earlier = earlierOf(recordOf(sessionOf(rt, se), it.id), it, scopeOf(rt, se)).filter((e) => !owed.includes(e.name));
   out.taken.push({
