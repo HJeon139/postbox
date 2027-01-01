@@ -7,7 +7,8 @@ import { askerOf } from './prompt-asker.mjs';
 import { claimPrompt, REFUSED } from './prompt-claim.mjs';
 import { grantedRead } from './review-picture-grants.mjs';
 
-function toAbortSignal(closeOrSignal) {
+/** A signal aborted when the call’s HTTP client disconnects. @param {AbortSignal|import('node:http').ServerResponse|null} closeOrSignal */
+export function toAbortSignal(closeOrSignal) {
   if (!closeOrSignal) return null;
   if ('aborted' in closeOrSignal) return closeOrSignal;
   const ac = new AbortController();

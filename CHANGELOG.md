@@ -2,6 +2,38 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.88.3 (2027-01-01)
+
+### Fixes
+
+- **busy-nudge:** tell busy agents the waiting message arrives in full by itself
+- **view-app:** say when a repeated call's picture is missing
+- **attachments:** give each picture of a message a name of its own
+- **mcp:** tell a late call's ended turn by its closed mark
+- **remote:** note a host call refused late as the agent going on
+- **mcp:** refuse a call whose turn ended before it ran
+- **mcp:** bound and cancel a call's wait to learn which agent made it
+- **reactions:** trust a call's tool_use id only for the open call it names
+- **reactions:** tell a subagent's call from its parent's by its tool_use id
+- **mcp:** note a tool call refused late as the agent going on
+- **view-app:** send an app's picture to an agent on a host
+- **attachments:** give agents the pictures a person attaches, not only their paths
+
+## 5.88.2 (2027-01-01)
+
+### Fixes
+
+- **agy:** tell auto agents in a worktree to run git again rather than read .git
+- **agents:** name a child's refused step and the failures after it, whatever its last step
+- **agy:** go on once after a refused call that later calls followed
+- **stand-in:** find the person’s words in long rooms via an index
+
+## 5.88.1 (2027-01-01)
+
+### Fixes
+
+- **claude:** keep a report owed for a background agent stopped with TaskStop
+
 ## 5.88.0 (2026-12-31)
 
 ### Features

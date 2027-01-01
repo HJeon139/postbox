@@ -86,14 +86,14 @@ test('view_app refuses an app that isn’t in the agent’s conversation, withou
   }
 });
 
-test('view_app tells an agent on another computer it can’t send it a picture yet, gives the check, and renders nothing', async () => {
+test('view_app tells an agent whose host carries no pictures so, gives the check, and renders nothing', async () => {
   const s = setup();
   try {
     keepAnswer(viewOf(s.rt).dir, 'allowed');
     s.rt.personas.forSession = () => ({ remote: { hostId: 'h_devbox' } });
-    const r = await viewApp(s.rt, s.se.id, { appId: s.appId }, ctx(s.t));
+    const r = await viewApp(s.rt, s.se.id, { appId: s.appId }, ctx(s.t, false));
     assert.equal(r.ok, false);
-    assert.match(r.message, /can’t send a picture to an agent on another computer yet/);
+    assert.match(r.message, /can’t send you a picture/);
     assert.match(r.message, /Browser check: /);
     assert.equal(s.browser.captures.length, 0);
   } finally {

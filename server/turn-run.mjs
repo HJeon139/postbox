@@ -9,6 +9,7 @@ import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { enters, mayUse, putBack, refusedAtWrite, stopUntilWritten, writeInto } from './live-admit.mjs';
 import { afterTurnIn, liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
+import { withAttachedPictures } from './message-pictures.mjs';
 import { joinProcess } from './prompt-asker.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
 import { picturesDue, withTurnPictures } from './review-pictures.mjs';
@@ -266,6 +267,8 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     if (!adapter) refuseUnregistered(se, persona);
     if (!hostId) rt.placement.refuseHere(se, persona);
     if (isRereview(message)) ctx.plain = plainOf(turn, (message = await readAgain(rt, se, turn, message)));
+    const attached = withAttachedPictures(rt, turn, message, ctx.pathOf, { adapter, hostId });
+    if (attached !== message) message = await attached;
     if (picturesDue(rt, se, turn, message, hostId)) message = await withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId, live: Boolean(into) });
     const sent = hostId ? await rt.remote.prepare(turn, ctx, message) : message;
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop

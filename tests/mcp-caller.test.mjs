@@ -189,3 +189,40 @@ test('#1975 a host turn on a backend with a live process keeps a token of its ow
   assert.equal(r.rt.running.executionOf(se.id), undefined, 'no record: the host runs the process');
   assert.ok(arrange.turnToken(r.rt, se.id), 'its turn has a token of its own');
 });
+
+test('#2780 a call of a turn that ended while its files were read doesn’t run in the process’s next turn, on the same token', async () => {
+  const { rt, adapter, alpha, t } = setup();
+  let release = () => {};
+  const reading = new Promise((r) => {
+    release = () => r(undefined);
+  });
+  /** @type {Promise<any> | null} */
+  let pending = null;
+  let token = '';
+  adapter.next.push(async (/** @type {any} */ c) => {
+    token = /** @type {string} */ (new URL(c.mcpUrl).searchParams.get('turn'));
+    const read = rt.assets.blockFiles;
+    rt.assets.blockFiles = async (/** @type {any[]} */ ...args) => {
+      await reading;
+      rt.assets.blockFiles = read;
+      return read.apply(rt.assets, args);
+    };
+    pending = call(rt, alpha.id, 'define_term', { term: 'W', definition: 'D' }, token);
+    c.text('Defining it.');
+  });
+  /** @type {any} */
+  let late = null;
+  adapter.next.push(async (/** @type {any} */ c) => {
+    // A live process’s next turn holds the process’s token, as turn-run.mjs’s processOf gives it.
+    /** @type {any} */ (arrange.liveTurn(rt, alpha.id)).token = token;
+    release();
+    late = await pending;
+    c.text('Next.');
+  });
+  rt.sendMessage(t.id, { text: '@alpha define W' });
+  await settle(rt);
+  rt.sendMessage(t.id, { text: '@alpha and then?' });
+  await settle(rt);
+  assert.match(late.error?.message ?? late.result?.content[0].text, /stopped or has ended/);
+  assert.deepEqual(rt.s.glossary[t.id] ?? {}, {}, 'the first turn’s call wrote nothing during the second');
+});
