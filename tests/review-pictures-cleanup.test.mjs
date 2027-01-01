@@ -105,3 +105,49 @@ test('#2933 a fit waits for a removal already under way and checks the new copy'
     await cleanup;
   }
 });
+
+test('#2933 cleanup rechecks a hold acquired during its flush and resumes on the last release', async () => {
+  const f = await room();
+  const path = f.asked().message.pictures.given[0].path;
+  const flushing = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  const removed = Promise.withResolvers();
+  let started = false;
+  const store = {
+    get dir() {
+      started = true;
+      return f.rt.store.dir;
+    },
+    pending: { item: () => ({ files: [] }) },
+    flush() {
+      flushing.resolve();
+      return gate.promise;
+    },
+  };
+  const { hold, release } = holdCopies();
+  const real = fs.promises.rm;
+  fs.promises.rm = async (file, options) => {
+    await real(file, options);
+    if (file === path) removed.resolve();
+  };
+  syncBuiltinESMExports();
+  const cleanup = tidyTyped(store, f.t.id, f.item().id);
+  try {
+    await Promise.race([flushing.promise, cleanup.then(() => assert.fail('cleanup skipped the flush'))]);
+    hold(path);
+    gate.resolve();
+    await cleanup;
+    assert.ok(fs.existsSync(path), 'cleanup kept the copy for the new reader');
+    started = false;
+    release();
+    assert.ok(started, 'the last release started another cleanup of the folder');
+    await removed.promise;
+    assert.equal(fs.existsSync(path), false);
+  } finally {
+    gate.resolve();
+    release();
+    fs.promises.rm = real;
+    syncBuiltinESMExports();
+    await cleanup;
+  }
+});
