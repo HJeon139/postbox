@@ -90,7 +90,7 @@ function rig() {
 
 const term = (/** @type {string} */ t) => ({ code: 'undefined-term', message: `“${t}” isn’t defined.`, scope: { kind: 'term', term: t, key: t } });
 const DIAGRAM = { code: 'text-too-small', message: 'Drawn at 7 px.', scope: { kind: 'diagram', index: 0, excerpt: 'graph LR' } };
-const turn = (/** @type {string} */ id, sessionId = 'se_1') => ({ id, sessionId, threadId: 'th_c', kind: 'turn' });
+const turn = (/** @type {string} */ id, sessionId = 'se_1', threadId = 'th_c') => ({ id, sessionId, threadId, kind: 'turn' });
 const codes = (/** @type {any} */ s) => s.message.problems.map((/** @type {any} */ p) => p.code);
 
 test('#2519 a lint turn of only undefined terms isn’t sent: the agent’s next turn carries them', () => {
@@ -101,10 +101,10 @@ test('#2519 a lint turn of only undefined terms isn’t sent: the agent’s next
   const entry = checks.lints.get('tu_1');
   assert.equal(entry.timer, null, 'nor a timer left waiting');
   assert.equal(timers.length, 0);
-  const message = checks.foldLint('se_1', { text: 'next' });
+  const message = checks.foldLint('se_1', 'th_c', { text: 'next' });
   assert.match(message.lint, /^\[Postbox\] Postbox checked your last reply[\s\S]*- Step 2/);
   assert.deepEqual(message.lintTaken, [entry]);
-  assert.deepEqual(checks.foldLint('se_1', { text: 'again' }), { text: 'again' }, 'folded once');
+  assert.deepEqual(checks.foldLint('se_1', 'th_c', { text: 'again' }), { text: 'again' }, 'folded once');
 });
 
 test('#2519 a problem of another kind reported during the settle sends the lint turn, with the terms', () => {
@@ -113,7 +113,7 @@ test('#2519 a problem of another kind reported during the settle sends the lint 
   assert.equal(checks.lint('se_1', 'tu_1', [DIAGRAM]), true);
   runTimers();
   assert.deepEqual(sent.map(codes), [['undefined-term', 'text-too-small']]);
-  assert.deepEqual(checks.foldLint('se_1', { text: 'next' }), { text: 'next' }, 'nothing left to fold');
+  assert.deepEqual(checks.foldLint('se_1', 'th_c', { text: 'next' }), { text: 'next' }, 'nothing left to fold');
 });
 
 test('#2519 a problem of another kind reported after a terms-only lint turn was held sends it then, with the terms', () => {
@@ -138,10 +138,10 @@ test('#2519 held terms given back by a turn that never reached the agent go with
   const { checks, runTimers } = rig();
   endLint(checks, turn('tu_1'), [term('Step 2')]);
   runTimers();
-  const lost = checks.foldLint('se_1', { text: 'next' });
+  const lost = checks.foldLint('se_1', 'th_c', { text: 'next' });
   // What store-outage.mjs’s takenBack does with them (#1904).
   for (const e of lost.lintTaken) e.sent = false;
-  assert.match(checks.foldLint('se_1', { text: 'again' }).lint, /- Step 2/);
+  assert.match(checks.foldLint('se_1', 'th_c', { text: 'again' }).lint, /- Step 2/);
 });
 
 test('#2519 held terms of two turns fold into the one next turn of their agent, and not another agent’s', () => {
@@ -151,10 +151,37 @@ test('#2519 held terms of two turns fold into the one next turn of their agent, 
   endLint(checks, turn('tu_2'), [term('Phase 4')]);
   runTimers();
   assert.deepEqual(sent, []);
-  assert.deepEqual(checks.foldLint('se_2', { text: 'theirs' }), { text: 'theirs' }, 'another agent’s turn takes none');
-  const message = checks.foldLint('se_1', { text: 'next' });
+  assert.deepEqual(checks.foldLint('se_2', 'th_c', { text: 'theirs' }), { text: 'theirs' }, 'another agent’s turn takes none');
+  const message = checks.foldLint('se_1', 'th_c', { text: 'next' });
   assert.match(message.lint, /- Step 2\n- Phase 4/);
   assert.equal(message.lintTaken.length, 2);
+});
+
+test('#2519 held terms from the conversation wait for its next turn: a turn in a topic thread takes none', () => {
+  const { checks, runTimers } = rig();
+  endLint(checks, turn('tu_1'), [term('Step 2')]);
+  runTimers();
+  assert.deepEqual(checks.foldLint('se_1', 'th_t1', { text: 'in the topic' }), { text: 'in the topic' });
+  assert.match(checks.foldLint('se_1', 'th_c', { text: 'back in the conversation' }).lint, /- Step 2/);
+});
+
+test('#2519 held terms from one topic thread aren’t folded into a turn in another', () => {
+  const { checks, runTimers } = rig();
+  endLint(checks, turn('tu_1', 'se_1', 'th_t1'), [term('Step 2')]);
+  runTimers();
+  assert.deepEqual(checks.foldLint('se_1', 'th_t2', { text: 'in topic 2' }), { text: 'in topic 2' });
+  assert.deepEqual(checks.foldLint('se_1', 'th_c', { text: 'in the conversation' }), { text: 'in the conversation' });
+  const message = checks.foldLint('se_1', 'th_t1', { text: 'back in topic 1' });
+  assert.match(message.lint, /- Step 2/);
+  assert.deepEqual(message.lintTaken, [checks.lints.get('tu_1')]);
+});
+
+test('#2519 a lint turn with another problem, still settling, folds into the agent’s next turn in any thread', () => {
+  const { checks } = rig();
+  endLint(checks, turn('tu_1'), [term('Step 2'), DIAGRAM]);
+  const message = checks.foldLint('se_1', 'th_t1', { text: 'in the topic' });
+  assert.match(message.lint, /- Step 2[\s\S]*7 px/);
+  assert.equal(checks.lints.get('tu_1').sent, true, 'so no lint turn lands after it');
 });
 
 test('#2519 held lint turns keep no timer, and the oldest past the 200 kept are dropped', () => {
@@ -168,5 +195,5 @@ test('#2519 held lint turns keep no timer, and the oldest past the 200 kept are 
   assert.ok(!checks.lints.has('tu_0'));
   assert.ok([...checks.lints.values()].every((e) => e.timer === null && !e.sent));
   stopLintTimers(checks);
-  assert.equal(checks.foldLint('se_1', { text: 'next' }).lintTaken.length, 200);
+  assert.equal(checks.foldLint('se_1', 'th_c', { text: 'next' }).lintTaken.length, 200);
 });

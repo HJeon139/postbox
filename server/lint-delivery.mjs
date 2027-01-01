@@ -42,7 +42,7 @@ export function sendLint(checks, turnId) {
           message: `No Postbox page was open to check ${app.title} v${app.current}. It will be checked when one opens.`,
           scope: { kind: 'app', id: app.id, title: app.title },
         });
-    if (entry.problems.every((p) => p.scope.kind === 'term')) return;
+    if (entry.problems.every(isTerm)) return;
     entry.sent = true;
     const session = checks.store.state.sessions[entry.sessionId];
     if (session && !session.retiredFork) checks.send(entry.sessionId, lintMessage(entry.problems), { threadId: entry.threadId });
@@ -51,6 +51,9 @@ export function sendLint(checks, turnId) {
   entry.timer = setTimer(send, wait);
   entry.timer.unref?.();
 }
+
+/** An undefined term: all a lint turn held for the agent’s next turn asks for (#2519). @param {any} p */
+const isTerm = (p) => p.scope.kind === 'term';
 
 function lintEntry(checks, sessionId, turnId) {
   let e = checks.lints.get(turnId);
@@ -113,15 +116,18 @@ export function lint(checks, sessionId, turnId, problems) {
 }
 
 /**
- * Another turn starts before a lint turn went (the person wrote during the settle, say, or it held only undefined
- * terms): the problems join that turn, so a lint turn never lands after it, and later reports for the earlier turns
- * are dropped, unless that turn never reached its agent and gave them back (store-outage.mjs, takenBack; #1904).
+ * Another turn of the agent starts before a lint turn went (the person wrote during the settle, say): the problems join
+ * that turn, so a lint turn never lands after it, and later reports for the earlier turns are dropped, unless that turn
+ * never reached its agent and gave them back (store-outage.mjs, takenBack; #1904). A lint turn of only undefined terms
+ * waits for a turn in its own thread, since define_term writes to the glossary of the thread the turn is in.
+ * @param {any} checks @param {string} sessionId @param {string} threadId the thread the turn is in @param {any} message
  */
-export function foldLint(checks, sessionId, message) {
+export function foldLint(checks, sessionId, threadId, message) {
   const problems = [];
   const taken = [];
   for (const e of checks.lints.values()) {
     if (e.sessionId !== sessionId || !e.ended || e.sent) continue;
+    if (e.threadId !== threadId && e.problems.every(isTerm)) continue;
     clearTimeout(e.timer);
     e.timer = null;
     e.sent = true;

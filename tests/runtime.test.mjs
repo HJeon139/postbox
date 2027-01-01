@@ -825,6 +825,27 @@ test('#2519 held terms a turn took back when it never reached the agent go with 
   assert.match(adapter.calls[2].message.lint, /- Step 6/, 'and gave them back');
 });
 
+test('#2519 held terms wait for the agent’s next turn in their own thread, so the term joins that thread’s glossary', async () => {
+  const { rt, store, t, adapter } = setup();
+  adapter.next.push(async (c) => c.text('Step 3 is next.'));
+  rt.sendMessage(t.id, { text: 'plan it' });
+  await settle(rt);
+  const root = store.items(t.id).find((i) => i.kind === 'agent');
+  const { threadId: topic } = rt.startTopic(t.id, root.id);
+  rt.sendMessage(topic, { text: 'check it' });
+  await settle(rt);
+  assert.equal(adapter.calls.at(-1).message.lint, undefined, 'a turn in the topic doesn’t take the conversation’s terms');
+  adapter.next.push(async (c, m) => {
+    if (/- Step 3/.test(m.lint ?? '')) c.tools.define_term({ term: 'Step 3', definition: 'Ship it.' });
+    c.text('ok');
+  });
+  rt.sendMessage(t.id, { text: 'go on' });
+  await settle(rt);
+  assert.match(adapter.calls.at(-1).message.lint, /- Step 3/, 'the next turn in the conversation does');
+  assert.equal(arrange.glossaryFor(rt, t.id)['step-3']?.definition, 'Ship it.');
+  assert.equal(lints(adapter).length, 0);
+});
+
 test('#55: a numbered term the person introduced isn’t linted, and one the agent coined still is', async () => {
   const { rt, t, adapter } = setup();
   adapter.next.push(async (c) => {

@@ -183,9 +183,10 @@ function turnMessage(rt, se, message, where, slash) {
   // way (tools-changed.mjs).
   const reload = rt.placement.registeredAdapter(rt.persona(se.personaId))?.toolsReload;
   if (!slash) message = withToolsChanged(se, message, reload, (patch) => saveBackendState(rt, sessionId, patch));
-  // Problems the checks found in its last reply, still waiting to go as a lint turn, come with this turn instead, as
-  // message.lint: fixes it owes, placed with the request rather than in the background.
-  if (message.kind !== 'lint' && !slash) message = rt.checks.foldLint(sessionId, message);
+  // Problems the checks found in its last replies that no lint turn has taken yet come with this turn instead, as
+  // message.lint: fixes it owes, placed with the request rather than in the background. Undefined terms alone wait for
+  // a turn in their own thread, whose glossary define_term writes (#2519).
+  if (message.kind !== 'lint' && !slash) message = rt.checks.foldLint(sessionId, where, message);
   // What else waits for it, last (#2417).
   const queue = slash ? '' : waitingText(rt, rt.store.pending.session(sessionId) ?? se);
   if (queue) message = { ...message, context: [...(message.context ?? []), queue] };
