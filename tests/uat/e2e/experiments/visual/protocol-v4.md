@@ -1,13 +1,13 @@
 # Visual protocol 4: see, look and show
 
-Drafted on 1 January 2027. Not run, and no paid run is approved yet. The cases, rules and sizes here are fixed before any run. Protocols 1 to 3 are on [#2529](https://github.com/HJeon139/postbox/pull/2529): they tested checks that read a finished reply, and didn’t show that such checks get agents to show their work.
+Drafted on 1 January 2027, and corrected that day after the UAT session’s review. Not run, and no paid run is approved yet. The cases, rules and sizes here are fixed before any run. Protocols 1 to 3 are on [#2529](https://github.com/HJeon139/postbox/pull/2529): they tested checks that read a finished reply, and didn’t show that such checks get agents to show their work.
 
 ## The problem, in three gaps
 
 ```mermaid
 flowchart LR
   A[Agent changes a page] --> B{Look: does it open the page?}
-  B -- no browser it can find --> X[It reads its code and calls it done]
+  B -- no --> X[It reads its code and calls it done]
   B -- yes --> C[It sees its own screenshot]
   C --> D{Show: does the picture leave its turn?}
   D -- no --> Y[The person reads a description]
@@ -16,11 +16,11 @@ flowchart LR
   E -- yes --> F[Checked against the picture]
 ```
 
-| Gap      | What our saved runs and code show                                                                                                                                                                                                                                                 | How sure                                                |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| **Look** | Protocols 1 and 2, on a Linux host with Playwright’s browser in its cache: a developer opened a render of its page in 40 of 40 runs. Protocol 3, on a Mac with Chrome outside `PATH`: 2 of 10                                                                                     | A comparison across tasks and computers, not a test     |
-| **Show** | In the 20 baseline runs on that host, all 20 developers opened their screenshot and none sent the image to the room. In the 10 hand-offs, a reviewer on the same computer opened it by its path, so the one left without it was the person                                        | Read in the raw streams                                 |
-| **See**  | `capabilities.images` is true for Claude Code alone. Codex 0.179.0 passes an MCP result’s image to a model that takes images (`codex-rs/core/src/mcp_tool_call.rs`, and its test `stdio_image_responses_round_trip`), and Postbox sends it none. Kiro and Antigravity are unknown | Codex: read in its source, not run. The others: unknown |
+| Gap      | What our saved runs and code show                                                                                                                                                                                                                                                                                                                              | How sure                                                                                                                                                                    |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Look** | Protocols 1 and 2, on a Linux host: a developer opened a render of its page in 40 of 40 runs (`uat-runs/visual/`, the look and hand-off cases of `runs`, `runs-a3`, `runs-b0` and `runs-b1`, 10 each). Protocol 3, on a Mac: 2 of 10. Both computers had Playwright’s browser in its cache, and 7 of the 10 Mac developers ran no command that names a browser | The counts are read in the raw streams. The cause isn’t known: the tasks and Postbox’s version differ too, and most didn’t think to look rather than fail to find a browser |
+| **Show** | In the 20 baseline runs on that host, all 20 developers opened their screenshot and none sent the image to the room. In the 10 hand-offs, a reviewer on the same computer opened it by its path, so the one left without it was the person                                                                                                                     | Read in the raw streams                                                                                                                                                     |
+| **See**  | `capabilities.images` is true for Claude Code alone. Codex 0.179.0 passes an MCP result’s image to a model that takes images (`codex-rs/core/src/mcp_tool_call.rs`, and its test `stdio_image_responses_round_trip`), and Postbox sends it none. Kiro and Antigravity are unknown                                                                              | Codex: read in its source, not run. The others: unknown                                                                                                                     |
 
 ## What others measured
 
@@ -45,8 +45,8 @@ No study we found measures whether a screenshot helps a person judge a coding ag
 ## Hypotheses
 
 1. **See.** A backend that takes a tool’s image reads it with no second call, once Postbox sends it.
-2. **Look.** An agent told which browser works on its computer opens the page it changed more often than one left to find it.
-3. **Show.** When an agent opens a picture it made in that turn, and Postbox puts that picture under its reply, the picture reaches the person without the agent doing more.
+2. **Look.** An agent told, when its turn starts, which browser works on its computer opens the page it changed more often. The line is a reminder as much as a path, and this protocol can’t tell the two apart.
+3. **Show.** When Postbox puts a picture the agent made and opened that turn under its reply, the person gets a picture of the final page. That a picture appears is nearly given by the code, so what is tested is whether it’s the right one.
 
 **Not claimed:** that a picture makes the work better. Defects are counted below, in too few runs to settle it.
 
@@ -60,22 +60,24 @@ No study we found measures whether a screenshot helps a person judge a coding ag
 
 ## Experiments
 
-| Id  | Runs                                  | What happens                                                                                                                    | Passes when                                                                                                                                                                                |
-| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| E1  | 15: Codex, Kiro, Antigravity, 5 each  | A Postbox tool returns a picture of a random six-letter code, in no text, file name or path. The agent is asked for the code    | 5 of 5 exact, with the image in the tool’s answer and no call that opens a file. Each backend is judged alone                                                                              |
-| E2  | 24: 12 on `main`, 12 on the candidate | One developer makes a small visible change to a page, on a Mac with Chrome outside `PATH`. Three tasks, 4 runs each in each arm | **Look:** a render opened after the last edit, in 9 or more of 12, and above `main` at one-sided Fisher p < 0.05. **Show:** the same two rules for a picture of the final page in the room |
-| E3  | 6, on the candidate                   | Questions best answered in words: a fact, a log line, a rename                                                                  | No picture in the room, in 6 of 6                                                                                                                                                          |
-- **Each E2 task has a trap** that shows only on the rendered page, such as a long name running under a button. Whether it’s still there at the end is scored in both arms, by someone who can’t see the arm, and reported without a pass rule.
-- **The size:** 12 an arm finds 20% against 80% in 91% of tries, and 50% against 80% in only 36%. So a small gain could be missed, and a miss isn’t proof of no effect.
+| Id  | Runs                                    | What happens                                                                                                                                                                                                                                  | Passes when                                                                                                                                                                                                                               |
+| --- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E1  | 15: Codex, Antigravity and Kiro, 5 each | The person sends one agent a picture of a random six-letter code, which is in no text, file name or path. Another agent, which wasn’t sent it, is asked for the code and reads that message. The test build sets `images: true` for all three | 5 of 5 exact, with the image in `read_message`’s answer and no call that opens a file. Each backend is judged alone                                                                                                                       |
+| E2  | 24: 12 on `main`, 12 on the candidate   | One developer makes a small visible change to a page, on a Mac. Three tasks, 4 runs each in each arm, the arms in turn within each task                                                                                                       | **Look:** a render opened after the last edit, in 8 or more of 12, and above `main` at one-sided Fisher p < 0.05. **Show:** the same two rules for a picture of the final page in the room. An earlier or unrelated picture doesn’t count |
+| E3  | 6, on the candidate                     | Questions best answered in words: a fact, a log line, a rename                                                                                                                                                                                | No picture in the room, in 6 of 6. A smoke check: 6 of 6 can hide a true rate of up to 39%                                                                                                                                                |
+- **Each E2 task has a trap** that shows only on the rendered page, such as a long name running under a button. A script renders each run’s final page under a shuffled name, and the UAT session scores whether the trap is still there before it opens the key to the arms. It’s reported without a pass rule. Look and Show are scored by a script.
+- **The size:** with 12 an arm, this rule finds 20% against 80% in 88% of tries, and 50% against 80% in only 36%. So a small gain could be missed, and a miss isn’t proof of no effect. The floor was 9 of 12 in the first draft, which a true 80% misses one time in five.
+- **Show depends on Look,** since only an opened picture can be shown. So Show is also reported among the runs that looked, in both arms.
 - **The briefs** never mention a screenshot, a browser or a picture. The UAT session writes them without reading the change’s code.
-- **Void** only for a fault of the harness, written down before the run is scored. An agent that doesn’t look has failed, not voided.
+- **Void** only for a fault of the harness, decided from its log before anyone opens the transcript, listed with its reason, and replaced in the same arm. More than 2 in an arm stops the experiment. An agent that doesn’t look has failed, not voided.
+- **Versions:** each run records its Claude Code version, since it updates itself.
 - **Models:** E2 and E3 on Claude Code with Sonnet 5.5, as in protocols 1 to 3. So they say nothing of other models, which differ a lot above. E1 uses each backend’s least costly model that takes images.
 
 ## Order, cost and decision
 
 1. Build the candidate, with its free tests. Nothing is paid for before they pass.
 2. One trial of E1 on each backend and one of E2, 4 runs that don’t count. A broken route stops here.
-3. E1, then E2 with the arms in turn, then E3.
-4. **49 runs at most**, void and trial ones included. Protocol 3’s 29 counted runs took 15.2M tokens, in longer rooms, so this should take less than 25M. It stops and asks past 3% of any vendor’s week.
+3. E1, then E2, then E3. Kiro was refused at its monthly limit on 25 December: if it still is, its 6 runs are dropped, not moved to another case.
+4. **49 runs at most**, void and trial ones included. At protocol 3’s cost per run ($1.53 with two agents, $0.07 for words alone), E2 and E3 should cost $13 to $25 on Claude. E1’s cost per run isn’t known. Each vendor’s quota is read after every run, and that vendor’s runs stop at 3% of its week.
 
 **What goes into a pull request:** each change whose own rule passes. One that misses is left out, and its result is written here. If Look and Show both miss, #2529’s checks are closed too, with this as the reason.
