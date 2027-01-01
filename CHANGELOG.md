@@ -2,6 +2,15 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.88.4 (2027-01-01)
+
+### Fixes
+
+- **demo:** the mock researcher defines “observation budget” in the turn that coins it
+- **checks:** tell no late check of a retired fork's turn
+- **checks:** fold held undefined terms only into a turn in their own thread
+- **checks:** fold a lint turn of only undefined terms into the agent’s next turn
+
 ## 5.88.3 (2027-01-01)
 
 ### Fixes
