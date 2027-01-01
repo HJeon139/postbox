@@ -12,6 +12,7 @@ import { cutText } from '../../../shared/text-parts.mjs';
 import { GIT_FLOOR, gitVersionIn, meetsGitFloor } from './bundle-checks.mjs';
 import { mergePath } from './login-path.mjs';
 import { programVersion } from './program-version.mjs';
+import { usernsProblems } from './userns.mjs';
 
 export { VERSION_TIMEOUT_MS } from './program-version.mjs';
 
@@ -86,7 +87,7 @@ export function compareVersions(a, b) {
  * Finds node and the harnesses.
  * @param {{ home: string, settings: Record<string, any>, env?: NodeJS.ProcessEnv, execFile?: ExecFile,
  *   isExecutable?: (path: string) => Promise<boolean>, listDir?: (dir: string) => Promise<string[]>,
- *   execPath?: string, nodeVersion?: string, loginPath?: string[] }} opts
+ *   execPath?: string, nodeVersion?: string, loginPath?: string[], userns?: import('./userns.mjs').UsernsProbe }} opts
  *   execPath and nodeVersion: the Node running the daemon, which runs the runners unless nodePath says otherwise.
  *   loginPath: the login shell’s PATH entries, looked in first, and on the PATH each `--version` runs with, since a
  *   CLI npm installed runs node from its PATH.
@@ -102,6 +103,7 @@ export async function findPrograms({
   execPath = process.execPath,
   nodeVersion = process.version,
   loginPath = [],
+  userns,
 }) {
   /** @type {Problem[]} */
   const problems = [];
@@ -151,6 +153,8 @@ export async function findPrograms({
       return { name, path: null, version: null, looked, fromLogin: fromLogin() };
     }),
   );
+  const path = hostFolders((runEnv.PATH ?? '').split(':').filter((dir) => dir.startsWith('/')));
+  problems.push(...(await usernsProblems(harnesses, path, listDir, isExecutable, userns)));
   return { node, harnesses, problems: problems.slice(0, 32) };
 }
 
