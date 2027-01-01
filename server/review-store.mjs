@@ -40,6 +40,9 @@ import { heardOnceSynced, syncedHeard } from './store-synced.mjs';
  */
 
 const NONE = Buffer.alloc(0);
+const UNHEARD = Symbol('unheard');
+/** Whether an event is one of this review’s item’s own. @param {string} threadId @param {string} itemId */
+const isItem = (threadId, itemId) => (/** @type {any} */ ev) => ev.data?.threadId === threadId && ev.data?.id === itemId;
 /** Its item was written while the change was, or what else it was decided on changed: it’s decided again. */
 export const AGAIN = Symbol('again');
 
@@ -113,21 +116,28 @@ export class ReviewStore {
 
   /**
    * Reads a review, after the changes before it: one under way has lines in the index that aren’t named yet. A Retry
-   * meanwhile may have put other words where they were, so it’s read again.
+   * meanwhile may have put other words where they were, so it’s read again. One held for the log’s sync is waited for.
    * @template T @param {string} threadId @param {string} itemId @param {(book: Book) => Promise<T>} use @returns {Promise<T>}
    */
-  read(threadId, itemId, use) {
-    return this.#queued(threadId, itemId, async () => {
-      for (;;) {
-        const { epoch } = this.store;
-        try {
-          const got = await use(await this.#book(threadId, itemId));
-          if (this.store.epoch === epoch) return got;
-        } catch (e) {
-          if (this.store.epoch === epoch) throw e;
+  async read(threadId, itemId, use) {
+    // What’s been heard, never words the event log may still refuse: after the person’s answer’s sync (#2602).
+    const unheard = () => syncedHeard(this.store, isItem(threadId, itemId));
+    for (;;) {
+      await Promise.allSettled(unheard());
+      const got = await this.#queued(threadId, itemId, async () => {
+        for (;;) {
+          const { epoch } = this.store;
+          if (unheard().length) return UNHEARD;
+          try {
+            const got = await use(await this.#book(threadId, itemId));
+            if (this.store.epoch === epoch) return got;
+          } catch (e) {
+            if (this.store.epoch === epoch) throw e;
+          }
         }
-      }
-    });
+      });
+      if (got !== UNHEARD) return got;
+    }
   }
 
   /**
@@ -161,7 +171,7 @@ export class ReviewStore {
     const before = { ...store.pending.item(threadId, itemId) };
     const book = await this.#book(threadId, itemId).catch(nothingChanged);
     const decision = await decide({ ...book, words: (of) => book.words(of).catch(nothingChanged) });
-    const itemIs = (/** @type {any} */ ev) => ev.data?.threadId === threadId && ev.data?.id === itemId;
+    const itemIs = isItem(threadId, itemId);
     // One that writes nothing was decided on what’s held for its sync, such as a part that’s in: it’s answered once that’s
     // heard, and refused with it (#2602).
     if (!decision) {

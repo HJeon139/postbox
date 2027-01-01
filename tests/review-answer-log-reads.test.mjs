@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { servedReview } from '../server/review-route.mjs';
 import { answered, closed, logSyncing, sleep } from './review-log-sync-fixture.mjs';
 import { BASE, TEXT } from './review-required-fixture.mjs';
 
@@ -62,5 +63,42 @@ test('#2602 a part sent again during an event log sync that fails is refused, as
   go();
   assert.deepEqual([(await first).status, (await again).status], [503, 503], 'neither tab is told its part is in');
   s.control.fail = '';
+  await closed(s);
+});
+
+for (const ends of ['heard', 'refused'])
+  test(`#2602 the review’s page and read_message during an answer’s event log sync give what’s been heard, once it’s ${ends}`, async (t) => {
+    t.mock.method(console, 'error', () => {}); // the store says the fault
+    const s = await answered();
+    const go = s.held();
+    const sent = s.answer('And why then?').catch((e) => e);
+    await logSyncing(s);
+    const page = servedReview(s.rt, s.t.id, s.item().id);
+    const read = s.tools('critic').read_message({ id: s.item().id });
+    for (const [what, got] of [
+      ['page', await soon(page)],
+      ['read_message', await soon(read)],
+    ])
+      assert.ok(!JSON.stringify(got ?? '').includes('And why then?'), `the ${what} doesn’t give words the log may still refuse`);
+    if (ends === 'refused') s.control.fail = 'sync';
+    go();
+    await sent;
+    const words = [JSON.stringify(await page), JSON.stringify(await read)].map((text) => text.includes('And why then?'));
+    assert.deepEqual(words, ends === 'heard' ? [true, true] : [false, false]);
+    s.control.fail = '';
+    await closed(s);
+  });
+
+test('#2602 a page asked for while the answer’s journal is written waits until the answer is heard, behind it in the review’s queue', async () => {
+  const s = await answered();
+  const go = s.held();
+  const sent = s.answer('And why then?');
+  const page = servedReview(s.rt, s.t.id, s.item().id);
+  await logSyncing(s);
+  const early = await soon(page);
+  assert.ok(!JSON.stringify(early ?? '').includes('And why then?'), 'it doesn’t give words the log may still refuse');
+  go();
+  await sent;
+  assert.ok(JSON.stringify(await page).includes('And why then?'), 'it gives them once they’re heard');
   await closed(s);
 });
