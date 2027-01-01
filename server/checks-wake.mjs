@@ -329,9 +329,11 @@ export async function pollChecks(rt, id, fire, read = readPr) {
       return armChecks(rt, seen ?? latest ?? sc, fire);
     }
     found = got.checks && checksSaid(name, got.checks);
-  } else if (sc.checks.follow && canWait(sc.checks, got, { ended: endedNow(sc.checks, got.checks), news: freshNews(sc.checks, got.news) })) {
+  } else if (sc.checks.follow && (await canWait(rt, sc, got, { ended: endedNow(sc.checks, got.checks), news: freshNews(sc.checks, got.news) }))) {
     const latest = rt.store.pending.schedule(id);
     if (!latest || latest.running) return;
+    // Closed while the model answered: what’s held couldn’t be written, so the next read finds it again.
+    if (!rt.store.writable) return armChecks(rt, latest, fire);
     heardNow();
     return holdNews(rt, latest, found, fire);
   }

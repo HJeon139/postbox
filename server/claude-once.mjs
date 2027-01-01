@@ -1,5 +1,5 @@
-// One answer from Claude Code’s CLI, for Postbox’s own cheap calls: a thread’s summary (server/thread-summary.mjs) and
-// the check on a write the person asked for (server/write-intent.mjs). `claude -p` with the prompt on its input, one
+// One answer from Claude Code’s CLI, for Postbox’s own cheap calls, such as a thread’s summary (server/thread-summary.mjs)
+// and the check on a write the person asked for (server/write-intent.mjs). `claude -p` with the prompt on its input, one
 // turn, no tools or MCP servers, none of the person’s settings (so no hooks, rules or steering files) or auto memory,
 // and no saved session; it uses the sign-in Claude Code already has. Postbox never reads or stores a key.
 

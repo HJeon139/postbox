@@ -8,6 +8,8 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
 const GH_TIMEOUT_MS = 30_000;
+/** The most gh may print: 50 reviews at GitHub’s longest text, 65,536 characters, are over Node’s default of 1 MiB. */
+const MAX_OUT = 16 * 1024 * 1024;
 
 /** gh’s arguments, as an array: a read of the checks and nothing else. @param {{ repo: string, number: number }} pr */
 export const ghChecksArgs = (pr) => ['pr', 'checks', String(pr.number), '--repo', pr.repo, '--json', 'name,bucket,completedAt'];
@@ -21,7 +23,7 @@ const NEWS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $since
     state
     timelineItems(since: $since, first: 50, itemTypes: [PULL_REQUEST_REVIEW, LABELED_EVENT, UNLABELED_EVENT]) { nodes {
       __typename
-      ... on PullRequestReview { state submittedAt authorAssociation author { login } }
+      ... on PullRequestReview { state submittedAt authorAssociation author { login } body comments(first: 1) { totalCount } }
       ... on LabeledEvent { createdAt label { name } }
       ... on UnlabeledEvent { createdAt label { name } }
     } }
@@ -47,17 +49,24 @@ export function ghNewsArgs(pr) {
  */
 const REVIEWERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
+/** A review’s own text, and how many comments on lines came with it, each only when there are any. @param {any} n */
+function wordsOf(n) {
+  const body = String(n.body ?? '').trim();
+  const inline = n.comments?.totalCount;
+  return { ...(body && { body }), ...(inline && { inline }) };
+}
+
 /**
  * What GitHub’s answer to that query holds, oldest first. A review still pending, so not yet submitted, isn’t news,
  * nor is one by someone outside REVIEWERS.
- * @param {any} answer @returns {{ kind: 'review' | 'labeled' | 'unlabeled', at: string, by?: string, state?: string, label?: string }[]}
+ * @param {any} answer @returns {{ kind: 'review' | 'labeled' | 'unlabeled', at: string, by?: string, state?: string, label?: string, body?: string, inline?: number }[]}
  */
 export function newsOf(answer) {
   const nodes = answer?.data?.repository?.pullRequest?.timelineItems?.nodes ?? [];
   return nodes.flatMap((n) => {
     if (n?.__typename === 'PullRequestReview')
       return n.submittedAt && REVIEWERS.has(n.authorAssociation)
-        ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state }]
+        ? [{ kind: 'review', at: n.submittedAt, by: n.author?.login ?? 'someone', state: n.state, ...wordsOf(n) }]
         : [];
     if (n?.__typename === 'LabeledEvent') return [{ kind: 'labeled', at: n.createdAt, label: n.label?.name ?? '' }];
     if (n?.__typename === 'UnlabeledEvent') return [{ kind: 'unlabeled', at: n.createdAt, label: n.label?.name ?? '' }];
@@ -89,7 +98,7 @@ function runGh(args) {
   };
   return /** @type {Promise<{ err: Error | null, stdout: string, stderr: string }>} */ (
     new Promise((resolve) => {
-      execFile('gh', args, { env, cwd: tmpdir(), timeout: GH_TIMEOUT_MS }, (err, stdout, stderr) => resolve({ err, stdout, stderr }));
+      execFile('gh', args, { env, cwd: tmpdir(), timeout: GH_TIMEOUT_MS, maxBuffer: MAX_OUT }, (err, stdout, stderr) => resolve({ err, stdout, stderr }));
     })
   );
 }
