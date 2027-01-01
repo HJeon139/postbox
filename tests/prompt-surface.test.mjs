@@ -46,6 +46,24 @@ test('it renders what agents read: the guide, the tools, each boilerplate’s in
   }
 });
 
+test('it renders turn facts for a shell agent in a repository, with and without headroom, so the scan sees the review and headroom text', () => {
+  const out = mkdtempSync(join(tmpdir(), 'pb-surface-'));
+  try {
+    render(out);
+    const files = new Map(filesOf(out));
+    const own = files.get('scan/turn-facts-repo.md') ?? '';
+    const cross = files.get('scan/turn-facts-repo-headroom.md') ?? '';
+    assert.match(own, /^## Before you hand a change over as finished/m);
+    assert.match(own, /: a teammate here, or a fresh one from start_agent\./);
+    assert.doesNotMatch(own, /Choose by headroom:/);
+    assert.match(cross, /^## Before you hand a change over as finished/m);
+    assert.match(cross, /if none of the others can run one now, leave harness out and say so/);
+    assert.match(cross, /Choose by headroom: the share of each one’s quota used, as it last reported it\./);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
 test('it refuses a folder that isn’t empty, rather than mix two renders', () => {
   const out = mkdtempSync(join(tmpdir(), 'pb-surface-'));
   try {

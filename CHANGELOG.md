@@ -2,6 +2,34 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.89.2 (2027-01-01)
+
+### Fixes
+
+- **hosts:** recognize globbed apparmor profile attachments
+- **hosts:** let helpers start with existing apparmor profiles
+- **hosts:** name the shell for the apparmor instructions
+- **children:** name the destination when its sandbox check cannot connect
+- **hosts:** show local apparmor advice for restricted user namespaces
+- **children:** refuse helpers whose host blocks their sandbox
+- **host:** report linux sandbox restrictions during discovery
+
+## 5.89.1 (2027-01-01)
+
+### Fixes
+
+- **guide:** render repo turn facts in prompt scan and clarify review steering
+
+## 5.89.0 (2027-01-01)
+
+### Features
+
+- **cli:** let the turns under way end before Postbox stops, with postbox --finish
+
+### Fixes
+
+- **turns:** wake an agent after a shutdown for background work its message says nothing of
+
 ## 5.88.4 (2027-01-01)
 
 ### Fixes
