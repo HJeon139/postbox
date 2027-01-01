@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-**Status:** experimental, 31 December 2026 ([#2898](https://github.com/HJeon139/postbox/issues/2898)). `postbox --finish` and the two wakes below are built. Two rooms of real Claude Code agents, with an agent on a host among them, were updated with an earlier version of it on 1 January 2027 and lost nothing. A Codex job hasn’t been under way in a real one yet.
+**Status:** experimental, 31 December 2026 ([#2898](https://github.com/HJeon139/postbox/issues/2898)). `postbox --finish` and the two wakes below are built. Two rooms of real Claude Code agents, with an agent on a host among them, were updated with an earlier version of it on 1 January 2027 and lost nothing. In a [later live check that day](https://github.com/HJeon139/postbox/pull/2902), a Codex background job was under way during the update. Each affected agent was told once per restart that its command had stopped. Nothing was lost.
 
 ## Why
 
