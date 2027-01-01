@@ -1,6 +1,6 @@
 # Visual protocol 3: a shown screenshot, and a picture read by someone it wasn’t sent to
 
-Drafted on 31 December 2026, after [protocol 2](protocol-v2.md) missed its rule. **Not approved and not run**: it needs the owner’s go-ahead and a host. Everything here is fixed before any run. Protocol 1’s rules carry over: k = 5, one line per run in `observations.jsonl`, a one-sided Fisher test, and a run void only for a reason written down at the time.
+Drafted on 31 December 2026, after [protocol 2](protocol-v2.md) missed its rule. The owner approved it that day, to be run with the UAT session before #2901 or #2529 is put up for adoption. Not run yet. Everything here is fixed before any run. Protocol 1’s rules carry over: k = 5, one line per run in `observations.jsonl`, a one-sided Fisher test, and a run void only for a reason written down at the time.
 
 ## What it asks
 
