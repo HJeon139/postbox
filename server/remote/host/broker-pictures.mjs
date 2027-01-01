@@ -67,10 +67,11 @@ export function featuresKnown(b) {
  * What a call’s answer says in place of the line that says its pictures follow, when it goes without them (#2581):
  * given again after the shim lost its connection or the daemon restarted (again), whose kept answer is text only and
  * whose first delivery may never have reached the agent, or to a connection of its shim that doesn’t take pictures.
- * Each says which are missing and the read that returns them. @param {string[]} names @param {unknown} id  the review read
- * @param {{ again: boolean }} o
+ * Each says which are missing and the read that returns them. @param {string[]} names @param {unknown} id  the item read,
+ * or the app view_app was asked for (app) @param {{ again: boolean, app?: boolean }} o
  */
-export const replayNote = (names, id, { again }) => {
+export const replayNote = (names, id, { again, app }) => {
+  if (app) return appNote(names, id, again);
   const read = typeof id === 'string' ? `read_message { id: "${id}" }` : 'read_message';
   // Postbox counts a read’s pictures as given once it answers (designs/architecture/review-pictures.md, “The record”), so only naming them gives them again.
   const named = typeof id === 'string' ? `read_message { id: "${id}", pictures: ${JSON.stringify(names)} }` : 'read_message with pictures naming them';
@@ -79,12 +80,18 @@ export const replayNote = (names, id, { again }) => {
     : `[Postbox] This answer came without its pictures (${names.join(', ')}): this connection to Postbox on the host doesn’t carry pictures in a tool’s answer. ${read} again says how they reach you.`;
 };
 
+/** replayNote for view_app, which takes its picture anew at each call. @param {string[]} names @param {unknown} id @param {boolean} again */
+const appNote = (names, id, again) =>
+  again
+    ? `[Postbox] This answer is given again without its picture (${names.join(', ')}), which went only with its first delivery. view_app { appId: ${JSON.stringify(id)} } takes it again.`
+    : `[Postbox] This answer came without its picture (${names.join(', ')}): this connection to Postbox on the host doesn’t carry pictures in a tool’s answer.`;
+
 /**
  * A read’s answer without its pictures (replayNote): its line that says they follow (givenLines in
  * server/review-picture-reads.mjs) is replaced, so no text says they follow when none do. It’s the last such line:
  * Postbox’s notes follow the review’s own text (answerWith there), so a line the draft quotes comes before it and
  * stays as it was written.
- * @param {string} text @param {string[]} names @param {unknown} id @param {{ again: boolean }} o
+ * @param {string} text @param {string[]} names @param {unknown} id @param {{ again: boolean, app?: boolean }} o
  */
 export function withoutPictures(text, names, id, o) {
   const note = replayNote(names, id, o);

@@ -7,9 +7,10 @@ import { GONE_TOOLS, TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { namedImageParts } from '../shared/remote-protocol-parts.mjs';
 import { withCheck } from './app-check-wait.mjs';
 import { offersBring } from './bring.mjs';
-import { notedTools } from './empty-reply.mjs';
+import { noteAnswer, notedTools } from './empty-reply.mjs';
+import { callBy } from './mcp-call-by.mjs';
 import { BETWEEN_TURNS, callerOf } from './mcp-caller.mjs';
-import { asksByPrompt, NOT_YOUR_PROMPT, permission } from './permission-prompt.mjs';
+import { asksByPrompt, NOT_YOUR_PROMPT, permission, toAbortSignal } from './permission-prompt.mjs';
 import { keptIfShown } from './review-files.mjs';
 import { AgentFileError } from './runtime.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
@@ -22,6 +23,8 @@ export { READ_TOOLS, TOOL_DEFS };
 
 const PROTOCOL = '2025-06-18';
 
+const ENDED = 'This call came from an agent turn that was stopped or has ended, so Postbox didn’t run it.';
+
 /**
  * Handles one JSON-RPC message (or a batch). Returns the response body, or null for notifications.
  * @param {import('./runtime.mjs').Runtime} rt @param {string|null} sessionId @param {any} body
@@ -29,14 +32,16 @@ const PROTOCOL = '2025-06-18';
  * @param {AbortSignal|import('node:http').ServerResponse|null} [closeOrSignal]  aborted/closed when the HTTP client disconnects
  */
 export async function handleMcp(rt, sessionId, body, turnToken = null, closeOrSignal = null) {
+  // One signal for the request, however many calls a batch holds, so a batch adds one listener to the response.
+  const gone = toAbortSignal(closeOrSignal);
   if (Array.isArray(body)) {
-    const out = (await Promise.all(body.map((m) => one(rt, sessionId, m, turnToken, closeOrSignal)))).filter(Boolean);
+    const out = (await Promise.all(body.map((m) => one(rt, sessionId, m, turnToken, gone)))).filter(Boolean);
     return out.length ? out : null;
   }
-  return one(rt, sessionId, body, turnToken, closeOrSignal);
+  return one(rt, sessionId, body, turnToken, gone);
 }
 
-async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
+async function one(rt, sessionId, msg, turnToken, gone) {
   if (msg?.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
     return { jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32600, message: 'Not a JSON-RPC 2.0 request.' } };
   }
@@ -68,9 +73,13 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
       if (closedTo(rt, name)) return reply({ content: [{ type: 'text', text: closedTo(rt, name) }], isError: true }); // tool-gate.mjs
       const turn = rt.turns.get(sessionId) ?? null;
       const tools = { ...rt.toolsFor(sessionId, turn), ...recordedTools(rt, turn, notedTools(turn, ownTools(rt, sessionId, turn))) };
-      if (name === 'permission_prompt') return reply(asksByPrompt(rt, sessionId) ? await permission(rt, sessionId, args, closeOrSignal) : NOT_YOUR_PROMPT);
+      if (name === 'permission_prompt') return reply(asksByPrompt(rt, sessionId) ? await permission(rt, sessionId, args, gone) : NOT_YOUR_PROMPT);
       if (Object.hasOwn(GONE_TOOLS, name)) return reply({ content: [{ type: 'text', text: GONE_TOOLS[name] }], isError: true });
       if (!(name in tools) || !TOOL_DEFS.some((t) => t.name === name)) return fail(-32602, `There’s no tool called “${name}”.`);
+      // Which agent in the turn made it, if it says (#2780). A client that left while it waited to learn that made no call.
+      const goneBefore = gone?.aborted;
+      const by = await callBy(turn, name, msg.params, gone);
+      if (gone?.aborted && !goneBefore) return fail(-32001, 'The call’s connection closed before it ran, so Postbox didn’t run it.');
       try {
         // An app’s files (#54) and a review’s images (#780) may come from the agent’s folder, which Postbox reads itself.
         const app =
@@ -78,8 +87,8 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
             ? await rt.assets.appFiles(sessionId, args)
             : await rt.assets.blockFiles(sessionId, name, args, { threadId: turn?.threadId });
         // Reading its files takes a while (#2219): the turn may have been stopped, or the store closed, since the call came.
-        const late = () => refusedNow(rt, sessionId, turnToken, name);
-        const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given)), closeOrSignal, turn);
+        const late = () => refusedLate(rt, { sessionId, turnToken, turn, name, args: app.args, by });
+        const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given, by)), gone, turn);
         return reply(await answerOf(rt, sessionId, { name, r, turn }));
       } catch (e) {
         if (e instanceof AgentFileError) return reply({ content: [{ type: 'text', text: e.message }], isError: true });
@@ -104,17 +113,28 @@ function gate(rt, sessionId, token, name) {
         'Postbox runs tool calls only from an agent turn it started, which carries its own token, so it didn’t run this one. Call the tool from your turn; for a large app, use codePath.',
     };
   const caller = callerOf(rt, sessionId, token);
-  if (!caller) return { refused: 'This call came from an agent turn that was stopped or has ended, so Postbox didn’t run it.' };
+  if (!caller) return { refused: ENDED };
   // A background subagent asks between turns too; whether the prompt counts is claimPrompt’s to say (prompt-claim.mjs).
   if (!caller.between || READ_TOOLS.has(name) || name === 'permission_prompt') return null;
   return { result: { content: [{ type: 'text', text: BETWEEN_TURNS }], isError: true } };
 }
 
-/** The refusal of a call that may no longer write, as its tool’s answer, or null. @param {any} rt @param {string} sessionId @param {string | null} token @param {string} name */
-function refusedNow(rt, sessionId, token, name) {
-  const gated = gate(rt, sessionId, token, name);
+/**
+ * The refusal of a call that may no longer write, as its tool’s answer, or null. The tool didn’t run, so it’s noted
+ * here, as the tool would be (empty-reply.mjs, notedTools): the agent went on after any ending reaction (#2780).
+ * A call whose turn has ended or was stopped since it came is refused, read or write, and noted nowhere: a live
+ * process’s next turn holds the same token, so the gate alone would run it, with the ended turn’s tools, in the next turn.
+ * @param {any} rt
+ * @param {{ sessionId: string, turnToken: string | null, turn: any, name: string, args: any, by: import('./mcp-call-by.mjs').CallBy }} call
+ */
+function refusedLate(rt, { sessionId, turnToken, turn, name, args, by }) {
+  if (turn?.closed) return { ok: false, message: ENDED };
+  const gated = gate(rt, sessionId, turnToken, name);
   const message = gated?.refused ?? gated?.result?.content[0].text ?? closedTo(rt, name);
-  return message ? { ok: false, message } : null;
+  if (!message) return null;
+  const r = { ok: false, message };
+  noteAnswer(turn, name, r, args, by);
+  return r;
 }
 
 /**
@@ -165,8 +185,8 @@ async function answerOf(rt, sessionId, { name, r, turn }) {
 }
 
 /**
- * A tool’s reply as MCP content: its text, and for a backend that sees images, the picture view_app took (#95) and a
- * review’s pictures from read_message, each after its name (#2581).
+ * A tool’s reply as MCP content: its text, and for a backend that sees images, the picture view_app took (#95) and the
+ * pictures read_message gives, a review’s (#2581) or a message’s (#2896), each after its name.
  */
 const contentOf = (text, r) => [
   { type: 'text', text },

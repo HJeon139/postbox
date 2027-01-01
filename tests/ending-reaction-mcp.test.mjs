@@ -92,3 +92,26 @@ test('#2752 MCP: one subagent’s ending reaction after the parent’s answer do
   assert.match(told[1], ENDS);
   assert.deepEqual(said(f, 'alpha'), [`${ANSWER} More of the parent’s report.`]);
 });
+
+test('#2780 MCP: a call refused late, as the store closed while its files were read, still means the turn goes on', async () => {
+  const told = [];
+  const { f } = await personAsks(QUESTION, async (c, id) => {
+    c.text(ANSWER);
+    told.push(await mcp(c, 'react', { id, emoji: '✅', end: true }));
+    const { store, assets } = c.rt;
+    const read = assets.blockFiles;
+    assets.blockFiles = async (...args) => {
+      store.writable = false;
+      store.cause = Object.assign(new Error('Postbox can’t write its event log (EIO).'), { code: 'EIO' });
+      return read.apply(assets, args);
+    };
+    told.push(await mcp(c, 'show_block', { block: { id: 'b1', type: 'card', version: 1, fallback: 'x', body: 'x' } }));
+    assets.blockFiles = read;
+    store.writable = true;
+    store.cause = null;
+    c.text(' One more thing: revision 3 was blue.');
+  });
+  assert.match(told[0], ENDS);
+  assert.match(told[1], /EIO/);
+  assert.deepEqual(said(f, 'alpha'), [`${ANSWER} One more thing: revision 3 was blue.`]);
+});
