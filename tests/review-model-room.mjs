@@ -31,6 +31,8 @@ export class ModelRoom {
     this.held = null;
     /** @type {Promise<any>} the act under way, which the next waits for */
     this.acts = Promise.resolve();
+    /** @type {Promise<void>[]} the person’s answers whose reply waits behind the held commit (#2602) */
+    this.answering = [];
     this.acting = false;
     /** Whose newest turn began while an act was being stored, which may settle what it's for. @type {Set<string>} */
     this.raced = new Set();
@@ -120,6 +122,7 @@ export class ModelRoom {
   /** Every act, and every comment it stores, is over. */
   async stored() {
     await this.acts;
+    await Promise.all(this.answering.splice(0));
     await this.rt.apps.reviews.settled();
   }
   async close() {
@@ -140,6 +143,7 @@ export class ModelRoom {
     this.held = null;
     free();
     await commit;
+    await Promise.all(this.answering.splice(0));
     this.tell('— the held commit lands');
   }
   /** @param {any} _s @param {any} _m @param {any} _ctx  one turn: the model's */

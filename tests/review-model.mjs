@@ -117,9 +117,13 @@ class Play extends ModelRoom {
     const how = this.pick(['sets', 'sets', 'comments', 'comments', 'replies', 'corrects', 'decides', 'writes', 'stops', 'sends now']);
     const submit = async (/** @type {any[]} */ comments) => {
       if (comments[0]) this.saying('you', text);
-      await this.rt.act(this.t.id, it.id, 'submit', { verdict, comments }, it.revision ?? 1);
-      if (comments[0]) this.says('you', comments[0], before);
-      this.newer(before);
+      const sent = this.rt.act(this.t.id, it.id, 'submit', { verdict, comments }, it.revision ?? 1).then(() => {
+        if (comments[0]) this.says('you', comments[0], before);
+        this.newer(before);
+      });
+      // Behind a held commit, its reply waits for the commit’s line and then its own (#2602): the room goes on, as the page does.
+      if (this.held) this.answering.push(sent.catch((e) => this.refused(e, text)));
+      else await sent;
     };
     const status = this.pick(['open', 'resolved']);
     const about = { sets: `${any?.id} ${status} (it was ${any?.status})`, replies: `in ${any?.id} (${any?.status}) ${text}`, comments: text, decides: verdict };
@@ -134,11 +138,14 @@ class Play extends ModelRoom {
       if (how === 'stops') this.personStops(this.pick(HANDLES));
       if (how === 'sends now') this.personSendsNow();
     } catch (e) {
-      // A refusal the page would show. Anything else is a bug.
-      if (!(/** @type {any} */ (e.status ?? /** @type {any} */ (e).statusCode))) throw e;
-      this.said.delete(text);
-      this.tell(`  refused: ${/** @type {Error} */ (e).message.slice(0, 70)}`);
+      this.refused(e, text);
     }
+  }
+  /** A refusal the page would show. Anything else is a bug. @param {any} e @param {string} text  what was said */
+  refused(e, text) {
+    if (!(e.status ?? e.statusCode)) throw e;
+    this.said.delete(text);
+    this.tell(`  refused: ${/** @type {Error} */ (e).message.slice(0, 70)}`);
   }
   /** The last comment of theirs in a thread, said again in other words, after it. @param {string} text @param {Map<string, string>} before */
   async personCorrects(text, before) {

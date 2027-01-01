@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as arrange from './arrange.mjs';
 import { reviewIn } from './review-item.mjs';
-import { heldStore, setup } from './stop-reply-fixture.mjs';
+import { heldStore, setup, until } from './stop-reply-fixture.mjs';
 
 const block = {
   id: 'plan',
@@ -22,7 +22,8 @@ const block = {
 
 /**
  * The author's reply and new title, written while a commit is held, then `then` with the commit still held; the review
- * as it ends, once the commit is released. @param {(f: any, itemId: string) => any} then
+ * as it ends, once the commit is released. The person’s answer `then` gives is answered only after that, once the
+ * commit’s line and its own are synced (#2602). @param {(f: any, itemId: string) => Promise<{ sent?: Promise<any> } | void>} then
  */
 async function afterHeldReply(then) {
   const h = await heldStore();
@@ -41,20 +42,26 @@ async function afterHeldReply(then) {
   const replied = block.threads.map((t) => ({ ...t, comments: [...t.comments, { author: '@researcher', text: 'Done it.' }] }));
   const r = await author.update_block({ block: { ...block, title: 'plan-v2.md', threads: replied } });
   assert.equal(r.ok, true, r.message);
-  await then(f, item().id);
+  const answer = await then(f, item().id);
   h.release();
   await commit;
+  await answer?.sent;
   await h.store.flush();
   const end = reviewIn(f.rt, f.t.id, 'plan');
   await h.store.close();
   return end;
 }
 
+/** Waits until the person’s answer is held behind the commit, as store.pending has it. @param {any} f */
+const heldAnswer = (f) => until(() => f.rt.store.pending.items(f.t.id).some((/** @type {any} */ i) => i.kind === 'voice'), 'the answer held behind the commit');
+
 test('#2214 the person’s answer behind a held commit keeps the author’s in-place reply and new title', async () => {
   const end = await afterHeldReply(async (f, id) => {
-    await f.rt.act(f.t.id, id, 'submit', { verdict: 'request_changes', comments: [{ line: 1, text: 'Cut this.' }] }, 1);
+    const sent = f.rt.act(f.t.id, id, 'submit', { verdict: 'request_changes', comments: [{ line: 1, text: 'Cut this.' }] }, 1);
+    await heldAnswer(f);
     const said = f.rt.store.pending.items(f.t.id).findLast((/** @type {any} */ i) => i.kind === 'voice');
     assert.equal(said.answerTo.title, 'plan-v2.md', 'the answer’s line names the block as written');
+    return { sent };
   });
   assert.equal(end.block.title, 'plan-v2.md', 'the new title stays');
   assert.deepEqual(
@@ -71,9 +78,11 @@ test('#2214 the person’s answer behind a held commit keeps the author’s in-p
 test('#2217 a verdict sent again while the first is held behind a commit changes nothing, and is refused', async () => {
   const end = await afterHeldReply(async (f, id) => {
     const approve = () => f.rt.act(f.t.id, id, 'submit', { verdict: 'approve', comments: [] }, 1);
-    await approve();
+    const sent = approve();
+    await heldAnswer(f);
     assert.equal(f.rt.store.item(f.t.id, id).answered ?? false, false, 'the first isn’t published yet');
     await assert.rejects(approve, /Nothing new to send/);
+    return { sent };
   });
   assert.deepEqual(
     end.reviews.map((/** @type {any} */ r) => r.verdict),
@@ -122,7 +131,11 @@ test('#2221 an app review answered on the version its page showed is refused, th
 });
 
 test('#2215 the person’s reply behind a held commit, in the thread the author just replied in, keeps both', async () => {
-  const end = await afterHeldReply((f, id) => f.rt.act(f.t.id, id, 'submit', { verdict: 'comment', comments: [{ threadId: 'own-1', text: 'Fine.' }] }, 1));
+  const end = await afterHeldReply(async (f, id) => {
+    const sent = f.rt.act(f.t.id, id, 'submit', { verdict: 'comment', comments: [{ threadId: 'own-1', text: 'Fine.' }] }, 1);
+    await heldAnswer(f);
+    return { sent };
+  });
   assert.deepEqual(
     end.block.threads.map((/** @type {any} */ t) => [t.id, t.comments.map((/** @type {any} */ c) => c.text)]),
     [['own-1', ['Check this.', 'Done it.', 'Fine.']]],

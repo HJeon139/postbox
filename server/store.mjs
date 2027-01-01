@@ -27,6 +27,8 @@ export { newId }; // server/ids.mjs; its callers import it from here
 
 export class Store {
   emitting = /** @type {object | null} */ (null); // the run of code emitting now (server/store-run.mjs)
+  /** While set, each emit is held until its line is synced, and given to it (server/store-synced.mjs). */
+  syncing = /** @type {((job: any) => void) | null} */ (null);
   /** Holds the old values a snapshot needs while emits keep changing the live state. */
   snapshotView = /** @type {import('./store-snapshot-view.mjs').SnapshotView | null} */ (null);
   /** When the disk last finished one of the writer’s steps: close() gives up the bound after it, not before (#1314). */
@@ -205,9 +207,10 @@ export class Store {
       this.warned = true;
       return ev;
     }
-    if (this.waitingCommits || this.held || /** @type {any} */ (this).heldLive) {
+    if (this.waitingCommits || this.held || /** @type {any} */ (this).heldLive || this.syncing) {
       this.held++;
       const job = { held: ev, json: JSON.stringify(ev), run: sameRun(this), madeAt: Date.now() }; // as it is now: the caller may change its object later
+      this.syncing?.(job);
       this.queue.push(job);
       this.heldLog.push(job);
       return ev;
@@ -228,9 +231,11 @@ export class Store {
     return ev;
   }
 
-  /** Releases a held emit: numbered now, applied from the JSON made at the call, broadcast; gives the line to write. @param {{ held: any, json: string, madeAt?: number }} job */
-  release({ held, json, madeAt }) {
-    const ev = this.sequence(JSON.parse(json));
+  /**
+   * Releases a held emit: numbered now, unless its line was written first (writeSynced), applied from the JSON made at the
+   * call, broadcast; gives the line to write. @param {{ held: any, json: string, madeAt?: number }} job @param {any} [ev]
+   */
+  release({ held, json, madeAt }, ev = this.sequence(JSON.parse(json))) {
     held.seq = ev.seq;
     // Out of heldLog before it's recorded: a listener's pending read rebuilds from the state that now holds it, and
     // mustn't find it held as well (the integrator's review of #611).

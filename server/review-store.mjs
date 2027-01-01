@@ -1,7 +1,8 @@
 // The store of a review’s threads and comments (#2217): one append-only journal a review, and an index in memory made
 // from it on the first use after a load. Every change of a review takes its turn in one queue, and one event names its
 // lines by raising the size its item keeps, so a change is whole or absent. The event is emitted, not committed, so the
-// next change is always decided on this one (designs/architecture/review-threads.md, “A write”).
+// next change is always decided on this one; the person’s answer’s is heard only once the event log is synced through
+// it (designs/architecture/review-threads.md, “A write”).
 
 import { linesOf } from './review-convert.mjs';
 import { reviewFolder } from './review-folders.mjs';
@@ -10,6 +11,7 @@ import { journalRows, readJournal, readSpans, writeJournal } from './review-jour
 import { memoryFiles } from './review-memory.mjs';
 import { commentOf, partOf, touchedBy } from './review-part.mjs';
 import { inlineReview } from './review-person.mjs';
+import { heardOnceSynced } from './store-synced.mjs';
 
 /**
  * @typedef {import('./review-index.mjs').Line} Line
@@ -25,8 +27,8 @@ import { inlineReview } from './review-person.mjs';
 /**
  * What a change writes. Its patch is of the item’s other keys, and sent() runs once it’s in, in the same tick. Instead of
  * both, write() makes the event itself, given what to put in it (Named), and answers whether it made one, or AGAIN. revision: the
- * review’s number once this is in, when the change makes it a new one.
- * @typedef {{ lines: Line[], revision?: number, patch?: Record<string, any>, sent?: () => void, write?: (named: Named) => boolean | typeof AGAIN }} Decision
+ * review’s number once this is in, when the change makes it a new one. synced: heard only once the log holds it.
+ * @typedef {{ lines: Line[], revision?: number, patch?: Record<string, any>, sent?: () => void, write?: (named: Named) => boolean | typeof AGAIN, synced?: boolean }} Decision
  * @typedef {{ review?: any, journal?: { from: number | null, size: number, threads: any[] } }} Named  review: the item’s new key, or
  *   none for a change of no comment; journal: what goes beside the patch, for a page that has the review whole
  */
@@ -66,11 +68,17 @@ export class ReviewStore {
    * @returns {Promise<[from: number, to: number] | null>}  the bytes its lines fill; rejects, with nothing changed, when it’s refused
    */
   change(threadId, itemId, decide) {
-    return this.#queued(threadId, itemId, async () => {
+    const heard = { done: Promise.resolve() };
+    const changed = this.#queued(threadId, itemId, async () => {
       for (;;) {
-        const done = await this.#change(threadId, itemId, decide);
+        const done = await this.#change(threadId, itemId, decide, heard);
         if (done !== AGAIN) return done;
       }
+    });
+    // A synced change is answered once its events are heard; the next is decided on them meanwhile, as store.pending has them.
+    return changed.then(async (bytes) => {
+      await heard.done;
+      return bytes;
     });
   }
 
@@ -156,8 +164,11 @@ export class ReviewStore {
     return { comments, kept };
   }
 
-  /** @param {string} threadId @param {string} itemId @param {(review: Review) => Decision | null | Promise<Decision | null>} decide @returns {Promise<[number, number] | null | typeof AGAIN>} */
-  async #change(threadId, itemId, decide) {
+  /**
+   * @param {string} threadId @param {string} itemId @param {(review: Review) => Decision | null | Promise<Decision | null>} decide
+   * @param {{ done: Promise<void> }} heard  set to when a synced change’s events are heard @returns {Promise<[number, number] | null | typeof AGAIN>}
+   */
+  async #change(threadId, itemId, decide, heard) {
     const { store } = this;
     const { epoch } = store;
     this.#mustTake(epoch, threadId, itemId);
@@ -176,7 +187,9 @@ export class ReviewStore {
       this.#mustTake(epoch, threadId, itemId);
       const journal = { from: before.review?.size ?? null, size: index.size, threads: touchedBy(index, lines) };
       const same = sameItem(before, store.pending.item(threadId, itemId));
-      const wrote = same ? this.#event(threadId, itemId, decision, part ? { review: part, journal } : {}) : AGAIN;
+      const event = () => (same ? this.#event(threadId, itemId, decision, part ? { review: part, journal } : {}) : AGAIN);
+      const [wrote, done] = decision.synced ? heardOnceSynced(store, event) : [event(), heard.done];
+      heard.done = done;
       if (names && wrote === true) this.#indexes.set(keyOf(threadId, itemId), Promise.resolve(index));
       else if (names) book.forget();
       if (wrote === AGAIN) return AGAIN;

@@ -77,9 +77,33 @@ sequenceDiagram
 2. **Check** that the store is writable and not closing, and note its epoch, new at each load and Retry (`server/store-recover.mjs`).
 3. **Decide** from the index and `store.pending.item`. A `review_block` with a part that can’t be made is refused whole. An `update_block` leaves that thread’s entry out and says so, so a revision is never lost for one bad entry ([`intent.md`](../intent.md), “Function first”).
 4. **Write** the lines at `size` and `fsync`; for a new file, every folder down to it too, at each try until one lands, since an earlier try may have made them and not synced them. The folders sync beside the file, not after it, since its name is in its folder once it’s open, so a slow disk holds a first comment for about one sync, not four (`tests/review-answer-wait.test.mjs`). The change waits for every sync to end before its event, or before it’s refused when one fails.
-5. **In one tick,** repeat the check, and that the item is there. Then emit, apply and send. If the check fails, nothing is emitted, and the sender is told.
+5. **In one tick,** repeat the check, and that the item is there. Then emit, apply and send. If the check fails, nothing is emitted, and the sender is told. The person’s answer’s emits are held until the event log is synced through them (“The person’s answer waits for the log too”).
 
-**It emits; it doesn’t commit.** `store.pending` sees held emits, never a commit in flight (`server/store-held.mjs`). On the real store, a turn that started while the person’s second send was a commit overwrote that send. So a comment is as durable as a chat message: a power cut can take the last few, and never half of one.
+**It emits; it doesn’t commit.** `store.pending` sees held emits, never a commit in flight (`server/store-held.mjs`). On the real store, a turn that started while the person’s second send was a commit overwrote that send. So an agent’s comment, and the person’s correction, resolve or reopen, is as durable as a chat message: a power cut can take the last few, and never half of one. An agent’s call is answered once the log is synced (`unsaved`, `server/tool-gate.mjs`), though its page shows the comment before.
+
+### The person’s answer waits for the log too
+
+Its journal line synced isn’t enough: the event that names it reaches the page at once, and a power cut before the log’s next sync took both the answer and the event (#2602). So the emits of the person’s answer’s tick, its `item.patch`, its line in the conversation and its entry in the agent’s inbox, are held as emits behind a commit are, and `store.pending` sees them, so what’s decided next is decided on them. The writer numbers them in their turn, writes and syncs their line, and only then applies them and tells the listeners, the pages among them (`server/store-synced.mjs`, `writeSynced` in `server/store-commit.mjs`). The act is answered once they’re heard; the review’s next change doesn’t wait for that.
+
+```mermaid
+sequenceDiagram
+  participant P as The person’s page
+  participant Q as The review’s queue
+  participant J as The journal
+  participant W as The store’s writer
+  participant L as The event log
+  P->>Q: Submit review
+  Q->>J: write the lines, fsync
+  Q->>W: hold the tick’s emits: store.pending has them
+  Note over Q: the next change may start
+  W->>L: write their line, fsync
+  W->>P: item.patch and the answer’s line
+  Q-->>P: the act’s answer
+```
+
+- **What waits behind it:** whatever is emitted meanwhile, in any conversation, is held behind it as behind a commit, and heard right after it, with no sync of its own. A page drops an event numbered below one it has (`hear()`, `app/js/client.mjs`), so nothing later can pass it.
+- **What it costs:** one sync of the log per answer, on top of the journal’s. With each sync at 150 ms, an answer to a review that has a journal is answered after about 320 ms, where it took 160, and three sent together after about 320, 640 and 800 ms, where they took 160, 320 and 480; the second is decided again once the first is heard, as any change whose item was written meanwhile is, and writes its lines again. A review’s first answer takes about 320 ms, where it took 625 before its folders synced beside its file (`tests/review-answer-log-sync.test.mjs`; measured on the developer’s Mac, 1 January 2027, median of 7).
+- **When the log’s write or sync fails,** the store closes, as at any failed write. The answer’s emits are dropped, never applied, and so are those of an answer held behind it; its act is refused with the store’s cause, and the page keeps the draft. What else was held is released onto memory, numbered on with no gap. Its journal bytes name nothing. After Retry it’s whole or absent, as the log on the disk has it: after a failed sync, the line may be there.
 
 **One event names any number of lines:** the `item.patch` (or `item.move`, when a revision comes forward) that raises `size` also carries the content, the answer and `reviews`. So a revision lands with its threads’ places or not at all.
 
