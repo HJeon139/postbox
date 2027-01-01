@@ -2,6 +2,16 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.89.8 (2027-01-01)
+
+### Fixes
+
+- **checks-wake:** watch on while the agent is out of quota, rather than queue news
+- **claude-once:** take the answer once it's printed, not when the CLI exits
+- **checks-wake:** hold a review that asks nothing of its agent now
+- **checks-wake:** hold checks that pass again on reviewed work
+- **checks-wake:** keep watching a pull request after its wake’s turn
+
 ## 5.89.7 (2027-01-01)
 
 ### Fixes
