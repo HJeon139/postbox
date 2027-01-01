@@ -61,7 +61,7 @@ export class Store {
     this.fh = null;
     this.sinceSnapshot = 0;
     this.ops = new Map(); // opId → the seq of its commit’s last event, for the commits since the latest snapshot
-    this.ahead = 0; // events numbered but not yet applied: a commit’s, before its fsync
+    this.ahead = 0; // events numbered but not yet applied: a commit’s before its fsync, and emits held for their own sync before theirs
     this.waitingCommits = 0; // commits queued or pending; emits are held behind them
     this.held = 0; // emits held in the queue, still to be numbered
     this.heldLog = new HeldLog(); // those jobs, in order, for the reads that include them (server/store-held.mjs)
@@ -194,8 +194,9 @@ export class Store {
   }
 
   /**
-   * Applies a change and broadcasts it, unless a commit is queued or in flight: then
-   * it’s held, and numbered, applied and broadcast in its turn once that settles. While writes are closed it’s applied and broadcast, not written.
+   * Applies a change and broadcasts it, unless a commit is queued or in flight, an emit is held, or `syncing` is set: then
+   * it’s held, and numbered, applied and broadcast in its turn once that settles; while `syncing` is set, only once its own
+   * line is synced, or never if that fails (server/store-synced.mjs). While writes are closed it’s applied and broadcast, not written.
    */
 
   emit(type, data) {

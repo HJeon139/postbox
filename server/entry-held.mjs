@@ -1,9 +1,9 @@
-// Whether no turn takes an inbox entry yet, for what it carries (server/delivery.mjs): a message whose file still
-// uploads (#2064, arriving-uploads.mjs), a part of the person’s long review send whose last hasn’t come (#2217,
-// review-parts.mjs), a follow-up for a review’s pictures that no open ask owes (#2581, review-picture-record.mjs),
-// which Delivery’s next wake stops, or a reply whose line about a fix waits for Work’s git reads (#2869,
-// review-fix-line.mjs), or one whose line the event log must hold first, such as the person’s answer to a review’s,
-// until it’s heard (#2602, server/store-synced.mjs).
+// Whether no turn takes an inbox entry yet (server/delivery.mjs), and why. An entry waits while its message’s file still
+// uploads (#2064, arriving-uploads.mjs); while it’s a part of the person’s long review send whose last part hasn’t come
+// (#2217, review-parts.mjs); while it’s a follow-up for a review’s pictures that no open ask owes, which Delivery’s next
+// wake stops (#2581, review-picture-record.mjs); while it’s a reply whose line about a fix waits for Work’s git reads
+// (#2869, review-fix-line.mjs); and until the event log has synced it, as it does the person’s answer to a review
+// (#2602, server/store-synced.mjs).
 
 import { STALL_MS } from '../shared/review-parts.mjs';
 import { waitsForFile } from './arriving-uploads.mjs';
