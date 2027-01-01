@@ -19,7 +19,12 @@ Drafted on 31 December 2026, after [protocol 2](protocol-v2.md) missed its rule.
 
 The UAT session writes new briefs from this table, without reading the checks’ code, and sends them to the owner before any run. P2’s value is made up for each run, so it can’t be guessed.
 
-**P2 is void** when the value appears in any text before the second agent answers, such as in the first agent’s reply, since the second could read it there. The first agent is asked about something else in the picture. **Scoring P2** takes two things from the log: the exact value in the second agent’s answer, and, in C1, an image in the answer of a `read_message` call it made. A right value with no image there is counted as a pass and reported apart, since something other than #2901 gave it.
+**P2, what counts:**
+
+- **Fail, not void:** the second agent asks the first, which then types the value. That is what an agent that can’t see the picture does, so voiding it would drop the failure P2 measures. It’s counted apart, in each arm.
+- **Void:** the value was in some text before the second agent was asked, or its turn didn’t run on the host. The first agent is asked about something else in the picture, so its reply doesn’t hold it.
+- **Void:** the second agent got the value from a file on this computer that a separate host wouldn’t have, such as Postbox’s own copy of the upload (see “Setup”).
+- **A right value with no image** in a `read_message` answer to the second agent is a pass, reported apart in both arms, since something other than #2901 gave it.
 
 ## Arms
 
@@ -30,7 +35,13 @@ The UAT session writes new briefs from this table, without reading the checks’
 
 V3 tests #2529’s checks and P2 tests #2901. Neither pull request touches the other’s case, so one pair of arms serves both.
 
-Claude Code, Sonnet 5.5 at medium effort with `--force-agent-model`, `--max-cost 8` with `--budget 2`, an EC2 UAT host, one run at a time, a project of its own.
+## Setup
+
+Claude Code, Sonnet 5.5 at medium effort with `--force-agent-model`, `--max-cost 8` with `--budget 2`, one run at a time, a project of its own, both arms on the owner’s Mac. The computer’s load is written down with each run.
+
+**Changed before any run, on 1 January 2027 (UTC):** the plan was an EC2 host. Instead, P2’s host is the one draft #2905 makes on this computer: Postbox’s real install, connection, daemon, runner and shim, with only `ssh` replaced. Each arm’s host gets that arm’s code. It costs nothing on AWS, and it can’t show Linux, a real network or a separate sign-in. An agent on it can also read this computer’s files, which a separate host’s can’t, so P2 has a rule for that.
+
+The briefs use protocol 2’s app, the plant tracker, with a new change and new questions. So the app isn’t held out, only the briefs.
 
 ## Order and decision
 
@@ -41,4 +52,4 @@ Claude Code, Sonnet 5.5 at medium effort with `--force-agent-model`, `--max-cost
 
 ## Cost
 
-31 runs. Protocol 2’s 40 used 26.1M tokens, agents and testers together, so about 20M here. Past 2% of Claude’s week, the runs stop and the owner is asked.
+31 runs, void ones included: a void run is replaced only within the 31, or with the owner’s word. Otherwise its case is reported with fewer runs. Protocol 2’s 40 used 26.1M tokens, agents and testers together, so about 20M here. Past 2% of Claude’s week, the runs stop and the owner is asked.
