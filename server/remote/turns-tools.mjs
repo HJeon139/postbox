@@ -9,7 +9,7 @@ import { GONE_TOOLS } from '../../shared/mcp-tools.mjs';
 import { REMOTE_LIMITS, takenOverText, toolRoute } from '../../shared/remote-protocol.mjs';
 import { cutText } from '../../shared/text-parts.mjs';
 import { AgentFileError, stageFiles } from '../agent-files.mjs';
-import { notedTools } from '../empty-reply.mjs';
+import { noteAnswer, notedTools } from '../empty-reply.mjs';
 import { pictureInfo } from '../media-check.mjs';
 import { keptIfShown } from '../review-files.mjs';
 import { isSkipCode } from '../review-skips.mjs';
@@ -158,9 +158,7 @@ async function applyTool(rts, live, m) {
       m.name === 'show_app' || m.name === 'update_app'
         ? await appFiles(rts, m.args)
         : await rts.rt.assets.blockFiles(live.sessionId, m.name, m.args, { threadId: live.rt.threadId, opens: hostFiles() });
-    // The turn may have been stopped, or the store closed, while its files were stored.
-    const late = () => (live.rt.closed ? STOPPED_TEXT : closedTo(rts.rt, m.name));
-    const r = await keptIfShown(app, (given) => (late() ? { ok: false, message: late() } : tools[m.name](app.args, given)));
+    const r = await keptIfShown(app, (given) => refusedLate(rts, live, m.name, app.args) ?? tools[m.name](app.args, given));
     return {
       ok: !(r.ok === false && !r.waiting),
       asksNoOne: r.asksNoOne === true,
@@ -174,6 +172,21 @@ async function applyTool(rts, live, m) {
   } catch (e) {
     return { ok: false, text: String(e.userMessage ?? e.message) };
   }
+}
+
+/**
+ * The refusal of a call whose turn was stopped, or the store closed, while its files were stored, as its tool’s answer,
+ * or null. The tool didn’t run, so a call refused while its turn runs is noted here, as the tool would be: the agent
+ * went on after any ending reaction, as on the laptop (server/mcp.mjs, refusedLate, #2780).
+ * @param {RemoteTurns} rts @param {Live} live @param {string} name @param {Record<string, any>} args  what Postbox read for it
+ */
+function refusedLate(rts, live, name, args) {
+  if (live.rt.closed) return { ok: false, message: STOPPED_TEXT };
+  const closed = closedTo(rts.rt, name);
+  if (!closed) return null;
+  const r = { ok: false, message: closed };
+  noteAnswer(live.rt, name, r, args);
+  return r;
 }
 
 /**
