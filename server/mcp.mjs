@@ -23,6 +23,8 @@ export { READ_TOOLS, TOOL_DEFS };
 
 const PROTOCOL = '2025-06-18';
 
+const ENDED = 'This call came from an agent turn that was stopped or has ended, so Postbox didn’t run it.';
+
 /**
  * Handles one JSON-RPC message (or a batch). Returns the response body, or null for notifications.
  * @param {import('./runtime.mjs').Runtime} rt @param {string|null} sessionId @param {any} body
@@ -111,7 +113,7 @@ function gate(rt, sessionId, token, name) {
         'Postbox runs tool calls only from an agent turn it started, which carries its own token, so it didn’t run this one. Call the tool from your turn; for a large app, use codePath.',
     };
   const caller = callerOf(rt, sessionId, token);
-  if (!caller) return { refused: 'This call came from an agent turn that was stopped or has ended, so Postbox didn’t run it.' };
+  if (!caller) return { refused: ENDED };
   // A background subagent asks between turns too; whether the prompt counts is claimPrompt’s to say (prompt-claim.mjs).
   if (!caller.between || READ_TOOLS.has(name) || name === 'permission_prompt') return null;
   return { result: { content: [{ type: 'text', text: BETWEEN_TURNS }], isError: true } };
@@ -120,10 +122,14 @@ function gate(rt, sessionId, token, name) {
 /**
  * The refusal of a call that may no longer write, as its tool’s answer, or null. The tool didn’t run, so it’s noted
  * here, as the tool would be (empty-reply.mjs, notedTools): the agent went on after any ending reaction (#2780).
+ * A call whose turn has ended or was stopped since it came (no longer the session’s running turn) is refused, read or
+ * write, and noted nowhere: a live process’s next turn holds the same token, so the gate alone would run it, with the
+ * ended turn’s tools, in the next turn.
  * @param {any} rt
  * @param {{ sessionId: string, turnToken: string | null, turn: any, name: string, args: any, by: import('./mcp-call-by.mjs').CallBy }} call
  */
 function refusedLate(rt, { sessionId, turnToken, turn, name, args, by }) {
+  if (turn && rt.turns.get(sessionId) !== turn) return { ok: false, message: ENDED };
   const gated = gate(rt, sessionId, turnToken, name);
   const message = gated?.refused ?? gated?.result?.content[0].text ?? closedTo(rt, name);
   if (!message) return null;
