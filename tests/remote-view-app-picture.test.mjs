@@ -18,10 +18,10 @@ import { tempDir } from './temp-dirs.mjs';
 /**
  * A room whose alpha shows the app “lab”, with a browser that takes this picture; step gets a call of view_app by beta,
  * an agent on a host, and its reply as Postbox sends it. @param {() => Promise<Buffer>} capture
- * @param {(view: (images?: boolean) => Promise<any>) => Promise<void>} step
+ * @param {(view: (images?: boolean, id?: string) => Promise<any>) => Promise<void>} step @param {any} [caps]  the backend’s
  */
-async function onHost(capture, step) {
-  const f = await room();
+async function onHost(capture, step, caps = { images: true }) {
+  const f = await room(undefined, caps);
   const browser = { status: () => 'ready', capture, installing: null, close: async () => {} };
   attachViewApp(f.rt, new ViewApp({ dataDir: tempDir('pb-view-'), origin: () => 'http://127.0.0.1:1', browser: /** @type {any} */ (browser) }));
   keepAnswer(viewOf(f.rt).dir, 'allowed');
@@ -37,9 +37,11 @@ async function onHost(capture, step) {
       applying: new Set(),
       byTurn: new Map([['ht_1', { sessionId: f.sb.id, rt: { ...f.rt.turns.get(f.sb.id), remote: { hostId: 'h1' } } }]]),
     };
+    // The host turn on record, which a reply is kept with for its repeat.
+    f.rt.sessions.update(f.sb.id, () => ({ remoteTurn: { id: 'ht_1', hostId: 'h1' } }));
     let n = 0;
-    await step(async (images) => {
-      await onTool(/** @type {any} */ (rts), 'h1', { turn: 'ht_1', id: `c${++n}`, name: 'view_app', args: { appId }, ...(images ? { images } : {}) });
+    await step(async (images, id) => {
+      await onTool(/** @type {any} */ (rts), 'h1', { turn: 'ht_1', id: id ?? `c${++n}`, name: 'view_app', args: { appId }, ...(images ? { images } : {}) });
       return replies.at(-1);
     }).finally(() => {
       f.rt.personas.forSession = personaOf;
@@ -60,9 +62,31 @@ test('#2896 view_app’s reply to a host carries its picture, only for a call th
       assert.ok(checked.ok, checked.ok ? '' : checked.error);
       const plain = await view();
       assert.equal(plain.images, undefined);
-      assert.match(plain.text, /can’t send a picture to this agent.*Browser check/s);
+      assert.match(plain.text, /can’t send you a picture: Postbox on your host.*Browser check/s);
     },
   );
+});
+
+test('#2896 a view_app call sent again after a dropped link says its picture went only the first time', async () => {
+  await onHost(
+    async () => png(40, 30),
+    async (view) => {
+      assert.equal((await view(true, 'same')).images.length, 1);
+      const again = await view(true, 'same');
+      assert.equal(again.ok, true);
+      assert.equal(again.images, undefined);
+      assert.match(again.text, /lab v1.*given again without its picture \(lab\.png\).*view_app \{ appId: "lab" \} takes it again/s);
+    },
+  );
+});
+
+test('#2896 a backend that sees no image in a tool’s answer is told that’s why, not its host', async () => {
+  const step = async (/** @type {any} */ view) => {
+    const reply = await view(true);
+    assert.equal(reply.images, undefined);
+    assert.match(reply.text, /your backend doesn’t see images in a tool’s answer.*Browser check/s);
+  };
+  await onHost(async () => png(40, 30), step, { promptImages: 'paths' });
 });
 
 test('#2896 a picture that can’t be taken, or is too large to carry, still gives a host’s agent the app’s check', async () => {

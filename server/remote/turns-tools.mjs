@@ -17,6 +17,7 @@ import { recordedTools } from '../scheduled-wakes.mjs';
 import { withUrgent } from '../subagent-end.mjs';
 import { closedTo, READ_TOOLS, unsaved } from '../tool-gate.mjs';
 import { viewApp } from '../view-app/view-app.mjs';
+import { replayNote } from './host/broker-pictures.mjs';
 import { linkOf } from './turns-need.mjs';
 import { KEPT_REPLY_CHARS, keepReply, keptReplies, key, remoteOf, STOPPED_TEXT, send, sessionOfTurn, unowned } from './turns-shared.mjs';
 
@@ -37,12 +38,23 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
  */
 async function viewOnHost(rts, live, carried, args) {
   const turn = /** @type {any} */ (live.rt);
-  const sees = rts.rt.adapters.get(rts.rt.personas.forSession(rts.rt.session(live.sessionId))?.backend)?.capabilities?.images === true;
+  const seen = rts.rt.adapters.get(rts.rt.personas.forSession(rts.rt.session(live.sessionId))?.backend)?.capabilities?.images === true;
   const endSegment = () => {
     turn.segment = null;
   };
-  const { image, ...r } = await viewApp(rts.rt, live.sessionId, args, { threadId: () => turn.threadId, endSegment, images: carried && sees });
+  const { image, ...r } = await viewApp(rts.rt, live.sessionId, args, { threadId: () => turn.threadId, endSegment, images: carried && seen, blind: !seen });
   return image ? { ...r, images: [{ name: `${args?.appId}.png`, ...image }] } : r;
+}
+
+/**
+ * A reply’s text as its repeat gets it. A kept reply has no picture, so view_app’s says its own went only the first
+ * time, and how to take it again. @param {{ args: Record<string, any> }} m @param {string} text @param {{ name: string }[]} [images]
+ */
+function keptText(m, text, images) {
+  if (!images?.length) return cutText(text, KEPT_REPLY_CHARS);
+  const names = images.map((i) => i.name);
+  const note = replayNote(names, m.args?.appId, { again: true, app: true });
+  return `${cutText(text, KEPT_REPLY_CHARS - note.length - 2)}\n\n${note}`;
 }
 
 /**
@@ -78,7 +90,7 @@ export async function onTool(rts, hostId, m) {
   const text = cutText(queued ? r.text : withUrgent(rts.rt, live.sessionId, r.text, live.rt), REMOTE_LIMITS.replyChars);
   // The reply is kept for the daemon’s repeats, which come after a hello until one is heard: a link that drops
   // before it lands mustn’t post a hand-off, or schedule a wake, twice (#439).
-  if (!REPEATABLE.has(m.name)) keepReply(rts, live.sessionId, { turn: m.turn, id: m.id, ok: r.ok, text: cutText(text, KEPT_REPLY_CHARS) });
+  if (!REPEATABLE.has(m.name)) keepReply(rts, live.sessionId, { turn: m.turn, id: m.id, ok: r.ok, text: keptText(m, text, r.images) });
   // A queued call’s agent already has its answer (the shim’s, once the daemon took it), so Postbox’s refusal goes to
   // it at its next turn instead; and so does an update of a review that asked the person nothing, whose answer it
   // would wait for (#2217).
@@ -91,9 +103,9 @@ export async function onTool(rts, hostId, m) {
   // What an update left out, whose agent read “sent” (designs/architecture/review-updates.md, “What the author is told”).
   else if (queued && r.left)
     rts.rt.sessions.tell(live.sessionId, `Your ${m.name} call from the host went through, but not all of it: ${cutText(r.left, 2000)}`);
-  // A review’s pictures from read_message, for a backend that sees a tool’s images (#2581): sent with the reply, never
-  // kept with it, since a read isn’t kept (REPEATABLE) and a repeat reads them again; and only to a daemon that said its
-  // shim takes them (the tool’s `images`), which an older one never does.
+  // The pictures of a read_message (#2581, #2896) or a view_app, for a backend that sees a tool’s images: sent with the
+  // reply, never kept with it. A repeated read reads them again (REPEATABLE), and a repeated view_app says they’re
+  // missing (keptText). Only to a daemon that said its shim takes them (the tool’s `images`), which an older one never does.
   const images = r.ok && !queued && m.images === true && r.images?.length ? r.images : undefined;
   return answerSaved(rts, link, m, { ok: r.ok, text: text || (r.ok ? 'Done.' : 'It failed.'), images, ...(r.saves ? { saves: true } : {}) });
 }
@@ -117,8 +129,8 @@ const wakeRefused = (rts, live, m, text) =>
  * can’t be, an asked call’s agent is told. A queued one gets no reply, as one the write gate refuses: the host drops a
  * call once it’s answered, so unanswered, it sends it again.
  * @param {RemoteTurns} rts @param {any} link @param {{ turn: string, id: string, name: string, args: Record<string, any> }} m
- * @param {{ ok: boolean, text: string, images?: { name: string, mimeType: string, data: string }[], saves?: boolean }} r  images: a review’s
- *   pictures (#2581); saves: a read that wrote what its answer promises (tool-gate.mjs)
+ * @param {{ ok: boolean, text: string, images?: { name: string, mimeType: string, data: string }[], saves?: boolean }} r  images: the
+ *   pictures of a read_message (#2581, #2896) or a view_app; saves: a read that wrote what its answer promises (tool-gate.mjs)
  */
 async function answerSaved(rts, link, m, { ok, text, images, saves }) {
   const lost = await unsaved(rts.rt, m.name, { saves });
@@ -157,7 +169,7 @@ async function applyTool(rts, live, m) {
   // The asset tools and view_app are their own modules’, beside the runtime’s tools and noted and recorded as they are,
   // as server/mcp.mjs adds them (#417); the asset tools take text only here, since a path names a file on the host.
   const own = { ...rts.rt.assets.tools(live.sessionId, live.rt, { onHost: true }), view_app: (a) => viewOnHost(rts, live, m.images === true, a) };
-  // A read returns a review’s pictures as images only where the daemon and the calling shim both carry them (#2581).
+  // A read returns a review’s or a message’s pictures as images only where the daemon and the calling shim both carry them (#2581, #2896).
   const tools = { ...rts.rt.toolsFor(live.sessionId, live.rt, { hostImages: m.images === true }), ...recordedTools(rts.rt, live.rt, notedTools(live.rt, own)) };
   if (Object.hasOwn(GONE_TOOLS, m.name)) return { ok: false, text: GONE_TOOLS[m.name] };
   if (!Object.hasOwn(tools, m.name)) return { ok: false, text: `There’s no tool called “${m.name}”.` };

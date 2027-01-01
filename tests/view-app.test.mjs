@@ -93,7 +93,7 @@ test('view_app tells an agent whose host carries no pictures so, gives the check
     s.rt.personas.forSession = () => ({ remote: { hostId: 'h_devbox' } });
     const r = await viewApp(s.rt, s.se.id, { appId: s.appId }, ctx(s.t, false));
     assert.equal(r.ok, false);
-    assert.match(r.message, /can’t send a picture to this agent/);
+    assert.match(r.message, /can’t send you a picture/);
     assert.match(r.message, /Browser check: /);
     assert.equal(s.browser.captures.length, 0);
   } finally {
