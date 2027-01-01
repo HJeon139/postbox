@@ -184,9 +184,11 @@ export function checkImages(v, at) {
  * text promises a picture that didn’t come (#2581). @param {number} revision @param {string[]} names
  */
 export const picturesFollowLine = (revision, names) => `[Postbox] The pictures of revision ${revision} follow, each after its name: ${names.join(', ')}.`;
-/** That line, as the broker finds it. */
-export const PICTURES_FOLLOW = /^\[Postbox\] The pictures of revision \d+ follow, each after its name: .*\.$/;
-/** The calls whose answer can carry a review’s pictures (#2581): only these wait for, and ask for, `images`. */
+/** The same line for the pictures the person attached to a message read_message gives (#2896). @param {string[]} names */
+export const attachedPicturesLine = (names) => `[Postbox] The pictures attached to this message follow, each after its name: ${names.join(', ')}.`;
+/** Either line, as the broker finds it. */
+export const PICTURES_FOLLOW = /^\[Postbox\] The pictures (?:of revision \d+|attached to this message) follow, each after its name: .*\.$/;
+/** The calls whose answer can carry pictures (#2581, #2896): only these wait for, and ask for, `images`. */
 export const PICTURE_TOOLS = new Set(['read_message']);
 
 /** `hello.settings`: only HOST_ENFORCED, each checked by remote-settings.mjs so the ranges and the path rule live in one place. */

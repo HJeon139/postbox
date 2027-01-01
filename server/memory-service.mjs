@@ -15,7 +15,7 @@ export class Memory {
   /**
    * @param {{ store: import('./store.mjs').Store, threads: import('./threads.mjs').Threads,
    *           sessions: { update: (id: string, change: any) => void, pendingIn: (threadId: string) => any[] },
-   *           personas: { forSession: (se: any) => any }, placement: { hostOf: (persona: any) => any },
+   *           personas: { forSession: (se: any) => any }, placement: { hostOf: (persona: any) => any, adapters?: import('./adapters/adapter.mjs').AdapterRegistry },
    *           assets: { attachmentPath: (threadId: string, a: any) => string|null }, apps: { appOf: (item: any) => any, reviews: import('./review-store.mjs').ReviewStore },
    *           catchUpLines: (se: any) => string[] }} deps
    *   catchUpLines: the lines code that waits for rooms at scale adds to an agent’s catch-up (the port;

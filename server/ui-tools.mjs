@@ -12,9 +12,9 @@ import { isChild, noCard } from './child-asks.mjs';
 import { stopAgent } from './child-close.mjs';
 import { startAgent } from './children.mjs';
 import { notedTools } from './empty-reply.mjs';
+import { withReadPictures } from './message-pictures.mjs';
 import { reactTool } from './reactions.mjs';
 import { owesNoteReport } from './review-note.mjs';
-import { withReviewPictures } from './review-picture-reads.mjs';
 import { picturesReceived } from './review-picture-verdict.mjs';
 import { cancelWake, scheduleWakeTool } from './schedule-tools.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
@@ -100,8 +100,8 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
       }
     },
     read_message(args = {}) {
-      // A review’s pictures come back too, not only its Markdown’s names for them (#2581).
-      return withReviewPictures(rt, se(), turn, args, rt.memory.readMessage(se(), args), { hostImages });
+      // A review’s pictures come back too (#2581), and a message’s (#2896), not only their names.
+      return withReadPictures(rt, se(), turn, args, rt.memory.readMessage(se(), args), { hostImages });
     },
     search_conversation: (args = {}) => searchConversation(rt, se(), args),
     ask_for_tool(args = {}) {
