@@ -38,7 +38,7 @@ export function agentWake(
     prose = false,
     wake = true,
     retryId = undefined,
-    bounce = false, // a reply going back on its own
+    bounce = false, // whether it’s a reply that goes back, not a mention its agent wrote
   } = {},
 ) {
   // Checked here, not in each tool, so no path that wakes from a turn gets around it (#225, #637). The turn is the one the

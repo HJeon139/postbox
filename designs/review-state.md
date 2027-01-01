@@ -89,7 +89,7 @@ Asking everyone at every revision would cost up to 40 reviewer turns for 4 revie
 
 ### How they’re asked
 
-- **Naming an agent in `required` asks it,** with an entry of its own, Review asked, worded for a first look. Its author needs no @-mention, and the guide says not to add one. One turn takes however many wait. It’s spent only once that agent has a verdict on this revision or the review closes, and it counts in the conversation’s wake chain as a re-review does.
+- **Naming an agent in `required` asks it,** with an entry of its own, Review asked, worded for a first look. Its author needs no @-mention, and the guide says not to add one. One turn takes however many wait. It’s spent only once that agent has a verdict on this revision or the review closes.
 - **A reviewer whose turn ends without a verdict or a comment on the review wakes its author, once, to say so.** The author can ask again with an @-mention, or withdraw the review. Postbox doesn’t ask the reviewer again by itself. So does one that was stopped or that failed.
 - **The person’s “needs you” stays until it’s answered, revised or closed,** for a review that names them in `required`. Today an asking block goes quiet once the person moves on to a later turn (#69). A last approval can come between the author’s turns, so one place raises the need and its notification, whatever turn is running. A review with no `required` keeps today’s rule.
 - **The author hears where the review stands** in the event it already gets for each verdict: “The review is accepted: critic and the person approved revision 7”, or who it still waits on.
@@ -203,7 +203,7 @@ flowchart LR
   A["the person’s send (act)"] --> P
   L["an agent is removed"] --> P
   P["nextTurn"] --> D{"due, and not in asked"}
-  D -- "an agent" --> E["Review asked: one entry in its inbox, counted in the wake chain"]
+  D -- "an agent" --> E["Review asked: one entry in its inbox"]
   D -- "the person" --> N["review.turn on the bus: theirs"]
   D -- "not the person" --> R["review.turn on the bus: not theirs"]
 ```

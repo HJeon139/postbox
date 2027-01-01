@@ -291,8 +291,6 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     if (process) afterTurnIn(rt, se.id, process);
   };
   run.then(() => ended(null), ended);
-  // The chain’s count resets once the chain ends (#541). While the store can’t be written, that write waits behind the
-  // exit’s own (turnExited), which also waits, so it runs after the session has left exiting and sees the chain ended.
   void turn.exited.then(() => turnExited(rt, turn));
 }
 

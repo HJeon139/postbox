@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { guideText, roomText } from '../server/adapters/guide.mjs';
 import { Runtime } from '../server/runtime.mjs';
 import * as arrange from './arrange.mjs';
-import { settle, setup } from './side-threads-fixture.mjs';
+import { settle, setup, sleep } from './side-threads-fixture.mjs';
 
 test('two agents that keep waking each other go on past 1,000 wakes, with no card, line or need for the person', async () => {
   const f = setup();
@@ -24,6 +24,24 @@ test('two agents that keep waking each other go on past 1,000 wakes, with no car
   const items = f.store.items(f.t.id);
   assert.deepEqual([...new Set(items.map((/** @type {any} */ x) => x.kind))].sort(), ['agent', 'user']);
   for (const se of [f.alpha, f.beta]) assert.equal(f.store.state.sessions[se.id].needs ?? null, null);
+});
+
+test('the person’s Stop on the agent at work ends an exchange that never would, past 1,000 wakes', async () => {
+  const f = setup();
+  let turns = 0;
+  f.adapter.unscripted = () => async (/** @type {any} */ c) => {
+    turns++;
+    if (turns > 1000) await sleep(20);
+    if (!c.signal.aborted) c.text(turns === 1 ? '@beta and again' : 'And again.');
+  };
+  f.rt.sendMessage(f.t.id, { text: '@alpha check it with beta' });
+  while (turns < 1010) await sleep(2);
+  const atWork = [f.alpha, f.beta].find((se) => f.rt.turns.has(se.id));
+  const at = turns;
+  arrange.stopTurn(f.rt, atWork.id);
+  await sleep(150);
+  assert.equal(turns, at, 'no turn starts after the Stop');
+  assert.equal(f.rt.turns.size, 0);
 });
 
 test('a room that reached the old cap goes on with no message from the person: its stored count stops nothing', async () => {

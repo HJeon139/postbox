@@ -118,7 +118,7 @@ sequenceDiagram
 - **The two with the least left run, for each agent;** larger ones pause between chunks, so a screenshot never waits behind recordings.
 - **It’s held to progress, never to total time:** 64 KB every 30 seconds once it starts, as an upload is (`BODY_PROGRESS`, `server/http-server.mjs`).
 - **Room is checked during the call,** counting what other copies still have to write and the 1 GB Postbox keeps free (`DISK_RESERVE`, `server/disk-room.mjs`). A file that doesn’t fit is skipped in the answer, and the author isn’t woken. So a full disk can’t wake it in a loop.
-- **A copy that fails later wakes the author once,** by a new entry source, Copy failed ([rooms-at-scale.md](../rooms-at-scale.md), “What an entry is”). It counts in the wake chain as a Re-review does, so a file that fails each time it’s shown can’t wake its author without end. A copy’s end changes the item through the review’s own queue ([review-threads.md](review-threads.md), “A write”).
+- **A copy that fails later wakes the author once,** by a new entry source, Copy failed ([rooms-at-scale.md](../rooms-at-scale.md), “What an entry is”). It starts that one turn and no other: the author hears of the file again only if it shows it again. A copy’s end changes the item through the review’s own queue ([review-threads.md](review-threads.md), “A write”).
 - **The same file named again,** by its source record, isn’t copied again, and a copy under way goes on. A changed one starts a new copy and cancels the old.
 
 Copying 2 GiB took 2.0 seconds, hash and sync included (*measured*), so waiting mostly matters for hosts.

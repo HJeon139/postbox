@@ -41,8 +41,8 @@ export function planBack(rt, turn, se, took) {
 
 /**
  * The reply goes back to whom planBack decided, through agentWake. The reply keeps whom it went to now (`wentBack`),
- * which the transcript shows under it. One that didn’t go, and isn’t held on an add card, tells its agent why in one line, as a mention that woke no one does. One
- * with a fix made on its agent’s answer carries a line about it on its own entry (review-fix-line.mjs).
+ * which the transcript shows under it. One that didn’t go, and isn’t held on an add card, tells its agent why in one
+ * line, as a mention that woke no one does. One with a fix made on its agent’s answer carries a line about it on its own entry (review-fix-line.mjs).
  * @param {any} rt @param {any} turn @param {any} se @param {{ reply: any, to: string[] } | null} plan
  */
 export function replyBack(rt, turn, se, plan) {

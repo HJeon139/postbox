@@ -174,7 +174,7 @@ The conversation’s own rules and added folders are the parent’s too, read at
 
 **Starting one needs no card.** intent.md already says so of subagents: they “run with their parent’s tools”.
 
-**What bounds it.** Nothing limits how many an agent starts, at once or one after another ([#2903](https://github.com/HJeon139/postbox/issues/2903)). There are three levels: at the third, `start_agent` is refused, and says to do the work itself or hand it back. A run clock on the parent stops its children with it.
+**What bounds it.** No start is refused for number ([#2903](https://github.com/HJeon139/postbox/issues/2903)); past four at once on a computer, a first turn waits for a place (“A cap on children at once”). There are three levels: at the third, `start_agent` is refused, and says to do the work itself or hand it back. A run clock on the parent stops its children with it.
 
 ## A message handed over
 
