@@ -210,7 +210,7 @@ test('#2780: a call waiting for its line holds no permission prompt open', async
   const call = whenCallSeen(turn, 'toolu_a', 10);
   const prompt = whenSeen(turn, 'toolu_b', 10);
   assert.equal(heldPrompts(turn), 1, 'only the prompt counts toward PROMPT_HOLDS_MAX');
-  // The waits' timers don't hold the process open; the server's own handles do. Here, this does, or Node 22's runner
+  // The waits’ timers don’t hold the process open; the server’s own handles do. Here, this does, or Node 22’s runner
   // ends the file with the waits still pending.
   const alive = setInterval(() => {}, 1000);
   try {
