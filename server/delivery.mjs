@@ -70,8 +70,8 @@ export class Delivery {
     this.stopping = new Map();
     /** @type {Set<string>} replies no turn takes until Work has recorded the commit their line names (server/review-fix-line.mjs) */
     this.readingFix = new Set();
-    /** @type {Set<string>} entries no turn takes until the event log holds them (entry-held.mjs, untilHeard) */
-    this.unheard = new Set();
+    /** @type {Map<string, Promise<void>>} entries no turn takes until the event log holds them, with when it does (entry-held.mjs, untilHeard) */
+    this.unheard = new Map();
   }
 
   /**

@@ -13,14 +13,24 @@ export const CATCH_UP_CHARS = 16000;
  * left of it.
  * @param {string} sessionId @param {string} threadId @param {any} it  the answered block item
  * @param {boolean} [outcome]  the update set outcome: it reports on an answer the agent can’t know yet
+ * @returns {{ ok: boolean, message: string } | Promise<{ ok: boolean, message: string }>}  once an answer still waiting for the log is heard
  */
 export function unreadAnswer(apps, sessionId, threadId, it, outcome = false) {
+  const nothing = outcome ? 'The outcome wasn’t recorded' : 'Nothing was changed';
+  // An answer still waiting for the event log’s sync (#2602) is given once it’s heard, as the review is then, and never
+  // when the log refuses it: the person’s page never showed it as sent.
+  const waits = unheard(apps, sessionId, it);
+  if (waits.length)
+    return Promise.all(waits).then(
+      () => unreadAnswer(apps, sessionId, threadId, apps.store.pending.item(threadId, it.id) ?? it, outcome),
+      () => ({ ok: false, message: `${nothing}: ${apps.store.cause?.message ?? 'the person’s answer wasn’t saved'}` }),
+    );
   // A long send of the person’s review that isn’t all in yet (#2217): no part of it is given before the last, and the
   // review stays as it is, so the rest isn’t answering a revision the page never drew.
   if (sending(apps, sessionId, it))
     return {
       ok: false,
-      message: `${outcome ? 'The outcome wasn’t recorded' : 'Nothing was changed'}: the person is still sending their review of ${it.block.id} in parts. It reaches you whole once the last part is in, or when they send or dismiss it again; then act on it.`,
+      message: `${nothing}: the person is still sending their review of ${it.block.id} in parts. It reaches you whole once the last part is in, or when they send or dismiss it again; then act on it.`,
     };
   const a = it.answer;
   const at = new Date(a.at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -85,11 +95,22 @@ const carriesAnswer = (it) => (/** @type {any} */ m) => m?.blockItemId === it.id
 /** Whether an entry is the answer to this block. @param {any} it  the answered block item */
 const answersTo = (it) => (/** @type {any} */ e) => e.source === 'answer' && e.itemId === it.id && answer(e.message);
 /**
- * Its answer’s entries waiting in the agent’s inbox (designs/rooms-at-scale.md, “What an entry is”), but for the parts of
- * a long send whose last isn’t in (heldBack): no turn and no refusal gives those.
+ * Its answer’s entries waiting in the agent’s inbox (designs/rooms-at-scale.md, “What an entry is”), but for those held
+ * back (heldBack): the parts of a long send whose last isn’t in, and one still waiting for the event log’s sync. No turn
+ * and no refusal gives those.
  */
 const waitingEntries = (apps, sessionId, it) => apps.delivery.waiting(sessionId).filter((e) => answersTo(it)(e) && !heldBack(apps.delivery, e));
-/** Whether the person’s long send on a review is under way: a part of it waits for its last. @param {any} apps @param {string} sessionId @param {any} it */
+/**
+ * When each answer to this block still waiting for the event log’s sync is heard, one promise each, which rejects when the
+ * log refuses it (#2602, entry-held.mjs, untilHeard). @param {any} apps @param {string} sessionId @param {any} it
+ * @returns {Promise<void>[]}
+ */
+const unheard = (apps, sessionId, it) =>
+  apps.delivery.waiting(sessionId).flatMap((/** @type {any} */ e) => (answersTo(it)(e) ? (apps.delivery.unheard.get(e.id) ?? []) : []));
+/**
+ * Whether the person’s long send on a review is under way: a part of it waits for its last. Asked once no answer waits
+ * for the log’s sync, the only other hold an answer’s entry takes (heldBack). @param {any} apps @param {string} sessionId @param {any} it
+ */
 const sending = (apps, sessionId, it) => apps.delivery.waiting(sessionId).some((e) => answersTo(it)(e) && heldBack(apps.delivery, e));
 
 /**

@@ -12,7 +12,7 @@ import { followUpOwed } from './review-picture-record.mjs';
 import { heardOf } from './store-synced.mjs';
 
 /**
- * @param {{ store: any, waiting: (sessionId: string) => any[], now?: () => number, stallMs?: number, readingFix?: Set<string>, unheard?: Set<string> }} delivery
+ * @param {{ store: any, waiting: (sessionId: string) => any[], now?: () => number, stallMs?: number, readingFix?: Set<string>, unheard?: Map<string, Promise<void>> }} delivery
  *   now and stallMs: a test’s clock and stall, else the wall’s and STALL_MS @param {any} e
  */
 export const heldBack = (delivery, e) =>
@@ -38,7 +38,7 @@ export const takeable = (delivery, sessionId) => delivery.waiting(sessionId).fil
 export function untilHeard(delivery, entry, added, wake) {
   const heard = heardOf(delivery.store, added);
   if (!heard) return false;
-  delivery.unheard.add(entry.id);
+  delivery.unheard.set(entry.id, heard);
   heard.then(
     () => {
       delivery.unheard.delete(entry.id);
