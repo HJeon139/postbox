@@ -8,7 +8,7 @@ import { pathsAtHandoff, pictureParts } from './adapters/turn-pictures.mjs';
 import { askAgain, followKey } from './review-picture-asks.mjs';
 import { earlierOf } from './review-picture-earlier.mjs';
 import { carriable, comesAgain, copiesOf, fitWithin, picturesOf } from './review-picture-files.mjs';
-import { grantTo, mayOpen } from './review-picture-grants.mjs';
+import { grantTo, holdCopies, keepUntilExit, mayOpen } from './review-picture-grants.mjs';
 import { gotOf, scopeOf, sessionOf } from './review-picture-had.mjs';
 import { fitPast, pastDue } from './review-picture-past.mjs';
 import { openAsk, recordOf, recordPatch } from './review-picture-record.mjs';
@@ -308,31 +308,40 @@ function notePictures(rt, se, turn, pics) {
 export async function withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId, live = false }) {
   // Each copy is checked once for this start, whether a grant or the fitting asks first; its bytes are checked again
   // where they’re read (verifiedBytes, verifiedSync).
-  /** @type {import('./review-picture-files.mjs').Checks} */
-  const checks = new Map();
-  const rules = !live;
-  if (!hostId) grantTo(turn, ctx, await copiesOf(rt.store, grantsOf(rt, se, adapter), checks), { rules });
-  turn.abort?.signal.throwIfAborted();
-  const as = /** @type {PicturesAs} */ (adapter?.capabilities?.promptImages ?? 'files');
-  const pictures = await turnPictures(rt, se, turn, message, { pathOf: ctx.pathOf ?? (() => null), remote: Boolean(hostId), as, checks });
-  if (!pictures) return message;
-  // Before the batch is noted, which keeps apart the pictures it names with a file this turn lets its agent open.
-  if (!hostId)
-    grantTo(
-      turn,
-      ctx,
-      [...(as === 'parts' ? [] : pictures.given), ...pictures.left].flatMap((p) => (p.path && p.copy ? [{ path: p.path, copy: p.copy }] : [])),
-      { rules },
-    );
-  notePictures(rt, se, turn, pictures);
-  const out = { ...message, pictures };
-  // Claude’s parts are made now, before any prompt is written, here or on a host (where prepare records what they left
-  // out before the host turn), so the prompt says what they left out (turn-pictures.mjs, picturesNote). Here, the other
-  // pictures’ paths are resolved now, once, so the text and the inputs agree (pathsAtHandoff); a host turn’s are read
-  // once, in carryAttachments.
-  pictureParts(out);
-  if (!hostId) ctx.pathOf = pathsAtHandoff(out, ctx.pathOf ?? (() => null));
-  return out;
+  const { hold, release } = holdCopies();
+  const checks = { hold, cache: new Map() };
+  try {
+    const rules = !live;
+    if (!hostId) grantTo(turn, ctx, await copiesOf(rt.store, grantsOf(rt, se, adapter), checks), { rules });
+    turn.abort?.signal.throwIfAborted();
+    const as = /** @type {PicturesAs} */ (adapter?.capabilities?.promptImages ?? 'files');
+    const pictures = await turnPictures(rt, se, turn, message, { pathOf: ctx.pathOf ?? (() => null), remote: Boolean(hostId), as, checks });
+    if (!pictures) return message;
+    // Before the batch is noted, which keeps apart the pictures it names with a file this turn lets its agent open.
+    if (!hostId)
+      grantTo(
+        turn,
+        ctx,
+        [...(as === 'parts' ? [] : pictures.given), ...pictures.left].flatMap((p) => (p.path && p.copy ? [{ path: p.path, copy: p.copy }] : [])),
+        { rules },
+      );
+    notePictures(rt, se, turn, pictures);
+    const out = { ...message, pictures };
+    // Claude’s parts are made now, before any prompt is written, here or on a host (where prepare records what they left
+    // out before the host turn), so the prompt says what they left out (turn-pictures.mjs, picturesNote). Here, the other
+    // pictures’ paths are resolved now, once, so the text and the inputs agree (pathsAtHandoff); a host turn’s are read
+    // once, in carryAttachments.
+    pictureParts(out);
+    if (!hostId) ctx.pathOf = pathsAtHandoff(out, ctx.pathOf ?? (() => null));
+    else if (as !== 'parts' && turn.exited)
+      keepUntilExit(
+        pictures.given.map((p) => p.path),
+        turn.exited,
+      );
+    return out;
+  } finally {
+    release();
+  }
 }
 
 /**
