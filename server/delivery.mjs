@@ -16,18 +16,19 @@ export { SOURCES };
 
 /** @typedef {'waiting'|'taken'|'delivered'|'failed'|'stopped'} EntryState */
 /**
- * An entry as stored, in the shape server/turn-input.mjs reads: `itemId` or `text`, never both; `from` the sender’s
- * handle without its @, or “you” for the person, and absent for Postbox. `takenBy` is the turn that took it. `message`
+ * A stored entry, in the shape server/turn-input.mjs reads: `itemId` or `text`, never both; `from` the sender’s
+ * handle without its @, or “you” for the person, absent for Postbox. `takenBy` is the turn that took it. `message`
  * is what today’s deliver is given for a review, until Turns builds a turn’s input from entries. An entry stored before
  * #1044 carries its earlier `postedSince` list. `retryId` and `woken`: designs/architecture/services.md, “Delivery and
  * Turns, built as the inbox”; `bounce`: designs/rooms-at-scale.md, “A reply that names no one”; `acceptedAt`:
  * designs/architecture/background-processes.md, “When a message counts as delivered”; `reported`:
- * review-note.mjs; `forPerson`, `answersAsk`, `reportAsked`: asked-report.mjs; `fixCommit`: review-fix-line.mjs.
+ * review-note.mjs; `forPerson`, `answersAsk`, `reportAsked`: asked-report.mjs; `fixCommit`: review-fix-line.mjs;
+ * `casesFor`: review-cases-line.mjs.
  * @typedef {{ id: string, sessionId: string, threadId: string, source: string, itemId?: string, text?: string,
  *   message?: any, from?: string, at: number, seq: number, state: EntryState, takenBy: string|null, resend: boolean,
  *   postCursor?: import('./posted-since.mjs').Position, postedSince?: string[], retryId?: string, woken?: string[], bounce?: boolean,
  *   acceptedAt?: number | null, shutdownTurn?: string | null, reported?: boolean,
- *   forPerson?: boolean, answersAsk?: boolean, reportAsked?: boolean, fixCommit?: string }} Entry
+ *   forPerson?: boolean, answersAsk?: boolean, reportAsked?: boolean, fixCommit?: string, casesFor?: string }} Entry
  */
 /**
  * An entry as a take gives it to its turn: with the ids of its sender’s posts in its thread since its message, as they

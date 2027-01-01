@@ -10,6 +10,7 @@ import { atCap, stopChain } from './chain-stop.mjs';
 import { isChild, noCard } from './child-asks.mjs';
 import { joinConversation } from './conversation-join.mjs';
 import { clip } from './helpers.mjs';
+import { casesAsked } from './review-cases-line.mjs';
 import { reviewStopped } from './review-rereview.mjs';
 import { dropScheduledWake } from './scheduled-wakes.mjs';
 import { askToAdd, closeOwnCard, dropHeld } from './wake-cards.mjs';
@@ -91,7 +92,7 @@ export function agentWake(
   // The woken agent answers from its session in the conversation (#110): the message is an entry in its inbox there,
   // which starts its turn now, or once its turn ends (designs/rooms-at-scale.md, “Delivery”).
   const waits = rt.running.busy(target.id);
-  const asked = askMarks(rt, from.id, fromTurnId, p.handle);
+  const asked = { ...askMarks(rt, from.id, fromTurnId, p.handle), ...(bounce ? {} : casesAsked(rt, at, target)) };
   const entry = { sessionId: target.id, threadId: at, source: 'mention', itemId: it.id, from: from.handle, ...(retryId ? { retryId } : {}), bounce, asked };
   rt.delivery.send(entry, { wake });
   // itemId: the message the wake went out as, so a turn’s further mentions reuse it rather than post it again.

@@ -2,6 +2,8 @@
 // “Lookups in a work list”): file by path, command by toolUseId, branches by name, and commits by 7-character sha prefix.
 
 const SHA_PREFIX = 7;
+/** How far back newestCommit looks, so its cost doesn’t grow with the room. */
+const NEWEST_COMMITS = 50;
 
 /**
  * @typedef {{
@@ -101,6 +103,14 @@ function commitsIndex(entries, force = false) {
   return ix;
 }
 
+/** The newest commit that passes, of the last NEWEST_COMMITS recorded. @param {readonly any[]} entries @param {(e: any) => boolean} passes */
+function newestCommitIn(entries, passes) {
+  const last = () => commitsIndex(entries).all.slice(-NEWEST_COMMITS);
+  if (last().some((p) => entries[p]?.kind !== 'commit')) commitsIndex(entries, true);
+  const p = last().findLast((at) => passes(entries[at]));
+  return p === undefined ? null : entries[p];
+}
+
 /**
  * Lazy, per-kind O(1) / prefix-indexed lookups over one conversation’s work entries (#2117).
  * @param {readonly any[]} entries
@@ -160,6 +170,7 @@ export function workQuery(entries) {
       }
       return out;
     },
+    newestCommit: (/** @type {(e: any) => boolean} */ passes) => newestCommitIn(entries, passes),
   };
 }
 

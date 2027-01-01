@@ -20,6 +20,7 @@ import { inPlace, keepOut } from './child-worktree.mjs';
 import { clip, tooLongToSend } from './helpers.mjs';
 import { storeText } from './live-text.mjs';
 import { replySegment } from './reply-segment.mjs';
+import { casesAsked } from './review-cases-line.mjs';
 import { startTopic } from './topic-open.mjs';
 
 /** How deep children go: an agent’s, that child’s, and that one’s (the owner, 15 December 2026). */
@@ -170,7 +171,7 @@ function lineOf({ se, name, text, entry, byPostbox, copy }) {
  * parent never wrote it and the message it answers is already there. Returns the entry to send (child-queue.mjs).
  * @param {any} rt @param {any} o
  */
-function taskOf(rt, { se, parent, turn, threadId, task, byPostbox }) {
+function taskOf(rt, { se, child, parent, turn, threadId, task, byPostbox }) {
   if (byPostbox) return { threadId, text: task, from: 'Postbox' };
   const ask = rt.threads.addItem(threadId, {
     kind: 'agent',
@@ -181,7 +182,7 @@ function taskOf(rt, { se, parent, turn, threadId, task, byPostbox }) {
     status: 'done',
     fromTurnId: turn.id,
   });
-  return { threadId, itemId: ask.id, from: se.handle };
+  return { threadId, itemId: ask.id, from: se.handle, asked: casesAsked(rt, threadId, child) };
 }
 
 /**
@@ -267,7 +268,13 @@ function begin(
     ...(place ? { rules: { allow: [], ask: [], deny: keepOut(place) } } : {}),
   });
   rt.personas.markChild(persona.id, { lineId: line.id, topicId: threadId });
-  const ahead = sendTask(rt, child, persona, taskOf(rt, { se, parent, turn, threadId, task: place ? inPlace(task, place) : task, byPostbox }), byPostbox);
+  const ahead = sendTask(
+    rt,
+    child,
+    persona,
+    taskOf(rt, { se, child, parent, turn, threadId, task: place ? inPlace(task, place) : task, byPostbox }),
+    byPostbox,
+  );
   if (entry && !fromPerson(entry)) rt.delivery.deliveredNow([entry]); // the child’s now, so it starts no turn of its parent’s
   const goes = named ? { threadId, main: home === conv.id } : null;
   return startedAnswer(rt, {

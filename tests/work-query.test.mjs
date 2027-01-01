@@ -260,3 +260,20 @@ test('#2117: commandEnded and compare distinguish same-named branches in differe
   assert.equal(emitted.filter((e) => e.type === 'work.patch' && e.data.id === 'wcm_left').length, 0);
   assert.equal(emitted.filter((e) => e.type === 'work.patch' && e.data.id === 'wcm_active').length, 1);
 });
+
+test('#2899: newestCommit gives the newest that passes, looks back 50 commits, and survives an in-place splice', () => {
+  const list = Array.from({ length: 60 }, (_, i) => ({ id: `c${i}`, kind: 'commit', sha: `${i}`.padStart(8, 'a'), sessionId: i < 5 ? 'alpha' : 'beta' }));
+  const q = workQuery(list);
+  assert.equal(q.newestCommit(() => true)?.id, 'c59');
+  assert.equal(
+    q.newestCommit((e) => e.sessionId === 'alpha'),
+    null,
+    'older than the last 50',
+  );
+  list.splice(50, 10, { id: 'f1', kind: 'file', path: '/p/a.mjs' });
+  assert.equal(q.newestCommit(() => true)?.id, 'c49');
+  assert.equal(
+    workQuery([]).newestCommit(() => true),
+    null,
+  );
+});

@@ -11,6 +11,7 @@ import { stillArriving } from './arriving-uploads.mjs';
 import { fromParent } from './child-parent.mjs';
 import { newerElsewhere } from './newer-waiting.mjs';
 import { reactedOnlyFrom, wroteOnlyTo } from './reply-back.mjs';
+import { casesLine } from './review-cases-line.mjs';
 import { fixLine } from './review-fix-line.mjs';
 import { rereviewMessage } from './review-rereview.mjs';
 import { sinceReview } from './review-since.mjs';
@@ -233,7 +234,7 @@ export function messageOf(rt, e) {
   // sender’s handle, which a copy of the entry would wake (#1370).
   const since = e.postedSince.length ? `\n(The same sender posted since: ${e.postedSince.map((id) => `[${id}]`).join(', ')})` : '';
   const who = fromParent(rt, e);
-  const text = failed + whole + since + fixLine(e);
+  const text = failed + whole + since + fixLine(e) + casesLine(e);
   return { kind: 'agent', from: `@${e.from}`, text, toAll: toEveryAgent(it), itemId: e.itemId, at: e.at, seq: e.seq, ...who };
 }
 
