@@ -15,12 +15,10 @@ const APART = new Set(['codex', 'kiro-cli', 'antigravity-cli']);
 const said = (a) => `${a.how === 'mention' ? 'mention' : a.how === 'held' ? 'wake held on a card' : 'allowed wake'}${a.itemId ? ` ${a.itemId}` : ''}`;
 
 /**
- * delivery-dropped: due to an agent, and in none of its prompts or tool results by the end of its next two turns,
- * both ended: a turn still running may yet read it. A message with a head is matched by its start, a short one by its
- * whole text, within that window (holds); one too short for either, that no input names by its id, can’t be told from
- * other text, so the check says it couldn’t check it.
- * One of those turns with no line in the transcript (stopped before Claude Code wrote its prompt) may have held it,
- * so the check says it couldn’t check it there.
+ * delivery-dropped: due to an agent, and in none of its prompts or tool results by the end of its next two turns, both
+ * ended. A message with a head is matched by its start, a short one by its whole text (holds). One too short for
+ * either that no input names by its id, or whose window holds a turn with no line in the transcript, can’t be
+ * checked, and the check says so.
  */
 function droppedDeliveries(f) {
   const inputs = new Map();
@@ -88,12 +86,11 @@ function ownPrompts(a, all, got) {
 }
 
 /**
- * unlabeled-repeat: the same delivery, whole, in two of an agent’s prompts, the later one without a resend label.
- * Tool results don’t count: an agent may read a message again with read_message, and that’s its own doing. A prompt
- * counts for a delivery only from when it could reach the agent, and, when another delivery holds the same text, only
- * when it names its item or no other could have reached the agent by then (ownPrompts); one that could be more than one
- * delivery’s makes each of them unverified, not a finding. A turn since it was due with no line in the transcript may have held a copy: when that could make two,
- * the check says it couldn’t check it there.
+ * unlabeled-repeat: the same delivery, whole, in two of an agent’s prompts, the later one without a resend label. Tool
+ * results don’t count: reading a message again with read_message is the agent’s own doing. A prompt counts for a
+ * delivery from when it could reach the agent, and, when another delivery holds the same text, as ownPrompts decides;
+ * one that could be more than one delivery’s leaves each unverified. A turn since it was due with no transcript line
+ * leaves it unverified only when that turn could have held a second copy.
  */
 function unlabeledRepeats(f) {
   const out = [];
@@ -180,15 +177,11 @@ function stoppedTurn(f, sessionId, turn) {
 }
 
 /**
- * marker-before-output: a session’s catch-up marker (seenItem) moved for a turn whose stream then produced no
- * output, so what the catch-up gave counts as read though the agent never saw it (DL-3, #508’s design: a turn that
- * fails before output leaves its deliveries waiting and the marker unmoved). The move is the session event that
+ * marker-before-output: a session’s catch-up marker (seenItem) moved for a turn whose stream then produced no output,
+ * so the catch-up counts as read though the agent never saw it (DL-3, #508). The move is the session event that
  * changed it; its turn is that agent’s next stream, started within MARKER_TO_SPAWN_MS of it. A turn the person stopped
- * before its first token (stoppedTurn) wrote nothing by their choice, not by a failure, so it isn’t a finding. A prompt
- * Claude Code saved to its transcript isn’t delivery: it writes the prompt before the model produces anything, and
- * INV-6 makes output the signal because Postbox can’t tell whether a backend saved the prompt. So such a turn still
- * fires, and the finding says the prompt was saved, so a resend will be a labeled repeat. Without a transcript, the
- * events and streams alone decide, so a turn cut before any transcript line is checked all the same.
+ * before its first token isn’t a finding. A prompt saved to a transcript isn’t delivery (INV-6), so such a turn still
+ * fires. Without a transcript the events and streams alone decide.
  */
 function markersBeforeOutput(f) {
   const last = new Map();

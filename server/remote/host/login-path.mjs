@@ -1,16 +1,6 @@
-// The login shell’s PATH (#672, #474). sshd starts the daemon with `ssh host command`, a non-interactive shell whose
-// PATH often holds only the system’s folders: the folders a person’s profile and rc files add (mise, nvm, a toolbox
-// folder) are missing, so node and the harnesses’ CLIs aren’t found, and a turn’s harness runs without them. A probe
-// on one host found none of them that way, only some with `zsh -lc`, and all of them with `zsh -lic`.
-//
-// So the daemon asks the person’s login shell, as a login, interactive shell, for its PATH: once per daemon start,
-// and again when a turn’s harness isn’t found, at most every 30 s (daemon-login.mjs, #1084). The shell runs from an argument array with stdin
-// closed, in its own process group, for at most PROBE_MS; past it the whole group is killed. Its rc files may print
-// anything, so only the text between this probe’s own markers, each with a fresh random token, is read, and only
-// absolute entries without control characters are kept, at most MAX_ENTRIES of them and MAX_BYTES together.
-//
-// csh and tcsh take -l only as their sole flag (tcsh(1)), so `-lic` fails there, and their turns keep the daemon’s own
-// PATH, as before #672 (#1066). Their users can set nodePath and each harness’s path in the host’s settings.
+// The login shell’s PATH (#672): the daemon asks the person’s login shell for it, as a login, interactive shell, since
+// `ssh host command`’s PATH often lacks what their profile adds (designs/architecture/remote-hosts.md, “The daemon”).
+// Its rc files may print anything, so only the text between this probe’s own markers is read.
 
 import { spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';

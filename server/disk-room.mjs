@@ -16,13 +16,14 @@ const RECHECK_BYTES = 16 * 1024 * 1024;
  * only what’s already written taken from it. With no size known, the next 16 MB.
  * @param {string} dir  a folder on the disk it’s written to @param {number} size  in bytes, or 0 when it isn’t known
  * @param {() => Error} refusal @param {Statfs} [statfs]
+ * @param {() => number} [others]  what other files written to that disk at once still have to write, read at each check
  */
-export function roomCheck(dir, size, refusal, statfs = fsStatfs) {
+export function roomCheck(dir, size, refusal, statfs = fsStatfs, others = () => 0) {
   let checkedAt = Number.NEGATIVE_INFINITY;
   return async (/** @type {number} */ written) => {
     if (written - checkedAt < RECHECK_BYTES) return;
     checkedAt = written;
     const { bsize, bavail } = await statfs(dir);
-    if (bsize * bavail - (size ? size - written : RECHECK_BYTES) < DISK_RESERVE) throw refusal();
+    if (bsize * bavail - (size ? size - written : RECHECK_BYTES) - others() < DISK_RESERVE) throw refusal();
   };
 }

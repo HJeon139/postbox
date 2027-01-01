@@ -1,16 +1,6 @@
-// The local sign-off on a pull request (#845, part A1): what a reviewer runs before saying a head is ready, so a
-// sign-off fails loudly where sprint 3’s scripts failed quietly. First it reads the pull request from GitHub and
-// fetches its base, once, for the steps that read them. Then four steps, in order, each printed as it ends:
-//   1. the head is pushed: the local HEAD is the pull request’s head on GitHub;
-//   2. Biome at each commit from the merge base to HEAD (tools/signoff/trees.mjs);
-//   3. the merged tree: HEAD merges cleanly with the base freshly fetched from the pull request’s base repository, and
-//      the merge passes Biome and the project lints;
-//   4. GitHub’s checks: every check main’s rules require, CodeQL included, passed on the head (tools/signoff-checks.mjs,
-//      part A2). The full browser passes are CI’s: the required check “Demo in Chrome, with accessibility checks”
-//      passes only when every shard passed, so this step reads it rather than running them here.
-// A failed step doesn’t stop the ones after it, so one run reports every problem. It exits with the first failed
-// step’s number, and ends with one summary line to quote in a hand-back. It only reads from GitHub: no label, comment
-// or push.
+// The local sign-off on a pull request (#845): what a reviewer runs before saying a head is ready. Its four steps, what
+// it exits with and why it reads GitHub’s checks rather than running the browser passes are in designs/developing.md,
+// “Running the gate”. It only reads from GitHub: no label, comment or push.
 //
 //   node tools/signoff.mjs 845
 
@@ -76,7 +66,7 @@ async function merged(d, ctx) {
   return mergedTree(d, ctx.root, ctx.base, ctx.baseSha);
 }
 
-/** Step 4: part A2, printing its own lines. @param {import('./signoff/deps.mjs').Deps} d @param {Ctx} ctx @returns {Promise<StepResult>} */
+/** Step 4: GitHub’s checks (tools/signoff-checks.mjs), printing its own lines. @param {import('./signoff/deps.mjs').Deps} d @param {Ctx} ctx @returns {Promise<StepResult>} */
 async function checks(d, ctx) {
   const code = signoffChecks(ctx.pr, { gh: d.gh, log: d.log });
   if (code === CHECKS_EXIT.pass) return { ok: true, note: 'every required check passed on GitHub, CodeQL included' };

@@ -1,6 +1,5 @@
-// The host closes a Codex app-server that lingers after its turn completed (#2081): the daemon, for real, with
-// runner.mjs on a stand-in harness that prints turn/completed, ignores SIGINT and keeps running. Split from
-// remote-daemon.test.mjs, which holds the daemon's other real-process tests.
+// The host closes a Codex app-server that lingers after its turn completed (#2081): the real daemon and runner.mjs on a
+// stand-in harness that prints turn/completed, ignores SIGINT and keeps running.
 
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';

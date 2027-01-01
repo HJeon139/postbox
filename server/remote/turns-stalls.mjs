@@ -1,5 +1,4 @@
-// Stops a remote turn that has hung: quiet for its host’s stallTimeout with nothing open that explains it. Moved from
-// turns-resume.mjs, which was at its size limit.
+// Stops a remote turn that has hung: quiet for its host’s stallTimeout with nothing open that explains it.
 
 import { defaultHostSettings } from '../../shared/remote-settings.mjs';
 import { wakeForStoppedJobs } from '../live-wakes.mjs';

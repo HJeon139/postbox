@@ -1,6 +1,6 @@
 // What every stop of a turn records, whoever stopped it: your Stop and a shutdown (server/turn-stop.mjs), or the store
-// closing (server/store-outage.mjs). Moved from server/turn-stop.mjs, so the outage calls it without an import cycle
-// through the runtime (#1442).
+// closing (server/store-outage.mjs). Its own module, so the outage calls it without an import cycle through the runtime
+// (#1442).
 
 import { liveEnd } from './live-buffer.mjs';
 import { settleScheduledWake } from './scheduled-wakes.mjs';

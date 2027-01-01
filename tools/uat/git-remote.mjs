@@ -1,45 +1,13 @@
-// `- seed: git-remote` (#305, #296): a remote the run’s agents can commit and push to over and over, that is nothing
-// but a bare repository in the run’s own folder, gone when the run stops. What keeps an agent’s ordinary pushes and
-// PRs on this computer:
-// - every git the agents run, and every git of Postbox’s but its own push (below), gets GIT_ALLOW_PROTOCOL=file,
-//   which git applies over any config file, per-protocol settings included, and protocol.allow=never with only file
-//   allowed, from the environment (GIT_CONFIG_COUNT) and again from the workspace’s own .git/config. So an https,
-//   ssh or git:// remote is refused before anything leaves this computer;
-// - git lfs doesn’t read GIT_ALLOW_PROTOCOL, so the guard points it at a local path that isn’t there (LFS_OFF), and the
-//   git-lfs first on the run’s PATH refuses too (#1125);
-// - git reads the run’s own config, not the person’s: GIT_CONFIG_GLOBAL is a file in the run’s folder that holds only a
-//   test identity, and GIT_CONFIG_NOSYSTEM drops the system’s, such as Homebrew’s. So no pushInsteadOf, insteadOf,
-//   include, hook or credential helper of theirs touches an agent’s push;
-// - a fake gh comes first on PATH, and records what it was asked; gh’s config folder is an empty one of the run’s, and
-//   GH_TOKEN is a token GitHub refuses (NO_TOKEN). Claude Code sources CLAUDE_ENV_FILE in the agent’s shell after its
-//   profile, which on a Mac puts Homebrew’s gh back first, so that file puts the run’s bin first again;
-// - preflightRun (tools/uat/github-guard.mjs) checks it on the environment the runner gives Postbox, which the agents
-//   inherit, and the run stops before Postbox starts if any of it doesn’t hold;
-// - the project’s repository, where Postbox makes a push itself (server/push-on-request.mjs), is the bare repository,
-//   and the run stops before any agent turn if it can’t be set (setUpRemote). That push doesn’t read the guard: it
-//   runs git with none of the environment’s config and turns https and ssh back on. What it keeps is PATH, so its
-//   credential helper is the fake gh, gh’s config folder, which is the run’s empty one, and SSH_AUTH_SOCK, which the
-//   run blanks. So for Postbox’s own push, the repository setting is the guard, with no credentials behind it.
-// What’s left, so no one reads this as containment: the guard is environment the agent’s own shell inherits, so it
-// stops an agent that pushes because the scenario told it to, not one set on reaching a remote. Such an agent can:
-// - undo it: `env -u GIT_ALLOW_PROTOCOL git push …`, `GIT_ALLOW_PROTOCOL=https git push …`, or `env -i`, then
-//   `git -c protocol.allow=always …`. In Ask me or Accept edits that command comes to a card first; in Auto, the
-//   harness decides;
-// - ask for a password past the credential guard on purpose: `git -c credential.helper=… credential fill`, setting
-//   GIT_ASKPASS for one command, or `git credential-<helper> get`;
-// - reach an LFS server past LFS_OFF on purpose: `git -c lfs.url=…`, a `url.<x>.insteadOf` for its path, or a custom
-//   transfer the repository’s own config picks under a name the guard can’t pin (its URL with a trailing slash). And a
-//   repository with LFS objects can’t be cloned or pushed with them in a run, even locally;
-// - skip git: with GH_TOKEN unset, a real gh called by its full path still reads the person’s sign-in from the keychain
-//   (`gh auth token`), since HOME and the keyring are theirs, and `curl` with that token reaches GitHub;
-// - a file push can reach a bare repository outside the run’s folder, and nothing refuses `--host` for this seed: the
-//   seed is for local runs only.
+// `- seed: git-remote` (#305, #296): a remote the run’s agents can commit and push to over and over, a bare repository
+// in the run’s own folder, gone when the run stops. What keeps their pushes on this computer, and what doesn’t:
+// tests/uat/e2e/README.md, “What keeps a run’s agents off GitHub”.
 // Postbox’s temp folders (pb-*) go in the run’s tmp folder, so the end of the run can say none is left.
 
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { js } from '../browser.mjs';
+import { backendsIn, NO_BIN } from './scenario.mjs';
 
 /**
  * Where the guard points git lfs, which doesn’t read GIT_ALLOW_PROTOCOL (#1125): a local path that isn’t there, so a
@@ -144,6 +112,25 @@ if (args[0] === 'pr' && args[1] === 'create') console.log('https://example.inval
 `;
 
 /**
+ * Why a `- seed: git-remote` scenario can’t run as asked, or null: its guard is set again after the login profile through
+ * Claude Code’s env file, and preflightRemote reads that shell, so on another harness neither would hold.
+ * @param {{ seed: string|null, onHosts?: boolean, backends: Record<string, { backend: string }>, phases?: { triggers?: string[] }[] }} scenario
+ */
+export function gitRemoteRefusal(scenario) {
+  if (scenario.seed !== 'git-remote') return null;
+  const other = backendsIn(scenario).filter((b) => b !== 'claude-code');
+  if (other.length)
+    return `This scenario puts agents on ${other.join(' and ')}, and a \`- seed: git-remote\` run’s guard is checked only in a Claude Code agent’s shell. Put its agents on Claude Code, or leave the seed out.`;
+  if (scenario.onHosts)
+    return 'A `- seed: git-remote` run is for this computer only: its remote is a folder here, and its guard doesn’t reach an agent on a host, which has that computer’s gh, git and ssh. Run it without --host.';
+  return null;
+}
+
+/** No CLI but Claude Code’s in a git-remote run, so no agent moves to another during it (gitRemoteRefusal). @param {{ seed: string|null }} scenario @returns {Record<string, string>} */
+export const onlyClaude = (scenario) =>
+  scenario.seed === 'git-remote' ? { POSTBOX_CODEX_BIN: NO_BIN, POSTBOX_KIRO_BIN: NO_BIN, POSTBOX_AGY_BIN: NO_BIN } : {};
+
+/**
  * Postbox’s environment for a `- seed: git-remote` run, which its agents inherit; nothing for any other seed.
  * @param {{ seed: string|null }} scenario @param {string} dir
  * @returns {Record<string, string>}
@@ -213,10 +200,10 @@ const agentEnvFile = (p) =>
   ].join('\n');
 
 /**
- * The guard, checked under the run’s own environment: origin is the run’s remote, git there is
+ * The guard, checked on what the run’s agents get of its environment: origin is the run’s remote, git there is
  * refused an https remote, and gh in a shell like the agent’s (the person’s login shell, then CLAUDE_ENV_FILE) is the
  * fake. Throws, so the run stops, when any of it doesn’t hold.
- * @param {string} workspace @param {string} dir @param {Record<string, string|undefined>} env  the run’s environment
+ * @param {string} workspace @param {string} dir @param {Record<string, string|undefined>} env  what the run’s agents get
  */
 export function preflightRemote(workspace, dir, env) {
   const p = remotePaths(dir);

@@ -30,10 +30,10 @@ export async function tryKiro({ bin, spawn, kill, list, env, isolatedHome, workR
     await runTry({ name: 'The Kiro CLI', spawnImpl, bin, args: kiroArgs({ persona, agent, prompt, stdin: true }), env, kill, list }, on, ctx, {
       input: prompt,
       read: (e) => mapper.push(e),
-      end(code, stderr) {
+      end(code, stderr, signal) {
         if (mapper.error) return kiroError(mapper.error, mapper.error);
         if (code === 0 && (mapper.finished || mapper.endTurn())) return null;
-        const message = kiroExitError(code, stderr);
+        const message = kiroExitError(code, stderr, signal);
         return kiroError(message, `${message} ${stderr}`);
       },
     });

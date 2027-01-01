@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A stand-in agy that runs one command as agy 1.6.0 does (recorded 17 December 2026, #1606): it asks the hook, runs what
 // the hook gives back in a shell that leads a session of its own, says how it ended, and exits. The command is the
-// message’s text after “run:”.
+// message’s text after “run:”, and “late:” before it is how many milliseconds after the shell’s exit it says so.
 import { spawn } from 'node:child_process';
 import { recordGroup } from '../../../server/remote/host/agy-group.mjs';
 
@@ -26,7 +26,11 @@ step('ACTIVE');
 const call = { conversationId: conversation, stepIdx: 2, toolCall: { name: 'run_command', args: { CommandLine: command } } };
 const { overwrite } = recordGroup({ decision: 'allow' }, call, { ...process.env, SHELL: '/bin/sh' });
 const shell = spawn('/bin/sh', ['-c', overwrite?.CommandLine ?? command], { detached: true, stdio: 'ignore' });
-shell.on('exit', (code) => {
+const late = Number(/late:(\d+)/.exec(process.argv.join('\n'))?.[1] ?? 0);
+shell.on('exit', async (code) => {
+  await new Promise((r) => setTimeout(r, late));
   step('DONE', { output: `Command exited with code ${code}.` });
+  // A reply, so the turn ends as done, and a check can wake the agent after it (#1614).
+  say({ event: 'step_update', step_update: { conversation_id: conversation, step_index: 3, state: 'DONE', step_type: 'agent_response', text_delta: 'Done.' } });
   say({ event: 'result', result: { conversation_id: conversation, status: 'SUCCESS', response: 'Done.' } });
 });

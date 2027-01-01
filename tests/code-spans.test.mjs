@@ -9,6 +9,7 @@ import { lintTerms } from '../server/lint.mjs';
 import { renderMarkdown } from '../shared/markdown.mjs';
 import { toPlainText } from '../shared/markdown-plain.mjs';
 import { parseMentions, spokenSentences } from '../shared/text.mjs';
+import { assertLinear } from './growth.mjs';
 
 test('a handle in code of any backtick run wakes no one, and one in prose still does', () => {
   assert.deepEqual(parseMentions('Run ``@critic`` here', ['critic']), []);
@@ -73,12 +74,20 @@ test('a lone carriage return ends a line for spans too, as the renderer reads it
   assert.deepEqual(parseMentions('hi\r> @critic', ['critic']), []);
 });
 
-test('a long line of runs with no close renders in linear time', () => {
+/** A line of backtick runs that never close, each one shorter, `runs` of them. @param {number} runs */
+const unclosedRuns = (runs, after = 'a') => {
   let line = '';
-  for (let n = 600; n > 0; n--) line += `${'`'.repeat(n)}a`;
-  const t = performance.now();
-  renderMarkdown(line);
-  assert.ok(performance.now() - t < 100, `rendered ${line.length} characters in ${Math.round(performance.now() - t)} ms`);
+  for (let n = runs; n > 0; n--) line += `${'`'.repeat(n)}${after}`;
+  return line;
+};
+
+test('a long line of runs with no close renders in linear time', async () => {
+  // The line grows as the square of its runs, so ten times its characters is about three times its runs.
+  const render = (/** @type {number} */ chars) => {
+    const line = unclosedRuns(Math.round(Math.sqrt(2 * chars)));
+    return () => renderMarkdown(line);
+  };
+  await assertLinear('a line of unclosed backtick runs', render, 18_000);
 });
 
 // #1673: plain text kept a code span’s asterisks but read its underscores as emphasis, so a wake reason said
@@ -110,14 +119,15 @@ test('wake reasons and excerpts (clip) and spoken sentences keep a code span’s
   assert.deepEqual(spokenSentences('Run `001_pages_search.sql` now. ', 0, true).sentences, ['Run 001_pages_search.sql now.']);
 });
 
-test('plain text of a long text full of spans and stray runs takes linear time', () => {
-  const spans = '`a_b*c` _d_ '.repeat(20_000);
-  let stray = '';
-  for (let n = 600; n > 0; n--) stray += `${'`'.repeat(n)}a_`;
-  for (const text of [spans, stray]) {
-    const t = performance.now();
-    toPlainText(text);
-    const ms = performance.now() - t;
-    assert.ok(ms < 200, `cut ${text.length} characters to plain text in ${Math.round(ms)} ms`);
-  }
+test('plain text of a long text full of spans and stray runs takes linear time', async () => {
+  const spans = (/** @type {number} */ chars) => {
+    const text = '`a_b*c` _d_ '.repeat(Math.round(chars / 12));
+    return () => toPlainText(text);
+  };
+  const stray = (/** @type {number} */ chars) => {
+    const text = unclosedRuns(Math.round(Math.sqrt(2 * chars)), 'a_');
+    return () => toPlainText(text);
+  };
+  await assertLinear('plain text of many spans', spans, 24_000);
+  await assertLinear('plain text of unclosed backtick runs', stray, 18_000);
 });

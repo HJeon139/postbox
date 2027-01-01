@@ -1,5 +1,5 @@
-// One turn’s cleanup (cleanup.mjs’s header, #120): its files at the end, its logs once acked, the cap, and its folder
-// past logRetention, with the agent file a turn’s start wrote.
+// One turn’s cleanup (#120; designs/architecture/remote-hosts.md, “What the daemon deletes, and when”): its files at
+// the end, its logs once acked, the cap, and its folder past logRetention, with the agent file a turn’s start wrote.
 
 import { promises as fsp } from 'node:fs';
 import { ATTACHMENTS_DIR, FILE_MODE, TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
@@ -29,7 +29,7 @@ import { dropAgentPlugin } from './cleanup-plugin.mjs';
 /** @param {Cleanup} cl @param {string} dir @returns {Promise<{ state: TurnState, version: string | null }>} */
 async function stateOf(cl, dir) {
   if (await lstat(`${dir}/${TURN_FILES.exit}`)) return { state: 'ended', version: null };
-  const rec = validateRunnerRecord(await readJson(`${dir}/${TURN_FILES.runner}`));
+  const rec = validateRunnerRecord(await readJson(cl, `${dir}/${TURN_FILES.runner}`));
   if (rec.ok) return { state: (await cl.sameProcess(rec.msg)) ? 'running' : 'interrupted', version: rec.msg.version };
   // No runner.json yet: a turn being started, or one whose runner never got going.
   return { state: cl.now() - (await newest(dir)) < START_GRACE_MS ? 'starting' : 'interrupted', version: null };
@@ -43,7 +43,7 @@ async function stateOf(cl, dir) {
  * @param {Cleanup} cl @param {string} turn @param {string} dir
  */
 async function dropAgentFile(cl, turn, dir) {
-  const rec = await readJson(`${dir}/${AGENT_RECORD}`);
+  const rec = await readJson(cl, `${dir}/${AGENT_RECORD}`);
   if (!rec || typeof rec.path !== 'string' || !rec.path.startsWith('/') || !rec.path.endsWith('.json') || typeof rec.sha256 !== 'string') {
     if (rec !== undefined) await unlink(cl, `${dir}/${AGENT_RECORD}`);
     return;
@@ -107,7 +107,7 @@ async function emptyErr(cl, turn, dir, logMaxBytes, done) {
   }
 }
 
-/** A running turn’s logs over the cap stop it, once (cleanup.mjs’s header). @param {Cleanup} cl @param {string} turn @param {string} dir @param {number} logMaxBytes @param {Swept} done */
+/** A running turn’s logs over the cap stop it, once (designs/architecture/remote-hosts.md, “What the daemon deletes, and when”). @param {Cleanup} cl @param {string} turn @param {string} dir @param {number} logMaxBytes @param {Swept} done */
 async function capRunning(cl, turn, dir, logMaxBytes, done) {
   const err = `${dir}/${TURN_FILES.err}`;
   const over = [];

@@ -1,5 +1,5 @@
 // A reply in a review's thread (#2216): one in a resolved or outdated thread reopens it, whoever replies
-// (designs/architecture/review-threads.md, “Reopening a finished thread”). One whose text is gone goes back on its quote
+// (designs/architecture/review-threads.md, “Changes to a thread”). One whose text is gone goes back on its quote
 // only where the draft has it exactly once; otherwise it's open with its outdated record kept, so it stays under the
 // review bar with the text it was on, and never sits on other text without a sign.
 

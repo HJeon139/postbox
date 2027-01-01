@@ -1,6 +1,6 @@
 // The projects’ routes, which server/index.mjs’s route() calls in one line: making one, the repository a push goes to,
-// its folder as the folder picker lists it, and deleting one (#119). Moved out of server/index.mjs, which is at its size. Every write here
-// needs the page’s token, as every other one does (tests/server-token.test.mjs reads this file).
+// its folder as the folder picker lists it, and deleting one (#119). Every write here needs the page’s token, as every
+// other one does (tests/server-token.test.mjs reads this file).
 
 import { listFolder } from './folders.mjs';
 import { deleteProject } from './project-delete.mjs';

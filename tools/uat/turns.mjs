@@ -41,10 +41,9 @@ const asking = (st, ids, sessions) => [
 /**
  * Of the asks on screen, those to hand the tester now, while an agent works: Stop’s question at once, a block once it
  * has waited BLOCK_GRACE_MS. `told` holds what the tester has had or will have anyway: what was handed back, and what
- * was on screen while nobody worked. `since` holds when this wait first saw each of the others. With `again`, the
- * tester’s last action was held or failed, so what it has had and left unanswered is due at once (#1760): the refusal
- * that names it is for a step, and without one the tester waits out the turn. An ask it hasn’t had keeps its grace.
- * Each ask is due once in a wait, and says whether the tester has had it before (`again`).
+ * was on screen while nobody worked; `since`, when this wait first saw each of the others. With `again`, the tester’s
+ * last action was held or failed, so what it had and left unanswered is due at once (#1760). Each ask is due once in a
+ * wait.
  * @param {{ key: string, stop: boolean }[]} asks  @param {{ told: Set<string>, since: Map<string, number>, working: boolean, again: boolean }} o
  */
 function dueAsks(asks, { told, since, working, again }) {
@@ -62,14 +61,11 @@ function dueAsks(asks, { told, since, working, again }) {
 }
 
 /**
- * Waits until no agent under test is working, sampling what the screen says meanwhile. With `handBack`, it returns
- * while an agent still works once something needs the person that the tester hasn’t had: Stop’s question about a
- * background job, which keeps the turn running until it’s answered (#126), or a block that asks and has waited
- * BLOCK_GRACE_MS. The tester gets it then, rather than when the turn ends (#289), once for each (dueAsks), and again
- * after an action of its own that was held or failed (`again`, #1760). A turn open for STALL_MS of the wait is said
- * once, to the log and to `onStall` (tools/uat/stall.mjs).
- * stopped: whether the run’s bound or budget has stopped it. Then an app being checked holds no wait: the turn that
- * would fix it may be one the run stopped (#1664).
+ * Waits until no agent under test is working. With `handBack`, it returns while an agent still works once something
+ * needs the person that the tester hasn’t had (#289, dueAsks), such as Stop’s question about a background job, which
+ * keeps the turn running until it’s answered (#126), or has had and left after a held or failed action (`again`,
+ * #1760). A turn open for STALL_MS of the wait is said once, to the log and to `onStall` (tools/uat/stall.mjs). Once
+ * `stopped`, an app being checked holds no wait: the run may have stopped the turn that would fix it (#1664).
  * @param {{ api: any, d: any, threadsUnderTest: any, facts: any, midTurnChecks: any, opt: any, told?: Set<string>, handBack?: boolean, again?: boolean, stopped?: () => boolean, log?: (line: string) => void, onStall?: (evidence: string) => void }} ctx
  */
 export async function settle({
@@ -187,6 +183,18 @@ export function namedWait(text) {
   return Math.min(WAIT_MAX_S, Math.max(0, ...asked.map((m) => units(m[1], m[2]))));
 }
 
+/** Whether a job’s end wakes its agent. One the person kept, or stopped after Postbox kept it, wakes nobody (server/job-records.mjs). */
+const wakesAtEnd = (/** @type {any} */ j) => j.state === 'running' && (!j.kept || (Boolean(j.left || j.host) && !j.stopping));
+
+/**
+ * The background jobs whose end wakes their agent (#2760): one under its CLI, one its own command left running, and one
+ * its turn left on a host. @param {any} st @param {string[]} ids @returns {string[]}
+ */
+export function runningJobs(st, ids) {
+  const sessions = [...new Set(ids.flatMap((t) => st.threads[t]?.members ?? []))].map((id) => st.sessions[id]).filter(Boolean);
+  return sessions.flatMap((se) => (se.jobs ?? []).filter(wakesAtEnd).map((j) => `@${se.handle}’s “${j.label}”`));
+}
+
 /** Whether no agent under test is at a turn and no app of theirs is being checked: what settle waits for. */
 export function settledNow(st, ids) {
   const busy = ids.flatMap((t) => st.threads[t]?.members ?? []).some((id) => ['think', 'tool', 'gen'].includes(st.sessions[id]?.state));
@@ -194,16 +202,21 @@ export function settledNow(st, ids) {
 }
 
 /**
- * The tester’s wait action. In a phase that asks for a wait in so many words (namedWait), it runs the seconds asked, up
- * to the longest the phase names: those waits hold the room on purpose, such as a card left open. Otherwise it runs at
- * most TESTER_WAIT_S, and ends once the agents under test have settled for two reads 1.5 s apart, as settle does.
+ * The tester’s wait action. In a phase that asks for a wait (namedWait), it runs the seconds asked, up to the longest
+ * the phase names: those waits hold the room on purpose, such as a card left open. Otherwise it runs at most
+ * TESTER_WAIT_S, ending once the agents under test have settled for two reads 1.5 s apart, as settle does; or, with
+ * only a job running (runningJobs), the seconds asked up to WAIT_MAX_S, ending once the job has.
  * @param {{ seconds?: number }} a  @param {{ named: number, api: (path: string) => Promise<any>, threadsUnderTest: (st: any) => string[] }} o
  * @returns {Promise<string>}  what happened, for the tester, when it wasn’t the wait asked for
  */
 export async function testerWait(a, { named, api, threadsUnderTest }) {
   const n = Math.round(Number(a.seconds ?? 30));
   const asked = Number.isFinite(n) && n > 0 ? n : 30;
-  const most = Math.min(WAIT_MAX_S, Math.max(TESTER_WAIT_S, named));
+  const read = async () => (await api('/api/state')).state;
+  const settled = (/** @type {any} */ st) => settledNow(st, threadsUnderTest(st));
+  const jobsIn = (/** @type {any} */ st) => runningJobs(st, threadsUnderTest(st)).length > 0;
+  const first = await read();
+  const most = settled(first) && jobsIn(first) ? WAIT_MAX_S : Math.min(WAIT_MAX_S, Math.max(TESTER_WAIT_S, named));
   const seconds = Math.min(asked, most);
   const capped = seconds < asked ? ` You asked for ${asked} s; the run waits at most ${most} s unless the phase asks for longer.` : '';
   const start = Date.now();
@@ -211,8 +224,8 @@ export async function testerWait(a, { named, api, threadsUnderTest }) {
   for (let calm = 0; Date.now() < end; ) {
     await sleep(Math.min(1500, end - Date.now()));
     if (named || Date.now() >= end) continue;
-    const st = (await api('/api/state')).state;
-    calm = settledNow(st, threadsUnderTest(st)) ? calm + 1 : 0;
+    const st = await read();
+    calm = settled(st) && !jobsIn(st) ? calm + 1 : 0;
     if (calm >= 2) return `Waited ${Math.round((Date.now() - start) / 1000)} s of ${seconds}: no agent was working, so the wait ended early.${capped}`;
   }
   return capped ? `Waited ${seconds} s.${capped}` : '';

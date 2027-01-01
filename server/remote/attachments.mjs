@@ -1,15 +1,15 @@
-// A message’s attachments on a turn that runs on a remote host (#120). The agent there can’t read a path on this
-// computer, so each file goes to the host with the turn’s start (start.attachments), and the message points the agent
-// at its copy in the host turn’s folder, `attachments/<name>` (server/adapters/remote-turn.mjs’s attachmentPaths). A
-// second host turn in the same deliver carries them again, to its own folder. The runtime reads them here before
-// anything is asked of the host (server/remote/turns-start.mjs’s prepare), so a message over one of the protocol’s
-// limits (REMOTE_LIMITS.attachments, attachmentBytes, attachmentsBytes) is refused before the turn starts, saying
-// which: a file is never dropped on the way.
+// A message’s attachments on a turn that runs on a remote host (#120): each file goes with the turn’s start, and the
+// message names its copy in the host turn’s folder (designs/architecture/adapters.md, “The adapter interface”). The
+// runtime reads them here before anything is asked of the host, so a message over one of the protocol’s limits
+// (REMOTE_LIMITS.attachments, attachmentBytes, attachmentsBytes) is refused before the turn starts, saying which: a
+// file is never dropped on the way.
 
 import { readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { REMOTE_LIMITS } from '../../shared/remote-protocol.mjs';
+import { missed } from '../adapters/turn-pictures.mjs';
 import { extensionOf } from '../attachment-extension.mjs';
+import { verifiedBytes } from '../review-picture-files.mjs';
 
 /**
  * One attachment as a remote turn carries it: `of` is the message’s attachment object itself, which formatMessage’s
@@ -21,8 +21,11 @@ const MiB = 1024 * 1024;
 /** A size such as 3 MB or 3.5 MB, rounded up, so a file just over a limit never reads as the limit. @param {number} n */
 const mb = (n) => `${Math.ceil((n / MiB) * 10) / 10} MB`;
 
-/** What the person called an attachment: an upload’s name, or a project file’s path. @param {any} a */
-const shownName = (a) => String((a?.kind === 'project-file' ? a.path : a?.name) ?? 'file');
+/** What the person called an attachment: an upload’s name, or a project file’s path; a review’s picture, its file’s name. @param {any} a */
+function shownName(a) {
+  if (a?.kind === 'project-file') return String(a.path ?? 'file');
+  return String((a?.kind === 'review-picture' ? a.file : a?.name) ?? 'file');
+}
 
 /**
  * The plain name an attachment has on the host (shared/remote-protocol-checks.mjs’s FILE_RE, at most 64 characters):
@@ -65,13 +68,19 @@ async function readOne(a, path) {
 
 /**
  * The attachments a remote turn carries, read from where they are on this computer (ctx.pathOf: the blob store, or the
- * project’s folder). One with no path here has nothing to carry, and the message names it without one, as on this
- * computer. Throws, naming the limit, for a message over one of them.
+ * project’s folder), and the pictures of the reviews it asks the agent to review (server/review-pictures.mjs, #2581),
+ * which keep within what’s left of these limits, unless their bytes go in the message. One with no path here has nothing to carry, and the message names it
+ * without one, as on this computer. Throws, naming the limit, for a message over one of them.
  * @param {any} message @param {(a: any) => string | null} [pathOf]
  * @returns {Promise<RemoteAttachment[]>}
  */
 export async function carryAttachments(message, pathOf = () => null) {
-  const found = (Array.isArray(message?.attachments) ? message.attachments : []).map((a) => ({ a, path: pathOf(a) })).filter((x) => x.path);
+  // Pictures whose bytes go in the message itself (turn-pictures.mjs, Claude Code’s) aren’t sent a second time.
+  const pictures = message?.pictures?.as === 'parts' ? [] : (message?.pictures?.given ?? []);
+  const sent = [...(Array.isArray(message?.attachments) ? message.attachments : []), ...pictures];
+  // A review’s picture with no path here (its review changed since the handoff) is missing, so the prompt says so.
+  for (const p of pictures) if (!pathOf(p)) missed(message.pictures, p);
+  const found = sent.map((a) => ({ a, path: pathOf(a) })).filter((x) => x.path);
   if (found.length > REMOTE_LIMITS.attachments)
     throw new Error(
       `This message has ${found.length} files attached, and one message to an agent on a host can carry at most ${REMOTE_LIMITS.attachments}. Send them in more than one message.`,
@@ -80,7 +89,13 @@ export async function carryAttachments(message, pathOf = () => null) {
   const out = [];
   let total = 0;
   for (const [i, { a, path }] of found.entries()) {
-    const bytes = await readOne(a, /** @type {string} */ (path));
+    // A review’s picture is read as every reader of one reads it, checked against its size and hash; one gone or changed
+    // since it was fitted isn’t sent, and its turn doesn’t count it as had, so the next turn carries it.
+    const bytes = a?.kind === 'review-picture' ? await verifiedBytes(/** @type {string} */ (path), a) : await readOne(a, /** @type {string} */ (path));
+    if (!bytes) {
+      missed(message.pictures, a);
+      continue;
+    }
     total += bytes.length;
     if (total > REMOTE_LIMITS.attachmentsBytes)
       throw new Error(

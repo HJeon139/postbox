@@ -1,21 +1,8 @@
 // The prompt surface: every text Postbox puts in front of an agent, rendered as Markdown files, so a reviewer or a
-// scanner reads what agents read rather than the code that builds it (SECURITY.md, “Prompt changes”). The guide and the
-// tool descriptions interpolate limits and other constants, so grepping their source misses what agents are told.
+// scanner reads what agents read rather than the code that builds it (designs/architecture/prompt-review.md, “What the
+// render writes”). Pure apart from writing, and deterministic, so two renders diff to exactly what changed.
 //
 //   node tools/prompt-surface.mjs <folder>
-//
-// It writes, into an empty folder, what a scanner reads under scan/, each text once:
-//   scan/guide.md            the guide every agent gets, for an agent with no persona text (Claude Code’s rules)
-//   scan/personas/<source>-<handle>.md  each demo and boilerplate persona’s own part: role, instructions, tools off
-//   scan/agy-rules.md        the rules file Antigravity reads, which wraps the guide, with the hook running (#370)
-//   scan/agy-rules-no-hook.md  the same, for agy before 1.4.7, which runs without the hook
-//   scan/mcp-tools.md        every Postbox MCP tool, with its description and its arguments’ descriptions
-//   scan/agent-plugin/       Postbox’s own plugin, which every agent here loads: its skills and their references
-//   scan/repo/               the instructions for agents working on Postbox itself: AGENTS.md files and session prompts
-// and, for a reviewer’s diff, each persona’s whole guide with its backend’s session facts, without the roster of other
-// agents (which would change every file whenever one is added):
-//   agents/<source>-<handle>.md
-// Pure apart from writing, and deterministic, so two renders diff to exactly what changed.
 
 import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';

@@ -1,8 +1,7 @@
 // The add card (#228): a wake of an agent the conversation doesn’t have waits for the person’s Allow on a card in the
 // conversation, and resolveHop settles it. One card waits at a time: a wake that needs another while it does is held on
-// it, and settled with it (#439). The wake-limit card that shared it is gone (#1623): the chain’s cap refuses a wake
-// with no card (chain-stop.mjs). Moved from server/side-threads.mjs, whose agentWake raises them. Functions take the
-// Runtime first (designs/architecture/code-size.md, “What a move may change”).
+// it, and settled with it (#439). The chain’s cap refuses a wake with no card (chain-stop.mjs, #1623). Functions take
+// the Runtime first (designs/architecture/code-size.md, “What a move may change”).
 
 import { HELD_WAKES } from '../shared/limits.mjs';
 import { firstMarked } from '../shared/marked-items.mjs';

@@ -1,9 +1,8 @@
-// The live harness checks (tools/harness-checks.mjs). Each is one function of Postbox that a harness carries its own
-// way, as one short, fixed job. It reads what Postbox recorded, never what the agent claims, and throws with what’s wrong.
+// The live harness checks (tools/harness-checks.mjs; tests/uat/e2e/README.md, “Live harness checks”).
 //
 // - run(room)   does the job and throws what’s broken (ok(), below). It’s given a room (room.mjs) on one harness.
 // - tried       what in the harness’s raw stream shows the agent went for it. A check that fails with none of it in the
-//               stream tested nothing: it’s “not tried”, which is a word about the model or the guide, not a pass.
+//               stream tested nothing: it’s “not tried”, not a pass.
 // - not         the harnesses that can’t do it, each with the design section that says so.
 
 import { existsSync, readFileSync } from 'node:fs';

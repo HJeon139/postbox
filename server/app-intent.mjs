@@ -1,5 +1,5 @@
 // An app version’s intent (#995): what it should leave the reader with, as the agent said it, trimmed and cut for
-// storage, and the receipt’s note when it runs past its word limit. Moved from server/apps.mjs.
+// storage, and the receipt’s note when it runs past its word limit.
 
 import { INTENT_CHARS, LIMITS } from '../shared/limits.mjs';
 import { wordCount } from '../shared/text.mjs';

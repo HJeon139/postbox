@@ -3,6 +3,7 @@
 // time, and never on a request, since a pass runs git over whole folders. adapters/worktree-sweep.mjs decides what goes.
 
 import { deletedWorktrees, sweepWorktrees } from './adapters/worktree-sweep.mjs';
+import { sweepKept } from './child-kept.mjs';
 
 /** How long after a delete the pass waits, at least: what the deleted agent’s processes started may still be exiting. */
 const AFTER_DELETE_MS = 15_000;
@@ -37,6 +38,10 @@ export function startWorktreeCleanup(store, workRoot, { exec, delayMs = AFTER_DE
       // A persona or project is gone because the store says so, so one that lost some of its log says nothing.
       if (stopped.signal.aborted || store.state.incomplete) return;
       await sweepWorktrees(store, workRoot, gone, { signal: stopped.signal, log: once, exec });
+      // And temporary agents’ kept files whose conversation is gone (child-kept.mjs, #2594).
+      await sweepKept(store, workRoot).catch((e) =>
+        once(`Postbox couldn’t clear the kept files of deleted conversations: ${e.message}. It tries again at its next start.`),
+      );
     });
   };
   const unsubscribe = store.subscribe((ev) => {

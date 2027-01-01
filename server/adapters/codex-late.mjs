@@ -1,9 +1,6 @@
-// A Codex turn that ends with its own command still running (#2412). Postbox stops the app-server as a turn ends, which stops
-// the command, so a temporary agent started to run one long command left with “still running” and no result. For an agent
-// that waits (ctx.lateCommands, which the runtime gives a temporary one), the turn’s end is held back until the command has
-// ended, at no cost in tokens, and what it printed is handed over for the agent’s next turn: Codex tells its client how
-// the command ended, and not the model. It waits as long as a host turn may for a background task (QUIET.backgroundMax), since a whole browser run or a
-// large build can take that long, and one that never ends, such as a server, mustn’t hold its agent for good.
+// A Codex turn that ends with its own command still running (#2412): for an agent that waits (ctx.lateCommands), the
+// turn’s end is held back until the command ends, for up to QUIET.backgroundMax, and what it printed goes to its next
+// turn (designs/architecture/child-sessions.md, “A command of its own can outlast its turn”).
 
 import { isSubagentTurn, runningCommands } from '../../shared/codex-turns.mjs';
 import { QUIET } from '../../shared/limits.mjs';

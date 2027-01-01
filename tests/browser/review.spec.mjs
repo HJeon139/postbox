@@ -1,15 +1,7 @@
-// The review block’s Preview and Lines (#179):
-// - a Markdown draft opens in Preview, with its Mermaid diagram and its math drawn, in light and dark themes, and
-//   takes the transcript’s width at 1280 px;
-// - Preview and Lines switch from the keyboard, focus stays on the choice, and the choice holds across a reload; Lines
-//   draws the diagram and math whole too;
-// - a click on a diagram in Preview, which can’t be selected inside, opens Lines at its lines, with their comment box;
-//   a click on text stays in Preview;
-// - full screen opens and closes from the keyboard, with focus kept.
-// - a revised draft’s header shows the revision Postbox counted, not one the agent left out (#248).
-// - a diagram drawn again as the review redraws starts at its height, so a press on Submit as it draws isn’t lost.
-// review-comments.spec.mjs checks comments. Each test has a conversation of its own, where a scripted @drafter shows
-// the draft (tests/browser/review.mjs). Moved from tools/check-review.mjs (#303).
+// This spec checks the review block’s Preview and Lines modes (#179, #248, #486): it draws diagrams and math in light
+// and in dark, fills a wide review in Preview, switches modes and full screen by keyboard and keeps the choice, opens
+// Lines from a click on a diagram, counts real revisions but not outcomes, and keeps Submit clickable when a redrawn
+// diagram resizes.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

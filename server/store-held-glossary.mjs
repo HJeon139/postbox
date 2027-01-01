@@ -1,11 +1,9 @@
-// A thread’s glossary as memory will hold it once the emits held behind a commit are released (#1819): a term an
-// agent defines with define_term while a commit is held is pending, not published, and the reply that uses it in the
-// same turn is checked at the turn’s end (server/turn-checks.mjs), so the check reads the glossary as written. The
-// reducer keeps one map per thread, by term key (shared/state.mjs, putGlossary). A `glossary` event puts one entry,
-// and only a thread’s removal deletes them: there is no event that removes one term.
+// A thread’s glossary as memory will hold it once the emits held behind a commit are released (#1819): a term an agent
+// defines with define_term while a commit is held is pending, not published, and the reply that uses it in the same
+// turn is checked at the turn’s end (server/turn-checks.mjs), so the check reads the glossary as written.
 //
-// A read walks what is held, as the run clock’s does (server/store-held.mjs, pendingClock): its readers run once per
-// turn end or define_term, so no index of held events names glossaries.
+// A read walks what is held: its readers run once per turn end or define_term, so no index of held events names
+// glossaries.
 
 import { apply } from '../shared/state.mjs';
 

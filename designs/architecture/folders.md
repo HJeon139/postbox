@@ -146,7 +146,7 @@ flowchart LR
 | `tools/gate/` | 4 | Running the gate: `npm run check`, its temp folder and lock, and the sign-off checks. | `check`, `gate-tmp` → `tmp`, `heavy-lock`, `signoff-checks` |
 | `tools/git/` | 6 | Commits, releases and hooks: Conventional Commits, the merge base, cited commits. | `commits`, `lint-commits`, `release`, `cited-commits`, `merge-base`, `hooks` |
 | `tools/bench/` | 10 | Benchmarks and measurements of rooms at scale. | `bench-room` → `room`, `bench-server`, `bench-server-report`, `bench-key-frame` → `key-frame`, `bench-snapshot-stall` → `snapshot-stall`, `key-frame-measure`, `key-frame-report`, `key-frame-stats`, `measure-archive-policies`, `seed-archive-snapshot` |
-| `tools/demo/` | 9 | The demo and the pictures made from it: the headless browser, screenshots, the README GIF, icons. | `demo`, `demo-client` → `client`, `demo-ui` → `ui`, `browser`, `page-still`, `readme-gif`, `shoot-app`, `shoot-uat`, `rim-reactions` |
+| `tools/demo/` | 10 | The demo and the pictures made from it: the headless browser, screenshots, the README’s GIFs, icons. | `demo`, `demo-client` → `client`, `demo-ui` → `ui`, `browser`, `page-still`, `readme-gif`, `readme-film`, `shoot-app`, `shoot-uat`, `rim-reactions` |
 | `tools/uat/` | 4 | The UAT runner’s commands, beside the modules already in tools/uat/. | `uat-run`, `uat-pairs`, `uat-stats`, `uat-verdict` |
 
 ## Open questions for the review

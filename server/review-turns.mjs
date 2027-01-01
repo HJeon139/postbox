@@ -1,11 +1,9 @@
-// Whose turn a review is, and asking them (#2221, designs/review-state.md, “Whose turn it is, and asking”). nextTurn is the
-// one function that asks, whatever moved the turn: a review shown or updated, a verdict, the person’s send, an agent
-// removed. It asks each reviewer once for a turn, agents by an entry in their inbox and the person by a signal Asks
-// listens to. checkAsks is the one that finds an ask that came to nothing, from the state, so it doesn’t matter how it
-// ended. Functions take the Runtime, or the Apps service, first; both read the review as written, held writes included.
+// This module decides whose turn a review is, and asks them (#2221, designs/review-state.md, “Whose turn it is, and
+// asking”): nextTurn is the one function that asks, and checkAsks the one that finds an ask that came to nothing.
+// Functions take the Runtime, or the Apps service, first; both read the review as written, held writes included.
 
 import { PERSON } from '../shared/review-comments.mjs';
-import { dueNow, isRequired, owes, reviewState } from '../shared/review-states.mjs';
+import { dueNow, isRequired, needOutlastsTurn, owes, reviewState } from '../shared/review-states.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
 
 /** An asked reviewer that hasn’t spoken: its ask is on its way or in hand, or it came to nothing. */
@@ -17,9 +15,8 @@ const authorOf = (apps, it) => apps.store.pending.session(it.sessionId) ?? null;
 
 /**
  * Whose turn a review is as it will be written, and who is asked for it: each reviewer due that wasn’t asked yet. patch
- * goes into the write that moved the turn, so the page draws the review once, and a reviewer that answers at once isn’t
- * asked twice; ask then sends, and returns the agents’ handles. One the chain’s cap stops isn’t in `asked`, so the next
- * change asks again. A review stored before `asked` was counts those due as asked: nobody is rung for an old one.
+ * goes into the write that moved the turn, and ask then sends (designs/review-state.md, “Whose turn it is, and
+ * asking”).
  * @param {any} apps @param {string} where  the thread it’s in @param {any} it  the review’s item, as the write leaves it
  * @param {any} [turn]  the author’s turn whose call moves it, whose block a review that names no one is (#69)
  * @param {{ after?: any }} [o]  after: a turn still changing what’s reviewed, whose end the agents’ asks wait for
@@ -28,12 +25,14 @@ const authorOf = (apps, it) => apps.store.pending.session(it.sessionId) ?? null;
 export function nextTurn(apps, where, it, turn = null, { after } = {}) {
   const author = authorOf(apps, it);
   const due = dueNow(it);
+  // A review stored before `asked` was counts those due as asked: nobody is rung for an old one.
   const had = it.asked ?? Object.fromEntries(due.map((who) => [who, WAITS]));
   const kept = Object.fromEntries(Object.entries(had).filter(([who]) => due.includes(who)));
   const agents = due.filter((who) => who !== PERSON && !Object.hasOwn(kept, who)).flatMap((who) => reviewerToAsk(apps, where, it, { who, author }));
   const person = due.includes(PERSON) && !Object.hasOwn(kept, PERSON);
   const asked = { ...kept, ...Object.fromEntries(agents.map((se) => [se.personaId, WAITS])), ...(person ? { [PERSON]: WAITS } : {}) };
   const own = person && !it.required && turn?.id ? { turnId: turn.id } : {};
+  // Callers write patch before they call ask, so a reviewer that answers at once isn’t asked twice.
   return {
     patch: { ...(JSON.stringify(asked) === JSON.stringify(it.asked) ? {} : { asked }), ...own },
     ask(itemId = it.id) {
@@ -66,12 +65,12 @@ function reviewerToAsk(apps, where, it, { who, author }) {
 }
 
 /**
- * The person’s turn. A review that names its reviewers needs them until they answer, whatever turn runs (card-needs.mjs,
- * reviewNeed). One that names none is a block of the turn that asked, as any that asks (#69).
- * @param {any} apps @param {string} where @param {any} it @param {any} author
+ * The person’s turn. A review that names its reviewers, or that a temporary agent updated as its author, needs them
+ * until they answer, whatever turn runs (card-needs.mjs, reviewNeed). One that names none is a block of the turn that
+ * asked, as any that asks (#69). @param {any} apps @param {string} where @param {any} it @param {any} author
  */
 function askPerson(apps, where, it, author) {
-  if (it.required) apps.bus.emit('review.turn', { se: author, item: it, threadId: where, theirs: true });
+  if (needOutlastsTurn(it)) apps.bus.emit('review.turn', { se: author, item: it, threadId: where, theirs: true });
   else if (it.turnId) apps.bus.emit('block.asking', { se: author, item: it, threadId: where });
 }
 
@@ -114,7 +113,7 @@ function openAsks(rt, sessionId) {
 export function askedStill(apps, it, turn) {
   const here = apps.sessions.pendingIn(apps.store.pending.session(it.sessionId)?.threadId);
   const waits = (/** @type {string} */ who) => {
-    if (who === PERSON) return Boolean(it.required);
+    if (who === PERSON) return needOutlastsTurn(it);
     const se = here.find((/** @type {any} */ s) => s.personaId === who && !s.retiredFork);
     const asks = se ? openAsks(apps, se.id).filter((e) => e.itemId === it.id && apps.store.pending.inboxEntry(se.id, e.id)?.state === 'waiting') : [];
     if (turn) for (const e of asks) apps.delivery.after.hold(e, turn);
@@ -165,14 +164,14 @@ function tellNoReview(rt, where, it, { se, stopped }) {
 }
 
 /**
- * Wakes a review’s author with what became of it that no verdict says: a reviewer that didn’t answer, or an accepted
- * review once the last one it waited on left. At the chain’s cap it reads so at its next turn.
+ * Wakes a review’s author with what became of it that no verdict says: a reviewer that didn’t answer, or the last one it
+ * waited on left, which leaves it accepted or waiting on its author to name another (#2545). At the chain’s cap it reads so at its next turn.
  * @param {any} rt @param {string} where @param {any} it @param {{ from: string, action: 'no_review' | 'left' }} r
  */
 export function tellAuthor(rt, where, it, { from, action }) {
   const author = authorOf(rt, it);
   if (!author) return;
-  const event = { blockId: it.block.id, revision: it.revision ?? 1, action, from };
+  const event = { blockId: it.block.id, revision: it.revision ?? 1, action, from, ...(action === 'left' ? { accepted: reviewState(it) === 'accepted' } : {}) };
   if (countWake(rt, where)) return void rt.sessions.tell(author.id, `${noReviewSays(event)} ${REVIEW_STOPPED}`);
   rt.delivery.send({ sessionId: author.id, threadId: where, source: 'review', itemId: it.id, from, message: { kind: 'event', event } });
 }
@@ -180,7 +179,7 @@ export function tellAuthor(rt, where, it, { from, action }) {
 /** The first words of an event with no verdict in it. @param {{ from: string, blockId: string, revision: number, action: string }} event */
 export const noReviewSays = ({ from, blockId, revision, action }) =>
   action === 'left'
-    ? `${from}, which “${blockId}” (revision ${revision}) required, was removed from the conversation.`
+    ? `${from}, which “${blockId}” (revision ${revision}) required, left the conversation.`
     : `${from} didn’t review “${blockId}” (revision ${revision}) when asked.`;
 
 /**
@@ -190,7 +189,7 @@ export const noReviewSays = ({ from, blockId, revision, action }) =>
  */
 export function staleNotice(it, { action, from, revision }) {
   if (!it || it.closed || (it.revision ?? 1) !== revision) return true;
-  if (action === 'left') return reviewState(it) !== 'accepted';
+  if (action === 'left') return reviewState(it) !== 'accepted' && !it.required?.some((/** @type {any} */ r) => r.gone && r.handle === from);
   const who = it.required?.find((/** @type {any} */ r) => r.handle === from)?.who;
   return it.asked?.[who] !== UNANSWERED;
 }

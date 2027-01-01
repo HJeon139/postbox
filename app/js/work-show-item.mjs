@@ -1,5 +1,4 @@
-// Work’s way back to the conversation (#195): an item the agents showed, opened where it is, with focus on it. Moved
-// from app/js/work-sections.mjs.
+// Work’s way back to the conversation (#195): an item the agents showed, opened where it is, with focus on it.
 
 import { reach } from './open-threads.mjs';
 import { besideFits } from './pane-width.mjs';

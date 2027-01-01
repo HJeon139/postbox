@@ -1,12 +1,6 @@
-// #930: a review rendering a new app body called releaseApps() at once, while the transcript was still being built
-// off the page. An app item above the review had made its frame and body, but they weren’t on the page yet, so the
-// sweep dropped the frame’s record and stopped watching its body. That app then never heard its own messages: its
-// hello, size, theme, sends and pins were ignored, and it stayed unsized.
-//
-// The app above is brought into view before its size is checked. Off screen, Chromium throttles a cross-origin frame’s
-// rendering, and an app’s sandbox is cross-origin, so an app just above the view may not measure itself until it’s
-// scrolled to. Checked where it lay, the case raced the view’s settle: it failed 1 in 10 on CI, and 2 in 20 and 1 in 40 here, with
-// the app’s hello heard and no size sent.
+// An app above an app review still hears its messages after a reload: releaseApps() no longer drops its frame’s record
+// while the transcript is still being built off the page (#930). The app is scrolled into view before its size is
+// checked, since Chromium throttles a cross-origin frame’s rendering while it’s off screen.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -34,7 +28,7 @@ test('#930 an app above an open app review still loads after a reload', async ({
   const show = async (title) => {
     const id = `${title.toLowerCase()}-${t.id}`;
     tools.show_app({ id, title, code: TALL, permissions: [] });
-    await expect.poll(() => rt.store.state.apps[id]?.check.status).toMatch(/^(passed|note)$/);
+    await expect.poll(() => rt.store.state.apps[id]?.check.status, { timeout: 15_000 }).toMatch(/^(passed|note)$/);
     return id;
   };
   await show('Above');

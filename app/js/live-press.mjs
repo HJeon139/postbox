@@ -1,8 +1,6 @@
-// A press on a running reply’s live steps or job rows holds that reply’s refill until just after its click (#1616).
-// Each frame with new steps replaces the reply’s live block and its job rows (paintLive, activity-paint.mjs), so a press
-// held across one landed its release on a new node, and the browser fired no click: “N earlier steps”, “Show the whole
-// reply”, a step’s text and a job’s button did nothing. The Work pane’s panels hold their repaints the same way
-// (heldPaint, dom.mjs, #898); a reply’s nodes come and go with its turn, so the hold here is one for the page, by reply.
+// This module holds refill of a running reply’s live steps and job rows until a press ends (#1616). Without this,
+// paintLive (activity-paint.mjs) replaces those nodes mid-press and the browser fires no click. It tracks holds
+// page-wide by reply because reply nodes are transient (unlike heldPaint in dom.mjs, #898).
 
 import { pressEnds, spaceStartsPress } from './dom.mjs';
 
@@ -19,7 +17,7 @@ const replyOf = (target) => (target instanceof Element ? /** @type {HTMLElement 
 
 // The press is over, after its click: each reply it held is let go, and refills if it’s still on the page. A reply that
 // went meanwhile (its turn ended and it was drawn whole, or the room changed) is let go too, so nothing keeps it. A
-// press that never ends, as when a right-click’s menu takes the mouseup, lets go at the bound.
+// press whose lift the page never hears lets go at the bound, or as a right button’s menu opens uncanceled.
 const press = pressEnds(() => {
   const nodes = [...held];
   held.clear();
@@ -31,7 +29,7 @@ function start(e) {
   const node = replyOf(e.target);
   if (!node) return;
   held.add(node);
-  press.start();
+  press.start(e);
 }
 
 for (const type of ['pointerdown', 'mousedown']) addEventListener(type, start, { capture: true });

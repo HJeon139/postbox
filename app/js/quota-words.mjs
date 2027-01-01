@@ -1,5 +1,5 @@
 // A quota’s times in words (#442; designs/architecture/adapters.md, “Quota: each backend’s usage, in the composer”):
-// how long ago a figure was read, and when a window resets. Moved from composer-quota.mjs.
+// how long ago a figure was read, and when a window resets.
 
 import { CLOCK } from './dom.mjs';
 

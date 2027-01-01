@@ -1,0 +1,7 @@
+# ps axww -o pid=,ppid=,pgid=,stat=,command= while codex-cli 0.179.0’s app-server (pid 515100) ran the background command
+# `./j.sh > job.log 2>&1`, with one stdio MCP server configured, on macOS on 31 December 2026. Process IDs are replaced, and home paths cut.
+515100     1 515100 Ss codex app-server --listen stdio://
+   690 515100    690 S node mcp.mjs
+   691 515100    691 S codex-code-mode-host --listen grpc+stdio://
+   700 515100    700 Ss /bin/sh ./j.sh
+   701   700    700 S sleep 1

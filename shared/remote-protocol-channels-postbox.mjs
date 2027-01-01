@@ -35,6 +35,7 @@ import {
   checkError,
   checkExit,
   checkFiles,
+  checkImages,
   checkItems,
   checkLoginPath,
   checkRequest,
@@ -43,6 +44,7 @@ import {
 import { checkPlaceAsked, checkPlaced } from './remote-protocol-place.mjs';
 import { checkAgentPlugin } from './remote-protocol-plugin.mjs';
 import { checkSigned } from './remote-protocol-signins.mjs';
+import { TRANSFER_ANSWERS, TRANSFER_ASKED } from './remote-protocol-transfer.mjs';
 
 export const POSTBOX_CHANNELS = {
   /** Postbox → daemon, over the SSH channel’s stdin. */
@@ -114,13 +116,14 @@ export const POSTBOX_CHANNELS = {
       turnId(m.turn, 'answer.turn') ||
       id(m.prompt, 'answer.prompt') ||
       checkDecision(m.result, 'answer.result'),
-    /** { turn, id, ok, text }: Postbox’s answer to the `tool` with that turn and ID. */
+    /** { turn, id, ok, text, images? }: Postbox’s answer to the `tool` with that turn and ID; images, a review’s pictures (#2581). */
     reply: (m) =>
-      fields(m, 'reply', ['turn', 'id', 'ok', 'text']) ||
+      fields(m, 'reply', ['turn', 'id', 'ok', 'text'], ['images']) ||
       turnId(m.turn, 'reply.turn') ||
       id(m.id, 'reply.id') ||
       bool(m.ok, 'reply.ok') ||
-      str(m.text, 'reply.text', REMOTE_LIMITS.replyChars),
+      str(m.text, 'reply.text', REMOTE_LIMITS.replyChars) ||
+      opt(m.images, (v) => checkImages(v, 'reply.images')),
     /** { turn, keep?, at? }: keep names the background jobs to leave running, for a turn whose reply has come, as far as
      * Postbox has read: at is that offset of out.jsonl, and the turn runs on if it has written more since (#1614). */
     stop: (m) =>
@@ -147,13 +150,21 @@ export const POSTBOX_CHANNELS = {
     forget: (m) => fields(m, 'forget', ['persona']) || id(m.persona, 'forget.persona'),
     /** Make or close a temporary agent’s copy of its parent’s folder, answered by `placed` (#1614). */
     place: checkPlaceAsked,
+    /**
+     * { images? }: what this Postbox takes beyond what its hello’s version says, sent after each welcome: images, a
+     * `reply` with a review’s pictures (#2581). New without a version number: a daemon from before it refuses it as a
+     * message it doesn’t carry, and never asks for what it names.
+     */
+    features: (m) => fields(m, 'features', [], ['images']) || opt(m.images, (v) => bool(v, 'features.images')),
+    ...TRANSFER_ASKED,
   },
 
   /** daemon → Postbox, over the SSH channel’s stdout. */
   'daemon-to-postbox': {
     /** The reply to a good hello. */
     welcome: (m) =>
-      fields(m, 'welcome', ['version', 'home', 'node', 'harnesses', 'problems', 'turns'], ['loginPath', 'claudeChecks', 'keepsJobs']) ||
+      fields(m, 'welcome', ['version', 'home', 'node', 'harnesses', 'problems', 'turns'], ['loginPath', 'claudeChecks', 'keepsJobs', 'machine']) ||
+      opt(m.machine, (v) => str(v, 'welcome.machine', 255)) ||
       opt(m.keepsJobs, (v) => bool(v, 'welcome.keepsJobs')) ||
       opt(m.claudeChecks, (v) => bool(v, 'welcome.claudeChecks')) ||
       int(m.version, 'welcome.version', 1, 1_000_000) ||
@@ -215,7 +226,8 @@ export const POSTBOX_CHANNELS = {
       int(m.size, 'caught-up.size', 0, Number.MAX_SAFE_INTEGER),
     /** { turn, exit, size, unkilled?, error? }: after the turn’s last line; exit is null for an interrupted turn. unkilled: its
      * runner hung past the silence ceiling and its process was still there after its SIGKILL, so it may still run (#872). error:
-     * the line agy wrote for programs as the turn failed (agy-error-line.mjs); nothing else of its stderr crosses. */
+     * the line agy wrote for programs as the turn failed, and the one saying it couldn’t use Auto, which a turn that went
+     * well can have too (agy-error-line.mjs); nothing else of its stderr crosses. */
     ended: (m) =>
       fields(m, 'ended', ['turn', 'exit', 'size'], ['unkilled', 'error']) ||
       turnId(m.turn, 'ended.turn') ||
@@ -227,11 +239,14 @@ export const POSTBOX_CHANNELS = {
     jobs: (m) => fields(m, 'jobs', ['turn', 'jobs']) || turnId(m.turn, 'jobs.turn') || checkJobStates(m.jobs),
     /** { turn, id, name, args }: a shim tool call for Postbox; id is the shim’s, unique only within the turn. */
     tool: (m) =>
-      fields(m, 'tool', ['turn', 'id', 'name', 'args']) ||
+      fields(m, 'tool', ['turn', 'id', 'name', 'args'], ['images']) ||
       turnId(m.turn, 'tool.turn') ||
       id(m.id, 'tool.id') ||
       (Object.hasOwn(TOOL_ROUTES, m.name) && TOOL_ROUTES[m.name] !== 'host' ? '' : `tool.name “${clip(m.name)}” isn’t a tool Postbox answers.`) ||
-      obj(m.args, 'tool.args'),
+      obj(m.args, 'tool.args') ||
+      // images: its reply may carry pictures (#2581), which the daemon says only when this Postbox and the calling shim
+      // each said they take them (`features`), so an older one on either side never gets a field it would refuse.
+      opt(m.images, (v) => (v === true ? '' : 'tool.images must be true when it’s there.')),
     /** { id, turn, request, entry? }: a permission prompt waiting in the shim; id is the shim’s, unique only within the
      * turn. entry is the daemon’s own ID for its record of the prompt, which no shim chooses, the same in every resend:
      * Postbox knows a resend by it (#353). */
@@ -276,7 +291,8 @@ export const POSTBOX_CHANNELS = {
     signed: checkSigned,
     accounted: checkAccounted,
     placed: checkPlaced,
-    error: (m) => checkError(m),
+    ...TRANSFER_ANSWERS,
+    error: (m) => checkError(m, { readLogs: true }),
   },
 };
 

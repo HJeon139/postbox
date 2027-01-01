@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createKiroMapper } from '../server/adapters/kiro-cli.mjs';
 import { markupHolder } from '../server/adapters/model-markup.mjs';
+import { assertLinear } from './growth.mjs';
 import { fakeCtx, fixture } from './kiro-cli-fakes.mjs';
 
 /** The recorded turn with each message chunk cut into pieces of `size` characters. @param {number} size */
@@ -66,31 +67,43 @@ test('#1934 held words still reach the reply when the turn ends right after them
   assert.equal(reply([...start, said, { type: 'runError', data: { message: 'stopped' } }]), 'It ends on <');
 });
 
-test('#1934 a long run of spaces or tabs in a chunk is held in linear time, never blocking the server', () => {
+test('#1934 a long run of spaces or tabs in a chunk is held in linear time, never blocking the server', async () => {
   for (const run of [' ', '\t']) {
     let said = '';
     const markup = markupHolder((e) => {
       said += e.text;
     });
-    const started = performance.now();
     markup.chunk(`words${run.repeat(100_000)}`);
     markup.letGo();
-    const took = performance.now() - started;
     assert.equal(said.length, 5 + 100_000, 'every character let go');
-    assert.ok(took < 200, `100,000 of ${JSON.stringify(run)} took ${Math.round(took)} ms`);
+    const holder = (/** @type {number} */ size) => {
+      const timed = markupHolder(() => {});
+      const text = `words${run.repeat(size)}`;
+      return () => {
+        timed.chunk(text);
+        timed.letGo();
+      };
+    };
+    await assertLinear(`a run of ${JSON.stringify(run)} in one chunk`, holder, 10_000);
   }
 });
 
-test('#1934 a run of one-space chunks after a line break is held in linear time', () => {
+test('#1934 a run of one-space chunks after a line break is held in linear time', async () => {
   let said = '';
   const markup = markupHolder((e) => {
     said += e.text;
   });
-  const started = performance.now();
   markup.chunk('words\n');
   for (let i = 0; i < 50_000; i++) markup.chunk(' ');
   markup.chunk('more');
-  const took = performance.now() - started;
   assert.equal(said, `words\n${' '.repeat(50_000)}more`);
-  assert.ok(took < 200, `50,000 one-space chunks took ${Math.round(took)} ms`);
+  const holder = (/** @type {number} */ size) => {
+    const timed = markupHolder(() => {});
+    return () => {
+      timed.chunk('words\n');
+      for (let i = 0; i < size; i++) timed.chunk(' ');
+      timed.chunk('more');
+    };
+  };
+  await assertLinear('one-space chunks after a line break', holder, 10_000);
 });

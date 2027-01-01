@@ -111,7 +111,7 @@ test('a real Postbox’s watchApi reads the state without its items, and its api
   probe.close();
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const data = tempDir('pb-watch-api-');
-  const postbox = await startPostbox({ root, port, data, env: { POSTBOX_BACKENDS: 'mock' }, log: () => {} });
+  const postbox = await startPostbox({ root, port, data, env: { ...process.env, POSTBOX_BACKENDS: 'mock' }, log: () => {} });
   try {
     // A conversation with one item, written while Postbox is down, so the two reads can differ.
     await postbox.restart({

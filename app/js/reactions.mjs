@@ -1,14 +1,10 @@
-// Reactions (#251, #320): in a message’s, block’s or app’s actions, beside “Reply in thread”, all five as buttons,
-// always shown. Clicking one adds yours, or takes it back. Yours is highlighted (pressed); one made only by others
-// shows its count from 1, while yours alone has no count. Who reacted shows in a hover
-// card (hover-content.mjs), on hover and on keyboard focus, and the button’s name says it too. The agents answering
-// where it is hear yours at their next turn, and an agent’s is heard by the agent whose message it is. A reaction
-// repaints only its own buttons: the item, an app’s frame among them, isn’t drawn again.
-// Each button draws its reaction’s icon (app/media/reactions) and its count itself (workbench.css, data-icon and
-// data-count), so a row is six elements on every item: in a 300-item room the rows were 42% of the page. Its name says
-// the reaction, who made it and how many, so nothing a screen reader hears comes from the icon.
+// The five reaction buttons on each item (#251, #320), repainted alone, so an app’s frame isn’t drawn again. Each
+// button draws its icon and count with CSS, from data-icon and data-count (workbench.css), so a row is six elements: in
+// a 300-item room the rows were 42% of the page. The button’s name says the reaction, who made it and how many, so a
+// screen reader hears nothing from the icon or the count.
 
 import { REACTIONS } from '/shared/reactions.mjs';
+import { afterPress } from './after-press.mjs';
 import { api, client, itemIn } from './client.mjs';
 import { fill, h } from './dom.mjs';
 import { toast } from './ui.mjs';
@@ -68,14 +64,19 @@ export function reactTo(bar, _node, it, ctx) {
 }
 
 // A reaction’s patch (it carries `reaction`) repaints that item’s buttons wherever they’re shown, and nothing else of it.
+// Under a press on the page it waits, so a button pressed isn’t replaced before its click (after-press.mjs, #2726).
 client.on((ch) => {
-  if (ch.type !== 'item.patch' || !ch.data.reaction) return;
-  const it = itemIn(ch.data.threadId, ch.data.id);
+  if (ch.type === 'item.patch' && ch.data.reaction) afterPress(`reactions:${ch.data.threadId}:${ch.data.id}`, () => repaint(ch.data.threadId, ch.data.id));
+});
+
+/** Repaints an item’s reaction buttons wherever they’re shown, as its reactions stand now. @param {string} threadId @param {string} id */
+function repaint(threadId, id) {
+  const it = itemIn(threadId, id);
   if (!it) return;
   for (const row of document.querySelectorAll(`.react-row[data-reactions="${CSS.escape(it.id)}"]`)) {
     // Focus stays on the button you used (designs/engineering-practices.md, “Accessibility (axe)”).
     const had = row.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.emoji : null;
-    fill(row, ...buttons(it, /** @type {HTMLElement} */ (row).dataset.thread ?? ch.data.threadId));
+    fill(row, ...buttons(it, /** @type {HTMLElement} */ (row).dataset.thread ?? threadId));
     if (had) /** @type {HTMLElement | null} */ (row.querySelector(`[data-emoji="${had}"]`))?.focus();
   }
-});
+}

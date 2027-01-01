@@ -1,17 +1,12 @@
-// A turn its backend refused for quota (the owner’s decision on #442): the session stays failed and records `quota`,
-// with the reset time when the harness gave one, which the agents area shows (shared/agent-state.mjs). It doesn’t need
-// the person, who can’t act on it before the reset, so no needs-you; one info notice says the quota ran out, never one
-// per agent. A quota is a backend’s account: the one on the computer that runs it, or the one it shares with another
-// place signed in to the same account (shared/quota-key.mjs, #2484). A refusal here marks every agent on that account,
-// here or on a host, so none is woken into a turn that would fail the same way; one on a host marks only that host’s
-// agents, since a host’s word about its account isn’t this computer’s to trust (holdsFor). Only the person’s own
-// message tries again before the reset (Delivery’s canStart). A turn on that quota that ends well
-// clears the mark on all of them, and lets the next run-out notify again; a turn that only starts clears nothing. Once
-// it’s back, what it cut off goes again by itself (quota-again.mjs, #2344).
+// A turn its backend refused for quota (#442; designs/architecture/adapters.md, “Quota: each backend’s usage, in the
+// composer”): the session stays failed and records `quota`, with no needs-you, since the person can’t act on it before
+// the reset. One on a host marks only that host’s agents, since a host’s word about its account isn’t this computer’s
+// to trust (holdsFor).
 
 import { BACKEND_NAMES } from '../shared/agent-facts.mjs';
 import { placeKeyOf, placeOfKey, quotaKeyOf } from '../shared/quota-key.mjs';
 import { goAgain } from './quota-again.mjs';
+import { tellBack } from './quota-teammates.mjs';
 
 /** Whose quota a persona’s turns use (shared/quota-key.mjs), as the quotas say now. @param {any} rt @param {any} persona */
 const keyOf = (rt, persona) => quotaKeyOf(persona, rt.s.quota);
@@ -48,18 +43,44 @@ function quotaName(rt, place) {
 }
 
 /**
- * When a quota its harness didn’t date resets, by the usage it last reported (quota-usage.mjs): the latest reset among
- * the windows it has used up. Codex refuses a turn with no time, having just sent the window at 100% and when it ends.
- * Null when no window is used up, or one doesn’t say. @param {any} rt @param {string} key @returns {number | null}
+ * The latest reset still ahead that the agents on a quota are marked out until, by marks that hold for the refused place
+ * (holdsFor). @param {any} rt @param {string} key @param {string} place  the refused place @param {number} now
+ * @returns {number | null}
  */
-function resetOf(rt, key) {
-  const full = (rt.s.quota?.[key]?.windows ?? []).filter((/** @type {any} */ w) => w.used >= 1 && (!w.resetsAt || w.resetsAt > Date.now()));
-  return full.length && full.every((/** @type {any} */ w) => w.resetsAt) ? Math.max(...full.map((/** @type {any} */ w) => w.resetsAt)) : null;
+function heldUntil(rt, key, place, now) {
+  const marks = sessionsOn(rt, key)
+    .map((se) => se.quota && holdsFor(se.quota.from ?? placeOf(rt, se), place) && se.quota.until)
+    .filter((until) => until > now);
+  return marks.length ? Math.max(...marks) : null;
+}
+
+/**
+ * When a quota its harness didn’t date resets (#2825): a confirmed reset beats an estimate, and an estimate never keeps an
+ * agent out longer than it needs to (designs/architecture/adapters.md, “Quota: each backend’s usage, in the composer”). In order: the
+ * latest reset of the windows used up, if each is ahead; a mark still ahead (heldUntil); the soonest reset ahead. Once
+ * this session’s reset has passed (`again`), only the first: a mark may be an estimate too, so the backoff covers it
+ * (nextTry). Else null.
+ * @param {any} rt @param {string} key @param {string} place  the refused place @param {number} now @param {boolean} again
+ * @returns {number | null}
+ */
+function undated(rt, key, place, now, again) {
+  const windows = rt.s.quota?.[key]?.windows ?? [];
+  const ahead = (/** @type {any} */ w) => w.resetsAt > now;
+  const full = windows.filter((/** @type {any} */ w) => w.used >= 1 && (!w.resetsAt || ahead(w)));
+  if (full.length && full.every(ahead)) return Math.max(...full.map((/** @type {any} */ w) => w.resetsAt));
+  if (again) return null;
+  const held = heldUntil(rt, key, place, now);
+  if (held !== null) return held;
+  const soonest = windows.filter(ahead).map((/** @type {any} */ w) => w.resetsAt);
+  return soonest.length ? Math.min(...soonest) : null;
 }
 
 /** The shortest wait before a quota that was refused again after its reset is tried, doubled at each try, and the longest. */
 const AGAIN_MS = 60_000;
 const AGAIN_MAX_MS = 60 * 60_000;
+
+/** Whether a session’s mark had a reset that has passed, so a refusal now was refused again after it. @param {any} was @param {number} now */
+const passed = (was, now) => Boolean(was?.until) && was.until <= now;
 
 /**
  * When to try next: at the reset, as the harness or its usage says. One refused again once its reset had passed was told
@@ -68,8 +89,7 @@ const AGAIN_MAX_MS = 60 * 60_000;
  * @param {number} now @returns {{ until: number | null, tries?: number }}
  */
 function nextTry(was, until, now) {
-  const passed = Boolean(was?.until) && was.until <= now;
-  const tries = passed ? (was.tries ?? 0) + 1 : (was?.tries ?? 0);
+  const tries = passed(was, now) ? (was.tries ?? 0) + 1 : (was?.tries ?? 0);
   if (!tries && (until === null || until > now)) return { until };
   const least = now + Math.min(AGAIN_MAX_MS, AGAIN_MS * 2 ** Math.max(0, tries - 1));
   return { until: Math.max(until ?? 0, least), tries };
@@ -83,7 +103,9 @@ function nextTry(was, until, now) {
 export function outOfQuota(rt, se, said, threadId) {
   const key = quotaKey(rt, se);
   const from = placeOf(rt, se);
-  const quota = { ...nextTry(rt.store.pending.session(se.id)?.quota, said ?? resetOf(rt, key), Date.now()), from };
+  const now = Date.now();
+  const was = rt.store.pending.session(se.id)?.quota;
+  const quota = { ...nextTry(was, said ?? undated(rt, key, from, now, passed(was, now)), now), from };
   const { until } = quota;
   for (const other of sessionsOn(rt, key)) if (other.id !== se.id && holdsFor(from, placeOf(rt, other))) rt.sessions.update(other.id, { quota });
   // Noticed per place: a host’s run-out names the host, and this computer’s own, right after, is noticed too.
@@ -147,6 +169,7 @@ export function quotaBack(rt, se) {
   for (const place of rt.turnService.quotaNoticed) if ((rt.s.quota?.[place]?.as ?? place) === key) rt.turnService.quotaNoticed.delete(place);
   for (const other of sessionsOn(rt, key))
     if (other.quota) {
+      tellBack(rt, other);
       rt.sessions.update(other.id, { quota: null });
       // Once the turn that showed it has settled: it may be this agent’s own.
       queueMicrotask(() => void goAgain(rt, other.id));
@@ -164,6 +187,7 @@ function keepHolding(rt, persona, was) {
   if (place === placeKeyOf(was)) return;
   for (const se of Object.values(rt.store.pending.sessions()))
     if (se.personaId === persona.id && !se.retiredFork && se.quota && !holdsFor(se.quota.from ?? placeKeyOf(was), place)) {
+      tellBack(rt, se);
       rt.sessions.update(se.id, { quota: null });
       void goAgain(rt, se.id);
     }
@@ -184,6 +208,7 @@ export function quotaMoved(rt, persona, was) {
   const there = sessionsOn(rt, key).find((se) => !mine(se) && se.quota && holds(se))?.quota ?? null;
   for (const se of Object.values(rt.store.pending.sessions()))
     if (mine(se) && !se.retiredFork && (se.quota || there)) {
+      if (!there) tellBack(rt, se);
       rt.sessions.update(se.id, { quota: there });
       if (!there) void goAgain(rt, se.id);
     }

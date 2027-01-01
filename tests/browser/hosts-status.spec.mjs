@@ -1,10 +1,5 @@
-// A host’s status in the Hosts tab of Settings (#120), as the host manager reports it: a failed sign-in with the
-// command to run, a host key, another Postbox driving it with Take over and its confirm, the daemon’s findings with
-// the linger warning and where it looked for a missing harness; and removing a host: the confirm saying it removes
-// Postbox from the host (or, with no token here, only forgets it), refused with a 409 that names the turn it can’t
-// stop, refused again when the host can’t be reached, with the next step, then removed. Each step is checked at 1280
-// and 375 px, with axe. Adding, installing and editing a host are hosts.spec.mjs. With a fake host manager
-// (tests/browser/hosts.mjs), so nothing connects to a host. Moved from tools/check-hosts-status.mjs (#303).
+// Host status cards and removal in Settings › Hosts at 1280 and 375 px, checked with axe (#120, #464): sign-in and host
+// key failures, the takeover confirm, daemon findings and linger warnings, and the remove confirm and its 409 refusals.
 
 import { expect, test } from '@playwright/test';
 import { classifyExit, failure } from '../../server/remote/ssh.mjs';
@@ -47,6 +42,11 @@ const WELCOME = {
       code: 'no-linger',
       message:
         'Lingering is off for this user, so turns end when the last session on the host ends. Run “loginctl enable-linger” on the host to keep them running.',
+    },
+    // A program’s own error, quoted, where a backtick is a quote mark and names no command (#2689).
+    {
+      code: 'version-failed',
+      message: "codex --version failed: /lib/libc.so.6: version `GLIBC_2.27' not found (required by codex), version `GLIBC_2.28' not found (required by codex)",
     },
   ],
   turns: [],
@@ -104,6 +104,9 @@ async function daemonFound(page) {
   await expect(linger, 'the linger warning').toBeVisible();
   await expect.soft(linger, 'the linger warning says turns end with your last session').toContainText(`Turns on ${NAME} end when your last session there does`);
   await expect.soft(linger.locator('.ho-cmd code'), 'and how to turn lingering on').toHaveText('loginctl enable-linger');
+  const quoted = c.locator('.ho-problem[data-code="version-failed"]');
+  await expect.soft(quoted, 'a program’s error is shown as it said it').toContainText("version `GLIBC_2.27' not found");
+  await expect.soft(quoted.locator('code, .ho-cmd, button'), 'with no command and no Copy: its backticks are quote marks').toHaveCount(0);
   const found = c.getByLabel(`What Postbox found on ${NAME}`);
   await expect.soft(found, 'it shows Node’s version and path').toContainText('v22.11.0 at /usr/bin/node');
   await expect
@@ -111,6 +114,33 @@ async function daemonFound(page) {
     .toContainText(/Kiro CLI\s*Not found\. The daemon looked in \/home\/user\/\.local\/bin\/kiro-cli, \/usr\/local\/bin\/kiro-cli/);
   await expect.soft(c.locator('.status-tag'), 'connected says so').toHaveText('Connected');
   await audit(page, 'a connected host with warnings');
+}
+
+/**
+ * This computer’s git, older than a move to a host needs (#2689), read as the host is added: the card says so whether
+ * or not the host is connected, with what to run. @param {import('@playwright/test').Page} page
+ */
+async function hereGitOld(page) {
+  const service = app.rt.hostService;
+  const real = service.gitVersion;
+  service.gitVersion = async () => ({ version: '2.39.5' });
+  try {
+    const id = freshHost(app, fake, NAME);
+    fake.set(id, { state: 'not-installed' });
+    await openHosts(page, app);
+    const old = card(page, NAME).locator('.ho-problem[data-code="old-git-here"]');
+    await expect(old, 'this computer’s git is named in the host’s card').toContainText(
+      'This computer’s git is 2.39.5; a temporary agent can move between this computer and another only with git 2.48 or newer.',
+    );
+    if (process.platform === 'darwin') {
+      await expect.soft(old.locator('.ho-cmd code'), 'with the command to copy').toHaveText('brew install git');
+      await expect.soft(old.getByRole('button', { name: 'Copy brew install git' }), 'and Copy beside it').toBeVisible();
+    } else await expect.soft(old, 'with what to install').toContainText('Install git 2.48 or newer');
+    await audit(page, 'this computer’s git too old');
+  } finally {
+    service.gitVersion = real;
+    await service.checkHereGit();
+  }
 }
 
 /** @param {import('@playwright/test').Page} page */
@@ -183,6 +213,8 @@ for (const { width, use } of SIZES)
     test('#120 with another Postbox driving the host, Take over asks first, then retries with takeover', ({ page }) => takeOver(page));
 
     test('#120 a connected host shows what the daemon found, where it looked for a missing harness, and the linger warning', ({ page }) => daemonFound(page));
+
+    test('#2689 this computer’s git older than 2.48 shows in the host’s card, with what to run', ({ page }) => hereGitOld(page));
 
     test('#120 with no token here, Remove… says Postbox only forgets the host', ({ page }) => forgetOnly(page));
 

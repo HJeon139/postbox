@@ -41,12 +41,9 @@ export function straightQuotes(text) {
   return out.filter(Boolean);
 }
 
-// A direct message or a room is a conversation. A thread is only a topic thread off a message, or a side
-// thread between agents (#4). In the shell and the sheets, where both appear, text people read says which
-// kind of thread it means; “Threads” (the rail entry and its view) and “Reply in thread” only ever mean
-// topic threads. The conversation view (thread.mjs) isn’t checked: its panel is a topic thread, so there a
-// bare “thread” is the one you’re in. What agents read is checked too (#75): the guide and the MCP tool
-// descriptions, where a review block’s field, as “threads?” or “{ id, threads }”, is a name, not a word.
+// Where both kinds of thread appear, text says which it means (designs/conversations.md, “Conversations and threads”).
+// thread.mjs isn’t checked: its panel is a topic thread. In the guide and the MCP tool descriptions, a review block’s
+// field, as “threads?” or “{ id, threads }”, is a name, not a word.
 const THREAD_FILES = new Set([
   'app/js/shell.mjs',
   'app/js/sheets.mjs',

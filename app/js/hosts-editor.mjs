@@ -1,46 +1,42 @@
 // A host’s settings editor, on its card in the Hosts tab (app/js/hosts.mjs): its ssh destination, its short name
 // (hosts-short.mjs), whether Postbox keeps itself up to date there (#464-b2b), its settings in the design’s groups
-// (hosts-settings.mjs, hosts-fields.mjs) and each project’s folder there. Save checks everything as the server does,
-// says which fields need a change, and then saves the host and each changed folder. The keep-up-to-date toggle saves
-// at once instead.
+// (hosts-settings.mjs, hosts-fields.mjs) and each project’s folder there. Save and Cancel are in hosts-save.mjs. The
+// keep-up-to-date toggle saves at once instead.
 
-import { checkDestination, checkHostPath, checkHostSettings } from '/shared/remote-settings.mjs';
+import { checkDestination, checkHostPath } from '/shared/remote-settings.mjs';
 import { api, S } from './client.mjs';
-import { h, plural } from './dom.mjs';
+import { h } from './dom.mjs';
 import { errEl, field } from './hosts-fields.mjs';
+import { editorValues, otherPageNote } from './hosts-form.mjs';
 import { checkField, showError } from './hosts-parts.mjs';
-import { FIELDS, GROUPS, PROGRAMS_HELP, parse, shown } from './hosts-settings.mjs';
-import { shortField, shortPatch } from './hosts-short.mjs';
-import { toast } from './ui.mjs';
+import { GROUPS, PROGRAMS_HELP } from './hosts-settings.mjs';
+import { shortField } from './hosts-short.mjs';
+import { showStored, switchSaved } from './switch-save.mjs';
 
 /** The toggle’s key, in its id and in the editor’s errors. */
 const KEEP_UPDATED = 'keepUpdated';
 
 /** @typedef {import('./hosts.mjs').Panel} Panel @typedef {import('./hosts-fields.mjs').Ed} Ed */
 
-/** @param {Panel} p @param {any} host @param {string} [focus]  a setting whose field gets focus */
+/**
+ * Opens the host’s editor with its values, or, while a save of the host is on its way, with the values it was sent
+ * with (editorValues).
+ * @param {Panel} p @param {any} host @param {string} [focus]  a setting whose field gets focus
+ */
 export const openEditor = (p, host, focus) => {
   p.editing = host.id;
   p.errors = {};
   p.formError = '';
-  p.draft = { name: host.name, short: host.short ?? '', v: {}, folders: {} };
-  for (const f of FIELDS) p.draft.v[f.key] = shown(f, host.settings);
-  for (const pr of Object.values(S().projects)) p.draft.folders[pr.id] = pr.hostFolders?.[host.id] ?? '';
+  p.draft = editorValues(p, host);
+  for (const pr of Object.values(S().projects)) p.draft.folders[pr.id] ??= pr.hostFolders?.[host.id] ?? '';
   p.paint();
   document.getElementById(`ho-${host.id}-${focus ?? 'name'}`)?.focus();
-};
-/** @param {Panel} p */
-export const closeEditor = (p) => {
-  const id = p.editing;
-  p.editing = null;
-  p.draft = null;
-  p.paint();
-  if (id) document.getElementById(`ho-${id}-edit`)?.focus();
 };
 
 /** The editor, under the host’s status. @param {Panel} p @param {any} host */
 export const editor = (p, host) => {
   const id = host.id;
+  editors.set(id, new WeakRef(p));
   /** @type {Ed} */
   const ed = { p, host, d: /** @type {NonNullable<Panel['draft']>} */ (p.draft), fid: (key) => `ho-${id}-${key.replace('.', '-')}` };
   return h(
@@ -62,16 +58,10 @@ export const editor = (p, host) => {
       ),
     ),
     foldersSection(ed),
+    otherPageNote(ed.d, id),
     h('p.err', { id: `ho-${id}-form-err`, role: 'alert', hidden: !p.formError }, p.formError),
   );
 };
-
-/** The editor’s actions, pinned under the sheet so they’re in view however long the settings are (#1735). @param {Panel} p @param {any} host */
-export const editorActions = (p, host) => [
-  h('button.btn', { type: 'button', id: `ho-${host.id}-cancel`, onclick: () => closeEditor(p) }, 'Cancel'),
-  h('span.grow'),
-  h('button.btn.send', { type: 'button', id: `ho-${host.id}-save`, disabled: p.saving, onclick: () => save(p, host) }, p.saving ? 'Saving…' : 'Save'),
-];
 
 /** The host’s ssh destination. @param {Ed} ed */
 const nameField = (ed) => {
@@ -106,43 +96,72 @@ const nameField = (ed) => {
  * status has it. It’s kept on this computer, not in the host’s settings, so it saves at once rather than with Save.
  * @param {Ed} ed
  */
-const keepUpdatedField = (ed) =>
-  checkField({
+const keepUpdatedField = (ed) => {
+  const on = S().hostStatus?.[ed.host.id]?.keepUpdated === true;
+  const field = checkField({
     id: ed.fid(KEEP_UPDATED),
     label: 'Keep Postbox up to date on this host',
     help: 'Install this Postbox’s version here when it’s missing, once per version.',
-    on: S().hostStatus?.[ed.host.id]?.keepUpdated === true,
-    onToggle: (on) => saveKeepUpdated(ed, on),
+    on,
+    onToggle: (next) => saveKeepUpdated(ed, next),
     err: ed.p.errors[KEEP_UPDATED] ?? '',
   });
+  /** @type {HTMLElement} */ (field.firstElementChild).dataset.stored = String(on);
+  return field;
+};
 
 /**
- * Saves the consent through PUT /api/hosts/:id/keep-updated. When that fails, the toggle goes back and says why under
- * it, as the editor’s other fields do.
+ * By host id, the Hosts tab that last drew the host’s editor. Settings closed and opened again draws a new tab, so a
+ * save’s answer finds the host’s editor open now there once the tab it was sent from no longer has it open. Held
+ * weakly, so a closed tab isn’t kept (#866).
+ * @type {Map<string, WeakRef<Panel>>}
+ */
+const editors = new Map();
+
+/**
+ * The tab with the host’s editor open on the page now: the one the save was sent from while it still has it open,
+ * since a save’s answer acts on the form it was sent from (#2794), else the tab that last drew it, if that has.
+ * @param {Panel} from @param {string} id
+ */
+const editorOpen = (from, id) => [from, editors.get(id)?.deref()].find((p) => p?.editing === id && p.root.isConnected) ?? null;
+
+/**
+ * Saves the consent through PUT /api/hosts/:id/keep-updated. Refused, or its answer lost, the host’s toggle goes back
+ * to what the page holds as stored, and what happened shows under it while the host’s editor is open, in the tab it
+ * was turned in, else in the tab that last drew it (editorOpen), else in a toast naming the host (switch-save.mjs).
  * @param {Ed} ed @param {boolean} on
  */
 const saveKeepUpdated = (ed, on) => {
-  const { p, host, fid } = ed;
+  const { host, fid } = ed;
   const said = (/** @type {string} */ text) => {
+    const p = editorOpen(ed.p, host.id);
+    if (!p) return false;
     p.errors[KEEP_UPDATED] = text;
     showError(document.getElementById(`${fid(KEEP_UPDATED)}-err`), text);
+    return true;
   };
   said('');
-  api(`/api/hosts/${host.id}/keep-updated`, { on }, 'PUT').catch((e) => {
-    document.getElementById(fid(KEEP_UPDATED))?.setAttribute('aria-checked', String(!on));
-    said([e.message, e.next].filter(Boolean).join(' '));
+  void switchSaved(api(`/api/hosts/${host.id}/keep-updated`, { on }, 'PUT'), {
+    putBack: () => {
+      const p = editorOpen(ed.p, host.id);
+      if (p) syncKeepUpdated(p, host.id, true);
+    },
+    title: `Couldn’t change “Keep Postbox up to date” on ${S().hosts[host.id]?.name ?? host.name}`,
+    said,
   });
 };
 
 /**
  * Sets the open editor’s toggle as the host’s status now has it, when the consent changed elsewhere: another page, or
- * the save it’s waiting on.
- * @param {Panel} p @param {string} id
+ * the save it’s waiting on. Only a change of the stored consent moves it (switch-save.mjs, showStored), so another
+ * change to the host, heard while the person’s click is on its way, doesn’t turn it back (#2808); a refusal puts it
+ * back whatever it shows (force).
+ * @param {Panel} p @param {string} id @param {boolean} [force]
  */
-export const syncKeepUpdated = (p, id) => {
+export const syncKeepUpdated = (p, id, force = false) => {
   if (p.editing !== id) return;
-  const on = S().hostStatus?.[id]?.keepUpdated === true;
-  document.getElementById(`ho-${id}-${KEEP_UPDATED}`)?.setAttribute('aria-checked', String(on));
+  const on = String(S().hostStatus?.[id]?.keepUpdated === true);
+  showStored(document.getElementById(`ho-${id}-${KEEP_UPDATED}`), on, (box) => box.setAttribute('aria-checked', on), force);
 };
 
 /** Each project’s folder on the host. @param {Ed} ed */
@@ -196,78 +215,4 @@ const folderField = (ed, pr) => {
     }),
     h('span.err', { id: `${cid}-err`, hidden: !p.errors[`pf:${pr.id}`] }, p.errors[`pf:${pr.id}`] ?? ''),
   );
-};
-
-/**
- * Checks every field as the server would, keeping each error under its field: the settings, the destination, and
- * each project’s folder that changed.
- * @param {Panel} p @param {any} host
- */
-function collect(p, host) {
-  const d = /** @type {NonNullable<Panel['draft']>} */ (p.draft);
-  p.errors = {};
-  /** @type {Record<string, any>} */
-  const settings = {};
-  /** @type {Record<string, number>} */
-  const keepAlive = {};
-  for (const f of FIELDS) {
-    const r = parse(f, d.v[f.key], host.settings);
-    if (!r.ok) p.errors[f.key] = r.error;
-    else if (f.key.startsWith('keepAlive.')) keepAlive[f.key.slice(10)] = r.value;
-    else settings[f.key] = r.value;
-  }
-  settings.keepAlive = keepAlive;
-  const dest = checkDestination(d.name);
-  if (!dest.ok) p.errors.name = dest.error;
-  const short = shortPatch(d, host);
-  if (short.error) p.errors.short = short.error;
-  const folderLabel = `The project’s folder on ${dest.ok ? dest.value : host.name}`;
-  /** @type {[string, string | null][]} */
-  const folders = [];
-  for (const pr of Object.values(S().projects)) {
-    const v = (d.folders[pr.id] ?? '').trim();
-    if (v === (pr.hostFolders?.[host.id] ?? '')) continue;
-    const r = v ? checkHostPath(v, folderLabel) : { ok: true };
-    if (!r.ok) p.errors[`pf:${pr.id}`] = /** @type {any} */ (r).error;
-    else folders.push([pr.id, v || null]);
-  }
-  return { settings, dest, short: short.patch, folders };
-}
-
-/** Checks everything, then saves what changed: the host, then each project’s folder. @param {Panel} p @param {any} host */
-const save = async (p, host) => {
-  const { settings, dest, short, folders } = collect(p, host);
-  const { errors } = p;
-  const bad = Object.keys(errors).filter((k) => errors[k]);
-  if (!bad.length) {
-    const all = checkHostSettings(settings, host.settings);
-    if (!all.ok) errors.form = all.error;
-  }
-  if (bad.length || errors.form) {
-    p.formError = errors.form ?? `${plural(bad.length, 'field needs', 'fields need')} a change before this can be saved: see the message under each.`;
-    p.paint();
-    const first = bad[0];
-    document
-      .getElementById(
-        first ? (first.startsWith('pf:') ? `ho-${host.id}-pf-${first.slice(3)}` : `ho-${host.id}-${first.replace('.', '-')}`) : `ho-${host.id}-save`,
-      )
-      ?.focus();
-    return;
-  }
-  const validDest = /** @type {{ ok: true, value: string }} */ (dest);
-  p.formError = '';
-  p.saving = true;
-  p.paint();
-  try {
-    await api(`/api/hosts/${host.id}`, { ...(validDest.value !== host.name ? { name: validDest.value } : {}), ...short, settings }, 'PATCH');
-    for (const [pid, folder] of folders) await api(`/api/projects/${pid}/hosts/${host.id}/folder`, { folder }, 'PUT');
-    p.saving = false;
-    toast({ title: `Saved ${validDest.value}` });
-    closeEditor(p);
-  } catch (e) {
-    p.saving = false;
-    p.formError = [e.message, e.next].filter(Boolean).join(' ');
-    p.paint();
-    document.getElementById(`ho-${host.id}-save`)?.focus();
-  }
 };

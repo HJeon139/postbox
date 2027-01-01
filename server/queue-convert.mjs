@@ -1,13 +1,8 @@
 // A store written before the person’s message became an inbox entry when it’s sent (#1404) can hold messages in a
-// thread’s `queue`. On start, before Delivery’s own start, each is turned into entries once (#1423), as it would have
-// been if sent now (designs/rooms-at-scale.md, “What an entry is”):
-// - the person’s message is posted as its item, with a `person` entry for each agent it waited for that is still here;
-//   with none, it’s posted and wakes no one, as a message to a deleted agent was (#604);
-// - an agent’s queued wake becomes a `mention` entry for the item it was posted as.
-// A conversion that a crash cut short, before the queue was written back, finds what it already did and does the rest:
-// the item keeps its queue row’s id (`fromQueue`), so it’s posted once, and each entry carries that id as its retry id,
-// which Delivery’s send stores once per inbox. Functions take the Runtime first, as waiting code does until Turns is a
-// service.
+// thread’s `queue`. On start, before Delivery’s own start, each is turned into entries once (#1423;
+// designs/architecture/services.md, “Where it stands”). The person’s posted message keeps its queue row’s id
+// (`fromQueue`), and each entry carries it as its retry id, so a conversion a crash cut short posts no message and
+// stores no entry twice. Functions take the Runtime first.
 
 import { clip } from './helpers.mjs';
 import { postUserMessage } from './message-queue.mjs';

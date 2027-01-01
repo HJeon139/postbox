@@ -1,15 +1,6 @@
 // What the archived UAT runs say about how long a run should be, how often its findings are real, what a step costs,
-// and whether targeted runs reach the code they’re for. Pure functions over the runs’ records (tools/uat/runs.mjs),
-// so they can be tested on fixtures; tools/uat-stats.mjs prints them.
-//
-// Ported from the analysis of 22 October 2026 (curve.py), which set the 15-step default:
-// - A finding counts once per run, at the step it was first seen: by its open issue if it matched one, else by its key
-//   or title. Measurements aren’t findings. A runner’s own finding is “runner”, one about the agent’s work “agent”,
-//   and the rest “product”.
-// - The discovery rate at step s is the new product findings first seen at s over the runs that reached s, so a short
-//   run doesn’t count as finding nothing after it ended.
-// - The yield by step k is the sum of those rates up to k, as a share of the sum up to step 20, with a bootstrap over
-//   runs (2,000 resamples) for its 95% interval.
+// and whether targeted runs reach the code they’re for: pure functions over the runs’ records (tools/uat/runs.mjs),
+// which tools/uat-stats.mjs prints. How they count: tests/uat/e2e/README.md, “Refitting the scale”.
 
 import { formatTokens } from '../../shared/work.mjs';
 import { verdictOf } from './verdicts.mjs';

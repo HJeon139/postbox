@@ -1,4 +1,4 @@
-// The custom agent Kiro runs for one turn, moved out of kiro-cli.mjs: its prompt notes and its permission rules.
+// The custom agent Kiro runs for one turn: its prompt notes and its permission rules.
 
 import { realpathSync } from 'node:fs';
 import { agentSkills } from './agent-plugin.mjs';

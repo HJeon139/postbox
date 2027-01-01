@@ -1,5 +1,4 @@
-// The UAT driver’s screenshots (tools/uat/driver.mjs): an item as a person sees it, and the whole window. Moved out of
-// driver.mjs, which is at its size.
+// The UAT driver’s screenshots (tools/uat/driver.mjs): an item as a person sees it, and the whole window.
 // R1 (#531): a runner action leaves the person’s view as it was. A shot scrolls to its item, so it runs in keepView,
 // which puts each transcript’s view back after it, by what the transcript publishes (app/js/view-state.mjs, publish).
 

@@ -61,7 +61,7 @@ test('#1543: a turn the person started still owes a reply, even with no step', a
   assert.equal(store.state.sessions[critic.id].needs?.kind, 'failed', 'the person asked, so silence is a dropped reply');
 });
 
-test('#1543: a woken turn that only thought ends quietly too, its thoughts kept as its record', async () => {
+test('#1543: a woken turn that only thought ends quietly too, and posts nothing (#2531)', async () => {
   // Reasoning models go quiet this way: a thought, then no words (pre-review of the first fix).
   const { store, rt, adapter, t, critic } = room();
   adapter.next.push(async (c) => c.text('I’ll acknowledge the update. @researcher noted.'));
@@ -78,12 +78,8 @@ test('#1543: a woken turn that only thought ends quietly too, its thoughts kept 
     .items(t.id)
     .filter((i) => i.kind === 'agent' && i.sessionId === critic.id)
     .at(-1);
-  // A reply with steps and no words is a work record in the transcript (app/js/work-record.mjs), not an empty message.
-  assert.equal(last.text?.trim() ?? '', '');
-  assert.ok(
-    (last.activity?.steps ?? []).some((s) => s.kind === 'thought'),
-    JSON.stringify(last.activity),
-  );
+  // A thought alone starts no reply, so the turn leaves no item: critic’s last is still its first turn’s (#2531).
+  assert.equal(last.text, 'I’ll acknowledge the update. @researcher noted.');
 });
 
 test('#1543: the person’s Retry of an agent-woken turn still owes a reply', async () => {
@@ -104,20 +100,39 @@ test('#1543: the person’s Retry of an agent-woken turn still owes a reply', as
   assert.equal(store.state.sessions[critic.id].needs?.kind, 'failed');
 });
 
-test('#1543: a turn another agent’s direct @-mention woke still owes its reply, even with no step', async () => {
-  // Critic’s review of PR #1546: a direct assignment that ends with nothing must not look like a finished exchange.
+test('#2531: a turn another agent’s @-mention woke that ends with no words and no step posts no message and fails nothing', async () => {
+  // A status line that named a busy agent woke it for a full turn, which posted an empty item and, as #1543 left it, a
+  // failed reply the person couldn’t act on. The mention still wakes it; its silence is no failure.
   const { store, rt, adapter, t, critic } = room();
-  const researcher = arrange.sessionsIn(rt, t.id).find((x) => x.handle === 'researcher');
   adapter.next.push(async (c) => c.text('Over to you. @researcher check the numbers.'));
-  // researcher hands critic a task by @-mention, not by a reply going back.
-  adapter.next.push(async (c) => c.text('@critic please check the change and report the result.'));
-  adapter.next.push(async () => {});
+  adapter.next.push(async (c) => c.text('@critic #12 still waits on your report.'));
+  adapter.next.push(async (c) => c.activity({ id: 'th1', label: 'Nothing to summarize', state: 'done', kind: 'thought' }));
   rt.sendMessage(t.id, { text: '@critic review the figure update' });
   await settle(rt);
-  const woken = adapter.calls.filter((x) => x.sessionId === critic.id);
-  assert.equal(woken.length, 2, 'critic was woken by researcher’s mention');
-  assert.ok(researcher);
-  assert.equal(store.state.sessions[critic.id].needs?.kind, 'failed', 'the assignment it dropped is a failed reply');
+  assert.equal(adapter.calls.filter((x) => x.sessionId === critic.id).length, 2, 'the mention woke critic');
+  assert.deepEqual(
+    store.items(t.id).filter((i) => i.status === 'failed'),
+    [],
+    'no failed reply',
+  );
+  assert.notEqual(store.state.sessions[critic.id].needs?.kind, 'failed', 'the person isn’t asked to act');
+  const last = store
+    .items(t.id)
+    .filter((i) => i.kind === 'agent' && i.sessionId === critic.id)
+    .at(-1);
+  // Nothing stays of the turn that only thought: no item with no words, drawn as a thought row (#2531). critic’s last
+  // is still its first turn’s.
+  assert.equal(last.text, 'Over to you. @researcher check the numbers.');
+});
+
+test('#2531: a turn another agent’s @-mention woke that took a step and said nothing still fails', async () => {
+  const { store, rt, adapter, t, critic } = room();
+  adapter.next.push(async (c) => c.text('Over to you. @researcher check the numbers.'));
+  adapter.next.push(async (c) => c.text('@critic please check the change and report the result.'));
+  adapter.next.push(async (c) => c.activity({ id: 's1', label: 'Ran npm test', state: 'done' }));
+  rt.sendMessage(t.id, { text: '@critic review the figure update' });
+  await settle(rt);
+  assert.equal(store.state.sessions[critic.id].needs?.kind, 'failed', 'the work it did is a report that never came');
 });
 
 // #1712: Claude Code no longer re-prompts a turn that ends on Postbox’s react (CLAUDE_CODE_TERMINAL_MCP_TOOLS,

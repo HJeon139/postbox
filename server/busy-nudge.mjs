@@ -1,15 +1,12 @@
-// A word into an agent’s running turn once it has worked for two minutes and someone waits for it (#2413; the owner, 16
-// December 2026: “steering controls when agents become busy for longer than 2 minutes (e.g. a mid-turn message to the
-// agent)”). What’s sent to it waits for its turn’s end, and an agent doesn’t see a long turn coming: told at each turn’s
-// start to hand off long work, all three went on doing a long search themselves. Nothing is stopped, and it’s said once a
-// turn. Said with no one waiting, it was passed over, and then there was nothing left to say when someone did. It names
-// Postbox’s tool: a Codex agent gave the rest to a subagent of Codex’s own, which its turn’s end stopped.
-//
-// Only where the harness takes a message mid-turn: Claude Code on this computer, and Codex. Its adapter gives the way in
-// (ctx.busy). A temporary agent isn’t told, as the work was handed to it, nor is one that waits on the person.
+// A word into an agent’s running turn once it has worked for two minutes and someone waits for it (#2413;
+// designs/architecture/child-sessions.md, “Steering an agent to a child, not a subagent”). Nothing is stopped, and it’s
+// said once a turn. Only where the harness takes a message mid-turn, which its adapter gives (ctx.busy). A temporary
+// agent isn’t nudged, as the work was handed to it, though its parent’s later message reaches its turn
+// (parent-word.mjs); nor is one that waits on the person.
 
 import { afterNote } from './busy-handover.mjs';
 import { takeable } from './entry-held.mjs';
+import { parentWordHook } from './parent-word.mjs';
 
 /** How long a turn runs before its agent hears. */
 export const BUSY_MS = 2 * 60_000;
@@ -54,12 +51,13 @@ export function listenBusy(rt) {
 }
 
 /**
- * What a turn’s adapter is given to offer a way into its running turn; nothing for a temporary agent.
- * @param {any} rt @param {any} turn @returns {{ busy?: (say: (text: string) => void) => void }}
+ * What a turn’s adapter is given to offer a way into its running turn. A temporary agent’s carries its parent’s later
+ * message (parent-word.mjs) and what its kin run (agents-running.mjs), never this word. @param {any} rt @param {any} turn
+ * @returns {{ busy?: (say: (text: string) => unknown) => void }}
  */
 export function busyHook(rt, turn) {
   const { sessionId } = turn;
-  if (rt.store.pending.persona(rt.store.pending.session(sessionId)?.personaId)?.child) return {};
+  if (rt.store.pending.persona(rt.store.pending.session(sessionId)?.personaId)?.child) return parentWordHook(rt, turn);
   return {
     busy: (say) => {
       const b = { turn, say, long: false };

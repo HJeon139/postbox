@@ -1,29 +1,22 @@
-// The agents in a conversation (#105): one row each in the sidebar with its ring, name, model and open asks, and its
-// state in words on hover. Its name opens its persona sheet, the one place its settings change; what an agent does
-// (Stop, Compact, Delete session) is a command addressed to it in the composer, `@handle /stop`, so settings have one
-// place and one scope.
-//
-// An agent whose turns run on a host (#120) says so in its row: the host, the connection in words, when
-// Postbox last heard from it, and a turn there that’s stopping, lost or waiting to be resumed (app/js/remote.mjs).
-//
-// A temporary agent one of them started is right under it, indented (child-agents.mjs, #1614).
-//
-// Under each row, the room’s agent tree (#121), in agent-tree.mjs: where the agent’s turn is when it’s in a side or
-// topic thread, then the subagents at work in its turn (#73), its only children (#228), each under the one that
-// started it, with what it was asked and what it’s doing now, a line each, without hover.
+// The sidebar’s list of agents (#105, #120, #121, #1614): each agent’s row, with its host’s status (remote.mjs), its
+// temporary agents (child-agents.mjs) and its subagents (agent-tree.mjs). A click on a name opens the persona sheet,
+// the one place settings change. Commands to an agent go through the composer, such as `@handle /stop`; a temporary
+// agent’s row has a Stop of its own (child-agents.mjs).
 
 import { BACKEND_NAMES, chipEffort, chipModel, modelName } from '/shared/agent-facts.mjs';
 import { agentState } from '/shared/agent-state.mjs';
 import { formatContextWindow } from '/shared/codex-context.mjs';
 import { factsOf } from './agent-facts.mjs';
 import { everyMinute, hostBadge } from './agent-host.mjs';
+import { goFromRing, ringGoes } from './agent-latest.mjs';
 import { agentQueueButton } from './agent-queue.mjs';
 import { paintTree, subagentToggle } from './agent-tree.mjs';
 import { agentsHeaderButtons } from './agents-header.mjs';
-import { childOf, childStop, nested, paintChild } from './child-agents.mjs';
+import { childOf, childStop, nested, paintChild, stayWords } from './child-agents.mjs';
 import { client, headerOf, S, sessionsOf } from './client.mjs';
 import { fill, h, syncList, timeOf } from './dom.mjs';
 import { paintMark } from './harness-mark.mjs';
+import { agentsInThread } from './in-thread.mjs';
 import { needsAnother, needsMe } from './needs-mine.mjs';
 import { openAsksEl } from './open-asks.mjs';
 import { hostLine, hostOf, turnLine } from './remote.mjs';
@@ -61,7 +54,8 @@ export function agentsSection(threadId) {
     if (ch.type === 'session' && ch.data.threadId !== threadId && S().threads[ch.data.threadId]?.parentId !== threadId) return;
     if (['session', 'thread', 'persona', 'load', 'remove', 'host', 'host.status', 'schedule'].includes(ch.type) || ch.type.startsWith('clock.')) paint();
   });
-  return { el, destroy: everyMinute(el, paint, off) };
+  const stop = everyMinute(el, paint, off);
+  return { el, destroy: stop };
 }
 
 /** An agent’s state in words, after its name: what it’s doing, or what it waits on. */
@@ -76,30 +70,29 @@ export function stateWords(st) {
 }
 
 /**
- * Who is in a topic thread, in one line for its panel (#228): the agent it started with, and the ones that answered
- * there. Each answers from its one session in the conversation, so the thread has no list of agents of its own.
+ * Who is in a topic thread now, in one line for its panel (#228, #2584): in-thread.mjs says who. Each answers from its
+ * one session in the conversation, so the thread has no list of agents of its own.
  * @param {string} threadId
  */
 export function inThreadLine(threadId) {
   const el = h('p.small.dim');
   const paint = () => {
-    // A temporary agent at work there is in it before it has said a word (#1614).
-    const children = Object.values(S().sessions).flatMap((x) => (childOf(x)?.topicId === threadId ? [x.handle] : []));
-    const names = [...new Set([S().threads[threadId]?.woke, ...headerOf(threadId).speakers, ...children].filter(Boolean))];
+    const names = agentsInThread(S(), headerOf(threadId).speakers, threadId).map((se) => se.handle);
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
     const text = list ? `${list} ${names.length > 1 ? 'are' : 'is'} in this thread.` : 'No agent is in this thread yet. @-mention one to bring it in.';
     if (el.textContent !== text) el.textContent = text;
   };
   paint();
   const off = client.on((ch) => {
-    if (['header', 'thread', 'load', 'session', 'persona'].includes(ch.type)) paint();
+    if (['header', 'thread', 'load', 'session', 'persona', 'remove'].includes(ch.type)) paint();
   });
   return { el, destroy: off };
 }
 
 /**
- * One agent’s row: its ring, which goes to what it needs while it needs you (#320, needs-nav.mjs), then a button with its
- * name that opens its persona sheet, always, and its open asks under it.
+ * One agent’s row: its ring, a button to what it needs while it needs you (#320, needs-nav.mjs) and to its latest message
+ * otherwise (#2640, agent-latest.mjs), then a button with its name that opens its persona sheet, always, and its open
+ * asks under it.
  */
 function agentRow(se, depth) {
   const button = h('button.agent-btn', {
@@ -110,13 +103,14 @@ function agentRow(se, depth) {
   });
   // Its ring is made once and kept, so its animation keeps running; the words beside it repaint.
   const ring = ringFor(se, 'mark');
+  ring.setAttribute('period', '');
   ring.dataset.session = se.id;
   button.append(h('span.name'));
   const n = h(
     'li.agent-row',
     h(
       'div.agent-line',
-      h('span.ring-slot', ring),
+      h('button.ring-slot', { type: 'button', onclick: () => goFromRing(S().sessions[se.id] ?? se) }, ring, h('span.sr-only.ring-goes')),
       button,
       subagentToggle(se.id, () => paintRow(n, S().sessions[se.id] ?? se, depth)),
       childStop(se.id),
@@ -130,29 +124,34 @@ function agentRow(se, depth) {
 }
 
 function paintRow(n, se, depth, fresh = false) {
-  paintChild(n, se, depth);
   const f = factsOf(se);
   const rest = f.mock ? [] : [chipEffort(f), formatContextWindow(f.contextWindow)].filter(Boolean);
   const runs = f.mock ? '' : [chipModel(f), ...rest].filter(Boolean).join(' · ');
   const joined = joinedWhy(se);
   // Where it runs, for an agent on a host, and how its turn there stands when that needs saying.
-  const where = [hostLine(se), hostOf(se)?.short];
+  const host = hostOf(se);
+  const where = [hostLine(se), host?.short, host?.machine];
   const there = turnLine(se);
   // What it needs of another person isn’t “you” to the one looking (#1742); every other state reads as it is.
   const words = stateWords(agentState(se));
   const state = words === 'needs you' && needsAnother(se) ? 'waits on another person' : words;
+  paintChild(n, se, depth, Boolean(stayWords(se, state)));
   const backend = S().personas[se.personaId]?.backend;
   const harness = f.mock ? '' : BACKEND_NAMES[backend];
   const model = f.mock ? 'mock' : modelName(backend, f.modelDiffers || f.nextModel ? f.setModel : f.model);
   const differs = !f.mock && Boolean(f.modelDiffers || f.nextModel || f.effortDiffers || f.nextEffort);
   const needs = needLine(se);
   // A temporary agent whose first turn waits for a place on its computer says so first (server/child-queue.mjs).
-  const waits = [childOf(se)?.queued ? 'Waits for a place' : '', waitWords(se)].filter(Boolean).join(' · ');
+  const waits = [childOf(se)?.queued ? 'Waits for a place' : '', stayWords(se, state), waitWords(se)].filter(Boolean).join(' · ');
   // The ring shows the state; when a quota comes back is a time no ring can.
   const back = state.startsWith('out of quota until ') ? `Out${state.slice(3)}` : null;
-  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits]);
+  const sig = JSON.stringify([se.handle, f.mock, state, runs, joined, where, there, backend, needs, waits, Boolean(childOf(se))]); // a temporary agent made a room agent repaints
   paintTree(n, se, fresh);
-  paintMark(n.querySelector('.ring-slot'), backend);
+  const slot = /** @type {HTMLElement} */ (n.querySelector('.ring-slot'));
+  paintMark(slot, backend);
+  // Its name is the ring’s own label, then where it goes, so the name holds what the button shows (#2640).
+  const goes = /** @type {HTMLElement} */ (slot.querySelector('.ring-goes'));
+  if (goes.textContent !== ringGoes(se)) goes.textContent = ringGoes(se);
   if (!fresh && n.dataset.sig === sig) return;
   n.dataset.sig = sig;
   fill(

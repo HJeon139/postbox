@@ -1,5 +1,5 @@
 // POST /api/personas (server/index.mjs): a new agent, joined to a conversation or starting one with it, and kept as a
-// boilerplate when the person asks. Moved out of server/index.mjs.
+// boilerplate when the person asks.
 
 import { toBoilerplate } from './seed.mjs';
 

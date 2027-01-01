@@ -1,8 +1,8 @@
 // #694: an agent answering a message is told, on its next Postbox tool result, that a newer message from the same
-// sender already waits for it, so it can read that one first. Each waiting message is named once per turn, and only
-// the turn’s own sender counts, the person included. One in another thread is named with its thread, on a result and
-// in the prompt of a turn that starts while it waits (#734). What waits for an agent is its inbox’s entries, so the
-// lookup reads that agent’s entries, whatever the size of the room.
+// sender already waits for it. Each waiting message is named once per turn, and only the turn’s own sender counts, the
+// person included. One in another thread is named with its thread, on a result and in the prompt of a turn that starts
+// while it waits (#734). What waits for an agent is its inbox’s entries, so the lookup reads that agent’s entries,
+// whatever the size of the room.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

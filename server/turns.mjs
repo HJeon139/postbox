@@ -11,6 +11,7 @@ import { stillArriving } from './arriving-uploads.mjs';
 import { fromParent } from './child-parent.mjs';
 import { newerElsewhere } from './newer-waiting.mjs';
 import { reactedOnlyFrom, wroteOnlyTo } from './reply-back.mjs';
+import { fixLine } from './review-fix-line.mjs';
 import { rereviewMessage } from './review-rereview.mjs';
 import { sinceReview } from './review-since.mjs';
 import { standsText } from './review-stands.mjs';
@@ -54,7 +55,7 @@ export function startFromEntries(rt, sessionId) {
         fromEntries: true,
         ...retried,
       }
-    : { ...batch, turnId, fromEntries: true, ...retried };
+    : { ...batch, turnId, fromEntries: true, ...retried, ...(entries.some((e) => e.source === 'result') ? { ofResult: true } : {}) };
   const lead = leadOf(entries);
   const summarizeTo = summaryOf(rt, lead);
   rt.turnService.run(sessionId, message, { threadId: lead.threadId, ...(summarizeTo ? { summarizeTo } : {}) });
@@ -112,7 +113,7 @@ export function inputOf(rt, se, { entries, as }, where) {
   const thread = rt.store.pending.thread(threadId) ?? { id: threadId };
   const tail = [...room.tail, ...inThread.lines];
   const root = inThread.root ?? room.root;
-  // A newer message from one of its senders waiting in another thread is named, so it can read that one first (#734).
+  // A newer message from one of its senders waiting in another thread is named with its thread (#734).
   const notes = [...newerElsewhere(rt, se.id, threadId, entries), ...stillArriving(rt.store, waiting), ...room.notes];
   // The profiles people have saved, as they are now (#558), so an edit reaches a session that’s already running.
   const about = aboutPeople(Object.values(rt.s.people));
@@ -232,7 +233,8 @@ export function messageOf(rt, e) {
   // sender’s handle, which a copy of the entry would wake (#1370).
   const since = e.postedSince.length ? `\n(The same sender posted since: ${e.postedSince.map((id) => `[${id}]`).join(', ')})` : '';
   const who = fromParent(rt, e);
-  return { kind: 'agent', from: `@${e.from}`, text: failed + whole + since, toAll: toEveryAgent(it), itemId: e.itemId, at: e.at, seq: e.seq, ...who };
+  const text = failed + whole + since + fixLine(e);
+  return { kind: 'agent', from: `@${e.from}`, text, toAll: toEveryAgent(it), itemId: e.itemId, at: e.at, seq: e.seq, ...who };
 }
 
 /**

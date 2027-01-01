@@ -1,5 +1,5 @@
 // Input of yours that can scroll the page: a wheel turn, a touch, a press on the scrollbar, or a scroll key outside a
-// field. A click into the composer, or typing there, isn’t. Moved from view-smooth.mjs.
+// field. A click into the composer, or typing there, isn’t.
 
 export const INPUTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);

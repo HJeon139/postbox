@@ -1,44 +1,9 @@
 // The Kiro CLI backend (#117): each turn runs the kiro-cli you’re already signed in to, headless with stream-json
 // output, and resumes the same Kiro session next turn. Postbox never sees a key or a token: the CLI uses your own
-// sign-in (or KIRO_API_KEY, if you set it).
-//
-//   kiro-cli chat --agent-engine v3 --output-format stream-json --agent <a file Postbox writes for this turn>
-//                 --model <persona model, in Kiro’s spelling>  --effort <persona effort>  [--resume-id <session>]
-//                 [--trust-all-tools (bypass)]  [--require-mcp-startup (Isolated)]  -- <message>
-//
-// The chat command has no flag for an MCP server, a system prompt or a deny rule, so all three go in a custom agent
-// (kiro.dev/docs/custom-agents/configuration-reference): the guide as its `prompt`, Postbox’s server in its
-// `mcpServers`, and the persona’s permissions as `permissions.rules`. The file is written to the agents folder of the
-// Kiro home the turn runs with, under a name of its own, and removed when the turn ends: each turn’s file holds its
-// session’s MCP URL, so two conversations with the same agent never read each other’s.
-//
-// The v3 engine, because it is the one that honors `permissions.rules`. Checked with kiro-cli 2.33.1: on v3 a shell
-// deny rule held even with --trust-all-tools, and the shell tool wasn’t offered at all; v2 ignored the rule and ran
-// the command. v2 also refused Postbox’s own tools in a headless run without `allowedTools`.
-//
-// What carries over from the Claude Code backend, and what doesn’t (the adapter’s `capabilities`):
-// - Resume: --resume-id, which streams only the new turn. A session Kiro no longer has starts over, once.
-// - Fork: none. A topic thread’s agent starts fresh, with the message the thread is about (#81).
-// - Permissions: a headless run can’t ask, and Kiro treats every ask as a deny (kiro.dev/docs/permissions). So
-//   there is no permission card: a refused call shows as a denied step, and the agent says what happened. Claude
-//   Code rule syntax (the permissions panel, Allow once, a conversation’s rules) doesn’t reach Kiro.
-//   - ask: Kiro’s defaults, plus reads in the agent’s folders.
-//   - auto: Kiro has no Auto of its own, so, as #416’s option A, what the persona’s Tools allow (shell, web, MCP tools)
-//     and edits in its folders, with nothing judging them (#136). The denies still hold, since Kiro reads deny over allow.
-//   - acceptEdits: also writes in the agent’s folders. In it and auto, writes to each folder’s .kiro and .git are
-//     denied: Kiro starts the MCP servers a .kiro/settings/mcp.json names, and a .git/config can name a program.
-//   - bypass: --trust-all-tools. Deny rules still hold.
-// - Tools: the persona’s unticked Tools and the publishing tools become deny rules (kiroRules).
-// - Setup (#57): a persona that uses your setup runs with your Kiro home (KIRO_HOME, else ~/.kiro), so your steering,
-//   skills, settings, permissions and MCP servers load, as in your terminal. An Isolated persona runs with a Kiro
-//   home of Postbox’s own, which holds nothing but the turn’s agent file, and loads only Postbox’s server. Either way
-//   a .kiro folder in the agent’s working folder still loads, as a project’s settings do for Claude Code.
-// The message goes in as the last argument, after `--`, so one that starts with a dash isn’t read as a flag.
-// The CLI runs in its own process group: Stop sends it SIGINT, then SIGKILL if it doesn’t exit, and to every shell it
-// started in a group of its own (server/adapters/process-group.mjs, #126). POSTBOX_KIRO_RECORD=<folder> saves each
-// turn’s raw stream.
-//
-// On a remote host (#120, ctx.remote), the turn runs through the host’s daemon: see server/adapters/kiro-cli-remote.mjs.
+// sign-in (or KIRO_API_KEY, if you set it). How it differs from Claude Code: designs/backends.md, “The Kiro CLI”.
+// Why it runs a custom agent on the v3 engine: designs/architecture/adapters.md, “Kiro’s custom agent”. Stop and its
+// process group: process-group.mjs (#126). POSTBOX_KIRO_RECORD=<folder> saves each turn’s raw stream. On a host
+// (#120): kiro-cli-remote.mjs.
 
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -50,8 +15,10 @@ import { clip } from '../harness-tools.mjs';
 import { kiroMemoryOff } from '../remote/host/kiro-memory.mjs';
 import { checkRemoteContext } from './adapter.mjs';
 import { tooLongForArg } from './arg-prompt.mjs';
+import { withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
+import { folderGrantsOf, fromHostsCopy } from './hosts-copy.mjs';
 import { removeKiroAgent, writeKiroAgent } from './kiro-agent-files.mjs';
 import { KIRO_TOOL_RULES, kiroAgent, kiroSystemPrompt } from './kiro-cli-agent.mjs';
 import { findKiro, kiroModel, kiroModels, postboxModel } from './kiro-cli-models.mjs';
@@ -74,6 +41,9 @@ export { KIRO_CAPABILITIES, kiroRemoteEnv } from './kiro-cli-remote.mjs';
 export { kiroExitError as exitError } from './kiro-errors.mjs';
 // Moved to kiro-result.mjs; kept here for those that import it from this module (tools/uat/room-checks-backends.mjs).
 export { REFUSED };
+
+/** The folders a Kiro turn here works in: its own, and those it’s granted (folderGrantsOf). @param {any} ctx @param {string} cwd */
+export const kiroFolders = (ctx, cwd) => [cwd, ...folderGrantsOf(ctx, cwd)].filter(Boolean);
 
 /**
  * The CLI arguments for one turn. Pure, so the tests can check them.
@@ -99,6 +69,7 @@ export function kiroArgs({ persona, agent, sessionId = null, prompt, stdin = fal
     // Isolated loads Postbox’s server only, so a turn without it fails rather than runs blind. Your own servers
     // aren’t held to that: one that doesn’t start shouldn’t stop every turn.
     ...(usesHostSetup ? [] : ['--require-mcp-startup']),
+    ...(fromHostsCopy(persona) ? ['--workspace-trust', 'untrusted'] : []), // a copy from a host: none of its setup (hosts-copy.mjs)
     ...(stdin ? ['--no-interactive'] : ['--', prompt]),
   ];
 }
@@ -288,7 +259,7 @@ export class KiroCliAdapter {
     const cwd = ctx.remote ? ctx.remote.folder : await this.folderFor(persona, ctx.project);
     const { guide, message: turnMessage } = turnGuide(message, { ...ctx, persona, session, brief: session?.brief, toolRules: KIRO_TOOL_RULES });
     const promptOn = (turn = ctx.remote?.turn) => formatMessage(turnMessage, attachmentPaths(ctx, turn));
-    const folders = ctx.remote ? [cwd] : [...new Set([cwd, ctx.project?.folder, ...(ctx.addDirs ?? [])])].filter(Boolean);
+    const folders = ctx.remote ? [cwd] : kiroFolders(ctx, cwd);
     // Before anything starts on the host: the turn ID and version the runtime owns. After a Postbox restart,
     // ctx.remote.attach names a turn already there instead, which is replayed from the start and never started again.
     const attach = ctx.remote?.attach?.turn ?? null;
@@ -329,7 +300,11 @@ export class KiroCliAdapter {
     let env;
     if (ctx.remote) {
       const kiroHome = remoteKiroHome(persona, ctx.remote.welcome?.home);
-      const agentText = (shim) => JSON.stringify(kiroAgent({ name: agent, persona, shim, remote: ctx.remote, guide, folders, kiroHome }), null, 2);
+      // The files its start carries, the person’s and a review’s pictures, at this host turn’s paths, read and nothing
+      // more, as here (ctx.readFiles): a fresh retry’s new host turn has its own (#1307, #2581).
+      const at = attachmentPaths(ctx, turn);
+      const reads = /** @type {string[]} */ ((ctx.remote.attachments ?? []).map((/** @type {any} */ x) => at(x.of)).filter(Boolean));
+      const agentText = (shim) => JSON.stringify(kiroAgent({ name: agent, persona, shim, remote: ctx.remote, guide, folders, reads, kiroHome }), null, 2);
       spawnFn = /** @type {any} */ (kiroRemoteSpawn(ctx, { agent, cwd, turn, attach, agentText }));
       env = {};
     } else {
@@ -414,8 +389,8 @@ export class KiroCliAdapter {
             return resolve({});
           }
           if (code !== 0 || !mapper.finished) {
-            const message = kiroExitError(code, stderr());
-            return reject(kiroError(message, `${message} ${stderr()}`));
+            const message = kiroExitError(code, stderr(), child.signalCode);
+            return reject(withSignal(kiroError(message, `${message} ${stderr()}`), child.signalCode));
           }
           resolve({});
         };

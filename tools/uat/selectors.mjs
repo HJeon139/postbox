@@ -1,5 +1,5 @@
-// How the UAT driver names things in the page. Moved out of tools/uat/driver.mjs, so its review and hosts modules
-// share them.
+// How the UAT driver names things in the page, shared by tools/uat/driver.mjs, its driver-*.mjs modules and
+// conversation-step.mjs.
 
 import { js } from '../browser.mjs';
 
@@ -21,16 +21,10 @@ export const byText = (scope, sel, text) => {
 // A message’s thread link (#720): its topic’s, by class, since it reads “Thread” only until the first reply and then
 // “1 reply · last reply …”; else “Reply in thread”, before it has a topic. Either opens the thread in the panel.
 export const THREAD_LINK = (key) => `(${ITEM(key)}?.querySelector('.msg-actions a.replies') ?? ${byText(ITEM(key), '.msg-actions button', 'Reply in thread')})`;
-// Matches a block’s option as the tester names it (#1750). A chip draws its label and description as separate spans
-// (app/js/blocks.mjs), so its text joins them with nothing between, and a name the tester writes as “label — description”
-// matches nothing whole. Then the name must start with a chip’s whole label (its `.chip-text > span`, or its whole text
-// when it has no description) and “ — ”, and the longest such label wins: “Weekly — …” never picks “Weekly with alerts”,
-// and “Daily — with digest — …” picks “Daily — with digest”, not “Daily”. Of two chips with that label, the one whose
-// description the name gives wins, since on the page only their descriptions tell them apart.
-// A name joined any other way (#1782) matches only when it gives the label and the whole description: a newline or a
-// plain space (“Weekly every Monday”), as innerText draws the two spans, a colon, an en dash, a hyphen or an em dash
-// with no spaces, so a loose join never guesses from a label alone. A name that is a chip’s whole label picks that chip
-// before any match by part of a chip’s text, so “Weekly” never picks “Weekly with alerts” drawn first.
+// Matches a block’s option as the tester names it (#1750, #1782; tests/uat-option-match.test.mjs). A chip’s text joins
+// its label and description with nothing between, so it tries, in order: a chip’s whole label; its whole label and
+// description, joined by “ — ” or a looser separator; part of a chip’s text (byText); and last, for “label — …”, the
+// longest whole label the name starts with.
 const LOOSE = [' – ', ' - ', ': ', '—', '–', ' '];
 export const byOption = (scope, sel, text) => {
   const name = String(text).replace(/\s+/g, ' ').trim().toLowerCase();

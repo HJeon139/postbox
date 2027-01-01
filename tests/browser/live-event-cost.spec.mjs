@@ -1,10 +1,6 @@
-// A live event costs about the same in a long conversation as in a short one (#622). While agents work, the page hears
-// a `session` change many times a second and a `thread` change with each message. In a room of 3,499 items, each
-// `session` change rebuilt the ring beside every reply its agent ever wrote, about 300 SVGs, and each layout after an
-// event walked the whole transcript, 389,000 layout objects: 95 ms of layout a `session` change, 62 ms a `thread` one.
-// On a seeded room of 1,000 items (two agents’ replies with activity steps and reactions, your messages, a few diagrams
-// and confirm blocks), the page counts the ring SVGs it builds and the activity lists it takes out while session and
-// thread events arrive, and Chromium counts the layout work they cost.
+// #622: a live event in a long conversation redraws what shows it, not a ring for each reply. In a room of 1,000
+// items, the page counts the ring SVGs it builds, the activity lists it takes out and the status words it looks up
+// while session and host events arrive, and each ring and status word says only what it should.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

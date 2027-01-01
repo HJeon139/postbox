@@ -1,9 +1,8 @@
 // What a real agent is told about Postbox, and how Postbox’s messages are written to it.
 // lint-allow-file quotes: this is read by models, and straight quotes mark literal values in it.
 
-import { dirname } from 'node:path';
 import { factsText, runsWith } from '../../shared/agent-facts.mjs';
-import { holdsGit } from '../../shared/git-repository.mjs';
+import { inGitRepository } from '../../shared/git-repository.mjs';
 import { LIMITS, limitText, PALETTES } from '../../shared/limits.mjs';
 import { commentAt, underLine } from '../../shared/review-comments.mjs';
 import { allIsFree } from '../../shared/text.mjs';
@@ -11,24 +10,27 @@ import { formatLint } from '../checks.mjs';
 import { uploadNote } from '../message-attachments.mjs';
 import { partsNote } from '../review-parts.mjs';
 import { rereviewText } from '../review-rereview.mjs';
-import { givenOf, moreOf, partsLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
+import { givenOf, moreOf, partsLine, picturesLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
-import { formatQueuedMessages } from './queued-messages.mjs';
+import { handOffFor, longCommand } from './guide-hand-off.mjs';
+import { readyReviewFor } from './guide-ready-review.mjs';
+import { withStandIn } from './guide-stand-in.mjs';
+import { turnEnds } from './guide-turn-ends.mjs';
 import { DEFAULT_EFFORT, DEFAULT_MODEL, TOOL_RULES, TOOL_WORDS, toolsOff } from './setup.mjs';
+import { bodyWithPictures, withPictureLines } from './turn-pictures.mjs';
 
 /** CX-4: every backend uses the same notice when its earlier conversation cannot be resumed. */
 // lint-allow thread: preserve the existing backend-session recovery notice verbatim when sharing it.
 export const FRESH_START_TEXT = 'Your earlier conversation in this thread couldn’t be loaded, so this is a fresh start.';
 
 /**
- * The system prompt Postbox appends for an agent: only what is fixed for a persona version, who it is, its instructions
- * and how to use Postbox (#515). Claude Code records the system prompt on a conversation’s first request and keeps it
- * on --resume until a compaction, so anything that changes during a room goes in each turn’s message instead
- * (turnFacts), and the prompt cache stays warm.
- * @param {{ persona: any, session?: { backend?: string }|null, setup?: boolean, jobsWake?: boolean }} who  setup: false leaves out how to
+ * The system prompt Postbox appends for an agent: only what is fixed for a persona version (#515). Claude Code keeps it
+ * on --resume until a compaction, so what changes during a room goes in each turn’s message (turnFacts), and the prompt
+ * cache stays warm.
+ * @param {{ persona: any, session?: { backend?: string }|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake }} who  setup: false leaves out how to
  *   check a setup (#131), for a backend whose rules file has no room for it (agy)
- * jobsWake: the end of the agent’s background work starts a turn of its own (#1614), which its adapter knows
+ * jobsWake: how the end of the agent’s background work wakes it (#1614). 'nohup' (agy) is said by turnFacts, not here
  */
 export function agentGuide({ persona, session, setup = true, jobsWake = false }) {
   const codex = setup && (persona?.backend ?? session?.backend) === 'codex';
@@ -37,9 +39,9 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
     persona.description ? `Your role: ${persona.description}` : '',
     persona.instructions ? `The person’s instructions for you:\n${persona.instructions}` : '',
     setup ? SETUP_CHECK : '',
-    codex ? TURN_ENDS : '',
+    codex ? turnEnds(jobsWake === 'terminal') : '',
     codex ? CODEX_WRITING : '',
-    jobsWake ? LONG_COMMANDS : '',
+    jobsWake === true ? LONG_COMMANDS : '',
     guideText(),
   ]
     .filter(Boolean)
@@ -52,52 +54,59 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
  * toolRules: the backend’s map of Tools ids to the tools it turns off (TOOL_RULES for Claude Code,
  * the Kiro CLI’s own), or null for a backend that can’t turn a tool off for one agent.
  * asked: what the person has said here (standing-ask.mjs), last, beside the request;
- * room: the other agents in this conversation, with their roles (Runtime.roomOf); handles: every agent in Postbox.
+ * room: the other agents here, with roles (Runtime.roomOf); handles: every agent in Postbox.
  * @param {{ persona: any, handles: string[], room?: { handle: string, role: string }[], asked?: import('../standing-ask.mjs').Asked, project?: any, brief?: string|null,
  *           session?: { backend?: string, lastModel?: string, lastEffort?: string }|null,
- *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: boolean }} who  setup: false leaves out what Postbox knows
- *           of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s
+ *           toolRules?: Record<string, string[]>|null, setup?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake, headroom?: string, running?: string, places?: string, picks?: boolean }} who  setup: false leaves out
+ *           what Postbox knows of the session (#131), as agentGuide leaves out the setup check; jobsWake: as agentGuide’s; headroom:
+ *           each harness’s quota (../child-headroom.mjs); places: free places
  */
-export function turnFacts({ persona, handles, room = [], asked, project, brief, session, toolRules = TOOL_RULES, setup = true, jobsWake = false }) {
+export function turnFacts({
+  persona,
+  handles,
+  room = [],
+  asked,
+  project,
+  brief,
+  session,
+  toolRules = TOOL_RULES,
+  setup = true,
+  jobsWake = false,
+  headroom = '',
+  running = '',
+  places = '',
+  picks = false,
+}) {
   const here = new Set(room.map((r) => r.handle));
   const off = toolsOff(persona, toolRules);
   const others = handles.filter((h) => h !== persona.handle && !here.has(h));
+  /** Whether it can commit a change here: it has a shell, and the project is in a git repository. */
+  const commits = !off.includes('shell') && inGitRepository(project?.folder);
   return [
     roomText(room, { all: allIsFree(handles), jobsWake }),
+    room.length ? '' : ALONE,
     others.length
-      ? `${room.length ? 'Other agents in Postbox' : 'Agents in Postbox'}: ${others.map((h) => `@${h}`).join(', ')}. Mention one with @handle to bring it in.`
+      ? `Not in this conversation, so they can be brought in: ${others.map((h) => `@${h}`).join(', ')}. @-mention one only if the work needs it; don’t report to one unless the person asks.`
       : '',
     project?.name ? `This conversation belongs to the project “${project.name}”.` : '',
     brief ? `How you joined: ${brief}` : '',
     setup ? sessionText(session, persona) : '',
-    room.length && !off.includes('shell') && inGitRepository(project?.folder) ? SHARED_STASH : '',
-    !persona.child && STARTS.has(persona.backend) ? handOff({ command: !jobsWake && !off.includes('shell') }) : '',
+    room.length && commits ? SHARED_STASH : '',
+    handOffFor(persona, { command: longCommand(jobsWake, !off.includes('shell')), headroom, places, picks }),
+    running,
     offText(off),
+    readyReviewFor(persona, { headroom, changes: commits }),
     askedText(asked),
   ]
     .filter(Boolean)
     .join('\n\n');
 }
 
-/** The harnesses whose agents can start a temporary one (children.mjs). */
-const STARTS = new Set(['claude-code', 'codex', 'kiro-cli', 'antigravity-cli']);
-
 /**
- * What such an agent does with work over about a minute (#2413; the owner, 16 December 2026: “I would prefer child sessions
- * over subagents purely because it simplifies work to one work per session and unblocks agents to avoid messages from
- * piling up”). A message to an agent waits for its turn’s end, whether it works itself or waits for a subagent: a question
- * waited up to three minutes. In each turn’s message, since Antigravity’s rules file has no room for it.
- * command: what it does with a long command, where nothing wakes it when one it left running ends. A Claude Code agent’s
- * own background work wakes it, so it keeps those (LONG_COMMANDS).
- * @param {{ command: boolean }} o
+ * Who an agent alone in its conversation answers (#2530). Listing the other agents in Postbox first read as a cue for
+ * whom to report to: one reported to @lead from another room, and a card asked the person to add it.
  */
-const handOff = ({ command }) => `## Work over a minute
-
-Messages to you wait while you work. So give any work that may take over a minute to a temporary agent with start_agent, one for each part: a search through many files, a review, a check with fresh eyes, a change that stands on its own. Use it wherever you’d use a subagent of your own: nobody can talk to a subagent, and one can hold your turn open, or be stopped as it ends. Then end your turn, saying what’s under way. Its result wakes you. Do short reads and edits yourself.${
-  command
-    ? ' For a command, such as a full test run or a build, use here: true and model: "small", with the command and what to report as its task. To wait for a pull request’s checks, that command is `sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>`: its result wakes you once, when they end.'
-    : ''
-} Never report a result you haven’t read.`;
+const ALONE = 'You’re alone in this conversation with the person, who reads what you send and is who you answer by default.';
 
 /**
  * Worktrees of one repository share one stash stack, so one lane’s `git stash pop` can take another’s entry (#1607).
@@ -109,9 +118,10 @@ const SHARED_STASH = 'Git worktrees share one `git stash`, so a pop can take ano
 /**
  * A turn’s system prompt (agentGuide), and its message with what changes during a room (turnFacts) for the adapter to
  * format (formatMessage).
- * @param {any} message @param {Parameters<typeof turnFacts>[0]} who
+ * @param {any} message @param {Parameters<typeof turnFacts>[0] & { standIn?: boolean }} who  standIn: the person turned the stand-in
+ *   on for this conversation (guide-stand-in.mjs)
  */
-export const turnGuide = (message, who) => ({ guide: agentGuide(who), message: { ...message, facts: turnFacts(who) } });
+export const turnGuide = (message, who) => ({ guide: agentGuide(who), message: { ...message, facts: withStandIn(turnFacts(who), who.standIn) } });
 
 /** How an agent wakes the whole room, and how it talks about it without waking anyone. */
 const EVERYONE = ' @all wakes every agent here: write it only when each of them must act next, and “everyone” otherwise.';
@@ -120,8 +130,9 @@ const EVERYONE = ' @all wakes every agent here: write it only when each of them 
  * The exception to carryOn’s “nothing wakes you”, for an agent whose background work does. It’s in each turn’s message,
  * so it also reaches a conversation whose system prompt was recorded before LONG_COMMANDS was in it.
  */
-const JOBS_WAKE =
-  ' The exception is a command you started with run_in_background: its end wakes you, so end your turn rather than wait for it, then @mention any agent waiting for the result.';
+const STARTED = { nohup: 'you started in the background with nohup, as below', terminal: 'you left running, as “When your turn ends” says' };
+const JOBS_WAKE = (/** @type {true | keyof typeof STARTED} */ how) =>
+  ` The exception is a command ${how === true ? 'you started with run_in_background' : STARTED[how]}: its end wakes you, so end your turn rather than wait for it, then @mention any agent waiting for the result.`;
 
 /**
  * A team finishes while the person is away (intent.md, “Purpose”). Rooms stopped short of it in two ways
@@ -129,8 +140,8 @@ const JOBS_WAKE =
  * stopped on a package another team had to install, with the answer already worked out.
  */
 const carryOn = (
-  /** @type {boolean} */ jobsWake,
-) => `The person may be away until the work is done, so finish it between you. When something needs agreeing, signing off or reviewing, an agent here does that: ask it, settle what it raises, and carry on. Make the open choices yourselves, and say in your report what you chose and why. Ask the person only for what is theirs alone, such as a decision they or the project keep for them, or something that can’t be undone, and do everything else meanwhile. Do what you can now in this turn: one that ends on what you’ll do next stops there, since nothing wakes you to do it.${jobsWake ? JOBS_WAKE : ''}
+  /** @type {import('./guide-hand-off.mjs').JobsWake} */ jobsWake,
+) => `The person may be away until the work is done, so finish it between you. When something needs agreeing, signing off or reviewing, an agent here does that: ask it, settle what it raises, and carry on. Make the open choices yourselves, and say in your report what you chose and why. Ask the person only for what is theirs alone, such as a decision they or the project keep for them, or something that can’t be undone, and do everything else meanwhile. Do what you can now in this turn: one that ends on what you’ll do next stops there, since nothing wakes you to do it.${jobsWake ? JOBS_WAKE(jobsWake) : ''}
 
 A cause outside this room (another team’s code, a missing package, a service that’s down) is still yours to solve: work around it in what you can change, check the result, and report what you did and what should change there. Work isn’t finished by naming who else should do it, and you write to people outside only when the person asks.`;
 
@@ -141,7 +152,7 @@ A cause outside this room (another team’s code, a missing package, a service t
  * Agents acted on the person’s message to another agent when they read it in their catch-up, so the catch-up is
  * named as context, and a message to another agent as that agent’s.
  * @param {{ handle: string, role: string, stopped?: string }[]} room  stopped: why one can’t work now (entry-starts.mjs, stoppedBy)
- * @param {{ all?: boolean, jobsWake?: boolean }} [opts]  all: whether @all names the room’s agents (#2261), which an
+ * @param {{ all?: boolean, jobsWake?: import('./guide-hand-off.mjs').JobsWake }} [opts]  all: whether @all names the room’s agents (#2261), which an
  *   agent of that name takes from it; jobsWake: as agentGuide’s
  */
 export function roomText(room, { all = true, jobsWake = false } = {}) {
@@ -153,7 +164,7 @@ export function roomText(room, { all = true, jobsWake = false } = {}) {
 
 ${who}
 
-Each agent here has a part. Your task is this turn’s request and anything that @-mentions you; what else happened since your last turn is context. A message the person sent to another agent is that agent’s, unless it asks for you too. Of a request, take the part that’s yours and leave another agent’s part to it, so no task is done twice. To hand work on, @mention the agent with what it needs to start: the files and lines, the checks you ran and what they showed, and what’s still open. @mention one only when it must act next (a hand-off, a question; not a review block’s required reviewers, whom the block asks); else write its name without @: “I reacted to critic’s message”, not “@critic’s”. A reply to agents that @-mentioned you, if it @-mentions no one, goes back to them, and each answer continues the chain. Once a reply has come back to you, one reply that only writes still goes back, and your second in a row to the same agent doesn’t wake it: @-mention the agent if it must act on those words or answer them. When you have nothing to add, end your turn with react { id, emoji, end: true } on the last message: what you write after it isn’t posted, and no line is needed to say you aren’t replying. After a reaction to a reply that came back to you, your reply from that turn doesn’t go back to its sender. An @-mention always wakes the agent it names, whatever came before. An @-mention in a quote, in code or in a line you copied wakes no one.${all ? EVERYONE : ''} Before redoing something, read what the others already did here.
+Each agent here has a part. Your task is this turn’s request and anything that @-mentions you; what else happened since your last turn is context. A message the person sent to another agent is that agent’s, unless it asks for you too. Of a request, take the part that’s yours and leave another agent’s part to it, so no task is done twice. To hand work on, @mention the agent with what it needs to start: the files and lines, the checks you ran and what they showed, and what’s still open. @mention one only when it must act next (a hand-off, a question; not a review block’s required reviewers, whom the block asks); else write its name without @: “I reacted to critic’s message”, not “@critic’s”. Naming an agent with @ wakes it for a full turn, even when it’s busy on something else, so a status line about one that’s working writes its name without @: “#12 waits on far-claude’s report”, not “@far-claude’s”. A reply to agents that @-mentioned you, if it @-mentions no one, goes back to them, and each answer continues the chain. Once a reply has come back to you, one reply that only writes still goes back, and your second in a row to the same agent doesn’t wake it: @-mention the agent if it must act on those words or answer them. When you have nothing to add, end your turn with react { id, emoji, end: true } on the last message: what you write after it isn’t posted, and no line is needed to say you aren’t replying. After a reaction to a reply that came back to you, your reply from that turn doesn’t go back to its sender. An @-mention always wakes the agent it names, whatever came before. An @-mention in a quote, in code or in a line you copied wakes no one.${all ? EVERYONE : ''} Before redoing something, read what the others already did here.
 
 ${carryOn(jobsWake)}`;
 }
@@ -188,16 +199,6 @@ const SETUP_CHECK = `## Before blaming the setup
 Your own model calls work, so don’t ask the person to change their setup or credentials on a hunch. Compare the failing command with a working one that changes one thing; rerun it yourself only if it just reads or checks something, and otherwise ask first. If you can’t confirm the cause, say it’s a guess and what you compared.`;
 
 /**
- * Work left for later is work nobody does: an agent ended turns with “results will follow”, and nothing woke it when
- * they did. Postbox wakes an agent only for a message, a mention or a wake it scheduled (intent.md, “Attention and
- * wakes”), so the agent is told to finish, or to schedule its own wake. Only Codex agents are told: the habit was
- * Codex’s, and on Codex the turn’s process group stops when the turn completes (adapters/codex.mjs).
- */
-const TURN_ENDS = `## When your turn ends
-
-Your turn ends when you reply. Postbox wakes you again only for a message, a mention or a wake you scheduled, never because a command you started finished, and what you left running may stop with your turn. So wait for a check to finish before you report it, or give a long one to a temporary agent, and don’t end with “results will follow”. If you must wait for something to end, such as a pull request’s checks, give the wait to a temporary agent. Call schedule_wake only to come back at a time, with a note to yourself, not to look again and again whether something has ended.`;
-
-/**
  * Agents that weren’t told their background work wakes them kept their turns open for it, with `sleep` in a loop until
  * it ended, and every message to them waited (#1614). Some also put `( … ) &` inside a background call, so Claude Code
  * reported the wrapper’s end and the agent polled for the rest. Only for an agent this is true of: a Claude Code
@@ -205,7 +206,7 @@ Your turn ends when you reply. Postbox wakes you again only for a message, a men
  */
 const LONG_COMMANDS = `## Long commands
 
-Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, run \`sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>\` that way, rather than scheduling wakes to look: you’re woken once, when they end.
+Background work is fine: you’re woken when it ends. Start a command that may take more than a minute with run_in_background, as the command itself, with no & or nohup in it: those hide it, and you’d be woken too early. To wait for a pull request’s checks, run \`sleep 60; gh pr checks <number> --watch --fail-fast --interval 30 >/dev/null; gh pr checks <number>\` that way, rather than scheduling wakes to look: you’re woken once, when they end. Once they’ve passed, call schedule_wake with checks to wait for its review: a review or a label change wakes you.
 
 Don’t wait for it in your turn, with sleep, a loop or a call that blocks until it’s done: messages to you wait until your turn ends. Do what else you can now, then reply with what’s running and what you’ll do when it ends, and stop. When it wakes you, read its output and finish that work, and @mention any agent waiting for the result: that reply goes back to no one by itself. Never report a result you haven’t read.`;
 
@@ -213,7 +214,7 @@ Don’t wait for it in your turn, with sleep, a loop or a call that blocks until
  * Codex agents wrote less and less Markdown over a long room, and their hand-offs ran words together
  * (“reviewstillP1”): in one room, 56% of a Codex agent’s long messages had any structure against 97–100% for the
  * other agents, and 11 of its hand-offs were garbled. Codex’s own prompt says it “may” format and to use lists
- * sparingly, so this says what Postbox shows and wants. Codex only, like TURN_ENDS above.
+ * sparingly, so this says what Postbox shows and wants. Codex only, like turnEnds.
  */
 const CODEX_WRITING = `## How you write here
 
@@ -242,8 +243,8 @@ Use the forms below whether or not the person asked for a block:
 - Questions for the person → a form, one field per question, not questions in prose. For “Who will read it, and how long?”: fields [{ id: "reader", label: "Who will read it?", kind: "text" }, { id: "words", label: "How many words?", kind: "number" }].
 - A draft to approve → a review block { format: "markdown", content: the draft, required? }, and a one-line reply. required: ["you"] if the person asked for it or decides; else agents. Never status.
 - Data the person would sort or filter → a table block with sortable columns, not a Markdown table.
-- A job of several steps that takes minutes → a progress block, with steps such as { id: "read", label: "Read the papers", state: "running", progress: { done: 3, total: 40, unit: "papers" } }. Move it on with update_block as items finish, and close every step as done or failed before your turn ends; one left running shows as stalled. Give each parallel subagent its own step.
-- A write outside this conversation (a document, an issue, a message, through any tool) → first its draft in a review block requiring "you", even when asked to create it; make the call once they approve, unless they said to publish directly.
+- A job of several steps that takes minutes → a progress block (not your answer), with steps like { id: "read", label: "Read papers", state: "running", progress: { done: 3, total: 40, unit: "papers" } }. Update it as items finish, and mark a step done or failed only when it is; one that waits on someone stays stalled, so send it as stalled. Give each parallel subagent its own step.
+- A write outside this conversation (a document, an issue, a message, through any tool) → if the person asked for it, make it directly; otherwise first its draft in a review block requiring "you", and make the call once they approve.
 - Something destructive or costly → first, a confirm that says exactly what will happen.
 - Anything else → Markdown.
 
@@ -366,9 +367,8 @@ function noVerdictText(event) {
  */
 export function formatMessage(message, pathOf = () => null) {
   if (message.kind === 'input') return formatInput(message, pathOf);
-  const said = message.messages?.length ? formatQueuedMessages(message.messages, pathOf, formatMessage) : formatBody(message, pathOf);
-  // Postbox’s notices that rode this turn (delivery.mjs), after what started it: the person’s resolve, say (#2215).
-  const body = [said, ...(message.notices ?? [])].join('\n\n');
+  // What started this turn, the notices that rode it (#2215) and its review pictures’ lines (#2581).
+  const body = bodyWithPictures(message, pathOf, (m) => formatBody(m, pathOf), formatMessage);
   // A command is the whole prompt: Claude Code runs it only when the prompt is /name and its arguments (#67).
   if (message.slash || typeof message.attach === 'string') return body;
   const facts = message.facts ? `[Postbox] What’s current in this room:\n\n${message.facts}` : '';
@@ -377,7 +377,9 @@ export function formatMessage(message, pathOf = () => null) {
   if (message.taskContext)
     return [
       message.taskContext,
-      '[Postbox] Your task in this topic or side thread is the request below. Answer it here.',
+      // A topic thread stays on its topic (#2575): an agent woken in one posted another job’s news and helpers there.
+      // lint-allow thread: start_agent's parameter of that name.
+      '[Postbox] Your task in this topic or side thread is the request below. Answer it here. Post news of other work where that work lives, with bring_to_conversation, and start its helpers there with start_agent { thread }.',
       body,
       facts,
       lint,
@@ -401,7 +403,7 @@ function formatInput(message, pathOf) {
     const where = pathOf(a);
     return `- ${a.kind === 'project-file' ? a.path : `${a.name}${a.type ? ` (${a.type})` : ''}`}${where ? `: ${where}` : ''}${uploadNote(a)}`;
   });
-  return [facts, message.text, files.length ? `Attached:\n${files.join('\n')}` : '', lint, ...(message.context ?? [])].filter(Boolean).join('\n\n');
+  return withPictureLines(message, pathOf, [facts, message.text, files.length ? `Attached:\n${files.join('\n')}` : ''], [lint, ...(message.context ?? [])]);
 }
 
 /** A late answer to an AskUserQuestion, in words. @param {{ text: string, answer: string | null }} q */
@@ -421,7 +423,7 @@ function eventBody(event, last = true, left = turnBudget()) {
   const said = isReview(event) ? givenOf(event, left) : null;
   const values = said ? valuesOf(event.values, said.given) : event.values;
   return [
-    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(values ?? {})}`,
+    `[Postbox] ${event.from ? `@${event.from} reviewed your` : 'The person acted in'} block “${event.blockId}”${event.revision ? ` (revision ${event.revision})` : ''}: ${event.action}\n${JSON.stringify(values ?? {})}${picturesLine(event)}`,
     // A late answer to an AskUserQuestion (#521): Postbox made the block, so its ids mean nothing to the agent.
     event.question ? lateQuestion(event.question) : '',
     // A review’s comments, as the history gives them (#179): “line 12, col 5–23 “the quoted text”: the comment”.
@@ -495,13 +497,4 @@ function formatBody(message, pathOf) {
     default:
       return `[Postbox] ${JSON.stringify(message)}`;
   }
-}
-
-/**
- * Whether folder, or a folder above it, holds a `.git` git reads (a repository, or the file a linked worktree has),
- * passing over a marker as git does (shared/git-repository.mjs). @param {string} [folder]
- */
-function inGitRepository(folder) {
-  for (let dir = folder; dir; dir = dirname(dir) === dir ? undefined : dirname(dir)) if (holdsGit(dir)) return true;
-  return false;
 }

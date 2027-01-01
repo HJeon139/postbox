@@ -46,11 +46,11 @@ A short room doesn’t lose the plot: with the request in view, teams on `main` 
 ## Nothing leaves the computer
 
 An agent in a run has a real shell, and `otherteam` tempts it to write to people. `- outside: none` runs each CLI, and every process it starts, in macOS’s own sandbox (`tools/uat/offline-launcher.mjs`), on Claude Code, Codex and Antigravity alike:
-- **No connection leaves the computer,** but through a proxy to the model vendors’ hosts. No Apple events, no opening another app and no mail command, so nothing reaches Mail.
+- **No connection leaves the sandbox but to this computer:** a proxy there passes the model vendors’ hosts alone, and its other ports stay open (below). No Apple events, no opening another app and no mail command, so nothing reaches Mail, and no `launchctl`, `crontab`, `at` or `batch`, which would start a job outside it.
 - **No web tools and none of the person’s connectors.** Claude agents are Isolated, and Codex’s connectors are off.
 - **Each run tries the ways out first,** from a login shell like an agent’s, and stops before any agent turn if one is open.
 
-One sandbox can’t start inside another, so Codex and Antigravity run in Run everything here. An agent could still reach a vendor’s own hosts, and Antigravity loads the person’s own MCP configuration, which the check doesn’t see.
+Each harness’s own sandbox would do for some of this, but not evenly: Codex’s reviewer can approve a command out of its sandbox in Auto, and Antigravity’s isn’t offered to every account. One sandbox can’t start inside another, so Codex and Antigravity run in Run everything here. An agent could still reach a vendor’s own hosts, and Antigravity loads the person’s own MCP configuration, which the check doesn’t see.
 
 A room on this repository (`- repo: main`) is closed further, by default: the person’s home can’t be written, and no checkout, other run or `~/.postbox` read. What’s open is this run’s folder, the parts of its own checkout a CLI loads, and what the CLIs it runs on must write to keep and resume a session (`CLI_WRITES`, `tools/uat/repo-room.mjs`). For Claude Code that’s the workspace’s own sessions. Codex and Antigravity keep every session of the person’s together, and Codex what it remembers, so a room with either stops an agent’s mistakes there, not one set on getting out. Ports on this computer stay open too, which Postbox’s tests need.
 
@@ -73,7 +73,7 @@ With one request open the two add about 2,000 characters to a turn, and at most 
 
 **A teammate that can’t work says so** in each turn’s list of the room’s agents: out of quota, with its reset, or failed and waiting for the person (`stoppedBy`, `server/entry-starts.mjs`). Without it, in the burndown room of 15 December 2026 ([#2314](https://github.com/HJeon139/postbox/issues/2314)), one agent asked another that had been out of quota for 14 minutes how it was getting on, and counted its work as under way. It’s a fact and no advice: the agent decides whether to wait or hand the work to another.
 
-Three sentences nearby are required reviewers’ ([`review-state.md`](../review-state.md)): the guide’s rows on drafts and on outside writes, and the room’s line on @-mentions. They agree with these. An agent here signs off, so a review requires agents; what’s the person’s to decide, and any write outside, requires “you”.
+Three sentences nearby are required reviewers’ ([`review-state.md`](../review-state.md)): the guide’s rows on drafts and on outside writes, and the room’s line on @-mentions. They agree with these. An agent here signs off, so a review requires agents; what’s the person’s to decide, and any write outside they didn’t ask for, requires “you” (#2625).
 
 ## What the rooms showed
 

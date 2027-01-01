@@ -11,6 +11,12 @@ import { clipItem } from './item-lines.mjs';
 const count = (n) => n.toLocaleString('en-US');
 
 /**
+ * The item a read_message answer read, and its thread, kept on the answer under this key, which no reply serializes:
+ * review-pictures.mjs gives the pictures of that item, so a read’s text and pictures are of one revision (#2581).
+ */
+export const READ_ITEM = Symbol('read item');
+
+/**
  * read_message: one item in full, by its id (the history and read_conversation give it where they cut one) or by
  * a block’s id, from any thread of this conversation: read_conversation { thread } reads its side and topic threads,
  * a fork’s among them (#110), so the ids it gives must work here too. Its own thread and the conversation it
@@ -21,15 +27,23 @@ export function readMessage(memory, se, { id, from = 0, version, cursor } = {}) 
   const key = String(id ?? '').trim();
   if (!key) return { ok: false, message: 'Name the item: read_message { id }, with an id from your history or read_conversation.' };
   const threads = memory.threads.conversationThreads(se.threadId);
-  let it = threads.map((th) => memory.store.item(th, key)).find(Boolean);
+  let threadId = threads.find((th) => memory.store.item(th, key));
+  let it = threadId ? memory.store.item(threadId, key) : undefined;
   if (!it) {
-    const blocks = threads.flatMap((th) => memory.store.items(th).filter((i) => i.kind === 'block' && i.valid && i.block?.id === key));
+    const found = threads.flatMap((th) =>
+      memory.store
+        .items(th)
+        .filter((i) => i.kind === 'block' && i.valid && i.block?.id === key)
+        .map((i) => ({ th, i })),
+    );
+    const blocks = found.map((f) => f.i);
     if (blocks.length > 1)
       return {
         ok: false,
         message: `More than one block is called “${key}”: ${blocks.map((b) => `@${b.handle}’s is ${b.id}`).join(', ')}. Read one by that id.`,
       };
     it = blocks[0];
+    threadId = found[0]?.th;
   }
   if (!it)
     return {
@@ -38,7 +52,12 @@ export function readMessage(memory, se, { id, from = 0, version, cursor } = {}) 
     };
   const app = memory.apps.appOf(it);
   if (app) return readApp(memory, se, it, app, { from, version });
-  return it.review ? memory.reviewRead(se, it, threads, cursor).then((full) => inParts(it, full, from, cursor), unread) : inFull(memory, se, it, from);
+  // The item as it is now: an update while its journal is read changes what the store holds.
+  const now = { threadId, item: { ...it } };
+  const read = (/** @type {any} */ r) => (r.ok && it.block?.type === 'review' ? Object.assign(r, { [READ_ITEM]: now }) : r);
+  return it.review
+    ? memory.reviewRead(se, it, threads, cursor).then((full) => read(inParts(it, full, from, cursor)), unread)
+    : read(inFull(memory, se, it, from));
 }
 
 /** A review whose journal can’t be read, or a cursor that isn’t one of its pages. @param {Error} e */

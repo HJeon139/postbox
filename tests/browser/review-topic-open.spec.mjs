@@ -1,5 +1,6 @@
-// Where a topic thread’s panel opens, on the many-revision fixture (tests/browser/review-rounds.mjs): at the top of its
-// newest item when that’s a review, at the message a link names (#2211), and otherwise at its end, following it. Moved from review-stability.spec.mjs.
+// This spec checks where a topic thread’s panel opens, on the many-revision fixture (review-rounds.mjs): at the top of
+// its newest item when that’s a review, open or closed, even one its diagram makes taller later; at the message a link
+// names (#2211); and otherwise at its end, following it.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

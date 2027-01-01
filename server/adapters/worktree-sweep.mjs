@@ -1,13 +1,7 @@
-// Removing the worktrees nobody uses any more (#2230, designs/architecture/disk.md, “Agents’ worktrees”). An agent’s
-// worktree (agent-worktree.mjs) outlives its persona and its project. Once either is gone, no turn starts there again,
-// and the worktree goes if nothing in it would be lost. Its branch always stays, in the person’s repository, with its
-// commits, so what counts is what only the folder and its record hold: anything uncommitted, untracked or ignored keeps
-// it, but for installed packages and Postbox’s own plugin. So do a lock, a rebase or the like half done, a repository
-// inside it, and anything git can’t answer. Git removes it, never forced, and its refusal stands.
-//
-// Git deletes a folder file by file, so one it was stopped in (its timeout, Postbox closing, a crash) is left in part,
-// which reads as changes nobody committed. So the worktree’s record in its repository is written beside it first, in
-// <worktree>.removing: a pass that finds that file checks what’s left against the record, and finishes.
+// This module removes the worktrees of deleted agents and projects, only when nothing in them but installed packages,
+// what a long command wrote and Postbox’s own plugin would be lost (#2230): designs/architecture/disk.md, “Agents’ worktrees”. Git removes each,
+// never forced. Where git keeps the worktree’s record is written to <worktree>.removing before git starts, since a
+// removal cut off partway reads as changes nobody committed.
 
 import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
@@ -15,11 +9,13 @@ import { lstat, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { gitPointer } from '../remote/host/agy-git-dir.mjs';
 import { runGit, WHOLE_TIMEOUT_MS } from '../remote/host/git-run.mjs';
+import { inRepoQueue, queueOf } from '../remote/host/repo-queue.mjs';
 import { exists, gitsReason } from '../remote/host/worktree-state.mjs';
 import { folderName } from './agent-own-folder.mjs';
 import { worktreesRootFor } from './agent-worktree.mjs';
 import { inProgress } from './agent-worktree-commit.mjs';
 import { isOurPlugin, PLUGIN_DIR } from './agy-plugin-record.mjs';
+import { OUTPUT_DIR } from './git-exclude.mjs';
 
 /** @typedef {(args: string[], at?: { cwd: string, env?: Record<string, string> }) => Promise<{ code: number, stdout: string, stderr: string }>} Run */
 
@@ -85,6 +81,7 @@ async function filesKept(git, { dir, workRoot, part }) {
     if (part && code === ' D') continue;
     if (code !== '!!') return 'it has changes that aren’t committed';
     if (path.endsWith(`${PLUGIN_DIR}/`) && (await isOurPlugin(workRoot, join(dir, path)))) continue;
+    if (path.endsWith(`${OUTPUT_DIR}/`)) continue; // what a long command of the agent’s wrote
     if (!(await isPackages(dir, path))) return `it holds ${path}, which git doesn’t keep`;
   }
   return null;
@@ -166,7 +163,9 @@ async function remove(dir, { git, workRoot, made, may, saved }) {
     await writeFile(`${mark}.tmp`, record);
     await rename(`${mark}.tmp`, mark);
   } else if (there) await deleteRest(dir, may);
-  const done = await git(['worktree', 'remove', dir], { cwd: resolve(record, common) });
+  const commonDir = resolve(record, common);
+  const key = await queueOf((cwd, args) => git(args, { cwd }), commonDir);
+  const done = await inRepoQueue(key, () => git(['worktree', 'remove', dir], { cwd: commonDir }));
   if (await exists(dir)) {
     const failed = /^error: .*$/m.exec(done.stderr)?.[0];
     if (failed) return `git couldn’t delete all of it (${failed}). See who may change its files`;

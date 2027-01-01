@@ -236,11 +236,10 @@ function opened(threadId, wanted) {
 }
 
 /**
- * Makes sure an item is loaded before a jump to it: waits for its conversation to open (a jump may navigate there
- * first), then loads the range around it if the page doesn’t hold it. It waits while the jump is wanted, with no bound
- * of its own: a thread of another room opens only once that room has loaded, and a slow load ran past a fixed 3 s,
- * leaving the jump to say the item wasn’t there (#2100). Resolves true once it’s held; 'gone' when the server has no
- * such item there; 'failed' when its load failed; false when the jump stopped being wanted.
+ * Ensures an item is loaded before jumping to it: waits for its conversation to open while `wanted` holds, 3 s unless
+ * the caller passes the jump’s own (needs-nav.mjs does: a slow cross-room load outran 3 s, #2100), then places or
+ * loads the range around it. Resolves
+ * true when held, false when no longer wanted, or 'gone', 'failed' or 'passed'.
  * @param {string | null | undefined} threadId @param {string} itemId @param {Wanted} [wanted]
  * @returns {Promise<boolean | 'gone' | 'failed' | 'passed'>}
  */

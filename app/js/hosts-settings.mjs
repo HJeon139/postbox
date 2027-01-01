@@ -2,7 +2,7 @@
 // groups the editor shows, each with the unit you type it in, and how a value you typed becomes the setting. The
 // checks are the server’s own, from shared/remote-settings.mjs, so a refusal here reads as the server’s would.
 
-import { checkHostPath, checkHostSettings, RANGES } from '/shared/remote-settings.mjs';
+import { checkHostPath, checkHostSettings, defaultHostSettings, RANGES } from '/shared/remote-settings.mjs';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -59,6 +59,13 @@ export const GROUPS = [
         label: 'Sign-in check',
         kind: 'argv',
         help: 'A command that exits 0 while the host’s sign-in is good, one argument per line, run without a shell: such as klist on the first line and -s on the second. A turn stopped for its sign-in goes on by itself only when it passes. Empty: no check, and such a turn waits for you.',
+      },
+      {
+        key: 'helpersAtOnce',
+        label: 'Temporary agents at work at once',
+        kind: 'number',
+        scale: 1,
+        help: `On this host, across every room: ${RANGES.helpersAtOnce.range}. More wait their turn, in order. Lower it when parallel test or browser runs slow the host down.`,
       },
     ],
   ],
@@ -136,8 +143,8 @@ export const DETACH = [
   ['setsid', 'Own session only'],
 ];
 
-/** A setting’s value, by key; keepAlive’s two by their path. @param {any} s @param {string} key */
-const settingOf = (s, key) => (key.startsWith('keepAlive.') ? s.keepAlive?.[key.slice(10)] : s[key]);
+/** A setting’s value, by key; keepAlive’s two by their path. A host saved before a setting existed has its default. @param {any} s @param {string} key */
+const settingOf = (s, key) => (key.startsWith('keepAlive.') ? s.keepAlive?.[key.slice(10)] : (s[key] ?? defaultHostSettings()[key]));
 
 /** A duration as the editor writes it: the largest unit it’s a whole number of, else minutes. @param {number} ms */
 function splitDuration(ms) {

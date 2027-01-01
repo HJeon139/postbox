@@ -1,9 +1,6 @@
-// Kiro keeps memory per Kiro home: memory.mode and memory.reflection are settings in that home’s settings/cli.json, with
-// no flag or variable to set them for one run (kiro-cli 2.34.1). An Isolated persona runs with a Kiro home Postbox
-// owns, so Postbox turns memory off there before each turn (#479), keeping the home’s other settings: on this computer
-// the one every Isolated persona shares (kiro-cli.mjs), and on a host the persona’s own, which the daemon writes
-// (daemon-start.mjs). Here, so the host’s daemon runs the same code (install-bundle.mjs ships only shared/ and
-// server/remote/host/). Postbox leaves your own Kiro settings alone, so a persona with your setup shares your memory.
+// Turns Kiro’s memory off in a Kiro home Postbox owns before each turn, keeping its other settings, since kiro-cli
+// 2.34.1 has no flag or variable to set it for one run (#479; designs/backends.md, “The Kiro CLI”). Here, so the host’s
+// daemon runs the same code.
 
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, rename, writeFile } from 'node:fs/promises';

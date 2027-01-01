@@ -1,15 +1,13 @@
-// #1721: in a room of 23 November 2026 (Postbox v4.42.0), an agent ended its reply with review questions for another
-// agent: “critic, please review … The points most worth a hostile read:” and four questions. The reply check asked for a
-// form, the agent showed one, and the person got questions only that agent could answer. #1695 (v4.43.0) skips a reply
-// that @-mentions an agent; this holds that for #1721's shape, and the nudge now says the form is for the person, so
-// questions that name an agent without the @ are asked of it in the reply instead of put in a block.
+// The reply-form lint (#1721, #1695) skips form nudges when questions @-mention another agent, and clarifies
+// in its prompt that form and choice blocks are only for the person while agent questions stay in the reply
+// with an @-mention.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blockProblems, formatLint, lintMessage } from '../server/checks.mjs';
 import { settle, setup } from './blocks-fixture.mjs';
 
-// The reported reply's shape: a review request, then four questions for the reviewer. The words are ours.
+// The shape of the reply reported in #1721: a review request, then four questions for the reviewer. The words are ours.
 const review = (/** @type {string} */ to) =>
   [
     `${to}, please review the retry rework at \`b9f92bbf\`. The points most worth a hostile read:`,

@@ -1,16 +1,6 @@
 // npm run check: Biome, types, the project lints, contrast, then the unit, integration and process tests, one after
-// another, stopping at the first that fails. It prints each stage’s time as it ends and every stage’s time at the end,
-// so a stage that has slowed shows in every run’s output, not only when someone times it. The test stages run with
-// TMPDIR set to a folder of the run’s own, which it removes at the end (tools/gate-tmp.mjs, #797). A passing `test` or
-// `test:integration` that leaves anything there but Playwright’s and Node’s own entries fails the check, with a line
-// after the summary that names what it left (#922).
-//
-// Each stage runs in a process group of its own, so the terminal’s Ctrl-C reaches only this process, and the forwarding
-// here is the only way it reaches a stage. Ctrl-C, SIGTERM or SIGHUP (the terminal closing) passes to the running
-// stage’s whole group: npm, its shell and what they started, since npm passes on only SIGINT and SIGTERM, and only to
-// its shell, which lets `a && b` go on to b. A second signal kills the group, for a stage that ignores the first (#815). The run
-// removes its folder once the stage exits, before its last line, which a closed terminal may never show, then exits
-// 130, 143 or 129, for the first signal it was sent.
+// another, stopping at the first that fails (designs/engineering-practices.md, “How `npm run check` runs”). Each stage
+// runs in a process group of its own, so a signal reaches it only through the forwarding here (#815).
 
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -53,12 +43,9 @@ function npmRun(script, env, spawned) {
 }
 
 /**
- * Runs the stages in order and returns the exit code: 0, or the first failing stage’s. With a runDir, the test
- * stages get TMPDIR set to the folder it opens, which is closed however the run ends, before the last lines. A signal
- * of SIGNAL_EXIT’s on signals goes to the running stage’s process group with kill, and no stage starts after it; a
- * second one kills that group. The run returns the first signal’s SIGNAL_EXIT once the stage ends. A clean stage that
- * exits 0 but leaves entries in the folder, or around which the folder can’t be listed, fails with 1, and its reason
- * is printed after the last lines.
+ * Runs the stages in order and returns the exit code: 0, the first failing stage’s, or SIGNAL_EXIT’s for the first
+ * signal, once the stage ends. With a runDir, the test stages get TMPDIR set to the folder it opens, which is closed
+ * however the run ends, and a clean stage that leaves entries there, or around which it can’t be listed, fails with 1.
  * @param {{ stages?: string[], run?: Run, now?: () => number, log?: (m: string) => void,
  *   runDir?: { open: () => RunFolder }, signals?: Pick<NodeJS.EventEmitter, 'on' | 'off'>,
  *   kill?: (pid: number, signal: NodeJS.Signals) => unknown }} [o]

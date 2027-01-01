@@ -1,5 +1,5 @@
-// ~/.postbox-remote itself (cleanup.mjs’s header, #120): whether it’s safe to clean, and the older versions in it
-// that retire.
+// ~/.postbox-remote itself (#120; designs/architecture/remote-hosts.md, “What the daemon deletes, and when”): whether
+// it’s safe to clean, and the older versions in it that retire.
 
 import { promises as fsp } from 'node:fs';
 import { hostPaths, REMOTE_DIR } from '../../../shared/remote-protocol.mjs';
@@ -8,7 +8,7 @@ import { LOCK_OWNER, lockOwnerLive, parseLockOwner } from './proc.mjs';
 
 /** @typedef {import('./cleanup-files.mjs').Cleanup} Cleanup @typedef {import('./cleanup-files.mjs').Swept} Swept */
 
-/** A start lock with no owner record yet, younger than this, is one an attach or install just made (daemon.mjs’s LOCK_STALE_MS). */
+/** A start lock with no owner record yet, younger than this, is one an older version’s attach or install just made, empty (daemon-constants.mjs’s LOCK_STALE_MS). */
 export const LOCK_FRESH_MS = 30_000;
 
 /** Compares two installed versions, such as 0.9.0 and 0.10.0. @param {string} a @param {string} b */
@@ -23,7 +23,7 @@ export function compareVersions(a, b) {
 
 /** Whether a version’s daemon.pid names a live daemon. @param {Cleanup} cl @param {string} code */
 export async function daemonHolds(cl, code) {
-  const r = await readJson(`${code}/daemon.pid`);
+  const r = await readJson(cl, `${code}/daemon.pid`);
   if (!r || !Number.isSafeInteger(r.pid) || typeof r.bootId !== 'string' || !Number.isSafeInteger(r.startTime)) return false;
   return Boolean(await cl.sameProcess(r));
 }

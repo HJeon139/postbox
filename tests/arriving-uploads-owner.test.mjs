@@ -12,7 +12,7 @@ import { Runtime } from '../server/runtime.mjs';
 import { upload } from '../server/upload.mjs';
 import { eio } from './outage-log.mjs';
 import { ScriptedAdapter, settle, setup } from './side-threads-fixture.mjs';
-import { heldStore } from './stop-reply-fixture.mjs';
+import { heldStore, until } from './stop-reply-fixture.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 const UP = 'up_aaaaaaaaaaaaaaaaaaaa';
@@ -197,6 +197,9 @@ test('#2064 an agent isn’t given a file before its record can be read, when a 
     statfs: async () => ({ bsize: 4096, bavail: 1e9 }),
     uploads: rt.uploads,
   });
+  // Released before the commit reaches its sync, the hold lets go nothing and the sync waits for good (#2629).
+  await h.atSync;
+  await until(() => h.store.held > 0, 'the file’s record held behind the commit');
   await new Promise((ok) => setTimeout(ok, 60));
   assert.equal(given.length, 0, 'no turn while its file can’t be read');
   h.release();

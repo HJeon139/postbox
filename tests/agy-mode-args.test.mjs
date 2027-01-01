@@ -1,5 +1,4 @@
-// Moved from tests/agy-auto.test.mjs, at its size limit (designs/architecture/code-size.md, “Module and function
-// size”): the flags an Antigravity turn runs with in each permission mode, with and without its hook confirmed.
+// The flags an Antigravity turn runs with in each permission mode, with and without its hook confirmed.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

@@ -232,7 +232,7 @@ export class ModelLists {
 
 /**
  * The lists of a Postbox whose data folder is dataDir, each backend offering the last list it gave: built as Postbox
- * starts, before its runtime, which it reads only once a list is asked for. Moved from server/index.mjs’s start.
+ * starts, before its runtime, which it reads only once a list is asked for.
  * @param {string} dataDir @param {import('./adapters/adapter.mjs').AdapterRegistry} adapters
  * @param {any} hosts  the hosts’ links (server/remote/serve.mjs) @param {() => any} rt  the runtime, once there is one
  * @param {boolean} [reasons]  whether an answer carries a failed model’s reason: not on a hosted Postbox, where it

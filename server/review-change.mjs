@@ -6,6 +6,7 @@
 import { folded } from '../shared/review-states.mjs';
 import { httpError } from './helpers.mjs';
 import { keptLine } from './review-moves.mjs';
+import { forgetAhead, keepTextAhead } from './review-revisions.mjs';
 import { AGAIN } from './review-store.mjs';
 import { linesBetween, restOf, workingThreads } from './review-working.mjs';
 
@@ -38,7 +39,9 @@ export const isStopped = (turn) => Boolean(turn?.abort?.signal.aborted && !turn.
 export async function changeReview(apps, where, itemId, { names, may = () => null }, rule) {
   /** @type {any} */
   let answer;
-  await apps.reviews.change(where, itemId, async ({ index, item, words, keptSince }) => {
+  /** @type {(string | null)[]} */
+  const ahead = [];
+  const changed = apps.reviews.change(where, itemId, async ({ index, item, words, keptSince }) => {
     const revision = item.revision ?? 1;
     const { content } = item.block;
     const before = await workingThreads(index, names, { revision, content, keptSince }, words);
@@ -49,6 +52,8 @@ export async function changeReview(apps, where, itemId, { names, may = () => nul
       return null;
     }
     const { threads, block, still = () => true, write, person = null } = did;
+    // The text a revision replaces is on the disk before the tick that names it, which then waits on no sync (#2602).
+    if (block) ahead.push(await keepTextAhead(apps.store, where, item));
     const lines = [
       ...(block ? [keptLine(revision + 1, content, block.content)] : []),
       ...linesBetween(before, threads, { revision: revision + (block ? 1 : 0), content: (block ?? item.block).content }, person),
@@ -82,16 +87,20 @@ export async function changeReview(apps, where, itemId, { names, may = () => nul
       },
     };
   });
+  // A text no revision named, since the change was refused, stopped or decided nothing, isn’t noted past it.
+  await changed.finally(() => forgetAhead(ahead));
   return answer;
 }
 
 /**
  * changeReview for the person, whose page says why a change wasn’t stored. @template T
  * @param {any} apps @param {string} where @param {string} itemId @param {string[]} names
- * @param {(it: any, rest: import('./review-working.mjs').Rest) => Did} rule @returns {Promise<T>}
+ * @param {(it: any, rest: import('./review-working.mjs').Rest) => Did} rule
+ * @param {() => T | null} [may]  an answer that refuses it as it’s written: the stand-in’s, whose person may come back (#2590)
+ * @returns {Promise<T>}
  */
-export const changeByPerson = (apps, where, itemId, names, rule) =>
-  changeReview(apps, where, itemId, { names }, rule).catch((e) => {
+export const changeByPerson = (apps, where, itemId, names, rule, may = () => null) =>
+  changeReview(apps, where, itemId, { names, may }, rule).catch((e) => {
     throw e.status ? e : httpError(503, e.message);
   });
 

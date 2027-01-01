@@ -1,8 +1,7 @@
-// A newer message from the sender of the message an agent is answering may already wait for it (#694). The agent
-// hears of it on its next Postbox tool result (withUrgent), so it can read that one first rather than answer the older
-// one. What waits for an agent is its inbox’s entries (server/delivery.mjs), in any thread: one in another thread is
-// named with its thread, and a turn that starts while it waits names it in its prompt too (#734). The lookup reads the
-// agent’s own entries, so it costs O(messages waiting for this agent), whatever the size of the room.
+// A newer message from the sender of the message an agent is answering may already wait for it (#694, #734;
+// designs/rooms-at-scale.md, “A newer message from the same sender”). The agent hears of it on its next Postbox tool
+// result (withUrgent). The lookup reads the agent’s own entries, so it costs O(messages waiting for this agent),
+// whatever the size of the room.
 
 import { heldBack } from './entry-held.mjs';
 
@@ -68,11 +67,9 @@ function noteFor(waiting) {
 
 /**
  * Notes naming each message from one of the turn’s senders that waits for the agent, was sent once the turn had
- * started, and wasn’t named yet in this turn. One sent in the same millisecond counts: the turn had already taken
- * what it answers. Anything sent earlier was folded into the turn, superseded by a newer wake, or skipped with Send
- * now. `turn` is the one that made the call: if Stop or Send now replaced it while the tool ran, the call’s result
- * names nothing, and the turn now running hears of the message on its own next result. Costs O(messages waiting for
- * this agent), whatever the size of the room.
+ * started, and wasn’t named yet in this turn (designs/rooms-at-scale.md, “A newer message from the same sender”).
+ * `turn` is the one that made the call: if Stop or Send now replaced it while the tool ran, the call’s result
+ * names nothing, and the turn now running hears of the message on its own next result.
  * @param {any} rt @param {string} sessionId @param {any} turn @returns {string[]}
  */
 export function newerFromSender(rt, sessionId, turn) {

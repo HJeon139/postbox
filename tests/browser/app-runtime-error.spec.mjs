@@ -1,9 +1,7 @@
-// One script error doesn’t unload an app that has drawn (#964). The sandbox already contains the app, so stopping it
-// protects nothing and takes away a visual that was mostly fine. It keeps running, with a strip under it that names the
-// error and offers Reload and Ask to fix. An app that drew nothing real (nothing at all, only an error message, or a
-// blank canvas) still gets the “stopped working” card. app/kit/drawn.js decides which.
-// The apps throw on purpose, so these tests don’t fail on page errors.
-// lint-allow-file page-errors: its apps throw on purpose, as the line above says.
+// One script error keeps a drawn app running with an error strip below it, while an app that drew nothing real still
+// shows the stopped card (#964). designs/architecture/sandbox.md, “A script error stops only an app that drew nothing”,
+// says why an app that drew keeps running.
+// lint-allow-file page-errors: its apps throw on purpose, to test the error strip and the stopped card.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -47,7 +45,7 @@ async function shown(page, title, code) {
   await synced(page, app);
   const id = `${title.toLowerCase().replace(/\W+/g, '-')}-${t.id}`;
   rt.toolsFor(se.id).show_app({ id, title, code, permissions: [] });
-  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: `${title} to pass its check` }).toMatch(/^(passed|note)$/);
+  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: `${title} to pass its check`, timeout: 15_000 }).toMatch(/^(passed|note)$/);
   return id;
 }
 

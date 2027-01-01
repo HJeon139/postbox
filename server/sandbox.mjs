@@ -15,17 +15,14 @@ import { LIMITS } from '../shared/limits.mjs';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
- * The policy for every sandbox page. Its first directive does what an iframe’s sandbox attribute does: the page
- * gets an opaque origin and may run scripts, nothing more. It’s sent by the server rather than set on the iframe
- * because some embedded browsers (the Claude desktop app’s browser pane) refuse to load frames that carry the
- * attribute. The host’s bridge only answers frames whose origin is opaque, so a page without it never runs.
- *
- * Its last directive names the one page that may frame it (#992): Postbox’s, at the origin the request came to
- * (`ancestor`, 127.0.0.1 or localhost on Postbox’s port, from the Host header the server checked). Postbox frames
- * these pages only by relative URLs, so its page and their frames always share that origin, in every embedder: the
- * page in a browser, in the Claude desktop app’s browser pane, and in view_app’s capture. The two spellings are
- * different origins, so naming both would let a page at one frame the other’s sandbox. It names the origin rather than
- * 'self', since this page’s own origin is opaque. `origin` is the listener’s, which agents name images by.
+ * The policy for every sandbox page (designs/architecture/sandbox.md, “Sandboxed pages that load nothing” and “Framed
+ * by Postbox alone”).
+ * - `sandbox` gives the page the opaque origin the host’s bridge requires before it answers.
+ * - It’s in this header, not the iframe’s attribute: the Claude desktop app’s browser pane won’t load a frame
+ *   that has one.
+ * - It ends with `frame-ancestors` naming one origin, the one the request came to (`ancestor`, from the Host header the
+ *   server checked): never both spellings, and never 'self' (#992).
+ * - `origin` is the listener’s, which agents name images by.
  * @param {string} origin @param {string} ancestor
  */
 export function csp(origin, ancestor) {

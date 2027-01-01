@@ -1,9 +1,5 @@
-// #506: a message a turn's summary gives in full reaches the agent once. A combined batch (the person's queued message
-// and an agent's wake, delivered as one) left every message but the last in the turn's summary too, so the agent read
-// it twice in one prompt; and the person's message, already posted and waiting behind a turn in another thread, came in
-// full after that turn's summary gave it. Since #1404 the person's message is posted when it's sent, and one still
-// waiting for the agent stays out of a summary, as an agent's mention waiting as an entry does (#484): it comes once,
-// whole, in its own turn.
+// #506: messages batched for one turn or waiting behind a turn in another thread stay out of the catch-up summary
+// (#484, #1404) so each message reaches the agent once, whole, in its own turn.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

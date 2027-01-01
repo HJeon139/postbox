@@ -12,6 +12,14 @@ export const PLACE_WAIT_MS = 2 * WHOLE_TIMEOUT_MS;
 /** How long it waits before it asks a host it couldn’t reach again. */
 const AGAIN_MS = 2000;
 
+/**
+ * Whether msg is a daemon’s refusal of a `place` it can read the type of, but not the `do`: one from before `forget`
+ * (#2426) or `forget-kept` (#2594) answers with a `bad-message` error that has no `re`, worded by the place validator.
+ * Only a place is checked with those words, so the refusal is this ask’s. @param {any} msg
+ */
+const refusesAsk = (msg) =>
+  msg?.type === 'error' && msg.code === 'bad-message' && msg.re === undefined && typeof msg.message === 'string' && msg.message.startsWith('place.');
+
 /** One ask over the link there is now: the answer, or null when the link was lost first. */
 function askOnce(/** @type {any} */ l, /** @type {any} */ body, /** @type {number} */ ms) {
   return new Promise((resolve, reject) => {
@@ -24,7 +32,8 @@ function askOnce(/** @type {any} */ l, /** @type {any} */ body, /** @type {numbe
     };
     const onMessage = (/** @type {any} */ msg) => {
       if (msg.type === 'placed' && msg.id === body.id) done(resolve, msg);
-      else if (refusesType(msg, 'place')) done(reject, new Error('Postbox there is an older version: update it on the host, then try again'));
+      else if (refusesType(msg, 'place') || refusesAsk(msg))
+        done(reject, new Error('Postbox there is an older version: update it on the host, then try again'));
       else if (msg.type === 'error' && msg.re === 'place') done(reject, new Error(msg.message));
     };
     const onState = () => !l.connected && done(resolve, null);
@@ -36,12 +45,28 @@ function askOnce(/** @type {any} */ l, /** @type {any} */ body, /** @type {numbe
   });
 }
 
+// A read can stop waiting for a welcome while the host manager finishes its own connection attempt.
+async function welcome(hosts, hostId, signal) {
+  if (!signal) return hosts.ensureWelcome(hostId);
+  signal.throwIfAborted();
+  let abort;
+  const stopped = new Promise((_, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+  try {
+    return await Promise.race([stopped, hosts.ensureWelcome(hostId, { signal })]);
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}
+
 /**
  * Throws with the reason when the host couldn’t do it or be reached in time.
  * @param {any} hosts  the host manager @param {string} hostId @param {Record<string, unknown>} what  place’s fields but its id
- * @param {{ waitMs?: number, againMs?: number }} [o] @returns {Promise<any>}  the `placed`
+ * @param {{ waitMs?: number, againMs?: number, signal?: AbortSignal }} [o] @returns {Promise<any>}  the `placed`
  */
-export async function askPlace(hosts, hostId, what, { waitMs = PLACE_WAIT_MS, againMs = AGAIN_MS } = {}) {
+export async function askPlace(hosts, hostId, what, { waitMs = PLACE_WAIT_MS, againMs = AGAIN_MS, signal } = {}) {
   const body = { id: randomUUID(), ...what };
   const until = Date.now() + waitMs;
   const why = Symbol('a temporary agent’s folder');
@@ -49,7 +74,8 @@ export async function askPlace(hosts, hostId, what, { waitMs = PLACE_WAIT_MS, ag
   try {
     for (let lost = 'the host didn’t answer in time'; ; ) {
       try {
-        await hosts.ensureWelcome(hostId);
+        await welcome(hosts, hostId, signal);
+        signal?.throwIfAborted();
         const answer = await askOnce(hosts.link(hostId), body, Math.max(1, until - Date.now()));
         if (answer?.why) throw Object.assign(new Error(answer.why), { final: true });
         if (answer) return answer;

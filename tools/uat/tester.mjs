@@ -196,7 +196,7 @@ Then choose one action:
 - attach_file {file, text}: attach a file the scenario names, from tests/uat/e2e/attachments/, and send it with your message.
 - full_screen {item}: press that app’s Expand button.
 - jobs {answer}: answer Postbox’s question about an agent’s background jobs, when it’s on screen: stop (“Stop it too”) or keep (“Keep running”).
-- wait {seconds}: when an agent is still working (at most ${TESTER_WAIT_S}, or the longest wait the phase asks for, up to ${WAIT_MAX_S}). It ends early once no agent is working, unless the phase asks for that wait.
+- wait {seconds}: when an agent is still working (at most ${TESTER_WAIT_S}, or the longest wait the phase asks for, up to ${WAIT_MAX_S}). It ends early once no agent is working, unless the phase asks for that wait. While an agent’s background job runs and no agent is working, a wait may be up to ${WAIT_MAX_S}, and it ends early once the job does, unless the phase asks for a wait.
 - stop: press Stop on a reply that is currently working, if one is visible.
 - next_phase: when this phase’s goal is met, or blocked after two honest tries.
 - done: after the last phase.

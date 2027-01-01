@@ -1,6 +1,6 @@
 // A review block’s comments in one place: the threads on a line (or an app’s part), the person’s draft comments there,
 // and the box a new one is written in. A comment on a selection (#179) shows the text it quotes, so it reads the same
-// in Preview and in Lines, and an agent’s comment shows its handle (#133). Split out of app/js/review.mjs.
+// in Preview and in Lines, and an agent’s comment shows its handle (#133).
 
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { ADDRESSED, authorName, OUTDATED } from '/shared/review-comments.mjs';

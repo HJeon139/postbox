@@ -1,11 +1,8 @@
 // Memory (designs/architecture/services.md, “Memory”): what an agent reads of its conversation. Every agent in a
 // conversation can read all of it. Each session keeps a marker of the last item it was given; a turn starts with what
-// came after it, from the person and the other agents (catch-up.mjs), or, in a topic or side thread, with what was said
-// there since the agent last took part (thread-catch-up.mjs), and read_conversation and read_message read further back
-// (read-message.mjs). An item reads as one line (item-lines.mjs). Memory is a service: Runtime’s constructor builds it
-// with the store, Threads, Sessions, Personas, Placement, Assets and Apps, and the `catchUpLines` port, and its modules
-// take it, never the runtime. What waits for the person and is meant for an agent comes into its catch-up only through
-// `catchUpLines`. The thread summaries are a service of their own (summary-service.mjs).
+// came after it (catch-up.mjs), or, in a topic or side thread, with what was said there since the agent last took
+// part (thread-catch-up.mjs). Its modules take Memory, never the runtime. What waits for the person and is meant for an
+// agent comes into its catch-up only through `catchUpLines`.
 
 import { READING } from '../shared/limits.mjs';
 import { catchUp, moveMarkers, turnTail } from './catch-up.mjs';

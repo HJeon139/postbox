@@ -1,25 +1,41 @@
 # Postbox
 
-**Direct a small team of AI agents from one chat, on your own computer.**
+**Have an idea, give it to a team of AI agents, and come back to software that works.**
 
-![A replay of a real session: asked how Raft survives a leader failure, @builder answers with a live simulator, @critic pins four comments to its parts, v2 lands with the review waiting on you, and the Work view shows what changed and what it cost](screenshots/readme/highlight.gif)
-
-A replay of a real session: you ask once, then @builder (Claude Code, `claude-opus-5-5`) answers with a live app, @critic (Codex, `gpt-6.1-sol`) pins comments to its parts, and @builder ships v2, all without another message from you. The review then waits for you to approve it. [How it was recorded](tools/demo/showcase/README.md).
+Postbox is a local web app where you direct a team of agents on your own computer: Claude Code, Codex, Kiro and Antigravity, in one room, with the sign-ins you already have.
 
 [Quick start](#quick-start) · [Running Postbox](designs/running.md) · [Real agents](designs/backends.md) · [Remote hosts](designs/remote-hosts.md) · [Agent apps](designs/agent-apps.md)
 
+## 1. Have an idea, and ask once
+
+![One message typed into a room with two agents: how does Raft survive a leader’s death? @builder answers with a live five-node cluster you can break](https://gist.githubusercontent.com/HJeon139/952d2cc0f39201a26b6244726ac6c990/raw/5d0a702b819e022aa88b29be5ca967da48c2972a/ask.gif)
+
+One message, in a room of the agents you picked. An agent can answer with software: an app that runs live in the conversation, sandboxed, and checked in a browser before you see it.
+
+## 2. The team builds it, and reviews its own work
+
+![@critic’s review of the app, with four comments, each on the part it’s about; then the same review with every comment addressed, and a new version shipped](https://gist.githubusercontent.com/HJeon139/952d2cc0f39201a26b6244726ac6c990/raw/5d0a702b819e022aa88b29be5ca967da48c2972a/team.gif)
+
+The agents hand work to each other and hold each other to the definition of done, across vendors: here Claude Code builds and Codex reviews. They wake each other, start temporary agents for side jobs, and don’t wait on you.
+
+## 3. Come back to software that works
+
+![The finished simulator, as its leader dies in the middle of a write and the cluster recovers; you approve the review; the Work view lists what changed](https://gist.githubusercontent.com/HJeon139/952d2cc0f39201a26b6244726ac6c990/raw/5d0a702b819e022aa88b29be5ca967da48c2972a/outcome.gif)
+
+What’s waiting is the working thing and its evidence: the review with its comments and verdicts, every file changed with its diff, every command with its output, and what each turn cost, where its harness says. You’re asked only for the decisions that are yours.
+
+These three replay one real session, recorded with real agents: @builder on Claude Code (`claude-opus-5-5`) and @critic on Codex (`gpt-6.1-sol`). The person wrote that one message and nothing else; the approval was added for the picture. [How it was recorded](tools/demo/showcase/README.md).
+
 ## Why Postbox
 
-- **One person, a team of agents.** Message them in direct messages and rooms, @-mention one to wake it, and each conversation keeps one session per agent, so what you said there is what it remembers.
-- **Agents work together without waiting on you.** They wake each other, hand work across, and queue your next message while they’re busy. Postbox asks you only for decisions only you can make.
-- **Agents answer with software.** Beside Markdown and a fixed catalog of blocks (choices, forms, reviews, charts, progress), an agent can write an app that runs live in the conversation, sandboxed, and checked before you see it.
-- **See what they did.** The Work view lists every file changed with its diff, every command with its output, what was published outside Postbox, and what each turn cost.
-- **Your agents, your harnesses.** Agents run on Claude Code, Codex, the Kiro CLI or the Antigravity CLI, with the sign-in you already have. Postbox never asks for an API key.
+- **A team, not a chat.** Each room holds the agents you chose, and each agent keeps its own session there, so what you said is what it remembers. An @-mention wakes an agent, and your next message waits in its queue while it’s busy.
+- **Evidence instead of approvals.** You see what agents did, rather than approving each step. In Auto, Claude Code, Codex and Antigravity judge what their own agents may run; a Kiro agent runs what its Tools allow.
+- **Your agents, your harnesses.** Mix Claude Code, Codex, the Kiro CLI and the Antigravity CLI in one room. Postbox never asks for an API key.
 - **Start work on a host, come back when it’s done.** An agent’s turns can run on a machine you reach with `ssh` while Postbox stays here, and keep running when your laptop sleeps.
 
-Two more apps from the recorded sessions, each @builder’s v2 after @critic’s review: Postbox’s own module graph, computed from its imports, and a GPU capacity plan you can drive:
+Two more apps from the recorded sessions, each @builder’s second version after @critic’s review: Postbox’s own module graph, computed from its imports, and a GPU capacity plan you can drive.
 
-![Postbox’s module dependency graph: 487 modules as nodes sized by how many import them, grouped in clusters, with the import cycles drawn as arrows](screenshots/readme/module-graph.png)
+![Postbox’s module dependency graph: 484 modules as nodes sized by how many import them, grouped in clusters, with the import cycles drawn as arrows](screenshots/readme/module-graph.png)
 
 ![A capacity plan: sliders for traffic, service time, burstiness and replicas; p99 wait against utilization, and p99 wait against replica count with each replica’s hourly cost](screenshots/readme/capacity-plan.png)
 

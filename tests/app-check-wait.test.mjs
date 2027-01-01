@@ -149,7 +149,7 @@ test('#337 a check a reply waits for in an ended turn is not heard by the next t
   let turns = 0;
   /** @type {(() => void) | null} */
   let endB = null;
-  s.setDeliver(async (_se, m) => {
+  s.setDeliver(async (_se, m, ctx) => {
     if (m.kind === 'app-check') return;
     turns++;
     if (turns === 1) {
@@ -161,7 +161,8 @@ test('#337 a check a reply waits for in an ended turn is not heard by the next t
       for (let i = 0; i < 50 && !awaited(s.rt.apps, s.r.appId, 2); i++) await sleep(5);
       return;
     }
-    // Turn B runs until the test ends it.
+    // Turn B answers, and runs until the test ends it.
+    ctx.text('On it.');
     await new Promise((r) => {
       endB = () => r(undefined);
     });
@@ -175,6 +176,8 @@ test('#337 a check a reply waits for in an ended turn is not heard by the next t
   s.rt.appCheck(s.r.appId, { version: 2, problems: [FAINT] });
   assert.equal(s.rt.s.apps[s.r.appId].check.heard, undefined, 'turn B never saw the check');
   assert.equal(awaited(s.rt.apps, s.r.appId, 2), false, 'turn A’s wait has the result');
+  await sleep(5);
+  assert.equal(s.rt.turns.get(s.se.id).wrote, undefined, 'turn A’s call is noted on turn A, not on turn B');
   /** @type {any} */ (endB)();
   for (let i = 0; i < 100 && !s.sent().length; i++) await sleep(5);
   assert.equal(s.sent().length, 1, 'it comes as an app-check message once turn B ends');

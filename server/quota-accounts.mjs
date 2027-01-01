@@ -1,15 +1,6 @@
 // Which places share a backend’s account (#2484; designs/architecture/adapters.md, “Quota: each backend’s usage, in the
-// composer”). A host signed in to the same Claude or Codex account as this computer reports the same usage, and keyed by
-// place it showed twice, as two bars with one figure; and when that account ran out, only the agents of the place
-// whose turn was refused were marked out of quota.
-//
-// So, when a place reports its usage, Postbox asks the harness there which account it uses, at most every REFRESH_MS:
-// here, by its own command (server/remote/host/harness-account.mjs, through its adapter); on a host, by `accounts`
-// (server/remote/hosts-accounts.mjs). The answer is an HMAC keyed by a salt this runtime makes and keeps in memory, so
-// it can be compared only within this run; it’s kept here in memory only. Places whose
-// fingerprints match share one key: the others’ records in the state’s quota say `as` that key, and hold no figures,
-// and shared/quota-key.mjs follows it. A place whose account turns out to differ, or names none, gets its own again.
-// After a restart the records keep saying `as` until a place’s account is read again.
+// composer”). Only an HMAC of what names the account leaves the harness’s computer, keyed by a salt this runtime makes
+// and keeps in memory, so fingerprints compare only within this run.
 
 import { randomBytes } from 'node:crypto';
 import { placeKeyOf, placeOfKey } from '../shared/quota-key.mjs';

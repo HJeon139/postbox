@@ -1,10 +1,6 @@
-// /compact for a backend with no compaction Postbox can run in a headless turn (#1811, #1812). The composer sends it
-// as a command (server/agent-commands.mjs), and an adapter that doesn’t act on it passed it to the model as a prompt,
-// which compacted nothing. Kiro CLI lists /compact only for its interactive chat, and its headless run has no
-// compaction option (kiro-cli 3.6.2); whether its ACP stream would take a compaction request wasn’t checked, since
-// Postbox only reads that stream from a `chat --no-interactive` run. Antigravity names none (agy 1.5.18), and Postbox
-// runs it with --disable-slash-commands. So their adapters refuse it before it’s posted, through the hook Codex uses
-// for a conversation not started yet (#425), and say why.
+// /compact for a backend with no compaction Postbox can run in a headless turn (#1811, #1812): Kiro CLI and
+// Antigravity refuse it before it’s posted, through the hook Codex uses for a conversation not started yet (#425), and
+// say why, rather than pass it to the model as a prompt (designs/backends.md, “No `/compact`”).
 
 /** /compact, alone or with words after it: what Codex runs as its compaction (codex.mjs) and the others refuse. */
 export const COMPACT = /^\/compact(?:\s|$)/;

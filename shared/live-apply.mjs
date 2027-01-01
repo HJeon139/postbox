@@ -1,13 +1,7 @@
-// How the page applies a running turn’s live frames (designs/architecture/live-progress.md, “Order” and “The
-// buffer”), kept apart from the page’s modules so it can be tested in Node (app/js/live-frames.mjs is its glue). A
-// frame goes through the reducer the page runs for stored events: a step as its item’s activityStep, a session’s live
-// fields as its patch, so everything that draws a step or a session draws it as it always has.
-// - A step frame applies only if its rev is newer than what the page has, so a late one can’t undo a newer one.
-// - A frame for an item the page doesn’t hold yet (a range not loaded, an item.add still on its way) waits, at most
-//   HELD_MOST of them, and applies once the item is there. Past that the oldest is dropped, and the applier says so
-//   (lost): the server doesn’t send a page a commit point of a step it sent live (server/live-sent.mjs), so a page
-//   that dropped one loads the state again rather than miss it.
-// - A snapshot at load brings a page that joins mid-turn up to date.
+// How the page applies a running turn’s live frames, by rev and holding those for items it doesn’t have yet
+// (designs/architecture/live-progress.md, “Order” and “The buffer, and what a page that joins gets”), kept apart from
+// the page’s modules so it can be tested in Node (app/js/live-frames.mjs is its glue). A frame goes through the
+// reducer the page runs for stored events, so everything that draws a step or a session draws it as it always has.
 
 import { EVENTS } from './state.mjs';
 

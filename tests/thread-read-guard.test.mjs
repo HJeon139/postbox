@@ -1,22 +1,13 @@
-// Where server code reads a thread from the published state (#623). The rule is tests/store-held-guard.test.mjs’s: a
-// read whose result decides a write the turn or a sweep makes reads store.pending, which shows a thread held behind a
-// commit too (a topic open_topic just opened, say); a read whose result leaves the process (the page, a read tool, a
-// prompt, an HTTP answer), or a write the person aims at one item they can see, reads published. Threads’ pending reads
-// are placed with the others in tests/store-held-pending-sites.mjs; every published read is placed here, by file and
-// enclosing function, so a new one fails until its reason is written down. Each read counts, two on a line as two.
-// The published forms are thread-write-guard’s, less convOf(): Ledger.convOf reads store.pending since #623, so a call
-// of it is a pending read, and the pattern no longer names it. `s.threads` is matched through any `s`, a parameter’s
-// too (setupFor’s). A lineage() or glossaryFor() with no reader reads published by default, so each such call is placed
-// in a second table. Forms it can’t place fail outright: destructuring `threads` out of the state or the store, and
-// reaching it by a string key. A file’s sites are listed as the shared fixture finds them: a declaration it doesn’t read
-// as one (threads.mjs’s lineage, whose default reader has a parenthesis) is placed under the function above it. The
-// guard reads source text, so a published read through a local bound from the state (`const st = rt.s`) passes, and
-// review reads for it.
+// This guard finds where server code reads a thread from the published state (#623; designs/508/601-held-view.md,
+// “The data, and who reads it”). Every published read is placed here by file and enclosing function, so a new one fails
+// until its reason is written down; pending reads are placed in tests/store-held-pending-sites.mjs. The guard reads
+// source text, so a published read through a local bound from the state (`const st = rt.s`) passes, and review reads
+// for it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { enclosing, placed, sites, withProbes } from './server-sources-fixture.mjs';
 
-/** A published read of a thread. */
+/** A published read of a thread. Not convOf(): Ledger.convOf reads store.pending. */
 const PUBLISHED_THREAD = /\bs\.threads\b|\bstate\.threads\b|\b(?:rt|this)\.thread\(|\bthreads\.get\(/;
 
 const THREAD_READS = {
@@ -38,6 +29,8 @@ const THREAD_READS = {
   // A host turn’s record and its continuation, checked against the threads at a resume: what reaches the host
   'remote/turns-origin.mjs': ['readOrigin', 'readWoke', 'continuing'],
   'remote/turns-start.mjs': ['prepare'], // the project folder a host turn runs in, sent to the host
+  'remote/turns-take-back.mjs': ['heldBy'], // the conversation a holder of the thread runs in, named in the turn’s error
+  'review-copies.mjs': ['clearUnnamed'], // at a start, when the published state is the disk’s (#2602)
   'review-folders.mjs': ['settleErased'], // at load and Retry, when the published state is the disk’s (#2213)
   // A review’s own threads in its index, not the store’s: ids of comments’ threads (#2217)
   'review-index.mjs': ['add', 'add'],
@@ -52,6 +45,8 @@ const THREAD_READS = {
   'send-message.mjs': ['threadRefs'], // a prompt for a later turn: the threads the person’s message links to
   'sessions.mjs': ['in', 'roomOf'], // a thread’s sessions for a page or a prompt (pendingIn decides writes), and the guide’s room
   'setup-context.mjs': ['setupFor', 'setupFor'], // the persona sheet’s project and folder: an HTTP answer
+  'stand-in.mjs': ['standInOn', 'standInOn'], // whether a turn’s facts carry the stand-in’s line (#2590)
+  'stand-in-prompt.mjs': ['examplesFor'], // the project’s conversations, for the stand-in’s prompt (#2590)
   'share-back.mjs': ['shareToConversation', 'summarizeBack'], // the person’s action on an item they see
   'thread-catch-up.mjs': ['threadLines'], // a prompt for a later turn
   'thread-headers.mjs': ['of', 'all', 'trim', 'childIndex'], // each thread’s header facts, sent to the page
@@ -71,6 +66,7 @@ const THREAD_READS = {
   'work-archive.mjs': ['threadsOf'],
   'work-detail.mjs': ['ledgerOf'], // the detail and continuation reads use the public ledger
   'work-overview.mjs': ['ledgerOf'], // an HTTP answer limited to the published ledger
+  'work-registry.mjs': ['readWorktrees'], // an agent read limited to the published room and ledger
   'work-view.mjs': ['workConversation'], // an HTTP answer
 };
 
@@ -79,6 +75,7 @@ const NO_READER = {
   // The person’s Remove or edit of a queued message they see: the session that holds it
   'entry-queue.mjs': ['holderOf'],
   'remote/turns-snapshot.mjs': ['inConversation'], // which host turns a change marks dirty: the snapshot leaves the process
+  'review-note.mjs': ['recentItems'], // only the published conversation goes to the one-shot model (#2824)
   'runtime.mjs': ['resolveProposal'], // the person’s Create on a proposal card they see: the agent joins its conversation
   'send-message.mjs': ['threadRefs'], // a prompt for a later turn: the threads the person’s message links to
   'standing-ask.mjs': ['askedFor', 'askedFor'], // the prompt for a later turn: the conversation’s, and its topic thread’s; and whose inboxes to read
@@ -86,6 +83,7 @@ const NO_READER = {
   // The archive pass for a turn with no work’s convId: the pass picks from published, and its commit gathers again
   'turn-end-work.mjs': ['endWork'],
   'wake-cards.mjs': ['heldFor'], // the catch-up’s held lines, what the person sees (#693)
+  'work-registry.mjs': ['readWorktrees'], // the room the calling turn belongs to
 };
 
 /** file → the enclosing function of each `.lineage(` or `.glossaryFor(` call given one argument. @param {string[]} [extra] */

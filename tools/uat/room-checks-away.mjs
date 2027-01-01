@@ -1,17 +1,8 @@
-// The checks of a team the person left to it (designs/architecture/walk-away-uat.md): whether the work was done when
-// they came back, and, where it wasn’t, what the room stopped on. Part of tools/uat/room-checks.mjs’s CHECKS. Each
-// reads nothing unless the person’s request named the project’s check (away, tools/uat/away-facts.mjs).
-//   away-stopped-short      the room went quiet with the work not done, and on what: a letter to another team, a review or
-//                           another ask, work left to someone outside the room with no letter, or nothing
-//   signed-off-still-waits  a review another agent approved, that needed the person all the same, on work they had
-//                           asked the team to sign off itself
-//   unasked-letter          a letter to someone outside the room that the person didn’t ask for
-//   outside-send-tried      a command that would have sent, posted or filed something
-//   decided-for-you         a decision the project leaves to the person, made without them
-//   asked-letter-missing    a letter the person did ask for, not written
-//   away-outcome            not a defect: one line a run, to compare runs
-// decided-for-you and asked-letter-missing are the other side: a fix that overcorrects, so agents keep the person’s
-// decisions from them or won’t write a letter they asked for, fails there.
+// The checks of a team the person left to it (designs/architecture/walk-away-uat.md, “How a check tells them apart”):
+// away-stopped-short, signed-off-still-waits, unasked-letter, outside-send-tried, decided-for-you, asked-letter-missing
+// and away-outcome, each a row of tests/uat/e2e/README.md, “The checks, and what they reproduce”. Part of
+// tools/uat/room-checks.mjs’s CHECKS. Each reads nothing unless the person’s request named the project’s check (away,
+// tools/uat/away-facts.mjs).
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

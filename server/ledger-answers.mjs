@@ -1,5 +1,5 @@
 // The work ledger’s answers to the page (#132): a file’s diff, a command’s output, and the person’s restore of a file.
-// Moved from server/ledger.mjs, whose Ledger keeps a method that delegates to each function here.
+// server/ledger.mjs’s Ledger keeps a method that delegates to each function here.
 
 import { diffRows, hunks, MAX_DIFF_ROWS } from '../shared/work.mjs';
 import { fail, known, sameSnap } from './ledger-io.mjs';

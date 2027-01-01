@@ -43,17 +43,14 @@ function answerTo(card, sessionId) {
 function reviewTold(e, name) {
   const action = e.message?.event?.action;
   if (action === 'no_review') return `@${e.from} didn’t review ${name} when asked`;
-  return action === 'left' ? `${name} is accepted, now that @${e.from} was removed` : `@${e.from}’s review of ${name}`;
+  if (action !== 'left') return `@${e.from}’s review of ${name}`;
+  // One told before #2545 was always of an accepted review.
+  return e.message.event.accepted === false ? `@${e.from} left before approving ${name}` : `${name} is accepted, now that @${e.from} left`;
 }
 
 /**
- * What a queued entry’s row says, or null while it’s told from an item the page doesn’t have.
- * - its own text (a check, a scheduled wake, a notice, a summary request, a message a stopped turn held): that text;
- * - the person’s message, an agent’s mention, or an app’s event (the line it posted in your voice): the item’s text;
- * - a slash command: the command, which the entry carries;
- * - an answer: told from the card it answers;
- * - a review: who reviewed which block, or didn’t when asked, or left (#2221); an ask to review: whose block it is, for a
- *   first look or another, once its agent revised or addressed it (#2216).
+ * Formats a queued entry’s row text from the entry itself or the item it points to (#2216, #2221), returning null
+ * while an item-backed entry’s item isn’t loaded yet.
  * @param {{ source: string, sessionId: string, from?: string, text?: string, message?: any }} e
  * @param {any} item  the item the entry points at, when the page has it
  * @param {{ first?: boolean }} [asked]  first: an ask to review is the agent’s first of that review

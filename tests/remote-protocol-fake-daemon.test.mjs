@@ -73,7 +73,16 @@ test('a read from a line’s offset replays from there, and an offset inside a l
   assert.equal(got.length, fixtureLines().length - 2);
   c.send('read', { turn: 't1', from: third.offset + 1 });
   const e = await c.next('error');
-  assert.deepEqual([e.code, e.re, e.turn], ['bad-offset', 'read', 't1']);
+  assert.deepEqual([e.code, e.re, e.turn, e.log], ['bad-offset', 'read', 't1', 'out']);
+});
+
+test('#2811: a refused input read on the fake names its log even when the turn is missing', async () => {
+  const c = client(createFakeDaemon());
+  c.send('hello', { version: PROTOCOL_VERSION, token: FAKE_TOKEN });
+  await c.next('welcome');
+  c.send('read', { turn: 'absent', log: 'in', from: 0 });
+  const e = await c.next('error');
+  assert.deepEqual([e.code, e.re, e.turn, e.log], ['no-turn', 'read', 'absent', 'in']);
 });
 
 test('a running turn on the fake follows appended lines, records the ack, and a stop ends it with SIGINT', async () => {

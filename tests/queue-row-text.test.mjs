@@ -91,6 +91,15 @@ test('a review names its block and who reviewed it, once the block comes', () =>
   assert.equal(placeholderText(e), 'A review from @critic.');
 });
 
+test('a required reviewer that left says whether the review is accepted or waits on its author (#2545)', () => {
+  const left = (/** @type {any} */ more) =>
+    entry('review', { from: 'critic', message: { kind: 'event', event: { blockId: 'draft', action: 'left', ...more } } });
+  const block = { id: 'it_1', kind: 'block', block: { id: 'draft', title: 'Launch plan' } };
+  assert.equal(queuedText(left({ accepted: false }), block), '@critic left before approving “Launch plan”');
+  assert.equal(queuedText(left({ accepted: true }), block), '“Launch plan” is accepted, now that @critic left');
+  assert.equal(queuedText(left({}), block), '“Launch plan” is accepted, now that @critic left', 'as one told before it said which');
+});
+
 test('a message’s placeholder says whose it is', () => {
   assert.equal(placeholderText(entry('person')), 'Your message.');
   assert.equal(placeholderText(entry('mention', { from: 'critic' })), 'A message from @critic.');

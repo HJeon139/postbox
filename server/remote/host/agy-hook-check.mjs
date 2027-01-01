@@ -1,6 +1,5 @@
 // Whether Antigravity’s PreToolUse hook (agy-hook.mjs) will run for a turn: the agy version, the command agy runs it
-// with, and the hooks.json that names it. Moved from agy-hook.mjs, which is at its size ceiling
-// (designs/architecture/code-size.md, “Module and function size”).
+// with, and the hooks.json that names it.
 
 import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';

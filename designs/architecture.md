@@ -159,15 +159,18 @@ Each is one line: the decision, why, and where its detail is.
 | [sandbox.md](architecture/sandbox.md) | Sandboxed pages that load nothing |
 | [diagram-legibility.md](architecture/diagram-legibility.md) | The checks on a reply, and the pipeline that brings their findings to the agent |
 | [reading-place.md](architecture/reading-place.md) | What the person is reading stays where it is (#2217): one owner of the place for each box that scrolls, holding one element with a note of what it is, so it’s found again once its review is drawn anew |
+| [review-pictures.md](architecture/review-pictures.md) | A review’s pictures for the agents asked to review it (#2581): which a turn carries, what a read gives, the record of what each reviewer had, unchanged pictures, and the verdict’s flag |
 | [review-media.md](architecture/review-media.md) | A review’s GIF, AVIF, video, SVG and long text files (proposed): checked by their bytes, copied in the background into the review’s own folder, served at most 2 MiB a range, played while they copy, and commented on by time, frame, region and line |
 | [disk.md](architecture/disk.md) | What Postbox clears from the data folder: a deleted agent’s or project’s worktree when nothing in it would be lost, and a deleted conversation’s files in `blobs/` when nothing else names them |
 | [security-boundaries.md](architecture/security-boundaries.md) | This computer alone, the page’s token, `!` commands, and what reaches the browser |
 | [people.md](architecture/people.md) | Who is asking, a person’s record and profile, and what agents are told of them |
 | [child-sessions.md](architecture/child-sessions.md) | A subagent as a session Postbox runs (built for Claude Code on this computer, the rest proposed): its temporary name, its worktree, its result, what it may do, how each harness’s own subagent tool is caught, and the order |
+| [stand-in.md](architecture/stand-in.md) | The stand-in: when a room counts as stuck on the person, the hour, how it learns the person from their past decisions, what it may and must never do, how its decisions show, the switch per room, and its record for studies |
 | [hosted.md](architecture/hosted.md) | One Postbox for a team on a server (proposed): the address it answers, sign-in at the load balancer, who may reach a room, what assumed one computer, and the slices |
 | [work-ledger.md](architecture/work-ledger.md) | The work ledger, what a command committed, and Restore |
 | [run-clock.md](architecture/run-clock.md) | Run clocks for timed trials, off by default: state, the turn’s line, holds and stops, and the outage limit |
 | [remote-hosts.md](architecture/remote-hosts.md) | The daemon, its protocol, the shim, turn states, the SSH connection, security and keeping a host up to date |
+| [remote-protocol.md](architecture/remote-protocol.md) | The remote protocol, a child of remote-hosts.md: the JSON lines Postbox, its daemon and a turn’s shim speak, their versions and tokens, and the layout of a turn’s folder on the host |
 | [view-app.md](architecture/view-app.md) | An agent sees its app, in a pinned headless browser |
 | [code-quality.md](architecture/code-quality.md) | The linters and checks, and how an exception is written |
 | [code-size.md](architecture/code-size.md) | Length ceilings, what a split is for, what a move may change, and which module owns which state |

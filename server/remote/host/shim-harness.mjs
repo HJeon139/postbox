@@ -2,6 +2,7 @@
 // in it: the answer to initialize, a queued tool’s text, and how long a wait was. It logs only to stderr.
 
 import { hostLeftOut } from '../../../shared/block-updates.mjs';
+import { namedImageParts } from '../../../shared/remote-protocol-parts.mjs';
 
 /** The same answer to initialize as the laptop’s server/mcp.mjs; tests/integration/remote-shim.test.mjs compares them. */
 const PROTOCOL = '2025-06-18';
@@ -25,6 +26,12 @@ export const send = (msg) => {
 export const respond = (id, result) => send({ jsonrpc: '2.0', id, result });
 export const fail = (id, code, text) => send({ jsonrpc: '2.0', id, error: { code, message: text } });
 export const textResult = (text, isError = false) => ({ content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) });
+
+/**
+ * A result with a reply’s pictures after its text, each after its name, as the laptop’s server/mcp.mjs gives a review’s
+ * (#2581). @param {{ content: any[], isError?: boolean }} result @param {{ name: string, mimeType: string, data: string }[] | undefined} images
+ */
+export const withImages = (result, images) => (images?.length ? { ...result, content: [...result.content, ...namedImageParts(images)] } : result);
 
 /** What a queued tool returns once the daemon has taken it, after the host’s own checks (#827), with what of an update they left out. */
 export const queuedText = (name, args) =>

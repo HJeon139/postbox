@@ -1,10 +1,6 @@
-// An agent whose turn only waits on its background work, a job or a subagent that runs on after its reply, says so on
-// its ring (#189): “Waiting on background work”, held still in the idle color, rather than “Calling tools” with a dot
-// that crosses the ring. Its session’s state stays “tool”, so messages to it still wait; `background` says what on.
-// A call of its own after that wait turns the ring back to calling tools. A side thread’s line says the wait too. The
-// agents report through the harness-event contract from scripts the spec holds at each stage
-// (tests/browser/live-scripts.mjs), as Claude Code’s stream does in tests/fixtures/claude-code/background-done.jsonl and
-// background-subagent.jsonl.
+// An agent waiting only on a background job or subagent (#189) shows a still “Waiting on background work” ring while
+// its session stays busy (`state: 'tool'`). Its side-thread line and Agents entry say so too, and a call of its own
+// turns them back to “Calling tools”.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

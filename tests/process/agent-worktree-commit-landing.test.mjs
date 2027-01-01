@@ -1,9 +1,6 @@
-// #1932: once Postbox has made the commit at the end of an Antigravity turn (#1709, #1844), its index goes into the
-// worktree’s index.lock and is renamed over the index. If that write or rename failed after the branch had moved, the
-// worktree’s index stayed the old one, and the agent’s own next `git commit` would undo the turn on its branch; a
-// failed write also made the turn’s end reject. Postbox now orders it the other way, its new index in place before
-// the branch moves: a failure here leaves the branch and the index agreeing, with the turn’s work still in the folder.
-// Against real git, in the shared temp home, with git’s runner wrapped to break the step right after the commit.
+// #1932, against real git: landing the end-of-turn commit puts the new index in place before it moves the branch, so a
+// failure to write or rename the index leaves the branch and the index aligned, keeps the turn’s work on disk, and
+// resolves rather than rejecting.
 
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs';

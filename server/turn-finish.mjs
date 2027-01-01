@@ -1,20 +1,25 @@
 // A turn's end: what it leaves on its replies and the session, and a failed reply with its Retry. Each other
 // concern's step listens to the signals it raises, in order (designs/architecture/services.md, “The end of a turn”;
-// server/turn-end-listeners.mjs, then server/inbox-listeners.mjs). Moved from server/runtime.mjs (#1236). Named for
-// finishing a turn: turn-end-work.mjs is only its work ledger's end.
+// server/turn-end-listeners.mjs, then server/inbox-listeners.mjs). Named for finishing a turn: turn-end-work.mjs is only
+// its work ledger’s end.
 
-import { emptyReply, endedWithoutReply } from './empty-reply.mjs';
+import { whileRunning } from './adapters/exit-how.mjs';
+import { failsToParent } from './child-waits.mjs';
+import { emptyReply, endedQuietly, endedWithoutReply, tellSenders } from './empty-reply.mjs';
 import { failureClass } from './harness-failure.mjs';
-import { liveEnd } from './live-buffer.mjs';
+import { liveEnd, storedStep } from './live-buffer.mjs';
 import { modelStopMessage } from './model-stop-message.mjs';
 import { keepCut } from './quota-again.mjs';
-import { neverReached, takenBack } from './store-outage.mjs';
+import { tellOut } from './quota-teammates.mjs';
+import { picturesSettled } from './review-picture-settle.mjs';
+import { gated, neverReached, takenBack } from './store-outage.mjs';
 import { heldBy } from './turn-held.mjs';
 import { askedOf, replyMarks } from './turn-marks.mjs';
 import { outOfQuota, quotaBack } from './turn-quota.mjs';
 import { foldSteps, settleSubagentSteps } from './turn-steps.mjs';
 import { afterTransient, autoRetryEnds, forgetWait, transientMarks, transientRetry, transientSession } from './turn-transient.mjs';
 import { wakeRetry } from './wake-retry.mjs';
+import { ownWake } from './worked-past.mjs';
 
 /**
  * A turn ended, with err when it failed or was stopped: it leaves the running turns, its replies and the session show
@@ -44,8 +49,13 @@ export function endTurn(rt, turn, err) {
   // The backend failed it before it reached the agent (store-outage.mjs, neverReached), decided from the backend’s own
   // error: one that ended with no reply ran, and its agent had what it took (#1171, #1904).
   const neverRan = Boolean(err) && neverReached(rt, turn, err);
+  // It reached its agent: the review pictures it carried are no longer pending, unless its host turn may still be
+  // attached, whose attached turn settles them (review-picture-settle.mjs, picturesSettled, #2581).
+  if (!neverRan) gated(rt, () => picturesSettled(rt, se.id, turn));
   // A turn that ends with no reply is never posted as an empty message (#485, empty-reply.mjs): it fails, saying so.
   if (!err && endedWithoutReply(turn, items)) err = emptyReply(rt, se, turn);
+  // One only agents’ mentions woke that did nothing ends quietly, and its senders hear so at their next turn (#2531).
+  else if (!err && endedQuietly(turn)) tellSenders(rt, se, turn);
   // How it ended, for the entries its replies’ mentions make as they settle (mention-entries.mjs).
   turn.endErr = err;
   settleReplies(rt, turn, err);
@@ -80,13 +90,9 @@ function settleReplies(rt, turn, err) {
 }
 
 /**
- * The session failed, and needs the person, who hears it at once. Out of quota, it doesn’t need them, who can’t act on
- * it before the reset (#442): its row says so, its reply without an alert, and the backend’s one notice. Failed for its
- * provider (#1713), it doesn’t either while it tries again on its own, as the person could do no more than Retry. Once
- * its tries run out it needs them as any failed turn does, the owner’s decision, as nothing else starts it again; the
- * agents waiting on it hear so too (turn-transient.mjs). A scheduled wake’s turn the network took, whose schedule goes
- * again on its own, doesn’t need them either: its row says when it retries (wake-retry.mjs). Once its retries run out,
- * or for any other failure, it needs them as any failed turn does.
+ * The session failed, and needs the person, who hears it at once, unless it’s out of quota or retrying on its own,
+ * which the person can’t act on (designs/rooms-at-scale.md, “Which state an agent shows”). Once its retries run out,
+ * it needs them as any failed turn does.
  * @param {any} rt @param {any} se @param {any} turn
  * @param {{ target: string, message: string, failure: any, transient: any, wake: { scheduleId: string, at: number } | null }} why
  */
@@ -121,8 +127,31 @@ function markFailed(rt, se, turn, { target, message, failure, transient, wake })
   if (quota) {
     rt.threads.patchItem(turn.threadId, target, { outOfQuota: true });
     keepCut(rt, turn, target);
+    tellOut(rt, se, turn, quota);
   } else if (transient) afterTransient(rt, se, turn, transient, target);
-  if (!quota && !waits && !wake && !cli) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);
+  // A temporary agent that closes for it needs no one either: its parent hears why (child-waits.mjs; #2548).
+  if (!quota && !waits && !wake && !cli && !failsToParent(rt, se.id)) rt.threads.notify('blocking', se, `@${se.handle}’s reply failed`, message, turn.threadId);
+}
+
+/**
+ * The reply a failed turn that posted none ends as. A turn that only thought posted none (turn-context.mjs, #2531), so
+ * its thoughts go in this one, folded as a reply’s steps are at its end. @param {any} rt @param {any} se @param {any} turn
+ */
+function failedReply(rt, se, turn) {
+  const steps = (turn.steps ?? []).map(storedStep);
+  const { id } = rt.threads.addItem(turn.threadId, {
+    kind: 'agent',
+    sessionId: se.id,
+    personaId: se.personaId,
+    handle: se.handle,
+    turnId: turn.id,
+    text: '',
+    status: 'failed',
+    ...(steps.length ? { activity: { steps } } : {}),
+    ...replyMarks(turn),
+  });
+  if (steps.length) foldSteps(rt, turn.threadId, id);
+  return id;
 }
 
 /** What a reply lost to the network says, as Postbox sends what its turn took once more (#466). */
@@ -147,20 +176,9 @@ function endFailed(rt, se, turn, err) {
   const transient = transientRetry(rt, se, turn, failure);
   // A wake’s own retry, re-armed as the turn settled: nobody is alarmed while it goes again (wake-retry.mjs).
   const wake = wakeRetry(rt, turn, failure);
-  const message = modelStopMessage(err.userMessage ?? err.message ?? 'The agent stopped unexpectedly.', failure);
-  const target =
-    turn.segment ??
-    turn.first ??
-    rt.threads.addItem(turn.threadId, {
-      kind: 'agent',
-      sessionId: se.id,
-      personaId: se.personaId,
-      handle: se.handle,
-      turnId: turn.id,
-      text: '',
-      status: 'failed',
-      ...replyMarks(turn),
-    }).id;
+  const said = whileRunning(err.userMessage ?? err.message ?? 'The agent stopped unexpectedly.', err, turn);
+  const message = modelStopMessage(said, failure);
+  const target = turn.segment ?? turn.first ?? failedReply(rt, se, turn);
   rt.threads.patchItem(turn.threadId, target, {
     status: resends ? 'retried' : 'failed',
     error: message,
@@ -169,6 +187,8 @@ function endFailed(rt, se, turn, err) {
     ...(wake ? { wakeRetry: true } : {}),
     retry: turn.retry ?? null,
     asked: askedOf(turn),
+    // Its agent’s own wake, carrying no one’s message, ends once the agent works again (worked-past.mjs, #2646).
+    ...(ownWake(turn, took) ? { ownWake: true } : {}),
     ...(err.remote ? { remote: err.remote } : {}),
     ...(err.rawEnding ? { rawEnding: err.rawEnding } : {}),
     // A reply with no words of its own says what the turn held, before its error (turn-held.mjs).

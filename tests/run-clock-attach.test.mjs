@@ -1,9 +1,6 @@
-// A host turn from before a restart, attached again while its agent’s run clock holds it (#1526, the integrator’s P1-a
-// on #1522): the clock ran out while Postbox was down, or was paused while the turn waited to be attached. The turn may
-// be working on its host, so the clock lists it as still to stop, and Postbox asks its host to stop it once the
-// attach has made its remote turn; the host’s confirmation records clock.stopped. The host is
-// tests/remote-turns-helpers.mjs’s fake daemon and link. No real timer runs: mock timers stand in for setTimeout,
-// setInterval and Date, and each wait is on the event loop’s turns, with real time as its bound (tests/until-turns.mjs).
+// This test checks run-clock stops on host turns reattached after restart (#1526): an expired or paused clock lists
+// unattached host turns as stopping until the host confirms stop (or reports them gone), recording clock.stopped. The
+// test uses mock timers and tests/remote-turns-helpers.mjs.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';

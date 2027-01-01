@@ -1,10 +1,7 @@
-// The Work view for an agent on a remote host (#120): one line per host says its files aren’t recorded, with the
-// host’s name; the files the agent edited there are listed without lines, a diff or Restore, in the pane, in a turn
-// and full screen; a host’s commit doesn’t claim to be pushed or not; axe finds nothing; and nothing scrolls
-// sideways. Every case runs at 1280 and at 375 px.
-// The server’s own work ledger is fed two recorded Claude Code turns (tests/fixtures/claude-code/ledger-*.jsonl) as
-// turns on a host, the way the runtime does for a remote persona. No host or SSH is involved. Moved from
-// tools/check-work-remote.mjs (#303).
+// This spec checks the Work view for an agent on a remote host (#120), at 1280 and 375 px with axe and an overflow
+// check. A note says the host’s files aren’t recorded, and the files the agent edited there are listed without a diff
+// or Restore in the pane, in a turn and full screen, without asking the server for a diff. A host’s commit makes no
+// claim about a push.
 
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -60,7 +57,6 @@ test.afterAll(async () => {
   await app?.stop();
 });
 failOnPageErrors(test);
-// Light, as the old check ran it.
 test.use({ colorScheme: 'light' });
 
 /** Opens the conversation with Work in the pane, once the page has heard everything the server did. */
@@ -169,7 +165,7 @@ async function turnFiles(page) {
   await expect(full, 'full screen to end').toHaveCount(0);
 }
 
-/** full screen, the files on the host, and a commit there that doesn’t claim to be pushed */
+/** full screen, the files on the host, and a commit there that says its push state is unknown */
 async function fullScreen(page) {
   const pane = await openWork(page);
   const asked = watchDiffs(page);
@@ -184,8 +180,9 @@ async function fullScreen(page) {
   await expect(files.getByRole('heading', { name: /^Files/ })).toHaveText(/^Files4$/);
   await expect(full.locator('.work-tile b'), 'the summary’s tiles are still there').toHaveCount(3);
   const vcs = full.locator('#work-vcs');
-  await expect(vcs).toContainText(/Ledger test on master · builder on host\.example\.com/);
-  await expect(vcs).not.toContainText(/Not pushed|files unknown/);
+  // The host’s commit is marked like any other, and says its push state is unknown, never “Not pushed”, when the host doesn’t answer (#718).
+  await expect(vcs).toContainText(/Ledger test on master \(newest recorded\).*Push state unknown · builder on host\.example\.com/);
+  await expect(vcs).not.toContainText(/Not pushed/);
   await expect(vcs).toContainText(/Made branch feature · builder on host\.example\.com/);
   await expect(vcs).toContainText(/Pushed feature to \/workspace\/remote\.git \(feature → feature\) · builder on host\.example\.com/);
   await expect(full.locator('#work-commands')).toContainText(/builder on host\.example\.com/);
@@ -204,7 +201,7 @@ async function fullScreen(page) {
 const CASES = /** @type {const} */ ([
   ['the pane says, in one line with the host’s name, that files on the host aren’t recorded', paneNote],
   ['a turn lists its host’s files, and one opens full screen with no diff and no Restore', turnFiles],
-  ['full screen, the files on the host, and a commit there that doesn’t claim to be pushed', fullScreen],
+  ['full screen, the files on the host, and a commit there that says its push state is unknown', fullScreen],
 ]);
 for (const { width, height, phone } of SIZES)
   test.describe(`${width} px`, () => {

@@ -1,8 +1,7 @@
 // Attached Claude Code sessions: a session you started in a terminal can join Postbox. It becomes an agent whose
 // folder is the session’s folder, and Postbox resumes that same Claude Code session when you write to it. What you
 // type in the terminal is mirrored into the thread, marked “from terminal”, by polling the session’s transcript. Lines
-// written during Postbox’s own turns are skipped, so nothing shows twice. Moved out of server/runtime.mjs; Runtime
-// keeps a method of the same name that delegates here.
+// written during Postbox’s own turns are skipped, so nothing shows twice.
 
 import { basename } from 'node:path';
 import { contentBlocks, listClaudeSessions, recentHistory, TranscriptTail, typedText } from './adapters/terminal-mirror.mjs';

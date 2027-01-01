@@ -116,7 +116,7 @@ function reviewSend(rt, threadId, it, values, personId) {
 /**
  * @param {any} rt @param {string} threadId @param {string} itemId @param {string} action @param {any} values
  * @param {number} [revision]  the revision of the block the person answered, as their page showed it (#123)
- * @param {{ id: string, keep: () => void }} [sender]  who they are, as a message’s sender is (identity/session.mjs): a
+ * @param {{ id: string, keep: () => void, may?: () => any }} [sender]  who they are, as a message’s sender is (identity/session.mjs): a
  *   review tells several people apart (#2221)
  */
 export function act(rt, threadId, itemId, action, values, revision, sender) {
@@ -169,7 +169,8 @@ function answered(rt, threadId, it, { action, values, revision, sender }) {
 /**
  * The person’s send on a review, in its turn (review-change.mjs): its comments become their threads on it, in the one
  * write that records the answer (#1143). @param {any} rt @param {string} threadId @param {string} itemId
- * @param {{ action: string, values: any, revision?: number, sender?: { id: string, keep: () => void } }} answer
+ * @param {{ action: string, values: any, revision?: number, sender?: { id: string, keep: () => void, may?: () => any } }} answer
+ *   sender.may: an answer that refuses the send, asked again as it’s written (the stand-in’s, #2590)
  */
 function submitReview(rt, threadId, itemId, answer) {
   const { values, sender } = answer;
@@ -211,6 +212,7 @@ function submitReview(rt, threadId, itemId, answer) {
         },
       };
     },
+    sender?.may,
   );
 }
 

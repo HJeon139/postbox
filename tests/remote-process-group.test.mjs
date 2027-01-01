@@ -69,3 +69,20 @@ test('#120: signalGroup and stopJobUnder on a remote child: the daemon’s stop,
   await gone;
   assert.deepEqual(f.calls, []);
 });
+
+test('#2081: stopTurn on a remote child whose host never says it ended sends the stop again at the deadline, says so, and lets go', async () => {
+  const d = createFakeDaemon({ autoEnd: false, stopExit: null });
+  const child = remoteSpawn({ connection: connectTo(d), harness: 'kiro-cli', folder: FOLDER, stdin: 'none', turn: 'tu' })('kiro-cli', []);
+  await until(() => sent(d, 'read').length === 1, 'the read');
+  const f = forbidden();
+  let unreached = 0;
+  const { gone } = await stopTurn(child, { exited: new Promise(() => {}), kill: f.kill, list: f.list, remoteMs: 30, unreached: () => unreached++ });
+  const outcome = await Promise.race([gone.then(() => 'gone'), new Promise((r) => setTimeout(() => r('still waiting on the host'), 1000))]);
+  assert.equal(outcome, 'gone');
+  assert.equal(unreached, 1);
+  await until(() => d.stops.length === 2, 'the second stop');
+  assert.deepEqual(d.stops, ['tu', 'tu']);
+  assert.equal(child.ended, false, 'the child still hears the host, should it end the turn later');
+  assert.deepEqual(f.calls, []);
+  child.finish({ code: null, signal: 'SIGINT' });
+});

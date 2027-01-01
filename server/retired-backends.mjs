@@ -1,9 +1,7 @@
-// The Agent SDK backend is gone (#1831): it ran the same Claude Code, with the same sign-in, models and tools, inside
-// Postbox’s own process, and couldn’t run on a host. A store an older Postbox wrote can still name it, so what it
-// holds moves to Claude Code as the store loads, with nothing for the person to answer. The agent keeps its settings,
-// its folder, its memory and its place in each conversation, and its next turn resumes the same session: the SDK ran
-// Claude Code’s CLI, which keeps a session by its id whichever of the two started it. If the CLI no longer has it, the
-// turn starts a new session and tells the agent so, as for any session Claude Code lost (server/adapters/claude-code.mjs).
+// The Agent SDK backend is gone (#1831; designs/backends.md, “The Agent SDK backend is gone”): what a store an older
+// Postbox wrote holds on it moves to Claude Code as the store loads. The session carries over because the SDK ran
+// Claude Code’s CLI, which keeps a session by its id whichever of the two started it; a turn whose session the CLI no
+// longer has starts a new one and tells the agent so (server/adapters/claude-code.mjs).
 
 /** The backend’s name in a store an older Postbox wrote. */
 const AGENT_SDK = 'agent-sdk';

@@ -1,9 +1,6 @@
-// #2294’s host-mode fault, lose-link (tools/uat/hosts-watch.mjs does the faults): Postbox’s link to a host gives up while
-// a turn runs there, and the host comes back with the turn still going, so the turn is lost and then replayed. kill-ssh
-// doesn’t reach that: Postbox retries a killed ssh by itself, and the turn never notices. A link gives up only on a
-// failure Postbox doesn’t retry (server/remote/ssh-failures.mjs, FAILURE_KINDS), so here the host’s launcher can’t be
-// run for a moment (ssh exits 126, could-not-start) while the daemon and the turn go on. Then the launcher is put back,
-// and the host is asked to connect as its card’s Reconnect does.
+// #2294’s host-mode fault, lose-link (tests/uat/e2e/README.md, “Host mode”). A link gives up only on a failure Postbox
+// doesn’t retry (server/remote/ssh-failures.mjs, FAILURE_KINDS), so the host’s launcher is made unable to run for a
+// moment (ssh exits 126, could-not-start) while the daemon and the turn go on.
 
 import { sleep } from '../browser.mjs';
 import { reconnect } from './driver-hosts.mjs';

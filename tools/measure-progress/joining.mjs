@@ -1,6 +1,5 @@
 // A page joining mid-turn, for the live-progress measurement (tools/measure-progress.mjs): /api/state as a new page
 // loads it, and tabs reconnecting to the store’s stream (wire.mjs), on the sections’ measured store (sections.mjs).
-// Moved from sections.mjs.
 
 import { pageState } from '../../server/page-state.mjs';
 import { makeRooms, play, scriptTurns } from './drive.mjs';

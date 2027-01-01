@@ -40,4 +40,6 @@ if (old && old !== HOOKS) {
   if (own.length) console.log(`hooks: git no longer runs ${own.join(', ')} in ${dir}; ${MOVE}`);
 }
 execFileSync('git', ['config', 'core.hooksPath', HOOKS], { stdio: 'inherit' });
-console.log(`hooks: git now runs the hooks in ${HOOKS}: commit-msg checks each message, and pre-commit runs npm run lint:project.`);
+console.log(
+  `hooks: git now runs the hooks in ${HOOKS}: commit-msg checks each message, pre-commit runs npm run lint:project, and pre-push checks the commits for private data.`,
+);

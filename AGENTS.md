@@ -49,14 +49,14 @@ POSTBOX_STREAM_LAG=300 npx playwright test   # with the server’s events 300 ms
 
 - Plain American English, sentence case and curly quotes (‘ ’ “ ”), in the UI, the docs and code comments. Buttons say what they do. Errors say what happened and what to do next (designs/intent.md, “Writing”). `lint-copy` checks American spelling everywhere, and curly quotes in what people read in the app; quotes in the docs are on you.
 - Diagrams are Mermaid, never ASCII art (designs/engineering-practices.md, “Words, diagrams and commits”).
-- A comment points at what lasts, an issue number or a design section by its title, never a prompt or a step number. It’s readable without following the link (designs/developing.md, “Code comments”).
+- A comment states a constraint in a line, readable without its link: an issue or section by title, never a prompt or step. Reasoning goes in `designs/`. Delete what you make untrue (designs/developing.md, “Code comments”).
 
 ## Commits, branches and pull requests
 
 - Conventional Commits: `type(scope): what changed`, lowercase, the header within 100 characters. The body says why. `Fixes #n` goes on its own line, one per issue. `feat` bumps the minor version, `fix` the patch, and `type!` the major (designs/engineering-practices.md, “Commits and versions”). CI checks the messages and releases each merge to `main` once `main`’s checks pass on it.
 - One commit per fix, so each can be reviewed and reverted alone. A move of code is its own commit.
 - Branch from `main` and stay based on it. Don’t push to `main`.
-- Run `npm run hooks` when you set up a clone or a worktree. It turns on `.githooks/commit-msg`, which checks each message, and `.githooks/pre-commit`, which runs `npm run lint:project` and stops a commit it fails. See designs/developing.md, “Running the gate”.
+- Run `npm run hooks` when you set up a clone or a worktree. It turns on the hooks in `.githooks/`: `commit-msg` checks each message, `pre-commit` runs `npm run lint:project`, and `pre-push` stops a push that holds a token, a home path or an email. See designs/developing.md, “Running the gate”.
 - A pull request’s body says why, what changed, how it was verified, and what’s not done (designs/developing.md, “The pull request’s body”).
 - When you take an issue for a pull request, claim it as CONTRIBUTING.md says: assign yourself (`gh issue edit <n> --add-assignee @me`) and comment, or comment and ask the maintainer to assign you.
 

@@ -1,4 +1,4 @@
-// A request’s JSON body, as every route but the upload reads it. Moved from server/index.mjs.
+// A request’s JSON body, as every route but the upload reads it.
 
 import { httpError } from './helpers.mjs';
 

@@ -1,14 +1,6 @@
 // Triggers: what a targeted scenario’s phase is there to cause, as deterministic predicates over what a run records
-// (the same facts the checks read, tools/uat/checks.mjs). A check says whether Postbox got something wrong; a trigger
-// says whether the run reached the code path at all. A P0 run that never made Postbox refuse an update over an unread
-// answer hasn’t tested #123’s fix, however clean its checks are.
-//
-// A phase names its triggers (`- triggers: wake-full-text` in tests/uat/e2e/scenarios/p0.md). The runner moves on once
-// they’ve all happened, or at the phase’s step cap, when it records a coverage gap. Each trigger reads:
-//   facts.state      items: an allowed wake request and what the woken agent got (#108)
-//   facts.streams    each agent turn’s raw stream: Postbox’s tool calls and what Postbox answered (#123, #125)
-//   facts.events     the history: sessions’ background jobs and Stop’s question about them (#126)
-//   facts.probes     what the runner saw on the page: a notice that Postbox refused an answer as stale (#123)
+// (the facts the checks read, tools/uat/checks.mjs). A check says whether Postbox got something wrong; a trigger says
+// whether the run reached the code path at all (tests/uat/e2e/README.md, “How long a run is”).
 
 import { ALLOW_ONCE_TRIGGERS } from './allowonce-triggers.mjs';
 import { ASK_QUESTION_TRIGGERS } from './ask-question-triggers.mjs';

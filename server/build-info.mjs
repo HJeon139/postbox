@@ -1,9 +1,6 @@
-// The build the server is running: its version from package.json, and the commit it was built from. The commit comes
-// from POSTBOX_COMMIT when a package was built with it, else from the git checkout Postbox runs in, else from
-// server/build-commit.txt, which `npm pack` writes into the package (#157), else it’s unknown. Git counts only when
-// Postbox’s folder is the top of the checkout: an installed copy can sit inside someone else’s repository, whose
-// commit isn’t Postbox’s. The sidebar shows both under Personas, so a bug report or a screenshot says which build it
-// came from.
+// The build the server is running: its version from package.json, and the commit it was built from (#157). Git counts
+// only when Postbox’s folder is the top of the checkout: an installed copy can sit inside someone else’s repository,
+// whose commit isn’t Postbox’s.
 //
 //   node server/build-info.mjs pack     writes server/build-commit.txt (npm’s prepack)
 //   node server/build-info.mjs unpack   removes it again (postpack), so a clone never shows a stale one

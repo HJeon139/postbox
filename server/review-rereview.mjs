@@ -1,16 +1,13 @@
-// Re-review (#2216): when a review’s agent addresses (resolves) a reviewer’s thread, revised or not, or revises the text
-// of one, the reviewer gets a Re-review entry, an entry of its own source pointing at the block
-// (designs/rooms-at-scale.md, “What an entry is”). Entries are never merged, but one turn takes all of a reviewer’s that
-// wait on one block, and each is read from the block as it is when the turn starts, so the reviewer reads the newest
-// revision once. An update that neither addresses nor revises one of its threads makes none, and the person is never
-// woken for it. A reviewer the review requires is asked for its verdict instead (#2221, review-turns.mjs, nextTurn), by an
-// entry of the same source. The reviewer settles its addressed threads with review_block: an approval resolves them, and resolve or
-// reopen name them (designs/review-experience.md, “Re-review”, decisions 1 and 8).
+// Re-review (#2216; designs/review-experience.md, “Re-review”): when a review’s agent addresses (resolves) a reviewer’s
+// thread, revised or not, or revises the text of one, the reviewer gets a Re-review entry pointing at the block, and one
+// turn takes all of a reviewer’s that wait on it. A reviewer the review requires is asked for its verdict instead
+// (#2221, review-turns.mjs, nextTurn).
 
 import { ADDRESSED, commentAt, OUTDATED, PERSON, startedBy } from '../shared/review-comments.mjs';
 import { splitLines } from '../shared/review-diff.mjs';
 import { sendOf } from '../shared/review-send.mjs';
-import { awaitsOf, isRequired, lastByHandle, lastOf, owes, requiredOf, standing, unheardBy, waitsOf } from '../shared/review-states.mjs';
+import { awaitsOf, isRequired, lastByHandle, lastOf, owes, requiredOf, standing, unheardBy } from '../shared/review-states.mjs';
+import { waitsOf } from '../shared/review-waits.mjs';
 import { namesOf } from '../shared/review-words.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { countWake, REVIEW_STOPPED } from './chain-stop.mjs';
@@ -45,11 +42,9 @@ function answersNotYet(existing, patch, before, after) {
 }
 
 /**
- * The Re-review entries a review’s update makes, one for each reviewer whose threads it is over (#2216): one it
- * addresses, revised or not, as the author resolving a reviewer’s comment asks that reviewer again; or, in a revision,
- * one whose text changed or went. A revision that opens a closed review asks for every comment it leaves addressed:
- * addressed while it was closed, or before, its reviewer wasn’t asked, or that went unread (dropSpent). As a function that sends them once the update is written, so each reads it. Read before
- * the write, which patches the item in place. The person’s threads make none: they read them when they look.
+ * The Re-review entries a review’s update makes, one for each reviewer whose threads it is over.
+ * Read before the write, which patches the item in place, and returned as a function that sends them once the update
+ * is written, so each reads it. The person’s threads make none: they read them when they look.
  * @param {any} apps @param {any} author  the session that revises @param {any} existing  the review as it is
  * @param {any} patch  the revision to write @param {string} where  the thread the review is in
  * @param {{ after?: any }} [o]  a turn still changing what’s reviewed, whose end the entries wait for
@@ -306,12 +301,27 @@ export function reviewStopped(rt, se, e, { how, by }) {
   // What no verdict said, which its author was to hear: it reads so at its next turn.
   if (e.source === 'review' && e.message.event.action !== 'review')
     return how === 'stopped' ? rt.sessions.tell(se.id, noReviewSays(e.message.event)) : undefined;
-  // An agent that left is asked no more; one the review requires is found as one that didn’t answer (#2221).
-  if (e.source === 'rereview' && isRequired(it, se.personaId)) return how === 'stopped' ? checkAsks(rt, se.id, { stopped: by === 'you' }) : undefined;
+  // One on the review’s list, counted now or not: stopped, it’s found as one that didn’t answer (#2221); removed, it’s asked
+  // no more, and its author hears that it left (reviewerLeft, #2545).
+  const listed = it.required?.some((/** @type {any} */ r) => r.who === se.personaId);
+  if (e.source === 'rereview' && listed) return how === 'stopped' ? checkAsks(rt, se.id, { stopped: by === 'you' }) : undefined;
   if (e.source === 'rereview') rt.threads.patchItem(e.threadId, it.id, { unasked: owed(it, se.handle) });
   else rt.threads.patchItem(e.threadId, it.id, { reviews: unheardBy(it, sender.personaId) });
   const what = e.source === 'rereview' ? `was asked to re-review ${it.block.id}` : `heard your review of ${it.block.id}`;
   rt.sessions.tell(sender.id, `@${se.handle} was ${how} before it ${what}. It’s all on the block; send it again if @${se.handle} should act on it.`);
+}
+
+/**
+ * Whether a sender still here is told of a review or re-review that an agent removed never heard: by reviewStopped, or, when
+ * the agent was the last its review required, as its removal succeeds (reviewerLeft, #2545). When neither tells, what
+ * waited is passed on with the rest the agent left unread (unread-left.mjs, #2553). @param {any} rt @param {any} e  the entry
+ */
+export function removedTells(rt, e) {
+  // As reviewStopped finds them: the review, and its sender while it’s still here.
+  const it = e.message?.event?.from && rt.store.pending.item(e.threadId, e.itemId);
+  const here = rt.sessions.pendingIn(rt.threads.conversationToWrite(e.threadId)).some((/** @type {any} */ x) => x.handle === e.from && !x.retiredFork);
+  if (!it || !here) return false;
+  return e.source === 'rereview' || e.message.event.action === 'review';
 }
 
 /** Why a request for changes that says nothing isn’t sent. @param {string} author */

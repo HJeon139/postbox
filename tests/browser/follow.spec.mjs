@@ -1,7 +1,6 @@
-// Apps and asking blocks follow the conversation (#49, #92): a new version, or a block that asks again, shows at the
-// newest point, in view without scrolling, with a one-line stub where it was that leads to it, one live copy, and the
-// transcript’s anchoring intact: what you were reading stays put, and if you were reading the item, its stub holds its
-// place. ⌃J reaches a block that moved. Each test has a room of its own. Moved from tools/checks/follow.mjs (#303).
+// An updated app, or a block that asks again, moves to the newest point with a stub where it was, and what you read
+// stays still in the main view and the side panel (#49, #92). ⌃J reaches a block that moved, and brings a block into
+// view even when it grows under the jump (#410).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

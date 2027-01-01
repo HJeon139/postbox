@@ -11,12 +11,13 @@ import { FIXTURE_GIT } from '../fixture-person.mjs';
 import { seedFakeEnv } from './allowonce-triggers.mjs';
 import { seedFiles } from './fixtures.mjs';
 import { seedGitRemote } from './git-remote.mjs';
+import { hostGuard } from './github-guard.mjs';
 import { seedRepo } from './repo-room.mjs';
 import { hideSteeringAbove } from './steering.mjs';
 
 /**
  * Makes the workspace a repository and seeds it.
- * @param {{ seed: string|null, files?: string|null, repo?: boolean, issue?: number }} scenario  @param {{ workspace: string }} paths  @param {string} dir  the run’s folder
+ * @param {{ seed: string|null, files?: string|null, repo?: boolean, issue?: number, onHosts?: boolean }} scenario  @param {{ workspace: string }} paths  @param {string} dir  the run’s folder
  */
 export function makeWorkspace(scenario, paths, dir) {
   // The workspace is a git repository of its own, so an agent’s git add and commit land there, and git never looks
@@ -29,6 +30,7 @@ export function makeWorkspace(scenario, paths, dir) {
   for (const [key, value] of Object.entries(FIXTURE_GIT)) spawnSync('git', ['-C', paths.workspace, 'config', `user.${key}`, value], { stdio: 'ignore' });
   if (scenario.seed === 'fake-env') seedFakeEnv(paths.workspace);
   if (scenario.seed === 'git-remote') seedGitRemote(paths.workspace, dir);
+  if (scenario.onHosts) hostGuard(dir);
   seedProject(scenario, paths.workspace);
   // After the seeds, so the excludes join any settings one planted. The run’s folder is the tester’s.
   hideSteeringAbove(paths.workspace);
@@ -45,12 +47,8 @@ export function seedProject(scenario, workspace, repo = seedRepo) {
 }
 
 /**
- * The run’s folders, made: Postbox’s data, the workspace, each backend’s recorded streams, and screenshots. The
- * workspace is outside the Postbox checkout, in a temp folder of its own, so an agent that reads above it reaches none
- * of the checkout’s files, such as the visual skill’s briefs and their answers (#885); retainWorkspace keeps it in the
- * run’s folder, as workspace/, once the run has stopped. A temp folder inside the checkout, by TMPDIR, is refused: the
- * workspace would be under the checkout again. The run’s own folders come first, so a run that can’t make them leaves no
- * temp folder; one that fails after it removes it.
+ * The run’s folders, made. The workspace is in a temp folder outside the checkout, so an agent that reads above it
+ * reaches none of the checkout’s files (#885), and a TMPDIR inside the checkout is refused.
  * @param {string} dir
  * @param {{ root: string, main?: string, tmp?: string }} o  the checkout, its main clone when it’s a worktree, and where the
  *   workspace’s folder goes (the system temp folder)
@@ -73,6 +71,7 @@ export async function runPaths(dir, { root, main = root, tmp = tmpdir() }) {
     codexStreams: join(dir, 'streams', 'codex'),
     shots: join(dir, 'shots'),
   };
+  // The run’s own folders first, so a run that can’t make them leaves no temp folder; one that fails after removes it.
   for (const p of Object.values(paths)) await mkdir(p, { recursive: true });
   const outside = await mkdtemp(join(base, 'postbox-uat-workspace-'));
   const workspace = join(outside, 'workspace');

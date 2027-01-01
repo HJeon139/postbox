@@ -1,4 +1,5 @@
-// Postbox’s `check` (daemon.mjs’s header, #120): the host’s sign-in check, run one at a time and answered `checked`.
+// Postbox’s `check` (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon”): the host’s sign-in check, run
+// one at a time and answered `checked`.
 
 import { SIGN_IN_CHECK_MS } from '../../../shared/remote-protocol.mjs';
 import { turnEnv } from './daemon-login.mjs';

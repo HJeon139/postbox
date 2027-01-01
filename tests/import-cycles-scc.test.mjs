@@ -1,10 +1,7 @@
-// The import cycles left in Postbox’s modules (#312) are the ones recorded here, and the list only shrinks. Biome’s
-// noImportCycles fails a cycle in any file but those its override in biome.json turns it off for, the files already in
-// one; this test fails a file joining a cycle, two cycles joined into one, and a cycle gone that’s still listed.
-//
-// It counts static imports only (tools/import-cycles.mjs). A dynamic import() loads its module only when its line runs,
-// after the module running it has loaded, so it can’t cause the load-order bug designs/developing.md, “Modules”, forbids
-// cycles for. The one thing it can’t see is an extra import between two files already in the same cycle.
+// This test locks the remaining static import cycles (tools/import-cycles.mjs) to the recorded list so cycles only
+// shrink (#312; designs/developing.md, “Modules”). Dynamic `import()` is left out: it can’t cause the load-order bug a
+// cycle can. The list holds each cycle’s files only, so the one thing it can’t see is an extra import between two files
+// already in the same cycle.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -16,7 +13,8 @@ import { tempDir } from './temp-dirs.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
-// Each one a follow-up to break, as #312 says. Remove a cycle here once it’s gone, and its files from the override.
+// Each one a follow-up to break, as #312 says. Remove a cycle here once it’s gone, and its files from biome.json’s
+// noImportCycles override.
 const CYCLES = [
   ['app/js/permissions.mjs', 'app/js/sheets.mjs'],
   ['server/store-commit.mjs', 'server/store-recover.mjs', 'server/store-retry.mjs', 'server/store-snapshot.mjs'],

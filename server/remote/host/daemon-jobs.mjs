@@ -39,7 +39,7 @@ export async function stopKeeping(d, c, m, over) {
 
 /** runner.json, while the turn hasn’t ended and it names its process still, else null. @param {Daemon} d @param {string} turn */
 async function liveRunner(d, turn) {
-  const runner = validateRunnerRecord(await readJson(d.p.turn(turn, TURN_FILES.runner)));
+  const runner = validateRunnerRecord(await readJson(d, d.p.turn(turn, TURN_FILES.runner)));
   return !(await readExit(d, turn)) && runner.ok && (await d.proc.sameProcess(runner.msg)) ? runner.msg : null;
 }
 
@@ -86,7 +86,7 @@ async function endKeeping(d, c, m) {
  * @param {Daemon} d @param {string} turn @returns {Promise<Job[] | null | undefined>}
  */
 async function jobsLeft(d, turn) {
-  const rec = await readJson(d.p.turnJobs(turn));
+  const rec = await readJson(d, d.p.turnJobs(turn));
   if (!Array.isArray(rec?.jobs)) return undefined;
   if (rec.bootId !== d.proc.bootId()) return rec.jobs.map((/** @type {Job} */ j) => ({ id: j.id, groups: [] }));
   const left = rec.jobs.map((/** @type {Job} */ j) => ({ id: j.id, groups: d.proc.groupsLeft(j.groups) }));

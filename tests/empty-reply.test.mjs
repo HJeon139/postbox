@@ -1,15 +1,6 @@
-// #485: an agent’s reply was posted with no text. A Claude Code turn of about 45 minutes ended with its report as the
-// text after its last command, and Postbox posted the reply as an item with no text, so the report reached no one.
-// Whatever the backend did, a turn that ends with no reply is never posted as an empty message: it ends as a failed
-// reply that says so, with Retry; the item keeps the turn’s last raw lines for diagnosis; and the agent hears of it at
-// its next turn.
-//
-// The stream is tests/fixtures/claude-code/background-moved.jsonl, a Bash call moved to the background at its timeout,
-// cut from the HotpotQA UAT of 22 October 2026 (tests/agent-activity.test.mjs). As recorded, both its results carry the
-// agent’s reply in `result.result` with no text event before them: the mapper now posts that text (the tests at the
-// end). Whether Claude Code itself streamed text there isn’t known: the recording was cut. For the guard, the same
-// stream with its results’ text blanked (SILENT) ends with steps and no text anywhere, which is what Postbox read in
-// #485, whatever the cause.
+// #485: a turn that owes a reply and ends with no text fails with Retry, keeps its bounded raw ending shapes, and
+// notifies the agent next turn; a reply present only in `result.result` is posted once. The test uses
+// tests/fixtures/claude-code/background-moved.jsonl (with result text blanked in SILENT to trigger the guard).
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -124,10 +115,16 @@ test('#485: only a turn that owes a reply is held to it; a block or a message to
   assert.equal(endedWithoutReply(woke([back, { source: 'notice', text: 'Postbox’s note' }]), steps), false, 'a notice rides along');
   assert.equal(endedWithoutReply(woke([back], {}, [{ kind: 'thought', label: 'Thinking' }]), steps), false, 'a thought isn’t a step');
   assert.equal(endedWithoutReply(turn('user', '', []), steps), true);
-  // A direct @-mention is a request, alone or with a reply going back (critic’s review of PR #1546).
+  // #2531: an agent’s @-mention that asks nothing the person waits on, ended with no step, ends quietly too; one whose
+  // turn took a step, or that a person’s message came with, still owes its reply.
   const asked = { source: 'mention', from: 'researcher' };
-  assert.equal(endedWithoutReply(woke([asked]), steps), true, 'a direct mention');
-  assert.equal(endedWithoutReply(woke([back, asked]), steps), true, 'a batch with a direct mention');
+  const work = [{ kind: 'tool', label: 'Ran npm test' }];
+  assert.equal(endedWithoutReply(woke([asked]), steps), false, 'a direct mention, no step');
+  assert.equal(endedWithoutReply(woke([back, asked]), steps), false, 'a batch of mentions, no step');
+  assert.equal(endedWithoutReply(woke([asked], {}, work), steps), true, 'a direct mention, a step taken');
+  assert.equal(endedWithoutReply(woke([asked, { source: 'user', from: 'you' }]), steps), true, 'with the person’s message');
+  assert.equal(endedWithoutReply(woke([{ source: 'mention', from: 'you' }]), steps), true, 'a mention the person wrote');
+  assert.equal(endedWithoutReply(woke([asked, { source: 'notice', text: 'Postbox’s note' }]), steps), false, 'a notice rides along with a mention');
   assert.equal(endedWithoutReply(woke([]), steps), true, 'no entries to read it from');
   // The person’s Retry, and a host turn continued after it was cut off, still owe theirs.
   assert.equal(endedWithoutReply(woke([back], { retry: true }), steps), true, 'a Retry');

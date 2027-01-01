@@ -1,12 +1,7 @@
 // The sprint board’s own record, for the idleroom scenarios (#1746): tests/uat/e2e/fixtures/sprint/board.mjs keeps a
-// line for every change the team makes to the board (a story added, an estimate, a sprint’s plan, a story taken,
-// reviewed, done or sent back, an action item), in the workspace’s .git folder, which the run keeps with the workspace. Read from
-// there, so it’s the same on every backend. Who made a change isn’t in the record, since the tool can’t know: the
-// work ledger in the event history says which agent ran the command (whoRan).
-//
-// From it comes what “work is waiting” means in a sprint room: from the person’s request that names the board until
-// the second sprint’s stories are all done, and, between the demo and the customer’s answer, the room waits on the
-// person, not on its work (tools/uat/quiet-stretches.mjs).
+// line for every change the team makes to the board in the workspace’s .git folder, which the run keeps, so it reads
+// the same on every backend. The record can’t say who made a change: the work ledger says which agent ran the command
+// (whoRan). A sprint room’s definition of done comes from it (sprintWork).
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -126,12 +121,10 @@ export function workOf(f) {
 }
 
 /**
- * Which agent ran the board command that made a record’s line, from the work ledger in the event history: of the
- * shell commands naming the board that started in the two minutes before it, the newest whose text says what the
- * line did (`claim S2`), since agents taking their stories start their commands in the same second; else the newest.
- * Two agents may run the same words at once, as when each estimates every story: a command makes one such line, so
- * `used` holds the commands already credited with one and the next line goes to another. Null when the run recorded
- * none.
+ * Which agent ran the board command that made a record’s line: of the commands naming the board in the two minutes
+ * before it, the newest whose text says what the line did (`claim S2`), since agents start theirs in the same second;
+ * else the newest. A command makes one such line, so `used` holds the commands already credited with one, and when two
+ * agents run the same words at once the next line goes to the other. Null when the run recorded none.
  * @param {{ events?: any[] }} f  @param {number} at  @param {RegExp} [script]  @param {RegExp|null} [did]  @param {Set<any>} [used]
  * @returns {string|null}
  */

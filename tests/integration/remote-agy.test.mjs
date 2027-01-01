@@ -1,7 +1,7 @@
 // An Antigravity agent on a host, through the whole pipeline with only ssh and agy replaced (#2315): the real Runtime, host
 // manager, install, launcher, daemon, runner, shim and permission hook, as tests/integration/remote-pipeline.test.mjs has
-// them for Claude Code, with tests/fixtures/remote/agy-standin.mjs for agy. Its header says what it copies of the real one,
-// agy allowing a call whose hook fails among it, so a hook that didn’t reach the person would show here as a command that ran.
+// them for Claude Code, with tests/fixtures/remote/agy-standin.mjs for agy (failing open when a hook doesn’t return a
+// decision, so a hook that didn’t reach the person shows here as a command that ran).
 
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';

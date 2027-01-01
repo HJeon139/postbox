@@ -1,12 +1,12 @@
 // The turn runner on a remote host (#120, H1), for real, as it starts: server/remote/host/runner.mjs runs a stand-in
-// harness (tests/fixtures/remote/harness.mjs) in a temp HOME (tests/integration/host.mjs), and refuses
-// a turn it can’t start, replaces a stale socket, ends a turn whose harness isn’t there, and outlives the parent that
-// launched it; the host’s own facts are read for real. Each test removes its home folder after. The turns themselves
-// are tests/integration/remote-runner.test.mjs.
+// harness (tests/fixtures/remote/harness.mjs) in a temp HOME (tests/integration/host.mjs), and refuses a turn it can’t
+// start, replaces a stale socket, ends a turn whose out.jsonl or held in.jsonl it can’t open with a setup error (#1217),
+// ends a turn whose harness isn’t there, and outlives the parent that launched it; the host’s own facts are read for
+// real. Each test removes its home folder after. The turns themselves are tests/integration/remote-runner.test.mjs.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { bootId, sameProcess, startTime } from '../../server/remote/host/proc.mjs';
@@ -52,6 +52,7 @@ async function refusals() {
     },
     noMessage: (h) => writeTurn(h, { stdin: 'file' }),
     noFolder: (h) => writeTurn(h, { folder: join(h.home, 'missing') }),
+    noCwd: (h) => writeTurn(h, { cwd: join(h.home, 'missing-start') }),
     alreadyRan: (h) => {
       const dir = writeTurn(h, {});
       writeFileSync(join(dir, 'runner.json'), '{}');
@@ -127,6 +128,7 @@ test('runner: refuses a turn it can’t start, says why in err.log, and starts n
     notJson: /start\.json can’t be read/,
     noMessage: /message\.jsonl, isn’t there/,
     noFolder: /The work folder .* isn’t there/,
+    noCwd: /The folder the harness starts in, .*missing-start, isn’t there/,
     notASocket: /sock is there and isn’t a socket/,
     alreadyRan: /This turn has already run: runner\.json is there/,
   };
@@ -138,6 +140,40 @@ test('runner: refuses a turn it can’t start, says why in err.log, and starts n
     assert.equal(r[name].files['exit.json'].text, null, `${name} has no exit.json`);
     if (name !== 'alreadyRan') assert.equal(r[name].files['runner.json'].text, null, `${name} has no runner.json`);
   }
+});
+
+/** A turn whose stream file is a folder, so the runner can’t open it after runner.json: what the turn folder holds after. */
+async function unopenableStream(start, stream) {
+  const h = makeHost();
+  try {
+    const dir = writeTurn(h, start);
+    mkdirSync(join(dir, stream)); // not a file it can append to
+    const runner = await startRunner(h).done;
+    const f = Object.fromEntries(
+      ['exit.json', 'err.log', 'runner.json'].map((n) => [n, { text: existsSync(join(dir, n)) ? readFileSync(join(dir, n), 'utf8') : null }]),
+    );
+    return { runner, f };
+  } finally {
+    rmSync(h.home, { recursive: true, force: true });
+  }
+}
+
+test('runner: a stream it can’t open after runner.json ends the turn with a setup error and says which step', { skip: NO_UNIX }, async () => {
+  const { runner, f } = await unopenableStream({}, 'out.jsonl');
+  assert.equal(runner.code, 1, 'the runner exits non-zero');
+  assert.notEqual(f['exit.json'].text, null, 'exit.json is there: the host recorded how the turn ended');
+  assert.equal(json(f['exit.json']).code, 126, 'the turn ends with a code, not as a runner that vanished (#1217)');
+  assert.match(f['err.log'].text, /postbox runner: setup failed while opening out\.jsonl: /);
+  assert.notEqual(f['runner.json'].text, null, 'the turn was recorded before the setup failed');
+});
+
+test('runner: a held stdin’s in.jsonl it can’t open ends the turn with a setup error that names in.jsonl', { skip: NO_UNIX }, async () => {
+  const { runner, f } = await unopenableStream({ stdin: 'held' }, 'in.jsonl');
+  assert.equal(runner.code, 1, 'the runner exits non-zero');
+  assert.notEqual(f['exit.json'].text, null, 'exit.json is there: the host recorded how the turn ended');
+  assert.equal(json(f['exit.json']).code, 126, 'the turn ends with a code, not as a runner that vanished (#1217)');
+  assert.match(f['err.log'].text, /postbox runner: setup failed while opening in\.jsonl: /);
+  assert.notEqual(f['runner.json'].text, null, 'the turn was recorded before the setup failed');
 });
 
 test('runner: a harness that isn’t there ends the turn with 127, as a shell would, and says why', { skip: NO_UNIX }, async () => {

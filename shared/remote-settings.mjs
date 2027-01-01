@@ -19,11 +19,18 @@ const MIB = 1024 * 1024;
  *   stallTimeout: number, permissionWaitMax: number, idleTimeout: number, logRetention: number, logMaxBytes: number,
  *   keepAlive: KeepAlive, dedicatedConnection: boolean, forwardAgent: boolean, denyPrompts: boolean,
  *   nodePath: string|null, claudePath: string|null, kiroPath: string|null, codexPath: string|null,
- *   detach: 'auto' | 'setsid', signInCheck: string[]|null,
+ *   detach: 'auto' | 'setsid', signInCheck: string[]|null, helpersAtOnce: number,
  * }} HostSettings
  * @typedef {{ id: string, name: string, short?: string, settings: HostSettings, createdAt: number }} Host
  * @typedef {{ ok: true, value: any } | { ok: false, error: string }} Checked
  */
+
+/**
+ * How many temporary agents may have a first turn running at once on a computer that sets none (server/child-queue.mjs):
+ * 4, the owner’s number of 17 December 2026, after too many browser runs at once crashed macOS’s window server. Each
+ * computer may set its own (#2576): this one in Settings, a host in its host settings.
+ */
+export const HELPERS_AT_ONCE = 4;
 
 /** @returns {HostSettings} */
 export function defaultHostSettings() {
@@ -45,6 +52,7 @@ export function defaultHostSettings() {
     codexPath: null,
     detach: 'auto',
     signInCheck: null,
+    helpersAtOnce: HELPERS_AT_ONCE,
   };
 }
 
@@ -65,6 +73,8 @@ export const RANGES = Object.freeze({
   // ssh’s ServerAliveInterval is in whole seconds.
   'keepAlive.interval': { min: SECOND, max: 5 * MINUTE, step: SECOND, range: '1 s to 5 min, in whole seconds' },
   'keepAlive.count': { min: 1, max: 10, step: 1, range: '1 to 10' },
+  // Managed Agents runs at most 64 threads at once, so that’s the most here too (designs/architecture/child-sessions.md).
+  helpersAtOnce: { min: 1, max: 64, step: 1, range: '1 to 64' },
 });
 
 export const DETACH_MODES = ['auto', 'setsid'];
@@ -179,6 +189,9 @@ function checkSetting(key, value, next) {
   if (key === 'signInCheck') return checkSignInCheck(value);
   throw new Error(`Unhandled host setting ${key}`);
 }
+
+/** How many temporary agents start at once on this computer, as Settings saves it (server/settings-route.mjs). @param {unknown} value */
+export const checkHelpersAtOnce = (value) => checkNumber('helpersAtOnce', value);
 
 /** @param {string} key @param {unknown} value @returns {Checked} */
 function checkNumber(key, value) {

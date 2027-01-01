@@ -1,13 +1,10 @@
-// The work ledger against real git (#156): the commits and branches a command made, seen by comparing its repository
-// as it starts and as it ends. Each case runs real git commands in a fresh temp folder, between the ledger’s toolUse
-// and toolResult, as Claude Code’s Bash tool would, and reads what the ledger recorded. The unit tests can’t start
-// processes (tests/guard.mjs), so it’s under tests/process/ (npm run test:process), and their repository in memory
-// (tests/fake-repo.mjs) can’t show what git itself does with `git init`, `--amend`, `reset`, `rebase` and `pull`. The
-// files a command changes are #240’s. It only needs git. Moved from tools/check-ledger-git.mjs (#303).
+// This test checks the work ledger’s commit tracking against real git (#156): it runs git commands in isolated temp
+// repositories between `toolUse` and `toolResult` to verify behavior (`init`, `--amend`, `reset`, `rebase`, `pull`,
+// configs) that `tests/fake-repo.mjs` can’t exercise.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -23,7 +20,7 @@ await writeFile(
 );
 process.env.GIT_CONFIG_GLOBAL = join(home, 'gitconfig');
 process.env.GIT_CONFIG_NOSYSTEM = '1';
-const sh = (cwd, line) => execFileSync('/bin/sh', ['-c', line], { cwd, stdio: 'pipe' }).toString();
+const sh = (cwd, line) => execFileSync('/bin/sh', ['-c', line], { cwd, stdio: 'pipe', timeout: 10000 }).toString();
 
 /** A ledger with a conversation per name, each with one turn at work in folder. */
 function ledgerAt(folder, names = ['dev']) {
@@ -202,8 +199,68 @@ scene('column.ui=always and invalid branch.sort still record the commit (#2115)'
 scene('a detached HEAD records its commit (#2115)', async (dir) => {
   repo(dir);
   sh(dir, 'git checkout -q --detach');
-  const { run, end, of } = ledgerAt(dir);
+  const { ledger, run, end, of } = ledgerAt(dir);
   await run('echo two > a.txt && git commit -qam Detached');
   await end();
   assert.deepEqual(commits(of), ['Detached']);
+  assert.deepEqual((await ledger.gitState('th_dev')).commits[of('commit')[0].id], { pushed: false, worktree: await realpath(dir) });
+});
+
+scene('commit observations use the linked worktree from a nested command folder', async (dir) => {
+  repo(dir);
+  sh(dir, 'git worktree add -qb task task && mkdir task/nested');
+  const worktree = await realpath(join(dir, 'task'));
+  const cwd = join(worktree, 'nested');
+  const { ledger, of, run, end } = ledgerAt(cwd);
+  await run('echo two >> ../a.txt && git commit -qam Change');
+  await end();
+  const [commit] = of('commit');
+  assert.deepEqual((await ledger.gitState('th_dev')).commits[commit.id], { pushed: false, worktree });
+});
+
+scene('a commit whose recorded checkout is now inside another repository isn’t asked of that one', async (dir) => {
+  repo(dir);
+  sh(dir, 'mkdir inner && cd inner && git init -q . && echo one > b.txt && git add b.txt && git commit -q -m Inner');
+  const inner = await realpath(join(dir, 'inner'));
+  const { ledger, of, run, end } = ledgerAt(inner);
+  await run('echo two >> b.txt && git commit -qam Change');
+  await end();
+  const [commit] = of('commit');
+  assert.equal(commit.worktree, inner);
+  // The outer repository holds the same commit, though no branch of it does.
+  sh(dir, `git fetch -q inner ${commit.sha} && rm -rf inner/.git`);
+  assert.deepEqual((await ledger.gitState('th_dev')).commits[commit.id], { pushed: null, worktree: inner });
+});
+
+scene('a commit seen pushed stays pushed once its branch on the remote is deleted, and isn’t asked about again', async (dir) => {
+  repo(dir);
+  const { ledger, of, run, end } = ledgerAt(dir);
+  await run('echo two >> a.txt && git commit -qam Change');
+  await end();
+  sh(dir, 'git update-ref refs/remotes/origin/main HEAD');
+  await ledger.gitState('th_dev');
+  sh(dir, 'git update-ref -d refs/remotes/origin/main');
+  let asked = 0;
+  const git = ledger.git;
+  ledger.git = (cwd, args, o) => {
+    if (args.some((a) => a.startsWith('--contains'))) asked++;
+    return git(cwd, args, o);
+  };
+  assert.equal((await ledger.gitState('th_dev')).commits[of('commit')[0].id].pushed, true);
+  assert.equal(asked, 0);
+});
+
+scene('commit observations follow current refs and become unknown after the object is pruned', async (dir) => {
+  repo(dir);
+  const { ledger, of, run, end } = ledgerAt(dir);
+  await run('echo two >> a.txt && git commit -qam Change');
+  await end();
+  const [commit] = of('commit');
+  const worktree = await realpath(dir);
+  const observe = async () => (await ledger.gitState('th_dev')).commits[commit.id];
+  assert.deepEqual(await observe(), { pushed: false, worktree });
+  sh(dir, 'git reset --hard HEAD~');
+  assert.deepEqual(await observe(), { pushed: false, left: true, worktree });
+  sh(dir, 'git reflog expire --expire=now --all && git prune --expire=now');
+  assert.deepEqual(await observe(), { pushed: null, worktree });
 });

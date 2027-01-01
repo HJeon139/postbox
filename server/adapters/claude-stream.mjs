@@ -9,22 +9,18 @@ import { contentBlocks, isToolBlock } from './claude-content.mjs';
 import { commandsOf, postboxServerStatus } from './claude-init.mjs';
 import { subagentEvent } from './claude-subagent.mjs';
 import { addTokens, forkOf, resultTokens, sessionTotals, turnCost } from './claude-usage.mjs';
-import { contextPercent } from './context-usage.mjs';
+import { contextPercent, shareOf, windowFor } from './context-usage.mjs';
 import { claudeQuota, emitQuota } from './quota-windows.mjs';
 
 export { describePermission } from './claude-permission.mjs';
 export { forkPointMissing, resultError } from './claude-result.mjs'; // moved; its importers keep this path
 export { commandsOf }; // moved to claude-init.mjs; its importers keep this path
 
-// A call that goes on in the background returns at once with the job's id, and the job runs on (#129). Recorded on
-// claude 2.1.296:
-// - Bash with run_in_background: “Command running in background with ID: <id>. Output is being written to: <file>. …”,
-//   with tool_use_result.backgroundTaskId (tests/fixtures/claude-code/background-*.jsonl);
-// - Bash past its timeout: “Command did not complete within its 120s timeout and was moved to the background (ID: <id>).
-//   Output is being written to: <file>. …” (background-moved.jsonl, from the HotpotQA UAT of 22 October 2026);
-// - Monitor: “Monitor started (task <id>, expires in …)”, with tool_use_result.taskId (monitor.jsonl).
-// A task_notification with the same task_id says it completed, failed, or was stopped; and the CLI waits for its jobs
-// before it exits. Each is how its result starts: a file the agent reads, or a search, can hold the same words.
+// A call that goes on in the background returns at once with the job's id, and the job runs on (#129): Bash with
+// run_in_background or past its timeout, and Monitor, as recorded on claude 2.1.296 (tests/fixtures/claude-code/:
+// background-done, -failed and -stopped.jsonl for run_in_background, and background-moved.jsonl and
+// -moved-output.jsonl past the timeout; monitor.jsonl). A task_notification with the same task_id ends it. The id’s pattern is anchored at the
+// result’s start: a file the agent reads, or a search, can hold the same words.
 const BACKGROUND_ID =
   /^(?:Command running in background with ID: |Command did not complete within its \d+s timeout and was moved to the background \(ID: |Monitor started \(task )([\w-]+)/;
 const BACKGROUND_FILE = /Output is being written to: (\S+?)\.?(?=\s|$)/;
@@ -140,6 +136,7 @@ function systemEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /** @
     case 'init':
       st.sessionId = e.session_id ?? st.sessionId;
       st.model = e.model ?? st.model;
+      if (e.model) st.contextWindow = windowAtInit(ctx, st, e.model);
       // MCP servers with their status, for the persona sheet (#59); the model and effort the turn runs with (#60).
       ctx.reported?.({
         ...(Array.isArray(e.mcp_servers) ? { mcpServers: e.mcp_servers } : {}),
@@ -179,13 +176,31 @@ function systemEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /** @
     case 'task_summary':
       if (e.detail) emit({ kind: 'progress', text: e.detail });
       return;
-    case 'compact_boundary': {
-      const total = e.compact_metadata?.pre_tokens ?? 0;
-      // How much survives isn’t reported; the next request’s usage shows it, so start from a summary’s worth.
-      const kept = Math.min(total, Math.round(st.contextWindow * 0.05));
-      return emit({ kind: 'compaction', kept, total, summary: e.compact_metadata?.summary ?? 'Claude Code summarized the earlier conversation to make room.' });
-    }
+    case 'compact_boundary':
+      return compacted(emit, st, e.compact_metadata ?? {});
   }
+}
+
+/**
+ * The window of the model a turn’s init names, until this turn’s result reports one (#2582): as a result reported it for
+ * that model, then the one saved with the session for it (a session saved before each model’s was kept), then its family’s.
+ * @param {any} ctx @param {any} st @param {string} model
+ */
+function windowAtInit(ctx, st, model) {
+  const saved = model === ctx.state?.model ? ctx.state?.contextWindow : undefined;
+  return st.windows[model] ?? saved ?? windowFor(model);
+}
+
+/**
+ * A compaction, with how much there was before and how much it kept: what Claude Code reports (post_tokens), else a
+ * summary’s worth until the next request’s usage shows it. The ring follows what was kept, of the window (#2582).
+ * @param {Function} emit @param {any} st @param {any} meta
+ */
+function compacted(emit, st, meta) {
+  const total = meta.pre_tokens ?? 0;
+  const kept = Number.isFinite(meta.post_tokens) ? meta.post_tokens : Math.min(total, Math.round(st.contextWindow * 0.05));
+  emit({ kind: 'compaction', kept, total, summary: meta.summary ?? 'Claude Code summarized the earlier conversation to make room.' });
+  if (total > 0) emit({ kind: 'context', percent: shareOf(kept, st.contextWindow) });
 }
 
 /** A refusal, as the stream or the result reports it. @param {any} d */
@@ -206,8 +221,7 @@ function streamEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @t
     st.endTurn = false;
     st.blocks.clear();
     st.lastUsage = ev.message?.usage ?? st.lastUsage;
-    const pct = contextPercent(ev.message?.usage, st.contextWindow);
-    if (pct !== null) emit({ kind: 'context', percent: pct });
+    if (ev.message?.usage) emit({ kind: 'context', percent: contextPercent(ev.message.usage, st.contextWindow) });
     if (ev.message?.id) st.current = ev.message.id;
   } else if (ev.type === 'content_block_start') {
     const b = ev.content_block ?? {};
@@ -282,18 +296,19 @@ function userEvent(/** @type {Function} */ emit, /** @type {any} */ st, /** @typ
       text,
       result,
       vcsCwd: st.vcsCwd,
-      background: backgroundOf(text, e.tool_use_result),
+      background: backgroundOf(text, e.tool_use_result, result?.backgroundTaskId),
       parent,
     });
   }
 }
 
 /**
- * Whether a result says its call went on in the background: a job, named by its text (the fallback is the structured
- * record, one per message), or a subagent. @param {string} text @param {any} structured
+ * Whether a call went on in the background: a job, named by its result’s text or its `own` record, since output comes
+ * before the text (#2759; the fallback is a record that may be another result’s), or a subagent.
+ * @param {string} text @param {any} structured @param {string|undefined} own
  */
-function backgroundOf(text, structured) {
-  const named = BACKGROUND_ID.exec(String(text).trimStart())?.[1];
+function backgroundOf(text, structured, own) {
+  const named = BACKGROUND_ID.exec(String(text).trimStart())?.[1] ?? own;
   const job = String(named ?? structured?.backgroundTaskId ?? structured?.taskId ?? '');
   return { ...(job ? { job, named: Boolean(named), outputFile: BACKGROUND_FILE.exec(text)?.[1] ?? null } : {}), agent: ASYNC_AGENT.test(text) };
 }
@@ -305,8 +320,7 @@ function resultEvent(/** @type {any} */ ctx, /** @type {Function} */ emit, /** @
   const usage = (st.model && e.modelUsage?.[st.model]) || Object.values(e.modelUsage ?? {})[0];
   if (usage?.contextWindow && usage.contextWindow !== st.contextWindow) {
     st.contextWindow = usage.contextWindow;
-    const pct = contextPercent(st.lastUsage, st.contextWindow);
-    if (pct !== null) emit({ kind: 'context', percent: pct });
+    if (st.lastUsage) emit({ kind: 'context', percent: contextPercent(st.lastUsage, st.contextWindow) });
   }
   // What this turn has spent so far: the result’s totals run for the session, so less where it stood (#295).
   st.spent = sessionTotals(e);

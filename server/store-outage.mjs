@@ -1,23 +1,11 @@
-// Turns while the store can’t be written (#508’s storage design, “When a write fails (ST-3)”; the 1b invariants, I1 and
-// I3). When writes close (a write or fsync of the log failed, server/store-retry.mjs), Postbox:
-// - stops every running turn at once, in memory: its agent is told to stop, saying why, and nothing more it says is
-//   taken. What the stop writes (its reply marked stopped by the store, its steps settled, the session idle) waits
-//   until writes reopen, as does what the turn’s exit writes, because an emit made while the store is closed reaches
-//   memory and the page but not the disk, and Retry’s reload discards it;
-// - starts no turn: a turn that would start (a wake, a queued message, a scheduled wake) waits, in order, and starts
-//   once writes reopen. Your own messages can’t be posted meanwhile (the router refuses the write with the cause), so
-//   only what Postbox itself would start waits here;
-// - keeps a backend’s session id, the latest per session, and saves it once writes reopen, before any turn that
-//   waited, so the next turn resumes that session.
-// Reopening is Retry (server/store-retry.mjs): the store installs the recovered state and tells its status listeners,
-// and only then does what waited run, so no reconciled work starts before the durability barrier has passed (I3);
-// on Linux that barrier proves only that no new writeback error occurred (storage-design 6.6). What waited is the work
-// the reload doesn’t recreate: an entry owned by a timer is dropped at the reload, whose re-arm is its one owner (S1).
-// A restart while the store is closed starts again from what the disk holds, as any restart does.
+// Turns while the store can’t be written (designs/architecture/store.md, “Turns while writes are closed”): running turns
+// stop in memory, none starts, and what waited runs only once Retry has reopened writes.
 
 import { toolsDownLost } from './adapters/tools-down.mjs';
 import { stopIdleProcess } from './live-stop.mjs';
 import { settledNeed } from './restart-sweep.mjs';
+import { picturesBack, picturesForgotten, startsOver } from './review-picture-record.mjs';
+import { picturesSettled } from './review-picture-settle.mjs';
 import { rearmWakes } from './scheduled-wakes.mjs';
 import { recordStopped } from './stop-record.mjs';
 import { whenWritable } from './store-wait.mjs';
@@ -68,11 +56,8 @@ export function watchStore(rt) {
 
 /**
  * A session the recovered state shows mid-turn, with no turn running and no stop still to record, is reset as a
- * restart resets it (server/index.mjs). It happens when a second outage hit while what waited was being drained: the
- * stop’s own records were written into memory only and lost (the integrator’s re-review of #598, outage-in-drain).
- * A session whose stop record is still held keeps it: it runs once writes reopen. The exit isn’t enough to tell: the
- * drain may already have run the record, whose writes the second outage lost, while the exit still waits (gpt’s read
- * of #598 at 355a09e4). A session whose process is still exiting reads as stopping, and its exit ends it.
+ * restart resets it (server/index.mjs): a second outage during the drain lost its stop’s records
+ * (designs/architecture/store.md, “Turns while writes are closed”).
  * @param {Runtime} rt
  */
 export function settleOrphanTurns(rt) {
@@ -112,12 +97,8 @@ export function gated(rt, fn, { owner } = {}) {
 }
 
 /**
- * Whether the reload drops a held wake message, decided by the recovered state (S1): its held copy has no right to
- * deliver. The re-arm recreates every schedule the recovered state holds, pending or running (rearmWakes), so it owns
- * an automatic wake whose schedule is there; one whose schedule is gone or finished is dropped because it must not
- * deliver at all. A manual Retry took its schedule from the timer (prepareScheduledRetry): the re-arm owns it while
- * that schedule is there, and when it is gone the held message is the only owner, and the person’s own action, so it
- * stays (gpt’s and critic’s reads of #598 at e0a1a4a3). @param {Runtime} rt @param {any} message
+ * Whether the reload drops a held wake message, decided by the recovered state: the re-arm owns it, or it must not
+ * deliver (designs/architecture/store.md, “Turns while writes are closed”). @param {Runtime} rt @param {any} message
  */
 function dropsAtReload(rt, message) {
   const id = message?.scheduledWakeId;
@@ -142,13 +123,17 @@ function dropOwned(rt) {
 }
 
 /**
- * Saves what an adapter keeps for its session, such as the backend’s own session id. While the store can’t be written,
- * the saves for a session merge into one, the latest value per field winning, which is written once it can, before any
- * turn that waited, so the next turn resumes that session.
- * @param {Runtime} rt @param {string} sessionId @param {Record<string, any>} patch
+ * Saves what an adapter keeps for its session, such as the backend’s own session id, and forgets the review pictures its
+ * agent got when that starts the backend’s conversation over. While the store can’t be written, the saves for a session
+ * merge into one, the latest value per field winning, which is written once it can, before any turn that waited, so the
+ * next turn resumes that session.
+ * @param {Runtime} rt @param {string} sessionId @param {Record<string, any>} patch @param {any} [turn]  the turn that saves it
  */
-export function saveBackendState(rt, sessionId, patch) {
+export function saveBackendState(rt, sessionId, patch, turn) {
   const waiting = rt.backendWait.get(sessionId);
+  // A backend that starts its conversation over has none of the review pictures its agent got (review-pictures.mjs).
+  const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
+  if (startsOver({ ...(se?.backendState ?? {}), ...(waiting ?? {}) }, patch)) gated(rt, () => picturesForgotten(rt, sessionId, turn));
   if (waiting) return void Object.assign(waiting, patch);
   if (rt.store.writable) return writeBackendState(rt, sessionId, patch);
   const merged = { ...patch };
@@ -181,7 +166,8 @@ export function neverReached(rt, turn, err) {
 /**
  * Gives back what a turn that never reached its agent took from the session (#1171, #1904): the tools-down note, unless a
  * newer one was set (one still waiting for writes to reopen too); the waiting notices, ahead of any that came since;
- * the folded lint, which the next turn folds in again; and the hash of the tools it last saw, so it’s told again.
+ * the folded lint, which the next turn folds in again; the hash of the tools it last saw, so it’s told again; and the
+ * review pictures it carried, so they go again (#2581).
  * @param {Runtime} rt @param {string} sessionId @param {any} turn
  */
 export function takenBack(rt, sessionId, turn) {
@@ -194,6 +180,17 @@ export function takenBack(rt, sessionId, turn) {
   const told = turn.contextTaken ?? [];
   if (told.length) gated(rt, () => rt.sessions.update(sessionId, (s) => ({ context: [...told, ...(s.context ?? [])] })));
   for (const e of turn.lintTaken ?? []) e.sent = false;
+  gated(rt, () => picturesBack(rt, sessionId, turn));
+}
+
+/**
+ * A stopped turn (turn-stop.mjs): one that never reached its agent gives back what it took (takenBack); one that did
+ * settles the review pictures it carried, no longer pending (review-pictures.mjs, #2581).
+ * @param {Runtime} rt @param {string} sessionId @param {any} turn
+ */
+export function backOrSettled(rt, sessionId, turn) {
+  if (neverReached(rt, turn)) takenBack(rt, sessionId, turn);
+  else gated(rt, () => picturesSettled(rt, sessionId, turn, { stopped: true }));
 }
 
 /** @param {Runtime} rt @param {string} sessionId @param {Record<string, any>} patch */

@@ -1,8 +1,7 @@
-// How big a sprint’s stories were, as a run’s records show it (#1784): for each time a story was taken, how long it
-// was open, how many turns its owner took on it, and who reviewed it. The first sprint run’s stories were each done
-// within 30 seconds of being taken, in the turn that took them, so no standup could land on open work and the room
-// was never quiet with a story open: whether a sprint is long enough to show #1746’s stall is read from this.
-// From the board’s own record (tools/uat/board-log.mjs) and the turns in the event history (tools/uat/standup.mjs).
+// How big a sprint’s stories were, as a run’s records show it (#1784): for each time a story was taken, how long it was
+// open, how many turns its owner took on it, and who reviewed it, from the board’s record (tools/uat/board-log.mjs) and
+// the event history (tools/uat/standup.mjs). The first sprint run’s stories were each done within 30 seconds of being
+// taken, too soon for a standup to land on open work.
 
 import { whoRan } from './board-log.mjs';
 import { turnsIn } from './standup.mjs';

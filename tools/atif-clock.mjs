@@ -1,12 +1,5 @@
-// A run clock’s events in a trajectory (tools/atif.mjs): its `extra`, not steps, since the agent never saw them, only
-// the clock’s line in its turn’s prompt (#1529). The events are the run clock’s (`clock.*`, #1526), read from the
-// recording as data.
-//
-// A turn the clock’s pause or expiry stopped may run on: on a host until the host confirms the stop, on this computer
-// until its CLI has exited. Postbox records nothing of what it did meanwhile. So each such stop is listed, with when
-// Postbox stopped it and when it ended, if it did in the recording, and the trajectory says it’s partial. A timed run is
-// void when Postbox couldn’t confirm a stopped turn ended (a forced `clock.stopped`), when Postbox started again with
-// the clock running (`clock.restored`), or when the clock’s state says so (`voided`, which a snapshot keeps).
+// A run clock’s events in a trajectory’s extra, not its steps, and when they make it partial or its timed run void
+// (#1529; designs/tests-and-tools.md, “The ATIF export”).
 
 import { isLocalStop } from '../shared/run-clock.mjs';
 import { iso } from './atif-time.mjs';

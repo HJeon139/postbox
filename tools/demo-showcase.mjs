@@ -21,7 +21,7 @@ export const replayTitle = (s) => `${s.title} (replay)`;
  * the demo’s own, and plays the recorded Codex critic’s turns in these rooms.
  * @param {ReturnType<typeof client>} c
  */
-async function builder(c) {
+export async function builder(c) {
   const s = await c.state();
   const have = Object.values(s.personas).find((p) => p.handle === 'builder');
   if (have) return have;

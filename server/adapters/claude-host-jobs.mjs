@@ -1,13 +1,6 @@
-// When a Claude Code turn on a host can end with its background jobs running on (#1614; background-processes.md, “Ending
-// the turn at the reply, where live input isn’t proven”). After its result the CLI stays alive until its background work
-// ends, and the agent is busy meanwhile. Once everything listed is a shell command, the host is asked to end the CLI and
-// keep those jobs (process.mjs, keepJobs), so the turn ends at its reply and the next message starts one. A background
-// subagent runs inside the CLI and a Monitor reports only through it, so with either, or with a wakeup or a subagent’s
-// own task pending, the turn waits as before: ending the CLI would lose that work.
-//
-// What this reads may be old: the link was down, or the turn is read from its start after a restart, and the CLI has
-// gone on since. So each request says how far the turn had been read (`at`), the host does nothing if it has written
-// more, and the next line decides again.
+// When a Claude Code turn on a host can end with its background jobs running on (#1614;
+// designs/architecture/background-processes.md, “Ending the turn at the reply, where live input isn’t proven”, and
+// “When a turn still waits”). What this reads may be old, so each request says how far the turn had been read (`at`).
 
 import { monitorTasks, snapshotOf } from './claude-tasks.mjs';
 

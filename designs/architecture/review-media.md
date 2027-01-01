@@ -12,16 +12,18 @@ From an agent on this computer, a review takes up to 8 files (`LIMITS.appFiles`)
 flowchart LR
   A["blockFiles: is it the file the review has?"] -->|"same name, size and hash"| K["Kept, with nothing written"]
   A -->|no| S["reviews/staged/: copied whole, hashed, synced"]
-  S --> P["place: renamed into item.files/, in the step that writes the item"]
+  S --> H["placeAhead: renamed into item.files/ and synced, before the step that writes the item"]
+  H --> P["place: in that step, finds them there"]
   K --> I["The item"]
   P --> I
   I --> T["tidy, once that’s on disk: copies the item no longer names go"]
 ```
 
-- **The copy is made during the call** (`server/review-copies.mjs`). Until its item names it, it’s in `reviews/staged/`, which a start empties, so a crash leaves no file that’s shown and isn’t whole. Eight of 56 MB took 0.7 seconds (*measured*).
-- **`place` runs in the tick that writes the item,** beside a replaced text’s write: 22 ms at the median for eight files and the longest text, 50 at worst (*measured*), what [review-threads.md](review-threads.md) allows.
-- **A crash between the two** leaves a copy nothing names in the review’s folder. The review’s next update removes it, or the erase of its conversation.
+- **The copy is made during the call** (`server/review-copies.mjs`), in `reviews/staged/`, which a start empties. Eight of 56 MB took 0.7 seconds (*measured*).
+- **Then it’s placed, before the tick that writes the item** (`placeAhead`): renamed into the folder of the item that will name it, a show’s item id chosen with its files, and that folder synced, all off the server’s thread, since a busy disk took seconds over a sync and every conversation waited (#2602). The tick finds them there and syncs nothing; where placing ahead failed, it places them itself, as before, and says why it can’t. A copy waiting to be named is one `tidy` leaves, and a conversation that’s gone gets no folder made again.
+- **A crash before the item is written** leaves copies nothing names. Beside a review’s other copies, the review’s next update removes them, or the erase of its conversation. In the folder of a show whose item was never written, the next start removes them, but not a Retry, when a call may be placing, and not in a data folder whose log once lost a record, where the item may be what was lost. A refused call’s copies go when it settles, and the folder made for them once it’s empty.
 - **What the person has seen** is a file’s name, its path in the draft and its bytes. Only a change of those is a revision. A lost copy goes back under its own id, and is written in place.
+- **An update may change only the files** ([#2746](https://github.com/HJeon139/postbox/issues/2746)): `update_block { block: { id, files } }`, with `type` and `version` or without them, keeps the review’s text and makes a revision if the files differ (`updateKind`, `shared/block-updates.mjs`). With no type, it’s judged by the block it names (`blockFiles`, `server/review-files.mjs`), so a block that isn’t a review is still refused files. A host’s daemon can’t know that block, so it reads the files and leaves the judging to Postbox (`inlineReviewFiles`, `server/remote/host/broker-files.mjs`). `update_block`’s schema offers `{ id, files }` as a form of its own, with `show_block`’s schema of a review’s files (`updatedBlock`, `shared/block-json-schema.mjs`), or a client that checks a call against it refuses this one.
 - **After the files are read,** the call asks again whether its turn still runs and the store is open: a Stop or an outage during a long copy refuses it.
 - **An older revision’s files:** an entry of `past` names them by name, path and SHA-256, only where the next one’s differ, as its title is kept.
 - **An SVG’s size is read from its first element** (`server/svg-check.mjs`), and is the one it’s drawn at: its own, or its viewBox’s, made at least 300 px long, as one with units of its own can be 1 × 1. With neither, it’s 300 × 150, as browsers draw it. At most 8,192 px on a side, in its shape, since its size costs the browser nothing.
@@ -112,10 +114,10 @@ sequenceDiagram
 ```
 
 - **The source must stay the same.** The whole source record is compared when the copy opens the file and again after the last byte. Without that, a file rendered again mid-copy was stored half old, half new, as whole (*measured*). So a log still being written fails too.
-- **It opens a file as today:** inside the agent’s folders, never through a link swapped in or waiting on a pipe (`agentFile`, `server/agent-files.mjs`). The type is checked again on the bytes copied.
+- **It opens a file as today:** inside the agent’s folders, never through a link swapped in or waiting on a pipe (`agentFile`, `server/agent-files.mjs`). The type is checked again on the bytes copied. A hard link in the folders to a file outside them is read, as any file there is ([#828](https://github.com/HJeon139/postbox/issues/828)): the boundary is the folders’ paths, not where a file’s bytes first came from, since a hard link has no path outside to check, and the agent runs as the same user and could copy that file in. An app’s `codePath` and data files, and `write_asset`’s `path`, open the same way, so the same holds for them.
 - **The two with the least left run, for each agent;** larger ones pause between chunks, so a screenshot never waits behind recordings.
 - **It’s held to progress, never to total time:** 64 KB every 30 seconds once it starts, as an upload is (`BODY_PROGRESS`, `server/http-server.mjs`).
-- **Room is checked during the call,** counting what other copies still have to write and the 1 GB Postbox keeps free (`DISK_RESERVE`, `server/upload.mjs`). A file that doesn’t fit is skipped in the answer, and the author isn’t woken. So a full disk can’t wake it in a loop.
+- **Room is checked during the call,** counting what other copies still have to write and the 1 GB Postbox keeps free (`DISK_RESERVE`, `server/disk-room.mjs`). A file that doesn’t fit is skipped in the answer, and the author isn’t woken. So a full disk can’t wake it in a loop.
 - **A copy that fails later wakes the author once,** by a new entry source, Copy failed ([rooms-at-scale.md](../rooms-at-scale.md), “What an entry is”). It counts in the wake chain as a Re-review does, so a file that fails each time it’s shown can’t wake its author without end. A copy’s end changes the item through the review’s own queue ([review-threads.md](review-threads.md), “A write”).
 - **The same file named again,** by its source record, isn’t copied again, and a copy under way goes on. A changed one starts a new copy and cancels the old.
 
@@ -142,6 +144,8 @@ The route finds a file by its name and `?copy=<id>` on the item, never by a path
 - **A request with no range gets the whole file,** streamed. WebKit asks for WebM so (*measured*).
 - **The edges:** a range past the end gets `416`; `bytes=-N` gets the last N bytes; several ranges, or one that can’t be read, get the whole file.
 - **Headers:** the checked type, `nosniff`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Security-Policy: sandbox; default-src 'none'`, and the copy id as `ETag`. One still copying is `no-store`. Only the table’s types are served.
+
+**A picture in the draft reaches its file only by an exact key** ([#780](https://github.com/HJeon139/postbox/issues/780), [`shared/markdown-inline.mjs`](../../shared/markdown-inline.mjs)). Its address must equal the file’s name or its kept ref byte for byte, with no decoding or tidying, and the whole address with any title after it is looked up too, since a name may hold a space. The URL drawn is the item’s route, built by the page from the stored record, never from the draft’s text. A skipped file’s place says why, after its alt text (“One bad file is skipped”).
 
 **SVG** can hold script. It’s drawn only through `<img>`, where a browser runs none and loads nothing it names ([SVG Integration](https://www.w3.org/TR/svg-integration/#secure-animated-mode)), and served with `Content-Disposition: attachment`, so opening its address downloads it. Both held in both browsers, and its own styles still drew (*measured*).
 

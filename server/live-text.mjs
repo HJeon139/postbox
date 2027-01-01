@@ -1,11 +1,7 @@
-// A running reply’s words, in windows (designs/architecture/live-progress.md, “Text in windows”): a turn holds its
-// deltas and stores them as one item.text when its window of LIVE_TEXT.windowMs ends, then holds the next. The owner
-// decided on 17 November 2026 to send a turn’s words at a fixed rate and only to open pages: the stored item.text
-// reaches every stream with its conversation open as its numbered event, and every other stream as a cursor, as any
-// item event does, so a page is never ahead of its stream and nothing but the log carries the words.
-// The words held are stored early, so what reads them reads them whole and in order: before a step the page is sent
-// (a step’s `at` places it among the words before it), before a part settles (item.final, and the mentions in its last
-// words, server/threads.mjs), when the words go to another part, and at the turn’s end.
+// A running reply’s words, in windows of LIVE_TEXT.windowMs, each stored as one item.text, and the words held stored
+// early: before a step goes to the page, before a part settles, when the words move to another part, before a child’s
+// topic is named after the message, and at the turn’s end or stop (designs/architecture/live-progress.md, “Text in
+// windows”).
 
 import { LIVE_TEXT } from '../shared/limits.mjs';
 import { onItemSettle } from './store-live.mjs';

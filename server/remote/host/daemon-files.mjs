@@ -1,9 +1,11 @@
-// The daemon’s files (daemon.mjs’s header, #120): reading a turn’s records, writing atomically, and the host’s token,
-// which each connection proves and each runner checks.
+// The daemon’s files (#120; designs/architecture/remote-hosts.md, “The daemon” and “Security”): reading a turn’s
+// records, writing atomically, and the host’s token, which each Postbox connection proves in its hello and each runner
+// checks.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, promises as fsp, lstatSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { DIR_MODE, FILE_MODE, TURN_FILES, validateExitRecord } from '../../../shared/remote-protocol.mjs';
+import { readJson, unreadable } from './cleanup-files.mjs';
 import { ASK_TIMEOUT_MS } from './daemon-constants.mjs';
 
 /** @typedef {import('./daemon-constants.mjs').Daemon} Daemon */
@@ -13,21 +15,11 @@ export const exists = (/** @type {string} */ path) =>
     () => true,
     () => false,
   );
-/** exit.json, when it’s there and valid. @param {Daemon} d @param {string} turn */
+export { readJson };
+/** exit.json, when it’s there and valid; one that can’t be read is logged. @param {Daemon} d @param {string} turn */
 export const readExit = async (d, turn) => {
-  try {
-    const r = validateExitRecord(JSON.parse(await fsp.readFile(d.p.turn(turn, TURN_FILES.exit), 'utf8')));
-    return r.ok ? r.msg : null;
-  } catch {
-    return null;
-  }
-};
-export const readJson = async (/** @type {string} */ path) => {
-  try {
-    return JSON.parse(await fsp.readFile(path, 'utf8'));
-  } catch {
-    return undefined;
-  }
+  const r = validateExitRecord(await readJson(d, d.p.turn(turn, TURN_FILES.exit)));
+  return r.ok ? r.msg : null;
 };
 export const sizeOf = (/** @type {string} */ path) =>
   fsp.stat(path).then(
@@ -46,11 +38,12 @@ export const writeAtomicSync = (d, path, text) => {
   writeFileSync(tmp, text, { mode: FILE_MODE, flag: 'wx' });
   renameSync(tmp, path);
 };
-/** A JSON file, or undefined if it’s missing or isn’t JSON. @param {string} path */
-export const readJsonSync = (path) => {
+/** readJson, synchronously. @param {Daemon} d @param {string} path */
+export const readJsonSync = (d, path) => {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
-  } catch {
+  } catch (e) {
+    unreadable(d, path, e);
     return undefined;
   }
 };
@@ -87,8 +80,7 @@ export function tokenMatches(d, given) {
 /**
  * The host’s token, made if missing: 32 random bytes as hex, 0600, in a 0700 folder. An existing one that’s group-
  * or other-accessible is set back to 0600, and said in the log, since the daemon can fix that itself; one that isn’t
- * a regular file of this user’s is refused, since anyone who could replace it could choose the token. Used by the
- * daemon at its start and by `host token`, install’s step that prints it for the laptop to keep.
+ * a regular file of this user’s is refused, since anyone who could replace it could choose the token.
  * @param {{ p: ReturnType<typeof import('../../../shared/remote-protocol.mjs').hostPaths>, uid: number, log: (line: string) => void }} o
  *   uid: this user’s, which the token file must be owned by (-1 where there are no user IDs)
  * @returns {string} the token

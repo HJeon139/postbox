@@ -173,10 +173,19 @@ test('9.7 a send that stopped partway goes on by itself when the review is opene
   /** @type {any[]} */
   const parts = [];
   let cut = true;
+  /** @type {() => void} */
+  let wasCut = () => {};
+  const partTwoCut = new Promise((done) => {
+    wasCut = () => done(undefined);
+  });
   await page.route(/\/api\/threads\/[^/]+\/items\/[^/]+\/act$/, async (route) => {
     const part = route.request().postDataJSON()?.values?.part ?? null;
-    // The tab goes away as its second part is on its way.
-    if (part?.n === 2 && cut) return route.abort('connectionreset');
+    // The tab goes away as its second part is on its way, once, whenever the page sends it (#2638).
+    if (part?.n === 2 && cut) {
+      cut = false;
+      wasCut();
+      return route.abort('connectionreset');
+    }
     parts.push(part && [part.send, part.n, part.of]);
     await route.continue();
   });
@@ -184,7 +193,9 @@ test('9.7 a send that stopped partway goes on by itself when the review is opene
   await again(r, page, room.app);
   await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
   await expect(r.block.locator('.rv-said')).toContainText('250 draft comments');
-  cut = false;
+  await partTwoCut;
+  // The send has stopped, so the app writes no more of its draft over the edit below.
+  await expect(r.block.getByRole('button', { name: 'Submit review', exact: true })).toHaveAttribute('aria-disabled', 'false');
   // A comment written since, as by another tab: it goes in the send's parts left, which hold it.
   await page.evaluate((key) => {
     const draft = JSON.parse(localStorage.getItem(key) ?? '{}');

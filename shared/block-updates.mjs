@@ -1,5 +1,5 @@
 // What an update_block does, and what a host refuses of one, or of a show_block (#1319), before Postbox sees it
-// (#854). Postbox (server/blocks.mjs) and a host’s daemon (broker-tools.mjs) and shim (shim-calls.mjs) all read it
+// (#854). Postbox (server/block-update.mjs) and a host’s daemon (broker-tools.mjs) and shim (shim-calls.mjs) all read it
 // here, so none of them can judge a block differently.
 
 import { notShown, withShape } from './block-examples.mjs';
@@ -8,19 +8,23 @@ import { checkedEntries, leftOutText } from './review-entries.mjs';
 
 /** What a block that changes only a review’s threads may hold beside them. */
 const SHORT = new Set(['id', 'type', 'version', 'threads']);
+/** What a block that changes only a review’s files may hold beside them (#2746). */
+const FILES_SHORT = new Set(['id', 'type', 'version', 'files']);
 
 /**
  * What an update_block does, in the order Postbox applies it (#854): withdraws the block, records an outcome on it,
- * changes only a review’s threads (#2217), or replaces it with a whole block, which validateBlock checks. Postbox and a
- * host’s daemon and shim read it alike.
- * @param {unknown} block  the update as the agent sent it
- * @returns {'withdraw' | 'outcome' | 'threads' | 'block'}
+ * changes only a review’s threads (#2217) or only its files (#2746), or replaces it with a whole block, which
+ * validateBlock checks. Postbox and a host’s daemon and shim read it alike.
+ * @param {unknown} block  the update as the agent sent it, files and all
+ * @returns {'withdraw' | 'outcome' | 'threads' | 'files' | 'block'}
  */
 export function updateKind(block) {
   if (block === null || typeof block !== 'object') return 'block';
   if (Object.hasOwn(block, 'withdraw')) return 'withdraw';
   if (typeof (/** @type {{ outcome?: unknown }} */ (block).outcome) === 'string') return 'outcome';
-  return Object.hasOwn(block, 'threads') && Object.keys(block).every((k) => SHORT.has(k)) ? 'threads' : 'block';
+  const keys = Object.keys(block);
+  if (Object.hasOwn(block, 'threads') && keys.every((k) => SHORT.has(k))) return 'threads';
+  return Object.hasOwn(block, 'files') && keys.every((k) => FILES_SHORT.has(k)) ? 'files' : 'block';
 }
 
 /**
@@ -52,15 +56,27 @@ export function hostLeftOut(block) {
 }
 
 /**
+ * A block as the catalog checks it: a review’s files aren’t the catalog’s, and Postbox takes them off the block before
+ * it validates it (blockFiles, server/review-files.mjs). @param {unknown} block
+ */
+function unfiled(block) {
+  if (block === null || typeof block !== 'object') return block;
+  const { files: _files, ...rest } = /** @type {Record<string, unknown>} */ (block);
+  return rest;
+}
+
+/**
  * Why a host refuses an update_block before Postbox sees it, or null to send it on (#854). A host’s shim, in the call,
  * and its daemon both ask this, so they can’t disagree: only a whole block is checked, with the image origin left to
- * Postbox, which has the person’s list.
- * @param {unknown} block  the update as the agent sent it @returns {string | null}
+ * Postbox, which has the person’s list. An update of a review’s files alone goes on too, since only Postbox knows the
+ * block it names (#2746).
+ * @param {unknown} block  the update as the agent sent it, files and all @returns {string | null}
  */
 export function hostUpdateRefusal(block) {
   if (updateKind(block) !== 'block') return null;
-  const v = validateSent(takeEntries(block).block, { origins: 'later' });
-  return v.ok ? null : updateRefused(v.errors, block);
+  const whole = unfiled(block);
+  const v = validateSent(takeEntries(whole).block, { origins: 'later' });
+  return v.ok ? null : updateRefused(v.errors, whole);
 }
 
 /**
@@ -70,14 +86,15 @@ export function hostUpdateRefusal(block) {
  * origin is Postbox’s to check. @param {unknown} block  the block as the agent sent it @returns {string | null}
  */
 export function hostShowRefusal(block) {
-  const app = block !== null && typeof block === 'object' && /** @type {any} */ (block).type === 'app';
-  const v = validateSent(app ? { ...block, intent: undefined } : block, { origins: 'later' });
-  return v.ok ? null : notShown(v.errors, block);
+  const whole = unfiled(block);
+  const app = whole !== null && typeof whole === 'object' && /** @type {any} */ (whole).type === 'app';
+  const v = validateSent(app ? { ...whole, intent: undefined } : whole, { origins: 'later' });
+  return v.ok ? null : notShown(v.errors, whole);
 }
 
 /**
  * The refusal a host makes of a block call before Postbox sees it, or null: its shim in the call and its daemon both
- * ask this. @param {string} name  the tool @param {unknown} block  the call’s block
+ * ask this. @param {string} name  the tool @param {unknown} block  the call’s block, files and all
  */
 export function hostBlockRefusal(name, block) {
   if (name === 'update_block') return hostUpdateRefusal(block);

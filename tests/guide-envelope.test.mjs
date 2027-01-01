@@ -1,10 +1,7 @@
-// The turn’s envelope (designs/508, “Delivering a turn”, the envelope; the “Now” step of the rollout).
-// #515: Claude Code records the system prompt on a conversation’s first request and keeps it on --resume (CLI reference,
-// “System prompt flags in resumed conversations”, quoted in #515), so the system prompt holds only what is fixed for a
-// persona version, and what changes during a room (the room list, the brief, the session facts, the tools turned off)
-// goes in each turn’s message, after the request (CX-3). DL-4: the turn opens with the request; the rest is background.
-// The Claude Code stream the fake CLI plays is block.jsonl, recorded from a real turn (claude 2.1.296; see
-// tests/claude-code.test.mjs).
+// This file checks the turn envelope (#515; designs/508/requirements.md, CX-3 and DL-4): the system prompt holds only
+// what is fixed for a persona version (Claude Code keeps it on `--resume` until a compaction), while dynamic room
+// facts, lint and background follow the request in each turn’s message. The CX-3 test replays
+// tests/fixtures/claude-code/block.jsonl (claude 2.1.296).
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -14,6 +11,7 @@ import { test } from 'node:test';
 import { ClaudeCodeAdapter } from '../server/adapters/claude-code.mjs';
 import { agentGuide, formatMessage, turnFacts } from '../server/adapters/guide.mjs';
 import { formatLint, lintMessage } from '../server/checks.mjs';
+import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
 import { sentText } from './claude-sent.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
@@ -86,6 +84,19 @@ test('#504 #515: a topic thread’s turn is its thread, its task, the request, t
   ];
   const at = parts.map((s) => prompt.indexOf(s));
   assert.ok(at[0] === 0 && at.every((n, i) => n >= 0 && (i === 0 || n > at[i - 1])), `the order was: ${at.join(', ')}`);
+});
+
+// An agent woken in a topic thread posted another job’s news there, and started that job’s helpers there, whose reports
+// followed (#2575). The turn says where other work goes, with the tools that take it there.
+test('#2575 a topic thread’s turn says to post other work, and start its helpers, where that work lives', () => {
+  const prompt = formatMessage({ kind: 'user', text: '@coder one question', taskContext: '[Postbox] You’re answering in the thread “Note” (thread th_1).' });
+  assert.match(
+    prompt,
+    /Post news of other work where that work lives, with bring_to_conversation, and start its helpers there with start_agent \{ thread \}\./,
+  );
+  assert.doesNotMatch(formatMessage({ kind: 'user', text: '@coder one question' }), /other work/, 'a turn in the conversation is already where its work lives');
+  assert.match(TOOL_DEFS.find((d) => d.name === 'bring_to_conversation')?.description ?? '', /news of other work/);
+  assert.match(JSON.stringify(TOOL_DEFS.find((d) => d.name === 'start_agent')?.inputSchema.properties.thread), /main, or a topic thread’s th_ id/);
 });
 
 test('folded lint has its own place: after the request and the room’s facts, before the background, and it points at the request above', () => {

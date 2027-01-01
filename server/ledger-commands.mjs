@@ -1,10 +1,7 @@
 // The commits and branches a command made that its tool call doesn’t say (#156), from its git folder as it starts
 // and as it ends: a commit inside a compound command (`… && git add … && git commit -q …`), which Claude Code
-// reports no gitOperation for. Read-only, through the ledger’s git (server/ledger-git.mjs).
-//
-// Files a command changes (a `sed`, a formatter) aren’t seen from here: git answers for the start only after a quick
-// command may be done, so a change can’t be pinned on it. #240 takes that snapshot before the command runs, through
-// Claude Code’s PreToolUse hook. HEAD and the branches are quick to read, and a commit is slow to make, so they hold.
+// reports no gitOperation for. Read-only, through the ledger’s git (server/ledger-git.mjs). Why files a command changes
+// aren’t seen from here is designs/architecture/work-ledger.md, “What it doesn’t see yet”.
 
 import { clip } from './ledger-git.mjs';
 import { newId } from './store.mjs';
@@ -128,6 +125,7 @@ async function compare(ledger, cmd, root) {
     ledger.add(convId, ledger.base(cmd.turn, { kind: 'branch', id: newId('wb'), commandId: cmd.id, name: clip(name, 200), cwd: cmd.cwd }));
   }
   await leftBranch(ledger, cmd, root, before, after);
+  await leftUnreached(ledger, cmd, root, after);
 }
 
 /**
@@ -173,6 +171,30 @@ async function leftBranch(ledger, cmd, root, before, after) {
       patched.add(x.id);
       ledger.patch(conv, x.id, { left: true });
     }
+}
+
+/**
+ * Commits this command recorded that no branch or HEAD has once it ended: one its output named that the same command
+ * then amended or rebased away (`git commit … && git commit --amend …`). leftBranch can’t see those, since HEAD didn’t
+ * have them as the command started, and its lines would count twice in the review note (#2824). A sha git can’t find
+ * in this repository, such as a commit made in another folder, is left as it is.
+ */
+async function leftUnreached(ledger, cmd, root, after) {
+  const conv = cmd.turn.work.convId;
+  const mine = (cmd.turn.work.commits ?? []).map((id) => ledger.entry(conv, id)).filter((x) => x?.commandId === cmd.id && !x.left);
+  if (mine.length === 0) return;
+  const shas = [...new Set(mine.map((x) => x.sha))];
+  const r = await ledger.git(root, [
+    'rev-list',
+    '--ignore-missing',
+    `--max-count=${COMMITS}`,
+    ...shas,
+    '--not',
+    ...[after.head, ...after.refs.values()].filter(Boolean),
+  ]);
+  if (r.code !== 0) return;
+  const gone = r.stdout.split('\n').filter(Boolean);
+  for (const x of mine) if (gone.some((s) => s.startsWith(x.sha))) ledger.patch(conv, x.id, { left: true });
 }
 
 /**

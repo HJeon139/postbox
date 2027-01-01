@@ -1,30 +1,10 @@
-// UAT, end to end. Starts a fresh Postbox with real agents, opens it in headless Chromium, and lets a tester
-// model play the person through a scenario (tests/uat/e2e/scenarios/*.md): it writes messages, answers
-// blocks, uses apps and topic threads, and judges every step. Deterministic checks (tools/uat/checks.mjs)
-// run alongside it. The report lists every finding, and which open GitHub issues the run caught again.
+// UAT, end to end: a fresh Postbox with real agents in headless Chromium, and a tester model playing the person
+// through a scenario (tests/uat/e2e/scenarios/*.md), with deterministic checks alongside (tools/uat/checks.mjs). It
+// costs real usage. Its options, what a run writes, and host mode: tests/uat/e2e/README.md, “Running it” and “Host mode”.
 //
 //   node tools/uat-run.mjs --scenario scifact
-//   node tools/uat-run.mjs --scenario hotpotqa --steps 30 --budget 6 --tester-model claude-opus-5-5
-//   node tools/uat-run.mjs --scenario delivery --phases 1,2   (only those phases: tools/uat/phases.mjs)
-//
-// Real agents and the tester both run on the claude CLI you’re signed in to, so a run costs real usage. --budget caps
-// the tester; --max-cost caps the whole run (agents, tester and verifier), stopping it, report and all, before
-// a step or an agent turn could pass the cap (tools/uat/budget.mjs). Without --max-cost the agents are uncapped. A scenario
-// can put agents on another backend (`- backends: critic=kiro-cli:qwen3-coder-next`); those use that CLI’s sign-in, and
-// the scenario is a compatibility run, which needs --compat (the Kiro CLI’s today). A backend kept to version
-// releases (none today) needs --release (releaseGate), which also counts as --compat:
-//
+//   node tools/uat-run.mjs --scenario delivery --phases 1,2
 //   node tools/uat-run.mjs --scenario mixedroom --compat
-//
-// Host mode (#120) puts agents on other machines over ssh, Claude Code only: --host for each (host1, host2…),
-// --host-setting hostN.key=value, and --place over a scenario’s `- place:` (tests/uat/e2e/README.md, “Host mode”):
-//
-//   node tools/uat-run.mjs --scenario remotehosts --host host-a.example.com --host host-b.example.com
-//
-// Everything a run makes goes in uat-runs/<time>-<scenario>/ in the main checkout, or POSTBOX_UAT_RUNS (tools/uat/runs.mjs),
-// ignored by git: report.md, findings.json, run.json, screenshots, each agent turn’s raw stream, and Postbox’s data.
-// A run is 15 steps unless its scenario or --steps says otherwise; a targeted scenario’s phases end on their triggers
-// (tools/uat/triggers.mjs). Every finding gets a verdict: the verifier’s after the run, or yours (tools/uat-verdict.mjs).
 
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +17,6 @@ import { driver, JOBS_ANSWERS } from './uat/driver.mjs';
 import { faultSetup } from './uat/fault-run.mjs';
 import { attachmentFile } from './uat/fixtures.mjs';
 import { remoteFacts, setUpRemote } from './uat/git-remote.mjs';
-import { preflightRun } from './uat/github-guard.mjs';
 import { stepHolds, waitingList } from './uat/held-steps.mjs';
 import { followEvents, writeHistory } from './uat/history.mjs';
 import { endHosts } from './uat/hosts-end.mjs';
@@ -59,7 +38,7 @@ import { reviewFindings } from './uat/review.mjs';
 import { exportTrajectories } from './uat/run-atif.mjs';
 import { overdueStop, runBound, watchRun } from './uat/run-bound.mjs';
 import { endFailedRun, endRun } from './uat/run-end.mjs';
-import { runEnv } from './uat/run-env.mjs';
+import { checkedEnv } from './uat/run-env.mjs';
 import { exitWhenSettled } from './uat/run-exit.mjs';
 import { runFacts } from './uat/run-facts.mjs';
 import { keeper, readReceived, readSpend, readStore, readStreams, readTranscripts, readUi } from './uat/run-files.mjs';
@@ -76,7 +55,7 @@ import { onStopSignal, runStop } from './uat/stop.mjs';
 import { createTester, systemPrompt } from './uat/tester.mjs';
 import { runTiming } from './uat/timing.mjs';
 import { phaseGoals } from './uat/triggers.mjs';
-import { namedWait, sendThenStop, settle as settleTurns, stopThroughPage, testerWait } from './uat/turns.mjs';
+import { namedWait, runningJobs, sendThenStop, settle as settleTurns, stopThroughPage, testerWait } from './uat/turns.mjs';
 import { keepOnExit, makeWorkspace, retainWorkspace, runPaths } from './uat/workspace.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -147,8 +126,8 @@ async function main({ name, hosts, placement, scenario, phases, gate, stamp, dir
   makeWorkspace(scenario, paths, dir);
   // A phase’s `- fault:` (#508): Postbox starts with the fault launcher in front of the faulted agent’s CLI.
   const faults = faultSetup({ scenario, root: ROOT, dir, env: process.env });
-  // The run’s guards, off the person’s GitHub and `- seed: git-remote`’s (#305), checked on the very environment Postbox and its agents get.
-  preflightRun(scenario, paths.workspace, dir, { ...process.env, ...runEnv({ gate, paths, scenario, dir, faults }) });
+  // The run’s guards, off the person’s GitHub and `- seed: git-remote`’s (#305), checked on the very environment Postbox gets.
+  const env = checkedEnv({ gate, paths, scenario, dir, faults });
   const logLines = [];
   const log = (line) => {
     const l = `[${new Date().toLocaleTimeString('en-US', { hour12: false })}] ${line}`;
@@ -176,7 +155,7 @@ async function main({ name, hosts, placement, scenario, phases, gate, stamp, dir
     root: ROOT,
     port,
     data: paths.data,
-    env: runEnv({ gate, paths, scenario, dir, faults }),
+    env,
     log,
     step: () => timeline.length,
   });
@@ -391,9 +370,9 @@ async function main({ name, hosts, placement, scenario, phases, gate, stamp, dir
       log(`action: ${JSON.stringify(a)}`);
       // The watch can stop the run while the tester thinks: its action would start a turn past a cap.
       if (budget.stopped || bound.stopped) break;
-      // Held rather than done: moving on past what waits on the person, an interrupt while an agent works, or leaving
-      // a phase whose triggers haven’t happened (tools/uat/held-steps.mjs).
-      actionError = holdFor(a, { waiting, idle: !busy, phase });
+      // Held rather than done: moving on past what waits on the person or a job that will wake its agent, an
+      // interrupt while an agent works, or leaving a phase whose triggers haven’t happened (tools/uat/held-steps.mjs).
+      actionError = holdFor(a, { waiting, jobs: runningJobs(facts.state, facts.threads), idle: !busy, phase });
       if (actionError) continue;
       if (a.type === 'done') break;
       if (a.type === 'next_phase') {

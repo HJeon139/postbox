@@ -8,6 +8,7 @@ import { HOST_ENFORCED } from '../../shared/remote-protocol.mjs';
 import { checkDestination, checkHostPath, checkHostSettings } from '../../shared/remote-settings.mjs';
 import { httpError } from '../helpers.mjs';
 import { newId } from '../store.mjs';
+import { takenBesides } from './host-machine.mjs';
 
 /**
  * How long removing a host waits for the turns it stopped there to end before it drops the link (#120): the daemon’s
@@ -34,7 +35,8 @@ function hostNamed(hosts, name, except) {
 export function addHost(hosts, { name, short, settings } = {}) {
   const dest = checked(checkDestination(name));
   if (hostNamed(hosts, dest)) throw httpError(409, `${dest} is already a host.`);
-  const h = { id: newId('ho'), name: dest, ...shortOf(short), settings: checked(checkHostSettings(settings)), createdAt: Date.now() };
+  const id = newId('ho');
+  const h = { id, name: dest, ...shortOf(hosts, id, short), settings: checked(checkHostSettings(settings)), createdAt: Date.now() };
   hosts.store.emit('host', h);
   return h;
 }
@@ -42,7 +44,7 @@ export function addHost(hosts, { name, short, settings } = {}) {
 /**
  * Renames a host, changes its short name, or changes some of its settings; settings not given keep their values. A
  * change to one the daemon enforces (HOST_ENFORCED) reaches a connected host at once: its link opens a new session,
- * whose hello sends it.
+ * whose hello sends it. Answers with the host, and its event’s seq when the store numbered it (numbered).
  * @param {import('./host-service.mjs').Hosts} hosts @param {string} id @param {{ name?: unknown, short?: unknown, settings?: unknown }} patch
  */
 export function updateHost(hosts, id, { name, short, settings } = {}) {
@@ -59,31 +61,24 @@ export function updateHost(hosts, id, { name, short, settings } = {}) {
   const { short: _was, ...rest } = h;
   // A short name not in the patch is kept as stored, unchecked: one kept before #1052’s check refused hidden
   // characters (🖥️, ❤️) would otherwise block every change to its host. The badge doesn’t show it (badgeOf).
-  const kept = short === undefined ? h : { ...rest, ...shortOf(short) };
-  const next = { ...kept, name: dest, settings: checked(checkHostSettings(settings ?? {}, h.settings)) };
-  hosts.store.emit('host', next);
+  const kept = short === undefined ? h : { ...rest, ...shortOf(hosts, id, short) };
+  // The name the old destination gave itself (host-machine.mjs) isn’t the new one’s: it goes until that one says its own.
+  const { machine: _gave, refused: _no, ...unnamed } = /** @type {{ machine?: string, refused?: string }} */ (kept);
+  const next = { ...(dest === h.name ? kept : unnamed), name: dest, settings: checked(checkHostSettings(settings ?? {}, h.settings)) };
+  const ev = hosts.store.emit('host', next);
   const enforced = HOST_ENFORCED.some((k) => JSON.stringify(h.settings?.[k]) !== JSON.stringify(next.settings?.[k]));
   // Renamed: the manager drops the old link now, if nothing needs it, and the next use dials the new destination.
   if (dest !== h.name)
     hosts.manager?.refresh(id).catch((/** @type {any} */ e) => console.error(`Postbox couldn’t close its link to ${h.name}: ${e?.message ?? e}`));
   else if (enforced && hosts.manager?.status(id)?.state === 'connected')
     hosts.manager.refresh(id).catch((/** @type {any} */ e) => console.error(`Postbox couldn’t send ${dest} its new settings: ${e?.message ?? e}`));
-  return next;
+  return numbered(next, ev);
 }
 
 /**
- * Removes a host, and every project’s folder on it. Its turns stop first, each as Stop stops it, through the daemon,
- * and Postbox waits up to waitMs for them to end. A turn that may still run there (its link gave up, or the stop
- * hasn’t reached it) keeps the host: Postbox connects to ask, and until the daemon confirms each is over, the
- * removal is refused (409) and the host’s settings and token stay, so the stops can still be delivered. So is one
- * whose token is gone from this computer: nothing can reach the host to stop them, which isn’t a sign they stopped,
- * so installing again is the way to stop them. Then Postbox removes itself from the host (the manager’s
- * removeFromHost: the daemon stops anything still running there, deletes ~/.postbox-remote and says `removed`), and
- * only then does the manager forget the link and its token, so nothing holds a connection to a host Postbox no longer
- * knows. Until the host confirms, the removal is refused (409, with the reason and the next step) and the settings and
- * token stay: without the token, Postbox could never reach what it left there. One with no token here and nothing
- * running there is removed here alone, since Postbox can’t reach anything of its own there.
- * Agents placed on it keep their placement and can’t start a turn there until they’re moved.
+ * Removes a host, and each project’s folder setting for it, once each turn Postbox stopped there is confirmed over
+ * (refuseWhileRunning) and Postbox has removed itself from the host, or has no token here to reach it with (leaveHost).
+ * designs/architecture/remote-hosts.md, “Files and cleanup”, says why.
  * @param {import('./host-service.mjs').Hosts} hosts @param {string} id @param {{ waitMs?: number }} [opts]
  */
 export async function removeHost(hosts, id, { waitMs = REMOVE_HOST_WAIT_MS } = {}) {
@@ -185,7 +180,8 @@ async function leaveHost(hosts, h, id) {
 
 /**
  * Sets a project’s folder on a host, an absolute path there; null clears it, and its agents work in
- * ~/postbox-work/agent.<persona id> on that host instead (#1921) (the design, “The adapters stay”).
+ * ~/postbox-work/agent.<persona id> on that host instead (#1921) (the design, “The adapters stay”). Answers with the
+ * project, and its event’s seq when the store numbered it (numbered).
  * @param {import('./host-service.mjs').Hosts} hosts @param {string} projectId @param {string} hostId @param {unknown} folder
  */
 export function setProjectHostFolder(hosts, projectId, hostId, folder) {
@@ -195,17 +191,27 @@ export function setProjectHostFolder(hosts, projectId, hostId, folder) {
   const { [hostId]: _old, ...rest } = p.hostFolders ?? {};
   const hostFolders = folder === null ? rest : { ...rest, [hostId]: checked(checkHostPath(folder, `The project’s folder on ${h.name}`)) };
   const next = { ...p, hostFolders };
-  hosts.store.emit('project', next);
-  return next;
+  return numbered(next, hosts.store.emit('project', next));
+}
+
+/**
+ * What a save answers: what it saved, and the seq of the event that carries it, omitted while the event is held behind
+ * a commit. A page folds the answer in only while its stream hasn’t yet passed that seq, as PUT /api/settings does
+ * (#2725, #2766). @param {any} saved @param {any} ev  what store.emit returned
+ */
+function numbered(saved, ev) {
+  return typeof ev?.seq === 'number' ? { ...saved, seq: ev.seq } : saved;
 }
 
 /**
  * A host’s short name as it’s kept: { short } once it has one, nothing when it has none or it was cleared, so its badge
- * is made from its destination (shared/host-badge.mjs). @param {unknown} v
+ * is made from its destination (shared/host-badge.mjs). One another computer goes by is refused, so no two share a
+ * name (#2876). @param {import('./host-service.mjs').Hosts} hosts @param {string} id @param {unknown} v
  */
-function shortOf(v) {
+function shortOf(hosts, id, v) {
   if (v === undefined || v === null) return {};
   const s = checked(checkShortName(v));
+  if (s && takenBesides(hosts, id).has(s.toLowerCase())) throw httpError(409, `Another computer already goes by ${s}. Give this host another short name.`);
   return s ? { short: s } : {};
 }
 

@@ -6,6 +6,7 @@
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
 import { plainOf } from '../turn-parts.mjs';
+import { countHighlights, highlightCounts } from './highlight-count.mjs';
 import { failOnPageErrors, startPostbox, synced } from './postbox.mjs';
 
 const REVIEWS = 8;
@@ -75,24 +76,7 @@ test.afterAll(async () => {
 failOnPageErrors(test);
 
 test('#1151 opening a room of eight commented reviews builds the comment highlight once, and marks every review’s text', async ({ page }) => {
-  // Counts each Highlight built and each one set, from before the page’s own scripts run.
-  await page.addInitScript(() => {
-    const w = /** @type {any} */ (window);
-    w.pbHighlights = { built: 0, set: 0 };
-    if (typeof w.Highlight !== 'function' || !w.CSS?.highlights) return;
-    const Real = w.Highlight;
-    w.Highlight = class extends Real {
-      constructor(...ranges) {
-        super(...ranges);
-        w.pbHighlights.built++;
-      }
-    };
-    const set = w.CSS.highlights.set.bind(w.CSS.highlights);
-    w.CSS.highlights.set = (name, h) => {
-      if (name === 'rv-quote') w.pbHighlights.set++;
-      return set(name, h);
-    };
-  });
+  await countHighlights(page);
   const { rt, store } = app;
   const thread = rt.createThread({ projectId: Object.values(rt.store.state.projects)[0].id, title: 'Many reviews', personaIds: [drafter.id] });
   rt.sendMessage(thread.id, { text: '@drafter reviews' });
@@ -103,7 +87,7 @@ test('#1151 opening a room of eight commented reviews builds the comment highlig
   await synced(page, app);
   await expect(page.locator('.rv-preview .md'), 'every review drawn').toHaveCount(REVIEWS);
   await expect.poll(() => page.evaluate(() => CSS.highlights.get('rv-quote')?.size ?? 0), { message: 'every review’s text marked' }).toBe(REVIEWS);
-  const counts = await page.evaluate(() => /** @type {any} */ (window).pbHighlights);
+  const counts = await highlightCounts(page);
   test.info().annotations.push({ type: 'measured', description: `Highlight built ${counts.built}, set ${counts.set}` });
   expect(counts.built, 'the highlight is built once, not once per review').toBeLessThanOrEqual(1);
   expect(counts.set, 'and set once').toBeLessThanOrEqual(1);

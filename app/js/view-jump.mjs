@@ -5,6 +5,7 @@
 // that doesn't.
 
 import { isUsed } from './reading-rule.mjs';
+import { scrollByWhole } from './view-geometry.mjs';
 import { drawUntilPainted } from './view-skip.mjs';
 
 /**
@@ -100,7 +101,7 @@ export function jumpBack(el, top) {
   const view = item?.parentElement ? views.get(item.parentElement) : undefined;
   const s = view?.box();
   if (!view || !s || !(item instanceof HTMLElement)) return;
-  s.scrollTop += drawnRect(item, el).top - top;
+  scrollByWhole(s, drawnRect(item, el).top - top);
   view.pin(item, el);
 }
 
@@ -114,6 +115,6 @@ function place(view, s, item, el, block) {
   const seen = view.seen();
   const top = r.top - seen.top;
   const wanted = wantedTop(top, r.height, seen.bottom - seen.top, block);
-  if (wanted !== null) s.scrollTop += top - wanted;
+  if (wanted !== null) scrollByWhole(s, top - wanted);
   view.pin(item, el);
 }

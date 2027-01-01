@@ -1,16 +1,7 @@
-// A mention of a person is a “needs you” for them (#1742): the last reply of an agent’s turn that names a person by
-// user name, or says @you to the person it answers, is marked with whom it asks (`asks` on the item), and the agent’s
-// need follows from that mark as it does from a card (server/card-needs.mjs). The person reading it there, having the
-// room open as it lands, or writing there, marks it read (`asksSeen`), and the need falls to whatever else waits. An
-// ask that names people is read only by one of them; one that names no one, by whoever reads.
-//
-// The session keeps its newest unread asks (`asked`, ASKS.kept of them), so a view reads them without reading a room’s
-// items: a page says what it has open every ten seconds, and a room can hold a million items. An ask older than those
-// is read when it comes up as the session’s need, which each reading decides again, so none is left with nothing to
-// clear it.
-//
-// Nothing here tells an agent to mention anyone: it decides only what a mention of a person does. Functions take the
-// Runtime first, as waiting code does.
+// A mention of a person is a “needs you” for them (#1742; designs/architecture/people.md, “A person’s record”): the
+// last reply of an agent’s turn that names a person is marked with whom it asks (`asks` on the item), and the agent’s
+// need follows from that mark as it does from a card (server/card-needs.mjs). Reading it, and only reading, marks it
+// read. Functions take the Runtime first, as waiting code does.
 
 import { ASKS, EVERY_AGENT } from '../shared/limits.mjs';
 import { parseMentions } from '../shared/text.mjs';

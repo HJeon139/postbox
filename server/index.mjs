@@ -20,7 +20,7 @@ import { publishApp } from './app-publish.mjs';
 import { askAgyQuota, PROBES, registerBackends, startedBanner } from './backends.mjs';
 import { buildInfo } from './build-info.mjs';
 import { dismissFailed } from './card-needs.mjs';
-import { sweepChildren } from './child-close.mjs';
+import { holdChildren, sweepChildren } from './child-close.mjs';
 import { openDataFolder } from './data-folder.mjs';
 import { dataFolder } from './home.mjs';
 import { checkHosted } from './hosted-settings.mjs';
@@ -55,8 +55,10 @@ import { sandboxRoute } from './sandbox-routes.mjs';
 import { seed } from './seed.mjs';
 import { decodePath, file, mediaPath, servedFile } from './served-files.mjs';
 import { sessionRoute } from './session-routes.mjs';
+import { saveSettings } from './settings-route.mjs';
 import { setupRoute } from './setup-routes.mjs';
 import { watchStalls } from './stall-wakes.mjs';
+import { setStandIn, watchStandIn } from './stand-in.mjs';
 import { startupPass } from './startup-pass.mjs';
 import { storedFileRoute } from './stored-files.mjs';
 import { searchOf } from './thread-search.mjs';
@@ -93,20 +95,11 @@ const OUTPUT_HEADERS = { 'content-type': 'text/plain; charset=utf-8', 'x-content
  *           host?: string, spawnShell?: typeof import('node:child_process').spawn, openUrl?: (cmd: [string, string[]]) => Promise<unknown>, hosts?: import('./remote/hosts.mjs').HostManager|null,
  *           wake?: Parameters<typeof import('./remote/wake.mjs').watchWake>[1], probes?: Partial<typeof PROBES>, archiveTurns?: boolean,
  *           account?: import('./identity/index.mjs').Principal, signIn?: import('./identity/index.mjs').SignIn, publicOrigin?: string }} [opts]
- *   claudeHome: where the person’s Claude Code config is read for the persona sheet’s MCP list (the home folder;
- *   checks pass a temp folder, so they never read the real one)
- *   account: who the computer’s account is (server/identity/index.mjs, #558); tests and screenshot runs pass a fixture person’s
- *   signIn: a hosted Postbox’s sign-in (designs/architecture/hosted.md); given, every request is whoever signed in, or refused
- *   publicOrigin: a hosted Postbox’s one public address, which it answers in place of 127.0.0.1 (server/request-gate.mjs)
- *   listen: false builds everything but doesn’t listen, so tests can call the returned handle(req, res) directly
- *   host: the address it listens on, 127.0.0.1; `!` commands refuse to run on any other (tests check that)
- *   spawnShell: how `!` commands start (tests pass a fake)
- *   openUrl: how an app’s link opens in the default browser (server/app-links.mjs; tests pass a fake)
- *   hosts: the remote hosts’ manager (#120). Left out, Postbox makes its own (server/remote/hosts.mjs), keeping the
- *   hosts’ tokens in dataDir; tests pass a fake, or null for none, and then agents run only on this computer
- *   wake: the clock and timers that notice this computer waking, so the hosts reconnect (tests pass fakes)
- *   probes: how the real backends are looked for (PROBES); tests pass fakes, which turn them on even with
- *   POSTBOX_BACKENDS=mock
+ *   host: the address it listens on, 127.0.0.1 (loopback) by default. On any address that isn’t loopback, `!` commands
+ *   and app links refuse to run (`hereAlone` in server/request-gate.mjs).
+ *   hosts: null runs agents on this computer only.
+ *   account, spawnShell, openUrl, wake, probes: tests pass fakes; fake probes turn the backends on even with
+ *   POSTBOX_BACKENDS=mock.
  */
 export async function start({
   port = 4173,
@@ -160,12 +153,14 @@ export async function start({
   startViewApp(rt, { dataDir, origin: () => `http://127.0.0.1:${/** @type {any} */ (server.address())?.port ?? port}` });
   const firstReal = ['claude-code', 'kiro-cli', 'antigravity-cli', 'codex'].find((b) => adapters.runsHere(b)) ?? 'mock';
   await seed(rt, { dataDir, backend: firstReal, demo });
+  if (listen) holdChildren(rt); // until listening’s sweep, once what the restart cut off has gone on (#2548)
   // Each pass over what’s stored apart (startup-pass.mjs): one a stored record stops is logged, and Postbox starts.
   startupPass('settling the turns the restart cut off', () => settleInterrupted(rt));
   startupPass('failing the uploads the restart cut off', () => rt.uploads.restarted());
   startupPass('ending the replies still streaming', () => stopStreaming(rt));
   startupPass('setting the schedules again', () => rt.rearmSchedules());
   startupPass('watching for stalled rooms', () => watchStalls(rt)); // #1746
+  startupPass('watching for rooms stuck on the person', () => watchStandIn(rt, join(dataDir, 'stand-in.jsonl'))); // #2590
   if (runClockOn()) installRunClock(rt); // timed UAT trials only (#1526)
   startupPass('expiring the permission cards', () => rt.expireStalePermissions());
   startupPass('expiring the commands', () => rt.work.expireStale());
@@ -180,12 +175,8 @@ export async function start({
   // reconnect when this computer wakes (#120).
   const stopWake = startHosts(rt, hosts, wake);
 
-  // The page’s token (#74): a secret made at each launch, which a browser gets in a cookie when it loads `/`. Every
-  // write needs it, so an agent that uses Postbox’s API with curl, casually or because something told it to, can’t
-  // post as the person. The cookie is HttpOnly (neither the page’s script nor an app can read it) and SameSite=Strict
-  // (another site can’t make the browser send it). A page on another port of this computer is the same site, so the
-  // browser does send it there: the Origin check refuses those. Cookies don’t keep ports apart, so its name has the
-  // port, and two Postboxes on one computer don’t overwrite each other’s.
+  // Every write needs the page’s token (designs/architecture/security-boundaries.md, “Writes need the page’s token”).
+  // Cookies don’t keep ports apart, so its name has the port, and two Postboxes on one computer don’t overwrite each other’s.
   const token = Buffer.from(randomBytes(32).toString('base64url'));
   const cookieName = `pb_token_${port}`;
   // Hosted, it is sent only over TLS, as the public origin is reached (designs/architecture/hosted.md, “The address it answers”).
@@ -362,7 +353,8 @@ export async function start({
 
     if (path === '/api/threads' && req.method === 'POST') return send(res, 201, rt.createThread(body, person.id));
     if ((m = path.match(/^\/api\/threads\/([^/]+)$/)) && req.method === 'DELETE') return send(res, 200, rt.deleteThread(m[1]));
-    if ((m = path.match(/^\/api\/threads\/([^/]+)$/)) && req.method === 'PATCH') return send(res, 200, rt.threads.rename(m[1], body?.title));
+    if ((m = path.match(/^\/api\/threads\/([^/]+)$/)) && req.method === 'PATCH')
+      return send(res, 200, Object.hasOwn(body ?? {}, 'standIn') ? setStandIn(rt, m[1], body.standIn) : rt.threads.rename(m[1], body?.title));
     if ((m = path.match(/^\/api\/threads\/([^/]+)\/messages$/)) && req.method === 'POST') return send(res, 201, rt.sendMessage(m[1], body, who.sender(person)));
     // A backend’s models, asked of its harness when a model field opens, here or on body.hostId’s host, or one tried with
     // a short turn (server/model-lists.mjs). A POST, so the page’s token gates the process it starts.
@@ -448,12 +440,7 @@ export async function start({
       return send(res, 200, { ok: true });
     }
     if (path === '/api/me' && req.method === 'PUT') return send(res, 200, who.saveProfile(person, body));
-    if (path === '/api/settings' && req.method === 'PUT') {
-      const patch = {};
-      if ('theme' in body) patch.theme = ['system', 'light', 'dark'].includes(body.theme) ? body.theme : 'system';
-      store.emit('settings', patch);
-      return send(res, 200, store.state.settings);
-    }
+    if (path === '/api/settings' && req.method === 'PUT') return send(res, 200, saveSettings(store, body));
     if (demo && path === '/api/demo/offline' && req.method === 'POST') {
       // Drops every live connection and refuses new ones for a while, to show reconnecting.
       offlineUntil = Date.now() + Math.min(60000, Number(body.ms) || 5000);
@@ -507,8 +494,8 @@ export async function start({
 
 /**
  * Once the server listens: what waited across a restart is drained (#228), then every conversation’s older turns are
- * archived (#305), and reviews from before their comments had a file of their own are moved (#2217). Neither is awaited,
- * and neither rejects: each logs its own failure.
+ * archived (#305), reviews from before their comments had a file of their own are moved (#2217), and this computer’s git
+ * is read for the hosts’ cards (#2689). None is awaited, and none rejects: each logs its own failure.
  * @param {any} rt
  */
 function listening(rt) {
@@ -516,6 +503,8 @@ function listening(rt) {
   startupPass('closing the temporary agents whose task is over', () => sweepChildren(rt));
   rt.work.archiveAll();
   void moveReviews(rt);
+  // Not before the port is bound: a start that fails there leaves nothing running, a `git --version` included (#367).
+  void rt.hostService.checkHereGit(); // it logs its own failure
 }
 
 // ── HTTP helpers ─────────────────────────────────────────────────────────────────────────

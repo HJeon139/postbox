@@ -2,6 +2,1212 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.88.0 (2026-12-31)
+
+### Features
+
+- **codex:** keep an agent free while its background command runs
+
+### Fixes
+
+- **codex:** keep an earlier turn's subagent out of a later turn's reply
+- **codex:** wake on a command that ends unheard, and keep its output out of git
+- **server:** wait at shutdown for a process between turns to exit
+- **codex:** show a one-word command without its shell wrapper
+
+## 5.87.40 (2026-12-31)
+
+### Fixes
+
+- **agy:** wake on a command that fails at once, and keep its output out of git
+- **agy:** tell agents to run long commands in the background
+
+## 5.87.39 (2026-12-31)
+
+### Fixes
+
+- **agents:** keep a refused command's underscores, and skip a refusal answered after
+- **agy:** give the cause agy gave when it can't use Auto
+- **agents:** find the refused step in the helper's last turn, past the adapter's own notes
+- **agy:** know a fall back from Auto by the words agy writes to stderr
+- **agents:** don't blame a refused step for a stop or another failure
+- **agy:** keep a host's quota line whole within the protocol's limit
+- **agy:** reword refusals agy reports as errors, and keep the quota line last on a host
+- **agy:** word an Auto fall back from the host's log, and tell the parent in every result
+- **agy:** tell a temporary agent's parent when its turn ended at a refused step
+
+## 5.87.38 (2026-12-31)
+
+### Fixes
+
+- **work:** count only a resumed turn's own tokens on Codex and Antigravity
+- **work:** count Codex and Antigravity turns' tokens
+
+## 5.87.37 (2026-12-30)
+
+### Fixes
+
+- **agy:** don't give agy's “interrupted” as why a hung turn failed
+- **agy:** mark give-up stop only when signal reaches a live process
+- **agy:** pause give-up wait across host reconnects and preserve completed turns
+- **agy:** end hung turns after agy gives up on retries
+
+## 5.87.36 (2026-12-30)
+
+### Fixes
+
+- **hosts:** a host's short name holds its whole hostname, and never another computer's name
+
+## 5.87.35 (2026-12-30)
+
+### Fixes
+
+- **page:** don't load over a review someone is in the middle of
+- **review:** keep selected words selected as updates land
+
+## 5.87.34 (2026-12-30)
+
+### Fixes
+
+- **view:** round the view's own scrolls to a whole pixel
+
+## 5.87.33 (2026-12-30)
+
+### Fixes
+
+- **review:** say what to do about a file no longer kept, in words that fit the reader
+- **review:** a session's asks for earlier revisions lapse past 20, as its other asks do
+
+## 5.87.32 (2026-12-30)
+
+### Fixes
+
+- **uat:** name a variable every run’s agents have for a login profile to test
+- **uat:** stop a run at once on settings that aren’t a file, and pin the guard’s untested rules
+
+## 5.87.31 (2026-12-29)
+
+### Fixes
+
+- **needs:** keep the pane's width on a jump, and don't skip an ask
+- **needs:** leave the left panel showing when a jump opens the pane
+- **needs:** keep the thread open when you go to an ask in its conversation
+
+## 5.87.30 (2026-12-28)
+
+### Fixes
+
+- **reply-back:** log a failed wake of the reviewer instead of leaving it unhandled
+- **reply-back:** the line about a fix names the turn's last commit work records
+- **reply-back:** the line about a fix rides the reply's own entry
+- **reply-back:** a fix made on the reviewer's answer carries a line into its turn
+- **asked-report:** a turn that took a final-commit note asks for the person
+
+## 5.87.29 (2026-12-28)
+
+### Fixes
+
+- **live:** give back what a turn took when its live process never takes its message
+- **claude:** record a task a waiting cli turn starts, so its end reaches that turn
+- **claude:** show a waiting report turn's subagent calls to the permission check at once
+- **claude:** post a report turn the cli starts while a postbox turn holds the agent
+
+## 5.87.28 (2026-12-28)
+
+### Fixes
+
+- **reactions:** hold an ending reaction once for an answer to an ask made for the person
+
+## 5.87.27 (2026-12-27)
+
+### Fixes
+
+- **ledger:** mark left a commit its own command amended or rebased away
+- **agents:** size the review note by every commit of the turn
+- **agents:** send no review note for a size Postbox couldn't count
+- **agents:** read the review note's items back from the newest
+- **agents:** ask steps the person put off as a question of its own
+- **agents:** count a note's report only after the last step, by its own mentions
+- **agents:** read more to come and a put-off review from the person's own words
+- **agents:** count a note's report by the words after the last step, wherever they go
+- **agents:** hold an ending reaction until a review note's report reaches the person
+- **agents:** count "another agent needn't review it" as the person's waiver
+- **agents:** give the review note only the words after the last tool call
+- **agents:** ask the review note's questions by name, as yes or no
+- **agents:** show the review verdict choices in valid json quotes
+- **agents:** check handoffs by who gets the reply after a wake
+- **agents:** check the commit antigravity lands at the end of a turn
+- **agents:** privately prompt the author to get the final fix checked
+
+## 5.87.26 (2026-12-27)
+
+### Fixes
+
+- **work:** walk a pushed commit to one remote tip, not every one that holds it
+- **work:** leave a commit git can't walk out of the next batch, and ask it alone
+- **work:** read a remote tip from the ref field, not anywhere in branch's line
+- **work:** walk a pushed commit to the remote tips branch --contains named, after a --
+- **work:** walk only a commit branch --contains calls pushed, and read the rest as main does
+- **work:** a commit whose history git can't walk reads as unknown, not pushed
+
+## 5.87.25 (2026-12-27)
+
+### Fixes
+
+- **settings:** close a host's confirm whose step fails once its host is gone
+- **settings:** redraw the project list at once, and never under a press
+- **settings:** close a gone host's confirm, and hold its removal until heard
+- **settings:** drop a deleted project's row from Settings opened meanwhile
+- **settings:** hold a project's delete until the page hears it go
+
+## 5.87.24 (2026-12-27)
+
+### Fixes
+
+- **stop:** the stop question's row answers the newer of its two copies
+- **stop:** a refused idle answer clears its question as written, not as published
+- **stop:** a retiring process's idle stop asks no question without a last turn
+- **stop:** the stop question's row answers the question asked last
+- **stop:** the idle stop's question acts only while its process is still idle
+
+## 5.87.23 (2026-12-27)
+
+### Fixes
+
+- **app:** only an uncanceled right-button menu ends a mouse's or pen's press
+- **work:** a commit whose object goes during a batched read is unknown, not pushed
+- **remote:** the stopped codex turn's note says when the next message asks the host again
+- **remote:** a codex turn resumes once more when its own left-over ended just after codex refused
+- **remote:** a codex turn refused again after its take-back names the turn that holds the thread
+- **app:** a mouse or a pen press ends as its menu opens
+- **remote:** the next codex turn takes its thread back from its own left-over turn
+- **work:** ask once about a recorded repository that is gone or lacks the commits
+- **work:** read a commit in its repository when a new one took its worktree's path
+- **work:** match a branch by repository only when both entries recorded one
+- **work:** read a checkout's recorded commits together, not one git process each
+- **work:** read a removed worktree's commits in its repository
+- **work:** match a commit's place on its branch by repository, not branch name alone
+
+## 5.87.22 (2026-12-27)
+
+### Fixes
+
+- **stop:** an answer to stop's ask stops nothing once its turn has ended
+- **hosts:** retry and reconnect look held exactly while a press sends nothing
+- **hosts:** Retry now and Reconnect take the host's step hold
+- **settings:** one delete per project, whichever of its confirms is pressed
+
+## 5.87.21 (2026-12-27)
+
+### Fixes
+
+- **claude:** stop only the live process still registered at an early stop
+- **claude:** end the live process on a stop while its turn reads pictures
+
+## 5.87.20 (2026-12-27)
+
+### Fixes
+
+- **settings:** never say a room deleted from its own form was deleted elsewhere
+- **settings:** say a room is gone when it's deleted with its form open
+- **hosts:** turn on Save in a host editor opened again once the host step is stored
+- **settings:** move Appearance's controls and keep-up-to-date only when what's stored changes
+- **settings:** hold Delete project with aria-disabled, and close only a confirm still open
+- **hosts:** hold one step per host, whichever confirm or press starts it
+
+## 5.87.19 (2026-12-27)
+
+### Fixes
+
+- **remote:** keep a set-aside break lock whose record can't be read
+- **remote:** name the install script's set-aside break locks afresh each time
+- **remote:** let a break lock set aside with no record hold nothing
+- **remote:** place the start lock whole, with its record, on a remote host
+- **remote:** finish a completed turn after its acknowledged logs are cleared
+- **remote:** name the log in read errors before deciding to retry a held line
+- **remote:** advance the input offset before releasing the next held line
+
+## 5.87.18 (2026-12-27)
+
+### Fixes
+
+- **quota:** take no held mark on a refusal again after its reset
+- **quota:** let a confirmed reset beat an estimate, and estimate the soonest
+- **quota:** keep a reset still ahead when a refusal gives no time
+
+## 5.87.17 (2026-12-26)
+
+### Fixes
+
+- **work:** flag an old detached commit though a later detached one stays on a branch
+- **work:** try a failing host once per read of Work
+- **work:** keep observe answers out of the daemon’s kept place answers
+- **work:** keep the cache of pushed commits for Work’s reads
+- **work:** flag old unpushed work that left its branch again
+- **work:** flag neither a rewritten commit nor a pushed one with its branch deleted
+- **work:** don’t make each Work read wait on a host that didn’t answer
+- **work:** keep read_worktrees within the tool list and guide budgets
+- **work:** observe recorded commits in their worktrees
+- **work:** expose the room worktree registry
+- **reactions:** a progress block never counts as the answer to the person
+- **hosts:** a confirm done after Escape catches focus that fell to the page
+- **hosts:** send a short name put back after a lost save
+- **hosts:** a confirm's step that succeeds after Escape leaves focus alone
+- **hosts:** the Hosts confirms' Install and Remove wait with aria-disabled
+- **settings:** a room's stand-in switch shows what another page turned it to
+
+## 5.87.16 (2026-12-26)
+
+### Fixes
+
+- **claude:** a message whose process dies as its turn begins starts one of its own
+- **agents:** pace reads old figures by their reset, and nearly used up follows the pace
+- **claude:** let a held message in once the report it waited for has come
+- **agents:** the picker paces each harness's quota to be about used up as it resets
+
+## 5.87.15 (2026-12-26)
+
+### Fixes
+
+- **settings:** put a switch back when its answer is lost, and let the stand-in follow the stream
+- **settings:** leave a switch as turned when its save's answer is lost
+- **hosts:** a keep-up-to-date refusal goes to the editor the toggle was turned in
+- **settings:** one form's lines that throw no longer stop the others' repaint
+- **settings:** an older answer no longer sets what Backends' number falls back to
+- **hosts:** a host's save answer moves focus only when focus is in its editor
+- **hosts:** a keep-up-to-date refusal shows under the host's toggle in Settings opened again
+- **settings:** an older settings answer no longer puts an older value back
+- **hosts:** a keep-up-to-date refusal after moving to another host names the host
+- **rooms:** a room's stand-in refused goes back to what's stored
+- **settings:** Appearance's controls go back to what's stored when refused, and say why
+- **hosts:** an older save's answer no longer puts older values back
+- **hosts:** a refusal that lands after a later save says it's about the earlier one
+- **hosts:** a host's Save waits with aria-disabled, and keeps focus as it turns on
+- **settings:** one stream listener for every form's other-page lines
+
+## 5.87.14 (2026-12-26)
+
+### Fixes
+
+- **remote:** drop a breaker's own break lock when a lock set aside can't be removed
+- **remote:** keep a live breaker's break lock when breaking a stale one on a host
+- **remote:** settle a held line lost in a drop only on the line or on in.jsonl's caught-up
+
+## 5.87.13 (2026-12-26)
+
+### Fixes
+
+- **settings:** save a value put back, and keep another page's change apart from the person's own
+- **personas:** Use theirs on a run field or Tools puts focus on that field
+- **personas:** a change off the mock to a real backend checks the folder the mock kept
+- **settings:** notices only on fields the person changed, with the other value and Use theirs
+- **personas:** a tool turned off and on again is no change, so it isn't sent
+- **personas:** a move sends no folder the person didn't change, and the server checks the stored one
+- **settings:** a form opened again doesn't re-send a hanging save's field another page changed since
+- **profile:** after a save, Profile starts from what the server stored, not the text sent
+- **settings:** a lost answer leaves a form saving on its own alone, and puts back what's stored now
+- **settings:** save only the fields a form changed, and keep what the person typed
+- **profile:** PUT /api/me changes only the fields it's sent
+
+## 5.87.12 (2026-12-26)
+
+### Fixes
+
+- **app:** let only a touch wait for what else is down as a press ends
+- **app:** a lost touch lift or Space keyup holds no later press
+- **app:** a press that takes over from a lifted touch holds for HOLD_MS of its own
+- **app:** a touch that lifts with no click ends no press while Space, a mouse or a pen is down
+- **app:** a press counts only its own fingers, so one resting elsewhere holds nothing
+
+## 5.87.11 (2026-12-26)
+
+### Fixes
+
+- **settings:** keep every save in Settings from undoing another
+- **hosts:** show a refused host save in its editor opened again
+- **hosts:** let only a host save's own answer say it was saved
+- **hosts:** end a host's save once the stream brings what it sent
+- **hosts:** turn a host's Save on in place when its save is answered
+- **hosts:** hold a host's Save while its save is on its way, in any editor of it
+- **hosts:** answer a host's save with its event's seq, and fold in by it
+- **hosts:** a host's late answer acts only on the editor it was sent from
+- **settings:** Appearance follows a late answer and settings events in place
+- **settings:** announce the temporary-agents refusal as it appears
+- **settings:** repaint a tab after its save only in the visit that sent it
+
+## 5.87.10 (2026-12-26)
+
+### Fixes
+
+- **app:** give a long app its full height when a resize puts the cap a pixel from the held one
+- **app:** stop asking an app put at the cap for its height once its window is the cap
+- **app:** measure a review app put back at the cap only once its frame is there
+- **app:** measure a review app again only once its held height is applied
+- **app:** hold a review app's new height while a press is down
+- **app:** wait again for an app check that starts while a press holds an app's mount
+
+## 5.87.9 (2026-12-26)
+
+### Fixes
+
+- **claude:** don’t take a leftover turn’s result for the answer to a message
+- **claude:** close stdin when a stopped task’s end comes after the turn’s result
+- **claude:** don’t take a job’s report for the echo of a message written to the agent
+- **claude:** count a report given to a running turn, and none for a task the agent stopped
+
+## 5.87.8 (2026-12-26)
+
+### Fixes
+
+- **reactions:** stop counting a progress block shown before a look as the answer
+- **reactions:** hold a question the person sends to every agent like a direct one
+
+## 5.87.7 (2026-12-26)
+
+### Fixes
+
+- **reactions:** note each tool call once, where its tool runs
+- **reactions:** keep a subagent's held reaction from using up its parent's hold
+- **reactions:** count off a subagent's ending reaction the tool held open
+- **reactions:** reset the words before a look even when the look failed
+- **reactions:** count a view_app that shows the person a card as acting
+- **reactions:** treat ask_advisor as a look, and test every look
+- **reactions:** treat view_app as a look, not as the person's answer
+- **reactions:** say what's true when a reaction holds a turn that may have answered
+- **reactions:** count only words since the last read, and per question, as the answer
+- **reactions:** keep a reaction from ending a turn that owes the person its answer
+
+## 5.87.6 (2026-12-26)
+
+### Fixes
+
+- **app:** end a touch's press TAP_MS after its last finger lifts, not its first
+- **app:** keep a press held when Space or a mouse goes down soon after a touch with no click
+- **app:** keep a second press held when the last touch had no click
+- **app:** name the press's new callers, and the file drawMath is in
+- **app:** end a touch's press at its tap's click, not as the finger lifts
+- **app:** wait for a press's end only for a picture whose size it holds
+- **app:** lay the page out once per press, however many pictures load
+- **app:** show and time a picture that comes into view under a press once the press ends
+- **app:** hold a loading picture's and a diagram's height while a press is down
+
+## 5.87.5 (2026-12-26)
+
+### Fixes
+
+- **blocks:** drop a review's previous text on a revision of its files alone
+- **blocks:** offer a review's id and files alone in update_block's schema
+- **blocks:** place a skipped file where a review names it on files alone
+- **blocks:** drop a review's outcome when its files alone ask again
+- **blocks:** let update_block change a review's files by its id alone
+
+## 5.87.4 (2026-12-26)
+
+### Fixes
+
+- **tools:** let a run that passed exit 0 when its heavy slot is gone at release
+- **tools:** stop a leftover heavy-slot waiter file from holding up a free slot
+- **tools:** count the heavy-slot waiters ahead before looking at the slots
+- **heavy-lock:** drop the dangling colon when nothing is held, and document the order
+- **heavy-lock:** give the slot to the run that has waited longest
+
+## 5.87.3 (2026-12-26)
+
+### Fixes
+
+- **uat:** count a job left on a host, or by an agent’s own command, as one that wakes its agent
+- **uat:** wait for a background job that will wake its agent before a run moves on
+- **claude:** keep the job of a command moved to the background after it printed something
+
+## 5.87.2 (2026-12-26)
+
+### Fixes
+
+- **settings:** repaint after an Appearance save only while Appearance is open
+- **hosts:** fold a save's answer in only while the page holds the entry it saved
+- **settings:** guard save folds, held-commit answers and blur sync
+- **settings:** keep settings fields steady on save and live events
+
+## 5.87.1 (2026-12-26)
+
+### Fixes
+
+- **uat:** start a run’s Postbox with the checked environment alone, and check what an agent gets
+- **uat:** check Claude Code’s settings for credentials too, and tell a credential’s name better
+- **uat:** refuse a git-remote run with a --host
+- **uat:** refuse a git-remote run with an agent on another harness
+- **uat:** give a run only the variables on a list of what it needs
+- **uat:** keep the ssh agent from the agents of every run
+
+## 5.87.0 (2026-12-26)
+
+### Features
+
+- **review:** read a review's picture as an earlier revision showed it
+
+### Fixes
+
+- **lint:** flag a history note followed by “to” unless a file's name follows it
+- **review:** an ask for an earlier revision's pictures isn't evicted
+- **review:** say what to do when an earlier revision's file is no longer kept
+- **lint:** fail a new long comment even when another got shorter
+- **lint:** find a note of where code came from anywhere in a sentence
+- **review:** keep an earlier revision's pictures apart, and name only reads that give one
+- **review:** a tidy that waited on the store leaves a copy a turn now holds
+- **review:** a picture named as unchanged, asked for again, still comes
+- **review:** the earlier-revision ask reads the session as held writes leave it
+- **review:** name the read that returns a picture left out, and the next turn once
+- **tools:** read_message says again to report a pending check rather than wait
+- **review:** a read's turn holds the copy it gives by path, so opening it needs no card
+- **review:** keep what a reviewer had when a read asks for a picture again
+- **review:** record files-given for a picture named with a file its turn may open
+
+## 5.86.0 (2026-12-26)
+
+### Features
+
+- **hosts:** keep a host's name whole, with the person's short name as its alias
+- **hosts:** a hostname whose first 8 characters are taken goes by its last 8
+
+### Fixes
+
+- **hosts:** a host takes no name another host has or would go by
+- **hosts:** name a host reached by an IP address by the hostname it gives
+
+## 5.85.4 (2026-12-25)
+
+### Fixes
+
+- **window:** paint the spacer below in the next frame after a measure
+
+## 5.85.3 (2026-12-25)
+
+### Fixes
+
+- **agents:** keep an apostrophe inside a word in a picker's quoted reason
+- **server:** say what a close waits for when a signal comes again
+- **children:** tell a staying agent's starter to switch its model by ending it and starting another
+- **agents:** test a pick's timeout end to end, and strip every look-alike quote from quoted words
+- **blocks:** refuse a block's field sent beside the block, such as a review's files
+- **app:** hold a reply's redraw while a press is down on the page
+- **jobs:** record a job already gone at a shutdown as ended, and say the shutdown's wait
+- **server:** close once however many signals come
+- **jobs:** wait at a shutdown for the kept jobs it stopped to end
+- **jobs:** wake a left job's agent after a shutdown or a crash, and take back its note at its end
+- **jobs:** wake an agent once when a job its own command left running ends
+
+## 5.85.2 (2026-12-25)
+
+### Fixes
+
+- **checks-wake:** start a wait's checks where its last wait last read them
+
+## 5.85.1 (2026-12-25)
+
+### Fixes
+
+- **agents:** keep a run script's `:` only for npm, pnpm, yarn and bun
+
+## 5.85.0 (2026-12-25)
+
+### Features
+
+- **agents:** pick a helper's harness, size and effort from its task when its parent names no model
+
+### Fixes
+
+- **agents:** say a pick ran out of time in Postbox's words, and record the owner's ruling
+- **agents:** keep main's headroom clause without a pick, and quote the picker's words as its own
+- **agents:** make the picker true where it can't pick, and fall back as a start would without it
+- **agents:** pick for a Claude Code agent on a host on a lean harness there, or not at all
+- **agents:** make each pick the leanest one call a harness has
+- **agents:** give the picker 15 s, not 45, before a helper starts as its parent runs
+
+## 5.84.0 (2026-12-25)
+
+### Features
+
+- **review:** read_message’s pictures gives a review’s named pictures again
+- **review:** the reviewer’s line says a verdict given without the pictures
+- **review:** keep with an agent’s verdict whether it had received the review’s pictures
+
+### Fixes
+
+- **review:** a picture sent as a part is named with no path
+- **review:** a turn’s line for a picture to open names its review in place
+- **review:** a named read’s turn carries the picture, though it’s unchanged
+- **review:** a turn notes what it holds of all its reviews in one session write
+- **review:** a review with no pictures makes no picture work or record
+- **review:** a typed copy and its check read the picture a chunk at a time
+- **review:** a hosted reply’s lost pictures can be had again, and a failed ask keeps them
+- **review:** a typed copy’s failure with no file system code is logged
+- **review:** a picture unchanged since an earlier revision isn’t sent again
+- **review:** a read’s pictures are its reader’s, so no later reread gives them again
+- **review:** an author’s read gives none of its own review’s pictures
+- **review:** a comment verdict’s pictures line says “commented”
+- **review:** a turn start reads only the open reviews, and asks from its own record
+- **review:** a picture’s path is resolved once, at its turn’s handoff
+- **review:** a verdict given the pictures only as files says files-given
+- **review:** a picture that couldn’t be read just now is tried again
+- **review:** a picture only named isn’t counted as received
+- **review:** a review ask enters the reviewer’s live Claude process at once
+- **review:** keep a picture check only once its file’s last change has settled
+- **review:** a review picture’s path comes from its review’s folder, not the attachment
+- **review:** check a typed copy’s bytes once per file, not every turn start and read
+- **review:** index a conversation’s reviews so a turn start reads only them
+- **review:** a read gives no picture its reader has at that revision, and names it instead
+- **review:** a reread asks for no picture its reader has, and an author for none of its own
+- **review:** a review’s pictures reach the agents asked to review it
+
+## 5.83.5 (2026-12-25)
+
+### Fixes
+
+- **app:** hold an app's frame and height while a press is down on the page
+
+## 5.83.4 (2026-12-25)
+
+### Fixes
+
+- **hosts:** read this computer's git once Postbox listens, not before the port is bound
+- **hosts:** give Copy only to the git problems, whose words are all Postbox's
+- **hosts:** give a host problem's commands with Copy, and check this computer's git in UAT
+- **remote:** name only git's version, and the macOS steps that still work
+- **remote:** say in each host's card when this computer's git is too old to move work
+- **remote:** say in a host's status when its git is too old for a temporary agent
+
+## 5.83.3 (2026-12-25)
+
+### Fixes
+
+- **worked-past:** keep a failed checks wake that carried GitHub's news as the agent's need
+
+## 5.83.2 (2026-12-25)
+
+### Fixes
+
+- **schedule-tools:** say where a first wait's checks start after a last wait that couldn't read them
+- **checks-wake:** keep a first wait first until a read of the checks
+- **schedule-tools:** say where a later wait's news starts in one way
+- **checks-wake:** hand on the last wait's status baseline through a checks outage
+- **checks-wake:** quote the couldn't-read reason
+- **checks-wake:** hand an all-failed wake’s since and told on to the next wait
+
+## 5.83.1 (2026-12-25)
+
+### Fixes
+
+- **agents:** move focus after End only by keyboard, and to the starter's row itself
+- **agents:** read End's starter at the press, before its row can leave
+- **agents:** move focus to the starter's row after End by keyboard
+- **agents:** name the starter whose uncommitted work a passed-up branch starts from
+
+## 5.83.0 (2026-12-25)
+
+### Features
+
+- **children:** tell each turn how many places are free on each computer
+
+## 5.82.0 (2026-12-25)
+
+### Features
+
+- **children:** let a temporary agent stay after its result, until ended or idle a day
+
+### Fixes
+
+- **side-line:** offer Retry only while the agent waits, not while it works again
+- **children:** hold a temporary agent with an owed failure as one still failed
+- **children:** end a staying agent's idle day past a notice waiting for it
+- **children:** let a notice waiting for a staying agent hold no temporary starter
+- **agents:** hold a staying agent's Stop under the keyboard's focus too, and pin End
+- **children:** name the reader's folder in a leaving staying agent's commands
+- **children:** hold a temporary starter through its staying agent's answer
+- **children:** close a temporary agent that still owes a failed turn as failed
+- **children:** don't hold a temporary starter on a staying agent that has given its result
+- **children:** leave staying agents in the room on their starter's stop, and steer cleanup
+- **agents:** keep a staying agent's Stop under the pointer as its turn ends
+- **children:** end an idle staying agent only with its row's End
+- **children:** word a staying agent's leaving, refusals and tool text for one that stays
+- **children:** say a staying agent's folder is on the computer it works on
+- **agents:** say End on an idle staying agent's row, and wrap its idle time
+- **children:** end nothing with a second Stop while a staying agent's turn exits
+- **children:** start a staying agent's idle day again at any turn's end
+- **children:** tell a stopped starter its staying agent left, with the branch
+- **children:** check a host's close of a moved agent as closeAt checks one, and end a refused bundle
+- **children:** leave out only the rules copies Postbox wrote for a moved agent
+- **children:** keep no empty folder of a temporary agent's, such as the one Postbox made
+- **stop:** count the nested agents' background jobs in Stop's question
+- **children:** say a promoted copy of its starter is a copy of itself
+- **children:** clear a staying agent's idle end when it's made a room agent
+- **threads:** name a staying temporary agent where it spoke or answers after its result
+- **children:** say a staying agent's idle time in words that fit its row
+- **side-line:** offer Retry on the line while a failure is still the person's
+- **needs:** a failure of a turn Claude Code started itself is never the person's Retry
+- **needs:** a turn whose message its process never took isn't working again
+- **stand-in:** read the session's own rule for a failure its agent worked past
+- **needs:** keep a failure the person's need while its turn carried someone's message
+- **needs:** a later turn that ends well ends an agent's failed state
+
+## 5.81.0 (2026-12-25)
+
+### Features
+
+- **agents:** tell a running turn of a long command its kin started since
+- **agents:** list a command that holds its turn, on every harness
+- **agents:** show each agent the long commands its kin run on its computer
+
+### Fixes
+
+- **wakes:** treat every double quote mark in GitHub text as one
+- **quota:** wake only a teammate that can start a turn
+- **wakes:** clean why a read failed before it reaches the wake's note
+- **wakes:** count a news read gh exits from with an error as a miss, not as no news
+- **codex:** count a steer with no answer in ten seconds as not taken
+- **children:** say a parent's later messages in short after a turn's first note
+- **agents:** show two words only after known programs, past known wrapper flags
+- **quota:** wake one able teammate when no agent asked, and close asks by time
+- **agents:** show the program and two words, past wrappers like sudo
+- **agents:** show what a command runs, never its arguments
+- **agents:** read watch only as a command, bound the cut, mask more shapes
+- **agents:** tell only as a call that holds the turn starts
+- **agents:** leave out only a whole waiting command, and mask secrets anywhere
+- **agents:** a shell call sent to the background sets off the tell too
+- **agents:** leave out only a loop that sleeps, not any command with a sleep
+- **agents:** say "under a minute" for a command just started
+- **agents:** leave a waiting loop out of what kin run
+- **agents:** keep turnFacts' comment within the comment lint
+- **quota:** read only open asks, wake within reason, and say it's back before the work goes again
+- **wakes:** say a checks wake's answer spares a look only at what wakes it
+- **wakes:** quote GitHub text in the wake note safely
+- **wakes:** wake a first wait on a pull request with no checks at its first read
+- **quota:** tell the room of every agent a refusal marks out, a helper's parent too
+- **quota:** wake a teammate even when the refused turn took no agent's message
+- **quota:** tell the room who is out of quota and what it had under way
+- **wakes:** keep where a checks wake's news ends only while the wake still waits
+- **guide:** tell Codex and Antigravity agents to call schedule_wake again after their checks pass
+- **wakes:** ask GitHub for a checks wake's news from the second before it starts
+- **wakes:** a later checks wait starts from the commit statuses its last wait last read
+- **wakes:** only reviews from people with write access wake it
+- **wakes:** mark GitHub text in the wake note as GitHub's
+- **wakes:** a commit status unchanged since a wake's first read isn't news
+- **wakes:** report checks that failed before an agent's first wait on a pull request
+- **wakes:** say schedule_wake wakes at a review or a label change, not "at a review or label"
+- **checks-wake:** read the checks and the reviews on their own, and name the one that failed
+- **checks-wake:** don't count no checks as news once a wake has a since
+- **checks-wake:** start a checks wake's news from the agent's last wait on the pull request
+- **checks-wake:** count a check with no end time as new, so commit statuses still wake
+- **checks-wake:** wake an agent at a review or label change on its pull request
+
+## 5.80.2 (2026-12-25)
+
+### Fixes
+
+- **threads:** keep the Threads page's place on Back
+- **app:** make the sidebar's Agents section read-only; select and drag in the Members list
+- **threads:** open the Threads page at its top, on the newest thread
+
+## 5.80.1 (2026-12-25)
+
+### Fixes
+
+- **agents:** end the ring's label with a period in the agents section
+- **children:** order a lost task against later deliveries by arrival time
+- **children:** close a child whose task a restart failed as failed, not done
+- **turns:** leave a fresh entry its one resend after a clean shutdown
+- **turns:** keep an entry's one resend across a clean shutdown
+
+## 5.80.0 (2026-12-25)
+
+### Features
+
+- **guide:** steer an agent to one independent review before it calls a change ready
+
+### Fixes
+
+- **children:** name each of a parent's later messages once, and only where it was taken
+- **children:** tell a temporary agent at work of its parent's later message
+- **guide:** have the reviewer compare the nearest ordinary cases and check moved claims
+- **guide:** cut the independent-review section by a third, sent only with a change to hand over
+- **guide:** count a review only by its list of files read whole and what it ran, checked
+- **guide:** give an agent with one harness its independent review from a fresh agent on it
+- **guide:** ask for the independent review only for handed-over work, with a harness to name
+
+## 5.79.0 (2026-12-25)
+
+### Features
+
+- **items:** answer the person’s messages before a place, from their index
+- **composer:** Up and Down recall the person’s earlier messages
+
+### Fixes
+
+- **composer:** recall at the box’s very start and end, from the server’s index
+
+## 5.78.0 (2026-12-25)
+
+### Features
+
+- **agents:** a click on an agent's ring goes to its latest message
+- **agents:** show each harness's headroom and a sizing line when an agent picks a helper
+
+### Fixes
+
+- **agents:** the ring's button takes its name from the ring it shows
+- **composer:** repaint the composer when settings change, so the suggestion setting applies at once
+- **agents:** say the size rule in each turn, not in start_agent's model
+- **agents:** give headroom only with a choice, age each window, and say the size rule once
+- **agents:** mark a harness out only when its own limit is used up
+- **agents:** list only each harness's own pool in a helper's headroom
+- **agents:** route worktree-sweep through queueOf and share race test helper
+- **agents:** serialize worktree removal and sibling callers in repo queue
+- **children:** refuse a review update made through any of its reviewers
+- **children:** leave who approves a review to its author after a child's update
+- **children:** treat a temporary agent that updated a review as its author as its author
+- **children:** refuse an update as a review's author from one of its reviewers
+- **children:** check a child still works for its parent as its update is written
+- **children:** let only Postbox record whose temporary agent an agent is
+- **children:** leave an answer its parent hasn't read to the parent
+- **children:** let a child's reply that gives the person their turn back need them
+- **children:** act only for a starter in the child’s own conversation
+- **children:** refuse a child’s update once its parent has left
+- **children:** let a child’s revision of its parent’s review need the person
+- **children:** refuse a child’s change to who must approve its parent’s review
+- **children:** let a temporary agent update its parent’s review blocks
+
+## 5.77.1 (2026-12-25)
+
+### Fixes
+
+- **children:** keep a folder git lists with what's in it once, not twice
+
+## 5.77.0 (2026-12-25)
+
+### Features
+
+- **children:** keep what a temporary agent leaves that git ignores
+
+### Fixes
+
+- **children:** keep a moved temporary agent's own files only, where it worked
+- **children:** note a host before its close, and read an older daemon's refusal at once
+- **children:** keep fast over many files, and clear a host's kept files with the room
+- **children:** keep no installed packages or links, and clear kept files with the room
+
+## 5.76.0 (2026-12-25)
+
+### Features
+
+- **children:** start a temporary agent on another computer with start_agent's computer
+- **composer:** suggest the person's next reply in an empty composer, from the stand-in's reading
+- **stand-in:** answer a wait on the away person after an hour, from their past decisions
+
+### Fixes
+
+- **stand-in:** never say a message woke an agent its words only wait for
+- **stand-in:** never wake an agent the person stopped, and say whom a message woke
+- **stand-in:** hold a failed turn the person wrote after, as any wait they have seen
+- **stand-in:** wake the agent a message is for past an old failure, and each agent it names
+- **stand-in:** retry a failure the person wrote past; a reply after it is the quiet end
+- **stand-in:** give a retried turn the stand-in's words, and check the room again in its send
+- **stand-in:** retry a failed turn after the hour, and let no waiting agent keep the room from it
+- **stand-in:** tell agents the stand-in answers choices and forms, and a confirm waits for them
+- **children:** refuse a local rule for a host-copy child, which never reads it
+- **children:** give a host-copy child the folders the person added, and list no project folder
+- **children:** keep a temporary agent on a moved copy from being made a room agent
+- **children:** give a turn in a host's copy no folder of this computer's project
+- **children:** stop a host parent's ask rules, as its allows, at the computer's edge
+- **children:** read a Codex config's escapes in pairs, so an escaped backslash passes
+- **children:** count no copy moved from a host among this computer's copies
+- **children:** hold a child here to its host parent's asks and denies, not its allows
+- **children:** let a child here in a host's copy read review files in its copy only
+- **children:** offer a child here in a host's copy no Always allow, and save no rule for it
+- **children:** refuse each Antigravity turn of an agent in a host's copy, not only its start
+- **children:** refuse a Codex config string with an escape TOML 1.0 doesn't have
+- **children:** read a child's rules in a host's copy from the sources its turns load
+- **children:** let a child grant nothing from the computer its parent is on, when it runs on another
+- **children:** read a Codex config only in forms parsed in full, and refuse any other line
+- **children:** close a moved child's work only once its process has exited
+- **children:** check Codex's trust again at each turn of a child here in a host's copy
+- **children:** pass a host's copy on to a child's own children here
+- **children:** let a host's agent start a child on this computer
+- **children:** read the Codex folder a child's Codex finds, from the environment it runs with
+- **children:** refuse a Codex config that writes a trusted project in a form the check doesn't read
+- **children:** name the harnesses that can when a host's agent asks for an Antigravity child here
+- **children:** start a Codex child here of a host's agent only if Codex trusts none of its folder
+- **children:** name a moved child's setup changes by the one list the checkout and the close use
+- **children:** start a child here from a host's agent with the project's own settings off
+- **children:** name what a child's result left out of what sets up agents, in any case
+- **children:** say how out of a computer name two computers share
+- **children:** keep a parent's snapshot while another child of it is still at work
+- **children:** name the parent's repository in a moved child's result, and the setup it changed
+- **blocks:** advertise an id by its pattern alone, which already bounds its length
+- **composer:** log a throw after a suggestion's ask instead of leaving it unhandled
+- **stand-in:** answer what the agent asked, never correct how it asked the person
+- **composer:** suggest one at a time for recent leaves, select a taken suggestion, skip topic leaves
+- **composer:** never ask a harness that can't answer one turn on its own for a suggestion
+- **composer:** log a suggestion ask that fails or can't be read, and keep it apart from none
+- **stand-in:** find a turn's work among its own items, wherever it landed
+- **stand-in:** read a turn's work at its end, on a block or past another turn, and in the wait
+- **stand-in:** agents take its answer as the person's, and it judges work by the ledger
+- **stand-in:** pick and explain cheap choices, and pick a model the harness runs at the effort
+- **stand-in:** judge being asked by principle, and run the harness's own vendor's model
+- **stand-in:** check the room inside a review's write, and count the person away only when they are
+- **stand-in:** judge whether the person's words hold a wait by their intent, not a word list
+
+## 5.75.2 (2026-12-24)
+
+### Fixes
+
+- **uploads:** wait for the held sync before releasing it in #2064's commit test
+- **server:** report skipped cleanup for a linked claude config folder
+- **server:** report incomplete child cleanup without claiming the transcript remains
+- **guide:** make a write outside directly when the person asked for it
+- **hosts:** bound a scan's open turn folders by a constant of its own
+- **hosts:** log a host record the daemon can't read for any reason but absence
+- **hosts:** keep acknowledged turns in the welcome when many folders are retained
+- **server:** finish claude child cleanup after an inaccessible project
+
+## 5.75.1 (2026-12-24)
+
+### Fixes
+
+- **adapters:** a Claude compaction’s ring is what it kept, and a saved window holds on resume
+- **adapters:** an Antigravity step past its assumed window clears the ring
+- **adapters:** a Claude child’s ring follows the model it runs, and never fills past its window
+
+## 5.75.0 (2026-12-24)
+
+### Features
+
+- **children:** move a temporary agent's folder to another computer and its branch back
+
+### Fixes
+
+- **children:** sweep quarantines a crash left in a cache before the next fetch into it
+- **children:** set a fetched bundle's ref only if nothing moved it during the checks
+- **children:** delete a failed start's branch only if it wasn't there before the add
+- **remote:** fail a git call whose reader throws on its last record
+- **children:** take away only a branch a failed start made, never one already there
+- **children:** read a tree's every name as git lists it, so a large project still moves
+- **children:** take away what a moved child's failed start made
+- **children:** start no housekeeping of git's own in a repository from another computer
+- **children:** decide what a child gives back of a setup from Postbox's record, not its worktree
+- **children:** reach a child's folder in its worktree through no link
+- **children:** fetch a bundle from another computer into a quarantine, then move it in
+- **children:** make and name a moved child's worktree at the root as resolved
+- **children:** run no program a foreign repository's config names, nor any transport but a file
+- **children:** pass the check of this computer's git only when git refuses its bundle for its checks
+- **children:** match a setup's name with a letter a Mac folds to an ASCII one
+- **children:** match a setup's name as a Mac reads it, in what a child here gives back or gets
+- **children:** make a cache and a worktree below a root resolved once, through no link
+- **children:** check out and close a worktree from a cache with no config but its own
+- **children:** run one git by its full path for a bundle, and check it refuses a known-bad one
+- **children:** check out a snapshot only with room for it unpacked
+- **children:** pass what the other end names after the end of git's options
+- **children:** open the saved rules file without following a link
+- **children:** refuse a move when either end's git doesn't check what a bundle brings
+- **children:** give back none of a child here's setup changes, and keep its other work
+- **children:** leave out of a child here a setup's name as a file or a link too
+- **children:** reserve a moved child's branch in its parent's repository as it starts
+- **children:** leave out of a child here the folders its harness would load a setup from
+- **children:** wait as long as a host keeps a bundle for a child's branch to come back
+- **children:** refuse to move a shallow clone's folder to another computer
+- **children:** name a snapshot's ref by its commit, and keep what a running child uses
+- **children:** give a child here no saved rules from its parent's host
+- **children:** check an incoming bundle with its repository's config alone, and protect its checkout
+- **children:** hash a bundle as git writes it, never by reading it again
+- **children:** give a whole history an hour, and say why git refused
+- **children:** make a child's branch in its parent's repository only if none of that name is there
+- **children:** let a parent's snapshot go whenever a move fails or ends without its branch
+- **children:** read and write a folder's saved rules only through real folders
+- **children:** name each snapshot's ref by its commit too, so two children of one name don't collide
+- **children:** check every object of a bundle that comes back, whatever config says
+- **children:** name a host child's folder below its repository's top without a trailing slash
+
+## 5.74.2 (2026-12-24)
+
+### Fixes
+
+- **agents:** draw no drag grip on the Agents list's rows
+
+## 5.74.1 (2026-12-24)
+
+### Fixes
+
+- **review:** place a review's files off the server's thread
+
+## 5.74.0 (2026-12-24)
+
+### Features
+
+- **remote:** move a file to or from a host a chunk at a time
+
+### Fixes
+
+- **remote:** record to send on a host only a file of its own, checked before it moves in
+- **remote:** begin a host's transfers one at a time, so each counts the one begun before
+- **remote:** keep the link through a chunk's late answer, so no second chunk goes in beside it
+- **remote:** fail a file at the third time its host loses what it held, as the design says
+- **remote:** record a file to send on a host through no link
+- **remote:** write a file from a host as a new file, through no link
+- **remote:** count only the time a host is reachable toward a transfer's stall
+- **remote:** answer a file-put outside its transfer's turn, so a dropped link holds up nothing
+- **remote:** read what other files coming still have to write at each room check
+- **remote:** drop the hash kept for a transfer the daemon's sweep removes
+- **remote:** count the other files coming here before a file's first byte, and none past 4 GiB
+- **remote:** take one transfer's puts in turn, from whichever connection
+- **remote:** keep an empty file's hash on the probe that stands for its only put
+- **remote:** fail a file whose host loses it a fourth time
+- **remote:** count only time a host is connected against a transfer
+- **remote:** move no file larger than 4 GiB, either way
+- **remote:** start a transfer over after a daemon restart, rather than read what it held again
+- **remote:** hash a file as it's sent and as it's received, never by reading it again
+- **remote:** find a received file only by a transfer id, and record one from another disk
+- **remote:** count only bytes a host never held before as a transfer moving
+- **remote:** ask where a transfer stands after a silence, so one chunk at most is ever in flight
+- **remote:** count what transfers under way still have to write before a host takes another
+- **remote:** sweep what failed transfers leave on a host, and drop a failed send's copy
+- **remote:** hold a file from a host to this computer's free space, and remove what failed
+- **remote:** hash a transfer as its chunks come, never the whole file on the link's queue
+- **remote:** keep a transfer's waits from letting the process exit
+
+## 5.73.0 (2026-12-23)
+
+### Features
+
+- **agents:** nest agents in the list by drag and drop, and make a temporary agent a room agent
+
+### Fixes
+
+- **agents:** fit the drag grip in the rail's gutter, and pin Stop's ask and a drag over itself
+- **agents:** draw the drag grip in the row's gutter, so its ring and name stay put
+- **agents:** brief a promoted agent as a room agent, and stop nested agents only as Stop does
+- **agents:** let a room's Agents section go when the person leaves the room
+
+## 5.72.6 (2026-12-23)
+
+### Fixes
+
+- **kiro:** hold a run of space chunks in linear time
+
+## 5.72.5 (2026-12-23)
+
+### Fixes
+
+- **review:** sync a review's texts and folders off the server's thread
+
+## 5.72.4 (2026-12-23)
+
+### Fixes
+
+- **agents:** name only the agents in a topic thread now
+
+## 5.72.3 (2026-12-23)
+
+### Fixes
+
+- **harness-text:** show a whole thought in the working row
+- **empty-reply:** start a reply at a thought only in a turn the person asked
+- **empty-reply:** show a person-asked turn's first thought as it's written
+- **empty-reply:** post nothing for a turn whose only words are blank
+- **empty-reply:** post nothing for a turn that only thinks
+
+## 5.72.2 (2026-12-23)
+
+### Fixes
+
+- **review:** wake an author once for all the reviews stalled on it
+- **review:** wake a review's author once when it stalls on them
+
+## 5.72.1 (2026-12-23)
+
+### Fixes
+
+- **guide:** count a review only when it's in the conversation
+
+## 5.72.0 (2026-12-23)
+
+### Features
+
+- **agents:** let each computer set how many temporary agents start at once
+
+### Fixes
+
+- **agents:** start waiting agents as soon as a computer's number is raised
+
+## 5.71.3 (2026-12-22)
+
+### Fixes
+
+- **review:** give the way back to each reviewer whose request for changes stands
+- **review:** tell the author a way to ask the person that rings them
+- **review:** release a saved need on a review that no longer waits on the person
+- **review:** keep the person’s request for changes on its author until the text changes
+
+## 5.71.2 (2026-12-22)
+
+### Fixes
+
+- **children:** keep a child's helpers home, and each job under its own message
+- **children:** let start_agent name the thread its work lives in
+
+## 5.71.1 (2026-12-22)
+
+### Fixes
+
+- **review:** say only that a required reviewer left, as its notice does
+- **review:** word a reviewer that left or didn’t answer truthfully in the waiting list
+
+## 5.71.0 (2026-12-21)
+
+### Features
+
+- **tools:** stop a README recording that shows anything private
+
+### Fixes
+
+- **tools:** find the push scan through a linked hooks folder, and a computer's short name
+- **hooks:** check a push with the scan beside the hook, not the pushed branch's
+
+## 5.70.0 (2026-12-21)
+
+### Features
+
+- **checks:** find npm, Slack app, Google and AWS secrets, and GitHub's new app tokens
+- **checks:** look for given names on a filmed page too
+- **checks:** stop tokens before a push, and on a page that's filmed
+
+### Fixes
+
+- **checks:** fail the page check when any frame can't be read
+- **checks:** tell a broken commit scan from a private string
+
+## 5.69.10 (2026-12-21)
+
+### Fixes
+
+- **tools:** clean up after a README recording that fails to start
+
+## 5.69.9 (2026-12-21)
+
+### Fixes
+
+- **children:** let a stopped agent leave before its inbox can wake it
+- **children:** stop an agent's own turn before it waits for the agents it started
+
+## 5.69.8 (2026-12-21)
+
+### Fixes
+
+- **children:** let a Stop cover only the children its agent had when it came
+- **children:** call a child failed on its last turn only if the person dismissed the reply
+- **children:** spare the person the alert when a closing helper's retry can't be sent
+- **children:** tell a parent its child failed when its failed reply was dismissed
+- **children:** close a failed temporary agent whatever still asks for it
+
+## 5.69.7 (2026-12-21)
+
+### Fixes
+
+- **sessions:** pass on what a check said, not only its label
+- **reviews:** tell an author once that its last reviewer left
+- **sessions:** leave checks and commands out of the line for what an agent left unread
+- **app:** the note before Submit names who a review still waits on
+- **sessions:** pass unread messages over a starter that is leaving too
+- **app:** say you’re asked last while a departed reviewer’s request is open
+- **sessions:** keep a passed-on result’s paths, branch and commands as they were
+- **reviews:** keep how a closed review ended when its reviewer leaves
+- **reviews:** tell an author to name another reviewer only once nobody is left
+- **sessions:** pass on what a removed agent never read
+- **reviews:** keep a request for changes when its reviewer leaves
+
+## 5.69.6 (2026-12-21)
+
+### Fixes
+
+- **app:** say a review waits on its author once its reviewer left
+- **codex:** turn off codex's memory pipeline on every launch
+- **review:** a review whose last required agent left goes back to its author
+
+## 5.69.5 (2026-12-21)
+
+### Fixes
+
+- **codex:** word the unconfirmed-stop note so it stays true
+- **remote:** keep a completed turn's unconfirmed stop across a restart
+- **remote:** count a person's resent Stop only when the link took it
+- **codex:** keep the stop's time on a reply whose host never confirmed it
+- **remote:** send a person's unconfirmed Stop again on time after a restart
+- **codex:** tell only the person's own Stop that its remote host never confirmed it
+- **codex:** say on the stopped reply when a remote host never confirms the person's Stop
+- **codex:** end a completed remote turn well when its host never confirms the stop
+- **remote:** send a person's Stop again when its host hasn't confirmed it in time
+- **codex:** end a remote turn with why when its host never confirms the stop
+- **remote:** send a killed turn's stop again at each welcome
+
+## 5.69.4 (2026-12-20)
+
+### Fixes
+
+- **advisor:** an advisor's codex ask offers no agent-spawning or goal tools
+- **advisor:** start a codex ask's thread apart from the person's mcp servers
+- **agents:** a codex child on its parent's default runs the model its parent ran
+- **remote:** view_app on a host answers with the app’s check and how to read its code
+
+## 5.69.3 (2026-12-20)
+
+### Fixes
+
+- **agents:** keep tool fingerprints for sessions already on this build's tools
+- **agents:** name the tools that changed when a resumed agent's tools are out of date
+
+## 5.69.2 (2026-12-20)
+
+### Fixes
+
+- **empty-reply:** quote a mention queued as text in its sender's notice
+- **empty-reply:** tell no one when the agents an @all woke end quietly
+- **empty-reply:** tell a temporary sender's parent that its mention went unanswered
+- **empty-reply:** tell the agents whose mention woke a quiet turn that it ended without a reply
+- **empty-reply:** end a turn an agent's mention woke quietly when it has nothing to say
+
+## 5.69.1 (2026-12-20)
+
+### Fixes
+
+- **guide:** an agent alone with the person may report to an outside agent if the person asks
+- **agents:** the failure text names a command without secret values
+- **remote:** refuse a turn whose starting folder isn't there before runner.json
+- **guide:** tell an agent alone with the person to answer them, not an agent outside
+- **agents:** say the signal and the running command when a harness is killed
+- **remote:** end a turn whose files or socket can't be set up with a setup error
+
+## 5.69.0 (2026-12-20)
+
+### Features
+
+- **agents:** wake an agent when a pull request's checks end, at no cost
+
+### Fixes
+
+- **agents:** retry an unreadable checks read and stop reading once the wake fires
+
+## 5.68.2 (2026-12-20)
+
+### Fixes
+
+- **perf:** name the injected stream lag in the budget report’s conditions
+- **agents:** a turn Claude Code opens when a job ends owes its report too
+- **agents:** queue children’s branch changes by the repository’s common git dir
+- **agents:** match start_agent’s agent to handles in any case
+- **agents:** name self in fewer words in start_agent’s agent field
+- **turn-checks:** a step that waits on someone stays stalled and is sent as stalled
+- **turn-checks:** stop asking a step that waits on someone to close as done or failed
+- **agents:** an ending reaction doesn’t end a turn that began on a result before it reports
+- **agents:** start_agent takes “you” as the calling agent
+- **agents:** open, close and drop children’s worktrees one at a time per repository
+
 ## 5.68.1 (2026-12-19)
 
 ### Fixes

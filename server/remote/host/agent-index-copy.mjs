@@ -12,19 +12,9 @@ import { join } from 'node:path';
  */
 
 /**
- * Runs commit on Postbox’s copy of a worktree’s index, in dir, under git’s own lock on that index (index.lock in the
- * worktree’s record, made as git makes it: only when no one holds it, and never through a link). While it’s held, no
- * git the agent left running can write the index, so the index the copy came from is still the index when the
- * commit’s own is put in its place, through the lock as git does, with what git knew of each file it read. A lock
- * someone else holds (a git at work, or one that was killed) leaves the turn uncommitted, as it did when Postbox’s own
- * add met it. The lock is removed on every other outcome, so only a Postbox killed mid-commit leaves it, as a killed
- * git does (#1844).
- *
- * A commit that comes back with land isn’t on its branch yet. Its index goes in first, renamed into place, and only then
- * does land move the branch (#1932). An index that can’t be written or renamed into place leaves the branch and the
- * index as they were, agreeing, rather than the branch on the new commit and the index on the old one, which the
- * agent’s next own commit would undo the turn from. A land that fails leaves the index ahead of the branch, with the
- * turn’s work staged for the next commit, and the reason in the log.
+ * Runs commit on Postbox’s copy of a worktree’s index, in dir, holding git’s own index.lock, taken as git takes it and
+ * never through a link, until the commit’s index is in place; land moves the branch only after that (#1844, #1932;
+ * designs/backends.md, “The Antigravity CLI”).
  * @param {string} admin  the worktree’s record @param {string} dir  Postbox’s folder for the copy
  * @param {(index: string) => Promise<Made>} commit
  * @returns {Promise<Outcome>}

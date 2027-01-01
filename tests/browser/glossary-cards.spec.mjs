@@ -1,7 +1,6 @@
-// Glossary cards nest (#103): a glossary term inside a definition opens a card of its own over its parent’s, by mouse
-// and by keyboard; leaving the child closes only the child, a cycle (U → U:13 → U) and a fourth level open nothing,
-// and the cards stay on screen at 375 px. transcript-render.spec.mjs checks the rest of how replies render. Moved
-// from tools/check-transcript-render.mjs (#303).
+// Glossary cards nest (#103): a term in a card opens a card of its own, by pointer or keyboard, up to three deep and
+// never in a cycle. Closing one closes it alone, and a card that had focus gives it back to its term. At 375 px the
+// cards stay on screen.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

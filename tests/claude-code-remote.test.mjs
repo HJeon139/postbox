@@ -213,6 +213,8 @@ test('Claude Code says how it runs on a remote host; the mock can’t', () => {
   // rules and Claude’s models (adapter.mjs).
   assert.deepEqual(CLAUDE_CODE_CAPABILITIES, {
     images: true,
+    // A review’s pictures go in as image parts of the turn’s message (#2581).
+    promptImages: 'parts',
     // It loads Postbox’s skills and yours, so the persona sheet lists them (#207).
     skills: true,
     // Its process on this computer can outlive its turn, and holds the MCP token in Running (#1975).

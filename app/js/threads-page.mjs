@@ -2,6 +2,7 @@
 
 import { client, headerOf, hrefOf, S, sessionsOf, topicsOf } from './client.mjs';
 import { ago, fill, h, heldPaint, plural } from './dom.mjs';
+import { agentsInThread } from './in-thread.mjs';
 import { ringFor } from './ring.mjs';
 import { doing, sideActive } from './side-line.mjs';
 
@@ -46,9 +47,8 @@ const sidesOf = (projectId) => Object.values(S().threads).filter((t) => t.projec
 
 function topicRow(t) {
   const { root, speakers } = headerOf(t.id);
-  // Who is in it: the conversation’s agents that answer there from their one session (#228), with the thread’s unread.
-  const handles = new Set([t.woke, ...speakers]);
-  const ses = sessionsOf(t.parentId).filter((x) => !x.retiredFork && handles.has(x.handle));
+  // Who is in it now (#228, #2584), with the thread’s unread.
+  const ses = agentsInThread(S(), speakers, t.id);
   const who = ses.map((x) => x.handle).join(', ') || 'no agent';
   return {
     t,

@@ -7,6 +7,7 @@ import { closesFence, FENCE, HEADING, LIST_ITEM, QUOTE, RULE, TABLE_SEP } from '
 import { displayCloser } from './math.mjs';
 
 /**
+ * lint-allow comment-length: the fields of the three types the review renderer draws from; an interface, not a design.
  * A source line. n is its line number in the current version, o in the previous one (diffs only).
  * @typedef {{ t: string, kind: 'same' | 'add' | 'del', n?: number, o?: number }} Row
  *

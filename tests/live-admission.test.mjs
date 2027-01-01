@@ -1,9 +1,7 @@
-// #1975, slice 2, part 2b-i (designs/508/1975-live-process.md, “Which message enters a live process”): a message to an
-// agent whose Claude Code process outlived its turn enters that process when a process started for it now would be the
-// same one, and otherwise waits for its exit. Through the normal turn path, with a stand-in CLI that plays a recording
-// and holds stdin open: delivery-routes’ scenarioa-prime-framing1-plain-postresult (2.1.296), in which a message was
-// written after the first result while a background job ran, and the CLI took it as a turn of its own (init 13, its
-// replay 16, its result 19) before reporting the job (init 23, result 25).
+// This test checks live-process admission (#1975; designs/508/1975-live-process.md, “Which message enters a live
+// process”): a message enters an outlived Claude Code process only when a fresh spawn would match its flags, session,
+// folder and guide; otherwise it waits for exit. The test is driven by
+// delivery-routes/scenarioa-prime-framing1-plain-postresult (2.1.296).
 
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
@@ -59,10 +57,18 @@ test('#1975 a slash command waits for the exit: the CLI runs it as the prompt of
   await waits(() => {}, { kind: 'user', text: '/compact', slash: true });
 });
 
-test('#1975 a message whose turn would resume another Claude Code session waits for the exit', { timeout: 15_000 }, async () => {
-  await waits((r) =>
-    arrange.setSession(r.rt, r.se.id, { backendState: { ...(r.store.state.sessions[r.se.id].backendState ?? {}), claudeSessionId: 'another-session' } }),
-  );
+test('#1975 a message whose turn would resume another Claude Code session waits', { timeout: 15_000 }, async () => {
+  const r = await idleProcess();
+  const own = r.store.state.sessions[r.se.id].backendState;
+  arrange.setSession(r.rt, r.se.id, { backendState: { ...own, claudeSessionId: 'another-session' } });
+  r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
+  await sleep(30);
+  assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
+  assert.equal(r.rt.turns.has(r.se.id), false, 'no turn began');
+  // The process’s next turn saves its own session back, the one the message would resume now, so it enters (#2790).
+  r.go();
+  await until(() => lines(r.spawned[0]).length === 2, 'it entered');
+  assert.equal(r.store.state.sessions[r.se.id].backendState.claudeSessionId, own.claudeSessionId);
 });
 
 test('#1975 a model change waits for the exit', { timeout: 15_000 }, async () => {

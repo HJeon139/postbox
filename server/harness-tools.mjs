@@ -1,10 +1,10 @@
 // A turn’s tool calls, background jobs and subagents, as the harness-event contract reports them
 // (server/harness-events.mjs): each call’s step and its label, the work ledger’s record of it, a job’s record, and each
 // subagent’s entry on the agent’s ring. One place for every backend: each adapter only says what its harness did.
-// Moved from server/adapters/claude-stream.mjs, which built these for Claude Code alone.
 
 import { glimpseOf } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
+import { shareOf } from './adapters/context-usage.mjs';
 import { stepDiff } from './step-diff.mjs';
 import { stepInput, stepOutput, stepTool } from './step-text.mjs';
 import { postboxTool } from './tool-gate.mjs';
@@ -234,7 +234,7 @@ export function moveSubagent(sub, { state, doing, thinking = false, said, tokens
   if (state) sub.state = state;
   if (Number.isFinite(tokens) && Number(tokens) > 0) {
     sub.tokens = tokens;
-    sub.ctx = Math.min(100, (Number(tokens) / (window || UNTOLD_WINDOW)) * 100);
+    sub.ctx = shareOf(Number(tokens), window || UNTOLD_WINDOW);
   }
   if (doing !== undefined) {
     if (clip(doing, 120) !== sub.doing) sub.since = !!sub.said;

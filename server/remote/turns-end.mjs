@@ -1,7 +1,8 @@
-// How a remote turn ends on the laptop (#120, server/remote/turns.mjs, the header): endTurn and Stop hand it here, and
-// how it ended on the host decides its state (done, signin, interrupted, lost, hung or stopping) and what the person
-// sees.
+// How a remote turn ends on the laptop (#120; designs/architecture/remote-hosts.md, “Turn states”): endTurn and Stop
+// hand it here, and how it ended on the host decides its state (done, signin, interrupted, lost, hung or stopping) and
+// what the person sees.
 
+import { exitHow } from '../adapters/exit-how.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { stopJobsOf } from './turns-jobs.mjs';
 import { needHost, releaseHost } from './turns-need.mjs';
@@ -76,10 +77,10 @@ function endedHow(rts, live, se, err) {
     needHost(rts, live.hostId);
     return err;
   }
-  const asked = Boolean(
-    err && unended && askStop(rts, se.id, live.hostId, /** @type {string} */ (live.current), { state: true, unconfirmed: unconfirmed(live) }),
-  );
-  updateRemote(rts, se.id, { ...(asked ? {} : { state: 'done', at: rts.now() }), resume: null, ...(err ? {} : { autoResumes: 0 }) });
+  // One that ended well with its stop never confirmed (a completed Codex turn, #2081) is done, and its stop is kept too:
+  // else a restart would forget it, and its process there could go on.
+  const asked = unended && askStop(rts, se.id, live.hostId, /** @type {string} */ (live.current), { state: Boolean(err), unconfirmed: unconfirmed(live) });
+  updateRemote(rts, se.id, { ...(err && asked ? {} : { state: 'done', at: rts.now() }), resume: null, ...(err ? {} : { autoResumes: 0 }) });
   return err;
 }
 
@@ -91,7 +92,7 @@ function endedHow(rts, live, se, err) {
  */
 function sayNothingPrinted(err, live, name) {
   const { code, signal } = /** @type {NonNullable<Live['exit']>} */ (live.exit);
-  const how = signal ? `was ended by ${signal}` : `exited with code ${code}`;
+  const how = exitHow(code, signal);
   const said = `${err.userMessage ?? err.message} On ${name}, its process ${how} before printing anything. Its stderr is kept there, in ~/.postbox-remote/turns/${live.current}/err.log.`;
   err.message = said;
   err.userMessage = said;

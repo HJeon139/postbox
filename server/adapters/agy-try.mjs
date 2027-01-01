@@ -20,9 +20,9 @@ export function tryAgy({ bin, spawn, kill, list, env, capabilities }, model, on)
   return runTry({ name: 'Antigravity', spawnImpl: on.spawnOnHost?.() ?? spawn, bin, args, env, kill, list }, on, ctx, {
     input: on.spawnOnHost ? stdinLine(prompt) : null,
     read: (e) => mapper.push(e),
-    end(code, stderr) {
+    end(code, stderr, signal) {
       if (mapper.error) return withQuota(new Error(mapper.error), mapper.quota ?? quotaIn(stderr, Date.now()));
-      return code === 0 && mapper.finished ? null : new Error(exitError(code, stderr));
+      return code === 0 && mapper.finished ? null : new Error(exitError(code, stderr, signal));
     },
   }).then(() => ctx.said);
 }

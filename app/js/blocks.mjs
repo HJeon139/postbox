@@ -3,6 +3,7 @@
 // and show what you chose. Drafts (selections, typed text, review comments) survive re-renders.
 
 import './md-images.mjs';
+import './press-pictures.mjs';
 import { ASKING } from '/shared/catalog.mjs';
 import { renderMarkdown } from '/shared/markdown.mjs';
 import { own } from '/shared/state-assets.mjs';

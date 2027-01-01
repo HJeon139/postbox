@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { start } from '../../server/index.mjs';
+import { Hosts } from '../../server/remote/host-service.mjs';
 
 /** The timers and sockets this process holds, by kind. */
 const held = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout' || r === 'TCPServerWrap').length;
@@ -41,6 +42,34 @@ test('#367 the startup error handler is gone after a successful bind', async () 
     expect(app.server.listening).toBe(true);
   } finally {
     await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('#2723 a start that fails at the port asks for no read of this computer’s git, and one that listens asks once', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pb-spec-start-git-'));
+  const other = createServer();
+  await new Promise((ok) => other.listen(0, '127.0.0.1', ok));
+  const taken = /** @type {import('node:net').AddressInfo} */ (other.address()).port;
+  const real = Hosts.prototype.checkHereGit;
+  let asked = 0;
+  Hosts.prototype.checkHereGit = function () {
+    asked++;
+    return Promise.resolve();
+  };
+  try {
+    const options = { dataDir: join(root, 'data'), fresh: true, demo: true, quiet: true, claudeHome: root };
+    await expect(start({ ...options, port: taken })).rejects.toMatchObject({ code: 'EADDRINUSE' });
+    expect(asked, 'the failed start began no git --version').toBe(0);
+    const app = await start({ ...options, port: 0 });
+    try {
+      expect(asked, 'read once Postbox listens, for the hosts’ cards (#2689)').toBe(1);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    Hosts.prototype.checkHereGit = real;
+    other.close();
     await rm(root, { recursive: true, force: true });
   }
 });

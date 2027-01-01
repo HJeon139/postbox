@@ -10,6 +10,7 @@ import { hostShowRefusal, hostUpdateRefusal } from '../shared/block-updates.mjs'
 import { LIMITS } from '../shared/limits.mjs';
 import { diffLineOf, validateSent } from '../shared/review-content.mjs';
 import * as arrange from './arrange.mjs';
+import { assertLinear } from './growth.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -195,13 +196,18 @@ test('a remote host refuses a diff as a review’s content in the call, in Postb
   assert.equal(hostShowRefusal(code(DIFF, { filename: 'fix.patch' })), null);
 });
 
-test('a long run of fence characters is checked quickly', () => {
-  const n = LIMITS.longText;
-  for (const content of ['`'.repeat(n), '~'.repeat(n), '```\n'.repeat(n / 4), `# x\n${'`'.repeat(n - 4)}`]) {
-    const started = performance.now();
-    diffLineOf(markdown(content));
-    const took = performance.now() - started;
-    // A linear walk takes milliseconds; a backtracking pattern took seconds on these.
-    assert.ok(took < 1000, `${JSON.stringify(content.slice(0, 8))}… took ${Math.round(took)} ms`);
+test('a long run of fence characters is checked in linear time', async () => {
+  // A linear walk takes milliseconds; a backtracking pattern took seconds on these, at LIMITS.longText.
+  for (const [what, of] of /** @type {[string, (n: number) => string][]} */ ([
+    ['backticks', (n) => '`'.repeat(n)],
+    ['tildes', (n) => '~'.repeat(n)],
+    ['fence lines', (n) => '```\n'.repeat(n / 4)],
+    ['backticks after a heading', (n) => `# x\n${'`'.repeat(n - 4)}`],
+  ])) {
+    const check = (/** @type {number} */ n) => {
+      const block = markdown(of(n));
+      return () => diffLineOf(block);
+    };
+    await assertLinear(`a run of ${what}`, check, LIMITS.longText / 10);
   }
 });

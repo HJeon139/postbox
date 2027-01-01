@@ -1,19 +1,17 @@
 // The main menu’s Rooms (#1735): every conversation and room, each with who is in it and its actions, and a form for
 // one at a time: its title and its members, agents and people in one list, as both are seats in it.
 
-import { factsText } from '/shared/agent-facts.mjs';
-import { factsOf, mockMarker } from './agent-facts.mjs';
-import { queuedFor } from './agent-queue.mjs';
-import { childOf, keptPersonas } from './child-agents.mjs';
-import { api, S, sessionsOf } from './client.mjs';
+import { api, S } from './client.mjs';
 import { h } from './dom.mjs';
+import { followStored, notSaved, openForm, otherPageLine, saveChanges, toSend } from './form-start.mjs';
 import { heard } from './go-when-there.mjs';
 import { onChangeWhileAlive } from './held-weakly.mjs';
+import { checkField } from './hosts-parts.mjs';
 import { barAction, barSign, formHead, listHead, pickList, sectionHead } from './manage-list.mjs';
-import { memberQueueButton } from './member-queue.mjs';
-import { called, me, people } from './profile-tab.mjs';
-import { stateWordOf } from './ring.mjs';
-import { navigate, openMenu, route, toast } from './ui.mjs';
+import { agentsIn, membersList } from './room-members.mjs';
+import { switchSaved } from './switch-save.mjs';
+import { deleteFromHere } from './thread-delete.mjs';
+import { navigate, route, toast } from './ui.mjs';
 
 const rooms = () =>
   Object.values(S().threads)
@@ -24,7 +22,6 @@ const openProject = () => {
   const r = /** @type {any} */ (route());
   return S().threads[r?.threadId]?.projectId ?? r?.projectId ?? Object.keys(S().projects)[0];
 };
-const agentsIn = (/** @type {string} */ id) => sessionsOf(id).filter((/** @type {any} */ se) => !se.retiredFork);
 
 /**
  * @param {() => void} paint @param {(...actions: any[]) => null} setFoot @param {Record<string, any>} at  the room being edited, and the picks
@@ -95,18 +92,26 @@ function roomForm(
   /** @type {Record<string, any>} */ at,
   /** @type {any} */ sheets,
 ) {
-  const title = h('input.input', { id: 'rm-title', value: t.title, onkeydown: (/** @type {KeyboardEvent} */ e) => e.key === 'Enter' && void save() });
-  const save = () =>
-    api(`/api/threads/${t.id}`, { title: title.value }, 'PATCH')
-      .then(async () => {
-        toast({ title: `Saved ${title.value}` });
-        // Opened on this room from the room itself (its Manage button, /rename), Save goes back there; from the list, to the list.
-        if (at.direct) return sheets.close();
-        // Once the page has heard of the new title, so the list shows it.
-        await heard(() => S().threads[t.id]?.title === title.value.trim());
-        back();
-      })
-      .catch((e) => toast({ title: 'Couldn’t save the room', text: e.message, level: 'blocking' }));
+  const form = openForm(t.id, { title: t.title });
+  const title = /** @type {HTMLInputElement} */ (
+    h('input.input', {
+      id: 'rm-title',
+      value: form.start.title,
+      'aria-describedby': 'rm-title-other',
+      onkeydown: (/** @type {KeyboardEvent} */ e) => e.key === 'Enter' && void save(),
+    })
+  );
+  const line = otherPageLine('title');
+  line.id = 'rm-title-other';
+  form.values = () => ({ title: title.value });
+  form.set = (_k, v) => {
+    title.value = v;
+  };
+  form.alive = () => title.isConnected;
+  form.stored = () => (S().threads[t.id] ? { title: S().threads[t.id].title } : null);
+  followStored([line], form, { control: () => title });
+  // Opened on this room from the room itself (its Manage button, /rename), Save goes back there; from the list, to the list.
+  const save = () => saveRoom(form, at.direct ? sheets.close : back, !at.direct);
   setFoot(
     h(
       'button.btn.danger',
@@ -123,142 +128,113 @@ function roomForm(
   const members = membersList(t, paint, at, sheets);
   return [
     ...formHead('All rooms', back, t.title),
-    h('div.field', h('label.label', { for: 'rm-title' }, 'Title'), title),
+    goneLine(t.id, t.title),
+    h('div.field', h('label.label', { for: 'rm-title' }, 'Title'), title, line),
     listHead('Members', members.bar),
     members.list,
+    members.zone, // under the rows, so nothing moves under a drag
+    members.hint,
     // Why − can be off, in words on the page: a title shows only under a pointer.
     h(
       'span.help',
       'The people of this Postbox are in every room, and a room keeps at least one agent. + adds an agent you have, and − removes the one picked.',
     ),
     sectionHead('More'),
+    standInField(t),
     h('div.row-flex.wrap', h('button.btn.sm', { type: 'button', onclick: () => sheets.openPermissions({ threadId: t.id }) }, 'Permissions…')),
   ];
 }
 
 /**
- * What a Members list’s + offers, as a macOS list’s + opens what can be added: the agents that aren’t in the room, each
- * added in one pick, and making one. @param {HTMLElement} anchor @param {any} t @param {any[]} others
- * @param {() => void} paint @param {Record<string, Function>} sheets
+ * Saves the title if it changed. Its answer closes the form only while it’s on the page with nothing typed since: for
+ * the list, once the page has heard of the new title, so the list shows it.
+ * @param {import('./form-start.mjs').Form} form @param {() => void} done  closes the form @param {boolean} toList
  */
-function offerAgents(anchor, t, others, paint, sheets) {
-  const add = (/** @type {any} */ p) =>
-    api(`/api/threads/${encodeURIComponent(t.id)}/agents`, { personaId: p.id })
-      .then(async () => {
-        toast({ title: `Added @${p.handle} to ${t.title}` });
-        // Once the page has heard of it, so the list shows it.
-        await heard(() => sessionsOf(t.id).some((/** @type {any} */ se) => se.personaId === p.id));
-        paint();
-      })
-      .catch((e) => toast({ title: `Couldn’t add @${p.handle}`, text: e.message, level: 'blocking' }));
-  const make = () => {
-    sheets.close();
-    sheets.openNewAgent({ threadId: t.id });
-  };
-  openMenu(
-    anchor,
-    [
-      ...(others.length ? [{ heading: `Add to ${t.title}` }] : []),
-      ...others.map((/** @type {any} */ p) => ({ label: `@${p.handle}`, icon: 'agent', desc: p.description || undefined, run: () => add(p) })),
-      { label: 'New agent…', icon: 'plus', desc: 'Make one and add it here', run: make },
-    ],
-    { label: 'Add an agent' },
-  );
+function saveRoom(form, done, toList) {
+  const patch = toSend(form);
+  if (!Object.keys(patch).length) return void done();
+  const untouched = () => form.alive() && !Object.keys(toSend(form)).length;
+  return saveChanges(
+    form,
+    patch,
+    () => api(`/api/threads/${form.key}`, patch, 'PATCH'),
+    (kept) => ({ title: kept.title }),
+  )
+    .then(async () => {
+      toast({ title: `Saved ${patch.title}` });
+      if (toList && untouched()) await heard(() => S().threads[form.key]?.title === patch.title.trim());
+      if (untouched()) done();
+    })
+    .catch((e) => {
+      const put = (e.reopened?.put ?? []).map((/** @type {[string, any]} */ [, v]) => v);
+      toast({ title: 'Couldn’t save the room', text: notSaved(e.message, put), level: 'blocking' });
+    });
 }
 
-/** A room’s members, agents and people in one list: + adds an agent that isn’t here, − removes the one picked. */
-function membersList(/** @type {any} */ t, /** @type {() => void} */ paint, /** @type {Record<string, any>} */ at, /** @type {any} */ sheets) {
-  const here = agentsIn(t.id);
-  const ids = new Set(sessionsOf(t.id).map((/** @type {any} */ se) => se.personaId));
-  const others = keptPersonas()
-    .filter((/** @type {any} */ p) => !ids.has(p.id))
-    .sort((/** @type {any} */ a, /** @type {any} */ b) => a.handle.localeCompare(b.handle));
-  const offer = (/** @type {Event} */ e) => offerAgents(/** @type {HTMLElement} */ (e.currentTarget), t, others, paint, sheets);
-  const everyone = people();
-  const whyNot = (/** @type {any} */ r) => {
-    if (!r) return 'Pick a member first.';
-    if (r.key.startsWith('pn_')) return 'A person of this Postbox is in every room. Only an agent is added to a room or removed from it.';
-    if (childOf(S().sessions[r.key])) return '';
-    return here.filter((/** @type {any} */ se) => !childOf(se)).length < 2 ? 'A room keeps at least one agent. Add another first, or delete the room.' : '';
-  };
-  return pickList({
-    label: `Members of ${t.title}`,
-    at,
-    name: 'pickedMember',
-    empty: 'No one is here.',
-    rows: [
-      ...here.map((/** @type {any} */ se) => ({
-        key: se.id,
-        name: `@${se.handle}`,
-        marks: [mockMarker(se), h('span.small.dim', childOf(se) ? 'temporary agent' : 'agent')],
-        facts: [S().personas[se.personaId]?.description, liveFacts(se.id)],
-      })),
-      ...everyone.map((/** @type {any} */ p) => ({
-        key: p.id,
-        name: called(p),
-        marks: [h('span.small.dim', 'person')],
-        facts: [p.id === me()?.id ? 'you' : null],
-      })),
-    ],
-    controls: (r) => [
-      h(
-        'button.btn.sm.sign',
-        { type: 'button', id: 'rm-add', 'aria-label': `Add an agent to ${t.title}`, title: 'Add an agent', 'aria-haspopup': 'menu', onclick: offer },
-        '+',
-      ),
-      barSign(
-        '−',
-        r ? `Remove ${r.name} from ${t.title}…` : 'Remove a member',
-        () => sheets.confirmDelete(S().sessions[r?.key ?? ''], { keepConversation: true, removed: () => heard(() => !S().sessions[r?.key ?? '']).then(paint) }),
-        { off: whyNot(r) },
-      ),
-      ...agentActions(r && S().sessions[r.key], sheets),
-    ],
+/**
+ * The room’s stand-in (designs/architecture/stand-in.md, “On or off, per room”), saved as it’s turned: off unless the
+ * person turns it on. It shows what’s stored when another page turns it (followStandIn), so a click sends what the
+ * person sees. @param {any} t
+ */
+function standInField(t) {
+  const id = `rm-stand-in-${t.id}`;
+  const field = checkField({
+    id,
+    label: 'Stand in for me after an hour away',
+    help: 'When a card, a review or a question has waited on you for an hour and you haven’t said to hold it, a model answers in your place from your own past decisions. Its answers are marked as the stand-in’s, with its reasons. It never confirms, grants, merges or spends.',
+    on: t.standIn === true,
+    onToggle: (on) =>
+      void switchSaved(api(`/api/threads/${t.id}`, { standIn: on }, 'PATCH'), {
+        putBack: () => document.getElementById(id)?.setAttribute('aria-checked', String(S().threads[t.id]?.standIn === true)),
+        title: `Couldn’t change the stand-in for ${S().threads[t.id]?.title ?? t.title}`,
+      }),
   });
+  onChangeWhileAlive(/** @type {HTMLElement} */ (field.firstElementChild), followStandIn(t.id, t.standIn === true));
+  return field;
 }
 
 /**
- * What else acts on the member picked, when it is an agent: Edit, which shows its persona’s form, and its queued
- * messages, off while it has none. @param {any} se  the pick’s session, or none for a person @param {Record<string, Function>} sheets
+ * What the form says once the page hears its room was deleted elsewhere, by another page or an agent, while it’s open
+ * (#2808): nothing in it can be saved. An alert, so a screen reader says it as it appears. Deleted from this page, the
+ * room may be heard gone before the delete’s answer: the line waits for it, and says so only if it was refused.
+ * @param {string} threadId @param {string} title
  */
-function agentActions(se, sheets) {
-  if (!se) return [];
-  return [
-    barAction('Edit', se.handle, () => {
-      sheets.editPersona(se.personaId);
-      // On the form’s first field, as the Personas list’s own Edit leaves it: a repaint alone leaves focus on a Tools chip.
-      document.getElementById('pe-d')?.focus();
-    }),
-    memberQueueButton(se),
-  ];
+function goneLine(threadId, title) {
+  const line = h('p.err', { role: 'alert', hidden: true });
+  onChangeWhileAlive(line, sayGone(threadId, title));
+  return line;
 }
 
-/** What an agent runs with, its state now, and how many messages wait for it, in words. @param {string} sessionId */
-function factsLine(sessionId) {
-  const se = S().sessions[sessionId];
-  if (!se) return '';
-  const queued = queuedFor(sessionId);
-  return `${factsText(factsOf(se))} · ${stateWordOf(se).toLowerCase()}${queued ? ` · ${queued} queued` : ''}`;
+/** Shows the line once the room is gone. Made apart from the line, so it holds it only weakly. @param {string} threadId @param {string} title */
+function sayGone(threadId, title) {
+  return (/** @type {HTMLElement} */ live, /** @type {any} */ _change, /** @type {() => void} */ off) => {
+    if (!live.isConnected) return off();
+    if (S().threads[threadId]) return;
+    off();
+    const say = () => {
+      if (!live.isConnected) return;
+      live.textContent = `“${title}” was deleted elsewhere, so nothing here can be saved. Go back to All rooms.`;
+      live.hidden = false;
+    };
+    const own = deleteFromHere(threadId);
+    if (own) own.catch(say);
+    else say();
+  };
 }
-
-/** What changes an agent’s facts line: what the sidebar’s Agents section repaints on, and an inbox entry coming or going. */
-const FACTS_CHANGE = ['session', 'thread', 'persona', 'load', 'remove', 'host', 'host.status', 'entry.add', 'entry.patch'];
-
-/** A facts line’s listener, made here so it closes over nothing that holds the line (#866). @param {string} sessionId */
-const followFacts = (sessionId) => (/** @type {HTMLElement} */ el, /** @type {any} */ change) => {
-  if (!FACTS_CHANGE.includes(change.type)) return;
-  const now = factsLine(sessionId);
-  if (el.textContent !== now) el.textContent = now;
-};
 
 /**
- * An agent’s facts in its Members row, kept current while the form is open: the form stays up while a person adds
- * members or waits, and with the sidebar behind it, or hidden in a narrow window, the row is the one statement of an
- * agent’s state in view. It says each agent’s queue too, so none takes a pick to find.
- * @param {string} sessionId
+ * Sets the switch to what’s stored as the page hears it change: another page turned it, or this page’s own save
+ * landed (#2805). Only a change of the stored value moves it, so another change to the room, heard while the person’s
+ * click is on its way, doesn’t turn the switch back. Made apart from the switch, so it holds it only weakly.
+ * @param {string} threadId @param {boolean} shown  what’s stored as the switch is drawn
  */
-function liveFacts(sessionId) {
-  const el = h('span', factsLine(sessionId));
-  onChangeWhileAlive(el, followFacts(sessionId));
-  return el;
+function followStandIn(threadId, shown) {
+  let last = shown;
+  return (/** @type {HTMLElement} */ live, /** @type {any} */ _change, /** @type {() => void} */ off) => {
+    if (!live.isConnected) return off();
+    const now = S().threads[threadId]?.standIn === true;
+    if (now === last) return;
+    last = now;
+    live.setAttribute('aria-checked', String(now));
+  };
 }

@@ -43,6 +43,16 @@ const EXIT_GRACE = 1000;
  */
 
 /**
+ * createSshConnection’s options.
+ * @typedef {{ destination: string, settings: import('../../shared/remote-settings.mjs').HostSettings, version: string,
+ *           token: string, instance?: string, takeover?: boolean, spawn?: SpawnLike, program?: string,
+ *           setTimer?: (fn: () => void, ms: number) => any, clearTimer?: (t: any) => void, welcomeTimeout?: number }} SshConnectionOptions
+ *   version: Postbox’s package version, which names the code folder on the host. token: the daemon’s (see the top of
+ *   ssh.mjs). instance: this Postbox’s name for itself (hosts-status.mjs, instanceOf). takeover: replace another Postbox
+ *   that drives the daemon. spawn, program and the timers are for tests.
+ */
+
+/**
  * One host’s connection. connect() starts ssh, sends hello and resolves with the daemon’s welcome, or rejects with an
  * SshFailure. Then:
  * - 'message' (msg): each daemon-to-postbox message after the welcome, validated.
@@ -50,12 +60,7 @@ const EXIT_GRACE = 1000;
  * - 'close' (failure|null): the connection is gone; null when close() ended it, else an SshFailure saying why.
  * A connection is used once; reconnecting makes a new one (createReconnector).
  *
- * @param {{ destination: string, settings: import('../../shared/remote-settings.mjs').HostSettings, version: string,
- *           token: string, instance?: string, takeover?: boolean, spawn?: SpawnLike, program?: string,
- *           setTimer?: (fn: () => void, ms: number) => any, clearTimer?: (t: any) => void, welcomeTimeout?: number }} o
- *   version: Postbox’s package version, which names the code folder on the host. token: the daemon’s (see the top of
- *   ssh.mjs). instance: this Postbox’s name for itself (hosts-status.mjs, instanceOf). takeover: replace another Postbox
- *   that drives the daemon. spawn, program and the timers are for tests.
+ * @param {SshConnectionOptions} o
  */
 export function createSshConnection({
   destination,
@@ -177,6 +182,10 @@ function onMessage(c, m) {
         return stop(c, f);
       }
       c.state = 'open';
+      // What this Postbox takes beyond the protocol’s version, after the welcome, so an older daemon’s refusal of it
+      // comes on an open connection and changes nothing (shared/remote-protocol-channels-postbox.mjs, `features`): a
+      // reply with a review’s pictures (#2581).
+      c.child?.stdin.write(encode({ type: 'features', images: true }));
       return settle(c, null, m);
     }
     if (m.type === 'error') {

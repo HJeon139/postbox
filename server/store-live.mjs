@@ -1,10 +1,8 @@
 // Live frames through the store (designs/architecture/live-progress.md, “Order”): a running turn’s progress, sent to
-// the pages unstored. An emit made while a commit is queued or in flight is held in one
-// FIFO and released in its turn (server/store.mjs); a live frame made then joins that FIFO as an unnumbered job, so
-// the pages hear stored events and live frames in the order they were made. When it comes out it’s heard, never
-// numbered, applied or written. While any waits (store.heldLive), an emit is held behind it too (Store.emit), so a
-// stored write can’t overtake it. A reload drops the waiting frames with the queue (store-recover.mjs): the pages
-// load the state again.
+// the pages unstored, through the same FIFO as held emits, so the pages hear stored events and live frames in the
+// order they were made. While any waits (store.heldLive), an emit is held behind it too (Store.emit), so a stored write
+// can’t overtake it. A reload drops the waiting frames with the queue (store-recover.mjs): the pages load the state
+// again.
 
 import { eventMadeAt } from './lag-log.mjs';
 

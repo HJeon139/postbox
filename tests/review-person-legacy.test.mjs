@@ -1,6 +1,5 @@
 // Reviews stored before #1143’s author rule: a comment its agent wrote in another name (the demo’s mock wrote “You”)
-// reads as that agent’s, so the person’s submit and the agent’s revision still land. Moved out of
-// review-person.test.mjs, at its size ceiling.
+// reads as that agent’s, so the person’s submit and the agent’s revision still land.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as arrange from './arrange.mjs';

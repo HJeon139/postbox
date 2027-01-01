@@ -1,6 +1,6 @@
 // Inline Markdown: code spans, math, links, citations, bare links, emphasis, glossary terms and @mentions inside
-// one line of text. Moved out of shared/markdown.mjs, which renders the blocks and calls inline for their text. All
-// text is escaped, as there.
+// one line of text. shared/markdown.mjs renders the blocks and calls inline for their text. All text is escaped, as
+// there.
 
 import { codeSpanAt, longestRunFrom } from './code-spans.mjs';
 import { EVERY_AGENT } from './limits.mjs';
@@ -164,11 +164,9 @@ function bracket(s, i, ctx, closes) {
 
 /**
  * An image (#218): https, or plain http for Postbox’s own media on this computer, moved to the page’s origin as an
- * image block’s is (#180). The page’s Content-Security-Policy decides which origins load. A review block’s own
- * attached file (#780) resolves when the target equals one of its keys byte for byte, its name or its kept ref,
- * with no decoding or tidying: its URL is the item’s route, built by the page from the stored record, never from
- * the text. One the review was shown without (#2219) says why in its place, after the alt text: its name may hold a
- * space, so the whole address is looked up too. Any other address is said in its place, with the alt text.
+ * image block’s is (#180). The page’s Content-Security-Policy decides which origins load. A review block’s own file
+ * resolves only by an exact key, and its URL never comes from the text (designs/architecture/review-media.md, “The
+ * route”). Any other address is said in its place, with the alt text.
  * @param {string} alt @param {string} target  the address, and any title after it
  * @param {{ pageOrigin?: string, files?: Record<string, any> }} ctx  files: as reviewFileKeys gives them
  */

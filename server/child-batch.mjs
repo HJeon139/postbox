@@ -8,12 +8,18 @@
 import { randomUUID } from 'node:crypto';
 import { SENDING } from '../shared/limits.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
-import { CHILDREN_AT_ONCE } from './child-queue.mjs';
 
 /** @param {string} message */
 const refused = (message) => ({ ok: false, message });
 
-/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean }} Member */
+/** @typedef {{ name: string, on: string, place: { branch: string, without?: string[] } | null, here: boolean, waits: boolean, atOnce: number, elsewhere?: string, replyTo?: string, goes?: { threadId: string, main: boolean } | null }} Member */
+
+/**
+ * Where work its parent named a thread for goes (#2575), or ''. @param {{ threadId: string, main: boolean } | null} goes
+ * @param {string} works  ‘It works’ or ‘They work’ @param {string} its
+ */
+export const goesText = (goes, works, its) =>
+  goes ? ` ${works} in the topic thread ${goes.threadId}, and ${its} result wakes you ${goes.main ? 'in the conversation' : 'there'}.` : '';
 
 /** Where the agents of a batch work, each on its own branch when it has a copy of its parent’s folder. @param {Member[]} all */
 function whereOf(all) {
@@ -32,7 +38,7 @@ function waitOf(all) {
   if (!n) return '';
   const ALL = { 1: 'It waits', 2: 'Both of them wait' };
   const who = n < all.length ? `${n} of them wait${n === 1 ? 's' : ''}` : (ALL[/** @type {1 | 2} */ (n)] ?? 'All of them wait');
-  return ` ${who} for a place: ${CHILDREN_AT_ONCE} temporary agents are at work on that computer, the most at once, and each starts once one frees.`;
+  return ` ${who} for a place: ${all[0].atOnce} temporary agents are at work on that computer, the most at once, and each starts once one frees.${all.find((m) => m.waits)?.elsewhere ?? ''}`;
 }
 
 /** The batches still being started: an end before the last of them is started isn’t the last. @type {Set<string>} */
@@ -46,6 +52,7 @@ const starting = new Set();
 export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startOne) {
   if (rest.message != null) return refused('A message that waits for you goes to one agent, in `task`, since its answer goes to who wrote it.');
   if (rest.task != null) return refused('Give `task` or `tasks`, not both.');
+  if (rest.stay === true) return refused('`stay` takes one `task`: agents started with `tasks` leave once they’re done.'); // #2594
   const list = tasks.map((/** @type {unknown} */ t) => String(t ?? '').trim());
   if (!list.length || list.some((/** @type {string} */ t) => !t)) return refused('Give each agent its task in `tasks`, none empty.');
   const id = randomUUID();
@@ -68,14 +75,20 @@ export async function startBatch(rt, sessionId, turn, { tasks, ...rest }, startO
     starting.delete(id);
   }
   // All may have ended while the last was being started.
-  if (topicId) settleBatch(rt, { topicId, id }, sessionId, turn.threadId);
+  if (topicId) settleBatch(rt, { topicId, id }, sessionId, started[0]?.replyTo ?? turn.threadId); // where their work lives (#2575)
   if (!started.length) return refused(no.join(' '));
   const names = started.map((m) => m.name).join(', ');
   return {
     ok: true,
-    message: `Started ${names}, one for each task in order${started[0].on}. ${whereOf(started)}${waitOf(started)} ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
+    message: `Started ${names}, one for each task in order${onOf(started)}.${goesText(started[0].goes ?? null, 'They work', 'their')} ${whereOf(started)}${waitOf(started)} ${no.join(' ')}${no.length ? ' ' : ''}Their results come to you together, in one message that wakes you once they’ve all ended, so don’t wait or check: go on with your own part, or end your turn. Each leaves the room once it’s done. An @ before a name interrupts it, so name it without one.`,
   };
 }
+
+/**
+ * What each of a batch’s agents runs on: once, when they all run alike; else each by name, as the picker may pick each
+ * one differently (child-pick.mjs). @param {Member[]} started
+ */
+const onOf = (started) => (started.every((m) => m.on === started[0].on) ? started[0].on : `: ${started.map((m) => `${m.name}${m.on}`).join('; ')}`);
 
 /** A batch’s lines, in the order of their tasks. @param {any} rt @param {{ topicId: string, id: string }} at */
 const linesOf = (rt, { topicId, id }) =>
@@ -92,8 +105,9 @@ const WHY = (/** @type {any} */ end) =>
 /**
  * A child of a batch has ended: what its parent would have heard is kept on its line, and the last to end sends them all.
  * True when it’s one of a batch, so nothing else is sent. @param {any} rt @param {any} child  its record
- * @param {{ how: string, why?: string, state: string, head: string, said: string, saidId: string | null, rest: string }} end
- *   head: how it ended; said: its last words, from the item saidId; rest: where its work is
+ * @param {{ how: string, why?: string, state: string, head: string, said: string, saidId: string | null, rest: string, stopped?: boolean }} end
+ *   head: how it ended; said: its last words, from the item saidId; rest: where its work is; stopped: it closed with a
+ *   Stop on its parent (child-close.mjs, stoppedWith)
  */
 export function batchEnd(rt, child, end) {
   if (!child.batch || !child.lineId) return false;
@@ -146,7 +160,7 @@ function settleBatch(rt, at, by, replyTo) {
     sessionId: by,
     threadId: replyTo,
     // The person stopped its parent: it reads these at its next turn, and isn’t woken for them.
-    source: told.length < ends.length ? 'notice' : 'result',
+    source: ends.some((e) => e.stopped) ? 'notice' : 'result',
     text: [head, ...each].join('\n\n'),
     from: told.at(-1)?.handle,
     retryId: `batch:${at.id}`,

@@ -1,9 +1,10 @@
-// The window’s unmounting and its islands (#866, W2), split from window.mjs for size: each function takes the window.
+// The window’s unmounting and its islands (#866, W2): each function takes the window.
 // Past its ceiling, the range unmounts what’s furthest from the view; an item with focus stays mounted where it is,
 // an island between spacers of its own, until focus leaves it.
 
 import { h } from './dom.mjs';
 import { saveDetails } from './rerender-state.mjs';
+import { scrollByWhole } from './view-geometry.mjs';
 import { CEILING, MARGIN } from './window-limits.mjs';
 
 /** Sets a spacer to stand in for items [a, b). @param {any} w the window @param {HTMLElement} spacer @param {number} a @param {number} b */
@@ -197,6 +198,20 @@ export function scheduleGrow(w) {
 }
 
 /**
+ * Paints the spacers below in the next frame, for what measured() learned. Painted in its delivery, they resized the
+ * transcript, which the view observes higher up the page, and WebKit raised “ResizeObserver loop completed with
+ * undelivered notifications” (#2741); the view took that size a frame later all the same. Once a frame.
+ * @param {any} w the window
+ */
+export function paintBelowNext(w) {
+  if (w.painting) return;
+  w.painting = requestAnimationFrame(() => {
+    w.painting = 0;
+    if (w.el.isConnected) w.paintBelow();
+  });
+}
+
+/**
  * An island moved to the end (item.move): the page’s copy at its old place is now the stub (thread.mjs swaps it in),
  * which no island is held for. Left in `islands`, it stayed on the page outside the range once focus left it, and a
  * second stub was drawn when the range reached its place. So it leaves now, gap and all; the stub draws from the
@@ -302,6 +317,6 @@ export function leap(w) {
   // The items drew at their real heights, not the estimates the spacers stood in with, so the view goes where you were.
   const node = w.nodes.get(w.entry.ids[i]);
   if (atEnd) box.scrollTop = box.scrollHeight;
-  else if (node) box.scrollTop += node.getBoundingClientRect().top - mid;
+  else if (node) scrollByWhole(box, node.getBoundingClientRect().top - mid);
   return true;
 }

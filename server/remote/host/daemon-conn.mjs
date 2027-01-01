@@ -1,11 +1,12 @@
-// The daemon’s connections (daemon.mjs’s header, #120): a Postbox channel over a pair of streams or the daemon’s
+// The daemon’s connections (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon” and “Postbox’s tools on
+// the host: a stdio shim”): a Postbox channel over a pair of streams or the daemon’s
 // socket, its messages handled in order, and a shim’s connection, told apart by its first line.
 
 import { createLineReader, encode, parseLine, validateMessage } from '../../../shared/remote-protocol.mjs';
 import { accounts } from './daemon-accounts.mjs';
 import { check } from './daemon-check.mjs';
 import { forget } from './daemon-forget.mjs';
-import { hello } from './daemon-hello.mjs';
+import { featuresKnown, hello } from './daemon-hello.mjs';
 import { jobs, stopJob } from './daemon-jobs.mjs';
 import { models } from './daemon-models.mjs';
 import { place } from './daemon-place.mjs';
@@ -16,6 +17,7 @@ import { checkIdle } from './daemon-scan.mjs';
 import { signins } from './daemon-signins.mjs';
 import { start } from './daemon-start.mjs';
 import { stop } from './daemon-stop.mjs';
+import { endTransfer, putChunk, readChunk } from './daemon-transfer.mjs';
 import { write } from './daemon-write.mjs';
 import { closeRelays, toOlder } from './relay.mjs';
 
@@ -82,7 +84,7 @@ function connLine(d, c, text) {
       ? undefined
       : dispatch(d, c, r.msg).catch((e) => {
           d.log(`A ${r.msg.type} failed: ${e.stack ?? e.message}`);
-          fail(c, 'internal', `The daemon couldn’t handle ${r.msg.type}: ${e.message}`, r.msg.type, r.msg.turn);
+          fail(c, 'internal', `The daemon couldn’t handle ${r.msg.type}: ${e.message}`, r.msg.type, r.msg.turn, { log: r.msg.log });
         }),
   );
 }
@@ -103,19 +105,34 @@ const handlers = {
   accounts: (d, c, m) => accounts(d, c, m),
   forget: (d, c, m) => forget(d, c, m),
   place: (d, c, m) => place(d, c, m),
+  // What this Postbox takes (#2581): a reply with a review’s pictures, which the broker asks for only then.
+  features: (_d, c, m) => {
+    c.images = m.images === true;
+  },
+  'file-put': (d, c, m) => perTransfer(c, m, putChunk(d, c, m)),
+  'file-read': (d, c, m) => perTransfer(c, m, readChunk(d, c, m)),
+  'file-end': (d, c, m) => perTransfer(c, m, endTransfer(d, m)),
 };
+
+/**
+ * A transfer’s failure as its own answer, `file-gone`, which names it, so Postbox never reads a late one as another
+ * ask’s (shared/remote-protocol-transfer.mjs). @param {Conn} c @param {any} m @param {Promise<void>} work
+ */
+const perTransfer = (c, m, work) =>
+  work.catch((e) => void send(c, 'file-gone', { transfer: m.transfer, why: `The host couldn’t: ${e.message}`.slice(0, 2000) }));
 
 /** @param {Daemon} d @param {Conn} c @param {any} m */
 async function dispatch(d, c, m) {
   if (m.type === 'hello') return hello(d, c, m);
-  if (!c.ready) return fail(c, 'not-ready', 'Say hello with the host’s token first.', m.type, m.turn);
-  if (d.removing) return fail(c, 'internal', 'Postbox is being removed from this host.', m.type, m.turn);
+  if (!c.ready) return fail(c, 'not-ready', 'Say hello with the host’s token first.', m.type, m.turn, { log: m.log });
+  featuresKnown(d, c, m);
+  if (d.removing) return fail(c, 'internal', 'Postbox is being removed from this host.', m.type, m.turn, { log: m.log });
   if (Object.hasOwn(handlers, m.type)) return handlers[m.type](d, c, m);
   // A turn this daemon relays to an older version’s (relay.mjs, #759): its answers and replies go there.
   if (d.driver === c && toOlder(d, m)) return;
   // A refused answer or reply names its prompt or call, so Postbox knows which card or call it was (#120).
   const of = typeof m.prompt === 'string' ? m.prompt : typeof m.id === 'string' ? m.id : undefined;
-  const reply = { send: (type, body) => send(c, type, body), fail: (code, text) => fail(c, code, text, m.type, m.turn, of) };
+  const reply = { send: (type, body) => send(c, type, body), fail: (code, text) => fail(c, code, text, m.type, m.turn, { id: of }) };
   if (d.brk.message && (await d.brk.message(m, reply))) return;
   const code = { answer: 'no-prompt', reply: 'no-tool' }[m.type] ?? 'internal';
   fail(c, code, `This daemon doesn’t handle ${m.type} yet.`, m.type, m.turn);

@@ -246,7 +246,7 @@ test('takeover replaces the other Postbox; without it, a second Postbox is told 
   const closed = new Promise((resolve) => first.on('close', resolve));
   const second = connection({ spawn: ssh.spawn, takeover: true });
   await second.connect();
-  assert.equal(daemon.received.at(-1).takeover, true);
+  assert.equal(daemon.received.filter((m) => m.type === 'hello').at(-1).takeover, true);
   assert.deepEqual(told, ['taken-over']);
   const why = await closed;
   assert.equal(why.kind, 'ended');

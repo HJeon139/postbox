@@ -3,8 +3,7 @@
 // damaged journal in review-journal.test.mjs.
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import * as io from 'node:fs/promises';
+import fsp, * as io from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -238,26 +237,25 @@ test('#2217 a revision’s line damaged while Postbox runs refuses the one chang
 test('#2217 a journal is the owner’s alone, and its name is on the disk before its event', async (t) => {
   const faults = /** @type {any} */ ({});
   const r = await room(undefined, { io: journalDisk(faults) });
-  const path = journalIn(r.dir);
   /** @type {string[]} */
   const opened = [];
-  const real = { openSync: fs.openSync, fsyncSync: fs.fsyncSync };
   let fails = true;
-  fs.openSync = /** @type {any} */ (
-    (/** @type {any} */ folder, /** @type {any[]} */ ...rest) => {
-      opened.push(String(folder));
-      return /** @type {any} */ (real.openSync)(folder, ...rest);
+  // A folder is opened to be synced off the server’s thread (#2602), as node:fs/promises gives it.
+  const real = fsp.open;
+  fsp.open = /** @type {any} */ (
+    async (/** @type {any} */ p, /** @type {any} */ flags, /** @type {any} */ mode) => {
+      const handle = await real(p, flags, mode);
+      if (flags !== 'r') return handle;
+      opened.push(String(p));
+      return handleWith(handle, { sync: () => (fails ? Promise.reject(eio('the folder’s sync failed')) : handle.sync()) });
     }
   );
-  fs.fsyncSync = (fd) => {
-    if (fails) throw eio('the folder’s sync failed');
-    real.fsyncSync(fd);
-  };
   syncBuiltinESMExports();
   t.after(() => {
-    Object.assign(fs, real);
+    fsp.open = real;
     syncBuiltinESMExports();
   });
+  const path = journalIn(r.dir);
   // Its folders are made but not synced, then the file is there with nothing named in it: the next write does it all.
   await assert.rejects(add(r.reviews, starts('t1', 'One.')), /EIO/);
   fails = false;

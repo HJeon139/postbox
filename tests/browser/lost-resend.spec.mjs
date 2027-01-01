@@ -1,9 +1,7 @@
-// #466 and #1218’s rule: a turn lost to the network sends what it took once more, on its own. Its reply says so, as
-// retried below with a note, not as a failure with Retry; the agent isn’t failed, and no blocking alert goes up, since
-// the person has nothing to act on. The resend’s reply follows it. At 375 and 1280 px; the lagged run sets
-// POSTBOX_STREAM_LAG. And #442: a turn out of quota needs nobody either. Every agent on the backend shows out of
-// quota in its row and its ring, and nothing says needs you or raises an alert; its ring isn’t a button to what it
-// needs. Its one info notice is a badge, not a toast. At the reset, what it cut off goes again by itself (#2344).
+// A reply lost to the network goes again by itself and shows as “Retried below”, with no callout or alert (#466,
+// #1218). One the quota cut off shows its error until the reset, then goes again the same way (#2344). Out of quota,
+// every agent on the backend says so in its row and ring until the reset, and needs nobody: the reply offers Retry,
+// and the ring is no button to what it needs (#442).
 
 import { expect, test } from '@playwright/test';
 import { withQuota } from '../../server/harness-failure.mjs';

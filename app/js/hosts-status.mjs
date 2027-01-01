@@ -11,6 +11,7 @@ import { openEditor } from './hosts-editor.mjs';
 import { foundViaLogin, loginLookupView } from './hosts-login.mjs';
 import { command, commandsIn, withCode } from './hosts-parts.mjs';
 import { updateShown } from './keep-updated.mjs';
+import { ended, hold, waitForStep } from './step-hold.mjs';
 import { keepFocus, say, toast } from './ui.mjs';
 
 /** How each connection state reads; the text says it, never the color alone. */
@@ -86,6 +87,8 @@ export const statusView = (p, host) => {
     owedView(host),
     linkView(p, host, st),
     st?.welcome ? welcomeView(host, st.welcome) : null,
+    // This computer’s git, too old to move work to this host (#2689), whether or not the host is connected.
+    st?.hereGit ? problemView(host, st.hereGit) : null,
   ];
 };
 
@@ -252,6 +255,9 @@ const signedOutView = (host, name, label) =>
     ),
   );
 
+/** The problems whose words are all Postbox’s own, so a backtick in one marks a command to copy (#2689). Another can quote a program’s error, where it’s a quote mark. */
+const NAMES_COMMANDS = new Set(['old-git', 'old-git-here']);
+
 /** @param {any} host @param {{ code: string, message: string }} p */
 const problemView = (host, p) =>
   h(
@@ -270,24 +276,41 @@ const problemView = (host, p) =>
           ),
           command('loginctl enable-linger'),
         )
-      : h('p.grow', { style: { margin: 0, overflowWrap: 'anywhere' } }, p.message),
+      : h(
+          'div.grow',
+          { style: { display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 } },
+          h('p', { style: { margin: 0, overflowWrap: 'anywhere' } }, NAMES_COMMANDS.has(p.code) ? withCode(p.message) : p.message),
+          // A command it names in backticks, such as how to install a newer git (#2689), to copy.
+          NAMES_COMMANDS.has(p.code) ? commandsIn(p.message).map(command) : null,
+        ),
   );
 
-/** @param {any} host @param {string} label */
-const retryButton = (host, label) =>
-  h(
+/**
+ * Retry now or Reconnect, a step on the host (#2835): held while the host’s install, removal or takeover is on its
+ * way, saying what that step is doing, and those wait for it in turn, until it’s answered.
+ * @param {any} host @param {string} label
+ */
+const retryButton = (host, label) => {
+  const b = h(
     'button.btn.sm',
     {
       type: 'button',
       id: `ho-${host.id}-retry`,
-      onclick: () =>
+      onclick: () => {
+        if (!hold(host.id, b)) return;
         api(`/api/hosts/${host.id}/retry`, { takeover: false })
-          .then(() => say(`Connecting to ${host.name}`))
-          .catch((e) => toast({ title: `Couldn’t connect to ${host.name}`, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' })),
+          .then(
+            () => say(`Connecting to ${host.name}`),
+            (e) => toast({ title: `Couldn’t connect to ${host.name}`, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' }),
+          )
+          .finally(() => ended(host.id));
+      },
     },
     icon('retry', 'i-sm'),
     label,
   );
+  return waitForStep(host.id, b);
+};
 
 /** @param {any} host @param {string} label */
 const installButton = (host, label) => h('button.btn.sm.send', { type: 'button', id: `ho-${host.id}-install`, onclick: () => confirmInstall(host) }, label);

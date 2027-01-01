@@ -4,7 +4,11 @@
 
 import { api, S } from './client.mjs';
 import { fill, h, icon, plural } from './dom.mjs';
+import { heard } from './go-when-there.mjs';
 import { withCode } from './hosts-parts.mjs';
+import { closedIfGone, closeWhenGone, doneWith, focusNew, refusedClosed } from './hosts-step.mjs';
+import { HOLD_MS } from './press-once.mjs';
+import { ended, free, hold, waitForStep } from './step-hold.mjs';
 import { openDialog, say, toast } from './ui.mjs';
 
 /** Why an install failed, and what to do next. @param {any} e */
@@ -28,26 +32,29 @@ function installGo(host, result, close) {
       type: 'button',
       id: 'ho-install-go',
       onclick: async () => {
-        go.disabled = true;
-        go.textContent = 'Installing…';
+        if (!hold(host.id, go, 'Installing…')) return;
         fill(result);
         try {
           const r = await api(`/api/hosts/${host.id}/install`, {});
-          close();
+          ended(host.id);
+          doneWith(go, close);
           toast({
             title: r.installed === false ? `This Postbox was already on ${host.name}` : `Installed Postbox on ${host.name}`,
             text: 'Postbox connects when an agent’s turn there needs it.',
           });
         } catch (e) {
+          ended(host.id);
+          // Heard gone while it was on its way: nothing is left to install on, or to try again.
+          if (closedIfGone(host.id, go, close)) return;
+          if (!go.isConnected) return refusedClosed(`Couldn’t install Postbox on ${host.name}`, e);
           fill(result, installFailed(e));
-          go.disabled = false;
-          go.textContent = 'Install again';
+          free(go, 'Install again');
         }
       },
     },
     'Install',
   );
-  return go;
+  return waitForStep(host.id, go);
 }
 
 /** Installing writes on both computers, so it says what it writes, in describeInstall’s words, then installs. @param {any} host */
@@ -79,6 +86,7 @@ export const confirmInstall = async (host) => {
     ],
     foot: [h('button.btn', { type: 'button', onclick: () => dlg.close() }, 'Cancel'), go],
     initialFocus: () => go,
+    onClose: closeWhenGone(host.id, go, () => dlg.close()),
   });
 };
 
@@ -89,16 +97,25 @@ export const confirmTakeover = (host) => {
     {
       type: 'button',
       id: 'ho-takeover-go',
-      onclick: () =>
+      onclick: () => {
+        if (!hold(host.id, go, 'Taking over…')) return;
         api(`/api/hosts/${host.id}/retry`, { takeover: true })
           .then(() => {
-            dlg.close();
+            ended(host.id);
+            doneWith(go, dlg.close);
             say(`Taking over ${host.name}`);
           })
-          .catch((e) => toast({ title: `Couldn’t take over ${host.name}`, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' })),
+          .catch((e) => {
+            ended(host.id);
+            if (closedIfGone(host.id, go, dlg.close)) return;
+            free(go, 'Take over');
+            toast({ title: `Couldn’t take over ${host.name}`, text: [e.message, e.next].filter(Boolean).join(' '), level: 'blocking' });
+          });
+      },
     },
     'Take over',
   );
+  waitForStep(host.id, go);
   const dlg = openDialog({
     title: `Take over ${host.name}?`,
     role: 'alertdialog',
@@ -116,6 +133,7 @@ export const confirmTakeover = (host) => {
     ],
     foot: [h('button.btn', { type: 'button', onclick: () => dlg.close() }, 'Cancel'), go],
     initialFocus: () => go,
+    onClose: closeWhenGone(host.id, go, () => dlg.close()),
   });
 };
 
@@ -145,26 +163,32 @@ function removeGo(host, status, { noToken, label }, close) {
       // It names the host, whose name may be long: it wraps rather than run off a narrow window.
       style: { whiteSpace: 'normal', overflowWrap: 'anywhere', height: 'auto', minHeight: '32px', paddingBlock: '6px' },
       onclick: async () => {
-        go.disabled = true;
-        go.textContent = noToken ? 'Removing…' : `Removing Postbox from ${host.name}…`;
+        if (!hold(host.id, go, noToken ? 'Removing…' : `Removing Postbox from ${host.name}…`)) return;
         fill(status);
         try {
           const r = await api(`/api/hosts/${host.id}`, undefined, 'DELETE');
-          close();
-          // Its card, and the Remove… focus would go back to, are gone.
-          document.getElementById('ho-new')?.focus(); // the list’s +, where the next host is added
+          const open = go.isConnected;
+          doneWith(go, close);
+          // Its card, and the Remove… focus went back to, go with the host.
+          if (open) focusNew();
           toast({ title: `Removed ${host.name}`, text: r.stopped ? `Stopped ${plural(r.stopped, 'turn')} there first.` : '' });
+          // Its card stays until the page hears the host go, so the step does too: a retry from it would find it gone.
+          await heard(() => !S().hosts?.[host.id], HOLD_MS);
+          ended(host.id);
         } catch (e) {
+          ended(host.id);
+          // Heard gone while it was on its way, by another page or by its own removal whose answer was lost.
+          if (closedIfGone(host.id, go, close)) return;
+          if (!go.isConnected) return refusedClosed(`Couldn’t remove ${host.name}`, e);
           fill(status, removeFailed(e));
-          go.disabled = false;
-          go.textContent = 'Try again';
+          free(go, 'Try again');
         }
       },
     },
     icon('trash', 'i-sm'),
     label,
   );
-  return go;
+  return waitForStep(host.id, go);
 }
 
 /**
@@ -241,5 +265,6 @@ export const confirmRemove = (host) => {
     foot: [cancel, go],
     // Cancel first, as for anything that deletes.
     initialFocus: () => cancel,
+    onClose: closeWhenGone(host.id, go, () => dlg.close()),
   });
 };

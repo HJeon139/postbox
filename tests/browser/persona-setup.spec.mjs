@@ -1,12 +1,8 @@
-// The persona sheet’s setup controls (#57): “Uses your Claude Code setup” (on by default) and “Can publish outside
-// Postbox” (off by default) appear for a real backend, with help text, work from the keyboard, and save to the
-// persona; the new-agent sheet shows both with their defaults. With a stand-in Claude Code backend, which never runs
-// a turn here: it only makes the real backend’s fields show. With an Antigravity CLI stand-in that reports its preferred
-// Gemini model after another, the Gemini boilerplate picks the preferred one (#358; gemini-boilerplate.spec.mjs checks
-// the rest of that boilerplate), and its Auto says Postbox’s hook approves routine actions. The Skills list
-// (#207) shows Postbox’s skills and yours, ticked, where the backend loads them (capabilities.skills), saves the
-// unticked ones, hides yours when Isolated, and lists only Postbox’s on the Antigravity CLI (capabilities.skills:
-// 'postbox'). Moved from tools/checks/persona-setup.mjs (#303).
+// This spec checks the persona and new-agent sheets’ setup controls. The Claude Code setup choice and “Can publish
+// outside Postbox” show with their help and defaults, and in the editor work from the keyboard and save (#57). The
+// Gemini boilerplate picks the Antigravity CLI’s preferred model (#358), and its Auto says agy decides (#2502). The
+// sheet offers Auto and Run everything, a mode it no longer offers shows as Auto, and the Skills list follows each
+// backend (#207).
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

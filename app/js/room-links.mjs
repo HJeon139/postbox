@@ -1,8 +1,6 @@
-// Links in an agent’s reply to what Work’s viewer opens (#1446): inline code that names one of the room’s assets or
-// one of the conversation’s changed files, and any asset id in the text. Each becomes a link to the pane’s own address
-// (`?work&at=<id>`), so it opens beside the conversation, and a reload or a new tab opens it again. The text stays the
-// same text node, moved into an <a> made with h(). It runs with the diagrams and math (md-enhance.mjs), when a reply is
-// drawn; one drawn again is linked again, and one already linked is left as it is.
+// Links inline code naming a room asset or changed file, and plain-text asset ids, to Work’s pane viewer
+// (`?work&at=<id>`, #1446). Inline code moves into a link made with h(), and a text node is split so each id becomes
+// such a link. It runs via md-enhance.mjs, and leaves code and text already in a link as they are.
 
 import { ASSET_ID, conversationOf, hasRefs, refLookup } from '/shared/room-refs.mjs';
 import { client } from './client.mjs';

@@ -8,6 +8,7 @@ import { endFixes } from './apps.mjs';
 import { listenDropped } from './busy-handover.mjs';
 import { listenTasksOver } from './child-close.mjs';
 import { outlivesTurn } from './prompt-asker.mjs';
+import { reviewNote } from './review-note.mjs';
 import { settleScheduledWake } from './scheduled-wakes.mjs';
 import { postSummary } from './share-back.mjs';
 import { listenSubagents } from './subagent-note.mjs';
@@ -59,6 +60,7 @@ export function listenTurnEnd(rt) {
   listenSubagents(rt);
   // An agent told it was keeping someone waiting that started no helper hears so (busy-handover.mjs).
   listenDropped(rt);
+  bus.on('turn.ended', ({ turn, se, items }) => void reviewNote(rt, turn, se, items.at(-1)?.id));
   // Last, and before the inbox hears the turn ended: a temporary agent whose task that was starts nothing more.
   listenTasksOver(rt);
 }

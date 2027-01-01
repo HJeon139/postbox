@@ -1,16 +1,6 @@
-// Postbox’s own Claude Code plugin (agent-plugin): the skills it gives every agent it runs, here or on a host, Isolated
-// or not, as it gives each one its MCP server. The first is visual-explainer (#206, #207), which loads when the person
-// asks how something works or what their data shows. Claude Code loads it with --plugin-dir. The other backends don’t
-// read Claude Code plugins, so each gets the skills folder its own way:
-// Antigravity a copy in the turn’s workspace plugin, Kiro a skill:// resource in the turn’s agent file, and Codex an
-// extra skills root on its app-server. None of them writes into the person’s project or their own CLI setup beyond
-// what Postbox already writes there for a turn. A turn on a remote host (ctx.remote) gets the copy the host install
-// ships beside Postbox’s host code (server/remote/install-bundle.mjs), under ~/.postbox-remote/<version>/ there, in the
-// same way: Claude Code a --plugin-dir, Kiro a skill:// resource and Codex an extra skills root, each naming the host’s
-// path (#207).
-// A persona leaves out the ones it turned off (skillsOff, skill-config.mjs, postboxSkillsOn), and
-// POSTBOX_AGENT_SKILLS=off leaves them all out for every agent, for a UAT baseline (`- skills: off`,
-// tools/uat/run-env.mjs).
+// Postbox’s own Claude Code plugin (agent-plugin), whose skills every agent loads, here or on a host, each backend its
+// own way (designs/architecture/agent-setup.md, “Postbox’s own skills”). A persona leaves out the ones it turned off
+// (skill-config.mjs, postboxSkillsOn), and POSTBOX_AGENT_SKILLS=off leaves them all out, for a UAT baseline.
 
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';

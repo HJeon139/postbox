@@ -1,6 +1,6 @@
 // Work that waits for the store to take writes again (#508’s storage design, “When a write fails (ST-3)”): the queue
-// server/store-outage.mjs runs once writes reopen. Moved from server/store-outage.mjs, so a module that only waits
-// for writes doesn’t import the outage’s turn handling (#1442; #312 on import cycles).
+// server/store-outage.mjs runs once writes reopen. A module of its own, so a module that only waits for writes doesn’t
+// import the outage’s turn handling (#1442; #312 on import cycles).
 
 /** @typedef {import('./runtime.mjs').Runtime} Runtime */
 

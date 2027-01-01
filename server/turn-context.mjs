@@ -1,28 +1,31 @@
 // What a turn's adapter is given (adapterContext): the turn's settings and permissions, and the callbacks through which
-// it reports its words, steps, status, compactions, model and sources as the turn runs. Moved from
-// server/runtime.mjs (#1236), where it was turnContext; turn-run.mjs's runTurn calls it.
+// it reports its words, steps, status, compactions, model and sources as the turn runs.
+// turn-run.mjs’s runTurn calls it.
 
-import { glimpseOf } from '../shared/text.mjs';
 import { cutText } from '../shared/text-parts.mjs';
-import { EFFORT_LEVELS } from './adapters/setup.mjs';
+import { startsAgents } from './adapters/guide-hand-off.mjs';
+import { commandEnded, commandStarted, runningSection, tellRunning } from './agents-running.mjs';
 import { busyHook } from './busy-nudge.mjs';
 import { lateCommandHook } from './child-command.mjs';
 import { addDirsOf, rulesOf } from './child-grants.mjs';
-import { noteSubagentEnd, stepGoesOn, toldOfWork } from './ending-reaction.mjs';
+import { headroomFor } from './child-headroom.mjs';
+import { picksFor } from './child-pick.mjs';
+import { freePlaces, placesText } from './child-queue.mjs';
+import { noteSubagentEnd, stepGoesOn, wroteWords } from './ending-reaction.mjs';
 import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
 import { wakeForLostWork, wakeForUncommittedWork } from './live-wakes.mjs';
-import { checkAccount } from './quota-accounts.mjs';
-import { recordQuota, reportedAt } from './quota-usage.mjs';
-import { placeStep, replySegment, stepTaken, wordsSegment } from './reply-segment.mjs';
+import { blankWaits, callMade, placeStep, replySegment, startsReply, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
+import { standInOn } from './stand-in.mjs';
 import { askedFor } from './standing-ask.mjs';
 import { turnStep } from './step-text.mjs';
+import { stopUnreachedHook } from './stop-unreached.mjs';
 import { newId } from './store.mjs';
 import { saveBackendState } from './store-outage.mjs';
-import { subagentShown } from './subagent-shown.mjs';
 import { promptHook } from './turn-prompt.mjs';
+import { reportCallbacks } from './turn-reports.mjs';
 /**
  * What a turn's adapter runs with: what the turn is, its permissions, and the callbacks it reports through.
  * @param {any} rt  the runtime @param {any} se0  the session as the turn starts @param {any} turn
@@ -37,9 +40,11 @@ export function adapterContext(rt, se0, turn) {
     ...stepCallback(rt, se0, turn, live),
     ...reportCallbacks(rt, turn, live),
     ...lateCommandHook(rt, turn),
-    ...busyHook(rt, turn),
+    ...sayHook(rt, turn),
     // What the turn sends its agent, only in UAT recording mode (server/turn-prompt.mjs).
     ...promptHook(rt, turn),
+    // A host that never confirmed the person’s Stop: the stopped reply says so (#2081).
+    ...stopUnreachedHook(rt, turn),
     // With run clocks on: Stop gave up on the CLI’s group, which outlived SIGKILL (server/adapters/process-group.mjs),
     // so its end isn’t an exit, and a run clock voids its run.
     ...(rt.runClock && {
@@ -48,6 +53,20 @@ export function adapterContext(rt, se0, turn) {
       },
     }),
     tools,
+  };
+}
+
+/**
+ * The way into a running turn its adapter offers (ctx.busy), kept as turn.say for what kin run (agents-running.mjs) and a
+ * temporary agent’s parent’s word (parent-word.mjs); the busy word keeps its own (busy-nudge.mjs). @param {any} rt @param {any} turn
+ */
+function sayHook(rt, turn) {
+  const busy = busyHook(rt, turn).busy;
+  return {
+    busy: (/** @type {(text: string) => void} */ say) => {
+      turn.say = say;
+      busy?.(say);
+    },
   };
 }
 
@@ -68,9 +87,17 @@ function whatTheTurnIs(rt, se0, turn) {
     handles: rt.personas.handles(),
     room: rt.sessions.roomOf(turn.threadId, se0),
     asked: askedFor(rt, turn),
+    standIn: standInOn(rt, turn.threadId),
+    /** Each harness’s quota, for choosing a temporary agent’s (#2634); none for one, which starts none. */
+    headroom: persona.child ? '' : headroomFor(rt, persona),
+    /** The long commands its parent, siblings and children run now on its computer (#2648). */
+    running: runningSection(rt, se0, turn),
+    /** The places free for temporary agents on each computer (#2650), counted as the turn starts, for one that can start them. */
+    places: startsAgents(persona) ? placesText(freePlaces(rt, persona)) : '',
+    picks: !persona.child && picksFor(rt, persona),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
-    saveState: (patch) => saveBackendState(rt, turn.sessionId, patch),
+    saveState: (patch) => saveBackendState(rt, turn.sessionId, patch, turn),
     /** Where an attachment can be read on disk, or null. */
     pathOf: (a) => rt.assets.attachmentPath(turn.threadId, a),
     /**
@@ -102,7 +129,9 @@ function workCallbacks(rt, turn, live) {
     toolUse(u) {
       work.toolUse(u);
       noteSubagentEnd(turn, u);
+      if (commandStarted(turn, u) && live()) tellRunning(rt, turn);
       if (live()) recordScheduledTool(rt, turn, u, false);
+      if (live() && !u.who) callMade(turn);
     },
   };
 }
@@ -143,6 +172,10 @@ function turnHooks(rt, turn, live) {
     },
     /** Its CLI closed by itself with background work in it: the agent is woken and told (live-wakes.mjs). @param {{ names: string[], jobs: boolean }} lost */
     workLost: (lost) => wakeForLostWork(rt, turn, lost),
+    // The adapter committed after the agent’s last command. The private check needs the landed tip (#2824).
+    committedWork(/** @type {string} */ sha) {
+      if (live()) turn.autoCommit = { sha, at: Date.now() };
+    },
     /** Its worktree couldn’t be committed at the turn’s end: the agent is woken and told (live-wakes.mjs). */
     uncommittedWork: (refused, { branch }) => wakeForUncommittedWork(rt, turn, refused, branch),
     /** The background jobs this turn started that run under its CLI now: [{ id, command }]. */
@@ -172,11 +205,13 @@ function replyWords(rt, se0, turn, live) {
   const se = () => rt.s.sessions[turn.sessionId];
   const ensureSegment = () => replySegment(rt, turn, se0);
   return {
-    text(delta) {
-      if (!live() || !delta || turn.endedOnReaction) return; // ending-reaction.mjs
+    text(given) {
+      if (!live() || !given || turn.endedOnReaction) return; // ending-reaction.mjs
+      const delta = blankWaits(turn, given);
+      if (!delta) return;
       const id = wordsSegment(rt, turn, se0);
       turn.said += delta;
-      if (delta.trim()) toldOfWork(turn);
+      if (delta.trim()) wroteWords(turn);
       turn.partWords[id] = (turn.partWords[id] ?? 0) + delta.length;
       liveText(rt, turn, id, delta); // held for its window, then stored (server/live-text.mjs)
       if (rt.store.pending.session(turn.sessionId)?.state !== 'gen') liveUpdate(rt, turn, { state: 'gen', currentStep: 'Writing a reply' });
@@ -243,9 +278,9 @@ function stepCallback(rt, se0, turn, live) {
       postbox = false,
     }) {
       if (!live()) return;
+      commandEnded(turn, id, state, job);
       stepGoesOn(turn, { who, kind, postbox });
-      // A lint turn that only calls tools (define_term, say) is quiet: it ends as a one-line note, not a reply.
-      if (!turn.first && turn.kind !== 'lint') ensureSegment();
+      if (startsReply(turn, kind)) ensureSegment();
       if (!who) stepTaken(turn);
       const i = turn.steps.findIndex((s) => s.id === id);
       const sid = id ?? newId('st');
@@ -271,76 +306,6 @@ function stepCallback(rt, se0, turn, live) {
         toolCount: now.toolCount + (i >= 0 ? 0 : 1),
         ...(own ? { currentStep: step.label } : {}),
       });
-    },
-  };
-}
-
-/** A new positive integer context window reported by a harness, or null when missing or unchanged (#2118). */
-function reportedContextWindow(r, session) {
-  const n = r.contextWindow;
-  return typeof n === 'number' && Number.isInteger(n) && n > 0 && n !== session?.lastContextWindow ? n : null;
-}
-
-/**
- * The agent’s status as it works, and what the backend reported about the run: its model, effort and MCP servers, and
- * its quota’s usage (#442).
- * @param {any} rt @param {any} turn @param {() => boolean} live
- */
-function reportCallbacks(rt, turn, live) {
-  return {
-    status(patch) {
-      if (!live()) return;
-      const allowed = {};
-      if (patch.state && ['think', 'gen', 'tool'].includes(patch.state)) allowed.state = patch.state;
-      // Only a state can wait on background work (#189); any other change of state clears it (session-patch.mjs).
-      if (allowed.state && patch.background === true) allowed.background = true;
-      if (patch.ctx === null || typeof patch.ctx === 'number') allowed.ctx = patch.ctx === null ? null : Math.max(0, Math.min(100, Math.round(patch.ctx)));
-      if (Array.isArray(patch.subagents)) allowed.subagents = patch.subagents.slice(0, 12).map(subagentShown);
-      if (typeof patch.currentStep === 'string') allowed.currentStep = cutText(patch.currentStep, 200);
-      // A line of what it’s thinking or writing right now; cleared when the turn ends.
-      if (typeof patch.glimpse === 'string') allowed.glimpse = glimpseOf(patch.glimpse);
-      liveUpdate(rt, turn, allowed);
-    },
-    /**
-     * What the backend reported about the run, kept on the session, bounded:
-     * - mcpServers, the MCP servers its init listed with their status ([{ name, status, source? }]), as
-     *   se.mcpServers = { at, servers }, for the persona sheet’s list (GET /api/mcp-servers);
-     * - model, the model that answered, as se.lastModel, and effort, the effort the turn was started with, as
-     *   se.lastEffort (#60): the header shows them, marked when they differ from the persona’s setting.
-     */
-    /**
-     * The backend’s quota usage, kept for the composer’s quota line (quota-usage.mjs), and which account it’s of, so a
-     * place signed in to another’s account shares its bar (quota-accounts.mjs, #2484).
-     */
-    quota(report) {
-      if (!live()) return;
-      const se = rt.s.sessions[turn.sessionId];
-      recordQuota(rt, se, report, reportedAt(report));
-      void checkAccount(rt, rt.s.personas[se?.personaId]);
-    },
-    reported(r) {
-      if (!live() || !r) return;
-      /** @type {any} */
-      const patch = {};
-      if (typeof r.model === 'string' && r.model.trim()) patch.lastModel = cutText(r.model.trim(), 100);
-      if (EFFORT_LEVELS.includes(r.effort)) patch.lastEffort = r.effort;
-      const cw = reportedContextWindow(r, rt.s.sessions[turn.sessionId]);
-      if (cw) patch.lastContextWindow = cw;
-      if (Object.keys(patch).length) rt.sessions.update(turn.sessionId, patch);
-      if (Array.isArray(r.mcpServers))
-        rt.sessions.update(turn.sessionId, {
-          mcpServers: {
-            at: Date.now(),
-            servers: r.mcpServers
-              .filter((x) => x && typeof x.name === 'string' && x.name)
-              .slice(0, 100)
-              .map((x) => ({
-                name: cutText(x.name, 200),
-                status: cutText(String(x.status ?? ''), 20),
-                ...(typeof x.source === 'string' ? { source: cutText(x.source, 20) } : {}),
-              })),
-          },
-        });
     },
   };
 }

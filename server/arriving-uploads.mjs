@@ -1,12 +1,5 @@
-// The person’s message sent while its files still upload (#2064). Send posts it at once, and each attachment still on
-// its way is stored as arriving, by the id the page gave its upload (POST /api/files’s `x-upload-id`). Its agents’
-// entries wait in their inboxes (waitsForFile, which Delivery reads), so no agent is woken to read a file that isn’t
-// there. The upload’s end settles it in the message, as the stored file or as failed with the reason, and wakes them.
-// Every upload ends, so none waits for good: one that stops moving is cut off (http-server.mjs’s BODY_PROGRESS), one
-// Postbox never sees begin fails after UNSEEN_MS, and a restart fails those still arriving, since none outlives it.
-//
-// An upload is its person’s: the one whose page began it, or named it first. Only the request that began it settles it,
-// and only their messages can name it. The id is in the message, so anyone who reads the room has it (#1742).
+// The person’s message sent while its files still upload (#2064; designs/architecture/assets.md, “Attachments”). An
+// upload is its person’s: only the request that began it settles it, and only their messages can name it (#1742).
 
 import { PAGE_CHARS } from '../shared/upload-id.mjs';
 import { httpError } from './helpers.mjs';

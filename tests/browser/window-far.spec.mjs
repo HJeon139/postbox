@@ -216,3 +216,37 @@ test('#866 an item with focus keeps it when the range jumps far past it', async 
   await settled(page);
   expect(await focused(), 'focus stayed on the item').toBe(ids[1990]);
 });
+
+test('#2741 a far jump, End and Home complete no ResizeObserver loop, which Chromium reports as an error event and WebKit throws', async ({ page }) => {
+  // No exception reaches Playwright in Chromium (failOnPageErrors), so the page listens for the event itself.
+  await page.addInitScript(() => {
+    const loops = /** @type {string[]} */ ([]);
+    /** @type {any} */ (window).loops = loops;
+    addEventListener('error', (e) => /^ResizeObserver loop/.test(e.message) && loops.push(e.message));
+  });
+  const t = await open(page);
+  await farUp(page, t);
+  await page.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur());
+  await page.keyboard.press('End');
+  await expect(page.locator(`#main > .item[data-key="${app.store.items(t.id).at(-1).id}"]`), 'the newest item, at the end').toBeInViewport();
+  await page.keyboard.press('Home');
+  await expect(page.locator(`#main > .item[data-key="${app.store.items(t.id)[0].id}"]`), 'the first item, at the top').toBeInViewport();
+  await frames(page);
+  await settled(page);
+  expect(await page.evaluate(() => /** @type {any} */ (window).loops)).toEqual([]);
+});
+
+test('#2741 after a far jump, the spacer below stands for the items below it at the heights measured since', async ({ page }) => {
+  const t = await open(page);
+  await farUp(page, t);
+  await frames(page);
+  // The jump’s items change their kinds’ estimates as they’re measured, and the spacer below follows a frame later.
+  const { painted, wanted } = await page.evaluate(() =>
+    import('/app/js/window-live.mjs').then(({ live }) => {
+      const w = [...live].find((x) => x.el.id === 'main');
+      return { painted: Number.parseFloat(w.below.style.height), wanted: w.spanOf(w.to, w.total) };
+    }),
+  );
+  expect(wanted, 'items are left below the range').toBeGreaterThan(0);
+  expect(Math.abs(painted - wanted), `the spacer below is ${painted} px, for items that take ${wanted} px`).toBeLessThan(0.1);
+});

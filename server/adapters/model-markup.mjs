@@ -24,6 +24,9 @@ const WHOLE_MARKER = /^\s*<｜DSML｜[A-Za-z_]+>?\s*$/u;
  */
 export function markupHolder(emit) {
   let held = '';
+  // Whether what’s held ends in space. Read from the held text, each chunk of a long run would copy all of it: V8 joins
+  // appended strings lazily, and reading a character of one flattens it, so the run took quadratic time (#2607).
+  let spaceEnd = false;
   const say = (/** @type {string} */ text) => {
     if (text) emit({ kind: 'text', text });
   };
@@ -33,19 +36,21 @@ export function markupHolder(emit) {
       // Nothing held and no end that could start a hold: shown as is, without the pattern, as most chunks are.
       if (!held && !text.includes('<') && !/\s/u.test(text.at(-1) ?? '')) return say(text);
       // Space after held space stays held, so a run of space chunks after a line break isn’t scanned again each time.
-      if (/\s/u.test(held.at(-1) ?? '') && !/\S/u.test(text)) {
+      if (spaceEnd && !/\S/u.test(text)) {
         held += text;
         return;
       }
       const all = held + text;
       const maybe = /** @type {RegExpExecArray} */ (MAYBE_MARKER.exec(all));
       held = maybe[0];
+      spaceEnd = /\s/u.test(held.at(-1) ?? '');
       say(all.slice(0, maybe.index));
     },
     /** At a boundary: what was held, as words, unless it was a whole marker. */
     letGo() {
       const rest = held;
       held = '';
+      spaceEnd = false;
       if (!WHOLE_MARKER.test(rest)) say(rest);
     },
   };

@@ -7,12 +7,10 @@ import { MISSING, over } from '/shared/review-wire.mjs';
 import { client } from './client.mjs';
 
 /**
- * What the page has of one review. size: how much of its journal that’s as of. whole: the draft has every thread here.
- * stale: threads the person writes in that finished on an older revision, whose place on the text now only the server
- * says. heard: events’ threads, until they’re drawn. said: the threads the person said something in since they were
- * last asked for; writing: those they write in. lists: each list of pages asked for, by its name (review-asks.mjs).
- * arrived: pages’ answers, until the item is as new as each. since: the size it last lost track at; an answer from before
- * that may be older than what’s here, so it’s asked again.
+ * What the page has of one review’s journal (designs/architecture/review-move.md, “The page”). `size` is how much of
+ * the journal it holds. `stale` holds threads the person writes in that finished on an older revision. `heard` and
+ * `arrived` keep events and pages until the page can use them. An answer from before `since`, where it last lost
+ * track, is asked for again.
  * @typedef {{ next: string | null | undefined, asking: boolean, failed: string, first: Record<string, string | number>, once: boolean }} List  first: what asks for its first page; once: it’s all that’s asked for
  * @typedef {{ size: number, epoch: string, revision: number, whole: boolean, stale: Set<string>, threads: Map<string, any>, heard: any[],
  *   lost: number, said: Set<string>, writing: Set<string>, lists: Map<string, List>, arrived: any[], since: number, page: any, inline: any, drawn: any }} Hand

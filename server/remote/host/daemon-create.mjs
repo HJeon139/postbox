@@ -31,12 +31,10 @@ const defaultProc = { ...procFacts, groupsLeft, jobGroups };
  * PassThrough streams and a temp home.
  * @param {DaemonOpts} opts
  *   logind: runner.mjs’s logindFacts, asked at each hello for the lingering warning and passed to launchRunner.
- *   uid: this user’s, which the token file must be owned by (-1 where there are no user IDs). onRemoved: `remove` has
- *   deleted ~/.postbox-remote and said `removed`, so the daemon exits. env: the daemon’s environment, which each runner
- *   inherits (read at each start, for KIRO_HOME). mono: a monotonic clock, which setting the time doesn’t move, for how
- *   long a runner has been silent (daemon-running.mjs); now is the wall clock, for everything else. connectRelay: opens
- *   a relay’s connection to an older version’s socket (relay.mjs, #759); relayCheckMs: how often a relay looks whether
- *   its turns still run; relayWelcomeMs: how long the older daemon has to welcome one.
+ *   uid: this user’s, which the token file must be owned by (-1 where there are no user IDs). env: the daemon’s
+ *   environment, which each runner inherits (read at each start, for KIRO_HOME). mono: a monotonic clock, which setting
+ *   the time doesn’t move, for how long a runner has been silent (daemon-running.mjs); now is the wall clock, for
+ *   everything else.
  */
 export function createDaemon(opts) {
   const { broker, shim, ...o } = withDefaults(opts);
@@ -166,6 +164,16 @@ function daemonCleanup(d) {
   });
 }
 
+/**
+ * Whether the driving Postbox said it takes a reply’s pictures (`features`, #2581): undefined while its features
+ * aren’t known yet (daemon-hello.mjs, featuresKnown), false with none attached. @param {Daemon} d
+ */
+function driverImages(d) {
+  if (!attached(d)) return false;
+  if (!d.driver?.featuresKnown) return undefined;
+  return d.driver.images === true;
+}
+
 /** The daemon’s broker.mjs, serving shims and Codex approvals. @param {Daemon} d */
 function daemonBroker(d) {
   return createBroker({
@@ -177,6 +185,7 @@ function daemonBroker(d) {
     toPostbox: (type, body) => toPostbox(d, type, body),
     attached: () => attached(d),
     driverInstance: () => (attached(d) ? (d.driver?.instance ?? null) : null),
+    driverImages: () => driverImages(d),
     interrupted: (turn) => d.dead.has(turn),
     writeStdin: (turn, line) => writeHeld(d, turn, line),
     // The laptop normally stops the remote app-server after it reads turn/completed (server/adapters/codex.mjs).

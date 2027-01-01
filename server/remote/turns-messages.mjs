@@ -1,5 +1,5 @@
-// The host’s messages for its remote turns (#120, server/remote/turns.mjs, the header): each welcome sends the
-// snapshot again and asks again the stops Postbox waits on, and each message the daemon sends for a turn goes to the
+// The host’s messages for its remote turns (#120; designs/architecture/remote-hosts.md, “Turn states”): each welcome
+// sends the snapshot again and asks again the stops Postbox waits on, and each daemon message for a turn goes to the
 // module that handles it.
 
 import { toolRoute } from '../../shared/remote-protocol.mjs';

@@ -1,44 +1,8 @@
-// The harness-event contract: the one way an adapter tells Postbox what its harness did in a turn. Each adapter reads
-// its harness’s own stream (Claude Code’s stream-json, Codex’s app server, the Kiro and Antigravity CLIs, the mock’s
-// scripts) and calls event() with these kinds, in its harness’s order:
-//
-// - text      { text, block?, parent?, open? }   words of the reply; a new block starts a new paragraph, and without
-//                                          blocks, text after a tool call does. With parent, a
-//                                          subagent’s own words: a step in its voice, never the reply (#73).
-// - text_end  { block }                   an open block of the reply ended: open, on a text event, says its block may
-//                                          stream alongside another, as Codex’s agent messages can, until this (#1293).
-// - thinking  { text, block?, parent?, whole? }   a piece of a thought; whole, or a thinking_end, makes it a step.
-// - thinking_end { block }
-// - tool_call { id, name, input?, raw?, label?, parent?, who?, final?, work?, patch? }   a call, named as Claude Code names its
-//                                          tools (Bash, Read, Edit, Write, WebSearch, Agent, mcp__<server>__<tool>);
-//                                          again with its input, and final once that input is whole; label, its
-//                                          harness’s own words for it; who, the subagent it’s from when no call started
-//                                          it; work: false, the harness’s own housekeeping, which the work ledger never
-//                                          hears; patch, an edit’s change as a unified diff, when its harness says it so
-//                                          rather than in Claude Code’s input names; raw, the call as its harness
-//                                          named it ({ name, args }), for the check on its hook’s prompt (#907). An
-//                                          Agent or Task call starts a subagent.
-// - tool_result { id, isError?, text?, result?, vcsCwd?, background?, refused?, ms?, parent? }   what it returned;
-//                                          background: it may have gone on as a job ({ job, named, outputFile }) or a
-//                                          subagent ({ agent }); refused: its harness refused it, and why.
-// - tool_output { id, text }               a running call’s latest output, such as a command’s.
-// - tool_end  { id?, job?, status, summary?, outputFile? }   a call that went on in the background ended.
-// - refused   { id, tool, input?, agentId?, reason?, reasonType?, fromResult? }   the harness refused a call itself.
-// - task      { task, id }                 a subagent’s own id (a refusal’s agentId), for the call that started it.
-// - context   { percent } or { tokens, window?, parent }   how much context the last request used: the agent’s as a
-//                                          share of its window, a subagent’s as its tokens, with its model’s window
-//                                          when the harness or the model says it (moveSubagent).
-// - progress  { text, parent? }            what a subagent, or the harness, says it’s doing now.
-// - status    { state?, step? }            the harness’s own state, such as summarizing the conversation.
-// - message_end { calledTools }            the model ended a message; one that called no tool waits on what runs on.
-// - compaction { kept?, total?, summary }  the harness summarized the conversation to make room. kept and total: the
-//                                           tokens it kept, of how many, when the harness counts them (Codex
-//                                           doesn’t, #425).
-// - turn_end  { isError?, text? }          the turn ended; text, a reply no text event carried (#485).
-//
-// From these, and only here, Postbox builds what it shows and keeps: the reply’s text, each step and its label, the
-// work ledger’s calls, background jobs, the subagents on the ring, the glimpse and the ring’s state. Moved from
-// server/adapters/claude-stream.mjs, which built them for Claude Code alone, while each other adapter built its own.
+// The harness-event contract (designs/architecture/adapters.md, “The harness-event contract” and “The event kinds”): how
+// an adapter tells Postbox what its harness did in a turn, and where Postbox builds what it shows and keeps from those
+// events. An adapter also calls the turn context itself for what no event carries, such as a status line, a step, a
+// job it found left over or kept, or an error to show (turn-context.mjs builds the context; adapter.mjs lists most of
+// its calls).
 
 import { UNNAMED } from '../shared/subagent-words.mjs';
 import { tailText } from '../shared/text-parts.mjs';
@@ -60,6 +24,7 @@ export const KINDS = Object.freeze([
   'tool_output',
   'tool_end',
   'refused',
+  'refusal_reworded',
   'task',
   'context',
   'quota',
@@ -181,6 +146,12 @@ export class HarnessEvents {
     if (!e.parent) this.status({ state: 'think', currentStep: 'Thinking' });
   }
 
+  /** A refusal its harness worded again, once it knew more: the denied step says so now. @param {any} e */
+  on_refusal_reworded(e) {
+    const t = this.st.tools.get(e.id);
+    if (t?.done && this.st.denied.has(e.id)) this.ctx.activity(this.tools.stepOf(e.id, t, 'denied', { detail: String(e.detail) }));
+  }
+
   /** @param {string} id @param {any} t @param {string} reason */
   refusedAfter(id, t, reason) {
     if (this.st.denied.has(id)) return;
@@ -259,7 +230,11 @@ export class HarnessEvents {
   on_compaction(e) {
     // A total of 0 is a count the harness didn’t give (claude-stream.mjs): no compaction to show. None at all is a
     // harness that never counts (Codex, #425): the compaction shows without counts.
-    if (e.total !== 0) this.ctx.compaction({ kept: e.kept, total: e.total, summary: e.summary });
+    if (e.total !== 0) {
+      this.ctx.compaction({ kept: e.kept, total: e.total, summary: e.summary });
+      // The compaction sets the ring from its counts, so the next reading is sent whatever the last one was (#2582).
+      this.st.ctx = undefined;
+    }
     this.words.compacted();
   }
 

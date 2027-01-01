@@ -1,16 +1,11 @@
 // Records Postbox’s own two Haiku calls through the real `claude` CLI (server/claude-once.mjs, #1831), as the fixture
-// tests/claude-once.test.mjs replays: a thread’s summary and the check on a write the person asked for, each with the
-// prompt, arguments and system prompt Postbox sends, about a made-up conversation.
-//
-// It runs real model turns, which cost money: two Haiku calls, each a short prompt and a short answer. It prints what
-// each one cost. Only the person runs it.
+// tests/claude-once.test.mjs replays: a thread’s summary and the check on a write the person asked for, about a made-up
+// conversation. It runs real model turns, which cost money, so only the person runs it.
 //
 //   node tools/record-claude-once.mjs                 writes tests/fixtures/claude-code/once.json
 //   node tools/record-claude-once.mjs --out <file>
 //
-// What’s kept is an allowlist: each run’s init (its version, model, tools, MCP servers and which kinds of memory it
-// loaded, with every server and MCP tool renamed and no paths) and result (the answer, tokens and cost), with ids
-// replaced. Your folders, commands, skills, plugins, server names and quota are left out.
+// What’s kept is the allowlist in kept(): your folders, commands, skills, plugins, server names and quota are left out.
 
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';

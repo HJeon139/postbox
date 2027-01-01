@@ -1,5 +1,5 @@
-// A review thread's controls: Reply, and Resolve or Reopen, as the person presses them, and how each names its thread
-// (#2215). Split out of review-threads.mjs, which draws the threads.
+// A review thread’s controls: Reply, and Resolve or Reopen, as the person presses them, and how each names its thread
+// (#2215).
 
 import { OUTDATED, PERSON } from '/shared/review-comments.mjs';
 import { h } from './dom.mjs';

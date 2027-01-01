@@ -1,9 +1,6 @@
-// A turn left running under an older Postbox on its host (#759, designs/759-adopt-old-turns.md). The host’s daemon
-// relays it to that version’s daemon, and says `relay` when it can’t (off) or when the relay ended while the turn ran
-// (lost). The turn gets a step that says so, and a lost relay ends the turn’s open prompt cards: an answer can’t reach
-// the older daemon now, and that daemon sends an expiry only once. A card ended this way stays ended, as any ended
-// card does (turns-prompts.mjs, onPrompt), even if a relay comes back and the older daemon sends its prompt again:
-// that daemon then denies it at its own permissionWaitMax.
+// A turn left running under an older Postbox on its host (#759): a step says when the host can’t relay it or lost its
+// relay, and a lost relay also ends the turn’s open prompt cards for good (designs/759-adopt-old-turns.md, “The design:
+// B relays A’s turns”).
 
 import { openCards } from './turns-prompt-cards.mjs';
 import { endCard } from './turns-prompts.mjs';

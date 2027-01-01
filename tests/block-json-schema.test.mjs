@@ -9,6 +9,7 @@ import { BLOCK_EXAMPLES } from '../shared/block-examples.mjs';
 import { typeSchema } from '../shared/block-json-schema.mjs';
 import { CATALOG, validateBlock } from '../shared/catalog.mjs';
 import { TOOL_DEFS } from '../shared/mcp-tools.mjs';
+import { id } from '../shared/schema.mjs';
 import { check, rng, sample } from './json-schema-subset.mjs';
 
 const TYPES = Object.keys(CATALOG);
@@ -170,7 +171,7 @@ test('#1319 property: at each bound the schema states, the catalog agrees, so a 
     'choice.title.maxLength',
     'choice.options.maxItems',
     'choice.options[0].label.maxLength',
-    'form.fields[0].id.maxLength',
+    'form.fields[0].label.maxLength',
     'table.rows.maxItems',
     'progress.steps[0].progress.done.minimum',
     'choice.version.maximum',
@@ -190,9 +191,26 @@ test('#1319 each type’s example, which a refusal shows, passes the catalog and
 test('#1319 the tool list stays a sane size with the schemas in it', () => {
   // 21.5 KB before the schemas (main at 77b94031). Every request of every agent carries the list, so each KB is paid for
   // each time. 49 KB with amend_message (#212), and 39 once update_block no longer repeats each type (#2346). 40.2 with
-  // read_message’s cursor, a review’s pages (#2217), which main was 2 bytes short of.
+  // read_message’s cursor, a review’s pages (#2217), which main was 2 bytes short of. Back under 40 KB once start_agent’s
+  // `agent` names self in fewer words (#2516). Under it still with read_message’s pictures (#2581) and their earlier
+  // revision (#2731), its other descriptions said in fewer words.
   const bytes = Buffer.byteLength(JSON.stringify(TOOL_DEFS));
-  assert.ok(bytes < 41 * 1024, `${bytes} bytes`);
+  assert.ok(bytes <= 40 * 1024, `${bytes} bytes`);
+});
+
+test('#2592 an id’s schema is its pattern alone, which holds it to the catalog’s 1 to 64 characters', () => {
+  const json = id().json;
+  assert.deepEqual(Object.keys(json).sort(), ['pattern', 'type']);
+  const errs = (/** @type {string} */ v) => check(json, v);
+  assert.deepEqual(errs('a'.repeat(64)), []);
+  assert.notDeepEqual(errs('a'.repeat(65)), [], 'one past the catalog’s most');
+  assert.notDeepEqual(errs(''), [], 'and an empty one');
+  const rule = id();
+  for (const v of ['', 'a'.repeat(65)]) {
+    const out = /** @type {string[]} */ ([]);
+    rule(v, 'id', out);
+    assert.notDeepEqual(out, [], 'the catalog refuses it too');
+  }
 });
 
 test('#2216 every array in the tool list says what it holds: some model APIs refuse a tool whose array doesn’t', () => {

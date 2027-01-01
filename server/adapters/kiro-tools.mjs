@@ -1,5 +1,4 @@
-// Kiro’s tools in Claude Code’s names. Moved from server/adapters/kiro-cli.mjs, which is at its size ceiling
-// (designs/architecture/code-size.md, “Module and function size”).
+// Kiro’s tools in Claude Code’s names.
 
 import { clip } from '../harness-tools.mjs';
 
@@ -51,7 +50,7 @@ function asClaude(kind, i) {
 }
 
 /**
- * A tool call’s update, as Postbox’s tool_call event. Moved from kiro-cli.mjs’s createKiroMapper.
+ * A tool call’s update, as Postbox’s tool_call event.
  * @param {(e: any) => void} emit @param {Map<string, string>} kinds  toolCallId → its ACP kind @param {any} u
  */
 export function toolCall(emit, kinds, u) {

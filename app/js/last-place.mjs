@@ -1,5 +1,5 @@
-// Where Postbox opens (#320): the conversation you were last in, for `#/`, and per project, for a project’s link. There’s
-// no overview, so `#/` and the old `#/archived` come here too. Moved from main.mjs.
+// Where Postbox opens (#320): the last visited conversation for `#/` and per project for a project’s
+// link. There’s no overview, so `#/` and legacy `#/archived` land here too.
 
 import { client, headerOf, S, sessionsOf, threadsOf } from './client.mjs';
 import { h, icon } from './dom.mjs';

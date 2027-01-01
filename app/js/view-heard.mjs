@@ -1,5 +1,5 @@
 // A scroll the transcript hasn’t heard of yet, taken in before its event comes (#341), and the scroll box’s size it
-// goes by. Moved from view-state.mjs at its size limit.
+// goes by.
 
 import { atEnd } from './view-geometry.mjs';
 

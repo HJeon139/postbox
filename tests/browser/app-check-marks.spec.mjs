@@ -121,10 +121,14 @@ const APPS = {
     .join('')}</g><text x="170" y="25" ${T}>Hours</text></svg>`,
 };
 
+// The page checks one app at a time, each at least 2.3 s by the check’s own waits and about 3 s on CI’s runners, so this
+// spec’s setup took 85 to 97 s there, past a fixed 90 s: the bound grows with the apps, at 5 s each (#2788).
+const CHECKED_WITHIN = Object.keys(APPS).length * 5_000;
+
 /** @type {Awaited<ReturnType<typeof startPostbox>>} */
 let app;
 test.beforeAll(async ({ browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(CHECKED_WITHIN + 30_000);
   app = await startPostbox('app-check-marks');
   const { rt } = app;
   arrange.withAdapter(rt, { name: 'mock', async deliver() {} });
@@ -139,7 +143,10 @@ test.beforeAll(async ({ browser }) => {
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
   await expect
-    .poll(() => Object.keys(APPS).filter((id) => rt.store.state.apps[id].check.status === 'pending'), { message: 'every app checked', timeout: 90_000 })
+    .poll(() => Object.keys(APPS).filter((id) => rt.store.state.apps[id].check.status === 'pending'), {
+      message: 'every app checked',
+      timeout: CHECKED_WITHIN,
+    })
     .toEqual([]);
   await page.close();
 });

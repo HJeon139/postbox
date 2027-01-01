@@ -1,5 +1,5 @@
 // #1059: a host question whose call the host ends: what the agent still gets, what it no longer counts as, and that
-// nothing waits on it afterwards. Moved from tests/remote-turns-question.test.mjs unchanged.
+// nothing waits on it afterwards.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

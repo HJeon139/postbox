@@ -1,22 +1,11 @@
-// Writes ATIF v1.8 trajectories (tools/atif.mjs) from a recorded Postbox event stream, outside a UAT run too, so a
-// harness that records /api/stream (Track A’s recorder) can reuse it:
+// Writes ATIF trajectories (tools/atif.mjs) from a recording, outside a UAT run too (designs/tests-and-tools.md, “The
+// ATIF export”):
 //
 //   node tools/atif-export.mjs <recording> [--session <id> | --agent <handle>] [--out <folder>] [--partial]
 //
-// <recording> is one of:
-// - a JSON Lines file of events as /api/stream sends them ({ seq, type, data }, one per line, or a commit’s array),
-//   with a live.jsonl beside it read for the steps’ input and output, if there is one;
-// - a UAT run’s folder, which holds events.jsonl and live.jsonl (tools/uat/history.mjs, writeHistory);
-// - a Postbox data folder, or a folder with one in `data/`: its snapshot.json, then its log’s events after it, in
-//   order. The store deletes a segment once a snapshot covers it, so what came before the snapshot is rebuilt from the
-//   state there, which has lost much (SNAPSHOT_LOSES): such an export needs --partial, and its notes and extra.partial
-//   say what it lost.
-// Each turn’s prompt comes from prompts.jsonl, which a UAT run records in its data folder (#1528): beside the events
-// file, or in the run’s or the data folder. Without it, a trajectory says what it leaves out (tools/atif-prompts.mjs).
-// Each call’s output comes from the data folder’s blobs, which the work ledger names by hash; from what a live frame
-// carried only where no blob reads back; and for a background command with neither, from the last output the ledger
-// kept, said to be possibly its job’s (tools/atif-calls.mjs, #1757).
-// Each trajectory goes to <out>/<handle>-<session>.atif.json; with no --out and one trajectory, to standard output.
+// <recording> is a JSON Lines file of the events /api/stream sends, with a live.jsonl beside it if there is one, a UAT
+// run’s folder, or a Postbox data folder, which needs --partial once it holds a snapshot. Each trajectory goes to
+// <out>/<handle>-<session>.atif.json; with no --out and one trajectory, to standard output.
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';

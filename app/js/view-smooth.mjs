@@ -1,10 +1,7 @@
-// Whether you did something while the smooth jump to the end ran (view-state.mjs, scrollToEnd). Where it stops is no
-// guide: items it passes draw at their real sizes on the way, and where they’re shorter than their estimates, as the
-// Mac’s fonts draw them, the page shortens under it and the scroll ends short of where it was aimed with nobody
-// stopping it (view-skipped-smooth.spec.mjs). Only input that can scroll the page is you stopping it: a wheel turn, a
-// touch, a press on the scrollbar, or a scroll key outside a field. A click into the composer, or typing there, isn’t.
-// What the view does when the smooth jump ends (smoothEnded), or when a jump to an item ends it (halt), is here too,
-// moved from view-state.mjs at its size limit.
+// What the view does when view-state.mjs’s smooth jump to the end (its `scrollToEnd`) stops (`smoothEnded`), or when a
+// jump to an item ends it (`halt`).
+// Stopping short doesn’t prove user interruption: passing items drawing shorter than their estimates shrink the page
+// mid-scroll (view-skipped-smooth.spec.mjs), so only scroll-capable input (scroll-input.mjs) counts as the user stopping it.
 
 import { canScroll, INPUTS } from './scroll-input.mjs';
 import { atEnd, box, findAnchor } from './view-geometry.mjs';

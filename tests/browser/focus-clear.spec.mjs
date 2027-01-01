@@ -1,13 +1,5 @@
-// The conversation’s composer never covers what has focus (#232, WCAG 2.4.11 Focus Not Obscured). The composer
-// sticks to the bottom of the window, over the end of the conversation, and the browser scrolls a control you Tab to
-// only as far as the window’s edge. With the view a little above the end:
-// - Tabbing through the last replies, through their buttons, a choice’s options and its Send, leaves each one in view
-//   above the composer;
-// - so does it while the Jump to latest pill floats above the composer;
-// - Shift+Tab from the composer to the last control of the conversation does too;
-// - a click on a message under the composer, which focuses it, doesn’t move the view;
-// - Tabbing in a review open full screen doesn’t scroll the conversation behind it.
-// At 1280 and 375 px. Each test has a conversation of its own. Moved from tools/checks/focus-clear.mjs (#303).
+// The sticky composer and Jump to latest pill never obscure keyboard focus at 1280 or 375 px, while clicks under the
+// composer and Tabbing in a full-screen review leave scroll position unchanged (#232, WCAG 2.4.11).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

@@ -1,6 +1,6 @@
-// What the host manager asks a host’s daemon to do (hosts.mjs, whose header is the design): run the host’s sign-in
-// check (`check`, answered by `checked`) and remove Postbox from the host (`remove`, answered by `removed`). One of
-// each per host at a time, which callers share. Each function takes the manager’s state first.
+// What the host manager asks a host’s daemon to do (designs/architecture/remote-hosts.md, “Turn states” and “Files
+// and cleanup”): run the host’s sign-in check (`check`, answered by `checked`) and remove Postbox from the host
+// (`remove`, answered by `removed`). One of each per host at a time, which callers share. Each takes `m` first.
 
 import { message, SIGN_IN_CHECK_MS } from '../../shared/remote-protocol.mjs';
 import { REMOVE_WAIT_MS, STOP_GRACE_MS } from './host/daemon.mjs';

@@ -1,5 +1,5 @@
-// Line diffs for the work ledger (#132): lines added and deleted as git counts them, and a diff to show. Moved from
-// shared/work.mjs, which re-exports each function here.
+// Line diffs for the work ledger (#132): lines added and deleted as git counts them, and a diff to show.
+// shared/work.mjs re-exports each function here.
 
 /** Whether bytes look binary, as git decides: a NUL in the first 8,000 bytes. */
 export function isBinary(bytes) {

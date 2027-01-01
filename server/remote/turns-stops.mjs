@@ -1,9 +1,8 @@
-// Stops the daemon confirms (#120, server/remote/turns.mjs, the header): a turn Postbox asked its host to stop may run
-// on until the daemon says it’s over, so the stop is kept on the session, the host is needed, and the stop goes again
-// at each welcome. Removing a host waits for these (confirmStops), and renaming one refuses while any is left (busyOn).
-// A session removed while one is unconfirmed leaves it in its host’s record (`hostStops`, keepStops), which outlives
-// sessions, so a restart asks it again and a deleted persona’s removal there stays held (#1796).
+// Stops the daemon confirms (#120; designs/architecture/remote-hosts.md, “Turn states”, its “A stop holds until the
+// host confirms it”, and “Files and cleanup”): a stop is kept on its session, or in its host’s `hostStops` once the
+// session is gone, until the daemon says the turn is over (#1796).
 
+import { REMOTE_STOP_MS } from '../adapters/process-group.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { hostOf } from './placement.mjs';
 import { hasJobs } from './turns-jobs.mjs';
@@ -15,36 +14,39 @@ import { ON_HOST, rememberEnded, remoteOf, remotes, send, updateRemote } from '.
 /** @typedef {import('./turns-shared.mjs').Stop} Stop */
 
 /**
- * Asks a host to stop one of its turns, and keeps asking, at each welcome, until the daemon says it’s over (its
- * `ended`, a no-turn answer, or a welcome that doesn’t list it running): until then it may still run there. It’s
- * kept on the session (remoteTurn.stopping), so a restart asks again, and the host is needed, so its link
- * reconnects. send: false when the adapter’s child sends this stop itself; state: the session’s turn is in state
- * `stopping` until then; unconfirmed: as on Stop, for a stop asked first (restore passes the saved one); byPerson: the
- * person’s Stop, the one stop that marks its cards, so their note says the Stop withdrew the request (#721, #853).
- * kept: a stop from the host’s record, whose session is gone (restore, #1796), with personaId, whose turn it is.
- * Returns false without a host manager, when nothing can be asked.
+ * Asks a host to stop one of its turns until the daemon confirms it’s over (designs/architecture/remote-hosts.md, “Turn
+ * states”). False without a host manager. send: false when the adapter’s child sends this stop itself. state: the
+ * turn is `stopping` until then. unconfirmed: as on Stop. byPerson: the person’s Stop, the one that marks its cards
+ * (#721, #853). kept: from the host’s record, whose session is gone (#1796). saved: when restore’s stop was first asked,
+ * and by whom (#2081).
  * @param {RemoteTurns} rts @param {string | null} sessionId @param {string} hostId @param {string} turn
- * @param {{ send?: boolean, state?: boolean, unconfirmed?: boolean, byPerson?: boolean, kept?: { personaId?: string } }} [o]
+ * @param {{ send?: boolean, state?: boolean, unconfirmed?: boolean, byPerson?: boolean, kept?: { personaId?: string },
+ *   saved?: { at: number, byPerson: boolean } }} [o]
  */
-export function askStop(rts, sessionId, hostId, turn, { send: now = true, state = false, unconfirmed = false, byPerson = false, kept } = {}) {
+export function askStop(rts, sessionId, hostId, turn, { send: now = true, state = false, unconfirmed = false, byPerson = false, kept, saved } = {}) {
   if (!rts.hosts) return false;
   let s = rts.stopping.get(turn);
+  // The person’s Stop, for a stop already asked another way: it times its resend from now, and says so in its entry.
+  const upgraded = Boolean(s && byPerson && !s.byPerson);
   if (!s) {
     const personaId = kept ? kept.personaId : remoteOf(rts, sessionId ?? '')?.personaId;
-    s = { sessionId, hostId, waiters: [], unconfirmed, personaId, kept: Boolean(kept) };
+    const at = saved?.at ?? rts.now();
+    s = { sessionId, hostId, waiters: [], unconfirmed, personaId, kept: Boolean(kept), at, byPerson: byPerson || Boolean(saved?.byPerson), resent: false };
     rts.stopping.set(turn, s);
     needHost(rts, hostId);
-  }
+  } else if (upgraded) Object.assign(s, { byPerson, at: rts.now() });
   // Already asked for its session, and in its host’s record too: the host’s confirmation drops the record as well.
   if (kept) s.kept = true;
-  const entry = stopEntry({ turn, hostId, at: rts.now() }, s);
+  const entry = stopEntry({ turn, hostId, at: s.at }, s);
   // Added to the stops as written, so one asked behind a held commit isn’t dropped (#623). A kept stop’s session is
   // gone (#1796).
   if (sessionId)
     updateRemote(rts, sessionId, (r) => {
       const stopping = r.stopping ?? [];
+      const had = stopping.some((/** @type {any} */ x) => x.turn === turn);
       return {
-        ...(stopping.some((/** @type {any} */ x) => x.turn === turn) ? {} : { stopping: [...stopping, entry] }),
+        ...(!had ? { stopping: [...stopping, entry] } : {}),
+        ...(had && upgraded ? { stopping: stopping.map((/** @type {any} */ x) => (x.turn === turn ? entry : x)) } : {}),
         ...(state && r.turn === turn ? { state: 'stopping', at: rts.now() } : {}),
       };
     });
@@ -71,6 +73,21 @@ export function sendStop(rts, turn) {
 }
 
 /**
+ * The person’s Stops their host hasn’t confirmed REMOTE_STOP_MS after they were asked (#2081): each goes again, once
+ * the link takes it.
+ * While the link stays up, a stop that went missing was never sent again, and the turn’s process there could hold what
+ * the agent’s next turn needs, such as its Codex thread. A reconnect sends it again too (askStop). Run at each tick.
+ * @param {RemoteTurns} rts
+ */
+export function checkStops(rts) {
+  for (const [turn, s] of rts.stopping) {
+    if (!s.byPerson || s.resent || rts.now() - s.at < REMOTE_STOP_MS) continue;
+    // Only a send the link took counts: one it refused goes again at the next tick.
+    s.resent = sendStop(rts, turn);
+  }
+}
+
+/**
  * The daemon says a turn Postbox asked to stop is over, or isn’t there. unkilled: it said the turn’s runner outlived its
  * kill (#872), so the turn may still be working there.
  * @param {RemoteTurns} rts @param {string} turn @param {boolean} [unkilled]
@@ -88,8 +105,11 @@ export function stopConfirmed(rts, turn, unkilled = false) {
   // whose runner outlived its kill may still be working, so its timed run is void, as for a CLI here (#1526).
   // A stop with no session has no clock to tell.
   if (rts.rt.runClock && s.sessionId) clockStopConfirmed(rts.rt, s.sessionId, turn, rts.now(), unkilled ? 'unkilled' : undefined);
+  // The session’s turn there resumes once more if Codex refused it the thread before this one ended (#2081).
+  const live = s.sessionId ? rts.live.get(s.sessionId) : null;
+  if (live?.hostId === s.hostId && !unkilled) live.stopEnded = true;
   releaseHost(rts, s.hostId);
-  for (const w of s.waiters) w();
+  for (const w of s.waiters) w(unkilled);
   // A deleted persona’s memory there waits for its turns there to end (#1680).
   for (const heard of rts.stopsEnded) heard(s.hostId);
 }
@@ -187,9 +207,10 @@ export function busyOn(rts, hostId) {
 }
 
 /**
- * A stop’s entry in remoteTurn.stopping, with its flag only when it’s set.
- * @param {{ turn: string, hostId: string, at: number }} base @param {{ unconfirmed: boolean }} s
+ * A stop’s entry in remoteTurn.stopping, with each flag only when it’s set: byPerson, with `at`, lets a restart send the
+ * person’s Stop again on time (restore, checkStops, #2081).
+ * @param {{ turn: string, hostId: string, at: number }} base @param {{ unconfirmed: boolean, byPerson: boolean }} s
  */
 function stopEntry(base, s) {
-  return { ...base, ...(s.unconfirmed ? { unconfirmed: true } : {}) };
+  return { ...base, ...(s.unconfirmed ? { unconfirmed: true } : {}), ...(s.byPerson ? { byPerson: true } : {}) };
 }

@@ -1,10 +1,6 @@
 // The recount behind the blob folder’s pass at load (file-orphans.mjs, #2230, designs/architecture/disk.md, “Files in
-// blobs/”): which of the files about to be deleted something still names. It reads the whole state as text, so it finds
-// a hash, a blob’s path or an upload’s id wherever a record keeps one, and every file Postbox keeps whose text can name
-// one: archived turns, long requests kept for host turns, live apps’ data files, rooms’ assets, what reviews keep, and
-// agents’ memory. One that can’t be read throws, and nothing is deleted.
-//
-// It keeps only what it looks for, and reads files a chunk at a time, so its memory doesn’t grow with what it reads.
+// blobs/”): which of the files about to be deleted something still names. One that can’t be read throws, and nothing
+// is deleted.
 
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';

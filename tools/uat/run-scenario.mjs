@@ -1,10 +1,10 @@
-// The scenario a run plays, from its options (moved out of tools/uat-run.mjs, which is at its length ceiling): its file
-// read and parsed, cut to the phases --phases names (tools/uat/phases.mjs), host mode applied, and the run refused
-// before anything starts when it would need --compat or --release, or names a trigger that doesn’t exist in a phase
-// it plays.
+// The scenario a run plays, from its options: its file read and parsed, cut to the phases --phases names
+// (tools/uat/phases.mjs), host mode applied, and the run refused before anything starts when it would need --compat or
+// --release, or names a trigger that doesn’t exist in a phase it plays.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gitRemoteRefusal } from './git-remote.mjs';
 import { hostMode } from './hosts-options.mjs';
 import { tagRepo } from './hosts-stage.mjs';
 import { phasesOf, selectPhases } from './phases.mjs';
@@ -38,6 +38,8 @@ export function runScenario(opt, root) {
   const parsed = onIssue(placedOn(parseScenario(readFileSync(scenarioFile, 'utf8')), opt.backends), opt.issue);
   const phases = phasesOf(opt, parsed.phases.length);
   const { hosts, placement, scenario } = hostMode(opt, name, selectPhases(parsed, phases), tagRepo(root));
+  const refused = gitRemoteRefusal(scenario);
+  if (refused) throw new Error(refused);
   const other = compatBackends(scenario);
   if (other.length && !opt.compat && !opt.release)
     throw new Error(

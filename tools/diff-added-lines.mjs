@@ -6,7 +6,7 @@
 // The diff options that fix the shape readDiff reads, so a person’s own git config can’t change it: hunks without
 // context, whatever diff.interHunkContext says; no colors, external diff or text conversion; renames; and “a/” and “b/”
 // prefixes on every file’s path from the repository’s root, whatever diff.noprefix, diff.mnemonicPrefix or
-// diff.relative say. Both tools that read such diffs ask git for them with these.
+// diff.relative say. Every tool that reads such a diff asks git for it with these.
 export const DIFF_OPTIONS = Object.freeze([
   ...['-U0', '--inter-hunk-context=0', '--no-color', '--no-ext-diff', '--no-textconv', '-M'],
   ...['--no-relative', '--src-prefix=a/', '--dst-prefix=b/'],
@@ -97,9 +97,7 @@ function hunkCount(written) {
 /**
  * The lines a diff adds, by file, from `git show --format= -U0` or `git diff -U0` output, and for a merge from
  * `git show --remerge-diff`, whose file headers may hold its “remerge ” notes. Each hunk’s lines are counted off its
- * header, so an added line that reads “++ b/…” or a removed one that reads “-- a/…” stays in its hunk, and is never
- * taken for the next file’s header. Outside a hunk, a line git’s diff format doesn’t have is an error, and so is a diff
- * that ends inside a hunk: either is a diff this can’t read, and must not pass as one that adds nothing.
+ * header, and a diff this can’t read throws (designs/architecture/code-quality.md, “The privacy checks”).
  *
  * @param {string} diff
  * @returns {{ files: Map<string, Added>, binary: number, deleted: number[] }} the added lines by file, how many binary

@@ -1,28 +1,14 @@
 // Delivery (designs/architecture/services.md, “Delivery and Turns, built as the inbox”): each agent’s inbox in each
-// conversation, as stored entries. An entry is one message for one agent, stored when the message it comes from is
-// final (designs/rooms-at-scale.md, “What an entry is”). Nothing is held, merged or dropped: the sender’s newer posts
-// are named on what a turn takes (“posted since”, derived then: posted-since.mjs, #1044), and only the person’s Stop and
-// delete end one unread.
-//
-// Its invariants:
-// - a send with a retry id already stored makes no second entry (#1138); one entry per final item and recipient is
-//   its senders’ rule, such as the item.final listener’s, not something send can check;
-// - a take is stored when the turn starts, so a restart knows what the turn held, and a lost turn’s entries reopen
-//   once, as a resend (#466);
-// - entry.waiting is raised only for an agent that can start a turn now: not busy in Running, its session not failed,
-//   not held at the chain cap, and with a waiting entry that isn’t a notice;
-// - an entry whose message has a file still uploading is neither woken for nor taken until the file arrives or fails
-//   (#2064, server/arriving-uploads.mjs), whose end wakes its agent.
-//
-// Depends on Store, Bus and Running. Until Turns is a service, the composition root listens to entry.waiting and starts
-// the turn through today’s deliver, and the chain cap is a predicate the root binds (`chainHeld`).
+// conversation, as stored entries, with the invariants that section lists. An entry is one message for one agent,
+// stored when the message it comes from is final (designs/rooms-at-scale.md, “What an entry is”).
 
 import { alone, onReview, takenWithAlone } from './entry-groups.mjs';
 import { heldBack } from './entry-held.mjs';
+import { afterLoss, atStart, REOPENED } from './entry-resend.mjs';
 import { SOURCES } from './entry-sources.mjs';
+import { dropSpent } from './entry-spent.mjs';
 import { StartsAfter, startsTurn } from './entry-starts.mjs';
 import { postedSince, postPosition } from './posted-since.mjs';
-import { dropSpent } from './review-rereview.mjs';
 import { newId } from './store.mjs';
 import { arrival } from './turn-batch.mjs';
 
@@ -31,19 +17,17 @@ export { SOURCES };
 /** @typedef {'waiting'|'taken'|'delivered'|'failed'|'stopped'} EntryState */
 /**
  * An entry as stored, in the shape server/turn-input.mjs reads: `itemId` or `text`, never both; `from` the sender’s
- * handle without its @, or “you” for the person, and absent for Postbox. `takenBy` is the turn that took it, and
- * `retryId` what a retried send carries (#1138). `woken`, on an entry the person’s Retry reopened, is whom its failed
- * turn’s reply already handed work to, so the turn that takes it doesn’t again (#485). `bounce`, on a mention, is a reply
- * that went back on its own to the agent that woke its writer (reply-back.mjs): a turn only such replies woke may end
- * quietly (#1543, empty-reply.mjs). `message` is what today’s deliver is given for a review, until Turns
- * builds a turn’s input from entries (step 3). The take derives newer posts after `postCursor`. An entry stored before #1044 carries its earlier `postedSince` list.
- * `acceptedAt`, on a taken entry, is when its backend confirmed it has the message (a Claude Code process’s replay of it):
- * it stays `taken` until its turn settles, and every way back to `waiting` clears it, so it belongs to one take
- * (designs/architecture/background-processes.md, “When a message counts as delivered”).
+ * handle without its @, or “you” for the person, and absent for Postbox. `takenBy` is the turn that took it. `message`
+ * is what today’s deliver is given for a review, until Turns builds a turn’s input from entries. An entry stored before
+ * #1044 carries its earlier `postedSince` list. `retryId` and `woken`: designs/architecture/services.md, “Delivery and
+ * Turns, built as the inbox”; `bounce`: designs/rooms-at-scale.md, “A reply that names no one”; `acceptedAt`:
+ * designs/architecture/background-processes.md, “When a message counts as delivered”; `reported`:
+ * review-note.mjs; `forPerson`, `answersAsk`, `reportAsked`: asked-report.mjs; `fixCommit`: review-fix-line.mjs.
  * @typedef {{ id: string, sessionId: string, threadId: string, source: string, itemId?: string, text?: string,
  *   message?: any, from?: string, at: number, seq: number, state: EntryState, takenBy: string|null, resend: boolean,
  *   postCursor?: import('./posted-since.mjs').Position, postedSince?: string[], retryId?: string, woken?: string[], bounce?: boolean,
- *   acceptedAt?: number | null }} Entry
+ *   acceptedAt?: number | null, shutdownTurn?: string | null, reported?: boolean,
+ *   forPerson?: boolean, answersAsk?: boolean, reportAsked?: boolean, fixCommit?: string }} Entry
  */
 /**
  * An entry as a take gives it to its turn: with the ids of its sender’s posts in its thread since its message, as they
@@ -58,9 +42,6 @@ export { SOURCES };
  * @param {string} turnId
  * @returns {Taken}
  */
-/** Back to waiting, untaken: the take’s acceptance mark goes with it, so a resend never shows as accepted before its own. */
-const REOPENED = /** @type {const} */ ({ state: 'waiting', takenBy: null, acceptedAt: null });
-
 const asTaken = (store, e, turnId) => ({ ...e, state: 'taken', takenBy: turnId, postedSince: postedSince(store, e) });
 
 export class Delivery {
@@ -85,24 +66,25 @@ export class Delivery {
     this.clockHeld = null;
     /** @type {Set<string>} temporary agents whose task is over, which start nothing more (server/child-close.mjs) */
     this.leaving = new Set();
+    /** @type {Map<string, Set<string>>} agents stopped or leaving, and the temporary agents they started that still close with them (server/child-close.mjs, stopChildren) */
+    this.stopping = new Map();
+    /** @type {Set<string>} replies no turn takes until Work has recorded the commit their line names (server/review-fix-line.mjs) */
+    this.readingFix = new Set();
   }
 
   /**
-   * Stores one entry for one agent, and raises entry.waiting if the agent can start a turn from it. An entry with an
-   * item keeps no copy of its text; one without keeps its own text (a check’s findings, an event, a notice). Until Turns
-   * builds a turn’s input from entries, `message` is what today’s deliver is given for it.
-   * `wake: false` stores it without raising entry.waiting: the end of the turn that wrote its item raises it, once that
-   * turn has written what its failed reply says (designs/architecture/services.md, “The end of a turn”).
-   * `at` is when it arrived, now unless it waited somewhere first, as a stored queue’s row did (#1423).
+   * Stores one entry for one agent, and raises entry.waiting if the agent can start a turn from it. `wake: false`
+   * stores it without raising entry.waiting: the end of the turn that wrote its item raises it
+   * (designs/architecture/services.md, “The end of a turn”). `at`: when it arrived, if it waited first (#1423).
    * @param {{ sessionId: string, threadId: string, source: string, itemId?: string, text?: string, message?: any,
-   *   from?: string, retryId?: string, at?: number, bounce?: boolean, about?: any }} e  `bounce`: a reply going back (Entry); `about`, what a notice is about
-   * `carry` is a message kept in memory for the turn that takes the entry, and never stored: what an app sent, which
-   * stays out of the public inbox (#1425). A restart loses it, as it lost a message held for a busy agent before.
-   * `after` is a turn still at work on what the entry is about: no turn starts from it until that one ends (StartsAfter).
+   *   from?: string, retryId?: string, at?: number, bounce?: boolean, about?: any, asked?: { forPerson?: boolean, answersAsk?: boolean } }} e
+   *   `bounce`: a reply going back (Entry); `about`, what a notice is about; `asked`: asked-report.mjs
+   * `carry` rides with the entry in memory only, never stored (#1425). `after` is a turn still at work on what the entry
+   * is about, which no turn from it starts before (StartsAfter).
    * @param {{ wake?: boolean, carry?: any, after?: any }} [opts]
    * @returns {Entry}
    */
-  send({ sessionId, threadId, source, itemId, text, message, from, retryId, at, bounce = false, about }, { wake = true, carry, after } = {}) {
+  send({ sessionId, threadId, source, itemId, text, message, from, retryId, at, bounce = false, about, asked }, { wake = true, carry, after } = {}) {
     if (!SOURCES.includes(source)) throw new Error(`An entry’s source is one of ${SOURCES.join(', ')}, not “${source}”.`);
     if ((itemId === undefined) === (text === undefined)) throw new Error('An entry has an item or its own text, and not both.');
     const se = this.store.pending.session(sessionId);
@@ -130,6 +112,7 @@ export class Delivery {
       ...(bounce ? { bounce: true } : {}),
       // What a notice is about, when Postbox reads it back (the person’s unread resolve of a review’s thread, #2215).
       ...(about === undefined ? {} : { about }),
+      ...asked,
     };
     this.store.emit('entry.add', { sessionId, entry });
     if (carry !== undefined) this.carried.set(entry.id, carry);
@@ -210,12 +193,10 @@ export class Delivery {
   }
 
   /**
-   * A turn starts and takes the waiting entries of one thread, that of the oldest waiting entry that can start one, with
-   * the notices waiting to ride it, in order, up to `budget` characters (designs/rooms-at-scale.md, “The budget”). That
-   * oldest entry, the lead, is always taken: one larger than the budget still reaches a turn, and a notice before it
-   * can’t crowd it out. The rest wait for the next turn, so nothing is dropped. Each taken entry records the turn.
-   * `threadId` names the thread when the turn already has one: one the queue started for the person’s message there
-   * takes that thread’s entries with it. Each is given, and sized, with its sender’s posts since (Taken).
+   * A turn starts and takes the waiting entries of one thread, the oldest’s, with the notices waiting to ride it, up to
+   * `budget` characters (designs/rooms-at-scale.md, “The budget”). `threadId` names the thread when the turn already
+   * has one, such as the person’s message the queue started it for. Each is given, and sized, with its sender’s posts
+   * since (Taken).
    * @param {string} sessionId @param {string} turnId @param {number} [budget] @param {string} [threadId]
    * @returns {Taken[]}
    */
@@ -281,9 +262,7 @@ export class Delivery {
    */
   turnFailed({ sessionId, turnId, lost }) {
     for (const e of this.takenBy(sessionId, turnId)) {
-      if (!lost) this.patch(e, { state: 'delivered' }, { keepCarry: true });
-      else if (e.resend) this.patch(e, { state: 'failed' }, { keepCarry: true });
-      else this.patch(e, { ...REOPENED, resend: true });
+      this.patch(e, lost ? afterLoss(e) : { state: 'delivered' }, { keepCarry: true });
     }
     this.wake(sessionId);
   }
@@ -358,14 +337,15 @@ export class Delivery {
   }
 
   /**
-   * Postbox started. An entry taken by a turn that has no record of ending reopens once, as a resend, and one a resend
-   * took fails; one a host turn took stays with it while the turn waits to be attached. Then every agent that can
-   * start a turn from its entries is woken. Runs after the host turns are restored, so Running knows which wait.
+   * Postbox started. An entry a clean shutdown stopped reopens as it was (#2644). Any other taken by a turn that has no
+   * record of ending was lost, as by a crash: it reopens once, as a resend, and one a resend took fails. One a host turn
+   * took stays with it while the turn waits to be attached. Then every agent that can start a turn from its entries is
+   * woken. Runs after the host turns are restored, so Running knows which wait.
    */
   start() {
     for (const sessionId of this.sessionIds()) {
       if (this.running.awaitsAttach(sessionId)) continue;
-      for (const e of this.inbox(sessionId)) if (e.state === 'taken') this.patch(e, e.resend ? { state: 'failed' } : { ...REOPENED, resend: true });
+      for (const e of this.inbox(sessionId)) if (e.state === 'taken') this.patch(e, atStart(e));
     }
     for (const sessionId of this.sessionIds()) this.wake(sessionId);
   }

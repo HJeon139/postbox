@@ -1,15 +1,5 @@
-// Steps 2 and 3 of tools/signoff.mjs (#845). Both check out code in a temporary worktree of their own, detached, so
-// the person’s working tree, index and branches never change; git keeps only the worktree’s note in its own folder
-// until the step removes it.
-// - Step 2: Biome at each commit from the merge base to HEAD, on the files that commit changes, with the biome.json
-//   of that commit. A commit that fails is red even when a later one fixes it: each commit is reviewed and reverted
-//   alone (designs/engineering-practices.md, “Commits and versions”). Merge commits are skipped: against their first
-//   parent they change every file the base brought in, checked by today’s Biome against an old biome.json, so a
-//   Biome upgrade on main would mark an old merge red.
-// - Step 3: the tree a merge would make with the base freshly fetched from the pull request’s base repository.
-//   main’s ruleset doesn’t require a head to be current with main, so a head green on its own can still conflict, or
-//   fail a lint, once merged. A conflict fails; a clean merge is checked out and runs Biome and the project lints, as
-//   `npm run lint` and `npm run lint:project` do.
+// Steps 2 and 3 of tools/signoff.mjs (#845; designs/developing.md, “Running the gate”). Both check out code in a
+// temporary worktree of their own, detached, so the person’s working tree, index and branches never change.
 
 import { join } from 'node:path';
 import { untilStopped } from './stop.mjs';

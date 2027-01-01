@@ -1,13 +1,8 @@
-// #674: a Claude Code session whose request is too large to cut down fails every turn that resumes it, Retry included,
-// since Claude Code says the conversation can’t go on. Postbox starts it over once in a fresh session, as #544 does for
-// Kiro’s (tests/kiro-size-limit.test.mjs).
-//
-// Reconstructed, not recorded: no turn has been recorded hitting it. The words are claude 2.1.318’s own, read from its
-// binary (the headless branch of the message it gives a request it classifies as "unrecoverable", the body without its
-// media still over the byte limit). The lines’ shape is the recorded API error of tests/fixtures/claude-code/
-// connection-failed.jsonl (claude 2.1.318): its assistant line marked is_api_error_message, then its result, with
-// is_error true, both carrying the error’s words. Its api_error is cleared (its api_error_status is already null), since
-// what Claude Code puts there for this error isn’t known.
+// #674: a resumed Claude Code session too large to continue starts over once in a fresh session (like Kiro in #544).
+// The test’s size-limit error is reconstructed from the recorded API error shape in
+// tests/fixtures/claude-code/connection-failed.jsonl with claude 2.1.318’s unrecoverable size-limit text. Its
+// `api_error` is null, since what Claude Code puts there for this error isn’t known, and the recording’s
+// `connection_failed` would make it a network failure (claude-result.mjs).
 
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

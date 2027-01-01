@@ -7,7 +7,7 @@ import { ASKING, validateBlock } from '../shared/catalog.mjs';
 import { LIMITS } from '../shared/limits.mjs';
 import { validateSent } from '../shared/review-content.mjs';
 import { reviewState } from '../shared/review-states.mjs';
-import { shownBy } from './block-changes.mjs';
+import { shownBy, updatedAs } from './block-changes.mjs';
 import { answerWaits, unreadAnswer } from './block-unread.mjs';
 import { planOf, saver, written } from './block-written.mjs';
 import { echoedId } from './helpers.mjs';
@@ -40,28 +40,41 @@ export function answerDelivered(apps, threadId, message) {
  * @returns {Answer | Promise<Answer>}  a review’s once its comments are stored
  */
 export function updateBlock(apps, sessionId, { block }, at, given = {}) {
-  const kind = updateKind(block);
+  // Judged as the agent sent it: a review’s files came off the block in blockFiles (#2746).
+  const kind = updateKind(given.files ? { ...block, files: given.files } : block);
   if (kind === 'withdraw') return withdraw(apps, sessionId, block, at);
   if (kind === 'outcome') return recordOutcome(apps, sessionId, block, at);
   const { block: sent, names } = takeRequired(block);
   const { block: whole, entries, wrong } = takeEntries(sent);
-  const v = kind === 'threads' ? null : validateSent(whole, { imageOrigins: apps.config.imageOrigins });
+  // Threads or files alone change a review as it is, so there’s no whole block to check.
+  const partial = kind === 'threads' || kind === 'files';
+  const v = partial ? null : validateSent(whole, { imageOrigins: apps.config.imageOrigins });
   if (v && !v.ok) return { ok: false, message: updateRefused(v.errors, block) };
   // As show_block refuses one (block-show.mjs): a code block or Markdown draft drawn in text.
   const drawn = v ? textDiagramRefusal(v.block) : null;
   if (drawn) return { ok: false, message: drawn.replace('The block wasn’t shown', 'The block wasn’t updated') };
   const { threadId, se } = at;
   const id = String(whole.id ?? '');
-  const { where, existing: found } = shownBy(apps, sessionId, id, threadId(), se());
+  // A temporary agent’s update may be to a review of the agent that started it, and is made as that agent (#2417).
+  const { where, existing: found, sessionId: as, refused } = updatedAs(apps, sessionId, id, threadId(), se());
   if (!found) return notShown(apps, sessionId, id);
+  if (refused) return { ok: false, message: refused };
+  // Only a review’s author decides who must approve it (#2417): a child naming itself could approve its parent’s review.
+  if (as !== sessionId && names !== null)
+    return { ok: false, message: `Only @${found.handle}, which showed ${id}, decides who must approve it. Send the update without required.` };
   const { type } = found.block;
-  if (kind === 'threads' && type !== 'review')
-    return { ok: false, message: `threads is for a review; ${id} is ${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type}.` };
+  if (partial && type !== 'review') return { ok: false, message: `${kind} is for a review; ${id} is ${/^[aeiou]/.test(type) ? 'an' : 'a'} ${type}.` };
   if (whole.type !== undefined && type !== whole.type) return { ok: false, message: 'An update can’t change a block’s type.' };
   // Any other update asks again, so it reopens a block you already answered. Not over an answer the agent hasn’t
   // read (#123): the person would see it vanish, and the agent would never learn what it erased.
   if (type === 'review')
-    return updateReview(apps, sessionId, found.id, { ...at, where }, { block: v?.block, alone: kind === 'threads', entries, wrong, names, given });
+    return updateReview(
+      apps,
+      as,
+      found.id,
+      { ...at, where, se: as === sessionId ? se : () => apps.store.pending.session(as) },
+      { block: v?.block, alone: kind === 'threads', entries, wrong, names, given, caller: as === sessionId ? null : sessionId },
+    );
   if (found.answered && found.answer?.read === false) return unreadAnswer(apps, sessionId, where, found);
   return written(apps, { ...at, where, save: saver(apps, where, found.id) }, found, v?.block, planOf(apps, found, v?.block, { given }));
 }

@@ -1,19 +1,6 @@
-// A remote turn through the whole pipeline, with only ssh replaced (#120, V1). A real Runtime and the real host manager
-// (server/remote/hosts.mjs), with the real Claude Code adapter, links and remote process; their ssh `spawn` runs ssh’s
-// last argument with /bin/sh -c and a temp folder as HOME, as sshd hands the remote command to the login shell. So
-// Postbox installs its host code there (rt.installHost: the install script and the token step through the launcher),
-// and each session runs the installed `host attach`, which starts the real `host serve`; the daemon starts the real
-// runner, which starts the harness, which starts the real shim. The harness is tests/fixtures/remote/claude-standin.mjs,
-// the host’s claudePath: a stand-in that speaks MCP to the shim and replays recorded Claude Code lines (its header says
-// which). Nothing listens on TCP or touches the network, the real home folder or ~/.postbox-remote.
-//
-// What it checks, each as its own test: a turn that streams, shows a block, asks and is allowed, then ends Done; an ssh
-// drop mid-turn; the daemon killed mid-turn; Postbox restarted mid-turn; Stop; a prompt that expires; and a turn whose
-// runner is killed, which is Interrupted and resumes on its own. “No line applied twice” is checked exactly: the adapter
-// records every line it applies (POSTBOX_CLAUDE_RECORD), and that must be the stand-in’s stdout, line for line. Every
-// process a test starts is gone when it ends (on Linux, also every process /proc finds with the test’s marker). It runs
-// in a container with no init too: a killed daemon nobody reaps stays a zombie, which proc.mjs’s sameProcess counts as
-// gone, so the next attach starts a new daemon.
+// Full remote-turn pipeline (#120, V1) using real Runtime, host manager, adapter, daemon, runner and shim, with only
+// ssh replaced by `/bin/sh -c` in a temp HOME and `claude-standin.mjs` replaying recorded Claude Code output. No TCP,
+// network or real home access; verifies exact line-for-line replay and zero stray processes.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

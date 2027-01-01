@@ -1,4 +1,4 @@
-// A progress block’s step times, which update_block keeps beside the block. Moved out of server/blocks.mjs.
+// A progress block’s step times, which update_block keeps beside the block.
 
 import { formatDuration } from '../shared/text.mjs';
 

@@ -194,6 +194,14 @@ export const REVIEW_IMAGES = Object.freeze({
   reviewImageSide: 8192,
 });
 
+/**
+ * A review’s pictures as a reviewer gets them (#2581), each as it is: models scale a large one down, so Postbox never
+ * scales or encodes one. The Claude vision docs (“Request limits”) bound one at 8,000 px a side (`side`) and, on
+ * Bedrock, 5 MB as base64 (`base64Bytes`); one past either is named, not sent. `count` and `bytes` keep a turn or a
+ * read to a few, within a host turn’s message file (REMOTE_LIMITS.fileBytes) and attachments (attachmentsBytes).
+ */
+export const REVIEW_PICTURES = Object.freeze({ count: 8, bytes: 2.5 * 1024 * 1024, side: 8000, base64Bytes: 5 * 1000 * 1000 });
+
 /** A file an agent on this computer shows in a review (#2219), in bytes: the largest, and the most one answer to a range gives. */
 export const REVIEW_FILES = Object.freeze({ fileBytes: 100 * 1024 * 1024, rangeBytes: 2 * 1024 * 1024 });
 
@@ -292,12 +300,9 @@ export const REMOTE_READ_TIMEOUT_MS = 100_000;
 export const PROMPT_CALL_WAIT_MS = 5_000;
 
 /**
- * How long, at most, a host’s permission prompt waits for its turn’s stream to be read up to where the host has it
- * before PROMPT_CALL_WAIT_MS starts (#353, server/remote/turns-replay.mjs), from when the prompt first came; past it,
- * it’s refused as one whose call never showed. A daemon that hangs mid-read, or a link that keeps dropping, never says
- * the read caught up, and the prompt would hold its request open for good. A minute reads a log of the host’s default
- * logMaxBytes (256 MiB) at about 5 MB/s, and stays far under the 10-minute floor of the host’s stallTimeout
- * (shared/remote-settings.mjs), so a held prompt is answered long before its turn could be judged stalled.
+ * How long, at most, a host’s permission prompt waits for its turn’s stream to be read up to where the host has it, from
+ * when the prompt first came; past it, it’s refused as one whose call never showed (designs/architecture/permissions.md,
+ * “The hold”).
  */
 export const PROMPT_REPLAY_WAIT_MS = 60_000;
 

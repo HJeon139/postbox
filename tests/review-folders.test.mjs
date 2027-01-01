@@ -6,7 +6,7 @@ import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openDataFolder } from '../server/data-folder.mjs';
-import { settleErased } from '../server/review-folders.mjs';
+import { asideRemoved, settleErased } from '../server/review-folders.mjs';
 import { Store } from '../server/store.mjs';
 import * as arrange from './arrange.mjs';
 import { heldStore, setup } from './stop-reply-fixture.mjs';
@@ -30,9 +30,12 @@ async function rooms(store) {
     return { thread, session };
   };
   const folders = async () => (await readdir(join(store.dir, 'reviews')).catch(() => [])).sort();
-  /** The folders, once they’re these: an erase removes its own after it’s on disk. @param {string[]} want */
+  /**
+   * The folders once every erase has removed its own, after it’s on disk: a busy disk holds that for seconds (#2617).
+   * @param {string[]} want
+   */
   const left = async (want) => {
-    for (let i = 0; i < 200 && (await folders()).join() !== [...want].sort().join(); i++) await new Promise((ok) => setTimeout(ok, 5));
+    await asideRemoved(store);
     assert.deepEqual(await folders(), [...want].sort());
   };
   return { store, rt, t, shown, revise, folders, left };
@@ -67,7 +70,7 @@ test('#2213 a topic thread’s texts go with its conversation', async () => {
 
 test('#2213 an erase while a revision waits behind a held commit takes that revision’s text too', async () => {
   const h = await heldStore();
-  const { store, rt, shown, revise, left } = await rooms(h.store);
+  const { store, rt, shown, revise, folders, left } = await rooms(h.store);
   const a = await shown('A');
   await store.flush();
   h.hold();
@@ -75,7 +78,7 @@ test('#2213 an erase while a revision waits behind a held commit takes that revi
   await h.atSync;
   await revise(a.session, 'Again.');
   rt.deleteThread(a.thread.id);
-  await left([`${a.thread.id}.erased`]);
+  assert.deepEqual(await folders(), [`${a.thread.id}.erased`], 'set aside, and kept while the erase isn’t on disk');
   h.release();
   await commit;
   await left([]);
@@ -119,9 +122,8 @@ test('#2213 an erase the disk refused is undone by Retry, with the conversation�
   h.release(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }));
   await assert.rejects(commit);
   await left([`${a.thread.id}.erased`]);
-  const said = () => errors.mock.calls.map((c) => String(c.arguments[0])).find((m) => /couldn’t remove a deleted conversation’s review files/.test(m));
-  for (let i = 0; i < 200 && !said(); i++) await new Promise((ok) => setTimeout(ok, 5));
-  assert.match(said() ?? '', /restart\. It finishes at the next Retry or start\.$/);
+  const said = errors.mock.calls.map((c) => String(c.arguments[0])).find((m) => /couldn’t remove a deleted conversation’s review files/.test(m));
+  assert.match(said ?? '', /restart\. It finishes at the next Retry or start\.$/);
   await store.reload();
   assert.ok(store.state.threads[a.thread.id], 'the conversation is back');
   await left([a.thread.id]);

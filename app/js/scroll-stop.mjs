@@ -25,12 +25,10 @@ export function fitStop(box) {
 }
 
 /**
- * Keeps a box’s tab stop to while it scrolls, from when it’s first laid out and as its size changes, as with the
- * window’s. It starts with the stop, so a box not laid out yet keeps it, as before #1964: one in an item the
- * transcript skips drawing (content-visibility, which axe still checks), one a repaint puts back where focus was
- * (keepFocus in ui.mjs, as the Work view repaints), or one still out of the page at the next frame. Its content isn’t
- * watched: each of these is drawn again, as a new box, when its content changes. Returns the box, for h().
- * With labels, the box says whether it scrolls too, starting as one that does.
+ * Keeps a box’s tab stop only while it scrolls, watching its size. With labels, the box also says whether it scrolls.
+ * It starts with the stop, so a box not laid out yet keeps it (#1964): one the transcript skips drawing, one a repaint
+ * put back where focus was (`keepFocus`), or one not yet on the page. Its content isn’t watched, since a box whose
+ * content changes is drawn again as a new box.
  * @template {HTMLElement} T @param {T} box @param {{ scrolls: string, fits: string }} [labels] @returns {T}
  */
 export function scrollStop(box, labels) {

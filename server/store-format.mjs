@@ -1,16 +1,6 @@
-// Which data format a data folder holds (#683). An older Postbox that loaded a folder a newer one wrote couldn’t replay
-// the event types it doesn’t know (apply throws on them, shared/state.mjs), so it started without what the newer one had
-// logged since its last snapshot, and its next snapshot made that loss permanent. The folder now records the data
-// format of the last Postbox to load it, with that Postbox’s version, in `format.json`, and a Postbox whose format is
-// older refuses it before it takes the lock, changing nothing in it.
-//
+// Which data format a data folder holds (#683; designs/architecture/store.md, “Which data format it holds”).
 // DATA_FORMAT goes up only in a release that adds what an older Postbox can’t replay: a new event type, or a change to
-// what a stored event means. Every other release, which is most of them, reads and writes the same format, so a
-// checkout a few merges behind, or a release rolled back, still opens the folder its newer sibling did (the owner’s
-// decision on #1803, 26 November 2026). tests/store-format-events.json holds each format’s event types, and a test fails
-// when EVENTS gains one with DATA_FORMAT where it was. A change to what an event means, no test can see: raise it by
-// hand. Reload and Retry read the folder again under the lock this store holds (server/store-retry.mjs), so no other
-// Postbox can have opened it since.
+// what a stored event means. A test sees a new event type; a change of meaning no test can see, so raise it by hand.
 
 import { readFileSync } from 'node:fs';
 

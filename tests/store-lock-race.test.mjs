@@ -1,7 +1,7 @@
-// The lock under races (#508’s storage design, “The data-folder lock”; the 1b invariants, I9): two starters over one stale
-// lock, a paused starter inside its takeover, a dead maker’s mutex, a lock published whole or not at all, and unreadable
-// contents treated as ambiguous. A closed store that never writes again is in store-failure.test.mjs; a store’s close
-// meeting its own late work is in store-close.test.mjs.
+// The lock under races (#508’s storage design, “The data-folder lock”; designs/architecture/store.md, “The 1b
+// invariants”, I9): two starters over one stale lock, a paused starter inside its takeover, a dead maker’s mutex, a
+// lock published whole or not at all, and unreadable contents treated as ambiguous. A closed store that never writes
+// again is in store-failure.test.mjs; a store’s close meeting its own late work is in store-close.test.mjs.
 import assert from 'node:assert/strict';
 import * as realFs from 'node:fs/promises';
 import { readdir, readFile, writeFile } from 'node:fs/promises';

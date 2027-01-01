@@ -1,14 +1,6 @@
-// What a request may ever let through without a card (#296), decided in code before any model reads the call. It’s an
-// allow-list: a call passes only when each part of it is something listed here, and everything else gets the card,
-// whatever the person asked. A list of what to block can’t be the floor. The review of #557 found a force push by
-// refspec, deletes by short flag, API deletes, a shell inside a string and aliases, all past a blocklist.
-// - a command: each part a gh create, comment or edit within #296’s limits, a command that only reads files in the
-//   project, or a quoted here-document for a body; no redirect, and no VAR=value, which can run code. Never git: a
-//   push or a commit does what the repository’s config, hooks and remotes say, which the agent can change with calls
-//   Postbox never sees, so four rounds of review found a way past every list of what to check (#557, #562);
-// - an MCP tool: one whose name creates, adds, edits, updates, comments, posts, appends, replies or writes, never one
-//   that also deletes, merges or closes, or touches labels, reviews, files or settings, and only with its input there
-//   to judge, each field one the same limits allow: text, a PR’s branches, a repository or an item the person named.
+// What a request may ever let through without a card (#296; designs/architecture/agent-setup.md, “Writes outside
+// Postbox”), decided in code before any model reads the call. It’s an allow-list, never a blocklist: a call passes only
+// when each part of it is something listed here, and a git command never is.
 
 import { splitCommand } from '../shared/permission-match.mjs';
 import { inProject, isText, namesRepo, shellWords, tokensOf } from './request-words.mjs';
@@ -179,7 +171,8 @@ export function actionWords(tool, input) {
 }
 
 /**
- * Why a request can’t cover this call, whatever the person said, or null when it may (see the top of this file).
+ * Why a request can’t cover this call, whatever the person said, or null when it may (designs/architecture/agent-setup.md,
+ * “Writes outside Postbox”).
  * @param {string} tool @param {any} input @param {Scope} scope @returns {string|null}
  */
 export function offRequest(tool, input, scope) {

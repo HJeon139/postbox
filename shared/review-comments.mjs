@@ -1,9 +1,7 @@
 // One shape for a review comment, whoever writes it (#179, #133): the person’s, sent with their verdict, and an
-// agent’s on another agent’s draft. Its anchor is a line, or a selection on lines and columns with the text it quotes,
-// as the W3C Web Annotation model pairs a position with a quote (www.w3.org/TR/annotation-model/#selectors): positions
-// go stale when the text changes, and the quote finds the place again. An app review’s comment names a part of the
-// app, or a region the person marked on it (#856), and a reply names its thread. Pure, so the browser, the server and
-// the tests share it.
+// agent’s on another agent’s draft. Its place is a line, or a selection on lines and columns with the text it quotes
+// (designs/review-experience.md, “Threads: states, collapse and older revisions”); on an app, a part or a region the
+// person marked (#856); and a reply names its thread. Pure, so the browser, the server and the tests share it.
 
 import { HANDLE, PERSON } from './limits.mjs';
 import { REGION, regionError, regionNameError, regionText } from './review-regions.mjs';

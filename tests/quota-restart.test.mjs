@@ -247,7 +247,7 @@ test('#2344 while Postbox can’t save, nothing goes, and it goes once it can', 
   await until(() => f.adapter.calls.length === 2, 'the work to go again');
 });
 
-test('#2344 a newer message that doesn’t fit in the turn is quoted there, and one never given before isn’t', async () => {
+test('#2344 a newer message that doesn’t fit in the turn is quoted there, as is one a shutdown stopped, and one never given before isn’t', async () => {
   const f = setup();
   const at = Date.now() + 60_000;
   await cutOff(f, at, '@beta deploy to production');
@@ -255,6 +255,9 @@ test('#2344 a newer message that doesn’t fit in the turn is quoted there, and 
   await cutOff(f, at, '@beta do NOT deploy');
   const { threadId } = f.rt.startTopic(f.t.id, f.store.items(f.t.id)[0].id);
   f.rt.delivery.send({ sessionId: f.beta.id, threadId, source: 'mention', text: 'a secret plan', from: 'you' }, { wake: false });
+  // As a clean shutdown leaves what its stopped turn took: reopened as it was, not a resend, but given before (#2644).
+  const stopped = f.rt.delivery.send({ sessionId: f.beta.id, threadId, source: 'mention', text: 'hold the release', from: 'you' }, { wake: false });
+  f.rt.delivery.patch(stopped, { shutdownTurn: 'turn_stopped' });
   past(f);
   const calls = f.adapter.calls.length;
   await f.rt.turnService.quotaAgain(f.beta.id);
@@ -263,6 +266,7 @@ test('#2344 a newer message that doesn’t fit in the turn is quoted there, and 
   // In that quote, not only among what the person said here, which every turn lists.
   assert.match(first, /before you act:[^#]*do NOT deploy/);
   assert.doesNotMatch(first, /a secret plan/, 'its sender may still take it back');
+  assert.match(first, /before you act:[^#]*hold the release/, 'one a clean shutdown stopped was given before');
   await settle(f.rt);
 });
 

@@ -1,11 +1,11 @@
 // What a review says of where it stands (#2221, designs/review-state.md, “What the person sees”): its state and whom it
-// waits on in the header, each reviewer in the line under it, and the border. Rows 3a.24a, 3a.32, 3a.35, 3a.36 to 3a.36b,
-// 3a.36e, 3a.39 and 3a.40 of its cases.
+// waits on in the header, each reviewer in the line under it, and the border. Rows 3a.24a, 3a.28, 3a.32, 3a.35, 3a.36 to
+// 3a.36b, 3a.36e, 3a.39 and 3a.40 of its cases.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
-import { failOnPageErrors, settled } from './postbox.mjs';
-import { roundsRoom } from './review-rounds.mjs';
+import { failOnPageErrors, settled, synced } from './postbox.mjs';
+import { border, roundsRoom } from './review-rounds.mjs';
 import { expectTidyText } from './text-layout.mjs';
 
 /** @type {Awaited<ReturnType<typeof roundsRoom>>} */
@@ -49,20 +49,11 @@ async function shown(page, title, opts = {}) {
       const threads = it.block.threads.map((/** @type {any} */ t) => ({ ...t, status: 'resolved' }));
       const a = await r.tools('author').update_block({ block: { ...it.block, threads } });
       expect(a.ok, a.message).toBe(true);
+      // What follows can already hold on a rejected review, so wait for the page to hear this, or it checks the old one.
+      await synced(page, room.app);
     },
   };
 }
-/** The border of an element, and its color by the token it’s meant to be. @param {import('@playwright/test').Locator} el @param {string} token */
-const border = (el, token) =>
-  el.evaluate((/** @type {HTMLElement} */ e, t) => {
-    const probe = document.createElement('i');
-    probe.style.color = `var(${t})`;
-    e.append(probe);
-    const want = getComputedStyle(probe).color;
-    probe.remove();
-    const { borderTopWidth, borderTopColor, borderTopStyle } = getComputedStyle(e);
-    return [borderTopWidth, borderTopColor === want, borderTopStyle];
-  }, token);
 
 test('a review between agents waits on them and needs nothing of you; once they approve it waits on you, and then it’s accepted', async ({ page }) => {
   const r = await shown(page, 'Between agents', { required: ['critic', 'perf', 'you'] });
@@ -72,7 +63,7 @@ test('a review between agents waits on them and needs nothing of you; once they 
   await expect(r.block.locator('.rv-standing, .rv-who').locator('button, input, select, textarea, a, [tabindex]')).toHaveCount(0);
   await expect(r.line).toHaveText('critichasn’t reviewed it yetperfhasn’t reviewed it yetYou’reasked last');
   await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
-  expect(await border(r.block, '--line')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(r.block, '--line')).toEqual(['2px', true, 'solid']);
 
   await r.said('critic', 'approve');
   await expect(r.waits).toHaveText('Waiting on perf');
@@ -80,14 +71,14 @@ test('a review between agents waits on them and needs nothing of you; once they 
   await r.said('perf', 'approve');
   await expect(r.block.locator('.rv-waits-you')).toHaveText('Waiting on you');
   await expect(r.line).toContainText('Youhaven’t reviewed it yet');
-  expect(await border(r.block, '--text')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(r.block, '--text')).toEqual(['2px', true, 'solid']);
 
   await r.block.getByRole('radio', { name: 'Approve' }).click();
   await r.block.getByRole('button', { name: 'Submit review' }).click();
   await expect(r.state).toHaveText('Accepted');
   await expect(r.waits).toHaveCount(0);
   await expect(r.line).toContainText('Youapproved');
-  expect(await border(r.block, '--good')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(r.block, '--good')).toEqual(['2px', true, 'solid']);
 });
 
 test('rejected, it waits on its author; a change puts it in review again; closed, it says how it ended', async ({ page }) => {
@@ -96,9 +87,9 @@ test('rejected, it waits on its author; a change puts it in review again; closed
   await expect(r.state).toHaveText('Rejected');
   await expect(r.waits).toHaveText('Waiting on author');
   await expect(r.line).toContainText('criticasked for changes');
-  expect(await border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
   await r.address();
-  await expect(r.line).toContainText('criticasked for changes; author answered');
+  await expect(r.line).toContainText('criticasked for changes given the pictures only as files to open; author answered');
   await r.reviseTo(`${TEXT}\nMore.`, TEXT);
   await expect(r.state).toHaveText('In review');
   await expect(r.line).toContainText('critichasn’t reviewed revision 2 yet');
@@ -108,7 +99,7 @@ test('rejected, it waits on its author; a change puts it in review again; closed
   await r.block.getByRole('button', { name: 'Dismiss' }).click();
   await expect(r.state).toHaveText('Closed · rejected');
   await expect(r.waits).toHaveCount(0);
-  expect(await border(r.block, '--line')).toEqual(['2px', true, 'dashed']);
+  await expect.poll(() => border(r.block, '--line')).toEqual(['2px', true, 'dashed']);
 });
 
 test('an older revision on screen says which the state is of', async ({ page }) => {
@@ -136,7 +127,24 @@ test('an agent the review waits on that can’t review says why, and no more onc
   await expect(stopped.line).toContainText('perfhasn’t reviewed it yet');
 });
 
-test('two people: a request for changes is its own person’s, and the other reads their name', async ({ page }) => {
+test('3a.28 you asked for changes, then its only required agent left: it waits on its author, not you, and says the agent left (#2545)', async ({ page }) => {
+  const { rt } = room.app;
+  const r = await shown(page, 'Reviewer left', { required: ['critic'] });
+  await r.you('request_changes', WHY);
+  await r.address();
+  await r.reviseTo(`${TEXT}\nMore.`, TEXT);
+  await expect(r.waits).toHaveText('Waiting on critic');
+  await expect(r.line).toContainText('You’reasked last');
+  rt.deleteSession(arrange.agentIn(rt, r.thread.id, 'critic').id);
+  // Your approval can’t accept it without critic’s, so only its author, naming another reviewer, moves it on.
+  await expect(r.waits).toHaveText('Waiting on author');
+  await expect(r.state).toHaveText('In review');
+  await expect(r.line).toContainText('criticleft the conversation');
+  await expect(r.line).not.toContainText('asked last');
+  await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
+});
+
+test('two people: a request for changes is its own person’s, and answers in its comments leave it waiting on the author', async ({ page }) => {
   const { rt } = room.app;
   for (const [id, name] of [
     ['pn_sam', 'Sam Roe'],
@@ -150,26 +158,25 @@ test('two people: a request for changes is its own person’s, and the other rea
   await expect(r.state).toHaveText('Rejected');
   await expect(r.line).toHaveText('Robin Leeasked for changesSam Roeapproved');
   await r.address();
-  await expect(r.waits).toHaveText('Waiting on Robin Lee');
+  // Answers in Robin’s comments don’t ask Robin again: only changed text does (#2573).
+  await expect(r.waits).toHaveText('Waiting on author');
   await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
-  expect(await border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(r.block, '--alert-ink')).toEqual(['2px', true, 'solid']);
   await r.you('approve', [], 'pn_robin');
   await expect(r.state).toHaveText('Accepted');
 });
 
-test('asked again about your own request, the line says it was answered, and Request changes says what to add', async ({ page }) => {
-  const r = await shown(page, 'Asked again', { required: ['you'] });
-  const radio = (/** @type {string} */ name) => r.block.getByRole('radio', { name });
-  await radio('Lines').click();
-  await r.block.locator('.g-mark[data-line="3"]').click();
-  await r.block.getByRole('textbox', { name: 'Comment on line 3' }).fill('Why first?');
-  await radio('Request changes').click();
-  await r.block.getByRole('button', { name: 'Submit review' }).click();
+test('#2573 your request for changes waits on its author while it answers your comments, and on you again once it revises', async ({ page }) => {
+  const r = await shown(page, 'Answered', { required: ['you'] });
+  await r.you('request_changes', WHY, /** @type {any} */ (null)); // the one looking, named as no one
   await expect(r.state).toHaveText('Rejected');
   await r.address();
+  await expect(r.waits).toHaveText('Waiting on author');
+  await expect(r.block.locator('.rv-waits-you')).toHaveCount(0);
+  await expect(r.line).toHaveText('Youasked for changes');
+  await r.reviseTo(`${TEXT}\nMore.`, TEXT);
+  await expect(r.state).toHaveText('In review');
   await expect(r.block.locator('.rv-waits-you')).toHaveText('Waiting on you');
-  await expect(r.line).toHaveText('Youasked for changes; author answered');
-  await expect(radio('Request changes')).toHaveAccessibleDescription(/You asked for changes to revision 1\. Comment to say what’s still missing/);
 });
 
 test('on a review that doesn’t require you, the note before Submit says what your verdict does', async ({ page }) => {
@@ -249,9 +256,10 @@ for (const [width, topic] of /** @type {[number, boolean][]} */ ([
     const was = await places();
     const same = async (/** @type {string} */ state) => {
       await expect(r.state).toHaveText(state);
-      expect(await places(), state).toEqual(was);
-      const fits = await r.state.evaluate((e) => e.scrollWidth <= e.clientWidth);
-      expect(fits, `${state} is whole`).toBe(true);
+      // Polled: an answer’s agent reading it redraws the block once more (answerDelivered), and a block read as it’s
+      // replaced has no box; a detached state would fit by measuring nothing (#2602).
+      await expect.poll(places, { message: state }).toEqual(was);
+      await expect.poll(() => r.state.evaluate((e) => e.isConnected && e.scrollWidth <= e.clientWidth), { message: `${state} is whole` }).toBe(true);
     };
     await same('In review');
     await r.said('critic', 'request_changes', WHY);
@@ -276,7 +284,7 @@ test('by screen reader, the block’s name says the state and whom it waits on, 
   await r.block.getByRole('button', { name: 'Full screen' }).click();
   const full = page.getByRole('dialog', { name: 'plan.md In review Waiting on you' });
   await expect(full).toBeVisible();
-  expect(await border(full, '--text')).toEqual(['2px', true, 'solid']);
+  await expect.poll(() => border(full, '--text')).toEqual(['2px', true, 'solid']);
   await r.you('request_changes', WHY);
   await expect(page.getByRole('dialog', { name: 'plan.md Rejected Waiting on author' })).toBeVisible();
   await page.keyboard.press('Escape');

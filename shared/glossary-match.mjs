@@ -1,5 +1,5 @@
-// Glossary matching: which words of a reply link to which glossary term. Moved out of shared/markdown-inline.mjs,
-// whose text runs call it on text already escaped there.
+// Glossary matching: which words of a reply link to which glossary term. shared/markdown-inline.mjs’s text
+// runs call it on text already escaped there.
 
 import { escapeHtml } from './markdown-inline.mjs';
 import { escapeRegExp } from './regex.mjs';

@@ -1,20 +1,10 @@
-// The stretches of a run in which the room was quiet: no agent under test in a turn and no new item (#1746, a room
-// that went idle while work was waiting). Read from a run’s event history (facts.events): sessions’ states with their
-// times, items as they’re added and answered, and each inbox’s entries, on whichever backend an agent runs.
-// Each stretch says what was waiting while it lasted, and what moved the room again:
-//   person      a session said it needs the person, as “needs you” counts it: a block that asks from its last turn, a
-//               permission card, a wake request, a failed turn. A block left open from an earlier turn isn’t counted,
-//               as Postbox stops counting it once the person moves on (server/card-needs.mjs, #69)
+// A run’s quiet stretches: no agent under test in a turn and no new item (#1746). What waited while each lasted:
+//   person      a session needed the person, as “needs you” counts it (server/card-needs.mjs, #69)
 //   scheduled   an agent’s scheduled wake was pending
-//   nothing     the work wasn’t done, nobody was asked and nothing was scheduled: nothing would restart it
-//   done        the definition of done had been met
-//   unknown     the run’s records can’t say whether work was waiting
-// “Work is waiting” is the run’s own definition of done, as the records show it (tools/uat/board-log.mjs, workOf): in
-// a sprint room (tests/uat/e2e/scenarios/idleroom.md), from the person’s request that names the sprint board until
-// the board’s record shows the second sprint’s stories all done; in a room with a timed check, from the request that
-// names the check until its own record says it passed (tools/uat/nightly-log.mjs). A run whose person named neither
-// has no such definition, so its stretches are “unknown” there, never “nothing”: an idle room after a finished chat
-// isn’t a finding.
+//   nothing     the work wasn’t done, nobody was asked and nothing was scheduled
+//   done        the run’s definition of done was met (tools/uat/board-log.mjs, workOf)
+//   unknown     the run has no definition of done, or the stretch began before the person asked for the work, so an
+//               idle room isn’t a finding
 
 import { ASKING } from '../../shared/catalog.mjs';
 import { workOf } from './board-log.mjs';
@@ -133,11 +123,10 @@ function waitingIn(s, work) {
 }
 
 /**
- * Every stretch in which no agent under test was in a turn and no item arrived, in order, with what was waiting and
- * what moved the room. The last may still be open when the records end: nothing happens in a quiet room, so its
- * length runs to f.until, the last moment the run’s records cover (the runner’s clock as it reads the facts, or a
- * finished run’s end), and is 0 for facts without one. overdueMs is how long a “nothing” stretch went on past the
- * timed step’s end, when the step had been queued by then and the run recorded when it was due.
+ * Every quiet stretch, in order, with what was waiting and what moved the room. The last may still be open: its
+ * length runs to f.until, the last moment the records cover, and, without one, to the last event the records hold.
+ * overdueMs: how long a “nothing” stretch went on past the timed step’s end, when the step had been queued by then and
+ * the run recorded when it was due.
  * @param {any} f  @param {Work} [work]  read from the run’s workspace unless given
  * @returns {{ from: number, to: number, ms: number, open: boolean, waiting: 'person'|'scheduled'|'nothing'|'done'|'unknown', work: 'waiting'|'done'|'unknown', what: string[], movedBy: string|null, overdueMs: number|null }[]}
  */

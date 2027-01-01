@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { diffLines } from '../shared/line-diff.mjs';
 import { followLines, keptLines } from '../shared/review-follow.mjs';
+import { assertLinear } from './growth.mjs';
 
 const filler = (n, tag = 'f') => Array.from({ length: n }, (_v, i) => `${tag}${i + 1}`);
 
@@ -38,12 +39,13 @@ test('#2213 a moved run follows only with a line found once in each text: braces
   assert.equal(kept.has(3), false);
 });
 
-test('#2213 a text of many blank lines places its comments in well under a second', () => {
-  const was = [...Array.from({ length: 50_000 }, () => ''), 'end'];
-  const now = ['start', ...Array.from({ length: 50_000 }, () => '')];
-  const t0 = performance.now();
-  keptLines(was, now);
-  assert.ok(performance.now() - t0 < 1000, `${Math.round(performance.now() - t0)} ms`);
+test('#2213 a text of many blank lines places its comments in linear time', async () => {
+  const place = (/** @type {number} */ n) => {
+    const was = [...Array.from({ length: n }, () => ''), 'end'];
+    const now = ['start', ...Array.from({ length: n }, () => '')];
+    return () => keptLines(was, now);
+  };
+  await assertLinear('blank lines with a line added and one taken out', place, 5_000);
 });
 
 test('#2213 one line moved alone, though found once, is no block: its comment goes outdated', () => {

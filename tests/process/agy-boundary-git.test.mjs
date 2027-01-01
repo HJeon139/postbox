@@ -9,7 +9,7 @@ import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { boundAgyWalk } from '../../server/adapters/agy-boundary.mjs';
-import { excludeFile } from '../../server/adapters/agy-plugin.mjs';
+import { excludeFile } from '../../server/adapters/git-exclude.mjs';
 import { holdsGit } from '../../shared/git-repository.mjs';
 import { git, home, project } from './agent-worktree-fixture.mjs';
 

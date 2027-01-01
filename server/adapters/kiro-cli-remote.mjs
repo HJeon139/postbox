@@ -1,20 +1,7 @@
-// The Kiro CLI backend on a remote host (#120, ctx.remote; designs/architecture/remote-hosts.md “Remote hosts”): the turn runs through the
-// host’s daemon (server/remote/process.mjs’s remoteSpawn), and the arguments are the same but for where things are:
-// - The agent file goes in `start.agentFile` (its name and text), which the daemon writes into the agents folder of
-//   the Kiro home the runner will use and removes when the turn ends: with your setup, the host’s own (its KIRO_HOME,
-//   else ~/.kiro), which only the daemon knows; for an Isolated persona a Kiro home of Postbox’s own,
-//   `~/.postbox-remote/kiro-home/<persona id>`, with KIRO_HOME set to it (the one variable that crosses). Postbox’s server
-//   in it is the host’s stdio shim, run by the daemon’s node, never the laptop’s MCP URL.
-// - The host turn is the runtime’s, ctx.remote.turn; the fresh start after a missing session is a second one, from
-//   ctx.remote.nextTurn(). The shim’s path is under ctx.remote.version, the Postbox code installed there.
-// - The working folder is ctx.remote.folder, and it’s the only folder the read and write rules name: the project’s
-//   folder and the extra folders are laptop paths, which mean nothing on the host, so they don’t cross. Kiro matches
-//   resolved paths, and a host path can’t be resolved from here, so it’s named as given.
-// - The message goes on stdin with `--no-interactive`, so it doesn’t appear in the host process’s arguments and
-//   isn’t bound by Linux’s per-argument limit.
-// - The message’s attachments go with every start, the fresh one too, and the message names their copies in that host
-//   turn’s folder (remote-turn.mjs’s attachmentPaths).
-// - Stop goes through stopTurn’s remote branch: the daemon’s `stop`, never a local signal.
+// The Kiro CLI backend on a remote host (#120, ctx.remote): the turn runs through the host’s daemon, with the same
+// arguments but for where things are (designs/architecture/remote-hosts.md,
+// “The adapters stay; only the process moves”). The read and write rules name only the host’s folder, as given: the
+// laptop’s folders mean nothing there, and a host path can’t be resolved from here.
 // server/adapters/kiro-cli.mjs runs the turn; this module holds what only a host needs.
 
 import { memoryFolderName } from '../../shared/memory-folders.mjs';

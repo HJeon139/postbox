@@ -1,9 +1,6 @@
-// While you follow a running reply, it shrinks and grows back over and over: its older steps fold into “N earlier
-// steps”, its working row comes and goes. The transcript holds the room a shrink leaves below the newest message with
-// its own bottom margin (view-state.mjs follow(), #959, #1150), so the view doesn’t jump. That room was only ever added
-// to: a reply that grew back grew past it, so each shrink and regrowth left more empty room below, and following
-// scrolled into it, until the page showed nothing but the room. The held room now gives back what the reply grows
-// into, so it’s never more than one shrink, and the newest message stays in view.
+// This spec checks the room held below the newest message while following (#959, #1150, #1469): the bottom margin takes
+// up what shrank, doesn’t pile up over repeated shrinks and regrowths, and stays when content grows above the newest
+// message. A shrink and regrowth in one frame leaves the view following at the end.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

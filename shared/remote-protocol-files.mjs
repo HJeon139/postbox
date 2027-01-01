@@ -40,6 +40,8 @@ export function hostPaths(home, version) {
      * older version, which may still run on the host, deletes what it doesn’t know from there.
      */
     jobs: `${root}/jobs`,
+    /** Files that move a chunk at a time, each `<transfer>` with its record `<transfer>.json` (remote-protocol-transfer.mjs, #2592). */
+    transfers: `${root}/transfers`,
     /** @param {string} turn */
     turnJobs(turn) {
       if (!TURN_RE.test(turn)) throw new TypeError(`“${clip(turn)}” isn’t a turn ID.`);

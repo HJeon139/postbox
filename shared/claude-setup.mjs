@@ -1,8 +1,7 @@
-// How much of the person’s own Claude Code setup an agent loads (#57, #2346), as its persona’s usesHostSetup holds it:
-// - 'lean': all they set up on the computer it runs on (CLAUDE.md, permission rules, hooks, skills, plugins and MCP servers), and
-//   none of what claude.ai adds to it: its plugins, its skills and its connectors. Every request of every turn carries
-//   what an agent loads, and those were 11,000 of the 55,000 tokens an agent started with. A new agent’s.
-// - true: that too, as in their terminal. An agent’s from before 'lean'.
+// How much of the person’s own Claude Code setup an agent loads (#57, #2346), as its persona’s usesHostSetup holds it
+// (designs/architecture/agent-setup.md, “Setting sources”):
+// - 'lean': their setup without what claude.ai adds to it. A new agent’s.
+// - true: all of it, as in their terminal. An agent’s from before 'lean'.
 // - false: none of it, only the project’s. Isolated.
 // A backend other than Claude Code has no 'lean', and reads it as true. Pure, so the page and a host read it as the
 // server does.

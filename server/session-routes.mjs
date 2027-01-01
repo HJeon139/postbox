@@ -1,7 +1,8 @@
 // The routes for one session (an agent in a conversation): adding one (#1620), Stop, delete, its run clock, Stop’s
 // question about background jobs and a job’s own Stop (#129); and deleting a persona, which deletes its sessions
-// (#208). Moved out of server/index.mjs, whose route() keeps one line that calls this.
+// (#208).
 
+import { placeAgent } from './agent-nesting.mjs';
 import { removeChild } from './child-close.mjs';
 import { joinConversation } from './conversation-join.mjs';
 import { httpError } from './helpers.mjs';
@@ -20,13 +21,21 @@ export async function sessionRoute(rt, path, method, body) {
   if ((m = path.match(/^\/api\/threads\/([^/]+)\/agents$/)) && method === 'POST') return done(201, addAgent(rt, m[1], body.personaId));
   if ((m = path.match(/^\/api\/sessions\/([^/]+)\/stop$/)) && method === 'POST') {
     rt.session(m[1]);
-    const result = rt.requestStop(m[1], { jobs: body.jobs ?? null, turnId: body.turnId ?? null, subagent: body.subagent ?? null });
+    const result = rt.requestStop(m[1], {
+      jobs: body.jobs ?? null,
+      turnId: body.turnId ?? null,
+      idleAfter: body.idleAfter ?? null,
+      subagent: body.subagent ?? null,
+      end: body.end === true,
+    });
     return done(200, { ok: true, result: result ?? null });
   }
   if ((m = path.match(/^\/api\/sessions\/([^/]+)$/)) && method === 'DELETE') return done(200, removeChild(rt, m[1]) ?? rt.deleteSession(m[1]));
   // The Agents header’s −: the same delete, refused rather than erase the conversation if it’s the last agent (#1620).
   if ((m = path.match(/^\/api\/sessions\/([^/]+)\/remove$/)) && method === 'POST')
     return done(200, removeChild(rt, m[1]) ?? rt.deleteSession(m[1], { keepConversation: true }));
+  // Where it sits in the Agents list: under another agent, or at the top, which makes a temporary agent a room agent (#2594).
+  if ((m = path.match(/^\/api\/sessions\/([^/]+)\/under$/)) && method === 'POST') return done(200, placed(rt, m[1], body.under));
   // The agent’s run clock: start, pause, resume or stop (server/run-clock.mjs). Only with run clocks on; else no such route.
   if (rt.runClock && (m = path.match(/^\/api\/sessions\/([^/]+)\/clock$/)) && method === 'POST') return done(200, clockAction(rt, m[1], body));
   // Stop’s ask about background jobs, dismissed, and a background job’s own Stop (#129).
@@ -39,6 +48,16 @@ export async function sessionRoute(rt, path, method, body) {
   // Deleting a persona (#208, Runtime.deletePersona), at once.
   if ((m = path.match(/^\/api\/personas\/([^/]+)$/)) && method === 'DELETE') return done(200, { handle: rt.deletePersona(m[1]).handle });
   return null;
+}
+
+/** placeAgent, with what it refuses as a 409 that says why. @param {any} rt @param {string} id @param {unknown} under */
+function placed(rt, id, under) {
+  if (under != null && typeof under !== 'string') throw httpError(400, '`under` must be an agent’s session id, or null for the top.');
+  try {
+    return placeAgent(rt, id, /** @type {string | null} */ (under ?? null));
+  } catch (e) {
+    throw httpError(409, /** @type {Error} */ (e).message);
+  }
 }
 
 /**

@@ -1,5 +1,6 @@
-// Postbox’s `remove` (daemon.mjs’s header, #120): every running turn stopped and waited for, then ~/.postbox-remote
-// deleted (cleanup.mjs), `removed` said, and the daemon’s exit.
+// Postbox’s `remove` (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon” and “Files and cleanup”):
+// every running turn stopped and waited for, then ~/.postbox-remote deleted (cleanup.mjs), `removed` said, and the
+// daemon’s exit.
 
 import { TURN_FILES, validateRunnerRecord } from '../../../shared/remote-protocol.mjs';
 import { readJson } from './daemon-files.mjs';
@@ -61,7 +62,7 @@ async function stopAll(d) {
   const records = [];
   for (const t of (await scan(d)).filter((x) => x.state === 'running')) {
     await stopTurn(d, t.turn);
-    const rec = validateRunnerRecord(await readJson(d.p.turn(t.turn, TURN_FILES.runner)));
+    const rec = validateRunnerRecord(await readJson(d, d.p.turn(t.turn, TURN_FILES.runner)));
     if (rec.ok) records.push({ turn: t.turn, rec: rec.msg });
   }
   const live = async () => {

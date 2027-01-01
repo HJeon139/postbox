@@ -1,13 +1,13 @@
 // A session’s lifecycle (#320, #604): deleting a session or a whole conversation at once. A conversation owns its
 // agents’ sessions, so deleting one alone takes its conversation with it when it was alone there.
-// Moved out of server/runtime.mjs; Runtime keeps a method of the same name that delegates here.
 
 import { httpError } from './helpers.mjs';
 import { withReviewsAside } from './review-folders.mjs';
-import { leaveReviews } from './review-required.mjs';
+import { authorLeft, leaveReviews, reviewerLeft } from './review-required.mjs';
 import { dropSchedulesOf } from './scheduled-wakes.mjs';
 import { dropWakes } from './side-threads.mjs';
 import { eraseThreads } from './thread-erase.mjs';
+import { passUnread, unreadOf } from './unread-left.mjs';
 
 /**
  * A conversation or room and every thread under it, a side thread a topic thread’s fork woke included: what deleting
@@ -84,7 +84,10 @@ function removeSession(rt, se, { t, others, erase }) {
   rt.stop(sessionId, { silent: true, by: 'you' });
   // A turn of one on a host, waiting to be attached again or to resume, is neither, as deleting a conversation does.
   rt.remote.cancel(sessionId);
+  // What it never read is passed on, not dropped with its inbox (#2553): read now its turn has given back what it held.
+  const unread = unreadOf(rt, se);
   dropWakes(rt, se, 'removed');
+  passUnread(rt, se, unread, staysAfter(rt, { t, erase }));
   // Background jobs Postbox kept running for it would run on with no record (#129).
   rt.remote.dropJobs([sessionId]);
   rt.stopKeptJobs([sessionId], 'Its session was deleted.').catch((e) => console.error(`Couldn’t stop a deleted session’s jobs: ${e.message}`));
@@ -102,7 +105,23 @@ function removeSession(rt, se, { t, others, erase }) {
   }
   dropSchedulesOf(rt, sessionId);
   rt.sessions.remove(sessionId);
+  if (t && !erase) {
+    // Once it’s gone: a removal that fails leaves its own reviews waiting on it, and tells nobody it left another’s.
+    authorLeft(rt, t.id, se);
+    reviewerLeft(rt, t.id, se);
+  }
   return { handle: se.handle };
+}
+
+/**
+ * Where a line for the person about a removed agent stays: its thread, or, when that goes with it, the conversation
+ * when that doesn’t. @param {any} rt @param {{ t: any, erase: string[] | null }} from
+ */
+function staysAfter(rt, { t, erase }) {
+  if (!t) return null;
+  if (!erase) return t.id;
+  const conv = rt.threads.conversationToWrite(t.id);
+  return erase.includes(conv) ? null : conv;
 }
 
 /**

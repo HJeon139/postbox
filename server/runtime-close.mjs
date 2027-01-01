@@ -1,11 +1,9 @@
 // What the runtime still has going as Postbox closes: the timers it started, cleared, and the work ledger’s records of
-// the turns that just stopped, waited for. A timer that outlived close() fired on a closed store: a lint turn due after
-// a turn delivered there, and logged “@x’s turn waits: Postbox can’t save changes right now” into whatever the process
-// ran next; and a ledger record that landed after the store closed was dropped (both found by the browser specs’
-// server-log guard, tests/server-log.mjs). The archive pass, the hosts, the mirrors and the shell commands have stops
-// of their own, which close() calls.
+// the turns that just stopped, waited for, since either one landing after close() meets a closed store. The archive
+// pass, the hosts, the mirrors and the shell commands have stops of their own, which close() calls.
 
 import { stopStalls } from './stall-wakes.mjs';
+import { stopStandIn } from './stand-in.mjs';
 
 /** How long close() waits for the ledger’s records, so a file read that never answers can’t hold the shutdown. */
 const LEDGER_GRACE_MS = 4000;
@@ -25,6 +23,7 @@ export function stopTimers(rt) {
   if (rt.keptPoll) clearInterval(rt.keptPoll);
   rt.keptPoll = null;
   stopStalls(rt); // #1746
+  stopStandIn(rt); // #2590
   rt.summaries.stopTimers();
 }
 

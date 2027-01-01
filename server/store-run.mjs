@@ -1,7 +1,6 @@
 // What one run of code emits is one line of the log (server/store.mjs). A run goes from its first emit until it ends or
 // awaits. The writer starts only then, and writes neighbors of one run as one line, in the form a commit of several
 // events has (shared/log-lines.mjs), so a message and the entry that wakes its reader are both in the log or neither is.
-// When each emit was written as it came, a kill between the two kept the message, and its reader never heard it.
 //
 // What parts a run: a commit in the middle of it, which is a line of its own, and LINE_FULL.
 

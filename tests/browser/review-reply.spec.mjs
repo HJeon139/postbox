@@ -242,12 +242,15 @@ test('#2215 what was said of the draft and what the person sent are apart in the
   await r.block.getByRole('radio', { name: 'Approve' }).click();
   await r.block.getByRole('button', { name: 'Submit review', exact: true }).click();
   await expect(r.block.locator('.rv-said .answered-note')).toBeVisible();
-  const gap = await r.block.locator('.rv-said').evaluate((said) => {
-    const text = document.createRange();
-    text.selectNode(/** @type {Node} */ (said.firstChild));
-    return /** @type {Element} */ (said.querySelector('.answered-note')).getBoundingClientRect().left - text.getBoundingClientRect().right;
-  });
-  expect(gap).toBeGreaterThanOrEqual(8);
+  // Polled: the agent’s turn reading the answer redraws the block once more (answerDelivered), and a row read as it’s
+  // replaced measures nothing (#2602).
+  const gap = () =>
+    r.block.locator('.rv-said').evaluate((said) => {
+      const text = document.createRange();
+      text.selectNode(/** @type {Node} */ (said.firstChild));
+      return /** @type {Element} */ (said.querySelector('.answered-note')).getBoundingClientRect().left - text.getBoundingClientRect().right;
+    });
+  await expect.poll(gap).toBeGreaterThanOrEqual(8);
 });
 
 test('#2215 a reply being written stays, with its words and focus, when its thread is gone, and can still go as a draft', async ({ page }) => {

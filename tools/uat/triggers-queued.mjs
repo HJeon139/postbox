@@ -1,11 +1,7 @@
-// #827’s trigger of a host-mode run, host-queued-refused (tools/uat/triggers-host.mjs has the rest): an agent on a
-// host called show_app or update_app with something the host’s daemon refuses, such as a codePath outside its folder,
-// and the call itself came back as an error, in the daemon’s words. Before #827 the shim answered “Sent app …” at
-// once and dropped the daemon’s refusal, so that call read as a success and the app never showed.
-//
-// The evidence is the agent’s own recorded stream (tools/uat/postbox-calls.mjs): the call, its result’s is_error, and
-// its text. A call answered “Sent …” is a taken one, whatever Postbox did with it later, and isn’t an error, so it
-// never fires; nor does the shim’s error for a daemon that didn’t take the call in time, which isn’t the host’s refusal.
+// #827’s trigger of a host-mode run, host-queued-refused (tools/uat/triggers-host.mjs has the rest): an agent on a host
+// called show_app or update_app with something the host’s daemon refuses, such as a codePath outside its folder, and
+// the call came back as an error in the daemon’s words, read from the agent’s stream (tools/uat/postbox-calls.mjs). A
+// call answered “Sent …” was taken, and the shim’s timeout error isn’t the host’s refusal, so neither fires it.
 
 import { postboxCalls } from './postbox-calls.mjs';
 import { onHost, placeOf } from './remote-facts.mjs';

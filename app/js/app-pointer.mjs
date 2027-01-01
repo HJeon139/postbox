@@ -1,6 +1,6 @@
 // Which agent app frame is under the pointer, and so takes pointer events (#38). The frame that is is “live”;
-// apps.mjs’s focus and send rules read it. Why frames take no pointer events until then is in apps.mjs, “Sends in
-// your voice”.
+// apps.mjs’s focus and send rules read it. Why frames take no pointer events until then is in
+// designs/architecture/sandbox.md, “Focus stays with the person”.
 
 /** @type {(el: Element | null | undefined) => boolean} whether an element is a mounted app frame; apps.mjs sets it */
 let isAppFrame = () => false;

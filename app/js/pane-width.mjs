@@ -1,12 +1,9 @@
-// The right pane’s width beside the conversation (#197, #7, #86). The conversation column keeps a minimum, at which a
-// reply’s text and the composer stay usable (designs/architecture/front-end.md, “Room for the conversation”). To keep it, the rail hides first, while the pane
-// is open; then the pane gives up width; and where even the pane’s own minimum doesn’t fit, its view opens full
-// screen instead (pane.mjs). What’s open stays in the address, so a wider window puts the pane back beside the
-// conversation. A handle on the pane’s left edge changes its width within the same rule, and the width is kept in
-// this browser, like the divider’s place.
+// This module owns the right pane’s width and resize handle (#197, #7, #86; designs/architecture/front-end.md, “Room
+// for the conversation”). It keeps the conversation column at least COL_MIN by hiding the rail, shrinking the pane,
+// then going full screen (pane.mjs), persisting the chosen width in localStorage.
 
 import { h } from './dom.mjs';
-import { railHidden, setRailAuto } from './rail-collapse.mjs';
+import { railHidden, railShown, setRailAuto } from './rail-collapse.mjs';
 
 /** The conversation column’s narrowest, with its padding (designs/architecture/front-end.md, “Room for the conversation”). */
 export const COL_MIN = 640;
@@ -29,7 +26,7 @@ const roomW = () => document.documentElement.clientWidth;
  * @param {number} win
  * @param {number} want
  * @param {{ rail?: boolean, keep?: boolean, narrow?: boolean }} [opts]  rail: whether the person shows the rail;
- *   keep: they showed it again while the pane was open, so it stays; narrow: the window is under 768 px
+ *   keep: it stays though the pane needs its room (keep, below); narrow: the window is under 768 px
  */
 export function fit(win, want, { rail = !railHidden(), keep = false, narrow = innerWidth < NARROW } = {}) {
   const room = (withRail) => win - (withRail ? RAIL_W : 0) - COL_MIN;
@@ -132,10 +129,15 @@ function asideToasts(width) {
 }
 
 /**
- * Whether the person showed the rail while the pane had hidden it: it stays until they hide it or the pane closes. Kept
- * here, not in one pane: the view is drawn again as agents join and leave, and the rail hid itself each time (#2406).
+ * Whether the rail stays beside the pane: the person showed it while the pane had hidden it, or it showed as a jump
+ * opened the pane (keepRail). It stays until they hide it or the pane closes. Kept here, not in one pane: the view is drawn again as agents join and leave, and the rail hid itself each time (#2406).
  */
 let keep = false;
+
+/** A jump is about to open the pane: a rail that shows stays, where both fit, and the pane takes what’s left (#2871). */
+export function keepRail() {
+  if (railShown()) keep = true;
+}
 
 /**
  * Keeps the pane’s width to the rule as the window and the rail change. onCramped runs when the pane starts or stops

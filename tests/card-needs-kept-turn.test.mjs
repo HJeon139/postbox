@@ -133,16 +133,43 @@ test('a wake keeps only turns still asking you something, so the list doesn’t 
   assert.deepEqual(r.store.state.sessions[r.alpha.id].keptTurnIds, [d.turnId], 'only the wake that left a tool request open');
 });
 
-test('a wake’s end keeps a failed turn’s need and its Retry, where main drops it', async () => {
-  const r = room();
-  const f = arrange.post(r.rt, r.t.id, { kind: 'agent', sessionId: r.alpha.id, handle: 'alpha', turnId: 'turn_last', text: '', status: 'failed', error: 'x' });
+/** A failed reply of `turn_last` that is the need, with `marks` on it, and another agent’s wake that runs until let go. */
+async function failedThenWake(r, marks = {}) {
+  const f = arrange.post(r.rt, r.t.id, {
+    kind: 'agent',
+    sessionId: r.alpha.id,
+    handle: 'alpha',
+    turnId: 'turn_last',
+    text: '',
+    status: 'failed',
+    error: 'x',
+    ...marks,
+  });
   arrange.setSession(r.rt, r.alpha.id, { needs: { kind: 'failed', itemId: f.id, text: 'failed' }, state: 'failed' });
-  r.adapter.next.push(async (c) => c.text('Thanks, noted.'));
+  const work = held();
+  r.adapter.next.push(work.step);
   r.rt.turnService.run(r.alpha.id, { kind: 'agent', from: '@beta', text: 'Here are the numbers.' });
+  await sleep(5);
+  assert.equal(r.needs()?.itemId, f.id, 'Retry waits while the wake runs (#366)');
+  work.release();
   await settle(r.rt);
+  return f;
+}
+
+test('#2646 a wake that goes well keeps a failed turn’s need and its Retry, as waiting on the person rather than failed', async () => {
+  const r = room();
+  const f = await failedThenWake(r);
   const se = r.store.state.sessions[r.alpha.id];
-  assert.equal(se.needs?.itemId, f.id, `Retry still waits, not ${JSON.stringify(se.needs)}`);
-  assert.equal(se.state, 'failed');
+  assert.deepEqual([se.needs?.itemId, se.needs?.workedSince], [f.id, true], `Retry still waits, not ${JSON.stringify(se.needs)}`);
+  assert.equal(se.state, 'needs');
+});
+
+test('#2646 …and ends it when the failed turn was the agent’s own wake, whose reply keeps its Retry', async () => {
+  const r = room();
+  const f = await failedThenWake(r, { ownWake: true });
+  const se = r.store.state.sessions[r.alpha.id];
+  assert.deepEqual([se.state, se.needs], ['idle', null]);
+  assert.equal(r.store.items(r.t.id).find((x) => x.id === f.id)?.status, 'failed', 'the reply stays failed, so Retry stays');
 });
 
 /** A failed reply is the need, another agent wakes @alpha, and the wake asks a permission that takes the need. */
@@ -175,7 +202,7 @@ test('the packet’s probe: a wake’s permission answered, then its end, leaves
   await settle(r.rt);
   const se = r.rt.s.sessions[r.alpha.id];
   assert.equal(se.needs?.itemId, f.id, 'and at the wake’s end');
-  assert.equal(se.state, 'failed');
+  assert.equal(se.state, 'needs', 'which went well, so it waits on the person rather than failing (#2646)');
 });
 
 test('…and a restart while the wake’s permission is the need leaves the failed reply’s Retry as the need', async () => {

@@ -1,9 +1,6 @@
-// What the persona sheet says an agent runs with: your MCP servers, each with its status and a checkbox that’s on by
-// default (#59), and that saving stores the ones turned off; the Tools checklist’s real-backend id and what ticking
-// means there (#5); and the effort field next to the model, which saving stores (#60).
-// With a stand-in Claude Code backend so the real backend’s fields show, and the person’s Claude Code config from the
-// spec’s own home, so it never reads the real one. Each test has a persona of its own. Moved from
-// tools/check-runtime.mjs (#303).
+// This spec checks what the persona sheet says an agent runs with (#59, #60, #5): your MCP servers, each with its
+// status and a checkbox on by default, and no server config in the page; Effort right after Model; `agents.outside` off
+// by default; and at 375 px a sheet that fits. The Claude Code config is read from a home folder of the spec’s own.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

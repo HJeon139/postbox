@@ -1,4 +1,4 @@
-// The mock researcher’s ReAct explainer. Moved from server/adapters/mock.mjs, whose script calls explainer.
+// The mock researcher’s ReAct explainer.
 // By default it explains with one picture and one control that changes it; the practice app comes only when the
 // person asks to try or practice, as the guide’s Explainer recipe says.
 

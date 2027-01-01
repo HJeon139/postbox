@@ -1,4 +1,4 @@
-// A review line’s Markdown and text in the Lines view (#179), moved from app/js/review.mjs.
+// A review line’s Markdown and text in the Lines view (#179).
 
 import { LIST_ITEM, renderMarkdown } from '/shared/markdown.mjs';
 import { toPlainText } from '/shared/markdown-plain.mjs';

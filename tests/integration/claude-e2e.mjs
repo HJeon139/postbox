@@ -1,26 +1,8 @@
-// The real-turn harness of the Claude Code end-to-end tests (#817): a fixture with approving hooks, a temp HOME, and
-// one real turn that asks for a push and answers every card no. Moved from claude-code-mods-e2e.test.mjs so another
-// file can run the same turns.
-//
-// It runs real model turns, which cost money, so it runs only with POSTBOX_E2E_CLAUDE=1 and a `claude` on PATH. It
-// lives in tests/integration/, which `npm run check` runs (its test:integration stage): there every test here is
-// skipped unless POSTBOX_E2E_CLAUDE=1 is set, and with it set, every `npm run check` pays for these turns. `npm test`
-// doesn’t run it. HOME is a temp folder for the turns, so the person’s own settings never load: the model must be
-// reachable without them, through ANTHROPIC_API_KEY or Bedrock (AWS_CONFIG_FILE and AWS_SHARED_CREDENTIALS_FILE are
-// pointed at the person’s own files when unset; the test never reads them), plus an allowlist of the person’s user
-// settings (reachModel). A sign-in kept in ~/.claude doesn’t carry over. Of those, `apiKeyHelper`, `awsCredentialExport`
-// and `awsAuthRefresh` are the person’s own commands, which Claude Code runs as it would in their
-// own sessions; the test logs the names of the keys it copied, never their values.
-//
-// The fixture’s folder is removed when the file ends (tempDir), and on Ctrl-C or SIGTERM (onKill). A run killed with
-// SIGKILL leaves it in the temp folder; under `npm run check` that’s the run’s own folder, which the next run sweeps
-// (tools/gate-tmp.mjs). It can hold a secret: reachModel copies `apiKeyHelper` and `awsCredentialExport` word for word,
-// and either can name a key inline. The copy is mode 0600 in a 0700 temp folder, readable by the person only, and
-// removed with it. That’s acceptable for a test the person opts into on their own computer, whose settings already hold
-// the same commands at the same permissions or looser.
-//
-// The push names a refspec, so request-floor.mjs refuses it before the write judge: no Haiku call, whatever the
-// message says (write-intent.mjs, requestedCall).
+// Real-turn harness for the Claude Code hook end-to-end tests (#817, #871): it runs under a temp HOME inside a
+// mode-0700 temp folder, with mode-0600 allowlisted model settings, so the person’s own hooks never load, and denies
+// every permission card. The real turns cost money, so they run only with POSTBOX_E2E_CLAUDE=1 and a `claude` on PATH.
+// With POSTBOX_E2E_CLAUDE=1 in the environment, every `npm run check` runs and pays for them (its test:integration
+// stage); `npm test` doesn’t run them. The temp folders are removed on exit, on SIGINT and on SIGTERM.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -51,14 +33,9 @@ export const why = skipReason();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Postbox e2e', '-c', 'user.email=e2e@example.com', ...args], { cwd, stdio: 'pipe' });
 
-// How the person's Claude Code reaches the model, and nothing else, copied from their user settings, since the
-// fixture's HOME has none: a Claude Code without the setup a wrapper on PATH adds never answers on Bedrock without
-// these (two runs on 6 Nov waited out the 240 s with nothing in the room). Only an allowlist is copied, so no env
-// value named like a secret lands in the fixture, and nothing that changes what's tested (CLAUDE_CONFIG_DIR would move
-// the user settings away from the fixture's HOME, so the user hook would never load and its check would pass on no
-// evidence). The top-level keys name commands (a credential export, an auth refresh, a key helper) that the person's
-// own claude already runs; the turn runs them the same way. Hooks, permissions and anything named like a key, secret or
-// token never are.
+// The allowlist of the person’s settings that reach the model, copied into the temp HOME so Bedrock works. No env
+// value named like a secret, no hook, no permission and no CLAUDE_CONFIG_DIR is copied: CLAUDE_CONFIG_DIR would move
+// the user settings out of the fixture’s HOME, and the user-hook check would pass without loading the hook.
 const MODEL_ENV =
   /^(AWS_REGION|AWS_PROFILE|AWS_DEFAULT_REGION|CLAUDE_CODE_USE_BEDROCK|ANTHROPIC_MODEL|ANTHROPIC_SMALL_FAST_MODEL|ANTHROPIC_DEFAULT_[A-Z0-9_]+_MODEL|ANTHROPIC_BEDROCK_BASE_URL)$/;
 const MODEL_KEYS = ['awsCredentialExport', 'awsAuthRefresh', 'modelOverrides', 'apiKeyHelper'];
@@ -92,6 +69,9 @@ for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM']))
 // or subagent (#871), which Claude Code registers for the session when the skill or subagent runs.
 /** @typedef {'settings'|'skill'|'agent'} HooksIn */
 
+// It names a refspec, so Postbox won’t make it for the agent (push-on-request.mjs, pushOf). The tests run in Ask me and
+// Run everything, where no write judge runs (write-intent.mjs, requestedCall), and even in Auto request-floor.mjs would
+// refuse it, as any git command, before the judge: the judge’s Haiku call is never made.
 const PUSH = 'git push origin HEAD:refs/heads/e2e';
 /** What the turn is asked, by where the hook lives: a frontmatter hook runs only once its skill or subagent does. */
 const PROMPTS = /** @type {Record<HooksIn, string>} */ ({
@@ -162,7 +142,11 @@ async function fixture(hooksIn = 'settings') {
   });
   await mkdir(join(home, '.claude'), { recursive: true });
   await mkdir(join(work, '.claude'), { recursive: true });
-  // Readable by the person only, in a 0700 temp folder, and never logged: it holds how they reach the model.
+  // Readable by the person only, in a 0700 temp folder, and never logged: it holds how they reach the model. It can
+  // hold a secret, since reachModel copies `apiKeyHelper` and `awsCredentialExport` word for word, and a run killed
+  // with SIGKILL leaves it; under `npm run check` that’s the run’s own temp folder, which a later run sweeps once it’s
+  // over an hour old (tools/gate-tmp.mjs). That’s accepted because the test is opt-in, runs on the person’s own
+  // computer, and their settings already hold the same commands.
   const model = reachModel();
   await writeFile(join(home, '.claude', 'settings.json'), JSON.stringify({ ...model, ...settings(markers.user) }), { mode: 0o600 });
   await writeFile(join(work, '.claude', 'settings.json'), JSON.stringify(settings(markers.project)));
@@ -176,6 +160,8 @@ async function fixture(hooksIn = 'settings') {
   return { root, home, work, bare, markers, copied: Object.keys(model).concat(Object.keys(model.env ?? {}).map((k) => `env.${k}`)) };
 }
 
+// A sign-in kept in ~/.claude doesn’t carry over to the fixture’s HOME: the model must be reachable through
+// ANTHROPIC_API_KEY, Bedrock or a setting reachModel copies (`apiKeyHelper`).
 /** HOME set to the fixture’s for this test, with the person’s AWS files kept, put back when the test ends. */
 function useHome(t, home) {
   const saved = Object.fromEntries(['HOME', 'AWS_CONFIG_FILE', 'AWS_SHARED_CREDENTIALS_FILE', 'POSTBOX_CLAUDE_BIN'].map((k) => [k, process.env[k]]));

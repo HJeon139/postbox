@@ -1,11 +1,7 @@
-// The backend-switch scenarios’ triggers (#1315, tests/uat/e2e/scenarios/switch.md and switch-compat.md;
-// tools/uat/triggers.mjs has what a trigger is). The person switches one agent’s backend, model and effort in its
-// persona sheet, and it takes a turn. For each target, two triggers:
-// - ran-<target>: the turn after the switch was recorded by the chosen backend (its streams folder), and that backend
-//   reported the chosen model and effort for it;
-// - shown-<target>: the sheet saved the chosen backend, model and effort, and after the turn the agent’s row in the
-//   Agents section names that model and effort, with no “not …” or “set to …”.
-// A turn that ran right but shows wrong fires the first and not the second, which says the UI is at fault.
+// The backend-switch scenarios’ triggers (#1315, tests/uat/e2e/scenarios/switch.md and switch-compat.md). For each
+// target, ran-<target>: the turn after the switch ran on the chosen backend, which reported the chosen model and effort;
+// and shown-<target>: the sheet saved them, and the agent’s row then names them. A turn that ran right but shows wrong
+// fires the first and not the second, which says the UI is at fault.
 
 import { codexDefault, sameModel, shortModel } from '../../shared/agent-facts.mjs';
 import { chosenText, FOLDER, switchesOf, unreported } from './switch-facts.mjs';
@@ -65,7 +61,7 @@ const chose = (/** @type {any} */ t, /** @type {import('./switch-facts.mjs').Swi
 const EFFORT_WORDS = { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max' };
 /**
  * What the row must name for the model: the family (“Sonnet 5.5”), or the id. On Codex’s default, the model Codex
- * reported for the turn (server/adapters/codex.mjs, startTurn), and false when it reported none of its own, since a
+ * reported for the turn (server/adapters/codex-start.mjs, startTurn), and false when it reported none of its own, since a
  * row on “Codex’s default” then never got it. Null when any will do: Kiro’s router names no model.
  * @param {{ backend: string, model: string }} t @param {import('./switch-facts.mjs').Switch} s
  * @returns {string|null|false}

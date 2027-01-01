@@ -73,7 +73,7 @@ test('#1975 the limit ending a background subagent wakes the agent once, naming 
   }
 });
 
-test('#1975 a shutdown during a running turn wakes no one: the restart’s resend tells the agent, as on main', { timeout: 15_000 }, async () => {
+test('#1975 a shutdown during a running turn wakes no one: its entries, given again, tell the agent, as on main', { timeout: 15_000 }, async () => {
   // background-done held at line 28, its first turn still running (its result is at 32).
   const r = room(['background-done', 'block'], { pauseAfter: 28, resume: new Promise(() => {}) });
   r.rt.sendMessage(r.t.id, { text: '@coder run the job in the background' });

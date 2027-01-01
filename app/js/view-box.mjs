@@ -1,5 +1,5 @@
-// What a transcript's view holds and shows (#508's design, "Browser"): the held measure of its end and newest
-// message, and what you can see of it. Moved from view-state.mjs, unchanged; its scroll box is view-geometry.mjs's.
+// What a transcript’s view holds and shows (designs/508/design.md, “Browser”): the held measure of its end and newest
+// message, and what you can see of it. Its scroll box is view-geometry.mjs’s.
 
 import { box, viewTop } from './view-geometry.mjs';
 

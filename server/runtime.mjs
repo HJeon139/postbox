@@ -136,7 +136,7 @@ export class Runtime {
     this.delivery = new Delivery({ store, bus: this.bus, running: this.running, chainHeld: () => false, sizeOf: entrySize(store) });
     // The person’s messages sent while their files upload, whose entries wait for the files (#2064).
     this.uploads = new ArrivingUploads({ store, threads: this.threads, delivery: this.delivery, gated: (fn) => gated(this, fn) });
-    // Turns: the one way a turn starts, each start one of its steps (server/turn-service.mjs), reaching waiting code
+    // Turns: the one way Postbox starts a turn, each start one of its steps (server/turn-service.mjs), reaching waiting code
     // only through its asks port. A card that opens closes the turn’s reply segment, synchronously, before the card
     // offers its need, so the reply goes on below it (designs/architecture/services.md, “card.opened must be synchronous”).
     this.turnService = new Turns(this, { asks: asksPort(this) });
@@ -148,7 +148,7 @@ export class Runtime {
     this.timers = new Map(); // scheduleId → timeout
     this.watchdogs = new Set(); // stopped turns’ watchdogs, cleared by close (server/runtime-close.mjs)
     // What each conversation’s agents changed, ran and published (#132).
-    this.ledger = ledger ?? new Ledger({ store, blobs: this.blobs, home: this.home });
+    this.ledger = ledger ?? new Ledger({ store, blobs: this.blobs, home: this.home, hosts });
     // Turns of agents whose persona runs on a remote host (#120): server/remote/turns.mjs.
     this.hosts = hosts ?? null;
     // Where each agent runs (designs/architecture/services.md, “Placement”). Moving an agent waits for a turn running
@@ -790,9 +790,9 @@ export class Runtime {
 
   // ── UI tools (the same set MCP exposes): server/ui-tools.mjs ──────────────────────
 
-  /** @param {string} sessionId @param {any} [turn]  the turn the tools act for; null outside a turn */
-  toolsFor(sessionId, turn = null) {
-    return toolsFor(this, sessionId, turn);
+  /** @param {string} sessionId @param {any} [turn]  the turn the tools act for; null outside a turn @param {{ hostImages?: boolean }} [o] */
+  toolsFor(sessionId, turn = null, o = {}) {
+    return toolsFor(this, sessionId, turn, o);
   }
 }
 

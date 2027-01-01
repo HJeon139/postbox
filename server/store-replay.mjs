@@ -1,17 +1,8 @@
-// Recovery on load (server/store.mjs; #508’s storage design, “Recovery on load”): the log segments after the snapshot
-// are read in order, and each line (shared/log-lines.mjs: one event, or a commit’s array) is applied above the state’s
-// seq. What a damaged line means:
-//
-// - A fragment WITHOUT its newline at the end of the LAST segment never finished: the writer puts a line and its newline
-//   in one write and acknowledges nothing before the fsync, so it’s cut off, whether or not it parses, and warned about.
-// - A newline-terminated line that doesn’t parse, or a malformed group (an empty array, an event without an integer
-//   seq, seqs that aren’t consecutive, a group across the snapshot’s seq), is damaged acknowledged history: load()
-//   REFUSES, naming the file and the line, even when it’s the last line, rather than dropping it or what follows. So
-//   does a fragment in any segment but the last.
-// - A GAP in seq, against the applied seq (a segment’s first lines are often ones the snapshot already holds, and are
-//   skipped): acknowledged history was lost, and refusing wouldn’t bring it back, so the store starts, warns, and keeps
-//   the range as `store.lost` for the status line (PR 1b).
-// A commit whose seqs are all applied is skipped whole, and a commit’s opId is remembered for a retry (store.ops).
+// Recovery on load (server/store.mjs; designs/508/storage-design.md, “Recovery on load”): the log segments after the
+// snapshot are read in order, and each line (shared/log-lines.mjs) is applied above the state’s seq. A fragment
+// without its newline at the end of the last segment never finished, and is cut; any other damaged line or malformed
+// group refuses the load, naming where it is. A gap in seq starts, warns and keeps the range as `store.lost`. A
+// commit’s opId is remembered for a retry (store.ops).
 
 import { eventsOf } from '../shared/log-lines.mjs';
 import { apply } from '../shared/state.mjs';

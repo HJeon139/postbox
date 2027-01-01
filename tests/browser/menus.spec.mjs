@@ -1,7 +1,6 @@
 // Menus fit the window (#36): an app’s version menu with 30 versions is no taller than the window, starts inside it,
 // scrolls, opens with the version shown in view, and clips each summary to one line; the shared menu’s other uses (the
 // composer’s +, which opens above its button, and the places menu) still open whole and inside a short window.
-// Moved from tools/checks/menus.mjs (#303).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

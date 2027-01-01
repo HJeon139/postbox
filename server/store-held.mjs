@@ -1,23 +1,6 @@
-// The pending read (#601, designs/508/601-held-view.md): a list as memory will hold it once the emits held behind a commit
-// are released. An emit made while a commit is queued or in flight is held, not numbered, applied or broadcast until
-// the commit settles (server/store.mjs; storage-design.md §6.3), and every held emit is released onto memory in order,
-// whether the commit resolves or fails (store-commit.mjs, store-retry.mjs). The published state (store.state,
-// store.items()) is what the page, the stream, the read tools and every other reader see (design.md, “visible to
-// anything … only after its sync”; T-31). The pending read is for in-process code whose decision would be wrong on a
-// list that held writes have superseded, each call site placed in tests/store-held-guard.test.mjs.
-//
-// It applies held emits without the commit in front of them, whose events don’t exist until the writer runs its
-// builder, so it is exact only while no commit touches the list read. One does: the archive pass’s turn.archive (#305,
-// server/work-archive.mjs), placed in the guard beside these readers. While it is in flight, a pending read still shows
-// the turn’s moved entries and full activity, with held emits on top, and a held work.patch for a moved entry is
-// dropped at the release (designs/305-archive-turns.md, “One pass”). What the pending readers decide on, the kept
-// entries and the newest turns, isn’t moved, so it reads the same before, during and after (T-16). A pending item has
-// no position yet (B1 assigns n at the release), so no pending reader may depend on one.
-//
-// A view is kept per list, and per collection, and grows as emits are held: while a commit is stuck in its fsync, a
-// streaming reply holds an item.text per chunk and readers run per chunk, so each held event is applied once, not once
-// per read. It is
-// rebuilt when the state changes (record()), and dropped when nothing is held.
+// The pending read (#601, designs/architecture/store.md, “The pending read”): a list as memory will hold it once the emits
+// held behind a commit are released, for in-process code whose decision would be wrong on a superseded list. Each call
+// site is placed in tests/store-held-guard.test.mjs.
 
 import { itemOf, noteReplaced, positionOf, turnItemsOf } from '../shared/item-index.mjs';
 import { markedItemsOf } from '../shared/marked-items.mjs';
@@ -50,6 +33,8 @@ const ENTITIES = /** @type {const} */ ({
   // A persona just made behind a held commit, which a session joining it reads (POST /api/personas with join, and an
   // attached Claude Code session, #1247’s class).
   personas: { event: 'persona', removed: 'persona', patched: null },
+  // A person’s record, whose next save changes only the fields it’s sent (#2794, server/people.mjs).
+  people: { event: 'person', removed: null, patched: null },
   // A project changed behind a held commit, whose folder a `!` command runs in (#1292), or deleted there, which a delete
   // that counts the projects and a conversation started in one read (#119).
   projects: { event: 'project', removed: 'project', patched: null },
@@ -117,6 +102,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  *   cards: (threadId: string) => Entry[],
  *   running: (threadId: string) => Entry[],
  *   appReviews: (threadId: string) => Entry[],
+ *   openReviews: (threadId: string) => Entry[],
  *   inboxEntry: (sessionId: string, id: string) => Entry | undefined,
  *   workEntry: (convId: string, id: string) => Entry | undefined,
  *   workQuery: (convId: string) => ReturnType<typeof workQuery>,
@@ -126,6 +112,7 @@ const heldOn = (store, name) => Boolean(store.held) && /** @type {any} */ (store
  *   session: (id: string) => Entry | undefined,
  *   sessions: () => Readonly<Record<string, Entry>>,
  *   persona: (id: string) => Entry | undefined,
+ *   person: (id: string) => Entry | undefined,
  *   project: (id: string) => Entry | undefined,
  *   projects: () => Readonly<Record<string, Entry>>,
  *   clock: (sessionId: string) => Entry | null,
@@ -152,6 +139,7 @@ export function pendingReads(store) {
   reads.cards = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'cards');
   reads.running = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'running');
   reads.appReviews = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'appReviews');
+  reads.openReviews = (/** @type {string} */ threadId) => markedItemsOf(items(threadId), 'openReviews');
   reads.inboxEntry = (/** @type {string} */ sessionId, /** @type {string} */ id) => pendingEntry(store, 'inbox', sessionId, id);
   reads.workEntry = (/** @type {string} */ convId, /** @type {string} */ id) => pendingEntry(store, 'work', convId, id);
   reads.workQuery = (/** @type {string} */ convId) => workQuery(listView(store, 'work', convId)?.entries ?? store.state.work?.[convId] ?? []);
@@ -162,6 +150,7 @@ export function pendingReads(store) {
   reads.session = (/** @type {string} */ id) => pendingEntity(store, 'sessions', id);
   reads.sessions = () => pendingCollection(store, 'sessions');
   reads.persona = (/** @type {string} */ id) => pendingEntity(store, 'personas', id);
+  reads.person = (/** @type {string} */ id) => pendingEntity(store, 'people', id);
   reads.project = (/** @type {string} */ id) => pendingEntity(store, 'projects', id);
   reads.projects = () => pendingCollection(store, 'projects');
   reads.clock = (/** @type {string} */ sessionId) => pendingClock(store, sessionId);
@@ -172,11 +161,8 @@ export function pendingReads(store) {
 }
 
 /**
- * An agent’s run clock as memory will hold it once what is held is released (shared/run-clock.mjs): its held events
- * applied in order to a copy, by the reducer, so a clock started, paused or expired behind a held commit holds and
- * times its agent at once (#1526). Only the run clock’s own code reads it, and only with POSTBOX_RUN_CLOCK=1, so no
- * index of held events names clocks: a read walks what is held. Delivery.ready asks on every wake while a commit is
- * held, so each such wake walks the held log once; that’s fine for a timed UAT room, whose held log is short.
+ * An agent’s run clock as memory will hold it once what is held is released (shared/run-clock.mjs), so a clock changed
+ * behind a held commit holds its agent at once (designs/architecture/run-clock.md, “Behind a held commit”).
  * @param {import('./store.mjs').Store} store @param {string} sessionId @returns {Entry|null}
  */
 function pendingClock(store, sessionId) {
@@ -262,9 +248,7 @@ function collectionView(store, coll) {
 /**
  * One entry of a list as memory will hold it once what is held is released, in O(1) (#712b): an item of a thread, or a
  * work entry of a conversation (#2083). It reads the view's own entries, which the index keeps exact as held events
- * apply, rather than its frozen copy, which is new after each held event and costs the whole list to make. And only
- * while a held event touches this list: its view outlives its own held events while another list's are still held,
- * and read then it missed what was published since its last read (an entry added, a command's end).
+ * apply, rather than its frozen copy, which is new after each held event and costs the whole list to make.
  * @param {import('./store.mjs').Store} store @param {PendingList} list @param {string} key @param {string} id
  */
 function pendingEntry(store, list, key, id) {

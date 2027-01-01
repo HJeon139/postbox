@@ -80,16 +80,10 @@ export function messagesOf(se, handle = se?.handle) {
 }
 
 /**
- * Every message Postbox sent one agent from another, read from the run’s store: recordAgentMessage
- * (server/side-threads.mjs) keeps an agent’s latest six on its session, and writes them through updateSession, so each
- * change is a session.patch in the log (designs/508, “Store events”), carrying only the fields that changed. The
- * patches are applied onto each session as the log left it (patchSession, shared/state.mjs, the reducer’s own rule),
- * seeded from the snapshot, which is the state itself; a patch for a session neither held is dropped, as the reducer
- * drops it. A wake Postbox refuses has none. Each read parses only what the log gained since the last one in this
- * process, and returns it merged with known, what earlier reads found, which the caller keeps; that also covers a
- * snapshot deleting the segments it covers. If one does between two reads, and more than six messages reached one
- * agent meanwhile (the session keeps its latest six, `.slice(0, 6)` in recordAgentMessage), the oldest are lost, and a
- * delivered call reads as refused.
+ * Every message Postbox passed one agent from another, read from the snapshot’s sessions, `session` events and the
+ * session.patch events recordAgentMessage (server/side-threads.mjs) writes; a refused wake has none. Each read parses
+ * what the log gained since the last, merged with known. The session keeps only the latest six, so a snapshot between
+ * two reads can lose older ones, and a wake that went then reads as refused.
  * @param {string} data  the run’s Postbox data folder
  * @param {{ handle: string, from: string, text: string, at: number }[]} [known]
  */

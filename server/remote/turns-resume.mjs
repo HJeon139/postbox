@@ -1,10 +1,12 @@
-// Hung remote turns, and the waits for a host (#120, server/remote/turns.mjs, the header; D2): a turn quiet for its
+// Hung remote turns, and the waits for a host (#120; designs/architecture/remote-hosts.md, “Turn states”, and “Open
+// questions”, 2, for when one resumes on its own): a turn quiet for its
 // host’s stallTimeout is stopped, one Interrupted resumes on its own once the host is back, one stopped with Sign-in
 // needed only once the host’s signInCheck passes, and a turn Postbox restarted during is attached again once the
 // host’s welcome lists it.
 
 import { replacedReply } from '../../shared/marked-items.mjs';
 import { forgetAsk } from '../person-mentions.mjs';
+import { picturesAbandoned } from '../review-picture-asks.mjs';
 import { checkAsks } from '../review-turns.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { retryHostWake } from '../scheduled-wakes.mjs';
@@ -15,13 +17,14 @@ import { continuing, settleTaken } from './turns-origin.mjs';
 import { endOrphanCards } from './turns-prompts.mjs';
 import { AUTO_RESUMES, isBack, ON_HOST, remoteOf, remotes, SIGN_IN_RECHECK_MS, updateRemote } from './turns-shared.mjs';
 import { checkStalls } from './turns-stalls.mjs';
-import { askStop } from './turns-stops.mjs';
+import { askStop, checkStops } from './turns-stops.mjs';
 
 /** @typedef {import('./turns.mjs').RemoteTurns} RemoteTurns */
 
 /** The periodic look: stalls, and sign-in waits whose check is due. @param {RemoteTurns} rts */
 export function tick(rts) {
   checkStalls(rts);
+  checkStops(rts);
   // Each session as written: a Sign-in needed held behind a commit waits for its check too (#623).
   for (const se of remotes(rts))
     if (se.remoteTurn?.state === 'signin' && se.remoteTurn.resume && rts.now() - (rts.checkedAt.get(se.id) ?? 0) >= SIGN_IN_RECHECK_MS)
@@ -215,11 +218,10 @@ function giveUpAttach(rts, sessionId, { r, now, persona, listed, moved, unregist
 }
 
 /**
- * A host turn whose start the host never confirmed, missing from its welcome after a restart (#2088): the start never
- * became a turn there, as when Postbox stopped between sending it and the host’s `started`. It isn’t Interrupted:
- * what it took goes again, as a resend, to the agent’s next turn, which takes this host turn’s ID (allocate), so a
- * start that did reach the host after all is turn-exists and attaches rather than running twice. False, and it’s
- * Interrupted as before, when it took nothing that can go again (a wake, or a turn from before entries).
+ * A host turn whose start the host never confirmed, missing from its welcome after a restart (#2088), goes again
+ * rather than show as Interrupted (designs/architecture/remote-hosts.md, “Postbox restarts before the host confirmed a
+ * start”). False, and it’s Interrupted as before, when it took nothing that can go again (a wake, or a turn from before
+ * entries).
  * @param {RemoteTurns} rts @param {string} sessionId @param {any} r  the session’s remoteTurn
  */
 function startAgain(rts, sessionId, r) {
@@ -290,6 +292,8 @@ export function interrupted(rts, sessionId, why, { unkilled = false, noBackend =
   // Its backend isn’t registered here, so it can’t resume until it is: the hint says so (#965, resumeHint).
   if (noBackend) resume.noBackend = true;
   updateRemote(rts, sessionId, { state: 'interrupted', at: rts.now(), resume });
+  // What it carried of a review’s pictures can’t be settled by an attach now: it goes, and its asks wait again (#2581).
+  picturesAbandoned(rt, sessionId, se.remoteTurn.rtTurn);
   // An interrupted host turn needs the person, and ends any wait to retry a provider’s failure (#1713).
   forgetWait(rt, sessionId);
   rt.sessions.update(sessionId, {

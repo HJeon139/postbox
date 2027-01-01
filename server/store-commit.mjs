@@ -1,19 +1,8 @@
-// The store’s writer (server/store.mjs; #508’s storage design, “The writer” and “commit”): one loop that appends every
-// line to the current log segment, in the order the events were numbered, and takes the snapshots.
-//
-// A commit is several events written as ONE line (shared/log-lines.mjs): a plain event line when it holds one event, a
-// JSON array of `{seq,type,data}` with consecutive seqs when it holds several; its opId rides as `op` on the first
-// event. The bytes are written whole, then fsynced, and only then is the batch applied to the state, kept for since()
-// and broadcast: before the fsync, nothing of it shows anywhere. Emits made while a commit is queued or in flight are
-// held (not numbered, not applied, not broadcast) and released, in order, once it resolves or fails, from the JSON made
-// when they were called, so memory, log and stream keep one order. Commits queued together share one fsync. What
-// one run of code emits (server/store-run.mjs) is one line too, in the same form, written without an fsync. A segment’s first commit also fsyncs the folder, so a file made a
-// moment ago can’t vanish with an acknowledged commit in it.
-//
-// When a write or an fsync fails, the line may be on disk, whole or torn, and nothing here settles that: every queued
-// commit is rejected with the cause and the store closes to commits until Postbox restarts (#508’s Q9), when load()
-// reads whatever landed (server/store-recover.mjs, the one recovery path). Retry as a reload is 1b’s; the generation
-// check is its seam: a loop whose generation is no longer the store’s finishes its step and publishes nothing.
+// The store’s writer (server/store.mjs; designs/508/storage-design.md, “The writer”, “commit” and “When a write fails
+// (ST-3)”): one loop that appends every line to the current log segment, in the order the events were numbered, and
+// takes the snapshots. A commit’s bytes are written whole, then fsynced, and only then applied, kept for since() and
+// broadcast: before the fsync, nothing of it shows anywhere. A loop whose generation is no longer the store’s finishes
+// its step and publishes nothing.
 
 import { releaseLive } from './store-live.mjs';
 import { opRecord, refuseReserved, rejectedError } from './store-reject.mjs';
@@ -114,7 +103,7 @@ function applyCommits(store, commits) {
   }
 }
 
-/** A commit’s events as its log line (the header): the event itself for one, the array for several. */
+/** A commit’s events as one log line (designs/508/storage-design.md, “The line format”): the event for one, the array for several. */
 const lineOf = (events) => `${JSON.stringify(events.length === 1 ? events[0] : events)}\n`;
 
 /**
@@ -266,7 +255,7 @@ export async function run(store, gen) {
 }
 
 /**
- * Commits events as one durable line (see the header). `events` is an array of `{type, data}`, or a function of the
+ * Commits events as one durable line (designs/508/storage-design.md, “The line format”). `events` is an array of `{type, data}`, or a function of the
  * state that gives one, evaluated when the commit is sequenced. Resolves `{ seq, duplicate }` once the line is fsynced;
  * rejects with the cause while the store is closed.
  * @param {import('./store.mjs').Store} store @param {any[] | ((state: any) => any[])} events @param {{ opId?: string, internal?: boolean }} [opts]

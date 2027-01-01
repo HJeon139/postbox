@@ -1,6 +1,6 @@
 // Files in the agent’s folder on the host (#120): show_app’s and update_app’s codePath and files, and a review block’s
-// images (#780), which Postbox can’t read, read by the daemon’s broker before the call crosses. broker.mjs’s header says why each file is checked
-// twice.
+// images (#780), which Postbox can’t read, read by the daemon’s broker before the call crosses. Why each file is
+// checked twice: designs/architecture/remote-protocol.md, “The agent’s files are read on the host”.
 
 import { constants as fsConstants, promises as fsp } from 'node:fs';
 import { basename, resolve, sep } from 'node:path';
@@ -39,7 +39,7 @@ async function openedInside(fh, root, real) {
 
 /**
  * Reads a file the agent named, in its folder on the host, followed through links so a link can’t reach outside it.
- * server/runtime.mjs’s agentFile, with one folder. The agent can change its folder while this runs, so the path is
+ * server/agent-files.mjs’s agentFile, with one folder. The agent can change its folder while this runs, so the path is
  * checked, then the file opened is checked again (openedInside), and what’s read comes from that open file.
  * @param {string} folder @param {unknown} path @param {number} max @param {string} what
  * @param {{ beforeOpen?: (real: string) => unknown }} [hooks]  for tests: beforeOpen runs between the check and the open
@@ -85,7 +85,7 @@ async function folderFile(folder, path, max, what, hooks = {}) {
 }
 
 /**
- * show_app’s and update_app’s codePath and files, read from the agent’s folder: server/runtime.mjs’s appFiles, except
+ * show_app’s and update_app’s codePath and files, read from the agent’s folder: server/agent-files.mjs’s appFiles, except
  * that the files go in the call as base64 for Postbox to store.
  * @param {string} folder @param {Record<string, any>} args @param {{ beforeOpen?: (real: string) => unknown }} [hooks]  for tests
  * @returns {Promise<Prepared>}
@@ -121,12 +121,6 @@ export async function inlineAppFiles(folder, args, hooks = {}) {
   return { ok: true, args: out };
 }
 
-/** A block without its files, as the catalog validates it. @param {Record<string, any>} block */
-export function withoutFiles(block) {
-  const { files: _files, ...rest } = block;
-  return rest;
-}
-
 /** What the call’s message takes besides its arguments, with room to spare (encodedBytes of a `tool`). */
 const MESSAGE_BYTES = 4096;
 
@@ -140,7 +134,10 @@ const MESSAGE_BYTES = 4096;
  */
 export async function inlineReviewFiles(folder, args, hooks = {}) {
   const { files: wanted, ...block } = args.block;
-  if (block.type !== 'review') return { ok: false, text: 'Only a review block carries files: images its Markdown shows. Send this block without files.' };
+  // A block with no type is an update that names its block by id, whose type only Postbox knows (#2746); a show_block
+  // without one, the host’s catalog refuses once its files are read (broker-tools.mjs).
+  if (block.type !== undefined && block.type !== 'review')
+    return { ok: false, text: 'Only a review block carries files: images its Markdown shows. Send this block without files.' };
   if (!Array.isArray(wanted)) return { ok: false, text: 'files is a list: [{ name?, path }].' };
   // Every file’s name and path first, which always go, so the bytes of the ones that can be sent take only what’s left
   // (#2219): many long paths after them don’t fill the call. Past the ones Postbox lists, it only counts them.

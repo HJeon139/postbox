@@ -1,7 +1,6 @@
 // A message you send (#110, #121, #228): who it goes to (the agents you @-mention, joined if they weren’t here, else
 // the one you reply to), whether it waits in the queue for a busy agent or goes now, and the threads it links to,
-// which its agents are told how to read. It’s posted when it’s sent, and each agent it goes to gets an inbox entry. Moved out of
-// server/runtime.mjs; Runtime keeps a method of each name that delegates here.
+// which its agents are told how to read. It’s posted when it’s sent, and each agent it goes to gets an inbox entry.
 
 import { cutText } from '../shared/text-parts.mjs';
 import { httpError, retiredError } from './helpers.mjs';

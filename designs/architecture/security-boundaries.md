@@ -6,7 +6,11 @@ Part of [the architecture](../architecture.md). Who Postbox answers, what the pa
 
 **Decision.** Postbox listens on 127.0.0.1 only, and answers only requests addressed to `127.0.0.1:<port>` or `localhost:<port>`: any other `Host` gets 421, which keeps out DNS rebinding. A write whose `Origin` is another origin’s gets 403, another port on this computer included, though the browser counts that as the same site. Both checks run before any route, in `server/index.mjs`, and before the page’s token is checked.
 
-**How long a request may take is set, not left to chance.** A request’s headers have 60 seconds (`HEADERS_TIMEOUT_MS` in `server/http-server.mjs`), which ends a client that sends them slowly. There’s no limit on a whole request’s time: uploads have no size limit since #870, and Node’s 300-second default capped them by link speed without stopping a slow client, which only had to open a new connection (the owner’s choice of 29 November 2026, #2022). Each body has its own deadline instead: a JSON body 60 seconds (`server/request-body.mjs`), and an upload is held to the rule below like any other body. Every request whose body is still arriving, from the moment it arrives, is held to the same 64 KB every 30 seconds until all of it has (`BODY_PROGRESS`, `server/http-server.mjs`): one no route reads (a 403 from the Origin or token check, a 404, a refused upload), which Node still reads for the connection’s next request, and one sent to a route that never answers, such as the event stream. A bodyless request, the event stream’s own GET included, isn’t cut. How many connections are open at once is unbounded, here and before. A change to any of these is a change to this boundary (`tests/http-server-timeouts.test.mjs`, `tests/process/request-deadlines.test.mjs`).
+**How long a request may take is set, not left to chance.** A request’s headers have 60 seconds (`HEADERS_TIMEOUT_MS` in `server/http-server.mjs`), which ends a client that sends them slowly. There’s no limit on a whole request’s time: uploads have no size limit since #870, and Node’s 300-second default capped them by link speed (about 750 MB on a 20 Mbit/s uplink) without stopping a slow client, which only had to open a new connection (the owner’s choice of 29 November 2026, #2022). Each body has its own deadline instead: a JSON body 60 seconds (`server/request-body.mjs`), and an upload is held to the rule below like any other body. Every request whose body is still arriving, from the moment it arrives, is held to the same 64 KB every 30 seconds until all of it has (`BODY_PROGRESS`, `server/http-server.mjs`): one no route reads (a 403 from the Origin or token check, a 404, a refused upload), which Node still reads for the connection’s next request, and one sent to a route that never answers, such as the event stream. A bodyless request, the event stream’s own GET included, isn’t cut. An unread body past what the socket buffers stops arriving, so it’s closed by that rule, on a route that never answers too; a browser sends the event stream no body. How many connections are open at once is unbounded, here and before. A change to any of these is a change to this boundary (`tests/http-server-timeouts.test.mjs`, `tests/process/request-deadlines.test.mjs`).
+
+**An idle connection stays open 120 seconds** (`KEEP_ALIVE_MS` in `server/http-server.mjs`, #1726). Node’s default closes one after 5 seconds, plus a 1-second buffer, and a client that reuses it at that moment gets `ECONNRESET`: Playwright’s request context did, on CI. Go’s and Rust’s hyper clients, which an agent’s MCP client may be, keep an idle connection 90 seconds without reading the `Keep-Alive` hint, and a tool call is a POST nothing retries, so Postbox keeps one longer than they do.
+
+**A quit waits on no reader that stopped** (`closeServer` in `server/http-server.mjs`, #2219). `close()` ends only the connections idle at that moment, so `closeServer` first drops the idle time to 1 ms, and a connection whose response was still going ends about a second after that response, not 120 seconds later. An answer still being sent when it looks twice, 2 seconds apart, is cut off: a page that paused a video, or a download, reads no more of it, and the quit waited for it without end. A request whose body is still arriving is never cut, nor one not answered yet: an upload takes as long as it needs while it moves, and one that stops is ended by its own progress, as above.
 
 **Hosted, the address is the deployment’s.** A Postbox started with `--hosted <settings file>` listens on every address of its container and answers only the one public origin the file names: every other `Host` gets 421, loopback included, and a write from any other `Origin` gets 403 (`server/request-gate.mjs`). Because it no longer listens on this computer alone, `!` commands and an app’s links are refused for every request by the check that was already there. One path, `/health`, answers GET and HEAD for any `Host` with a fixed body, for the load balancer’s check. Every other request needs a person the load balancer signed in ([hosted.md](hosted.md), “The address it answers” and “Who is asking”). Without the flag nothing here changes.
 
@@ -17,7 +21,7 @@ Part of [the architecture](../architecture.md). Who Postbox answers, what the pa
 - **How the page gets it:** in a cookie set when a browser loads `/`, named for the port (`pb_token_<port>`), with `HttpOnly`, `SameSite=Strict` and `Path=/`. The browser sends it with the page’s own requests, so the page’s code never handles it.
 - **Only a browser gets it:** the cookie comes only with a request that carries a browser’s Fetch Metadata: a navigation (`Sec-Fetch-Mode: navigate`), or `Sec-Fetch-Site` of `same-origin` (the page’s own fetch of `/`, its refresh after a restart) or `none`. A request without them, such as a plain `curl /`, gets the page and no cookie.
 - **The check:** a constant-time comparison, before any route runs.
-- **Agents keep their own way in:** `/mcp`, which carries the agent’s session and its turn’s token. Since #54, a tool call needs the token of the session’s running turn, which only the backend process Postbox started for that turn has; a call with only the session id is refused.
+- **Agents keep their own way in:** `/mcp`, which carries the agent’s session and its turn’s token. Since #54, a tool call needs the token of the session’s running turn, which only the backend process Postbox started for that turn has; a call with only the session id is refused. A Claude Code or Codex process on this computer that outlives its turn, for background work it started, keeps its token: between turns it may read but not write, and the token is refused from the moment Postbox decides to end the process ([background-processes.md](background-processes.md), “Codex”; `server/mcp-caller.mjs`).
 
 ```mermaid
 sequenceDiagram
@@ -115,7 +119,17 @@ A live sprint or CI board from the team’s own files is the second case.
 - **A file is copied only while it is the one that was checked:** it’s opened inside the agent’s folders, never through a link swapped in, and its type is read from that open file. Its size and times are compared as it’s opened and after the last byte, so the bytes copied are the ones checked.
 - **Files copy from an agent’s host in chunks of a transfer the host’s broker recorded** for that call, by a transfer id, never by a path Postbox names. Postbox takes a chunk only at the offset it asked for, in strict base64, and never past the recorded size.
 - **A file’s real path stays out of the state,** in a small record beside its copy, so it never reaches a page.
+- **An agent reads a review picture’s copy with no permission card,** and only that: a `Read` of exactly the path of a typed copy its running turn holds, while the file there is the one Postbox checked. The turn holds the copies of the pictures of the reviews that ask its agent or that a read of its agent’s asked for, and those a `read_message` in it fitted to give by path, at the review’s current revision or an earlier one it still keeps; a host turn holds none ([permissions.md](permissions.md), “A Read of a review picture’s copy needs no card”).
 - **Every copy is held to its progress,** 64 KB every 30 seconds, and never to a total time.
+
+## Files that move to and from a host
+
+**Built** for [#2592](https://github.com/HJeon139/postbox/issues/2592), a temporary agent on another computer ([child-sessions.md](child-sessions.md), “On another computer”): `file-put`, `file-read` and `file-end` ([remote-hosts.md](remote-hosts.md), “Postbox and the daemon”).
+- **A transfer is named by a UUID alone,** never a path, on either side. Its files are under the host’s `~/.postbox-remote/transfers`, 0700 and 0600.
+- **Postbox reads back only a file the daemon recorded for it to read.** A file Postbox sent can’t be read again, and an id the daemon didn’t record gets `file-gone` with nothing read.
+- **A file is whole only once its SHA-256 matches the one it was sent with,** on whichever end receives it, and one that differs is deleted. The hash only catches damage on the way: the sender names it, so a host that sends something else sends its hash too. What came is checked for what it is by what takes it, such as git’s checks of a bundle. Each chunk is strict, padded base64 of at most 256 KiB, at the offset asked for and never past the size given.
+- **Neither end writes through a link:** a file that comes is made new, through no link, and a failure removes only a file the transfer made; a file the daemon records to send is opened through no link to set its mode and size.
+- **A host keeps 1 GiB free:** a transfer that would leave less is refused before a byte is written.
 
 ## What a host can tell this computer
 
@@ -130,6 +144,19 @@ A live sprint or CI board from the team’s own files is the second case.
 
 **Revisit when** a host reports figures that decide more than the bar and a fallback reset time.
 
+**Built** ([#2716](https://github.com/HJeon139/postbox/issues/2716)). A host also says its own `hostname` in its welcome, and a host reached by an IP address, with no short name, goes by it (remote-hosts.md, “A host in the agents list is a badge”):
+- **What it can change:** the name agents and the person see for that host, in the badge and in `start_agent`’s `computer`.
+- **What it can’t:**
+  - Send anything but its first label, in a–z, 0–9 and the hyphen, at most 63 characters, into the state, the page or a turn. The page draws it as text.
+  - Take a name another computer goes by, or would: Postbox’s own computer’s, another host’s badge, the name another keeps under its short name, another’s `host-` name, or `removed`.
+  - Name the host after a rename, from a link to the old destination.
+  - Override the person’s short name, or a machine name they typed as the destination.
+
+**Built** ([#718](https://github.com/HJeon139/postbox/issues/718)). A host also says where the commits recorded on it stand, when Work or `read_worktrees` asks (`observe`, [remote-protocol.md](remote-protocol.md), “Temporary agents’ folders”):
+- **What it can change:** the checkout folder shown for its own commits, and whether each reads as pushed or as off its branch.
+- **What it can’t:** say anything of a commit recorded elsewhere, or send a folder that isn’t an absolute path free of control and invisible characters, or more than the 16 states asked for.
+- **What the host is asked:** a folder and commit IDs its own agents’ streams reported. Its daemon runs git there as for a turn, with every command the repository’s config names turned off, and it contacts no remote.
+
 ## What an Antigravity agent’s hook holds
 
 **Decision** (18 December 2026, #2502; the owner, the same day: “Harness decides all”, and Postbox “does not police permissions management”). In Auto, agy runs with `--mode auto`, and agy’s own auto mode decides every call: its terminal sandbox, its review of a command that would leave it, and the person’s own agy allow, ask and deny rules ([Google’s modes page](https://antigravity.google/docs/cli/modes)). The persona’s Tools checklist and its “Can publish” don’t bind an Antigravity agent in Auto: the agent is told what’s off, and agy decides. Postbox’s PreToolUse hook ([`server/remote/host/agy-auto.mjs`](../../server/remote/host/agy-auto.mjs)) never asks the person there ([Google’s hooks page](https://antigravity.google/docs/hooks)):
@@ -142,6 +169,20 @@ Where agy’s Auto isn’t available (business and enterprise accounts, or no te
 **What it protects against.** An agent turning Postbox’s hook off, or changing its plugin, by editing them through an edit tool. A command can still reach them; agy’s Auto judges a command. And `permission_prompt`, which would let an agent put a card of its own in front of the person.
 
 **Revisit when** agy lets a plugin hold its own files without a hook, or when agy’s Auto changes what it does headless.
+
+## What a UAT run’s agents inherit
+
+**Decision** (25 December 2026, [#2748](https://github.com/HJeon139/postbox/issues/2748)). The UAT runner starts real agents on the person’s computer, whose shells inherit its Postbox’s environment. That environment holds the variables on a list of what a run needs (`tools/uat/passed-env.mjs`) and what the runner sets itself. Everything else in the runner’s own environment is left out, with two exceptions: a run with a `--host` keeps the ssh agent, which Postbox’s own ssh to the host needs, and `- github: real` keeps GitHub’s, git’s and ssh’s variables. The run’s Postbox starts, and restarts, with that environment alone, once the check below has passed on it (`checkedEnv`). The live harness checks use the same list, without the check below.
+
+**Why a list of what passes, not of what doesn’t.** A credential’s variable can have any name, and each new tool brings its own, so a list of credentials is complete only until the next one, and it fails without a word. A list of needs fails where someone sees it: a tool in the run misses a variable, and one line adds it. What a run needs is short, too: the shell and its locale, the way to the network, Postbox’s own variables, and each harness’s folder and sign-in.
+
+**What it protects against.** An agent in a test room that reaches a service as the person because a token, a cloud key or the ssh agent was there in its shell. The runner checks that before Postbox starts, in the person’s login shell, whose profile can put a credential back: it reads the names of the variables that hold something, never their values, and stops the run when one that says it’s a credential isn’t on the list. It reads the names in the `env` of Claude Code’s user settings too, since Claude Code hands them to its agents. There it excuses the names on the list, and a cloud provider’s variables while that provider’s switch is on, and it stops on a file it can’t read. The check knows a credential by its name, so it misses one whose name doesn’t say so: the list is the control, and the check catches what goes around it.
+
+**What it doesn’t.** It isn’t containment: agents run as the person, with the person’s harness setup, MCP servers included, and tools that keep a sign-in in the person’s home use it. tests/uat/e2e/README.md, “What keeps a run’s agents off GitHub”, lists what’s left, and what a run with a host or `- github: real` keeps. `- outside: none` is the closed kind of run ([walk-away-uat.md](walk-away-uat.md), “Nothing leaves the computer”).
+
+**Outside a UAT, nothing changes.** Agents in the person’s own Postbox get the person’s environment, as a terminal does.
+
+**Revisit when** a run needs a credential of its own, or agents in a UAT run as another user.
 
 ## What reaches the browser
 

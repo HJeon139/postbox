@@ -1,6 +1,6 @@
 // What a Kiro session_info_update says (_meta.kiro): context use, a turn’s start, a tool approval Kiro would have
 // asked and how it was resolved, the steering files it loaded, and an error Kiro shows, such as an MCP server that
-// failed to start (#489). Moved out of kiro-cli.mjs’s mapper.
+// failed to start (#489).
 
 import { reportDisplayError } from './kiro-display-error.mjs';
 

@@ -1,22 +1,7 @@
-// Where server code reads items, work, apps and schedules, and which of the two reads it uses (#601, designs/508/601-held-view.md).
-// The published reads (store.items(), item(), and store.state directly) show only what was applied. The
-// pending reads (store.pending, and the ledger's entries(), which uses it) show what is held behind a commit too. The
-// rule: a reader whose result decides a write the turn or a sweep makes reads pending; a reader whose result leaves
-// the process (the page, a read tool, a prompt, an HTTP answer), or a write the person aims at one item they can see,
-// reads published. A person’s answer to a card reads both: the card as they saw it, published, and as written, pending,
-// to refuse a second answer held behind a commit (#2003). Every site is placed here by file and enclosing function, so
-// a new reader of either kind fails until it is placed (the integrator's review of #611: a guard of pending sites alone
-// let a new published reader through).
-// Production commits are placed too: a commit in front of held emits that touches these lists makes a pending read
-// inexact (§5). Lines the formatter split (`rt.store\n  .items(`) are joined before matching. Forms it can't follow
-// fail outright: destructuring `pending`, `items`, `work`, `apps` or `schedules` out of the store or the state, reaching them by a
-// string key, binding the store, its pending reads or the ledger to a local, and calling items(), item()
-// or work() on anything but the store or its pending reads (the integrator's second review of #611: `const st =
-// rt.store; st.items(t)` passed), or through call, apply or bind. Optional chaining is read as a plain member. The guard
-// reads source text, not the program, so a form it doesn't match passes, and review reads for it: an optional call
-// (`rt.store?.items?.(t)`), an optional bracket (`rt.store?.["items"](t)`) and `Reflect.apply(rt.store.items, …)` are three. It reads every .mjs, .js and .cjs file under server/ except the store's own and server/remote/host/,
-// the host daemon, which has no store. Sessions have a pending read by id, for their writes and a delivery's wait
-// (#796's class), and so do schedules (#623).
+// Where server code reads items, work, apps and schedules, and which of the two reads it uses (#601,
+// designs/architecture/store.md, “The pending read”): every site is placed here by file and enclosing function, so a new
+// reader of either kind fails until it is placed. It reads source text, not the program: the forms it can’t follow, and
+// those it misses, are listed there, under “The guard”.
 // Threads follow the same rule for their writes (#796): tests/thread-write-guard.test.mjs places them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -37,11 +22,17 @@ const PUBLISHED = {
   'denial-answer.mjs': ['answerDenial'], // the person’s answer to a card they see
   'permission-cards.mjs': ['resolvePermission'], // the person’s answer to a card they see
   'permission-expiry.mjs': ['dismissPermission'], // the person’s Dismiss on a card they see (#721)
+  'stand-in-prompt.mjs': ['examplesFor', 'examplesFor', 'lastAt'], // the stand-in’s prompt: the person’s past decisions, newest conversations first (#2590)
+  'suggestions.mjs': ['askFor'], // the suggestion’s prompt: the chain that led to its leaf (#2604)
+  'stand-in-ask.mjs': ['ask'], // the stand-in’s prompt: the chain that led to its wait (#2590)
   'reactions.mjs': ['reactTool'], // reactTool finds an item the agent sees; toggleReaction reads store.pending (#2067)
-  'read-message.mjs': ['readMessage', 'readMessage', 'readConversation'], // read tools (T-31)
+  'read-message.mjs': ['readMessage', 'readMessage', 'readMessage', 'readConversation'], // read tools (T-31)
   'remote/turns-snapshot.mjs': ['readable'], // the snapshot sent to a host: it leaves the process
   'memory-service.mjs': ['reviewRead'], // which thread a review read_message names is in, as the agent sees it (#2217)
+  'review-copies.mjs': ['clearUnnamed'], // the items as loaded, at a start, before any call can place a copy (#2602)
+  'review-note.mjs': ['recentItems'], // only published messages go to the one-shot model (#2824)
   'review-files.mjs': ['findReviewFile'], // a review’s image, as an HTTP answer to the page (#780)
+  'review-picture-reads.mjs': ['movedNote'], // a review’s pictures, for a read tool: has it changed since its text was read (#2581)
   'review-route.mjs': ['servedReview'], // that it’s a review the page has, as an HTTP answer to it (#2217)
   'review-revisions.mjs': ['servedRevision'], // an older revision’s text, as an HTTP answer to the page (#2213)
   'runtime.mjs': ['resolveProposal'], // a person’s action on an item they see
@@ -94,12 +85,15 @@ const DIRECT = {
 
 /** Ledger.entries() and entry(), which read store.pending.work. */
 const LEDGER = {
-  'ledger-commands.mjs': ['turnEnded', 'commandSeen', 'compare', 'newCommits', 'newCommits', 'leftBranch'], // commands and commits the turn is recording
+  'ledger-commands.mjs': ['turnEnded', 'commandSeen', 'compare', 'newCommits', 'newCommits', 'leftBranch', 'leftUnreached'], // commands and commits the turn is recording
   'ledger-remote.mjs': ['hostEdit'], // a host edit the turn is recording
   'ledger-answers.mjs': ['restore'], // restore reads back the entry it just patched
   // entry() itself reads the store’s pending work entry (#2083), placed with the store’s pending reads.
   'ledger.mjs': ['commandEnded', 'commandEnded', 'taskEnded', 'jobUpdate', 'recordChange'], // entries the ledger patches as the turn goes
   'ledger-end.mjs': ['writeEnd', 'writeEnd', 'writeEnd'], // the turn’s entry and its commands’, patched at its end
+  'review-note.mjs': ['reviewNote'], // the last commit the turn recorded, after its Git reads (#2824)
+  'review-note-size.mjs': ['countedLines'], // every commit the turn recorded, after its Git reads, for the note’s size (#2824)
+  'review-fix-line.mjs': ['fixCommit'], // the last commit the turn recorded, after its Git reads, for the reviewer’s line (#2869)
   'turn-end-work.mjs': ['workLine'], // the turn’s line of its work
   'thread-summary.mjs': ['summarizeThread'], // the summary’s cost, patched on its entry
   'write-intent.mjs': ['madeBy', 'judged'], // the PRs this conversation made, and the judge’s cost
@@ -111,7 +105,8 @@ const COMMITS = {
   'file-orphans.mjs': ['sweep'], // the released hashes a load deleted: fileReleases only (#2230)
   'assets.mjs': ['writeAsset'], // an asset version: assets, assetRooms and assetReleases only, none of items, work or apps (#516 S3)
   // turn.archive (#305): touches work and items. During it a pending read still shows the moved turn; what the pending
-  // readers decide on, the kept entries and the newest turns, isn’t moved (server/store-held.mjs, T-16).
+  // readers decide on, the kept entries and the newest turns, isn’t moved (designs/architecture/store.md, “The pending
+  // read”; designs/305-archive-turns.md, “T-16”).
   'work-archive.mjs': ['commitTurn'],
 };
 

@@ -1,12 +1,13 @@
-// Whether a message enters a Claude Code process that outlived its turn (#1975, slice 2, part 2b; designs/508/
-// 1975-live-process.md, “Which message enters a live process”). The runtime asks before the message’s turn begins, so a
-// message that can’t enter waits for the exit with nothing taken or begun, as in 2a. The adapter decides from the
-// arguments (claude-admit.mjs); the runtime adds what only it knows: the process is idle (outlived, with no turn in
-// it; the adapter refuses one being ended), nothing waits ahead of the message, and the message isn’t a slash command or a host turn’s attach, whose
-// turn the CLI runs as the prompt of a process of its own.
+// Whether a message enters an agent’s process that outlived its turn (#1975; designs/508/1975-live-process.md,
+// “Which message enters a live process”). The runtime asks before the message’s turn begins, so a message that can’t
+// enter waits with nothing begun: for the exit, or, one kept out only by a job’s report, until that has come
+// (letHeldIn, live-process.mjs). The adapter decides from the arguments (claude-admit.mjs), and the runtime adds what
+// only it knows (enters).
 
 import { attachedFiles } from './adapters/attached-files.mjs';
+import { stopOnAbort } from './adapters/process-group.mjs';
 import { hostOf } from './remote/placement.mjs';
+import { takenBack } from './store-outage.mjs';
 import { arrival } from './turn-batch.mjs';
 import { adapterContext } from './turn-context.mjs';
 import { newTurn } from './turn-new.mjs';
@@ -25,12 +26,25 @@ export function mayUse(rt, se, execution, message, { summarizeTo }) {
 }
 
 /**
- * Whether `message` would enter the session’s idle live process now. The probe is a turn that’s never begun: the
- * arguments read its token (the process’s) and the rules the person allowed once, which the real turn takes at its start.
+ * Whether `message` would enter the session’s idle live process now: the process outlived its turn and hasn’t refused a
+ * message, nothing waits ahead of the message (execution.held), the session has no turn running, mayUse allows the
+ * message, and the adapter admits it. The probe is a turn that’s never begun: the arguments read its token (the
+ * process’s) and the rules the person allowed once, which the real turn takes at its start.
  * @param {any} rt @param {any} se @param {any} execution @param {any} message @param {{ summarizeTo: string|null }} o
  */
 export function enters(rt, se, execution, message, { summarizeTo }) {
-  if (!execution.outlived || execution.refused || execution.held.length || rt.turns.has(se.id) || typeof execution.control.admit !== 'function') return false;
+  return !execution.held.length && fits(rt, se, execution, message, { summarizeTo });
+}
+
+/** Whether the message that has waited longest for the process would enter it now. @param {any} rt @param {any} se @param {any} execution */
+export function heldEnters(rt, se, execution) {
+  const [next] = execution.held;
+  return Boolean(next) && fits(rt, se, execution, next.message, next);
+}
+
+/** enters(), whatever waits ahead. @param {any} rt @param {any} se @param {any} execution @param {any} message @param {{ summarizeTo: string|null }} o */
+function fits(rt, se, execution, message, { summarizeTo }) {
+  if (!execution.outlived || execution.refused || rt.turns.has(se.id) || typeof execution.control.admit !== 'function') return false;
   if (!mayUse(rt, se, execution, message, { summarizeTo })) return false;
   return execution.control.admit(rt.s.sessions[se.id] ?? se, message, probeContext(rt, se, execution, message)) !== null;
 }
@@ -55,20 +69,38 @@ export function probeContext(rt, se, execution, message = { kind: 'user', text: 
  * The live process turned the message away at the write: it was never taken, and goes back (putBack). The process
  * takes no message from then on (`refused`, which enters() reads): the check and the write disagreed about it, so
  * admitting the message again would only write and refuse it again, in a loop (found in review of #2172).
+ * Not when a job’s report came between the two: the check says no then as well, until the report is given (#2790).
  * @param {any} execution
  */
 export function refusedAtWrite(execution) {
-  if (execution) execution.refused = true;
-  return Object.assign(new Error('Claude Code’s running process could no longer take the message.'), { name: 'AbortError', notTaken: true });
+  if (execution && !execution.control.reporting?.()) execution.refused = true;
+  return Object.assign(new Error('The agent’s running process could no longer take the message.'), { name: 'AbortError', notTaken: true });
+}
+
+/**
+ * A turn’s Stop from the moment it joins the live process until its message is written (writeInto): a Stop while
+ * the message is made, as its review pictures are read, ends the process with the jobs it keeps (#2819), and admit
+ * then refuses the write. Its group ID may name another process once it has exited (#2837), so this acts only while
+ * the record is the session’s, and a record a waiting turn of the CLI’s keeps signals nothing (stopWith, claude-live.mjs).
+ * @param {any} rt @param {string} sessionId @param {any} execution @param {AbortSignal} signal
+ */
+export function stopUntilWritten(rt, sessionId, execution, signal) {
+  return stopOnAbort(signal, () => {
+    if (rt.running.executionOf(sessionId) !== execution) return Promise.resolve({ gone: Promise.resolve() });
+    const keep = Array.isArray(signal.reason?.keepJobs) ? signal.reason.keepJobs : [];
+    return Promise.resolve(execution.control.stop?.(keep));
+  });
 }
 
 /**
  * Starts a begun turn in the live process: its message is written in, and what’s returned settles at the turn’s
  * result, as deliver() does. A process that turned it away since enters() asked ends the turn quietly, and its message
- * goes back, never taken (putBack).
- * @param {any} execution @param {any} session @param {any} message @param {any} ctx @returns {Promise<unknown>}
+ * goes back, never taken (putBack). `early` is the turn’s Stop until now (stopUntilWritten), which the write’s replaces.
+ * @param {any} execution @param {any} session @param {any} message @param {any} ctx @param {{ off: () => void }} [early]
+ * @returns {Promise<unknown>}
  */
-export function writeInto(execution, session, message, ctx) {
+export function writeInto(execution, session, message, ctx, early) {
+  early?.off();
   const start = execution.control.admit?.(session, message, ctx);
   if (!start) return Promise.reject(refusedAtWrite(execution));
   return start();
@@ -76,12 +108,14 @@ export function writeInto(execution, session, message, ctx) {
 
 /**
  * A turn whose message its live process never took (it refused it at the write, ended before taking it, or found its
- * session too large): the message goes back to where it waited, never taken and not a resend. Inbox entries reopen
+ * session too large): the message goes back to where it waited, never taken and not a resend, with what the turn
+ * took from its session (takenBack), since its AbortError keeps endTurn from giving that back. Inbox entries reopen
  * (Delivery.untake); a message that came another way, such as a Retry with no entries or one a run clock held, waits
  * for the process’s exit, or starts again at once when the process has gone.
  * @param {any} rt @param {string} sessionId @param {any} turn
  */
 export function putBack(rt, sessionId, turn) {
+  takenBack(rt, sessionId, turn);
   if (rt.delivery.untake(sessionId, turn.id) > 0) return;
   const asked = turn.asked;
   if (!asked?.message) return;

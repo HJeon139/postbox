@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
+import { picturesLine } from '../server/review-turn-text.mjs';
 
 /** A send of `parts` parts of 200 comments, each at the most characters a comment takes, as one turn’s message. @param {number} parts */
 function longSend(parts) {
@@ -28,4 +29,16 @@ test('9.6 a turn of a long send is as long at 300 parts as at 30, under its budg
   const words = more.match(/0\.0 x+/g) ?? [];
   assert.equal(words.length, 1, 'the first comment’s words, once');
   assert.match(more, /298 more parts of this send, with 59,600 comments, aren’t given here: read_message \{ id: "it_line1" \} has the first/);
+});
+
+test('#2581 a comment verdict’s pictures line says “commented”, and a verdict with no words says nothing of pictures', () => {
+  const event = (/** @type {any} */ verdict) => ({ from: 'beta', revision: 2, values: { verdict, pictures: 'received' } });
+  assert.equal(picturesLine(event('comment')), '\n@beta commented having received the pictures of revision 2.');
+  assert.equal(
+    picturesLine({ ...event('comment'), values: { verdict: 'comment', pictures: 'not-received' } }),
+    '\n@beta commented without having received the pictures of revision 2, so it may not have looked at them.',
+  );
+  assert.equal(picturesLine(event(undefined)), '');
+  assert.equal(picturesLine(event('toString')), '', 'only its own words');
+  assert.doesNotMatch(picturesLine(event('approve')), /undefined/);
 });

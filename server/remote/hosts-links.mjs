@@ -1,6 +1,6 @@
-// The host manager’s links (hosts.mjs, whose header is the design): one per host, made on first use, kept connected
-// while the host is needed and idled once it isn’t, and replaced after a rename once nothing needs the old one. Each
-// function takes the manager’s state first (hosts-status.mjs’s Manager).
+// The host manager’s links (designs/architecture/remote-hosts.md, “The SSH connection” and “Keeping a host up to date”):
+// one per host, made on first use, kept connected while needed and idled once it isn’t, and replaced after a rename
+// once nothing needs the old one. Each function takes the manager’s state first (hosts-status.mjs’s Manager).
 
 import { hostOf, instanceOf, tokenOf, update } from './hosts-status.mjs';
 import { createHostLink } from './link.mjs';

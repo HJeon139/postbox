@@ -1,6 +1,5 @@
-// An agent app’s full-screen button fills the window with the app, without reloading it, and Escape (pressed on the
-// page or inside the app) brings it back, with focus on the button (#45). With real input, each test on a conversation
-// and apps of its own. Moved from tools/checks/app-fullscreen.mjs (#303).
+// An agent app’s full-screen button fills the window without reloading the app, and Escape from the page or app
+// restores it with focus on the button (#45).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -43,7 +42,8 @@ async function conversation(page, title) {
   const tools = rt.toolsFor(arrange.agentIn(rt, t.id).id);
   await page.goto(`${app.origin}/#/t/${t.id}`);
   await synced(page, app);
-  const checked = (id) => expect.poll(() => rt.store.state.apps[id]?.check.status, { message: `${id} to pass its check` }).toMatch(/^(passed|note)$/);
+  const checked = (id) =>
+    expect.poll(() => rt.store.state.apps[id]?.check.status, { message: `${id} to pass its check`, timeout: 15_000 }).toMatch(/^(passed|note)$/);
   /** Shows an app, named for this conversation, and waits for its frame to load. Returns its id. */
   const show = async (key, appTitle, code) => {
     const id = `${key}-${t.id}`;

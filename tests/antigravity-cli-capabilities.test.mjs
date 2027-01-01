@@ -1,4 +1,4 @@
-// The Antigravity CLI backend’s capabilities, moved out of tests/antigravity-cli.test.mjs, which is at its length ceiling.
+// The Antigravity CLI backend’s capabilities.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

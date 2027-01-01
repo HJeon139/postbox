@@ -1,5 +1,5 @@
 // Projects the person adds in Settings: a name and an existing folder, and the repository a push they ask for goes
-// to. Creating one moved out of server/index.mjs. On a hosted Postbox a project is its name alone: agents work on
+// to. On a hosted Postbox a project is its name alone: agents work on
 // hosts, and where a project’s agents work on each is set there (designs/architecture/hosted.md, “What assumed one
 // computer”, “Project and agent folders”).
 

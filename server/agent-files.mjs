@@ -6,6 +6,7 @@ import { lstat, open, realpath } from 'node:fs/promises';
 import { basename, resolve, sep } from 'node:path';
 import { LIMITS, limitText } from '../shared/limits.mjs';
 import { workFolder } from './adapters/folder.mjs';
+import { fromHostsCopy } from './adapters/hosts-copy.mjs';
 import { readCappedFrom } from './read-capped.mjs';
 
 /** A data file of an app’s version, stored by its hash (#54). @typedef {{ name: string, sha256: string, size: number }} AppFile */
@@ -28,6 +29,9 @@ export async function agentFolders(assets, sessionId) {
   const project = assets.store.state.projects[assets.store.state.threads[se.threadId]?.projectId] ?? null;
   const adapter = assets.placement.requestAdapter(se.handle, persona);
   const own = await workFolder(adapter, persona, project);
+  // A child here in a host’s copy has that copy alone: the project’s folder here, and what was added here, were never
+  // its host parent’s (#2592; adapters/hosts-copy.mjs).
+  if (fromHostsCopy(persona)) return [own].filter(Boolean);
   return [...new Set([own, project?.folder, ...(se.addDirs ?? [])].filter(Boolean))];
 }
 
@@ -85,9 +89,7 @@ const overLimit = (path, what) => new AgentFileError(`${path} is over the limit 
  * Opens a file an agent named: a path in one of its folders (relative to its own), followed through
  * links, so a link can’t reach outside them. The file is opened once, checked again, and use is given what was opened,
  * so a link swapped in meanwhile isn’t followed (#780). Larger than max bytes is refused first. It’s closed once use is done.
- * A hard link in the folders to a file outside them is read, as any file there is (#828): it has no path outside to
- * check, the agent runs as the same user and could copy that file in, and show_app’s files have always read one.
- * The boundary is the folders’ paths, not where a file’s bytes first came from.
+ * A hard link to a file outside the folders is read (designs/architecture/review-media.md, “The copy”).
  * @template T
  * @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @param {unknown} path @param {number} max @param {string} what  how the error names it
  * @param {(fh: import('node:fs/promises').FileHandle, stat: import('node:fs').BigIntStats) => Promise<T>} use @param {AgentFileHooks} [hooks]

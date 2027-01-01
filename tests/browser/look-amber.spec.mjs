@@ -1,7 +1,5 @@
-// Selected and on states are amber outlines (#181), in the dark theme, at 375 and 1280 px: a selected segment, a
-// chosen chip and a toggle that’s on are an amber outline, never a solid fill bigger than a glyph: in Postbox, in
-// Settings, and in an app’s kit (intent.md, Visual language). look.spec.mjs checks the rest of how controls look.
-// Moved from tools/checks/look.mjs (#303).
+// Selected segments, chosen chips, and active toggles use amber outlines rather than solid fills in the dark theme at
+// 375 and 1280 px across Postbox, Settings, and apps (#181; intent.md, Visual language).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

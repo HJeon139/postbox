@@ -1,5 +1,4 @@
-// What view-jump.mjs needs of a transcript's view, and the pin a jump leaves where it landed (#712). Moved from
-// view-state.mjs.
+// What view-jump.mjs needs of a transcript’s view, and the pin a jump leaves where it landed (#712).
 
 import { inSight, measure } from './view-box.mjs';
 import { atEnd, box, carry, gapOf, heldBy, viewTop } from './view-geometry.mjs';

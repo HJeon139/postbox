@@ -1,19 +1,7 @@
-// A hosted Postbox on AWS (designs/architecture/hosted.md, “The test deployment on AWS”): a load balancer that signs
-// people in, one task of Postbox behind it, and the disk its data folder is on. infra/README.md draws it.
-//
-// It is five parts, each a construct you can use alone, and this one puts them together in one scope:
-//
-//   PostboxNetwork  the VPC, and who may reach whom           (lib/network.mjs)
-//   PostboxData     the disk the data folder is on            (lib/data.mjs)
-//   PostboxEdge     the load balancer, its name, the sign-in  (lib/edge.mjs)
-//   PostboxServer   the one task, and the service around it   (lib/server.mjs)
-//   PostboxAgentHost  the machine agents work on              (lib/agent-host.mjs)
-//
-// Put each in a stack of its own, as app.mjs does, and one that fails rolls back alone. They bring what they aren’t
-// given and use what they are: a VPC, a name in a hosted zone or a certificate, and the identity provider a team
-// already has. Who may sign in is Postbox’s own allow list, checked by Postbox on every request against a token the
-// load balancer signed, so neither reaching the port nor being able to sign in at the provider admits anyone by
-// itself. The network’s rules are required: only the load balancer reaches the port.
+// A hosted Postbox on AWS (designs/architecture/hosted.md, “The test deployment on AWS”), drawn in infra/README.md. It
+// puts together the network, data, edge, server and agent host constructs. Each can stand alone, and app.mjs puts each
+// in a stack of its own, so one that fails rolls back alone. Postbox takes a request only with a token the load balancer
+// signed for someone on its allow list (all but /health), and only the load balancer reaches the server’s port.
 
 import { Stack } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
@@ -54,17 +42,17 @@ export function hostedSettings(scope, { edge, signIn, claims = { username: 'emai
 
 /**
  * @typedef {object} HostedPostboxProps
- * @property {{ root: string, commit?: string }} source  the clone the image is built from, and its commit for the build line
- * @property {import('./address.mjs').Address} address  the name people open and its certificate
- * @property {import('./sign-in.mjs').SignIn} [signIn]  the identity provider to use; left out, a new Cognito user pool
+ * @property {{ root: string, commit?: string }} source  the clone to build from, and its commit
+ * @property {import('./address.mjs').Address} address  the name people open, and its certificate
+ * @property {import('./sign-in.mjs').SignIn} [signIn]  left out, a new Cognito user pool
  * @property {{ username: string, name: string }} [claims]
  * @property {Allow} allow
- * @property {import('aws-cdk-lib/aws-ec2').IVpc} [vpc]  one with private subnets that reach the internet; left out, a new one
- * @property {string} [openTo]  the addresses that reach the listener, as a CIDR; everywhere
- * @property {import('aws-cdk-lib').Duration} [sessionTimeout]  how long a sign-in at the load balancer lasts; 12 hours
- * @property {boolean} [deletionProtection]  whether the load balancer refuses to be deleted; true
- * @property {false | Partial<import('./agent-host.mjs').PostboxAgentHostProps>} [agentHost]  the machine agents work
- *   on, and what to change of it; false leaves it out, for hosts of your own added in Settings › Hosts
+ * @property {import('aws-cdk-lib/aws-ec2').IVpc} [vpc]  with private subnets that reach the internet
+ * @property {string} [openTo]  the CIDR that reaches the listener, everywhere by default
+ * @property {import('aws-cdk-lib').Duration} [sessionTimeout]  how long a sign-in lasts, 12 hours by default
+ * @property {boolean} [deletionProtection]  protects the load balancer from deletion, true by default
+ * @property {false | Partial<import('./agent-host.mjs').PostboxAgentHostProps>} [agentHost]  changes to the agent host, or
+ *   false to leave it out
  */
 
 export class HostedPostbox extends Construct {

@@ -1,12 +1,6 @@
-// How the last turn with each model ended, for each backend here and on each host (#1977). A harness lists the models
-// it knows, not the ones this sign-in or account may run, and nothing but a turn says which those are: on a host
-// whose models were Amazon Bedrock’s, the first model listed was refused and so was the next the person picked. So
-// Postbox keeps what each turn showed, and the Model field orders and marks its suggestions by it
-// (app/js/model-field.mjs). A record is a fact about one past turn, never a promise about the next.
-//
-// It is kept in the data folder beside the lists themselves (server/model-lists.mjs), by the same key: a backend’s
-// name, or `backend@hostId`. It is read from a turn’s structured end, whether it failed and whether it took a step,
-// never from the words of its error, which are kept only to show.
+// How the last turn with each model ended, for each backend here and on each host (#1977; designs/backends.md, “Which of
+// them ran”). A record is a fact about one past turn, never a promise about the next, read from a turn’s structured end,
+// never from the words of its error.
 
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isModelId, MAX_MODELS } from '../shared/model-ids.mjs';

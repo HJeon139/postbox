@@ -1,5 +1,4 @@
-// Asking the agy CLI about itself, with no model run: its version and the models this sign-in offers. Moved from
-// antigravity-cli.mjs, which still exports them.
+// Asking the agy CLI about itself, with no model run: its version and the models this sign-in offers.
 
 import { spawn } from 'node:child_process';
 import { agyModels } from '../remote/host/harness-models.mjs';

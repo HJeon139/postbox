@@ -1,11 +1,10 @@
 // The runtime’s archive passes (#305; designs/305-archive-turns.md, “When the pass runs”): when a turn ends, and once
 // after start, a conversation’s older ended turns move to archive files (server/work-archive.mjs). One promise chain
 // per conversation, which both join, so two passes never archive one conversation at once; shutdown ends them
-// before the store closes. Work (server/work-service.mjs) builds them with the store, Running and the ledger.
+// before the store closes.
 //
-// Off unless `config.archiveTurns === true` (server/index.mjs passes it to new Runtime, which passes it to Work). A pass
-// removes work entries and reply steps from the live state, and the readers that give them back aren’t all in yet;
-// step 4 switches it on.
+// Off unless `config.archiveTurns === true`: a pass removes work entries and reply steps from the live state, and the
+// readers that give them back aren’t all in yet.
 
 import { archiveTurns } from './work-archive.mjs';
 

@@ -1,10 +1,6 @@
-// The GitHub half of the gate and sign-off script (retro action 3, Draft A2): whether a pull request’s head has every
-// check `main` requires, passed, CodeQL included. `gh pr checks` exits 0 with CodeQL missing altogether, so this
-// reads the required names from the branch’s live rules instead: each `required_status_checks` context, and each
-// `code_scanning` tool, which must have a check run of its own name. A required name with no run fails, as does any
-// check run that failed, whether required or not. While any run is still going, a missing name may be a job waiting
-// on others, so it counts as not started yet rather than missing. It prints one line per problem and one summary line, and exits 0
-// only when everything required has passed.
+// The GitHub half of the sign-off: whether a pull request’s head has every check `main` requires, passed, CodeQL
+// included (designs/developing.md, “Running the gate”). `gh pr checks` exits 0 with CodeQL missing altogether, so this
+// reads the required names from the branch’s live rules instead.
 //
 //   node tools/signoff-checks.mjs 783        the pull request’s current head, against its base’s rules
 

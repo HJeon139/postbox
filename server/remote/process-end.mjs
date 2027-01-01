@@ -1,4 +1,5 @@
-// How a remote turn’s child ends (process.mjs, whose header is the design): exit, then close, as a local child’s.
+// How a remote turn’s child ends (designs/architecture/remote-hosts.md, “The link and the remote process on the
+// laptop”): exit, then close, as a local child’s.
 
 /** @typedef {import('./process.mjs').RemoteProcess} RemoteProcess */
 

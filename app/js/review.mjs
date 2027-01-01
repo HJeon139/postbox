@@ -1,4 +1,4 @@
-// The review block’s renderer, moved out of app/js/blocks.mjs. blocks.mjs imports this module, so the helpers it
+// The review block’s renderer. blocks.mjs imports this module, so the helpers it
 // shares with the other renderers come in as kit: draft, seen, renderBlock, head, submit, errLine and
 // outcomeLine.
 

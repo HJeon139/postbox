@@ -28,7 +28,9 @@ export function nudges({ write, turn, can }) {
     /** Lets the runtime say something to this turn. @param {any} ctx */
     offer: (ctx) =>
       ctx.busy?.((/** @type {string} */ text) => {
-        wanted = { ctx, text };
+        // Two said before a call runs go together, so the later doesn’t drop the earlier.
+        const before = wanted && wanted.ctx === ctx ? wanted.text : null;
+        wanted = { ctx, text: before ? `${before}\n\n${text}` : text };
         flush();
       }),
     /** @param {any} e  an event of the CLI’s stream */

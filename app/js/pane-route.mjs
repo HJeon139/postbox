@@ -41,7 +41,8 @@ export function canonical(r, current = null) {
   // An address to a message opens its thread beside the conversation, never one remembered, and the Work left open
   // there, as messagePane says (#168).
   if (r.item) {
-    // One that comes in with Work, made in a wider window, leaves it out where Work would cover the message (#197).
+    // One made in a wider window leaves out what would cover the message here: a thread it isn’t in (#2871), or Work (#197).
+    if (r.sideId && r.inRoom && !besideFits()) return paneHref(r.threadId, { item: r.item });
     if (r.work && !besideFits()) return paneHref(r.threadId, { side: r.sideId, full: r.full === 'thread' ? r.full : null, item: r.item });
     if (r.work || !messagePane(current ?? {}, r.threadId, r.sideId ?? null).work) return null;
     return paneHref(r.threadId, { ...r, side: r.sideId, work: true, item: r.item });
@@ -56,19 +57,19 @@ export function canonical(r, current = null) {
 }
 
 /**
- * What a message’s address opens beside it (#168), from the route on screen: the one place that decides, for an address
- * made here (goToAddress, needs-nav.mjs) and one that comes in (canonical). Work is the conversation’s, so it stays open,
- * or opens as it was left in another conversation (#122), where the window has room for it beside the conversation: in
- * one too narrow, it would cover the message (#197). The side is the message’s thread. In the conversation on screen,
- * Work keeps its turn and an item open beside the thread, and a full view stays only if it’s the message’s own thread:
- * full-screen Work, or another thread, would cover the message.
+ * Decides what opens beside an addressed message for both goToAddress (needs-nav.mjs) and canonical (#168;
+ * designs/architecture/front-end.md, “The right pane”). A message in the conversation on screen keeps the thread open
+ * beside it (`inRoom`, #2871). Drops that thread, and Work, when it would cover the message (#197), and keeps full screen
+ * only for the message’s own thread.
  * @param {any} r  the route on screen @param {string} conv  the message’s conversation @param {string | null} side  its thread, if not the conversation
  */
 export function messagePane(r, conv, side) {
   const here = r.view === 'thread' && r.threadId === conv;
   const work = besideFits() && (here ? !!r.work : workRemembered(conv));
+  const beside = here && !side && besideFits() ? r.sideId : null;
   return {
-    side,
+    side: side ?? beside,
+    inRoom: !!beside,
     work,
     turn: here && work ? r.turn : null,
     full: here && r.full === 'thread' && r.sideId === side ? r.full : null,

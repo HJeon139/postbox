@@ -1,5 +1,5 @@
 // The setup the request tests share (#296): a Claude Code agent whose turns a test scripts, a judge that answers as
-// told, and helpers for the calls of a turn and the lines and cards they leave. Moved out of tests/write-intent.test.mjs.
+// told, and helpers for the calls of a turn and the lines and cards they leave.
 
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';

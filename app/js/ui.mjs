@@ -34,8 +34,9 @@ export function route() {
       turn: q.get('turn') || m[4] || null,
       full,
       at: q.get('at') || null,
-      // A message in the thread the path names, to go to (#168).
+      // A message to go to (#168): in the thread the path names, or in the conversation, with that thread beside it.
       item: q.get('m') || null,
+      inRoom: q.get('in') === 'room',
       oldWork: Boolean(m[3]),
     };
   }
@@ -52,18 +53,18 @@ export function navigate(hash, { replace = false } = {}) {
 /**
  * A conversation’s address with its right pane: a thread (side), and its Work, scrolled to a turn, either view full
  * screen (full: 'work' or 'thread'; true means Work), or full-screen Work with one item open (at), and a message to go
- * to in the thread (item, m=, #168).
+ * to in the thread (item, m=, #168), or in the conversation beside it (inRoom, in=room, #2871).
  * @param {string} threadId
- * @param {{ side?: string|null, work?: boolean, turn?: string|null, full?: boolean|string|null, at?: string|null, item?: string|null }} [pane]
+ * @param {{ side?: string|null, work?: boolean, turn?: string|null, full?: boolean|string|null, at?: string|null, item?: string|null, inRoom?: boolean }} [pane]
  */
-export function paneHref(threadId, { side = null, work = false, turn = null, full = null, at = null, item = null } = {}) {
+export function paneHref(threadId, { side = null, work = false, turn = null, full = null, at = null, item = null, inRoom = false } = {}) {
   const f = full === true ? 'work' : full || null;
   const q = [
     work || f === 'work' ? 'work' : '',
     turn ? `turn=${encodeURIComponent(turn)}` : '',
     f ? `full=${f}` : '',
     at ? `at=${encodeURIComponent(at)}` : '',
-    item ? `m=${encodeURIComponent(item)}` : '',
+    item ? `m=${encodeURIComponent(item)}${side && inRoom ? '&in=room' : ''}` : '',
   ].filter(Boolean);
   return `#/t/${threadId}${side ? `/side/${side}` : ''}${q.length ? `?${q.join('&')}` : ''}`;
 }

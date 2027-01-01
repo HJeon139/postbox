@@ -1,10 +1,7 @@
-// Personas (designs/architecture/services.md, “Personas”): creating, changing, finding and removing them, the checks a
-// persona’s setup must pass (#57, #59, #60), where it runs (#120), its folder for that place, and the model it gets
-// when it names none. A persona is versioned: each change writes it whole, one version on. Personas is a service:
-// Runtime’s constructor builds it with the store, the bus, Placement and the adapter registry. Its invariants: a
-// handle is unique among personas not retired, ignoring case; a persona’s backend is registered and can run where it’s
-// placed; a stored retired permission mode runs as Auto. After a change it signals persona.updated, and the root’s
-// listeners do what that means for host turns, sessions, tool asks and the queue.
+// The Personas service (designs/architecture/services.md, “Personas”, which holds its invariants and its signal, and
+// “Bus”, which lists that signal’s listeners) creates, changes, finds and removes personas: the checks a persona’s
+// setup must pass (#57, #59, #60), where it runs (#120), its folder for that place, and the model it gets when it names
+// none. update() writes the persona whole, one version on.
 
 import { modelDefault } from '../shared/agent-facts.mjs';
 import { LEAN, setupChoice } from '../shared/claude-setup.mjs';
@@ -103,28 +100,34 @@ export class Personas {
 
   // ── Writing ────────────────────────────────────────────────────────────────────────
 
-  /** A new persona, at version 1. @param {any} spec */
-  create({
-    handle,
-    description = '',
-    instructions = '',
-    backend = 'mock',
-    model = defaultModelFor(this.placement, backend),
-    effort = DEFAULT_EFFORT,
-    contextWindow = null,
-    permissionMode = 'auto',
-    usesHostSetup = LEAN,
-    canPublish = false,
-    mcpOff = [],
-    skillsOff = [],
-    folder = '',
-    tools = [],
-    examples = [],
-    createdBy = null,
-    remote = null,
-    allowRequested = undefined,
+  /**
+   * A new persona, at version 1. child: a temporary agent’s record of whose it is (children.mjs), apart from the spec so
+   * that only Postbox sets it: it decides whose reviews the agent updates as their author (#2417), and a spec can come
+   * from the page. @param {any} spec @param {any} [child]
+   */
+  create(
+    {
+      handle,
+      description = '',
+      instructions = '',
+      backend = 'mock',
+      model = defaultModelFor(this.placement, backend),
+      effort = DEFAULT_EFFORT,
+      contextWindow = null,
+      permissionMode = 'auto',
+      usesHostSetup = LEAN,
+      canPublish = false,
+      mcpOff = [],
+      skillsOff = [],
+      folder = '',
+      tools = [],
+      examples = [],
+      createdBy = null,
+      remote = null,
+      allowRequested = undefined,
+    },
     child = null,
-  }) {
+  ) {
     handle = handleOf(handle);
     if (this.byHandle(handle)) throw httpError(409, `@${handle} already exists. Pick another name.`);
     if (!this.adapters.names().includes(backend)) throw httpError(422, this.placement.notHere(backend));
@@ -185,9 +188,13 @@ export class Personas {
     if (patch.backend !== undefined && !this.adapters.names().includes(patch.backend)) throw httpError(422, this.placement.notHere(patch.backend));
     // Where it runs (#120), and whether its backend runs here when that’s here.
     patch = this.placement.placedPatch(id, p, patch);
-    // Its folder is checked for where it runs once the change is made (#990).
-    // Hosted, a move checks the folder it already has too: one kept for a host is a path here once it comes back.
-    if (patch.folder !== undefined || (this.hosted && patch.remote !== undefined))
+    // Its folder is checked for where it runs once the change is made (#990). A move checks the folder it already has
+    // when none is sent, as when its sheet sent it (#2794): one kept for a host is a path here once it comes back. The
+    // mock’s sheet has no folder, so a move to it is checked only hosted, where every move is. Off the mock to a real
+    // backend, the folder the mock kept unchecked is checked too, or each turn here would be refused (storedFolder).
+    const moved = patch.remote !== undefined && (this.hosted || (patch.backend ?? p.backend) !== 'mock');
+    const offMock = p.backend === 'mock' && patch.backend !== undefined && patch.backend !== 'mock';
+    if (patch.folder !== undefined || moved || offMock)
       patch = {
         ...patch,
         folder: placedFolder(patch.folder === undefined ? p.folder : patch.folder, patch.remote === undefined ? p.remote : patch.remote, this.hosted),
@@ -240,6 +247,15 @@ export class Personas {
   markChild(id, where) {
     const p = this.store.pending.persona(id);
     if (p?.child) this.store.emit('persona', { ...p, child: { ...p.child, ...where } });
+  }
+
+  /**
+   * A child agent the person made a room agent is one no longer (agent-nesting.mjs, #2594), with what `patch` changes of
+   * its record as well. @param {string} id @param {Record<string, unknown>} [patch]
+   */
+  unmarkChild(id, patch = {}) {
+    const { child, ...rest } = this.store.pending.persona(id) ?? {};
+    if (child) this.store.emit('persona', { ...rest, ...patch });
   }
 
   /**

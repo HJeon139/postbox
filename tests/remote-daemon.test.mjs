@@ -1,11 +1,7 @@
-// The host daemon (server/remote/host/daemon.mjs, #120), driven in-process: Postbox’s side is a pair of PassThrough
-// streams speaking shared/remote-protocol.mjs, the home folder is a temp folder, and H1’s runner and process checks
-// (launchRunner, askRunner, sameProcess) are fakes, so nothing is spawned or signaled. The fake runner writes the
-// runner.json a real one would; a test plays the harness by appending to out.jsonl and writing exit.json.
-//
-// This file is the handshake, the token, one writer and the lingering warning. The rest are by concern, with what they
-// share in tests/remote-daemon-setup.mjs: -turns (start, read, scan and write), -stop, -locks (the start lock and
-// daemon.pid), -host (idle, the socket, the `host` program and findPrograms) and -check (the sign-in check).
+// Host daemon handshake, token, one writer (a second Postbox is busy unless it takes over) and lingering warning
+// (server/remote/host/daemon.mjs, #120), driven in-process over PassThrough streams with a fake runner and process
+// checks (shared rig in tests/remote-daemon-setup.mjs). The daemon’s other behaviors are tested by concern in the other
+// tests/remote-daemon-*.test.mjs files, among them the start lock and daemon.pid in tests/remote-daemon-locks.test.mjs.
 
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';

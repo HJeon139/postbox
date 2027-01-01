@@ -210,3 +210,15 @@ test('#2219 a record that says less than Postbox knows now is filled in on an an
   assert.deepEqual(f.review('fig').files, [{ ...less, moves }]);
   assert.equal(f.review('fig').answered, true);
 });
+
+test('#2417 the same from a temporary agent, whose update is to the review of the agent that started it', async () => {
+  const f = await withFile();
+  await f.call('show_block', await reviewBlock('fig', FIG));
+  const before = f.review('fig').files;
+  const kid = f.rt.ensureSession(f.t.id, f.rt.createPersona({ handle: 'kid' }).id);
+  f.store.emit('persona', { ...f.store.pending.persona(kid.personaId), child: { by: f.se.id, parent: f.se.personaId } });
+  arrange.diskOf(f.rt, FULL);
+  const { args, ...given } = await f.rt.assets.blockFiles(kid.id, 'update_block', await reviewBlock('fig', FIG, 'Reworded'));
+  assert.deepEqual(given.files, before, 'it keeps the copy the review has, with no room for another');
+  assert.deepEqual(given.staged, []);
+});

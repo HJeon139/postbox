@@ -6,8 +6,7 @@
 import { isEarlyPart, STALL_MS } from '../shared/review-parts.mjs';
 
 /**
- * Wakes an agent when a part that just waited would stall. A part’s wake is the one its send’s newest part armed: a wake
- * that finds a newer part on its review ends, since that part armed its own, so a send that stops wakes its agent once.
+ * Wakes an agent when a part that just waited would stall.
  * Node’s timers can fire up to 1 ms before Date.now() reaches the time they were set for; one that finds its send not yet
  * stalled arms again for when it is, or the wake would find the send still held and be lost.
  * @param {any} rt @param {string} sessionId @param {string} itemId  the review the part was sent on

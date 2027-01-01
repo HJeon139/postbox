@@ -1,10 +1,7 @@
-// What a room’s nightly check did, and when (#1746; the idleroom scenarios’ first form, a timed step, which no scenario
-// uses since they became a sprint room): tests/uat/e2e/fixtures/nightly/nightly.mjs keeps a
-// line each time it’s queued and each time it finishes, in the workspace’s .git folder, which the run keeps with the
-// workspace; a recheck reads the kept copy, since the folder the run worked in is gone by then. Read from there, not
-// from an agent’s stream, so it’s the same on every backend and a command an agent chained or piped still counts. The
-// checks and triggers read it as when the timed step started and was due, and when the scenario’s definition of done
-// was first met (tools/uat/quiet-stretches.mjs).
+// What a room’s nightly check did, and when (#1746; the idleroom scenarios’ first form, a timed step):
+// tests/uat/e2e/fixtures/nightly/nightly.mjs keeps a line each time it’s queued and each time it finishes, in the
+// workspace’s .git folder, which the run keeps, so it’s the same on every backend and a chained or piped command still
+// counts. A recheck reads the kept copy.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

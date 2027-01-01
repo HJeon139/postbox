@@ -1,6 +1,5 @@
 // A fake `ssh` for the laptop’s side of #120 (server/remote/ssh.mjs and link.mjs): a spawn function whose children
-// have an ssh child’s stdio and events, wired to tests/fake-daemon.mjs, so nothing is run. Moved here from
-// tests/remote-ssh.test.mjs so the host link’s tests (tests/remote-link.test.mjs) use the same one.
+// have an ssh child’s stdio and events, wired to tests/fake-daemon.mjs, so nothing is run.
 
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';

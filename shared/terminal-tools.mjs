@@ -1,10 +1,6 @@
-// The MCP tools after which Claude Code lets a turn end with no text (#1712). Claude Code re-prompts a turn whose
-// final answer printed nothing (“Your previous response had no visible output…”), which made an agent with nothing to
-// add post a line anyway, and that line woke the agent that wrote last. CLAUDE_CODE_TERMINAL_MCP_TOOLS is undocumented:
-// read from Claude Code 2.1.318’s bundle, and checked there by a local run. It takes a comma-separated list of full
-// tool names (`mcp__<server>__<tool>`); when the latest tool result came from one of them, the CLI skips that re-prompt
-// and the turn ends with an empty result. A turn that goes on working after the tool runs as before. Postbox’s own
-// check, server/empty-reply.mjs, still decides whether a turn owed a reply.
+// The MCP tools after which Claude Code lets a turn end with no text (#1712), through an undocumented variable
+// (designs/architecture/agent-setup.md, “Ending on a reaction”). It takes a comma-separated list of full tool names
+// (`mcp__<server>__<tool>`).
 //
 // In shared/ because a remote host’s daemon merges its own list too (server/remote/host/daemon-start.mjs), and host
 // code can import only shared/ and server/remote/host/.

@@ -5,9 +5,11 @@ import { waitsOnPerson } from '../shared/review-states.mjs';
 import { liveDetail } from '../shared/step-fold.mjs';
 import { fixEnded } from './apps.mjs';
 import { challengerWins, nextNeed, RANK, releaseNeed, stateFor } from './card-needs.mjs';
+import { shutdownStopped } from './entry-resend.mjs';
 import { endLiveProcess } from './live-stop.mjs';
 import { wakeAfterCrash } from './live-wakes.mjs';
 import { forgetAsk } from './person-mentions.mjs';
+import { pendingDropped } from './review-picture-settle.mjs';
 import { heldOfCutOff } from './turn-held.mjs';
 import { foldSteps } from './turn-steps.mjs';
 
@@ -49,6 +51,8 @@ export function settleInterrupted(rt) {
     rt.sessions.update(se.id, { ...settledNeed(rt, se), subagents: [], currentStep: 'Interrupted by a restart', stopAsk: null, finishedAt: Date.now() });
   }
   settleDeadNeeds(rt);
+  // The review pictures a cut-off turn carried may never have reached its agent: they go again (#2581).
+  pendingDropped(rt);
   dropUnlabeled(rt);
   foldCutOff(rt);
   settleFixing(rt);
@@ -58,14 +62,19 @@ export function settleInterrupted(rt) {
  * An app left fixing with no app-check turn still to come shows with its note, or crashed, as the end of its turn
  * would have (#1664): the turn was stopped before Postbox let go of it then, or its entry is gone. One whose entry
  * waits, or was taken by a turn the restart cut off, stays fixing: the inbox gives it again (Delivery’s start), unless
- * it was a resend, which fails instead. @param {any} rt
+ * it was a resend a loss cut off, which fails instead. One a clean shutdown stopped isn’t lost (#2644). @param {any} rt
  */
 function settleFixing(rt) {
   for (const app of Object.values(rt.store.pending.apps())) {
     if (app.check?.status !== 'fixing') continue;
     const comes = rt.delivery
       .inbox(app.sessionId)
-      .some((e) => e.message?.kind === 'app-check' && e.message.appId === app.id && (e.state === 'waiting' || (e.state === 'taken' && !e.resend)));
+      .some(
+        (e) =>
+          e.message?.kind === 'app-check' &&
+          e.message.appId === app.id &&
+          (e.state === 'waiting' || (e.state === 'taken' && (!e.resend || shutdownStopped(e)))),
+      );
     if (!comes) rt.store.emit('app', { ...app, check: { ...app.check, status: fixEnded(app) } });
   }
 }
@@ -102,7 +111,7 @@ function foldCutOff(rt) {
 
 /**
  * A reply still streaming when the server stopped never ended: it reads as stopped, and one with no words of its own
- * says what its turn held (turn-held.mjs). Moved from server/index.mjs. @param {any} rt
+ * says what its turn held (turn-held.mjs). @param {any} rt
  */
 export function stopStreaming(rt) {
   for (const [threadId, list] of Object.entries(rt.store.state.items))
@@ -126,15 +135,17 @@ function dropReplacedAsks(rt) {
 
 /**
  * A need saved with nothing to act on goes to whatever else waits, as when a card is answered, so a ring doesn’t pulse
- * for nothing: one of a kind Postbox no longer raises (a refused call, intent.md’s principle 8), or one whose item is
- * gone or was replaced by its replay, as a Postbox from before #2294 left it. @param {any} rt
+ * for nothing: one of a kind Postbox no longer raises (a refused call, intent.md’s principle 8), one whose item is gone
+ * or was replaced by its replay, as a Postbox from before #2294 left it, or a block that no longer waits on the person,
+ * as a review whose request for changes was answered in place did before #2573. @param {any} rt
  */
 function settleDeadNeeds(rt) {
   for (const id of Object.keys(rt.s.sessions)) {
     const se = rt.store.pending.session(id);
     if (!se?.needs) continue;
     const card = cardOf(rt, se, se.needs);
-    if (!card || replacedReply(card) || !Object.hasOwn(RANK, se.needs.kind)) releaseNeed(rt, se, se.needs.itemId);
+    const asks = se.needs.kind === 'block' || se.needs.kind === 'review';
+    if (!card || replacedReply(card) || !Object.hasOwn(RANK, se.needs.kind) || (asks && !waitsOnPerson(card))) releaseNeed(rt, se, se.needs.itemId);
   }
 }
 

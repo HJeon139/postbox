@@ -1,6 +1,6 @@
 // Closing a block that asks without answering it (#106): the person’s Dismiss, and the note a closed block shows,
 // saying who closed it and why. The agent hears a dismissal as the person’s answer. An agent closes a block of its
-// own with update_block { id, withdraw } (server/blocks.mjs).
+// own with update_block { id, withdraw } (server/block-update.mjs).
 
 import { ASKING } from '/shared/catalog.mjs';
 import { h, icon, timeOf } from './dom.mjs';

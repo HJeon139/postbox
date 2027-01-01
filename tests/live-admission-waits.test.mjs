@@ -74,7 +74,7 @@ test('#1975 arguments that differ only in one value of the comparison are anothe
 });
 
 // The job ends (lines 20 to 22) with its report owed, and the CLI holds there until `go`, before the report’s init (23).
-test('#1975 a message while a report is owed waits for the exit: the report’s turn isn’t credited to it', { timeout: 15_000 }, async () => {
+test('#1975 a message while a report is owed waits: the report’s turn isn’t credited to it', { timeout: 15_000 }, async () => {
   const recording = fixture(RECORDING);
   let go = () => {};
   const resume = new Promise((r) => {
@@ -86,7 +86,7 @@ test('#1975 a message while a report is owed waits for the exit: the report’s 
   r.rt.turnService.run(r.se.id, { kind: 'user', text: 'And then this.' });
   await sleep(30);
   assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
-  go(); // the report’s turn (init 23 to result 25), then the exit
+  go(); // the report’s turn (init 23 to result 25), then the exit, since no other job runs
   await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
   assert.match(r.spawned[1].stdin, /And then this\./);
 });

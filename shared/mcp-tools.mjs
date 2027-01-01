@@ -5,9 +5,10 @@
 
 import { FONT_RULE } from './app-fonts.mjs';
 import { shownBlock, updatedBlock } from './block-json-schema.mjs';
-import { LIMITS, NET_FETCH, limitText as n, PALETTES, PENDING_WAKES, READING, REVIEW_FILES, REVIEW_IMAGES, SEARCHING, SENDING } from './limits.mjs';
+import { LIMITS, NET_FETCH, limitText as n, PALETTES, READING, REVIEW_FILES, REVIEW_IMAGES, SEARCHING, SENDING } from './limits.mjs';
 import { AGENT_TOOL_DEFS } from './mcp-tools-agents.mjs';
 import { ASSET_TOOLS } from './mcp-tools-assets.mjs';
+import { WAKE_TOOL_DEFS } from './mcp-tools-wakes.mjs';
 import { REACTIONS } from './reactions.mjs';
 import { COMMENT_MAX, MAX_COMMENTS, QUOTE_MAX, VERDICTS } from './review-comments.mjs';
 
@@ -48,19 +49,19 @@ const APP_PERMISSIONS = {
 export const TOOL_DEFS = [
   {
     name: 'show_block',
-    description: `Show a catalog block (choice, form, table, progress, card, confirm, image, code, review) in the conversation. Its id names that one block in this conversation: showing an id you already showed is refused, so change a block with update_block, or pick a new id. Returns at once; the person’s answer arrives later as a message. The person can also dismiss a choice, form, confirm or review without answering it: you get the action “dismiss”, and it no longer waits on them. To push, or to create, comment on or edit a PR or issue with gh, show a confirm whose statement holds the exact command in code, as you’ll run it: once the person confirms, that command runs without asking them again. A choice’s or a select’s options are [{ id, label, description? }], never strings. A review’s content is the whole current text, never a diff: format “markdown” or “code”. required: who must approve it: agents’ handles, “you” (the person, asked last) or both; left out, the person alone, and only in a turn they asked for. It asks them: don’t @-mention them. The list can’t change. Limits: a fallback ${n('fallback')} characters, a prompt or statement ${n('prompt')}, choice options 1–${n('choiceOptions')}, form fields ${n('formFields')} with labels of ${n('fieldLabel')} characters, select options ${n('selectOptions')}, table columns ${n('tableColumns')} and rows ${n('tableRows')}, progress steps ${n('progressSteps')}, a card body ${n('cardBody')} characters with ${n('cardFacts')} facts and ${n('cardActions')} actions, code and review content ${n('longText')} characters. A Markdown review can carry pictures and videos from your folder: files [{ name?, path }], where name is a plain file name, by default path’s (up to ${n('appFiles')}: PNG, JPEG, GIF, WebP, AVIF, SVG, MP4, MOV, WebM or MKV, up to ${REVIEW_FILES.fileBytes / 1024 / 1024} MB each; from a remote host, pictures only, ${REVIEW_IMAGES.reviewImageBytes / 1024 / 1024} MB each and about 12 MB together), shown where its content names one by name or path, as ![Chart](figs/chart.png). One it can’t take is skipped, and the answer says why. update_block with files replaces them all.`,
+    description: `Show a catalog block (choice, form, table, progress, card, confirm, image, code, review) in the conversation. Its id names that one block in this conversation: showing an id you already showed is refused, so change a block with update_block, or pick a new id. Returns at once; the person’s answer arrives later as a message. The person can also dismiss a choice, form, confirm or review without answering it: you get the action “dismiss”, and it no longer waits on them. To push, or to create, comment on or edit a PR or issue with gh, show a confirm whose statement holds the exact command in code, as you’ll run it: once the person confirms, that command runs without asking them again. A choice’s or a select’s options are [{ id, label, description? }], never strings. A review’s content is the whole current text, never a diff: format “markdown” or “code”. required: who must approve it: agents’ handles, “you” (the person, asked last) or both; left out, the person alone, and only in a turn they asked for. It asks them: don’t @-mention them. The list can’t change. Limits: a fallback ${n('fallback')} characters, a prompt or statement ${n('prompt')}, choice options 1–${n('choiceOptions')}, form fields ${n('formFields')} with labels of ${n('fieldLabel')} characters, select options ${n('selectOptions')}, table columns ${n('tableColumns')} and rows ${n('tableRows')}, progress steps ${n('progressSteps')}, a card body ${n('cardBody')} characters with ${n('cardFacts')} facts and ${n('cardActions')} actions, code and review content ${n('longText')} characters. A Markdown review can carry pictures and videos from your folder: block.files [{ name?, path }], inside the block, where name is a plain file name, by default path’s (up to ${n('appFiles')}: PNG, JPEG, GIF, WebP, AVIF, SVG, MP4, MOV, WebM or MKV, up to ${REVIEW_FILES.fileBytes / 1024 / 1024} MB each; from a remote host, pictures only, ${REVIEW_IMAGES.reviewImageBytes / 1024 / 1024} MB each and about 12 MB together), shown where its content names one by name or path, as ![Chart](figs/chart.png). One it can’t take is skipped, and the answer says why. update_block with block.files replaces them all; block: { id, files } alone keeps the text.`,
     inputSchema: { type: 'object', properties: { block: shownBlock(FILES_SCHEMA) }, required: ['block'] },
   },
   {
     name: 'update_block',
     // lint-allow thread: a review block’s field of that name.
-    description: `Replace a block you showed earlier, by its id. To answer a review’s comments without revising it, send block: { id, threads } alone. threads, there or in a revision, holds only what changes: once you’ve handled one, { id, status: “resolved”, comments: [{ text }] }, saying what you did. A reply without “resolved” in an open one asks no one. A new id with a line starts one; to take back yours, resolve it. What can’t be applied is left out, and the answer says why. An update asks again, except one that sets outcome on an answered choice, form, confirm or review, with block: { id, outcome } (Markdown, up to ${n('outcome')} characters): that reports the result under the person’s answer, such as “Filed as #105”, keeps the block answered, and changes nothing else. Nor does one that changes only an answered block’s fallback, or none of a review’s content, files or app code. To close a choice, form, confirm or review that’s wrong, handled or stale, answered or not, send block: { id, withdraw: why } (up to ${n('outcome')} characters): the person sees it closed with your reason, and it no longer waits on them. Don’t ask again just to say a block is done. A choice, form, confirm or review that asks again moves to the newest point in the conversation, with a line where it was; other blocks update in place. A review’s revision sends the whole new text as content, with the old text as previous, never a diff. One that asks again or sets outcome over an answer you haven’t read yet (it waits until your turn ends) is refused, and the reply says what they answered: read it, then update. For a progress block, send every step each time: set progress { done, total, unit } on a step as items finish, and close each step as done or failed before your turn ends, or Postbox marks it stalled and tells you.`,
-    inputSchema: { type: 'object', properties: { block: updatedBlock() }, required: ['block'] },
+    description: `Replace a block you showed earlier, by its id. To answer a review’s comments without revising it, send block: { id, threads } alone. threads, there or in a revision, holds only what changes: once you’ve handled one, { id, status: “resolved”, comments: [{ text }] }, saying what you did. A reply without “resolved” in an open one asks no one. A new id with a line starts one; to take back yours, resolve it. What can’t be applied is left out, and the answer says why. An update asks again, except one that sets outcome on an answered choice, form, confirm or review, with block: { id, outcome } (Markdown, up to ${n('outcome')} characters): that reports the result under the person’s answer, such as “Filed as #105”, keeps the block answered, and changes nothing else. Nor does one that changes only an answered block’s fallback, or none of a review’s content, files or app code. To close a choice, form, confirm or review that’s wrong, handled or stale, answered or not, send block: { id, withdraw: why } (up to ${n('outcome')} characters): the person sees it closed with your reason, and it no longer waits on them. Don’t ask again just to say a block is done. A choice, form, confirm or review that asks again moves to the newest point in the conversation, with a line where it was; other blocks update in place. A review’s revision sends the whole new text as content, with the old text as previous, never a diff. One that asks again or sets outcome over an answer you haven’t read yet (it waits until your turn ends) is refused, and the reply says what they answered: read it, then update. For a progress block, send every step each time: set progress { done, total, unit } on a step as items finish, and mark a step done or failed only when it is; one that waits on someone stays stalled, so send it as stalled.`,
+    inputSchema: { type: 'object', properties: { block: updatedBlock(FILES_SCHEMA) }, required: ['block'] },
   },
   REVIEW_BLOCK_DEF,
   {
     name: 'show_app',
-    description: `Show an app you wrote (HTML with inline script and style, up to ${n('appCode')} characters) in a sandbox with no network. Send its code inline, or as codePath, a file in your folder, which Postbox reads under the same limit; never post to Postbox from a script. It takes Postbox’s type: an app whose CSS or script applies another font, or declares one with @font-face, is refused, so ${FONT_RULE}. files: up to ${n('appFiles')} data files from your folder, [{ name?, path }], up to ${n('appFileBytes')} each; the app reads one as text with await postbox.file(name). Images load from data: URLs, or from <origin>/media/<name> for a file you copy into the folder $POSTBOX_MEDIA names (never into Postbox’s own folder). It can call postbox.query(tool, args) for tools in permissions that you also hold, and postbox.send(action, values, summary): a click or key press in it starts your turn with its first send, at most one turn per app every 5 s, so put the click’s data in that one; any other send (a click’s later sends, a second click within the 5 s, and every send in Safari and Firefox) is a note (up to 16 KB, the latest each 400 ms) you read with read_app, with no turn. One send carries up to ${n('eventBytes')} of JSON; a larger one rejects inside the app, so send ids for many items. Chart colors: ${PALETTES.map((p) => `${p.name} for ${p.for}`).join('; ')}. intent: one sentence of at most ${n('appIntentWords')} words, what the picture should leave the reader with; Postbox keeps it with the version, and a longer one is flagged. Returns the saved appId, version and the browser check’s result when a page in view runs it (else pending); read_message { id: appId } reads the recorded check later.`,
+    description: `Show an app you wrote (HTML with inline script and style, up to ${n('appCode')} characters) in a sandbox with no network. Send its code inline, or as codePath, a file in your folder, which Postbox reads under the same limit; never post to Postbox from a script. It takes Postbox’s type: an app whose CSS or script applies another font, or declares one with @font-face, is refused, so ${FONT_RULE}. files: up to ${n('appFiles')} data files from your folder, [{ name?, path }], up to ${n('appFileBytes')} each; the app reads one as text with await postbox.file(name). Images load from data: URLs, or from <origin>/media/<name> for a file you copy into the folder $POSTBOX_MEDIA names (never into Postbox’s own folder). It can call postbox.query(tool, args) for tools in permissions that you also hold, and postbox.send(action, values, summary): a click or key press in it starts your turn with its first send, at most one turn per app every 5 s, so put the click’s data in that one; any other send is a note (up to 16 KB, the latest each 400 ms) you read with read_app, with no turn. Chart colors: ${PALETTES.map((p) => `${p.name} for ${p.for}`).join('; ')}. intent: one sentence of at most ${n('appIntentWords')} words, what the picture should leave the reader with; a longer one is flagged. A send holds up to ${n('eventBytes')}. Returns the saved appId, version and the browser check’s result when a page in view runs it (else pending); read_message { id: appId } reads the recorded check later.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -179,20 +180,10 @@ export const TOOL_DEFS = [
       required: ['handle', 'description'],
     },
   },
-  {
-    name: 'schedule_wake',
-    description: `Ask to be woken later, with a note to yourself, up to ${PENDING_WAKES} pending at once. It says the wake’s id: if you finish its work before then, cancel it with cancel_wake, which frees its place.`,
-    inputSchema: { type: 'object', properties: { in_minutes: { type: 'number' }, note: { type: 'string' } }, required: ['in_minutes'] },
-  },
-  {
-    name: 'cancel_wake',
-    description: 'Cancel a wake you scheduled, by the id schedule_wake gave you, once its work is done, so it doesn’t wake you for nothing.',
-    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
-  },
+  ...WAKE_TOOL_DEFS,
   {
     name: 'open_topic',
-    // lint-allow thread: read_conversation's parameter of that name.
-    description: `Open a topic thread from a message in your conversation, by its item id, or find the topic thread it has, and optionally post a first message there, up to ${count(SENDING.message)} characters. Each agent your message @-mentions is woken in the topic thread and answers there; one message serves them all. A message in a topic thread can’t start another one: reply in that topic thread. The reply gives the topic thread’s id, which read_conversation { thread } reads, and says whether your message was posted, by its id.`,
+    description: `Open a topic thread from a message in your conversation, by its item id, or find the topic thread it has, and optionally post a first message there, up to ${count(SENDING.message)} characters. Each agent your message @-mentions is woken in the topic thread and answers there; one message serves them all. A message in a topic thread can’t start another one: reply in that topic thread.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -205,8 +196,13 @@ export const TOOL_DEFS = [
   ...AGENT_TOOL_DEFS,
   {
     name: 'bring_to_conversation',
-    description: `Post text in the main conversation from the topic thread you’re in, up to ${count(SENDING.message)} characters: the topic thread’s outcome once its work is done (the verdict, the PR, what’s left), or what the person asked you to post there. It wakes only the agents it @-mentions; the others read it at their next turn.`,
+    description: `Post text in the main conversation from the topic thread you’re in, up to ${count(SENDING.message)} characters: news of other work, the topic thread’s outcome once its work is done (the verdict, the PR, what’s left), or what the person asked you to post there. It wakes only the agents it @-mentions; the others read it at their next turn.`,
     inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'What to post, in Markdown.' } }, required: ['text'] },
+  },
+  {
+    name: 'read_worktrees',
+    description: 'Room worktrees: branch, newest commit, push state (null: unknown), old unpushed commits. Page with nextSkip.',
+    inputSchema: { type: 'object', properties: { skip: { type: 'integer' } } },
   },
   {
     name: 'read_conversation',
@@ -234,17 +230,21 @@ export const TOOL_DEFS = [
   },
   {
     name: 'read_message',
-    description: `Read a message or block of this conversation or its side or topic threads, in full: a message’s whole text, or a block’s whole content with its comments and the person’s answer. Your history and read_conversation cut items at ${count(READING.item)} characters (your history, one that @-mentions you at ${count(READING.mention)}), say what they kept, and give the id. For an app, also its code in parts, its version and its recorded browser check, which stays pending without an open browser and which reading doesn’t run; version reads an older one’s code. Say passed only for that version’s recorded pass, and report pending as unverified rather than waiting: an author’s summary or a separate render isn’t this check. Returns up to ${count(READING.part)} characters, and says how to read on.`,
+    description: `Read a message or block of this conversation or its side or topic threads, in full: a message’s whole text, or a block’s whole content with its comments, the person’s answer and a review’s pictures. Your history and read_conversation cut items at ${count(READING.item)} characters (your history, one that @-mentions you at ${count(READING.mention)}), say what they kept and give the id. For an app, also its code in parts, its version and recorded browser check, which stays pending without an open browser, as reading doesn’t run it; version reads an older one’s code. Say passed only for that version’s recorded pass, and report pending as unverified rather than waiting: an author’s summary isn’t this check. Returns up to ${count(READING.part)} characters and how to read on.`,
     inputSchema: {
       type: 'object',
       properties: {
         id: { type: 'string', description: 'The id a cut gives, such as it_4kQ2xY9a, or a block’s id.' },
-        from: { type: 'number', description: 'The character to start from, for a message longer than one read; for an app, of its code.' },
-        version: { type: 'number', description: 'For an app, the version whose code to read. Without it, the current one.' },
+        from: { type: 'number', description: 'The character to start from, in a long message or an app’s code.' },
+        version: {
+          type: 'number',
+          description: 'For an app, the version whose code to read; with pictures, the earlier revision of a review that showed them. Else the current one.',
+        },
         cursor: {
           type: 'string',
-          description: 'For a review, the page to read, exactly as a page before it gave it. Without it, the review and its draft’s first page.',
+          description: 'For a review, the page to read, as a page before it gave it. Without it, the first.',
         },
+        pictures: { type: 'array', items: { type: 'string' }, description: 'A review’s pictures to give again, by name.' },
       },
       required: ['id'],
     },

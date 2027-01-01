@@ -1,7 +1,6 @@
 // The delivery checks on a room read mid-run (#508, tools/uat/room-delivery.mjs’s turnsOf): a turn still under way
 // hasn’t ended, however long ago its stream’s file was last written, so what it hasn’t done yet isn’t judged. The rooms
-// are hand-built from the shapes UAT runs record (tests/delivery-fixture.mjs says why, and which). Moved from
-// tests/uat-checks-delivery.test.mjs for size.
+// are hand-built from the shapes UAT runs record (tests/delivery-fixture.mjs says why, and which).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

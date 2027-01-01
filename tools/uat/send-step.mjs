@@ -1,5 +1,5 @@
 // The tester’s `send` action (tools/uat-run.mjs): it writes a message in the conversation, and says where a message
-// went that names an agent without its @. Moved from tools/uat-run.mjs, which is at its size.
+// went that names an agent without its @.
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { unaddressed } from './tester.mjs';

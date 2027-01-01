@@ -1,16 +1,17 @@
 // Starting an agent's turn: deliver waits behind a turn, an exit or a held commit, builds the turn's message and its
-// record, marks the session at work, and runs the adapter; retry delivers a failed reply's message again. Moved from
-// server/runtime.mjs (#1236); Runtime keeps a method of each name, and each function here takes the runtime first.
+// record, marks the session at work, and runs the adapter; retry delivers a failed reply's message again. Turns
+// (server/turn-service.mjs) calls each, Runtime keeps `retry`, and each exported function here takes the runtime first.
 
 import { attachedFiles } from './adapters/attached-files.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { toolsDownNote } from './adapters/tools-down.mjs';
 import { heldSession } from './held-session.mjs';
 import { answeredAlready, httpError, retiredError } from './helpers.mjs';
-import { enters, mayUse, putBack, refusedAtWrite, writeInto } from './live-admit.mjs';
-import { liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
+import { enters, mayUse, putBack, refusedAtWrite, stopUntilWritten, writeInto } from './live-admit.mjs';
+import { afterTurnIn, liveHooks, noteLastReply, waitingOnProcess } from './live-process.mjs';
 import { joinProcess } from './prompt-asker.mjs';
 import { refuseUnregistered } from './remote/placement.mjs';
+import { picturesDue, withTurnPictures } from './review-pictures.mjs';
 import { isRereview, withItsThreads } from './review-rereview.mjs';
 import { clockTurn } from './run-clock.mjs';
 import { holdForClock, refuseWhileHeld } from './run-clock-held.mjs';
@@ -72,6 +73,8 @@ export function deliver(rt, sessionId, message, { summarizeTo = null, threadId =
   const adapter = rt.placement.registeredAdapter(persona);
   const turn = newTurn(se, { ...message, turnId }, persona, { where, slash, summarizeTo, asked });
   if (held) turn.clockStops = true;
+  // A result that came back is the turn’s to report on, so an ending reaction doesn’t end it first (#2517, ending-reaction.mjs).
+  if (message.ofResult) turn.untold = true;
   tookFrom(turn, { toolsDownTaken, contextTaken, lintTaken, toolsSeenTaken });
   rt.running.begin(turn);
   // A persona on a remote host (#120): the turn is remote from here on (server/remote/turns.mjs).
@@ -111,7 +114,7 @@ function waitsBehind(rt, sessionId, message, { summarizeTo, threadId }) {
     return true;
   }
   // A live process that outlived its turn: the message enters it if a process started for it now would be the same one
-  // (live-admit.mjs, 2b); otherwise its turn waits for the exit (live-process.mjs), as for a stopped one.
+  // (live-admit.mjs, 2b); otherwise its turn waits for the exit, or for a job’s report owed (live-process.mjs).
   const live = rt.running.executionOf(sessionId);
   if (live && !enters(rt, rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId], live, message, { summarizeTo })) {
     live.held.push({ message: { ...message, at: message.at ?? Date.now(), seq: message.seq ?? arrival() }, summarizeTo, threadId });
@@ -216,11 +219,18 @@ async function readAgain(rt, se, turn, message) {
 }
 
 /**
- * The adapter runs the turn; it ends through endTurn, and its exit lets the session’s next turn start.
- * @param {any} rt @param {any} se @param {any} turn @param {any} message
- * @param {{ adapter: any, persona: any, hostId: string|null }} how
+ * The files a turn here lets its agent read: those attached to its message (#1307), where turn-context.mjs’s pathOf
+ * finds them. The pictures of the reviews that ask it join them once their copies are checked (withTurnPictures, #2581).
+ * @param {any} rt @param {any} turn @param {any} message
  */
-function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
+const readsOf = (rt, turn, message) => attachedFiles(message, (/** @type {any} */ a) => rt.assets.attachmentPath(turn.threadId, a));
+
+/**
+ * The live process the turn runs in, if any, which it joins now: the session’s idle one it’s written into (`into`), or
+ * one it opens. `early` is its Stop until the write (stopUntilWritten).
+ * @param {any} rt @param {any} se @param {any} turn @param {any} message @param {{ adapter: any, hostId: string|null }} how
+ */
+function processOf(rt, se, turn, message, { adapter, hostId }) {
   // A process that can outlive its turn holds the token, and the turn holds the process’s, before anything reads it for
   // the turn’s MCP URL (designs/508/1975-live-process.md).
   // A message admitted into the session’s idle live process runs there (live-admit.mjs); any other opens its own.
@@ -233,22 +243,35 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     turn.token = execution.token;
     joinProcess(turn, execution);
   }
+  // A Stop before the write, as its pictures are read, reaches the process it joined (#2819).
+  const early = into ? stopUntilWritten(rt, se.id, into, turn.abort.signal) : undefined;
+  return { live, into, execution, early };
+}
+
+/**
+ * The adapter runs the turn; it ends through endTurn, and its exit lets the session’s next turn start.
+ * @param {any} rt @param {any} se @param {any} turn @param {any} message
+ * @param {{ adapter: any, persona: any, hostId: string|null }} how
+ */
+function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
+  const { live, into, execution, early } = processOf(rt, se, turn, message, { adapter, hostId });
   // With the turn’s last raw lines, which each adapter’s recorder keeps (recorderFor), for an empty reply (#485).
-  // And the files attached to its message, which its agent may read (#1307): a host turn reads its own copies of them.
+  // And the files its agent may read (readsOf): a host turn reads its own copies of them.
   const base = adapterContext(rt, se, turn);
-  const ctx = Object.assign(base, { rawTail: turn.rawTail, readFiles: hostId ? [] : attachedFiles(message, base.pathOf), plain: plainOf(turn, message) });
+  const ctx = Object.assign(base, { rawTail: turn.rawTail, readFiles: hostId ? [] : readsOf(rt, turn, message), plain: plainOf(turn, message) });
   if (execution) ctx.live = liveHooks(rt, turn, execution, { adapter, persona });
   // A remote turn has its host’s welcome, its host turn and the conversation’s snapshot before the adapter starts.
   const run = Promise.resolve().then(async () => {
     if (!adapter) refuseUnregistered(se, persona);
     if (!hostId) rt.placement.refuseHere(se, persona);
     if (isRereview(message)) ctx.plain = plainOf(turn, (message = await readAgain(rt, se, turn, message)));
+    if (picturesDue(rt, se, turn, message, hostId)) message = await withTurnPictures(rt, se, turn, message, ctx, { adapter, hostId, live: Boolean(into) });
     const sent = hostId ? await rt.remote.prepare(turn, ctx, message) : message;
     // A host turn attached again while its run clock holds the agent: stopped once the adapter follows it, so the stop
     // names its host turn and goes to the host, and the clock hears when the host confirms it (#1526).
     if (turn.clockStops) queueMicrotask(() => rt.runClock?.stopHeld(turn));
     if (live && !into) throw refusedAtWrite(live);
-    if (into) return writeInto(into, rt.s.sessions[turn.sessionId], sent, ctx);
+    if (into) return writeInto(into, rt.s.sessions[turn.sessionId], sent, ctx, early);
     const run = adapter.deliver(rt.s.sessions[turn.sessionId], sent, ctx);
     return hostId ? rt.remote.withCalls(se.id, run) : run;
   });
@@ -267,7 +290,7 @@ function runTurn(rt, se, turn, message, { adapter, persona, hostId }) {
     if (execution) noteLastReply(rt, turn, execution); // the first turn’s, or a message written in (2b)
     // Its process runs on, or the one it couldn’t enter, which its message waits for now (live-process.mjs).
     const process = execution ?? rt.running.executionOf(se.id);
-    if (process) waitingOnProcess(rt, se.id, process);
+    if (process) afterTurnIn(rt, se.id, process);
   };
   run.then(() => ended(null), ended);
   // The chain’s count resets once the chain ends (#541). While the store can’t be written, that write waits behind the

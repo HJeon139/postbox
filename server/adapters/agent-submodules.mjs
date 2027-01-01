@@ -1,19 +1,11 @@
-// The submodules in an Antigravity agent’s worktree (#1856). `git worktree add` leaves each submodule’s folder empty,
-// and a project with submodules used to keep its agents in the project’s own folder, taking turns. Each submodule the
-// person’s checkout holds is now there in the agent’s worktree too, as a worktree of the person’s own submodule
-// repository, on a branch named as the agent’s is in the project:
-//
-//   <the agent’s worktree>/<submodule path>/     a worktree of <the project’s folder>/<submodule path>
-//
-// Nothing is cloned or fetched, so nothing reaches the network or needs `protocol.file.allow`, and git’s submodule
-// commands, which run the repository’s own ssh command, never run. The person’s submodule checkout is only read: its
-// repository gains a branch and git’s record of the worktree, as the project’s repository does. A submodule the
-// person’s checkout doesn’t hold (never initialized, or without the commit the project names) stays empty, as it is
-// in the project’s folder, and the server log says why. Submodules inside a submodule stay empty too. What an agent
-// changes in one is committed at the turn’s end (agent-worktree-commit.mjs).
+// This module puts the project’s submodules in an Antigravity agent’s worktree, each as a worktree of the person’s own
+// submodule repository (#1856): designs/backends.md, “The Antigravity CLI”, its “Submodules”. Nothing is cloned or
+// fetched, so nothing reaches the network, and git’s submodule commands, which run the repository’s own ssh command,
+// never run.
 
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
+import { inRepoQueue, queueOf } from '../remote/host/repo-queue.mjs';
 import { gitsReason, removeWorktree, stateOf } from '../remote/host/worktree-state.mjs';
 
 /** @typedef {import('./agent-worktree.mjs').Git} Git */
@@ -67,15 +59,17 @@ async function addOne(git, { theirs, mine, root, branch, sha }) {
   const top = await git(theirs, ['rev-parse', '--show-toplevel']);
   const real = top.code === 0 ? await realpath(top.stdout.trim()).catch(() => null) : null;
   if (!real || real !== (await realpath(theirs).catch(() => null))) return 'it isn’t checked out in the project’s folder';
-  if (state === 'unfinished') await removeWorktree(git, theirs, mine);
-  const has = (await git(theirs, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0;
-  const add = ['-c', 'submodule.recurse=false', 'worktree', 'add'];
-  const added = await git(theirs, has ? [...add, mine, branch] : [...add, '-b', branch, mine, sha]);
-  if (added.code === 0) return null;
-  // Only what this add made goes, as for the agent’s own worktree; git keeps a submodule’s folder, empty.
-  if ((await stateOf(mine)) !== 'none') await removeWorktree(git, theirs, mine);
-  await mkdir(mine, { recursive: true }).catch(() => {});
-  return gitsReason(added);
+  return inRepoQueue(await queueOf(git, theirs), async () => {
+    if (state === 'unfinished') await removeWorktree(git, theirs, mine);
+    const has = (await git(theirs, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0;
+    const add = ['-c', 'submodule.recurse=false', 'worktree', 'add'];
+    const added = await git(theirs, has ? [...add, mine, branch] : [...add, '-b', branch, mine, sha]);
+    if (added.code === 0) return null;
+    // Only what this add made goes, as for the agent’s own worktree; git keeps a submodule’s folder, empty.
+    if ((await stateOf(mine)) !== 'none') await removeWorktree(git, theirs, mine);
+    await mkdir(mine, { recursive: true }).catch(() => {});
+    return gitsReason(added);
+  });
 }
 
 /**

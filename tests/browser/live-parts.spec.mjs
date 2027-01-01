@@ -1,6 +1,7 @@
-// A running reply in parts, and a finished one (designs/rooms-at-scale.md, “Live state”): a post landing below a
-// running reply doesn’t break it, and a finished turn’s record sits with its words. From agents on a scripted backend
-// (tests/browser/live-scripts.mjs). Moved from live-steps.spec.mjs.
+// This spec checks a reply in parts, running and finished (designs/rooms-at-scale.md, “Live state”). A post landing
+// below a running reply doesn’t break it: the steps after the post go with the words after it. A finished turn keeps
+// its record with its words, and isn’t drawn again when its agent starts its next turn. Running replies fit the screen,
+// and repaint when the window resizes.
 
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

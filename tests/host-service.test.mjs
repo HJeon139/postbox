@@ -208,3 +208,16 @@ test('retry links and connects the host, taking over only when asked, and setKee
   await assert.rejects(service.setKeepUpdated(h.id, { on: true, extra: 1 }), (e) => e.status === 422);
   assert.deepEqual(hosts.calls, [`link ${h.id}`, `connect ${h.id} true`, `keepUpdated ${h.id} true`]);
 });
+
+test('#2766 update and setProjectFolder answer with their events’ seq, which the store doesn’t keep', () => {
+  const { store, service } = rig();
+  const h = service.add({ name: 'dev@box' });
+  const changed = service.update(h.id, { settings: { forwardAgent: true } });
+  assert.equal(changed.seq, store.state.seq, 'the host’s answer carries its event’s seq');
+  assert.equal(changed.settings.forwardAgent, true);
+  const project = service.setProjectFolder('p1', h.id, '/srv/p');
+  assert.equal(project.seq, store.state.seq, 'and so does the folder’s');
+  assert.ok(project.seq > changed.seq);
+  assert.equal(Object.hasOwn(store.state.hosts[h.id], 'seq'), false, 'the host as kept has no seq');
+  assert.equal(Object.hasOwn(store.state.projects.p1, 'seq'), false, 'nor the project');
+});

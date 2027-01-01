@@ -1,5 +1,5 @@
-// The protocol’s framing (shared/remote-protocol.mjs, “Framing”): lines split on \n with their byte offsets, and
-// what a line over the limit, one that isn’t UTF-8 or input that ends mid-line does to the reader.
+// The protocol’s framing (designs/architecture/remote-protocol.md, “Framing”): lines split on \n with their byte
+// offsets, and what a line over the limit, one that isn’t UTF-8 or input that ends mid-line does to the reader.
 
 import assert from 'node:assert/strict';
 import test from 'node:test';

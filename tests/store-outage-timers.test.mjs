@@ -1,8 +1,9 @@
-// Runtime timers and pollers while the store is closed (#508’s storage design, “When a write fails (ST-3)”; the 1b
-// invariants, I1; the integrator’s review of #598): a timer whose callback writes or kills does nothing while writes are
-// closed, and Retry re-arms every timer from the recovered state. A poller skips its tick while
-// closed and consumes nothing: a mirrored terminal’s typed lines and a kept job’s end are recorded after Retry. A thread
-// settled while closed makes no summarizer call. A real Postbox (start({ listen: false })) on a data folder.
+// Runtime timers and pollers while the store is closed (#508’s storage design, “When a write fails (ST-3)”;
+// designs/architecture/store.md, “The 1b invariants”, I1; the integrator’s review of #598): a timer whose callback
+// writes or kills does nothing while writes are closed, and Retry re-arms every timer from the recovered state. A
+// poller skips its tick while closed and consumes nothing: a mirrored terminal’s typed lines and a kept job’s end are
+// recorded after Retry. A thread settled while closed makes no summarizer call. A real Postbox
+// (start({ listen: false })) on a data folder.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

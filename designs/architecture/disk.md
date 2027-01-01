@@ -8,6 +8,10 @@ Part of [the architecture](../architecture.md). Agents’ worktrees and the file
 | A file in `blobs/` | A conversation that named it was deleted, and nothing else names it | `server/file-orphans.mjs` |
 | A room’s assets | [assets.md](assets.md), “Assets” | `server/asset-orphans.mjs` |
 | What a harness keeps of a temporary agent’s session | That agent left its room | `server/child-record.mjs` |
+| A temporary agent’s cache, for a child on another computer | Never whole; snapshots no running child or transfer uses go past the newest 20 | “A temporary agent’s cache”, below (planned, [#2592](https://github.com/HJeon139/postbox/issues/2592)) |
+| A snapshot’s ref in a parent’s repository (`refs/postbox/snapshots/<commit>`) | No child of that snapshot is left | `server/child-move.mjs` (planned, [#2592](https://github.com/HJeon139/postbox/issues/2592)) |
+| A bundle on its way, here or on a host | It landed, or failed; on a host, also when it has been still for `logRetention` | `server/remote/host/daemon-transfer.mjs`, `server/child-move.mjs` (planned, [#2592](https://github.com/HJeon139/postbox/issues/2592)) |
+| What a child left that git ignores, in `children/kept/<name>`, on the computer it worked on | [#2594](https://github.com/HJeon139/postbox/issues/2594) decides | [#2594](https://github.com/HJeon139/postbox/issues/2594) |
 | A review’s files | [review-media.md](review-media.md), “Where files live” | `server/review-folders.mjs` |
 
 The warning as the disk fills that #2230 also asks for, and any count of what worktrees hold, isn’t built here.
@@ -24,7 +28,7 @@ flowchart TD
     C -->|no| L[Kept, and the log says why]
     C -->|yes| D{Anything only the folder or its record holds?}
     D -->|yes| L
-    D -->|no, or only installed packages or Postbox’s plugin| F{Agent and project still gone?}
+    D -->|no, or only installed packages, command output or Postbox’s plugin| F{Agent and project still gone?}
     F -->|no| K
     F -->|yes| G[git worktree remove, never forced]
     G -->|refused| L
@@ -33,7 +37,7 @@ flowchart TD
 
 - **Commits aren’t lost with the folder,** since every branch stays in your repository, merged or not. A branch is a few bytes, and git’s own test before it deletes one compares it with where it was pushed, not with your work. So only a worktree on the branch Postbox made for that agent goes, and not one whose own log names a commit no branch, tag or branch’s log has, or that has refs of its own (`refs/worktree`, `refs/bisect`, `refs/rewritten`).
 - **Half-done work keeps it:** a merge, rebase, `git am`, cherry-pick, revert or bisect can hold changes that are only in git’s record of the worktree, which goes with it. So can an autostash, the rest of a range of picks and a `git notes merge`. Where the repository keeps its refs in a reftable, Postbox can’t tell, so the worktree stays.
-- **A file git ignores keeps it,** such as a `.env` or a local database: git would delete it without a word. Two kinds don’t. One is a `node_modules` folder, or a link of that name, at any depth. The other is the plugin Postbox writes for a turn, while it’s the one Postbox noted and nothing else is beside it.
+- **A file git ignores keeps it,** such as a `.env` or a local database: git would delete it without a word. Three kinds don’t. One is what an agent’s long command wrote in `.postbox-output/`, where its guide sends it. Another is a `node_modules` folder, or a link of that name, at any depth. The last is the plugin Postbox writes for a turn, while it’s the one Postbox noted and nothing else is beside it.
 - **A repository inside it keeps it,** at any depth, installed packages included, and so do submodules. Git says nothing of one in a folder it tracks or ignores.
 - **What git can’t answer keeps it:** a repository that moved, a file git was told not to look at (`--skip-worktree`), files a filter such as Git LFS changes as they’re committed, a command that fails.
 - **No link is followed** to a project’s folder or a worktree.
@@ -42,6 +46,25 @@ flowchart TD
 - **A removal cut off partway is finished later.** Git gets 5 minutes, then it’s stopped, as it is when Postbox closes. A half-deleted folder would read as changes nobody committed, for good. So before git starts, Postbox writes where the repository keeps its record of the worktree to `<worktree>.removing`. The next start that finds that file makes every check again, where a missing file is no change, and deletes the rest. What git can’t delete, such as a folder it may not write, stays, and the log says what’s in the way.
 
 **What can still be lost:** hand edits among installed packages, and an ignored file that a process the agent started, and left running, writes between the last check and git’s removal.
+
+## A temporary agent’s cache
+
+A child on another computer than its parent’s gets its parent’s folder as a git bundle, fetched into a bare repository per project on the computer it runs on: `~/postbox-work/children/.cache/<first commit>.git` on a host, and the same under the children’s worktrees here. `<first commit>` is the project’s first commit, the lowest id where it has several, so every computer names it alike ([child-sessions.md](child-sessions.md), “On another computer”). It’s what lets a later child send only what’s new, so it isn’t removed whole.
+
+- **A snapshot goes** once no running child and no transfer uses it, and the cache holds more than 20.
+- **Git’s own clean-up** (`git gc --auto`) runs on one cache at a time, after a snapshot goes, and never while a bundle is fetched into that cache.
+- **A bundle on its way** is deleted once it has landed or failed. On a host one that’s been still for `logRetention`, a host setting that defaults to 7 days, goes with the daemon’s regular sweep, as do its half-written files.
+
+## What a temporary agent leaves
+
+As a temporary agent closes, what it left that git ignores, and its starter’s folder doesn’t have the same of, moves out of its worktree before the worktree goes (#2594; child-sessions.md, “Keeping what git ignores”).
+
+| What | Where | Until |
+|---|---|---|
+| The files git ignores that it left, but `node_modules` at any depth | `worktrees/children/kept/<conversation>-<name>` on this computer, or `~/postbox-work/children/kept/<conversation>-<name>` on a host | Its conversation is deleted, or, on this computer, the next start finds its conversation gone (`server/child-kept.mjs`) |
+
+- **On a host, the conversation’s delete asks its daemon** to remove them (`place`, `do: 'forget-kept'`), on each host its record says one of its temporary agents kept files on (`keptOn`). The daemon removes only folders named for that conversation, under its own `children/kept`, as it removes a conversation’s other folders there. A host out of reach then keeps them, and no start asks again: Postbox has no record of a deleted conversation to ask with.
+- **No link is followed,** in the worktree or the kept folder, and a kept folder that’s there already, or under a link, is refused: the worktree stays whole then, and the result says why.
 
 ## A temporary agent’s transcript
 

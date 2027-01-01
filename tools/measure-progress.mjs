@@ -1,18 +1,9 @@
-// How much of the event log a running turn’s progress is, what it costs on the wire, and what a restart does
-// (designs/architecture/live-progress.md, “Why” and “Proving it costs nothing new”). It changes nothing: the
-// live-only progress work records main’s numbers with it before any change, and each pull request compares against
-// them, back to back on the same machine.
+// How much of the event log a running turn’s progress is, what it costs on the wire, and what a restart does. It
+// changes nothing; how it runs, compares and judges is in designs/architecture/live-progress.md, “Proving it costs
+// nothing new”.
 //
 //   node tools/measure-progress.mjs [backends|long|crowded|steady|joining|restart ...] [--runs N]
 //   node tools/measure-progress.mjs [sections ...] --against <main's checkout> [--pairs N]
-//
-// Each section runs N times (3 unless --runs says), each in a fresh process (tools/measure-progress/run.mjs), on a
-// virtual clock, and every number is printed as its band: the least, the median and the most of the runs. The log is
-// counted as the store writes it, in UTF-8 bytes (tools/measure-progress/log-bytes.mjs). With --against, the runs of
-// that checkout’s tool and this one’s alternate in N pairs (8 unless --pairs says), and each number gets a verdict
-// against it (tools/measure-progress/compare.mjs); a section with a number worse runs a second round, which must agree.
-// `steady` runs each crowd in a process of its own, warmed before it’s measured (tools/measure-progress/steady.mjs):
-// the time a long-running Postbox pays, where `crowded` reads a cold process’s.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';

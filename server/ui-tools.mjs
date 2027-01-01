@@ -1,7 +1,6 @@
 // The UI tools an agent calls during a turn, the same set MCP exposes (server/mcp.mjs): each tool’s handler, bound to
 // the session it acts for and the turn it acts in, recorded as a step of that turn (recordedTools). Most handlers
-// delegate to the module that owns their block, app, wake or read. Moved out of server/runtime.mjs; Runtime keeps
-// toolsFor, which delegates here.
+// delegate to the module that owns their block, app, wake or read. Runtime’s toolsFor delegates here.
 
 import { termKey } from '../shared/term-key.mjs';
 import { cutText } from '../shared/text-parts.mjs';
@@ -14,6 +13,9 @@ import { stopAgent } from './child-close.mjs';
 import { startAgent } from './children.mjs';
 import { notedTools } from './empty-reply.mjs';
 import { reactTool } from './reactions.mjs';
+import { owesNoteReport } from './review-note.mjs';
+import { withReviewPictures } from './review-picture-reads.mjs';
+import { picturesReceived } from './review-picture-verdict.mjs';
 import { cancelWake, scheduleWakeTool } from './schedule-tools.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
 import { searchConversation } from './search-conversation.mjs';
@@ -21,11 +23,34 @@ import { askForTool } from './tool-ask.mjs';
 import { orderedTools } from './tool-order.mjs';
 import { openTopic } from './topic-open.mjs';
 import { wokeOf } from './turn-marks.mjs';
+import { readWorktrees } from './work-registry.mjs';
+
+/**
+ * The react tool, with what decides whether its ending reaction is held: what the turn took, a private note’s report
+ * still owed, and an answer to ask about once (asked-report.mjs). The turn keeps which rule held it last, `asked` or
+ * `other`, so no turn is held by two rules in a row; a subagent’s reaction (noteSubagentEnd) isn’t its parent’s.
+ * @param {any} rt @param {any} se @param {any} turn @param {any} args
+ */
+function react(rt, se, turn, args) {
+  const took = turn ? rt.delivery.takenBy(se.id, turn.id) : [];
+  let asked = false;
+  const reportAsked = (/** @type {any} */ e) => {
+    asked = true;
+    rt.delivery.patch(e, { reportAsked: true });
+  };
+  const r = reactTool(rt.threads, se, args, turn, took, owesNoteReport(rt, se, turn), reportAsked);
+  if (r.held && turn && !turn.subagentEnds) turn.reactionHeld = asked ? 'asked' : 'other';
+  return r;
+}
 
 /** @typedef {import('./agent-files.mjs').AppFile} AppFile */
 
-/** @param {string} sessionId @param {any} [turn]  the turn the tools act for; null outside a turn */
-export function toolsFor(rt, sessionId, turn = null) {
+/**
+ * @param {string} sessionId @param {any} [turn]  the turn the tools act for; null outside a turn
+ * @param {{ hostImages?: boolean }} [o]  hostImages: a host’s call whose daemon and shim carry a tool’s images (#2581)
+ */
+export function toolsFor(rt, sessionId, turn = null, o = {}) {
+  const hostImages = o.hostImages === true;
   const se = () => rt.session(sessionId);
   const endSegment = () => {
     if (turn) turn.segment = null;
@@ -41,7 +66,8 @@ export function toolsFor(rt, sessionId, turn = null) {
     update_block(args, given = {}) {
       return rt.apps.updateBlock(sessionId, args, { turn, se, threadId, endSegment }, given);
     },
-    review_block: (args) => rt.apps.reviewBlock(sessionId, args),
+    // With a verdict it keeps whether the reviewer had the review’s pictures (#2581): it never refuses one for it.
+    review_block: (args) => rt.apps.reviewBlock(sessionId, args, (se, it) => picturesReceived(rt, se, it)),
     show_app(args, given = {}) {
       return rt.apps.showApp(sessionId, this, args, given);
     },
@@ -54,7 +80,8 @@ export function toolsFor(rt, sessionId, turn = null) {
     read_app: (args) => readApp(rt, sessionId, args),
     define_term: (args) => defineTerm(rt, { turn, se, threadId }, args),
     // A reaction answers: a turn that ends an exchange with one owes no reply (#1523), from any backend (notedTools).
-    react: (args) => reactTool(rt.threads, se(), args, turn),
+    // What the turn took tells whether it owes the person an answer first (ending-reaction.mjs, owesAnswer).
+    react: (args) => react(rt, se(), turn, args),
     amend_message: (args) => amendMessage(rt, sessionId, args),
     propose_agent: (args) => proposeAgent(rt, sessionId, { turn, se, threadId, endSegment }, args),
     schedule_wake: (args) => scheduleWakeTool(rt, sessionId, args),
@@ -64,6 +91,7 @@ export function toolsFor(rt, sessionId, turn = null) {
     stop_agent: (args) => stopAgent(rt, sessionId, args),
     ask_advisor: (args) => askAdvisor(rt, sessionId, turn, args),
     bring_to_conversation: (args = {}) => bringToConversation(rt, sessionId, turn, args),
+    read_worktrees: (args) => readWorktrees(rt.work, threadId(), args),
     read_conversation(args = {}) {
       try {
         return { ok: true, message: rt.memory.readConversation(se(), args) };
@@ -72,7 +100,8 @@ export function toolsFor(rt, sessionId, turn = null) {
       }
     },
     read_message(args = {}) {
-      return rt.memory.readMessage(se(), args);
+      // A review’s pictures come back too, not only its Markdown’s names for them (#2581).
+      return withReviewPictures(rt, se(), turn, args, rt.memory.readMessage(se(), args), { hostImages });
     },
     search_conversation: (args = {}) => searchConversation(rt, se(), args),
     ask_for_tool(args = {}) {

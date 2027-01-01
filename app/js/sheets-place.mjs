@@ -9,11 +9,9 @@ import { command } from './hosts-parts.mjs';
 import { toast } from './ui.mjs';
 
 /**
- * Runs on (#120): this computer, or one of the hosts (state.hosts), for a backend that can run on a host
- * (capabilities.remote). One that isn’t on this computer (capabilities.local false) is offered only for a host.
- * Before you save, it says what the host’s daemon reported about the backend’s CLI there, and when the host says the
- * CLI isn’t signed in there (#1608), the command to run there; the server checks again, and its refusal shows here too
- * (st.placeError). A sign-out is a warning, not a refusal: the host’s status can be wrong, and the person decides.
+ * “Runs on” selector for remote-capable backends (#120, #1608). Disables “This computer” when `here` is false,
+ * surfaces missing-CLI and server save refusals (`st.placeError`), and treats host sign-out as a warning since
+ * host status can be stale.
  * @param {any} st @param {() => void} paint @param {{ idp: string, hosts: any[], here: boolean, name: string }} o  name: the backend’s
  */
 export function placeField(st, paint, { idp, hosts, here, name }) {

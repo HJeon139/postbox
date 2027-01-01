@@ -129,3 +129,39 @@ test('asks=N: the N items around each agent’s need and its first other open as
   assert.equal((await get('/api/threads/asking/items?limit=100&asks=10&head=60')).json.asks.length, 1, 'none the head holds');
   assert.deepEqual([...asksIn(app.store.state, 'asking', [])], ['a120', 'a260'], 'with no open asks, the needs alone');
 });
+
+test('#2641 said=n gives the latest n messages the person wrote, newest first, with their places and whether more are left', async () => {
+  const r = await get('/api/threads/room/items?said=3&below=600');
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.json.at, ids(r), r.json.more], [[599, 598, 597], ['i599', 'i598', 'i597'], true]);
+  const first = await get('/api/threads/room/items?said=3&below=2');
+  assert.deepEqual([first.json.at, first.json.more], [[1, 0], false], 'below a place, down to the first');
+  const between = await get('/api/threads/room/items?said=5&below=10&from=8');
+  assert.deepEqual([between.json.at, between.json.more], [[9, 8], false], 'from a place, and no further back');
+});
+
+test('#2641 said=n leaves out agents’ replies and / commands, however many lie between', async () => {
+  app.store.emit('thread', { id: 'said-room', members: [] });
+  const add = (/** @type {string} */ id, /** @type {any} */ item) => app.store.emit('item.add', { threadId: 'said-room', item: { id, at: 0, ...item } });
+  add('ask', { kind: 'user', text: 'Run the tests' });
+  for (let i = 0; i < 700; i++) add(`reply${i}`, { kind: 'agent', text: `Reply ${i}`, status: 'done' });
+  add('command', { kind: 'user', text: '/compact' });
+  add('again', { kind: 'user', text: 'And once more' });
+  const r = await get('/api/threads/said-room/items?said=5');
+  assert.deepEqual([r.json.at, ids(r), r.json.more], [[702, 0], ['again', 'ask'], false]);
+});
+
+test('#2641 said=n with bad input answers within its bounds and never throws', async () => {
+  const at = async (/** @type {string} */ q) => {
+    const r = await get(`/api/threads/room/items?${q}`);
+    assert.equal(r.status, 200, q);
+    return [r.json.at.length, r.json.at[0], r.json.more];
+  };
+  assert.deepEqual(await at('said=100000&below=600'), [500, 599, true], 'a huge said is cut to the most a range has');
+  assert.deepEqual(await at('said=abc&below=600'), [100, 599, true], 'one that isn’t a number is a page');
+  assert.deepEqual(await at('said=-3&below=600'), [1, 599, true], 'a negative one is one');
+  assert.deepEqual(await at('said=5&below=-5'), [0, undefined, false], 'a negative place is the start');
+  assert.deepEqual((await at('said=1&below=nope'))[0], 1, 'a place that isn’t a number is the end');
+  assert.deepEqual(await at('said=5&below=10&from=50'), [0, undefined, false], 'from above below is nothing');
+  assert.deepEqual(await at('said=5&below=3&from=-9'), [3, 2, false], 'a negative from is the start');
+});

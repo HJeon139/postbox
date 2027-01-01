@@ -1,12 +1,13 @@
-// The start lock and daemon.pid (daemon.mjs’s header, steps 2 and 3, #120): the folder an attach or install holds
-// while it starts a daemon or replaces a version’s folder, the file a daemon holds for its life, and the break locks
-// that let one stale lock be removed at a time.
+// The start lock and daemon.pid (#120; designs/architecture/remote-hosts.md, “Locks on the host”): the folder an attach
+// or install holds while it starts a daemon or replaces a version’s folder, and the file a daemon holds for its life.
+// The break locks that let one stale lock be removed at a time are daemon-break.mjs’s.
 
-import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DIR_MODE, FILE_MODE } from '../../../shared/remote-protocol.mjs';
-import { BREAK_STALE_MS, EXIT, LOCK_STALE_MS, PID_BREAK_STALE_MS } from './daemon-constants.mjs';
-import { LOCK_OWNER, lockOwnerLive, parseLockOwner } from './proc.mjs';
+import { dropBreak, holdBreak, lockStale, placeLock } from './daemon-break.mjs';
+import { BREAK_STALE_MS, EXIT, PID_BREAK_STALE_MS } from './daemon-constants.mjs';
+import { LOCK_OWNER } from './proc.mjs';
 
 /**
  * @typedef {{ bootId: () => string | null, startTime: (pid: number) => number | null, sameProcess: (r: any) => boolean, paused?: () => void }} LockProc
@@ -15,7 +16,7 @@ import { LOCK_OWNER, lockOwnerLive, parseLockOwner } from './proc.mjs';
  */
 
 /**
- * This process’s start lock owner record (proc.mjs, “The start lock’s owner”): its PID, boot ID and start time, or its
+ * This process’s start lock owner record (“Locks on the host”): its PID, boot ID and start time, or its
  * PID alone where those can’t be read, as the install script writes it without /proc.
  * @param {LockProc} proc
  */
@@ -25,54 +26,19 @@ export function ownerRecord(proc) {
 }
 
 /**
- * Takes the start lock, a folder in ~/.postbox-remote/locks, with `me` as its owner record: true if it’s taken. One
- * that’s held is broken if it’s stale (lockStale), and taken at once; one that isn’t is waited for (the caller tries
- * again), whether an attach or an install (install.mjs) holds it.
+ * Takes the start lock, a folder in ~/.postbox-remote/locks, with `me` as its owner record: true if it’s taken. It’s
+ * placed whole, record and all (placeLock). One that’s held is broken if it’s stale (lockStale), and taken at once;
+ * one that isn’t is waited for (the caller tries again), whether an attach or an install (install.mjs) holds it.
  * @param {string} lock @param {string} me @param {() => number} now @param {LockProc} proc
  */
 export function takeLock(lock, me, now, proc) {
   mkdirSync(dirname(lock), { recursive: true, mode: DIR_MODE });
   for (let tries = 0; tries < 2; tries++) {
-    try {
-      mkdirSync(lock, { mode: DIR_MODE });
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      if (lockStale(lock, now, proc) && breakLock(lock, me, now, proc)) continue;
-      return false;
-    }
-    // Written beside it and renamed in, so a reader never sees half a record.
-    const tmp = `${lock}/.${LOCK_OWNER}.${process.pid}`;
-    try {
-      writeFileSync(tmp, me, { mode: FILE_MODE });
-      renameSync(tmp, `${lock}/${LOCK_OWNER}`);
-    } catch (e) {
-      rmSync(lock, { recursive: true, force: true });
-      throw e;
-    }
-    return true;
+    if (placeLock(lock, me)) return true;
+    if (!(lockStale(lock, now, proc) && breakLock(lock, me, now, proc))) return false;
   }
   return false;
 }
-
-/**
- * Whether a held start lock (or break lock) is stale: its owner is gone, or it has had no owner record for `grace`
- * (LOCK_STALE_MS for a start lock). False if it’s gone meanwhile.
- * @param {string} lock @param {() => number} now @param {LockProc} proc @param {number} [grace]
- */
-function lockStale(lock, now, proc, grace = LOCK_STALE_MS) {
-  let text;
-  try {
-    text = readFileSync(`${lock}/${LOCK_OWNER}`, 'utf8');
-  } catch {
-    try {
-      return now() - statSync(lock).mtimeMs > grace;
-    } catch {
-      return false;
-    }
-  }
-  return !(/** @type {boolean} */ (lockOwnerLive(parseLockOwner(text), { sameProcess: proc.sameProcess })));
-}
-
 /**
  * Removes a stale start lock under `<lock>.break` (holdBreak), judging it once more there: of two attaches (or an
  * install) that both found it stale, the second then finds the fresh lock the first made, and leaves it. True if it
@@ -97,59 +63,14 @@ function breakLock(lock, me, now, proc) {
   } catch {
     return false;
   } finally {
-    dropLock(brk, me);
+    dropBreak(brk, me);
   }
 }
 
 /**
- * Takes a break lock (`<start lock>.break`, daemon.pid.break), held for one stale lock’s removal: a folder holding
- * its owner record, `me`, as the start lock does. It’s made whole beside its name, with the record in it, and renamed
- * in, which fails while one is there, so it’s never seen without a record. One that’s held is broken only if it’s
- * stale (lockStale, with `grace` for one with no record): its breaker died, or its record is garbled. Its age alone
- * never breaks it, so a breaker suspended between its check and its removal keeps it, and nobody else removes a lock
- * meanwhile. Broken one way only: renamed aside, judged once more there, and put back if it’s live after all (one
- * just taken by another that found the same stale one), so two that both found it stale can’t remove a live one.
- * True if it’s taken; throws if it can’t be made at all.
- * @param {string} brk @param {string} me @param {() => number} now @param {LockProc} proc @param {number} grace
- */
-function holdBreak(brk, me, now, proc, grace) {
-  const take = () => {
-    const tmp = `${brk}.new.${process.pid}`;
-    rmSync(tmp, { recursive: true, force: true });
-    try {
-      mkdirSync(tmp, { mode: DIR_MODE });
-      writeFileSync(`${tmp}/${LOCK_OWNER}`, me, { mode: FILE_MODE });
-      renameSync(tmp, brk);
-      return true;
-    } catch (e) {
-      if (e.code === 'EEXIST' || e.code === 'ENOTEMPTY') return false;
-      throw e;
-    } finally {
-      rmSync(tmp, { recursive: true, force: true });
-    }
-  };
-  if (take()) return true;
-  if (!lockStale(brk, now, proc, grace)) return false;
-  const aside = `${brk}.gone.${process.pid}`;
-  rmSync(aside, { recursive: true, force: true });
-  try {
-    renameSync(brk, aside);
-  } catch {
-    return false;
-  }
-  if (!lockStale(aside, now, proc, grace)) {
-    try {
-      renameSync(aside, brk);
-    } catch {}
-  }
-  rmSync(aside, { recursive: true, force: true });
-  return take();
-}
-
-/**
- * Drops the start lock (or a break lock), only while its owner record is still `me`: one broken and taken by another
- * (say, after this process was suspended past a check) is theirs, and stays. Renamed aside first, so it’s never seen
- * without a record.
+ * Drops the start lock, only while its owner record is still `me`: one broken and taken by another (say, after this
+ * process was suspended past a check) is theirs, and stays. Renamed aside first, so it’s never seen without a record.
+ * A break lock is dropped with dropBreak.
  * @param {string} lock @param {string} me
  */
 export function dropLock(lock, me) {
@@ -163,7 +84,7 @@ export function dropLock(lock, me) {
 }
 
 /**
- * Takes daemon.pid for this process’s life (the header, step 3): `held` with a release that removes it only while
+ * Takes daemon.pid for this process’s life (“Locks on the host”): `held` with a release that removes it only while
  * it’s still ours, or why not and the exit code.
  * @param {string} dir @param {LockProc} proc
  * @returns {{ held: true, release: () => void } | { held: false, why: string, code: number }}
@@ -261,7 +182,7 @@ function breakDaemonLock(file, text, seen, proc) {
     }
   } catch {
   } finally {
-    dropLock(brk, text);
+    dropBreak(brk, text);
   }
   return 'broken';
 }

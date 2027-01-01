@@ -1,15 +1,12 @@
-// The attachments a message you send carries (POST /api/threads/:id/messages; runtime.mjs’s sendMessage), checked
-// where they enter, before anything is posted or queued (#991). The page sends each upload’s name, type and size
-// beside its fileId, but the upload’s record (s.files, written by POST /api/files) is what Postbox knows of it, under
-// the name server/upload-name.mjs kept, so a file attachment takes all three from there: a right-to-left override the
-// upload replaced can’t come back in the message, to its chip or to the agents it’s sent to. A record stored before
-// that cleaning keeps its raw name, so it’s cleaned here as it’s read (#1067).
-// Once sent, an attachment is read from disk where attachmentPath finds it: a stored upload, or a file in the project’s
-// folder. Both are Assets’ (server/asset-service.mjs), which takes them as its methods.
+// The attachments a message you send carries, checked where they enter, before anything is posted or queued, and taken
+// from what Postbox knows of each upload, never the page’s word (designs/architecture/assets.md, “What a sent message
+// says of its attachments”). Once sent, an attachment is read from disk where attachmentPath finds it.
 
-import { resolve, sep } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { extensionOf } from './attachment-extension.mjs';
 import { httpError } from './helpers.mjs';
+import { reviewFolder } from './review-folders.mjs';
+import { typedName } from './review-picture-files.mjs';
 import { shownName, storedName, uploadName } from './upload-name.mjs';
 
 /** The id a page gives an upload (#2064): “up_” and 16 to 64 letters, digits, “_” or “-”. */
@@ -19,12 +16,8 @@ export const UPLOAD_ID = /^up_[A-Za-z0-9_-]{16,64}$/;
 export const MOST_ARRIVING = 100;
 
 /**
- * The attachments to store and deliver, each with only what Postbox knows of it. A file attachment whose upload is known
- * has that upload’s name (cleaned, if it was stored raw), type and size; one whose upload isn’t (removed while the
- * message was written) keeps only its kind, its fileId and its name, cleaned as an upload’s is, since the agent’s
- * prompt prints a type beside the name. A project file keeps only its kind and path, so no fileId sent beside it makes
- * its chip open another upload; the path is refused when it’s missing, or holds a character shownName replaces:
- * replacing one would point the agent at another file, or at none.
+ * The attachments to store and deliver, each with only what Postbox knows of it (designs/architecture/assets.md, “What a
+ * sent message says of its attachments”).
  * @param {import('./asset-service.mjs').Assets} assets @param {unknown} list  what the request sent
  * @returns {any[]}
  */
@@ -85,8 +78,22 @@ function upload(assets, a) {
   return { kind: 'file', fileId: a.fileId, name: uploadName(String(a.name ?? '')) };
 }
 
-/** Where an attachment can be read on disk: a stored upload, or a file in the project’s folder. */
+/**
+ * A review picture’s typed copy, in its review’s own folder (review-picture-files.mjs, typedCopy): built from the
+ * review it names and the hash of one of that review’s files, those it shows or keeps from an earlier revision
+ * (pastFiles), never taken from the attachment’s path, so no attachment can lead elsewhere. Null when the review has
+ * no such file. @param {any} store @param {any} a
+ */
+function reviewPicturePath(store, a) {
+  const it = typeof a.threadId === 'string' && typeof a.itemId === 'string' ? store.pending.item(a.threadId, a.itemId) : null;
+  const f = [...(it?.files ?? []), ...(it?.pastFiles ?? [])].find((/** @type {any} */ x) => x.sha256 && x.sha256 === a.sha256 && x.type === a.type);
+  const folder = f ? reviewFolder(store, a.threadId, `${a.itemId}.typed`) : null;
+  return folder ? join(folder, `${typedName(f.sha256)}${extensionOf(f)}`) : null;
+}
+
+/** Where an attachment can be read on disk: a stored upload, a file in the project’s folder, or a review’s picture (#2581). */
 export function attachmentPath(assets, threadId, a) {
+  if (a?.kind === 'review-picture') return reviewPicturePath(assets.store, a);
   if (a?.kind === 'file' && a.fileId) {
     const f = assets.store.state.files?.[a.fileId];
     // At a path with its extension, which some backends read a file by (#1307).

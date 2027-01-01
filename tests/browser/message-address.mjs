@@ -1,5 +1,6 @@
-// What the #168 specs share (message-address.spec.mjs and message-address-pane.spec.mjs): a long room, whether a
-// message has been gone to, and a record of what moves the page around a press of End (#1884).
+// This module holds what the #168 specs share (message-address.spec.mjs and message-address-pane.spec.mjs): a long
+// room, which page-edge-keys.spec.mjs opens too, whether a message has been gone to, and a record of what moves the
+// page around a press of End (#1884).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -38,11 +39,10 @@ export const uncovered = (page, id) =>
   }, id);
 
 /**
- * Records, in the page, what moves the conversation’s scroll box around a press of End (#1884): End after going to a
- * message sometimes doesn’t scroll at all on CI, and never did locally. Add it before the page loads. It keeps the last
- * 400 entries, read only when End misses (readOnPast): our writes to the box with where they came from, its scroll
- * events, keys and whether End’s default was prevented, focus, pointer downs and address changes, and each frame for
- * 500 ms after End. The parts run in the page, so each is self-contained and gets what it shares from recorder().
+ * Records, in the page, what moves the conversation’s scroll box around a press of End (#1884), since End sometimes
+ * doesn’t scroll at all on CI and never failed locally. It keeps the last 400 writes and events, and each frame for
+ * 500 ms after End, read only when End misses (`readOnPast`). Add it before the page loads. Each part runs in the page,
+ * so each is self-contained.
  * @param {import('@playwright/test').Page} page
  */
 export const recordEnd = (page) =>

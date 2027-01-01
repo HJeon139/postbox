@@ -188,6 +188,7 @@ Server changes: Reopen, the person’s or its starter’s, on a resolved thread 
 | 4.22 | They play a video full screen and change something in the review themself | it plays on, where it was | New |
 | 4.23 | They open a field in a review, or type in one: at the end of the conversation, which they follow, or on the last line full screen | it shows whole, with its buttons, and goes on showing as messages, replies and revisions land | New |
 | 4.24 | They followed the conversation’s end, opened a field in it, and send what they typed | it follows the end again, to the agent’s answer; not if they’ve scrolled since, and a saved or canceled draft moves nothing | New |
+| 4.25 | They have words of the draft or of a comment selected, and a comment, a revision or a restart of Postbox lands | the same words stay selected, and in Preview their Comment button stays. Not if a revision changed those words, or changed text on both sides of words the draft has twice; nor a selection that begins or ends in a formula or a diagram | New |
 
 “What they read” is by one rule, in [`architecture/reading-place.md`](architecture/reading-place.md): what a click is on its way to, then where they type, or the keyboard’s focus shows if a key is what they used last, what a link or a button took them to, what’s under the mouse, and what’s at the middle of the view. Each part of #2244 gets a test that needs it, or is gone.
 

@@ -1,12 +1,6 @@
-// The card for a permission prompt on an Antigravity turn, built from the call the turn’s stream showed (#907).
-// Postbox’s PreToolUse hook (agy-hook.mjs, decideAgyTool) asks with a card of its own making, which a command the agent
-// runs could copy and change, so the card isn’t the prompt’s: it’s made here from the stream’s raw call ({ name, args }:
-// agy’s tool name and its parameters, which turn-work.mjs keeps with the call), the hook’s card for it in every part the
-// call decides, and its whole scope where the hook would ask about part of it. A prompt counts only when it agrees with
-// that card, its tool and each value the call decides; any other is refused as #665’s are (server/prompt-claim.mjs).
-// Which path the hook asks about, and whether it asks at all, read the files where agy runs and the turn’s mode, which
-// the call doesn’t say: so a read’s card names every path the call does, and a prompt for a call the hook would have
-// allowed still gets its card.
+// The card for a permission prompt on an Antigravity turn, built from the call the turn’s stream showed, not from the
+// hook’s prompt, which a command the agent runs could copy and change (#907; designs/architecture/permissions.md,
+// “A prompt counts only for a call its stream showed”).
 
 import { isDeepStrictEqual } from 'node:util';
 import { PROTECTED_CMD, PROTECTED_WARNING, READ_TOOLS, WRITE_TOOLS } from '../remote/host/agy-hook.mjs';
@@ -108,9 +102,6 @@ function writeCard(name, p, input) {
  * A read’s card: every path the call names, the one the prompt asked about first, so allowing it allows only what each
  * is judged for (read-folders.mjs’s readPaths), where the hook names only those outside the agent’s folders. A call
  * that names none it can read is a card with an empty file_path, as the hook asks it.
- * What runs after Allow is the call agy gave its hook, and the card is what its stream showed: they’re the same call,
- * but if agy ever gave the hook a path its stream left out, Allow would cover that path too, unseen. Only agy could
- * make them differ, and only run_command has a recorded hook event to compare (hook-event.json), where they agree.
  * @param {Record<string, unknown>} p @param {Record<string, any>} input @returns {Card | null}
  */
 function readCard(p, input) {

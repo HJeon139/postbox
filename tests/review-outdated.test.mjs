@@ -1,9 +1,6 @@
-// #2213: a sent review thread whose text is gone after a revision is outdated, never moved onto other text. A quote found
-// exactly once in the new text follows it anywhere; found more than once, only a match within 20 lines of where it was.
-// A line comment follows its line only where the diff keeps it, in place or moved with a block (the owner’s ruling of
-// 11 December 2026). An outdated thread keeps its quote and place on the
-// revision it was on, and an excerpt: its lines and two on each side, up to 1,000 characters
-// (designs/review-experience.md, “Threads: states, collapse and older revisions”, and decision 9).
+// Outdated review threads (#2213; designs/review-experience.md, “Threads: states, collapse and older revisions”):
+// quotes follow unique matches anywhere (or within 20 lines when duplicated), line comments follow only diff-kept
+// lines, and outdated threads keep their original place, revision and bounded excerpt.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AdapterRegistry } from '../server/adapters/adapter.mjs';

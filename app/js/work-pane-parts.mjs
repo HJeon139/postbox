@@ -1,5 +1,5 @@
 // The Work pane’s lists (#132): a section, a row that opens something, a short list with “All …”, and the sections
-// for what went out of Postbox and what the turns took. Moved from work.mjs, whose mountWorkPane uses them.
+// for what went out of Postbox and what the turns took.
 
 import { formatCost, formatTokens } from '/shared/work.mjs';
 import { h, icon, plural } from './dom.mjs';

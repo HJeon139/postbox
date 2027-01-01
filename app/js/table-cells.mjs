@@ -1,11 +1,9 @@
-// How a table block shows one cell’s value. Moved out of app/js/blocks.mjs.
+// How a table block shows one cell’s value.
 
-// A column named for a year or an id: its whole numbers are names, not amounts, so 2023 never reads “2,023” (#836).
-// The name ending the label is a name (“Year”, “Fiscal year”, “Paper IDs”), and so is the singular starting it when
-// no amount follows (“Year founded”, “ID number”, but not “Year-end revenue” or “ID count”). The plural with words
-// after it (“IDs found”, “Years active”), or a name after “per”, “by”, “of”, a slash and the like (“Revenue per
-// year”, “Revenue/year”, “Count of IDs”), is an amount, which keeps its separators (#844). A label that names none of
-// these leaves it to the column’s id, as in { id: 'year', label: 'FY' }.
+// A column named for a year or an id shows its whole numbers without separators, so 2023 never reads “2,023” (#836,
+// #844). A label that ends with the name is one (“Fiscal year”, “Paper IDs”), and so is one that starts with it in the
+// singular with no amount after (“Year founded”, but not “ID count”). An amount such as “Revenue per year” or “IDs
+// found” keeps its separators.
 const SINGULAR = /^(?:year|yr|id)$/i;
 const NAME = /^(?:years?|yr|ids?)$/i;
 const BEFORE_AMOUNT = /^(?:per|by|of|a|an|each|every|in|for)$/i;
@@ -30,7 +28,11 @@ function names(w) {
   return SINGULAR.test(w[0] ?? '') && !w.slice(1).some((x) => AMOUNT.test(x));
 }
 
-/** @param {{ id?: string, label?: string } | undefined} col */
+/**
+ * Whether the column names a year or an id: by its label when the label holds one of the words year, years, yr, id or
+ * ids, and by the column’s id when it holds none.
+ * @param {{ id?: string, label?: string } | undefined} col
+ */
 function namesYearOrId(col) {
   const label = wordsOf(col?.label ?? '');
   return names(label.some((w) => NAME.test(w)) ? label : wordsOf(col?.id ?? ''));

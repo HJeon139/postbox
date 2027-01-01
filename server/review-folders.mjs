@@ -1,13 +1,9 @@
 // What a review keeps on disk beside the event log (designs/review-experience.md, “Older revisions”): a folder a thread,
-// reviews/<thread id>/, 0700, its files 0600. An older revision’s text is the first thing there (review-revisions.mjs).
-//
-// A folder goes with its thread, and only on evidence of it: a delete renames it <thread id>.erased before it stops or
-// removes anything, and is refused when it can’t; then it removes the thread, and the folder once that is on disk. A load
-// or a Retry finishes one cut off between: the folder goes if its thread is gone, and gets its name back if the delete
-// never reached the disk. Any other folder nothing names is kept, as a room’s asset is (server/asset-orphans.mjs).
+// reviews/<thread id>/, 0700, its files 0600: each review’s older texts, file copies and journal (review-on-disk.mjs).
+// A folder goes with its thread, and only on evidence of it.
 
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, renameSync } from 'node:fs';
-import { readdir, rename, rm } from 'node:fs/promises';
+import { open, readdir, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { httpError } from './helpers.mjs';
 
@@ -26,28 +22,51 @@ export function reviewFolder(store, threadId, name) {
   return join(store.dir, REVIEWS, threadId, name);
 }
 
-/** Syncs a folder, so a name made in it is durable. A platform that can’t says so with one of these codes. @param {string} folder */
+/** The codes a platform that can’t sync a folder answers with. */
+const CANT_SYNC = ['EINVAL', 'ENOTSUP', 'EPERM', 'EISDIR'];
+
+/** Syncs a folder, so a name made in it is durable. A platform that can’t says so with one of CANT_SYNC. @param {string} folder */
 export function syncFolder(folder) {
   const fd = openSync(folder, 'r');
   try {
     fsyncSync(fd);
   } catch (e) {
-    if (!['EINVAL', 'ENOTSUP', 'EPERM', 'EISDIR'].includes(/** @type {any} */ (e).code)) throw e;
+    if (!CANT_SYNC.includes(/** @type {any} */ (e).code)) throw e;
   } finally {
     closeSync(fd);
   }
 }
 
+/** syncFolder off the server’s thread (#2602): a write in a review’s turn waits for it, and nothing else does. @param {string} folder */
+export async function syncFolderSoon(folder) {
+  const handle = await open(folder, 'r');
+  try {
+    await handle.sync();
+  } catch (e) {
+    if (!CANT_SYNC.includes(/** @type {any} */ (e).code)) throw e;
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
- * Makes a thread’s review folder down to this one, and the names of those it made durable. One still set aside, since a
- * delete stopped halfway and couldn’t put it back, gets its name back first: a second one beside it would keep either
- * from ever being settled. @param {string} folder  a thread’s folder, or one in it
+ * Makes a thread’s review folder down to this one, and gives the folders whose names that made, to sync. One still set
+ * aside, since a delete stopped halfway and couldn’t put it back, gets its name back first: a second one beside it would
+ * keep either from ever being settled. In the tick it’s called in, so a delete can’t come between its check and its
+ * names. @param {string} folder  a thread’s folder, or one in it @returns {string[]}
  */
-export function madeFolder(folder) {
+export function madeFolders(folder) {
   const thread = basename(dirname(folder)) === REVIEWS ? folder : dirname(folder);
   if (!existsSync(thread) && existsSync(thread + ERASED)) renameSync(thread + ERASED, thread);
   const first = mkdirSync(folder, { recursive: true, mode: 0o700 });
-  for (let at = folder; first && at.length >= first.length; at = join(at, '..')) syncFolder(join(at, '..'));
+  const named = [];
+  for (let at = folder; first && at.length >= first.length; at = join(at, '..')) named.push(join(at, '..'));
+  return named;
+}
+
+/** madeFolders, with the names it made durable before it returns. @param {string} folder  a thread’s folder, or one in it */
+export function madeFolder(folder) {
+  for (const named of madeFolders(folder)) syncFolder(named);
 }
 
 /**
@@ -111,11 +130,30 @@ function putBack(store, threadIds) {
     }
 }
 
+/** The removals under way, a store each, as one promise that settles when the last of them has (asideRemoved). */
+const removing = new WeakMap();
+
 /**
  * Removes the folders set aside for threads just deleted, once that is on disk. One that fails is finished at the next
  * load or Retry (settleErased). @param {any} store @param {string[]} threadIds
  */
-export async function removeAside(store, threadIds) {
+export function removeAside(store, threadIds) {
+  const removed = removeNow(store, threadIds);
+  removing.set(
+    store,
+    Promise.allSettled([removing.get(store), removed]).then(() => {}),
+  );
+  return removed;
+}
+
+/**
+ * Settles once every removal begun before it has, removed or failed: a delete's ends after its commit is synced, which
+ * a busy disk holds for seconds (#2617). @param {any} store @returns {Promise<unknown>}
+ */
+export const asideRemoved = (store) => removing.get(store) ?? Promise.resolve();
+
+/** @param {any} store @param {string[]} threadIds */
+async function removeNow(store, threadIds) {
   const aside = store.dir ? threadIds.filter((id) => PLAIN.test(id) && existsSync(folderOf(store, id) + ERASED)) : [];
   if (!aside.length) return;
   await store.flush();

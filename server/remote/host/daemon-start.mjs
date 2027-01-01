@@ -1,7 +1,7 @@
-// A turn’s start (daemon.mjs’s header, #120): the checks, the turn folder and its files and attachments, a Kiro agent
-// file where the runner’s Kiro reads agents (with memory off in an Isolated persona’s own Kiro home, #479), an
-// Antigravity plugin where agy will start (#2315), start.json,
-// and the runner’s launch, answered `started` once the runner is up.
+// A turn’s start (#120; designs/architecture/remote-hosts.md, “Postbox and the daemon”): the checks, the turn folder
+// and its files and attachments, a Kiro agent file where the runner’s Kiro reads agents (with memory off in an Isolated
+// persona’s own Kiro home, #479), an Antigravity plugin where agy will start (#2315), start.json, and the runner’s
+// launch, answered `started` once the runner is up.
 
 import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
@@ -101,8 +101,9 @@ async function startTurn(d, c, m) {
     throw e;
   }
   if (!(await launch(d, m, ready, failStart, c.instance))) return;
-  // `started` means the runner is up (the protocol): its socket answers, so a `write` right after it reaches the
-  // runner, and messages on a channel are handled in order, so one sent before this answer waits for it.
+  // `started` means the runner is up, or the turn already ended (designs/architecture/remote-protocol.md, “Starting a
+  // turn”): a `write` right after it reaches the runner if it still runs, and messages on a channel are handled in
+  // order, so one sent before this answer waits for it.
   const up = await runnerUp(d, m.turn);
   if (up !== true) return failStart('start-failed', `Turn ${m.turn}’s runner didn’t start: ${up}`);
   void send(c, 'started', { turn: m.turn });

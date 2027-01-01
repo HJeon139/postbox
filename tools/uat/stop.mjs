@@ -1,9 +1,7 @@
-// How a UAT run stops (tools/uat-run.mjs; #120). A host-mode run that stops early has hosts to clean up: Postbox
-// installed there, and turns that go on running, and spending, until something removes them. So the runner owns
-// SIGINT, SIGTERM and SIGHUP, not its parts: the first one runs the run’s own stop (its hosts removed through the
-// page, then the page and Postbox closed) and exits 130 once that’s done; another one exits at once, saying what’s
-// left to clean up by hand. Postbox and Chromium run in process groups of their own (tools/uat/postbox.mjs,
-// tools/browser.mjs), so a terminal’s Ctrl-C, which reaches its whole foreground group, leaves them up for the cleanup.
+// How a UAT run stops (#120; tests/uat/e2e/README.md, “What a run leaves”). The runner owns SIGINT, SIGTERM and SIGHUP,
+// not its parts: the first runs the run’s own stop and exits 130 once it’s done; another exits at once. Postbox and
+// Chromium run in process groups of their own (tools/uat/postbox.mjs, tools/browser.mjs), so a terminal’s Ctrl-C
+// leaves them up for the cleanup.
 
 import { tearDownRemote } from './git-remote.mjs';
 import { cleanUp } from './hosts-end.mjs';

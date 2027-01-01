@@ -1,22 +1,7 @@
-// Claude Code checks each part of a chained command against the rules on its own, splitting at &&, ||, ;, |, |&, & and
-// newlines (code.claude.com/docs/en/permissions, “Compound commands”). So a rule for the whole text never matches it,
-// and Allow once or Always allow with one would do nothing (#238). Allow rules don’t split at a command substitution,
-// $( ) or backquotes, a separator in ${ }, or one in [[ ]], so none of those chains: real Claude Code 2.1.310 turns ran
-// `touch "$(echo f)"`, a backquoted one, `echo ${x:-a;b}` and `[[ -d a && -d b ]]` on the exact command’s rule, and
-// refused `cat <(echo hi)` and `echo $((1|2))` on theirs, which still chain (#309). A separator inside a substitution
-// still chains, since no turn showed a rule matching it. Each of these is still a part (splitCommand), as deny and ask
-// rules find a command there. Quoted text, escapes, a heredoc’s body, and the | or & of a
-// redirect (>|, 2>&1, &>) aren’t separators, and $(( )) is arithmetic, where << is a shift. A backslash-newline is
-// nothing, outside single quotes and a quoted heredoc’s body: the shell removes it before it reads the words (POSIX,
-// “Escape Character”), so it can’t split an operator such as << or $(, nor end a line. A comment runs to the end of
-// its line, and a quote in it opens nothing; in $'' a backslash escapes a quote.
-//
-// The write guard (#112, server/write-guard.mjs) and the panel’s effective view (permission-match.mjs) check each
-// command the shell would run, from the same scan (splitCommand). A process substitution, <( ) or >( ), runs one as
-// $( ) does, and a heredoc’s body is commands when a shell is on its line (bash <<EOF, cat <<EOF | bash), which also
-// chains the command. Where the scan can’t be sure, it reads the text as commands too, so whatever might run there is
-// still checked: after a quote that never ends, which the shell refuses; a body with no delimiter line, since its <<
-// may have been a shift; and, nested past MAX_DEPTH or past its work budget, every piece between operators.
+// How the shell splits a command into the commands it runs, and whether Claude Code reads it as chained (#238, #309;
+// designs/architecture/permissions.md, “Chained commands”). The write guard (#112, server/write-guard.mjs) and the
+// panel’s effective view (permission-match.mjs) check each part from the same scan (splitCommand). Where the scan
+// can’t be sure, it reads the text as commands too, so whatever might run there is still checked.
 
 // Commands that run what they read: a heredoc’s body on their line is commands, not data.
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'source', '.']);

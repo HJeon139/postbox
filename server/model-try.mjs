@@ -1,12 +1,5 @@
-// The Model field’s “Try it” (#1977): one short turn of a backend’s harness with a model, here or on a host, so a person
-// finds a model that runs before a room depends on it. Only a press runs one. How it ended is kept as a turn’s is
-// (server/model-runs.mjs): answered, or failed before its first step, read from the turn’s structured end. A try that
-// ended for another reason (the host is away, the quota, no answer in time) is `unclear`: it says nothing of the model,
-// so nothing is kept, and the person is told why. No sign-in is one of those only on Claude Code, whose stream marks
-// it: on Kiro, Codex and Antigravity it’s kept as the model’s failure, as a turn’s is, with the CLI’s words, which say why.
-//
-// On a host it runs as any turn there does, through the daemon’s own `start`, `read` and `stop`
-// (server/remote/process.mjs), so it needs no message of its own and a host on an older Postbox can run it too.
+// The Model field’s Try it (#1977; designs/backends.md, “Try it”): one short turn of a backend’s harness with a model,
+// here or on a host, kept as a turn’s is (server/model-runs.mjs). Only a press runs one.
 
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';

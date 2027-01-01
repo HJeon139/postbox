@@ -1,6 +1,7 @@
-// Signaling a turn’s processes (daemon.mjs’s header, #120): its tool shells’ groups as they’re recorded for it, a
-// signal to a process group, said in the log, and the kill of a runner hung past the silence ceiling (#872). Stop
-// (daemon-stop.mjs) and the ceiling (daemon-running.mjs) share them, so a turn has one kill path.
+// Signaling a turn’s processes (#120; designs/architecture/remote-hosts.md, “The daemon” and “Stop sends SIGINT”): its
+// tool shells’ groups as they’re recorded for it, a signal to a process group, said in the log, and the kill of a runner
+// hung past the silence ceiling (#872). Stop (daemon-stop.mjs) and the ceiling (daemon-running.mjs) share them, so a
+// turn has one kill path.
 
 import { signalGroupId } from '../../../shared/signal-group.mjs';
 

@@ -1,5 +1,4 @@
-// A progress block’s times that move: “Updated 40 s ago”, live elapsed times, and stalled steps. Moved out of
-// app/js/blocks.mjs, which draws the block and starts the clock.
+// A progress block’s times that move: “Updated 40 s ago”, live elapsed times, and stalled steps.
 
 import { formatDuration } from '/shared/text.mjs';
 import { S } from './client.mjs';

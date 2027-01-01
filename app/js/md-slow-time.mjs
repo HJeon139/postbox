@@ -4,6 +4,7 @@
 // and only Element Timing says when the picture was on it. Where there’s no Element Timing (WebKit, Firefox), the
 // page’s own thread draws, and the frame after the one that drew it says when.
 
+import { afterPress } from './after-press.mjs';
 import { anyway, begun, mine, note, TOO_LONG_MS, took } from './md-slow-notes.mjs';
 
 const TIMED = PerformanceObserver.supportedEntryTypes?.includes('element') ?? false;
@@ -38,12 +39,13 @@ const loaded = (img) => arrived.has(img) || (img.complete && img.naturalWidth > 
  * @param {boolean} [alone]  a suspect: drawn in a frame of its own, after any other suspect this page shows
  */
 export function watch(img, url, alone = false) {
-  watched.set(img, { url, alone });
+  const w = { url, alone };
+  watched.set(img, w);
   // One that failed while it was out of the page says so now, as md-images.mjs and an image block do.
   if (broke.has(img)) return img.dispatchEvent(new Event('error'));
   img.setAttribute('elementtiming', 'pb-picture');
   img.dataset.held = '';
-  img.addEventListener('load', () => check(img), { once: true });
+  img.addEventListener('load', () => unheld(img, w), { once: true });
   img.addEventListener('error', () => failed(img), { once: true });
   inView.observe(img);
 }
@@ -68,9 +70,19 @@ const inView = new IntersectionObserver((entries) => {
       w.seenAt = performance.now();
       setTimeout(() => overdue(img), TOO_LONG_MS);
     }
-    check(img);
+    unheld(img, w);
   }
 });
+
+/**
+ * Checks a picture now, or once the press ends when a press holds its size (press-pictures.mjs): shown under that
+ * hold, it isn’t drawn until the press ends, and the press would count as its drawing.
+ * @param {HTMLImageElement} img @param {Watch} w
+ */
+function unheld(img, w) {
+  if (img.style.height) afterPress(w, () => check(img));
+  else check(img);
+}
 
 /**
  * No picture stays out of sight, whatever kept it there: TOO_LONG_MS after it was first in view, one still held is

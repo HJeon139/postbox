@@ -1,5 +1,5 @@
-// The two remote commands an install runs over ssh (install.mjs, whose header is the design): the install script,
-// one line in single quotes, with the version as its $1, and the launcher’s `token`.
+// The two remote commands an install runs over ssh (designs/architecture/remote-hosts.md, “Installing the host code”):
+// the install script, one line in single quotes, with the version as its $1, and the launcher’s `token`.
 // lint-allow-file quotes: INSTALL_SCRIPT is a shell script, whose straight quotes are the shell’s.
 
 import { REMOTE_DIR } from '../../shared/remote-protocol.mjs';
@@ -30,46 +30,12 @@ export const pauseFunction = (limitS = TEST_PAUSE_LIMIT_S) =>
   `pause() { [ -n "$1" ] || return 0; : > "$1.$2"; pw=0; until [ -e "$1" ] || [ $pw -ge ${limitS} ]; do sleep 1; pw=$((pw+1)); done; };`;
 
 /**
- * The install script, joined into one line (the top of install.mjs says why). $1 is the version, which installCommand
- * checks. Every path starts with $HOME, which must be absolute, so none can be read as an option, and neither
- * ~/.postbox-remote nor the version’s folder may be a symbolic link, so nothing outside ~/.postbox-remote changes.
- * Exit codes are SCRIPT_EXITS’; any other failure (a folder it can’t make, say) exits as set -e does, with the
- * command’s own message on stderr.
- *
- * A version that’s there is present only when its manifest is the incoming one, byte for byte (`same`; the x keeps
- * trailing new lines, which $(…) drops), and its files pass the same check (`check`, run in its folder). Anything
- * else at that path (other code under the same version, a changed file, a folder that isn’t a complete install) is
- * replaced: the old folder renamed aside, the new one renamed in, the old one removed. All of that happens holding the
- * version’s start lock, ~/.postbox-remote/locks/<version>.lock (hostPaths().lock, a folder made with mkdir), which an
- * attach holds while it starts `host serve`, before there’s a daemon.pid (daemon.mjs’s takeLock). It’s outside the
- * version’s folder, so renaming that folder doesn’t move it, and an attach makes nothing in the folder without it.
- * Once made, it gets this shell’s owner record, `me` (proc.mjs, “The start lock’s owner”: $$, and where there’s /proc
- * the boot ID and start time, as `live` reads them; the PID alone without), written beside it and renamed in. A lock
- * this can’t take stops it with 75 (an attach is starting the daemon; install again in a moment), unless it’s `dead`:
- * its owner record names a process that isn’t `live`, or it has had no record for more than a minute (daemon.mjs’s
- * LOCK_STALE_MS is shorter). That one is removed, as takeLock does: under `<lock>.break`, judged once more there, set
- * aside and removed. The break lock holds `me` too, from the moment it’s there (`takeb`: made beside it with the
- * record in it, then moved in; one that’s there already makes mv put it inside instead, so it isn’t `mine`, and it
- * goes). One this can’t take stops it with 75, unless it’s `dead` by the same rules, its breaker gone (`unb`: moved
- * aside, judged once more there, and put back if it’s live after all), and then this tries once more. The age tests
- * are find’s -mmin +1, which GNU, BSD and BusyBox find have (POSIX find has only -mtime); a find without it finds
- * nothing, so the lock counts as held. Age alone never breaks a lock or a break lock whose owner is live, so one
- * suspended while it removes a stale lock keeps its break lock, and nobody else removes a lock meanwhile. Each is
- * dropped when the script exits, whichever way (the EXIT trap), only while it’s still `mine`: its record is `me` (or
- * still the temporary one this shell was writing), so a lock another broke and took is left to them. With it held, a daemon.pid or a turn’s runner.json of that version naming a live process stops it with 75
- * too; no daemon can start meanwhile, and no turn without a daemon. A record sed can’t read counts as live, so a
- * missing tool refuses rather than replaces. `live` is proc.mjs’s sameProcess in sh: the PID is alive and, where
- * there’s /proc, the boot ID and start time (stat’s field 22, counted after the command name’s last paren) are the
- * record’s; without /proc (macOS), an alive PID is enough. If something without the lock made the version’s folder
- * meanwhile, mv puts this one inside it: that’s removed, and it stops with 75.
- *
- * Tests only: with POSTBOX_INSTALL_TEST_WAIT set to a path, the script stops just before it takes the lock, makes
- * `<path>.paused`, and waits until the path exists; with POSTBOX_INSTALL_TEST_HOLD, it does the same just after it
- * has taken the lock, making `<path>.held`; with POSTBOX_INSTALL_TEST_BREAK, holding the break lock, between finding
- * the lock stale and removing it, making `<path>.breaking` (tests/integration/remote-install-lock.test.mjs and
- * remote-install-break.test.mjs). sshd passes them only if the host’s own configuration says to, and they can only
- * delay this install, by at most TEST_PAUSE_LIMIT_S: a test that’s killed before it makes the path doesn’t leave the
- * script waiting forever (#824).
+ * The install script, joined into one line. $1 is the version, which installCommand checks. Exit codes are install.mjs’s
+ * SCRIPT_EXITS, and 75 (`busy` or `starting`); any other failure exits as set -e does, with the command’s own message
+ * on stderr. `same` appends an x to each file it compares, since $(…) drops trailing new lines. What it refuses, when
+ * it exits 75, when it replaces a version, how it holds the start lock, and what `place` and its last check do about
+ * mv putting a folder inside one that’s there already: designs/architecture/remote-hosts.md, “Installing the host
+ * code” and “Locks on the host”.
  */
 export const INSTALL_SCRIPT = `
   set -eu;
@@ -115,11 +81,16 @@ export const INSTALL_SCRIPT = `
   me="{\\"pid\\":$$,\\"bootId\\":\\"$(cat /proc/sys/kernel/random/boot_id)\\",\\"startTime\\":$1}"; };
   self;
   dead() { if [ -f "$1/${LOCK_OWNER}" ]; then if live "$1/${LOCK_OWNER}"; then return 1; fi; return 0; fi; [ -n "$(find "$1" -prune -mmin +1 2>/dev/null)" ]; };
-  mine() { [ "$(cat "$1/${LOCK_OWNER}" 2>/dev/null)" = "$me" ] || [ -e "$1/.${LOCK_OWNER}.$$" ]; };
+  gone() { [ -f "$1/${LOCK_OWNER}" ] || return 0; dead "$1"; };
+  mine() { [ "$(cat "$1/${LOCK_OWNER}" 2>/dev/null)" = "$me" ]; };
   drop() { if mine "$1"; then rm -rf "$1.free.$$"; mv "$1" "$1.free.$$" && rm -rf "$1.free.$$" || true; fi; };
-  takeb() { q=$lk.break.new.$$; rm -rf "$q"; mkdir "$q" && printf "%s\\n" "$me" > "$q/${LOCK_OWNER}" && mv "$q" "$lk.break" 2>/dev/null && mine "$lk.break" && return 0; rm -rf "$q" "$lk.break/\${q##*/}"; return 1; };
-  unb() { g=$lk.break.gone.$$; dead "$lk.break" || return 0; rm -rf "$g"; mv "$lk.break" "$g" 2>/dev/null || return 0; if dead "$g" || [ -e "$lk.break" ]; then rm -rf "$g"; else mv "$g" "$lk.break" 2>/dev/null || rm -rf "$g"; fi; };
-  clean() { cd /; rm -rf "$t"; if [ -n "$h" ]; then drop "$lk"; fi; if [ -n "$hb" ]; then drop "$lk.break"; fi; };
+  held() { for a in "$lk".break.gone.*; do [ -d "$a" ] || continue; mine "$a" && continue; gone "$a" || return 0; rm -rf "$a" || true; done; return 1; };
+  place() { q=$1.new.$$; rm -rf "$q"; [ -e "$1" ] && return 1; if mkdir "$q" && printf "%s\\n" "$me" > "$q/${LOCK_OWNER}" && mv "$q" "$1" 2>/dev/null && mine "$1"; then return 0; fi; rm -rf "$q" "$1/\${q##*/}"; return 1; };
+  takeb() { place "$lk.break" || return 1; held || return 0; dropb; return 1; };
+  rnd() { dd if=/dev/urandom bs=8 count=1 2>/dev/null | cksum | tr -dc 0-9; };
+  unb() { g=$lk.break.gone.$$.$(rnd); dead "$lk.break" || return 0; [ -e "$g" ] && return 0; mv "$lk.break" "$g" 2>/dev/null || return 0; if gone "$g"; then rm -rf "$g" || true; fi; };
+  dropb() { g=$lk.break.gone.$$.$(rnd); if [ -e "$g" ]; then :; elif mine "$lk.break"; then mv "$lk.break" "$g" 2>/dev/null || true; fi; for a in "$lk".break.gone.*; do if [ -d "$a" ] && mine "$a"; then rm -rf "$a"; fi; done; };
+  clean() { cd /; rm -rf "$t"; if [ -n "$h" ]; then drop "$lk"; fi; if [ -n "$hb" ]; then dropb; fi; };
   trap clean EXIT;
   mkdir -p "$r";
   chmod 700 "$r";
@@ -148,17 +119,15 @@ export const INSTALL_SCRIPT = `
   pause "\${POSTBOX_INSTALL_TEST_WAIT:-}" paused;
   mkdir -p "$r/locks";
   chmod 700 "$r/locks";
-  if mkdir "$lk" 2>/dev/null; then :;
+  if place "$lk"; then :;
   elif dead "$lk" && { takeb || { unb; takeb; }; }; then
   hb=1;
   if dead "$lk"; then pause "\${POSTBOX_INSTALL_TEST_BREAK:-}" breaking; mv "$lk" "$lk.stale.$$" 2>/dev/null || true; rm -rf "$lk.stale.$$"; fi;
-  drop "$lk.break";
+  dropb;
   hb="";
-  mkdir "$lk" 2>/dev/null || starting;
+  place "$lk" || starting;
   else starting; fi;
   h=1;
-  printf "%s\\n" "$me" > "$lk/.${LOCK_OWNER}.$$";
-  mv -f "$lk/.${LOCK_OWNER}.$$" "$lk/${LOCK_OWNER}";
   pause "\${POSTBOX_INSTALL_TEST_HOLD:-}" held;
   if [ -e "$d" ]; then
   if live "$d/daemon.pid"; then busy; fi;

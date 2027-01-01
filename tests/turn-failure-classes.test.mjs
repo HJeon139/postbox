@@ -188,7 +188,8 @@ test('#442 a host’s quota and this computer’s are two, each with its notice,
   await settle(f.rt);
   const alpha = f.store.state.sessions[f.alpha.id];
   f.rt.sessions.update(alpha.id, { state: 'failed', quota: markOutOfQuota(f.rt, alpha, null, f.t.id) });
-  assert.equal(heard.length, 2, 'one notice each');
+  // Only the quota notices: beta’s run-out wakes alpha (#2653), whose mock backend can’t run on a host, and that says so.
+  assert.equal(heard.filter((n) => / is out of quota$/.test(n.title)).length, 2, 'one notice each');
   quotaBack(f.rt, f.store.state.sessions[f.alpha.id]);
   assert.equal(f.store.state.sessions[f.alpha.id].quota ?? null, null);
   assert.ok(f.store.state.sessions[f.beta.id].quota, 'the host’s good turn leaves this computer’s mark');

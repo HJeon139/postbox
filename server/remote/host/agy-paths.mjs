@@ -1,5 +1,4 @@
-// Where an Antigravity file call’s paths lead, for its PreToolUse hook (agy-hook.mjs). Moved from agy-hook.mjs, which
-// is at its size ceiling (designs/architecture/code-size.md, “Module and function size”).
+// Where an Antigravity file call’s paths lead, for its PreToolUse hook (agy-hook.mjs).
 
 import { lstatSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';

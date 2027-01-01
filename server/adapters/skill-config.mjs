@@ -1,22 +1,6 @@
-// The skills a Claude agent loads, for the persona sheet’s list (#207), and how a persona turns one off. Only names and
-// where each comes from leave this module, never a skill’s text.
-//
-// Where they come from:
-// - Postbox: its own plugin (agent-plugin.mjs), as `postbox:<name>`;
-// - user: <CLAUDE_CONFIG_DIR or ~/.claude>/skills/<name>/SKILL.md, loaded only when the persona uses your setup;
-// - project: <folder>/.claude/skills/<name>/SKILL.md;
-// - plugin: your plugins’ skills, `<plugin>:<name>`. The files can’t say which plugins are on, so these come from the
-//   last init of a session (its `skills`), as the MCP list takes plugin servers from it (mcp-config.mjs).
-// A skill’s name is its frontmatter `name`, or its folder’s.
-//
-// Turning one off, from code.claude.com/docs/en/skills (checked 7 November 2026):
-// - `skillOverrides: { <name>: "off" }` hides a user or project skill from the agent and refuses a call to it. It
-//   doesn’t reach plugin skills.
-// - A `Skill(<name>)` deny rule refuses the call to any skill, a plugin’s too, but the agent is still told about it:
-//   a real init still listed one denied that way.
-// - Postbox’s plugin is left out of a turn whose persona turns all of its skills off (agent-plugin.mjs, agentPlugins),
-//   so the agent never sees them.
-// So every skill turned off gets a deny rule, and a user or project skill is hidden as well.
+// The skills a Claude agent loads, for the persona sheet’s list (#207), and how a persona turns one off
+// (designs/architecture/agent-setup.md, “Each persona’s skills”). Only names and where each comes from leave this
+// module, never a skill’s text.
 
 import { readdirSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';

@@ -1,5 +1,5 @@
 // The race windows of the settle path (settle.md §5, #582 part 3): the same offline settle, held at the io seam so
-// the other side arrives inside the window. Split from remote-settle.test.mjs to stay under the 300-line cap.
+// the other side arrives inside the window.
 import assert from 'node:assert/strict';
 // ── The race windows, held with the broker's io seam (settle.md §5). A held file call stands for the window: the
 // read of the snapshot for T07, the journal append of the live reply for T08. Nothing sleeps.

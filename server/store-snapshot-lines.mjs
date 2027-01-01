@@ -1,10 +1,7 @@
-// The snapshot as lines (#1180). V8 caps a string at 536,870,888 characters, and a snapshot written as one JSON value
-// had to be built, and read back, as one string: past that size it failed to save, and once its log segment grew past
-// it too, Postbox couldn’t start. Format 2 writes a header line, then one JSON value per line, each small: a map’s
-// entries one by one, and a conversation’s items one by one, then an end line that counts them, so a file cut short at
-// a line boundary is refused rather than loaded as a smaller state. Lines split on the newline byte alone: readline also
-// ends a line at U+2028 and U+2029, which JSON.stringify leaves as they are (critic, on #1194). A snapshot of one JSON
-// value, as Postbox wrote before #1180, still loads. Read by the store (server/store-recover.mjs) and by the tools that read a data folder.
+// The snapshot as lines (#1180; designs/architecture/store.md, “How it works”): V8 caps a string at 536,870,888
+// characters, so no string may hold the whole state. Lines split on the newline byte alone: readline also ends a line
+// at U+2028 and U+2029, which JSON.stringify leaves as they are. A snapshot of one JSON value, as Postbox wrote before
+// #1180, still loads. Read by the store (server/store-recover.mjs) and by the tools that read a data folder.
 
 /** The first line of a format-2 snapshot. */
 export const SNAPSHOT_HEADER = Object.freeze({ postbox: 'snapshot', format: 2 });

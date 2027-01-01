@@ -1,8 +1,6 @@
-// #683: an older Postbox loaded a data folder a newer one wrote, couldn’t replay the event types it didn’t know, and
-// started without them; its next snapshot made the loss permanent. The folder now records the data format of the last
-// Postbox to load it, with its version (server/store-format.mjs), and a Postbox whose format is older refuses the
-// folder, changing nothing in it. The format goes up only when an older Postbox can’t replay what a newer one keeps, so
-// a release that doesn’t, which is most of them, opens the folder its newer sibling did (the owner’s decision on #1803).
+// Store data-format compatibility (#683, #1803; server/store-format.mjs): records DATA_FORMAT and version on load,
+// pins released format event lists against unbumped additions, and refuses folders from newer formats without
+// modifying any file.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

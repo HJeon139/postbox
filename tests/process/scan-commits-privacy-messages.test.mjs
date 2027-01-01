@@ -60,7 +60,7 @@ test('a privately named file is counted in the commit as git show --name-only li
   const sha = await commit(dir, name, 'nothing private\n', 'replace a note');
   assert.deepEqual(git(dir, 'show', '--name-only', '--format=', 'HEAD').split('\n'), ['a.txt', name], 'git lists the deleted file first');
   const { status, err } = scan(dir, 'main..HEAD');
-  assert.equal(status, 1, err);
+  assert.equal(status, 3, err);
   assert.match(err, new RegExp(`^${sha} file 2 of git show --name-only: email in the file name$`, 'm'));
   for (const part of ['jdoe', 'corp']) assert.ok(!err.includes(part), `the log holds “${part}”`);
 });

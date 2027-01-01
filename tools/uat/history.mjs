@@ -64,15 +64,12 @@ function framesIn(data) {
 }
 
 /**
- * Follows a Postbox server’s event stream (/api/stream) from its first event, keeping the events the checks read,
- * and, apart from them, each host’s status as it changed, with when it arrived (#120): a host-mode fault is judged
- * by these, since a drop and its reconnect can both come between two reads of the state. Each keeps its failure’s
- * kind, so a host that couldn’t run its version (not installed) reads apart from one with no token yet (#464), and
- * its newest install try, so the run can tell how often Postbox installed there by itself.
+ * Follows a Postbox server’s event stream (/api/stream) from its first event, keeping the events the checks read, each
+ * host’s status as it changed, with when it arrived, its failure’s kind (#464) and its newest install try (#120;
+ * tests/uat/e2e/README.md, “Host mode”, says why), and every live frame, unnumbered, for the ATIF trajectories
+ * (designs/architecture/live-progress.md, “What reads the store while a turn runs”, says why, and why the #722 scan
+ * doesn’t read them).
  * @param {string} origin
- * It keeps every live frame too, unnumbered, as it came: a running turn’s progress isn’t stored between commit points
- * (designs/architecture/live-progress.md), so the ATIF trajectories read a tool call’s input and output from them. They
- * aren’t storage, so the #722 scan for an asset’s content outside its file doesn’t read them (#1655).
  * @returns {{ events: () => any[], live: () => any[], hostStates: () => { at: number, id: string, state: string|null, failure: string|null, update: UpdateSeen|null }[], gaps: () => { after: number, at: number }[], close: () => void }}
  */
 export function followEvents(origin) {

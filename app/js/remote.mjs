@@ -1,12 +1,6 @@
-// Agents whose turns run on a host (#120): the host an agent is on, its connection in words, when Postbox last heard
-// from it, and how its turn there stands, for the ring’s label, the agents list, the agent’s panel and the transcript.
-// The words for each state are the design’s (designs/architecture/remote-hosts.md, “Remote hosts”, “Turn states”) and #120’s Proposal 7
-// (G3): Connected, Reconnecting, Disconnected (working) when a turn runs there while Postbox can’t reach it, and
-// Disconnected (idle). Each is said in words, never by color alone.
-//
-// What it reads: the persona’s placement (persona.remote.hostId), the session’s remote turn (se.remoteTurn, kept by
-// server/remote/turns.mjs: its state, host, and whether it waits to be resumed), the hosts (state.hosts) and their
-// status (state.hostStatus, from the runtime’s hostStatus: state, failure, lastHeard).
+// Host placement, connection status, and remote-turn text for rings, lists, panels, and transcripts (#120;
+// designs/architecture/remote-hosts.md, “Remote hosts”, “Turn states”). States (Connected, Reconnecting,
+// Disconnected (working), Disconnected (idle)) are always stated in words, never by color alone.
 
 import { busy, client, S } from './client.mjs';
 import { ago } from './dom.mjs';
@@ -18,7 +12,7 @@ const ON_HOST = new Set(['running', 'waiting', 'lost', 'stopping']);
 /**
  * The host a session’s agent runs on: where its turn is while one is on a host, else where its persona is placed.
  * Null for an agent on this computer.
- * @param {any} se @returns {{ id: string, name: string, short: string, removed: boolean, status: any, settings: any } | null}
+ * @param {any} se @returns {{ id: string, name: string, short: string, machine?: string, removed: boolean, status: any, settings: any } | null}
  */
 export function hostOf(se) {
   if (!se) return null;
@@ -27,16 +21,24 @@ export function hostOf(se) {
   const id = (r && ON_HOST.has(r.state) ? r.hostId : null) ?? placed;
   if (!id) return null;
   const h = S().hosts?.[id];
-  return { id, name: h?.name ?? 'a removed host', short: h?.short ?? '', removed: !h, status: S().hostStatus?.[id] ?? null, settings: h?.settings ?? {} };
+  return {
+    id,
+    name: h?.name ?? 'a removed host',
+    short: h?.short ?? '',
+    machine: h?.machine,
+    removed: !h,
+    status: S().hostStatus?.[id] ?? null,
+    settings: h?.settings ?? {},
+  };
 }
 
 /** Whether a turn of the session runs on its host, or may: one at work here, or one Postbox hasn’t heard the end of. @param {any} se */
 export const workingOnHost = (se) => busy(se) || se?.state === 'stopping' || ON_HOST.has(se?.remoteTurn?.state);
 
 /**
- * The connection to an agent’s host in words (G3): Connected, Reconnecting, Disconnected (working) or Disconnected
- * (idle). A host Postbox can’t reach for a reason only you can fix (a sign-in, a host key, not installed) is
- * disconnected too; the host’s settings say why.
+ * The connection to an agent’s host in words (#120’s Proposal 7): Connected, Reconnecting, Disconnected
+ * (working) or Disconnected (idle). A host Postbox can’t reach for a reason only you can fix (a sign-in, a host key,
+ * not installed) is disconnected too; the host’s settings say why.
  * @param {any} se @param {ReturnType<typeof hostOf>} [host]
  */
 export function connectionOf(se, host = hostOf(se)) {

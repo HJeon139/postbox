@@ -52,7 +52,8 @@ async function plant(dir) {
   await chmod(join(dir, '.git/hooks/pre-commit'), 0o755);
 }
 
-const NOW = 'hooks: git now runs the hooks in .githooks: commit-msg checks each message, and pre-commit runs npm run lint:project.';
+const NOW =
+  'hooks: git now runs the hooks in .githooks: commit-msg checks each message, pre-commit runs npm run lint:project, and pre-push checks the commits for private data.';
 
 test('npm run hooks names a hook of the person’s own in .git/hooks that git no longer runs, and points git at .githooks', async () => {
   const dir = await repo();

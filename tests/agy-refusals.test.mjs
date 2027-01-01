@@ -45,7 +45,7 @@ test('#370 each mode’s refusal says what it refuses and that Run everything al
     /can’t ask you from Postbox, so it was refused\. In Ask me, it refuses every edit and command it would ask about\. Run everything allows it\.$/,
   );
   assert.match(refusalOf('acceptEdits'), /In Accept edits, it refuses every command it would ask about\. Run everything allows it\.$/);
-  assert.match(refusalOf('auto'), /In Auto, agy’s own auto mode would have asked you about it, or your account doesn’t offer auto mode\./);
+  assert.match(refusalOf('auto'), /Postbox asked agy for Auto, but can’t tell which mode it ran in/);
   // A persona from before modes reads as Auto, Postbox’s default.
   assert.equal(refusalOf(undefined), refusalOf('auto'));
 });
@@ -55,7 +55,7 @@ test('#370 a recorded refusal shows its persona’s mode on the denied step', ()
   assert.match(replay('refused', 'ask').at(-1).detail, /In Ask me,/);
   // Recorded with --mode auto on an account without it: only the result’s denied_actions said it was refused.
   const auto = replay('auto-unavailable', 'auto').find((a) => a.state === 'denied');
-  assert.match(auto.detail, /In Auto, .* or your account doesn’t offer auto mode\. Run everything allows it\.$/);
+  assert.match(auto.detail, /can’t tell which mode it ran in\. Run everything allows it\.$/);
 });
 
 test('#370 the follow-up asks the agent to say that Run everything would allow the call', () => {

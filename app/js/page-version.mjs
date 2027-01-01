@@ -66,7 +66,7 @@ async function go() {
     return false; // the browser keeps nothing for the page, so it could load without end
   }
   // A message the address names was gone to already, and would take the place’s place.
-  history.replaceState(history.state, '', location.href.replace(/\?m=[^&]*$/, ''));
+  history.replaceState(history.state, '', location.href.replace(/\?m=[^&]*(&in=room)?$/, ''));
   location.reload();
   return true;
 }

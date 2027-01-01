@@ -1054,6 +1054,8 @@ test('#58: steps left running when the turn ends are marked stalled, and the age
   assert.equal(p.code, 'steps-left-running');
   assert.deepEqual(p.scope, { kind: 'block', id: 'job', title: 'Reading' });
   assert.match(p.message, /^Step “Read A” was still running when your turn ended/);
+  assert.doesNotMatch(p.message, /as done or failed/, '#2518: no ask to close a step that may wait on someone');
+  assert.match(p.message, /waits on the person[^.]*leave it/, '#2518: says a waiting step stays open');
   assert.equal(it.stepTimes.a.startedAt, it.at, 'resuming a stalled step keeps its start');
 });
 
@@ -1639,7 +1641,7 @@ test('#109 read_message is in the MCP tool list and answers over MCP', async () 
   const def = tools.find((x) => x.name === 'read_message');
   assert.deepEqual(def?.inputSchema.required, ['id']);
   assert.match(def.description, /2,000 characters/);
-  assert.match(def.description, /a block’s whole content with its comments and the person’s answer/);
+  assert.match(def.description, /a block’s whole content with its comments, the person’s answer and a review’s pictures/);
   assert.match(tools.find((x) => x.name === 'read_conversation').description, /its id, .*read_message and react take, and is cut at 2,000/);
   // A tool call comes from the agent's running turn, with its token (#54).
   rt.turns.set(se.id, { id: 'tu_read', token: 'tok', sessionId: se.id, threadId: se.threadId, segment: null });

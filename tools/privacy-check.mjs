@@ -1,25 +1,11 @@
 /**
  * The privacy checker for committed text, kept apart from its test so a CI tool can reuse it (#508). Its own file and
- * its test are checked like any other, so the examples in these comments name each part generically, and the test
- * builds its examples at run time.
- *
- * Known gaps, which it lets through:
- * - a token with a “_” and more name characters run on before or after it, where a word boundary never comes;
- * - a token or an address split across two lines, except a stream’s deltas, which are joined and checked again;
- * - a path whose slashes are JSON-escaped (a backslash before each “/”) or URL-encoded (“%2F”);
- * - a home written as “~” and a user name, and root’s home under “/root”;
- * - a leak after a zero byte early in a file, which is then counted as binary and not read;
- * - a real account named “me” or “you” in a slug, which reads as the placeholder;
- * - UTF-16 text, read as UTF-8 with a zero byte after each ASCII character;
- * - a Bearer token shorter than 20 characters, and a token under another scheme, such as Basic;
- * - a uid under another key, such as “user_id”, and account data under keys other than the eight account fields;
- * - a uid with no quotes on its key, as YAML (“uid: 501”) and TOML (“uid = 501”) write it, since code and tests name
- *   uids so (a “uid: 1000” option to a function);
- * - an account key before an “=” after anything but a line’s start, white space, “{” or “,”, such as “;”;
- * - a connector a person named after one of claude.ai’s directory connectors, by its name or its tool ids.
+ * its test are checked like any other, so these comments name each kind generically. What it lets through is in
+ * designs/architecture/code-quality.md, “The privacy checks”.
  */
 
 import { joinedDeltas } from './joined-deltas.mjs';
+import { tokensIn } from './private-tokens.mjs';
 
 /** Placeholder user names a slashed home path may use, compared in lower case. “someone” is the tests’ made-up home. */
 const ALLOWED_USERNAMES = new Set(['me', 'you', 'user', 'someone']);
@@ -35,11 +21,13 @@ const ALLOWED_SLUG_USERNAMES = new Set(['me', 'you']);
 /** Home folders that belong to a system account, not a person: Homebrew on Linux installs under its own home. */
 const SYSTEM_HOMES = new Set(['linuxbrew']);
 
+// lint-allow comment-length: each clause says why one part of the regular expression is there, which it can’t say.
 // A home folder, Unix or Windows (“Users” or “home” in any case, as macOS paths are case-insensitive, then a “/” or
-// “\”), and the user name after it. It starts where no name character comes before: after a “/” or “\” (a Windows
-// drive’s too, so the drive needs no pattern of its own), or at the start of the text. The slashes before it aren’t
-// part of the match, so a long run of them is no slower. A name doesn’t start with a dot, so a shell script’s
-// “$home/.nvm” is a folder in a home, not a user, and one after a “$” is a shell variable, such as “$HOME/x”.
+// “\”), and the user name after it. It starts where no letter, digit, “_”, “-” or “$” comes before, such as after a
+// “/” or “\” (a Windows drive’s too, so the drive needs no pattern of its own), a space, a quote or a “.”, or at the
+// start of the text. The slashes before it aren’t part of the match, so a long run of them is no slower. A name
+// doesn’t start with a dot, so a shell script’s “$home/.nvm” is a folder in a home, not a user, and one after a “$” is
+// a shell variable, such as “$HOME/x”.
 const SLASHED_HOME = /(?<![A-Za-z0-9_$-])((?:[Uu][Ss][Ee][Rr][Ss]|[Hh][Oo][Mm][Ee]))[/\\]+([a-zA-Z0-9_][a-zA-Z0-9._-]*)/g;
 
 // A web address, up to the first space, quote or bracket.
@@ -116,11 +104,6 @@ function directoryTool(named) {
     (connector) => named === connector || (named.startsWith(`${connector}__`) && TOOL_NAME.test(named.slice(connector.length + 2))),
   );
 }
-
-// Anthropic API keys and GitHub tokens, at the lengths server/key-shapes.mjs matches, so a placeholder such as
-// “sk-ant-...” or “ghp_xxxx” in prose isn’t one. A Bearer token (RFC 6750’s characters, the scheme in either case) is
-// 20 characters or more, so “Bearer token” in prose, “<token>” and a shell’s “$TOKEN” aren’t one (#696).
-const API_TOKEN = /\bsk-ant-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}|\b[Bb]earer[ \t]+[A-Za-z0-9._~+/-]{20,}=*/g;
 
 // A rate limit’s “utilization”, how much of the account’s limit it used, and its value, with or without a “\” before
 // each quote. Only 0 says nothing.
@@ -225,7 +208,7 @@ function privateStrings(content) {
     ...matchesOf(content, ACCOUNT_FIELD, 'account field'),
     ...valuesOf(content, CLAUDE_AI_CONNECTOR, 'connector name', (name) => DIRECTORY_CONNECTORS.has(name)),
     ...valuesOf(content, CONNECTOR_TOOL, 'connector tool id', directoryTool),
-    ...matchesOf(content, API_TOKEN, 'token'),
+    ...tokensIn(content),
     ...valuesOf(content, UTILIZATION, 'utilization', (value) => ZERO.test(value)),
     ...valuesOf(content, REMAINING, 'remaining fraction', (value) => ONE.test(value)),
     ...valuesOf(content, EMAIL, 'email', placeholderEmail),
@@ -257,13 +240,9 @@ function lineFinder(content) {
 const sameLine = (line) => line;
 
 /**
- * Checks text for leaked personal data or un-sanitized environment paths: home paths with a real user name, temp
- * folders, Claude Code uids and uid fields, a real Codex installation id, account metadata, a claude.ai connector a
- * person named or its tool ids, API keys and tokens, a utilization other than 0, a remaining fraction other than 1, and real email addresses.
- *
- * Each violation names its kind and its line, “email at line 3”, and never any part of what it found: CI prints them to
- * its log, which is public and kept for 90 days, so a masked address or a token’s first characters would outlast the
- * commit that held them (#784).
+ * Checks text for each kind of private data designs/architecture/code-quality.md, “The privacy checks”, lists. Each
+ * violation names its kind and its line, “email at line 3”, and never any part of what it found, since CI’s log is
+ * public.
  *
  * @param {string} content
  * @param {(line: number) => number} [lineOf] the line to report for a line of content, when content is part of a file

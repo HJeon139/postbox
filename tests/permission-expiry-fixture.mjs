@@ -1,5 +1,4 @@
 // What the #721 expiry specs share: a Claude Code agent whose turns the test scripts, a card it waits on, and its notes.
-// Moved from tests/permission-expiry.test.mjs, unchanged but for the exports.
 
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';

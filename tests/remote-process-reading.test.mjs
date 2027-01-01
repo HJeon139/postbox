@@ -1,5 +1,6 @@
-// Reading a remote turn (server/remote/process.mjs, “Reading and acking” and “Replay”): acks, reading on from the
-// last offset after a reconnect, a start lost in a drop, replay after a restart, and an interrupted turn.
+// Reading a remote turn (server/remote/process.mjs; designs/architecture/remote-hosts.md, “The link and the remote
+// process on the laptop”): acks, reading on from the last offset after a reconnect, a start lost in a drop, replay after
+// a restart, and an interrupted turn.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

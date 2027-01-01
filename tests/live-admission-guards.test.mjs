@@ -68,6 +68,28 @@ test('#1975 the adapter refuses a message once the process’s stdin has closed'
   r.go();
 });
 
+test('#2790 a process that dies as a message’s turn begins never takes it: the message starts a process of its own', { timeout: 15_000 }, async () => {
+  const r = await idleProcess();
+  const [child] = r.children;
+  const begin = r.rt.running.begin.bind(r.rt.running);
+  // After the check, before the write, as while a review’s pictures are read. Node destroys a dead process’s stdin, and
+  // doesn’t end it.
+  r.rt.running.begin = (/** @type {any} */ turn) => {
+    r.rt.running.begin = begin;
+    begin(turn);
+    queueMicrotask(() => {
+      child.ended = true;
+      child.stdin.destroy();
+      child.emit('exit', 1, null);
+      child.emit('close', 1, null);
+    });
+  };
+  r.rt.sendMessage(r.t.id, { text: '@coder and then this' });
+  await until(() => r.spawned.length === 2, 'it started a process of its own');
+  assert.equal(lines(r.spawned[0]).length, 1, 'nothing was written to the dead one');
+  assert.match(lines(r.spawned[1])[0], /and then this/);
+});
+
 test('#1975 a summary’s turn and a host turn’s attach don’t enter: the CLI runs each as a process of its own', { timeout: 15_000 }, async () => {
   const r = await idleProcess();
   const execution = r.rt.running.executionOf(r.se.id);

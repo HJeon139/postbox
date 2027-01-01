@@ -1,18 +1,7 @@
-// One store per data folder (#508’s storage design, “The data-folder lock”): load() takes an exclusive lock file there,
-// naming the process holding it (its pid and start time) and a token only this store knows, so two stores can’t
-// interleave their lines in one log, whatever started them. The command line claims a folder too (server/home.mjs,
-// lockData, for bin/postbox.mjs), but a store opened by anything else (a tool, a test) bypasses that; this lock is the
-// one that counts. A second store in the same process is refused too: the pid is alive, and it’s another writer.
-//
-// A lock is STALE when its process is gone, or when the pid is alive but started at another time (the number was
-// reused). It’s taken over under a takeover mutex, a file made exclusively beside it that names its maker: the starter
-// holding the mutex reads the lock again, moves it aside only if it is still the stale one it found (not a live lock
-// another starter made meanwhile), and only then creates its own lock exclusively. So of two Postboxes that find the
-// same lock stale, exactly one wins; the other waits for the mutex while its maker lives, then meets a live lock (gpt’s
-// findings on 1a: a rename made on a stale observation could move the winner’s live lock, and a mutex removed for its
-// age could belong to a paused, living maker). A mutex whose maker is gone is never removed by Postbox: the start
-// refuses and names the file. close() releases a lock only when the file still carries this store’s token: a lock
-// another store took over meanwhile is left alone.
+// One store per data folder, so two stores can’t interleave their lines in one log (designs/508/storage-design.md, “The
+// data-folder lock”, which holds what the lock names and how a stale one is taken over). The command line claims a
+// folder too (server/home.mjs, lockData), but a store opened by anything else (a tool, a test) bypasses that: this lock
+// is the one that counts.
 
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -38,8 +27,8 @@ export function alive(pid) {
 
 /**
  * When a process started, in a unit that only has to agree between the writer of a lock and its reader: on Linux the
- * start field of /proc/<pid>/stat (clock ticks since boot, fixed for the process’s life); elsewhere, known only for this
- * process (the clock, to the millisecond), and null for another, which then counts as live while its pid is.
+ * start field of /proc/<pid>/stat (clock ticks since boot, fixed for the process’s life); elsewhere, `ps`’s start time
+ * for any pid (psStart), and null when it can’t be read, which then counts as live while its pid is.
  * @param {typeof import('node:fs/promises')} io @param {number} pid @returns {Promise<number | null>}
  */
 export async function started(io, pid) {
@@ -63,8 +52,8 @@ const PS_TIMEOUT_MS = 1500;
 /**
  * Off Linux, a process’s start time from `ps -o lstart=`, run with an argument array (developing.md, “Security”) and
  * `LC_ALL=C`, so the writer of a lock and every later reader see the same text, to the second. A failure, a timeout or
- * text that isn’t a date gives null: unknown, which counts the holder as live (fail safe), never as gone (the 1b
- * invariants, I9; critic’s finding on #580).
+ * text that isn’t a date gives null: unknown, which counts the holder as live (fail safe), never as gone
+ * (designs/architecture/store.md, “The 1b invariants”, I9; critic’s finding on #580).
  * @param {number} pid @returns {Promise<number | null>}
  */
 export function psStart(pid) {
@@ -133,7 +122,8 @@ export async function lockStore(io, dir, probe = {}) {
   for (let tries = 0; tries < 3 + AMBIGUOUS_TRIES; tries++) {
     try {
       await publish(io, path, mine);
-      await sweepDrafts(io, dir); // drafts a crashed start left beside the lock (the 1b invariants, I9)
+      // Drafts a crashed start left beside the lock (designs/architecture/store.md, “The 1b invariants”, I9).
+      await sweepDrafts(io, dir);
       return { path, token: mine.token };
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
@@ -181,13 +171,10 @@ async function sweepDrafts(io, dir) {
 const TAKEOVER_WAIT_MS = 5_000; // how long a starter waits for another’s takeover before it gives up
 
 /**
- * Moves a stale lock aside, under the takeover mutex (the header): a file beside the lock, made exclusively, naming
- * its maker like the lock does. Only while the lock is still the one found stale. Returns once the lock is gone or was
- * found to be another starter’s live one; the caller’s next try tells which. A mutex whose maker is alive is waited
- * for, as long as it takes up to TAKEOVER_WAIT_MS: a paused maker is still a maker, and age proves nothing (gpt’s
- * finding on 1a). A mutex whose maker is gone is never removed here: the start refuses, naming the file, since nothing
- * can tell a dead maker’s leftovers from a live one’s mid-step without an atomic compare, and a wrong guess admits two
- * writers.
+ * Moves a stale lock aside, under the takeover mutex (designs/508/storage-design.md, “The data-folder lock”, L3), only
+ * while the lock is still the one found stale. Returns once the lock is gone or was found to be another starter’s live
+ * one; the caller’s next try tells which. A mutex whose maker is alive is waited for up to TAKEOVER_WAIT_MS: age proves
+ * nothing. One whose maker is gone is never removed here: the start refuses, naming the file.
  * @param {typeof import('node:fs/promises')} io @param {string} path @param {{ pid: number, token?: string }} stale
  * @param {(pid: number) => boolean} isAlive @param {(pid: number) => Promise<number | null>} startOf
  */

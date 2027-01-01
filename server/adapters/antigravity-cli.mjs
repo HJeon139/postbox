@@ -1,51 +1,8 @@
-// The Antigravity CLI backend (#143): each turn runs the agy you’re already signed in to, headless with stream-json
-// output, and resumes the same conversation next turn. It brings Gemini models into Postbox. Postbox never sees a
-// key or a token: the CLI uses your own sign-in (or GEMINI_API_KEY, if your settings say so).
-//
-//   agy --model <model> [--effort <effort>] [--conversation <id>] [--mode auto|accept-edits]
-//       [--dangerously-skip-permissions] --disable-slash-commands --output-format stream-json [--add-dir <dir>]…
-//       --print=<message>
-//
-// agy has no flag for an MCP server, a system prompt or a rule, and no setting for where its config lives
-// (antigravity.google/docs/cli/reference). So each turn writes a workspace plugin into the agent’s folder:
-//
-//   <folder>/.agents/plugins/postbox/plugin.json        { "name": "postbox" }
-//   <folder>/.agents/plugins/postbox/mcp_config.json    Postbox’s server, with this conversation’s MCP URL
-//   <folder>/.agents/plugins/postbox/rules/AGENTS.md    the guide, and what Postbox can’t enforce here
-//   <folder>/.agents/plugins/postbox/skills/            Postbox’s skills, unless they’re off (agent-plugin.mjs)
-//
-// and removes it when the turn ends. Checked with agy 1.4.5: the plugin’s server loads as `postbox_postbox` (plugin,
-// then server), and the plugin’s rules reach the model. Two turns in one folder would overwrite each other’s
-// plugin, so a turn waits for the one before it in the same folder (folder-queue.mjs’s FolderQueue); each agent starts in its own
-// worktree, or its own folder beside the project, so agents don’t share one (agent-worktree.mjs, #1709, #1856). In a git repo the plugin folder
-// goes in .git/info/exclude, so it never shows in git status.
-//
-// Headless, agy refuses every call it would ask about, Postbox’s own tools included (recorded: “user denied
-// permission for mcp(postbox_postbox/show_block)”). So the first turn adds one allow rule, mcp(postbox_postbox/*),
-// to your agy settings (~/.gemini/antigravity-cli/settings.json). Only Postbox’s plugin names that server, and it
-// exists only while a turn runs.
-//
-// What carries over from the Claude Code backend, and what doesn’t (the adapter’s `capabilities`):
-// - Resume: --conversation, which streams only the new turn. A conversation agy no longer has ends the run (since
-//   1.5.20), or an older agy starts a new one, whose id Postbox sees in `init` and stops. Postbox starts over once.
-// - Fork: none. A topic thread’s agent starts fresh, with the message the thread is about (#81).
-// - Permissions (#370): a headless run can’t ask. Auto is always --mode auto: agy’s own sandbox and review decide every
-//   call, and Postbox’s PreToolUse hook only keeps Postbox’s own files (agy-auto.mjs, #2502). What agy would ask about
-//   is refused (antigravity.google/docs/cli/headless), as it is in agy’s default mode, which runs where Auto isn’t
-//   available. With agy 1.4.7 or newer, ask and acceptEdits run with
-//   --dangerously-skip-permissions once the hook is confirmed (agy-hook.mjs), and the hook decides each call, asking
-//   you through a permission card. Without the hook, a refused call shows as a denied step:
-//   - ask: agy’s default; edits and commands outside its allow rules are refused.
-//   - acceptEdits: --mode accept-edits.
-//   - bypass: --dangerously-skip-permissions, with the hook when something it can refuse is off, required when Web is.
-// - Tools: in bypass with Web off, the hook refuses web tools, commands without Shell, and publishing tools unless
-//   the persona can publish (agy-bypass.mjs). Nothing else can: agy reads deny rules only from your own settings,
-//   which every agy session shares. The rules file says what’s off, and what Antigravity can’t enforce.
-// - Setup (#57): always yours (isolation: false). agy reads its config from ~/.gemini and has no setting to move it;
-//   with another HOME it isn’t signed in. Your rules, skills, plugins and MCP servers load, as in your terminal.
-// - Effort: agy names it in some model ids (gemini-3.8-flash-high), takes --effort for others (gemini-3.8-flash:
-//   low, medium, high), and refuses it for the rest (claude-sonnet-4-6). See agyEffort.
-// Stop sends SIGINT, then SIGKILL if the CLI doesn’t exit. POSTBOX_AGY_RECORD=<folder> saves each turn’s raw stream.
+// The Antigravity CLI backend (#143): each turn runs the agy you’re signed in to, headless with stream-json output, and
+// resumes the same conversation next turn. Postbox never sees a key or a token: the CLI uses your own sign-in. agy has
+// no flag for an MCP server or a system prompt, so each turn writes a workspace plugin into the agent’s folder and
+// removes it when the turn ends (designs/backends.md, “The Antigravity CLI”). POSTBOX_AGY_RECORD=<folder> saves each
+// turn’s raw stream.
 
 import { spawn } from 'node:child_process';
 import { rm, writeFile } from 'node:fs/promises';
@@ -70,9 +27,11 @@ import { boundAgyWalk } from './agy-boundary.mjs';
 import { AGY_CAPABILITIES } from './agy-capabilities.mjs';
 import { agyModels, agyVersion, findAgy } from './agy-cli-probes.mjs';
 import { exitError, quotaIn, resetIn } from './agy-errors.mjs';
+import { rewordRefusals } from './agy-fell-back.mjs';
+import { GIVE_UP_WAIT_MS, giveUpError, watchGiveUp } from './agy-give-up.mjs';
 import { agyHookVars } from './agy-hook-env.mjs';
-import { commandLeftovers } from './agy-leftovers.mjs';
-import { agyPlugin, agySkillFiles, excludeFile, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
+import { commandLeftovers, leftoversWake } from './agy-leftovers.mjs';
+import { agyPlugin, agySkillFiles, excludePlugin, PLUGIN_DIR, removeAgyPlugin, writeAgyPlugin } from './agy-plugin.mjs';
 import { hookPromptCard } from './agy-prompt-card.mjs';
 import { agyStartError, approvalNote, refusalFollowUp, refusalOf } from './agy-refusals.mjs';
 import { deliverOnHost } from './agy-remote.mjs';
@@ -80,15 +39,19 @@ import { repeatsLastError } from './agy-repeated-error.mjs';
 import { AGY_SERVER, ALLOW_POSTBOX, agySettingsFile, allowPostbox } from './agy-settings.mjs';
 import { agySubagents } from './agy-subagents.mjs';
 import { nameOf, stepId, toolOf } from './agy-tools.mjs';
-import { agyContextPercent, agyWindowFor } from './context-usage.mjs';
+import { agyContextPercent, agyContextTokens, agyWindowFor } from './context-usage.mjs';
+import { withSignal } from './exit-how.mjs';
 import { agentFolder } from './folder.mjs';
 import { FolderQueue } from './folder-queue.mjs';
+import { excludeOutput } from './git-exclude.mjs';
 import { FRESH_START_TEXT, formatMessage, turnGuide } from './guide.mjs';
+import { refuseAgyTurn } from './hosts-copy.mjs';
 import { noCompaction } from './no-compaction.mjs';
 import { listProcesses, stopOnAbort, stopTurn } from './process-group.mjs';
 import { recordOnceSpawned } from './prompt-sent.mjs';
 import { DEFAULT_MODEL, EFFORT_LEVELS, effortOf, modelOf, recorderFor, setupOf, TOOL_WORDS, toolsOff } from './setup.mjs';
 import { stderrTail } from './stderr-tail.mjs';
+import { agyTurnTokens } from './turn-tokens.mjs';
 import { agyResult } from './work-calls.mjs';
 
 export { agyModelIds as modelIds } from '../../shared/model-ids.mjs';
@@ -171,7 +134,7 @@ export function agyRules({ persona, guide, schemas = null, hooked = false, place
   return `${[guide, schemas ? toolsNote(schemas) : '', approval, limits, place].filter(Boolean).join('\n\n')}\n`;
 }
 
-export { agyPlugin, excludeFile, excludePlugin, PLUGIN_DIR, refusalFollowUp, stepId };
+export { agyPlugin, excludePlugin, PLUGIN_DIR, refusalFollowUp, stepId };
 
 // A conversation agy no longer has: since 1.5.20 it says so and exits before any init (recorded:
 // tests/agy-conversation-gone.test.mjs), where it used to start a new one under another id.
@@ -194,6 +157,7 @@ const deniedAfter = (/** @type {unknown} */ actions, /** @type {any} */ st, /** 
     t.state = 'denied';
     if (t === [...st.tools.values()].at(-1) && !st.textSinceTool) st.refusedLast = t.label;
     emit({ kind: 'tool_result', id: t.id, isError: true, refused: refusalOf(ctx.persona?.permissionMode), ms: t.ms });
+    t.headless = true; // worded again if agy fell back from Auto (rewordRefusals)
   }
 };
 
@@ -237,7 +201,7 @@ const startState = (/** @type {number|null} */ contextWindow, /** @type {boolean
  * the model and the tools), then step_update for each step (user_input, system_message, agent_response with its
  * text_delta, tool with its state: ACTIVE, DONE or ERROR), then result. Pure apart from the ctx calls, so recorded
  * streams can test it.
- * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, io?: { brain?: string | null, everyMs?: number } }} [opts]
+ * @param {any} ctx @param {{ now?: () => number, effort?: string|null, resumed?: string|null, wrote?: boolean, io?: { brain?: string | null, everyMs?: number }, }} [opts]
  *   resumed: the conversation the turn asked for, if any; wrote: the reply already has text (a follow-up run);
  */
 export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = null, wrote = false, io = {} } = {}) {
@@ -246,11 +210,14 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
   const context = (/** @type {any} */ usage) => {
     const pct = usage ? agyContextPercent(usage, st.contextWindow) : null;
     if (pct !== null) emit({ kind: 'context', percent: pct });
-    else if (!st.contextWindow) emit({ kind: 'context', percent: null });
+    // No window, or a step past the assumed one, which shows it’s wrong (#2582): unknown, not the last reading.
+    else if (!st.contextWindow || (agyContextTokens(usage) ?? 0) > st.contextWindow) emit({ kind: 'context', percent: null });
   };
   if (!st.contextWindow) emit({ kind: 'context', percent: null });
   const subagents = agySubagents(emit, { windowOf: agyWindowFor, ...io });
   const key = (/** @type {any} */ s) => `${s.conversation_id ?? ''}:${s.step_index}`;
+  const spent = agyTurnTokens();
+  const spentKey = Math.random().toString(36).slice(2); // this process’s, as claude-stream.mjs keys its own
   const startTool = (/** @type {any} */ s) => {
     const tool = toolOf(s);
     const name = nameOf(tool);
@@ -288,6 +255,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
     const reason = failed ? refusalReason(why, refused, t.quiet, ctx.persona?.permissionMode) : '';
     t.ms = typeof s.duration_seconds === 'number' ? Math.round(s.duration_seconds * 1000) : 0;
     t.state = reason ? 'denied' : 'done';
+    if (refused && !t.quiet) t.headless = true; // worded again if agy fell back from Auto (rewordRefusals)
     if (failed && !reason) t.state = 'failed';
     t.output = s.tool_info?.output !== undefined;
     const r = agyResult(t.id, s, failed);
@@ -308,6 +276,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
     if (s?.usage) {
       st.stepUsage = true;
       context(s.usage);
+      ctx.usage?.({ key: spentKey, tokens: spent(key(s), s.usage) }); // Work’s count of the turn’s tokens (#2890)
     }
     switch (s?.step_type) {
       case 'agent_response': {
@@ -337,6 +306,8 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
   return {
     /** Stops reading what its subagents do, once agy has exited. */
     close: subagents.close,
+    /** The refusals worded again once agy’s stderr is known to say it fell back from Auto (agy-fell-back.mjs). @param {string} stderr */
+    rewordRefusals: (stderr) => rewordRefusals(st, ctx, emit, stderr),
     get sessionId() {
       return st.sessionId;
     },
@@ -399,7 +370,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
           }
           st.finished = r;
           deniedAfter(r.denied_actions, st, ctx, emit);
-          // The result’s usage is the whole turn’s total: the context only when no step reported its own.
+          // The result’s usage is the whole conversation’s total: the context only when no step reported its own.
           if (r.usage && !st.stepUsage) context(r.usage);
           emit({ kind: 'turn_end', isError: r.status !== 'SUCCESS' && !(st.went && !st.stuck) });
           const error = r.status === 'SUCCESS' ? null : String(r.error || r.status || 'no reason given');
@@ -408,12 +379,8 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
           const repeated = repeatsLastError(ctx, st.sessionId ?? resumed, r.status === 'SUCCESS' || !r.error ? null : String(r.error));
           if (error === null) return;
           const why = cleanSaid(error, 400);
-          // agy’s ERROR doesn’t say how the turn ended. Recorded in the Gemini room UAT: ERROR after a model call it
-          // retried and went on from, once with the review written in full and once ending at a refused command;
-          // and ERROR (“API error (attempt 2)”) on a turn with no failed call in its stream, which a refused read
-          // ended. Failing those would blame the wrong thing and offer a Retry that does it all again. So the stream
-          // decides: the turn fails if the model got nowhere, or if the last thing in it was a failed call (the
-          // retries ran out). Otherwise the error is a step, and the turn stands; a refusal shows as its own step.
+          // agy’s ERROR doesn’t say how the turn ended, so the stream decides whether it failed (designs/backends.md,
+          // “An error as the turn ends”).
           if (st.went && !st.stuck) {
             // An earlier turn’s error, repeated, with no failed call in this turn’s own stream: not this turn’s.
             if (!st.retried && repeated) return;
@@ -445,7 +412,7 @@ export class AntigravityCliAdapter {
   /**
    * @param {{ bin?: string, workRoot: string, models?: string[], version?: string|null, hookScript?: string, hookProbe?: typeof probeAgyHook, settingsFile?: string,
    *           spawnImpl?: typeof spawn, env?: NodeJS.ProcessEnv, kill?: typeof process.kill, listProcesses?: typeof listProcesses,
-   *           usage?: ReturnType<typeof import('./agy-usage.mjs').usageProbe> | null, git?: import('./agent-worktree.mjs').Git }} opts
+   *           usage?: ReturnType<typeof import('./agy-usage.mjs').usageProbe> | null, git?: import('./agent-worktree.mjs').Git, giveUpWaitMs?: number }} opts
    *   models: a list to offer before agy is asked (server/model-lists.mjs); settingsFile: your agy settings; usage: how
    *   it asks agy for its quota, for the composer’s line (#1466), which server/backends.mjs passes; git: how it runs git to
    *   make an agent’s worktree (agent-worktree.mjs)
@@ -464,10 +431,12 @@ export class AntigravityCliAdapter {
     listProcesses: list = listProcesses,
     usage = null,
     git,
+    giveUpWaitMs = GIVE_UP_WAIT_MS,
   }) {
     this.usage = usage;
     this.kill = kill;
     this.list = list;
+    this.giveUpWaitMs = giveUpWaitMs;
     this.capabilities = { ...AGY_CAPABILITIES, ...(models.length ? { models } : {}) };
     this.version = version;
     this.hookScript = hookScript;
@@ -504,6 +473,7 @@ export class AntigravityCliAdapter {
 
   async deliver(session, message, ctx) {
     if (ctx.remote) return deliverOnHost(this, session, message, ctx, agyRules);
+    refuseAgyTurn(ctx.persona); // in a host’s copy here (hosts-copy.mjs)
     const persona = ctx.persona;
     const at = await agentPlace(persona, ctx.project, this.workRoot, { git: this.git });
     const cwd = at.folder;
@@ -518,8 +488,13 @@ export class AntigravityCliAdapter {
         `Postbox couldn’t read ${this.settingsFile}, so Antigravity will refuse Postbox’s tools. Add "${ALLOW_POSTBOX}" to permissions.allow there.`,
       );
     // agyRules carries tool guidance, and its 12,000-character rules file has no room for #131’s sections.
-    const { guide, message: turnMessage } = turnGuide(message, { ...ctx, persona, brief: session?.brief, toolRules: null, setup: false });
-    const prompt = formatMessage(turnMessage, ctx.pathOf);
+    // With the hook confirmed, the end of a command it left running wakes it (agy-leftovers.mjs), so it’s told so.
+    const given = (/** @type {boolean} */ hooked) => {
+      const jobsWake = hooked && leftoversWake(persona, this.env);
+      const facts = turnGuide(message, { ...ctx, persona, brief: session?.brief, toolRules: null, setup: false, jobsWake });
+      return { guide: facts.guide, prompt: formatMessage(facts.message, ctx.pathOf) };
+    };
+    const { guide } = given(false); // the same either way: only the message says it
     const useHook = agySupportsHooks(this.version) && agyHookWanted(persona);
     const place = worktreeNote(cwd, persona, ctx.project, this.workRoot) || besideNote(cwd, ctx.project, this.workRoot, at.why);
     // Not without the hook, where agy refuses the reads it promises and has no room; Run everything refuses nothing.
@@ -542,7 +517,7 @@ export class AntigravityCliAdapter {
       const plugin = join(cwd, PLUGIN_DIR);
       if (!this.excluded.has(cwd)) {
         this.excluded.add(cwd);
-        await excludePlugin(cwd).catch(() => false);
+        for (const exclude of [excludePlugin, excludeOutput]) await exclude(cwd).catch(() => false);
         await boundAgyWalk(cwd, dirname(this.workRoot)).catch(() => false); // the clone’s AGENTS.md stays out (#319)
       }
       const hookCommand = useHook ? agyHookCommand(this.hookScript) : null;
@@ -551,6 +526,7 @@ export class AntigravityCliAdapter {
       const confirmed = async () =>
         Boolean(useHook && (await confirmAgyHook({ version: this.version, pluginDir: plugin, script: this.hookScript, probe: this.hookProbe })));
       const hookConfirmed = await confirmed();
+      const { prompt } = given(hookConfirmed);
       // A hook that didn’t check out isn’t passed, so agy refuses what it would ask about: the rules say so, not “a card”.
       const unhooked = written && useHook && !hookConfirmed && !agyBypassWebOff(persona);
       if (unhooked) await writeFile(join(plugin, 'rules', 'AGENTS.md'), rulesWith(false));
@@ -612,14 +588,39 @@ export class AntigravityCliAdapter {
       if (host) host.send(child, prompt);
       else recordOnceSpawned(ctx, child, { guide, text: prompt });
       const c = child;
+      let childExited = false;
+      let stoppedByGiveUp = false;
       const exited = new Promise((r) => {
-        c.once('exit', r);
-        c.once('close', r);
-        c.once('error', r);
+        const done = () => {
+          childExited = true;
+          r(undefined);
+        };
+        c.once('exit', done);
+        c.once('close', done);
+        c.once('error', done);
       });
+      const kill = (/** @type {number} */ pid, /** @type {NodeJS.Signals | 0} */ sig) => {
+        const live = sig !== 0 && giveUp.triggered && !childExited;
+        const res = this.kill(pid, sig);
+        if (live) stoppedByGiveUp = true;
+        return res;
+      };
       // SIGINT to the group, then SIGKILL after the grace period (process-group.mjs), as for the other CLIs.
-      const stop = stopOnAbort(ctx.signal, () => stopTurn(c, { exited, kill: this.kill, list: this.list, unkilled: ctx.unkilled }));
-      child.on('error', (e) => reject(agyStartError(e, prompt, this.bin)));
+      const stop = stopOnAbort(ctx.signal, () => stopTurn(c, { exited, kill, list: this.list, unkilled: ctx.unkilled }));
+      const giveUp = watchGiveUp({
+        waitMs: this.giveUpWaitMs,
+        signal: ctx.signal,
+        child: c,
+        onGiveUp: () => {
+          if (childExited) return;
+          if (c.remote || !Number.isInteger(c.pid) || c.pid < 2) stoppedByGiveUp = true;
+          stop.now();
+        },
+      });
+      child.on('error', (e) => {
+        giveUp.cancel();
+        reject(agyStartError(e, prompt, this.bin));
+      });
       const stderr = stderrTail(child);
       const record = recorderFor(ctx, this.env.POSTBOX_AGY_RECORD);
       createInterface({ input: child.stdout }).on('line', (line) => {
@@ -638,7 +639,11 @@ export class AntigravityCliAdapter {
           console.error(`Postbox couldn’t read an Antigravity CLI event: ${err.message}`);
         }
         // agy started a new conversation in place of the one asked for: stop it, and start over with a note.
-        if (mapper.missingSession) return stop.now();
+        if (mapper.missingSession) {
+          giveUp.cancel();
+          return stop.now();
+        }
+        giveUp.saw(e);
         // Saved as soon as it’s known, so a turn you stop still resumes next time.
         if (mapper.sessionId && mapper.sessionId !== ctx.state.agySessionId) {
           ctx.state.agySessionId = mapper.sessionId;
@@ -646,17 +651,26 @@ export class AntigravityCliAdapter {
         }
       });
       const finish = (code) => {
+        giveUp.cancel();
         stop.off();
         mapper.close();
+        mapper.rewordRefusals(stderr());
         if (mapper.missingSession) return resolve({ missingSession: true });
         if (mapper.model) ctx.saveState({ model: mapper.model });
         if (ctx.signal.aborted) return resolve({});
+        if (stoppedByGiveUp) {
+          if (mapper.finished?.status === 'SUCCESS') return resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
+          return reject(withQuota(new Error(giveUpError(mapper.finished)), mapper.quota ?? quotaIn(stderr(), Date.now())));
+        }
         if (mapper.error) return reject(withQuota(new Error(mapper.error), mapper.quota ?? quotaIn(stderr(), Date.now())));
-        if (code !== 0 || !mapper.finished) return reject(new Error(exitError(code, stderr())));
+        if (code !== 0 || !mapper.finished) return reject(withSignal(new Error(exitError(code, stderr(), child.signalCode)), child.signalCode));
         resolve({ endedOnRefusal: mapper.endedOnRefusal, wrote: mapper.wrote });
       };
       // A stopped turn ends once agy's whole group has exited, so the next turn can’t resume beside it (#126).
-      child.on('close', (code) => stop.settle(() => (left ? left.over().then(() => finish(code)) : finish(code))));
+      child.on('close', (code) => {
+        giveUp.cancel();
+        stop.settle(() => (left ? left.over().then(() => finish(code)) : finish(code)));
+      });
     });
   }
 }

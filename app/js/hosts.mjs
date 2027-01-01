@@ -1,28 +1,24 @@
-// Remote hosts in Settings (#120): the hosts agents can run on, each with its connection’s status, what to do about a
-// failure, what its daemon found there, its settings (the design’s table, shared/remote-settings.mjs) and each
-// project’s folder there. Installing Postbox there, taking a host over from another Postbox and removing a host each
-// ask first. The checks are the server’s own, from shared/remote-settings.mjs, so a refusal here reads as the
-// server’s would; the server checks again where the input enters.
-//
-// The tab is one panel (Panel, below) that the parts it’s built from take first: the status in hosts-status.mjs, the
-// editor in hosts-editor.mjs and its fields in hosts-fields.mjs, the settings’ table in hosts-settings.mjs, and what
-// it asks first in hosts-confirm.mjs.
+// This module is the Remote hosts tab in Settings (#120; designs/architecture/remote-hosts.md, “Settings”): status,
+// settings, project folders, and confirmations for install, takeover, and removal. It validates input with the server’s
+// checks in shared/remote-settings.mjs so refusals match; the server still validates at the boundary.
 
-import { checkDestination } from '/shared/remote-settings.mjs';
-import { api, client, S } from './client.mjs';
+import { client, S } from './client.mjs';
 import { fill, h } from './dom.mjs';
+import { add, addForm, focusAdded, leaveAdd } from './hosts-add.mjs';
 import { confirmRemove } from './hosts-confirm.mjs';
-import { editor, editorActions, openEditor, syncKeepUpdated } from './hosts-editor.mjs';
+import { editor, openEditor, syncKeepUpdated } from './hosts-editor.mjs';
+import { editorActions } from './hosts-save.mjs';
 import { paintStatus, statusLine, statusView } from './hosts-status.mjs';
 import { barSign, formHead, listHead, pickList } from './manage-list.mjs';
-import { keepFocus, toast } from './ui.mjs';
+import { keepFocus } from './ui.mjs';
 
 /**
  * The Hosts tab’s state, kept across repaints: the host being edited and the editor’s values (draft), each field’s
- * error, the form’s, whether it’s saving, the Add a host field, and the host just added, whose Install… gets focus.
- * @typedef {{ name: string, short: string, v: Record<string, any>, folders: Record<string, string> }} Draft
+ * error, the form’s, the Add a host field, and the host just added, whose Install… gets focus.
+ * @typedef {{ name: string, short: string, v: Record<string, any>, folders: Record<string, string>, form: import('./form-start.mjs').Form }} Draft
+ *   form: where the editor started from (app/js/hosts-form.mjs), so Save sends only what the person changed there
  * @typedef {{ root: HTMLElement, editing: string | null, draft: Draft | null, errors: Record<string, string>, formError: string,
- *   saving: boolean, addName: string, addError: string, added: string | null, adding: boolean, picked: Record<string, any>,
+ *   addName: string, addError: string, added: string | null, adding: boolean, picked: Record<string, any>,
  *   setFoot: (...actions: any[]) => null, paint: () => void }} Panel
  *   adding: the New host form shows; picked: the list’s pick (app/js/manage-list.mjs); setFoot: pins a form’s or the editor’s actions under the sheet
  */
@@ -41,7 +37,6 @@ export function hostsPanel(setFoot) {
     draft: null,
     errors: {},
     formError: '',
-    saving: false,
     addName: '',
     addError: '',
     added: null,
@@ -67,7 +62,7 @@ function listen(p) {
     if (ch.type === 'host.status' || ch.type === 'host.forget') {
       paintStatus(p, ch.data?.id);
       syncKeepUpdated(p, ch.data?.id);
-    } else if (['host', 'project', 'persona', 'load'].includes(ch.type)) p.paint();
+    } else if (['host', 'project', 'persona', 'load'].includes(ch.type)) onChange(p);
     focusAdded(p);
   });
   // “Last heard from” moves on with the clock.
@@ -79,6 +74,25 @@ function listen(p) {
     off();
     clearInterval(tick);
   };
+}
+
+/**
+ * Handles a host, project, persona or load change without tearing down an open editor or New host form while the
+ * person is working in it (#2725). If the edited host was removed, the editor closes and the tab repaints.
+ * @param {Panel} p
+ */
+function onChange(p) {
+  if (p.adding) return;
+  if (p.editing) {
+    if (S().hosts?.[p.editing]) {
+      paintStatus(p, p.editing);
+      syncKeepUpdated(p, p.editing);
+      return;
+    }
+    p.editing = null;
+    p.draft = null;
+  }
+  p.paint();
 }
 
 /**
@@ -172,14 +186,6 @@ const hostBar = (p, host) => {
   ];
 };
 
-/** Back from New host to the list, with focus on its +. @param {Panel} p */
-const leaveAdd = (p) => {
-  p.adding = false;
-  p.addError = '';
-  p.paint();
-  document.getElementById('ho-new')?.focus();
-};
-
 /** The picked host’s status, and its editor while it’s being edited. @param {Panel} p @param {any} host */
 const hostCard = (p, host) => {
   const id = host.id;
@@ -195,83 +201,4 @@ const hostCard = (p, host) => {
       p.editing === id ? editor(p, host) : null,
     ),
   );
-};
-
-// ── Adding ──
-
-/** @param {Panel} p */
-const addForm = (p) => {
-  const input = h('input.input.mono', {
-    id: 'ho-add',
-    value: p.addName,
-    placeholder: 'user@host.example.com',
-    spellcheck: 'false',
-    autocomplete: 'off',
-    'aria-describedby': 'ho-add-help',
-    'aria-errormessage': 'ho-add-err',
-    'aria-invalid': p.addError ? 'true' : null,
-    oninput: (e) => {
-      p.addName = e.target.value;
-    },
-    onkeydown: (e) => {
-      if (e.key === 'Enter') add(p);
-    },
-  });
-  return h(
-    'section.ho-add',
-    { 'aria-labelledby': 'ho-add-h', style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
-    h('h3.label', { id: 'ho-add-h', style: { margin: 0 } }, 'Add a host'),
-    h(
-      'div.field',
-      h('label.label', { for: 'ho-add' }, 'SSH destination'),
-      input,
-      h('span.err', { id: 'ho-add-err', role: 'alert', hidden: !p.addError }, p.addError),
-      h(
-        'span.help',
-        { id: 'ho-add-help' },
-        'An alias from your ~/.ssh/config, a host name, or user@host. Postbox runs your own ssh, so your config’s ProxyJump, certificates and known hosts apply.',
-      ),
-    ),
-  );
-};
-
-/** @param {Panel} p */
-const add = (p) => {
-  const r = checkDestination(p.addName);
-  if (!r.ok) {
-    p.addError = r.error;
-    p.paint();
-    document.getElementById('ho-add')?.focus();
-    return;
-  }
-  api('/api/hosts', { name: r.value })
-    .then((made) => {
-      p.addName = '';
-      p.addError = '';
-      toast({ title: `Added ${made.name}`, text: 'Install Postbox there before an agent runs on it.' });
-      p.added = made.id;
-      p.adding = false;
-      p.paint();
-      // On the list’s + until the page hears of the host, which can be after this; then on its Install… (focusAdded).
-      document.getElementById('ho-new')?.focus();
-      focusAdded(p);
-    })
-    .catch((e) => {
-      p.addError = e.message;
-      p.paint();
-      document.getElementById('ho-add')?.focus();
-    });
-};
-
-/**
- * A host just added: its Install… gets focus once its card shows it, since its status can reach the page just after
- * the host does. Not if you’ve moved on meanwhile, from the New host form or the list’s +, where adding leaves you.
- * @param {Panel} p
- */
-const focusAdded = (p) => {
-  const el = p.added ? document.getElementById(`ho-${p.added}-install`) : null;
-  if (!el) return;
-  p.added = null;
-  const at = document.activeElement;
-  if (!at || at === document.body || at.closest('.ho-add') || at.id === 'ho-new') el.focus();
 };

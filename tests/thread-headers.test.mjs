@@ -30,11 +30,25 @@ test('a header has the thread’s count, last time, speakers, open asks and bloc
     speakers: ['ada'],
     asks: [{ id: 'b1', sessionId: 's1', type: 'review' }],
     blocks: { s1: 2 },
+    latest: { s1: { id: 'b2', at: 31 } },
   });
   assert.deepEqual(headerOf(s, 'tp').root, { replies: 2, lastReplyAt: 40 });
   assert.deepEqual(headerOf(s, 'sd').link, { count: 4, at: 32, lastAt: 50 });
   apply(s, 'item.patch', { threadId: 'c', id: 'b1', patch: { answered: true } });
   assert.deepEqual(headerOf(s, 'c').asks, [], 'an answered ask isn’t open');
+});
+
+test('a header keeps each session’s latest message in the thread, a moved one included, and only an agent’s', () => {
+  const store = { state: room() };
+  const headers = threadHeaders(store);
+  headers.all();
+  const emit = emitter(store, headers);
+  emit('item.add', { threadId: 'c', item: { id: 'a2', kind: 'agent', handle: 'bo', sessionId: 's2', at: 60 } });
+  emit('item.add', { threadId: 'c', item: { id: 'u2', kind: 'user', sessionId: 's2', at: 61 } });
+  assert.deepEqual(headers.of('c')?.latest, { s1: { id: 'b2', at: 31 }, s2: { id: 'a2', at: 60 } }, 'the person’s message isn’t the agent’s');
+  emit('item.move', { threadId: 'c', id: 'a1', stub: { id: 'st1', kind: 'moved', at: 20 }, patch: { at: 80 } });
+  assert.deepEqual(headers.of('c')?.latest?.s1, { id: 'a1', at: 80 }, 'a message moved to the end is the latest');
+  assert.equal(headers.of('tp')?.latest, undefined, 'a thread no agent spoke in carries none');
 });
 
 /** Applies an event to the store’s state and tells the headers, as the store’s subscribers hear it. */

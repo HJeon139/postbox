@@ -1,8 +1,8 @@
-// Jump to latest over skipped items (#712a): the pill scrolls smoothly to the end of the main pane. The items it passes
-// draw for the first time on the way down (`content-visibility: auto`, app/workbench.css), and each draw re-applies the
-// view (app/js/view-state.mjs). While the jump runs, that mustn’t snap the view to the end, and when it ends short of a
-// page that grew as it drew, it goes the rest of the way. A wheel up during it is you reading. Each test has a
-// conversation of its own.
+// This spec checks Jump to latest over skipped items (#712a): the pill scrolls smoothly to the end of the main pane.
+// The items it passes draw for the first time on the way down (`content-visibility: auto`, app/workbench.css), and each
+// draw re-applies the view (app/js/view-state.mjs). While the jump runs, that mustn’t snap the view to the end, and
+// when it ends short of a page that grew as it drew, it goes the rest of the way. A wheel up during it is you reading.
+// Each test has a conversation of its own.
 
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, wholeRoom } from './postbox.mjs';
@@ -195,11 +195,10 @@ test('a wheel up during the jump is you reading: the view stays where you turned
   expect.soft(v.gap, `it isn’t at the end: more than ${short} px short of it`).toBeGreaterThan(short);
 });
 
-// A click or a key that can’t scroll the page doesn’t stop the jump, so it isn’t you reading: starting a reply while
-// the jump runs leaves it to go the rest of the way and follow (app/js/view-smooth.mjs). Two cases, so a click and a
-// key are told apart: a click into the composer, and typing into it after a focus that no input made. The items are
-// taller than their estimates, so the page grows under the jump and its glide ends short of the end, and only
-// smoothEnded() takes it the rest of the way (#1069): at their usual size the glide reaches the end on its own here.
+// A click or typing in the composer can’t scroll the page, so it doesn’t stop the jump: it isn’t you reading, and the
+// jump still ends following (app/js/view-smooth.mjs). The typing case focuses the composer from script, so no click
+// comes before its keys. The items are taller than their estimates, so the glide ends short of the end and only
+// smoothEnded() goes the rest of the way (#1069); at their usual size the glide reaches the end on its own.
 for (const [how, act] of /** @type {const} */ ([
   ['a click into the composer', (page) => page.locator('#composer-input').click()],
   [

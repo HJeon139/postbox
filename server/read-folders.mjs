@@ -1,8 +1,8 @@
 // Folders an agent may read in one conversation, from Always allow on a read card (#338): Antigravity’s workspace for
 // reads, as the person decided on 27 October 2026. They’re kept on the session as readDirs, apart from addDirs, the
 // folders it may work in: only inReadFolder reads readDirs, answering a read card Antigravity’s hook sends with no card,
-// so a readable folder is never one it may edit with no card, and it isn’t passed as --add-dir. Claude Code keeps its
-// own offer (harness first), Codex makes no read cards, and a host card has none, since the list is this computer’s.
+// so a readable folder is never one it may edit with no card, and it isn’t passed as --add-dir. A host card has none,
+// since the list is this computer’s.
 
 import { realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, relative, sep } from 'node:path';

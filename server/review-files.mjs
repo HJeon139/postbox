@@ -5,13 +5,15 @@
 
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
+import { misplacedBlockArgs } from '../shared/block-args.mjs';
 import { updateKind } from '../shared/block-updates.mjs';
 import { LIMITS, REVIEW_FILES, REVIEW_IMAGES, REVIEW_SKIPPED } from '../shared/limits.mjs';
 import { carriesBlockFiles } from '../shared/remote-protocol.mjs';
 import { AgentFileError, FILE_NAME, withAgentFile } from './agent-files.mjs';
-import { shownBy } from './block-changes.mjs';
+import { updatedAs } from './block-changes.mjs';
+import { newId } from './ids.mjs';
 import { HEAD_BYTES, mediaInfo } from './media-check.mjs';
-import { isWhole, stage, unstage } from './review-copies.mjs';
+import { isWhole, placeAhead, stage, unstage } from './review-copies.mjs';
 import { skippedFile, skippedText } from './review-skips.mjs';
 
 /**
@@ -22,7 +24,11 @@ import { skippedFile, skippedText } from './review-skips.mjs';
 /** @typedef {import('./review-copies.mjs').Staged} Staged */
 /** @typedef {import('./review-skips.mjs').SkipCode} SkipCode */
 /** @typedef {import('./review-skips.mjs').SkippedFile} SkippedFile */
-/** The files a show or an update carries for a review, and the copies made for them; held is set once its item took them. @typedef {{ files?: ReviewFile[], staged?: Staged[], skipped?: SkippedFile[], held?: boolean }} GivenFiles */
+/**
+ * The files a show or an update carries for a review, and the copies made for them; a show’s item id, chosen with them
+ * (blockFiles); held is set once its item took them.
+ * @typedef {{ files?: ReviewFile[], staged?: Staged[], skipped?: SkippedFile[], itemId?: string, held?: boolean }} GivenFiles
+ */
 /**
  * Opens a file a call names and gives it to use, with check, what it is by its first bytes: from the agent’s folder here,
  * or a host’s base64 (server/remote/turns-tools.mjs).
@@ -195,6 +201,9 @@ function openSource(fh, st) {
  * @returns {Promise<{ args: any, more?: number, settle?: (held: boolean) => Promise<void> } & GivenFiles>}
  */
 export async function blockFiles(assets, sessionId, name, args, { threadId, opens = fromFolders(assets, sessionId) } = {}) {
+  // A block’s field sent beside it is refused (#2698), checked as the agent sent it, before the files come off the block.
+  const misplaced = misplacedBlockArgs(name, args);
+  if (misplaced) throw new AgentFileError(misplaced);
   if (!carriesBlockFiles(name, args)) return { args };
   const { files: wanted, ...rest } = args.block;
   // None of these makes a revision, so files with one would be kept with nothing to show them, or dropped without a word.
@@ -202,31 +211,42 @@ export async function blockFiles(assets, sessionId, name, args, { threadId, open
     throw new AgentFileError(
       'A review’s files go with a revision, not with a withdraw, an outcome or threads alone. Send the whole block with them, or this without files.',
     );
-  if (rest.type !== 'review')
-    throw new AgentFileError('Only a review block carries files: pictures and videos its Markdown shows. Send this block without files.');
   const at = name === 'update_block' ? shownAt(assets, sessionId, String(rest.id ?? ''), threadId) : null;
-  return { args: { ...args, block: rest }, ...(await storeReviewFiles(assets, wanted, opens, { content: String(rest.content ?? ''), at })) };
+  // An update may name its block by id alone (#2746): it’s judged by the block it names, and one naming no block is
+  // refused by update_block, as any update to it is, once its files are settled.
+  const unknown = name === 'update_block' && rest.type === undefined && !at;
+  if ((rest.type ?? at?.item.block.type) !== 'review' && !unknown)
+    throw new AgentFileError('Only a review block carries files: pictures and videos its Markdown shows. Send this block without files.');
+  // Files alone keep the review’s text, so a skipped file keeps its place where that text names it.
+  const stored = await storeReviewFiles(assets, wanted, opens, { content: String(rest.content ?? at?.item.block.content ?? ''), at });
+  // The copies go in the folder of the item that will name them, before the call’s tick (#2602): an update’s review, or
+  // the item a show will add, whose id is chosen here.
+  const itemId = at?.item.id ?? (name === 'show_block' ? newId('it') : null);
+  const where = at?.threadId ?? threadId ?? assets.sessions.get(sessionId).threadId;
+  // A fault while placing them isn’t the call’s to keep: its copies go with it.
+  if (itemId) await placeAhead(assets.store, where, itemId, stored.staged).catch((e) => stored.settle(false).then(() => Promise.reject(e)));
+  return { args: { ...args, block: rest }, ...stored, ...(at ? {} : { itemId }) };
 }
 
 /** The review an update is to, with the thread it’s in, or null. @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @param {string} id @param {string} [threadId] */
 function shownAt(assets, sessionId, id, threadId) {
   const se = assets.sessions.get(sessionId);
-  const { where, existing } = shownBy(assets, sessionId, id, threadId ?? se.threadId, se);
+  const { where, existing } = updatedAs(assets, sessionId, id, threadId ?? se.threadId, se);
   return existing ? { threadId: where, item: existing } : null;
 }
 
 /**
  * Runs the tool a call’s review files go with, and settles them (#780, #828): kept when an item took them, and
  * removed otherwise, so a call that refused, threw, or answered without showing them leaves nothing behind. The tool says an item took them by setting given.held where it writes them onto the item
- * (server/block-show.mjs, server/blocks.mjs); its reply’s ok decides nothing. Once one did, the reply also names each
+ * (server/block-show.mjs, server/block-written.mjs); its reply’s ok decides nothing. Once one did, the reply also names each
  * file that was skipped, and why (#2219).
- * @param {{ args: any, files?: any[], staged?: Staged[], skipped?: SkippedFile[], more?: number, settle?: (keep: boolean) => Promise<void> }} app  what blockFiles gave, or an
+ * @param {{ args: any, files?: any[], staged?: Staged[], skipped?: SkippedFile[], itemId?: string | null, more?: number, settle?: (keep: boolean) => Promise<void> }} app  what blockFiles gave, or an
  *   app’s data files, staged the same way (stageFiles, #1702)
  * @param {(given: { files?: any[], staged?: Staged[], skipped?: SkippedFile[], held?: boolean }) => any} call  the tool, given the files
  */
 export async function keptIfShown(app, call) {
-  /** @type {{ files?: any[], staged?: Staged[], skipped?: SkippedFile[], held?: boolean }} */
-  const given = app.files ? { files: app.files, staged: app.staged, skipped: app.skipped, held: false } : {};
+  /** @type {{ files?: any[], staged?: Staged[], skipped?: SkippedFile[], itemId?: string, held?: boolean }} */
+  const given = app.files ? { files: app.files, staged: app.staged, skipped: app.skipped, ...(app.itemId ? { itemId: app.itemId } : {}), held: false } : {};
   try {
     const reply = await call(given);
     return given.held && app.skipped?.length ? { ...reply, message: `${reply.message}${skippedText(app.skipped, app.more ?? 0)}` } : reply;
@@ -250,21 +270,8 @@ export function findReviewFile(assets, threadId, itemId, is) {
 
 /**
  * The header that keeps a stored file to Postbox’s own page (#780, #820): a page on another site can’t embed it, as an
- * image or a no-cors request, to learn whether it loaded, its size or its timing. Every route that serves a stored
- * file’s bytes sends it (a file, an app’s data file, a review’s image, a command’s output), except /media/<name>.
- *
- * /media/<name> sends no Cross-Origin-Resource-Policy, by decision (#992). An app’s sandboxed frame loads its images
- * from there, and its origin is opaque: same-origin and same-site both refuse an opaque origin, so either would block
- * every app image, and cross-origin is what no header already means. Nor can the server tell the frame’s request from
- * another site’s: both come as Sec-Fetch-Site cross-site, mode no-cors, dest image (Firefox adds Origin: null, as any
- * sandboxed page does), measured in Chromium and Firefox. A token in the URL per frame would keep them apart, and was
- * declined: agents name these URLs in the code they write. So a site open in the same browser can embed a name it
- * guesses and learn whether the person’s media folder has that file, and its size (an image’s width and height, or a
- * load’s timing). It can’t read the bytes through any script API, since the route sends no open CORS header; but
- * without CORP the response does reach that site’s renderer process, so a speculative-execution read where site isolation is
- * weak can’t be ruled out. The folder holds what agents copy there to show in apps, and the route serves only files
- * inside it with an image’s extension (server/served-files.mjs).
- * Chromium’s Local Network Access checks also refuse a public site’s request to 127.0.0.1 unless the person allows it.
+ * image or a no-cors request, to learn whether it loaded, its size or its timing. /media/ goes without it, so app
+ * frames can load their images (designs/architecture/sandbox.md, “What the media route leaves another site to learn”).
  */
 export const SAME_ORIGIN_ONLY = Object.freeze({ 'cross-origin-resource-policy': 'same-origin' });
 

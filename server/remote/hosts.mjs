@@ -1,42 +1,8 @@
 // The laptop’s host manager (#120): one link (link.mjs) per remote host, made on first use with the token install.mjs
-// keeps for it, and what the runtime and the UI need to know about each host. The runtime owns the store; this module
-// persists nothing, and keeps only what lives as long as the process: the links, why each host is needed, and when
-// each was last heard from.
-//
-// - link(hostId): the host’s link, the connection server/remote/process.mjs (remoteSpawn) takes. One per host; a
-//   host with no token on this laptop isn’t installed, which throws an SshFailure with code `not-installed`, saying
-//   what to do next. A link’s destination is fixed, so a renamed host’s old link is closed as soon as nothing needs
-//   it (at the next link(), release or refresh), and the next use makes one to the new destination. While something
-//   still needs the old one (a turn running there), link() throws an Error with code `host-renamed-busy` rather than
-//   start anything new on the old machine; the turn goes on over the old link. destinationOf(hostId) is the
-//   destination the current link dials. Its settings are read at each new session, so a session after a change sends
-//   the new ones in hello.
-// - Needed: a host stays connected (reconnecting with backoff after a drop) while it has a reason, need(hostId, why),
-//   such as a running turn or a waiting prompt, released with release(hostId, why), counted per reason, or while
-//   anything other than this module listens for the link’s messages (a turn’s child, as link.mjs’s own default). Once
-//   nothing needs it, its session closes after IDLE_GRACE_MS, so the daemon can exit at its idleTimeout (the
-//   design’s “Files and cleanup”); the link stays, and the next send or need opens another session.
-// - status(hostId) and 'status' (hostId, status): connected, reconnecting (connecting, or waiting to retry after a
-//   drop), failed (a failure only the person can fix, such as a sign-in or a host key), not-installed (no token, or the
-//   host’s program wasn’t found), or disconnected (idle). lastHeard is when the host’s daemon last sent anything;
-//   a change to it alone is emitted at most every HEARD_EVERY_MS, since every line of a turn moves it.
-// - wake(): the laptop woke. D2, decided by the person: Postbox reconnects on its own, even with nothing running, so
-//   every configured host with a token (hostIds), and any with a link or a reason, is tried at once, its link made if
-//   need be; not one stopped by a failure only the person can fix (FAILURE_KINDS’ retry: false, such as a sign-in or
-//   a host key). One nothing needs gets a fresh welcome before it idles again.
-// - connect(hostId): the person asked (Install, Retry, Reconnect), so the host connects now, whatever stopped it and
-//   though nothing needs it (a link only redials while it’s needed), for one welcome; then it idles as above.
-// - signInCheck(hostId): runs the host’s signInCheck there, through the daemon (`check`, answered by `checked`), as an
-//   argument list with no shell. null when the host has none (the default). Sign-in needed resumes on its own only
-//   when it passes (D2); without one, the turn waits for the person.
-// - Sign-ins: after each welcome, the host is asked whether each harness there is signed in (`signins`, answered by
-//   `signed`, #1608), without waiting, and its answer is the status’s signIns (hosts-signins.mjs).
-// - refresh(hostId): the settings the daemon enforces changed, so a connected host gets a fresh hello with them.
-// - removeFromHost(hostId): the design’s “Remove Postbox from host”, through the daemon (`remove`, answered by
-//   `removed`): it stops every turn still running there and deletes ~/.postbox-remote. Only after `removed` may the
-//   caller forget the token (forget); until then it’s the only way to reach the host and try again.
+// keeps for it, and what the runtime and the UI need to know about each host. In memory it keeps the links, why each
+// host is needed and when each was last heard from. What it keeps on disk, the tokens, the install records and this
+// Postbox’s instance name, is in install-token.mjs, install-record.mjs and hosts-status.mjs.
 
-//
 // This module makes the manager and holds its methods; its parts are beside it, each taking the manager’s state first:
 // hosts-status.mjs (the host, its token and its status), hosts-links.mjs (the links and why each host is needed),
 // hosts-requests.mjs (the sign-in check and Remove, through the daemon), hosts-signins.mjs (each harness’s sign-in)

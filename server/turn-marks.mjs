@@ -7,12 +7,9 @@ import { answeredAlready, httpError, retiredError } from './helpers.mjs';
 import { keptMessage, readRef } from './remote/turns-origin.mjs';
 
 /**
- * What a turn was asked, kept on its failed reply so Retry sends it again as it was, with its own kind (#151): a wake
- * is asked again as a wake, and an agent’s or Postbox’s turn never comes back as the person’s. A continued
- * turn’s request too large to keep inline is a ref to it in Postbox’s store, with its kind, and one that couldn’t be
- * kept is lost (server/remote/turns-origin.mjs): askedAgain reads the one back and refuses the other. Null when
- * there’s nothing to send again: a turn attached again with no record of it, whose message only names the host turn,
- * or one the CLI started itself, which was asked nothing and is marked so (`cli`).
+ * What a turn was asked, kept on its failed reply so Retry sends it again as it was, with its own kind (#151;
+ * designs/architecture/services.md, “What Retry sends again”). Null when it kept nothing, which Retry reads as a reply
+ * from before #151; `{ cli: true }` for a turn the CLI started itself, which Retry refuses.
  * @param {any} turn
  */
 export const askedOf = ({ kind, backTo, asked }) => {

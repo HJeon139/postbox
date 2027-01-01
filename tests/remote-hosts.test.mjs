@@ -27,6 +27,7 @@ test('hosts: one link per host, made with its token; a host without one is not-i
       keepUpdated: true,
       update: null,
       signIns: null,
+      name: 'host.example.com',
     });
     assert.throws(
       () => s.mgr.link('h2'),

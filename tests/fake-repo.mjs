@@ -8,6 +8,30 @@ import { Ledger } from '../server/ledger.mjs';
 import { Store } from '../server/store.mjs';
 import { diffCount } from '../shared/diff.mjs';
 
+/** Names and history, as git reads them: a commit’s full name from an abbreviation, and `<tips> --not <had>`. */
+function history(commits) {
+  /** A commit’s full name from an abbreviation, as git resolves one: the only commit whose name starts with it. */
+  const full = (sha) => {
+    if (commits.has(sha) || !/^[0-9a-f]{4,39}$/.test(sha)) return sha;
+    const all = [...commits.keys()].filter((k) => k.startsWith(sha));
+    return all.length === 1 ? all[0] : sha;
+  };
+  const ancestors = (sha) => {
+    const out = [];
+    for (let s = full(sha); s; s = commits.get(s)?.parent ?? null) out.push(s);
+    return out;
+  };
+  /** `<tips> --not <had>`, newest first. */
+  const reachable = (a) => {
+    const cut = a.indexOf('--not');
+    const not = new Set(a.slice(cut + 1).flatMap(ancestors));
+    // --ignore-missing drops a name that isn’t a commit here; without it, git would fail.
+    const tips = a.slice(0, cut).filter((x) => !x.startsWith('-') && (!a.includes('--ignore-missing') || commits.has(full(x))));
+    return [...new Set(tips.flatMap(ancestors))].filter((s) => !not.has(s));
+  };
+  return { full, reachable };
+}
+
 /** The read-only commands, answered from the repository's state: stdout, or null where git would fail. */
 function answersFor(st) {
   const { root, fs, commits, refs } = st;
@@ -16,18 +40,7 @@ function answersFor(st) {
   const rels = () => new Map([...fs].filter(([p]) => p.startsWith(`${root}/`)).map(([p, b]) => [relative(root, p), b]));
   const changed = (a, b) => [...new Set([...a.keys(), ...b.keys()])].filter((p) => !a.get(p)?.equals(b.get(p) ?? Buffer.alloc(0)) || !b.has(p)).sort();
   const lines = (a, b, p) => diffCount(a.get(p)?.toString() ?? '', b.get(p)?.toString() ?? '');
-  const ancestors = (sha) => {
-    const out = [];
-    for (let s = sha; s; s = commits.get(s)?.parent ?? null) out.push(s);
-    return out;
-  };
-  /** `<tips> --not <had>`, newest first. */
-  const reachable = (a) => {
-    const cut = a.indexOf('--not');
-    const not = new Set(a.slice(cut + 1).flatMap(ancestors));
-    const tips = a.slice(0, cut).filter((x) => !x.startsWith('-'));
-    return [...new Set(tips.flatMap(ancestors))].filter((s) => !not.has(s));
-  };
+  const { full, reachable } = history(commits);
   /** @type {Record<string, (args: string[]) => string | null>} */
   return {
     'rev-parse': (a) => (a[0] === '--show-toplevel' ? `${root}\n` : head() ? `${head()}\n` : null),
@@ -55,7 +68,7 @@ function answersFor(st) {
     show: (a) => {
       const spec = a.at(-1);
       if (spec.includes(':')) return tree(spec.split(':')[0]).get(spec.split(':')[1])?.toString() ?? null;
-      const c = commits.get(spec);
+      const c = commits.get(full(spec));
       if (!c) return null;
       const was = tree(c.parent);
       const rows = changed(was, c.tree).map((p) => `${lines(was, c.tree, p).added}\t${lines(was, c.tree, p).deleted}\t${p}`);
@@ -170,7 +183,9 @@ export async function ledgerIn(repo, root = repo.root) {
     ledger.toolUse(turn, { id, name: 'Bash', input: { command } });
     await ledger.idle(); // git answers for the command’s start before it changes anything
     does();
-    ledger.toolResult(turn, { id, text: output, vcsCwd, result: { stdout: output, stderr: '', interrupted: false, ...result } });
+    // Output can name what the command made, such as the commit `git commit` prints.
+    const out = typeof output === 'function' ? output() : output;
+    ledger.toolResult(turn, { id, text: out, vcsCwd, result: { stdout: out, stderr: '', interrupted: false, ...result } });
     await ledger.idle();
   };
   const end = async () => {

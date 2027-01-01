@@ -1,17 +1,10 @@
-// The sign-in check of a hosted Postbox (designs/architecture/hosted.md, “Who is asking”, “The check, whole”). On
-// AWS an Application Load Balancer signs people in and forwards each request with the person’s claims in
-// `x-amzn-oidc-data`, a token it signs. Postbox’s port is reachable by whatever the network lets reach it, so this
-// check, made on every request, is the boundary: a token is a person’s only when every part below holds, and a
-// failure of any part refuses the request.
+// The sign-in check of a hosted Postbox (designs/architecture/hosted.md, “Who is asking”, “The check, whole”): the
+// token an Application Load Balancer signs and forwards in `x-amzn-oidc-data`. Postbox’s port is reachable by whatever
+// the network lets reach it, so this check, made on every request, is the boundary: a token is a person’s only when
+// every part holds, and a failure of any part refuses the request.
 //
-// What the load balancer sends is in its documentation, “Authenticate users using an Application Load Balancer”
-// (https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html, read 26
-// November 2026): the token’s header carries `alg`, `kid`, `signer`, `iss`, `client` and `exp`, its payload the
-// claims of the identity provider’s user info, its parts are base64url with their padding kept, and it is signed
-// with ES256.
-//
-// The provider (server/identity/alb.mjs) calls it on every request of a Postbox given sign-in settings. It reads no
-// header itself and fetches nothing: the caller hands it the token and a way to a key (server/identity/alb-keys.mjs).
+// It reads no header itself and fetches nothing: the caller hands it the token and a way to a key
+// (server/identity/alb-keys.mjs).
 
 import { createPublicKey, createVerify } from 'node:crypto';
 
@@ -66,18 +59,13 @@ function expiryOf(exp) {
 /**
  * Checks the token the load balancer forwarded, and answers who it is for.
  *
- * In order: it is three parts of JSON; its algorithm is ES256, whatever it claims; its key id has a key id’s shape;
- * its signer, client and issuer are this deployment’s. Those three are read before the signature is checked, and
- * that believes nothing: a token is refused for them, never accepted, and acceptance still needs the signature over
- * the same bytes. They come first so that a request has to name this deployment’s own load balancer before Postbox
- * looks a key up for it at all. Then the key looked up is a P-256 key, and the signature is that key’s over the first
- * two parts. Then, from the header the signature covers, it hasn’t expired, and the payload names a subject.
+ * The signer, client and issuer are checked before a key is looked up (designs/architecture/hosted.md, “The check,
+ * whole”).
  *
  * @param {unknown} sent  the header’s value, as the request carried it
  * @param {{ signer: string, client: string, issuer: string, now?: () => number,
  *           keyOf: (kid: string) => Promise<unknown> }} deployment
- *   signer: the load balancer’s ARN; client and issuer: the application’s client id and the identity provider, since
- *   one load balancer can front several applications and a token minted for another verifies against the same key;
+ *   signer: the load balancer’s ARN; client and issuer: the application’s client id and the identity provider;
  *   keyOf: the public key for a key id (PEM text or a key object), or nothing when there is none
  * @returns {Promise<{ issuer: string, subject: string, claims: Record<string, unknown>, until: number }>}  until: when the token stops being good, in ms
  */

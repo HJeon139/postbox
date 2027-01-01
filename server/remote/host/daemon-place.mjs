@@ -2,13 +2,18 @@
 // worktree under ~/postbox-work/children, is made as it starts and closed as it leaves, by the code that does it on the
 // laptop (child-place.mjs). It runs beside the daemon’s other work, since a large repository takes a while.
 
+import { realpath } from 'node:fs/promises';
 import { dirname, normalize } from 'node:path';
 import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
+import { MOVE_ASKS } from '../../../shared/remote-protocol-move.mjs';
 import { CHILD_PLACES } from '../../../shared/remote-protocol-place.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
+import { dropKeptIn } from './child-keep.mjs';
 import { closePlace, dropPlace, openPlace } from './child-place.mjs';
 import { turnEnv } from './daemon-login.mjs';
+import { move } from './daemon-move.mjs';
 import { send } from './daemon-reply.mjs';
+import { gitWorktree, observeCommit } from './git-observation.mjs';
 import { gitTimeoutFor, runGit } from './git-run.mjs';
 import { dropRecord } from './session-record.mjs';
 
@@ -19,15 +24,20 @@ const KEPT = 200;
 
 /** @param {Daemon} d @param {Conn} c @param {any} m */
 export function place(d, c, m) {
+  // A read is safe to do twice, and keeping its answers would push out those of the asks that aren’t.
+  if (m.do === 'observe') return void answerOf(d, m).then((a) => send(c, 'placed', { id: m.id, ...a }));
   let answer = d.placed.get(m.id);
   if (!answer) {
-    answer = run(d, m).catch((e) => ({ why: cutText(String(e?.message ?? e), REMOTE_LIMITS.messageChars) || 'git gave no reason' }));
+    answer = answerOf(d, m);
     d.placed.set(m.id, answer);
     const oldest = d.placed.keys().next().value;
     if (d.placed.size > KEPT && oldest !== undefined) d.placed.delete(oldest);
   }
   void answer.then((a) => send(c, 'placed', { id: m.id, ...a }));
 }
+
+/** What `run` gives, or why it couldn’t. @param {Daemon} d @param {any} m */
+const answerOf = (d, m) => run(d, m).catch((e) => ({ why: cutText(String(e?.message ?? e), REMOTE_LIMITS.messageChars) || 'git gave no reason' }));
 
 /** @param {Daemon} d @param {any} m @returns {Promise<Record<string, unknown>>} */
 async function run(d, m) {
@@ -36,16 +46,38 @@ async function run(d, m) {
   const env = turnEnv(d, {});
   /** @type {import('./child-place.mjs').Git} */
   const git = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o, env: { ...env, ...o?.env } });
+  if (m.do === 'observe') return observe(git, m);
   if (m.do === 'open') return { place: await openPlace({ folder: m.folder, dir: `${root}/${m.name}`, branch: m.branch, git }) };
+  if (m.do === 'forget-kept') {
+    await dropKeptIn(`${root}/kept`, m.conversation);
+    return {};
+  }
   if (m.do === 'forget') {
     const codex = d.programs?.harnesses.find((h) => h.name === 'codex')?.path;
     const kept = await dropRecord({ harness: m.harness, session: m.session, home: d.home, env, codex });
     return kept ? { kept } : {};
   }
-  // Closing one deletes its folder, so only one this daemon makes.
-  if (dirname(m.place.dir) !== root || normalize(m.place.dir) !== m.place.dir)
+  // Closing one deletes its folder, so only one this daemon makes: below the root as written, or as it really is, which
+  // is where a child from another computer is made (openFromBundle).
+  const roots = m.place ? [root, await realpath(root).catch(() => root)] : [];
+  if (m.place && (!roots.includes(dirname(m.place.dir)) || normalize(m.place.dir) !== m.place.dir))
     throw new Error(`${m.place.dir} isn’t a folder Postbox made for a temporary agent`);
+  // Moving one between this host and another computer (#2592).
+  if (MOVE_ASKS.includes(m.do) || m.back) return move(d, m, root, git, (place) => closePlace(place, { message: m.message, git }));
   if (m.do === 'close') return { left: await closePlace(m.place, { message: m.message, git }) };
   await dropPlace(m.place, { git });
   return {};
+}
+
+/** @param {import('./child-place.mjs').Git} git @param {{ folder: string, commits: string[] }} m */
+async function observe(git, m) {
+  const worktree = await gitWorktree(git, m.folder);
+  if (!worktree) return {};
+  const commits = await Promise.all(
+    m.commits.map(async (sha) => {
+      const { pushed, left } = await observeCommit(git, worktree, sha);
+      return { pushed, ...(left ? { left } : {}) };
+    }),
+  );
+  return { observation: { worktree, commits } };
 }

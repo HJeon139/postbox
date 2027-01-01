@@ -48,10 +48,9 @@ export function redrawnFull(old, next) {
 }
 
 /**
- * A review full screen that an update moves to the end stays where it is until it closes: moved, its box would lose the
- * person’s scroll. Then the page is built again, in order, around the review, which stays where it was on the screen,
- * with focus on its button: what was above it can be thousands of pixels from its new place (#2243). Past the loaded
- * messages, the line that says it moved is there instead (#2217).
+ * Rebuilds the transcript when a moved full-screen review closes (#2243, #2217; designs/architecture/reading-place.md,
+ * “Full screen when its review is past what’s loaded (4.7)”). The box stays in place while full screen so its scroll
+ * isn’t lost; on close, `rebuild` places it (or its moved stub) back at the same screen top and focuses it.
  * @param {HTMLElement} el  the transcript @param {Map<string, HTMLElement>} nodes  its items, by id
  * @param {{ isMoved: () => boolean, rebuild: (id: string) => string | undefined }} page
  *   rebuild draws the page again around the review, or that line, and says which

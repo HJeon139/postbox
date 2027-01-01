@@ -24,7 +24,7 @@ const projects = Object.fromEntries((config.projects ?? []).map((p) => [p.name, 
 const specs = readdirSync(new URL('browser/', import.meta.url)).filter((f) => f.endsWith('.spec.mjs'));
 const runs = (/** @type {string} */ name, /** @type {string} */ file) => {
   const match = projects[name]?.testMatch;
-  return match === undefined || /** @type {RegExp} */ (match).test(`/repo/tests/browser/${file}`);
+  return match === undefined || [match].flat().some((m) => /** @type {RegExp} */ (m).test(`/repo/tests/browser/${file}`));
 };
 
 test('#670 there is a project for each of the three engines', () => {
@@ -53,6 +53,11 @@ for (const name of ['firefox', 'webkit'])
       assert.ok(runs(name, f), f);
     for (const f of ['demo-a11y.spec.mjs', 'header.spec.mjs', 'reactions.spec.mjs', 'mock-refused-blocks.spec.mjs']) assert.ok(!runs(name, f), f);
   });
+
+test('#1166 Firefox runs the performance budget too, whose reference step measures in both browsers, and WebKit doesn’t', () => {
+  assert.ok(runs('firefox', 'perf-budget.spec.mjs'));
+  assert.ok(!runs('webkit', 'perf-budget.spec.mjs'));
+});
 
 test('#670 a run is Chromium alone, locally and on CI, unless it asks for the other engines', async () => {
   const names = async (/** @type {Record<string, string>} */ env) => (await load(env)).projects.map((/** @type {any} */ p) => p.name);

@@ -1,9 +1,6 @@
-// #353 on a host, while its stream is still being read up to where the host has it (server/remote/turns-replay.mjs):
-// after a restart the turn is replayed from the start, and after a reconnect read on, and a long stream can take longer
-// than PROMPT_CALL_WAIT_MS. A prompt waits for its call’s line until the read has caught up, then up to the bound. The
-// rig is tests/remote-turns-helpers.mjs, over tests/fake-daemon.mjs, whose holdCaughtUp keeps a read from catching up
-// until the test says so; the clock is held, so the bound runs only when a test moves it. A read that never catches up
-// holds a prompt PROMPT_REPLAY_WAIT_MS at most, from when it first came.
+// Host-turn prompt correlation during stream replay (#353; server/remote/turns-replay.mjs) holds a prompt until
+// stream replay catches up (bounded by PROMPT_REPLAY_WAIT_MS), then waits up to PROMPT_CALL_WAIT_MS for its call
+// line. The test is driven by tests/remote-turns-helpers.mjs and tests/fake-daemon.mjs with a held clock.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

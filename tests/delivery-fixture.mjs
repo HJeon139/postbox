@@ -1,19 +1,8 @@
-// Hand-built rooms for the delivery checks and triggers (#508). HAND-BUILT, not recorded: the recorded rooms these
-// checks were first run on (UAT runs of 24 and 28 October 2026) hold the agents’ Claude Code transcripts, which can’t
-// be committed. Every shape here is one those runs recorded, cut to the fields the checks read:
-//   item.add { threadId, item }, item.patch { threadId, id, patch }   Postbox’s events (tools/uat/room-events.mjs)
-//   session { id, seenItem, updatedAt }                                 a session event, as keepEvent keeps it
-//   { handle, started, ended, events }                                  a turn’s raw stream (tools/uat/run-files.mjs);
-//                                                                       its events cut to the init and, when the turn
-//                                                                       said anything, its first assistant message
-//   { handle, lines }                                                   a Claude Code transcript: each turn’s prompt as
-//                                                                       a user line, each tool result as one too
-//                                                                       (none for a turn Send now stopped first);
-//                                                                       and the user lines Claude Code writes itself,
-//                                                                       flagged isCompactSummary (a compaction’s
-//                                                                       summary) or isMeta (a caveat or reminder), as
-//                                                                       server/adapters/terminal-mirror.mjs reads them
-// The texts paraphrase the p0 run of 28 October 2026, where a held mention never reached @researcher.
+// This module builds rooms by hand for the delivery checks and triggers (#508), each shape one a recorded run held, cut
+// to the fields the checks read: Postbox’s events as tools/uat/room-events.mjs keeps them, a turn’s raw stream as
+// tools/uat/run-files.mjs reads it, and a Claude Code transcript’s user lines. They’re hand-built because the UAT runs
+// these checks were first run on hold the agents’ Claude Code transcripts, which can’t be committed. The texts
+// paraphrase the p0 run of 28 October 2026, where a held mention never reached @researcher.
 
 /** 23:06 UTC on 28 October 2026, when the p0 run began. */
 export const T0 = Date.UTC(2026, 9, 28, 23, 6, 0);
@@ -76,7 +65,10 @@ export function room() {
     marker(handle, seenItem, at) {
       f.events.push({ seq: next(), type: 'session', data: { id: `se_${handle}`, seenItem, updatedAt: at } });
     },
-    /** A user line Claude Code wrote itself, not a prompt: flags { isCompactSummary: true } or { isMeta: true }. */
+    /**
+     * A user line Claude Code wrote itself, not a prompt: flags { isCompactSummary: true } or { isMeta: true }, as
+     * tools/uat/room-delivery.mjs reads them.
+     */
     written(handle, at, content, flags) {
       lines(handle).push(line(at, content, flags));
     },

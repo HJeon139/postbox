@@ -1,9 +1,8 @@
-// Threads raises item.final once per item, when it is first final (designs/architecture/services.md, “Delivery and Turns,
-// built as the inbox”, step 1; designs/rooms-at-scale.md, “What an entry is”). Delivery will turn a final item’s
-// mentions into entries, so a mention is handed over only once its message is whole (#834, where one handed over
-// mid-stream arrived cut to “I”). An item is final when it’s added, unless it’s a reply still streaming; a streaming
-// reply is final when it settles. A block’s revision, a card’s answer or a move makes nothing final again. Built on an
-// in-memory store and a bus that records what was emitted; it never builds Runtime.
+// Threads emits `item.final` once, when an item is first final (designs/architecture/services.md, “Delivery and Turns,
+// built as the inbox”; designs/rooms-at-scale.md, “What an entry is”). An item is final when it’s added, unless it’s a
+// reply still streaming, which is final when it settles. Mentions become entries on item.final
+// (server/inbox-listeners.mjs), so one is handed over only once its message is whole (#834). A revision or an answer
+// never emits it again.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

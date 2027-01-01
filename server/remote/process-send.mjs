@@ -1,7 +1,8 @@
-// What a remote turn’s child sends the daemon (process.mjs, whose header is the design): start, read, ack, the held
-// stdin’s lines one at a time, and whatever didn’t reach the daemon, at each welcome. Each takes the child first.
+// What a remote turn’s child sends the daemon (designs/architecture/remote-hosts.md, “The link and the remote process
+// on the laptop”): start, read, ack, the held stdin’s lines one at a time, and whatever didn’t reach the daemon, at
+// each welcome. Each takes the child first.
 
-import { MESSAGE_FILE, message, utf8Bytes } from '../../shared/remote-protocol.mjs';
+import { MESSAGE_FILE, message } from '../../shared/remote-protocol.mjs';
 
 /** @typedef {import('./process.mjs').RemoteProcess} RemoteProcess */
 
@@ -64,11 +65,7 @@ export function sendStart(p, body) {
 export function read(p) {
   if (p.ended) return;
   // in.jsonl first: it’s small, and its reader then starts before out.jsonl’s (a rebuild wants it all early).
-  if (p.kind === 'held') {
-    const c = p.checking;
-    if (c) p.send('read', { turn: p.turn, from: c.end, log: 'in' });
-    p.send('read', { turn: p.turn, from: c ? Math.min(c.base, p.inNext) : p.inNext, log: 'in' });
-  }
+  if (p.kind === 'held') p.send('read', { turn: p.turn, from: p.checking ? Math.min(p.checking.base, p.inNext) : p.inNext, log: 'in' });
   // Unsent, it goes at the next welcome.
   p.send('read', { turn: p.turn, from: p.next });
 }
@@ -111,12 +108,10 @@ export function keepJobs(p, keep, at) {
 /** Whatever didn’t reach the daemon, at a welcome. @param {RemoteProcess} p */
 export function resume(p) {
   if (p.ended) return;
-  if (p.killed && !p.started) {
-    // Killed with its start unconfirmed: that start may be on the host, and a stop that went before it, or was lost,
-    // may have found no turn there. So it’s stopped again, and its start never goes again: a turn mustn’t start
-    // after the person asked to stop it.
-    p.stopPending = !p.send('stop', { turn: p.turn });
-  } else if (p.stopPending) p.stopPending = !p.send('stop', { turn: p.turn });
+  // Killed: the stop goes again at each welcome until the turn ends, since one written to a channel that then dropped
+  // may never have reached the daemon, and the daemon’s stop is safe to repeat (#2081). A turn mustn’t start after a
+  // stop, so a start the host never confirmed never goes again once killed.
+  if (p.killed) p.stopPending = !p.send('stop', { turn: p.turn });
   if (p.keep && !p.killed) p.send('stop', { turn: p.turn, ...p.keep });
   if (!p.killed && p.startSent && !p.started && p.startBody) {
     // It may have reached the daemon before the drop: a turn-exists answer then means it did.
@@ -124,9 +119,10 @@ export function resume(p) {
     if (p.conn.send(p.build('start', p.startBody)) === true) p.startWritten = true;
   }
   if (p.inFlight?.sent) {
-    // Kept in flight, so nothing passes it, until in.jsonl says whether it arrived (the header). read() asks.
+    // Kept in flight, so nothing passes it, until in.jsonl says whether it arrived (designs/architecture/remote-hosts.md,
+    // “A held line lost in a drop”). read() asks.
     const { line, base } = p.inFlight;
-    p.checking = { line, base, end: base + utf8Bytes(line) + 1 };
+    p.checking = { line, base };
   } else if (p.inFlight) {
     p.queue.unshift(p.inFlight.line);
     p.inFlight = null;

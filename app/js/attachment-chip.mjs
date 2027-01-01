@@ -1,4 +1,4 @@
-// An attachment on a sent message, and the size it shows, moved out of thread.mjs at its size ceiling.
+// An attachment on a sent message, and the size it shows.
 
 import { INLINE_TYPES } from '/shared/files.mjs';
 import { h, icon } from './dom.mjs';

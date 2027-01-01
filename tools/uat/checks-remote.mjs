@@ -1,14 +1,5 @@
-// The checks of a host-mode run (#120), and what changes for the others when a turn ran on a host
-// (tools/uat/checks.mjs has the rest; tools/uat/remote-facts.mjs, what a host-mode run records).
-//
-// A turn on a host streams through Postbox, so its stream is recorded like any other (server/adapters/claude-code.mjs):
-// settings-leak reads its init and mcp-side-channel its Bash calls there as they do here. The host’s transcripts aren’t
-// read, so settings-leak judges a host turn’s output style and tools from the init alone. mcp-servers-missing can’t
-// judge one: it compares a turn’s servers with those set up on this computer, and the run doesn’t record a host’s. It
-// runs over this computer’s turns only, and once the run has ended says how many remote turns it couldn’t judge, as a
-// measurement, never as a pass. work-files-match-stream judges a remote turn by what the ledger records there by
-// design: a file an agent changed on a host is an edit step with no diff (server/ledger-remote.mjs), never a file of
-// this computer’s.
+// The checks of a host-mode run (#120), and what changes for the others when a turn ran on a host: tests/uat/e2e/README.md,
+// “Host mode”. tools/uat/checks.mjs has the rest, and tools/uat/remote-facts.mjs what a host-mode run records.
 
 import { INSTALL_CHECKS } from './host-installs.mjs';
 import { agentTurns, hostIdOf, hostTurnIds, labelOf, localFacts, placeOf, remoteStream, remoteTurns, toolUses } from './remote-facts.mjs';

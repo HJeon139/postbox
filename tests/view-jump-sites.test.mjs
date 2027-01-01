@@ -1,17 +1,17 @@
-// #712: transcript items skip layout off screen (content-visibility), so a jump to one has to go through jumpTo
-// (app/js/view-jump.mjs), which makes the target the anchor until the person scrolls. A plain scrollIntoView, or a focus
-// that scrolls, lands where the estimates put the item, and the items between drawing push it away. This finds every
-// such call in app/js/ and fails on one that isn't named below with its reason.
-//
-// scrollIntoView is checked in every module. A focus() without preventScroll is checked only in the modules that render
-// or jump to transcript items: most focus calls are on fields and buttons in panels and dialogs, and which element a
-// call reaches can't be told from the source alone.
+// This test is a source-text guard for transcript scrolling (#712): because transcript items use `content-visibility`,
+// jumps must go through `jumpTo` (app/js/view-jump.mjs). It flags unallowed `scrollIntoView` calls across `app/js/` and
+// unallowed `focus()` calls without `preventScroll` in transcript modules.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const DIR = new URL('../app/js/', import.meta.url);
+/**
+ * The modules that render or jump to transcript items, the only ones where a focus() without preventScroll is checked:
+ * most focus calls elsewhere are on fields and buttons in panels and dialogs, and which element a call reaches can’t be
+ * told from the source.
+ */
 const TRANSCRIPT_MODULES = [
   'thread.mjs',
   'message-actions.mjs',

@@ -5,6 +5,7 @@ import { renderMarkdown } from '/shared/markdown.mjs';
 import { resolveCommand } from '/shared/slash-line.mjs';
 import { laterParts } from './activity-live.mjs';
 import { activityParts, drawnStale, hasRecord, paintActivity, paintPatch } from './activity-paint.mjs';
+import { afterPress } from './after-press.mjs';
 import { agentMarkdown, handles, markTerms, paintAgentMarkdown, usesTerm } from './agent-markdown.mjs';
 import { paintOfflineQueue } from './agent-queue.mjs';
 import { allowedCallLine } from './allowed-call.mjs';
@@ -18,8 +19,10 @@ import { commandBlock } from './command-block.mjs';
 import { describeStop, notOnHost, stopNoteEl } from './composer-host.mjs';
 import { placeholderRoom } from './composer-placeholder.mjs';
 import { quotaLine, releaseQuotaLine } from './composer-quota.mjs';
+import { recallSent } from './composer-recall.mjs';
 import { runsIn } from './composer-runs-in.mjs';
 import { fitDraft } from './composer-size.mjs';
+import { suggested } from './composer-suggestion.mjs';
 import { addressLine, addressSig, commandHint, hintMode, placeholderFor, refusal } from './composer-to.mjs';
 import { chipNote, removeChip, sentAttachment, uploadFiles } from './composer-uploads.mjs';
 import { fill, h, icon, syncList, trusted } from './dom.mjs';
@@ -49,6 +52,7 @@ import { adopt, clearBut, keepable, noteDrawn, standIn } from './resync-keep.mjs
 import { backInPlace, hasFull, redrawnFull } from './review-full.mjs';
 import { findMark, noteOf } from './review-mark.mjs';
 import { versionOf } from './review-marks.mjs';
+import { keepSelected } from './review-selection.mjs';
 import { ringFor } from './ring.mjs';
 import { boilerplateDesc, confirmDelete, openAttachSession, openFolderPicker, openNewAgent, openRename, openSettings } from './sheets.mjs';
 import { sideActive, sideLine, sideSig } from './side-line.mjs';
@@ -86,6 +90,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
   const nodes = new Map();
   const pending = new Set();
   let raf = 0;
+  let gone = false;
   const was = placeOf(threadId, inPanel);
   // At the end of the transcript, one row per agent that’s thinking, calling tools or waiting on its background work
   // (#189): what it’s on right now, and a glimpse of its thinking. It goes while the agent writes, since the reply
@@ -110,7 +115,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     );
     el.append(hostTurns.el, working); // keep them last
     // A running turn’s steps fit its share of the screen, which changes as agents start and finish (activity-live.mjs).
-    for (const it of shown()) if (drawnStale(nodes.get(it.id), it, threadId)) rerender(it.id);
+    for (const it of shown()) if (drawnStale(nodes.get(it.id), it, threadId)) redraw(it.id);
   };
   // Above them, a turn on a host Postbox asked to stop and the host hasn’t confirmed it stopped (#120).
   const hostTurns = hostTurnsList(threadId);
@@ -156,6 +161,9 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     // in place where it can, so an app there keeps its frame.
     if (old && old.hidden !== n.hidden && list[i + 1]) speakerLine(list, i + 1);
   };
+  // Drawn again whole, a reply’s links and buttons are new nodes, and a press that began on one isn’t a click: under a
+  // press on the page it waits, and draws from the state when the press ends (after-press.mjs, #2726).
+  const redraw = (/** @type {string} */ id) => afterPress(`${inPanel}:${threadId}:${id}`, () => gone || rerender(id));
   /** The person answered something here: focus goes to the message box, and the view back to its end if a field stopped that. */
   const answered = () => {
     focusComposer();
@@ -263,11 +271,13 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     if (ch.type === 'load' || (ch.type === 'range' && ch.data.threadId === threadId)) {
       moved = false;
       const back = holdFocus();
+      const select = keepSelected(el);
       // Rebuilt around where you are now, or the item the range was loaded to go to (Home), with the item that has focus.
       all(ch.data?.anchor ?? view.keep()?.anchor?.key ?? null, focusedItem(el));
       // Placed short of the newest item to go to one, the view holds it rather than following the end.
       view.rebuilt(more(threadId, 'after') ? (ch.data?.anchor ?? null) : null);
       back();
+      select();
       return;
     }
     const d = ch.data;
@@ -320,8 +330,8 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     } else if (ch.type === 'item.patch' && d.threadId === threadId) {
       // A step changes only the reply’s activity list (#573); anything else draws the reply again.
       const it = itemsOf(threadId)[placeIn(threadId, d.id)];
-      if (!d.reaction && !paintPatch(nodes.get(d.id), it, threadId, d)) rerender(d.id);
-      for (const id of laterParts(d, threadId, shown())) if (!paintActivity(nodes.get(id), itemsOf(threadId)[placeIn(threadId, id)], threadId)) rerender(id);
+      if (!d.reaction && !paintPatch(nodes.get(d.id), it, threadId, d)) redraw(d.id);
+      for (const id of laterParts(d, threadId, shown())) if (!paintActivity(nodes.get(id), itemsOf(threadId)[placeIn(threadId, id)], threadId)) redraw(id);
     } else if (ch.type === 'item.text' && d.threadId === threadId) {
       pending.add(d.id);
       if (!raf)
@@ -331,28 +341,35 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
           pending.clear();
         });
     } else if (ch.type === 'glossary' && (d.threadId === threadId || d.threadId === S().threads[threadId]?.parentId)) {
-      for (const it of shown()) if (it.kind === 'agent' && usesTerm(it, d.entry, nodes.get(it.id))) updateText(it.id, true);
+      for (const it of shown())
+        if (it.kind === 'agent' && usesTerm(it, d.entry, nodes.get(it.id)))
+          afterPress(`${inPanel}:${threadId}:${it.id}:terms`, () => gone || updateText(it.id, true));
     } else if (ch.type === 'session') {
       // An agent at work here may not be one of this thread’s own (#110): its turn is in it.
       paintWorking();
-      for (const it of shown()) if (it.kind === 'sidelink' && nodes.get(it.id)?.dataset.sideSig !== sideSig(sideActive(it.sideThreadId))) rerender(it.id);
+      for (const it of shown()) if (it.kind === 'sidelink' && nodes.get(it.id)?.dataset.sideSig !== sideSig(sideActive(it.sideThreadId))) redraw(it.id);
     } else if (ch.type === 'app') {
       // Only what changes the frame re-renders it, for an app and an app review alike: a new version, a version picked,
       // the check’s result, or retiring (#193). A review shown while its app was being checked draws the result (#857),
       // and keeps its draft, which lives outside the node. Saved state never re-renders: the running app already has it,
       // and reloading would make it save again.
-      // Over the mounted items only (#866, W3): an item off the page draws from the state when it mounts.
-      for (const it of shown()) {
-        const sig = appSig(d, it);
-        if (drawnApp(it) !== d.id || nodes.get(it.id)?.dataset.appSig === sig) continue;
-        rerender(it.id);
-        const fresh = nodes.get(it.id);
-        if (fresh) fresh.dataset.appSig = sig;
-      }
+      // Under a press on the page, they wait for it to end, and draw from the state then (after-press.mjs, #2705).
+      afterPress(nodes, drawApps);
     }
-    hostChanged(ch, threadId, nodes, rerender, hostTurns);
+    hostChanged(ch, threadId, nodes, redraw, hostTurns);
   };
   const off = client.on(heard);
+  // Over the mounted items only (#866, W3): an item off the page draws from the state when it mounts.
+  const drawApps = () => {
+    for (const it of gone ? [] : shown()) {
+      const app = S().apps[String(drawnApp(it))];
+      const sig = app && appSig(app, it);
+      if (!sig || nodes.get(it.id)?.dataset.appSig === sig) continue;
+      rerender(it.id);
+      const fresh = nodes.get(it.id);
+      if (fresh) fresh.dataset.appSig = sig;
+    }
+  };
 
   const updateText = (id, force = false) => {
     // undefined when it's gone, as find() gave; one past what's loaded is kept apart (item-ranges.mjs, keepBeyond)
@@ -392,6 +409,7 @@ export function mountTranscript(threadId, { inPanel = false } = {}) {
     setJump: view.setJump,
     destroy() {
       off();
+      gone = true;
       closeThread(threadId);
       win?.destroy();
       const where = view.keep();
@@ -505,7 +523,7 @@ function renderItem(it, prev, ctx) {
       // An app’s summary is its own wording, so it shows beside your line as a quote from the app, never in your
       // voice (#51).
       return h(
-        'div.col.turn.me',
+        voice.standIn ? 'div.col.turn.stand-in' : 'div.col.turn.me', // the stand-in’s answer is never in your voice (#2590)
         h('span.voice', icon('thread', 'i-sm'), voice.text),
         voice.quote ? h('span.app-says', 'The app’s summary: ', h('q', voice.quote)) : null,
       );
@@ -1268,6 +1286,11 @@ export function mountComposer(threadId, { side = false } = {}) {
       void submit();
     }
   });
+  // After the menus’ keys above, which take Up and Down first.
+  recallSent(ta, threadId, () => {
+    autosize();
+    paint();
+  });
   ta.addEventListener('paste', async (e) => {
     const files = [...(e.clipboardData?.files ?? [])];
     const text = e.clipboardData?.getData('text/plain') ?? '';
@@ -1381,7 +1404,7 @@ export function mountComposer(threadId, { side = false } = {}) {
   }
   /** The placeholder, set only when it changes, so a repaint or a resize that keeps it costs no layout (#1155). */
   function paintPlaceholder(members = sessionsOf(threadId).filter((x) => !x.retiredFork), last = S().sessions[thread()?.lastSpeaker]) {
-    const text = placeholderFor({ topic, side, members, last, fits: space.fits });
+    const text = suggested(ta, threadId, { side, topic, fits: space.fits }) ?? placeholderFor({ topic, side, members, last, fits: space.fits });
     if (ta.placeholder !== text) ta.placeholder = text;
   }
   /**
@@ -1421,6 +1444,8 @@ export function mountComposer(threadId, { side = false } = {}) {
     if (hostOf(se)) return S().projects[thread()?.projectId]?.folder || null;
     return p?.folder || S().projects[thread()?.projectId]?.folder || null;
   }
+  /** The later of the session’s question and the one this page’s Stop got back, by when each was asked. */
+  const newerAsk = (shared, own) => (shared && (!own || shared.at > own.at) ? shared : own);
   /** Stop found background jobs running: the ask shows above the composer, and its first choice takes focus. */
   function askStop(se, ask) {
     asked.set(se.id, ask);
@@ -1440,9 +1465,13 @@ export function mountComposer(threadId, { side = false } = {}) {
       (action.isConnected ? action : ta).focus();
     };
     const choose = (jobs) => {
+      // The question asked last, read now: the row stays while the agent is busy, and a later Stop, on this page or
+      // another, may have asked about a newer turn since it was built (#2846). This page’s own Stop wins unless the
+      // session’s copy is newer, since that copy’s event may still be on its way.
+      const now = newerAsk(S().sessions[se.id]?.stopAsk, asked.get(se.id)) ?? ask;
       asked.delete(se.id);
-      stopSession(se, jobs, ask?.turnId ?? null)
-        .then((r) => say(stoppedSaid(se, r, jobs, one)))
+      stopSession(se, jobs, now?.turnId ?? null, false, now?.idleAfter ?? null)
+        .then((r) => say(stoppedSaid(se, r, jobs, (now?.jobs ?? 1) === 1)))
         .catch((e) => toast({ title: `Couldn’t stop ${se.handle}`, text: e.message, level: 'blocking' }))
         .finally(done);
     };
@@ -1473,7 +1502,8 @@ export function mountComposer(threadId, { side = false } = {}) {
   paintAtt();
   autosize();
   const off = client.on((ch) => {
-    if (['thread', 'session', 'connection', 'outbox', 'load', 'persona', 'host'].includes(ch.type)) paint();
+    // settings: the suggestion setting takes or gives back the placeholder at once (#2604).
+    if (['thread', 'session', 'connection', 'outbox', 'load', 'persona', 'host', 'settings'].includes(ch.type)) paint();
     // What didn’t go comes back ahead of what was typed since (draft-back.mjs).
     if (ch.type !== 'draft' || ch.data.threadId !== threadId) return;
     ch.data.taken = true;

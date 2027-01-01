@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { applyCommand, dropCommand, inPlace, keepOut } from '../../server/child-worktree.mjs';
 import { closePlace, dropPlace, openPlace } from '../../server/remote/host/child-place.mjs';
+import { runGit } from '../../server/remote/host/git-run.mjs';
 import { tempDir } from '../temp-dirs.mjs';
 
 const run = (/** @type {string} */ cwd, /** @type {string[]} */ ...args) =>
@@ -37,7 +38,7 @@ test('it starts with everything its parent’s folder holds but what git ignores
   const { top, state } = repo();
   const before = state();
   const place = /** @type {any} */ (await openPlace({ folder: join(top, 'app'), ...at('brisk-otter') }));
-  assert.equal(place.folder, join(place.dir, 'app/'), 'the same folder within it');
+  assert.equal(place.folder, join(place.dir, 'app'), 'the same folder within it, with no trailing slash');
   assert.equal(readFileSync(join(place.folder, 'a.txt'), 'utf8'), 'committed\nstaged\nchanged\n');
   assert.equal(readFileSync(join(place.folder, 'new.txt'), 'utf8'), 'new\n');
   assert.equal(existsSync(join(place.dir, 'secret.env')), false);
@@ -227,4 +228,26 @@ test('a child that made a repository in its copy keeps its worktree, since a bra
   const left = await closePlace(place, { message: 'x' });
   assert.match(left.why ?? '', /holds a repository of its own, made\//);
   assert.ok(existsSync(join(place.dir, 'made')));
+});
+
+test('a start refused for a branch already there leaves that branch, as the person’s own of the same name (#2592)', async () => {
+  const { top } = repo();
+  const { dir, branch } = at('brisk-otter');
+  run(top, 'branch', branch);
+  const theirs = run(top, 'rev-parse', branch).trim();
+  await assert.rejects(openPlace({ folder: join(top, 'app'), dir, branch }));
+  assert.equal(run(top, 'rev-parse', branch).trim(), theirs, 'their branch is as they made it');
+});
+
+test('a start that fails after git made its branch takes that branch away (#2592)', async () => {
+  const { top } = repo();
+  const { dir, branch } = at('brisk-otter');
+  /** @type {typeof runGit} Git that makes the worktree and its branch, then says the checkout failed. */
+  const failing = async (cwd, args, o) => {
+    const r = await runGit(cwd, args, o);
+    return args.includes('worktree') && args.includes('add') ? { code: 1, stdout: '', stderr: 'fatal: the disk is full' } : r;
+  };
+  await assert.rejects(openPlace({ folder: join(top, 'app'), dir, branch, git: failing }), /the disk is full/);
+  assert.deepEqual(branches(top), ['main'], 'no branch');
+  assert.equal(existsSync(dir), false, 'no folder');
 });

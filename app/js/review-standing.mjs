@@ -3,7 +3,7 @@
 // its name come from. All of it is worked out by shared/review-states.mjs, as the server does.
 
 import { PERSON } from '/shared/review-comments.mjs';
-import { personFor, requiredOf, reviewersOf, reviewState, standOf } from '/shared/review-states.mjs';
+import { nobodyLeft, requiredOf, reviewersOf, reviewState, standOf } from '/shared/review-states.mjs';
 import { cantStart, namesOf } from '/shared/review-words.mjs';
 import { client, liveSessions, S } from './client.mjs';
 import { h, icon } from './dom.mjs';
@@ -30,19 +30,15 @@ function sessionOf(item, who) {
 }
 
 /**
- * Whom the review waits on, as the header says it; you, when that’s the one looking. A request for changes is for its own
- * person to clear, so the others read their name. @param {any} item @param {{ due: string[], waits: string | null }} stand
- * @returns {{ text: string, you: boolean } | null}
+ * Whom the review waits on, as the header says it; you, when that’s the one looking. The person’s turn is anyone’s: one
+ * whose request for changes stands isn’t asked again until the text changes (#2573).
+ * @param {any} item @param {{ due: string[], waits: string | null }} stand @returns {{ text: string, you: boolean } | null}
  */
 function waitsFor(item, { due, waits }) {
   if (item.deletedAgent && !item.closed) return { text: 'Its author left', you: false };
   if (waits === null) return null;
   if (waits === 'author') return { text: `Waiting on ${item.handle}`, you: false };
-  if (waits === 'person') {
-    const asked = personFor(item);
-    const you = !asked.length || asked.some(isMe);
-    return { text: `Waiting on ${you ? 'you' : namesOf(asked.map(nameOf), NAMED)}`, you };
-  }
+  if (waits === 'person') return { text: 'Waiting on you', you: true };
   const agents = requiredOf(item).filter((r) => due.includes(r.who));
   return {
     text: `Waiting on ${namesOf(
@@ -83,10 +79,16 @@ export function standingTags(item, { past, titleId }) {
 }
 
 const SAID = /** @type {Record<string, string>} */ ({ approve: 'approved', request_changes: 'asked for changes', comment: 'commented' });
+/** What a verdict’s line adds of the review’s pictures (#2581): nothing when its reviewer received them. */
+const PICTURES_SAID = /** @type {Record<string, string>} */ ({
+  'not-received': ' without having received the pictures',
+  'files-given': ' given the pictures only as files to open',
+});
 const MARKS = /** @type {Record<string, string>} */ ({ approve: 'check', request_changes: 'x' });
 
 /** What became of an ask to an agent whose turn it is, when it isn’t simply on its way. @param {any} item @param {any} r @param {string[]} due */
 function askedWords(item, r, due) {
+  if (r.gone) return 'left the conversation'; // so its review waits on its author (#2545)
   if (r.asked === 'unanswered') return 'didn’t review it when asked';
   if (!due.includes(r.who)) return '';
   return cantStart(sessionOf(item, r.who)) || (item.asked && r.asked === null ? 'wasn’t asked' : '');
@@ -100,7 +102,9 @@ function placeOf(item, r, due, you) {
     const now = item.revision ?? 1;
     return `${you ? 'haven’t' : 'hasn’t'} reviewed ${r.revision === null ? 'it' : `revision ${now}`} yet`;
   }
-  const said = SAID[r.verdict];
+  // An agent’s verdict given without the review’s pictures says so (#2581), and one given them only as files to open
+  // (Kiro, Antigravity) says that; the owner keeps either from holding the verdict.
+  const said = `${SAID[r.verdict]}${PICTURES_SAID[r.pictures] ?? ''}`;
   return r.turn === 'reviewer' && !item.closed ? `${said}; ${asked || `${item.handle} answered`}` : said;
 }
 
@@ -137,7 +141,8 @@ client.on((/** @type {any} */ ch) => {
 function rowsOf(item) {
   const { due, closed } = standOf(item);
   const rows = reviewersOf(item);
-  const agents = rows.some((r) => r.required && r.who !== PERSON);
+  // Once every agent on the list left without approving, it’s held for its author, so the person isn’t asked (#2545).
+  const agents = rows.some((r) => r.required && r.who !== PERSON) && !nobodyLeft(item);
   const row = (/** @type {any} */ r) => {
     const you = r.who === PERSON && isMe(r.personId);
     const mark = MARKS[r.verdict ?? ''];
@@ -151,12 +156,15 @@ function rowsOf(item) {
 
 /**
  * What a verdict does besides on a review that doesn’t require the person, said before it’s sent: an approval leaves it
- * with the agents it names, and a request for changes makes them one it needs. @param {any} item @param {string} verdict
+ * with the agents it names, and a request for changes makes them one it needs. For an agent that left, it waits on its
+ * author, who has its request to answer (#2554), or, with nobody left, another reviewer to name, whatever the person says
+ * (#2545). @param {any} item @param {string} verdict
  */
 export function verdictAlso(item, verdict) {
   const required = reviewersOf(item).filter((r) => r.required);
   if (required.some((r) => r.who === PERSON) || reviewState(item) === 'accepted') return '';
-  if (verdict === 'request_changes') return 'You’ll be asked to approve it too';
-  const left = required.filter((r) => r.turn !== 'done').map((r) => r.handle ?? '');
-  return verdict === 'approve' && left.length ? `It still waits on ${namesOf(left, NAMED)}` : '';
+  if (verdict === 'comment') return '';
+  if (verdict === 'request_changes' && !nobodyLeft(item)) return 'You’ll be asked to approve it too';
+  const left = new Set(required.filter((r) => r.turn !== 'done').map((r) => (r.gone ? item.handle : (r.handle ?? ''))));
+  return left.size ? `It still waits on ${namesOf([...left], NAMED)}` : '';
 }

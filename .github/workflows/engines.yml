@@ -1,6 +1,7 @@
-# The shell, composer, block and app sandbox browser specs on Firefox and WebKit, nightly and on demand (#670). A pull
-# request runs Chromium alone (check.yml), unless it changes what this run is made of: then it runs here too, so a
-# change to it has had a real run before it merges. Which specs is ENGINE_SPECS in playwright.config.mjs.
+# The shell, composer, block and app sandbox browser specs on Firefox and WebKit, nightly and on demand (#670), and
+# the performance budget on Firefox (#1166). A pull request runs Chromium alone (check.yml), unless it changes what
+# this run is made of: then it runs here too, so a change to it has had a real run before it merges. Which specs is
+# ENGINE_SPECS and BUDGET_SPEC in playwright.config.mjs.
 name: engines
 
 on:

@@ -10,21 +10,46 @@
  * (scheduled-wakes.mjs); calling it isn’t an answer (empty-reply.mjs); and a host’s repeat of it runs it again rather
  * than being answered from a kept, cut copy (remote/turns-tools.mjs). A new read tool joins it here, and only here.
  */
-export const READ_TOOLS = new Set(['read_conversation', 'read_message', 'search_conversation', 'list_assets', 'read_asset', 'search_assets', 'read_app']);
+export const READ_TOOLS = new Set([
+  'read_conversation',
+  'read_message',
+  'search_conversation',
+  'list_assets',
+  'read_asset',
+  'search_assets',
+  'read_app',
+  'read_worktrees',
+]);
 
 /**
- * Postbox’s tools that answer no one: they read, ask, or keep something for later (a wake, a term). A turn that called
+ * Postbox’s tools that look rather than answer: the reads; view_app, which shows the agent a picture of an app as the
+ * person sees it; and ask_advisor, whose advice the answer may follow. Words written before a look were written before
+ * the agent knew what it showed, so they don’t answer the person (ending-reaction.mjs, owesAnswer).
+ * A view_app that shows the person a card instead acts (answersNoOne).
+ */
+export const LOOKS = new Set([...READ_TOOLS, 'view_app', 'ask_advisor']);
+
+/**
+ * Postbox’s tools that answer no one: they look, ask, or keep something for later (a wake, a term). A turn that called
  * nothing else still owes its reply.
  */
-export const NO_ANSWER = new Set([...READ_TOOLS, 'permission_prompt', 'schedule_wake', 'cancel_wake', 'define_term', 'ask_advisor']);
+export const NO_ANSWER = new Set([...LOOKS, 'permission_prompt', 'schedule_wake', 'cancel_wake', 'define_term']);
+
+/**
+ * Whether a call to one of Postbox’s tools answered no one (NO_ANSWER). A view_app that returned no picture but showed
+ * the person a card asking to download its browser, or joined one (`waiting`, view-app/consent.mjs), asked them
+ * something: it acts, and its turn has a reply. @param {string} name  the tool’s own name @param {any} [r]  its result
+ */
+export const answersNoOne = (name, r) => NO_ANSWER.has(name) && !(name === 'view_app' && r?.waiting === true);
 
 /**
  * Whether a call to one of Postbox’s tools is work its turn has to report: it acted, and did more than react. The one
  * place that says so (#1591): a turn that only replies coming back woke, and that did no work, may end its exchange
  * (reply-back.mjs, endedExchange). What shows as a step (tool-labels.mjs, QUIET) is a display choice and decides no
- * wake: list_assets shows and read_conversation doesn’t, and neither is work. @param {string} name  the tool’s own name
+ * wake: list_assets shows and read_conversation doesn’t, and neither is work.
+ * @param {string} name  the tool’s own name @param {any} [r]  its result
  */
-export const isOwnWork = (name) => !NO_ANSWER.has(name) && name !== 'react';
+export const isOwnWork = (name, r) => !answersNoOne(name, r) && name !== 'react';
 
 /** The tool’s own name, when a harness’s call is to Postbox’s server (mcp__postbox__react), else null. @param {unknown} name */
 export const postboxTool = (name) => /^mcp__postbox__(.+)$/.exec(String(name ?? ''))?.[1] ?? null;
@@ -62,14 +87,18 @@ function synced(store) {
 /**
  * Waits until what a call wrote is on disk, and gives what its agent is told when that fails, or null. Told as memory
  * changed, the agent was sure of a change that Retry, which loads what the disk has, no longer had. One that
- * wrote nothing, as a read, waits for nothing. @param {any} rt @param {string} name @returns {Promise<string | null>}
+ * wrote nothing, as a read, waits for nothing; a read that wrote what its answer promises says so (saves: read_message’s
+ * ask for a review’s pictures, whose answer says a turn comes for them, #2581).
+ * @param {any} rt @param {string} name @param {{ saves?: boolean }} [r]  the call’s result @returns {Promise<string | null>}
  */
-export async function unsaved(rt, name) {
-  if (READ_TOOLS.has(name) || isSynced(rt.store)) return null;
+export async function unsaved(rt, name, r) {
+  if ((READ_TOOLS.has(name) && r?.saves !== true) || isSynced(rt.store)) return null;
   try {
     await synced(rt.store);
     return null;
   } catch (e) {
+    // A read’s ask goes to agents on hosts too: why the store failed, which can name this computer’s paths, stays here.
+    if (READ_TOOLS.has(name)) return 'Postbox couldn’t save what this read asked for, so read it again in a later turn before you count on it.';
     const why = /** @type {Error | null} */ (e)?.message ?? 'Postbox is closing.';
     return `Postbox couldn’t make sure this call’s change was saved, so check that it’s there before you count on it. ${why}`;
   }

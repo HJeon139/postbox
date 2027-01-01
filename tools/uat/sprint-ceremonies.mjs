@@ -1,10 +1,7 @@
-// The ceremonies of a sprint, as a run’s records show them (#1746; the idleroom scenarios): backlog grooming,
-// estimation, sprint planning, task election, a standup, the demo and the customer’s answer, a story sent back, the
-// retrospective’s action items, and the next sprint’s plan taking them up. Each is read from the sprint board’s own
-// record (tools/uat/board-log.mjs), with who ran each command from the work ledger, and, for what is said and not
-// recorded on a board, from the turns in the event history (tools/uat/standup.mjs): a standup is a round of turns, and
-// the customer’s answer is the person’s message. Nothing here reads what an agent wrote for a ceremony’s name, so an
-// agent that says “standup” and holds none doesn’t count, and one that holds one without the word does.
+// The ceremonies of a sprint, as a run’s records show them (#1746; the idleroom scenarios), from the sprint board’s own
+// record (tools/uat/board-log.mjs) and, for what a board doesn’t record, the turns in the event history
+// (tools/uat/standup.mjs). Nothing here reads an agent’s word for a ceremony’s name, so one that says “standup” and
+// holds none doesn’t count, and one that holds one without the word does.
 
 import { boardAt, boardLog, demos, whoRan } from './board-log.mjs';
 import { clockOf } from './quiet-stretches.mjs';

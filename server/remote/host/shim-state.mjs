@@ -1,5 +1,6 @@
 // The host’s shim’s state (#120): what waits for the daemon, the daemon link and its timings. shim.mjs makes it, and
-// the shim-*.mjs modules take it first, as `sh`. shim.mjs’s header says how each kind of call waits.
+// the shim-*.mjs modules take it first, as `sh`. designs/architecture/remote-hosts.md, “How a call waits”, says how
+// each kind of call waits.
 
 import { randomBytes, randomUUID } from 'node:crypto';
 import { encode, HOST_DEFAULTS } from '../../../shared/remote-protocol.mjs';
@@ -104,7 +105,7 @@ export function deliver(sh, p, id) {
 }
 
 /**
- * The default waits, each shortened by POSTBOX_SHIM_TIMINGS if it says so. For tests only (see shim.mjs’s header).
+ * The default waits, each shortened by POSTBOX_SHIM_TIMINGS if it says so. For tests only, and only ever shorter (shim.mjs).
  * @template {Record<string, number>} T @param {T} defaults @returns {T}
  */
 function timings(defaults) {

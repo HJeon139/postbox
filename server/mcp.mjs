@@ -1,25 +1,13 @@
-// The MCP server: Postbox’s UI tools over JSON-RPC 2.0 (MCP’s Streamable HTTP transport, JSON responses).
-// One endpoint serves every backend. A Claude Code session connects to
-//   POST <origin>/mcp?session=<postbox session id>&turn=<the turn’s token>
-// and gets show_block, update_block, review_block, show_app, update_app, retire_app, define_term, amend_message, react, propose_agent, schedule_wake,
-// cancel_wake, open_topic, bring_to_conversation (in side and topic threads), read_conversation, search_conversation,
-// read_message, ask_for_tool, and the asset tools (server/asset-tools.mjs).
-// Every tool returns at once; when you answer a block, your answer reaches the agent later as a new message
-// carrying { blockId, action, values }. The tools’ definitions are in shared/mcp-tools.mjs, which the shim on a
-// remote host serves too (#120); their handlers are here.
-//
-// One tool is the exception: permission_prompt is what Claude Code calls (--permission-prompt-tool) before
-// a risky tool call in “ask” mode, and it waits for your answer on a card in the conversation.
-//
-// Each turn Postbox starts gets its own token in the URL. A tool call needs the token of the session’s running turn:
-// one from a turn you stopped whose process hadn’t exited yet is refused, and nothing of it reaches the conversation
-// (#126). So is a call with no token (#54): the session id alone let any process on this computer act as that agent,
-// and agents posted large apps to /mcp from scripts, outside the tool calls you see. A large app goes by codePath.
+// The MCP server: Postbox’s UI tools over JSON-RPC 2.0 (MCP’s Streamable HTTP transport, JSON responses), one endpoint
+// for every backend (designs/backends.md, “MCP”). The tools’ definitions are in shared/mcp-tools.mjs; their handlers are
+// here. A call needs the token of the session’s running turn, so a stopped turn’s process can’t post (#126) and a script
+// that knows a session id can’t act as that agent (#54).
 
 import { GONE_TOOLS, TOOL_DEFS } from '../shared/mcp-tools.mjs';
+import { namedImageParts } from '../shared/remote-protocol-parts.mjs';
 import { withCheck } from './app-check-wait.mjs';
 import { offersBring } from './bring.mjs';
-import { noteAnswer } from './empty-reply.mjs';
+import { notedTools } from './empty-reply.mjs';
 import { BETWEEN_TURNS, callerOf } from './mcp-caller.mjs';
 import { asksByPrompt, NOT_YOUR_PROMPT, permission } from './permission-prompt.mjs';
 import { keptIfShown } from './review-files.mjs';
@@ -79,7 +67,7 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
       if (gated) return gated.refused ? fail(-32001, gated.refused) : reply(gated.result);
       if (closedTo(rt, name)) return reply({ content: [{ type: 'text', text: closedTo(rt, name) }], isError: true }); // tool-gate.mjs
       const turn = rt.turns.get(sessionId) ?? null;
-      const tools = { ...rt.toolsFor(sessionId, turn), ...recordedTools(rt, turn, ownTools(rt, sessionId, turn)) };
+      const tools = { ...rt.toolsFor(sessionId, turn), ...recordedTools(rt, turn, notedTools(turn, ownTools(rt, sessionId, turn))) };
       if (name === 'permission_prompt') return reply(asksByPrompt(rt, sessionId) ? await permission(rt, sessionId, args, closeOrSignal) : NOT_YOUR_PROMPT);
       if (Object.hasOwn(GONE_TOOLS, name)) return reply({ content: [{ type: 'text', text: GONE_TOOLS[name] }], isError: true });
       if (!(name in tools) || !TOOL_DEFS.some((t) => t.name === name)) return fail(-32602, `There’s no tool called “${name}”.`);
@@ -92,7 +80,6 @@ async function one(rt, sessionId, msg, turnToken, closeOrSignal) {
         // Reading its files takes a while (#2219): the turn may have been stopped, or the store closed, since the call came.
         const late = () => refusedNow(rt, sessionId, turnToken, name);
         const r = await withCheck(rt.apps, name, await keptIfShown(app, (given) => late() ?? tools[name](app.args, given)), closeOrSignal, turn);
-        noteAnswer(rt.turns.get(sessionId) ?? null, name, r);
         return reply(await answerOf(rt, sessionId, { name, r, turn }));
       } catch (e) {
         if (e instanceof AgentFileError) return reply({ content: [{ type: 'text', text: e.message }], isError: true });
@@ -168,12 +155,21 @@ function ownTools(rt, sessionId, turn) {
  */
 async function answerOf(rt, sessionId, { name, r, turn }) {
   const refused = r.ok === false && !r.waiting;
-  const lost = refused ? null : await unsaved(rt, name);
-  if (lost) return { content: [{ type: 'text', text: lost }], isError: true };
+  const lost = refused ? null : await unsaved(rt, name, r);
+  // A read that couldn’t save what it asked for still gives what it read, with why its promise may not hold.
+  if (lost && !READ_TOOLS.has(name)) return { content: [{ type: 'text', text: lost }], isError: true };
   // An urgent note for the agent comes first (#229): this is how it hears one mid-turn.
-  const text = withUrgent(rt, sessionId, r.results ? JSON.stringify(r.results) : r.message, turn);
+  const said = r.results ? JSON.stringify(r.results) : r.message;
+  const text = withUrgent(rt, sessionId, lost ? `${said}\n\n${lost}` : said, turn);
   return { content: contentOf(text, r), isError: refused };
 }
 
-/** A tool’s reply as MCP content: its text, and the picture view_app took, for a backend that sees images (#95). */
-const contentOf = (text, r) => [{ type: 'text', text }, ...(r.image ? [{ type: 'image', data: r.image.data, mimeType: r.image.mimeType }] : [])];
+/**
+ * A tool’s reply as MCP content: its text, and for a backend that sees images, the picture view_app took (#95) and a
+ * review’s pictures from read_message, each after its name (#2581).
+ */
+const contentOf = (text, r) => [
+  { type: 'text', text },
+  ...(r.image ? [{ type: 'image', data: r.image.data, mimeType: r.image.mimeType }] : []),
+  ...namedImageParts(r.images ?? []),
+];

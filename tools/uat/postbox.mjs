@@ -1,9 +1,7 @@
 // The run’s own Postbox (tools/uat-run.mjs): a fresh server on the run’s port and data folder, recording every agent
-// turn’s stream, with its output in the run’s log and, line by line, in its output record (tools/uat/postbox-output.mjs),
-// which also notes an exit nothing asked for. It runs in a process group of its own, so a terminal’s Ctrl-C
-// reaches the runner, not it: the runner cleans its hosts up through it first, then stops it (tools/uat/stop.mjs).
-// The runner’s exit stops it in any case. A host-mode run’s restart fault (#120) stops it and starts it again on
-// the same data, as Ctrl-C and a start without --fresh would.
+// turn’s stream, with its output in the run’s log and its output record (tools/uat/postbox-output.mjs). It runs in a
+// process group of its own, so a terminal’s Ctrl-C reaches the runner, not it: the runner cleans its hosts up through
+// it, then stops it (tools/uat/stop.mjs).
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -23,7 +21,7 @@ export const portFree = (port) =>
   });
 
 /**
- * @typedef {{ root: string, port: number, data: string, env: Record<string, string>, log: (line: string) => void,
+ * @typedef {{ root: string, port: number, data: string, env: NodeJS.ProcessEnv, log: (line: string) => void,
  *   server: import('node:child_process').ChildProcess | null, exited: number|null, origin: string,
  *   output: ReturnType<typeof outputRecorder>, stopping: boolean }} Run
  */
@@ -32,7 +30,7 @@ export const portFree = (port) =>
 function spawnServer(pb, fresh) {
   const server = spawn(process.execPath, [join(pb.root, 'server', 'index.mjs'), '--port', String(pb.port), '--data', pb.data, ...(fresh ? ['--fresh'] : [])], {
     cwd: pb.root,
-    env: { ...process.env, ...pb.env },
+    env: pb.env,
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   });
@@ -118,7 +116,7 @@ export function postboxReader(pb, ms = READ_MS, { items = true } = {}) {
  * doesn’t answer within `tries` is stopped before the error reaches the caller, which may go on (#782). step says which
  * step of the run is going on, for each line of its output. signal stops it whenever it aborts, while it starts or
  * restarts too, and what was waiting on it rejects at once rather than waiting for it to answer (#1489).
- * @param {{ root: string, port: number, data: string, env: Record<string, string>, log: (line: string) => void,
+ * @param {{ root: string, port: number, data: string, env: NodeJS.ProcessEnv, log: (line: string) => void,
  *   tries?: number, step?: () => number | null, signal?: AbortSignal }} o
  */
 export async function startPostbox({ root, port, data, env, log, tries = 80, step = () => null, signal }) {

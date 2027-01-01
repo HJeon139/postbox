@@ -1,12 +1,6 @@
-// Permissions (#66, #10, #74), driven with real clicks and key presses:
-// - each answer on a permission card (Always allow with its rule shown first, Edit, Don’t allow with a reason, a
-//   subagent’s prompt named) reaches the waiting tool call;
-// - a Codex MCP approval, a write outside Postbox with its draft (#112), and an ask for a tool that’s off (#104);
-// - the panel opens from the room’s form in the main menu and from the persona editor, and shows the mode, the rules with their
-//   sources, the folders, the MCP servers and the effective view; adding a rule and changing the mode work;
-// - a write without the page’s token gets 403.
-// With a scripted Claude Code agent (no real turns) working in a temp folder, and a home of its own for user settings.
-// Moved from tools/check-permissions.mjs (#303).
+// This spec checks permissions (#66, #10, #74, #104, #112, #150): card answers (Always allow, Edit, Don’t allow,
+// subagents, Codex MCP, external writes, off tools) reach waiting calls; the permissions panel shows and edits rules,
+// folders, and effective verdicts; and writes without the page token return 403.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

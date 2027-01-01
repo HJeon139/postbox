@@ -24,6 +24,7 @@ const PLACEHOLDER = /(?<![\w&/])#[A-Z]\b/;
 // lowercase forms, such as “r:31”, which are mostly something else. The citation pattern still flags a few that are
 // fine, kept as rare next to what it catches: a list such as “X:10, Y:20”, sizes such as “S:2 M:3”, and the “A:1” in an
 // IPv6 address.
+// lint-allow comment-length: over 100 words only because the `lint-allow regex:` directive line under it counts as part of this comment.
 // lint-allow regex: the four patterns just above, each a constant.
 const CODED = new RegExp([NUMBERED_LABEL, CITATION, SECTION, PLACEHOLDER].map((re) => re.source).join('|'), 'g');
 

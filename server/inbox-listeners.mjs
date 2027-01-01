@@ -9,9 +9,11 @@ import { listenBusy } from './busy-nudge.mjs';
 import { listenChildren } from './child-close.mjs';
 import { mentionEntries, wakeMentioned } from './mention-entries.mjs';
 import { takePending } from './message-queue.mjs';
+import { listenParentWord } from './parent-word.mjs';
 import { markAsks, readAsks } from './person-mentions.mjs';
 import { settleTaken } from './remote/turns-origin.mjs';
 import { markReacted, planBack, replyBack } from './reply-back.mjs';
+import { noteReported } from './review-note.mjs';
 import { rearmStalls } from './review-stall.mjs';
 import { checkAsks } from './review-turns.mjs';
 import { entriesFirst } from './turns.mjs';
@@ -68,7 +70,7 @@ export function listenInbox(rt) {
     takePending(rt, se, turn, 'wakes');
     wakeMentioned(rt, turn);
   });
-  // A turn the person stopped was given what it took; a shutdown’s stop raises nothing, so the restart reopens it once.
+  // A turn the person stopped was given what it took; a shutdown’s stop raises nothing, so the restart reopens it as it was (#2644).
   bus.on('turn.stopping', ({ turn }) => delivery.turnEnded(settle(turn)));
   // The stopped turn is gone: entries that arrived during its exit start the next turn, if nothing else did.
   // A review it was asked for and won’t give is found only now, once a newer ask has had its turn (#2221).
@@ -86,8 +88,12 @@ function lastOfAll(rt) {
   listenChildren(rt);
   // An agent that has worked for long hears that someone waits for it (#2413).
   listenBusy(rt);
+  // A temporary agent at work hears of a later message from the agent that started it (#2654).
+  listenParentWord(rt);
   // A review send that stopped partway before Postbox started is let go 10 minutes after its last part came (#2217).
   rearmStalls(rt);
+  // Words the turn posted that name no agent settle a private note’s report (#2824).
+  rt.bus.on('turn.ended', ({ turn, se }) => noteReported(rt, turn, se));
 }
 
 /**

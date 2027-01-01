@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { excludePlugin, writeAgyPlugin } from '../../server/adapters/agy-plugin.mjs';
 import { PLUGIN_DIR } from '../../server/adapters/agy-plugin-record.mjs';
+import { excludeOutput, OUTPUT_DIR } from '../../server/adapters/git-exclude.mjs';
 import { git, project, withSubmodule } from './agent-worktree-fixture.mjs';
 import { installed, keeps, LIVE, linesOf, room } from './worktree-sweep-fixture.mjs';
 
@@ -68,6 +69,15 @@ test('#2230 installed packages and Postbox’s own plugin don’t keep it, and w
   const said = await r.pass();
   assert.ok(!existsSync(r.dir), said);
   assert.ok(existsSync(join(r.p.folder, 'shared-packages', 'kept.js')));
+});
+
+test('#1614 what an agent’s long command wrote doesn’t keep its worktree', async (t) => {
+  const r = await room(t, await project('output'));
+  await excludeOutput(r.dir);
+  await mkdir(join(r.dir, OUTPUT_DIR));
+  await writeFile(join(r.dir, OUTPUT_DIR, 'check.txt'), 'exit 0\n');
+  const said = await r.pass();
+  assert.ok(!existsSync(r.dir), said);
 });
 
 test('#2230 a plugin of that name Postbox didn’t write, and a repository cloned into node_modules, keep it', async (t) => {

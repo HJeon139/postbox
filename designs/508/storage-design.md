@@ -226,7 +226,9 @@ stateDiagram-v2
 
 ### 6.7 The history epoch (#567)
 
-A random token is made at each `load()`, including Retry’s. The token, like every id `newId` makes, is its prefix, `_` and exactly 8 letters or digits: it draws again until it has 8, so no id comes out shorter (#713). Ids already stored keep their length. `/api/state` carries it, the stream sends it as its first frame, and the page echoes it as `?epoch=` (or `X-Postbox-Epoch`) on reconnect. A mismatch means `resync`, whatever the sequence number, also when it changes during the backlog read. The page adopts a new epoch only together with a state it loaded successfully; an advertised epoch alone does not certify synchronization (gpt). Event ids stay the plain `seq`.
+A random token is made at each `load()`, including Retry’s. The token, like every id `newId` makes, is its prefix, `_` and exactly 8 letters or digits: it draws again until it has 8, so no id comes out shorter (#713). Ids already stored keep their length. `/api/state` carries it, the stream sends it as its first frame, and the page echoes it as `?epoch=` (or `X-Postbox-Epoch`) on reconnect. A mismatch means `resync`, whatever the sequence number, also when it changes during the backlog read. The page adopts a new epoch only together with a state it loaded successfully; an advertised epoch alone does not certify synchronization (gpt). Event ids stay the plain `seq`. A tool that reads the stream (`tools/uat/history.mjs`) reads the epoch frame too, sends the epoch back when it reconnects, and counts seqs again from 0 when the epoch changes.
+
+The sequence number alone can’t tell a tab merely behind from one on a lost timeline: after a restart, startup emits before any tab is back, so the store’s sequence passes the id of a tab that saw events the restarted store never kept, and that tab would get the backlog after its own id and keep what the store lost.
 
 ### 6.8 The data-folder lock
 

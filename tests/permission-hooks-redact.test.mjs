@@ -3,10 +3,12 @@
 // bearer tokens, before the text leaves the server. It’s best effort: each test checks the exact string it hands on.
 
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readHookFile } from '../server/permission-hooks.mjs';
+import { assertLinear } from './growth.mjs';
 import { tempDir } from './temp-dirs.mjs';
 
 /** What the panel shows for one command hook, or for `hook` as given. */
@@ -209,13 +211,27 @@ test('#927: a character that shows as nothing before = still lets the name be re
 });
 
 test('#927: names full of invisible marks are read in linear time, so a hostile settings file can’t stall the server', async () => {
-  const hooks20 = ['\u200bkey', '\u200b--key'].flatMap((part) => Array(10).fill({ type: 'command', command: part.repeat(500) }));
-  const file = join(tempDir('pb-hooks-redact-'), 'settings.json');
-  await writeFile(file, JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: hooks20 }] } }));
-  const start = performance.now();
-  const { hooks } = await readHookFile(file);
-  const ms = performance.now() - start;
+  const dir = tempDir('pb-hooks-redact-');
+  /** A settings file of 20 hooks, each a name of `marks` invisible marks. @param {number} marks */
+  const fileOf = (marks) => {
+    const hooks20 = ['\u200bkey', '\u200b--key'].flatMap((part) => Array(10).fill({ type: 'command', command: part.repeat(marks) }));
+    const file = join(dir, `settings-${marks}.json`);
+    writeFileSync(file, JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: hooks20 }] } }));
+    return file;
+  };
+  const { hooks } = await readHookFile(fileOf(500));
   assert.equal(hooks.length, 20);
-  assert.ok(ms < 1000, `${Math.round(ms)} ms for 20 hooks`);
+  const read = (/** @type {number} */ marks) => {
+    const file = fileOf(marks);
+    return () => readHookFile(file);
+  };
+  // From 500 marks to 5,000: past what a hook’s text is scanned for (MAX_SCAN), more marks cost only their reading.
+  await assertLinear('20 hooks of invisible marks', read, 500);
+  // And at the cap the scan itself is quick: growth past it says nothing of the work up to it. A few ms of CPU time here.
+  const file = fileOf(5_000);
+  const started = process.cpuUsage();
+  await readHookFile(file);
+  const { user, system } = process.cpuUsage(started);
+  assert.ok((user + system) / 1000 < 500, `20 hooks at the scan’s cap took ${Math.round((user + system) / 1000)} ms of CPU time`);
   assert.equal(await shownText('\u200bMY\u200bTOKEN=s3cret ok'), '\ufffdMY\ufffdTOKEN=… ok', 'a name with marks is still hidden');
 });

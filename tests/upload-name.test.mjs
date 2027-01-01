@@ -1,9 +1,7 @@
-// #991: an uploaded file’s name (POST /api/files, its x-filename header) shows in its attachment chip, so each control
-// character, lone surrogate and character that hides or reorders text becomes “_”, as \ and / do, rather than the
-// upload being refused: the file is the person’s, and its name is only shown. ZWNJ stays, as a folder keeps it (#547).
-// Since #1067, ZWJ stays only after an emoji, a letter or a mark, VS16 (U+FE0F) only after an emoji, and the tag
-// characters only in England’s, Scotland’s and Wales’s flags. The name is cut at 200 characters, never between the two
-// halves of a surrogate pair.
+// #991 and #1067: an uploaded file’s name (POST /api/files) is only shown, so a character that would hide or reorder
+// it becomes “_”, as \ and / do, rather than the upload being refused. server/upload-name.mjs states each rule: where
+// the zero-width joiner and non-joiner, variation selector 16 and the tag characters stay, and the cut at 200
+// characters.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';

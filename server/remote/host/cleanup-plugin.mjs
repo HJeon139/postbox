@@ -61,7 +61,7 @@ export async function writeAgentPlugin(cl, turn, { name, files, hook, node, spaw
 /** Removes the plugin a turn wrote, unless a later turn’s is there now, then the record. @param {Cleanup} cl @param {string} turn @param {string} turnFolder */
 export async function dropAgentPlugin(cl, turn, turnFolder) {
   const record = `${turnFolder}/${PLUGIN_RECORD}`;
-  const name = (await readJson(record))?.name;
+  const name = (await readJson(cl, record))?.name;
   if (typeof name === 'string' && /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(name)) {
     const cwd = pluginFolder(cl.home, name);
     const dir = `${cwd}/${PLUGIN}`;

@@ -1,18 +1,16 @@
 import { cleanSaid } from '../../shared/text-parts.mjs';
 import { agentSkills } from './agent-plugin.mjs';
 import { deliverCodexGuide } from './codex-guide.mjs';
+import { resumeTakingBack } from './codex-writer.mjs';
 import { POSTBOX_SERVER } from './setup.mjs';
 import { POSTBOX_SKILLS, postboxSkillsOn } from './skill-config.mjs';
 import { toolsDown } from './tools-down.mjs';
 
 /**
- * Gives this turn’s app-server Postbox’s skills (agent-plugin.mjs) as an extra skills root, which that process holds
- * only in memory: nothing is written to ~/.codex or the project. Checked with codex-cli 0.167.0: after
- * skills/extraRoots/set, skills/list named postbox:visual-explainer from agent-plugin/skills, before any thread, and no
- * file in ~/.codex changed. A Codex without the method answers with an error, and the turn goes on without them, the
- * error logged once (#2017). A
- * turn on a host gets the copy its install ships there (#207). A root is a whole folder, so a persona that turned any
- * of Postbox’s skills off gets none of them (#207). Says whether Codex took them.
+ * Gives this turn’s app-server Postbox’s skills (agent-plugin.mjs) as an extra skills root, held only in memory, and
+ * none to a persona that turned any of them off (designs/architecture/agent-setup.md, “Postbox’s own skills” and
+ * “Each persona’s skills”). A Codex without the method answers with an error, and the turn goes on without them, the
+ * error logged once (#2017). Says whether Codex took them.
  * @param {(method: string, params?: any) => Promise<any>} request
  * @param {{ remote?: import('./adapter.mjs').RemoteContext | null, env?: NodeJS.ProcessEnv, persona?: any,
  *   log?: (line: string) => void }} [turn]  remote: ctx.remote, for a turn on a host; log: where a failure is said
@@ -69,10 +67,11 @@ export async function openCodexThread(ctx, request, open) {
 }
 
 /**
- * Starts, forks or resumes the thread, and says which (`kind`), for the guide it still needs.
+ * Starts, forks or resumes the thread, and says which (`kind`), for the guide it still needs. takeBackMs: how long a
+ * resume another process holds waits for its holder’s stop (codex-writer.mjs).
  * @returns {Promise<{ opened: any, fresh: boolean, kind: 'start' | 'resume' | 'fork' }>}
  */
-async function openThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig }) {
+async function openThread(ctx, request, { sourceThreadId, fork, cwd, model, openConfig, takeBackMs }) {
   await addPostboxSkills(request, { remote: ctx.remote, persona: ctx.persona });
   const start = () => request('thread/start', { cwd, ...(model ? { model } : {}), ...openConfig });
   if (fork?.turnId && sourceThreadId)
@@ -84,7 +83,9 @@ async function openThread(ctx, request, { sourceThreadId, fork, cwd, model, open
   if (!sourceThreadId) return { opened: await start(), fresh: false, kind: 'start' };
   try {
     // Without excludeTurns the answer holds the thread's whole history: past a host's 8 MiB line it never arrives (#1705).
-    return { opened: await request('thread/resume', { threadId: sourceThreadId, cwd, excludeTurns: true, ...openConfig }), fresh: false, kind: 'resume' };
+    const resume = () => request('thread/resume', { threadId: sourceThreadId, cwd, excludeTurns: true, ...openConfig });
+    // Another app-server on the host may still write it: taken back from the agent’s own earlier turn there (#2081).
+    return { opened: await resumeTakingBack(ctx, sourceThreadId, resume, takeBackMs), fresh: false, kind: 'resume' };
   } catch (error) {
     // -32600 is a generic invalid request, with no missing-rollout discriminator. Match the recorded text and exact
     // thread id deliberately: a broader regex would discard saved history on unrelated resume errors (#587).

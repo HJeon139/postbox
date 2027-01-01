@@ -16,7 +16,7 @@ test('a commit that adds a home path fails, naming its commit and file', async (
   const dir = await repo();
   const sha = await commit(dir, 'notes.md', `see ${HOME_PATH}\n`);
   const { status, err } = scan(dir, 'main..HEAD');
-  assert.equal(status, 1);
+  assert.equal(status, 3);
   assert.match(err, new RegExp(`^${sha} notes\\.md: home path at line 1$`, 'm'));
 });
 
@@ -32,7 +32,7 @@ test('the tool run through a symlink to the checkout’s folder still scans, and
     encoding: 'utf8',
     timeout: 20_000,
   });
-  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.equal(run.status, 3, run.stdout + run.stderr);
   assert.match(run.stderr, new RegExp(`^${sha} notes\\.md: home path at line 1$`, 'm'));
 });
 
@@ -42,7 +42,7 @@ test('a home path added in one commit and removed in a later one still fails', a
   await commit(dir, 'notes.md', 'see nothing\n');
   assert.equal(git(dir, 'show', 'HEAD:notes.md'), 'see nothing');
   const { status, err } = scan(dir, 'main..HEAD');
-  assert.equal(status, 1);
+  assert.equal(status, 3);
   assert.match(err, new RegExp(`^${sha} notes\\.md: `, 'm'));
 });
 
@@ -96,7 +96,7 @@ test('a merge whose conflict resolution adds a home path fails, naming the merge
   assert.equal(spawnSync('git', ['merge', '-q', 'side'], { cwd: dir, env }).status, 1, 'the merge conflicts');
   const sha = await commit(dir, 'c.txt', `${HOME_PATH}\n`, 'merge side');
   const { status, err } = scan(dir, 'main..HEAD');
-  assert.equal(status, 1);
+  assert.equal(status, 3);
   assert.match(err, new RegExp(`^${sha} c\\.txt: home path at line 1$`, 'm'));
 });
 
@@ -109,7 +109,7 @@ test('a merge with no conflict that adds a file of its own fails, naming the mer
   git(dir, 'merge', '-q', '--no-commit', 'side');
   const sha = await commit(dir, 'evil.txt', `${HOME_PATH}\n`, 'merge side');
   const { status, err } = scan(dir, 'main..HEAD');
-  assert.equal(status, 1);
+  assert.equal(status, 3);
   assert.match(err, new RegExp(`^${sha} evil\\.txt: home path at line 1$`, 'm'));
 });
 
@@ -129,7 +129,7 @@ test('a commit message whose trailer holds a home path fails, naming the commit�
   const dir = await repo();
   const sha = await commit(dir, 'notes.md', 'one\n', `change notes\n\nSeen-at: ${HOME_PATH}`);
   const { status, err } = scan(dir, 'main..HEAD');
-  assert.equal(status, 1);
+  assert.equal(status, 3);
   assert.match(err, new RegExp(`^${sha} message: home path at line 3$`, 'm'));
 });
 
@@ -145,7 +145,7 @@ test('a text file that .gitattributes marks “-diff” is still checked', async
   const sha = await commit(dir, 'notes.md', `see ${HOME_PATH}\n`);
   await commit(dir, 'notes.md', 'see nothing\n');
   const { status, err } = scan(dir, 'main..HEAD');
-  assert.equal(status, 1);
+  assert.equal(status, 3);
   assert.match(err, new RegExp(`^${sha} notes\\.md: home path at line 1$`, 'm'));
 });
 
@@ -155,7 +155,7 @@ test('a file outside the folder the tool runs in is checked, whatever diff.relat
   await writeFile(join(dir, 'sub', 'ok.md'), 'fine\n');
   const sha = await commit(dir, 'top.md', `see ${HOME_PATH}\n`);
   const { status, err } = scan(join(dir, 'sub'), 'main..HEAD', { 'diff.relative': 'true' });
-  assert.equal(status, 1);
+  assert.equal(status, 3);
   assert.match(err, new RegExp(`^${sha} top\\.md: home path at line 1$`, 'm'));
 });
 
@@ -167,7 +167,7 @@ test('two changes a few lines apart are read as two hunks, whatever diff.interHu
   git(dir, 'switch', '-q', 'work');
   const sha = await commit(dir, 'a.txt', eightLines({ 1: HOME_PATH, 6: 'X' }));
   const { status, err } = scan(dir, 'main..HEAD', { 'diff.interHunkContext': '5' });
-  assert.equal(status, 1);
+  assert.equal(status, 3);
   assert.match(err, new RegExp(`^${sha} a\\.txt: home path at line 2$`, 'm'));
 });
 
@@ -176,7 +176,7 @@ test('the findings are reported oldest commit first', async () => {
   const first = await commit(dir, 'one.md', `${HOME_PATH}\n`);
   const second = await commit(dir, 'two.md', `${HOME_PATH}\n`);
   const { status, err } = scan(dir, 'main..HEAD');
-  assert.equal(status, 1);
+  assert.equal(status, 3);
   const shas = err
     .split('\n')
     .filter((line) => line.includes(': home path'))
@@ -189,7 +189,7 @@ test('colors, prefixes and an external diff in a person’s own config don’t c
   const sha = await commit(dir, 'notes.md', `see ${HOME_PATH}\n`);
   const config = { 'color.ui': 'always', 'diff.noprefix': 'true', 'diff.external': 'false' };
   const { status, err } = scan(dir, 'main..HEAD', config);
-  assert.equal(status, 1);
+  assert.equal(status, 3);
   assert.match(err, new RegExp(`^${sha} notes\\.md: home path at line 1$`, 'm'));
 });
 

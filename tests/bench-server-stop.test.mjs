@@ -1,6 +1,5 @@
 // The server bench’s stop and its report write (#508, tools/bench-server.mjs): every size runs in order until a
-// signal, which waits for the size in progress, or the report’s write, before it exits. Split from
-// tests/bench-server.test.mjs, which was at its size cap.
+// signal, which waits for the size in progress, or the report’s write, before it exits.
 
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';

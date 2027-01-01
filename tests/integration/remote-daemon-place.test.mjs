@@ -96,3 +96,14 @@ test('#1614 only a folder the daemon makes for one is closed or dropped', async 
   assert.ok(existsSync(join(folder, 'a.txt')));
   assert.ok(existsSync(place.dir));
 });
+
+test('#2592 a copy of a folder below its repository’s top is named without a trailing slash, as a host’s path must be', async (t) => {
+  const { folder, ask } = await daemon(t);
+  mkdirSync(join(folder, 'web'));
+  writeFileSync(join(folder, 'web', 'b.txt'), 'b\n');
+  git(folder, 'add', '-A');
+  git(folder, 'commit', '-q', '-m', 'web');
+  const made = await ask({ id: 'o1', do: 'open', folder: join(folder, 'web'), name: 'n', branch: 'postbox/n-n' });
+  assert.equal(made.why, undefined);
+  assert.equal(made.place.folder, join(made.place.dir, 'web'));
+});

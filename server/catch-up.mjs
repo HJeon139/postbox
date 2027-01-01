@@ -76,7 +76,6 @@ export function turnTail(memory, se, exclude) {
  * reads on from the stub, where the item was, so what came after it isn’t skipped. In the conversation the marker is
  * seenItem. A topic or side thread has no members, and its marker is seenIn for that thread on the conversation’s
  * sessions (threadCatchUp, #1041). Pending, so a marker a catch-up just wrote behind a held commit moves too (#956).
- * Moved from server/runtime.mjs.
  * @param {import('./memory-service.mjs').Memory} memory @param {string} threadId @param {string} id  the item moved @param {string} stubId  the stub in its place
  */
 export function moveMarkers(memory, threadId, id, stubId) {

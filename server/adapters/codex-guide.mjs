@@ -1,11 +1,7 @@
-// Gives a resumed or forked Codex thread the guide Postbox built for this turn (#2006). thread/resume and thread/fork
-// accept developerInstructions but don’t send them to the model (checked with codex-cli 0.167.0 and 0.174.0, by
-// tools/backend-conformance.mjs): the thread keeps the guide it started with. So when the guide differs from the one
-// the thread has, it goes into the thread’s history as one developer message, through thread/inject_items.
-//
-// The agent’s state keeps one record, `codexGuide`: the thread, a hash of the guide it started with (`start`, null when
-// Postbox didn’t see the start), and a hash of the guide it has now (`now`). A compaction can fold an injected message
-// away but keeps the thread’s own developer instructions, so after one the thread is taken to have its start guide.
+// Gives a resumed or forked Codex thread the guide Postbox built for this turn, through thread/inject_items, since
+// Codex doesn’t send a resume’s or a fork’s developerInstructions to the model (codex-cli 0.167.0 and 0.174.0, #2006;
+// designs/architecture/adapters.md, “Thinking, subagents and the guide”).
+
 import { createHash } from 'node:crypto';
 
 /** The words before the guide, so the model reads it as replacing every guide before it. */
@@ -29,11 +25,9 @@ function save(/** @type {any} */ ctx, /** @type {GuideRecord} */ record) {
 
 /**
  * Brings the thread `id` up to `guide`. A new thread got it as developerInstructions. A resume or a fork whose thread
- * already has this guide needs nothing; otherwise it’s injected, and recorded once Codex answers, since the injected
- * item is in the thread’s history from then on, whatever happens to the turn. A fork starts from the record of the
- * thread it came from (`sourceThreadId`), while that thread never had a guide injected. A /compact turn (`compact`) delivers nothing: it isn’t a prompt.
- * Codex answering inject_items with any JSON-RPC error, a missing method on an older Codex or another refusal, doesn’t
- * fail the turn: it runs on the guide the thread has, and the server log says so once per error code.
+ * already has this guide needs nothing; otherwise it’s injected, and recorded once Codex answers. A /compact turn
+ * (`compact`) delivers nothing. An error from inject_items doesn’t fail the turn: it runs on the guide the thread has,
+ * and the server log says so once per error code.
  * @param {any} ctx @param {(method: string, params?: any) => Promise<any>} request
  * @param {{ id: string, guide: string, opened: 'start' | 'resume' | 'fork', sourceThreadId?: string | null,
  *   compact?: boolean, log?: (line: string) => void }} turn

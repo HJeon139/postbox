@@ -1,37 +1,34 @@
-// How a CLI turn’s processes are stopped (#126). Each turn’s CLI starts in its own process group (spawn with
-// detached: true), so Stop reaches every process under a launcher, such as a shim that starts the real CLI.
-//
-// Claude Code runs each Bash call, in the foreground or in the background, in a session of its own (setsid), so its
-// tool shells aren’t in that group. Recorded with ps on claude 2.1.296 (the pull request for #126 has the output):
-// - SIGINT to the CLI: it stops its tool shells itself (task_notification “stopped”), then exits.
-// - SIGKILL to the CLI: its tool shells live on, with ppid 1. A background job keeps writing to its output file.
-// So Stop sends SIGINT to the group, and if the CLI hasn’t exited after the grace period, SIGKILL to the group and to
-// every tool shell’s group it had. To keep a background job running, the CLI gets SIGKILL at once, since its SIGINT
-// handler would stop the job, and the job’s group is kept so Postbox can stop it later.
-//
-// A job to keep is found by what its shell runs (runsCommand), which isn’t always the command Claude Code was given: it
-// applies a leading `cd <dir> &&` itself, for one (#164). A job Postbox still can’t tell apart is never killed: the shells
-// it might be stay running with it, so the person’s choice to keep it holds, and its own Stop stops them all.
+// How a CLI turn’s processes are stopped (#126): each turn’s CLI starts in its own process group (detached: true).
+// Stop sends SIGINT to the group, then after the grace period SIGKILL to what’s left of it and to every tool shell’s
+// group but a kept job’s; to keep a job, the CLI gets SIGKILL at once (stopTurn).
 
 import { execFile } from 'node:child_process';
 import { signalGroupId } from '../../shared/signal-group.mjs';
-import { runsCommand } from '../../shared/tool-shells.mjs';
+import { shellsOf } from './job-shells.mjs';
 
 /** Stop’s grace period between SIGINT and SIGKILL. */
 export const GRACE_MS = 3000;
 
 /**
- * @typedef {{ pid: number, ppid: number, pgid: number, command: string }} Proc
+ * How long Stop on a remote turn waits for its host to say the turn ended (#2081): past the daemon’s own grace between
+ * SIGINT and SIGKILL (STOP_GRACE_MS, 10 s), with time for its answer to come back.
+ */
+export const REMOTE_STOP_MS = 20_000;
+
+/**
+ * @typedef {{ pid: number, ppid: number, pgid: number, command: string, leads?: boolean }} Proc  leads: it leads a session (setsid)
  * @typedef {(pid: number, signal: NodeJS.Signals | 0) => any} KillFn
  */
 
-/** Parses `ps -o pid=,ppid=,pgid=,command=` output. */
-export function parsePs(text) {
+/** Parses `ps -o pid=,ppid=,pgid=,command=` output, or with `stat=` before the command. @param {string} text @param {boolean} [stat] */
+export function parsePs(text, stat = false) {
   /** @type {Proc[]} */
   const out = [];
   for (const line of String(text).split('\n')) {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s(.*)$/.exec(line);
-    if (m) out.push({ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), command: m[4] });
+    if (!m) continue;
+    const [, state, command] = (stat && /^\s*(\S+)\s(.*)$/.exec(m[4])) || [null, null, m[4]];
+    out.push({ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), command, ...(state && { leads: state.includes('s') }) });
   }
   return out;
 }
@@ -49,8 +46,8 @@ export function listProcesses() {
   };
   return new Promise((resolve) => {
     try {
-      execFile('ps', ['axww', '-o', 'pid=,ppid=,pgid=,command='], { timeout: 2000, maxBuffer: 16 * 1024 * 1024 }, (err, out) =>
-        resolve(err ? failed(err) : parsePs(String(out))),
+      execFile('ps', ['axww', '-o', 'pid=,ppid=,pgid=,stat=,command='], { timeout: 2000, maxBuffer: 16 * 1024 * 1024 }, (err, out) =>
+        resolve(err ? failed(err) : parsePs(String(out), true)),
       );
     } catch (e) {
       resolve(failed(e));
@@ -59,6 +56,9 @@ export function listProcesses() {
 }
 let psFailed = false;
 
+// Claude Code runs each Bash call in a session of its own (setsid), so its tool shells aren’t in the CLI’s group.
+// Recorded with ps on claude 2.1.296: on SIGINT the CLI stops its tool shells itself, then exits; SIGKILL to the
+// CLI leaves them running with ppid 1, and a background job keeps writing to its output file.
 /** The tool shells under a CLI’s process group: processes started by one in the group, each leading a group of its own. */
 export function shellGroups(procs, pgid) {
   const members = new Set(procs.filter((p) => p.pgid === pgid).map((p) => p.pid));
@@ -99,37 +99,30 @@ export function signalPgid(pgid, signal, kill = process.kill) {
  */
 
 /**
- * Stops one turn’s CLI and everything it started. Resolves once the signals are sent with the background jobs it kept,
- * [{ id, pgid, groups }], and `gone`, which resolves once the CLI’s whole group has exited. That’s later than the spawned
- * process when it’s a launcher: a shim can exit on SIGINT while the CLI under it, in the same group, runs on (#126), so
- * the group gets SIGKILL after the grace period unless it’s empty by then.
- *
- * With jobs to keep, the CLI gets SIGKILL at once whatever happens, since its SIGINT would stop them. A job whose shell
- * runsCommand finds is kept in that shell’s group. One it can’t find is never killed (#164): every other tool shell may
- * be it, so they’re all kept as its groups, and the shells that are kept jobs’ own are the only ones known not to be. A
- * job with no tool shell left at all isn’t in kept.
+ * Stops one turn’s CLI and everything it started, keeping the background jobs in `keep`
+ * (designs/architecture/background-processes.md, “Keeping a job”). Resolves once the signals are sent, with the jobs
+ * it kept and `gone`, which resolves once the CLI’s whole group has exited, or 5 s after the grace period (unkilled).
  * @param {any} child  the CLI, as spawned (detached)
  * @param {{ keep?: { id: string, command: string }[], exited: Promise<any>, graceMs?: number, pollMs?: number, kill?: KillFn,
- *           list?: () => Promise<Proc[]>, unkilled?: () => void }} opts  exited: resolves when the spawned process has exited;
- *           unkilled: called when it gives up on a group that outlived SIGKILL, which may still be working
+ *           list?: () => Promise<Proc[]>, find?: typeof shellsOf, unkilled?: () => void, remoteMs?: number, unreached?: () => void }} opts
+ *   exited: resolves when the spawned process has exited; unkilled: called when it gives up on a group that outlived
+ *   SIGKILL, which may still be working; remoteMs and unreached: a remote turn’s deadline, and what hears it passed (stopRemote)
  * @returns {Promise<{ kept: { id: string, pgid: number, groups: KeptGroup[] }[], gone: Promise<void> }>}
  */
-export async function stopTurn(child, { keep = [], exited, graceMs = GRACE_MS, pollMs = 100, kill = process.kill, list = listProcesses, unkilled }) {
-  if (child?.remote) return stopRemote(child);
+export async function stopTurn(
+  child,
+  { keep = [], exited, graceMs = GRACE_MS, pollMs = 100, kill = process.kill, list = listProcesses, find = shellsOf, unkilled, ...o },
+) {
+  if (child?.remote) return stopRemote(child, o);
   const pid = child?.pid;
   const shells = pid ? shellGroups(await list().catch(() => []), pid) : [];
   /** @type {{ id: string, pgid: number, groups: KeptGroup[] }[]} */
   const kept = [];
   if (keep.length) {
-    const used = new Set();
-    const found = keep.map((j) => {
-      const s = shells.find((x) => !used.has(x.pgid) && runsCommand(x, j.command));
-      if (s) used.add(s.pgid);
-      return { id: j.id, shell: s ?? null };
-    });
+    const { found, others: unmatched } = find(shells, keep);
     /** @param {Proc} s @returns {KeptGroup} */
     const group = (s) => ({ pgid: s.pgid, command: s.command });
-    const rest = shells.filter((s) => !used.has(s.pgid)).map(group);
+    const rest = unmatched.map(group);
     for (const f of found) {
       if (f.shell) kept.push({ id: f.id, pgid: f.shell.pgid, groups: [group(f.shell)] });
       else if (rest.length) kept.push({ id: f.id, pgid: rest[0].pgid, groups: rest });
@@ -164,6 +157,7 @@ export async function stopTurn(child, { keep = [], exited, graceMs = GRACE_MS, p
       unkilled?.();
       finish();
     }, graceMs + 5000);
+    // The whole group, not only the spawned process: a shim can exit on SIGINT while the CLI under it runs on (#126).
     const watch = setInterval(() => {
       if (leaderExited && !groupAlive(pid, kill)) finish();
     }, pollMs);
@@ -178,10 +172,8 @@ export async function stopTurn(child, { keep = [], exited, graceMs = GRACE_MS, p
 /**
  * A CLI turn’s Stop (#126). When the turn is aborted, `start` stops it (stopTurn), and `settle` ends the turn once the
  * CLI’s whole group has exited, so the session’s next turn never runs beside it. A turn that wasn’t stopped ends at once.
- * `now` stops it without an abort, and `off` stops listening, once the turn has ended on its own.
- *
- * A stop that fails ends the turn too, and says why: the session is never left stopping. Its rejection is handled as
- * the stop starts, not when the CLI closes, since one left unhandled until then would bring Postbox down.
+ * `now` stops it without an abort; `off` stops listening once the turn has ended on its own. A stop that fails ends
+ * the turn too, and says why: the session is never left stopping.
  * @param {AbortSignal} signal
  * @param {() => Promise<{ gone: Promise<void> }>} start
  * @returns {{ now: () => void, settle: (end: () => void) => void, off: () => void }}
@@ -190,6 +182,7 @@ export function stopOnAbort(signal, start) {
   /** @type {Promise<{ gone: Promise<void> }> | null} */
   let stopping = null;
   const onAbort = () => {
+    // Handled as the stop starts, not when the CLI closes: a rejection left unhandled until then would bring Postbox down.
     stopping ??= start().catch((e) => {
       console.error(`Postbox couldn’t stop a turn’s processes, so it ended the turn anyway: ${e?.message ?? e}`);
       return { gone: Promise.resolve() };
@@ -207,34 +200,47 @@ export function stopOnAbort(signal, start) {
 /**
  * Stops one background job by its tool shell, found under a CLI that’s still running. Resolves to the job’s group, or
  * null if no shell runs its command. For a remote child it’s false, at once: a job’s own Stop isn’t offered for a turn
- * on a host (#120, remote-hosts.md “Stop, in all three”), and like null it’s falsy, so a caller that only checks for a
- * group still refuses.
+ * on a host (#120, designs/architecture/remote-hosts.md, “A background job’s own Stop”), and like null it’s falsy, so a
+ * caller that only checks for a group still refuses.
  * @param {any} child @param {{ command: string }} job
- * @param {{ kill?: KillFn, list?: () => Promise<Proc[]>, graceMs?: number }} [opts]
+ * @param {{ kill?: KillFn, list?: () => Promise<Proc[]>, find?: typeof shellsOf, graceMs?: number }} [opts]
  */
-export async function stopJobUnder(child, job, { kill = process.kill, list = listProcesses, graceMs = GRACE_MS } = {}) {
+export async function stopJobUnder(child, job, { kill = process.kill, list = listProcesses, find = shellsOf, graceMs = GRACE_MS } = {}) {
   if (child?.remote) return false;
   if (!child?.pid) return null;
-  const shell = shellGroups(await list().catch(() => []), child.pid).find((s) => runsCommand(s, job.command));
+  const { shell } = find(shellGroups(await list().catch(() => []), child.pid), [{ id: '', command: job.command }]).found[0];
   if (!shell) return null;
   stopPgid(shell.pgid, { kill, graceMs });
   return shell.pgid;
 }
 
 /**
- * Stop for a turn on a remote host (#120). The child is server/remote/process.mjs’s: its kill sends the daemon’s `stop`
- * (the daemon sends SIGINT, then SIGKILL after its own grace period, to the runner’s group on the host), and `gone`
- * resolves when the daemon reports the turn ended, as the child’s exit or close. The local kill and ps are never used:
- * a host’s process ID means nothing here, and -pid on the laptop would signal an unrelated group. No job is kept,
- * whatever `keep` asked for: keeping jobs isn’t offered for a remote turn, and the adapter reports each one as stopped.
- * @param {any} child
+ * Stop for a turn on a remote host (#120): the child’s kill sends the daemon’s `stop`, and `gone` resolves when the
+ * daemon reports the turn ended, or after remoteMs, when `unreached` hears it. It never uses the local kill or ps, since
+ * a host’s process ID means nothing here (designs/architecture/remote-hosts.md, “The adapters stay; only the process
+ * moves”), and keeps no job (the same doc, “Stop sends SIGINT”).
+ * @param {any} child @param {{ remoteMs?: number, unreached?: () => void }} [o]
  * @returns {Promise<{ kept: { id: string, pgid: number, groups: KeptGroup[] }[], gone: Promise<void> }>}
  */
-async function stopRemote(child) {
+async function stopRemote(child, { remoteMs = REMOTE_STOP_MS, unreached } = {}) {
   const gone = new Promise((resolve) => {
     if (child.ended || child.exitCode != null || child.signalCode != null) return resolve(undefined);
-    child.once('exit', () => resolve(undefined));
-    child.once('close', () => resolve(undefined));
+    const ended = () => {
+      clearTimeout(timer);
+      resolve(undefined);
+    };
+    // A host that hasn’t answered may never have had the stop, and its process may still run there, holding what it
+    // held, such as a Codex thread (#2081): send it again, and end the turn rather than hold it for good. The child
+    // also sends it again at each welcome.
+    const timer = setTimeout(() => {
+      child.stopAgain?.();
+      unreached?.();
+      resolve(undefined);
+    }, remoteMs);
+    // Unlike a local stop’s, it doesn’t hold Postbox open: the runtime keeps a stop that waits on a host across a restart (askStop).
+    timer.unref?.();
+    child.once('exit', ended);
+    child.once('close', ended);
   });
   remoteKill(child, 'SIGINT');
   return { kept: [], gone };

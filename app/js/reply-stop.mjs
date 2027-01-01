@@ -1,5 +1,5 @@
 // What a reply shows about Stop: why it stopped (#215, #249), the background jobs it started that are still running,
-// each with its own Stop (#129), and whether its header says it’s running (#288). jobRows moved from app/js/thread.mjs.
+// each with its own Stop (#129), and whether its header says it’s running (#288).
 
 import { api } from './client.mjs';
 import { h, timeOf } from './dom.mjs';

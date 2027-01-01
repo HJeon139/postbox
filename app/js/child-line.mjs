@@ -12,6 +12,9 @@ const STATE = /** @type {Record<string, string>} */ ({
   done: 'finished',
   failed: 'failed',
   stopped: 'stopped',
+  // One that stays after its result (server/child-stay.mjs), and one that left after a day with no turn.
+  stays: 'finished, and stays for questions',
+  idle: 'left after a day with no turn',
 });
 
 /** @type {Record<string, (it: any) => HTMLElement>} */
@@ -29,6 +32,6 @@ export const CHILD_LINES = Object.freeze({
     const copy = it.copyOf ? `, a copy of ${it.copyOf}` : '';
     return h('div.col.sys-line', icon('agent', 'i-sm'), h('span', h('b', it.by), ' started ', name, copy, h('span.dim', ` · ${how}`)));
   },
-  // Someone wrote to one that had left (server/child-close.mjs).
+  // Someone wrote to one that had left (server/child-close.mjs), or an agent left with messages unread (server/unread-left.mjs).
   'child-gone': (it) => h('div.col.sys-line', icon('agent', 'i-sm'), it.text),
 });

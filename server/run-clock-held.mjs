@@ -1,7 +1,6 @@
 // The turns a run clock holds that came another way than the agent’s inbox, kept for its resume, and dropped once
 // none can run: at the expiry, at a void, and when the session is deleted (#1526). A Retry or a Send now that would
 // start a turn the clock holds is refused instead of held, so no reply says it was retried while nothing runs.
-// Moved from server/run-clock.mjs.
 
 import { clockOver } from '../shared/run-clock.mjs';
 import { httpError } from './helpers.mjs';

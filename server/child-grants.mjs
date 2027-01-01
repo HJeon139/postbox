@@ -2,7 +2,9 @@
 // parent may, as the parent is now, and never more. Its record holds a copy of its parent’s grants, changed whenever the
 // parent’s are, and the conversation’s rules are read from its parent at each turn.
 
+import { fromHostsCopy } from './adapters/hosts-copy.mjs';
 import { copiesOf } from './child-worktree.mjs';
+import { httpError } from './helpers.mjs';
 import { hostOf } from './remote/placement.mjs';
 
 /** The persona fields that say what an agent may do. Its folder is its own worktree, and its model its own choice. */
@@ -52,8 +54,11 @@ export function childrenOf(rt, personaId) {
 /** A child’s worktree on this computer. One on a host has paths that mean nothing here, or something else. @param {any} persona @returns {import('./child-worktree.mjs').Place | null} */
 const placeHere = (persona) => (hostOf(persona) ? null : (persona?.child?.place ?? null));
 
-/** The worktrees on this computer of the children here now. @param {any} rt @returns {import('./child-worktree.mjs').Place[]} */
-export const placesOf = (rt) => children(rt).flatMap(({ persona }) => placeHere(persona) ?? []);
+/**
+ * The worktrees on this computer of the children here now, copies of a folder here: not one moved from another computer,
+ * whose repositories are paths there (child-move.mjs). @param {any} rt @returns {import('./child-worktree.mjs').Place[]}
+ */
+export const placesOf = (rt) => children(rt).flatMap(({ persona }) => (persona?.child?.back ? [] : (placeHere(persona) ?? [])));
 
 /** The children a session started, and theirs. @param {any} rt @param {string} sessionId @returns {any[]}  their sessions */
 export function under(rt, sessionId) {
@@ -90,17 +95,21 @@ const LISTS = /** @type {const} */ (['allow', 'ask', 'deny']);
  * @returns {{ allow: string[], ask: string[], deny: string[] }}
  */
 export function rulesOf(rt, se, saved) {
-  const up = rt.store.pending.persona(se?.personaId)?.child;
+  const persona = rt.store.pending.persona(se?.personaId);
+  const up = persona?.child;
   const above = up && rt.store.pending.session(up.by);
   const own = (saved?.id === se?.id && saved?.rules) || se?.rules;
-  const parents = above ? rulesOf(rt, above, saved) : { allow: [], ask: [], deny: [] };
+  const inherited = above ? rulesOf(rt, above, saved) : { allow: [], ask: [], deny: [] };
+  // A parent on another computer’s allows and asks name what it may do there, with that computer’s paths: they stop at
+  // the computer’s edge. Its denies still hold a child here, since they only take away (#2592).
+  const parents = above && !sameComputerAbove(rt, persona) ? { ...inherited, allow: [], ask: [] } : inherited;
   return /** @type {any} */ (Object.fromEntries(LISTS.map((k) => [k, [...new Set([...parents[k], ...(own?.[k] ?? [])])]])));
 }
 
 /** The folders the person added for this conversation, the same way. @param {any} rt @param {any} se @param {Saved} [saved] @returns {string[]} */
 export function addDirsOf(rt, se, saved) {
-  const up = rt.store.pending.persona(se?.personaId)?.child;
-  const above = up && rt.store.pending.session(up.by);
+  const persona = rt.store.pending.persona(se?.personaId);
+  const above = sameComputerAbove(rt, persona);
   const own = (saved?.id === se?.id && saved?.addDirs) || se?.addDirs;
   return [...new Set([...(above ? addDirsOf(rt, above, saved) : []), ...(own ?? [])])];
 }
@@ -108,9 +117,22 @@ export function addDirsOf(rt, se, saved) {
 /** The folders the person let an agent read, the same way, and for a child the one its copy was made from. @param {any} rt @param {any} se @returns {string[]} */
 export function readDirsOf(rt, se) {
   const persona = rt.persona(se.personaId);
+  const above = sameComputerAbove(rt, persona);
+  // The repositories its copy was made from, where they are on this computer: one moved here from another names its
+  // parent’s, which are paths on that computer (child-move.mjs).
+  const from = persona?.child?.back ? [] : (placeHere(persona)?.repos ?? []);
+  return [...new Set([...(above ? readDirsOf(rt, above) : []), ...from, ...(se?.readDirs ?? [])])];
+}
+
+/**
+ * The session that started a child, when it’s on the same computer: the folders a parent on another computer may read
+ * or add are paths there, and mean nothing, or something else, here (#2592). @param {any} rt @param {any} persona
+ */
+function sameComputerAbove(rt, persona) {
   const up = persona?.child;
   const above = up && rt.store.pending.session(up.by);
-  return [...new Set([...(above ? readDirsOf(rt, above) : []), ...(placeHere(persona)?.repos ?? []), ...(se?.readDirs ?? [])])];
+  if (!above) return null;
+  return hostOf(rt.store.pending.persona(above.personaId)) === hostOf(persona) ? above : null;
 }
 
 /**
@@ -119,6 +141,7 @@ export function readDirsOf(rt, se) {
  * @param {any} rt @param {any} persona @param {any} project @param {any} adapter  its own @returns {Promise<string[]>}
  */
 export async function ruleFolders(rt, persona, project, adapter) {
+  if (fromHostsCopy(persona)) throw httpError(409, 'An agent working in a copy from a host reads no saved rules, so no folder keeps a rule for it.');
   let at = persona;
   while (at.child) at = rt.store.pending.persona(at.child.parent);
   if (at === persona) return [await adapter.folderFor(persona, project)];

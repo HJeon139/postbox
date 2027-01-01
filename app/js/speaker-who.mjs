@@ -1,6 +1,5 @@
 // A message’s speaker line: the agent’s ring, its handle and the time, or “You” for the person’s own, and another
-// person’s name for theirs (#1742). Moved out of
-// app/js/thread.mjs, which draws the transcript and calls it for each message that names its speaker.
+// person’s name for theirs (#1742).
 
 import { mockMarker } from './agent-facts.mjs';
 import { S } from './client.mjs';

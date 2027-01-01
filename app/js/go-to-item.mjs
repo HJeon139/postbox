@@ -1,7 +1,6 @@
-// Going to an item in the same transcript from a line that stands for it: a moved item's stub (#49) and a retired
-// app's link to what replaced it (#193). Both bring the item into view and focus what answers it. Moved from
-// thread.mjs and apps.mjs, where each had the same steps. The jump goes through jumpTo, so the item stays where it
-// lands while what's between draws (#712), after the window mounts it if it's off the page (#866).
+// This module jumps to an item in the same transcript from a moved-item stub (#49) or retired-app link (#193).
+// It mounts the item if the window holds it off-page (#866), then uses `jumpTo` so late layout between
+// here and the target doesn’t pull it away (#712).
 
 import { answerControl } from './answer-control.mjs';
 import { reach } from './open-threads.mjs';

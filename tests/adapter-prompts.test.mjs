@@ -175,27 +175,75 @@ test('Antigravity records neither its rules nor its prompt when agy never starte
   assert.deepEqual(recorded, []);
 });
 
+/** A Codex turn’s context, recording its prompts. @param {any[]} recorded @param {any} [over] */
+const codexCtx = (recorded, over = {}) => ({
+  persona: { handle: 'critic', model: 'gpt-5.6-terra', effort: 'medium', permissionMode: 'acceptEdits' },
+  project: { folder: `${CODEX_ROOT}/project` },
+  handles: ['critic'],
+  state: {},
+  signal: new AbortController().signal,
+  mcpUrl: 'http://127.0.0.1:1/mcp?session=s1',
+  text: () => {},
+  activity: () => {},
+  status: () => {},
+  saveState: () => {},
+  checkpoint: () => {},
+  pathOf: () => null,
+  prompt: (p) => recorded.push(p),
+  ...over,
+});
+
 test('Codex records the developer instructions its thread opens with, and the input turn/start sends', async () => {
   const seen = [];
   const adapter = new CodexAdapter({ workRoot: CODEX_ROOT, spawnImpl: () => fakeAppServer(seen) });
   const recorded = [];
-  const ctx = {
-    persona: { handle: 'critic', model: 'gpt-5.6-terra', effort: 'medium', permissionMode: 'acceptEdits' },
-    project: { folder: `${CODEX_ROOT}/project` },
-    handles: ['critic'],
-    state: {},
-    signal: new AbortController().signal,
-    mcpUrl: 'http://127.0.0.1:1/mcp?session=s1',
-    text: () => {},
-    activity: () => {},
-    status: () => {},
-    saveState: () => {},
-    checkpoint: () => {},
-    pathOf: () => null,
-    prompt: (p) => recorded.push(p),
-  };
+  const ctx = codexCtx(recorded);
   await adapter.deliver({}, { kind: 'user', text: 'Say hello.' }, ctx);
   assert.equal(recorded.length, 1);
   assert.equal(recorded[0].guide, seen.find((x) => x.method === 'thread/start').params.developerInstructions);
   assert.equal(recorded[0].text, seen.find((x) => x.method === 'turn/start').params.input[0].text);
+});
+
+const PLACES = 'Places free for temporary agents now: 2; one started past them waits.';
+
+test('#2650 Codex, Kiro and Antigravity each give the free places in the turn they pass', async () => {
+  const codexSeen = [];
+  /** @type {any[]} */
+  const codex = [];
+  const persona = { handle: 'critic', backend: 'codex', model: 'gpt-5.6-terra', effort: 'medium', permissionMode: 'acceptEdits', tools: ['shell'] };
+  await new CodexAdapter({ workRoot: CODEX_ROOT, spawnImpl: () => fakeAppServer(codexSeen) }).deliver(
+    {},
+    { kind: 'user', text: 'Hi.' },
+    codexCtx(codex, { persona, places: PLACES }),
+  );
+  assert.ok(codex[0].text.includes(PLACES), 'Codex');
+
+  /** @type {any[]} */
+  const kiro = [];
+  const kiroPersona = { ...kiroCtx().persona, backend: 'kiro-cli', tools: ['shell'] };
+  await kiroOn(started(kiroSpawn([{ lines: kiroFixture('first'), code: 0 }], []))).deliver(
+    {},
+    { kind: 'user', text: 'Hi.' },
+    kiroCtx({ persona: kiroPersona, places: PLACES, prompt: (/** @type {any} */ p) => kiro.push(p) }),
+  );
+  assert.ok(kiro[0].text.includes(PLACES), 'Kiro');
+
+  const root = tempDir('pb-prompt-agy-');
+  const lines = readFileSync(new URL('fixtures/antigravity-cli/block.jsonl', import.meta.url), 'utf8')
+    .trim()
+    .split('\n');
+  const agy = new AntigravityCliAdapter({
+    workRoot: join(root, 'work'),
+    settingsFile: join(root, 'settings.json'),
+    spawnImpl: /** @type {any} */ (agySpawn(lines, [])),
+    env: {},
+  });
+  /** @type {any[]} */
+  const said = [];
+  const base = agyCtx(said);
+  await agy.deliver({}, { kind: 'user', text: 'Hi.' }, { ...base, persona: { ...base.persona, backend: 'antigravity-cli', tools: ['shell'] }, places: PLACES });
+  assert.ok(
+    said.some((p) => typeof p.text === 'string' && p.text.includes(PLACES)),
+    'Antigravity',
+  );
 });

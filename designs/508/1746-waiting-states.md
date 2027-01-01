@@ -60,6 +60,8 @@ When the room line turns “Stalled”, Postbox wakes the agent that posted the 
 
 - **It goes to an agent, not the person.** The agent can act; designs/intent.md, “Agents work together without waiting on you”, asks that work move without the person.
 - **Once per block, until the block changes.** Postbox notes the block’s version when it wakes for it, and wakes for that block again only after the block is updated. A block left with a stalled step after its work was done elsewhere costs one turn, not one after every quiet spell: each wake is a paid turn while the person may be away. A room whose only open blocks were all woken for stays “Stalled” on its line and wakes no one.
+- **A review that waits on its author too** (#2586). A review sent back to its author, by the person or an agent reviewer, is open work as an open step is: an author that ends its turn without revising (“I’ll revise next turn”) would otherwise never run again. When nothing has run for 10 minutes, Postbox wakes the review’s author with the same notice, naming the review and ending with how it stands ([`../review-state.md`](../review-state.md), “Who it waits on”). Open progress blocks come first. Every review stalled on one author goes in one wake, each with how it stands, since each wake is a paid turn. It wakes once per review until a new revision or review entry. The room line still reads “Quiet”: it counts only open steps.
+- **Found from the mark indexes.** The open progress blocks and the reviews that wait on their authors are each kept in an index beside the thread’s list (`shared/marked-items.mjs`), so a look costs what is open, never the room’s history.
 - **No setting and no coordinator role.** Postbox doesn’t know who coordinates a room; the agent that posted the open steps is the one that said the work is its own.
 
 ## Tests
@@ -68,6 +70,7 @@ When the room line turns “Stalled”, Postbox wakes the agent that posted the 
 - A room with an open progress step and nothing running reads “Stalled”; closing the step reads “Quiet”; a scheduled wake reads “Waiting”.
 - The line adds nothing to `needs.mjs`’s count, the tab title or notifications: a test fails if it does.
 - On a fake clock, a stall of 10 minutes wakes the open block’s owner once. Two stalls on an unchanged block, with another turn in the room between them, give one wake; an update to the block between them gives two. Waking again on an unchanged block fails the first.
+- A review sent back by the person, and one sent back by an agent reviewer, wakes its author once after 10 minutes with nothing run, and not again while it’s unchanged, across a restart too; a request made again after a revision wakes it again; two reviews stalled on one author make one wake naming both; a revision, a confirm block that asks the person, or closing the review wakes no one (`tests/stall-wakes-review.test.mjs`, #2586).
 - A room whose progress steps are held by background work reads “Waiting”, and a step marked stalled at a turn’s end reads “Quiet” until 10 minutes pass with nothing run.
 - A browser spec in both runs shows the header line for “Waiting”, “Stalled” and “Quiet”, and the sidebar rows for a queued message, a scheduled wake and a paused run clock.
 

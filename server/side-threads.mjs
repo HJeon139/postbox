@@ -5,6 +5,7 @@
 
 import { HOP_LIMIT } from '../shared/limits.mjs';
 import { endFixes } from './apps.mjs';
+import { askMarks } from './asked-report.mjs';
 import { atCap, stopChain } from './chain-stop.mjs';
 import { isChild, noCard } from './child-asks.mjs';
 import { joinConversation } from './conversation-join.mjs';
@@ -23,14 +24,11 @@ export { HOP_LIMIT };
 export const SUMMARY_WAKES_NO_ONE = 'A summary for the conversation wakes no one: finish it, and the person decides the rest.';
 
 /**
- * An agent wakes another (#110, #228, #372): by an @-mention in what it said (itemId, that message). It
- * reaches the persona’s one session in the conversation, as an entry in its inbox there, which answers there; a busy
- * one takes it when its turn ends. `bounce`: the wake is a reply going back on its own to the agent that woke its writer,
- * not a mention its writer wrote (reply-back.mjs, #1518). An add card keeps it, so the note on a wake held there says
- * it’s a reply, and so does the entry, so a turn only such replies woke may end quietly (#1543); otherwise a reply that
- * came back is a mention like any other (#1523). `wake: false` stores it for the end of the waker’s turn to wake
- * (mention-entries.mjs). A persona the conversation doesn’t have needs the person: a card asks to add it. Past
- * HOP_LIMIT wakes in a row without you, the chain stops: the wake doesn’t go, and the room says so once (#1623).
+ * An agent wakes another by an @-mention in what it said (itemId, that message), as an entry in its inbox (#110, #228,
+ * #372). `bounce`: a reply going back on its own (reply-back.mjs). An add card and the entry keep its mark, so a turn
+ * only such replies woke may end quietly (designs/rooms-at-scale.md, “A reply that names no one”, #1543). `wake: false`
+ * stores it for the end of the waker’s turn to wake (mention-entries.mjs). Past HOP_LIMIT wakes in a row without the
+ * person, the chain stops: the wake doesn’t go, and the room says so once (#1623).
  */
 
 export function agentWake(
@@ -93,7 +91,8 @@ export function agentWake(
   // The woken agent answers from its session in the conversation (#110): the message is an entry in its inbox there,
   // which starts its turn now, or once its turn ends (designs/rooms-at-scale.md, “Delivery”).
   const waits = rt.running.busy(target.id);
-  const entry = { sessionId: target.id, threadId: at, source: 'mention', itemId: it.id, from: from.handle, ...(retryId ? { retryId } : {}), bounce };
+  const asked = askMarks(rt, from.id, fromTurnId, p.handle);
+  const entry = { sessionId: target.id, threadId: at, source: 'mention', itemId: it.id, from: from.handle, ...(retryId ? { retryId } : {}), bounce, asked };
   rt.delivery.send(entry, { wake });
   // itemId: the message the wake went out as, so a turn’s further mentions reuse it rather than post it again.
   return { ok: true, itemId: it.id, message: waits ? `Woke @${p.handle}: it’s busy, so it answers when its current turn ends.` : `Woke @${p.handle}.` };

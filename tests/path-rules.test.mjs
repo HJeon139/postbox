@@ -1,8 +1,6 @@
-// Always allow on a Read, Edit or Write card saved a rule that allowed nothing (tester’s gitpush runs, 8 Nov 2026): the
-// rule was `Edit(/abs/file)`, and both Claude Code and Postbox’s own matcher read one leading slash as relative to the
-// settings file’s folder. An absolute path needs two (`Edit(//abs/file)`). So each later edit of that file asked again,
-// though the card said it wouldn’t. The once rule, passed as --allowedTools, had the same form. And Claude Code matches
-// paths only in Read and Edit rules, so a Write, MultiEdit or NotebookEdit card now saves an Edit rule, which covers them.
+// Path permission rules from cards: absolute paths use a double leading slash (`Edit(//abs/file)`) so Claude Code
+// and Postbox don’t read them as folder-relative, glob metacharacters are escaped, and Write, MultiEdit and
+// NotebookEdit save as Edit rules.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

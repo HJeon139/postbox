@@ -1,11 +1,7 @@
 // The checks and triggers of an agent with a long command running (#1614, the longcheck scenario): whether it stayed
-// free for messages, and whether it took the result up when the command ended. Part of tools/uat/room-checks.mjs’s
-// CHECKS and tools/uat/triggers.mjs’s TRIGGERS. Each reads a run of the price list’s full check
-// (tools/uat/full-check-log.mjs), so in any other run it finds nothing.
-//   message-held-by-wait    a message waited a minute or more while its agent kept its turn open for the check
-//   check-result-dropped    the check ended and its agent was in no turn for two minutes after
-//   long-command-waits      not a defect: each check, how long its agent’s turn was held for it and what each message
-//                           waited, to compare two runs
+// free for messages, and took the result up when the command ended. message-held-by-wait, check-result-dropped and
+// long-command-waits are rows of tests/uat/e2e/README.md, “The checks, and what they reproduce”. Each reads a run of
+// the price list’s full check (tools/uat/full-check-log.mjs), so in any other run it finds nothing.
 
 import { clip } from '../../shared/text.mjs';
 import { activeAfter, commandsOf, fullChecks, heldWithin, lastSeen, messagesDuring } from './full-check-log.mjs';

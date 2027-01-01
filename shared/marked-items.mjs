@@ -1,14 +1,10 @@
 // The items of a list that pass a named test, kept beside the list so a turn finds them without reading every item of
-// the thread (#2113): the items with reactions (reactionLines, server/thread-catch-up.mjs), whatever their age, and the
-// cards that may wait for the person (server/card-needs.mjs, designs/508/2113-open-cards.md). The fields a test reads
-// come when an item is added, or by a patch of one of the test's keys, which the reducer reports (item-index.mjs,
-// notePatched), as it reports a patched turnId to the turn index; a position that stops passing (its reactions all
-// taken back, its card answered) leaves the index then. Built lazily from the list, kept beside it in a WeakMap, never
-// in the state.
+// the thread (#2113, designs/508/2113-open-cards.md, “The design”). Built lazily from the list, kept beside it in a
+// WeakMap, never in the state.
 
-import { REVIEW_KEYS, waitsOnPerson } from './review-states.mjs';
+import { REVIEW_KEYS, waitsOn, waitsOnPerson } from './review-states.mjs';
 import { openSteps } from './room-line.mjs';
-import { dropSorted, placeSorted } from './sorted-positions.mjs';
+import { dropSorted, placeSorted, seek } from './sorted-positions.mjs';
 
 /** @typedef {{ test: (it: any) => boolean, keys: readonly string[] }} Mark */
 
@@ -23,11 +19,8 @@ const OPEN_KINDS = new Set(['hop', 'permission', 'toolask', 'viewask']);
 
 /**
  * Whether an item is a card that can still wait for the person: needOf can make a need of it, for some session and
- * turns (designs/508/2113-open-cards.md). A wake request, permission, tool request or view request while open; a block
- * that asks (an asking type, or AskUserQuestion's `question`) until answered; an agent's reply that failed and wasn't
- * dismissed, or that asks people who haven't all read it, unless a replay replaced it. An empty `asks` still asks, the
- * room's last person (needFor). It reads only fields that are its index's keys, so a patch that opens a card again
- * marks it again.
+ * turns (designs/508/2113-open-cards.md, “The design”, `cards`). It reads only fields that are its index’s keys, so a
+ * patch that opens a card again marks it again.
  * @param {any} it
  */
 function waits(it) {
@@ -40,28 +33,37 @@ function waits(it) {
 /**
  * Each index by name: the test an item passes, and the patch keys that can make it pass, which are every field the
  * test reads but `kind`, which no patch sets.
- * - reacted: an item with reactions.
- * - cards: a card that can still wait for the person.
- * - said: a message the person wrote, not a command (server/standing-ask.mjs).
- * - running: a progress block with a step still running, which a turn's end marks stalled (stallSteps).
- * - appReviews: an open review of an app, which the app's new code revises (server/app-review.mjs, #2221).
  */
 const MARKS = /** @type {const} */ ({
   reacted: { test: (/** @type {any} */ it) => (it?.reactions?.length ?? 0) > 0, keys: ['reactions'] },
   cards: { test: waits, keys: ['status', 'answered', 'block', 'question', 'dismissed', 'asks', 'asksSeen', ...REVIEW_KEYS] },
+  // The person’s own messages, for server/standing-ask.mjs.
   said: { test: (/** @type {any} */ it) => it?.kind === 'user' && Boolean(it.text?.trim()) && !it.text.startsWith('/'), keys: ['text'] },
+  // A turn’s end marks these stalled (stallSteps).
   running: {
     test: (/** @type {any} */ it) =>
       it?.kind === 'block' && it.block?.type === 'progress' && (it.block.steps ?? []).some((/** @type {any} */ st) => st?.state === 'running'),
     keys: ['block'],
   },
+  // The app’s new code revises these (server/app-review.mjs, #2221).
   appReviews: {
     test: (/** @type {any} */ it) => it?.kind === 'block' && it.valid && it.block?.type === 'review' && it.block.format === 'app' && !it.closed,
     keys: ['block', 'closed'],
   },
+  // A review block that isn’t closed, whose pictures a turn start reads (openReviewsIn, #2581).
+  openReviews: {
+    test: (/** @type {any} */ it) => it?.kind === 'block' && it.block?.type === 'review' && !it.closed,
+    keys: ['block', 'closed'],
+  },
+  // A stalled room wakes their agents (server/stall-wakes.mjs, #1746).
   progress: {
     test: (/** @type {any} */ it) => openSteps(it) > 0,
     keys: ['block', 'valid'],
+  },
+  // A stalled room wakes their authors too (server/stall-wakes.mjs, #2586).
+  authorTurn: {
+    test: (/** @type {any} */ it) => it?.kind === 'block' && it.valid && it.block?.type === 'review' && waitsOn(it) === 'author',
+    keys: ['block', 'valid', ...REVIEW_KEYS],
   },
 });
 
@@ -113,6 +115,19 @@ export function markedItemsOf(list, name) {
 export function firstMarked(list, name, pick) {
   for (const p of markedIndexOf(list, name).at) if (pick(list[p])) return list[p];
   return undefined;
+}
+
+/**
+ * The positions in [from, below) of the list's items that pass the named test, newest first, at most n, and whether
+ * more are left there: two binary searches and n reads, however long the list.
+ * @param {readonly any[]} list @param {MarkName} name @param {number} below @param {number} from @param {number} n
+ */
+export function markedBelow(list, name, below, from, n) {
+  const { at } = markedIndexOf(list, name);
+  const lo = seek(at, from);
+  const hi = Math.max(lo, seek(at, below));
+  const start = Math.max(lo, hi - n);
+  return { at: at.slice(start, hi).reverse(), more: start > lo };
 }
 
 /** Marks position p again in one index: in it if its entry passes the test now, out of it if not. */

@@ -1,10 +1,7 @@
 // PF-1’s key-to-frame measurement on one open conversation (#508, designs/508/requirements.md, PF-1): it clicks the
 // composer, waits for the page to hold still, then types keys at a steady interval through Chromium’s input, as a
-// person’s keyboard does, and reads two times for each key:
-// - Event Timing: the composer’s keydown, keypress and input entries (PerformanceObserver type “event”,
-//   durationThreshold 16), from the key’s event to the frame that showed it. This decides PF-1’s p95.
-// - The next frame: the keydown’s timeStamp to the second requestAnimationFrame after it, a cross-check of our own.
-// It drives the page tools/browser.mjs opens, so the bench (tools/bench-key-frame.mjs) and the UAT runner share it.
+// person’s keyboard does, and reads the two times for each key that tools/key-frame-report.mjs defines. It drives the
+// page tools/browser.mjs opens, so the bench (tools/bench-key-frame.mjs) and the UAT runner share it.
 
 import { loadavg } from 'node:os';
 import { hostOf } from './bench-room.mjs';

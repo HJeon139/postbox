@@ -135,7 +135,7 @@ test('#1664 after a restart, an app left fixing with no app-check turn to come s
   // What a stop before this fix left: the app fixing, its entry delivered.
   assert.equal(leftFixing({ patch: { state: 'delivered' } }), 'note');
   assert.equal(leftFixing(null), 'note', 'with no entry at all');
-  // A resend the restart cut off fails instead of going again (Delivery’s start).
+  // A resend a crash cut off fails instead of going again (Delivery’s start).
   assert.equal(leftFixing({ patch: { state: 'taken', takenBy: 'turn_x', resend: true } }), 'note');
   assert.equal(leftFixing({ appId: 'other', patch: { state: 'waiting' } }), 'note', 'another app’s check doesn’t hold this one');
 });
@@ -143,6 +143,12 @@ test('#1664 after a restart, an app left fixing with no app-check turn to come s
 test('#1664 after a restart, an app whose app-check entry still waits stays fixing', () => {
   assert.equal(leftFixing({ patch: { state: 'waiting' } }), 'fixing');
   assert.equal(leftFixing({ patch: { state: 'taken', takenBy: 'turn_x' } }), 'fixing');
+});
+
+test('#2644 after a clean shutdown, an app whose app-check resend that shutdown stopped stays fixing: it goes again', () => {
+  assert.equal(leftFixing({ patch: { state: 'taken', takenBy: 'turn_x', resend: true, shutdownTurn: 'turn_x' } }), 'fixing');
+  // The mark of a shutdown that stopped an earlier take: a crash cut this one off, so it fails.
+  assert.equal(leftFixing({ patch: { state: 'taken', takenBy: 'turn_y', resend: true, shutdownTurn: 'turn_x' } }), 'note');
 });
 
 test('#1664 after a restart, an app whose app-check turn was cut off stays fixing: the turn goes again', async () => {

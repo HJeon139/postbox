@@ -15,7 +15,7 @@ import { readJsonSync, writeAtomicSync } from './daemon-files.mjs';
  * @param {Daemon} d @param {string} turn @param {number} pid
  */
 export function keptSilence(d, turn, pid) {
-  const kept = readJsonSync(d.p.turn(turn, TURN_FILES.silence));
+  const kept = readJsonSync(d, d.p.turn(turn, TURN_FILES.silence));
   if (!kept || typeof kept !== 'object' || kept.pid !== pid || !Number.isFinite(kept.at)) return null;
   if (typeof kept.bootId !== 'string' || kept.bootId !== d.proc.bootId()) return null;
   return Math.max(0, d.now() - kept.at);

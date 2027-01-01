@@ -1,25 +1,7 @@
-// Checks that a change adds no nested ternary (#685). Biome’s style/noNestedTernary isn’t on in biome.json, since main
-// still has hits, so this runs it on its own. Each hit is keyed by the trimmed text of its lines, and a key with more
-// hits now, over every file the change touches, than at the merge base fails: so moving, reindenting or splitting code
-// with an old hit passes, even into a new file or out of a deleted one (#752), while a copy, an edited line, or a new
-// hit that replaces a removed one with other text fails. The excess is put on added lines first, as “on a changed
-// line”; one left on an unchanged line is reported as its file’s count, since Biome reports the inner ternary’s span:
-// an outer “a ? 1 :” added above an unchanged “b ? 2 : 3” puts no hit on an added line. The ones already on main stay
-// until they’re fixed.
-//
-// A real exception carries `lint-allow ternary: <reason>` on the line this names or the line above, and such a hit is
-// left out both now and at the base (#753). Only that line-level form counts: `lint-allow-file ternary` excuses nothing,
-// so a whole file can’t opt out, and a failure in a file that has one says so. A `biome-ignore` for the rule would pass
-// here but fails `npm run lint` as an unused suppression, since the rule isn’t on in biome.json.
-//
-// The change is the diff from the merge base with main, or upstream’s when that is newer (tools/merge-base.mjs), to the
-// working tree, so edits not yet committed count too; files git doesn’t track yet don’t, and CI sees only committed
-// files. Only added, modified and renamed .mjs, .js and .cjs files are read, with the repo’s biome.json, so a file
-// Biome doesn’t lint is skipped. Biome runs once on those files, and once more on their blobs at the merge base and
-// those of the deleted ones (a renamed one’s under its old path, a new one counting 0), copied into a temp folder:
-// `biome lint --stdin-file-path` prints no diagnostics. Its cost grows with the changed files and their size, one
-// `git show` each, never with the whole tree. With no base, it fails in CI and skips elsewhere. `npm run lint:project`
-// runs it.
+// Checks that a change adds no nested ternary (#685), counting hits by their text against the merge base, so moved code
+// passes and a copy fails (designs/architecture/code-quality.md, “How lint-ternary counts”). A real exception carries
+// `lint-allow ternary: <reason>` on the line this names or the line above (#753); `lint-allow-file ternary` excuses
+// nothing, so a whole file can’t opt out.
 //
 //   node tools/lint-ternary.mjs        against origin/main and upstream/main, or origin/$BASE_REF when that is set
 //   node tools/lint-ternary.mjs REF    against REF
@@ -167,8 +149,9 @@ function biomeReport(/** @type {string} */ top, /** @type {string[]} */ files) {
 
 /**
  * The hits in these files’ blobs at the base, each under its path now, or its old one for a deleted file. They’re
- * copied into a temp folder with the repo’s biome.json, less its plugins, which only lint browser specs and live in the
- * repo. A repo with no biome.json gets an empty one, Biome’s defaults, as its working tree has.
+ * copied into a temp folder, since `biome lint --stdin-file-path` prints no diagnostics, with the repo’s biome.json,
+ * less its plugins, which only lint browser specs and live in the repo. A repo with no biome.json gets an empty one,
+ * Biome’s defaults, as its working tree has.
  * @param {string} top @param {(args: string[]) => string} git @param {string} at @param {{ path: string, oldPath: string }[]} files
  */
 function baseHits(top, git, at, files) {
@@ -207,10 +190,10 @@ export function changedRanges(diff) {
 /**
  * Prints what a failing run found, and a line for each failing file whose lint-allow-file ternary excused nothing, and
  * returns the exit code.
- * @param {string} top @param {{ at: string, refs: string[] }} base @param {{ path: string, start: number }[]} hits
+ * @param {string} top @param {{ at: string, refs: string[], from: string }} base @param {{ path: string, start: number }[]} hits
  * @param {{ path: string, before: number, after: number }[]} risen
  */
-function failed(top, { at, refs }, hits, risen) {
+function failed(top, base, hits, risen) {
   for (const hit of hits) console.log(`${hit.path}:${hit.start}: nested ternary on a changed line`);
   for (const file of risen) console.log(`${file.path}: ${ternaries(file.after)}, up from ${file.before} not allowed at the base`);
   for (const path of new Set([...hits, ...risen].map((found) => found.path))) {
@@ -219,12 +202,12 @@ function failed(top, { at, refs }, hits, risen) {
   }
   const found = [];
   if (hits.length) found.push(`${ternaries(hits.length)} on a changed line`);
-  if (risen.length) found.push(`${risen.length === 1 ? '1 file' : `${risen.length} files`} with more than at ${at.slice(0, 8)}`);
+  if (risen.length) found.push(`${risen.length === 1 ? '1 file' : `${risen.length} files`} with more than at ${base.at.slice(0, 8)}`);
   const how = 'Use an if, or a small named helper with early returns; a real exception carries lint-allow ternary: <reason>.';
   const n = hits.length + risen.length;
   // The count after the name is what the pre-commit hook reads to name this lint (#787).
   console.log(`\nlint-ternary: ${n} problem${n === 1 ? '' : 's'}: ${found.join(', and ')}. ${how}`);
-  console.log(comparedWith(at, refs, process.env));
+  console.log(comparedWith(base, process.env));
   return 1;
 }
 
@@ -239,7 +222,8 @@ function main() {
   const git = (/** @type {string[]} */ args) =>
     execFileSync('git', args, { cwd: top, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
   const candidates = baseRefs(process.argv[2], process.env);
-  const { at, refs } = mergeBase(git, candidates);
+  const base = mergeBase(git, candidates);
+  const { at } = base;
   if (!at) {
     const result = noBase('lint-ternary', candidates.join(' or '), process.env);
     console.log(result.message);
@@ -253,14 +237,14 @@ function main() {
   const deleted = listed('--diff-filter=D').filter((file) => LINTED.test(file.path));
   const files = changed.map((file) => file.path);
   const now = files.length ? unexcused(top, nestedTernaries(biomeReport(top, files))) : [];
-  const base = baseHits(top, git, at, [...changed, ...deleted]);
+  const old = baseHits(top, git, at, [...changed, ...deleted]);
   const marked = now.map((hit) => ({ ...hit, added: overlapsAdded(added.get(hit.path) ?? [], hit.start, hit.end) }));
-  const excess = excessHits(base, marked);
+  const excess = excessHits(old, marked);
   const hits = excess.filter((hit) => hit.added);
   const count = (/** @type {Hit[]} */ among, /** @type {string} */ path) => among.filter((hit) => hit.path === path).length;
   const unchanged = new Set(excess.filter((hit) => !hit.added).map((hit) => hit.path));
-  const risen = [...unchanged].map((path) => ({ path, before: count(base, path), after: count(now, path) }));
-  if (hits.length || risen.length) return failed(top, { at, refs }, hits, risen);
+  const risen = [...unchanged].map((path) => ({ path, before: count(old, path), after: count(now, path) }));
+  if (hits.length || risen.length) return failed(top, base, hits, risen);
   console.log(`lint-ternary: no nested ternary added since ${at.slice(0, 8)}: each one here matches one there, moved or not.`);
   console.log('Files git doesn’t track aren’t checked: CI sees only committed files.');
   return 0;

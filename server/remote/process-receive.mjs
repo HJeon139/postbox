@@ -1,6 +1,6 @@
-// What a remote turn’s child does with the daemon’s messages for its turn (process.mjs, whose header is the design):
-// out.jsonl’s lines applied once each and acked, in.jsonl’s lines, the look for a line lost in a drop, and errors.
-// Each takes the child first.
+// What a remote turn’s child does with the daemon’s messages for its turn (designs/architecture/remote-hosts.md, “The
+// link and the remote process on the laptop”): out.jsonl’s lines applied once each and acked, in.jsonl’s lines, the
+// look for a line lost in a drop, and errors. Each takes the child first.
 
 /** @typedef {import('./process.mjs').RemoteProcess} RemoteProcess */
 
@@ -23,6 +23,8 @@ export function handle(p, m) {
       p.inUpTo = Math.max(p.inUpTo, m.upTo);
       return p.pump();
     case 'caught-up':
+      // in.jsonl’s read from base has shown every line, and none was the line lost in a drop: it isn’t there (#2703).
+      if (m.log === 'in' && p.checking) p.settle(false);
       // A read’s first pass has sent what the log had (the Codex rebuild waits for both logs’).
       return void p.emit('caught-up', { log: m.log, size: m.size });
     case 'jobs':
@@ -69,13 +71,14 @@ export function apply(p, m) {
 /** An in.jsonl line: emitted once, and looked at for a line lost in a drop. @param {{ offset: number, next: number, text: string, cut?: boolean }} m @param {RemoteProcess} p */
 export function applyIn(p, m) {
   const c = p.checking;
-  if (c && m.offset >= c.base) {
-    if (!m.cut && m.text === c.line) p.settle(true);
-    else if (m.next === c.end) p.settle(false);
+  // Only the line itself decides here: another writer’s line, even one ending where it would, proves nothing (#2703).
+  const found = c && m.offset >= c.base && !m.cut && m.text === c.line;
+  if (m.offset >= p.inNext) {
+    p.inNext = m.next;
+    if (!m.cut) p.emit('stdin-line', { offset: m.offset, next: m.next, text: m.text });
   }
-  if (m.offset < p.inNext) return;
-  p.inNext = m.next;
-  if (!m.cut) p.emit('stdin-line', { offset: m.offset, next: m.next, text: m.text });
+  // The next write takes its base from inNext. A replay can settle the same look without another event (#2811).
+  if (found && p.checking === c) p.settle(true);
 }
 
 /** The lost line was found in in.jsonl, or found missing and is sent again. @param {boolean} arrived @param {RemoteProcess} p */
@@ -90,14 +93,14 @@ export function settle(p, arrived) {
   p.pump();
 }
 
-/** @param {RemoteProcess} p @param {{ code: string, message: string, re?: string }} m */
+/** @param {RemoteProcess} p @param {{ code: string, message: string, re?: string, log?: 'in' | 'out' }} m */
 export function onDaemonError(p, m) {
   if (m.re === 'start') {
     if (m.code === 'turn-exists' && p.startResent) return p.onStarted();
     return p.fail(Object.assign(new Error(m.message), { code: m.code }));
   }
-  // Only the look for a lost line reads from an offset that may not be a line’s start: its end isn’t there.
-  if (m.re === 'read' && m.code === 'bad-offset' && p.checking) return p.settle(false);
+  // Only in.jsonl’s bad offset settles a look. An older daemon’s unnamed error could be out.jsonl’s (#2811).
+  if (m.re === 'read' && m.log === 'in' && m.code === 'bad-offset' && p.checking) return p.settle(false);
   if (m.re === 'read') return p.fail(Object.assign(new Error(m.message), { code: m.code }));
   if (m.re === 'write') {
     p.note(`A line for the agent’s stdin wasn’t written on the host: ${m.message}`);

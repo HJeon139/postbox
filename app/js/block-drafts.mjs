@@ -1,5 +1,5 @@
 // What the person has typed or picked in an open block and not yet sent: its draft, kept by the block's item id, so a
-// redraw (a revision, a resync) keeps it. Split out of app/js/blocks.mjs.
+// redraw (a revision, a resync) keeps it.
 
 export const drafts = new Map(); // item id → local, unsent input
 /** What each choice and form held as it was first drawn (wordsIn). @type {Map<string, string>} */

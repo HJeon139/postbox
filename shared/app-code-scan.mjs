@@ -1,6 +1,5 @@
-// What an agent app’s code applies, read for the font rule (#1322, shared/app-fonts.mjs): its stylesheets, the
-// attributes of its real tags, and its scripts split into code and strings. Text between tags, HTML, CSS and script
-// comments, and what a script only holds in a string are left out, so an app that shows CSS isn’t read as applying it.
+// What an agent app’s code applies, read for the font rule (#1322, shared/app-fonts.mjs; designs/agent-apps.md,
+// “The block catalog”): its stylesheets, the attributes of its real tags, and its scripts split into code and strings.
 //
 // validateBlock runs this on the server, synchronously, on up to LIMITS.appCode characters, so it reads in one
 // forward pass, with indexOf and character loops and no pattern that can backtrack: an unclosed tag, quote or

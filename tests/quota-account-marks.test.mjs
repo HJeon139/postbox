@@ -1,6 +1,5 @@
 // Out-of-quota marks when places share an account (#2484; server/turn-quota.mjs): a refusal on this computer marks every
-// agent on the account, one on a host only that host’s, and the notice names the place refused. Moved from
-// tests/quota-accounts.test.mjs.
+// agent on the account, one on a host only that host’s, and the notice names the place refused.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

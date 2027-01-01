@@ -99,9 +99,13 @@ test('#856 in an answered review of an app taller than the window, a region near
   await expect
     .poll(async () => (await block.locator('iframe.app-iframe').boundingBox())?.height ?? 0, { message: 'answered review frame stays uncapped' })
     .toBeGreaterThan(1700);
-  const frameBox = await block.locator('iframe.app-iframe').boundingBox();
-  const drawn = await drawnEl.boundingBox();
-  const now = await boxIn(block, '#bottom');
-  expect(drawn && frameBox && drawn.y + drawn.height <= frameBox.y + frameBox.height + 2, 'region sits inside the frame').toBe(true);
-  expect(Math.abs((drawn?.y ?? 0) - now.y), 'region stays over the bottom paragraph').toBeLessThanOrEqual(8);
+  // Retried as one: the agent’s turn reading the answer redraws the block once more (answerDelivered), and a region
+  // read as it’s replaced has no box (#2602).
+  await expect(async () => {
+    const frameBox = await block.locator('iframe.app-iframe').boundingBox();
+    const drawn = await drawnEl.boundingBox();
+    const now = await boxIn(block, '#bottom');
+    expect(drawn && frameBox && drawn.y + drawn.height <= frameBox.y + frameBox.height + 2, 'region sits inside the frame').toBe(true);
+    expect(Math.abs((drawn?.y ?? 0) - now.y), 'region stays over the bottom paragraph').toBeLessThanOrEqual(8);
+  }).toPass({ timeout: 5_000 });
 });

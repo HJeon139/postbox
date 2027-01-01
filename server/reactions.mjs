@@ -1,13 +1,12 @@
-// Reactions (#251): the person and the agents react to a message, block or app with an emoji, as in Slack. The
-// person’s are heard by the agents answering where it is; an agent’s, by the agent whose message it is, and
-// either way at the next turn (server/thread-summary.mjs, reactionLines), never by waking anyone. A reaction lives on
-// its item, with who made it: none for the person, and the agent’s session and handle for an agent. Its event carries
-// what it was, { emoji, on, at, by? }, so the record of each one is the store’s own. Threads owns the items, so a
-// reaction goes through it (server/threads.mjs, Threads.toggleReaction).
+// Reactions (#251) to a message, block or app. The person’s are heard by the agents answering where it is; an agent’s,
+// by the agent whose message it is, either way at the next turn (server/thread-summary.mjs, reactionLines), never by
+// waking anyone. A reaction’s event carries what it was, { emoji, on, at, by? }, so the record of each one is the
+// store’s own.
 
 import { REACTIONS } from '../shared/reactions.mjs';
 import { cutText } from '../shared/text-parts.mjs';
-import { owesReport } from './ending-reaction.mjs';
+import { askedAnswer } from './asked-report.mjs';
+import { answerHeld, owesAnswer, owesReport } from './ending-reaction.mjs';
 import { httpError } from './helpers.mjs';
 
 /** The act that reacts (POST …/items/<id>/act). An agent’s action ids can’t start with @, so none of theirs is this one. */
@@ -66,9 +65,11 @@ function asksToWake(turn, it, se) {
  * included, by the item’s id (read_conversation gives each one’s) or a block’s id. Calling it again takes it back, unless
  * it ends the turn (`end`, ending-reaction.mjs): then one the agent made before stays.
  * @param {import('./threads.mjs').Threads} threads @param {any} se  the agent @param {{ id?: unknown, emoji?: unknown, end?: unknown }} args
- * @param {any} [turn]  the turn that made the call, or null
+ * @param {any} [turn]  the turn that made the call, or null @param {readonly any[]} [took]  the entries that turn took
+ * @param {boolean} [noteOwed]  the agent owes the person a private note’s report (review-note.mjs, owesNoteReport)
+ * @param {(e: any) => void} [reportAsked]  marks an answer once held (asked-report.mjs)
  */
-export function reactTool(threads, se, { id, emoji, end } = {}, turn = null) {
+export function reactTool(threads, se, { id, emoji, end } = {}, turn = null, took = [], noteOwed = false, reportAsked = () => {}) {
   const key = String(id ?? '').trim();
   if (!key) return { ok: false, message: 'Name the item: react { id, emoji }, with an id from read_conversation, or a block’s id.' };
   const found = threads.conversationThreads(se.threadId).flatMap((th) =>
@@ -86,7 +87,31 @@ export function reactTool(threads, se, { id, emoji, end } = {}, turn = null) {
     const r = made ? { on: true } : threads.toggleReaction(threadId, it.id, emoji, { id: se.id, handle: se.handle });
     const what = reactedItem(it, se);
     if (ends && owesReport(turn))
-      return { ok: true, message: `You reacted ${emoji} to ${what}. You haven’t said what you did this turn, so what you write next is posted.` };
+      return { ok: true, held: true, message: `You reacted ${emoji} to ${what}. You haven’t said what you did this turn, so what you write next is posted.` };
+    if (ends && owesAnswer(turn, it, took)) {
+      answerHeld(turn, it.id);
+      return {
+        ok: true,
+        held: true,
+        message: `You reacted ${emoji} to ${what}. What you write next is posted: if you’ve answered it already (a progress block isn’t an answer), or it asks nothing of you, write nothing.`,
+      };
+    }
+    // A reaction to the person’s own message the turn took is held only for their answer, as above.
+    if (ends && noteOwed && !took.some((e) => e.source === 'person' && e.itemId === it.id))
+      return {
+        ok: true,
+        held: true,
+        message: `You reacted ${emoji} to ${what}. You haven’t reported to the person since the private note on your commit, so what you write next is posted: report the final commit and who checked it, naming them without @.`,
+      };
+    const asked = ends ? askedAnswer(turn, it, took) : undefined;
+    if (asked) {
+      reportAsked(asked);
+      return {
+        ok: true,
+        held: true,
+        message: `You reacted ${emoji} to ${what}. If the person is still owed a report on what you asked ${it.handle} for, write it now: it will be posted. If not, react again with end: true and write nothing.`,
+      };
+    }
     if (ends) return { ok: true, ends, message: `You reacted ${emoji} to ${what}. Your turn ends here: what you write now isn’t posted.` };
     if (r.on && asksToWake(turn, it, se))
       return {

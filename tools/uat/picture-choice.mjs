@@ -29,12 +29,9 @@ export function logEvents(data) {
 }
 
 /**
- * The person’s first message and what answered it, from a run’s Postbox data folder: the first visual after it (an
- * app or image block, or a Mermaid fence in a reply), the item that shows it, and how many times the person spoke or
- * clicked before it (0 is the first reply). `nextMessageAt` is when the person next wrote after the input the visual
- * answered, or null: a click on the agent’s own card isn’t a message, since it’s part of getting the answer. `replied` says whether any agent wrote anything,
- * so a run whose agent never answered isn’t read as one that chose words. Null when the log doesn’t hold the person’s
- * first message (a run that never sent one, or a log cut by a snapshot).
+ * The person’s first message and the first visual after it, with how many times the person spoke or clicked before
+ * it (0 is the first reply). `nextMessageAt`: when the person next wrote; a click on the agent’s card isn’t a message.
+ * Null when the log doesn’t hold the person’s first message.
  * @param {string} data  the run’s Postbox data folder
  * @returns {{ question: string, visual: { kind: 'app'|'image'|'diagram', itemId: string, inputsBefore: number } | null, replied: boolean, nextMessageAt: number|null } | null}
  */

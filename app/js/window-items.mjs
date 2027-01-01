@@ -1,5 +1,5 @@
 // The transcript window’s item events (#866): an item added at the end, one moved there, and a stub taking a moved
-// item’s place. Moved from window.mjs for size: each function takes the window.
+// item’s place. Each function takes the window.
 
 import { kindOf } from './window-entry.mjs';
 import * as windowShrink from './window-shrink.mjs';

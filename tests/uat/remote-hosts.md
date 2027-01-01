@@ -80,6 +80,11 @@ A finished turn’s `out.jsonl`, `in.jsonl` and `err.log` are deleted once Postb
 - **Then:** put the sign-in back (`mv ~/.codex/auth.json.uat ~/.codex/auth.json`) and send the Claude Code agent another message: once the host answers, the warnings go.
 - **If not:** a line that says nothing of sign-in means the host answered `unknown` (an older CLI or daemon), which warns of nothing by design.
 
+**1.2b A host whose git is older than 2.48 (#2689)**
+- **Steps:** on a host running Ubuntu 24.04 LTS with its own git (`git --version` there prints 2.43), install and connect as in 1.1, then open its card in Settings › Hosts.
+- **You should see:** before any agent starts, the card says “This host’s git is 2.43.0; a temporary agent can move between this host and another computer only with git 2.48 or newer.”, then names the git-core PPA with both commands, each with **Copy**. The host still connects and runs turns.
+- **If not:** what `git --version` prints on the host, and the welcome’s `problems` in the daemon’s log.
+
 **1.3 Sign-in fails**
 - **Steps:** make ssh unable to sign in without asking. With the temporary agent from Before you start, empty it, in a second terminal here:
 
@@ -233,7 +238,7 @@ Each row of designs/architecture/remote-hosts.md’s “Still to confirm” that
 
 **6.1 Remove, with a turn running**
 - **Steps:** start the long turn from section 2. While it runs, on the host’s card press **Remove…**, read the confirm, and press **Remove Postbox from host.example.com**. Then, on the host, `ls -a ~ | grep postbox-remote` and `pgrep -u "$USER" -fa '\.postbox-remote'`; here, `ls /tmp/pb-uat-remote/remote-tokens/`.
-- **You should see:** the confirm says Postbox stops the daemon and every turn still running, deletes `~/.postbox-remote` there, then forgets the host here, and names the agents placed on it. Then “Removed host.example.com”, “Stopped 1 turn there first.” On the host, both commands print nothing; here, the token file is gone. The personas placed there can’t start a turn until you pick another place for them.
+- **You should see:** the confirm says Postbox stops the daemon and every turn still running, deletes `~/.postbox-remote` there, then forgets the host here, and names the agents placed on it. Then “Removed host.example.com”, “Stopped 1 turn there first.” On the host, both commands print nothing; here, the token file is gone. The personas placed there can’t start a turn until you pick another place for them. While it removes, the button says “Removing Postbox from host.example.com…”, keeps focus, and a second press does nothing.
 - **If not:** if the host can’t be reached or doesn’t confirm, Postbox keeps the host and its token and says why: that’s correct, and you can try again. If a turn there won’t stop, nothing is removed, and the message names it.
 
 ## 7. Clean up

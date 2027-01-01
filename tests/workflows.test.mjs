@@ -67,7 +67,7 @@ test('the browser specs run plain on main, both ways on a batch, late elsewhere,
   assert.match(text, /^ {10}name: playwright-traces-\$\{\{ matrix\.pass \}\}-\$\{\{ matrix\.shard \}\}$/m);
   // GitHub reads '' as false, so the form `plain && '' || '300'` would be late on the plain pass too.
   assert.match(text, /^ {10}POSTBOX_STREAM_LAG: \$\{\{ matrix\.pass == 'late' && '300' \|\| '' \}\}$/m);
-  const shards = (text.match(/^ {8}shard: \[(.*), demo\]$/m)?.[1] ?? '').split(', ').map(Number);
+  const shards = (text.match(/^ {8}shard: \[(.*), demo, budget\]$/m)?.[1] ?? '').split(', ').map(Number);
   const [, every, of] = text.match(/awk -v n="\$SHARD" 'NR % (\d+) == n % (\d+)'/) ?? [];
   assert.equal(every, of);
   assert.deepEqual(
@@ -86,4 +86,8 @@ test('the browser specs run plain on main, both ways on a batch, late elsewhere,
     ['demo-a11y.spec.mjs'],
     'the demo shard’s one file',
   );
+  // The performance budget runs in its own shard, and in no other (#1166).
+  assert.match(text, /specs=tests\/browser\/perf-budget\.spec\.mjs\n/);
+  assert.match(text, /grep -v -e \/demo-a11y -e \/perf-budget /);
+  assert.ok(specs.includes('perf-budget.spec.mjs'), 'the budget shard’s one file');
 });

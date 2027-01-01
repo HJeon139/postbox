@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { folded, lastOf, othersThreads, personFor, personSpoke, reviewersOf, standing, standOf, verdictsOn, withEntry } from '../shared/review-states.mjs';
+import { folded, lastOf, othersThreads, personSpoke, reviewersOf, standing, standOf, verdictsOn, withEntry } from '../shared/review-states.mjs';
 import { random } from './review-true-lines.mjs';
 
 const AGENTS = ['pe_critic', 'pe_perf'];
@@ -16,7 +16,6 @@ const answers = (item) => ({
   verdicts: [1, 2, 3].map((r) => verdictsOn(item, r).map((/** @type {any} */ v) => [v.handle ?? v.personId, v.verdict])),
   standing: [...AGENTS, 'you'].map((who) => [standing(item, who), lastOf(item, who)?.unheard]),
   people: PEOPLE.map((id) => standing(item, 'you', id)),
-  objectors: personFor(item),
   spoke: personSpoke(item),
 });
 

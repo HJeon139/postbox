@@ -1,9 +1,7 @@
-// #136, re-scoped as #416’s option A: in Auto, a Kiro agent runs what its persona’s Tools allow with no refusal, since
-// Kiro has no Auto of its own and Postbox’s rules are its harness. Kiro reads deny over ask over allow, whatever the
-// scope, so every deny kiroRules writes still holds: unticked Tools, publishing, servers turned off, Isolated. And
-// with every edit allowed in the agent’s folders, edits of their .kiro and .git are denied, in Auto and Accept edits:
-// a .kiro/settings/mcp.json the agent wrote would start any command as an MCP server on its next turn, and a
-// .git/config can name a program git runs. The design is sprint4/136-packet-r1.md v2.
+// #136: in Auto, Kiro allows what the persona’s Tools permit and keeps the denies for unticked Tools, publishing,
+// turned-off servers and Isolated. With edits allowed, each folder’s `.kiro` stays denied, since an mcp.json there
+// starts the servers it names on the next turn, and so does its `.git`, whose config can name a program git runs,
+// unless Shell is on in Auto (#1723, below).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

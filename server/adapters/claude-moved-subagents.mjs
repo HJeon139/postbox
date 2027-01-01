@@ -1,10 +1,6 @@
-// An agent that waits only on its subagents takes a message that’s waiting for it (#1614; designs/architecture/
-// background-processes.md, “A subagent the agent waits for”). A subagent in the foreground is a tool call the model
-// waits for, so its turn runs on and every message waits until the subagent ends. When one waits, Postbox asks the CLI to
-// move those calls to the background, as Ctrl+B does in a terminal: each returns at once, the turn ends, the message
-// gets a turn, and the subagent’s end starts one that reports it. Read from 2.1.339: a `control_request`
-// `background_tasks` with the call’s `tool_use_id`, answered by a `control_response` whose `backgrounded` says whether
-// that call was running in the foreground. Without the id it would move the subagent’s own command too.
+// An agent that waits only on its subagents takes a message that’s waiting for it: Postbox moves those calls to the
+// background, as Ctrl+B does (#1614; designs/architecture/background-processes.md, “A subagent the agent waits for”).
+// The request names each call’s `tool_use_id`, since without it the CLI moves the subagent’s own command too (2.1.339).
 
 import { randomUUID } from 'node:crypto';
 import { SUBAGENT_TOOLS } from '../harness-tools.mjs';

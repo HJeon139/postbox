@@ -1,9 +1,5 @@
-// What a Claude Code turn spent (#295). A result’s total_cost_usd and modelUsage run for the session, across
-// --resume, not for the process: three resumed `claude -p` turns of one session (claude 2.1.310, Haiku) reported
-// total_cost_usd 0.003123, 0.005951 and 0.008789, and modelUsage input tokens 2, 4 and 6, while each result’s own
-// usage was that turn’s. So a turn’s cost is its result’s total less the session’s total before the turn, and its
-// tokens are its results’ own usage. The session’s totals are what
-// the adapter saves when a turn ends (ctx.state.spent), so a turn replayed after a restart still subtracts the last.
+// What a Claude Code turn spent (#295): a result’s totals run for the session across --resume, so a turn’s cost is
+// its total less the session’s before it (designs/architecture/work-ledger.md, “What it rests on”).
 
 /**
  * The session’s totals in a result: its cost, and its tokens summed over models.
@@ -27,8 +23,9 @@ export function sessionTotals(e) {
 const less = (/** @type {number} */ a, /** @type {unknown} */ b) => (typeof b === 'number' && a >= b ? Math.round((a - b) * 1e6) / 1e6 : a);
 
 /**
- * A result’s own tokens: its usage is per result, not a running total (each resumed turn above reported 2 input
- * tokens), so a turn’s tokens are its results’ usage added up (claude-stream.mjs).
+ * A result’s own tokens: its usage is per result, not a running total (three resumed turns each reported 2 input
+ * tokens; designs/architecture/work-ledger.md, “What it rests on”), so a turn’s tokens are its results’ usage added
+ * up (claude-stream.mjs).
  * @param {any} e  a result event @returns {Record<string, number>|null}
  */
 export function resultTokens(e) {
@@ -39,11 +36,9 @@ export function resultTokens(e) {
 }
 
 /**
- * A turn’s own cost: its result’s total less the session’s before the turn, when before is the same session’s. A
- * fork’s total includes the session it forked: two sessions resumed in turn in one folder each ran on their own
- * totals, and a `--fork-session` of the first reported 0.011635 against its parent’s 0.008787 (claude 2.1.310). So a
- * fork from the latest point of the session before was taken from subtracts it, and any other fork’s cost is unknown
- * (null) rather than counted again. A new session subtracts nothing.
+ * A turn’s own cost: its result’s total less the session’s before the turn, when before is the same session’s or the
+ * one a fork from its latest point was taken from. Any other fork’s cost is unknown (null), since a fork’s total
+ * includes the session it forked. A new session subtracts nothing.
  * @param {ReturnType<typeof sessionTotals>} totals @param {any} before  the session’s totals when the turn started
  * @param {{ id: string|null, uuid?: string|null }|null} [fork]  the session this turn forks, and where
  * @returns {number|null}

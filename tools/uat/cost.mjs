@@ -1,11 +1,7 @@
-// What a run spent on Claude Code, from the results its sessions report: the one backend that reports dollars.
-//
-// A result’s total_cost_usd is its Claude Code session’s running total, not the cost of that one call: a resumed
-// session continues from the total its transcript saved, so its first result already carries the earlier turns
-// (Claude Code’s published types, sdk.d.ts, on total_cost_usd: “read the latest result rather than summing across results”). Every
-// recorded run shows it: each agent session’s totals only grow, turn after turn. Agents resume their session every
-// turn, and the tester every step, so adding the totals counts every earlier turn again: the longresearch run of
-// 24 October added up to $17.64 for its agents, whose two sessions ended at $1.37 and $0.57.
+// What a run spent on Claude Code, the one backend that reports dollars. A result’s total_cost_usd is its session’s
+// running total, not that call’s (Claude Code’s sdk.d.ts: “read the latest result rather than summing across
+// results”). Agents resume their session every turn, so adding the totals counts every earlier turn again: the
+// longresearch run of 24 October 2026 added up to $17.64 for agents whose two sessions ended at $1.37 and $0.57.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';

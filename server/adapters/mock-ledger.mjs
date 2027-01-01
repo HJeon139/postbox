@@ -1,5 +1,4 @@
-// The mock agents’ work ledger scene (#132). Moved from server/adapters/mock.mjs, whose script calls citationFix and
-// fasterParser.
+// The mock agents’ work ledger scene (#132).
 
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

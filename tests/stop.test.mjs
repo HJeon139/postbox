@@ -508,7 +508,9 @@ test('#129: Stop asks when background jobs run, and stops nothing until you answ
   rt.sendMessage(t.id, { text: 'go' });
   await sleep(5);
   const r = rt.requestStop(se.id);
-  assert.deepEqual(r.ask, { jobs: 1, text: '@developer has 1 background job running. Stop it too?', turnId: rt.turns.get(se.id).id });
+  const { at, ...ask } = r.ask;
+  assert.deepEqual(ask, { jobs: 1, text: '@developer has 1 background job running. Stop it too?', turnId: rt.turns.get(se.id).id });
+  assert.ok(at > 0 && at === store.state.sessions[se.id].stopAsk.at, 'when it was asked, as the session holds it (#2846)');
   assert.equal(rt.turns.has(se.id), true, 'still running');
   assert.equal(store.state.sessions[se.id].stopAsk.text, r.ask.text, 'the ask shows in the conversation');
   rt.dismissStopAsk(se.id);
@@ -647,6 +649,12 @@ test('#129: a kept job whose group is gone has ended; shutting down stops the on
     ['bgB'],
   );
   assert.match(store.state.sessions[se.id].context.join('\n'), /bgA .* has ended/);
+  // bgB ends at its SIGINT: a shutdown waits for that (kept-jobs.mjs); one that ignores it is in tests/process/agy-leftovers.test.mjs.
+  const signal = rt.signalProcess;
+  rt.signalProcess = (/** @type {number} */ pid, /** @type {any} */ sig) => {
+    if (pid === -4242 && sig === 'SIGINT') procs.length = 0;
+    return signal(pid, sig);
+  };
   await rt.stopTurns({ graceMs: 10 });
   assert.deepEqual(k.sent.at(-1), [-4242, 'SIGINT']);
   assert.deepEqual(store.state.sessions[se.id].jobs, []);

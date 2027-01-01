@@ -1,8 +1,9 @@
-// After a Postbox restart, and when Postbox gives up on a turn on a host (#120, server/remote/turns.mjs, the header):
-// a turn that was running is attached again once the host’s welcome lists it, its cards stay open, and the stops
-// asked before the restart are asked again, a removed session’s from its host’s record (#1796); delete and removing
-// the host give up on what waits to attach or to resume.
+// After a Postbox restart, and when Postbox gives up on a turn on a host (#120; designs/architecture/remote-hosts.md,
+// “Turn states”): a turn that was running is attached again once the host’s welcome lists it, its cards stay open, and
+// the stops asked before the restart are asked again, a removed session’s from its host’s record (#1796); delete and
+// removing the host give up on what waits to attach or to resume.
 
+import { recheckChild } from '../child-recheck.mjs';
 import { clockStopConfirmed } from '../run-clock.mjs';
 import { retryHostWake } from '../scheduled-wakes.mjs';
 import { restoreJobs } from './turns-jobs.mjs';
@@ -24,10 +25,12 @@ export function restore(rts) {
   for (const se of Object.values(rts.rt.s.sessions)) {
     const r = se.remoteTurn;
     if (!r) continue;
-    // Stops asked before the restart and not confirmed: asked again. A host removed since can’t be asked, so no one can
+    // Stops asked before the restart and not confirmed: asked again, the person’s still timed from their Stop, so one
+    // the host doesn’t confirm goes again once (checkStops, #2081). A host removed since can’t be asked, so no one can
     // say when its turn ended, if it has: a run clock that waits on it voids its timed run (#1526).
     for (const x of r.stopping ?? []) {
-      if (rts.rt.s.hosts?.[x.hostId]) askStop(rts, se.id, x.hostId, x.turn, { unconfirmed: x.unconfirmed === true });
+      const saved = { at: typeof x.at === 'number' ? x.at : rts.now(), byPerson: x.byPerson === true };
+      if (rts.rt.s.hosts?.[x.hostId]) askStop(rts, se.id, x.hostId, x.turn, { unconfirmed: x.unconfirmed === true, saved });
       else {
         dropStop(rts, se.id, x.turn);
         if (rts.rt.runClock) clockStopConfirmed(rts.rt, se.id, x.turn, rts.now(), 'restart');
@@ -79,13 +82,11 @@ export function keepsCard(rts, it) {
 }
 
 /**
- * Postbox gives up on a session’s turn on its host when nothing here is running it to Stop: one waiting to be
- * attached again (after a restart, or after its link gave up), and a resume waiting for the host. Delete and
- * removing the host call it, after Stop, so nothing attaches or resumes for a conversation deleted or a host Postbox
- * no longer knows. A wake that turn was retries or stops (retryHostWake, #466). The host turn is asked to stop (the
- * daemon stops it as a whole), now if the host is connected, else at its next welcome; it’s in state `stopping`, not
- * `done`, until the daemon confirms it (askStop). Its cards can’t be answered any more. Returns whether there was a
- * turn on the host to give up on.
+ * Gives up on a session’s turn on its host that nothing here runs, so Stop can’t reach it: one waiting to be attached
+ * again, or a resume waiting for the host. Deleting a conversation or one session calls it after Stop
+ * (session-lifecycle.mjs), and so does removing the host, for a turn Stop can’t reach (host-admin.mjs). The host turn is
+ * asked to stop (askStop), its cards can’t be answered any more, and a wake that turn was retries or stops
+ * (retryHostWake, #466). Returns whether there was a turn on the host to give up on.
  * @param {RemoteTurns} rts @param {string} sessionId
  */
 export function cancel(rts, sessionId) {
@@ -113,5 +114,7 @@ export function cancel(rts, sessionId) {
   updateRemote(rts, sessionId, { ...(asked ? {} : { state: 'done', at: rts.now() }), resume: null });
   rts.checkedAt.delete(sessionId);
   if (pending) releaseHost(rts, r.hostId);
+  // Its turn no longer waits to go on there, which held a child whose turn failed (child-waits.mjs, waitsFor; #2548).
+  recheckChild(rts.rt, sessionId);
   return onHost;
 }

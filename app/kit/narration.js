@@ -1,5 +1,4 @@
-// Inlined after the kit in every app page: postbox.narrate and postbox.narration, moved out of kit.js as a concern of
-// their own. They reach Postbox only through postbox.query, and the kit’s resize observer sizes the frame to the player.
+// Inlined after the kit in every app page: postbox.narrate and postbox.narration. They reach Postbox only through postbox.query, and the kit’s resize observer sizes the frame to the player.
 // A block, not a function, keeps its names out of the app’s page, so each is a const: a function declared in a block
 // would still reach the page’s global names.
 

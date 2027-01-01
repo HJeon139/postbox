@@ -1,5 +1,4 @@
 // The words a tool call goes by in the activity list and on the ring (server/tool-labels.mjs), for every backend.
-// Moved from tests/claude-code.test.mjs.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

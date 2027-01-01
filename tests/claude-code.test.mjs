@@ -66,7 +66,7 @@ test('a recorded turn that shows a block: the reply text, and no activity for Po
   assert.ok(ctx.calls.status.some((s) => s.currentStep === 'Showing a block'));
   assert.equal(resultError(m.result), null);
   assert.equal(m.contextWindow, 1_000_000, 'the window comes from the result');
-  // The first request assumed 200K; the result’s real window corrects the ring.
+  // The turn starts from the 200K guess; the model init names, then the result’s real window, correct the ring.
   const last = ctx.calls.status.filter((s) => typeof s.ctx === 'number').at(-1);
   assert.ok(last.ctx < 10, `context should read a few percent of 1M, got ${last.ctx}`);
 });

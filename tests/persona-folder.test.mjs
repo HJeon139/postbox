@@ -1,9 +1,6 @@
-// #990: a persona’s folder (its sheet’s Folder, “Where it works”) is where its agent starts, with shell and edit
-// access, so it passes the check a project’s folder does (#547, server/folder-path.mjs): a full path, as text, with no
-// control or hidden character and no empty, . or .. part, as written but for one / at its end. It isn’t made to
-// exist: the agent’s folder is made at its first turn. Empty still means the project’s folder, or one of its own. A
-// relative one was made under the folder Postbox was started from, and a folder stored before this is refused at the
-// agent’s next turn, never made.
+// Persona folder validation (#990): a persona’s folder must pass the same absolute-path rules as a project folder
+// (#547, server/folder-path.mjs), isn’t created until the first turn, falls back to the project folder when empty, or
+// to a work folder of its own with no project, and rejects invalid stored folders at turn start.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';

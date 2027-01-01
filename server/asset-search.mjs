@@ -1,10 +1,6 @@
-// Search over a room’s text assets (#516, designs/architecture/assets.md, “Assets”): every live text asset’s newest version,
-// split into passages and indexed with BM25 (shared/bm25.mjs), with the stub’s meaning score beside it. One search
-// serves an agent’s search_assets (server/asset-tools.mjs), here or on a host, and an app’s assets.search through the
-// bridge (server/host-tool.mjs), so the room’s data is one store, whoever reads it.
-//
-// A room’s index is built from its assets’ bytes the first time it’s searched, and kept until one of its assets has a
-// new head: the key is every indexed asset’s id, version, hash and name. A few rooms are kept, the most recently searched.
+// Search over a room’s text assets (designs/architecture/assets.md, “Searching assets”): every live text asset’s newest
+// version, split into passages and indexed with BM25, with the stub’s meaning score beside it. One search serves an
+// agent’s search_assets and an app’s assets.search, so the room’s data is one store, whoever reads it.
 
 import { search as bm25, buildIndex, semanticStub } from '../shared/bm25.mjs';
 import { cutText } from '../shared/text-parts.mjs';

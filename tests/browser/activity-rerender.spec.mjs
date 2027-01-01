@@ -1,9 +1,4 @@
-// An activity step redraws only its reply’s activity list (#573). Each tool call, thought or step of a turn sends one
-// item.patch with an activityStep, and the transcript used to build the whole reply again for it: a new Markdown box, a
-// new reply node, and a new sandboxed frame for every diagram in the reply, once per step.
-// On a seeded conversation of 100 agent replies, the last holding a Mermaid diagram, the page counts its own work while
-// steps arrive: Markdown boxes changed, diagram frames added and removed, and reply nodes replaced. Chromium’s layout,
-// style and script counters are recorded beside them.
+// Activity steps redraw only their reply’s activity list, never its Markdown box, diagram frames or reply node (#573).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

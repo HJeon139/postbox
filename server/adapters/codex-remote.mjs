@@ -1,10 +1,6 @@
-// The Codex backend on a remote host (#120, ctx.remote; designs/architecture/remote-hosts.md “Remote hosts”). The app-server runs on that
-// host through its daemon (server/remote/process.mjs), in ctx.remote.folder, with the shim as Postbox’s server. With
-// ctx.remote.attach, Postbox has restarted and the turn is already running there: it’s replayed from out.jsonl and
-// rebuilt from both logs (createCodexRebuild), and the message isn’t sent again. The host turn is the runtime’s
-// (ctx.remote.turn), or the attached one: one deliver is one host turn. Its start carries the message’s attachments,
-// and turn/start’s input names their copies in the turn’s folder there (remote-turn.mjs’s attachmentPaths).
-// server/adapters/codex.mjs runs the turn; this module holds what only a host needs.
+// The Codex backend on a remote host (#120): what only a host needs, while server/adapters/codex.mjs runs the turn
+// through the host’s daemon. How it runs there: designs/architecture/remote-hosts.md,
+// “Each adapter says how it runs remotely”, and how a restart attaches to it, “Postbox restarts”.
 
 import { isSubagentTurn } from '../../shared/codex-turns.mjs';
 import { codexPromptId } from '../remote/host/broker.mjs';
@@ -13,6 +9,7 @@ import { checkRemoteContext } from './adapter.mjs';
 import { postboxMcpApprovalArgs } from './codex-mcp-policy.mjs';
 import { CODEX_MEMORY_OFF } from './codex-memory.mjs';
 import { codexContextWindowArgs, codexWebSearchArgs } from './codex-network.mjs';
+import { REMOTE_STOP_MS, stopTurn } from './process-group.mjs';
 import { hostShim, hostWaitMax, startAttachments } from './remote-turn.mjs';
 import { PERMISSION_WAIT_MARGIN_MS, POSTBOX_SERVER } from './setup.mjs';
 
@@ -31,29 +28,22 @@ export const CODEX_REMOTE = Object.freeze({ stdin: 'held', env: Object.freeze([]
 export const CODEX_CAPABILITIES = Object.freeze({
   resume: true,
   fork: true,
+  // A command its turn leaves running keeps its app-server up, on this computer (codex-live.mjs).
+  liveProcess: true,
   permissions: 'none',
   tools: 'none',
   isolation: false,
   promptTool: false,
+  // A review’s pictures go in as localImage inputs of the turn (codex-input.mjs, #2581).
+  promptImages: 'paths',
   // Postbox’s skills only, as an extra skills root (codex-thread.mjs): the sheet lists those (#207).
   skills: 'postbox',
   remote: CODEX_REMOTE,
 });
 
 /**
- * For a turn on a host (#120): Postbox’s server is the stdio shim there, `command` with `args`, never the laptop’s URL.
- * The values are TOML: “The `value` portion is parsed as TOML” (codex-rs/utils/cli/src/config_override.rs, `-c`’s
- * help, whose examples include `-c 'sandbox_permissions=["disk-full-read-access"]'`), and `args` is an
- * `array<string>` (Codex’s configuration reference, `mcp_servers.<id>.args`). A JSON array of strings is a TOML inline
- * array of basic strings, as a JSON string is a TOML basic string.
- *
- * A shim call can wait on Postbox (a dropped link, say) until the host’s permissionWaitMax, when the daemon gives up on
- * it, so Codex’s own limit on the call comes an hour later, as Claude Code’s shim `timeout` does: else the agent would
- * get Codex’s timeout instead of the daemon’s answer. Codex cuts every MCP tool call at 60 seconds unless
- * `tool_timeout_sec` says otherwise: “Override the default 60s per-tool timeout for an MCP server”, a `number` of
- * seconds (Codex’s configuration reference, `mcp_servers.<id>.tool_timeout_sec`; codex-rs/config/src/mcp_types.rs reads
- * it as an f64 of seconds, which a TOML integer is too). The laptop’s HTTP server gets none: Codex has no
- * permission_prompt (CODEX_CAPABILITIES.permissions), and Postbox’s other tools answer at once.
+ * For a turn on a host (#120): Postbox’s server is the stdio shim there, `command` with `args`, never the laptop’s URL,
+ * with a limit past the host’s wait (designs/architecture/remote-protocol.md, “A shim call’s limit in the harness”).
  * @param {string} command @param {string[]} args @param {number} waitMax  the host’s permissionWaitMax, in milliseconds
  */
 export function codexRemoteConfigArgs(command, args, waitMax) {
@@ -76,6 +66,45 @@ export function codexRemoteConfigArgs(command, args, waitMax) {
 /** A remote turn that can’t go on from what the host kept: the runtime shows it as Interrupted (#120). @param {string} text */
 export function interruptedError(text) {
   return Object.assign(new Error(text), { code: 'interrupted' });
+}
+
+/**
+ * A remote Codex turn the person stopped, whose host never said its app-server ended after the daemon’s stop
+ * (#2081): it may still run there, holding the thread, so the agent’s next message would fail with “already has an
+ * active writer”. The runtime keeps asking the host to stop it (turns-stops.mjs, askStop), a next turn Codex refuses
+ * that way asks once more (codex-writer.mjs), and the stopped reply says so (stop-unreached.mjs), naming the turn’s
+ * folder on the host, so the person can tell which app-server is this one.
+ * @param {number} ms  how long the stop waited @param {string} turn  the host turn’s ID
+ */
+export function stopUnreachedError(ms, turn) {
+  return Object.assign(
+    new Error(
+      `${Math.round(ms / 1000)} s after the Stop, the host hadn’t confirmed that Codex’s app-server there ended. It may still hold this agent’s Codex thread; its runner is in ~/.postbox-remote/turns/${turn}. Postbox asks the host again each time it reconnects. If Codex refuses the agent’s next message here with “already has an active writer”, that message asks the host again and waits for it to confirm, and fails, naming this folder, if it still doesn’t.`,
+    ),
+    { code: 'stop-unreached' },
+  );
+}
+
+/**
+ * Stops a Codex turn’s app-server as the turn ends (process-group.mjs’s stopTurn). A stop the host never confirms is
+ * told to a turn the person stopped (stop-unreached.mjs). Any other turn ends as it did, and the server log says so
+ * (#2081): failing a completed turn would show its reply as failed, and its Retry would send the answered message
+ * again.
+ * @param {any} child @param {Parameters<typeof stopTurn>[1] & { told?: (err: Error) => boolean }} opts
+ */
+export async function stopApp(child, { told, ...opts }) {
+  let unreached = false;
+  const r = await stopTurn(child, { ...opts, unreached: () => (unreached = true) });
+  const ms = opts.remoteMs ?? REMOTE_STOP_MS;
+  return {
+    ...r,
+    gone: r.gone.then(() => {
+      if (!unreached || told?.(stopUnreachedError(ms, child.turn))) return;
+      console.error(
+        `The host hadn’t confirmed that Codex’s app-server for host turn ${child.turn} ended, ${Math.round(ms / 1000)} s after Postbox stopped it. Postbox asks the host again each time it reconnects.`,
+      );
+    }),
+  };
 }
 
 /** A JSON-RPC ID as a key: Codex’s are integers or strings, so 1 and "1" stay apart. */

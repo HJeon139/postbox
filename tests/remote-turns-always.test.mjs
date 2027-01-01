@@ -1,9 +1,6 @@
-// Always allow on a host turn's cards (#120; server/permission-cards.mjs, allowAlways, and server/host-rules.mjs): a
-// rule Postbox saved in the agent's folder on this computer would never reach the host's Claude Code, and a local agent
-// in that project would then follow it. So a host prompt's card offers the rule Postbox makes for the call and keeps it
-// in its own store for that host (tests/host-always-rules.test.mjs follows it into the next turn), never in that folder;
-// Claude Code's own suggestions on a host prompt are never read. A refusal card on a host still offers no Always allow.
-// The rig is tests/remote-turns-helpers.mjs.
+// Always allow on host turn cards (#120; server/permission-cards.mjs, server/host-rules.mjs) saves Postbox’s own
+// rule for that host in the store without writing local settings and ignores Claude Code’s suggestions. Host refusal
+// cards offer no Always allow.
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

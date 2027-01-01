@@ -1,13 +1,7 @@
-// #1553: two agents done with their work acknowledged each other without end, each acknowledgment a reply that went
-// back on its own (#1518, #1523), until the person pressed Stop: hop 262 in one UAT run, hop 333 in another. The turns
-// are recorded in tests/fixtures/uat/bounce-loops-2026-11-21.json, cut from the event logs of
-// uat-runs/2026-11-21T06-52-24-harnessmix and uat-runs/2026-11-21T06-52-53-scifact. These aren’t replays: Postbox can’t
-// replay a UAT run’s turns (tools/uat-run.mjs --recheck recomputes its checks only). Each agent here plays its own
-// recorded replies, in order, as the run woke it, and reacts to the message that woke it when it did in the run. The
-// player’s limit of 40 turns bounds each test (tests/bounce-loop-fixture.mjs). The fixture keeps each run’s
-// first 40 turns, each reply cut to 200 characters; its `mentions` were parsed from the full text, so a few early turns
-// (scifact 1, harnessmix 1, 2 and 5) name an agent the cut text no longer shows. The tests play `text` and
-// `reactedToWaker` only.
+// #1553, #1591: agent-to-agent reply-back exchanges stop when a reaction or a second consecutive write-only reply ends
+// the exchange, rather than bouncing without end. The tests play truncated turns (`text` and `reactedToWaker`) from
+// tests/fixtures/uat/bounce-loops-2026-11-21.json and, for #1712’s, ack-loops-2026-11-23.json, bounded by a 40-turn
+// limit in tests/bounce-loop-fixture.mjs.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -150,13 +144,10 @@ test('#1553: a reaction from a failed attempt doesn’t stop the Retry’s answe
 });
 
 test('#1712: a recorded status exchange that closes on a reaction alone ends there: no line, no failed reply, no wake', async () => {
-  // Constructed from the assets-room run of the batch 9–10 UAT (tests/fixtures/uat/ack-loops-2026-11-23.json): the
-  // person asks researcher (turn 44), researcher’s answer @-mentions critic, and critic acknowledges it with ✅ and a
-  // line that goes back to researcher (turn 45). Only researcher’s turn 46, which reacted ✅ and then wrote “I reacted ✅
-  // to @critic’s message. The plan stays at v2.”, is changed: it reacts and writes nothing. Every other turn plays as
-  // recorded, so a wake past the reaction would play the next recorded turn and show. The player runs no CLI, so this
-  // pins Postbox’s side only, that such a turn ends the exchange, and passes on main too: Postbox already allowed it.
-  // That Claude Code now lets an agent end that way is pinned by tests/terminal-tools.test.mjs.
+  // Built from tests/fixtures/uat/ack-loops-2026-11-23.json, with only turn 46 changed: it reacts and writes nothing.
+  // A wake past the reaction would play the next recorded turn and show. The recorded player runs no Claude Code, so
+  // the test passes without #1712’s fix too: it pins Postbox’s side only. Claude Code’s side is in
+  // tests/terminal-tools.test.mjs.
   const researcher = playsFrom('assets-room', 'researcher', 44);
   assert.equal(researcher[1].text, "I reacted ✅ to @critic's message. The plan stays at v2.", 'turn 46 is the one changed');
   researcher[1] = { text: '', react: true };

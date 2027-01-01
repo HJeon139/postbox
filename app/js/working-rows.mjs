@@ -1,7 +1,6 @@
 // An agent’s working row beside its running reply (thread.mjs, paintWorking): what it says, whether its reply here is
 // live, so the row needn’t say its thoughts, and whether, crowded, the reply says all the row would, which it does
-// while you can see it (live-in-view.mjs). liveHere and saysItself moved from activity-live.mjs, and fillWorkRow from
-// thread.mjs.
+// while you can see it (live-in-view.mjs).
 
 import { CROWD, isLive, liveAgents } from './activity-live.mjs';
 import { subagentNow } from './agents.mjs';

@@ -1,11 +1,14 @@
 // A turn's background jobs (#129): what its adapter reports of each, a job's end and the step that shows it, the jobs
 // that went with their CLI, and those a restart leaves behind. Jobs Postbox kept running after a Stop are watched in
-// server/kept-jobs.mjs. Moved from server/runtime.mjs (#1236); each function here takes the runtime first.
+// server/kept-jobs.mjs. Each exported function here takes the runtime first.
 
 import { cutText } from '../shared/text-parts.mjs';
+import { tailOf } from './child-command.mjs';
+import { recheckChild } from './child-recheck.mjs';
 import { clipText } from './helpers.mjs';
 import { keptGroupsOf } from './kept-jobs.mjs';
 import { liveStored } from './live-buffer.mjs';
+import { wakeForStoppedJobs } from './live-wakes.mjs';
 import { stepState } from './step-text.mjs';
 
 /** The background jobs Postbox keeps on a session, at most. */
@@ -23,6 +26,8 @@ export function runningJobs(rt, sessionId, turnId) {
 
 /** How the note that a job runs on starts, so its end can take back one the agent hasn’t read. @param {any} job */
 const runsOn = (job) => `Your background job ${job.id} (\`${clipText(job.command, 200)}\`) runs on:`;
+/** How a kept job’s note begins, so its end can take it back. @param {{ id: string, command: string }} job */
+const stillRunning = (job) => `Your background job ${job.id} (\`${clipText(job.command, 200)}\`) is still running:`;
 
 /**
  * The progress steps running now may follow the job a turn leaves, so they run on with it (#129), beside those that
@@ -65,6 +70,12 @@ function whyKept(turn, j) {
     : 'the person stopped your last turn and kept this job running';
 }
 
+/** What the agent hears of a kept job’s end: one its own command left wakes it (#1614); one the person kept doesn’t. @param {any} j */
+const endsHow = (j) =>
+  j.left
+    ? 'You’re woken once when it ends.'
+    : 'when it ends, Postbox tells you on your next turn. Its end doesn’t start one: if you need its result, call schedule_wake to look.';
+
 /** What the adapter reports about a background job (ctx.job), bounded. */
 export function recordJob(rt, turn, j) {
   // Pending: a job recorded a moment ago, behind a held commit, is the one this report updates, not a new one (#623).
@@ -100,7 +111,9 @@ export function recordJob(rt, turn, j) {
   const groups = j.kept === true ? keptGroupsOf(j) : [];
   if (groups.length) {
     turn.keptAny = true;
-    rt.sessions.update(se.id, (s) => ({ jobs: (s.jobs ?? []).map((x) => (x.id === id ? { ...x, kept: true, pgid: groups[0].pgid, groups } : x)) }));
+    // left: a command of the agent’s own left it running, so its end wakes the agent (#1614), as no CLI will report it.
+    const left = j.left === true ? { left: true } : {};
+    rt.sessions.update(se.id, (s) => ({ jobs: (s.jobs ?? []).map((x) => (x.id === id ? { ...x, kept: true, pgid: groups[0].pgid, groups, ...left } : x)) }));
     // Postbox couldn’t tell which of the turn’s processes was the job, so it kept them all (#164): say so.
     const unsure = groups.length > 1 ? keepUnsure(groups.length) : null;
     if (unsure) setJobStep(rt, old, { detail: unsure });
@@ -110,14 +123,14 @@ export function recordJob(rt, turn, j) {
     // A step that follows it reads as running on (#129): the agent leaves it running, rather than closing it as failed.
     rt.sessions.tell(
       se.id,
-      `Your background job ${id} (\`${clipText(old.command, 200)}\`) is still running: ${whyKept(turn, j)}. If your CLI says it was stopped, that’s only because the process that started it has ended: it wasn’t stopped.${unsure ? ` ${unsure}` : ''}${old.outputFile ? ` Its output is in ${old.outputFile}.` : ''} They can stop it from the conversation. If a progress step follows it, leave that step running while the job runs: when it ends, Postbox tells you on your next turn. Its end doesn’t start one: if you need its result, call schedule_wake to look.`,
+      `${stillRunning({ id, command: old.command })} ${whyKept(turn, j)}. If your CLI says it was stopped, that’s only because the process that started it has ended: it wasn’t stopped.${unsure ? ` ${unsure}` : ''}${old.outputFile ? ` Its output is in ${old.outputFile}.` : ''} They can stop it from the conversation. If a progress step follows it, leave that step running while the job runs: ${endsHow(j)}`,
     );
     rt.watchKept();
     return;
   }
   if (typeof j.state === 'string' && j.state !== 'running') {
     const lost = turn.keepJobs.has(id) && !old.kept;
-    endJob(rt, se.id, id, old.stopping || lost ? 'stopped' : j.state, lost ? KEEP_LOST : null);
+    endJob(rt, se.id, id, old.stopping || lost ? 'stopped' : j.state, lost ? KEEP_LOST : null, { wake: j.wake ?? null });
   }
 }
 
@@ -125,9 +138,10 @@ export function recordJob(rt, turn, j) {
  * A job ended: it leaves the session’s list, and its step shows how.
  * @param {any} rt  the runtime
  * @param {string} sessionId @param {string} jobId @param {string} state @param {string|null} [detail]
- * @param {{ by?: 'you' | null, tell?: boolean }} [opts]  tell: false when the agent hears it another way, or is gone
+ * @param {{ by?: 'you' | null, tell?: boolean, wake?: Ended | null }} [opts]  tell: false when the agent hears it another
+ *   way, or is gone; wake: how it ended, when its harness starts no turn to report it (Codex), so its agent is woken with it
  */
-export function endJob(rt, sessionId, jobId, state, detail = null, { by = null, tell = true } = {}) {
+export function endJob(rt, sessionId, jobId, state, detail = null, { by = null, tell = true, wake = null } = {}) {
   // Pending, so a job ended or kept behind a held commit is seen (#957).
   const se = rt.store.pending.session(sessionId);
   const job = se?.jobs?.find((j) => j.id === jobId);
@@ -136,8 +150,9 @@ export function endJob(rt, sessionId, jobId, state, detail = null, { by = null, 
   rt.ledger.jobUpdate(job, { state, by });
   rt.sessions.update(sessionId, (s) => ({
     jobs: (s.jobs ?? []).filter((j) => j.id !== jobId),
-    // It no longer runs on, if its agent hasn’t been told that yet.
+    // It no longer runs on, if its agent hasn’t been told that yet: the turn its end starts reads no “still running”.
     ...(job.host ? { context: (s.context ?? []).filter((x) => !x.startsWith(`[Postbox] ${runsOn(job)}`)) } : {}),
+    ...(job.left ? { context: (s.context ?? []).filter((x) => !x.startsWith(`[Postbox] ${stillRunning(job)}`)) } : {}),
   }));
   if (rt.keptPoll && !rt.keptJobs().length) {
     clearInterval(rt.keptPoll);
@@ -145,8 +160,12 @@ export function endJob(rt, sessionId, jobId, state, detail = null, { by = null, 
   }
   // A kept job’s step loses what it said while running (keepUnsure); another’s keeps why its CLI said it failed.
   setJobStep(rt, job, { state: stepState(state), ms: Date.now() - job.startedAt, ...(detail || job.kept ? { detail } : {}) });
+  // A job its turn left running held a child that failed: it closes now, as its end starts no turn for it (#2548).
+  recheckChild(rt, sessionId);
+  // One its own command left ended by itself: the agent is woken once, as a check (#1614). The person’s Stop wakes no one.
+  if (wake ? state !== 'stopped' : job.left && tell && state === 'done') wakeAtEnd(rt, se, job, wake);
   // A job Postbox kept running ended after its CLI had gone, so the agent hears it on its next turn.
-  if (job.kept && tell)
+  else if (job.kept && tell)
     rt.sessions.tell(
       sessionId,
       `Your background job ${job.id} (\`${clipText(job.command, 200)}\`) ${by === 'you' ? 'was stopped by the person' : 'has ended'}.${job.outputFile ? ` Its output is in ${job.outputFile}.` : ''}`,
@@ -202,9 +221,30 @@ export function settleJobs(rt, turn) {
     if (it.stopReason === 'kept-jobs') rt.threads.patchItem(turn.threadId, it.id, { stopReason: 'stop' });
 }
 
-/** After a restart, no background job Postbox knew of here is its to track any more. One left on a host is (turns-jobs.mjs). */
+/**
+ * After a restart, no background job Postbox knew of here is its to track any more. One left on a host is (turns-jobs.mjs).
+ * One its agent’s own command left was promised a wake at its end, so its agent is woken once after the start (#1614).
+ */
 export function expireStaleJobs(rt) {
-  for (const se of Object.values(rt.s.sessions))
-    for (const j of (se.jobs ?? []).filter((/** @type {any} */ x) => !x.host))
-      endJob(rt, se.id, j.id, 'stopped', 'Postbox restarted while it ran. If Postbox didn’t shut down cleanly, it may still be running.');
+  for (const se of Object.values(rt.s.sessions)) {
+    const jobs = (se.jobs ?? []).filter((/** @type {any} */ x) => !x.host);
+    for (const j of jobs)
+      endJob(rt, se.id, j.id, 'stopped', 'Postbox restarted while it ran. If Postbox didn’t shut down cleanly, it may still be running.', {
+        tell: !j.left,
+      });
+    const left = jobs.filter((/** @type {any} */ j) => j.left);
+    if (left.length) wakeForStoppedJobs(rt, se.id, left, 'crash', { wake: false });
+  }
+}
+
+/** @typedef {{ exitCode: number | null, output: string }} Ended */
+/** A job’s exit code and the end of what it printed. @param {Ended} ended */
+const howEnded = ({ exitCode, output }) =>
+  `\n\nExit code: ${exitCode ?? 'unknown'}${output.trim() ? `\n\nThe end of its output:\n\n${tailOf(output.trimEnd())}` : ''}`;
+
+/** Wakes a job’s agent once at its end, as a host’s job does (remote/turns-jobs.mjs). @param {any} rt @param {any} se  as endJob read it @param {any} job @param {Ended | null} ended */
+function wakeAtEnd(rt, se, job, ended) {
+  if (se.retiredFork) return;
+  const text = `Your background job ${job.id} (\`${clipText(job.command, 200)}\`) has ended.${job.outputFile ? ` Its output is in ${job.outputFile}.` : ''} Check what it did, and finish what you left for when it ended.${ended ? howEnded(ended) : ''}`;
+  rt.delivery.send({ sessionId: se.id, threadId: job.threadId, source: 'check', text: 'Background job ended', message: { kind: 'notice', text } });
 }

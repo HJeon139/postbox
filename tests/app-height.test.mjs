@@ -211,6 +211,61 @@ test('a follower measured again at the cap, as after full screen, stays there', 
   assert.deepEqual([g.height(), heights.length], [CAP, length]);
 });
 
+test('a follower that reports before its frame is at the cap, as while a press holds the frame’s height, is measured once it’s there', () => {
+  const at = { t: 0, window: 800, held: false };
+  /** @type {{ fn: () => void, at: number }[]} */
+  let timers = [];
+  const g = growth({
+    cap: () => CAP,
+    size: () => {
+      if (at.held) return;
+      g.sized();
+      at.window = g.height();
+    },
+    measure: () => {},
+    now: () => at.t,
+    later: (fn, ms) => {
+      const timer = { fn, at: at.t + ms };
+      timers.push(timer);
+      return timer;
+    },
+    cancel: (timer) => {
+      timers = timers.filter((x) => x !== timer);
+    },
+  });
+  /** The app reports that it’s 100 px taller than its window, and extra more. */
+  const report = (extra = 0) => g.reported({ height: at.window + 100 + extra, window: at.window });
+  const run = (/** @type {number} */ ms) => {
+    at.t += ms;
+    for (const timer of timers.filter((x) => x.at <= at.t)) {
+      timers = timers.filter((x) => x !== timer);
+      timer.fn();
+    }
+  };
+  // Its own growth, three that follow the frame, and the one after the frame stood still.
+  for (let i = 0; i < 4; i++) {
+    report();
+    run(10);
+  }
+  run(SOON_MS);
+  assert.equal(at.window, 1200);
+  run(10);
+  // The next puts the frame back at the cap, but a press holds the frame where it is.
+  at.held = true;
+  report();
+  assert.equal(g.height(), CAP);
+  // The app gains a row meanwhile, in the window it had.
+  run(50);
+  report(40);
+  assert.equal(g.height(), CAP, 'a report in the same window isn’t the app’s height at the cap');
+  // The press ends: the frame gets the cap, and the app, which follows it, is shorter there.
+  at.held = false;
+  g.sized();
+  at.window = g.height();
+  report(40);
+  assert.equal(g.height(), CAP);
+});
+
 test('a long app keeps its full height, and gets a shorter one when it shrinks', () => {
   const { g, run } = room((_w, t) => (t < 5000 ? 3000 : 1200));
   run(4000);

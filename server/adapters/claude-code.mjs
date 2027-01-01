@@ -1,33 +1,8 @@
-// The Claude Code backend: each turn runs the claude CLI you’re already signed in to, in print mode with
-// stream-json output, and resumes the same Claude Code session next turn. Postbox never sees a key or a
-// token: the CLI uses your own sign-in.
-//
-//   claude -p --output-format stream-json --include-partial-messages --verbose
-//          --thinking-display summarized --forward-subagent-text
-//          --model <persona model>  --effort <persona effort>  --session-id <uuid> | --resume <uuid>
-//          --mcp-config '{ postbox: { type: http, url: <ctx.mcpUrl>, alwaysLoad, timeout: 25 h } }'  [--strict-mcp-config (Isolated)]
-//          --append-system-prompt <guide>  --allowedTools mcp__postbox [rules allowed once after a refusal]
-//          --setting-sources user,project,local | project,local (Isolated)
-//          --settings '{"outputStyle":"default", "deniedMcpServers": [servers the persona turned off],
-//                       "permissions": { "ask": [writes outside Postbox (all but bypass), the conversation’s] }}'
-//          --disallowedTools <tools that publish outside Postbox (unless the persona can publish), the tools of
-//                            unticked Tools, and tools that act outside Postbox (unless it allows them)>
-//          --permission-mode auto | manual | acceptEdits | bypassPermissions
-//          --permission-prompt-tool mcp__postbox__permission_prompt   (all but bypass: what auto can’t decide comes here)
-//          --input-format stream-json --replay-user-messages   (not on a host: claude-stdin.mjs)
-//
-// Your own setup (skills, commands, plugins, permission rules, MCP servers and claude.ai connectors) loads as in
-// your terminal, with Postbox’s server added, except the output style, the servers the persona turned off, and
-// the tools that publish outside Postbox: see server/adapters/setup.mjs. An Isolated persona gets
-// --strict-mcp-config, so only Postbox’s server loads (#59).
-// The turn’s message goes in on stdin, as one stream-json user message, and stdin stays open until the CLI has sent its
-// result with no self-paced /loop wakeup pending (server/adapters/claude-stdin.mjs, #1975). The CLI runs in its own process
-// group: Stop sends it SIGINT, then SIGKILL if it doesn’t exit, and to every tool shell it started
-// (server/adapters/process-group.mjs, #126).
-// POSTBOX_CLAUDE_RECORD=<folder> saves each turn’s raw stream there, for test fixtures.
-//
-// On a remote host (#120, ctx.remote), the same arguments run there through the host’s daemon: see
-// server/adapters/claude-code-remote.mjs for how a remote turn differs.
+// The Claude Code backend: each turn runs the claude CLI you’re already signed in to, in print mode with stream-json,
+// and resumes the thread’s Claude Code session next turn. Postbox never sees a key or a token: the CLI uses your own
+// sign-in. claude-code-args.mjs builds its arguments, which designs/architecture/agent-setup.md explains;
+// claude-stdin.mjs holds its stdin open (#1975), process-group.mjs stops its group (#126), and claude-code-remote.mjs
+// holds what only a host needs (#120). POSTBOX_CLAUDE_RECORD=<folder> saves each turn’s raw stream, for test fixtures.
 
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -41,7 +16,7 @@ import { hostJobs, keepsJobs } from './claude-host-jobs.mjs';
 import { liveTurns } from './claude-live.mjs';
 import { SIZE_LIMIT_START_TEXT } from './claude-result.mjs';
 import { runEnd } from './claude-run-end.mjs';
-import { promptIn, STREAM_INPUT_ARGS } from './claude-stdin.mjs';
+import { inputArgs, promptIn, streamInput } from './claude-stdin.mjs';
 import { createStreamMapper } from './claude-stream.mjs';
 import { lostWork, tellLost } from './claude-subagent-work.mjs';
 import { windowFor } from './context-usage.mjs';
@@ -52,6 +27,7 @@ import { listProcesses, stopJobUnder, stopOnAbort, stopTurn } from './process-gr
 import { recordOnceWritten } from './prompt-sent.mjs';
 import { effortOf, recorderFor } from './setup.mjs';
 import { stderrTail } from './stderr-tail.mjs';
+import { pictureParts } from './turn-pictures.mjs';
 
 export { claudeVersion, findClaude } from './claude-bin.mjs';
 export { claudeArgs } from './claude-code-args.mjs';
@@ -154,6 +130,11 @@ export class ClaudeCodeAdapter {
       handles: ctx.handles,
       room: ctx.room,
       asked: ctx.asked,
+      standIn: ctx.standIn,
+      headroom: ctx.headroom,
+      running: ctx.running,
+      places: ctx.places,
+      picks: ctx.picks,
       project: ctx.project,
       brief: session?.brief,
       // Here the process outlives its turn, and its background work’s end starts one (claude-live.mjs). On a host, the
@@ -220,7 +201,7 @@ export class ClaudeCodeAdapter {
     const id = sessionId ?? randomUUID();
     // A resume (not a fork, not a fresh start) of a turn the host lost goes on with it (D2).
     const remote = ctx.remote && turn ? remoteTurn(ctx.remote, cwd, turn, Boolean(resume && !fork && ctx.remote.resumeInterrupted), attach, message) : null;
-    const args = [...runArgs(this.workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, remote }), ...(remote ? [] : STREAM_INPUT_ARGS)];
+    const args = [...runArgs(this.workRoot, { ctx, cwd, id, resume, guide, addDirs, fork, remote }), ...inputArgs(remote, message)];
     const mapper = createStreamMapper(ctx, { contextWindow: ctx.state.contextWindow ?? windowFor(ctx.persona.model), effort: effortOf(ctx.persona) });
     // A subagent’s permission prompt arrives at Postbox’s MCP tool with its id; the stream knows its name.
     ctx.subagentNames?.((ids) => mapper.who(ids));
@@ -278,7 +259,7 @@ export class ClaudeCodeAdapter {
         ctx.live?.retire();
         return stopTurn(child, { exited, ...procs, unkilled: ctx.unkilled });
       };
-      const read = promptIn(child, prompt, written, { held: !remote, end: atLimit });
+      const read = promptIn(child, prompt, written, { held: !remote, end: atLimit, pictures: pictureParts(message), stream: streamInput(remote, message) });
       const end = (/** @type {Error | null} */ err) => {
         finished = true;
         stop.off();
@@ -295,7 +276,7 @@ export class ClaudeCodeAdapter {
         finished = true;
         stop.off();
         tellLost(ctx, work);
-        const ran = runEnd({ ctx, mapper, code, stderr: stderr(), fork, resume, attach, remote });
+        const ran = runEnd({ ctx, mapper, code, signal: child.signalCode, stderr: stderr(), fork, resume, attach, remote });
         if (ran.error) return reject(ran.error);
         resolve(ran.value);
       };

@@ -1,7 +1,5 @@
 // A composer line that runs a command (#67): `/name args`, or `@handle /name args`, which aims it at the agent it
-// names (#405). Without the @handle it’s for the agent the composer replies to, as before. Postbox’s own commands
-// (/compact, /mode, …) act on that agent without a turn; an agent’s skill or command runs as that agent’s turn, with
-// `/name args` as the whole prompt, since a CLI runs a slash command only at the start of one.
+// names (designs/architecture/front-end.md, “A command in the composer”).
 
 /**
  * The command a line names, or null for a message. handle: the @handle before it, without the @, or null.
@@ -17,20 +15,13 @@ export function parseSlashLine(text) {
 }
 
 /**
- * What a line does when sent, and for whom. own: one of Postbox’s commands, run for se. Otherwise an agent’s skill or
- * command, run as se’s turn with line as the prompt. missing: the line goes as a message, because the agent it names
- * offers no such command ('command'), or because no agent here has that handle ('agent'); the composer says which
- * before it’s sent. Null for a plain message.
- * Postbox’s own commands take no argument (#546). Typed with one and no agent offering that name, one that only opens a
- * view runs without it (dropped: what it leaves out); any other is refused (refused: true), since running /stop or
- * /delete without the agent typed after it would act on others. Either way the composer says so before Enter.
- * files: the draft has files, so the composer sends the line with them as a message, unless it’s refused; one that
- * would drop its argument is refused too, marked files, since the files must go before it can run; and an agent’s
- * command isn’t marked shadows, since no turn of it starts.
+ * What a line does when sent, and for whom (designs/architecture/front-end.md, “A command in the composer”): a
+ * command run for se, with any argument it drops; one refused; or why it goes as a message. Null for a plain message.
  * @param {string} text
  * @param {{ members: any[], reply: any, pick?: (name: string) => any, own: string[], views?: string[], has: (se: any, name: string) => boolean, files?: boolean }} at
  *   members: the conversation’s sessions; reply: the one the composer replies to; pick: the agent the / menu chose
- *   for that name, if any; own: Postbox’s command names; views: those of them that only open a view; has: whether an agent offers a skill or command of that name
+ *   for that name, if any; own: Postbox’s command names; views: those of them that only open a view; has: whether an
+ *   agent offers a skill or command of that name; files: whether the draft has files
  * @returns {{ own: boolean, name: string, line: string, se: any, named: any, dropped?: string, shadows?: true } | { refused: true, name: string, se: any, named: any, dropped: string, files?: true } | { missing: 'command' | 'agent', name: string, named: any, handle: string | null } | null}
  */
 export function resolveCommand(text, { members, reply, pick = () => null, own, views = [], has, files = false }) {

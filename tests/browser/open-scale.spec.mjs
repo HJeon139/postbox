@@ -1,15 +1,14 @@
-// What a room costs the page as its history grows (#1155, #532): the page loads what it draws, so loading the page
-// (bytes, items held, elements) stays flat from 1,000 items to 100,000, where holding every item grew with the room,
-// and going back to the room from another costs what it did: two layouts, nothing loaded, its newest item painted as
-// soon. The scale targets are 10x to 100x real use, a room of about 28,000 items and up; each size runs on a server of
-// its own, so the page's state carries that room alone. The time to the newest item is measured apart, on one server and
-// page holding a short room and a long one, so whatever slows the machine slows both alike (#1271).
+// This spec checks room-opening scale (#1155, #532, #1271): bytes loaded, items held, and DOM elements stay flat from
+// 1,000 to 100,000 items, and returning to a warm room does zero loads and at most two layouts. Switch timing compares
+// a short and long room on one server so machine load affects both equally.
 
 import { expect, test } from '@playwright/test';
 import { seedBigRoom } from '../../tools/uat/big-room.mjs';
 import * as arrange from '../arrange.mjs';
 import { failOnPageErrors, newestShown, startPostbox, synced } from './postbox.mjs';
 
+// The scale targets are 10 to 100 times real use (designs/rooms-at-scale.md). In the #1155 tests each size runs on a
+// server of its own, so the page’s state carries no other size’s room.
 const SIZES = [1_000, 10_000, 28_000, 100_000];
 /** @type {Record<number, { bytes: number, held: number, elements: number, layouts: number, switchBytes: number }>} */
 const cost = {};

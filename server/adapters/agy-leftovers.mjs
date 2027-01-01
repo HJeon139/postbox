@@ -1,17 +1,23 @@
-// What an Antigravity turn’s commands leave running (#1606). agy runs each command in a process group of its own, led by
-// that command’s shell, and reports nothing of a process the command puts in the background: it goes on after the turn,
-// with process 1 as its parent. But it keeps its group’s number for as long as it runs. So Postbox’s hook has each
-// command’s shell write its number down first (recordGroup, ../remote/host/agy-group.mjs), and as the command ends, what’s
-// in that group is a background job Postbox keeps (kept-jobs.mjs): in view, with a Stop, and ended when its agent is
-// deleted. A process that leaves its group, as setsid does, isn’t found.
+// What an Antigravity turn’s commands leave running (#1606): what’s still in the process group each command’s shell
+// wrote down is a job Postbox keeps (designs/architecture/background-processes.md,
+// “What an Antigravity command leaves running”).
 
 import { mkdtempSync } from 'node:fs';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { groupsShell } from '../remote/host/agy-group.mjs';
 import { stepId } from '../remote/host/agy-step.mjs';
 
 /** @typedef {import('./process-group.mjs').Proc} Proc */
+
+/**
+ * How the end of a command its turn left running wakes the agent, with Postbox’s hook in place: 'nohup' (JobsWake,
+ * guide-hand-off.mjs), or false where its group isn’t written down, for one with no shell, and for a temporary
+ * agent, whose jobs end as it leaves.
+ * @param {any} persona @param {NodeJS.ProcessEnv} env  agy’s
+ */
+export const leftoversWake = (persona, env) => (!persona.child && persona.tools?.includes('shell') !== false && groupsShell(env) ? 'nohup' : false);
 
 /**
  * Follows one run’s commands. env: what the hook needs to have their groups written down.

@@ -1,4 +1,4 @@
-// Stop always leaves the turn’s reply saying it was stopped (#120 pipeline spec, remote-pipeline.test.mjs:216, which
+// Stop always leaves the turn’s reply saying it was stopped (#120, remote-pipeline.test.mjs’s Stop test, which
 // failed one run in three on main). The cause: stop() marked only a reply segment still streaming, and added a stopped
 // reply only when the turn had none at all. A card that closes the segment mid-turn (a permission card, a refusal
 // card) marks it done first, so a Stop while the card waits marked nothing, and the reply read as done. The rule now:

@@ -1,4 +1,4 @@
-// The turns that take turns in one folder (#1709). Moved from antigravity-cli.mjs, whose adapter runs each turn through it.
+// The turns that take turns in one folder (#1709), for the Antigravity adapter (antigravity-cli.mjs).
 
 import { resolve } from 'node:path';
 

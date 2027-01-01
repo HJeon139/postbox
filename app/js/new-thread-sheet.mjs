@@ -1,4 +1,4 @@
-// The New conversation sheet: a direct message with one agent, or a room with several. Moved from sheets.mjs.
+// The New conversation sheet: a direct message with one agent, or a room with several.
 
 import { keptPersonas } from './child-agents.mjs';
 import { api, S } from './client.mjs';

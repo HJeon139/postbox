@@ -26,6 +26,8 @@ flowchart LR
   X -->|"any other page, its words from the journal"| T
 ```
 
+A change’s answer waits until its journal line is synced, so an answer shown as done can’t be lost in a crash, though a slow disk holds it (the owner’s decision on #2602). The sync is awaited in the review’s queue, never on the server’s thread.
+
 ### The journal
 
 `reviews/<thread id>/<item id>.jsonl` in the data folder, `0600` in folders made `0700`. One JSON value a line, each ending in `z`, 8 hex digits of a CRC-32 of the rest of the line, started from its own offset, so no other place gives the same one (`server/crc32.mjs`: Node’s came in 22.2, and Postbox runs on 22.0): a line that’s damaged, or a copy of one in another place, doesn’t match and counts as lost. The kinds:

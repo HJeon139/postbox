@@ -1,29 +1,19 @@
-// What a quota cut off goes again by itself once the quota is back (#2344). A refused turn’s work stays with its failed
-// reply, and nobody may be there to press Retry: in a room that ran while the person was away, it stayed undone. So each
-// refused reply is kept on its session (`quotaCut`), and goes again through the person’s own Retry, oldest first, at the
-// reset, or when a turn on that quota ends well, whichever is first. Each is kept, unlike a provider’s failure
-// (turn-transient.mjs), since a message the person sends meanwhile is refused too, and neither may be lost.
-//
-// All of it goes back to the agent’s inbox before any of it starts, so one turn takes what waits in a thread together, as
-// messages that arrive together. A later one may call off an earlier: nobody is there to stop an agent told only to deploy.
-//
-// What decides is the reply itself: one that’s retried or dismissed by then is left alone. So a restart loses nothing.
+// What a quota cut off goes again by itself once the quota is back (#2344; designs/architecture/adapters.md, “Quota back:
+// what it cut off goes again”). What decides is the reply itself: one that’s retried or dismissed by then is left
+// alone, so a restart loses nothing.
 
 import { quotaOut } from '../shared/agent-state.mjs';
 import { TURN_INPUT } from '../shared/limits.mjs';
 import { partEnd } from '../shared/text-parts.mjs';
+import { recheckChild } from './child-recheck.mjs';
 import { alone } from './entry-groups.mjs';
+import { givenBefore } from './entry-resend.mjs';
+import { cutOffOf } from './quota-cut.mjs';
+import { tellBack } from './quota-teammates.mjs';
 import { whenWritable } from './store-wait.mjs';
 import { retryNeedsPerson, startedLabels } from './turn-transient.mjs';
 
-/** @typedef {{ threadId: string, itemId: string, started?: string[] }} Cut */
-
-/** The refused replies that still wait to go again, oldest first. @param {any} rt @param {any} se @returns {Cut[]} */
-export const cutOffOf = (rt, se) =>
-  (se?.quotaCut ?? []).filter((/** @type {Cut} */ { threadId, itemId }) => {
-    const it = rt.store.pending.item(threadId, itemId);
-    return it?.status === 'failed' && !it.dismissed;
-  });
+/** @typedef {import('./quota-cut.mjs').Cut} Cut */
 
 /** A turn was refused for quota: its reply waits to go again. Not one its CLI started itself, which was asked nothing. @param {any} rt @param {any} turn @param {string} itemId */
 export function keepCut(rt, turn, itemId) {
@@ -56,7 +46,7 @@ function newerLeft(rt, sessionId) {
     return !more;
   });
   return left
-    .filter((/** @type {any} */ e) => e.resend && (e.from === 'you' || (e.from && e.from === lead.from)))
+    .filter((/** @type {any} */ e) => givenBefore(e) && (e.from === 'you' || (e.from && e.from === lead.from)))
     .map((/** @type {any} */ e) => {
       const text = String(rt.store.pending.item(e.threadId, e.itemId)?.text ?? e.text ?? '');
       const thread = e.threadId === lead.threadId ? '' : ` in “${rt.store.pending.thread(e.threadId)?.title ?? 'another thread'}”`;
@@ -100,6 +90,8 @@ export async function goAgain(rt, sessionId) {
   if (!se || se.retiredFork || rt.closing || quotaOut(se) || delivery.after.gathering.has(sessionId)) return;
   // Nothing can be sent while Postbox can’t save: it goes once it can.
   if (!rt.store.writable) return void whenWritable(rt, () => goAgain(rt, sessionId));
+  // Its teammates heard it was out: they hear it’s back, and the turn that redoes its work reads that they may have it.
+  tellBack(rt, se);
   const cuts = cutOffOf(rt, se);
   // A turn that took no entries starts as it’s sent again, so it goes after the others have said what they say.
   const took = new Set(delivery.inbox(sessionId).map((/** @type {any} */ e) => e.takenBy));
@@ -120,4 +112,6 @@ export async function goAgain(rt, sessionId) {
   const left = (/** @type {any} */ now) => (now.quotaCut ?? []).filter((/** @type {Cut} */ c) => !tried.has(c.itemId));
   if (cuts.length && rt.store.pending.session(sessionId))
     rt.sessions.update(sessionId, (/** @type {any} */ now) => ({ quotaCut: left(now).length ? left(now) : null }));
+  // Its quota held it, whether or not anything went again: a child that failed meanwhile closes now (#2548).
+  recheckChild(rt, sessionId);
 }

@@ -1,12 +1,8 @@
-// The transcript window, slice W1 (#866; the sprint 4 window note, r2): a long conversation mounts only the items
-// around where you are, with a spacer above and below standing in for the rest at about their height
-// (window-heights.mjs), so opening it builds a bounded number of items however long it is. It grows toward a spacer
-// as you scroll (W1), and past its ceiling of items or its budget of elements (window-cost.mjs, #1155) unmounts what’s
-// furthest from the view (W2). An item with focus stays mounted where it is, between spacers of its own, until focus
-// leaves it; an item’s open details come back when it’s mounted again. It’s on by default for a conversation over its
-// ceiling or its budget (the person’s choice of 8 Nov); find-in-page, select-all and print see only what’s mounted,
-// and search (W4) covers the rest.
-//
+// The transcript window (#866, #1155; designs/architecture/front-end.md, “The transcript window”). It mounts the items
+// around the view, with spacers for the rest (window-heights.mjs), and grows toward a spacer as you scroll (#866’s
+// slice W1). Past the ceiling of items or the budget of elements (window-cost.mjs), it unmounts what’s furthest from
+// the view (slice W2). An item with focus stays mounted until focus leaves it. Search (slice W4) covers what isn’t
+// mounted.
 //   localStorage.setItem('pb-window', 'off')    turns it off in this browser
 
 import { h } from './dom.mjs';
@@ -69,6 +65,7 @@ class TranscriptWindow {
     this.from = 0;
     this.to = 0;
     this.raf = 0;
+    this.painting = 0; // paintBelowNext’s frame
     this.timer = 0;
     this.sizes = new ResizeObserver((entries) => this.measured(entries));
     this.scrolled = () => windowShrink.scheduleGrow(this);
@@ -100,7 +97,8 @@ class TranscriptWindow {
   }
   /**
    * Each mounted item’s height as laid out; its first measurement sets its kind’s estimate. Only the spacer below
-   * follows at once: changing the one above would move what you read. It takes them when the range next grows up.
+   * follows, a frame later (paintBelowNext): changing the one above would move what you read. It takes them when the
+   * range next grows up.
    * @param {ResizeObserverEntry[]} entries
    */
   measured(entries) {
@@ -115,7 +113,7 @@ class TranscriptWindow {
       this.heights.measure(i, e.borderBoxSize?.[0]?.blockSize ?? e.contentRect.height);
       this.counted(i, e.target);
     }
-    this.paintBelow();
+    windowShrink.paintBelowNext(this);
   }
   /** Where the range opens: the kept anchor, or the newest item. */
   openCenter() {
@@ -293,6 +291,7 @@ class TranscriptWindow {
     live.delete(this);
     holdSkipping(this.el, false);
     cancelAnimationFrame(this.raf);
+    cancelAnimationFrame(this.painting);
     clearTimeout(this.timer);
     this.sizes.disconnect();
     this.scroller()?.removeEventListener('scroll', this.scrolled);

@@ -1,11 +1,8 @@
-// What an app sends its agent that starts no turn (#1488): a note. The browser sends one for a send it saw no click or
-// key press for (on load, on a timer, from a frame that took the keyboard, or in a browser that can’t tell), and for a
-// click’s later sends (app/js/app-send.mjs), so one click starts one turn. A note writes no line in the person’s voice
-// and waits on no card: it’s kept for the app’s agent, which hears at its next turn that the app has notes, one notice
-// for a burst, and reads them with read_app, which takes the ones it showed.
-// The record is private (shared/state.mjs, PRIVATE_STATE_KEYS), as what an app published is: no page reads it. Each
-// note is in the log, so a note is small (NOTE_BYTES), the browser sends at most the latest one each 400 ms, and past
-// APP_NOTES_MAX unread the log gets only a count.
+// What an app sends its agent that starts no turn (#1488): a note, kept for the app’s agent, which reads it with
+// read_app (designs/agent-apps.md, “Agent-written apps”).
+// - A note writes no line in the person’s voice, and waits on no card.
+// - The record is private (shared/state.mjs, PRIVATE_STATE_KEYS), as what an app published is: no page reads it
+//   (designs/architecture/security-boundaries.md, “What reaches the browser”).
 
 import { APP_NOTES_MAX } from '../shared/app-notes.mjs';
 import { buildEvent } from '../shared/events.mjs';

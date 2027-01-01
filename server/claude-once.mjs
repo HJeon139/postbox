@@ -65,10 +65,11 @@ function resultIn(out) {
  * Asks the model once. Null when the CLI couldn’t start, failed, ran out of time or answered with an error: the caller
  * goes on without an answer.
  * @param {string} bin  the claude CLI @param {string} prompt
- * @param {{ model: string, timeoutMs: number, spawnImpl?: typeof spawn }} opts
+ * @param {{ model: string, timeoutMs: number, spawnImpl?: typeof spawn, signal?: AbortSignal }} opts  signal: stops it, as a Stop of
+ *   the turn that asked (child-pick.mjs)
  * @returns {Promise<{ text: string, costUsd: number|null } | null>}
  */
-export function claudeOnce(bin, prompt, { model, timeoutMs, spawnImpl = spawn }) {
+export function claudeOnce(bin, prompt, { model, timeoutMs, spawnImpl = spawn, signal }) {
   return new Promise((resolve) => {
     /** @type {any} */
     let child;
@@ -86,8 +87,15 @@ export function claudeOnce(bin, prompt, { model, timeoutMs, spawnImpl = spawn })
       stopProbe(child);
     }, timeoutMs);
     timer.unref?.();
+    const stopped = () => {
+      late = true;
+      stopProbe(child);
+    };
+    signal?.addEventListener('abort', stopped, { once: true });
+    if (signal?.aborted) stopped();
     const finish = (/** @type {{ text: string, costUsd: number|null } | null} */ answer) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', stopped);
       resolve(answer);
     };
     child.stdout.on('data', (/** @type {Buffer} */ d) => {

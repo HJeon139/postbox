@@ -1,11 +1,6 @@
-// The main pane’s size changing while you read near the end (#712a). Its items off screen are
-// skipped, so after a change the items that come into view draw from their estimates over the frames after. Where the
-// change clamps the view to the end (the window taller than the gap), the transcript’s own hold of your place through
-// those draws moved the view down to the end, and onScroll took that for you reaching it: the view followed, then took
-// a new anchor. Narrowing and widening, with Work beside or the window, and growing taller and back: the view keeps
-// reading, at its place: the item it reads at stays where it was. The gap to the end is recorded too, but isn’t the
-// place: on a Mac the items around the view draw at heights other than x86’s and their estimates, and moved it 12 px in
-// Chromium and 78 px in Firefox with the view still reading (a Mac check).
+// This spec checks the main pane’s size changing while you read near the end of a room of skipped items (#712a): Work
+// opening beside it, the window narrowing, widening or growing taller, and what’s below shrinking after. The view keeps
+// reading at the item it read at, and doesn’t follow, even for a frame.
 import { expect, test } from '@playwright/test';
 import { failOnPageErrors, startPostbox, synced, wholeRoom } from './postbox.mjs';
 import { bigRoom, still } from './view-skipped-fixture.mjs';
@@ -64,7 +59,11 @@ const modes = (page) =>
     return [...seen];
   });
 
-/** After the width changed and changed back: still reading, every frame, at the gap it had. */
+/**
+ * After the width changed and changed back: still reading, every frame, at the item it read at. The gap is recorded,
+ * not checked: on a Mac items draw at other heights and moved it 12 px in Chromium and 78 px in Firefox while still
+ * reading.
+ */
 async function keptPlace(page, before, narrowed) {
   test.info().annotations.push({ type: 'measured', description: JSON.stringify({ before, narrowed, after: await place(page) }) });
   expect(narrowed.modes, 'narrowed, each frame reading').toEqual(['reading']);

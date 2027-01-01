@@ -1,12 +1,5 @@
-// Whether every commit a Markdown note or a pull request’s body cites is on GitHub (#846). Notes and bodies have cited
-// a local scratch merge, an unpushed head, and the pre-rebase copy of a commit that no ref held after the rebase. So
-// this fetches origin with --prune first, so a branch deleted on GitHub stops counting, then reads each 7–40 character
-// lowercase hex token with a letter a–f in it (a number such as 33554432 isn’t a commit). A token git resolves to a
-// commit must be reachable from origin/main, or from the pull request’s own head when it reads a body: reachable from
-// some other branch isn’t enough, since branches get deleted. A token that isn’t an object is reported as one and
-// doesn’t fail the check, since bodies cite other hashes too (a body’s sha256 prefix, an asset id); with --strict it
-// fails, which catches a head never pushed from another clone. A tree or a blob doesn’t fail. It prints one line per
-// cited token and a summary.
+// Whether every commit a Markdown note or a pull request’s body cites is on GitHub, reachable from origin/main or the
+// pull request’s own head (#846; designs/tests-and-tools.md, “Tests and tools”).
 //
 //   node tools/cited-commits.mjs designs/some-note.md     a Markdown file
 //   node tools/cited-commits.mjs --pr 1057                a pull request’s body, against its head too

@@ -1,9 +1,6 @@
-// A run clock’s stop of a turn on this computer (server/run-clock.mjs, server/turn-stop.mjs): Stop sends the CLI’s
-// group SIGINT, and the turn ends only once the group has exited, after up to its grace period and SIGKILL
-// (server/adapters/process-group.mjs), so the agent may go on working meanwhile (#1526). A
-// pause or expiry lists the turn as still to stop, and its exit records clock.stopped, as a host’s confirmation does
-// for a turn there (tests/run-clock-remote.test.mjs). The turns are the Stop tests’ scripted adapter, which exits only
-// when the test says (slowToExit). No real timer runs: mock timers stand in for setTimeout, setInterval and Date.
+// This test checks run-clock stops on local turns (#1526; server/run-clock.mjs, server/turn-stop.mjs): a pause or
+// expiry keeps the turn in `stopping` and counts elapsed time until the stopped CLI exits or the watchdog fires, then
+// records clock.stopped. The test uses mock timers and slowToExit.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
@@ -70,7 +67,8 @@ test('an expiry lists the CLI still exiting, and clock.stopped records when it e
 test('a CLI that hasn’t exited when Stop’s watchdog gives up is recorded as stopped by force, not as exited', async () => {
   const { rt, store, se, stopId } = await working();
   clockAction(rt, se.id, { action: 'pause' }, at(10_000));
-  // The watchdog lets the next turn start after 15 s without an exit (server/turn-stop.mjs, STOP_WATCHDOG_MS).
+  // The watchdog lets the next turn start after 15 s without an exit (server/turn-stop.mjs, with STOP_WATCHDOG_MS from
+  // server/live-stop.mjs).
   mock.timers.tick(15_000);
   await settle();
   const stopped = clockEvents(store).find((e) => e.type === 'clock.stopped');

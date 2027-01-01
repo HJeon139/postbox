@@ -32,12 +32,9 @@
     return x > 2 && y > 2 && y >= Math.min(a.height, b.height) / 3 ? { x, y } : null;
   }
 
-  // Whether the text and the control both show where they meet: one under something opaque (a dialog over the page’s
-  // buttons, a sticky bar over the controls scrolled under it) is hidden there. The other one’s own box hides it only
-  // when it covers it whole, or floats with the window, fixed or sticky, as Jump to latest floats over the transcript
-  // (#681): text on a badge over part of a button is a collision, a close button misplaced over a title is one, and a
-  // dialog’s text over a button it hides isn’t. Asking what’s at a point skips what ignores the pointer, which still
-  // shows, so the question is asked with every element taking the pointer.
+  // True only when neither the text nor the control is hidden, by something opaque, or by the other one only when it
+  // covers it whole or floats over it (#681): a badge over part of a button is a collision. Every element takes the
+  // pointer while this asks, since elementsFromPoint skips one that ignores the pointer, which still shows.
   function bothShow(textEl, control, x, y, y0) {
     jump(y < 0 || y > innerHeight ? y + y0 - innerHeight / 2 : y0);
     const hit = document.head.appendChild(document.createElement('style'));

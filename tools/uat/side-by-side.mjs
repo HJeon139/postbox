@@ -1,9 +1,7 @@
 // The side-by-side judge (#995): two pictures for the same question, from two conditions, such as a scenario with
-// Postbox’s skill against its `-base` twin, or before and after a change to the guide. Each side is the first picture’s
-// screenshot and the one sentence it was meant to say, nothing else: the agents’ replies around their pictures are
-// mostly setup and process, which a judge read instead of the picture when it saw them. A judge, and the maintainer
-// on the calibration page (tools/uat/calibration.mjs), pick the picture that leaves them understanding more, as the
-// person who asked. Whether to draw at all is #983’s measure, not this one (tools/uat/picture-choice.mjs).
+// Postbox’s skill against its `-base` twin. Each side is the first picture’s screenshot and the sentence it was meant
+// to say, nothing else: a judge that saw the replies around a picture judged them instead. The judge, and the
+// maintainer on tools/uat/calibration.mjs’s page, pick the picture that leaves them understanding more.
 
 import { relative } from 'node:path';
 import { LIMITS } from '../../shared/limits.mjs';

@@ -11,8 +11,12 @@ import { defineConfig, devices } from '@playwright/test';
 
 const CI = !!process.env.CI;
 
-// What Firefox and WebKit run too, nightly and on demand (#670): the shell, the composer, blocks and the app sandbox.
-const ENGINE_SPECS = /[\\/](shell(-focus)?|blocks|(block|composer|sandbox)-[^\\/]+)\.spec\.mjs$/;
+// What Firefox and WebKit run too, nightly and on demand (#670): the shell, the composer, blocks, the app sandbox, and
+// moves far through a long room, where the transcript window remounts, and jumps there, where a scroll aimed at a fraction
+// of a pixel lands differently.
+const ENGINE_SPECS = /[\\/](shell(-focus)?|blocks|window-far|agent-latest|view-jump(-[a-z]+)?|(block|composer|sandbox)-[^\\/]+)\.spec\.mjs$/;
+// And the performance budget, whose reference step measures in both browsers (#1166), on Firefox alone.
+const BUDGET_SPEC = /[\\/]perf-budget\.spec\.mjs$/;
 
 export default defineConfig({
   testDir: 'tests/browser',
@@ -37,7 +41,11 @@ export default defineConfig({
   projects: [
     // Chromium’s own headless mode, the one Chrome ships, not the separate headless shell.
     { name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chromium', viewport: { width: 1280, height: 900 }, colorScheme: 'dark' } },
-    { name: 'firefox', testMatch: ENGINE_SPECS, use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 900 }, colorScheme: 'dark' } },
+    {
+      name: 'firefox',
+      testMatch: [ENGINE_SPECS, BUDGET_SPEC],
+      use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 900 }, colorScheme: 'dark' },
+    },
     { name: 'webkit', testMatch: ENGINE_SPECS, use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 900 }, colorScheme: 'dark' } },
   ].filter((p) => p.name === 'chromium' || !!process.env.POSTBOX_ENGINES),
 });

@@ -127,9 +127,11 @@ test('its row shows its whole model, under its name', async ({ page }) => {
   const name = await started(page);
   const { personaId } = arrange.agentIn(app.rt, room.id, name);
   const model = rowOf(page, name).locator('.agent-model');
-  for (const id of ['claude-haiku-5-5', 'gemini-4-hydrogen-xhigh']) {
+  // Each model waits for its own text: one that matched the last model’s too measured the old row (#2635).
+  const shows = { 'claude-haiku-5-5': /Haiku\s5\.5/, 'gemini-4-hydrogen-xhigh': 'gemini-4-hydrogen-xhigh' };
+  for (const [id, shown] of Object.entries(shows)) {
     app.store.emit('persona', { ...app.store.state.personas[personaId], backend: 'antigravity-cli', model: id });
-    await expect(model).toContainText(/Haiku\s5\.5|gemini-4-hydrogen-xhigh/);
+    await expect(model).toContainText(shown);
     const cut = await rowOf(page, name).evaluate((row) =>
       [...row.querySelectorAll('.name > span:first-child, .agent-model')].some((el) => el.scrollWidth > el.clientWidth),
     );

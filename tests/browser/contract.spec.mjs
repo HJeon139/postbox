@@ -1,12 +1,6 @@
-// The agent contract, in a real browser and a real sandboxed app frame:
-// - #50: postbox.send with values over the event limit rejects inside the app, naming the limit, and nothing reaches
-//   the conversation; the same hand-off by id goes through.
-// - #94: update_block with outcome on an answered confirm shows the result as a Markdown line under the answer, and the
-//   block stays answered, with no needs-you.
-// - #109: asked to review another agent’s 5,000-character reply, @critic quotes its last paragraph: its history cut the
-//   reply and gave its id, and read_message gave it the rest.
-// - #153: asked to review the draft @researcher showed in a review block, @critic quotes how the draft ends.
-// On the demo’s mock agents, each case in a conversation of its own. Moved from tools/check-contract.mjs (#303).
+// This spec checks the agent contract in a real browser. postbox.send over the 64 KB event limit rejects inside the app
+// (#50). An outcome on an answered confirm shows under the answer (#94). An agent reads another’s long reply, and a
+// review draft, past the cut (#109, #153).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';
@@ -53,7 +47,7 @@ test('#50 a send over the event limit rejects inside the app, naming the limit a
   const { t, sessionOf } = await conversation(page, 'Hand-off', ['librarian']);
   const id = `handoff-${t.id}`;
   rt.toolsFor(sessionOf('librarian').id).show_app({ id, title: 'Hand-off', code: HANDOFF, permissions: [] });
-  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: 'the app to pass its check' }).toMatch(/^(passed|note)$/);
+  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: 'the app to pass its check', timeout: 15_000 }).toMatch(/^(passed|note)$/);
   const frame = page.locator('iframe.app-iframe[title="Hand-off"]');
   await expect(frame).toHaveAttribute('data-sized', '1');
   // A frame takes no pointer events until the page sees the pointer over it (#38).

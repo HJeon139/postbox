@@ -1,5 +1,6 @@
 // The protocol’s version, its limits and its fixed names: harnesses, tool routes, error codes and the host’s files
-// (shared/remote-protocol.mjs, whose header is the contract). Only values live here, so every other part imports them.
+// (designs/architecture/remote-protocol.md, “The remote protocol”). Only values live here, so every other part imports
+// them.
 
 import { LIMITS, READING } from './limits.mjs';
 import { defaultHostSettings, PATH_BYTES } from './remote-settings.mjs';
@@ -39,7 +40,10 @@ export const REMOTE_LIMITS = Object.freeze({
   commandChars: 8000,
   waitingCallBytes: 64 * MiB,
   callRecordBytes: 256 * MiB,
-  /** One out.jsonl or in.jsonl line as text; a longer one is sent cut (see the header). A `write` line too. */
+  /**
+   * One out.jsonl or in.jsonl line as text; a longer one is sent cut (designs/architecture/remote-protocol.md,
+   * “Reading a turn’s log”). A `write` line too.
+   */
   streamLineBytes: 8 * MiB,
   /** Linux’s limit on one argument (MAX_ARG_STRLEN, 128 KiB with its NUL). */
   argBytes: 128 * KiB - 1,
@@ -136,7 +140,8 @@ export const TOOL_ROUTES = Object.freeze({
   show_app: 'queue',
   update_app: 'queue',
   retire_app: 'queue',
-  // Only Postbox renders apps, and on a host its answer says it can’t show one yet (#95), so it waits for that answer.
+  // Only Postbox renders apps, so it waits for Postbox’s answer. On a host that answer has no picture yet (#95), but it
+  // gives the app’s current version, its browser check with any problems, and the read_message call for its code (#417).
   view_app: 'ask',
   // What an app published lives only in Postbox, so it waits for Postbox’s answer (#1478).
   read_app: 'ask',
@@ -167,6 +172,7 @@ export const TOOL_ROUTES = Object.freeze({
   read_message: 'read',
   // The index lives only in Postbox, and the snapshot carries none of it (#1340), so it waits for Postbox’s answer.
   search_conversation: 'ask',
+  read_worktrees: 'ask',
   // A conversation’s assets (#516 S3b) live only in Postbox, and the snapshot carries none of them; a write’s answer
   // names the version it made or why it was refused, so each waits.
   list_assets: 'ask',

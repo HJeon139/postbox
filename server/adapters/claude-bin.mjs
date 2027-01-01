@@ -1,4 +1,4 @@
-// Where the claude CLI is and which version it is (server/backends.mjs reads both). Moved from claude-code.mjs.
+// Where the claude CLI is and which version it is (server/backends.mjs reads both).
 
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';

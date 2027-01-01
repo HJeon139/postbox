@@ -99,6 +99,12 @@ export function shortModel(id) {
 }
 
 /**
+ * The most of a reported model a session keeps (se.lastModel). One this long, or one shorter, where the cut kept a
+ * character whole, may have been cut, so isn’t a name to run (server/child-harness.mjs, sameRoute).
+ */
+export const MODEL_CHARS = 100;
+
+/**
  * Whether a Codex agent is set to Codex’s own default: `auto` (server/adapters/setup.mjs, AUTO_MODEL), or a Claude
  * model kept from before Codex offered `auto`, which Codex ignores the same way (server/adapters/codex.mjs, modelArg).
  * @param {string} backend @param {unknown} id
@@ -261,13 +267,8 @@ const offeredBy = (id, config) => {
 
 /**
  * The model a backend starts with, decided here for the New agent sheet, the server’s persona with no model
- * (persona-write.mjs) and an Antigravity turn (agyModel), so they agree (#390):
- * 1. Postbox’s default (config.defaultModel), while the backend lists it.
- * 2. auto, the harness’s own choice, when the backend lists it: Codex, Kiro.
- * 3. The backend’s preferred model (capabilities.preferModel: { id, prefix }), or the first of its family: Antigravity’s
- *    Gemini, so a Claude model agy lists first isn’t picked.
- * 4. The first model it lists.
- * Before the backend has listed any: its preferred model, else Postbox’s default.
+ * (server/personas.mjs) and an Antigravity turn (agyModel), so they agree (#390). The backend’s preferred model, or
+ * the first of its family, comes before the first it lists, so a Claude model agy lists first isn’t Antigravity’s pick.
  * @param {string} id @param {any} [config]  the page’s config, or the server’s with the backend’s capabilities
  * @param {string[] | null} [offered]  the list to pick from, when it isn’t this computer’s, such as a host’s (#1304)
  */

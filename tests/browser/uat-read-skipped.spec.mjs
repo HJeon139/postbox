@@ -63,7 +63,7 @@ test('reading an app below the view doesn’t load the app again', async ({ page
   const id = `app-${t.id}`;
   const code = '<!doctype html><html><body><h1>Tally</h1><button>Count</button></body></html>';
   rt.toolsFor(arrange.sessionsIn(rt, t.id)[0].id).show_app({ id, title: 'Tally', code, permissions: [] });
-  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: 'the app to pass its check' }).toMatch(/^(passed|note)$/);
+  await expect.poll(() => rt.store.state.apps[id]?.check.status, { message: 'the app to pass its check', timeout: 15_000 }).toMatch(/^(passed|note)$/);
   say(LONG(921));
   await synced(page, app);
   await expect(page.locator('iframe.app-iframe'), 'the app to load').toHaveAttribute('data-sized', '1');

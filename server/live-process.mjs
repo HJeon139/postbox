@@ -1,13 +1,12 @@
-// The runtime’s side of a process that outlives its turn (#1975, slice 2; designs/508/1975-live-process.md, part 2a).
-// A turn ends at its `result` while its Claude Code process runs on with the agent’s background work. While it does,
-// the session stays busy: a new message waits for the exit (Running.busy, and waitsBehind’s held queue), so nothing
-// new enters an old process. The CLI may start turns of its own in it, for a job’s end, a Monitor event or a /loop
-// wakeup: each becomes a Postbox turn from its `init`, holding the process’s token, and ends at its own result. When the
-// process exits, its record goes, every turn in it settles its jobs (turnExited), and what waited is released.
+// The runtime’s side of a Claude Code process that outlives its turn (#1975; designs/508/1975-live-process.md, “The
+// execution”): a turn the CLI starts in it is a Postbox turn from its `init` to its own `result`, unless cliTurn turns it
+// down (Postbox closing, the process retiring, a run clock holding the agent, a store that can’t be written, or its
+// session deleted). One that starts while a Postbox turn holds the agent opens once that turn ends (afterTurnIn). The
+// process’s exit settles their jobs (turnExited) and releases what waited.
 
 import { workFolder } from './adapters/folder.mjs';
 import { effortOf, modelOf } from './adapters/setup.mjs';
-import { enters } from './live-admit.mjs';
+import { enters, heldEnters } from './live-admit.mjs';
 import { endLiveProcess, processJobs, releaseHeld } from './live-stop.mjs';
 import { wakeForStoppedJobs } from './live-wakes.mjs';
 import { narrowedSince } from './narrow-save.mjs';
@@ -34,7 +33,8 @@ export function liveHooks(rt, turn, execution, how) {
       const started = { backend: p.backend, model: modelOf(p), effort: effortOf(p), contextWindow: p.contextWindow ?? null };
       rt.sessions.update(turn.sessionId, { liveProcess: started });
     },
-    /** The CLI started a turn of its own: a Postbox turn for it, or null if none can start (Postbox closing). */
+    /** The CLI started a turn of its own: a Postbox turn for it, null if none can start (Postbox closing), or 'busy'
+     * while a Postbox turn holds the agent, until afterTurnIn. */
     open: () => cliTurn(rt, turn, execution, how),
     /** What reaches the process with no turn running: Stop with the person’s jobs choice, and one job’s Stop. */
     control: (/** @type {any} */ c) => Object.assign(execution.control, c),
@@ -56,7 +56,7 @@ export function liveHooks(rt, turn, execution, how) {
     narrowed: () => narrowedSince(rt, turn.sessionId, execution),
     /** What the stdin rule holds the process for changed with no turn running (a report owed, or paid): whether a
      * message can enter it now may have changed too, and with it how the agent reads. */
-    changed: () => waitingOnProcess(rt, turn.sessionId, execution),
+    changed: () => letHeldIn(rt, turn.sessionId, execution),
     /** The process exited. */
     exited: () => processGone(rt, turn.sessionId, execution, turn.threadId),
     /** The process replayed a line written into the turn: what it carried is marked as accepted (Delivery.accepted), all
@@ -70,16 +70,22 @@ export function liveHooks(rt, turn, execution, how) {
  * token, ending at its own result. It asked for nothing, so it moves nothing on and needs no reply: it shows in the
  * room only if it posts (background-processes.md, “What the room shows of a turn the CLI starts itself”).
  * @param {any} rt @param {any} first @param {any} execution @param {{ adapter: any, persona: any }} how
- * @returns {{ ctx: any, settle: (err: any) => void } | null}
+ * @returns {{ ctx: any, settle: (err: any) => void } | null | 'busy'}
  */
 function cliTurn(rt, first, execution, { adapter, persona }) {
   // A run clock that holds the agent (paused, or past its budget) starts none of its turns, the CLI’s included.
   // Nor one while the store can’t be written: what it posted, a reload would discard (#1975; the outage stops the process).
-  if (rt.closing || execution.retiring || rt.turns.has(first.sessionId) || rt.runClock?.holds(first.sessionId) || !rt.store.writable) return null;
+  if (rt.closing || execution.retiring || rt.runClock?.holds(first.sessionId) || !rt.store.writable) return null;
   const se = rt.store.pending.session(first.sessionId) ?? rt.session(first.sessionId);
   if (!se) return null;
+  // A Postbox turn holds the agent: begun for a message not written into the process yet, or ended at its result and
+  // not yet closed. The CLI’s turn opens when that one ends (afterTurnIn), so what it says isn’t lost (#2791).
+  if (rt.turns.has(first.sessionId)) return 'busy';
   const turn = newTurn(se, { kind: 'cli', text: '' }, persona, { where: first.threadId, slash: false, summarizeTo: null, asked: null });
   turn.token = execution.token;
+  // Claude Code opens it to report what came of a background job, so an ending reaction doesn’t end it first (#2517,
+  // ending-reaction.mjs), as for a turn woken by a result.
+  turn.untold = true;
   joinProcess(turn, execution);
   turn.exited = execution.gone;
   rt.running.begin(turn);
@@ -94,9 +100,19 @@ function cliTurn(rt, first, execution, { adapter, persona }) {
       endTurn(rt, turn, err);
       // One that posted is the process’s last reply now, which an idle Stop’s line goes under (stoppedLine).
       noteLastReply(rt, turn, execution);
-      waitingOnProcess(rt, first.sessionId, execution);
+      letHeldIn(rt, first.sessionId, execution);
     },
   };
+}
+
+/**
+ * A Postbox turn that held the agent ended, in this process or kept out of it: a turn the CLI started meanwhile opens
+ * now, before anything that waited enters (#2791), and the agent reads as waitingOnProcess says.
+ * @param {any} rt @param {string} sessionId @param {any} execution
+ */
+export function afterTurnIn(rt, sessionId, execution) {
+  execution.control.resume?.();
+  waitingOnProcess(rt, sessionId, execution);
 }
 
 /**
@@ -117,6 +133,24 @@ export function waitingOnProcess(rt, sessionId, execution) {
     return;
   }
   rt.sessions.update(sessionId, { state: 'tool', background: true, currentStep: 'Waiting on background work' });
+}
+
+/**
+ * A turn the CLI started itself ended in a process that runs on, or a job’s report came or became owed: what waited only
+ * for the report goes in, in order, and the agent reads as waitingOnProcess says. What still can’t enter waits on, and so
+ * does all behind it. In a microtask, once the output read with this event is read too: another job’s end, or the start of its
+ * report’s turn, may be right behind (#2790).
+ * @param {any} rt @param {string} sessionId @param {any} execution
+ */
+export function letHeldIn(rt, sessionId, execution) {
+  waitingOnProcess(rt, sessionId, execution);
+  if (!execution.held.length) return;
+  queueMicrotask(() => {
+    const se = rt.store.pending.session(sessionId) ?? rt.s.sessions[sessionId];
+    if (!se || !heldEnters(rt, se, execution)) return;
+    releaseHeld(rt, sessionId, execution);
+    waitingOnProcess(rt, sessionId, execution); // one that started no turn (its run clock holds it) leaves the agent free
+  });
 }
 
 /**

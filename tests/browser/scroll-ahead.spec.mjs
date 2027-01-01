@@ -1,8 +1,6 @@
-// Scrolling up a long room doesn’t stop at the top of what the page has loaded (#2101). The next range was asked for
-// only once the window had mounted the first loaded item and the view was within two screens of it, so a load slower
-// than the scroll left the view at a wall, and each range landed as a rebuild that drew every mounted item again. Here
-// the range’s request is held behind a latch, never a timer: it must go out while screens of loaded items are still
-// above the view, and what’s on the page must stay the same nodes, in the same place, when it lands.
+// This spec checks scroll-ahead range loading (#2101): scrolling up or down prefetches the adjacent range while screens
+// of loaded items remain, preserves mounted nodes and scroll position when it lands, and avoids eager prefetch on
+// initial open.
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

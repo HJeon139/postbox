@@ -1,17 +1,5 @@
-// The laptop’s record of a host’s automatic installs (#464-b2a; hosts-update.mjs is the rule that reads it): one file
-// per host, `<data>/remote-installs/<host id>`, 0600 in a 0700 folder, `{ keepUpdated, installs }`. keepUpdated is the
-// person’s standing consent to install this Postbox’s version there by itself; installs are the tries, newest first,
-// at most MAX_INSTALLS, each `{ version, at, outcome }`. No older Postbox reads this folder, so a rollback forgets the
-// consent rather than refusing a host setting it doesn’t know.
-//
-// A host with no record keeps Postbox up to date (KEEP_UPDATED_DEFAULT, #1514): after the person upgrades Postbox, an
-// agent on the host carries on without a reinstall. Only the person’s own “off” is kept as off.
-//
-// The read is strict and fails closed: anything but a regular file holding exactly that shape is no consent, with
-// the current version counted as tried (refused), so nothing installs by itself until the person saves the consent
-// again. Each host’s record is read once and kept in m.installRecords; every write to it, the consent’s and an
-// install’s, goes through one promise chain per host (m.recordWrites), and each applies its change to the record as
-// the write before it left it, so neither overwrites the other.
+// The laptop’s record of a host’s automatic installs (#464): the person’s standing consent and the tries, one file per
+// host, read strictly and failing closed (designs/architecture/remote-hosts.md, “Keeping a host up to date”).
 
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises';

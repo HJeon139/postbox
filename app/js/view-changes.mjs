@@ -1,7 +1,6 @@
 // Which changes to a followed transcript the view must note at once, rather than at the frame’s one note (#866,
 // #903): a change that shrinks the page can be undone before the frame, and only a read at the shrink sees the view at
-// the shrunk end (#297). A redraw holds the page’s height until the frame instead (#2114). The notes themselves, taken
-// for view-state.mjs’s follow(), moved here from it at its size limit.
+// the shrunk end (#297). A redraw holds the page’s height until the frame instead (#2114).
 
 import { isField } from './reading-rule.mjs';
 import { floor, inFrame } from './view-frame.mjs';
@@ -70,11 +69,10 @@ export function moved(v, id, stubId, review) {
   if (v.anchor?.key === id) v.anchor = { key: stubId, at: Math.max(0, v.anchor.at) };
 }
 /**
- * After the transcript is drawn again from new state (a load, after a restart or a Retry): an anchor that’s no longer
- * there is taken again where the view is, so what’s published names an item on the page. Drawn again short of the
- * newest item, around one a jump goes to (a range placed for it, open-threads.mjs), the view no longer follows the end,
- * or a resize before the jump lands pulls it to the bottom first, and holds nothing until the jump pins the item where
- * it lands: held where the window drew it, it was scrolled there and then to where the jump puts it (#1155).
+ * Reconciles view state after a full transcript rebuild (load, restart, Retry), dropping the hold. When the jump
+ * target `to` is mounted, clears `stuck` and `anchor` so a resize before the jump lands neither pulls to the bottom
+ * nor holds an intermediate spot (#1155). Otherwise, unless the view follows the end, it takes an anchor again if the
+ * old one isn’t mounted.
  * @param {View} v @param {string | null} [to]
  */
 export function rebuilt(v, to = null) {

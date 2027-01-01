@@ -1,6 +1,5 @@
 // bring_to_conversation (#128, #382): an agent in a side or topic thread posts in the main conversation: the thread’s
-// outcome, or what the person asked it to post there. Moved from server/side-threads.mjs; functions take the Runtime
-// first (designs/architecture/code-size.md, “What a move may change”).
+// outcome, or what the person asked it to post there.
 
 import { tooLongToSend } from './helpers.mjs';
 import { namedIn, wakeNamed } from './tool-post-mentions.mjs';

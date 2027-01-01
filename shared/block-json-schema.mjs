@@ -1,6 +1,4 @@
-// Each block type’s JSON Schema, made from the catalog’s own rules (#1319): show_block and update_block advertise
-// them, so the model reads the exact shape the catalog checks, with no copy to fall out of step. The few checks
-// across fields that a JSON Schema can’t say (a select needs options, a cell’s column exists) stay validateBlock’s.
+// Each block type’s JSON Schema, made from the catalog’s own rules (#1319; designs/agent-apps.md, “The block catalog”).
 // Pure and node-free, as shared/mcp-tools.mjs, which a host serves, needs (#120).
 //
 // Keyed by type with anyOf, not oneOf: each type’s schema fixes type to one value, so the two take the same blocks,
@@ -94,10 +92,11 @@ function wholeAgain() {
 }
 
 /**
- * update_block’s block: a whole block, or { id, threads }, { id, outcome } or { id, withdraw }, which server/blocks.mjs
- * reads by shared/block-updates.mjs’s updateKind.
+ * update_block’s block: a whole block, or { id, threads }, { id, files } (a review’s, its text kept, #2746), { id, outcome }
+ * or { id, withdraw }, which server/block-update.mjs reads by shared/block-updates.mjs’s updateKind.
+ * @param {Record<string, any>} files  the JSON Schema of a review’s files, as shownBlock takes it
  */
-export function updatedBlock() {
+export function updatedBlock(files) {
   const { id, outcome } = typeSchema('choice').properties;
   const threads = { type: 'array', items: entrySchema(), maxItems: REVIEW_ENTRIES };
   return {
@@ -106,6 +105,7 @@ export function updatedBlock() {
     anyOf: [
       wholeAgain(),
       { type: 'object', properties: { id, threads }, required: ['id', 'threads'] },
+      { type: 'object', properties: { id, files }, required: ['id', 'files'] },
       { type: 'object', properties: { id, outcome }, required: ['id', 'outcome'] },
       { type: 'object', properties: { id, withdraw: outcome }, required: ['id', 'withdraw'] },
     ],

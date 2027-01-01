@@ -1,9 +1,6 @@
-// Defining a glossary term redraws only the replies that use it (#564). Today one `glossary` event sets the Markdown of
-// every agent reply in the conversation again, and builds a new sandboxed frame for every diagram in them, so one
-// define_term in a long room costs a rebuild per reply and a reload of every diagram.
-// On a seeded conversation of 100 agent replies: three hold a Mermaid diagram, and two use the term “widget”, one of
-// those with a diagram. The page counts its own work while the term is defined: Markdown boxes changed, diagram frames
-// added and removed, and reply nodes replaced. Chromium’s layout, style and script counters are recorded beside them.
+// Defining a glossary term redraws only replies that use it, a topic thread’s included, since the topic inherits the
+// conversation’s terms. It keeps diagram frames and unrelated selections intact, and cleans up diagram message
+// listeners on redraw or navigation (#564).
 
 import { expect, test } from '@playwright/test';
 import * as arrange from '../arrange.mjs';

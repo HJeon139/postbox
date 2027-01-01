@@ -54,12 +54,12 @@ test('#2182 shutdown stops a process that runs on with no turn in it, and its gr
   const r = heldAfter(33); // between turns: past the first result (32), before the job’s end (34)
   await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the first turn ended with its process running on');
   assert.equal(r.rt.turns.has(r.se.id), false);
-  await stopTurns(r.rt, { graceMs: 200 });
+  await stopTurns(r.rt, { graceMs: 2000 });
+  assert.equal(r.rt.running.executionOf(r.se.id), undefined, 'it waited for the process to exit, or what it ran could outlive Postbox');
   assert.ok(
     r.killed.some(([pid, sig]) => pid < 0 && sig === 'SIGINT'),
     `the process’s group got Stop’s signal: ${JSON.stringify(r.killed)}`,
   );
-  await until(() => r.rt.running.executionOf(r.se.id) === undefined, 'its record went with its exit');
 });
 
 test('#2182 an idle Stop that keeps the jobs hands the process’s running jobs to its stop; one that doesn’t, none', { timeout: 15_000 }, async () => {
