@@ -446,6 +446,7 @@
   },
   "antigravity-cli/missing-session.jsonl": {},
   "antigravity-cli/postbox-refused.jsonl": {},
+  "antigravity-cli/refused-git-then-missing.jsonl": {},
   "antigravity-cli/refused.jsonl": {},
   "antigravity-cli/resume-after-failure.jsonl": { "8": "You asked: “What is the chemical formula for water?”", "9": "\n" },
   "antigravity-cli/resume.jsonl": { "3": "BLUE-HERON-7", "4": "\n" },
