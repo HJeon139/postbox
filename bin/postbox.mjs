@@ -7,6 +7,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { buildInfo } from '../server/build-info.mjs';
+import { finishOther, takesFinish } from '../server/finish-command.mjs';
+import { finishTurns, underWay } from '../server/finish-turns.mjs';
 import { dataFolder, lockData, moveData, postboxHome } from '../server/home.mjs';
 import { readHosted } from '../server/hosted-settings.mjs';
 
@@ -22,6 +24,9 @@ Options:
                    Without it, Postbox uses $POSTBOX_HOME, else ~/.postbox.
   --fresh          Start from an empty store (keeps attachments and workspaces).
   --demo           Seed the demo’s agents and conversations, with scripted agents only.
+  --finish         Ask the Postbox running on the data folder to let the turns under way end, start
+                   no others, and stop. Start the new version once this command has finished.
+  --within <min>   With --finish: how long to wait before stopping it anyway (30).
   --move-data      Move a clone’s data/ folder to ~/.postbox, then exit.
   --hosted <file>  Run for a team behind a load balancer that signs people in, with the settings
                    in this file. It then listens on every address and answers only the public
@@ -63,6 +68,25 @@ function closesOnce(app) {
   };
 }
 
+/** What `postbox --finish` asks of this Postbox: the turns under way end, then it closes. @param {{ rt: any }} app @param {() => unknown} bye */
+function finishesFirst(app, bye) {
+  return async () => {
+    const at = underWay(app.rt);
+    const who = at.length ? `waiting for ${at.map((h) => `@${h}`).join(', ')}` : 'no turn is under way';
+    console.log(`Postbox stops once the turns under way have ended: ${who}.`);
+    await finishTurns(app.rt);
+    await bye();
+  };
+}
+
+/** Runs `postbox --finish`, and returns its exit code. @param {string} dataDir @param {string | undefined} within  --within’s minutes */
+async function finish(dataDir, within = '30') {
+  const minutes = Number(within);
+  if (within !== '' && Number.isFinite(minutes) && minutes >= 0) return finishOther(dataDir, { withinMs: minutes * 60_000 });
+  console.error(`--within takes a number of minutes, not “${within}”.`);
+  return 2;
+}
+
 /**
  * Reads the flags and runs: prints help or the version, moves a clone’s data when asked, or starts Postbox and stops
  * it on Ctrl-C.
@@ -79,6 +103,8 @@ export async function main(argv, start) {
         data: { type: 'string' },
         fresh: { type: 'boolean' },
         demo: { type: 'boolean' },
+        finish: { type: 'boolean' },
+        within: { type: 'string' },
         'move-data': { type: 'boolean' },
         hosted: { type: 'string' },
         version: { type: 'boolean', short: 'v' },
@@ -104,6 +130,7 @@ export async function main(argv, start) {
     }
     return;
   }
+  if (values.finish) process.exit(await finish(dataFolder({ data: values.data, root: ROOT }).dataDir, values.within));
   const port = values.port === undefined ? 4173 : Number(values.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     console.error(`--port takes a port number from 1 to 65535, not “${values.port}”.`);
@@ -144,6 +171,7 @@ export async function main(argv, start) {
   const bye = closesOnce(app);
   process.on('SIGINT', bye);
   process.on('SIGTERM', bye);
+  await takesFinish(dataDir, finishesFirst(app, bye));
 }
 
 // Run as the command. npm links it from its bin folder, so compare real paths.
