@@ -14,7 +14,7 @@ const AGAIN_MS = 2000;
 
 /**
  * Whether msg is a daemon’s refusal of a `place` it can read the type of, but not the `do`: one from before `forget`
- * (#2426) or `forget-kept` (#2594) answers with a `bad-message` error that has no `re`, worded by the place validator.
+ * (#2426), `forget-kept` or `ignored` (#2594) answers with a `bad-message` error that has no `re`, worded by the place validator.
  * Only a place is checked with those words, so the refusal is this ask’s. @param {any} msg
  */
 const refusesAsk = (msg) =>

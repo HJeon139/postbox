@@ -9,6 +9,7 @@ import { childrenRootFor } from './adapters/agent-worktree.mjs';
 import { workFolder } from './adapters/folder.mjs';
 import { children } from './child-grants.mjs';
 import { closeElsewhere, dropElsewhere, openElsewhere } from './child-move.mjs';
+import { ignoredOf } from './remote/host/child-ignored.mjs';
 import { keptDir } from './remote/host/child-keep.mjs';
 import { closePlace, dropPlace, openPlace } from './remote/host/child-place.mjs';
 import { hostFolder } from './remote/host-folder.mjs';
@@ -76,6 +77,25 @@ export async function openAt(rt, parent, { folder, name, branch }) {
     return place;
   }
   return openPlace({ folder, dir: join(childrenHere(rt), name), branch });
+}
+
+/**
+ * Those of `paths` git ignores where the child’s copy is, so its task keeps them its parent’s (designs/architecture/
+ * child-sessions.md, “An ignored input”): here, or asked of its parent’s host. A host names only paths it was asked about.
+ * None when it can’t say, as a daemon from before the ask can’t: then each becomes the copy’s, as before, and the child
+ * still starts. @param {any} rt @param {any} parent  its persona @param {Place} place @param {string[]} paths
+ * @returns {Promise<string[]>}
+ */
+export async function ignoredAt(rt, parent, place, paths) {
+  if (!paths.length) return [];
+  const hostId = hostOf(parent);
+  if (!hostId) return ignoredOf(place, paths);
+  try {
+    const { ignored } = await askPlace(rt.remote.hosts, hostId, { do: 'ignored', place, paths });
+    return (ignored ?? []).filter((/** @type {string} */ path) => paths.includes(path));
+  } catch {
+    return []; // it can’t say, so its paths are rewritten into the copy, as a child’s always were before
+  }
 }
 
 /**

@@ -47,6 +47,9 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ id: 'p1', do: 'forget', harness: 'codex' }, /place/],
         [{ id: 'p1', do: 'forget-kept', conversation: '../x' }, /place\.conversation must be a conversation’s id/],
         [{ id: 'p1', do: 'forget-kept' }, /place/],
+        [{ id: 'p1', do: 'ignored', place, paths: ['scratch/draft.md'] }, /place\.paths\[0\]/],
+        [{ id: 'p1', do: 'ignored', place, paths: Array(51).fill('/srv/app/a.txt') }, /place\.paths has 51 entries/],
+        [{ id: 'p1', do: 'ignored', place: { ...place, dir: `${dir}/..` }, paths: [] }, /place\.place\.dir/],
         // Moving one to another computer (#2592; shared/remote-protocol-move.mjs).
         [{ id: 'p1', do: 'snapshot', folder: 'app', name: 'n', branch: 'postbox/n' }, /place\.folder/],
         [{ id: 'p1', do: 'snapshot', folder: '/srv/app', name: 'n', branch: 'main' }, /place\.branch/],
@@ -105,6 +108,7 @@ export const PLACE_CASES = /** @type {Record<string, Record<string, { ok: any, b
         [{ id: 'p1', left: { ...left, kept: 'x' } }, /placed\.left\.kept must be an object/],
         [{ id: 'p1', kept: 'brain/x' }, /placed\.kept/],
         [{ id: 'p1', why: '' }, /placed\.why/],
+        [{ id: 'p1', ignored: ['scratch/draft.md'] }, /placed\.ignored\[0\]/],
         [{ id: 'p1', bundle: { transfer: 'x', size: 1, sha256: 'a'.repeat(64) } }, /placed\.bundle\.transfer/],
         [{ id: 'p1', have: ['x'] }, /placed\.have\[0\] must be a commit/],
         [{ id: 'p1', snap: { repo: '/srv/app', prefix: '', base: 'a'.repeat(40), key: 'b'.repeat(40), repos: [], settings: [], extra: 1 } }, /extra/],

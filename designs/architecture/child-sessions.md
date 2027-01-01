@@ -205,7 +205,7 @@ Most of what waited for the agent in [#2417](https://github.com/HJeon139/postbox
 
 A child’s worktree starts from **a snapshot of its parent’s folder**: what’s committed, staged, changed and new. Without it, a child asked to review uncommitted work would see none. Postbox makes it through a copy of the index (`git add -A`, `write-tree`, `commit-tree` with `GIT_INDEX_FILE`), so the parent’s files, index and stash don’t change. Tried on 15 December 2026 with a staged change, a later one to the same file and a new file: the worktree had all three, and the parent’s status and diffs were the same before and after.
 
-- **A child is kept out of its parent’s folder.** In a real run the parent’s task named a file by its full path, and the child edited it there rather than in its copy. So such paths in the task become the same ones in the child’s copy, the child is told which folder is its own, and Claude Code’s `Edit` rule denies it the parent’s (not where the copy is inside it). A shell command can still reach it.
+- **A child is kept out of its parent’s folder.** In a real run the parent’s task named a file by its full path, and the child edited it there rather than in its copy. So such paths in the task become the same ones in the child’s copy, except one git ignores, which the copy hasn’t (“An ignored input”), the child is told which folder is its own, and Claude Code’s `Edit` rule denies it the parent’s (not where the copy is inside it). A shell command can still reach it.
 - **Ignored files aren’t in it,** so a `.env` that git ignores isn’t copied, and `node_modules` isn’t there either. A child that needs dependencies installs them.
 - **A new file git doesn’t ignore is in it,** so a `.env` with no ignore rule is committed to the child’s branch, which is in the person’s repository alone. Postbox pushes nothing, and a push of that branch would carry it.
 - **A repository nested in the folder isn’t in it,** such as a clone in a scratch folder: git refuses to add one with no commit, and adds only a pointer to any other ([#2405](https://github.com/HJeon139/postbox/issues/2405)). The parent is told which were left out. One the child makes in its copy can’t go on its branch, so its worktree stays, and its result says where.
@@ -509,12 +509,12 @@ Whether agents do it is their choice, so only a run with real agents shows it: t
 
 ## What a child leaves, and a child that stays
 
-**Where it stands** (23 December 2026): designed for [#2594](https://github.com/HJeon139/postbox/issues/2594). Telling the child at start and keeping its ignored files are built ([#2599](https://github.com/HJeon139/postbox/pull/2599)), and so are a child that stays, making a staying child a room agent, and moving agents in the list’s nesting (“Nesting in the Agents list”).
+**Where it stands** (1 January 2027): designed for [#2594](https://github.com/HJeon139/postbox/issues/2594), and all of it built. Telling the child at start and keeping its ignored files are built ([#2599](https://github.com/HJeon139/postbox/pull/2599)), and so are a child that stays, making a staying child a room agent, moving agents in the list’s nesting (“Nesting in the Agents list”), and an ignored input that keeps its starter’s path.
 
 **Why.** In one room, three helpers’ outputs were lost, and the team learned to brief every helper to write outside its worktree and to read inputs by absolute path into its starter’s folder (#2594). Reading the code, that loss is narrower than it looked, and has two causes:
 - **What git doesn’t ignore isn’t lost.** At its end everything else it left is committed to its branch (`closePlace`, `server/remote/host/child-place.mjs`, `git add -A`), and the result names the files and the command that applies them.
 - **What git ignores is lost.** A report in an ignored scratch folder, a screenshot, a log: `git add -A` passes it over, and the worktree goes with it. The child isn’t told.
-- **An ignored input is out of reach.** The snapshot holds what git doesn’t ignore (“Its files”), so a draft in the starter’s ignored scratch folder isn’t in the copy, and the path the task gives for it is rewritten into the copy (`inPlace`, `server/child-worktree.mjs`), where nothing is.
+- **An ignored input was out of reach.** The snapshot holds what git doesn’t ignore (“Its files”), so a draft in the starter’s ignored scratch folder isn’t in the copy, and the path the task gave for it was rewritten into the copy (`inPlace`, `server/child-worktree.mjs`), where nothing is. Now it stays the starter’s (“An ignored input”).
 
 ### Telling it at start
 
@@ -536,7 +536,16 @@ As it closes, before its worktree goes, the files it left that git ignores are m
 
 ### An ignored input
 
-A path in the task that isn’t in the copy, because git ignores it, stays the starter’s, which the child may read (“It reads its parent’s folder”), and isn’t rewritten into the copy. That holds for any folder the starter names, so `start_agent` needs no list of extra paths to carry in. It waits for [#2597](https://github.com/HJeon139/postbox/pull/2597), which changes how a worktree is opened on a host: whether a path is in the copy is known only where the copy is.
+A path in the task that isn’t in the copy, because git ignores it, stays the starter’s, which the child may read (“It reads its parent’s folder”), and isn’t rewritten into the copy. That holds for any folder the starter names, so `start_agent` needs no list of extra paths to carry in. Built since 1 January 2027, after [#2597](https://github.com/HJeon139/postbox/pull/2597) changed how a worktree is opened on a host.
+
+- **Git is asked where the copy is,** once it’s made: here, or by the host’s daemon for a copy on a host (`ignored`, remote-protocol.md, “Temporary agents’ folders”). `git check-ignore` runs in the repository the snapshot came from, whose rule the snapshot followed: `git add -A` leaves out just what it ignores (`ignoredOf`, `server/remote/host/child-ignored.mjs`). Postbox sends the paths, never reads the host’s files itself, and keeps only those it asked about.
+- **A path is what follows the folder’s top up to a space, a quote, a bracket, a comma, a semicolon or a colon,** without a sentence’s closing `.`, `!` or `?`, or a folder’s `/` (`pathsIn`, `server/child-worktree.mjs`). The mark after it stays where it was. A path with a space in it is read up to the space.
+- **Kept:** an ignored file, there or not there yet, such as `scratch/notes.md` or `run.log` under `*.log`; an ignored folder, with its `/` or without; and a path through a link git ignores, such as a scratch folder that’s a link elsewhere, since git says nothing of a path beyond a link and what it leads to isn’t in the copy either.
+- **Rewritten into the copy, as before:** a tracked file, even one in an ignored folder; a new file git doesn’t ignore, which the snapshot holds; a file to make that git wouldn’t ignore; the folder’s top itself; a folder that holds a tracked file; and a path in a repository nested in the folder (“Its files”), which git doesn’t ignore though the copy lacks it. So is a path with a `..`, `.` or `//` in it, or any past the first 50, which git isn’t asked about.
+- **Each place in the task is read once,** with the longest spelling of the folder’s top first, as a link makes two: a kept path isn’t rewritten by the shorter spelling inside it.
+- **A kept path is for reading.** The child is still denied `Edit` in its starter’s folder (“Its files”).
+- **When git can’t say,** or a host’s daemon is from before the ask, every path is rewritten into the copy, as before, and the child starts.
+- **A child on another computer than its starter reads only its copy** (“On another computer”), so nothing is asked, and every path becomes its copy’s, as before: the starter’s folder isn’t on that computer. An ignored input is out of its reach there, and its starter sends it in the task or publishes it as an asset for it to read.
 
 ### A child that stays
 

@@ -107,3 +107,15 @@ test('#2592 a copy of a folder below its repository’s top is named without a t
   assert.equal(made.why, undefined);
   assert.equal(made.place.folder, join(made.place.dir, 'web'));
 });
+
+test('#2594 the daemon says which of a task’s paths git ignores, of a copy it made, and of no other folder', async (t) => {
+  const { folder, ask } = await daemon(t);
+  writeFileSync(join(folder, '.gitignore'), 'scratch/\n');
+  mkdirSync(join(folder, 'scratch'));
+  writeFileSync(join(folder, 'scratch', 'draft.md'), 'draft\n');
+  const { place } = await ask({ id: 'o1', do: 'open', folder, name: 'n', branch: 'postbox/n-n' });
+  const paths = [join(folder, 'scratch', 'draft.md'), join(folder, 'a.txt'), join(folder, 'scratch', 'none.md')];
+  const said = await ask({ id: 'i1', do: 'ignored', place, paths });
+  assert.deepEqual(said.ignored, [paths[0], paths[2]]);
+  assert.match((await ask({ id: 'i2', do: 'ignored', place: { ...place, dir: folder }, paths })).why, /isn’t a folder Postbox made/);
+});

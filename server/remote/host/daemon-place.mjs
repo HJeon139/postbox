@@ -8,6 +8,7 @@ import { REMOTE_LIMITS } from '../../../shared/remote-protocol.mjs';
 import { MOVE_ASKS } from '../../../shared/remote-protocol-move.mjs';
 import { CHILD_PLACES } from '../../../shared/remote-protocol-place.mjs';
 import { cutText } from '../../../shared/text-parts.mjs';
+import { ignoredOf } from './child-ignored.mjs';
 import { dropKeptIn } from './child-keep.mjs';
 import { closePlace, dropPlace, openPlace } from './child-place.mjs';
 import { turnEnv } from './daemon-login.mjs';
@@ -25,7 +26,7 @@ const KEPT = 200;
 /** @param {Daemon} d @param {Conn} c @param {any} m */
 export function place(d, c, m) {
   // A read is safe to do twice, and keeping its answers would push out those of the asks that aren’t.
-  if (m.do === 'observe') return void answerOf(d, m).then((a) => send(c, 'placed', { id: m.id, ...a }));
+  if (m.do === 'observe' || m.do === 'ignored') return void answerOf(d, m).then((a) => send(c, 'placed', { id: m.id, ...a }));
   let answer = d.placed.get(m.id);
   if (!answer) {
     answer = answerOf(d, m);
@@ -62,6 +63,7 @@ async function run(d, m) {
   const roots = m.place ? [root, await realpath(root).catch(() => root)] : [];
   if (m.place && (!roots.includes(dirname(m.place.dir)) || normalize(m.place.dir) !== m.place.dir))
     throw new Error(`${m.place.dir} isn’t a folder Postbox made for a temporary agent`);
+  if (m.do === 'ignored') return { ignored: await ignoredOf(m.place, m.paths, git) };
   // Moving one between this host and another computer (#2592).
   if (MOVE_ASKS.includes(m.do) || m.back) return move(d, m, root, git, (place) => closePlace(place, { message: m.message, git }));
   if (m.do === 'close') return { left: await closePlace(m.place, { message: m.message, git }) };

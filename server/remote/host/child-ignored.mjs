@@ -1,0 +1,49 @@
+// Which paths in a temporary agent’s task git ignores, so its copy hasn’t them (#2594; designs/architecture/child-sessions.md,
+// “An ignored input”). Git’s answer in the repository the copy’s snapshot came from is the snapshot’s own rule, `git add
+// -A` leaving out what git ignores, so it runs where the copy is: here, or in a host’s daemon.
+
+import { lstat } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { gitTimeoutFor, runGit } from './git-run.mjs';
+
+/** @typedef {import('./child-place.mjs').Place} Place @typedef {import('./child-place.mjs').Git} Git */
+
+/** git as Postbox runs it (git-run.mjs). @type {Git} */
+const defaultGit = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o });
+
+/**
+ * Those of `paths` in the parent’s folder that git ignores there, whether or not they exist yet. A tracked file is never
+ * one, as git says, nor is the folder’s top. None when git can’t say, so each path becomes the copy’s, as before.
+ * @param {Place} place @param {string[]} paths  absolute, as pathsIn gives them (child-worktree.mjs) @param {Git} [git]
+ * @returns {Promise<string[]>}
+ */
+export async function ignoredOf({ repo, repos }, paths, git = defaultGit) {
+  // Each path in the repository, with every spelling of it the task gave: through a link or not.
+  /** @type {Map<string, string[]>} */
+  const asked = new Map();
+  for (const path of paths) {
+    const top = repos.toSorted((a, b) => b.length - a.length).find((r) => path.startsWith(`${r}/`));
+    if (!top) continue;
+    const rel = await upToLink(top, relative(top, path));
+    asked.set(rel, [...(asked.get(rel) ?? []), path]);
+  }
+  if (!asked.size) return [];
+  // Unquoted, so a name with a letter past ASCII is given back as it was asked; one git still quotes matches none.
+  const r = await git(repo, ['-c', 'core.quotePath=false', 'check-ignore', '--', ...asked.keys()]);
+  if (r.code !== 0) return []; // 1: git ignores none of them; anything else, git can’t say, and the paths are rewritten as before
+  return [...new Set(r.stdout.split('\n').flatMap((line) => asked.get(line) ?? []))];
+}
+
+/**
+ * The path, or the link on its way there: git refuses to say anything of a path beyond a link, and what the link leads
+ * to is in the copy only if the link is. @param {string} top @param {string} rel @returns {Promise<string>}
+ */
+async function upToLink(top, rel) {
+  const parts = rel.split('/');
+  for (let i = 1; i < parts.length; i++) {
+    const st = await lstat(join(top, ...parts.slice(0, i))).catch(() => null);
+    if (!st) break; // not there: nothing further along can be a link
+    if (st.isSymbolicLink()) return parts.slice(0, i).join('/');
+  }
+  return rel;
+}

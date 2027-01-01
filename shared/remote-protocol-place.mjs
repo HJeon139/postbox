@@ -57,6 +57,13 @@ export function checkPlaceAsked(m) {
       name(m.name, 'place.name') ||
       branch(m.branch, 'place.branch')
     );
+  if (m.do === 'ignored')
+    return (
+      fields(m, 'place', ['id', 'do', 'place', 'paths']) ||
+      id(m.id, 'place.id') ||
+      checkPlace(m.place, 'place.place') ||
+      list(m.paths, 'place.paths', NAMED_FILES, (v, i) => hostPath(v, `place.paths[${i}]`))
+    );
   if (m.do === 'forget-kept')
     return (
       fields(m, 'place', ['id', 'do', 'conversation']) ||
@@ -71,7 +78,7 @@ export function checkPlaceAsked(m) {
       (typeof m.session === 'string' && SESSION_RE.test(m.session) ? '' : 'place.session must be a session’s id.')
     );
   return (
-    oneOf(m.do, 'place.do', ['open', 'close', 'drop', 'forget', 'forget-kept', ...MOVE_ASKS]) ||
+    oneOf(m.do, 'place.do', ['open', 'close', 'drop', 'forget', 'forget-kept', 'ignored', ...MOVE_ASKS]) ||
     fields(m, 'place', ['id', 'do', 'place', ...(m.do === 'close' ? ['message'] : [])], m.do === 'close' ? ['back'] : []) ||
     (m.back === undefined || m.back === true ? '' : 'place.back must be true, or left out.') ||
     id(m.id, 'place.id') ||
@@ -104,11 +111,12 @@ const checkLeft = (v) =>
 
 /** @param {any} m */
 export const checkPlaced = (m) =>
-  fields(m, 'placed', ['id'], ['place', 'left', 'kept', 'why', 'snap', 'bundle', 'have', 'observation']) ||
+  fields(m, 'placed', ['id'], ['place', 'left', 'kept', 'why', 'snap', 'bundle', 'have', 'observation', 'ignored']) ||
   id(m.id, 'placed.id') ||
   opt(m.place, (v) => (v === null ? '' : checkPlace(v, 'placed.place'))) ||
   opt(m.left, checkLeft) ||
   opt(m.kept, (v) => hostPath(v, 'placed.kept')) ||
   checkMoved(m) ||
   opt(m.observation, checkObservation) ||
+  opt(m.ignored, (v) => list(v, 'placed.ignored', NAMED_FILES, (p, i) => hostPath(p, `placed.ignored[${i}]`))) ||
   opt(m.why, (v) => str(v, 'placed.why', REMOTE_LIMITS.messageChars, 1));

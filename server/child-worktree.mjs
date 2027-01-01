@@ -4,6 +4,8 @@
 
 import { join, relative, sep } from 'node:path';
 import { escapeRegExp } from '../shared/regex.mjs';
+import { NAMED_FILES } from '../shared/remote-protocol-place.mjs';
+import { checkHostPath } from '../shared/remote-settings.mjs';
 
 /** @typedef {import('./remote/host/child-place.mjs').Place} Place */
 
@@ -29,13 +31,42 @@ export function copiesOf(places, folder) {
 }
 
 /**
- * The task with each path to the parent’s folder turned into the same one in the child’s copy: an agent names files as it
- * sees them, and a child that followed such a path worked in its parent’s folder. @param {string} task @param {Place} place
+ * Each spelling of the folder’s top as a whole name, the longest first: followed by a path in it, or by what ends a path,
+ * but not by more of a name. @param {string[]} repos
  */
-export function inPlace(task, { repos, dir }) {
-  const said = (/** @type {string} */ text, /** @type {string} */ top) =>
-    text.replace(new RegExp(`${escapeRegExp(top)}(?=/|$|[^\\w.-]|\\.(?:\\s|$))`, 'g'), () => dir);
-  return repos.toSorted((a, b) => b.length - a.length).reduce(said, task);
+const topsIn = (repos) => {
+  const tops = repos.toSorted((a, b) => b.length - a.length);
+  return new RegExp(`(?:${tops.map((top) => escapeRegExp(top)).join('|')})(?=/|$|[^\\w.-]|\\.(?:\\s|$))`, 'g');
+};
+
+/** What a path runs through: no space, quote, bracket or other mark that ends one in a sentence. */
+const PATH_RUN = /[^\s'"`‘’“”<>()[\]{},;:|]*/y;
+
+/** The path that starts at `at` in `text`, without a sentence’s end or a folder’s slash. @param {string} text @param {number} at */
+function pathAt(text, at) {
+  PATH_RUN.lastIndex = at;
+  return (PATH_RUN.exec(text)?.[0] ?? '').replace(/[.!?]+$/, '').replace(/\/+$/, '');
+}
+
+/**
+ * The paths in the parent’s folder the task names, each once, spelled as a host’s path must be: none with “..”, “.”
+ * or “//” in it, whose place in the folder git can’t be asked. The first NAMED_FILES, as a host is asked them. @param {string} task @param {import('./remote/host/child-place.mjs').Place} place
+ * @returns {string[]}
+ */
+export function pathsIn(task, { repos }) {
+  const paths = [...task.matchAll(topsIn(repos))].map((m) => pathAt(task, m.index));
+  return [...new Set(paths)].filter((path) => checkHostPath(path, 'path').ok).slice(0, NAMED_FILES);
+}
+
+/**
+ * The task with each path to the parent’s folder turned into the same one in the child’s copy: an agent names files as it
+ * sees them, and a child that followed such a path worked in its parent’s folder. Those in `kept` stay as they are: git
+ * ignores them, so the copy hasn’t them, and the child reads its parent’s (designs/architecture/child-sessions.md, “An
+ * ignored input”). Each path is read once, with the longest spelling of the folder first.
+ * @param {string} task @param {Place} place @param {string[]} [kept]
+ */
+export function inPlace(task, { repos, dir }, kept = []) {
+  return task.replace(topsIn(repos), (top, at) => (kept.includes(pathAt(task, at)) ? top : dir));
 }
 
 /**
