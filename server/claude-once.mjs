@@ -57,13 +57,13 @@ function resultIn(out) {
     const said = JSON.parse(out);
     return (Array.isArray(said) ? said : [said]).find((m) => m?.type === 'result') ?? null;
   } catch {
-    return null; // Not JSON: the CLI failed before it answered.
+    return null; // Not JSON: not all printed yet, or the CLI failed before it answered.
   }
 }
 
 /**
  * Asks the model once. Null when the CLI couldn’t start, failed, ran out of time or answered with an error: the caller
- * goes on without an answer.
+ * goes on without an answer. The answer counts once it’s printed, since the CLI can hang as it exits.
  * @param {string} bin  the claude CLI @param {string} prompt
  * @param {{ model: string, timeoutMs: number, spawnImpl?: typeof spawn, signal?: AbortSignal }} opts  signal: stops it, as a Stop of
  *   the turn that asked (child-pick.mjs)
@@ -93,19 +93,22 @@ export function claudeOnce(bin, prompt, { model, timeoutMs, spawnImpl = spawn, s
     };
     signal?.addEventListener('abort', stopped, { once: true });
     if (signal?.aborted) stopped();
-    const finish = (/** @type {{ text: string, costUsd: number|null } | null} */ answer) => {
+    const answerOf = (/** @type {any} */ r) =>
+      resolve(r?.subtype === 'success' && !r.is_error ? { text: String(r.result ?? ''), costUsd: r.total_cost_usd ?? null } : null);
+    // The timer runs on after an answer, to stop a CLI that never exits.
+    const ended = () => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', stopped);
-      resolve(answer);
+      resolve(null); // No answer, unless one was printed in time.
     };
     child.stdout.on('data', (/** @type {Buffer} */ d) => {
-      if (out.length < MAX_OUT) out += d;
+      if (late || out.length >= MAX_OUT) return;
+      out += d;
+      const r = resultIn(out);
+      if (r) answerOf(r);
     });
-    child.on('error', () => finish(null));
-    child.on('close', () => {
-      const r = late ? null : resultIn(out);
-      finish(r?.subtype === 'success' && !r.is_error ? { text: String(r.result ?? ''), costUsd: r.total_cost_usd ?? null } : null);
-    });
+    child.on('error', ended);
+    child.on('close', ended);
     child.stdin.on('error', () => {}); // A CLI that exited first closes its input; its close event answers.
     child.stdin.end(prompt);
   });
