@@ -82,7 +82,7 @@ sequenceDiagram
 - **Once per leaf.** Postbox stamps the item it acted on, `standInStamp`, as the stall wake stamps a block: a card with its answer, a review with its revision and its number of entries (as PR #2587 stamps a review), a stall with its block’s steps, a quiet end with the reply. It never asks again about a leaf it stamped, whatever the stand-in decided, “leave it for the person” included. Each ask is a paid answer while the person may be away.
 - **One at a time per conversation,** the oldest wait first that the person hasn’t seen. A wait the person has seen, by speaking in the room since it began, stays theirs, a failed turn’s included, and the look goes on to the next one, so an old card they chose to leave doesn’t keep every newer one from the stand-in.
 - **One stop or quiet end per quiet stretch.** A room with several open progress blocks costs one ask for its stretch of quiet, not one for each block: Postbox keeps the stretch’s start on the conversation (`standInQuiet`).
-- **No limit on decisions in a row.** What does hold it: the person’s words must be among the last 500 items of one of the room’s threads (`STAND_IN_LOOKBACK`), since it judges by them. Until 31 December 2026 it held the fourth until they spoke ([#2903](https://github.com/HJeon139/postbox/issues/2903)).
+- **No limit on decisions in a row.** Until 31 December 2026 it held the fourth until they spoke ([#2903](https://github.com/HJeon139/postbox/issues/2903)).
 - **The look runs once a minute,** in its own timer, as the stall wake’s, started as Postbox starts and cleared as it closes. A room with the stand-in off is skipped before anything is read.
 
 ## Never against the person’s word
