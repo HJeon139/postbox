@@ -120,6 +120,43 @@ test('one review that asks for something, or a failed check, starts a turn whate
   assert.equal(turns(f), 3);
 });
 
+/** Runs `then` as the model is asked, before it answers. */
+function whileAsked(f, then) {
+  const adapter = f.rt.adapters.get('claude-code');
+  const { spawn } = adapter;
+  adapter.spawn = (...args) => {
+    then();
+    return spawn(...args);
+  };
+}
+
+test('a follow canceled while the model answers stays canceled, and holds nothing', async (t) => {
+  const { f, asked, checks } = await followed(t);
+  const [{ id }] = pending(f);
+  whileAsked(f, () => f.rt.cancelSchedule(id));
+  await read(t, f, { checks, news: [review()] });
+  assert.equal(asked.length, 1);
+  assert.deepEqual([pending(f), context(f), turns(f)], [[], '', 1]);
+});
+
+test('a hold that can’t be written, since the store closed while the model answered, is left for the next read', async (t) => {
+  const { f, asked, checks } = await followed(t);
+  let writable = true;
+  Object.defineProperty(f.store, 'writable', { configurable: true, get: () => writable });
+  whileAsked(f, () => {
+    writable = false;
+  });
+  const [before] = pending(f);
+  const news = [review()];
+  await read(t, f, { checks, news });
+  assert.deepEqual([pending(f)[0], context(f)], [before, '']);
+  f.rt.adapters.register(claude(says('no'), asked));
+  writable = true;
+  await read(t, f, { checks, news });
+  assert.equal(asked.length, 2);
+  assert.match(context(f), /“lead” reviewed it/);
+});
+
 test('the read asks for a review’s text and whether it has comments on lines', () => {
   assert.match(ghNewsArgs({ repo: 'acme/web', number: 12, since: Date.now() })[3], /author \{ login \} body comments\(first: 1\) \{ totalCount \}/);
   const node = {

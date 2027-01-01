@@ -157,3 +157,22 @@ test('a follow’s news for an agent that’s only busy waits in its inbox', asy
   await settle(f.rt);
   assert.equal(turns(f), 3);
 });
+
+test('an agent’s own wait, unlike a follow, still queues what it found while the agent is out', async (t) => {
+  const f = await outWhileFollowed(t, 60 * MIN);
+  scheduleWakeTool(f.rt, f.alpha.id, { checks: 'acme/web#12' }, () => true);
+  t.mock.timers.tick(MIN);
+  await read(t, f, { news: [asked()] });
+  assert.equal(waiting(f).length, 1);
+});
+
+test('a follow canceled while GitHub was read, its agent out of quota, isn’t read again', async (t) => {
+  const f = await outWhileFollowed(t, 60 * MIN);
+  const [{ id }] = pending(f);
+  await pollChecks(f.rt, id, fireScheduledWake, async () => {
+    f.rt.cancelSchedule(id);
+    return { checks: [], news: [asked()], reviewed: [], state: 'OPEN' };
+  });
+  assert.deepEqual(pending(f), []);
+  assert.equal(f.rt.timers.has(`${id}:checks`), false);
+});

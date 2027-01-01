@@ -144,6 +144,21 @@ test('a timed wake, a stopped turn and a temporary agent leave nothing watching'
   assert.deepEqual(pending(f), [], 'a temporary agent would stay a week for it');
 });
 
+test('an agent retired during the turn its wait started leaves nothing watching', async (t) => {
+  const f = setup();
+  t.after(() => {
+    for (const sc of pending(f)) f.rt.cancelSchedule(sc.id);
+  });
+  wait(f);
+  f.adapter.next.push(async (c) => {
+    f.rt.sessions.update(f.alpha.id, { retiredFork: true });
+    c.text('Done.');
+  });
+  await read(f, pending(f)[0], { checks: green(Date.now() + 2000) });
+  assert.equal(turns(f), 1);
+  assert.deepEqual(pending(f), []);
+});
+
 test('a follow survives a restart, and one due while Postbox was off ends with no turn', async (t) => {
   const { f, checks } = await passed(t);
   const [sc] = pending(f);
