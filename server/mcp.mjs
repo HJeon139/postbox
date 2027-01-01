@@ -122,14 +122,13 @@ function gate(rt, sessionId, token, name) {
 /**
  * The refusal of a call that may no longer write, as its tool’s answer, or null. The tool didn’t run, so it’s noted
  * here, as the tool would be (empty-reply.mjs, notedTools): the agent went on after any ending reaction (#2780).
- * A call whose turn has ended or was stopped since it came (no longer the session’s running turn) is refused, read or
- * write, and noted nowhere: a live process’s next turn holds the same token, so the gate alone would run it, with the
- * ended turn’s tools, in the next turn.
+ * A call whose turn has ended or was stopped since it came is refused, read or write, and noted nowhere: a live
+ * process’s next turn holds the same token, so the gate alone would run it, with the ended turn’s tools, in the next turn.
  * @param {any} rt
  * @param {{ sessionId: string, turnToken: string | null, turn: any, name: string, args: any, by: import('./mcp-call-by.mjs').CallBy }} call
  */
 function refusedLate(rt, { sessionId, turnToken, turn, name, args, by }) {
-  if (turn && rt.turns.get(sessionId) !== turn) return { ok: false, message: ENDED };
+  if (turn?.closed) return { ok: false, message: ENDED };
   const gated = gate(rt, sessionId, turnToken, name);
   const message = gated?.refused ?? gated?.result?.content[0].text ?? closedTo(rt, name);
   if (!message) return null;
