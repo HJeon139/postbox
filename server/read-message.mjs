@@ -12,7 +12,7 @@ const count = (n) => n.toLocaleString('en-US');
 
 /**
  * The item a read_message answer read, and its thread, kept on the answer under this key, which no reply serializes:
- * review-pictures.mjs gives the pictures of that item, so a read’s text and pictures are of one revision (#2581).
+ * message-pictures.mjs gives the pictures of that item, so a read’s text and pictures are of one revision (#2581).
  */
 export const READ_ITEM = Symbol('read item');
 
@@ -54,11 +54,14 @@ export function readMessage(memory, se, { id, from = 0, version, cursor } = {}) 
   if (app) return readApp(memory, se, it, app, { from, version });
   // The item as it is now: an update while its journal is read changes what the store holds.
   const now = { threadId, item: { ...it } };
-  const read = (/** @type {any} */ r) => (r.ok && it.block?.type === 'review' ? Object.assign(r, { [READ_ITEM]: now }) : r);
+  const read = (/** @type {any} */ r) => (r.ok && (it.block?.type === 'review' || attachedFor(it, se)) ? Object.assign(r, { [READ_ITEM]: now }) : r);
   return it.review
     ? memory.reviewRead(se, it, threads, cursor).then((full) => read(inParts(it, full, from, cursor)), unread)
     : read(inFull(memory, se, it, from));
 }
+
+/** Whether this reader may have the files of the person’s message: not one they removed, or removed for it. @param {any} it @param {any} se */
+const attachedFor = (it, se) => it.kind === 'user' && it.attachments?.length > 0 && !it.removed && !it.removedFor?.includes(se.id);
 
 /** A review whose journal can’t be read, or a cursor that isn’t one of its pages. @param {Error} e */
 const unread = (e) => ({ ok: false, message: e.message });

@@ -97,6 +97,29 @@ test('#2785 only TaskStop is the agent’s stop, a report in a text block pays, 
   assert.equal(owedAfter(...two, report('b1')).owed, 1, 'the turn’s start paid for the first to end, which its line names');
 });
 
+// No recording has a subagent’s TaskStop (none of 44 recordings with a TaskStop), so this holds today’s rule, on the
+// assumption that the CLI skips a stopped command’s report whoever asked for the stop.
+test('#2791 a command a subagent stopped with TaskStop owes no report, as one its parent stopped', () => {
+  const bySubagent = { ...stops('b1'), parent_tool_use_id: 'toolu_agent' };
+  assert.deepEqual(owedAfter(init, listing('b1', 'b2'), bySubagent, ended('b1', 'stopped'), listing('b2'), result), { owed: 0, closed: false });
+});
+
+// background-subagent’s Agent call (17) and its task_started (21). On 2.1.339 the CLI writes a stopped agent’s
+// notification itself, “was stopped by Claude” among them, so TaskStop pays for a shell, not for an agent.
+const subagent = fixture('background-subagent');
+const agentTask = subagent[20].task_id;
+
+test('#2791 a background agent the agent stopped still owes its report, by its id or its name', () => {
+  const call = structuredClone(subagent[16]);
+  call.message.content[0].input.name = 'sleeper';
+  const after = [ended(agentTask, 'stopped'), listing(), result];
+  const started = [init, call, subagent[20], listing(agentTask)]; // only its task_started says it’s an agent
+  assert.deepEqual(owedAfter(...started, stops(agentTask), ...after), { owed: 1, closed: false }, 'by its id');
+  assert.deepEqual(owedAfter(...started, stops('sleeper'), ...after), { owed: 1, closed: false }, 'by its name');
+  const listed = [init, call, subagent[19]]; // its task_started missed: the snapshot says so
+  assert.deepEqual(owedAfter(...listed, stops(agentTask), ...after), { owed: 1, closed: false }, 'known from the snapshot');
+});
+
 // The first turn’s job (listed at line 5) runs on throughout; b2 is one more, which ends while that turn runs.
 const job = fixture(RECORDING)[4].tasks[0].task_id;
 for (const [what, told] of /** @type {[string, any[]][]} */ ([

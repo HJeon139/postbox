@@ -114,12 +114,12 @@ test('foldLint gives a lint turn still settling to the next turn instead, so it 
   const { store, threads, checks, sent } = rig({ lintSettleMs: 5 });
   progress(threads);
   checks.endTurn(turnOf(), store.state.sessions.se_1);
-  const message = checks.foldLint('se_1', { text: 'next' });
+  const message = checks.foldLint('se_1', 'th_c', { text: 'next' });
   assert.equal(message.text, 'next');
   assert.match(message.lint, /Fetch/);
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(sent, [], 'past its settle wait');
-  assert.deepEqual(checks.foldLint('se_1', { text: 'again' }), { text: 'again' }, 'folded once');
+  assert.deepEqual(checks.foldLint('se_1', 'th_c', { text: 'again' }), { text: 'again' }, 'folded once');
 });
 
 test('a lint turn waits while an app of the agent’s is checked, at most the limit, then names the version no page checked (#336)', () => {

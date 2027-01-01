@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sessionOf, setup, sleep, start, until } from './child-room.mjs';
+import { sessionOf, setup, sleep, start, turnsOf, until } from './child-room.mjs';
 
 /** @planner at work in a turn whose adapter takes a word mid-turn. @param {any} r */
 async function atWork(r) {
@@ -36,7 +36,10 @@ test('#2413 it hears once, when someone has written to it and it has worked for 
   r.rt.sendMessage(r.t.id, { text: '@planner a secret question' });
   assert.deepEqual(said, [], 'not yet');
   await until(() => said.length, 'the note');
-  assert.match(said[0], /^\[Postbox\] The person wrote to you and can’t be answered until this turn ends\./);
+  assert.match(
+    said[0],
+    /^\[Postbox\] The person wrote to you\. Their message waits in full and arrives by itself once this turn ends, so don’t ask for it again\./,
+  );
   assert.match(said[0], /Postbox’s start_agent tool/);
   assert.doesNotMatch(said[0], /secret/, 'they can still change it or take it back');
   r.rt.sendMessage(r.t.id, { text: '@planner another' });
@@ -104,4 +107,31 @@ test('#2413 a temporary agent hears no busy word, though someone writes to it: t
   go();
   await r.gone();
   assert.deepEqual(said, []);
+});
+
+test('#2916 the busy note says the waiting message arrives in full by itself once the turn ends, so not to ask for it again', async () => {
+  const r = room();
+  const { said, go } = await atWork(r);
+  r.rt.sendMessage(r.t.id, { text: '@planner check the index' });
+  await until(() => said.length, 'the note');
+  assert.match(said[0], /in full/, 'says the waiting message is intact');
+  assert.match(said[0], /by itself once this turn ends/, 'says it arrives on its own at the next turn');
+  assert.match(said[0], /don’t ask for it again/, 'tells the agent not to ask for a resend');
+  assert.match(said[0], /Postbox’s start_agent tool/, 'keeps the handover tool');
+  assert.match(said[0], /subagent/, 'keeps why not a subagent');
+  // The old note was 74 words (392 chars) for “The person”; keep the clearer note shorter.
+  assert.ok(said[0].trim().split(/\s+/).length < 74, `fewer words than before (got ${said[0].trim().split(/\s+/).length})`);
+  assert.doesNotMatch(said[0], /check the index/, 'still hides the message words');
+  go();
+  await until(() => turnsOf(r, 'planner').length === 2, 'the waiting message arrives on its own');
+  assert.match(JSON.stringify(turnsOf(r, 'planner')[1].m), /check the index/, 'the waiting message reached the next turn in full');
+  // Multiple waiting messages get plural wording too.
+  const r2 = room();
+  const second = await atWork(r2);
+  r2.rt.sendMessage(r2.t.id, { text: '@planner first ask' });
+  r2.rt.sendMessage(r2.t.id, { text: '@planner second ask' });
+  await until(() => second.said.length, 'the plural note');
+  assert.match(second.said[0], /messages wait in full and arrive by themselves once this turn ends, so don’t ask for them again/);
+  assert.ok(second.said[0].trim().split(/\s+/).length < 74, `plural note also shorter (got ${second.said[0].trim().split(/\s+/).length})`);
+  second.go();
 });

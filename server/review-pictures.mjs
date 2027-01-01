@@ -117,7 +117,7 @@ function inOrder(rt, se, turn, due) {
 }
 
 /** Whether a turn’s message is the prompt as it is, which carries no picture: a command, an attach or a summary. @param {any} turn @param {any} message */
-const asIs = (turn, message) => Boolean(message.slash || typeof message.attach === 'string' || turn.summarizeTo);
+export const asIs = (turn, message) => Boolean(message.slash || typeof message.attach === 'string' || turn.summarizeTo);
 
 /**
  * The reviews whose pictures a turn owes its agent: those that ask it, or that a read asked for, with a picture of their
