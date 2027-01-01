@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import * as arrange from './arrange.mjs';
 import { alphaSays, NOTE, room, woken } from './mention-all-fixture.mjs';
+import { plainTurn } from './plain-turn.mjs';
 import { held, settle, setup, sleep } from './side-threads-fixture.mjs';
 import { readOf } from './turn-parts.mjs';
 
@@ -53,7 +54,7 @@ test('an agent’s @all wakes the others and not itself; each is told, the first
 
 test('a question by @all is answered: the answers go back to the agent that asked', async () => {
   const f = room();
-  f.adapter.unscripted = (/** @type {any} */ se) => async (/** @type {any} */ c) => c.text(`Nothing from ${se.handle}.`);
+  f.adapter.unscripted = (/** @type {any} */ se, /** @type {any} */ message) => plainTurn(f.rt, se.id, message, `Nothing from ${se.handle}.`);
   await alphaSays(f, '@all any objections?');
   assert.ok(
     f.turnsOf(f.alpha).some((/** @type {any} */ c) => /Nothing from (beta|gamma)/.test(readOf(c))),

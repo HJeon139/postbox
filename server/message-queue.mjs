@@ -5,7 +5,7 @@ import { clip } from './helpers.mjs';
 
 /**
  * Posts the person’s message with who it goes to (to: handles), so another agent reading it later sees it wasn’t
- * addressed to them. The conversation’s chain of hand-offs starts again from it.
+ * addressed to them.
  * @param {any} rt @param {string} threadId @param {{ text: string, attachments: any[] }} message @param {string[]} to
  * @param {object} [marks]  what else the item keeps, such as the queue row it was converted from
  */
@@ -13,7 +13,7 @@ export function postUserMessage(rt, threadId, { text, attachments }, to, marks =
   const item = rt.threads.addItem(threadId, { kind: 'user', text, attachments, to, ...marks });
   // The last person to write here is whom its agents’ needs ring from now on (#1742, Sessions’ needFor).
   const by = /** @type {{ personId?: string }} */ (marks).personId;
-  rt.threads.patch(rt.threads.conversationToWrite(threadId), { hops: 0, ...(by ? { lastPerson: by } : {}) });
+  if (by) rt.threads.patch(rt.threads.conversationToWrite(threadId), { lastPerson: by });
   return { item };
 }
 

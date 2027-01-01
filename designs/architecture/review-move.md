@@ -61,7 +61,7 @@ Until pull request 9 a person’s finished threads stayed, so that another perso
 | 3 | gives the rule its threads: the open and addressed ones, and those it names, which come with their words | nothing |
 | 4 | the rule refuses, or says what the threads become | nothing |
 | 5 | writes the lines at `size`, and syncs; applies them to the index; reads the first page’s words | bytes past `size`, which nothing names, and the next write goes over |
-| 6 | **one tick, one log line:** checks again, then the item’s patch or move, the voice line, the chain’s count, the inbox entry and who is asked next | all of it, or none |
+| 6 | **one tick, one log line:** checks again, then the item’s patch or move, the voice line, the inbox entry and who is asked next | all of it, or none |
 
 - **Anyone may write the item meanwhile.** Withdrawing, dismissing, an answer being read, an ask recorded or an agent leaving take no turn: they’re synchronous, as before. Step 6 compares the item with step 1’s, and if any key was written, the change is decided again on what that left. So a comment on a review dismissed a moment before is refused, saying so, and a revision never puts back an answer’s unread mark. A rule may run twice, so it changes nothing itself: what it does is in its `write`, which runs in step 6.
 - **What a rule reads besides the review** is checked in step 6 too, and if it changed, the change is decided again: whether the reviewers an update names are still here, and which code the app under review has (`still`, in what a rule gives).

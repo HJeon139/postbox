@@ -12,15 +12,6 @@ import { followOf, hadBefore, holds, kept, mapHeld, openAsk, recordOf, recordPat
 /** The session as held writes leave it, by its id. @param {any} rt @param {string} id */
 export const sessionNow = (rt, id) => rt.store.pending.session(id) ?? rt.s.sessions[id];
 
-/**
- * The turns Postbox starts for what reads asked for (followUp): at most perRevision for one revision of a review, and
- * perHour for a session’s reads in all (pictureWakes, kept apart from the records, so none going lets more start), so
- * rereads, or a batch that takes several turns, can’t start turn after turn. Past them, an ask still stands, and the
- * agent’s next turn, whatever starts it, carries what it asked for.
- */
-export const FOLLOW_UPS = { perRevision: 3, perHour: 12 };
-const HOUR = 60 * 60 * 1000;
-
 /** The key of the turns started for a review’s asks of one revision, before their count. @param {string} itemId @param {number} revision */
 export const followKey = (itemId, revision) => `review-pictures ${itemId} ${revision} `;
 
@@ -39,7 +30,7 @@ export function keyAfter(rt, sessionId, prefix, wakes) {
  * The most open asks a session keeps (lapseAsks): a reader that reads faster than its turns carry the pictures keeps
  * every ask a follow-up waits for or a turn took, then the newest of the rest, and is told of the others, which a
  * reread asks for again. Asks with a follow-up count toward it, but never lapse, at a restart either: they are work
- * Postbox queued, and FOLLOW_UPS bounds how many start. So a session saved with more of them than this keeps them all.
+ * Postbox queued. So a session saved with more of them than this keeps them all.
  */
 export const ASKS = 20;
 
@@ -104,13 +95,13 @@ export function tellWaiting(rt, sessionId, { itemId, revision, names }) {
 
 /**
  * Where a turn started for an ask stands: one already waits for the agent (waiting), one was queued now (started),
- * none was, past FOLLOW_UPS (capped, with why), or none could be (none); held says why a waiting one can’t start yet.
- * @typedef {{ state: 'waiting' | 'started', held: string | null } | { state: 'capped', why: string } | { state: 'none' }} FollowUp
+ * or none could be (none); held says why a waiting one can’t start yet.
+ * @typedef {{ state: 'waiting' | 'started', held: string | null } | { state: 'none' }} FollowUp
  */
 
 /**
  * Queues the agent’s next turn for the pictures a read asked for, which that turn carries (dueOf), unless one already
- * waits; within FOLLOW_UPS. It counts as queued only when Delivery holds it waiting under its own key. Settlement
+ * waits. Nothing limits how many a reader’s rereads start. It counts as queued only when Delivery holds it waiting under its own key. Settlement
  * queues one without waking (wake: false), so the end of its turn decides whether it starts, once that turn’s quota or
  * failure is recorded. @param {any} rt @param {string} sessionId @param {string} itemId @param {{ wake?: boolean }} [o]
  * @returns {FollowUp}
@@ -122,11 +113,7 @@ export function followUp(rt, sessionId, itemId, { wake = true } = {}) {
   if (!se || !ask || revision === undefined) return { state: 'none' };
   const held = heldWhy(rt, sessionId);
   if (rt.delivery.waiting(sessionId).some((/** @type {any} */ e) => followOf(e, itemId) === revision)) return { state: 'waiting', held };
-  const now = Date.now();
-  const lately = (se.pictureWakes ?? []).filter((/** @type {number} */ t) => now - t < HOUR);
   const { started, retryId } = keyAfter(rt, sessionId, followKey(itemId, revision), ask.wakes);
-  if (started >= FOLLOW_UPS.perRevision) return { state: 'capped', why: `it started ${started} for revision ${revision} of this review already` };
-  if (lately.length >= FOLLOW_UPS.perHour) return { state: 'capped', why: `it started ${lately.length} for your reads in the last hour` };
   // Which came, of which revision, the message says from what its turn carries (turn-pictures.mjs, picturesNote), in
   // place of this text, which shows only when it carries nothing of the review (askedFor).
   const text = `Postbox started this turn for the pictures of review ${itemId} that your read_message asked for, and none of them came with it: another turn gave them, or the review changed. read_message { id: "${itemId}" } reads it as it is now.`;
@@ -136,11 +123,12 @@ export function followUp(rt, sessionId, itemId, { wake = true } = {}) {
     { wake },
   );
   if (entry?.state !== 'waiting' || entry.retryId !== retryId) return { state: 'none' };
-  // Counted once Delivery holds it waiting, so a turn that never queued spends neither count.
-  rt.sessions.update(sessionId, (/** @type {any} */ s) => ({
-    ...recordPatch(s, itemId, revision, recordOf(s, itemId)?.scope ?? '', (r) => (r.ask ? { ...r, ask: { ...r.ask, wakes: started + 1 } } : r)),
-    pictureWakes: [...(s.pictureWakes ?? []).filter((/** @type {number} */ t) => now - t < HOUR), now].slice(-FOLLOW_UPS.perHour),
-  }));
+  // Counted once Delivery holds it waiting, so a turn that never queued isn’t counted.
+  rt.sessions.update(
+    sessionId,
+    (/** @type {any} */ s) =>
+      recordPatch(s, itemId, revision, recordOf(s, itemId)?.scope ?? '', (r) => (r.ask ? { ...r, ask: { ...r.ask, wakes: started + 1 } } : r)) ?? {},
+  );
   return { state: 'started', held };
 }
 
@@ -197,7 +185,7 @@ export function turnLives(rt, se, turn) {
 
 /**
  * Asks for these pictures for the agent’s next turn, and says where that stands: its record no longer counts them as
- * given, and an entry starts that turn (followUp), unless one waits or FOLLOW_UPS is reached. Checked after the read’s
+ * given, and an entry starts that turn (followUp), unless one waits. Checked after the read’s
  * waits: a stopped turn, a store that can’t be written, or a review that moved on asks for nothing.
  * @param {any} rt @param {any} se @param {any} turn @param {any} it
  * @param {string[]} names @param {{ saves: boolean }} asked  set once the ask is written @param {{ scope: string, moved: () => string }} o
@@ -223,7 +211,6 @@ export function askPictures(rt, se, turn, it, names, asked, { scope, moved }) {
   asked.saves = true;
   const f = followUp(rt, se.id, it.id);
   lapseAsks(rt, se.id);
-  if (f.state === 'capped') return `Postbox starts no turn for these, as ${f.why}; your next turn’s message carries them, whatever starts it: ${list}.`;
   if (f.state === 'none') return `Postbox couldn’t queue a turn for these just now; your next turn’s message carries them, whatever starts it: ${list}.`;
   if (f.held) return `Postbox asked for these for your next turn, which can’t start yet (${f.held}); its message carries them once it does: ${list}.`;
   if (f.state === 'waiting') return `Postbox already asked for these: they come with your next turn’s message, which starts once this turn ends: ${list}.`;

@@ -1,5 +1,5 @@
 // What the conversation shows of agents’ wakes: each turn says what woke it (#135), and agents that wake each other
-// add only their messages and the wake limit’s card, with no line per wake (#114), in the conversation itself (#372).
+// add only their messages, with no line per wake (#114), in the conversation itself (#372).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -52,10 +52,10 @@ test('#135, #1518: a turn another agent started says so on its replies, and an a
   assert.notEqual(next.turnId, said('alpha')[0].turnId);
 });
 
-test('#114, #492: two agents mentioning each other in turn go on without a card, and the room counts the chain', async () => {
+test('#114, #492: two agents mentioning each other in turn go on without a card', async () => {
   const { store, rt, adapter, t } = setup();
   // The issue’s conversation: the person asks @alpha for a fix, and alpha and beta wake each other by @-mentions. Until
-  // #492 the pair’s third wake in a row waited for the person; now each goes, and the chain count says how many.
+  // #492 the pair’s third wake in a row waited for the person; now each goes.
   const say = (text) => adapter.next.push(async (c) => c.text(text));
   say('On it. @beta can you check the fix?');
   say('@alpha one more gap in the totals.');
@@ -84,18 +84,11 @@ test('#114, #492: two agents mentioning each other in turn go on without a card,
     store.items(t.id).filter((x) => !['user', 'agent', 'block', 'shared'].includes(x.kind)),
     [],
   );
-  // From beta’s “All good now.” on, each answer named no one, so each went back (#1518, every time since #1523).
-  assert.deepEqual(
-    agents.filter((x) => x.hop).map((x) => x.hop),
-    [1, 2, 3, 4, 5, 6],
-    'six agent wakes in the chain',
-  );
   // Each answer that named no one went back (#1518, #1523), and alpha’s reaction to the last ended it.
   assert.deepEqual(
     agents.slice(3).map((x) => x.wentBack),
     [['alpha'], ['beta'], ['alpha']],
   );
-  assert.equal(store.state.threads[t.id].hops, 0, 'so its count starts again');
   assert.equal(Object.values(store.state.threads).filter((x) => x.kind === 'side').length, 0);
 });
 
@@ -135,8 +128,6 @@ test('#135: both wakes keep their transcript provenance, and both are delivered:
   assert.deepEqual([first.handle, second.handle], ['alpha', 'alpha']);
   assert.equal(turns.length, 2);
   assert.deepEqual([first.turnId, second.turnId], turns);
-  // Your message between them started the wake count again.
-  assert.deepEqual([first.hop, second.hop], [1, 1]);
   assert.deepEqual(
     adapter.calls.filter((x) => x.sessionId === beta.id && x.parts[0].kind === 'agent').flatMap((x) => x.parts.map((m) => m.itemId)),
     [first.id, second.id],

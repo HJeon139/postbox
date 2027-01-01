@@ -255,8 +255,8 @@ sequenceDiagram
   - a listed job with no shell left has already ended, and its end and wake are recorded at once;
   - no shell is killed. At the result no foreground call is left to stop, so a shell that matches no job is left running, with no row and no Stop. That’s a change to `stopTurn` for this caller alone: Send now in the middle of a turn keeps killing the other shells.
 - **The note at the next turn.** Every job kept at a reply gets Postbox’s counter-note, since the resumed CLI will say the job was stopped, and an agent that believes it runs the job again. Today’s two variants both name a stop, which would be false here. This path’s words: “Your background job … is still running: your turn ended at your reply, and the job runs on. If your CLI says it was stopped, that’s only because the process that started it has ended: it wasn’t stopped. Its output is in …. You’re woken when it ends.” The wake carries the same correction.
-- **The wake.** When the kept-jobs poll sees a job’s group gone, Postbox records the end and one wake in one commit, sent the way a scheduled wake is delivered (`server/scheduled-wakes.mjs`). It’s an inbox entry with no schedule line and no Cancel, and it doesn’t count toward the agent’s 20 scheduled wakes. It carries the text the agent is told today: the job’s id, its command and its output file’s path. The agent reads the file with its own tools.
-  - It goes only to the agent that started the job, counts as no hop, and raises no “needs you”.
+- **The wake.** When the kept-jobs poll sees a job’s group gone, Postbox records the end and one wake in one commit, sent the way a scheduled wake is delivered (`server/scheduled-wakes.mjs`). It’s an inbox entry with no schedule line and no Cancel. It carries the text the agent is told today: the job’s id, its command and its output file’s path. The agent reads the file with its own tools.
+  - It goes only to the agent that started the job, and raises no “needs you”.
   - A restart between seeing the end and sending the wake sends it once.
   - A job the person stopped wakes no one. The agent hears of it at its next turn, as today.
   - A job Postbox stopped at a clean shutdown, or recorded as stopped at a start after a crash, wakes its agent once after the start, and says which.
@@ -493,7 +493,7 @@ stateDiagram-v2
 - **While its agent is out of quota,** a follow keeps reading and starts nothing (`waitsForQuota` in `server/follow-hold.mjs`). The first read once the agent is back decides afresh, within five minutes: a pull request that merged meanwhile ends the follow with no turn, and one still open gives all its news in one note. Queued instead, the news was never checked again: in a live room, a label change waited for the reset and started a turn more than two hours after the merge ([#2900](https://github.com/HJeon139/postbox/issues/2900)). News for an agent that’s only busy is still queued behind its turn, and not checked again when that ends.
 - **How it ends.** With no turn, when the pull request merges, closes with nothing new to say, or doesn’t exist, or after a week. A merge wakes no one. The line in the room has a Cancel, as any wake’s has.
 - **Who has none.** A temporary agent, which would stay a week for it; an agent whose turn was stopped; and an agent that scheduled its own wait on the pull request, which takes the follow’s place, so one change wakes it once. The follow’s line then says the agent’s own wait took over, not that it was canceled.
-- **What it must not hide.** A follow may never wake its agent, so a room with open work and only follows still counts as stalled: `wakeOf` in `shared/room-line.mjs` skips them, and the line is dated when it was added, not a week ahead. It doesn’t count toward the agent’s pending wakes.
+- **What it must not hide.** A follow may never wake its agent, so a room with open work and only follows still counts as stalled: `wakeOf` in `shared/room-line.mjs` skips them, and the line is dated when it was added, not a week ahead.
 - **What it costs.** Two `gh` calls every five minutes for each watched pull request, and a turn for each piece of news that can’t wait, and at most one short model call for each review, at about $0.0004. In the first live room, before anything was held, 14 turns in five hours led to work 4 times, one of them a request for changes its agent picked up unasked. With this, 5 of those 14 would have started a turn. A room has yet to show it.
 
 ## How it’s tested
@@ -539,7 +539,7 @@ Ending the turn at the reply:
   - two background jobs with the same command: both survive, and each wakes once;
   - a listed job that has already exited: its end and wake are recorded at once;
   - Send now in the middle of a turn still kills the turn’s foreground shells.
-- **Unit tests:** the wake counts as no hop, raises no “needs you”, and doesn’t count toward the 20 scheduled wakes; a job the person stopped wakes no one; the agent’s state words.
+- **Unit tests:** the wake raises no “needs you”; a job the person stopped wakes no one; the agent’s state words.
 
 Each later step adds its own, on the same pattern:
 - **Hosts:** a fake daemon through a kept stop, a disconnect, an exit while away and a reconnect, a restart, and an old daemon’s welcome, which keeps the wait (`tests/remote-turns-jobs.test.mjs`); the daemon itself (`tests/remote-daemon-jobs.test.mjs`); and the process groups with real processes (`tests/process/remote-host-jobs.test.mjs`).

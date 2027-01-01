@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { missed } from '../server/adapters/turn-pictures.mjs';
 import { onTool } from '../server/remote/turns-tools.mjs';
-import { askOf, FOLLOW_UPS, forgotten } from './review-pictures-asks-room.mjs';
+import { askOf, forgotten } from './review-pictures-asks-room.mjs';
 
 const { ASKS = 20 } = await import('../server/review-picture-asks.mjs');
 
@@ -151,16 +151,15 @@ test('a reread in the turn whose transport left its picture out says it didn’t
   assert.match(repeated, /their files went as its message was sent, so they didn’t come with it: chart\.png/);
 });
 
-test('reads of 51 reviews keep at most ASKS asks, those with a turn first, start at most FOLLOW_UPS.perHour turns, none of them empty, and the first carries the first', async () => {
+test('reads of 51 reviews keep at most ASKS asks, those with a turn first, start no empty turn, and the first carries the first', async () => {
   const figures = Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`p${i}.png`, sized(1000, i)]));
   const f = await room(figures, FILES, { perReview: 1, author: 'gamma' });
   const before = f.turnsOf('alpha').length;
   await f.during('alpha', async (/** @type {any} */ c) => {
     for (let i = 0; i < 51; i++) {
-      const answer = await read(f, i === 0 ? 'viz' : `viz-${i + 1}`);
-      if (i >= FOLLOW_UPS.perHour) assert.match(answer, /last hour/);
+      assert.doesNotMatch(await read(f, i === 0 ? 'viz' : `viz-${i + 1}`), /starts no turn/);
     }
-    for (let i = 0; i < FOLLOW_UPS.perHour + 1; i++) reply(f);
+    for (let i = 0; i < 52; i++) reply(f);
     c.text('Read 51 reviews.');
   });
   await idle(f);
@@ -168,7 +167,6 @@ test('reads of 51 reviews keep at most ASKS asks, those with a turn first, start
     .turnsOf('alpha')
     .slice(before + 1)
     .map(names);
-  assert.ok(follow.length <= FOLLOW_UPS.perHour, `${follow.length} turns`);
   assert.equal(follow.filter((x) => !x.length).length, 0, 'no turn started with nothing to carry');
   assert.equal(follow[0]?.[0], 'p0.png');
   const se = session(f);
@@ -179,20 +177,20 @@ test('reads of 51 reviews keep at most ASKS asks, those with a turn first, start
     .filter((/** @type {any} */ e) => e.source === 'notice' && /asks for review pictures lapse/.test(e.text ?? ''))
     .flatMap((/** @type {any} */ e) => [...e.text.matchAll(/read_message \{ id: "([^"]+)" \}/g)].map((m) => m[1]));
   assert.equal(new Set([...follow.flat(), ...owing]).size + new Set(lapsed).size, 51);
-  assert.ok((se.pictureWakes ?? []).length <= FOLLOW_UPS.perHour);
 });
 
-test('the review whose read started a turn goes first in it, ahead of an older ask past its count', async () => {
+test('the pictures of a large review all come, over as many turns as they take (#2903), then a newer review’s', async () => {
   const figures = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`p${i}.png`, sized(1_400_000, i)]));
   const f = await room(figures, FILES, { perReview: 6, author: 'gamma' });
   const before = f.turnsOf('alpha').length;
   await f.during('alpha', async (/** @type {any} */ c) => {
     assert.match(await read(f), /starts once this turn ends/);
-    for (let i = 0; i < 3; i++) reply(f);
+    for (let i = 0; i < 6; i++) reply(f);
     c.text('Read the big review.');
   });
   await idle(f);
-  assert.deepEqual(f.turnsOf('alpha').slice(before).map(names), [[], ['p0.png'], ['p1.png'], ['p2.png']]);
+  const each = Array.from({ length: 6 }, (_, i) => [`p${i}.png`]);
+  assert.deepEqual(f.turnsOf('alpha').slice(before).map(names), [[], ...each]);
   const beforeNew = f.turnsOf('alpha').length;
   await f.during('alpha', async (/** @type {any} */ c) => {
     assert.match(await read(f, 'viz-2'), /starts once this turn ends: p6\.png/);
@@ -200,10 +198,8 @@ test('the review whose read started a turn goes first in it, ahead of an older a
     c.text('Read the small review.');
   });
   await idle(f);
-  const outcomes = f.turnsOf('alpha').slice(beforeNew).map(names);
-  assert.equal(outcomes[1]?.[0], 'p6.png', `the newer review’s turn: ${JSON.stringify(outcomes)}`);
-  const small = Object.entries(owed(f)).find(([id]) => id !== f.item().id);
-  assert.deepEqual(small?.[1], []);
+  assert.deepEqual(f.turnsOf('alpha').slice(beforeNew).map(names), [[], ['p6.png']]);
+  assert.deepEqual(Object.values(owed(f)).flat(), [], 'nothing is owed');
 });
 
 test('a split follow-up that runs out of quota keeps its next turn waiting, for after the quota is back', async () => {

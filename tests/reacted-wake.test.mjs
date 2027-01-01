@@ -1,4 +1,4 @@
-// #1974: two agents kept waking each other up to the chain’s cap, each turn reacting ✅ to the other’s reply and then
+// #1974: two agents kept waking each other, each turn reacting ✅ to the other’s reply and then
 // naming it in a closing line (“I reacted ✅ to @critic’s message.”). An @-mention always wakes (the owner’s ruling on
 // PR #1823), so the woken agent is told instead: the turn that woke it reacted to its reply and did no work. The
 // assets-room recording is in tests/fixtures/uat/ack-loops-2026-11-23.json, played as tests/bounce-loop-fixture.mjs plays it.

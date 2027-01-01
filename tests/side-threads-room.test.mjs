@@ -268,7 +268,7 @@ test('#128, #228, #372: a wake from an agent that answered in a topic thread, ma
   // Alpha’s answer goes back to beta afterward (#1518), so the wake’s turn is alpha’s latest, not the latest of all.
   const woke = adapter.calls.findLast((x) => x.sessionId === alpha.id);
   assert.equal(woke.thread, t.id);
-  assert.ok(store.items(t.id).some((x) => x.kind === 'agent' && x.handle === 'beta' && x.text === 'Check it.' && x.hop === 1));
+  assert.ok(store.items(t.id).some((x) => x.kind === 'agent' && x.handle === 'beta' && x.text === 'Check it.'));
   assert.equal(
     store.items(topic.id).some((x) => x.text === 'Check it.'),
     false,

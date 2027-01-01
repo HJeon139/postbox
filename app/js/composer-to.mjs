@@ -59,8 +59,7 @@ export const addressSig = (threadId, draft) => JSON.stringify([wakesOf(threadId,
  * The hint’s first part. A draft that @-mentions agents: “Wakes critic, not researcher (last speaker)”, since the
  * agent it would otherwise go to isn’t woken, and reads it at its next turn (#107). Otherwise “Did you mean @critic?”,
  * a button that adds the @, when the draft opens with an agent’s name and “:” or “,”; then “Replying to researcher”,
- * in a room or a topic or side thread. It names no count of agent wakes: the chain’s cap is a loop guard, not a
- * number for the person to watch (#1623).
+ * in a room or a topic or side thread.
  * @param {string} threadId @param {string} draft @param {{ room: boolean, addAt: () => void }} opts
  */
 export function addressLine(threadId, draft, { room, addAt }) {

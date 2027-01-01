@@ -12,8 +12,6 @@ import { recordPatch } from '../server/review-picture-record.mjs';
 import { holdOpen, room } from './review-pictures-room.mjs';
 
 export const FILES = { promptImages: 'files' };
-// Read so these specs run on a tree from before FOLLOW_UPS, and fail there by what they do, not at an import.
-export const FOLLOW_UPS = (await import('../server/review-picture-asks.mjs').catch(() => ({}))).FOLLOW_UPS ?? { perRevision: 3, perHour: 12 };
 let calls = 0;
 export const names = (/** @type {any} */ g) => (g?.message?.pictures?.given ?? []).map((/** @type {any} */ p) => p.name);
 export const checks = (/** @type {any} */ f) =>
@@ -47,7 +45,7 @@ export async function turnsUpTo(f, n) {
 
 /**
  * A read_message from a host turn of se’s, as onTool answers a host’s call, whose daemon carries no pictures: its text.
- * @param {any} f @param {any} [se] @param {{ wire?: any[] }} [o]  wire: what was sent, each message
+ * @param {any} f @param {any} [se] @param {{ wire?: any[], id?: string }} [o]  wire: what was sent, each message; id: the review
  */
 export async function hostRead(f, se = f.sa, o = {}) {
   /** @type {any} */
@@ -59,7 +57,7 @@ export async function hostRead(f, se = f.sa, o = {}) {
     return true;
   };
   const rts = { rt: f.rt, needed: new Map([['h1', { link: { send } }]]), applying: new Set(), byTurn: new Map([['ht', { sessionId: se.id, rt }]]) };
-  await onTool(/** @type {any} */ (rts), 'h1', { turn: 'ht', id: `c${++calls}`, name: 'read_message', args: { id: 'viz' } });
+  await onTool(/** @type {any} */ (rts), 'h1', { turn: 'ht', id: `c${++calls}`, name: 'read_message', args: { id: o.id ?? 'viz' } });
   assert.equal(wire.ok, true, wire.text);
   assert.equal(wire.images, undefined);
   return /** @type {string} */ (wire.text);

@@ -1,6 +1,6 @@
 // PATCH /api/threads/:id renames a conversation, and does nothing else. Until #1623 it also set a room’s wake chain
-// limit (#1035); the chain’s cap is now one loop guard on the server (POSTBOX_CHAIN_LIMIT), so a `chainLimit` in the
-// body is ignored, and nothing on the server reads one a conversation stored before.
+// limit (#1035); nothing limits a chain now, so a `chainLimit` in the body is ignored, and nothing on the server reads
+// one a conversation stored before.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';

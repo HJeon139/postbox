@@ -36,14 +36,12 @@ async function sideThread(page, title) {
 }
 
 test('#225 Summarize back in a side thread: pick who writes it, and the summary is posted in the conversation', async ({ page }) => {
-  const { store } = app;
-  const { room, side, indexer, idle, button } = await sideThread(page, 'Summarized');
+  const { side, indexer, idle, button } = await sideThread(page, 'Summarized');
   await expect(button).toBeEnabled();
   await button.focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.menu [role=menuitem]')).toHaveText(['indexer writes itstarted this thread', 'researcher writes it']);
   await expect.poll(() => focused(page), { message: 'focus on the first agent' }).toBe('menuitem: indexer writes itstarted this thread');
-  const hops = store.state.threads[room.id].hops;
   const before = held.turns.length;
   held.scripts.set(indexer.id, async (ctx) => ctx.text('@researcher found that the 1908 edition drops two chapters; nothing is open.'));
   await page.keyboard.press('Enter');
@@ -52,7 +50,6 @@ test('#225 Summarize back in a side thread: pick who writes it, and the summary 
   await idle();
   const ran = held.turns.slice(before).map((x) => [x.sessionId === indexer.id ? 'indexer' : x.sessionId, x.thread === side.id]);
   expect(ran, 'one turn, indexer’s, in the side thread').toEqual([['indexer', true]]);
-  expect(store.state.threads[room.id].hops, 'the summary didn’t count against the wake limit').toBe(hops);
   await synced(page, app);
   await expect(page.locator('#main .shared-card', { hasText: '1908' })).toContainText(/^\s*Summary of the thread “indexer ↔ researcher” · indexer/);
 });

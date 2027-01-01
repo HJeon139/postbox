@@ -1,13 +1,12 @@
 // #796: a thread write starts from the thread as it will be once what is held behind a commit is released
 // (store.pending.thread), never from the published one. Built from the published thread, a write overwrites a write of
-// the same thread still held: a queued message was lost, and the wake limit stopped counting (designs/508/601-held-view.md).
+// the same thread still held: a queued message was lost (designs/508/601-held-view.md).
 // An agent’s mention of another waits in that agent’s inbox, not in the thread’s queue: these hold that a held mention
 // stays a waiting entry beside the thread’s held writes (server/delivery.mjs).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Store } from '../server/store.mjs';
-import { HOP_LIMIT } from '../shared/limits.mjs';
 import * as arrange from './arrange.mjs';
 import { held, settle, setup, sleep } from './side-threads-fixture.mjs';
 import { heldStore } from './stop-reply-fixture.mjs';
@@ -72,38 +71,6 @@ test('two wakes queued for a busy agent behind a held commit both reach it after
   await settle(f.rt);
   const toBeta = f.adapter.calls.filter((c) => c.handle === 'beta');
   assert.deepEqual(texts(toBeta[1]), ['First.', 'Second.']);
-  await f.store.close();
-});
-
-test('a chain that reaches the cap behind a held commit stops there, with one line, after the release too (#1623)', async () => {
-  const f = await heldRoom();
-  const b = await busyBeta(f);
-  const release = await f.hold();
-  arrange.setThread(f.rt, f.t.id, { hops: HOP_LIMIT - 5 });
-  const answers = [];
-  for (let i = 0; i <= 6; i++) answers.push(f.rt.agentWake(f.alpha.id, 'beta', `Hand-off ${i + 1}.`));
-  assert.equal(answers.filter((r) => r.ok).length, 5);
-  assert.equal(answers.at(-1).waiting, undefined, 'the wakes past the cap wait for no one');
-  const stopped = (items) => items.filter((x) => x.variant === 'chain-stopped').length;
-  assert.equal(stopped(f.store.pending.items(f.t.id)), 1);
-  await release();
-  assert.equal(stopped(f.store.items(f.t.id)), 1);
-  b.release();
-  await settle(f.rt);
-  await f.store.close();
-});
-
-test('a wake queued behind a held commit keeps the hop count it raised', async () => {
-  const f = await heldRoom();
-  const b = await busyBeta(f);
-  const release = await f.hold();
-  f.rt.agentWake(f.alpha.id, 'beta', 'First.');
-  f.rt.agentWake(f.gamma.id, 'beta', 'Second.');
-  assert.equal(f.store.pending.thread(f.t.id).hops, 2);
-  await release();
-  assert.equal(f.store.state.threads[f.t.id].hops, 2);
-  b.release();
-  await settle(f.rt);
   await f.store.close();
 });
 
@@ -300,7 +267,7 @@ test('after a release and a restart, the log holds both held mentions as waiting
   const dir = f.store.dir;
   await f.store.close();
   const again = await new Store(dir).load();
-  assert.deepEqual([waitingTexts(f, 'mention', again), again.state.threads[f.t.id].hops], [['@alpha: First.', '@gamma: Second.'], 2]);
+  assert.deepEqual(waitingTexts(f, 'mention', again), ['@alpha: First.', '@gamma: Second.']);
   await again.close();
   b.release();
 });

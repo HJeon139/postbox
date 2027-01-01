@@ -24,7 +24,6 @@ export function runAgentCommand(rt, threadId, { sessionId, text }) {
   const refused = rt.placement.registeredAdapter(rt.personas.forSession(se))?.refuses?.(line, se.backendState ?? {}, se.handle);
   if (refused) throw httpError(422, refused);
   const item = rt.threads.addItem(threadId, { kind: 'user', text: line, attachments: [], to: [se.handle], command: { sessionId: se.id, handle: se.handle } });
-  rt.threads.patch(threadId, { hops: 0 });
   if (rt.sessions.pendingIn(threadId).length > 1) rt.threads.addItem(threadId, { kind: 'system', variant: 'wake', from: 'you', to: se.handle });
   // A command entry pointing at its line (designs/rooms-at-scale.md, “What an entry is”), with the whole command its
   // turn is given until Turns builds input from entries.

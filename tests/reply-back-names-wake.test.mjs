@@ -1,6 +1,6 @@
 // #1591: no rule that ends an exchange may hold a wake an @-mention asks for, whether it ends on a reaction to a reply
-// (#1724) or on turns without work. Agents that go on naming each other stop only at the chain’s cap (#1623), but here
-// the player’s limit stops them first. The player is tests/bounce-loop-fixture.mjs.
+// (#1724) or on turns without work. Nothing stops agents that go on naming each other (#2903), so here
+// the player’s limit does. The player is tests/bounce-loop-fixture.mjs.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -76,7 +76,7 @@ for (const [what, plays, words] of [
   });
 }
 
-test('#1591 mentions: agents that go on naming each other in words are bounded by the chain’s cap alone', async () => {
+test('#1591 mentions: agents that go on naming each other in words all wake, and nothing bounds them', async () => {
   const { adapter } = await play({ alpha: [{ text: 'Noted @beta.' }], beta: [{ text: 'Noted @alpha.' }] }, '@alpha start');
   assert.ok(hitLimit(adapter), turnsOf(adapter));
   assert.equal(adapter.calls.length, LIMIT + 1, 'every name woke its agent, up to the player’s limit');
