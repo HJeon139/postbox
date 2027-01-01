@@ -1,13 +1,7 @@
-// Show, don’t tell (designs/architecture/diagram-legibility.md, “Show, don’t tell”): the checks that send a reply back
-// when it tells in words what a picture should show. Three patterns, each countable, so each is a check and not only a
-// line in the guide: a diagram drawn in text, a flow written as a chain of arrows in a sentence, and a description of
-// how something looks with no picture of it. The first is also refused outright in a code block or a Markdown review,
-// where no reply follows to fix it.
-//
-// Why checks: the maintainer’s blind grades failed 12 of 13 mostly-text pictures (#206), and a format rule in a prompt
-// alone is broken in about one prompt in four (IFEval, arXiv:2311.07911), while feedback from outside the model is what
-// corrects it (CRITIC, arXiv:2305.11738, ICLR 2024). Words still win for one fact or a how-to (arXiv:2508.19227), so
-// none of these flags plain steps, a lone arrow or two sentences about a look.
+// Show, don’t tell (designs/architecture/diagram-legibility.md, “Show, don’t tell”, with the research and the
+// measurements): the checks that send a reply back when it tells in words what a picture should show. Each pattern is
+// countable, so it’s a check and not only a line in the guide. A drawing in text is also refused outright in a code
+// block or a Markdown review, where no reply follows to fix it. None flags plain steps or a lone arrow.
 
 import { mapCodeSpans } from '../shared/code-spans.mjs';
 import { isSafeUrl, LOCAL_HTTP } from '../shared/urls.mjs';

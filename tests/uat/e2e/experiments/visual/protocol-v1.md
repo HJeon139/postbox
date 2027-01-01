@@ -1,6 +1,6 @@
 # Visual protocol 1 (draft): agents that show rather than tell
 
-Drafted on 19 December 2026. This is the plan to agree before any run. It follows the steering experiment’s rules (`exp/agent-steering`, `tests/uat/e2e/experiments/steering/protocol-v3.md`, “Measurements”): each case runs k = 5 times per harness and arm, each run is one line in `observations.jsonl`, a run passes or fails by a rule written here before it runs, and arms are compared with a one-sided Fisher test. Every paid run needs the owner’s go-ahead, whoever starts it.
+Drafted on 19 December 2026. This is the plan to agree before any run. It follows the steering experiment’s rules (its protocol 3, “Measurements”, on the branch `exp/agent-steering`): each case runs k = 5 times per harness and arm, each run is one line in `observations.jsonl`, a run passes or fails by a rule written here before it runs, and arms are compared with a one-sided Fisher test. Every paid run needs the owner’s go-ahead, whoever starts it.
 
 ## The question
 
