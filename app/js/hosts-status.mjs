@@ -3,6 +3,7 @@
 // newest automatic install stands (#464-b2b), what its daemon found there, with its warnings and whether each harness
 // is signed in (#1608), and the deleted agents’ memory it still has to remove (#491).
 
+import { usernsAdvice } from '/shared/host-userns.mjs';
 import { api, S } from './client.mjs';
 import { ago, fill, h, icon } from './dom.mjs';
 import { loginCommand, signInOf } from './host-signins.mjs';
@@ -259,31 +260,43 @@ const signedOutView = (host, name, label) =>
 const NAMES_COMMANDS = new Set(['old-git', 'old-git-here']);
 
 /** @param {any} host @param {{ code: string, message: string }} p */
-const problemView = (host, p) =>
-  h(
-    'div.callout.warn.ho-problem',
-    { dataset: { code: p.code } },
-    icon('warn'),
-    p.code === 'no-linger'
-      ? h(
-          'div.grow',
-          { style: { display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 } },
-          h('b', `Turns on ${host.name} end when your last session there does`),
-          h(
-            'p',
-            { style: { margin: 0 } },
-            `Lingering is off for your user on ${host.name}, so systemd ends its turns when you log out of your last session there. To keep them running, turn lingering on: run this on ${host.name}.`,
-          ),
-          command('loginctl enable-linger'),
-        )
-      : h(
-          'div.grow',
-          { style: { display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 } },
-          h('p', { style: { margin: 0, overflowWrap: 'anywhere' } }, NAMES_COMMANDS.has(p.code) ? withCode(p.message) : p.message),
-          // A command it names in backticks, such as how to install a newer git (#2689), to copy.
-          NAMES_COMMANDS.has(p.code) ? commandsIn(p.message).map(command) : null,
-        ),
+const problemView = (host, p) => {
+  const callout = (...details) =>
+    h(
+      'div.callout.warn.ho-problem',
+      { dataset: { code: p.code } },
+      icon('warn'),
+      h('div.grow', { style: { display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 } }, details),
+    );
+  const explanation = (text) => h('p', { style: { margin: 0, overflowWrap: 'anywhere' } }, text);
+  // Only local advice may supply an administrator command, never the host’s message or paths.
+  const advice = usernsAdvice(p.code);
+  if (advice) {
+    const profile = command(advice.command);
+    profile.style.whiteSpace = 'pre-wrap';
+    return callout(
+      h('b', advice.reason),
+      explanation(
+        `You decide whether to loosen this restriction. To install AppArmor profiles just for the affected programs, run this on ${host.name} with administrator rights.`,
+      ),
+      profile,
+      h('p.small.dim', { style: { margin: 0, overflowWrap: 'anywhere' } }, advice.broader),
+    );
+  }
+  if (p.code === 'no-linger')
+    return callout(
+      h('b', `Turns on ${host.name} end when your last session there does`),
+      explanation(
+        `Lingering is off for your user on ${host.name}, so systemd ends its turns when you log out of your last session there. To keep them running, turn lingering on: run this on ${host.name}.`,
+      ),
+      command('loginctl enable-linger'),
+    );
+  return callout(
+    explanation(NAMES_COMMANDS.has(p.code) ? withCode(p.message) : p.message),
+    // A command it names in backticks, such as how to install a newer git (#2689), to copy.
+    NAMES_COMMANDS.has(p.code) ? commandsIn(p.message).map(command) : null,
   );
+};
 
 /**
  * Retry now or Reconnect, a step on the host (#2835): held while the host’s install, removal or takeover is on its

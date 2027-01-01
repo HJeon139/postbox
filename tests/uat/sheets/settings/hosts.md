@@ -31,6 +31,12 @@ Agents can run on another computer you reach with `ssh`. Its hosts are managed a
 
 **Pass if:** After step 2 both hosts are listed and the one added last is picked. In step 3 the pick, the card and focus move together, twice. In step 4 the editor is closed when you come back. In step 5 Cancel returns to the list, and the removed host is gone from it. In step 6 the host’s card says “This computer’s git is …; a temporary agent can move between this computer and another only with git 2.48 or newer”, names only the version, and has `brew install git` with Copy (#2689).
 
+## A Linux host that restricts user namespaces
+
+Before starting a helper, pick a Linux host where AppArmor restricts user namespaces and neither sandbox has an exception (#2888). With both programs installed, look for Codex in Ask, Accept edits and Auto, and Antigravity in Auto. Copy each command into a text editor without running it. Disconnect the host and repeat.
+
+Pass if the same two warnings stay visible and each copied command asks for the trusted executable’s path. The card explains the system-wide option separately, after the narrower fix. Copying changes no host setting. `npx playwright test tests/browser/hosts-userns.spec.mjs` checks both connection states with a simulated host.
+
 ## How to check
 
 `npx playwright test tests/browser/main-menu-lists.spec.mjs tests/browser/hosts.spec.mjs tests/browser/hosts-add.spec.mjs tests/browser/hosts-status.spec.mjs tests/browser/hosts-late-answers.spec.mjs tests/browser/hosts-live-edits.spec.mjs tests/browser/hosts-save-answers.spec.mjs tests/browser/hosts-save-refusals.spec.mjs tests/browser/hosts-save-holds.spec.mjs tests/browser/settings-saves-kept.spec.mjs tests/browser/hosts-save-reopened-2808.spec.mjs tests/browser/hosts-one-step-2808.spec.mjs tests/browser/settings-follow-stored-2808.spec.mjs`
