@@ -1,6 +1,6 @@
 // The turn a read’s ask starts (#2581, followUp and askSettled): a hosted read whose agent can’t take a review’s
 // pictures in its answer asks for them, and the next turn carries them. A later reread gets its own turn; a batch goes
-// on while it makes headway, within FOLLOW_UPS; an ask settles against its revision; a Stop during the read asks for
+// on while it makes headway, with no limit; an ask settles against its revision; a Stop during the read asks for
 // nothing; a session that can’t start a turn yet keeps the ask. The reader, alpha, isn’t asked to review, and forgets
 // the pictures before a reread (forgotten), as a read of pictures it has asks for none.
 
@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
 import { missed } from '../server/adapters/turn-pictures.mjs';
 import { recordPatch } from '../server/review-picture-record.mjs';
-import { ask, checks, FOLLOW_UPS, forgotten, hostRead, names, open, promised, reads, replies, roomOf, turnsUpTo } from './review-pictures-asks-room.mjs';
+import { ask, checks, forgotten, hostRead, names, open, promised, reads, replies, roomOf, turnsUpTo } from './review-pictures-asks-room.mjs';
 import { sized } from './review-pictures-room.mjs';
 
 test('a busy reader’s two reads share one turn, and a reread after its settled record was evicted gets its own, under a key of its own', async () => {
@@ -202,20 +202,11 @@ test('a read whose turn is stopped while it checks the pictures gives its text a
   }
 });
 
-test(`rereads start at most FOLLOW_UPS.perRevision (${FOLLOW_UPS.perRevision}) turns for a revision, and past it the ask waits for the next turn`, async () => {
+test('#2903 every reread of pictures a reader lost starts a turn with them, however many there were', async () => {
   const f = await roomOf(undefined);
-  for (let i = 0; i < FOLLOW_UPS.perRevision; i++) {
+  for (let i = 0; i < 14; i++) {
     forgotten(f);
-    assert.deepEqual((await reads(f)).turns, [[], ['chart.png']]);
+    assert.deepEqual((await reads(f)).turns, [[], ['chart.png']], `reread ${i + 1}`);
   }
-  forgotten(f);
-  const past = await reads(f, 1, 0);
-  assert.match(past.texts[0], new RegExp(`Postbox starts no turn for these, as it started ${FOLLOW_UPS.perRevision} for revision 1 of this review already`));
-  assert.deepEqual(past.turns, [[]]);
-  assert.deepEqual(open(f), ['chart.png']);
-  const next = await f.during('alpha', async (/** @type {any} */ c) => {
-    c.text('Next.');
-    return names(f.turnsOf('alpha').at(-1));
-  });
-  assert.deepEqual(next, ['chart.png']);
+  assert.deepEqual(open(f), []);
 });

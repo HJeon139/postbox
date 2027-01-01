@@ -166,11 +166,11 @@ test('#2731 a read that names only a file the review no longer keeps gives no pi
   );
 });
 
-test('#2731 past the turns Postbox starts for one earlier revision, the ask stands and no turn starts', async () => {
+test('#2903 an earlier revision’s ask starts a turn, however many it started before', async () => {
   const f = await revisedRoom(FILES);
   const id = f.item().id;
   f.rt.sessions.update(f.sb.id, (/** @type {any} */ s) => ({
-    reviewPictures: { [id]: { ...s.reviewPictures[id], past: { revision: 1, names: [], wakes: 3, at: 1 } } },
+    reviewPictures: { [id]: { ...s.reviewPictures[id], past: { revision: 1, names: [], wakes: 30, at: 1 } } },
   }));
   const before = f.turnsOf('beta').length;
   const text = await f.during('beta', async (/** @type {any} */ c) => {
@@ -178,10 +178,10 @@ test('#2731 past the turns Postbox starts for one earlier revision, the ask stan
     c.text('Asked.');
     return out;
   });
-  assert.match(text, /Postbox starts no turn for these just now; your next turn’s message carries them, whatever starts it: chart\.png\./);
+  assert.match(text, /Postbox sends these with your next turn’s message, which starts once this turn ends: chart\.png\./);
   await f.idle();
-  assert.equal(f.turnsOf('beta').length, before + 1, 'no turn but the one that read');
-  assert.deepEqual(recordOf(f, f.sb).past.names, ['chart.png'], 'and the ask stands');
+  assert.equal(f.turnsOf('beta').length, before + 2, 'the turn that read, and the one with the picture');
+  assert.deepEqual(recordOf(f, f.sb).past?.names ?? [], [], 'and nothing is owed');
 });
 
 test('#2731 an ask for an earlier revision that can’t be saved, or that a newer record refuses, says so and asks for nothing', async () => {

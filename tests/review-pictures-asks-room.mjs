@@ -12,8 +12,6 @@ import { recordPatch } from '../server/review-picture-record.mjs';
 import { holdOpen, room } from './review-pictures-room.mjs';
 
 export const FILES = { promptImages: 'files' };
-// Read so these specs run on a tree from before FOLLOW_UPS, and fail there by what they do, not at an import.
-export const FOLLOW_UPS = (await import('../server/review-picture-asks.mjs').catch(() => ({}))).FOLLOW_UPS ?? { perRevision: 3, perHour: 12 };
 let calls = 0;
 export const names = (/** @type {any} */ g) => (g?.message?.pictures?.given ?? []).map((/** @type {any} */ p) => p.name);
 export const checks = (/** @type {any} */ f) =>
