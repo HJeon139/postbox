@@ -61,7 +61,7 @@ async function cantStart(rt, { copy, where, parent, here }, backend, model) {
     try {
       await rt.hosts.ensureWelcome(hostId);
     } catch {
-      return sandboxRefusal(rt, backend, child) ?? 'Postbox couldn’t reach the host to check its sandbox. Check the connection and try again.';
+      return sandboxRefusal(rt, backend, child) ?? `Postbox couldn’t reach ${where.name} to check its sandbox. See Settings › Hosts for connection details.`;
     }
   }
   return (

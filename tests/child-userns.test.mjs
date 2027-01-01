@@ -190,3 +190,18 @@ test('a failed connection keeps the last known restriction without quoting the h
   assert.doesNotMatch(answer.message, /untrusted/);
   assert.equal(sent.mock.callCount(), 0);
 });
+
+test('a failed connection with no cached restriction names the destination and points to Settings', async (t) => {
+  const { rt, parent, hosts, start, sent } = await room(t, { codes: [] });
+  rt.updateHost(rt.persona(parent.personaId).remote.hostId, { short: 'builder' });
+  hosts.state = 'disconnected';
+  hosts.ensureWelcome = async () => {
+    throw new Error('untrusted');
+  };
+  const answer = await start({ task: 'Read', harness: 'codex' });
+  assert.equal(answer.ok, false);
+  assert.doesNotMatch(answer.message, /untrusted/);
+  assert.match(answer.message, /couldn’t reach builder /);
+  assert.match(answer.message, /Settings › Hosts/);
+  assert.equal(sent.mock.callCount(), 0);
+});
