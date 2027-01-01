@@ -84,6 +84,7 @@ test('#120: a remote Codex turn starts on the host with a held stdin, the shim a
   assert.equal(writes[4].params.cwd, FOLDER, 'the thread works in the host’s folder');
   assert.match(writes[4].params.developerInstructions, /Remote pinned instructions\./);
   assert.match(writes[4].params.developerInstructions, /## How you write here/);
+  assert.match(writes[4].params.developerInstructions, /tools\.mcp__postbox__read_message/, 'the same name on a host (#2939)');
   assert.equal('settings' in writes[5].params, false);
   assert.equal(writes[5].params.sandboxPolicy.type, 'readOnly');
   assert.equal(calls.text, 'Hello from Codex.');

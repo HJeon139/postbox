@@ -40,6 +40,7 @@ for (const [name, state, method] of [
     assert.equal(typeof guide, 'string', 'developerInstructions belongs on the thread request');
     assert.match(guide, /Keep handoffs readable\./);
     assert.match(guide, /## How you write here/);
+    assert.match(guide, /tools\.mcp__postbox__read_message/, 'the name Codex calls a Postbox tool by (#2939)');
     assert.match(guide, /commentary|progress updates/);
     assert.match(guide, /\*\*Handoff: ready for review\*\*\n\n- \*\*Change:\*\*/);
     const turn = seen.find((request) => request.method === 'turn/start');

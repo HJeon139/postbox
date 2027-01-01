@@ -180,6 +180,14 @@ test('a Codex agent’s guide says how to write, hand-offs included, and names n
   assert.doesNotMatch(agentGuide({ persona: { handle: 'gem' }, handles: ['gem'], setup: false }), /How you write here/);
 });
 
+// Codex lists no Postbox tool by name to its models, so an agent told to use read_message said it had none.
+test('a Codex agent’s guide says how to call a Postbox tool its list doesn’t show, and no other backend’s does', () => {
+  const told = /in exec: text\(await tools\.mcp__postbox__read_message\(\{ id \}\)\)/;
+  for (const jobsWake of [false, 'terminal']) assert.match(agentGuide({ persona: { handle: 'gpt', backend: 'codex' }, session: {}, jobsWake }), told);
+  for (const backend of ['claude-code', 'kiro-cli', 'antigravity-cli'])
+    assert.doesNotMatch(agentGuide({ persona: { handle: 'x', backend } }), /ALL_TOOLS|mcp__postbox__/, backend);
+});
+
 // A reply wakes its waker only by an @-mention (#372), so the guide says when to mention: too often loops, never stalls.
 test('#372 a room’s guide says to @mention an agent only when it must act next, and to name it without @ otherwise', () => {
   const g = turnFacts({ persona: { handle: 'alpha' }, handles: ['alpha', 'beta'], room: [{ handle: 'beta', role: 'Reviews' }] });

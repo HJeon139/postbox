@@ -13,6 +13,7 @@ import { rereviewText } from '../review-rereview.mjs';
 import { givenOf, moreOf, partsLine, picturesLine, spent, turnBudget, valuesOf } from '../review-turn-text.mjs';
 import { noReviewSays } from '../review-turns.mjs';
 import { askedText } from '../standing-ask.mjs';
+import { CODEX_TOOLS } from './guide-codex-tools.mjs';
 import { handOffFor, longCommand } from './guide-hand-off.mjs';
 import { readyReviewFor } from './guide-ready-review.mjs';
 import { withStandIn } from './guide-stand-in.mjs';
@@ -39,6 +40,7 @@ export function agentGuide({ persona, session, setup = true, jobsWake = false })
     persona.description ? `Your role: ${persona.description}` : '',
     persona.instructions ? `The person’s instructions for you:\n${persona.instructions}` : '',
     setup ? SETUP_CHECK : '',
+    codex ? CODEX_TOOLS : '',
     codex ? turnEnds(jobsWake === 'terminal') : '',
     codex ? CODEX_WRITING : '',
     jobsWake === true ? LONG_COMMANDS : '',
