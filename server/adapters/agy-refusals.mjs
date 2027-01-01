@@ -45,9 +45,9 @@ export function approvalNote(mode, hooked) {
   return mode === 'auto' ? AUTO_NOTE : HOOK_NOTE;
 }
 
-/** What Postbox tells the agent when agy ended its turn at a refused call. */
+/** What Postbox tells the agent when agy ended its turn after a refused call. */
 export const refusalFollowUp = (label) =>
-  `[Postbox] Antigravity refused your last call (${clip(label, 120)}) and ended your turn before you replied. Nobody was asked: Postbox runs you headless. In a sentence, tell the person which call was refused, that your permission mode in Postbox didn’t allow it, and that Run everything would, then carry on without it. Don’t try it again another way.`;
+  `[Postbox] Antigravity refused a call (${clip(label, 120)}), and your turn ended before you replied. Nobody was asked: Postbox runs you headless. In a sentence, tell the person which call was refused, that your permission mode in Postbox didn’t allow it, and that Run everything would, then carry on without it. Don’t try it again another way.`;
 
 // A refused step says what the mode refuses and what would allow it: when agy runs without the PreToolUse hook (#370),
 // and in Auto, where Postbox can’t tell which mode agy ran in (#2502, #2889).

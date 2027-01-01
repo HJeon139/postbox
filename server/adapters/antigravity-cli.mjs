@@ -155,7 +155,7 @@ const deniedAfter = (/** @type {unknown} */ actions, /** @type {any} */ st, /** 
     const t = [...st.tools.values()].reverse().find((x) => x.name === name && x.state === 'done' && !x.output);
     if (!t) continue;
     t.state = 'denied';
-    if (t === [...st.tools.values()].at(-1) && !st.textSinceTool) st.refusedLast = t.label;
+    if (t.n >= st.toolsAtText) st.refusedLast ??= t.label;
     emit({ kind: 'tool_result', id: t.id, isError: true, refused: refusalOf(ctx.persona?.permissionMode), ms: t.ms });
     t.headless = true; // worded again if agy fell back from Auto (rewordRefusals)
   }
@@ -183,9 +183,10 @@ const startState = (/** @type {number|null} */ contextWindow, /** @type {boolean
   quota: /** @type {{ until: number | null }|null} */ (null),
   missingSession: false,
   wrote,
-  // The refused call the turn ended on, with nothing said after it: agy ends a turn at a refusal.
+  // A refused call with nothing said after it. agy ends the turn once the reply that made it has had its other calls
+  // run (recorded, #2914), so later calls don’t clear it.
   refusedLast: /** @type {string|null} */ (null),
-  textSinceTool: false,
+  toolsAtText: 0, // how many calls there were when the agent last wrote
   // Whether a model call failed, and whether the turn went on after the last one (agy retries a failed call).
   retried: false,
   // Whether the model got anywhere this turn (a tool step or a reply), and whether the last thing was a failed call.
@@ -230,6 +231,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
       state: '',
       output: false,
       ms: 0,
+      n: st.tools.size, // its place among the turn’s calls
     };
     st.tools.set(key(s), t);
     // agy reading its own files to load a tool’s schema isn’t the agent’s work (agy-tools.mjs).
@@ -242,7 +244,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
       final: true,
       ...(name === 'ToolSearch' ? { work: false } : {}),
     });
-    Object.assign(st, { refusedLast: null, textSinceTool: false, writing: false });
+    st.writing = false;
     return t;
   };
   const endTool = (/** @type {any} */ s) => {
@@ -285,7 +287,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
           if (s.state === 'ACTIVE' && !st.writing) emit({ kind: 'status', state: 'think', step: 'Thinking' });
           return;
         }
-        Object.assign(st, { wrote: true, refusedLast: null, textSinceTool: true, writing: true });
+        Object.assign(st, { wrote: true, refusedLast: null, toolsAtText: st.tools.size, writing: true });
         return emit({ kind: 'text', text });
       }
       case 'subagent':
@@ -324,7 +326,7 @@ export function createAgyMapper(ctx, { now = Date.now, effort = null, resumed = 
     get quota() {
       return st.quota;
     },
-    /** The label of the refused call the turn ended on, with nothing said after it; else null. */
+    /** The label of a call refused this turn with nothing said after it, which ended the turn; else null. */
     get endedOnRefusal() {
       return st.refusedLast;
     },
@@ -544,7 +546,7 @@ export class AntigravityCliAdapter {
           const note = `[Postbox] ${FRESH_START_TEXT}\n\n`;
           done = await this.run({ ...each, prompt: note + prompt, sessionId: null, hookConfirmed: await confirmed() });
         }
-        // agy ends a turn at a refused call, before the agent says anything (the Gemini room UAT’s tester rated that
+        // agy ends a turn after a refused call, before the agent says anything (the Gemini room UAT’s tester rated that
         // high: the person saw a refused step and silence). So the conversation goes on once, for the agent to say
         // what was refused and carry on. A refusal in that run isn’t followed up again.
         if (done.endedOnRefusal && !ctx.signal.aborted && ctx.state.agySessionId) {

@@ -228,15 +228,18 @@ function on(now, made) {
  * What an agent in its own worktree is told about where it works (#1709, the person’s decision of 26 November 2026:
  * the person merges an agent’s branch, and the agent says which branch its work is on). Empty for a turn in the
  * project’s shared folder.
- * @param {string} cwd @param {{ id?: string, handle: string }} persona
+ * In Auto, a turn’s first git command there can fail in agy’s sandbox, and agy refuses a read of `.git`, which ends
+ * the turn with nothing said (#2914): so it’s told to run git again.
+ * @param {string} cwd @param {{ id?: string, handle: string, permissionMode?: string }} persona
  * @param {{ id?: string, folder?: string|null } | null | undefined} project @param {string} workRoot
  */
 export function worktreeNote(cwd, persona, project, workRoot) {
   if (!project?.folder || sharedFolder(cwd, project, workRoot)) return '';
-  // Brief: with the guide and the hook’s notes, agy’s rules file has about 750 characters to spare of its 12,000.
+  // Brief: with the guide and the hook’s notes, agy’s rules file has about 35 characters to spare of its 12,000 with a 120-character project folder.
+  const git = persona.permissionMode === 'auto' ? ' If git says “not a git repository”, run it again, and don’t read `.git`: Antigravity refuses that.' : '';
   return [
     '## Where you work',
     '',
-    `Your current folder is your own git worktree, ${on(branchIn(cwd, workRoot), branchFor(persona, project))}. The project’s folder, ${project.folder}, is the person’s: read it, but don’t work there. Your work reaches the person and other agents only as commits on your branch, which the person merges; it doesn’t follow their later commits. Postbox commits what you leave at the end of each turn. When you change files, name your branch in your reply.`,
+    `Your current folder is your own git worktree, ${on(branchIn(cwd, workRoot), branchFor(persona, project))}. The project’s folder, ${project.folder}, is the person’s: read it, but don’t work there. Your work reaches the person and other agents only as commits on your branch, which the person merges; it doesn’t follow their later commits. Postbox commits what you leave at the end of each turn. When you change files, name your branch in your reply.${git}`,
   ].join('\n');
 }

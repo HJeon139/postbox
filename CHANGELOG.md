@@ -2,6 +2,21 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.88.2 (2027-01-01)
+
+### Fixes
+
+- **agy:** tell auto agents in a worktree to run git again rather than read .git
+- **agents:** name a child's refused step and the failures after it, whatever its last step
+- **agy:** go on once after a refused call that later calls followed
+- **stand-in:** find the person’s words in long rooms via an index
+
+## 5.88.1 (2027-01-01)
+
+### Fixes
+
+- **claude:** keep a report owed for a background agent stopped with TaskStop
+
 ## 5.88.0 (2026-12-31)
 
 ### Features

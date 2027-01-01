@@ -1,9 +1,10 @@
 // Whether the person is away from Postbox, not only from one room (designs/architecture/stand-in.md, “When a room is
 // stuck on the person”): their newest message or answer anywhere, kept as one leaf as each lands, so the stand-in doesn’t
-// answer in one room while they write in another. After a restart the leaf is found once, from each thread’s newest
-// items, as far back as the room’s own look reads.
+// answer in one room while they write in another. After a restart the leaf is found once, from each thread’s index of
+// the person’s words.
 
-import { isPersons, newestWord } from './stand-in-waits.mjs';
+import { isPersons } from '../shared/marked-items.mjs';
+import { newestWord } from './stand-in-waits.mjs';
 
 /** Each runtime’s leaf: when the person last wrote or answered anywhere. @type {WeakMap<object, number>} */
 const leaves = new WeakMap();
