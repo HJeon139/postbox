@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { codexShellsOf } from '../server/adapters/job-shells.mjs';
-import { stopJobUnder, stopTurn } from '../server/adapters/process-group.mjs';
+import { parsePs, stopJobUnder, stopTurn } from '../server/adapters/process-group.mjs';
 
 const CLI = 515_100;
 const own = (/** @type {number} */ pid, /** @type {string} */ command) => ({ pid, ppid: CLI, pgid: pid, command, leads: true });
@@ -80,4 +80,16 @@ test('#1606 a turn’s Stop that keeps both Codex jobs keeps each one’s own gr
     ],
   );
   assert.deepEqual(killed, [[-CLI, 'SIGKILL']]);
+});
+
+test('#1606 from ps as it prints, STAT padded to four, a Codex job’s own Stop still signals the shell that runs it exactly', async () => {
+  // `ps axww -o pid=,ppid=,pgid=,stat=,command=` on macOS: `Ss` and the two spaces that pad it, then the column’s space.
+  const text = [
+    ` ${CLI}     1 ${CLI} Ss   codex app-server --listen stdio://`,
+    `   746 ${CLI}   746 Ss   /bin/zsh -lc sleep 46; true`,
+    `   745 ${CLI}   745 Ss   /bin/zsh -lc sleep 45; true`,
+  ].join('\n');
+  const { killed, kill } = recorder();
+  assert.equal(await stopJobUnder({ pid: CLI }, FIRST, { kill, list: async () => parsePs(text, true), find: codexShellsOf }), 745);
+  assert.deepEqual(killed, [[-745, 'SIGINT']]);
 });
