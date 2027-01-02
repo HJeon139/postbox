@@ -445,7 +445,7 @@ export class Runtime {
     const se = this.session(sessionId);
     const job = (se.jobs ?? []).find((j) => j.id === jobId);
     const turn = this.turns.get(sessionId);
-    if (job && !job.kept && turn?.id === job.turnId && turn.remote) throw httpError(409, `A job on a host stops with its turn. Stop @${se.handle} to stop it.`);
+    if (job && !job.kept && turn?.id === job.turnId && turn.remote) throw httpError(409, `A job on a host stops with its turn. ${by === 'agent' ? 'Stop it with your harness’s own tool.' : `Stop @${se.handle} to stop it.`}`);
     return stopJob(this, sessionId, jobId, by);
   }
 
