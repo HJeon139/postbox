@@ -19,14 +19,14 @@ export const ONE_LINE = [[/show .*abcdef1/, { stdout: `${'abcdef1'.padEnd(40, '2
 /** What `git show` says of another commit: `added` lines added to one file. @param {string} sha @param {number} added */
 export const counted = (sha, added) => [new RegExp(`show .*${sha}`), { stdout: `${sha}\x1fwork\n\n${added}\t0\tREADME.md\n` }];
 
-export function room({ store = new Store(null), alone = false, backend = 'mock', answer = async () => FIX, git = [] } = {}) {
+export function room({ store = new Store(null), alone = false, backend = 'kiro-cli', answer = async () => FIX, git = [] } = {}) {
   const adapter = new ScriptedAdapter();
   adapter.name = backend;
   adapter.tryModel = async () => '';
   const adapters = new AdapterRegistry().register(adapter);
   const asks = [];
   adapters.models = {
-    list: async () => ({ models: ['claude-haiku-4-5'] }),
+    list: async () => ({ models: [backend === 'antigravity-cli' ? 'gemini-4-hydrogen-low' : 'claude-haiku-4-5'] }),
     tries: {
       async ask(backend, host, model, request) {
         asks.push({ backend, host, model, ...request });

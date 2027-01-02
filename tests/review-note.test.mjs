@@ -16,7 +16,7 @@ test('a tiny fix after review gets a private check turn on the last commit, with
   });
   assert.equal(f.asks.length, 1);
   const ask = f.asks[0];
-  assert.deepEqual([ask.backend, ask.model, ask.effort], ['mock', 'claude-haiku-4-5', 'low']);
+  assert.deepEqual([ask.backend, ask.model, ask.effort], ['kiro-cli', 'claude-haiku-4-5', 'low']);
   for (const part of ['empty input', 'Finish the change', SHA, 'It can ship']) assert.ok(ask.prompt.includes(part), part);
   assert.deepEqual(
     f.adapter.calls.map((x) => x.sessionId),
@@ -98,7 +98,7 @@ test('no one-shot capability or no way to ask a reviewer costs nothing', async (
   delete f.adapter.tryModel;
   await f.finish();
   assert.equal(f.asks.length, 0);
-  const solo = room({ alone: true });
+  const solo = room({ alone: true, backend: 'mock' }); // the one harness that can’t start a reviewer
   await solo.finish();
   assert.equal(solo.asks.length, 0);
 });
@@ -235,7 +235,7 @@ test('an aborted delivery with a partial handoff costs nothing', async () => {
 });
 
 for (const [backend, model] of [
-  ['claude-code', 'claude-haiku-4-5'],
+  ['claude-code', 'haiku'],
   ['codex', 'gpt-6-luna'],
   ['kiro-cli', 'claude-haiku-4-5'],
   ['antigravity-cli', 'gemini-4-hydrogen-low'],

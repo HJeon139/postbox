@@ -126,7 +126,7 @@ test('#2697 on this computer, Claude Code’s pick is one claude -p call with no
   assert.equal(/** @type {any} */ (got).size, 'small');
   const [{ args, env }] = ran;
   for (const flag of ['--tools=', '--setting-sources=', '--strict-mcp-config', '--no-session-persistence']) assert.ok(args.includes(flag), flag);
-  assert.equal(args[args.indexOf('--model') + 1], 'claude-haiku-5-5', 'its low-cost model, as it lists it now');
+  assert.equal(args[args.indexOf('--model') + 1], 'haiku', 'Claude Code’s own name for its low-cost model');
   assert.equal(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, '1', 'auto memory off');
 });
 

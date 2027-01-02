@@ -61,7 +61,7 @@ test('#2697 an empty model is none: it’s picked for, and the pick’s size is 
   const runs = /** @type {any} */ (await runsWith(rt, se, parent, { task: 'List the files', model: '' }, turn()));
   assert.equal(asked.length, 1);
   assert.equal(runs.model, 'small');
-  assert.equal(runs.small, 'claude-haiku-5-5');
+  assert.equal(runs.small, 'haiku');
 });
 
 test('#2697 a Stop of the parent’s turn reaches the pick’s call', async () => {
