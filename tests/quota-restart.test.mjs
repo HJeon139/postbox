@@ -182,18 +182,30 @@ test('#2344 a reset that was wrong is tried again later and later, not at once a
 
 test('#2344 a scheduled wake whose own turn was refused goes again too', async () => {
   const f = setup();
-  f.adapter.next.push(async (/** @type {any} */ c) => {
-    await c.tools.schedule_wake({ in_minutes: 0.01, note: 'Check the run.' });
-    c.text('Later.');
-  });
+  // Scripted before the first turn, with the reset dated when the wake is refused: a wake fires a second out at the
+  // soonest, and on a slow runner a reset dated earlier has passed by then, so the refusal takes it for a wrong time and
+  // waits a minute.
+  f.adapter.next.push(
+    async (/** @type {any} */ c) => {
+      await c.tools.schedule_wake({ in_minutes: 0.01, note: 'Check the run.' });
+      c.text('Later.');
+    },
+    async () => refused(Date.now() + 300)(),
+    async (/** @type {any} */ c) => c.text('The run is fine.'),
+  );
   f.rt.sendMessage(f.t.id, { text: '@beta watch the run' });
+  await until(() => f.adapter.calls.length === 3, 'the wake to go again');
   await settle(f.rt);
-  f.adapter.next.push(refused(Date.now() + 1000));
-  await until(() => se(f).quota, 'the wake to be refused');
-  const calls = f.adapter.calls.length;
-  f.adapter.next.push(async (/** @type {any} */ c) => c.text('The run is fine.'));
-  await until(() => f.adapter.calls.length === calls + 1, 'the wake to go again');
   assert.match(said(f.adapter.calls.at(-1)), /Check the run/);
+  assert.deepEqual(
+    replies(f).map((i) => [i.status, i.text, i.outOfQuota ?? false]),
+    [
+      ['done', 'Later.', false],
+      ['retried', '', true],
+      ['done', 'The run is fine.', false],
+    ],
+    'the wake’s own turn was refused for quota, and went again by itself',
+  );
 });
 
 test('#2344 nothing goes while the quota is still out, as when its reset moved later', async () => {
