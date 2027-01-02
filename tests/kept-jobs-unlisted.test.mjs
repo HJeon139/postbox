@@ -129,7 +129,10 @@ async function logOf(fn) {
   /** @type {string[]} */
   const logged = [];
   const was = { error: console.error, warn: console.warn };
-  console.error = (line) => logged.push(`error: ${line}`);
+  // Node 22, which CI runs, prints once a process its warning on t.mock.timers, through console.error: not Postbox’s.
+  console.error = (line) => {
+    if (!/^\(node:\d+\) ExperimentalWarning: The MockTimers API/.test(String(line))) logged.push(`error: ${line}`);
+  };
   console.warn = (line) => logged.push(`warn: ${line}`);
   try {
     await fn();
