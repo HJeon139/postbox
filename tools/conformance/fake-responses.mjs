@@ -1,5 +1,5 @@
 // A fake Responses API endpoint on 127.0.0.1 for the Codex conformance probe (#585). It records the body of each
-// request Codex sends and answers with the smallest stream that completes a turn: one assistant message, “ok”.
+// request Codex sends and answers with the smallest stream that completes a turn: one assistant message, “ok” or a text given.
 // It checks that the only credential it was sent is the placeholder, and never logs the header itself.
 
 import { createServer } from 'node:http';
@@ -20,11 +20,14 @@ export const authorizationOk = (headers) => headers.authorization === EXPECTED_A
 /** One server-sent event. @param {any} data */
 const event = (data) => `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`;
 
-/** The stream of a turn that answers “ok”, as codex-cli 0.167.0 reads one. @param {number} n  the request’s number */
-export function okStream(n) {
+/**
+ * The stream of a turn that answers “ok”, or `text`, as codex-cli 0.167.0 reads one.
+ * @param {number} n  the request’s number @param {string} [text]
+ */
+export function okStream(n, text = 'ok') {
   const id = `resp_${n}`;
   const usage = { input_tokens: 1, input_tokens_details: null, output_tokens: 1, output_tokens_details: null, total_tokens: 2 };
-  const message = { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text: 'ok' }] };
+  const message = { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text }] };
   return [
     event({ type: 'response.created', response: { id } }),
     event({ type: 'response.output_item.done', item: message }),
@@ -36,10 +39,10 @@ export function okStream(n) {
  * Handles one request: records it in `seen` (its path, its parsed body, whether its Authorization was the
  * placeholder’s), and answers a POST to …/responses with okStream, anything else with 404.
  * @param {{ url?: string, method?: string, headers: import('node:http').IncomingHttpHeaders }} req
- * @param {string} body @param {{ path: string, authOk: boolean, body: any }[]} seen
+ * @param {string} body @param {{ path: string, authOk: boolean, body: any }[]} seen @param {string} [text]  what it answers
  * @returns {{ status: number, type?: string, text: string }}
  */
-export function answer(req, body, seen) {
+export function answer(req, body, seen, text = 'ok') {
   let parsed = null;
   try {
     parsed = JSON.parse(body);
@@ -48,14 +51,15 @@ export function answer(req, body, seen) {
   }
   seen.push({ path: String(req.url), authOk: authorizationOk(req.headers), body: parsed });
   if (req.method !== 'POST' || !String(req.url).endsWith('/responses')) return { status: 404, text: '' };
-  return { status: 200, type: 'text/event-stream', text: okStream(seen.length) };
+  return { status: 200, type: 'text/event-stream', text: okStream(seen.length, text) };
 }
 
 /**
- * Starts the fake on 127.0.0.1 at a free port. `seen` fills as requests arrive; close() stops it.
+ * Starts the fake on 127.0.0.1 at a free port. `seen` fills as requests arrive; close() stops it. `text`: what each
+ * turn answers, “ok” without it. @param {{ text?: string }} [opts]
  * @returns {Promise<{ baseUrl: string, seen: { path: string, authOk: boolean, body: any }[], close: () => Promise<void> }>}
  */
-export async function startFake() {
+export async function startFake({ text = 'ok' } = {}) {
   /** @type {{ path: string, authOk: boolean, body: any }[]} */
   const seen = [];
   const server = createServer((req, res) => {
@@ -65,7 +69,7 @@ export async function startFake() {
       body += chunk;
     });
     req.on('end', () => {
-      const out = answer(req, body, seen);
+      const out = answer(req, body, seen, text);
       res.writeHead(out.status, out.type ? { 'content-type': out.type } : {});
       res.end(out.text);
     });
