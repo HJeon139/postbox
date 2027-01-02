@@ -239,3 +239,29 @@ test('#1606 of two Codex jobs whose one shell left matches both, a job’s own S
   await assert.rejects(r.rt.stopJob(r.se.id, JOB), /couldn’t find that job’s process/);
   assert.deepEqual(r.killed, [], 'not the one shell left, which may be the other job’s');
 });
+
+/** The first turn with its command run as `command`, left running. @param {string} command */
+const running = (command) =>
+  FIRST.map((l) => {
+    const m = JSON.parse(l);
+    if (m.params?.item?.id !== JOB) return l;
+    m.params.item.command = `/bin/zsh -lc '${command}'`;
+    m.params.item.commandActions = [{ type: 'unknown', command }];
+    return JSON.stringify(m);
+  });
+
+for (const [job, foreground] of [
+  ['npm start > s.log 2>&1', 'node build.js'],
+  ['cargo run > c.log', 'git push origin feature'],
+]) {
+  test(`#1606 a Codex job’s own Stop, once \`${job}\` has gone, signals nothing, not the foreground \`${foreground}\` left`, async () => {
+    // The job’s own shell has ended; the one session-leading shell left is a later call’s, which is no job.
+    const r = await leftRunning({ opening: running(job), shells: [{ pid: 800, command: foreground }] });
+    assert.deepEqual(
+      r.now().jobs.map((/** @type {any} */ j) => j.command),
+      [job],
+    );
+    await assert.rejects(r.rt.stopJob(r.se.id, JOB), /couldn’t find that job’s process/);
+    assert.deepEqual(r.killed, [], 'the one group left may be a foreground call');
+  });
+}
