@@ -76,7 +76,8 @@ export async function startAgent(rt, sessionId, turn, args = {}, { byPostbox = f
     const folder = await folderAt(rt, parent, project);
     const { place, back } =
       folder && here !== true ? await placeOn(rt, parent, where, { folder, name: `${conv.id}-${name}`, branch: `postbox/${name}` }) : NOWHERE;
-    // What git ignores stays its parent’s path, asked where the copy is; one on another computer can’t read its parent’s.
+    // An input git ignores that its parent’s folder has stays its parent’s path, asked where the copy is; one on another
+    // computer can’t read its parent’s.
     const handing = toHand(rt, sessionId, message, byPostbox).entry;
     const kept = place ? await ignoredAt(rt, parent, place, pathsIn(handing ? taskWith(rt, text, handing) : text, place), back) : [];
     // The worktree took a moment: the turn may have been stopped, or the agent removed, meanwhile.

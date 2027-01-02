@@ -1,6 +1,7 @@
-// Which paths in a temporary agent’s task git ignores, so its copy hasn’t them (#2594; designs/architecture/child-sessions.md,
-// “An ignored input”). Git’s answer in the repository the copy’s snapshot came from is the snapshot’s own rule, `git add
-// -A` leaving out what git ignores, so it runs where the copy is: here, or in a host’s daemon.
+// Which paths in a temporary agent’s task git ignores, so its copy hasn’t them, and its starter’s folder has (#2594;
+// designs/architecture/child-sessions.md, “An ignored input”). Git’s answer in the repository the copy’s snapshot came
+// from is the snapshot’s own rule, `git add -A` leaving out what git ignores, so it runs where the copy is: here, or in a
+// host’s daemon.
 
 import { lstat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
@@ -12,9 +13,10 @@ import { gitTimeoutFor, runGit } from './git-run.mjs';
 const defaultGit = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o });
 
 /**
- * Those of `paths` in the parent’s folder that its copy lacks because git ignores them there, whether or not they exist
- * yet. A tracked file is never one, as git says, nor is the folder’s top, nor what the copy has anyway, such as the
- * settings Postbox copies in. None when git can’t say, so each path becomes the copy’s, as before.
+ * Those of `paths` in the parent’s folder that its copy lacks because git ignores them there, and that are there to
+ * read. A tracked file is never one, as git says, nor is the folder’s top, nor what the copy has anyway, such as the
+ * settings Postbox copies in, nor a path not there yet, such as a report to write, which is the copy’s, where the child’s
+ * work is kept. None when git can’t say, so each path becomes the copy’s, as before.
  * @param {Place} place @param {string[]} paths  absolute, as pathsIn gives them (child-worktree.mjs) @param {Git} [git]
  * @returns {Promise<string[]>}
  */
@@ -33,9 +35,11 @@ export async function ignoredOf({ repo, repos, dir }, paths, git = defaultGit) {
   const r = await git(repo, ['-c', 'core.quotePath=false', 'check-ignore', '--', ...asked.keys()]);
   if (r.code !== 0) return []; // 1: git ignores none of them; anything else, git can’t say, and the paths are rewritten as before
   const ignored = r.stdout.split('\n').filter((rel) => asked.has(rel));
-  // A path the copy has is the copy’s, whatever git says: asked without following a link at its end.
-  const lacking = await Promise.all(ignored.map(async (rel) => ((await lstat(join(dir, rel)).catch(() => null)) ? [] : (asked.get(rel) ?? []))));
-  return [...new Set(lacking.flat())];
+  // A path the copy has is the copy’s, whatever git says, and so is one its parent’s folder hasn’t: each asked without
+  // following a link at its end.
+  const has = async (/** @type {string} */ top, /** @type {string} */ rel) => Boolean(await lstat(join(top, rel)).catch(() => null));
+  const kept = await Promise.all(ignored.map(async (rel) => (!(await has(dir, rel)) && (await has(repo, rel)) ? (asked.get(rel) ?? []) : [])));
+  return [...new Set(kept.flat())];
 }
 
 /**

@@ -44,11 +44,24 @@ test('an ignored draft in its starter’s folder keeps its starter’s path, and
   assert.deepEqual(state(), before, 'asking changes nothing in its starter’s folder');
 });
 
-test('an ignored path that is nowhere yet, or an ignored folder, with or without its slash, keeps its starter’s path', async () => {
+test('an ignored folder its starter’s folder has, with or without its slash, and an ignored file there, keep its starter’s path', async () => {
   const { top } = repo();
+  writeFileSync(join(top, 'run.log'), 'the log\n');
   const place = /** @type {any} */ (await openPlace({ folder: top, ...at('calm-heron') }));
-  const task = `Use ${top}/scratch/none.md, ${top}/out/run.log, ${top}/scratch and ${top}/scratch/ too.`;
+  const task = `Use ${top}/scratch, ${top}/scratch/ and ${top}/run.log too.`;
   assert.equal(await childsTask(task, place), task);
+});
+
+test('an ignored path that isn’t there yet, such as a report to write, becomes the copy’s, where the child’s work is kept', async () => {
+  const { top, state } = repo();
+  const before = state();
+  const place = /** @type {any} */ (await openPlace({ folder: top, ...at('keen-lark') }));
+  const task = `Read ${top}/scratch/draft.md, write your report to ${top}/scratch/report.md and the log to ${top}/out/run.log.`;
+  assert.equal(
+    await childsTask(task, place),
+    `Read ${top}/scratch/draft.md, write your report to ${place.dir}/scratch/report.md and the log to ${place.dir}/out/run.log.`,
+  );
+  assert.deepEqual(state(), before, 'asking changes nothing in its starter’s folder');
 });
 
 test('in a folder whose path has a space, an ignored draft keeps its starter’s path and a tracked file’s becomes the copy’s', async () => {

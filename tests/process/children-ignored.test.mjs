@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setup, start, until } from './child-room.mjs';
 
-test('a child’s task keeps its starter’s path to an ignored draft, which it reads there, and its copy’s to a tracked file', async () => {
+test('a child’s task keeps its starter’s path to an ignored draft, which it reads there, and its copy’s to a tracked file and a report to write', async () => {
   const r = setup();
   writeFileSync(join(r.folder, '.gitignore'), 'scratch/\n');
   mkdirSync(join(r.folder, 'scratch'));
@@ -20,10 +20,11 @@ test('a child’s task keeps its starter’s path to an ignored draft, which it 
     seen = { task, folder: c.persona.folder, draft: readFileSync(join(r.folder, 'scratch', 'draft.md'), 'utf8') };
     c.text('Read it.');
   });
-  start(r, `Read ${r.folder}/scratch/draft.md and fix ${r.folder}/a.txt.`);
+  start(r, `Read ${r.folder}/scratch/draft.md and fix ${r.folder}/a.txt. Write ${r.folder}/scratch/report.md.`);
   await until(() => seen, 'the child’s turn');
   assert.ok(seen.task.includes(`Read ${r.folder}/scratch/draft.md and`), 'the draft is its starter’s');
   assert.ok(seen.task.includes(`fix ${seen.folder}/a.txt.`), 'the tracked file is its copy’s');
+  assert.ok(seen.task.includes(`Write ${seen.folder}/scratch/report.md.`), 'the report not there yet is its copy’s');
   assert.equal(seen.draft, 'the draft\n');
   await r.gone();
 });
