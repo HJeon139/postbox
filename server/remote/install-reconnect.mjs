@@ -7,16 +7,35 @@
 import { offersInstall } from '../../shared/install-offer.mjs';
 import { answeredAlready, httpError } from '../helpers.mjs';
 
+/** The installs under way from a reply, by runtime and reply, which a second click joins: one install per reply. */
+const underWay = /** @type {WeakMap<object, Map<string, Promise<any>>>} */ (new WeakMap());
+
 /**
  * Installs this Postbox on the failed reply’s host, then retries the reply. Only a reply the runtime recorded as failed
  * there as not installed is taken (shared/install-offer.mjs); the host is the one recorded, never one the page names.
- * @param {any} rt @param {string} threadId @param {string} itemId
+ * A click while one from the same reply is under way (a second tab) gets that one’s answer, and a reply is installed
+ * from once. @param {any} rt @param {string} threadId @param {string} itemId
  */
-export async function installAndRetry(rt, threadId, itemId) {
+export function installAndRetry(rt, threadId, itemId) {
+  const key = `${threadId}/${itemId}`;
+  let mine = underWay.get(rt);
+  if (!mine) underWay.set(rt, (mine = new Map()));
+  const joined = mine.get(key);
+  if (joined) return joined;
+  const going = installOnce(rt, threadId, itemId).finally(() => mine.delete(key));
+  mine.set(key, going);
+  return going;
+}
+
+/** installAndRetry’s one install. @param {any} rt @param {string} threadId @param {string} itemId */
+async function installOnce(rt, threadId, itemId) {
   const it = rt.store.item(threadId, itemId);
   if (!it) throw httpError(404, 'That reply isn’t in this conversation any more.');
-  // Retried already (its Retry, or a click in another tab): as written, so a retry still held behind a commit counts.
-  if ((rt.store.pending.item(threadId, itemId) ?? it).status === 'retried') throw answeredAlready('That reply was already retried.');
+  // As written, so a retry or an install still held behind a commit counts.
+  const now = rt.store.pending.item(threadId, itemId) ?? it;
+  // Retried already: its Retry, or a click in another tab.
+  if (now.status === 'retried') throw answeredAlready('That reply was already retried.');
+  if (now.remote?.install?.installedAt) throw httpError(409, 'Postbox was already installed from this reply. Retry sends its messages again.');
   if (!offersInstall(it))
     throw httpError(409, 'This reply didn’t fail because this Postbox isn’t installed on its host, so there’s nothing to install for it.');
   const { hostId } = it.remote;

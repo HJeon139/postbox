@@ -127,7 +127,8 @@ function installResumed(f) {
     .flatMap((x) => {
       const id = hostIdOf(f, x.label);
       const replies = itemsUnderTest(f).filter((it) => installedFrom(it, id));
-      // One confirm: a second install from a reply is a finding, not this.
+      // One install: the route installs from a reply once (install-reconnect.mjs), so each reply here is one install,
+      // and a second reply installed from is a finding, not this.
       if (replies.length !== 1 || replies[0].status !== 'retried') return [];
       const it = replies[0];
       const at = it.remote.install.installedAt;

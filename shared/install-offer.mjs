@@ -7,9 +7,14 @@
 export const INSTALL_AND_RECONNECT = 'Install this Postbox and reconnect';
 
 /**
- * Whether a reply offers it: an agent’s failed reply whose turn failed on its host as not installed. One that failed as
+ * Whether a reply offers it: an agent’s failed reply whose turn failed on its host as not installed, and that it hasn’t
+ * installed from yet, since one reply installs once (its Retry sends it again after that). One that failed as
  * could-not-start or version doesn’t, since installing this version’s folder fixes neither.
  * @param {any} it  the reply, as stored
  */
 export const offersInstall = (it) =>
-  it?.kind === 'agent' && it.status === 'failed' && it.remote?.failure === 'not-installed' && typeof it.remote.hostId === 'string';
+  it?.kind === 'agent' &&
+  it.status === 'failed' &&
+  it.remote?.failure === 'not-installed' &&
+  typeof it.remote.hostId === 'string' &&
+  !it.remote.install?.installedAt;

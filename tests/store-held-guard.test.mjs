@@ -16,7 +16,7 @@ const PUBLISHED = {
   'card-needs.mjs': ['dismissFailed'], // the person’s Dismiss on a failed reply they see (#883)
   'copied-line.mjs': ['copiedLine'], // a line an agent copied (#1370): the item it was given, as read_conversation reads it
   'turn-run.mjs': ['retry'], // the person’s Retry of a failed reply they see
-  'remote/install-reconnect.mjs': ['installAndRetry'], // the person’s Install this Postbox and reconnect on a failed reply they see (#732)
+  'remote/install-reconnect.mjs': ['installOnce'], // the person’s Install this Postbox and reconnect on a failed reply they see (#732)
   'diagram-check.mjs': ['diagramCheck'], // the page’s report on a diagram the person sees
   'item-lines.mjs': ['topicRootLine', 'answerLine'], // a read tool and a prompt
   'catch-up.mjs': ['catchUp', 'turnTail'], // the prompt for a later turn

@@ -7,8 +7,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { httpError } from '../server/helpers.mjs';
 import { hostsRoute } from '../server/hosts-routes.mjs';
 import { failure } from '../server/remote/ssh-failures.mjs';
+import { offersInstall } from '../shared/install-offer.mjs';
 import { MESSAGE_FILE } from '../shared/remote-protocol.mjs';
 import { postbox } from './remote-e2e-install-rig.mjs';
 import { until } from './remote-hosts-fixtures.mjs';
@@ -227,6 +229,49 @@ test('#732: an item that isn’t an agent’s reply has nothing to install, what
     });
     await assert.rejects(click(p.rt, p.threadId, id), (/** @type {any} */ e) => e.status === 409 && /nothing to install/.test(e.message));
     assert.equal(p.host.runs.length, 0, 'nothing installed');
+  } finally {
+    await p.done();
+  }
+});
+
+/** Counts the patches that record an install on a reply. @param {any} p */
+function installsNoted(p) {
+  const patch = p.rt.threads.patchItem.bind(p.rt.threads);
+  const noted = { count: 0 };
+  p.rt.threads.patchItem = (/** @type {string} */ t, /** @type {string} */ i, /** @type {any} */ patchOf) => {
+    if (patchOf?.remote?.install?.installedAt) noted.count++;
+    return patch(t, i, patchOf);
+  };
+  return noted;
+}
+
+test('#732: two clicks at once (a second tab) make one install from the reply, recorded once', async () => {
+  const { p, it } = await failedTurn();
+  try {
+    const noted = installsNoted(p);
+    const [a, b] = await Promise.all([click(p.rt, p.threadId, it.id), click(p.rt, p.threadId, it.id)]);
+    assert.deepEqual([a?.status, b?.status], [200, 200], 'both say it installed');
+    assert.equal(p.host.runs.length, 1, 'one install');
+    assert.equal(noted.count, 1, 'one install recorded on the reply');
+    await until(() => starts(p).length === 1, 'the one turn that sends it again', 4000);
+  } finally {
+    await p.done();
+  }
+});
+
+test('#732: a reply installed from, whose Retry was refused, offers no second install, and Retry is left', async () => {
+  const { p, it } = await failedTurn();
+  try {
+    p.rt.retry = async () => {
+      throw httpError(409, 'The agent’s run clock holds it, so it isn’t retried now.');
+    };
+    const r = await click(p.rt, p.threadId, it.id);
+    assert.equal(r?.body.retried, false);
+    const after = p.store.item(p.threadId, it.id);
+    assert.equal(after.status, 'failed');
+    assert.equal(offersInstall(after), false, 'no button to install again');
+    await assert.rejects(click(p.rt, p.threadId, it.id), (/** @type {any} */ e) => e.status === 409 && /already installed/.test(e.message));
+    assert.equal(p.host.runs.length, 1, 'one install');
   } finally {
     await p.done();
   }
