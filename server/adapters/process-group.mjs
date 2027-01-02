@@ -215,16 +215,19 @@ export function stopOnAbort(signal, start) {
  * caller that only checks for a group still refuses.
  * @param {any} child @param {{ id?: string, command: string }} job
  * @param {{ kill?: KillFn, list?: () => Promise<Proc[]>, find?: typeof shellsOf, graceMs?: number, jobs?: { id: string, command: string }[] }} [opts]
- *   jobs: every job the CLI has running, so another’s shell is never taken as this one’s
+ *   jobs: every job the CLI has running, so another’s shell is never taken as this one’s, nor one either may run
  */
 export async function stopJobUnder(child, job, { kill = process.kill, list = listProcesses, find = shellsOf, graceMs = GRACE_MS, jobs = [] } = {}) {
   if (child?.remote) return false;
   if (!child?.pid) return null;
   const procs = await processesNow(list);
   if (!procs) return null;
-  const all = [{ id: '', command: job.command }, ...jobs.filter((j) => j.id !== job.id)];
-  const { shell } = find(shellGroups(procs, child.pid), all).found[0];
+  const others = jobs.filter((j) => j.id !== job.id);
+  const groups = shellGroups(procs, child.pid);
+  const { shell } = find(groups, [{ id: '', command: job.command }, ...others]).found[0];
   if (!shell) return null;
+  // A shell another running job would be found in alone, as with two of the same command, can’t be told to be this one’s.
+  if (others.some((j) => find(groups, [j]).found[0].shell?.pgid === shell.pgid)) return null;
   stopPgid(shell.pgid, { kill, graceMs });
   return shell.pgid;
 }

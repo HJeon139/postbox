@@ -185,3 +185,14 @@ test('#1606 a turn’s Stop keeps a Codex job recorded in a shell wrapper unwrap
   const job = { id: 'z', command: "/bin/zsh -c 'sleep 45'" };
   assert.deepEqual(await keepTurn([job], [own(745, '/bin/zsh -c sleep 45')]), { kept: [['z', [745]]], killed: [[-CLI, 'SIGKILL']] });
 });
+
+test('#1606 of two running Codex jobs with the same command, a job’s own Stop signals neither’s shell', async () => {
+  const a = { id: 'a', command: './j.sh' };
+  const b = { id: 'b', command: './j.sh' };
+  const procs = [own(700, '/bin/zsh -lc ./j.sh'), own(710, '/bin/zsh -lc ./j.sh')];
+  assert.deepEqual(await stopOne(procs, a, [a, b]), { pgid: null, killed: [] });
+  assert.deepEqual(await stopOne(procs, b, [a, b]), { pgid: null, killed: [] });
+  assert.deepEqual(await stopOne(procs.slice(1), a, [a, b]), { pgid: null, killed: [] }, 'nor, once one has gone, the other’s');
+  const c = { id: 'c', command: './k.sh' };
+  assert.deepEqual(await stopOne([...procs, own(720, '/bin/zsh -lc ./k.sh')], c, [a, b, c]), { pgid: 720, killed: [[-720, 'SIGINT']] });
+});
