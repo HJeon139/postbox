@@ -17,7 +17,8 @@ export const THREAD_GONE = 'Your last turn’s thread is gone; the job’s end w
 /**
  * What a call between turns may write: what shows or keeps work. Not a block that asks the person, nor ask_for_tool:
  * their need is decided by a running turn. Not open_topic, propose_agent or bring_to_conversation, which start a
- * conversation, ask for a teammate, or are offered only to a running turn. Nor anything not listed here.
+ * conversation, ask for a teammate, or are offered only to a running turn. Nor anything not listed here. An
+ * update_block that asks again is refused where update_block decides it does (block-written.mjs, written).
  */
 const WRITES = new Set([
   'show_block',

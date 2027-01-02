@@ -70,7 +70,7 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
       return rt.apps.showBlock(sessionId, { turn, period, se, threadId, endSegment, tools: this }, args, given);
     },
     update_block(args, given = {}) {
-      return rt.apps.updateBlock(sessionId, args, { turn, se, threadId, endSegment }, given);
+      return rt.apps.updateBlock(sessionId, args, { turn, period, se, threadId, endSegment }, given);
     },
     // With a verdict it keeps whether the reviewer had the review’s pictures (#2581): it never refuses one for it.
     review_block: (args) => rt.apps.reviewBlock(sessionId, args, (se, it) => picturesReceived(rt, se, it)),
