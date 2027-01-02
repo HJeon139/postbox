@@ -1,5 +1,6 @@
 // What Mermaid said about a diagram it couldn’t parse, as an agent reads it: every check that tells an agent of one
-// words it so: a reply’s lint turn (server/diagram-check.mjs) and a card’s refusal (block-diagrams.mjs).
+// words it so: a reply’s lint turn (server/diagram-check.mjs), a card’s refusal (block-diagrams.mjs) and a temporary
+// agent’s result (child-diagrams.mjs).
 
 import { cutText } from '../shared/text-parts.mjs';
 
