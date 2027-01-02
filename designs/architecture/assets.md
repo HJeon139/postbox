@@ -15,7 +15,7 @@ A path isn’t a picture: an agent given one decides whether to open it, and can
 
 An upload’s type is its browser’s word, so Postbox reads its header, and sends it as an image only when that says it’s a kind and size a model takes, since a request with one it refuses fails the whole turn. **Limit:** only the header is checked, not the rest, so a picture cut short passes.
 
-**A model that takes no images** doesn’t see the picture, and its session goes on: Codex puts a line of text in its place (0.179.0, read in its source), and two of Kiro’s text-only models said they couldn’t see it and answered the next message (protocol 4). One of them later took the first characters of the file’s path for the code it was asked for.
+**A model that takes no images** doesn’t see the picture, and its session goes on: Codex puts a line of text in its place (0.179.0, read in its source), and two of Kiro’s text-only models said they couldn’t see it and answered a later message (protocol 4). One of them took the first characters of the file’s name for the code it was asked for.
 
 **Not covered:** Codex, Antigravity and Kiro on a host get an earlier message’s picture by the same route as Claude Code there, which no run has tried. Postbox doesn’t know which models take images, so a text-only reviewer that reads a review’s pictures is recorded as having received them. A project file is opened from the project’s folder.
 

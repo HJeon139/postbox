@@ -88,7 +88,7 @@ Four uncounted runs on 1 January, on the candidate `3bcd7672f`. The changes belo
 
 **E1, 1 January: passes for Codex and Antigravity, 5 of 5 each.** Codex 0.179.0 on `gpt-6.1-terra`, Antigravity 1.6.7 on `gemini-4-hydrogen-low`. Every code was exact, each run read the message once, and none opened the picture. Codex’s recordings hold the image itself in all 5 answers; Antigravity’s hold the “offloaded” mark. No run was void. This covers one clear picture of six large letters, on a Mac, with the tool named in the request. Kiro’s runs came later (below).
 
-**E1 for Kiro, 2 January (UTC): passes, 5 of 5.** `claude-haiku-4-5`, with the owner’s yes to run without the 3% check. Every code was exact, `read_message`’s answer held the image in all 5, and no call opened a file.
+**E1 for Kiro, 2 January (UTC): passes, 5 of 5.** `claude-haiku-4-5`, on `3bcd7672f`, with the owner’s yes to run without the 3% check. Every code was exact, `read_message`’s answer held the image in all 5, and no call opened a file.
 
 **Kiro’s text-only models, 2 January (UTC): the session goes on.** Kiro also offers models that take no images, and a picture kept in a session could have failed every later turn. So 2 more runs, approved by the owner, sent one the picture, then asked it for 17 plus 25. The rule, fixed first: the image is in the answer, the first turn ends with no error, and the same session then answers 42. Kiro 3.14.0.
 
