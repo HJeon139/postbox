@@ -14,14 +14,15 @@ const LEADING_SPACE = /^\s+/g;
 function cut({ text, from }, re) {
   let kept = '';
   /** @type {number[]} */
-  let keptFrom = [];
+  const keptFrom = [];
   let at = 0;
   for (const m of text.matchAll(re)) {
     kept += text.slice(at, m.index);
-    keptFrom = keptFrom.concat(from.slice(at, m.index));
+    for (let i = at; i < m.index; i++) keptFrom.push(from[i]);
     at = m.index + m[0].length;
   }
-  return { text: kept + text.slice(at), from: keptFrom.concat(from.slice(at)) };
+  for (let i = at; i < text.length; i++) keptFrom.push(from[i]);
+  return { text: kept + text.slice(at), from: keptFrom };
 }
 
 /**

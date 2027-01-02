@@ -40,7 +40,7 @@ export function lineIn(src, error) {
 export function brokenAt(src, error) {
   const { n, note } = lineIn(src, error);
   const text = n ? (src.split('\n')[n - 1] ?? '').trim() : '';
-  const line = n ? `, line ${Math.min(n, 9999)}${text ? ` (“${cutText(text, 120)}”)` : ''}` : '';
+  const line = n ? `, line ${n}${text ? ` (“${cutText(text, 120)}”)` : ''}` : '';
   // Only with text after it: a “;” at the end of a line ends its statement as meant, so it’s no clue there.
   const semicolon = /;\s*\S/.test(text)
     ? ' A “;” ends a statement in Mermaid, so the rest of that line may be read as a new one: if it’s meant as text, write it without the “;”.'
