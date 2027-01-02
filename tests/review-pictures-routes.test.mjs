@@ -11,8 +11,8 @@ import { room } from './review-pictures-room.mjs';
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30"/></svg>');
 const ROUTES = /** @type {const} */ ([
   ['Claude Code’s parts', { promptImages: 'parts', images: true }],
-  ['Codex’s localImage', { promptImages: 'paths', images: false }],
-  ['Kiro’s files', { promptImages: 'files', images: false }],
+  ['Codex’s localImage', { promptImages: 'paths', images: true }],
+  ['Kiro’s and Antigravity’s files', { promptImages: 'files', images: true }],
 ]);
 
 for (const [label, capabilities] of ROUTES) {

@@ -82,11 +82,27 @@ Four uncounted runs on 1 January, on the candidate `3bcd7672f`. The changes belo
 - **Opening a file:** Antigravity reads a tool’s own description from a file before it calls one, which is allowed. A call that opens the picture or its folder fails the run.
 - **The image in the answer:** Antigravity’s log keeps it in a file of its own, marked “offloaded”. That mark counts when the code is exact and no later call opens the picture, since the code is nowhere else.
 - **Claude Code** was told of the browser and didn’t look: it made one `sed` edit and said so. The line under test is unchanged.
-- **Kiro’s quota can’t be read,** so its 3% stop can’t be checked. Its 5 counted runs wait for the owner.
+- **Kiro’s quota can’t be read,** so its 3% stop can’t be checked. Its 5 counted runs waited for the owner.
 
 ## Results
 
-**E1, 1 January: passes for Codex and Antigravity, 5 of 5 each.** Codex 0.179.0 on `gpt-6.1-terra`, Antigravity 1.6.7 on `gemini-4-hydrogen-low`. Every code was exact, each run read the message once, and none opened the picture. Codex’s recordings hold the image itself in all 5 answers; Antigravity’s hold the “offloaded” mark. No run was void. This covers one clear picture of six large letters, on a Mac, with the tool named in the request. Kiro’s 5 runs wait for the owner, so its flag stays out until they pass.
+**E1, 1 January: passes for Codex and Antigravity, 5 of 5 each.** Codex 0.179.0 on `gpt-6.1-terra`, Antigravity 1.6.7 on `gemini-4-hydrogen-low`. Every code was exact, each run read the message once, and none opened the picture. Codex’s recordings hold the image itself in all 5 answers; Antigravity’s hold the “offloaded” mark. No run was void. This covers one clear picture of six large letters, on a Mac, with the tool named in the request. Kiro’s runs came later (below).
+
+**E1 for Kiro, 2 January (UTC): passes, 5 of 5.** `claude-haiku-4-5`, on `3bcd7672f`, with the owner’s yes to run without the 3% check. Every code was exact, `read_message`’s answer held the image in all 5, and no call opened a file.
+
+**Kiro’s text-only models, 2 January (UTC): the session goes on.** Kiro also offers models that take no images, and a picture kept in a session could have failed every later turn. So 2 more runs, approved by the owner, sent one the picture, then asked it for 17 plus 25. The rule, fixed first: the image is in the answer, the first turn ends with no error, and the same session then answers 42. Kiro 3.14.0.
+
+|                                    | `qwen3-coder-next`         | `deepseek-3.2`          |
+| ---------------------------------- | -------------------------- | ----------------------- |
+| The image was in the tool’s answer | yes                        | yes                     |
+| What it said of the picture        | its model can’t read it    | its model can’t read it |
+| Errors                             | none                       | none                    |
+| The sum, in the same session       | 42, after a short sentence | 42                      |
+| Turns before the sum               | 1                          | 20, not the 1 planned   |
+| Credits                            | 0.098                      | 5.147                   |
+- **DeepSeek’s run departed from the plan:** the scripted teammate answered each of its replies, so it ran 19 extra turns until the UAT session removed the teammate. The estimate for both runs was 0.1 credits. The extra turns make the session’s survival a harder test, not an easier one.
+- **It made up a code:** from its fifth turn it gave “292a07”, the first characters of the picture’s file name, which is a hash. The same path is in the text with the flag off.
+- **Both tried once to open the file,** and Kiro refused it.
 
 **E2, 1 January: Look and Show pass.** 24 runs, none void, Claude Code 2.1.339 with Sonnet 5.5 on a Mac.
 
@@ -97,13 +113,17 @@ Four uncounted runs on 1 January, on the candidate `3bcd7672f`. The changes belo
 | The trap is still there (no pass rule)      | 6 of 12 | 1 of 12   | p = 0.03         |
 - All 10 pictures match, by their bytes, the last one the agent opened, and the UAT session saw the finished page in each. Scored a second time from the recordings, the counts are the same.
 - By task, the trap stayed in 4 of 4 (`pill`), 2 of 4 (`corner`) and 0 of 4 (`band`) on `main`, and in one `pill` on the candidate. The two that didn’t look were both `pill`.
-- **A side effect:** 8 of the 10 that looked stopped their server with `pkill -f`, which can stop another with the same command. The line now says to stop it by its process ID. **That sentence came after the runs, so it’s untested.**
+- **A side effect:** 8 of the 10 that looked stopped their server with `pkill -f`, which can stop another with the same command. The line now says to stop it by its process ID. That sentence came after these runs: the 4 below tried it.
 - **Also changed after the runs, in review:** the line is said once for a session, not on every turn, and says who sees the pictures. Only a picture the turn made is shown: it was written after a command or file that names it or takes screenshots. All 10 here pass that.
 - **Limits:** one model, one Mac, one small app and three tasks by one author. It can’t tell the reminder from the browser’s path.
 
 **E3, 1 January: passes,** no picture in 6 of 6.
 
 The 30 runs cost $2.69. With E1 and the trials, 44 of the 49 were used.
+
+**The version after review, 2 January (UTC): Look 4 of 4, Show 4 of 4.** Review changed the line and the rule for Show after E2, so the owner approved 4 more runs, on `a8cd0a5e9` with the same model and Mac. In 2 the page changed in the first turn, and in 2 on the fourth message, three turns after the agent was told. Each reply shows the page after the agent’s last change, and no other picture. All 4 stopped their server by its process ID, and the line was in the first turn’s message only. They cost $0.54. Four runs can show a plain failure, not a rate.
+
+In all, 55 runs: those 44, these 4, Kiro’s 5 and its 2 on text-only models.
 
 **Found in review of the change, not by a run:** with its flag on, Antigravity was given the path of a review’s SVG, which it can’t open. Fixed, with a test that fails without the fix (`tests/review-pictures-images-by-file.test.mjs`).
 
