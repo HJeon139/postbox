@@ -19,11 +19,13 @@ const SNAPSHOT_BACKOFF_MAX_MS = 10 * 60_000; // the wait doubles up to this
  * @param {import('./store.mjs').Store} store @param {Error & { code?: string }} e
  */
 export function fail(store, e) {
+  // By its code: every write refused with the cause says it, agents’ tools included, and Node’s own message names the
+  // log’s place on this computer (#732). The server’s log keeps that message.
   const cause = Object.assign(
-    new Error(`Postbox can’t write its event log (${e.code ?? 'error'}): ${e.message}. Reads go on; changes aren’t saved until Retry or a restart.`),
-    { code: e.code, cause: e },
+    new Error(`Postbox can’t write its event log (${e.code ?? 'error'}). Reads go on; changes aren’t saved until Retry or a restart.`),
+    { code: e.code },
   );
-  console.error(cause.message);
+  console.error(`Postbox can’t write its event log (${e.code ?? 'error'}): ${e.message}. Reads go on; changes aren’t saved until Retry or a restart.`);
   store.writable = false;
   store.cause = cause;
   const queue = store.queue;
@@ -112,10 +114,10 @@ async function retry(store) {
  */
 async function quiesced(store) {
   if (store.running && !(await settledWithin(store.running, store.retryBoundMs)))
-    throw closedBy(store, Object.assign(new Error('a write is still in flight and the disk isn’t answering; restart Postbox'), { code: store.cause?.code }));
+    throw closedBy(store, ownReason('a write is still in flight and the disk isn’t answering; restart Postbox', store.cause?.code));
   if (!store.lateReconcile) return;
   if (!(await settledWithin(store.lateReconcile, store.retryBoundMs)))
-    throw closedBy(store, Object.assign(new Error('an earlier reconciliation is still running; restart Postbox if it never ends'), { code: 'EBUSY' }));
+    throw closedBy(store, ownReason('an earlier reconciliation is still running; restart Postbox if it never ends', 'EBUSY'));
   store.lateReconcile = null;
 }
 
@@ -138,12 +140,12 @@ async function reconciled(store) {
   });
   try {
     const all = Promise.all(runs);
-    if (!(await settledWithin(all, store.retryBoundMs)))
-      throw Object.assign(new Error(`a reload listener didn’t finish within ${store.retryBoundMs} ms`), { code: 'ETIMEDOUT' });
+    if (!(await settledWithin(all, store.retryBoundMs))) throw ownReason(`a reload listener didn’t finish within ${store.retryBoundMs} ms`, 'ETIMEDOUT');
     await all;
   } catch (e) {
     if (!allSettled) store.lateReconcile = lifetimes;
-    throw closedBy(store, Object.assign(new Error(`reconciliation after the reload failed: ${e.message}`), { code: e.code }));
+    console.error(`A reload listener failed: ${e.message}`);
+    throw closedBy(store, ownReason(`reconciliation after the reload failed${e.own ? `: ${e.message}` : ''}`, e.code));
   } finally {
     store.reconciling = false;
   }
@@ -164,12 +166,20 @@ export function settledWithin(promise, ms) {
 }
 
 /** Retry found the store closed between two of its steps: it ends here, having changed nothing public. */
-const gone = (store) => closedBy(store, Object.assign(new Error('the store was closed while Retry ran'), { code: 'ECLOSED' }));
+const gone = (store) => closedBy(store, ownReason('the store was closed while Retry ran', 'ECLOSED'));
+
+/**
+ * A reason Retry gives in its own words, which its cause quotes (closedBy). @param {string} message @param {string | undefined} code
+ */
+const ownReason = (message, code) => Object.assign(new Error(message), { code, own: true });
 
 /** Records why Retry failed as the store’s cause (the status line shows the latest reason) and gives the error to throw. */
 function closedBy(store, e) {
-  const cause = Object.assign(new Error(`Retry couldn’t reopen the event log (${e.code ?? 'error'}): ${e.message}`), { code: e.code, cause: e });
-  console.error(cause.message);
+  // Any other error by its code, as fail() says it: Node’s own message, or a read’s that quotes it, names the log’s
+  // place on this computer (#732).
+  const why = e.own ? `: ${e.message}` : '';
+  const cause = Object.assign(new Error(`Retry couldn’t reopen the event log (${e.code ?? 'error'})${why}`), { code: e.code });
+  console.error(`Retry couldn’t reopen the event log (${e.code ?? 'error'}): ${e.message}`);
   store.cause = cause;
   return cause;
 }

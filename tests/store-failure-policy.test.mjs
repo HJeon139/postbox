@@ -114,7 +114,7 @@ test('I8: a reload listener that fails leaves the store closed, naming it; the n
   await assert.rejects(s.commit([thread('y')], { opId: 'y' }), /EIO/);
   faults.sync = null;
   const off = s.onReload(() => Promise.reject(Object.assign(new Error('records could not be rebuilt'), { code: 'ERECONCILE' })));
-  await assert.rejects(s.reload(), /reconciliation after the reload failed.*records could not be rebuilt/);
+  await assert.rejects(s.reload(), /\(ERECONCILE\): reconciliation after the reload failed$/); // by its code (#732)
   assert.equal(s.writable, false);
   assert.equal(s.status.cause.code, 'ERECONCILE');
   off();

@@ -106,7 +106,7 @@ test('restart recovers an opId from a complete line whose caller never got ackno
   });
   const first = await opened(t, dir, { io });
   assert.equal(typeof first.commit, 'function');
-  await assert.rejects(first.commit(changes('once'), { opId: 'restart' }), /acknowledgment lost/);
+  await assert.rejects(first.commit(changes('once'), { opId: 'restart' }), /can’t write its event log \(error\)\./); // by its code, never the disk’s own words (#732)
   const before = await fs.readFile(join(dir, 'events-1.jsonl'), 'utf8');
   const recoveredDir = await image(t, dir);
   const next = await opened(t, recoveredDir);

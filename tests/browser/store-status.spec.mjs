@@ -18,7 +18,7 @@ failOnPageErrors(test);
 
 const eio = () => Object.assign(new Error('disk sync refused'), { code: 'EIO' });
 /** The line the server logs once for the write this spec fails (server/store-retry.mjs, fail()). */
-const CAUSE = /^Postbox can’t write its event log \(EIO\): disk sync refused\. Reads go on; changes aren’t saved until Retry or a restart\.$/;
+const CAUSE = /^Postbox can’t write its event log \(EIO\)(: disk sync refused)?\. Reads go on; changes aren’t saved until Retry or a restart\.$/;
 
 /** A conversation with one agent of its own. @param {string} handle */
 function conversation(handle) {

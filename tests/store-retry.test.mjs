@@ -210,7 +210,8 @@ test('a reload listener that rejects at once doesn’t hide a sibling still runn
     );
     await late;
   });
-  await assert.rejects(s.reload(), /reconciliation after the reload failed: listener A failed/);
+  // By its code: a listener’s own message may quote Node’s, which names places on this computer (#732); the log keeps it.
+  await assert.rejects(s.reload(), /\(EFAIL\): reconciliation after the reload failed$/);
   await assert.rejects(s.reload(), /an earlier reconciliation is still running/);
   release();
   await s.reload();

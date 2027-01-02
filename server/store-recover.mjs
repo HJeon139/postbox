@@ -281,16 +281,15 @@ export async function close(store) {
   store.writable = false;
   if (!quiet || failed) {
     const why = failed
-      ? `its last sync failed (${failed.code ?? 'error'}): ${(failed.cause ?? failed).message}, so the log may not be durable`
+      ? `its last sync failed (${failed.code ?? 'error'}), so the log may not be durable` // by its code, as fail() says it (#732)
       : `${gaveUpOn(store)} (${stalled(store)})`;
     store.cause = Object.assign(
       new Error(`The store can’t close: ${why}. Stop the process; its lock on the folder goes with it, and the next start takes the folder over.`),
       {
         code: failed?.code ?? 'EBUSY',
-        cause: failed ?? undefined,
       },
     );
-    console.error(store.cause.message);
+    console.error(`${store.cause.message}${failed ? ` ${(failed.cause ?? failed).message}` : ''}`);
     throw store.cause;
   }
   store.cause = CLOSED();

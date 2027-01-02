@@ -141,7 +141,10 @@ test('#2230 a full disk doesn’t stop the deletes that would free it, and the n
   assert.ok(store.writable, 'and the write that failed doesn’t leave the store closed');
   await store.close().catch(() => {});
   assert.ok(!r.there(file.sha));
-  assert.match(r.warnings.at(-1), /cleared the files .*couldn’t record it: no space left on device\. Its next start does/);
+  assert.match(
+    r.warnings.at(-1),
+    /cleared the files .*couldn’t record it: Postbox can’t write its event log \(ENOSPC\)\. Reads go on; changes aren’t saved until Retry or a restart\. Its next start does/,
+  );
   await r.restart();
   assert.deepEqual(Object.keys(r.store.state.fileReleases), []);
 });
