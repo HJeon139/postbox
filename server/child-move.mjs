@@ -48,7 +48,7 @@ const LONG = { waitMs: 2 * HISTORY_TIMEOUT_MS };
  */
 const BRING_BACK = { waitMs: 7 * 24 * 3_600_000 };
 /** What a branch whose parent’s host stayed out of reach didn’t do, and what to do then: the child is done, so nothing is tried again. */
-const NOT_TAKEN = Object.freeze({ so: 'Postbox stopped waiting for it', andThen: 'copy its branch over from where it stays' });
+const NOT_TAKEN = Object.freeze({ so: 'Postbox stopped waiting for it', andThen: 'copy the agent’s branch over from where it stays', retries: false });
 
 /** git as Postbox runs it (git-run.mjs). @type {import('./remote/host/child-place.mjs').Git} */
 const defaultGit = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o });

@@ -7,8 +7,9 @@ import { SshFailure } from './ssh-failures.mjs';
 /**
  * What a caller didn’t do, as a clause after “so” (`so`), and what to do once the host is put right, after “then”
  * (`andThen`), such as `this turn didn’t start` and `press Retry`. `where`, for a kind whose sentence names no place
- * for that, says where it’s done, such as `from its card in Settings › Hosts`.
- * @typedef {{ so: string, andThen: string, where?: string }} After
+ * for that, says where it’s done, such as `from its card in Settings › Hosts`. `retries: false` says the next step
+ * doesn’t try again, as a done agent’s close doesn’t, so no sentence says what to do if it ends the same way.
+ * @typedef {{ so: string, andThen: string, where?: string, retries?: boolean }} After
  */
 
 /** Where the next step is done, after it, or nothing. @param {string | undefined} where */
@@ -67,9 +68,11 @@ const SAID = Object.freeze({
     `Postbox can’t connect to ${name} with its settings, so ${so}.`,
     `Change them in ${name}’s settings, then ${andThen}${there(where)}.`,
   ],
-  ended: (name, _how, _changed, { so, andThen }) => [
+  ended: (name, _how, _changed, { so, andThen, retries = true }) => [
     `The Postbox daemon on ${name} closed the connection, so ${so}.`,
-    `${andThen[0].toUpperCase()}${andThen.slice(1)}. If it ends the same way, open ${name} in Settings › Hosts to see what the host said.`,
+    retries
+      ? `${andThen[0].toUpperCase()}${andThen.slice(1)}. If it ends the same way, open ${name} in Settings › Hosts to see what the host said.`
+      : `Open ${name} in Settings › Hosts to see what the host said, then ${andThen}.`,
   ],
   failed: (name, how, _changed, { so, andThen }) => [
     `Postbox’s host program failed on ${name}, or ssh failed on the way there${how}, so ${so}.`,

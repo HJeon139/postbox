@@ -114,8 +114,11 @@ export async function ignoredAt(rt, parent, place, paths, back = null) {
   }
 }
 
-/** What a close whose host stayed out of reach didn’t do, and what to do then: the child is done, so nothing is tried again. */
-const NOT_CLOSED = Object.freeze({ so: 'Postbox stopped waiting for it', andThen: 'find the agent’s work there' });
+/**
+ * What a close whose host stayed out of reach didn’t do, and what to do then: the child is done, so nothing is tried
+ * again. Its parent is told which folder there to look in (child-work-text.mjs).
+ */
+const NOT_CLOSED = Object.freeze({ so: 'Postbox stopped waiting for it', andThen: 'get the agent’s work from that host', retries: false });
 
 /**
  * The child is done: what it left is on its branch. A host that can’t be reached leaves the worktree, and `why` says so.

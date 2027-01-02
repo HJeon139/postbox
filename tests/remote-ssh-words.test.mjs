@@ -252,6 +252,25 @@ test('#732: a temporary agent that never started, whose parent’s host can’t 
   }
 });
 
+test('#732: a temporary agent’s close whose host stays out of reach says what to do next so it reads right after every kind', async (t) => {
+  daysPass(t);
+  const root = tempDir('pb-ssh-words-');
+  const back = { hostId: 'h2', repo: '/srv/app', name: 'brisk-otter', base: 'a'.repeat(40) };
+  const kinds = [...START_FAILURE_KINDS.map((kind) => ({ kind, changed: false })), { kind: 'host-key', changed: true }];
+  for (const { kind, changed } of kinds) {
+    const failure = new SshFailure(kind, 'ssh said so', 'ssh says to', { code: 255, signal: null, changed });
+    const left = await closeAt({ remote: { hosts: hostsFailing(failure) } }, { remote: { hostId: 'h1' }, child: { place } }, 'x');
+    const closed = { left: { branch: place.branch, files: [], more: 0 }, bundle: null };
+    const ends = { hosts: hostsFailing(failure, { answer: () => closed, reachable: 1 }), root, inUse: () => false };
+    const untaken = await closeElsewhere(ends, { at: 'h1', place, back, message: 'x' });
+    for (const why of [String(left.why), String(untaken.why)]) {
+      assert.doesNotMatch(why, /If it ends the same way/, `${kind}: nothing is tried again: ${why}`);
+      assert.doesNotMatch(why, /\bthere\.$/, `${kind}: “there” would read as the place named before it: ${why}`);
+      assert.ok(why.split('Settings › Hosts').length <= 2, `${kind}: the place once at most: ${why}`);
+    }
+  }
+});
+
 test('#732: a file from a host that can’t be reached fails in Postbox’s words', async (t) => {
   daysPass(t);
   const to = join(tempDir('pb-ssh-words-'), 'in.bundle');
