@@ -154,6 +154,26 @@ test('#1975 a second question in the same turn doesn’t hold the message the fi
   );
 });
 
+test('#1975 a message to one agent leaves another agent’s question waiting', async () => {
+  const s = setup();
+  let theirs;
+  s.next.reviewer.push(async (c) => {
+    theirs = await promptFor(c, 'AskUserQuestion', inputOf('one-auto'), 'toolu_ask_reviewer');
+    c.text('Done.');
+  });
+  s.rt.sendMessage(s.t.id, { text: '@reviewer ask me too.' });
+  const asked = s.ask();
+  const of = (handle) => s.questions().find((q) => q.handle === handle);
+  await until(() => of('reviewer') && of('developer') && s.questions().every((q) => s.rt.permissionWaits.has(q.id)), 'both questions, waiting');
+  s.rt.sendMessage(s.t.id, { text: '@developer please stop your job.' });
+  assert.match((await answerOf(asked, 'developer’s call to hear the message')).message, /new message/);
+  await quiet();
+  assert.ok(s.rt.permissionWaits.has(of('reviewer').id), 'reviewer’s question still waits for the person');
+  s.rt.act(s.t.id, of('reviewer').id, 'choose', { selected: [of('reviewer').block.options[0].id] });
+  await until(() => theirs, 'reviewer’s answer');
+  assert.equal(theirs.behavior, 'allow', 'and their answer is reviewer’s call’s');
+});
+
 test('#1975 a permission card is another wait: a new message leaves it open, and goes once the turn ends', async () => {
   const s = setup();
   let allowed;
