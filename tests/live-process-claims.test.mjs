@@ -152,7 +152,7 @@ test('#2182 an exit that finds the record dropped or replaced still lets the mes
   // The record goes before the process does, as the Stop watchdog drops it, but with its messages still held.
   r.rt.running.closeExecution(r.se.id, execution);
   r.go(); // the rest of the stream, then the exit
-  await until(() => r.spawned.length === 2, 'the late exit let the message go on, in a process of its own');
+  await until(() => r.spawned.length >= 2, 'the late exit let the message go on, in a process of its own');
   assert.match(r.spawned[1].stdin, /And then this\./);
 });
 

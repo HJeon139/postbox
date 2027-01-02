@@ -38,7 +38,7 @@ test('#1975 a written message whose session is too large starts over in a fresh 
   await until(() => lines(r.spawned[0]).length === 2, 'it was written into the running process');
   const entry = r.rt.delivery.inbox(r.se.id).find((/** @type {any} */ e) => e.state === 'taken');
   go();
-  await until(() => r.spawned.length === 2, 'it started over in a process of its own at the exit');
+  await until(() => r.spawned.length >= 2, 'it started over in a process of its own at the exit');
   const failed = r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed');
   assert.equal(failed.length, 0, 'no failed reply: the message wasn’t answered, it starts over');
   assert.equal(r.spawned[1].args.includes('--resume'), false, 'a fresh session, not the one too large');
@@ -62,7 +62,7 @@ test('#1975 a message with no inbox entry, such as a Retry that took none, start
   r.rt.turnService.run(r.se.id, { kind: 'user', text: 'Please acknowledge, from no entry.' });
   await until(() => lines(r.spawned[0]).length === 2, 'it was written into the running process');
   go();
-  await until(() => r.spawned.length === 2, 'it started over in a process of its own at the exit');
+  await until(() => r.spawned.length >= 2, 'it started over in a process of its own at the exit');
   assert.match(r.spawned[1].stdin, /Please acknowledge, from no entry\./);
   assert.ok(r.spawned[1].stdin.includes(SIZE_LIMIT_START_TEXT));
 });

@@ -73,7 +73,7 @@ test('a review the model says asks nothing now starts no turn, and the agent’s
   assert.equal(turns(f), 1);
   assert.match(context(f), /“lead” reviewed it \(commented\); the label “looks good” was added/);
   assert.equal(asked.length, 1);
-  assert.equal(asked[0].model, 'claude-haiku-5-5', 'the low-cost model Claude Code lists');
+  assert.equal(asked[0].model, 'haiku', 'Claude Code’s own name for its low-cost model');
   assert.match(asked[0].prompt, /<review>\n[^\n]+\nApproved at 1a2b3c\.\n<\/review>/);
   await read(t, f, { checks, news });
   assert.equal(asked.length, 1, 'asked once, not at every read');
@@ -104,11 +104,9 @@ test('news the model can’t be asked about starts a turn, unasked', async (t) =
     await read(t, f, { checks, news: news() });
     assert.deepEqual([turns(f), asked.length], [2, 0], name);
   }
-  for (const options of [{ alone: true }, { models: ['claude-opus-5-5'] }]) {
-    const { f, asked, checks } = await followed(t, options);
-    await read(t, f, { checks, news: [review()] });
-    assert.deepEqual([turns(f), asked.length], [2, 0], JSON.stringify(options));
-  }
+  const { f, asked, checks } = await followed(t, { alone: true });
+  await read(t, f, { checks, news: [review()] });
+  assert.deepEqual([turns(f), asked.length], [2, 0], 'no Claude Code here');
 });
 
 test('one review that asks for something, or a failed check, starts a turn whatever else came', async (t) => {

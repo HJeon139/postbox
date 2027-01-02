@@ -73,7 +73,7 @@ test('a file an Antigravity child leaves where it started is kept, and its paren
 // Made-up ids from after today, so a test passes only when `small` is read from what the harness lists, not a fixed id
 // (the owner, 17 December 2026: “you must not hard code these model ids”).
 const LISTS = /** @type {const} */ ({
-  'claude-code': [['claude-opus-9-1', 'claude-haiku-7-9', 'claude-haiku-8-2'], 'claude-haiku-8-2'],
+  'claude-code': [['claude-opus-9-1', 'claude-haiku-7-9', 'claude-haiku-8-2'], 'haiku'], // its own short name, which it keeps on the newest
   codex: [['gpt-9-sol', 'gpt-8-luna', 'gpt-9-luna'], 'gpt-9-luna'],
   'kiro-cli': [['auto', 'claude-haiku-6.1', 'claude-sonnet-6.1'], 'claude-haiku-6.1'],
   'antigravity-cli': [['gemini-7-pro', 'gemini-7-hydrogen-high', 'gemini-7-hydrogen-low'], 'gemini-7-hydrogen-low'],

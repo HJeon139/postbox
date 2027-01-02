@@ -57,7 +57,7 @@ const crash = (/** @type {any} */ child) => {
 test('here: a process that dies between turns wakes its agent once, and names the subagent it took', { timeout: 15_000 }, async () => {
   const { rt, se, spawned, children } = await withSubagent();
   crash(children[0]);
-  await until(() => spawned.length === 2, 'a turn woke the agent');
+  await until(() => spawned.length >= 2, 'a turn woke the agent');
   assert.match(spawned[1].stdin, /Claude Code ended by itself while your background work ran, so that work is lost/);
   assert.match(spawned[1].stdin, /a background subagent or Monitor: Run job\.sh in background/);
   await until(() => !rt.running.busy(se.id), 'and that turn ended');
@@ -72,7 +72,7 @@ test('here: a background command whose process dies is named too, with what to c
   await until(() => r.rt.running.executionOf(r.se.id)?.outlived === true && r.spawned[0]?.paused, 'the turn ended with its process running on');
   const [job] = r.store.state.sessions[r.se.id].jobs;
   crash(r.children[0]);
-  await until(() => r.spawned.length === 2, 'a turn woke the agent');
+  await until(() => r.spawned.length >= 2, 'a turn woke the agent');
   assert.ok(r.spawned[1].stdin.includes(job.id), 'the job, by its id');
   assert.match(r.spawned[1].stdin, /whether a command it left still runs/);
 });

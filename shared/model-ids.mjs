@@ -13,7 +13,8 @@ export const isModelId = (v) => typeof v === 'string' && MODEL_ID.test(v);
 
 /**
  * The ids in the CLI’s model rows (ModelInfo in Claude Code’s published types), in its order, once each and bounded. An alias row
- * (“default”, “opus”) counts as the id it resolves to, so a persona never names an alias your own settings decide (#60).
+ * (“default”, “opus”) counts as the id it resolves to, so the field suggests exact ids (#60).
+ * A tier still runs on the alias, which Claude Code resolves (server/model-tiers.mjs).
  * @param {unknown} rows
  * @returns {string[]}
  */

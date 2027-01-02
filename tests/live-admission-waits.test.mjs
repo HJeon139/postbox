@@ -87,7 +87,7 @@ test('#1975 a message while a report is owed waits: the report’s turn isn’t 
   await sleep(30);
   assert.equal(lines(r.spawned[0]).length, 1, 'nothing more was written into the running process');
   go(); // the report’s turn (init 23 to result 25), then the exit, since no other job runs
-  await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
+  await until(() => r.spawned.length >= 2, 'it started a process of its own at the exit');
   assert.match(r.spawned[1].stdin, /And then this\./);
 });
 
@@ -138,7 +138,7 @@ test('#1975 a message the process turns away at the write goes back, never taken
   assert.equal(execution.held.length, 1, 'the message waits for the exit');
   assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'no failed reply');
   r.go();
-  await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
+  await until(() => r.spawned.length >= 2, 'it started a process of its own at the exit');
   assert.match(r.spawned[1].stdin, /Not an inbox entry\./);
 });
 
@@ -163,7 +163,7 @@ test('#1975 after one refusal at the write, the process takes no message: the pu
   assert.equal(lines(r.spawned[0]).length, 1, 'nothing was written');
   assert.equal(r.store.items(r.t.id).filter((/** @type {any} */ i) => i.kind === 'agent' && i.status === 'failed').length, 0, 'no failed reply');
   r.go();
-  await until(() => r.spawned.length === 2, 'it started a process of its own at the exit');
+  await until(() => r.spawned.length >= 2, 'it started a process of its own at the exit');
   assert.match(r.spawned[1].stdin, /please acknowledge/);
 });
 

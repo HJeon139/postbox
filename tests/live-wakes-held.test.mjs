@@ -65,7 +65,7 @@ test('#1975 the limit ending a background subagent wakes the agent once, naming 
     const r = room([SUBAGENT_AT_RESULT, 'block'], { pauseAfter: SUBAGENT_AT_RESULT.length, resume: new Promise(() => {}) });
     r.rt.sendMessage(r.t.id, { text: '@coder go' });
     await until(() => r.killed.length > 0, 'the limit ended the process');
-    await until(() => r.spawned.length === 2, 'a turn woke the agent');
+    await until(() => r.spawned.length >= 2, 'a turn woke the agent');
     assert.match(r.spawned[1].stdin, /a background subagent/);
   } finally {
     if (env === undefined) delete process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS;

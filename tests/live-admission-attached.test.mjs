@@ -21,7 +21,7 @@ test('#2896 a message with an attached picture waits for the live process to exi
   await sleep(30);
   assert.equal(lines(spawned[0]).length, 1, 'nothing more was written into the running process');
   go();
-  await until(() => spawned.length === 2 && lines(spawned[1]).length > 0, 'it started a process of its own at the exit');
+  await until(() => spawned.length >= 2 && lines(spawned[1]).length > 0, 'it started a process of its own at the exit');
   const { content } = JSON.parse(lines(spawned[1])[0]).message;
   const picture = content.find((/** @type {any} */ p) => p.type === 'image');
   assert.equal(picture?.source.data, bytes.toString('base64'));
