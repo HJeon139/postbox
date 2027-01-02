@@ -6,6 +6,7 @@ import { settleInterrupted, stopStreaming } from './restart-sweep.mjs';
 import { installRunClock, runClockOn } from './run-clock-install.mjs';
 import { watchStalls } from './stall-wakes.mjs';
 import { watchStandIn } from './stand-in.mjs';
+import { watchStanding } from './standing-timers.mjs';
 import { startupPass } from './startup-pass.mjs';
 
 /** Runs each pass, once the runtime and its rooms are loaded. @param {any} rt @param {string} dataDir */
@@ -17,6 +18,7 @@ export function startupPasses(rt, dataDir) {
   startupPass('setting the schedules again', () => rt.rearmSchedules());
   startupPass('watching for stalled rooms', () => watchStalls(rt)); // #1746
   startupPass('watching for rooms stuck on the person', () => watchStandIn(rt, join(dataDir, 'stand-in.jsonl'))); // #2590
+  startupPass('listening for what still stands', () => watchStanding(rt)); // #2310
   if (runClockOn()) installRunClock(rt); // timed UAT trials only (#1526)
   startupPass('expiring the permission cards', () => rt.expireStalePermissions());
   startupPass('expiring the commands', () => rt.work.expireStale());

@@ -97,6 +97,7 @@ const PLACED = {
   'review-stall.mjs': 1, // 10 minutes after a part of a review send waits (#2217): it wakes the agent, as any new entry does, and writes nothing to the store
   'thread-search.mjs': 1, // a yield between search indexing batches: reads only, including while the store is closed
   'thread-summary.mjs': 4, // settleThread's quiet wait, through an injected setTimer as lint-delivery's, skips while closed
+  'standing-timers.mjs': 4, // the standing-ask reader’s quiet wait after the person’s words (#2310), through an injected setTimer as the summary’s, skips while closed
   'turn-quota.mjs': 2, // a wake at a quota’s reset (#442), and a microtask as a turn shows it’s back (#2344): what they start waits for the store (quota-again.mjs)
   'turn-transient.mjs': 1, // a retry after a provider’s failure (#1713): a Retry the closed store refuses is caught, and the reply stays failed with Retry
   'turn-stop.mjs': 1, // the stop watchdog (turnExited defers)
@@ -166,6 +167,7 @@ const GATED = [
   'run-clock.mjs',
   'stall-wakes.mjs',
   'stand-in.mjs',
+  'standing-timers.mjs',
   'thread-summary.mjs',
   'turn-stop.mjs',
 ];
