@@ -149,6 +149,24 @@ test('the “;” hint is a “may”, and isn’t given for a “;” that ends
   assert.doesNotMatch(end.message, /A “;” ends a statement/, end.message);
 });
 
+test('an invalid block with a broken diagram gets the catalog’s refusal at once, and no word of the diagram', async () => {
+  const { rt, t, adapter } = setup();
+  const bad = { ...choice, options: [], fallback: fence(BROKEN) };
+  /** @type {any} */
+  let shown;
+  await turn(rt, adapter, t, (tools) => {
+    shown = tools.show_block({ block: bad });
+  });
+  assert.equal(typeof shown?.then, 'undefined', 'not parsed first');
+  assert.equal(shown?.ok, false);
+  assert.doesNotMatch(shown.message, /Mermaid/, shown.message);
+  await turn(rt, adapter, t, (tools) => tools.show_block({ block: choice }));
+  const updated = await turn(rt, adapter, t, (tools) => tools.update_block({ block: bad }));
+  assert.equal(updated?.ok, false);
+  assert.doesNotMatch(updated.message, /Mermaid/, updated.message);
+  assert.match(updated.message, /invalid|options/i, updated.message);
+});
+
 test('a block with no diagram answers at once, as before', async () => {
   const { rt, t, adapter } = setup();
   let r;

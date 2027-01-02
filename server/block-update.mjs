@@ -39,15 +39,10 @@ export function answerDelivered(apps, threadId, message) {
  * @returns {Answer | Promise<Answer>}  a review’s once its comments are stored
  */
 export function updateBlock(apps, sessionId, { block }, at, given = {}) {
-  // Judged as the agent sent it: a review’s files came off the block in blockFiles (#2746).
-  const kind = updateKind(given.files ? { ...block, files: given.files } : block);
+  const kind = kindOf(block, given);
   if (kind === 'withdraw') return withdraw(apps, sessionId, block, at);
   if (kind === 'outcome') return recordOutcome(apps, sessionId, block, at);
-  const { block: sent, names } = takeRequired(block);
-  const { block: whole, entries, wrong } = takeEntries(sent);
-  // Threads or files alone change a review as it is, so there’s no whole block to check.
-  const partial = kind === 'threads' || kind === 'files';
-  const v = partial ? null : validateSent(whole, { imageOrigins: apps.config.imageOrigins });
+  const { names, whole, entries, wrong, partial, v } = wholeOf(apps, block, kind);
   if (v && !v.ok) return { ok: false, message: updateRefused(v.errors, block) };
   const { threadId, se } = at;
   const id = String(whole.id ?? '');
@@ -73,6 +68,33 @@ export function updateBlock(apps, sessionId, { block }, at, given = {}) {
     );
   if (found.answered && found.answer?.read === false) return unreadAnswer(apps, sessionId, where, found);
   return written(apps, { ...at, where, save: saver(apps, where, found.id) }, found, v?.block, planOf(apps, found, v?.block, { given }));
+}
+
+/** The kind of update, judged as the agent sent it: a review’s files came off the block in blockFiles (#2746). @param {any} block @param {{ files?: any[] }} given */
+const kindOf = (block, given) => updateKind(given.files ? { ...block, files: given.files } : block);
+
+/**
+ * An update’s parts, and the catalog’s answer for its whole block. Threads or files alone change a review as it is, so
+ * there’s no whole block to check. @param {any} apps @param {any} block @param {string} kind
+ */
+function wholeOf(apps, block, kind) {
+  const { block: sent, names } = takeRequired(block);
+  const { block: whole, entries, wrong } = takeEntries(sent);
+  const partial = kind === 'threads' || kind === 'files';
+  return { names, whole, entries, wrong, partial, v: partial ? null : validateSent(whole, { imageOrigins: apps.config.imageOrigins }) };
+}
+
+/**
+ * Whether update_block refuses the whole block it was sent as invalid, before it looks for the one it updates.
+ * block-diagrams.mjs parses an update’s diagrams only when it doesn’t, so an invalid one gets one refusal, not a second
+ * once its diagram is fixed. A withdrawal or an outcome is checked against the block it closes or reports on.
+ * @param {any} apps @param {any} block @param {{ files?: any[] }} [given]
+ */
+export function invalidUpdate(apps, block, given = {}) {
+  const kind = kindOf(block, given);
+  if (kind === 'withdraw' || kind === 'outcome') return false;
+  const { v } = wholeOf(apps, block, kind);
+  return Boolean(v && !v.ok);
 }
 
 /**

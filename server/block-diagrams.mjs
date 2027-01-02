@@ -33,14 +33,15 @@ function markdownOf(block) {
 
 /**
  * show_block and update_block, with the block’s diagrams checked first. A block with none is passed on at once, as is
- * one sent while Postbox is closing, which parses nothing new. After the parse, the call is refused as a queued one is
- * when its turn was stopped meanwhile (`late`).
+ * one sent while Postbox is closing, which parses nothing new, and one the tool refuses as sent (`sendable`), which
+ * then says why in one refusal. After the parse, the call is refused as a queued one is when its turn was stopped
+ * meanwhile (`late`).
  * @param {'show_block' | 'update_block'} tool @param {unknown} block  as the agent sent it
- * @param {{ closing: () => boolean, late: () => any }} at @param {() => any} call  the tool itself
+ * @param {{ closing: () => boolean, late: () => any, sendable: () => boolean }} at @param {() => any} call  the tool itself
  */
-export function diagramsFirst(tool, block, { closing, late }, call) {
+export function diagramsFirst(tool, block, { closing, late, sendable }, call) {
   const diagrams = markdownOf(block).flatMap(({ field, text, drawn }) => mermaidBlocks(text).map((d) => ({ field, drawn, n: d.index + 1, src: d.src })));
-  if (!diagrams.length || closing()) return call();
+  if (!diagrams.length || closing() || !sendable()) return call();
   return checked(tool, block, diagrams, late, call);
 }
 

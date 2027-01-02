@@ -6,9 +6,9 @@ import { reviseReviews, threadsOfReviews, wouldRevise } from './app-review.mjs';
 import { appCheck, appCodeOf, appEvent, appFile, appOf, appQuery, appState, registerApp, showApp, updateApp } from './apps.mjs';
 import { NEEDS_TURN } from './background-period.mjs';
 import { diagramsFirst } from './block-diagrams.mjs';
-import { showBlock } from './block-show.mjs';
+import { showBlock, takenToShow } from './block-show.mjs';
 import { unreadAnswer } from './block-unread.mjs';
-import { answerDelivered, updateBlock } from './block-update.mjs';
+import { answerDelivered, invalidUpdate, updateBlock } from './block-update.mjs';
 import { stoppedSince } from './review-change.mjs';
 import { reviewBlock } from './review-comments.mjs';
 import { personAnswer } from './review-person.mjs';
@@ -133,12 +133,14 @@ export class Apps {
    * @param {{ files?: AppFile[], held?: boolean }} [given]
    */
   showBlock(sessionId, at, args, given) {
-    return diagramsFirst('show_block', args?.block, this.#drawn(at), () => showBlock(this, sessionId, at, args, given));
+    const sendable = () => takenToShow(this, at, args?.block).ok;
+    return diagramsFirst('show_block', args?.block, { ...this.#drawn(at), sendable }, () => showBlock(this, sessionId, at, args, given));
   }
 
   /** update_block: a new revision, an outcome or a withdrawal. @param {string} sessionId @param {{ block: any }} args @param {TurnAt} at @param {any} [given] */
   updateBlock(sessionId, args, at, given) {
-    return diagramsFirst('update_block', args?.block, this.#drawn(at), () => updateBlock(this, sessionId, args, at, given));
+    const sendable = () => !invalidUpdate(this, args?.block, given);
+    return diagramsFirst('update_block', args?.block, { ...this.#drawn(at), sendable }, () => updateBlock(this, sessionId, args, at, given));
   }
 
   /**
