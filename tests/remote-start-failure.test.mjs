@@ -83,3 +83,16 @@ test('#732: every failure kind has Postbox’s own sentences for a failed start,
   const other = Object.assign(new Error('Postbox has closed its host connections.'), { code: 'closed' });
   assert.equal(startFailure(other, 'gpu-box'), other);
 });
+
+test('#732: a failed start’s reply warns of interception for a changed host key, and not for a new one', async () => {
+  const { startFailure } = await import('../server/remote/start-failure.mjs');
+  const changed = classifyExit({ destination: HOST, code: 255, signal: null, stderr: CASES[1][1] });
+  const fresh = classifyExit({ destination: HOST, code: 255, signal: null, stderr: 'Host key verification failed.\n' });
+  assert.equal(changed.detail.changed, true);
+  assert.equal(fresh.detail.changed, undefined);
+  const INTERCEPTED = /intercepting/;
+  assert.match(changed.message, INTERCEPTED, 'ssh’s own words for a changed key warn of it');
+  assert.match(startFailure(changed, HOST).message, INTERCEPTED, 'so the reply does too');
+  assert.doesNotMatch(startFailure(fresh, HOST).message, INTERCEPTED, 'a key new to this computer isn’t a sign of it');
+  assert.doesNotMatch(startFailure(changed, HOST).message, HERE_PATH);
+});

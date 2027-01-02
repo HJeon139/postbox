@@ -8,15 +8,22 @@ import { SshFailure } from './ssh-failures.mjs';
 
 /**
  * What a reply says when its turn’s start failed, by the failure’s kind (FAILURE_KINDS, ssh-failures.mjs): what happened,
- * and what to do next. `how` is ssh’s exit status or signal, in parentheses, or nothing.
- * @type {Readonly<Record<string, (name: string, how: string) => [string, string]>>}
+ * and what to do next. `how` is ssh’s exit status or signal, in parentheses, or nothing; `changed` says a host key
+ * changed, rather than being new here, which is a yes or no of the failure’s, not ssh’s words.
+ * @type {Readonly<Record<string, (name: string, how: string, changed: boolean) => [string, string]>>}
  */
 const SAID = Object.freeze({
   'sign-in': (name) => [`Postbox couldn’t sign in to ${name}, so this turn didn’t start.`, 'Sign in to it once in a terminal with ssh, then press Retry.'],
-  'host-key': (name) => [
-    `ssh didn’t accept ${name}’s host key: it’s new to this computer, or it changed. So this turn didn’t start.`,
-    `Open ${name} in Settings › Hosts to see which, and what to check, then press Retry.`,
-  ],
+  'host-key': (name, _how, changed) =>
+    changed
+      ? [
+          `${name}’s host key has changed since this computer last connected, so ssh refused it, and this turn didn’t start. The host may have been rebuilt, or someone may be intercepting the connection.`,
+          `Check the new key with whoever runs ${name} before you trust it, then open ${name} in Settings › Hosts to see what to do, and press Retry.`,
+        ]
+      : [
+          `ssh doesn’t know ${name}’s host key yet, and won’t accept a new one without asking, so this turn didn’t start.`,
+          `Open ${name} in Settings › Hosts to see how to check and accept it, then press Retry.`,
+        ],
   unreachable: (name) => [
     `Postbox couldn’t reach ${name}, so this turn didn’t start.`,
     'Check that it’s running and that this computer can reach its network, then press Retry.',
@@ -51,7 +58,7 @@ const SAID = Object.freeze({
     `Press Retry. If it ends the same way, open ${name} in Settings › Hosts to see what the host said.`,
   ],
   failed: (name, how) => [
-    `The connection to ${name} failed${how}, so this turn didn’t start.`,
+    `Postbox’s host program failed on ${name}, or ssh failed on the way there${how}, so this turn didn’t start.`,
     `Open ${name} in Settings › Hosts to see what ssh or the host said, then press Retry.`,
   ],
 });
@@ -74,9 +81,9 @@ function howItEnded(code, signal) {
  */
 export function startFailure(e, name) {
   if (!(e instanceof SshFailure)) return e;
-  const { code, signal } = e.detail ?? {};
-  const [what, next] = (SAID[e.kind] ?? SAID.failed)(name, howItEnded(code, signal));
-  const kept = new SshFailure(e.kind, `${what} ${next}`, next, { code, signal });
+  const { code, signal, changed } = e.detail ?? {};
+  const [what, next] = (SAID[e.kind] ?? SAID.failed)(name, howItEnded(code, signal), changed === true);
+  const kept = new SshFailure(e.kind, `${what} ${next}`, next, changed === true ? { code, signal, changed } : { code, signal });
   // `code` is set on some failures after they’re made, such as link()’s not-installed.
   const set = /** @type {any} */ (e).code;
   return set === undefined ? kept : Object.assign(kept, { code: set });
