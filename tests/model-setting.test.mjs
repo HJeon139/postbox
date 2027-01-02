@@ -173,6 +173,7 @@ test('a host turn attached again has no model to read its answer against, since 
   reportCallbacks(r.rt, turn, () => true).reported({ model: 'gpt-7-astra' });
   const se = r.store.pending.session(a.se.id);
   assert.deepEqual([se.lastModel, se.askedModel], ['gpt-7-astra', null]);
+  assert.equal(turn.ranModel, 'gpt-7-astra', 'kept on the turn too, for model-runs.mjs');
   assert.doesNotMatch(factsText(runsWith(se, r.stored(a), {})), /not the model/);
 });
 

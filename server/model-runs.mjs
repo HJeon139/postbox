@@ -3,6 +3,7 @@
 // never from the words of its error.
 
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { sameModel } from '../shared/agent-facts.mjs';
 import { isModelId, MAX_MODELS } from '../shared/model-ids.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { modelOf } from './adapters/setup.mjs';
@@ -12,11 +13,17 @@ import { failureClass } from './harness-failure.mjs';
 export const WHY_MAX = 300;
 /** How often, at most, an answer after an answer is written: only its time is new, and the file is written whole. */
 const AGAIN_MS = 60_000;
+/** How long a model that keeps failing is passed over before it’s tried again (passesOver). */
+const PASS_OVER_MS = 24 * 60 * 60_000;
 
 /**
  * How a model’s last turn ended: it answered, or it failed before its first step, with what the harness said.
- * @typedef {{ ended: 'answered' | 'failed', at: number, why?: string }} ModelRun
+ * again: the turn before it failed on that model too.
+ * @typedef {{ ended: 'answered' | 'failed', at: number, why?: string, again?: boolean }} ModelRun
  */
+
+/** What a backend’s records are kept under, here or on a host. @param {string} backend @param {string | null} hostId */
+const placeKey = (backend, hostId) => (hostId ? `${backend}@${hostId}` : backend);
 
 /** The agent’s own steps: not a subagent’s, a thought or narration (server/turn-held.mjs counts them the same). */
 const ownSteps = (/** @type {any} */ turn) => (turn.steps ?? []).filter((/** @type {any} */ s) => !s.who && s.kind !== 'thought' && s.kind !== 'said').length;
@@ -24,9 +31,16 @@ const ownSteps = (/** @type {any} */ turn) => (turn.steps ?? []).filter((/** @ty
 /**
  * Whether an error is the network’s, the quota’s or a provider’s passing failure, each of which Postbox already names
  * and acts on (server/harness-failure.mjs), or the host’s (Sign-in needed, Interrupted: `err.remote`,
- * server/remote/turns-end.mjs): none says anything of the model that ran. @param {any} err
+ * server/remote/turns-end.mjs), or one its adapter marked (notItsModel, server/adapters/try-run.mjs), such as a sign-in
+ * that ran out: none says anything of the model that ran. @param {any} err
  */
-export const saysNothingOfItsModel = (err) => Boolean(err?.remote || failureClass(err));
+export const saysNothingOfItsModel = (err) => Boolean(err?.remote || err?.notItsModel || failureClass(err));
+
+/**
+ * Whether Claude Code answered on another model than it was asked for, as it can when its provider refuses one: that
+ * says nothing of the one asked for. The other harnesses name what answers in ways of their own. @param {string} key @param {any} turn
+ */
+const answeredOnAnother = (key, turn) => key.startsWith('claude-code') && Boolean(turn.ranModel && turn.model) && !sameModel(turn.ranModel, turn.model);
 
 /**
  * Whether a failed turn says something about its model: it failed before the agent took a step or said a word, and not
@@ -73,15 +87,17 @@ export class ModelRuns {
       const persona = rt.s.personas?.[se.personaId];
       if (!persona || persona.backend === 'mock') return null;
       const hostId = turn.remote?.hostId ?? persona.remote?.hostId ?? null;
-      return { key: hostId ? `${persona.backend}@${hostId}` : persona.backend, model: turn.model || modelOf(persona) };
+      return { key: placeKey(persona.backend, hostId), model: turn.model || modelOf(persona) };
     };
     rt.bus.on('turn.ended', ({ turn, se }) => {
       const ran = where(turn, se);
-      if (ran) this.record(ran.key, ran.model, 'answered');
+      if (ran && !answeredOnAnother(ran.key, turn)) this.record(ran.key, ran.model, 'answered');
     });
     rt.bus.on('turn.failed', ({ turn, se, lost, resends }) => {
       const ran = where(turn, se);
-      if (ran && failedAtItsModel(turn, { lost, resends })) this.record(ran.key, ran.model, 'failed', turn.endErr?.userMessage ?? turn.endErr?.message);
+      if (!ran || !failedAtItsModel(turn, { lost, resends })) return;
+      const again = this.#last(ran.key, ran.model)?.ended === 'failed';
+      this.record(ran.key, ran.model, 'failed', turn.endErr?.userMessage ?? turn.endErr?.message, again);
     });
   }
 
@@ -91,14 +107,15 @@ export class ModelRuns {
    * once every AGAIN_MS, and as Postbox closes; anything else is written at once.
    * @param {string} key  a backend’s name, or `backend@hostId` @param {string} model
    * @param {'answered' | 'failed'} ended @param {unknown} [why]  the harness’s own words for a failure
+   * @param {boolean} [failedAgain]  its second failed turn in a row, or a later one
    */
-  record(key, model, ended, why) {
+  record(key, model, ended, why, failedAgain = false) {
     if (this.closed || !isModelId(model)) return;
     const kept = this.#kept();
     const of = { ...(Object.hasOwn(kept, key) ? kept[key] : {}) };
     const at = this.now();
     const again = ended === 'answered' && of[model]?.ended === 'answered';
-    of[model] = { ended, at, ...(ended === 'failed' && why ? { why: cutText(String(why), WHY_MAX) } : {}) };
+    of[model] = { ended, at, ...(ended === 'failed' && why ? { why: cutText(String(why), WHY_MAX) } : {}), ...(failedAgain ? { again: true } : {}) };
     // The newest MAX_MODELS: a model nobody has run in a long while is a suggestion like any other again.
     const newest = Object.entries(of)
       .sort(([, a], [, b]) => b.at - a.at)
@@ -114,12 +131,41 @@ export class ModelRuns {
   }
 
   /**
+   * Whether a tier runs `next` in place of its newest model, `first`, whose last two turns failed: to try it, and for a
+   * day once it has answered. If it failed too, the cause is probably not the model, so the newest runs again
+   * (designs/architecture/model-tiers.md, “When there’s no such model”).
+   * @param {string} backend @param {string | null} hostId @param {string} first @param {string} next
+   */
+  passesOver(backend, hostId, first, next) {
+    const key = placeKey(backend, hostId);
+    const failed = this.#last(key, first);
+    if (!failed?.again || this.now() - failed.at >= PASS_OVER_MS) return false;
+    const other = this.#last(key, next);
+    return !other || other.ended === 'answered' || other.at < failed.at;
+  }
+
+  /** What the harness offers has changed there, so the models it passed over are tried again. @param {string} backend @param {string | null} hostId */
+  tryAgain(backend, hostId) {
+    const key = placeKey(backend, hostId);
+    const kept = this.#kept();
+    const of = Object.entries(Object.hasOwn(kept, key) ? kept[key] : {});
+    if (this.closed || !of.some(([, run]) => run.again)) return;
+    this.#keep({ ...kept, [key]: Object.fromEntries(of.map(([model, { again, ...run }]) => [model, run])) });
+  }
+
+  /** How a model’s last turn ended there. @param {string} key @param {string} model @returns {ModelRun | undefined} */
+  #last(key, model) {
+    const of = this.#kept()[key];
+    return of && Object.hasOwn(of, model) ? of[model] : undefined;
+  }
+
+  /**
    * What is kept for a backend here, or on a host. @param {string} backend @param {string | null} [hostId]
    * @returns {Record<string, ModelRun>}
    */
   of(backend, hostId = null) {
     const kept = this.#kept();
-    const key = hostId ? `${backend}@${hostId}` : backend;
+    const key = placeKey(backend, hostId);
     const of = Object.hasOwn(kept, key) ? kept[key] : {};
     if (this.reasons) return of;
     return Object.fromEntries(Object.entries(of).map(([model, { ended, at }]) => [model, { ended, at }]));

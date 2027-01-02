@@ -2,7 +2,7 @@
 // tiers”). Family names are written here; versions and full ids never are, since models come and go.
 
 import { TIERS } from '../shared/model-setting.mjs';
-import { newestOf } from './model-family.mjs';
+import { newestOf, nextAfter } from './model-family.mjs';
 import { hostOf } from './remote/placement.mjs';
 
 /** @typedef {import('../shared/model-setting.mjs').Tier} Tier */
@@ -31,10 +31,23 @@ const OWN = { codex: 'auto', 'kiro-cli': 'auto' };
  */
 function tierIn(models, backend, tier, effort = 'medium') {
   if (backend === 'claude-code') return CLAUDE_CODE[tier];
-  if (!Object.hasOwn(FAMILIES, backend)) return null;
+  return newestOf(models, familiesDown(backend, tier), effort, oneModel);
+}
+
+/**
+ * The model to try when a tier’s, `first`, keeps failing: the next newest of its family, else of the next tier down.
+ * @param {string[]} models @param {string} backend @param {Tier} tier @param {string} effort @param {string} first @returns {string | null}
+ */
+function nextIn(models, backend, tier, effort, first) {
+  if (backend === 'claude-code') return CLAUDE_CODE[TIERS[TIERS.indexOf(tier) - 1]] ?? null;
+  return nextAfter(models, familiesDown(backend, tier), effort, first, oneModel);
+}
+
+/** A tier’s families, best first, then each lower tier’s. @param {string} backend @param {Tier} tier @returns {string[][]} */
+function familiesDown(backend, tier) {
+  if (!Object.hasOwn(FAMILIES, backend)) return [];
   const down = TIERS.slice(0, TIERS.indexOf(tier) + 1).reverse();
-  const families = down.flatMap((t) => FAMILIES[backend][t]).map((name) => [name]);
-  return newestOf(models, families, effort, oneModel);
+  return down.flatMap((t) => FAMILIES[backend][t]).map((name) => [name]);
 }
 
 /**
@@ -50,10 +63,16 @@ export async function tierModel(rt, backend, persona, tier, effort) {
 }
 
 /**
- * The model an agent’s tier means now, from the last list and without waiting, or the harness’s own default.
+ * The model an agent’s tier means now, from the last list and without waiting, or the harness’s own default. One that
+ * keeps failing there is passed over (ModelRuns.passesOver).
  * @param {import('./adapters/adapter.mjs').AdapterRegistry} adapters @param {any} persona @param {Tier} tier @returns {string}
  */
 export function modelNow(adapters, persona, tier) {
   const { backend, effort } = persona;
-  return tierIn(adapters.models?.last(backend, hostOf(persona)) ?? [], backend, tier, effort) ?? OWN[backend] ?? '';
+  const host = hostOf(persona);
+  const models = adapters.models?.last(backend, host) ?? [];
+  const first = tierIn(models, backend, tier, effort);
+  if (!first) return OWN[backend] ?? '';
+  const next = nextIn(models, backend, tier, effort, first);
+  return next && adapters.models?.runs?.passesOver(backend, host, first, next) ? next : first;
 }

@@ -60,6 +60,7 @@ export function reportCallbacks(rt, turn, live) {
       const patch = {};
       if (typeof r.model === 'string' && r.model.trim()) {
         patch.lastModel = cutText(r.model.trim(), MODEL_CHARS);
+        turn.ranModel = patch.lastModel; // model-runs.mjs reads it at the turn’s end
         // What a tier meant as the process started, to read the answer against: unknown for a host turn attached again.
         if (tierOf(rt.s.personas[rt.s.sessions[turn.sessionId]?.personaId])) patch.askedModel = turn.asked?.message?.attach ? null : turn.model;
       }

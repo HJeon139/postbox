@@ -58,6 +58,7 @@ export function keepListsCurrent(rt, lists, { now = Date.now, stamp = cliStamp }
     const key = `${backend}@${hostId ?? ''}`;
     const last = asks.get(key);
     if (last && last.cli === cli && now() - last.at < (last.listed ? LISTED_MS : AGAIN_MS)) return;
+    if (last && last.cli !== cli) lists.runs?.tryAgain(backend, hostId); // what failed on the old one may run on this
     const ask = { at: now(), cli, listed: true }; // kept before the answer, so turns that start together ask once
     asks.set(key, ask);
     ask.listed = (await lists.list(backend, hostId, { again: true })).fresh;
