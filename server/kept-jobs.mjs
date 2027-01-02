@@ -60,7 +60,8 @@ export async function stopKeptJobs(rt, sessionIds, why) {
   const procs = await processesNow(rt);
   // Unlisted, a shutdown too signals nothing and ends no record: neither is known safe, and the next start’s check lists or ends them.
   if (!procs) {
-    console.error(`Postbox couldn’t list processes, so it stopped none of the ${jobs.length} background jobs it kept running.`);
+    const which = jobs.length === 1 ? 'the background job' : `any of the ${jobs.length} background jobs`;
+    console.error(`Postbox couldn’t list processes, so it didn’t stop ${which} it kept running.`);
     return;
   }
   const stopped = jobs.filter((j) => liveGroups(j, procs).length);
