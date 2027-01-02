@@ -12,12 +12,13 @@ import { gitTimeoutFor, runGit } from './git-run.mjs';
 const defaultGit = (cwd, args, o) => runGit(cwd, args, { ...gitTimeoutFor(args), ...o });
 
 /**
- * Those of `paths` in the parent’s folder that git ignores there, whether or not they exist yet. A tracked file is never
- * one, as git says, nor is the folder’s top. None when git can’t say, so each path becomes the copy’s, as before.
+ * Those of `paths` in the parent’s folder that its copy lacks because git ignores them there, whether or not they exist
+ * yet. A tracked file is never one, as git says, nor is the folder’s top, nor what the copy has anyway, such as the
+ * settings Postbox copies in. None when git can’t say, so each path becomes the copy’s, as before.
  * @param {Place} place @param {string[]} paths  absolute, as pathsIn gives them (child-worktree.mjs) @param {Git} [git]
  * @returns {Promise<string[]>}
  */
-export async function ignoredOf({ repo, repos }, paths, git = defaultGit) {
+export async function ignoredOf({ repo, repos, dir }, paths, git = defaultGit) {
   // Each path in the repository, with every spelling of it the task gave: through a link or not.
   /** @type {Map<string, string[]>} */
   const asked = new Map();
@@ -31,7 +32,10 @@ export async function ignoredOf({ repo, repos }, paths, git = defaultGit) {
   // Unquoted, so a name with a letter past ASCII is given back as it was asked; one git still quotes matches none.
   const r = await git(repo, ['-c', 'core.quotePath=false', 'check-ignore', '--', ...asked.keys()]);
   if (r.code !== 0) return []; // 1: git ignores none of them; anything else, git can’t say, and the paths are rewritten as before
-  return [...new Set(r.stdout.split('\n').flatMap((line) => asked.get(line) ?? []))];
+  const ignored = r.stdout.split('\n').filter((rel) => asked.has(rel));
+  // A path the copy has is the copy’s, whatever git says: asked without following a link at its end.
+  const lacking = await Promise.all(ignored.map(async (rel) => ((await lstat(join(dir, rel)).catch(() => null)) ? [] : (asked.get(rel) ?? []))));
+  return [...new Set(lacking.flat())];
 }
 
 /**

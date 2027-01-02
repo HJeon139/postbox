@@ -130,3 +130,23 @@ test('a path through an ignored scratch folder that’s a link keeps its starter
   const task = `Read ${top}/linked/notes.md and ${top}/scratch/draft.md; fix ${top}/app/a.txt.`;
   assert.equal(await childsTask(task, place), `Read ${top}/linked/notes.md and ${top}/scratch/draft.md; fix ${place.dir}/app/a.txt.`);
 });
+
+test('an ignored file the copy has anyway, as the settings Postbox copies in, becomes the copy’s; one it lacks stays its starter’s', async () => {
+  const { top } = repo();
+  writeFileSync(join(top, '.gitignore'), 'scratch/\n*.log\n.claude/\n');
+  mkdirSync(join(top, '.claude', 'agents'), { recursive: true });
+  writeFileSync(join(top, '.claude', 'settings.local.json'), '{}\n');
+  writeFileSync(join(top, '.claude', 'agents', 'helper.md'), 'helper\n');
+  const place = /** @type {any} */ (await openPlace({ folder: top, ...at('clear-brook') }));
+  const task = `Check ${top}/.claude/settings.local.json and ${top}/.claude/agents/helper.md.`;
+  assert.equal(await childsTask(task, place), `Check ${place.dir}/.claude/settings.local.json and ${top}/.claude/agents/helper.md.`);
+});
+
+test('a repository nested in an ignored folder isn’t in the copy because git ignores it, so its path stays its starter’s', async () => {
+  const { top } = repo();
+  run(top, 'init', '-q', 'scratch/clone');
+  writeFileSync(join(top, 'scratch', 'clone', 'c.txt'), 'c\n');
+  const place = /** @type {any} */ (await openPlace({ folder: top, ...at('deep-reed') }));
+  const task = `Read ${top}/scratch/clone/c.txt.`;
+  assert.equal(await childsTask(task, place), task);
+});
