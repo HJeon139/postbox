@@ -118,3 +118,31 @@ test('#1606 on Codex, stop_job and the person’s Stop from a later turn in the 
   assert.match((await handleMcp(r.rt, r.se.id, call, turn.token)).result.content[0].text, /Postbox is stopping job/);
   assert.deepEqual(r.killed, [[-700, 'SIGINT']]);
 });
+
+/** A second Codex job from the same turn, whose command no shell under the app-server runs. @param {any} r */
+function goneJob(r) {
+  const jobs = r.store.state.sessions[r.se.id].jobs;
+  const orig = jobs.find((/** @type {any} */ j) => j.id === JOB);
+  arrange.setSession(r.rt, r.se.id, { jobs: [...jobs, { ...orig, id: 'exec-9', command: './gone.sh > out.log 2>&1' }] });
+}
+
+test('#1606 stop_job of a Codex job whose shell is gone signals nothing else', { timeout: 15_000 }, async () => {
+  const r = await leftRunning({ secondWaits: true });
+  r.rt.sendMessage(r.t.id, { text: '@gpt stop your job' });
+  await until(() => r.starts(r.servers[0]).length === 2 && r.rt.turns.has(r.se.id), 'a later turn runs in the app-server');
+  const turn = r.rt.turns.get(r.se.id);
+  goneJob(r);
+  const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'stop_job', arguments: { id: 'exec-9' } } };
+  const said = (await handleMcp(r.rt, r.se.id, call, turn.token)).result.content[0].text;
+  assert.deepEqual(r.killed, [], 'not the one other command under the app-server, which is another job’s');
+  assert.match(said, /couldn’t find that job’s process/);
+});
+
+test('#1606 the person’s Stop of a Codex job whose shell is gone, with no turn running, signals nothing else', { timeout: 15_000 }, async () => {
+  const r = await leftRunning();
+  assert.equal(r.rt.turns.has(r.se.id), false, 'no turn runs');
+  goneJob(r);
+  const stopped = await r.rt.stopJob(r.se.id, 'exec-9').catch((/** @type {any} */ e) => e);
+  assert.deepEqual(r.killed, []);
+  assert.match(String(stopped?.message), /couldn’t find that job’s process/);
+});
