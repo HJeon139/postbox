@@ -11,6 +11,7 @@ import { withEntry } from '../shared/review-states.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { actedAsAuthor } from './block-changes.mjs';
 import { changeReview, TURN_STOPPED } from './review-change.mjs';
+import { picturePlacer, placedText } from './review-picture-place.mjs';
 import { placeError } from './review-place.mjs';
 import { openedAgain, repliedIn } from './review-reopen.mjs';
 import { SAY_WHAT, settle, settledText, taken } from './review-rereview.mjs';
@@ -47,13 +48,23 @@ export async function reviewBlock(apps, sessionId, args, pictures) {
 /** @typedef {(se: any, it: any) => 'received' | 'files-given' | 'not-received' | 'none'} Pictures */
 
 /**
+ * Why comments don’t fit a review, each in a sentence. @param {any} block @param {any[]} comments
+ * @param {import('./review-working.mjs').Rest} rest @param {(c: any) => number[]} shownOn  the lines that show the picture one names (picturePlacer)
+ */
+const problemsIn = (block, comments, rest, shownOn) => [
+  ...comments.flatMap((c, i) => [...commentErrors(c, `comments[${i}]`), ...placeError(block, c, i, undefined, shownOn(c))]),
+  ...comments.flatMap((c, i) => (regionTaken(c, rest) ? [`comments[${i}]: “${c.anchor}” is another comment’s region; give this one the next number.`] : [])),
+];
+
+/**
  * What a review does to the threads it’s in, or why it’s refused. @param {any} apps @param {any} se  the reviewer’s session
  * @param {{ it: any, rest: import('./review-working.mjs').Rest, where: string, pictures?: Pictures }} at
  * @param {{ comments: any[], verdict?: string, resolve: string[], reopen: string[], revision: unknown }} asked
  * @returns {import('./review-change.mjs').Did}
  */
 function reviewed(apps, se, { it, rest, where, pictures: receipt }, asked) {
-  const { comments } = asked;
+  const placer = picturePlacer(it);
+  const comments = asked.comments.map(placer.placed);
   const refuse = (/** @type {string} */ message) => ({ says: no(message) });
   if (it.sessionId === se.id) return refuse(`${it.block.id} is your own review block: add or answer its threads with update_block.`);
   // A temporary agent that updated it as its author is its author too (#2417), and an author doesn’t review its own.
@@ -64,11 +75,10 @@ function reviewed(apps, se, { it, rest, where, pictures: receipt }, asked) {
   if (it.closed) return refuse(`@${it.handle}’s ${it.block.id} is closed, so it takes no more comments. Say what you’d change in a message instead.`);
   const unread = staleReview(it, asked.revision);
   if (unread) return refuse(unread);
-  const problems = comments.flatMap((c, i) => [...commentErrors(c, `comments[${i}]`), ...placeError(it.block, c, i)]);
-  problems.push(
-    ...comments.flatMap((c, i) => (regionTaken(c, rest) ? [`comments[${i}]: “${c.anchor}” is another comment’s region; give this one the next number.`] : [])),
-  );
-  if (problems.length) return refuse(`Nothing was added: ${problems.slice(0, 5).join(' ')}`);
+  const problems = problemsIn(it.block, comments, rest, placer.shownOn);
+  // An agent told only what was wrong with its comment took its verdict as given.
+  const unsaved = asked.verdict ? ' Your verdict wasn’t saved either: send it again with the rest.' : '';
+  if (problems.length) return refuse(`Nothing was added: ${problems.slice(0, 5).join(' ')}${unsaved}`);
 
   const { threads: commented, added } = withComments(it.block, comments, se.handle, rest);
   // Its own threads it settles at its re-review (#2216): an approval resolves those addressed, or it names them.
@@ -86,7 +96,7 @@ function reviewed(apps, se, { it, rest, where, pictures: receipt }, asked) {
   // Built from checked parts, but checked again: a block on screen is always one the catalog takes.
   const v = validateBlock({ ...it.block, threads: withWords(threads) }, { imageOrigins: apps.config.imageOrigins });
   const errors = v.ok ? [] : v.errors;
-  if (errors.length) return refuse(`Nothing was added: ${errors.join(' ')}`);
+  if (errors.length) return refuse(`Nothing was added: ${errors.join(' ')}${unsaved}`);
   const spoke = spokeIn(threads, se.handle, { verdict, added, reopened });
   // Whether its reviewer had the review’s pictures at this revision goes with a verdict, said and never refused (#2581).
   const pictures = verdict ? receipt?.(se, it) : undefined;
@@ -102,15 +112,15 @@ function reviewed(apps, se, { it, rest, where, pictures: receipt }, asked) {
     ...(reopened.length ? { reopened } : {}),
   };
   const patch = { block: { ...it.block, threads }, reviews };
-  return { threads, write: (put) => record(apps, se, { it, where, patch, values, put }) };
+  return { threads, write: (put) => record(apps, se, { it, where, patch, values, placed: placedText(asked.comments, comments), put }) };
 }
 
 /**
  * Writes a review that was checked, wakes the block’s author with it, and asks whoever’s turn is next (#2221).
  * @param {any} apps @param {any} se  the reviewer’s session
- * @param {{ it: any, where: string, patch: any, values: any, put: import('./review-change.mjs').Put }} review  patch: what it writes, its entry the last of reviews; values: what its author hears
+ * @param {{ it: any, where: string, patch: any, values: any, placed: string, put: import('./review-change.mjs').Put }} review  patch: what it writes, its entry the last of reviews; values: what its author hears
  */
-function record(apps, se, { it, where, patch, values, put }) {
+function record(apps, se, { it, where, patch, values, placed, put }) {
   const next = nextTurn(apps, where, { ...it, ...patch });
   put({ ...patch, ...next.patch });
   settlePast(apps, { ...it, block: patch.block });
@@ -120,7 +130,7 @@ function record(apps, se, { it, where, patch, values, put }) {
   next.ask();
   const stands = standsText(apps.store, apps.store.pending.item(where, it.id), se.handle);
   const did = settledText(values.resolved ?? [], values.reopened ?? []).join(' and ');
-  return { ok: true, message: addedText(it, { n: values.comments.length, did, heard, stands }) };
+  return { ok: true, message: addedText(it, { n: values.comments.length, did: `${did ? `, and ${did}` : ''}.${placed}`, heard, stands }) };
 }
 
 /**
@@ -166,9 +176,9 @@ const reviewOf = (se, { verdict, revision, spoke, pictures }) => ({
   at: Date.now(),
 });
 
-/** What the reviewer is told its review did. @param {any} it @param {{ n: number, did: string, heard: string, stands: string }} r */
+/** What the reviewer is told its review did; did: the rest of its first sentence, and where its comments were placed. @param {any} it @param {{ n: number, did: string, heard: string, stands: string }} r */
 const addedText = (it, { n, did, heard, stands }) =>
-  `${n ? `Added ${n} comment${n === 1 ? '' : 's'} to` : 'Sent your review of'} @${it.handle}’s ${it.block.id} (revision ${it.revision ?? 1})${did ? `, and ${did}` : ''}. ${heard} ${stands}`;
+  `${n ? `Added ${n} comment${n === 1 ? '' : 's'} to` : 'Sent your review of'} @${it.handle}’s ${it.block.id} (revision ${it.revision ?? 1})${did} ${heard} ${stands}`;
 
 /**
  * The review as an entry in the block’s author’s inbox, and what the reviewer is told of it. Every review keeps its
