@@ -82,6 +82,9 @@ export function parseDiagram(src) {
  */
 export const syntaxError = (src) => parseDiagram(src).then((m) => m?.error ?? null);
 
+/** How long one diagram may take, its start included. */
+export const parseLimit = () => parseMs;
+
 /**
  * For a test: the worker script to run and the time limit, with any worker running now ended.
  * @param {{ url: URL, ms: number }} parser

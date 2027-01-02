@@ -55,3 +55,18 @@ test('a temporary agent whose last reply’s diagrams draw: its starter’s resu
   assert.ok(result(), 'lead got critic’s result');
   assert.doesNotMatch(result().text, /Mermaid/);
 });
+
+test('a temporary agent’s last reply with diagrams that hang the parser: its result comes within one diagram’s limit, naming them unchecked', async () => {
+  useParser({ url: new URL('./fixtures/diagram-parse/hanging-worker.mjs', import.meta.url), ms: 400 });
+  const { rt, t, adapter, result } = ledByLead();
+  const hangs = [1, 2, 3].map((n) => `\`\`\`mermaid\nhang ${n}\n\`\`\``).join('\n\n');
+  adapter.next.push(async (/** @type {any} */ c) => c.text(`Three flows:\n\n${hangs}`));
+  const began = Date.now();
+  rt.sendMessage(t.id, { text: 'draw the flows' });
+  for (let i = 0; i < 200 && !result(); i++) await sleep(25);
+  const took = Date.now() - began;
+  assert.ok(result(), 'lead got critic’s result');
+  // The turn-end check parses the same three first, so without a limit of its own the close would wait 6 × 400 ms.
+  assert.ok(took < 1500, `the result took ${took} ms`);
+  assert.match(result().text, /Postbox couldn’t check diagrams 1, 2 and 3 of its last reply in time, so they may not draw\./);
+});
