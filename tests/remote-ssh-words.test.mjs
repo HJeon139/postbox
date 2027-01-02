@@ -3,12 +3,16 @@
 // path here. The host’s status keeps them, and isn’t touched. ssh never runs: each failure is classified from stderr.
 
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
-import { folderAt } from '../server/child-places.mjs';
+import { closeElsewhere } from '../server/child-move.mjs';
+import { closeAt, folderAt } from '../server/child-places.mjs';
 import { startAgent } from '../server/children.mjs';
+import { askPlace } from '../server/remote/hosts-places.mjs';
 import { classifyExit, SshFailure } from '../server/remote/ssh-failures.mjs';
 import { trying } from './model-try-fixture.mjs';
 import { HOST, rig, running, settled } from './remote-turns-helpers.mjs';
+import { tempDir } from './temp-dirs.mjs';
 
 /** A path of this computer, as ssh’s stderr can quote one. */
 const HERE_PATH = /\/Users\/someone|\.ssh\/|known_hosts/;
@@ -28,6 +32,44 @@ const FAILURES = () => [
 test('the failures here quote a path of this computer, in their message or in what to do next', () => {
   for (const f of FAILURES()) assert.match(`${f.message} ${f.next}`, HERE_PATH);
 });
+
+/**
+ * Time runs eight days at each look, past the longest wait for a host (a branch brought back waits a week), so each
+ * wait runs out at its first failure. @param {import('node:test').TestContext} t
+ */
+function daysPass(t) {
+  let now = Date.UTC(2027, 0, 1);
+  t.mock.method(Date, 'now', () => {
+    now += 8 * 24 * 3_600_000;
+    return now;
+  });
+}
+
+/**
+ * Host h1, whose daemon answers each `place` with `answer(msg)`, and which fails with `failure` once `reachable` runs
+ * out; h2 is never reachable. @param {SshFailure} failure @param {{ answer?: (msg: any) => any, reachable?: number }} [o]
+ */
+function hostsFailing(failure, { answer = () => null, reachable = 0 } = {}) {
+  const link = Object.assign(new EventEmitter(), {
+    connected: true,
+    send: (/** @type {any} */ msg) => {
+      const a = msg.type === 'place' ? answer(msg) : null;
+      if (a) queueMicrotask(() => link.emit('message', { type: 'placed', id: msg.id, ...a }));
+      return true;
+    },
+  });
+  let welcomes = 0;
+  return {
+    need() {},
+    release() {},
+    destinationOf: () => HOST,
+    link: () => link,
+    ensureWelcome: async (/** @type {string} */ hostId) => {
+      if (hostId === 'h1' && welcomes++ < reachable) return { home: '/home/user' };
+      throw failure;
+    },
+  };
+}
 
 test('#732: a model try or an advisor’s ask on a host that can’t be reached names the host, and none of ssh’s words', async () => {
   for (const failure of FAILURES()) {
@@ -83,5 +125,72 @@ test('#732: a link that gives up mid-turn leaves a reply with none of ssh’s wo
     assert.doesNotMatch(JSON.stringify(events), HERE_PATH, 'nor in any event the store’s log keeps');
     assert.match(`${failure.message} ${failure.next}`, HERE_PATH, 'the link’s own failure, the host’s status, keeps ssh’s words');
     r.rt.remote.close();
+  }
+});
+
+test('#732: a host ask for a temporary agent’s folder that runs out of time throws Postbox’s words, as a plain error', async (t) => {
+  daysPass(t);
+  for (const failure of FAILURES()) {
+    const e = await askPlace(hostsFailing(failure), 'h1', { do: 'drop', place: {} }, { againMs: 1 }).catch((err) => err);
+    assert.ok(e instanceof Error && !(e instanceof SshFailure), 'a plain Error, as before');
+    assert.equal(e.final, undefined);
+    assert.ok(e.message.includes(HOST), e.message);
+    assert.match(e.message, /\. .+/, 'what happened, then what to do next');
+    assert.doesNotMatch(e.message, HERE_PATH);
+  }
+});
+
+const place = { folder: '/home/user/w', dir: '/home/user/w', repo: '/srv/app', branch: 'postbox/brisk-otter', base: 'a'.repeat(40), repos: ['/srv/app'] };
+
+test('#732: start_agent whose host is lost while the agent’s folder is made there refuses without ssh’s words', async (t) => {
+  for (const failure of FAILURES()) {
+    const { rt, hosts, se } = rig();
+    t.after(() => rt.remote.close());
+    const parent = se();
+    const welcome = hosts.ensureWelcome;
+    let welcomes = 0;
+    hosts.ensureWelcome = async () => {
+      if (welcomes++ === 0) return welcome(); // the parent’s folder there is found, then the host is lost
+      throw failure;
+    };
+    daysPass(t);
+    const turn = { id: 'tr_1', sessionId: parent.id, threadId: parent.threadId, steps: [], abort: new AbortController() };
+    const answer = await startAgent(rt, parent.id, turn, { task: 'Read the notes' });
+    t.mock.restoreAll();
+    assert.equal(answer.ok, false);
+    assert.ok(welcomes > 1, 'the host was asked to make the folder');
+    assert.ok(answer.message.includes(HOST), answer.message);
+    assert.doesNotMatch(answer.message, HERE_PATH);
+  }
+});
+
+test('#732: closing a temporary agent on a host that can’t be reached says why without ssh’s words', async (t) => {
+  daysPass(t);
+  for (const failure of FAILURES()) {
+    const rt = { remote: { hosts: hostsFailing(failure) } };
+    const left = await closeAt(rt, { remote: { hostId: 'h1' }, child: { place } }, 'x');
+    assert.equal(left.branch, place.branch);
+    assert.ok(left.why?.includes(HOST), left.why);
+    assert.doesNotMatch(String(left.why), HERE_PATH);
+  }
+});
+
+test('#732: a temporary agent’s branch that can’t come back from a host, or whose close there fails, says why without ssh’s words', async (t) => {
+  daysPass(t);
+  const root = tempDir('pb-ssh-words-');
+  const back = { hostId: 'h2', repo: '/srv/app', name: 'brisk-otter', base: 'a'.repeat(40) };
+  for (const failure of FAILURES()) {
+    const ends = (/** @type {any} */ o) => ({ hosts: hostsFailing(failure, o), root, inUse: () => false });
+    // Its parent’s host can’t be reached to take the branch back.
+    const closed = { left: { branch: place.branch, files: [], more: 0 }, bundle: null };
+    const untaken = await closeElsewhere(ends({ answer: () => closed, reachable: 1 }), { at: 'h1', place, back, message: 'x' });
+    assert.match(String(untaken.why), /couldn’t come back/);
+    assert.ok(untaken.why?.includes(HOST), untaken.why);
+    assert.doesNotMatch(String(untaken.why), HERE_PATH);
+    // Its own host can’t be reached to close it: the close throws, and its words are logged.
+    const unclosed = await closeElsewhere(ends(), { at: 'h1', place, back, message: 'x' }).catch((e) => e);
+    assert.ok(unclosed instanceof Error);
+    assert.ok(unclosed.message.includes(HOST), unclosed.message);
+    assert.doesNotMatch(unclosed.message, HERE_PATH);
   }
 });

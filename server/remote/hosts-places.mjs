@@ -6,11 +6,14 @@
 import { randomUUID } from 'node:crypto';
 import { message, refusesType } from '../../shared/remote-protocol.mjs';
 import { WHOLE_TIMEOUT_MS } from './host/git-run.mjs';
+import { inPostboxWords } from './start-failure.mjs';
 
 /** How long Postbox waits for a host in all: git’s own limit for a whole worktree, and as long again for a lost link. */
 export const PLACE_WAIT_MS = 2 * WHOLE_TIMEOUT_MS;
 /** How long it waits before it asks a host it couldn’t reach again. */
 const AGAIN_MS = 2000;
+/** What an ask whose host stayed out of reach didn’t do, and what to do then. */
+const GAVE_UP = Object.freeze({ so: 'Postbox stopped waiting for it', andThen: 'try again' });
 
 /** How a daemon’s place check refuses a `do` it doesn’t know, naming the one it got. */
 const UNKNOWN_DO = /^place\.do must be one of .*; got “(.*)”\.$/;
@@ -91,7 +94,8 @@ export async function askPlace(hosts, hostId, what, { waitMs = PLACE_WAIT_MS, ag
       } catch (e) {
         const err = /** @type {any} */ (e);
         if (err.final || err.code === 'no-host' || err.name !== 'SshFailure') throw err;
-        lost = err.message;
+        // Kept in Postbox’s words: it’s thrown to start_agent’s refusal and a closed child’s `why` (#732).
+        lost = inPostboxWords(err, hosts.destinationOf?.(hostId) ?? 'the host', GAVE_UP).message;
       }
       if (Date.now() + againMs >= until) throw new Error(lost);
       await new Promise((ok) => setTimeout(ok, againMs).unref());
