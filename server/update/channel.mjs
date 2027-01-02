@@ -3,7 +3,8 @@
 //
 //   the build   { postbox: 'ready' }                  it has loaded everything, and waits
 //   the starter { postbox: 'go' }                     it listens now, and agents start
-//   the build   { postbox: 'start', folder }          it exits next: start the build in this folder
+//   the build   { postbox: 'start', folder }          it exits next: start the build in this folder. The last one counts,
+//                                                     and null takes it back: nothing is started
 //   the starter { postbox: 'failed', version, why }   before go: the build that was asked for didn’t start
 
 /** @typedef {{ version: string, why: string }} Failed */
@@ -41,7 +42,7 @@ export function underStarter() {
       await go;
       return failed;
     },
-    /** Asks for another build once this one has exited, which it does next. @param {string} folder */
+    /** Asks for another build once this one has exited, which it does next, or with null for none after all. @param {string | null} folder */
     startNext: (folder) => say({ postbox: 'start', folder }),
     /** What to do when the starter is gone. Until it’s set, this process exits. @param {() => void} does */
     lost(does) {

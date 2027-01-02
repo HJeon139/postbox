@@ -44,7 +44,7 @@ function startBuild(folder, flags) {
     child.on('message', (/** @type {any} */ m) => {
       build.heard();
       if (m?.postbox === 'ready') done(true);
-      if (m?.postbox === 'start') next ??= m.folder;
+      if (m?.postbox === 'start') next = m.folder ?? undefined; // the last one counts, and none takes it back
     });
     child.once('exit', () => done(false));
     child.once('error', () => done(false));

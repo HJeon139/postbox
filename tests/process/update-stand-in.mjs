@@ -50,6 +50,7 @@ if (nested) {
   setTimeout(() => process.exit(0), 200);
 } else if (next) {
   await starter.startNext(next);
+  if (does === 'takes it back') await starter.startNext(null);
   process.exit(does === 'closes badly' ? 4 : 0);
 }
 setInterval(() => {}, 1000);

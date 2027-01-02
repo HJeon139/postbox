@@ -118,3 +118,12 @@ test('a build from anywhere but the builds folder isn’t started', async () => 
   await first.stop();
   assert.ok(!s.lines().includes('5.2.0 starts'));
 });
+
+test('a build that takes its request back stops Postbox, with no other build started', async () => {
+  const s = updateSetup();
+  s.build(s.next, '5.2.0');
+  s.build(s.root, '5.1.0', { next: s.next, does: 'takes it back' });
+  assert.deepEqual(await s.start().ended, { code: 0, signal: null });
+  assert.ok(!s.lines().includes('5.2.0 starts'));
+  assert.deepEqual(s.copies(), []);
+});
