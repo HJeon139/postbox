@@ -73,7 +73,7 @@ export class ModelRuns {
       const persona = rt.s.personas?.[se.personaId];
       if (!persona || persona.backend === 'mock') return null;
       const hostId = turn.remote?.hostId ?? persona.remote?.hostId ?? null;
-      return { key: hostId ? `${persona.backend}@${hostId}` : persona.backend, model: modelOf(persona) };
+      return { key: hostId ? `${persona.backend}@${hostId}` : persona.backend, model: turn.model || modelOf(persona) };
     };
     rt.bus.on('turn.ended', ({ turn, se }) => {
       const ran = where(turn, se);

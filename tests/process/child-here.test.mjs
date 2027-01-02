@@ -82,7 +82,7 @@ const LISTS = /** @type {const} */ ({
 /** A room on a harness whose model list is `models`. @param {string} own @param {readonly string[]} models */
 function listing(own, models) {
   const r = roomOn(own);
-  /** @type {any} */ (r.rt).adapters.models = { list: async () => ({ models }) };
+  /** @type {any} */ (r.rt).adapters.models = { list: async () => ({ models }), last: () => models };
   r.rt.updatePersona(r.planner.id, { effort: 'high' });
   return r;
 }

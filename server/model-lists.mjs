@@ -104,7 +104,7 @@ export class ModelLists {
    */
   async list(backend, hostId = null, { wait = true, again = false } = {}) {
     const host = this.#place(backend, hostId);
-    const last = wait ? [] : this.#last(backend, host);
+    const last = wait ? [] : this.last(backend, host);
     const listed = last.length ? { models: last, fresh: false } : await this.#list(backend, host, again);
     const ran = this.runs.of(backend, host);
     // Left out while no turn has said anything, so an answer is as it was until one has.
@@ -146,7 +146,7 @@ export class ModelLists {
   }
 
   /** The last list a backend’s harness gave, here or on a host. @param {string} backend @param {string | null} hostId @returns {string[]} */
-  #last(backend, hostId) {
+  last(backend, hostId) {
     if (hostId === null) return this.adapters.get(backend).capabilities?.models ?? [];
     const kept = this.#kept()[`${backend}@${hostId}`];
     return Array.isArray(kept) ? kept : [];
@@ -159,7 +159,7 @@ export class ModelLists {
   async #list(backend, hostId, again) {
     const adapter = this.adapters.get(backend);
     if (hostId !== null) return this.#onHost(adapter, backend, hostId, again);
-    const last = () => this.#last(backend, null);
+    const last = () => this.last(backend, null);
     // One that runs only on a host has no CLI here to ask.
     if (typeof adapter.listModels !== 'function' || !this.adapters.runsHere(backend)) return { models: last(), fresh: false };
     const at = this.listedAt.get(adapter);
@@ -194,7 +194,7 @@ export class ModelLists {
    */
   async #onHost(adapter, backend, hostId, again) {
     const key = `${backend}@${hostId}`;
-    const last = () => this.#last(backend, hostId);
+    const last = () => this.last(backend, hostId);
     // One that can’t run on a host has no harness there to ask.
     if (!adapter.capabilities?.remote || typeof adapter.listModels !== 'function' || !this.listOnHost)
       return { models: last(), fresh: false, why: 'not-listed' };

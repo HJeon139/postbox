@@ -3,6 +3,7 @@
 // Whichever way its record goes, what waited behind it goes on (releaseHeld), and the inbox is woken.
 
 import { reportedStale } from '../shared/agent-facts.mjs';
+import { tierOf } from '../shared/model-setting.mjs';
 import { modelOf } from './adapters/setup.mjs';
 import { takePending } from './message-queue.mjs';
 /**
@@ -29,7 +30,7 @@ export function endLiveProcess(rt, sessionId) {
   const persona = rt.store.pending.persona(se.personaId);
   // The same rule as a change saved with no process running (Sessions.forgetReported): the persona as it is now, against
   // the settings the process started with.
-  const now = persona && { backend: persona.backend, model: modelOf(persona), contextWindow: persona.contextWindow ?? null };
+  const now = persona && { backend: persona.backend, model: tierOf(persona) ?? modelOf(persona), contextWindow: persona.contextWindow ?? null };
   const changed = now && reportedStale(ran, now);
   rt.sessions.update(sessionId, { liveProcess: null, ...(changed ? { lastModel: null, lastEffort: null, lastContextWindow: null } : {}) });
 }
