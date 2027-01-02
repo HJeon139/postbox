@@ -56,7 +56,13 @@ export async function stopTurn(d, turn) {
   await d.brk.stopping?.(turn);
   if (await readExit(d, turn)) return false;
   const rec = validateRunnerRecord(await readJson(d, d.p.turn(turn, TURN_FILES.runner)));
-  if (!rec.ok || !(await d.proc.sameProcess(rec.msg))) {
+  const same = rec.ok ? await d.proc.sameProcess(rec.msg) : false;
+  // Neither signaled nor ended: the scan and the silence ceiling go on judging it (#1606).
+  if (rec.ok && same === null) {
+    d.log(`Stop for turn ${turn}: can’t tell whether process ${rec.msg.pid} is still its runner, so nothing was signaled and it isn’t ended.`);
+    return false;
+  }
+  if (!rec.ok || !same) {
     d.log(
       `Stop for turn ${turn}: ${rec.ok ? `process ${rec.msg.pid} isn’t its runner any more` : 'no valid runner.json'}, so it’s interrupted; nothing was signaled.`,
     );
@@ -90,10 +96,13 @@ async function killAfterGrace(d, turn, runner) {
   // The harness may have ended on SIGINT and left a shell running, so the recorded shell groups still
   // there are killed either way, as the laptop’s stopTurn does (killShells). Only the turn’s own group waits on
   // runner.json still naming a live runner.
-  const ended = (await readExit(d, turn)) || !(await d.proc.sameProcess(runner));
-  if (!ended) recordShells(d, turn, pid);
+  const same = (await readExit(d, turn)) ? false : await d.proc.sameProcess(runner);
+  if (same) recordShells(d, turn, pid);
   await killShells(d, turn);
-  if (ended) return;
+  // Its group gets SIGKILL, and the turn an end, only while it’s known to be the runner still (#1606).
+  if (same === null)
+    d.log(`Stop for turn ${turn}: can’t tell whether process ${pid} is still its runner after the grace period, so only its tool shells were signaled.`);
+  if (!same) return;
   signal(d, pid, 'SIGKILL', turn);
   // The runner went with its group, so nobody else will say how the harness ended.
   try {

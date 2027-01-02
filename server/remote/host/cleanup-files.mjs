@@ -43,7 +43,7 @@ export const INSTALLED = /^\d+\.\d+\.\d+$/;
  * once. linked: turn folders already said to be links, so the log says it once. queue: the steps, one at a time.
  * @typedef {{ home: string, version: string, p: ReturnType<typeof import('../../../shared/remote-protocol.mjs').hostPaths>,
  *   now: () => number, log: (line: string) => void, settings: () => { logRetention: number, logMaxBytes: number },
- *   sameProcess: (r: { pid: number, bootId: string, startTime: number }) => boolean | Promise<boolean>,
+ *   sameProcess: (r: { pid: number, bootId: string, startTime: number }) => boolean | null | Promise<boolean | null>,
  *   stopTurn: (turn: string) => Promise<unknown>, onCap: (turn: string, text: string) => void,
  *   ids: number, capped: Set<string>, linked: Set<string>, queue: Promise<unknown> }} Cleanup
  */

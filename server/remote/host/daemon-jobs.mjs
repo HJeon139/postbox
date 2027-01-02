@@ -37,10 +37,16 @@ export async function stopKeeping(d, c, m, over) {
   }, KEEP_QUIET_MS);
 }
 
-/** runner.json, while the turn hasn’t ended and it names its process still, else null. @param {Daemon} d @param {string} turn */
+/**
+ * runner.json, while the turn hasn’t ended and it names its process still, with told false for one it can’t tell from
+ * it, else null.
+ * @param {Daemon} d @param {string} turn @returns {Promise<(import('../../../shared/remote-protocol.mjs').RunnerRecord & { told: boolean }) | null>}
+ */
 async function liveRunner(d, turn) {
   const runner = validateRunnerRecord(await readJson(d, d.p.turn(turn, TURN_FILES.runner)));
-  return !(await readExit(d, turn)) && runner.ok && (await d.proc.sameProcess(runner.msg)) ? runner.msg : null;
+  if ((await readExit(d, turn)) || !runner.ok) return null;
+  const same = await d.proc.sameProcess(runner.msg);
+  return same === false ? null : { ...runner.msg, told: same === true };
 }
 
 /**
@@ -53,6 +59,17 @@ async function endKeeping(d, c, m) {
   const { turn } = m;
   const runner = await liveRunner(d, turn);
   if (!runner) return false;
+  // Its CLI is SIGKILLed below, so one that can’t be told runs on, as when the processes can’t be listed (#1606).
+  if (!runner.told) {
+    fail(
+      c,
+      'internal',
+      `Postbox can’t tell whether process ${runner.pid} is still this turn’s runner, so the turn runs on until its background jobs end.`,
+      'stop',
+      turn,
+    );
+    return false;
+  }
   const jobs = d.proc.jobGroups(runner.pid, m.keep);
   const bootId = d.proc.bootId();
   // A record without this boot’s ID would read as a reboot’s once the ID can be read, and every job as ended (#1606).

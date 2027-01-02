@@ -100,8 +100,8 @@ function fakeState(same) {
 /**
  * A daemon over a temp home, with fake runners.
  * @param {{ token?: string | null, same?: boolean, clock?: ReturnType<typeof fakeClock>, onIdle?: () => void, settings?: object, uid?: number, spawn?: any, broker?: any,
- *   log?: (line: string) => void, sameProcess?: (r: any) => boolean | Promise<boolean>, answer?: (turn: string) => boolean, pollMs?: number, stopGraceMs?: number,
- *   env?: Record<string, string>, findPrograms?: (o: any) => Promise<any>, probeLoginPath?: () => Promise<any> }} [o]
+ *   log?: (line: string) => void, sameProcess?: (r: any) => boolean | null | Promise<boolean | null>, answer?: (turn: string) => boolean, pollMs?: number, stopGraceMs?: number,
+ *   removeWaitMs?: number, env?: Record<string, string>, findPrograms?: (o: any) => Promise<any>, probeLoginPath?: () => Promise<any> }} [o]
  *   spawn: the daemon’s own spawn, for the sign-in check (the runners are launchRunner’s, faked here). broker: in place
  *   of the daemon’s own. sameProcess: in place of the fake one that answers `same`, such as proc.mjs’s own over fake facts.
  *   answer: whether the fake runner answers a `who`, in place of its turn being in `alive`. pollMs: the followers’ poll.
@@ -122,6 +122,7 @@ export function setup({
   answer,
   pollMs = 10,
   stopGraceMs = 5000,
+  removeWaitMs,
   findPrograms = async () => structuredClone(PROGRAMS_FOUND),
   probeLoginPath = async () => ({ ok: false, why: 'the test’s host has no login shell' }),
 } = {}) {
@@ -156,6 +157,7 @@ export function setup({
     onIdle,
     pollMs,
     stopGraceMs,
+    ...(removeWaitMs === undefined ? {} : { removeWaitMs }),
     ...(uid === undefined ? {} : { uid }),
     ...(spawn ? { spawn } : {}),
     ...(broker ? { broker } : {}),

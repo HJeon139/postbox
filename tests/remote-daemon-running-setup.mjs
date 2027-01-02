@@ -42,15 +42,16 @@ export async function startReading(s) {
   return c;
 }
 
-/** One host’s processes as /proc has them, for proc.mjs’s sameProcess. */
+/** One host’s processes as /proc has them, for proc.mjs’s sameProcess. hidden: /proc can’t be read, as under an empty filesystem mounted over it, while its processes still take signal 0 (#1606). */
 export function fakeHost() {
-  const host = { boot: BOOT, procs: new Map() };
+  const host = { boot: BOOT, procs: new Map(), hidden: false };
   const opts = {
     platform: 'linux',
     kill: (pid) => {
       if (!host.procs.has(pid)) throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
     },
     readFile: (path) => {
+      if (host.hidden) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
       if (path === '/proc/sys/kernel/random/boot_id') return `${host.boot}\n`;
       const pid = Number(/^\/proc\/(\d+)\/stat$/.exec(path)?.[1]);
       const p = host.procs.get(pid);
@@ -62,10 +63,10 @@ export function fakeHost() {
   return { host, sameProcess: (r) => sameProcess(r, opts) };
 }
 
-/** Starts t1 over a fake host whose runner process is up, and reads it. */
-export async function startOnHost() {
+/** Starts t1 over a fake host whose runner process is up, and reads it. @param {{ [k: string]: any }} [o] more of setup’s options */
+export async function startOnHost(o = {}) {
   const fh = fakeHost();
-  const s = silentSetup({ sameProcess: fh.sameProcess });
+  const s = silentSetup({ sameProcess: fh.sameProcess, ...o });
   const c = await startReading(s);
   const pid = 4001;
   fh.host.procs.set(pid, { state: 'S', start: 1234 });

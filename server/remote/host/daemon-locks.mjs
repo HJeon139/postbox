@@ -10,7 +10,7 @@ import { BREAK_STALE_MS, EXIT, PID_BREAK_STALE_MS } from './daemon-constants.mjs
 import { LOCK_OWNER } from './proc.mjs';
 
 /**
- * @typedef {{ bootId: () => string | null, startTime: (pid: number) => number | null, sameProcess: (r: any) => boolean, paused?: () => void }} LockProc
+ * @typedef {{ bootId: () => string | null, startTime: (pid: number) => number | null, sameProcess: (r: any) => boolean | null, paused?: () => void }} LockProc
  *   proc.mjs’s, for the start lock’s and daemon.pid’s owner records. paused, tests only: called while a breaker holds
  *   its break lock, between finding the lock stale and removing it, as a suspended process would be.
  */
@@ -152,7 +152,15 @@ function tryDaemonLock(file, tmp, text, proc) {
   }
   const seen = readLockRecord(file);
   if (seen === null) return 'again';
-  if (proc.sameProcess(seen.record)) return { held: false, why: `Daemon ${seen.record.pid} already serves this version; exiting.`, code: EXIT.ok };
+  const same = proc.sameProcess(seen.record);
+  if (same) return { held: false, why: `Daemon ${seen.record.pid} already serves this version; exiting.`, code: EXIT.ok };
+  // One that can’t be told may still serve: its daemon.pid stays, and the next start looks again (#1606).
+  if (same === null)
+    return {
+      held: false,
+      why: `Couldn’t tell whether daemon ${seen.record.pid}, which holds ${file}, still runs, so it stays; exiting.`,
+      code: EXIT.unavailable,
+    };
   return breakDaemonLock(file, text, seen, proc);
 }
 

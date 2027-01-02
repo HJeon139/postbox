@@ -78,9 +78,11 @@ export function startTime(pid, { readFile = readFileSync, run = runProgram, plat
 }
 
 /**
- * Whether runner.json’s process is still running: its PID is alive (and ours to signal), and this boot and its start
- * time are the recorded ones. False for anything it can’t confirm.
- * @param {{ pid: number, bootId: string, startTime: number }} record @param {ProcOpts} [opts]
+ * Whether runner.json’s process is still running: true while its PID is alive (and ours to signal), and this boot and
+ * its start time are the recorded ones; false once one of those shows it isn’t; null when its PID is alive but the
+ * boot ID or its start time can’t be read, as with /proc hidden, so it can’t be told (#1606). Each caller decides what
+ * null means there: never that the process is gone, nor that it’s the runner.
+ * @param {{ pid: number, bootId: string, startTime: number }} record @param {ProcOpts} [opts] @returns {boolean | null}
  */
 export function sameProcess(record, opts = {}) {
   const { kill = process.kill } = opts;
@@ -92,9 +94,11 @@ export function sameProcess(record, opts = {}) {
     return false;
   }
   const boot = bootId(opts);
-  if (boot === null || boot !== record.bootId) return false;
+  if (boot === null) return null;
+  if (boot !== record.bootId) return false;
   const start = startTime(record.pid, opts);
-  return start !== null && start === record.startTime && !zombie(record.pid, opts);
+  if (start === null) return null;
+  return start === record.startTime && !zombie(record.pid, opts);
 }
 
 /**
@@ -121,9 +125,9 @@ export function zombie(pid, { readFile = readFileSync, run = runProgram, platfor
 
 // ── The start lock’s owner ──
 //
-// A start lock’s or a break lock’s owner record: held while its owner is the same process (sameProcess), or, for a
-// record of a process ID alone, while that process is alive, whatever its age (designs/architecture/remote-hosts.md,
-// “Locks on the host”).
+// A start lock’s or a break lock’s owner record: held while its owner is the same process (sameProcess) or can’t be
+// told from it, or, for a record of a process ID alone, while that process is alive, whatever its age
+// (designs/architecture/remote-hosts.md, “Locks on the host”).
 
 /** The owner record’s name in the start lock’s folder. */
 export const LOCK_OWNER = 'owner';
@@ -144,10 +148,11 @@ export function parseLockOwner(text) {
 }
 
 /**
- * Whether a start lock’s owner is still running: sameProcess for a whole record, an alive PID for a PID alone.
+ * Whether a start lock’s owner is still running: sameProcess for a whole record, null included, an alive PID for a PID
+ * alone.
  * @param {{ pid: number, bootId?: string, startTime?: number } | null} owner
- * @param {{ sameProcess?: (r: { pid: number, bootId: string, startTime: number }) => boolean | Promise<boolean>, kill?: (pid: number, signal: 0) => unknown }} [o]
- * @returns {boolean | Promise<boolean>}
+ * @param {{ sameProcess?: (r: { pid: number, bootId: string, startTime: number }) => boolean | null | Promise<boolean | null>, kill?: (pid: number, signal: 0) => unknown }} [o]
+ * @returns {boolean | null | Promise<boolean | null>}
  */
 export function lockOwnerLive(owner, { sameProcess: same = sameProcess, kill = process.kill } = {}) {
   if (!owner) return false;

@@ -23,14 +23,13 @@ export async function remove(d, c) {
     d.removing = false;
     return fail(c, 'internal', bad, 'remove');
   }
-  const still = await stopAll(d);
+  const { still, unsure } = await stopAll(d);
   // A runner still alive after Stop (stuck in the kernel, say) keeps everything: deleting its records and the token
   // would leave it running with nothing on either machine able to stop it. The laptop keeps the host, and the person
-  // can remove it again once the turn has ended.
-  if (still.length) {
+  // can remove it again once the turn has ended. One it can’t tell has gone keeps everything too (#1606).
+  if (still.length || unsure.length) {
     d.removing = false;
-    const n = still.length;
-    const why = `${n === 1 ? 'Turn' : 'Turns'} ${still.join(', ')} ${n === 1 ? 'was' : 'were'} still running ${Math.round((d.stopGraceMs + d.removeWaitMs) / 1000)} s after Stop, so nothing was removed.`;
+    const why = stillWhy(d, still, unsure);
     d.log(why);
     return fail(c, 'internal', why, 'remove');
   }
@@ -57,10 +56,23 @@ export async function remove(d, c) {
   d.onRemoved();
 }
 
+/** Why a removal stopped: the turns still running, then those it can’t tell have ended. @param {Daemon} d @param {string[]} still @param {string[]} unsure */
+function stillWhy(d, still, unsure) {
+  const turns = (/** @type {string[]} */ t) => `${t.length === 1 ? 'turn' : 'turns'} ${t.join(', ')}`;
+  const ran = still.length
+    ? `${turns(still)} ${still.length === 1 ? 'was' : 'were'} still running ${Math.round((d.stopGraceMs + d.removeWaitMs) / 1000)} s after Stop`
+    : '';
+  const untold = unsure.length
+    ? `Postbox can’t tell whether ${turns(unsure)} still ${unsure.length === 1 ? 'runs' : 'run'}, since this host’s process facts can’t be read`
+    : '';
+  const text = [ran, untold].filter(Boolean).join(', and ');
+  return `${text[0].toUpperCase()}${text.slice(1)}, so nothing was removed.${unsure.length ? ' Try again once they can be read.' : ''}`;
+}
+
 /**
  * Stops every running turn and waits for their runners to go, for Stop’s grace period and REMOVE_WAIT_MS at most.
- * Returns the turns whose runner is still there.
- * @param {Daemon} d @returns {Promise<string[]>}
+ * Returns the turns whose runner is still there, and those it can’t tell of when the wait ends.
+ * @param {Daemon} d @returns {Promise<{ still: string[], unsure: string[] }>}
  */
 async function stopAll(d) {
   // A start already under way on another connection finishes first (no new one gets past `removing`), so its turn
@@ -73,16 +85,20 @@ async function stopAll(d) {
     if (rec.ok) records.push({ turn: t.turn, rec: rec.msg });
   }
   const live = async () => {
-    const still = [];
+    const found = { still: /** @type {string[]} */ ([]), unsure: /** @type {string[]} */ ([]) };
     // By the runner’s own process, not exit.json: after its SIGKILL the daemon writes exit.json itself, whether or not
-    // the runner actually went.
-    for (const r of records) if (await d.proc.sameProcess(r.rec)) still.push(r.turn);
-    return still;
+    // the runner actually went. One it can’t tell is waited for as one still there, and the wait’s end ends it (#1606).
+    for (const r of records) {
+      const same = await d.proc.sameProcess(r.rec);
+      if (same) found.still.push(r.turn);
+      else if (same === null) found.unsure.push(r.turn);
+    }
+    return found;
   };
-  let still = await live();
-  for (let i = Math.ceil((d.stopGraceMs + d.removeWaitMs) / d.pollMs); still.length && i > 0; i--) {
+  let found = await live();
+  for (let i = Math.ceil((d.stopGraceMs + d.removeWaitMs) / d.pollMs); found.still.length + found.unsure.length && i > 0; i--) {
     await new Promise((resolve) => setTimeout(resolve, d.pollMs).unref());
-    still = await live();
+    found = await live();
   }
-  return still;
+  return found;
 }

@@ -48,11 +48,15 @@ function checkedLately(d, turn) {
   return d.mono() - silence.checked < PROCESS_CHECK_MS;
 }
 
-/** runner.json, while it’s valid and names this runner’s process still, else null. @param {Daemon} d @param {string} turn */
+/**
+ * runner.json, while it’s valid and names this runner’s process still, or one it can’t tell from it, else null.
+ * @param {Daemon} d @param {string} turn
+ */
 async function liveRunner(d, turn) {
   const rec = validateRunnerRecord(await readJson(d, d.p.turn(turn, TURN_FILES.runner)));
   if (!rec.ok) return null;
-  return (await d.proc.sameProcess(rec.msg)) ? rec.msg : null;
+  // Can’t tell is no end: the silence ceiling ends it, unkilled, if it never answers again (#1606).
+  return (await d.proc.sameProcess(rec.msg)) !== false ? rec.msg : null;
 }
 
 /**
