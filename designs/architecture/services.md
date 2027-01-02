@@ -152,7 +152,7 @@ The list refines the starting point from the data:
 
 - **Owns:** each session’s marker of what it has read, and how a conversation reads to an agent: the catch-up a turn starts with, a topic or side thread’s, an item’s line and the read tools (designs/architecture/shared-memory.md).
 - **Interface:** `catchUp(se, exclude)`, `turnContext(se, where, message, slash)`, `threadCatchUp(se, threadId, exclude)`, `moveMarkers(threadId, id, stubId)`, `describeItem(item, se, n, reader)`, `topicRootLine(se, t)`, `readConversation(se, args)`, `readMessage(se, args)`, `readLine(item, se, n)`.
-- **Depends on:** Store, Threads, Sessions, Personas, Placement, Assets, Apps, and the `catchUpLines` port: the messages held for an agent on a card waiting for the person (#693).
+- **Depends on:** Store, Threads, Sessions, Personas, Placement, Assets, Apps, and the `catchUpLines` port: the messages held for an agent on a card waiting for the person (#693). And `picturesGot(se, item)`, which `server/memory-ports.mjs` binds to `gotOf` (`server/review-picture-had.mjs`): the names of a review’s pictures its reader has had, so the review’s line doesn’t call them only named (#2931).
 
 ### Summaries
 

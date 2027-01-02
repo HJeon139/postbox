@@ -4,17 +4,17 @@
 import { READING } from '../shared/limits.mjs';
 import { senderName } from '../shared/profile.mjs';
 import { escapeRegExp } from '../shared/regex.mjs';
-import { MODEL_IMAGE_TYPES } from '../shared/remote-protocol-parts.mjs';
 import { commentAt, underLine } from '../shared/review-comments.mjs';
 import { cutText } from '../shared/text-parts.mjs';
 import { amendedLine } from './amended-line.mjs';
 import { appCheckText } from './app-check-status.mjs';
+import { attachedText } from './attachment-lines.mjs';
 import { closedText } from './block-update.mjs';
 import { clipText, fenced } from './helpers.mjs';
-import { uploadNote } from './message-attachments.mjs';
+import { commandLine } from './ran-command-line.mjs';
+import { namedOnly } from './review-picture-named.mjs';
 import { reviewText } from './review-text.mjs';
 
-const COMMAND_CONTEXT = 4000;
 const count = (n) => n.toLocaleString('en-US');
 /**
  * An item’s text cut to n characters for an agent’s history. A cut says how much was kept and gives the id
@@ -171,38 +171,6 @@ function answerText(b, a) {
 }
 
 /**
- * A message’s attachments, for the agent reading it (#671). A local agent gets the path it can open, as the turn the
- * message was sent to gives it (guide.mjs’s formatBody); one on a remote host gets their names, since only that turn
- * copies them there (remote/attachments.mjs). With no reader, the names alone.
- * @param {import('./memory-service.mjs').Memory} memory @param {any[] | undefined} list @param {any} reader  the session reading it, or null @param {string} id  the message’s
- */
-function attachedText(memory, list, reader, id) {
-  if (!list?.length) return '';
-  const remote = Boolean(reader && memory.placement?.hostOf(memory.personas.forSession(reader)));
-  const names = list.map((a) => {
-    const name = a.name ?? a.path;
-    const where = reader && !remote ? memory.assets.attachmentPath(reader.threadId, a) : null;
-    return `${where ? `${name} at ${where}` : name}${uploadNote(a)}`;
-  });
-  return ` [attached: ${names.join(', ')}]${howToSee(memory, list, reader, { remote, id })}`;
-}
-
-/**
- * What an agent reading an earlier message does to see its files (#2896): read_message gives the pictures to a backend
- * that sees a tool’s images, with no permission card, and on a host nothing opens the rest.
- * @param {import('./memory-service.mjs').Memory} memory @param {any[]} list @param {any} reader @param {{ remote: boolean, id: string }} o
- */
-function howToSee(memory, list, reader, { remote, id }) {
-  const sees = reader && memory.placement?.adapters?.get(memory.personas.forSession(reader)?.backend)?.capabilities?.images === true;
-  // By the upload Postbox stored: one that failed has none, and read_message has no picture of it to give.
-  const stored = (/** @type {any} */ a) => memory.store.state.files?.[a.fileId];
-  const pictures = sees ? list.filter((a) => stored(a)?.sha256 && MODEL_IMAGE_TYPES.includes(stored(a).type)).length : 0;
-  const see = pictures ? ` read_message { id: "${id}" } shows you the ${pictures === 1 ? 'picture' : 'pictures'}.` : '';
-  if (!remote || pictures === list.length) return see;
-  return `${see} Your host can’t open ${pictures ? 'the other files' : 'attachments from earlier messages yet'}: ask the person to paste what you need.`;
-}
-
-/**
  * The message a topic thread started from, for an agent’s first turn there (#81, #228); null for anything else.
  */
 export function topicRootLine(memory, se, t) {
@@ -216,12 +184,12 @@ export function topicRootLine(memory, se, t) {
     case 'user':
       return `${from} the person’s message${toWhom(root)}: ${text(root.text)}${attachedText(memory, root.attachments, se, root.id)}`;
     case 'agent':
-      return `${from} @${root.handle}’s message${writingNote(root)}: ${text(root.text)}`;
+      return `${from} @${root.handle}’s message${writingNote(root)}: ${text(root.text)}${attachedText(memory, root.attachments, se, root.id)}`;
     case 'block': {
       // The title names it; what it holds is the text an agent can quote (a draft, or a table’s rows) (#153).
       const b = root.block ?? {};
       const body = (root.valid && blockContent(memory.store, root, se)) || String(b.fallback ?? root.fallback ?? '');
-      return `${from} @${root.handle}’s ${blockNoun(b.type)}${titled(b.title)}: ${text(body)}`;
+      return `${from} @${root.handle}’s ${blockNoun(b.type)}${titled(b.title)}: ${text(body)}${namedOnly(memory, root, se)}`;
     }
     default: {
       const line = describeItem(memory, root, se, READING.item, se);
@@ -277,7 +245,7 @@ export function describeItem(memory, i, se, n, reader) {
       // report written before the turn failed reached no one (#485).
       // One retried since says so too: the retry’s reply follows it.
       if (!i.text) return null;
-      return `@${i.handle}${failedNote(i)}${writingNote(i)}: ${text(i.text)}`;
+      return `@${i.handle}${failedNote(i)}${writingNote(i)}: ${text(i.text)}${attachedText(memory, i.attachments, reader, i.id)}`;
     case 'block': {
       if (!i.valid) return null;
       // What it holds comes with it, so another agent can review it (#153).
@@ -288,7 +256,9 @@ export function describeItem(memory, i, se, n, reader) {
       const what = i.block.type === 'app' ? 'an app' : `a ${i.block.type} block`;
       const title = i.block.title ?? (i.block.type === 'app' ? i.block.fallback : null);
       const holds = body ? `${body.includes('\n') ? ':\n' : ': '}${body}` : '';
-      return text(`@${i.handle} showed ${what}${titled(title)}${holds}`);
+      // read_message, which reads it whole, gives the pictures themselves.
+      const unseen = n === Number.POSITIVE_INFINITY ? '' : namedOnly(memory, i, se ?? reader);
+      return `${text(`@${i.handle} showed ${what}${titled(title)}${holds}`)}${unseen}`;
     }
     case 'voice':
       return answerLine(memory, i, se ?? reader, text, n);
@@ -317,24 +287,6 @@ export function describeItem(memory, i, se, n, reader) {
     default:
       return null;
   }
-}
-
-/** A `!command` the person ran (#67), with its output, as describeItem gives it. */
-function commandLine(i) {
-  const out = String(i.text ?? '');
-  const tail = out.length > COMMAND_CONTEXT ? `…${out.slice(-COMMAND_CONTEXT)}` : out;
-  const ran = `The person ran \`${clipText(String(i.command), 500)}\` in ${i.cwd} (${commandEnd(i)}).`;
-  if (!tail.trim()) return `${ran} No output.`;
-  const which = i.cut || tail !== out ? ', the end of it' : '';
-  return `${ran} Output${which}:\n\`\`\`\n${tail}\n\`\`\``;
-}
-
-/** How a `!command` stands: still running, stopped, never started, or exited with its code or signal. */
-function commandEnd(i) {
-  if (i.status === 'running') return 'it’s still running';
-  if (i.status === 'stopped') return 'they stopped it';
-  if (i.error) return `it couldn’t start: ${i.error}`;
-  return `it exited with ${i.exitCode ?? i.signal}`;
 }
 
 /** What became of a child agent, by its line’s state (child-close.mjs). */

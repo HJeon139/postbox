@@ -16,6 +16,9 @@ import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
 import { wakeForLostWork, wakeForUncommittedWork } from './live-wakes.mjs';
+import { localBrowser } from './local-browser.mjs';
+import { calledFor, openedPicture } from './opened-pictures.mjs';
+import { forgetTold, toldBefore } from './pictures-told.mjs';
 import { blankWaits, callMade, placeStep, replySegment, startsReply, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
 import { standInOn } from './stand-in.mjs';
@@ -95,6 +98,9 @@ function whatTheTurnIs(rt, se0, turn) {
     /** The places free for temporary agents on each computer (#2650), counted as the turn starts, for one that can start them. */
     places: startsAgents(persona) ? placesText(freePlaces(rt, persona)) : '',
     picks: !persona.child && picksFor(rt, persona),
+    /** A browser here that takes a page’s picture, for an agent on this computer that wasn’t told of it yet (pictures-told.mjs). */
+    browser: turn.remote || toldBefore(se0.backendState ?? {}) ? '' : localBrowser(),
+    picturesTold: () => void (turn.picturesTold = true),
     /** What the adapter saved for this session last time, such as its own session id. */
     state: { ...(se0.backendState ?? {}) },
     saveState: (patch) => saveBackendState(rt, turn.sessionId, patch, turn),
@@ -128,10 +134,16 @@ function workCallbacks(rt, turn, live) {
     /** @param {any} u */
     toolUse(u) {
       work.toolUse(u);
+      calledFor(rt, turn, u);
       noteSubagentEnd(turn, u);
       if (commandStarted(turn, u) && live()) tellRunning(rt, turn);
       if (live()) recordScheduledTool(rt, turn, u, false);
       if (live() && !u.who) callMade(turn);
+    },
+    /** @param {any} r */
+    toolResult(r) {
+      work.toolResult(r);
+      if (r.pictures && live()) openedPicture(rt, turn, r).catch((e) => console.warn(`Postbox couldn’t keep a picture an agent opened: ${e.message}`));
     },
   };
 }
@@ -220,6 +232,7 @@ function replyWords(rt, se0, turn, live) {
       if (!live()) return;
       const n = (rt.store.pending.session(turn.sessionId) ?? se()).compactions + 1; // one held behind a commit counts too
       turn.segment = null;
+      forgetTold(rt, turn);
       rt.threads.addItem(turn.threadId, {
         kind: 'system',
         variant: 'compaction',

@@ -187,7 +187,7 @@ test('#2731 on a host that carries a tool’s pictures, an earlier revision’s 
 });
 
 for (const [label, capabilities, viaHost] of /** @type {const} */ ([
-  ['an agent that opens only the files its turn named (Kiro, Antigravity)', { promptImages: 'files', images: false }, false],
+  ['an agent that opens only the files its turn named, and sees no tool’s image', { promptImages: 'files', images: false }, false],
   ['a hosted agent whose tool answers carry no picture', { promptImages: 'paths', images: false }, true],
 ])) {
   test(`#2731 ${label} asks for an earlier revision’s picture, and its next turn carries it, once`, async () => {

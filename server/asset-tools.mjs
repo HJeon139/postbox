@@ -11,6 +11,7 @@ import { isTextBytes } from './asset-retention.mjs';
 import { searchAssets } from './asset-search.mjs';
 import { assetBlobs, headOf, roomAssets, roomOf, versionAt, writeAsset } from './assets.mjs';
 import { clipText } from './helpers.mjs';
+import { stoppedSince } from './review-change.mjs';
 
 /** @type {WeakMap<object, import('./blobs.mjs').Blobs>} */
 const folders = new WeakMap();
@@ -72,15 +73,18 @@ const BY_NAME = new Intl.Collator('en', { sensitivity: 'base' });
 
 /**
  * The asset tools for one session’s turn, as toolsFor’s are: the room is the turn’s conversation’s, and the author
- * the session’s handle.
+ * the session’s handle. A write that waited, on the agent’s file or the commit queue, is refused as its commit is made
+ * if its turn was stopped, or its background period ended, meanwhile (stoppedSince).
  * @param {import('./asset-service.mjs').Assets} assets @param {string} sessionId @param {any} turn  the running turn, or null
- * @param {{ onHost?: boolean }} [opts]  an agent on a host: text only
+ * @param {{ onHost?: boolean, period?: any }} [opts]  onHost: an agent on a host, text only; period: the background period a
+ *   call between turns writes in (background-period.mjs)
  */
-export function assetTools(assets, sessionId, turn, { onHost = false } = {}) {
+export function assetTools(assets, sessionId, turn, { onHost = false, period = null } = {}) {
   const se = () => assets.sessions.get(sessionId);
   // The room write_asset files into, as the threads are written: a topic opened behind a held commit counts (#623).
   const room = () => roomOf(assets.store.pending.threads(), turn?.threadId ?? se().threadId);
-  const publish = (/** @type {any} */ req) => publishAsset(assets, { ...req, room: room(), author: se().handle });
+  const ended = () => stoppedSince(turn, period);
+  const publish = (/** @type {any} */ req) => publishAsset(assets, { ...req, room: room(), author: se().handle, ended });
   return {
     list_assets: (/** @type {any} */ args = {}) => listAssets(assets.store.state, room(), args),
     read_asset: (/** @type {any} */ args = {}) => readAsset(assets, room(), args),

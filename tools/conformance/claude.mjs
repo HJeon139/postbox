@@ -1,6 +1,6 @@
 // Claude Code’s guide on a start, and the adapter’s replacement of a changed role and instructions on a resume,
-// observed at a local fake Messages endpoint (#2147, #2320). A resume keeps its first system prompt, so the
-// replacement travels in the turn’s message.
+// observed at a local fake Messages endpoint (#2147, #2320). It doesn’t pass `--system-prompt-snapshot off`, so a
+// resume keeps its first system prompt here and the replacement travels in the turn’s message (#2533).
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';

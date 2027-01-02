@@ -69,7 +69,7 @@ export async function registerBackends(adapters, { dataDir, demo, probes }) {
   // An Antigravity turn’s plugin that a killed Postbox left in an agent’s folder goes first, before any turn (#314).
   if (real) await sweepAgyPlugins(workRoot);
   const claude = real ? await look.claude() : null;
-  if (real) adapters.register(withAccount(withTry(new ClaudeCodeAdapter({ workRoot }), tryClaude), findClaude), { here: !!claude });
+  if (real) adapters.register(withAccount(withTry(new ClaudeCodeAdapter({ workRoot, version: claude }), tryClaude), findClaude), { here: !!claude });
   // An Isolated Kiro persona runs with a Kiro home of Postbox’s own (#117), next to the workspaces.
   const kiro = real ? await look.kiro() : null;
   if (real) adapters.register(withTry(new KiroCliAdapter({ workRoot, isolatedHome: join(dataDir, 'kiro-home') }), tryKiro), { here: !!kiro });

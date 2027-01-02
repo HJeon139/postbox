@@ -127,11 +127,13 @@ function heldLimit(ceiling, end) {
 
 /**
  * What holds the process open now, besides job records: the background subagents and waiting ids the last snapshot lists,
- * and a pending /loop wakeup. What a wake names when Postbox ends the process (live-wakes.mjs).
- * @param {{ ids: string[], shells: string[] }} listed @param {boolean} looping @param {boolean} woke  a wakeup’s turn runs
+ * and a pending /loop wakeup. What a wake names when Postbox ends the process (live-wakes.mjs). working: whether the
+ * snapshot lists any work, shells included, which progress steps follow (stallSteps).
+ * @param {{ ids: string[], shells: string[], working: boolean }} listed @param {boolean} looping @param {boolean} woke  a wakeup’s turn runs
  */
 function holds(listed, looping, woke) {
-  return { subagents: listed.ids.length - listed.shells.length, ids: listed.ids.filter((id) => !listed.shells.includes(id)), looping, woke };
+  const ids = listed.ids.filter((id) => !listed.shells.includes(id));
+  return { subagents: listed.ids.length - listed.shells.length, ids, looping, woke, working: listed.working };
 }
 
 /**
@@ -140,7 +142,7 @@ function holds(listed, looping, woke) {
  * end the loop: with stream-json input the CLI exits instead of waiting for it (2.1.339).
  * @param {import('node:stream').Writable} stdin @param {string} text @param {((err?: unknown) => void) | undefined} written
  * @param {{ ceiling?: number, end?: () => unknown, pictures?: any[] }} [o]  the limit (waitCeiling), what ends it there, its pictures
- * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, ids?: string[], looping: boolean, woke?: boolean }, wrote: () => void, owed: () => number, reporting: () => boolean }}  clear: stops the count, at the exit; holding: what keeps it open besides jobs; wrote: a message was written in; owed, reporting: as reportsOwed’s
+ * @returns {((e: any) => void) & { clear: () => void, holding: () => { subagents: number, ids?: string[], looping: boolean, woke?: boolean, working?: boolean }, wrote: () => void, owed: () => number, reporting: () => boolean }}  clear: stops the count, at the exit; holding: what keeps it open besides jobs; wrote: a message was written in; owed, reporting: as reportsOwed’s
  */
 export function holdStdin(stdin, text, written, { ceiling = 0, end = () => {}, pictures = [] } = {}) {
   stdin.write(userLine(text, { pictures }), written);

@@ -16,7 +16,8 @@ import { subagentsReaction } from './ending-reaction.mjs';
 import { withReadPictures } from './message-pictures.mjs';
 import { reactTool } from './reactions.mjs';
 import { owesNoteReport } from './review-note.mjs';
-import { picturesReceived } from './review-picture-verdict.mjs';
+import { reviewTold } from './review-picture-verdict.mjs';
+import { readJobs, stopOwnJob } from './room-jobs.mjs';
 import { cancelWake, scheduleWakeTool } from './schedule-tools.mjs';
 import { recordedTools } from './scheduled-wakes.mjs';
 import { searchConversation } from './search-conversation.mjs';
@@ -50,7 +51,8 @@ function react(rt, se, turn, args, by = null) {
 
 /**
  * @param {string} sessionId @param {any} [turn]  the turn the tools act for; null outside a turn
- * @param {{ hostImages?: boolean }} [o]  hostImages: a host’s call whose daemon and shim carry a tool’s images (#2581)
+ * @param {{ hostImages?: boolean, period?: any }} [o]  hostImages: a host’s call whose daemon and shim carry a tool’s images
+ *   (#2581); period: the background period a call between turns writes in (background-period.mjs)
  */
 export function toolsFor(rt, sessionId, turn = null, o = {}) {
   const hostImages = o.hostImages === true;
@@ -58,24 +60,26 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
   const endSegment = () => {
     if (turn) turn.segment = null;
   };
-  // Where the turn speaks: its session’s thread, or the side thread it answers in (#110).
-  const threadId = () => turn?.threadId ?? se().threadId;
+  // Where the turn speaks: its session’s thread, or the side thread it answers in (#110). Between turns, where its live
+  // process’s background period is (background-period.mjs).
+  const period = o.period ?? null;
+  const threadId = () => turn?.threadId ?? period?.threadId ?? se().threadId;
   // Each call is noted on the turn as it returns, a call in Postbox’s own process (the mock) included (#1591).
   const tools = {
     /** @param {{ block: any }} args @param {{ files?: AppFile[] }} [given]  data files Postbox read for show_app (#54) */
     show_block(args, given = {}) {
-      return rt.apps.showBlock(sessionId, { turn, se, threadId, endSegment, tools: this }, args, given);
+      return rt.apps.showBlock(sessionId, { turn, period, se, threadId, endSegment, tools: this }, args, given);
     },
     update_block(args, given = {}) {
-      return rt.apps.updateBlock(sessionId, args, { turn, se, threadId, endSegment }, given);
+      return rt.apps.updateBlock(sessionId, args, { turn, period, se, threadId, endSegment }, given);
     },
-    // With a verdict it keeps whether the reviewer had the review’s pictures (#2581): it never refuses one for it.
-    review_block: (args) => rt.apps.reviewBlock(sessionId, args, (se, it) => picturesReceived(rt, se, it)),
+    // A verdict keeps whether the reviewer had the review’s pictures, and the answer names those it lacked (#2581, #2931).
+    review_block: (args) => reviewTold(rt, se(), turn, args),
     show_app(args, given = {}) {
       return rt.apps.showApp(sessionId, this, args, given);
     },
     update_app(args, given) {
-      return rt.apps.updateApp(sessionId, turn, threadId, endSegment, args, given);
+      return rt.apps.updateApp(sessionId, turn, threadId, endSegment, args, given, period);
     },
     retire_app(args) {
       return rt.apps.retire(sessionId, args);
@@ -95,13 +99,9 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
     ask_advisor: (args) => askAdvisor(rt, sessionId, turn, args),
     bring_to_conversation: (args = {}) => bringToConversation(rt, sessionId, turn, args),
     read_worktrees: (args) => readWorktrees(rt.work, threadId(), args),
-    read_conversation(args = {}) {
-      try {
-        return { ok: true, message: rt.memory.readConversation(se(), args) };
-      } catch (e) {
-        return { ok: false, message: e.message };
-      }
-    },
+    read_jobs: () => readJobs(rt, sessionId, threadId()),
+    stop_job: (args) => stopOwnJob(rt, sessionId, threadId(), args),
+    read_conversation: (args = {}) => readConversation(rt, se(), args),
     read_message(args = {}) {
       // A review’s pictures come back too (#2581), and a message’s (#2896), not only their names.
       return withReadPictures(rt, se(), turn, args, rt.memory.readMessage(se(), args), { hostImages });
@@ -112,7 +112,16 @@ export function toolsFor(rt, sessionId, turn = null, o = {}) {
     },
   };
   // Noted inside, recorded outside: a tool that calls another through `this` reaches the bare one, so both count it once.
-  return orderedTools(rt.apps, sessionId, recordedTools(rt, turn, notedTools(turn, tools)), turn);
+  return orderedTools(rt.apps, sessionId, recordedTools(rt, turn, notedTools(turn, tools)), turn, period);
+}
+
+/** read_conversation: what it can’t read comes back as the tool’s refusal. @param {any} rt @param {any} se @param {any} args */
+function readConversation(rt, se, args) {
+  try {
+    return { ok: true, message: rt.memory.readConversation(se, args) };
+  } catch (/** @type {any} */ e) {
+    return { ok: false, message: e.message };
+  }
 }
 
 /**

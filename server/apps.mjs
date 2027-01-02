@@ -223,8 +223,9 @@ export function showApp(apps, sessionId, tools, { id, title, code, permissions, 
  * @param {{ id: string, code?: string, permissions?: string[], title?: string, summary?: string, intent?: string }} args
  *   without code, the current version’s, when files are given (#1751)
  * @param {{ files?: AppFile[], held?: boolean }} [given]  as for show_app; held is set once a version holds the files (#1702); a version without them keeps the last one’s, as one without an intent does
+ * @param {any} [period]  between turns, the background period the call writes in, whose id the moved app takes
  */
-export function updateApp(apps, sessionId, turn, threadId, endSegment, { id, code, permissions, title, summary = '', intent }, given = {}) {
+export function updateApp(apps, sessionId, turn, threadId, endSegment, { id, code, permissions, title, summary = '', intent }, given = {}, period = null) {
   const app = apps.store.pending.app(id);
   if (!app || app.sessionId !== sessionId) return notYours(apps, sessionId, id);
   // New data files alone keep the current code (#1751): a live panel refreshes its data without resending the app.
@@ -262,7 +263,9 @@ export function updateApp(apps, sessionId, turn, threadId, endSegment, { id, cod
   let moved = false;
   if (followsConversation({ type: 'app' })) {
     if (app.threadId === threadId()) endSegment();
-    const patch = turn ? { turnId: turn.id } : {};
+    // Its turn’s id, or between turns its background period’s, so it sits under that period’s sender line (show_block too).
+    const by = turn ?? period;
+    const patch = by ? { turnId: by.id } : {};
     if (code !== app.versions[app.current - 1].code && atNewest(apps, app)) apps.threads.patchItem(app.threadId, app.itemId, patch);
     else moved = apps.threads.bringForward(app.threadId, app.itemId, { what: 'app', title: next.title, v: versions.length }, patch);
   }

@@ -226,7 +226,7 @@ const rowsOf = (hr, labels) =>
 
 /** Kills the run’s Postbox’s ssh to a host, and says which processes. @param {HostRun} hr @param {import('./hosts-run.mjs').RunHost} h */
 function killSsh(hr, h) {
-  const ps = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,args='], { encoding: 'utf8' }).stdout;
+  const ps = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,args='], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).stdout;
   const mine = treeOf(ps, hr.postbox.pid);
   const ssh = ps
     .split('\n')

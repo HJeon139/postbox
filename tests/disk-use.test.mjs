@@ -73,7 +73,7 @@ test('stopDiskUse stops the worker measuring its data folder, and leaves another
   const terminate = t.mock.method(Worker.prototype, 'terminate');
   const [mine, theirs] = [tempDir('pb-disk-use-'), tempDir('pb-disk-use-')];
   const measuring = inWorker(mine, 10_000, { script: HANGS });
-  const stopped = assert.rejects(measuring, /^Error: The worker measuring the data folder stopped \(exit code \d\)\.$/);
+  const stopped = assert.rejects(measuring, { status: 503, message: /^Postbox is closing, so it stopped measuring the data folder\./ });
   const other = inWorker(theirs, 10_000, { script: ANSWERS });
   await stopDiskUse(mine);
   assert.equal(terminate.mock.callCount(), 1, 'its own worker, once');
@@ -81,4 +81,13 @@ test('stopDiskUse stops the worker measuring its data folder, and leaves another
   assert.deepEqual(await other, { bytes: 7, partial: false }, 'the other folder’s measure still answers');
   await stopDiskUse(mine);
   assert.equal(terminate.mock.callCount(), 1, 'nothing left to stop');
+});
+
+test('inWorker says a worker that stops by itself, with no stopDiskUse, failed, with its exit code', async () => {
+  const measuring = inWorker(tempDir('pb-disk-use-'), 10_000, { script: new URL('data:text/javascript,process.exit(3)') });
+  await assert.rejects(measuring, (/** @type {any} */ e) => {
+    assert.equal(e.message, 'The worker measuring the data folder stopped (exit code 3).');
+    assert.equal(e.status, undefined, 'a failure, logged by the route as one');
+    return true;
+  });
 });

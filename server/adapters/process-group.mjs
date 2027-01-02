@@ -1,6 +1,7 @@
 // How a CLI turn’s processes are stopped (#126): each turn’s CLI starts in its own process group (detached: true).
 // Stop sends SIGINT to the group, then after the grace period SIGKILL to what’s left of it and to every tool shell’s
-// group but a kept job’s; to keep a job, the CLI gets SIGKILL at once (stopTurn).
+// group but a kept job’s; to keep a job, the CLI gets SIGKILL at once, unless the processes can’t be listed: then
+// it keeps none, and the CLI gets SIGINT as at any Stop (stopTurn).
 
 import { execFile } from 'node:child_process';
 import { signalGroupId } from '../../shared/signal-group.mjs';
@@ -27,7 +28,8 @@ export function parsePs(text, stat = false) {
   for (const line of String(text).split('\n')) {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s(.*)$/.exec(line);
     if (!m) continue;
-    const [, state, command] = (stat && /^\s*(\S+)\s(.*)$/.exec(m[4])) || [null, null, m[4]];
+    // ps pads STAT to four characters, on Linux and macOS alike: the command starts after all of it (#1606).
+    const [, state, command] = (stat && /^\s*(\S+)\s+(.*)$/.exec(m[4])) || [null, null, m[4]];
     out.push({ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), command, ...(state && { leads: state.includes('s') }) });
   }
   return out;
@@ -55,6 +57,12 @@ export function listProcesses() {
   });
 }
 let psFailed = false;
+
+/** The processes listed now, or null if they can’t be told: a real list is never empty, since ps lists itself (#1606). */
+async function processesNow(list) {
+  const procs = await list().catch(() => []);
+  return procs.length ? procs : null;
+}
 
 // Claude Code runs each Bash call in a session of its own (setsid), so its tool shells aren’t in the CLI’s group.
 // Recorded with ps on claude 2.1.296: on SIGINT the CLI stops its tool shells itself, then exits; SIGKILL to the
@@ -115,10 +123,13 @@ export async function stopTurn(
 ) {
   if (child?.remote) return stopRemote(child, o);
   const pid = child?.pid;
-  const shells = pid ? shellGroups(await list().catch(() => []), pid) : [];
+  const procs = pid ? await processesNow(list) : [];
+  const shells = procs ? shellGroups(procs, pid) : [];
   /** @type {{ id: string, pgid: number, groups: KeptGroup[] }[]} */
   const kept = [];
-  if (keep.length) {
+  // Without a list no shell can be told to be a job’s, and SIGKILL would leave them all running unseen: keep none, and
+  // send SIGINT. That the CLI then stops its tool shells is recorded for Claude Code only (above), not for Codex.
+  if (keep.length && procs) {
     const { found, others: unmatched } = find(shells, keep);
     /** @param {Proc} s @returns {KeptGroup} */
     const group = (s) => ({ pgid: s.pgid, command: s.command });
@@ -208,7 +219,9 @@ export function stopOnAbort(signal, start) {
 export async function stopJobUnder(child, job, { kill = process.kill, list = listProcesses, find = shellsOf, graceMs = GRACE_MS } = {}) {
   if (child?.remote) return false;
   if (!child?.pid) return null;
-  const { shell } = find(shellGroups(await list().catch(() => []), child.pid), [{ id: '', command: job.command }]).found[0];
+  const procs = await processesNow(list);
+  if (!procs) return null;
+  const { shell } = find(shellGroups(procs, child.pid), [{ id: '', command: job.command }]).found[0];
   if (!shell) return null;
   stopPgid(shell.pgid, { kill, graceMs });
   return shell.pgid;

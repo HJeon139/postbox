@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { TURN_STOPPED } from '../server/review-change.mjs';
 import { Store } from '../server/store.mjs';
 import { ASSETS, READING } from '../shared/limits.mjs';
 import * as arrange from './arrange.mjs';
@@ -231,4 +232,19 @@ test('#516 S3b: a store kept in memory has no assets folder, so a write says so 
   const r = await A.write_asset({ name: 'a.md', text: 'x' });
   assert.equal(r.ok, false);
   assert.match(r.message, /keeps no data folder/);
+});
+
+test('#2146: a write_asset whose turn the person stops while it reads its file lands nothing, and says why', async (ctx) => {
+  const { rt, store, t, alpha, folder, as } = await assetRoom(ctx);
+  writeFileSync(join(folder, 'late.md'), 'Written late');
+  const turn = { id: 'tu_1', threadId: t.id, abort: new AbortController() };
+  const read = rt.assets.agentFile.bind(rt.assets);
+  rt.assets.agentFile = async (/** @type {any[]} */ ...a) => {
+    turn.abort.abort();
+    return read(...a);
+  };
+  const r = await as(alpha, turn).write_asset({ name: 'late.md', path: join(folder, 'late.md') });
+  assert.equal(r.ok, false);
+  assert.equal(r.message, TURN_STOPPED);
+  assert.deepEqual(Object.keys(store.state.assets ?? {}), [], 'no asset');
 });

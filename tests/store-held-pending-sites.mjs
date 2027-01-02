@@ -14,6 +14,9 @@ export const PENDING = {
   'net-fetch-line.mjs': ['lastReply'], // the agent’s last reply, which the fetch line patches: a write, so a held reply counts (#1482)
   // The block as written: a second answer finds the first held behind a commit, and an answer never lands on an
   // update held behind one (#2003).
+  // A write between turns lands in its period’s thread, which a delete held behind a commit may have removed (#2146),
+  // and the exit records the period’s items only while that thread is there.
+  'background-period.mjs': ['periodFor', 'settleAtExit'],
   'blocks.mjs': ['refusal', 'refuseStale', 'reviewSend', 'act', 'told'],
   // Each decides a write, so a card or a need held behind a commit counts.
   'card-needs.mjs': [
@@ -137,7 +140,7 @@ export const PENDING = {
   // the ledger reads back its own entries; the turn’s blocks and apps; and convOf, the conversation whose work list a
   // turn’s entry goes in, through a topic maybe opened behind a held commit (#623)
   // entry() reads one entry of the pending list through its view’s index (#2083), which entries() can’t give it.
-  'ledger.mjs': ['convOf', 'convOf', 'entries', 'entry', 'workQuery', 'recordPublishes', 'recordPublishes'],
+  'ledger.mjs': ['convOf', 'convOf', 'entries', 'entry', 'workQuery', 'recordPublishes', 'recordPublishes', 'recordPublishes'],
   // the folder a host turn works in, which its edits resolve against, from a turn started behind a held commit (#623)
   'ledger-remote.mjs': ['hostFolder'],
   // the turn’s replies, maybe held behind a commit: their diagrams decide its lint turn and the session’s diagramsLinted
@@ -245,6 +248,8 @@ export const PENDING = {
   'turn-end-work.mjs': ['workLine'], // the turn’s own reply or block, to carry its line, maybe held behind a commit
   // a turn’s end: its session and its own items, maybe held behind a commit (#796, #623); settleReplies: the turn’s own
   // items, through the turn index (#2113), whose status and checkpoint it writes
+  'opened-pictures.mjs': ['showOpened'], // the turn’s last reply with words, which its pictures go on
+  'pictures-told.mjs': ['stateOf'], // what the harness’s session was told, maybe held behind a commit, to decide and write it
   'turn-finish.mjs': ['endTurn', 'endTurn', 'settleReplies'],
   // the thread a turn’s reply count goes to, maybe held behind a commit (#796); the need’s card, whose turn says whether
   // it rang before (#1868); the turn’s own asking blocks, through the turn index (#2113), which decide the need it writes

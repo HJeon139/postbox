@@ -66,7 +66,8 @@ async function killed(a, dir) {
 /**
  * A turn asks these questions, the person answers the first, and Postbox is killed: the folder it leaves.
  * @param {any[]} questions @param {{ taken?: boolean, late?: boolean, next?: string }} [how]  taken: the call had its result and
- * the turn had ended; late: the call had stopped waiting, and its turn went on; next: a message that waits for the turn’s end
+ * the turn had ended; late: the call had stopped waiting, and its turn went on; next: a message, after the answer, that waits
+ * for the turn’s end
  */
 async function cutOff(questions, { taken = false, late = false, next = '' } = {}) {
   const dir = tempDir('pb-ask-kill-');
@@ -86,8 +87,9 @@ async function cutOff(questions, { taken = false, late = false, next = '' } = {}
   const asked = () => a.store.items(t.id).filter((i) => i.kind === 'block');
   await until(() => asked().length === 1, 'the question');
   if (late) a.rt.settlePermission(asked()[0].id, 'expired', 'Nobody answered.');
-  if (next) a.rt.sendMessage(t.id, { text: next });
   await a.rt.act(t.id, asked()[0].id, 'choose', { selected: ['o1'] });
+  // After the answer, while the turn runs on: one before it would end the question’s wait (#1975), as `late` does.
+  if (next) a.rt.sendMessage(t.id, { text: next });
   if (taken) await until(() => !arrange.liveTurns(a.rt), 'the turn’s end');
   const copy = await killed(a, dir);
   hears();
