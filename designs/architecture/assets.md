@@ -17,6 +17,15 @@ An upload’s type is its browser’s word, so Postbox reads its header, and sen
 
 **Not covered:** Codex reads an earlier picture by its path here. Kiro and Antigravity may open only the files their turn named at its start, so an earlier message’s picture doesn’t reach them, nor Codex or Kiro on a host. A project file is opened from the project’s folder.
 
+### Pictures an agent opened
+
+An agent that changes a page can look at it, by taking the page’s picture and opening the file, but the picture stayed in its turn: the person read only its words. So the pictures an agent made and opened go on its reply as attachments, stored as uploads are (`server/opened-pictures.mjs`). The person sees them under the reply, and the agents it wakes, or that read it later, get them as “Attached pictures” says.
+
+- **Which:** the last `OPENED_PICTURES.count`, each a file written since the turn began, opened by the agent itself and not a subagent, and not already in a block of the turn. One opened before a later edit is dropped, since it may show what’s no longer there.
+- **Whose bytes:** those the harness already gave the agent, so Postbox opens no file for this and reads only when it was last written.
+
+**Limits:** only Claude Code’s stream carries the picture a file tool gave, and only on this computer. An edit made by a shell command can’t be told from any other command, so a picture from before one stays.
+
 ### What a sent message says of its attachments
 
 A message’s attachments are checked where they enter (`POST /api/threads/:id/messages`, `server/message-attachments.mjs`), before anything is posted or queued (#991). The page sends each upload’s name, type and size beside its `fileId`, but the upload’s own record (`s.files`, written by `POST /api/files`) is what Postbox knows of it, under the name `server/upload-name.mjs` kept. So an attachment sent with its `fileId` takes all three from that record: a right-to-left override the upload replaced can’t come back in the message, its chip, or the agents it’s sent to. A record stored before that cleaning keeps its raw name, and it’s cleaned as it’s read (#1067).

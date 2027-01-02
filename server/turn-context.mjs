@@ -16,6 +16,7 @@ import { runningJobs } from './job-records.mjs';
 import { liveFields, liveStep, liveUpdate } from './live-buffer.mjs';
 import { liveText } from './live-text.mjs';
 import { wakeForLostWork, wakeForUncommittedWork } from './live-wakes.mjs';
+import { editedSince, openedPicture } from './opened-pictures.mjs';
 import { blankWaits, callMade, placeStep, replySegment, startsReply, stepTaken, wordsSegment } from './reply-segment.mjs';
 import { recordScheduledTool } from './scheduled-wakes.mjs';
 import { standInOn } from './stand-in.mjs';
@@ -128,10 +129,16 @@ function workCallbacks(rt, turn, live) {
     /** @param {any} u */
     toolUse(u) {
       work.toolUse(u);
+      editedSince(rt, turn, u);
       noteSubagentEnd(turn, u);
       if (commandStarted(turn, u) && live()) tellRunning(rt, turn);
       if (live()) recordScheduledTool(rt, turn, u, false);
       if (live() && !u.who) callMade(turn);
+    },
+    /** @param {any} r */
+    toolResult(r) {
+      work.toolResult(r);
+      if (r.pictures && live()) openedPicture(rt, turn, r).catch((e) => console.warn(`Postbox couldn’t keep a picture an agent opened: ${e.message}`));
     },
   };
 }
