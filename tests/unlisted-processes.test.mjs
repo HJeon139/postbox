@@ -7,7 +7,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { commandLeftovers } from '../server/adapters/agy-leftovers.mjs';
-import { stopTurn } from '../server/adapters/process-group.mjs';
+import { stopJobUnder, stopTurn } from '../server/adapters/process-group.mjs';
 
 const CLI = 4100;
 const JOB = 4200;
@@ -27,6 +27,14 @@ test('#1606 Stop that keeps a job, with no process list, stops the turn as one t
   assert.deepEqual(kept, [], 'no group can be told to be the job’s');
   // SIGKILL to the CLI at once would leave its tool shells, the job’s among them, running where nothing can see them.
   assert.deepEqual(sent[0], [-CLI, 'SIGINT'], 'the CLI is asked to stop its tool shells itself');
+});
+
+test('#1606 a kept job’s Stop, with no process list, finds no group and signals nothing', async () => {
+  const sent = /** @type {any[]} */ ([]);
+  const kill = /** @type {any} */ ((/** @type {number} */ pid, /** @type {any} */ sig) => sent.push([pid, sig]));
+  const pgid = await stopJobUnder({ pid: CLI }, { command: 'npm test' }, { kill, list: async () => [], graceMs: 20 });
+  assert.equal(pgid, null, 'the job’s Stop says it found no group to stop');
+  assert.deepEqual(sent, []);
 });
 
 test('#1606 a command’s leftover group is looked at again when the process list comes back, not dropped', async () => {
