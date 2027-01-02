@@ -51,6 +51,20 @@ const sum = (ts) => {
 };
 
 /**
+ * Effort in all: the turns’, with the lines they wrote and kept. For the whole room, the standing-ask reader’s calls
+ * too, which have no turn, so no agent’s or turn’s total has them, as Work’s overview counts them (#2310).
+ * @param {any[]} turns @param {any[]} changes @param {number} kept @param {any[]} readers
+ */
+function effortOf(turns, changes, kept, readers) {
+  const effort = { ...sum(turns), written: changes.reduce((n, c) => n + (c.added ?? 0), 0), kept };
+  for (const r of readers) {
+    effort.costUsd += r.costUsd ?? 0;
+    effort.priced ||= typeof r.costUsd === 'number';
+  }
+  return effort;
+}
+
+/**
  * Where a file stands: the state git reports for it now, with “outside” for a file git doesn’t follow (outside a
  * repository, or ignored). Before git has answered, a file is uncommitted.
  */
@@ -176,7 +190,7 @@ export function summarize(entries, { git = null, handle = null, turnId = null } 
     reads,
     edits,
     turns,
-    effort: { ...sum(turns), written: changes.reduce((n, c) => n + (c.added ?? 0), 0), kept: total.added },
+    effort: effortOf(turns, changes, total.added, handle || turnId ? [] : scope.filter((e) => e.kind === 'reader')),
     idle: { ...sum(idle), list: idle },
     flagged: files.filter((f) => flagged(f, git)).length,
   };
