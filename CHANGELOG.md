@@ -2,6 +2,21 @@
 
 Every release of Postbox, newest first. Written by `npm run release` from the commits since the last one.
 
+## 5.95.0 (2027-01-02)
+
+### Features
+
+- **backends:** send a tool's pictures to Kiro
+- **review:** say in a turn that a review's picture is only named there
+
+### Fixes
+
+- **review:** tell a reviewer which pictures its verdict was given without
+- **review:** leave out the line on a picture once its reader has had it
+- **mentions:** ask for no absent agent named only inside quotation marks
+- **hosts:** read a boot id that can't be read as can't tell, not a reboot
+- **hosts:** count a process list without the daemon as unreadable
+
 ## 5.94.0 (2027-01-02)
 
 ### Features
