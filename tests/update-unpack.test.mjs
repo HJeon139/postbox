@@ -28,6 +28,24 @@ test('a package becomes a build of its own, with its files as they were', async 
   assert.ok(existsSync(join(folder, 'app/js/a_b-c.1.mjs')));
 });
 
+test('no other account can write to what it unpacked, whatever the umask', async () => {
+  const at = place();
+  mkdirSync(join(at.root, 'node_modules/optional'), { recursive: true });
+  writeFileSync(join(at.root, 'node_modules/optional/package.json'), '{}');
+  const was = process.umask(0);
+  try {
+    const folder = await unpack(pack([...build('5.93.0', { optionalDependencies: { optional: '1' } }), { name: 'package/app/js/a.mjs' }]), at);
+    const paths = ['.', ...readdirSync(folder, { recursive: true }).map(String)].filter((p) => p !== 'node_modules/optional'); // a link to the copy’s own
+    assert.ok(paths.includes('app/js') && paths.includes('node_modules'), paths.join());
+    assert.deepEqual(
+      paths.filter((p) => statSync(join(folder, p)).mode & 0o022),
+      [],
+    );
+  } finally {
+    process.umask(was);
+  }
+});
+
 const wrong = {
   'a link': [{ name: 'package/a', type: '2', link: '/etc' }],
   'a hard link': [{ name: 'package/a', type: '1', link: 'package/package.json' }],

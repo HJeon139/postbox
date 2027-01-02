@@ -2,11 +2,12 @@
 // “The click”): the build, the turns, the starter, and going on as before when it can’t or is canceled.
 
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { held, sleep } from '../side-threads-fixture.mjs';
 import { build, pack } from '../tar-fixture.mjs';
+import { tempDir } from '../temp-dirs.mjs';
 import { github, released, room, until } from './update-room.mjs';
 
 test('a version it never offered is refused, and nothing is asked for it', async () => {
@@ -143,6 +144,31 @@ test('a release that needs a newer Node, or can’t be unpacked, is said before 
     assert.equal(/** @type {any} */ (r.updates.shown).why, why);
     assert.equal(r.rt.running.finishing, false);
   }
+});
+
+test('with its Node gone, as an upgrade of Node leaves it, Postbox stays up and says so', async () => {
+  const node = join(tempDir('pb-node-'), 'node');
+  writeFileSync(node, '');
+  const r = room({ node });
+  const work = held();
+  r.adapter.next.push(work.step);
+  r.rt.sendMessage(r.t.id, { text: '@beta the task' });
+  await sleep(5);
+  released('5.93.0');
+  await r.updates.look();
+  r.updates.start('5.93.0');
+  await until(() => r.updates.shown?.state === 'finishing');
+  rmSync(node);
+  work.release();
+  await until(() => r.updates.shown?.state === 'failed');
+  assert.deepEqual(r.updates.shown, { state: 'failed', version: '5.93.0', why: 'gone', again: true });
+  assert.equal(r.rt.running.finishing, false, 'agents go on');
+  assert.deepEqual(r.did, [], 'nothing was asked for, and it didn’t close');
+  assert.deepEqual(readdirSync(r.builds), []);
+  github.asked.length = 0;
+  r.updates.start('5.93.0');
+  await until(() => r.updates.shown?.state === 'failed');
+  assert.deepEqual(github.asked, [], 'and a second try gets nothing first');
 });
 
 test('once `postbox --finish` was asked for, an update under way starts nothing, and none can begin', async () => {

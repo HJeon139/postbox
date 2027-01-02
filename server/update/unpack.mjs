@@ -11,6 +11,8 @@ import { notUnpacked, packageFiles } from './package-files.mjs';
 
 /** How many files are written at once: a sync waits on the disk, and Node has four threads for that. */
 const WRITERS = 4;
+/** A folder’s mode: no other account can write to it, whatever the umask. A file’s has the same. */
+const FOLDER_MODE = 0o755;
 const UNUSED_MS = 7 * 86_400_000;
 /** A Node version a package asks for at least, which is how Postbox has always said it. */
 const AT_LEAST = /^>=\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?$/;
@@ -44,7 +46,7 @@ function linkOptional(folder, root, wanted) {
   for (const name of Object.keys(wanted).filter((n) => PACKAGE_NAME.test(n))) {
     const at = installedAt(root, name);
     if (!at) continue;
-    mkdirSync(join(folder, 'node_modules'), { recursive: true });
+    mkdirSync(join(folder, 'node_modules'), { recursive: true, mode: FOLDER_MODE });
     symlinkSync(at, join(folder, 'node_modules', name), 'dir');
   }
 }
@@ -64,7 +66,7 @@ async function writeSynced(to, bytes, mode) {
 async function write(folder, files, signal) {
   const folders = new Set([folder]);
   for (const { path } of files) for (let at = dirname(join(folder, path)); at !== folder; at = dirname(at)) folders.add(at);
-  for (const at of folders) mkdirSync(at, { recursive: true });
+  for (const at of folders) mkdirSync(at, { recursive: true, mode: FOLDER_MODE });
   const left = files.values();
   const writer = async () => {
     for (const { path, bytes, runs } of left) {

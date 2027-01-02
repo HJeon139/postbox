@@ -202,7 +202,7 @@ npm isn’t run, so no package script is. If the release needs a newer Node than
 
 It goes into a new folder in `~/.postbox-builds/`, one for each time, since another Postbox may run the same release. That folder is always the same one, whatever `POSTBOX_HOME` says. Builds no Postbox has used for a week are deleted at the next update, but never the one that runs, nor one an installed copy moved to. A build that runs marks its folder as used at each look for a release.
 
-**Who can write to `~/.postbox-builds/`.** It decides which code runs at the next start, so it is as sensitive as the installed copy, and no better protected: any process running as the person can write to it. Its mode is 0700. At each start and each update, Postbox refuses it if it’s a link, if another account owns it, or if others can write to it. It then runs the installed copy, and says why in the terminal. Agents are kept out only as far as their own harness does it:
+**Who can write to `~/.postbox-builds/`.** It decides which code runs at the next start, so it is as sensitive as the installed copy, and no better protected: any process running as the person can write to it. Its mode is 0700, and nothing in a build can be written to by another account, whatever the umask. At each start and each update, Postbox refuses it if it’s a link, if another account owns it, or if others can write to it. It then runs the installed copy, and says why in the terminal. Agents are kept out only as far as their own harness does it:
 
 | Backend | What keeps an agent from writing there |
 |---|---|
@@ -284,6 +284,7 @@ Flags are read by the installed copy, so a flag a later release adds works only 
 | What fails | Postbox after it | What “Update failed” says |
 |---|---|---|
 | The download, or its check | Runs on, and no turn was held | “v5.93.0 couldn’t be downloaded.” or “v5.93.0 isn’t a release Postbox can verify, so it wasn’t installed.” It can be tried again from there |
+| The Node that Postbox runs on is gone, as after an upgrade of Node | Runs on. This is checked before the download, and again right before it closes, since the starter couldn’t start either build | “The Node this Postbox runs on isn’t there anymore.” With what to do: start Postbox again, then upgrade |
 | The new build doesn’t start | The old build, with its data as it was | “v5.93.0 didn’t start, so v5.92.0 is running again.” With what the starter said. That version isn’t offered again while this Postbox runs, but can be tried again from there; the next one is |
 | Neither starts | Stopped. The data is as it was | The terminal says why |
 

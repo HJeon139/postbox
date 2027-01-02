@@ -2,7 +2,7 @@
 // “The click”): a look for a newer signed release each hour, and, once the person has confirmed one, getting it, letting
 // turns end and asking the starter for it. Nothing here starts an update by itself, and no tool, setting or message does.
 
-import { rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { finishTurns, sessionsUnderWay } from '../finish-turns.mjs';
 import { httpError } from '../helpers.mjs';
 import { markUsed } from './builds.mjs';
@@ -20,8 +20,8 @@ const LIMIT_MS = 30 * 60_000;
 
 /**
  * What the page shows. major: a new major version; oneWay: it raises the data format, so this version can’t open the
- * conversations again; why: changed (this copy), download, verify, unpack, node or start; said: what
- * the starter said of a start; again: whether it can be tried again.
+ * conversations again; why: changed (this copy), gone (the Node this runs on), download,
+ * verify, unpack, node or start; said: what the starter said of a start; again: whether it can be tried again.
  * @typedef {{ state: 'offered', version: string, major: boolean, oneWay: boolean } | { state: 'getting' | 'finishing' | 'closing', version: string }
  *   | { state: 'failed', version: string, why: string, said?: string, again: boolean } | { state: 'unverified' } | null} Shown
  */
@@ -55,12 +55,12 @@ export class Updates {
   /**
    * @param {{ rt: any, root: string, builds: string, version: string, format: number, startNext: (folder: string | null) => Promise<unknown>,
    *   bye: () => unknown, failed?: import('./channel.mjs').Failed | null, source?: import('./release-source.mjs').Source,
-   *   trust?: import('./signed-statement.mjs').Trust, limitMs?: number, everyMs?: number, may?: () => Promise<boolean> }} o
+   *   trust?: import('./signed-statement.mjs').Trust, limitMs?: number, everyMs?: number, node?: string, may?: () => Promise<boolean> }} o
    *   root, version, format: this build’s; startNext: asks the starter for a build, or for none after all; bye: closes; failed: what didn’t start
-   *   before this; may: whether this copy can be updated now; source, trust, limitMs, everyMs: tests pass theirs
+   *   before this; may: whether this copy can be updated now; node: what the starter runs each build with; source, trust, limitMs, everyMs: tests pass theirs
    */
-  constructor({ source = RELEASES, trust = SIGSTORE, limitMs = LIMIT_MS, failed = null, may = async () => true, ...o }) {
-    this.o = { ...o, source, trust, limitMs, may };
+  constructor({ source = RELEASES, trust = SIGSTORE, limitMs = LIMIT_MS, failed = null, node = process.execPath, may = async () => true, ...o }) {
+    this.o = { ...o, source, trust, limitMs, node, may };
     this.failedVersion = failed?.version ?? null;
     if (failed) this.#shown = { state: 'failed', version: failed.version, why: 'start', said: failed.why, again: false };
   }
@@ -183,18 +183,25 @@ export class Updates {
     for (const id of rt.delivery.sessionIds()) rt.delivery.wake(id);
   }
 
+  /** Throws when the starter could start no build, as after an upgrade of Node that deleted the one it runs on. */
+  #checkNode() {
+    if (!existsSync(this.o.node)) throw Object.assign(new Error(`${this.o.node} isn’t there anymore.`), { step: 'gone' });
+  }
+
   /** @param {import('./release.mjs').Release} release @param {AbortController} going */
   async #run(release, going) {
     const { rt, limitMs, everyMs, startNext, bye, may } = this.o;
     let folder = '';
     try {
       if (!(await may())) throw Object.assign(new Error('This copy of Postbox was changed since.'), { step: 'changed' });
+      this.#checkNode();
       folder = await this.#get(release, going.signal);
       if (going.signal.aborted) return;
       this.#show({ state: 'finishing', version: release.version });
       const end = performance.now() + limitMs;
       await finishTurns(rt, { everyMs, until: () => going.signal.aborted || performance.now() >= end });
       if (going.signal.aborted || rt.closing) return;
+      this.#checkNode(); // again: turns may have taken a while to end
       this.#show({ state: 'closing', version: release.version });
       // Asked before the close, so that a close that crashes ends in a start of this build again.
       await startNext(folder);
