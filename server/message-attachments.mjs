@@ -6,7 +6,7 @@ import { join, resolve, sep } from 'node:path';
 import { extensionOf } from './attachment-extension.mjs';
 import { httpError } from './helpers.mjs';
 import { reviewFolder } from './review-folders.mjs';
-import { typedName } from './review-picture-files.mjs';
+import { typedName } from './review-picture-name.mjs';
 import { shownName, storedName, uploadName } from './upload-name.mjs';
 
 /** The id a page gives an upload (#2064): “up_” and 16 to 64 letters, digits, “_” or “-”. */
@@ -88,7 +88,8 @@ function reviewPicturePath(store, a) {
   const it = typeof a.threadId === 'string' && typeof a.itemId === 'string' ? store.pending.item(a.threadId, a.itemId) : null;
   const f = [...(it?.files ?? []), ...(it?.pastFiles ?? [])].find((/** @type {any} */ x) => x.sha256 && x.sha256 === a.sha256 && x.type === a.type);
   const folder = f ? reviewFolder(store, a.threadId, `${a.itemId}.typed`) : null;
-  return folder ? join(folder, `${typedName(f.sha256)}${extensionOf(f)}`) : null;
+  const as = f ? typedName(it, f.sha256) : null;
+  return folder && as ? join(folder, `${as}${extensionOf(f)}`) : null;
 }
 
 /** Where an attachment can be read on disk: a stored upload, a file in the project’s folder, or a review’s picture (#2581). */
@@ -97,7 +98,7 @@ export function attachmentPath(assets, threadId, a) {
   if (a?.kind === 'file' && a.fileId) {
     const f = assets.store.state.files?.[a.fileId];
     // At a path with its extension, which some backends read a file by (#1307).
-    return f?.sha256 && assets.blobs ? assets.blobs.typedPathOf(f.sha256, extensionOf(f)) : null;
+    return f?.sha256 && assets.blobs ? assets.blobs.typedPathOf(f.sha256, extensionOf(f), f.id) : null;
   }
   if (a?.kind === 'project-file' && a.path) {
     const folder = assets.store.state.projects[assets.store.state.threads[threadId]?.projectId]?.folder;

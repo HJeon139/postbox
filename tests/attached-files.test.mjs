@@ -130,3 +130,20 @@ test('#1307 a typed link already made for the blob is kept as it is', async () =
   assert.equal(blobs.typedPathOf(sha256, '.png'), typed);
   assert.equal(statSync(typed).ino, first);
 });
+
+test('an upload’s short path is never given for another’s bytes, and a link planted there is never followed', async () => {
+  const { blobs, sha256 } = await storeWithBlob();
+  const other = await blobs.put(Buffer.from('another upload'));
+  const taken = blobs.typedPathOf(other.sha256, '.png', 'fi_ab12cd34');
+  // Two ids can differ only in case, and some disks ignore it: the second upload there gets its hash’s name.
+  const path = blobs.typedPathOf(sha256, '.png', 'fi_ab12cd34');
+  assert.notEqual(path, taken);
+  assert.deepEqual([readFileSync(taken, 'utf8'), readFileSync(path, 'utf8')], ['another upload', 'the real bytes']);
+  const planted = join(blobs.dir, 'typed', 'fi_ef56gh78.png');
+  symlinkSync(other.path, planted);
+  assert.equal(blobs.typedPathOf(sha256, '.png', 'fi_ef56gh78'), planted);
+  assert.ok(!lstatSync(planted).isSymbolicLink());
+  assert.equal(readFileSync(planted, 'utf8'), 'the real bytes');
+  for (const id of ['../../fi_ab', 'fi_ab/../cd', 'fi_ab12cd34/x'])
+    assert.equal(blobs.typedPathOf(sha256, '.png', id), join(blobs.dir, 'typed', `${sha256}.png`));
+});

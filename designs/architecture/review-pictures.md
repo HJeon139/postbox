@@ -27,6 +27,16 @@ Codex sees a tool’s images, but calls tools from scripts it writes, and most p
 
 An instruction to forward images from the script was the other way. It rests on each script following it, where a path doesn’t.
 
+### A path an agent can copy
+
+An agent that opens a file from a script types its path again. On 2 January 2027, 2 of 3 Codex agents mistyped a review picture’s path, each in the 32 characters of hash it ended with, and said the picture wasn’t available ([#3014](https://github.com/HJeon139/postbox/issues/3014)). Both copied the 8-character ids in the same path.
+
+- **A review’s picture** is at `<review>.typed/2-1.png`: the revision that first had it, then its number among that revision’s files (`server/review-picture-name.mjs`). It keeps that path while it’s unchanged. The review’s history never changes, so a path never comes to mean another picture, and two of the same name never share one unless their bytes are the same. The bytes are still checked against the picture’s size and hash before a path is given.
+- **A file attached to a message** is at its upload’s id, such as `fi_ab12cd34.png`. A name another upload’s bytes hold is never given: the path is then the hash’s, as it is where the disk takes no hard link. Deleting a conversation’s files finds its links by the uploads’ ids, and those an older Postbox named by hash (`server/file-orphans.mjs`).
+- **What gives a review’s pictures by path says how to get the paths again,** so a mistyped one ends in another try, not in “not available”.
+- **After an update,** a copy an older Postbox named by hash still opens until the review’s next revision removes it. The turn for that revision names the unchanged pictures, and the read that gives them again.
+- **On a host,** an attached file’s path still holds the turn’s 36-character id (`server/adapters/remote-turn.mjs`).
+
 ## The record
 
 What a session’s agent has of a review is one record on its session (`se.reviewPictures[itemId]`, `server/review-picture-record.mjs`), of one revision, in the backend’s conversation it went into (its backend and host): a restart doesn’t send them again, and a switch of backend does. It keeps apart what reached the agent as images (`names`), what it was given as files to open (`filed`) and what it was only told of, with why none can come (`named`), with each delivered picture’s sha256 (`shas`); all three count as had. A picture a turn or a read doesn’t carry (an SVG, or one too large for a message or a model) but names with the path of a copy its turn lets its agent open is a file to open, so it’s in `filed`; `named` keeps only those with no file its reader can open, as on a host. What a turn carries is held apart (`held`) until the turn reached its agent, then settles; one stopped or failed before gives it back, and one a restart cut off is dropped, unless its host turn may still be attached. What a read gives is its reader’s at once, as Postbox can’t see a tool’s answer reach the agent either way, and `pictures` recovers a lost one. Where that read can only ask, the picture is due again with the next turn, and the record keeps that its reader had it (`before`), so a verdict given meanwhile still says what the reviewer had (#2731). Every write is monotonic by revision.

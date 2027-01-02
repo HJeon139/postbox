@@ -8,6 +8,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { formatMessage } from '../server/adapters/guide.mjs';
+import { typedName } from '../server/review-picture-name.mjs';
 import { png } from './png.mjs';
 import { FIRST, hostRead, OLD, recordOf, revisedRoom, sha, textOf } from './review-pictures-revised-room.mjs';
 import { imageParts, room } from './review-pictures-room.mjs';
@@ -162,10 +163,9 @@ test('#2731 on a host, an earlier revision’s SVG has no route: the read gives 
     assert.match(wire.text, /Not sent, as models take only PNG, JPEG, GIF and WebP: plan\.svg\. Postbox has no route/);
     assert.doesNotMatch(wire.text, /\.typed\//, 'no path to a file on this computer');
     assert.equal(wire.images, undefined);
-    // A typed copy is named by its bytes’ hash (review-picture-files.mjs, typedName).
     const held = [...(turn.pictureReads?.keys() ?? [])];
     assert.equal(
-      held.some((p) => p.includes(sha(SVG_FIRST).slice(0, 32))),
+      held.some((p) => p.endsWith(`.typed/${typedName(f.item(), sha(SVG_FIRST))}.svg`)),
       false,
       'the turn holds no copy of revision 1’s',
     );

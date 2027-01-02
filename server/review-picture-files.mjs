@@ -1,7 +1,7 @@
 // The files of a review’s pictures as its reviewers get them (#2581, server/review-pictures.mjs): each as it is, never
 // scaled or encoded again, within what a model takes (REVIEW_PICTURES), at a path named by its type, as a backend that
 // reads a file by its extension needs it (#1307). A review keeps its files without one, so each is copied once into the
-// review’s folder of typed copies, named by its bytes’ hash, beside its files, and read from there.
+// review’s folder of typed copies, by a short name (review-picture-name.mjs), beside its files, and read from there.
 
 import { randomBytes } from 'node:crypto';
 import { chmod, lstat, open, realpath, rename, rm } from 'node:fs/promises';
@@ -13,6 +13,7 @@ import { extensionOf } from './attachment-extension.mjs';
 import { writeDraft } from './file-draft.mjs';
 import { madeFolder, reviewFolder } from './review-folders.mjs';
 import { chunksOf, hasBytes, OPEN_FLAGS } from './review-picture-bytes.mjs';
+import { typedName } from './review-picture-name.mjs';
 
 export { verifiedBytes, verifiedFile, verifiedSync } from './review-picture-bytes.mjs';
 
@@ -45,7 +46,7 @@ export const comesAgain = (why) => why === 'room' || why === 'unread';
  * open with its file tool (fitWithin’s files) and its turn lets it read.
  * @typedef {{ name: string, itemId: string, blockId: string, why: Why, path?: string, copy?: Copy }} Left
  */
-/** A review’s picture: its name, type, size, side lengths, hash and where its bytes are. @typedef {{ name: string, type: string, size: number, width?: number, height?: number, sha256?: string, from: string }} Source */
+/** A review’s picture: its name, type, size, side lengths, hash, where its bytes are, and its typed copy’s file name. @typedef {{ name: string, type: string, size: number, width?: number, height?: number, sha256?: string, from: string, typed: string | null }} Source */
 /** A picture as it’s sent: its type, size, hash, the path it’s read at and the file it was checked as. @typedef {{ type: string, size: number, sha256: string, path: string, copy: Copy }} Sent */
 
 /**
@@ -60,7 +61,9 @@ export function picturesOf({ store, blobs }, threadId, it) {
     if (!String(f.type ?? '').startsWith('image/')) return [];
     // A copy’s name is a plain name in the review’s folder, never a path that leads out of it.
     const from = f.copy ? folder && basename(String(f.copy)) === f.copy && join(folder, f.copy) : blobs?.typedPathOf(f.sha256, extensionOf(f));
-    return from ? [{ name: String(f.name), type: f.type, size: f.size ?? 0, width: f.width, height: f.height, sha256: f.sha256, from }] : [];
+    const as = f.sha256 ? typedName(it, f.sha256) : null;
+    const typed = as && `${as}${extensionOf(f)}`;
+    return from ? [{ name: String(f.name), type: f.type, size: f.size ?? 0, width: f.width, height: f.height, sha256: f.sha256, from, typed }] : [];
   });
 }
 
@@ -118,9 +121,6 @@ async function sent(store, threadId, it, p, checks) {
   }
 }
 
-/** A typed copy’s name, without its extension: its bytes’ hash. @param {string} sha256 */
-export const typedName = (sha256) => sha256.slice(0, 32);
-
 /**
  * Whether a review’s folder of typed copies is where Postbox’s data puts it: a real folder, reached through no link
  * below the data folder, so neither a copy found there nor a path a turn is let read leads elsewhere.
@@ -162,8 +162,8 @@ async function sameCopy(path, p) {
  * a cache, as for a read, each call checks again. @param {any} store @param {string | null} folder @param {Source} p @param {Checks} [checks]
  */
 async function checkedCopy(store, folder, p, checks) {
-  if (!checks || !folder || !p.sha256) return typedCopy(store, folder, p);
-  const key = join(folder, `${typedName(p.sha256)}${extensionOf(p)}`);
+  if (!checks || !folder || !p.typed) return typedCopy(store, folder, p);
+  const key = join(folder, p.typed);
   await checks.hold(key);
   if (!checks.cache) return typedCopy(store, folder, p);
   let got = checks.cache.get(key);
@@ -194,8 +194,8 @@ function oneAtATime(path, make) {
  * @param {string | null} folder @param {Source} p @returns {Promise<Sent | null>}
  */
 async function typedCopy(store, folder, p) {
-  if (!folder || !p.sha256) return null;
-  const path = join(folder, `${typedName(p.sha256)}${extensionOf(p)}`);
+  if (!folder || !p.sha256 || !p.typed) return null;
+  const path = join(folder, p.typed);
   const made = { type: p.type, size: p.size, sha256: p.sha256, path };
   const found = (await contained(store, folder)) && (await sameCopy(path, p));
   if (found) return { ...made, copy: found };

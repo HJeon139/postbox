@@ -3,7 +3,7 @@
 // it and opens it again, as a restart does. What something else names is in tests/file-recount.test.mjs.
 
 import assert from 'node:assert/strict';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -48,11 +48,49 @@ test('#2230 a file’s hard links by extension go with it, so its bytes do', asy
   const [gone, stays] = [await r.upload('gone'), await r.upload('stays')];
   r.attach('c1', gone.id);
   r.attach('c2', stays.id);
-  const links = [r.blobs.typedPathOf(gone.sha, '.png'), r.blobs.typedPathOf(gone.sha, '.PNG'), r.blobs.typedPathOf(stays.sha, '.png')];
+  const links = [r.blobs.typedPathOf(gone.sha, '.png'), r.blobs.typedPathOf(gone.sha, '.PNG', gone.id), r.blobs.typedPathOf(stays.sha, '.png', stays.id)];
   assert.ok(links.every((p) => p.includes('typed') && existsSync(p)));
   r.erase('c1');
   await r.restart();
   assert.deepEqual(links.map((p) => existsSync(p)), [false, false, true]); // biome-ignore format: one line
+});
+
+test('the same bytes uploaded to two conversations have a path each, and erasing one conversation leaves the other’s', async (t) => {
+  const r = await room(t);
+  const [one, two] = [await r.upload('same'), await r.upload('same')];
+  r.attach('c1', one.id);
+  r.attach('c2', two.id);
+  const [gone, stays] = [one, two].map((f) => r.blobs.typedPathOf(f.sha, '.png', f.id));
+  assert.notEqual(gone, stays);
+  r.erase('c1');
+  await r.restart();
+  assert.equal(readFileSync(stays, 'utf8'), 'same');
+  r.erase('c2');
+  await r.restart();
+  assert.deepEqual([r.there(two.sha), existsSync(stays), existsSync(gone)], [false, false, false]);
+});
+
+test('an erased conversation’s upload goes from its path where that’s a file of its own, as in a folder put back from a copy', async (t) => {
+  for (const lost of ['the link', 'the blob']) {
+    const r = await room(t);
+    const [gone, stays] = [await r.upload('gone'), await r.upload('stays')];
+    r.attach('c1', gone.id);
+    r.attach('c2', stays.id);
+    const links = [gone, stays].flatMap((f) => [
+      r.blobs.typedPathOf(f.sha, '.png', f.id),
+      r.blobs.typedPathOf(f.sha, '', f.id),
+      r.blobs.typedPathOf(f.sha, '.png'),
+    ]);
+    for (const path of links) {
+      const bytes = readFileSync(path);
+      rmSync(path);
+      writeFileSync(path, bytes);
+    }
+    if (lost === 'the blob') rmSync(r.blobs.pathOf(gone.sha));
+    r.erase('c1');
+    await r.restart();
+    assert.deepEqual(links.map((p) => existsSync(p)), [false, false, false, true, true, true], lost); // biome-ignore format: one line
+  }
 });
 
 test('#2230 an erased conversation’s archived turns go, with the copies only they name', async (t) => {

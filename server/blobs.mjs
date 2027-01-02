@@ -30,19 +30,23 @@ export class Blobs {
   }
 
   /**
-   * The blob at a path ending in `ext`, for a backend that reads a file by its extension (#1307): a hard link to the
-   * same bytes. An entry kept there must be a regular file on the blob’s inode: anything else, such as a planted
-   * symlink, is replaced. With no extension, or when the link can’t be made, the blob’s own path.
-   * @param {string} sha256 @param {string} ext  such as .png
+   * The blob at a path ending in `ext`, for a backend that reads a file by its extension (#1307): a hard link named by
+   * the upload’s id, else by the hash. Anything there but the blob’s own link, such as a planted symlink, is replaced,
+   * except another blob’s link at an id’s name: two ids can differ only in case, which some disks ignore. Where no link
+   * can be made, the blob’s own path.
+   * @param {string} sha256 @param {string} ext  such as .png, or '' @param {string} [id]  the upload’s
    */
-  typedPathOf(sha256, ext) {
+  typedPathOf(sha256, ext, id = '') {
     const blob = this.pathOf(sha256);
-    if (!/^\.[A-Za-z0-9]{1,12}$/.test(ext)) return blob;
-    const typed = join(this.dir, 'typed', sha256 + ext);
+    const ends = /^\.[A-Za-z0-9]{1,12}$/.test(ext) ? ext : '';
+    const own = /^fi_\w{8}$/.test(id);
+    if (!ends && !own) return blob;
+    const typed = join(this.dir, 'typed', (own ? id : sha256) + ends);
     try {
       const it = statSync(blob);
       const there = lstatSync(typed, { throwIfNoEntry: false });
       if (there?.isFile() && there.ino === it.ino && there.dev === it.dev) return typed;
+      if (own && there?.isFile() && there.nlink > 1) return this.typedPathOf(sha256, ext);
       if (there) unlinkSync(typed);
       mkdirSync(join(this.dir, 'typed'), { recursive: true, mode: 0o700 });
       linkSync(blob, typed);

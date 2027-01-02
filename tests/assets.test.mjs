@@ -82,10 +82,10 @@ test('appFiles refuses data files when this Postbox can’t store files', async 
 
 // ── Attachments ──────────────────────────────────────────────────────────────────────
 
-test('attachmentPath finds a stored upload by its hash, and a project file only inside the project’s folder', () => {
+test('attachmentPath finds a stored upload’s bytes, and a project file only inside the project’s folder', () => {
   const { project, store, assets } = rig();
   store.emit('file', { id: 'fi1', name: 'a.png', type: 'image/png', size: 3, sha256: SHA });
-  // Its stored bytes, by hash, in the blob folder.
+  // With nothing stored to link to, its path in the blob folder.
   assert.ok(assets.attachmentPath('th_c', { kind: 'file', fileId: 'fi1' })?.endsWith(SHA.slice(2)));
   assert.equal(assets.attachmentPath('th_c', { kind: 'project-file', path: 'notes/x.md' }), join(project, 'notes/x.md'));
   assert.equal(assets.attachmentPath('th_c', { kind: 'project-file', path: '../etc/passwd' }), null);

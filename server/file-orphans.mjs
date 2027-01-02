@@ -113,11 +113,27 @@ async function syncLog(store) {
   }
 }
 
-/** A blob’s hard links by extension (Blobs.typedPathOf), by hash: while one stays, so do the bytes. @param {string} dir */
+/**
+ * A blob’s links by extension (Blobs.typedPathOf), by what each is named by, its hash or its upload’s id: while one
+ * stays, so do the bytes. Never by the file it links to: a folder put back from a copy has files there, not links.
+ * @param {string} dir
+ */
 async function typedLinks(dir) {
   const names = await readdir(join(dir, 'typed')).catch((e) => (e.code === 'ENOENT' ? [] : Promise.reject(e)));
   /** @type {Map<string, string[]>} */ const links = new Map();
-  for (const name of names) links.set(name.slice(0, 64), [...(links.get(name.slice(0, 64)) ?? []), join(dir, 'typed', name)]);
+  for (const name of names) {
+    const by = name.split('.')[0];
+    links.set(by, [...(links.get(by) ?? []), join(dir, 'typed', name)]);
+  }
+  return links;
+}
+
+/** The links of these hashes: each one’s own, and its uploads’. @param {Map<string, string[]>} links @param {any[]} files  the upload records */
+function linksByHash(links, files) {
+  for (const f of files) {
+    const own = links.get(f.id);
+    if (own) links.set(f.sha256, [...(links.get(f.sha256) ?? []), ...own]);
+  }
   return links;
 }
 
@@ -168,7 +184,7 @@ async function clear(store, blobs, released, warn, now) {
   const { waiting, uploads } = uploadsKeep(files, released, looked, now);
   if (looked.size) await recount(store, blobs, looked, uploads);
   if (looked.size) await syncLog(store);
-  const links = await typedLinks(blobs.dir);
+  const links = linksByHash(await typedLinks(blobs.dir), files);
   const dead = [...looked].filter((sha) => !archives.has(sha));
   const gone = new Set(await deleteAll(blobs, dead, links, warn));
   // An archive goes last, once everything it names is settled: deleted, or named by something else.

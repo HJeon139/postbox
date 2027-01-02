@@ -19,7 +19,7 @@ test('read_message gives Codex a review’s pictures as files to open, never as 
     return r;
   });
   assert.equal(imageParts(out).length, 0);
-  const path = /(\/\S+\.typed\/[0-9a-f]+\.png)/.exec(out.result.content[0].text)?.[1];
+  const path = /(\/\S+\.typed\/1-1\.png)/.exec(out.result.content[0].text)?.[1];
   assert.ok(path, out.result.content[0].text);
   assert.equal((await readFile(path)).subarray(1, 4).toString(), 'PNG');
   // Named, since its shell would print the file as text.
