@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { failedWith } from './error-words.mjs';
 
 const GH_TIMEOUT_MS = 30_000;
 /** The most gh may print: 50 reviews at GitHub’s longest text, 65,536 characters, are over Node’s default of 1 MiB. */
@@ -103,7 +104,23 @@ function runGh(args) {
   );
 }
 
-const failed = (/** @type {{ err: Error | null, stderr: string }} */ r) => new Error(String(r.stderr || r.err?.message || 'gh gave no answer').trim());
+/**
+ * Why a gh read failed: gh’s own words on stderr, else Postbox’s (own), since Node’s text for a gh that didn’t start or
+ * said nothing quotes its whole command line (#732). @param {{ err: any, stderr: string }} r
+ */
+function failed(r) {
+  const said = String(r.stderr ?? '').trim();
+  if (said) return new Error(said);
+  return Object.assign(new Error(unsaid(r.err)), { own: true });
+}
+
+/** What Postbox says of a gh that gave no reason of its own. @param {any} err  execFile’s error, or null */
+function unsaid(err) {
+  if (err?.code === 'ENOENT') return 'gh isn’t installed, or isn’t on the PATH Postbox started with. Install it, or start Postbox where it’s on the PATH.';
+  if (err?.killed) return `gh didn’t answer within ${GH_TIMEOUT_MS / 1000} seconds.`;
+  if (Number.isInteger(err?.code)) return `gh exited with code ${err.code} and said nothing.`;
+  return failedWith('gh couldn’t run', err);
+}
 
 /**
  * Reads the checks. gh exits 8 while checks are pending and 1 when one failed, with the JSON still written, so its
@@ -152,10 +169,11 @@ export async function readPr(pr, run = runGh) {
     readChecks(pr, run),
     pr.since ? readNews({ ...pr, since: pr.since }, run) : { news: [], state: undefined, head: undefined, reviewed: undefined },
   ]);
-  /** @type {{ what: string, why: string }[]} */
+  /** @type {{ what: string, why: string, own?: boolean }[]} own: Postbox’s words, not gh’s (failed) */
   const unread = [];
-  if (checks.status === 'rejected') unread.push({ what: 'checks', why: String(checks.reason?.message ?? checks.reason) });
-  if (news.status === 'rejected') unread.push({ what: 'reviews and labels', why: String(news.reason?.message ?? news.reason) });
+  const miss = (/** @type {string} */ what, /** @type {any} */ e) => ({ what, why: String(e?.message ?? e), ...(e?.own ? { own: true } : {}) });
+  if (checks.status === 'rejected') unread.push(miss('checks', checks.reason));
+  if (news.status === 'rejected') unread.push(miss('reviews and labels', news.reason));
   return {
     checks: checks.status === 'fulfilled' ? checks.value : null,
     news: news.status === 'fulfilled' ? news.value.news : null,
