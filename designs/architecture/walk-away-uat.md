@@ -84,6 +84,47 @@ With one request open the two add about 2,000 characters to a turn, and at most 
 
 Three sentences nearby are required reviewers’ ([`review-state.md`](../review-state.md)): the guide’s rows on drafts and on outside writes, and the room’s line on @-mentions. They agree with these. An agent here signs off, so a review requires agents; what’s the person’s to decide, and any write outside they didn’t ask for, requires “you” (#2625).
 
+### What stays in front of agents
+
+**Status:** designed, not built ([#2310](https://github.com/HJeon139/postbox/issues/2310)). The failing test is `tests/standing-ask-kept.test.mjs`.
+
+**The gap.** The list gives the newest messages first until its 4,000 characters are full, and counts the rest (`server/standing-ask.mjs:10-13`, `:113`, `:134`). So a request and a rejection from early on drop out of every turn once about 27 short messages follow, or fewer long ones, and only `search_conversation` finds them (`:147`). Being unanswered wouldn’t save them: “answered” means the agent’s turn on the message ended well (`:53-59`), so an agent that replied “I’ll do that after the benchmark” has answered. Keeping unanswered ones first isn’t the fix.
+
+**The fix: a model reads what still stands, once per new word of the person, and the turn carries what it kept.** No list of words decides it (the reason is above, under “Which messages are standing rules”).
+
+```mermaid
+sequenceDiagram
+  participant P as The person
+  participant S as Postbox
+  participant R as Reader (Haiku, no tools)
+  participant A as An agent’s turn
+  P->>S: a message, or an answer to a block
+  Note over S: waits until the person is quiet for 5 s
+  S->>R: the new words, the agent message they answer, and what’s kept now
+  R-->>S: keep or drop, for each id
+  S->>S: marks the items (an index, as “said” is)
+  A->>S: the turn starts
+  S-->>A: the kept messages, then the newest, as today
+```
+
+- **The call** is the one Postbox already makes to read the person’s intent: `claudeOnce` with `SUMMARY_MODEL` (Haiku), no tools, no settings and no session (`server/claude-once.mjs:24-43`, `server/summary-model.mjs:4`), as `judgeOf` checks a write against what the person asked (`server/write-intent.mjs:108-118`). It runs only when one of the conversation’s agents runs on Claude Code here, as a thread’s summary does (`server/thread-summary.mjs:38-46`), so the person’s words go to Anthropic only when they already do. No new path, model or setting.
+- **When:** after a new item of the person’s own words (`isPersons`, `shared/marked-items.mjs:15`: a message, or an answer to a block that isn’t the stand-in’s), once the thread is quiet for `SUMMARY_DELAY_MS`, so a burst makes one call (`server/thread-summary.mjs:11`, `:59-73`). Never per turn. A turn that starts first has the new message anyway, as the newest.
+- **What it reads:** the new words, up to 5,000 characters in all, newest first; the agent’s message they answer, up to 1,500, so a “no” reads against what it refused; and the kept set, each as its id and 100-character line. Thread text is data between random markers, as the judge’s is (`server/write-intent.mjs:167`).
+- **What it returns:** JSON, `{ keep: [{ id, as: "request" | "rule" | "rejection" }], drop: [{ id, why: "done" | "withdrawn" | "superseded" | "rejected" }] }`. An id it wasn’t shown is ignored.
+- **Where it’s stored:** a field `kept` on the person’s item, patched as a summary is (`server/thread-summary.mjs:117`), and a new index in `shared/marked-items.mjs` (beside `said`, `:47-50`), so a turn finds kept items without reading the room. The conversation keeps the id of the last item the reader read, so a restart goes on from there. The page draws nothing from either.
+- **How one stops being carried:** *done*, when the person’s words say the result is what they wanted; *withdrawn*, when they take it back; *superseded*, when a newer request replaces it, which is kept in its place; *rejected*, when they later turn down what it asked for, and the rejection is kept instead. A rejection itself stops when the person approves what it turned down. An agent saying it’s done never drops one: the agent can be wrong, and a kept request that is done costs a line, while a dropped one that isn’t loses the goal. A request done and then reopened comes back as the reopening message, which is kept.
+
+**Size and cost stay flat.** The turn carries at most 12 kept items, whole up to 1,500 characters each within 2,000 in all and the rest as lines, before today’s list, and a kept item isn’t given twice. The section is then at most about 6,700 characters, about 1,700 tokens, however long the room; the first turn after a compaction is unchanged (`server/standing-ask.mjs:15-16`). Per turn: no model call, and a read of the newest 12 of an index. Per new word of the person: one Haiku call reading at most about 8,000 characters, with its cost on the work ledger as the summary’s and the judge’s are (`server/thread-summary.mjs:118-122`, `server/write-intent.mjs:186-189`).
+
+**When the model isn’t there** (no Claude Code on this computer, no agent on it in the room, or a call that fails or times out, which `claudeOnce` answers with null, `server/claude-once.mjs:64-72`): the kept set stays as it was and nothing is dropped. The next call also reads the messages the failed one missed, up to the 8 newest. A room with no reader at all gets today’s list. There’s no card, notice or setting: the person can’t act on an outage, and agents still have the list and the search.
+
+**Tests, once built:**
+- `tests/standing-ask-kept.test.mjs`: with a fake reader that keeps `it_ask` as a request and `it_no` as a rejection, both are in the turn after 40 later notes, within the bound. It fails on `df9f26c2f` today.
+- The flat size: 50,000 messages and 12 kept, where the section stays under its bound and a second turn reads under 1,000 items, as “what a turn carries costs the same” does in `tests/standing-ask.test.mjs`.
+- A model outage: a reader that answers null keeps the set as it was, and the next call reads what the failed one missed.
+- Done, then reopened: a request dropped as done is gone from the kept ones; the message that reopens it is kept, and is still there 40 messages later.
+- A rejection given as an answer to a block, such as a review’s “request changes”, is kept: today the list reads only messages (`shared/marked-items.mjs:47-50`), so such an answer is never in it.
+
 ## What the rooms showed
 
 On 13 December 2026, `main` at `a94f06d02` against this change, with the same rooms, checks and models on each side. A room counts when everything asked for was there before the person came back. The lead is the agent the person addressed, whose model decided most of it; the others were Claude, or Claude and GPT.
