@@ -137,6 +137,7 @@ test('#732: a link that gives up mid-turn leaves a reply with none of ssh’s wo
     const reply = r.store.items(r.t.id).find((i) => i.kind === 'agent');
     assert.ok(reply?.error, 'the reply says what happened');
     assert.ok(reply.error.includes(HOST), reply.error);
+    assert.ok(reply.error.split('Settings › Hosts').length <= 2, `it names the place once: ${reply.error}`);
     noSshWords(JSON.stringify(reply), failure, 'none on the stored reply');
     noSshWords(JSON.stringify(r.store.state), failure, 'nor in the state');
     noSshWords(JSON.stringify(events), failure, 'nor in any event the store’s log keeps');

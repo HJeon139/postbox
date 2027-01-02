@@ -17,7 +17,7 @@ import { inPostboxWords } from './start-failure.mjs';
 export { ACK_LINES, ACK_MS } from './process-receive.mjs';
 
 /** What a link that gave up under a turn didn’t do, and what to do then. */
-const LINK_LOST = Object.freeze({ so: 'the connection to it ended', andThen: 'reconnect it in Settings › Hosts' });
+const LINK_LOST = Object.freeze({ so: 'the connection to it ended', andThen: 'reconnect it' });
 
 /**
  * @typedef {{ send: (msg: object) => boolean, destination?: string } & import('node:events').EventEmitter} RemoteConnection
